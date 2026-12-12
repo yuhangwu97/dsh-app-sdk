@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { AppError, type BusinessTool, type Context } from './core.js'
 import { frames } from './testing.js'
 import { modelTarget, openAiAdapter, type Model } from './model.js'
+import type { traceRun, RunStatus } from './trace.js'
 import { summarizeUsage } from './usage.js'
 import { pipeline } from 'node:stream/promises'
 import { Readable } from 'node:stream'
@@ -65,7 +66,10 @@ async function patchFile(root: string, opts: RuntimeOptions, url: string) {
       await access(name)
       insert.push({ id: p.id, name, config: p.config ?? {} })
     } catch {
-      throw new AppError('PLUGIN_CAPABILITY_MISSING', p.id + ' · check entry URL and package version')
+      throw new AppError(
+        'PLUGIN_CAPABILITY_MISSING',
+        p.id + ' · check entry URL and package version',
+      )
     }
   }
   const patch: unknown[] = [
@@ -79,7 +83,13 @@ async function patchFile(root: string, opts: RuntimeOptions, url: string) {
   return path
 }
 
-export async function runOnce(opts: RuntimeOptions, prompt: string, context: Context, probe = false) {
+export async function runOnce(
+  opts: RuntimeOptions,
+  prompt: string,
+  context: Context,
+  probe = false,
+  trace?: ReturnType<typeof traceRun>,
+) {
   const { model } = opts
   const script = 'script' in model ? model.script : undefined
   const target = modelTarget(model)
@@ -89,12 +99,14 @@ export async function runOnce(opts: RuntimeOptions, prompt: string, context: Con
   let modelCalls = 0
   const token = randomUUID()
   const done = new AbortController()
-  const signal = AbortSignal.any([context.signal, AbortSignal.timeout(opts.timeoutMs), done.signal])
+  const deadline = AbortSignal.timeout(opts.timeoutMs)
+  const signal = AbortSignal.any([context.signal, deadline, done.signal])
   const receipts: string[] = []
   let failure: AppError | undefined
   let step = 0
   const server = createServer(async (req, res) => {
     if (req.method !== 'POST' || signal.aborted || failure) return res.writeHead(404).end()
+    let finish: ((status: RunStatus) => void) | undefined
     try {
       if (req.url === (target?.path ?? '/v1/messages')) {
         const allowed = target?.openAI
@@ -120,6 +132,7 @@ export async function runOnce(opts: RuntimeOptions, prompt: string, context: Con
             if (typeof beta === 'string') headers['anthropic-beta'] = beta
           }
           if (opts.maxTokens) payload.max_tokens = opts.maxTokens
+          finish = trace?.begin()
           const upstream = await fetch(target.url, {
             method: 'POST',
             headers,
@@ -141,11 +154,14 @@ export async function runOnce(opts: RuntimeOptions, prompt: string, context: Con
             res,
             { signal },
           )
+          finish?.('succeeded')
           return
         }
         if (!script) throw new AppError('NOT_CONFIGURED')
+        finish = trace?.begin()
         const reply = script(payload, step)
         res.writeHead(200, { 'content-type': 'text/event-stream' }).end(frames(reply, step++))
+        finish?.('succeeded')
         return
       }
       if (req.url !== '/invoke' || req.headers.authorization !== 'Bearer ' + token || probe) {
@@ -155,13 +171,20 @@ export async function runOnce(opts: RuntimeOptions, prompt: string, context: Con
       const tool = opts.tools.find((t) => t.name === name)
       if (!tool || failure) throw new AppError('DENIED')
       await opts.checkAccess?.()
+      signal.throwIfAborted()
+      finish = trace?.begin(tool.name)
       const text = await tool.invoke(args, { ...context, signal, checkAccess: opts.checkAccess })
       signal.throwIfAborted()
       await opts.checkAccess?.()
+      signal.throwIfAborted()
+      finish?.('succeeded')
       receipts.push(tool.name)
       res.writeHead(200, { 'content-type': 'application/json' }).end(text)
     } catch (error) {
+      finish?.(signal.aborted ? 'cancelled' : 'failed')
       failure ??= error instanceof AppError ? error : new AppError('TOOL_FAILED')
+      // Stop other in-flight bridge callbacks before they can dispatch more work.
+      done.abort()
       if (!res.headersSent) res.writeHead(400).end()
       else res.destroy()
     }
@@ -236,7 +259,7 @@ export async function runOnce(opts: RuntimeOptions, prompt: string, context: Con
       signal.removeEventListener('abort', abort)
     }
   } catch (error) {
-    if (signal.aborted) throw new AppError('ABORTED')
+    if (context.signal.aborted || deadline.aborted) throw new AppError('ABORTED')
     throw failure ?? (error instanceof AppError ? error : new AppError('RUNTIME_FAILED'))
   } finally {
     done.abort()

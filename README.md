@@ -4,10 +4,13 @@
 
 Connect **DeepSeek Harness** to a Node.js application. Keep authorization and business logic in your service, check which plugins actually work, and validate citations against documents the current user can read.
 
-Independent TypeScript developer preview `0.1.0-dev.4`. The source and local tarball use `@yuhangwu97/dsh-app-sdk`. No npm release yet.
+Independent TypeScript developer preview `0.1.0-dev.5`. The source and local tarball use `@yuhangwu97/dsh-app-sdk`. No npm release yet.
 
 | Task | Start here |
 | --- | --- |
+| Build a customer support flow | [Runnable example](examples/service-team.mjs) · [Agents and delegation](docs/agent-team.md) |
+| Remember selected facts | [Scoped conversations and preferences](docs/memory.md) |
+| Schedule dependent steps | [Typed DAG, retries and execution records](docs/dag.md) |
 | Run a live model with DSH | [Local or hosted evaluation](docs/live-evaluation.md) |
 | Store documents and decisions | [PostgreSQL and pgvector](docs/postgres.md) · [Approval example](examples/checkpoint.mjs) |
 | Track input, output and cached tokens | [Model usage](docs/model-usage.md) |
@@ -32,12 +35,16 @@ npm run demo
 
 The Agent examples run real DSH subprocesses with local scripted model responses. The support example checks a return policy and produces a `lookup_order` receipt. The course example searches as a student, excludes teacher-only notes and returns the reference `lab-1@3`.
 
+### Check a return across two turns
+
+Run `node examples/service-team.mjs` after building. The host remembers an order ID on request. In the next turn, the workflow checks the return policy and asks a delivery specialist to look up the order. The draft includes a citation and four days remaining. Inspect the [team and plugin configuration](examples/server.mjs) or run the [live model check](docs/agent-team.md) against your loopback server.
+
 ## Use it in an existing service
 
 Run `npm pack` in this repository. In a different Node.js project, install the resulting tarball. Use its actual path.
 
 ```sh
-npm install --ignore-scripts /path/to/yuhangwu97-dsh-app-sdk-0.1.0-dev.4.tgz
+npm install --ignore-scripts /path/to/yuhangwu97-dsh-app-sdk-0.1.0-dev.5.tgz
 npx --no-install dsh-app doctor
 npx --no-install dsh-app init
 node dsh-example.mjs
@@ -111,7 +118,7 @@ await importDocument(knowledge, {
 })
 ```
 
-Use the index with your tenant gateway. To try a complete example from the source checkout, run `npm run serve -- --plugins`. The [HTTP adapter](docs/http.md) supports `POST /v1/run`, `/v1/search` and `/v1/ask`. SSE sends progress, heartbeats and a final response or error. The server withholds model drafts until the gateway finishes its checks.
+Use the index with your tenant gateway. To try a complete example from the source checkout, run `npm run serve -- --plugins`. The [HTTP adapter](docs/http.md) supports `POST /v1/run`, `/v1/search`, `/v1/ask`, `/v1/chat` and `/v1/team`. SSE sends progress, heartbeats and a final response or error. The server withholds model drafts until the gateway finishes its checks.
 
 ## Check plugins before use
 
@@ -141,16 +148,20 @@ A failed check returns a nonzero exit code. `PLUGIN_CAPABILITY_MISSING` means an
 | Entry point | Behavior |
 | --- | --- |
 | `createAgent` | Each run gets its own DSH process, temporary home, workspace and local tool bridge. Timeout defaults to 60 seconds per invocation. Slash commands are rejected. |
+| `createAgentTeam` | One supervisor delegates to authorized specialists with a shared model call budget. |
+| `createMemory` | Bounded conversations and user preferences in memory or PostgreSQL. The host selects writes. |
+| `dag<I>()` | Dependency scheduling, bounded concurrency, explicit retry policies for idempotent reads and per-node execution records. |
+| `estimateTokenCost` | Apply host-supplied token rates to [reported usage](docs/model-usage.md). Missing data can produce a null estimate. |
 | `tool` | Scalar arguments, host-side Zod validation and an authorization callback. Results are limited to 64,000 JSON bytes. |
 | `workflow<I>()` | Typed steps, bounded parallel reads and conditional branches. Exceptions stop the sequence. Use an explicit approval checkpoint between steps. No automatic retries. |
 | `postgresKnowledge` | Revision-checked Markdown writes, database row policies, optional exact vector search and reranking. The application supplies the pools and embedding function. |
 | `approvalCheckpoint` | Pause, authorize a reviewer and conditionally resume. Choose in-memory or PostgreSQL storage. |
-| `createTenantGateway` | Resolve identity from a server session. Pin each tenant’s model, tools, plugins, knowledge and concurrency limit. Exposes `run`, `search` and `ask`. |
+| `createTenantGateway` | Resolve identity from a server session. Pin each tenant’s model, tools, plugins, knowledge and concurrency limit. Exposes `run`, `search`, `ask` and optional `chat` and `team` capabilities. |
 | `markdownKnowledge` | In-memory section and paragraph search with Han character pairs, per-document permissions, revision checks and deletion. |
 | `textKnowledge` | Tenant and reader filters precede in-memory keyword ranking. Replace the `Knowledge` interface with an authorized search service for your own index. |
 | `askKnowledge` | Checks the model's source numbers against retrieved passages, then rechecks access, revision and text for every supplied passage. A valid citation does not prove every claim in the answer. |
 
-Run `npm test` for the local suite. `npm run test:pack` installs the npm tarball in a temporary consumer project, type-checks the external API and runs the CLI, six offline examples and an HTTP request with installed plugins. The optional `npm run test:postgres` suite requires a dedicated loopback instance. See [test setup](docs/postgres.md#local-evaluation).
+Run `npm test` for the local suite. `npm run test:pack` installs the npm tarball in a temporary consumer project, type-checks the external API and runs the CLI, nine offline examples and HTTP requests with installed plugins. The optional `npm run test:postgres` suite requires a dedicated loopback instance. See [test setup](docs/postgres.md#local-evaluation).
 
 ### Trust boundary
 

@@ -1,7 +1,10 @@
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import {
+  AppError,
   createHttpHandler,
+  createAgentTeam,
+  createMemory,
   createTenantGateway,
   loadPlugins,
   markdownKnowledge,
@@ -10,7 +13,7 @@ import {
 } from '@yuhangwu97/dsh-app-sdk'
 
 // Public demo credentials and synthetic data. Never reuse them in a deployed service.
-export async function startDemoServer({ port = 0, plugins = false } = {}) {
+export async function createSupportGateway({ plugins = false, onTrace } = {}) {
   const principal = { tenant: 'shop', user: 'lin' }
   const order = { id: 'A41', daysSinceDelivery: 3 }
   const knowledge = markdownKnowledge()
@@ -19,7 +22,8 @@ export async function startDemoServer({ port = 0, plugins = false } = {}) {
     id: 'returns',
     revision: '1',
     readers: ['lin'],
-    markdown: '# Returns 退货\nReturns are accepted within 7 days of delivery. 签收后 7 天内可以退货。',
+    markdown:
+      '# Returns 退货\nReturns are accepted within 7 days of delivery. 签收后 7 天内可以退货。',
   })
   const lookup = tool({
     name: 'lookup_order',
@@ -47,16 +51,63 @@ export async function startDemoServer({ port = 0, plugins = false } = {}) {
     if (!messages.includes('7-3 = 4')) throw Error('Missing calculator result')
     return 'Order A41 has 4 days left in its return window.'
   }
-  const gateway = createTenantGateway({
+  // The supervisor can only ask the delivery specialist about this customer's order.
+  const task = 'Check order ' + order.id
+  const team = createAgentTeam({
+    supervisor: {
+      model: {
+        script(request, step) {
+          const messages = JSON.stringify(request.messages)
+          if (!messages.includes(order.id)) throw new AppError('INVALID_INPUT')
+          if (step === 0) return { tool: 'delegate', args: { specialist: 'delivery', task } }
+          const answer = plugins
+            ? 'Order A41 has 4 days left in its return window.'
+            : 'Order A41 was delivered 3 days ago.'
+          if (!messages.includes(answer)) throw Error('Missing specialist result')
+          return answer
+        },
+      },
+    },
+    specialists: [
+      {
+        name: 'delivery',
+        description: 'Check the order and delivery date.',
+        agent: {
+          tools: [lookup],
+          requiredTools: [lookup.name],
+          plugins: installed,
+          model: { script },
+        },
+      },
+    ],
+    requiredSpecialists: ['delivery'],
+    maxDelegations: 1,
+    maxModelCalls: 5,
+    onTrace,
+    authorize: (p, d) =>
+      p.tenant === principal.tenant &&
+      p.user === principal.user &&
+      d.specialist === 'delivery' &&
+      d.task === task,
+  })
+  return createTenantGateway({
     authenticate: (token) => (token === 'demo-session' ? principal : null),
     tenants: [
       {
         tenant: principal.tenant,
         knowledge,
+        team,
+        memory: createMemory(),
+        chatWith: 'team',
+        retain: ({ input }) => (input === 'Remember order A41' ? { user: 'Order A41' } : null),
         agent: { tools: [lookup], plugins: installed, model: { script } },
       },
     ],
   })
+}
+
+export async function startDemoServer({ port = 0, plugins = false } = {}) {
+  const gateway = await createSupportGateway({ plugins })
   const server = createServer(createHttpHandler(gateway))
   server.listen(port, '127.0.0.1')
   await once(server, 'listening')

@@ -1,7 +1,11 @@
 import { z } from 'zod'
 
 export type Principal = Readonly<{ tenant: string; user: string }>
-export type Context = { principal: Principal; signal: AbortSignal; checkAccess?: () => Promise<void> }
+export type Context = {
+  principal: Principal
+  signal: AbortSignal
+  checkAccess?: () => Promise<void>
+}
 export type Code =
   | 'INVALID_INPUT'
   | 'INVALID_OUTPUT'
@@ -15,6 +19,8 @@ export type Code =
   | 'MODEL_UNAVAILABLE'
   | 'MODEL_LIMIT'
   | 'TENANT_BUSY'
+  | 'MEMORY_CONFLICT'
+  | 'DELEGATION_LIMIT'
   | 'RUNTIME_FAILED'
   | 'MISSING_RECEIPT'
   | 'INSUFFICIENT_EVIDENCE'
@@ -58,7 +64,8 @@ export function tool<I extends z.ZodObject, O extends z.ZodType>(spec: {
   authorize: (principal: Principal, data: z.output<I>) => MaybePromise<boolean>
   execute: (data: z.output<I>, context: Context) => MaybePromise<z.input<O>>
 }): BusinessTool {
-  if (!/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(spec.name)) throw new AppError('INVALID_INPUT', 'tool name')
+  if (!/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(spec.name))
+    throw new AppError('INVALID_INPUT', 'tool name')
   const schema = z.toJSONSchema(spec.input, { io: 'input' })
   const parameters: Record<string, unknown> = Object.create(null)
   for (const [name, prop] of Object.entries(schema.properties ?? {})) {
@@ -142,7 +149,10 @@ export interface Workflow<I, O> {
   /** Run exactly one branch with the previous step's output. */
   branch<T, F>(test: Step<O, boolean>, onTrue: Step<O, T>, onFalse: Step<O, F>): Workflow<I, T | F>
   /** Independent named reads share the input. Default concurrency is four per run. */
-  parallel<S extends TaskMap<O>>(tasks: S, options?: { concurrency?: number }): Workflow<I, Outputs<S>>
+  parallel<S extends TaskMap<O>>(
+    tasks: S,
+    options?: { concurrency?: number },
+  ): Workflow<I, Outputs<S>>
   run(input: I, who: Principal, signal?: AbortSignal): Promise<O>
 }
 

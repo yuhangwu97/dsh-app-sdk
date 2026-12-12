@@ -1,7 +1,11 @@
 import { AppError, identity, type Principal } from './core.js'
+import { traceRun, type TraceSink, type RunScope } from './trace.js'
 import { runOnce, type RuntimeOptions } from './runtime.js'
 
-export type AgentOptions = Partial<RuntimeOptions> & { requiredTools?: readonly string[] }
+export type AgentOptions = Partial<RuntimeOptions> & {
+  requiredTools?: readonly string[]
+  onTrace?: TraceSink
+}
 export interface Report {
   profile: 'sdk-minimal'
   tools: string[]
@@ -9,6 +13,27 @@ export interface Report {
 }
 
 export function createAgent(config: AgentOptions = {}) {
+  return scopedAgent(config)
+}
+
+/** Copy only local policy, never inherit an access hook from an untrusted request. */
+export function snapshotAgent(config: AgentOptions) {
+  return {
+    ...config,
+    model: config.model && { ...config.model },
+    plugins: structuredClone(config.plugins),
+    requiredTools: config.requiredTools && [...config.requiredTools],
+    tools: config.tools?.map((t) => ({ ...t, parameters: structuredClone(t.parameters) })),
+  }
+}
+
+/** Used by teams to share one call budget across isolated DSH runtimes. */
+export function scopedAgent(
+  config: AgentOptions,
+  scope?: RunScope,
+  beforeReturn?: () => Promise<void>,
+) {
+  const sink = config.onTrace
   const opts: RuntimeOptions = {
     plugins: structuredClone(config.plugins ?? []),
     tools: (config.tools ?? []).map((t) => ({ ...t, parameters: structuredClone(t.parameters) })),
@@ -30,7 +55,8 @@ export function createAgent(config: AgentOptions = {}) {
     required.some((n) => !opts.tools.some((t) => t.name === n)) ||
     !Number.isSafeInteger(opts.maxModelCalls) ||
     opts.maxModelCalls < 1 ||
-    (opts.maxTokens !== undefined && (!Number.isSafeInteger(opts.maxTokens) || opts.maxTokens < 1)) ||
+    (opts.maxTokens !== undefined &&
+      (!Number.isSafeInteger(opts.maxTokens) || opts.maxTokens < 1)) ||
     !Number.isInteger(opts.timeoutMs) ||
     opts.timeoutMs < 1 ||
     opts.timeoutMs > 2147483647
@@ -40,7 +66,7 @@ export function createAgent(config: AgentOptions = {}) {
       'Check names, required business tools, timeouts and model limits',
     )
   }
-  async function inspect(): Promise<Report> {
+  async function inspect(signal = new AbortController().signal): Promise<Report> {
     let observed: string[] | undefined
     let messages = ''
     const script: import('./testing.js').Script = (request) => {
@@ -53,7 +79,7 @@ export function createAgent(config: AgentOptions = {}) {
       'Check capability inventory.',
       {
         principal: { tenant: 'probe', user: 'probe' },
-        signal: new AbortController().signal,
+        signal,
       },
       true,
     )
@@ -82,16 +108,35 @@ export function createAgent(config: AgentOptions = {}) {
   return {
     ready,
     async run(input: string, who: Principal, signal = new AbortController().signal) {
-      const principal = identity(who)
-      if (!input.trim() || input.trimStart().startsWith('/')) throw new AppError('INVALID_INPUT')
-      if (signal.aborted) throw new AppError('ABORTED')
-      await ready()
-      if (signal.aborted) throw new AppError('ABORTED')
-      const result = await runOnce(opts, input, { principal, signal })
-      for (const name of required) {
-        if (!result.receipts.includes(name)) throw new AppError('MISSING_RECEIPT', name)
+      const trace = traceRun(scope)
+      let usage: import('./usage.js').ModelUsage | null = null
+      try {
+        const principal = identity(who)
+        if (!input.trim() || input.trimStart().startsWith('/')) throw new AppError('INVALID_INPUT')
+        if (signal.aborted) throw new AppError('ABORTED')
+        // A request-scoped probe can be stopped with its owner. A reusable agent
+        // shares one probe, so one caller must not cancel it for everybody else.
+        if (scope || beforeReturn) await inspect(signal)
+        else await ready()
+        if (signal.aborted) throw new AppError('ABORTED')
+        const result = await runOnce(opts, input, { principal, signal }, false, trace)
+        usage = result.usage
+        for (const name of required) {
+          if (!result.receipts.includes(name)) throw new AppError('MISSING_RECEIPT', name)
+        }
+        await (beforeReturn ?? opts.checkAccess)?.()
+        if (signal.aborted) throw new AppError('ABORTED')
+        return { ...result, trace: trace.end('succeeded', result.usage, sink) }
+      } catch (error) {
+        trace.end(
+          signal.aborted || (error instanceof AppError && error.code === 'ABORTED')
+            ? 'cancelled'
+            : 'failed',
+          usage,
+          sink,
+        )
+        throw error
       }
-      return result
     },
   }
 }

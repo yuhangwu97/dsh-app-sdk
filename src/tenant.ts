@@ -1,11 +1,25 @@
 import { askKnowledge, assertSources } from './answer.js'
 import { AppError, identity, type Knowledge, type Principal } from './core.js'
-import { createAgent, type AgentOptions } from './agent.js'
+import { memoryPrompt, type ConversationMemory, type MemoryTurn } from './memory.js'
+import type { AgentTeam, Delegation } from './team.js'
+import { scopedAgent, snapshotAgent, type AgentOptions } from './agent.js'
+
+export type ChatResult = Awaited<ReturnType<ReturnType<typeof scopedAgent>['run']>> & {
+  delegations?: Delegation[]
+}
 
 export interface TenantConfig {
   tenant: string
   agent: Omit<AgentOptions, 'checkAccess'>
   knowledge?: Knowledge
+  team?: AgentTeam
+  memory?: ConversationMemory
+  /** Chat is read-only unless the host selects text to retain. */
+  retain?: (
+    turn: Readonly<{ thread: string; input: string; text: string }>,
+    principal: Principal,
+  ) => MemoryTurn | null | Promise<MemoryTurn | null>
+  chatWith?: 'agent' | 'team'
   maxConcurrent?: number
 }
 
@@ -23,22 +37,42 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
     {
       agent: TenantConfig['agent']
       knowledge?: Knowledge
+      memory?: ConversationMemory
+      team?: AgentTeam
+      retain?: TenantConfig['retain']
+      chatWith: 'agent' | 'team'
       active: number
       limit: number
     }
   >()
-  for (const { tenant, agent, knowledge, maxConcurrent: limit = 2 } of options.tenants) {
-    if (!tenant?.trim() || policies.has(tenant) || !Number.isSafeInteger(limit) || limit < 1)
+  for (const {
+    tenant,
+    agent,
+    knowledge,
+    team,
+    memory,
+    retain,
+    chatWith = 'agent',
+    maxConcurrent: limit = 2,
+  } of options.tenants) {
+    if (
+      !tenant?.trim() ||
+      policies.has(tenant) ||
+      !Number.isSafeInteger(limit) ||
+      limit < 1 ||
+      (memory?.tenant !== undefined && memory.tenant !== tenant) ||
+      (retain && (!memory || typeof retain !== 'function')) ||
+      !['agent', 'team'].includes(chatWith) ||
+      (chatWith === 'team' && (!memory || !team))
+    )
       throw new AppError('INVALID_INPUT', 'Invalid or duplicate tenant policy')
     policies.set(tenant, {
-      agent: {
-        ...agent,
-        model: agent.model && { ...agent.model },
-        plugins: structuredClone(agent.plugins),
-        requiredTools: agent.requiredTools && [...agent.requiredTools],
-        tools: agent.tools?.map((t) => ({ ...t, parameters: structuredClone(t.parameters) })),
-      },
+      agent: snapshotAgent(agent),
       knowledge,
+      team,
+      memory,
+      retain,
+      chatWith,
       active: 0,
       limit,
     })
@@ -59,8 +93,15 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
     signal: AbortSignal | undefined,
     action: (
       principal: Principal,
-      agent: ReturnType<typeof createAgent>,
+      agent: ReturnType<typeof scopedAgent>,
       knowledge: Knowledge,
+      scope: {
+        policy: Pick<TenantConfig, 'memory' | 'team' | 'retain' | 'chatWith'>
+        checkSession: () => Promise<void>
+        checkAccess: () => Promise<void>
+        watch: (verify: () => Promise<void>) => void
+        watchTeam: (verify: () => Promise<void>) => void
+      },
     ) => Promise<R>,
   ) {
     signal?.throwIfAborted()
@@ -70,18 +111,21 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
     if (policy.active >= policy.limit) throw new AppError('TENANT_BUSY')
     policy.active++
     try {
+      let verifyTeam: (() => Promise<void>) | undefined
       const checkSession = async () => {
+        signal?.throwIfAborted()
+        await verifyTeam?.()
         signal?.throwIfAborted()
         const current = await resolve(session)
         signal?.throwIfAborted()
         if (current.tenant !== principal.tenant || current.user !== principal.user)
           throw new AppError('DENIED')
       }
-      let verifySources: (() => Promise<void>) | undefined
+      let verifyContext: (() => Promise<void>) | undefined
       const checkAccess = async () => {
         await checkSession()
-        if (verifySources) {
-          await verifySources()
+        if (verifyContext) {
+          await verifyContext()
           await checkSession()
         }
       }
@@ -93,7 +137,7 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
           if (!adapter) throw new AppError('NOT_CONFIGURED', 'No knowledge source')
           const rows = await adapter.search(query, principal, limit)
           const snapshot = rows.map(({ id, revision, text }) => ({ id, revision, text }))
-          verifySources ??= async () =>
+          verifyContext ??= async () =>
             assertSources(
               snapshot,
               adapter.reload
@@ -113,7 +157,22 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
           return reload(ids, principal)
         }
       }
-      const result = await action(principal, createAgent({ ...policy.agent, checkAccess }), knowledge)
+      const result = await action(
+        principal,
+        scopedAgent({ ...policy.agent, checkAccess }, undefined, checkAccess),
+        knowledge,
+        {
+          policy,
+          checkSession,
+          checkAccess,
+          watchTeam(verify) {
+            verifyTeam = verify
+          },
+          watch(verify) {
+            verifyContext = verify
+          },
+        },
+      )
       await checkSession()
       return result
     } finally {
@@ -124,6 +183,57 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
   return {
     run(session: Session, input: string, signal?: AbortSignal) {
       return withScope(session, signal, (principal, agent) => agent.run(input, principal, signal))
+    },
+    team(session: Session, input: string, signal?: AbortSignal) {
+      return withScope(
+        session,
+        signal,
+        (principal, _agent, _knowledge, { policy, checkAccess, watchTeam }) => {
+          if (!policy.team) throw new AppError('NOT_CONFIGURED')
+          return policy.team.run(input, principal, signal, { checkAccess, watchTeam })
+        },
+      )
+    },
+    chat(
+      session: Session,
+      thread: string,
+      input: string,
+      signal?: AbortSignal,
+    ): Promise<ChatResult> {
+      return withScope(
+        session,
+        signal,
+        async (
+          principal,
+          agent,
+          _knowledge,
+          { policy, checkAccess, checkSession, watch, watchTeam },
+        ) => {
+          const { memory, retain, team, chatWith } = policy
+          if (!memory) throw new AppError('NOT_CONFIGURED')
+          const snapshot = await memory.read(principal, thread)
+          let version = snapshot.version
+          watch(() => memory.assertCurrent(principal, thread, version))
+          const prompt = memoryPrompt(snapshot, input)
+          const result =
+            chatWith === 'team' && team
+              ? await team.run(prompt, principal, signal, { checkAccess, watchTeam })
+              : await agent.run(prompt, principal, signal)
+          await checkAccess()
+          if (retain) {
+            const turn = await retain(
+              Object.freeze({ thread, input, text: result.text }),
+              principal,
+            )
+            if (turn !== null) {
+              const saved = await memory.append(principal, thread, version, turn, checkSession)
+              version = saved.version
+            }
+            await checkAccess()
+          }
+          return result
+        },
+      )
     },
     search(session: Session, query: string, limit?: number, signal?: AbortSignal) {
       return withScope(session, signal, (principal, _agent, knowledge) =>

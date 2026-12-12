@@ -4,7 +4,7 @@
 
 ## Try the loopback demo
 
-From a checkout with dependencies installed, run `npm run serve`. In another terminal, try the three requests below. The demo uses synthetic data, a scripted local model, a real DSH runtime and a read-only order tool. It needs no model key.
+From a checkout with dependencies installed, run `npm run serve`. In another terminal, try the requests below. The demo uses synthetic data, a scripted local model, a real DSH runtime and a read-only order tool. It needs no model key.
 
 ```sh
 base=http://127.0.0.1:8787
@@ -15,7 +15,12 @@ curl -sS "$base/v1/run" -H "$auth" -H "$json" -d '{"input":"Check order A41"}'
 curl -sS "$base/v1/search" -H "$auth" -H "$json" -d '{"query":"returns","limit":1}'
 curl -sSN "$base/v1/ask" -H "$auth" -H "$json" -H 'Accept: text/event-stream' \
   -d '{"query":"returns","question":"How long do I have to return an order?"}'
+curl -sS "$base/v1/chat" -H "$auth" -H "$json" -d '{"thread":"ticket","input":"Remember order A41"}'
+curl -sS "$base/v1/chat" -H "$auth" -H "$json" -d '{"thread":"ticket","input":"When was it delivered?"}'
+curl -sS "$base/v1/team" -H "$auth" -H "$json" -d '{"input":"Check order A41"}'
 ```
+
+The [demo supervisor](agent-team.md) recognizes the sample order A41. The exact phrase `Remember order A41` saves its ID in the selected thread. Call `/v1/team` with the ID in the request because it has no chat history.
 
 Restart with `npm run serve -- --plugins` to load the trusted [manifest](../examples/plugins.json). The order request then calls the calculator as well. Set `PORT=0` to choose a free port and use the printed URL. Tests can import `startDemoServer({ port: 0, plugins: true })` and close the returned Node server after use.
 
@@ -41,14 +46,24 @@ The options shown are defaults. Send one `Authorization: Bearer <session>` heade
 | POST path | JSON body | Successful JSON |
 | --- | --- | --- |
 | `/v1/run` | `{"input":"Check order A41"}` | `text`, business tool names in `receipts`, `executedTools`, `modelCalls` and [usage](model-usage.md) |
+| `/v1/chat` | `{"thread":"case-42","input":"What next?"}` | Same public fields as `/v1/run`. The gateway manages conversation history. |
+| `/v1/team` | `{"input":"Check stock and shipping"}` | Same public fields as `/v1/run`. The server chooses the team and delegation limits. |
 | `/v1/search` | `{"query":"returns","limit":1}` | Array of `{id, revision, text}`. Optional integer limit from 1 to 50, default 5. |
 | `/v1/ask` | `{"query":"returns","question":"How long?"}` | `{answer, citations}` with host-verified `{id, revision}` entries |
+
+Chat and team are optional. Gateways implementing only `run`, `search` and `ask` continue to work. Enable `memory` or `team` on the tenant before calling the corresponding route. Chat reads existing memory by default. Set the tenant's `retain` callback to select which text to save after each turn. Keep the same nonblank thread identifier (up to 256 characters) across related turns. It selects a conversation within the authenticated account. The client cannot supply stored turns, preferences, agent selection or delegation budgets. The handler omits trace records, delegation details and memory snapshots from both JSON and event responses.
+
+| HTTP | Error code | Client action |
+| --- | --- | --- |
+| 409 | `MEMORY_CONFLICT` | Another operation changed memory. Reconcile the conversation before resubmitting. |
+| 502 | `DELEGATION_LIMIT` | The team reached its delegation budget. Review the task and host policy. |
+| 503 | `NOT_CONFIGURED` | The selected capability is unavailable. Check the tenant configuration. |
 
 Failures have the shape `{"error":{"code":"DENIED"}}`. Only allowlisted codes leave the handler. JSON responses use 400 for invalid requests, 401 for missing or malformed credentials, 403 for denied access, 404 or 405 for routing errors, 413 for size, 415 for media type, 422 for insufficient evidence and 429 for tenant saturation. Unexpected failures return 500, upstream and configuration failures can return 502 or 503, and timeouts return 504.
 
 ## Read progress events
 
-Send `Accept: text/event-stream` on any of the three POST requests. Use a streaming HTTP client such as `fetch` or `curl -N`. Inspect the response content type first. Errors before the stream starts use normal JSON and an HTTP error status.
+Send `Accept: text/event-stream` on any of the five POST requests. Use a streaming HTTP client such as `fetch` or `curl -N`. Inspect the response content type first. Errors before the stream starts use normal JSON and an HTTP error status.
 
 ```text
 event: status
@@ -69,9 +84,13 @@ Keep the public demo token on loopback. For deployment, configure TLS, header an
 
 ## 中文说明
 
-安装项目依赖后运行 `npm run serve`，在另一终端执行文首的三条命令。示例仅监听本机，使用公开演示凭据和脚本模型，实际运行 DSH、只读订单工具与知识检索。运行 `npm run serve -- --plugins` 会加载示例插件，并在查询 A41 时调用计算器。设置 `PORT=0` 可分配临时端口。
+安装项目依赖后运行 `npm run serve`，在另一终端执行文首的命令。示例仅监听本机，使用公开演示凭据和脚本模型，实际运行 DSH、只读订单工具与知识检索。运行 `npm run serve -- --plugins` 会加载示例插件，并在查询 A41 时调用计算器。设置 `PORT=0` 可分配临时端口。
 
-业务服务可把已配置的 `createTenantGateway<string>` 传入 `createHttpHandler(gateway)`。身份只来自服务端核验的 Bearer 会话。请求体只接受表中的字段，默认上限 64 KiB。普通请求返回 JSON。三条路由都支持 `Accept: text/event-stream`，客户端先检查响应类型。请求格式错误仍返回普通 JSON。进入事件流后，HTTP 200 和 `status` 只表示开始处理，权限仍可能被拒绝。默认每 15 秒发送心跳。以最终的 `response` 或 `error` 判断结果。此接口提供处理进度，不逐字输出模型草稿。
+业务服务可把已配置的 `createTenantGateway<string>` 传入 `createHttpHandler(gateway)`。身份只来自服务端核验的 Bearer 会话。请求体只接受表中的字段，默认上限 64 KiB。普通请求返回 JSON。五条路由都支持 `Accept: text/event-stream`，客户端先检查响应类型。请求格式错误仍返回普通 JSON。进入事件流后，HTTP 200 和 `status` 只表示开始处理，权限仍可能被拒绝。默认每 15 秒发送心跳。以最终的 `response` 或 `error` 判断结果。此接口提供处理进度，不逐字输出模型草稿。
+
+演示服务仅支持示例订单 A41。用 `Remember order A41` 记住订单号后，可在同一线程省略编号继续提问。直接调用 `/v1/team` 时仍需带上编号。
+
+`/v1/chat` 只接受 `thread` 和 `input`。同一用户的多轮对话复用同一个非空线程标识，最长 256 个字符。启用 `memory` 后默认只读历史，需在租户端设置 `retain` 回调选择要保存的文本。`/v1/team` 只接受 `input`。历史、偏好、成员选择和委派预算由服务端管理。两个接口沿用 `/v1/run` 的响应字段，过滤执行轨迹、委派明细和记忆快照。旧网关仍可使用原有三条路由。普通请求遇到未配置能力返回 503，记忆并发冲突返回 409，超出委派预算返回 502。发生冲突时先核对会话状态，避免重复提交。
 
 默认超时 60 秒，包含请求体上传。超时或断连会向网关发送取消信号。业务工具必须主动响应取消，写入结果不明时先核对业务记录。正式接入需配置 TLS、限流、日志脱敏和独立运行环境。知识问答优先使用只读工具。最终文本仍需按业务规则审核，字段校验无法判断文本内是否含有敏感信息。
 

@@ -93,12 +93,106 @@ test('rejects unexpected routes, credentials, content types and client identity 
     ['/v1/ask', { ...search, question: ' ', principal: {} }],
     ['/v1/run', { input: 'x', model: {} }],
     ['/v1/run', { input: 'x', session: 'other' }],
+    ['/v1/chat', { input: 'x' }],
+    ['/v1/chat', { thread: ' ', input: 'x' }],
+    ['/v1/chat', { thread: 'x'.repeat(257), input: 'x' }],
+    ['/v1/chat', { thread: 't', input: 'x', tenant: 'other' }],
+    ['/v1/chat', { thread: 't', input: 'x', memory: { turns: [] } }],
+    ['/v1/chat', { thread: 't', input: 'x', preferences: { role: 'admin' } }],
+    ['/v1/team', { input: ' ' }],
+    ['/v1/team', { input: 'x', user: 'other' }],
+    ['/v1/team', { input: 'x', agents: ['other'] }],
+    ['/v1/team', { input: 'x', maxDelegations: 100 }],
+    ['/v1/team', { input: 'x', trace: true }],
   ]) {
     const response = await post(server, route, data, sse)
     assert.equal(response.status, 400)
     assert.deepEqual(await response.json(), { error: { code: 'INVALID_INPUT' } })
   }
   assert.equal(calls, 0)
+})
+
+const optionalRoutes = [
+  ['/v1/chat', { thread: 'thread-a', input: 'What next?' }, 'MEMORY_CONFLICT', 409],
+  ['/v1/team', { input: 'Check stock' }, 'DELEGATION_LIMIT', 502],
+]
+
+test('chat and team dispatch the bearer session and project only completed public fields', async () => {
+  const visible = {
+    text: 'done',
+    receipts: ['lookup'],
+    executedTools: ['lookup'],
+    modelCalls: 2,
+    usage: null,
+  }
+  const calls = []
+  function reply(...args) {
+    assert.ok(args.pop() instanceof AbortSignal)
+    calls.push(args)
+    return {
+      ...visible,
+      runtimeStatus: 'completed',
+      trace: { runId: 'private' },
+      delegations: [{ prompt: 'private' }],
+      turns: ['private'],
+      preferences: { role: 'private' },
+    }
+  }
+  await using server = await listen({
+    chat: (...args) => reply('chat', ...args),
+    team: (...args) => reply('team', ...args),
+  })
+  for (const [route, body] of optionalRoutes) {
+    const json = await post(server, route, body)
+    assert.equal(json.status, 200)
+    assert.deepEqual(await json.json(), visible)
+    const stream = await post(server, route, body, sse)
+    assert.deepEqual(events(await stream.text()), [
+      ['status', { status: 'processing' }],
+      ['response', visible],
+    ])
+  }
+  const chat = ['chat', 'demo-session', 'thread-a', 'What next?']
+  const team = ['team', 'demo-session', 'Check stock']
+  assert.deepEqual(calls, [chat, chat, team, team])
+})
+
+test('chat and team return safe errors for missing capabilities, conflicts, limits and partial results', async () => {
+  await using legacy = await listen({ run: assert.fail, ask: assert.fail, search: assert.fail })
+  await using rejected = await listen({
+    chat() {
+      throw new AppError('MEMORY_CONFLICT', 'private')
+    },
+    team() {
+      throw new AppError('DELEGATION_LIMIT', 'private')
+    },
+  })
+  const partial = () => ({
+    runtimeStatus: 'running',
+    text: 'private',
+    receipts: [],
+    executedTools: [],
+    modelCalls: 1,
+    usage: null,
+  })
+  await using incomplete = await listen({ chat: partial, team: partial })
+  for (const [route, body, code, status] of optionalRoutes) {
+    for (const [server, expectedCode, expectedStatus] of [
+      [legacy, 'NOT_CONFIGURED', 503],
+      [rejected, code, status],
+      [incomplete, 'INVALID_OUTPUT', 502],
+    ]) {
+      const json = await post(server, route, body)
+      const payload = { error: { code: expectedCode } }
+      assert.equal(json.status, expectedStatus)
+      assert.deepEqual(await json.json(), payload)
+      const stream = await post(server, route, body, sse)
+      assert.deepEqual(events(await stream.text()), [
+        ['status', { status: 'processing' }],
+        ['error', payload],
+      ])
+    }
+  }
 })
 
 test('body limit counts bytes, including streamed uploads, and duplicate credentials fail closed', async () => {
@@ -140,7 +234,12 @@ test('bearer maps to the host session and a revoked result never enters the even
     ],
   })
   await using server = await listen(gateway)
-  const res = await post(server, '/v1/search', { ...search, limit: 1 }, { ...sse, 'x-user': 'other' })
+  const res = await post(
+    server,
+    '/v1/search',
+    { ...search, limit: 1 },
+    { ...sse, 'x-user': 'other' },
+  )
   assert.equal(res.status, 200)
   assert.deepEqual(events(await res.text()), [
     ['status', { status: 'processing' }],
@@ -260,4 +359,21 @@ test('closing a response cancels in-flight gateway work', { timeout: 5000 }, asy
 test('HTTP limits must be positive integers', () => {
   for (const options of [{ timeoutMs: -1 }, { maxBodyBytes: 0 }, { heartbeatMs: 1.5 }])
     assert.throws(() => createHttpHandler({}, options), { code: 'INVALID_INPUT' })
+})
+
+test('demo team remembers only a selected order in the original thread and responds over SSE', async () => {
+  await using server = await startDemoServer()
+  const chat = (thread, input, extra) => post(server, '/v1/chat', { thread, input }, extra)
+  const first = await chat('one', 'Remember order A41')
+  assert.equal(first.status, 200)
+  const next = await chat('one', 'When was it delivered?', sse)
+  const [event, result] = events(await next.text()).at(-1)
+  assert.equal(event, 'response')
+  assert.match(result.text, /delivered 3 days ago/)
+  assert.deepEqual(result.receipts, ['delegate'])
+  assert.equal(result.modelCalls, 4)
+  assert.ok(!('trace' in result || 'delegations' in result))
+  const other = await chat('two', 'When was it delivered?')
+  assert.equal(other.status, 400)
+  assert.deepEqual(await other.json(), { error: { code: 'INVALID_INPUT' } })
 })

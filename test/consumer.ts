@@ -1,5 +1,10 @@
 import { Pool } from 'pg'
 import {
+  createMemory,
+  createAgentTeam,
+  estimateTokenCost,
+  dag,
+  type RunTrace,
   postgresKnowledge,
   postgresCheckpointStore,
   approvalCheckpoint,
@@ -93,3 +98,52 @@ void importDocument(knowledge, input)
 void importDocument(persistent, input)
 // @ts-expect-error Reader permissions must be an array of IDs.
 void importDocument(knowledge, { ...input, readers: true })
+
+const team = createAgentTeam({
+  supervisor: { model: { script: scripted('ok') } },
+  specialists: [{ name: 'orders', description: 'Check orders', agent: { tools: [toolSpec] } }],
+  authorize: (who, { specialist }) => who.tenant === 'store' && specialist === 'orders',
+  onTrace(t: RunTrace) {
+    void t.durationMs
+  },
+})
+const memory = createMemory()
+const support = createTenantGateway<string>({
+  authenticate: (session) => (session ? { tenant: 'store', user: 'l' } : null),
+  tenants: [
+    {
+      tenant: 'store',
+      agent: {},
+      team,
+      memory,
+      chatWith: 'team',
+      retain: ({ input }) => ({ user: input }),
+    },
+  ],
+})
+const plan = dag<string>()
+  .node('reply', [], ({ input, signal }) => support.chat('session', 't', input, signal))
+  .node('cost', ['reply'], ({ deps }) =>
+    estimateTokenCost(deps.reply.usage, { inputPerMillion: 2, outputPerMillion: 5 }),
+  )
+const amount: number | null = (await plan.run('delivery', { tenant: 'store', user: 'l' })).results
+  .cost
+void amount
+// @ts-expect-error The callback can see only declared dependencies.
+plan.node('invalid', ['cost'], ({ deps }) => deps.reply)
+// @ts-expect-error Unknown dependency name.
+plan.node('typo', ['answer'], () => true)
+// @ts-expect-error Retrying a write is not a supported DAG policy.
+plan.node('write', [], () => true, { retry: { maxAttempts: 2, on: ['DENIED'] } })
+// @ts-expect-error The team gateway accepts a host session ID.
+support.team({ tenant: 'store', user: 'l' }, 'hello')
+void (await support.chat('session', 'thread', 'hello')).delegations?.[0].specialist
+// Custom applications may still expose the three original methods without SDK traces.
+void createHttpHandler({
+  search: gateway.search,
+  ask: gateway.ask,
+  async run(...args) {
+    const { trace, ...publicResult } = await gateway.run(...args)
+    return publicResult
+  },
+})

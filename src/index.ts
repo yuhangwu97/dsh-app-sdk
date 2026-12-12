@@ -5,7 +5,12 @@ export { askKnowledge, type AnswerOptions } from './answer.js'
 export type { Model } from './model.js'
 export { markdownKnowledge, type MarkdownDocument, type MarkdownKnowledge } from './knowledge.js'
 export { createAgent, type AgentOptions, type Report } from './agent.js'
-export { createTenantGateway, type TenantConfig, type TenantOptions } from './tenant.js'
+export {
+  createTenantGateway,
+  type ChatResult,
+  type TenantConfig,
+  type TenantOptions,
+} from './tenant.js'
 export { loadPlugins } from './plugins.js'
 export * from './checkpoint.js'
 export * from './postgres.js'
@@ -18,3 +23,13 @@ export {
   type DocumentInput,
   type DocumentSource,
 } from './documents.js'
+export {
+  estimateTokenCost,
+  type RunTrace,
+  type RunStatus,
+  type TraceSink,
+  type TokenRates,
+} from './trace.js'
+export * from './memory.js'
+export * from './dag.js'
+export * from './team.js'

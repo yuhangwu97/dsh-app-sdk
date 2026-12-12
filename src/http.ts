@@ -3,7 +3,14 @@ import { z } from 'zod'
 import { AppError, type Code } from './core.js'
 import type { createTenantGateway } from './tenant.js'
 
-type Gateway = ReturnType<typeof createTenantGateway<string>>
+type TenantGateway = ReturnType<typeof createTenantGateway<string>>
+// A custom gateway may return only the public fields, with no SDK telemetry.
+type PublicRun = Omit<Awaited<ReturnType<TenantGateway['run']>>, 'trace'>
+type Gateway = Pick<TenantGateway, 'search' | 'ask'> & {
+  run(...args: Parameters<TenantGateway['run']>): Promise<PublicRun>
+  chat?(...args: Parameters<TenantGateway['chat']>): Promise<PublicRun>
+  team?(...args: Parameters<TenantGateway['team']>): Promise<PublicRun>
+}
 
 const duration = z.int().positive().max(2_147_483_647)
 const settings = z.strictObject({
@@ -17,11 +24,17 @@ const text = z.string().regex(/\S/)
 const request = z.discriminatedUnion('path', [
   z.object({ path: z.literal('/v1/run'), body: z.strictObject({ input: text }) }),
   z.object({
+    path: z.literal('/v1/chat'),
+    body: z.strictObject({ thread: text.max(256), input: text }),
+  }),
+  z.object({ path: z.literal('/v1/team'), body: z.strictObject({ input: text }) }),
+  z.object({
     path: z.literal('/v1/search'),
     body: z.strictObject({ query: text, limit: z.int().min(1).max(50).default(5) }),
   }),
   z.object({ path: z.literal('/v1/ask'), body: z.strictObject({ query: text, question: text }) }),
 ])
+const paths = new Set<string>(request.options.map((route) => route.shape.path.value))
 
 // Project only public fields, including nested citations and usage.
 const citation = z.object({ id: text, revision: text })
@@ -50,6 +63,11 @@ function output(schema: z.ZodType, value: unknown) {
   return parsed.data
 }
 
+function completed(result: { runtimeStatus: string }) {
+  if (result?.runtimeStatus !== 'completed') throw new AppError('INVALID_OUTPUT')
+  return output(runResult, result)
+}
+
 async function dispatch(
   gateway: Gateway,
   session: string,
@@ -57,17 +75,26 @@ async function dispatch(
   signal: AbortSignal,
 ) {
   switch (input.path) {
-    case '/v1/run': {
-      const result = await gateway.run(session, input.body.input, signal)
-      if (result.runtimeStatus !== 'completed') throw new AppError('INVALID_OUTPUT')
-      return output(runResult, result)
-    }
+    case '/v1/run':
+      return completed(await gateway.run(session, input.body.input, signal))
+    case '/v1/chat':
+      if (!gateway.chat) throw new AppError('NOT_CONFIGURED')
+      return completed(await gateway.chat(session, input.body.thread, input.body.input, signal))
+    case '/v1/team':
+      if (!gateway.team) throw new AppError('NOT_CONFIGURED')
+      return completed(await gateway.team(session, input.body.input, signal))
     case '/v1/search': {
       const { query, limit } = input.body
-      return output(z.array(passage).max(limit), await gateway.search(session, query, limit, signal))
+      return output(
+        z.array(passage).max(limit),
+        await gateway.search(session, query, limit, signal),
+      )
     }
     case '/v1/ask':
-      return output(answer, await gateway.ask(session, input.body.query, input.body.question, signal))
+      return output(
+        answer,
+        await gateway.ask(session, input.body.query, input.body.question, signal),
+      )
   }
 }
 
@@ -83,12 +110,14 @@ class HttpError extends Error {
 const statusByCode = new Map<Code, number>([
   ['INVALID_INPUT', 400],
   ['DENIED', 403],
+  ['MEMORY_CONFLICT', 409],
   ['INSUFFICIENT_EVIDENCE', 422],
   ['TENANT_BUSY', 429],
   ['INVALID_OUTPUT', 502],
   ['MODEL_UNAVAILABLE', 502],
   ['MISSING_RECEIPT', 502],
   ['MODEL_LIMIT', 502],
+  ['DELEGATION_LIMIT', 502],
   ['TOOL_FAILED', 502],
   ['NOT_CONFIGURED', 503],
   ['ABORTED', 504],
@@ -104,8 +133,7 @@ function publicError(error: unknown) {
 }
 
 async function readRequest(req: IncomingMessage, max: number, signal: AbortSignal) {
-  if (!['/v1/run', '/v1/search', '/v1/ask'].includes(req.url ?? ''))
-    throw new HttpError(404, 'NOT_FOUND')
+  if (!paths.has(req.url ?? '')) throw new HttpError(404, 'NOT_FOUND')
   if (req.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED')
   const headers = req.headersDistinct
   const auth = headers.authorization
@@ -147,7 +175,8 @@ function wantsEvents(accept = '') {
     .some((item) => {
       const [type, ...params] = item.split(';')
       return (
-        type.trim() === 'text/event-stream' && !params.some((p) => /^\s*q\s*=\s*0(?:\.0*)?\s*$/.test(p))
+        type.trim() === 'text/event-stream' &&
+        !params.some((p) => /^\s*q\s*=\s*0(?:\.0*)?\s*$/.test(p))
       )
     })
 }

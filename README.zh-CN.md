@@ -4,10 +4,13 @@
 
 在已有 Node.js 服务中使用 DeepSeek Harness。把只读业务方法注册为工具，启动时核对插件能力，并从有权访问的文档中生成带来源的回答。
 
-`@yuhangwu97/dsh-app-sdk` 当前版本为 `0.1.0-dev.4`。独立社区项目，尚未发布到 npm。使用 ESM，实测 macOS arm64、Node 26.13.1、npm 11.20.0、DSH 0.2.2-rc.5。需要能启动子进程和监听本机回环端口的环境。安装依赖需要网络及约 1 GB 磁盘空间。
+`@yuhangwu97/dsh-app-sdk` 当前版本为 `0.1.0-dev.5`。独立社区项目，尚未发布到 npm。使用 ESM，实测 macOS arm64、Node 26.13.1、npm 11.20.0、DSH 0.2.2-rc.5。需要能启动子进程和监听本机回环端口的环境。安装依赖需要网络及约 1 GB 磁盘空间。
 
 | 接入目标 | 示例与指南 |
 | --- | --- |
+| 多 Agent 协作处理售后 | [完整示例](examples/service-team.mjs) · [主管与专家](docs/agent-team.md#中文说明) |
+| 会话记忆和用户偏好 | [存储、授权与清除](docs/memory.md) |
+| 有依赖关系的工作流 | [DAG、重试与执行记录](docs/dag.md#中文说明) |
 | 真实模型调用和效果检查 | [联调说明](docs/live-evaluation.md#真实模型联调) · [运行脚本](examples/live.mjs) |
 | 持久化和混合检索 | [PostgreSQL 与 pgvector](docs/postgres.md#接入指南) · [模型用量](docs/model-usage.md) |
 | 人工审批与恢复 | [运行示例](examples/checkpoint.mjs) · [状态与失败处理](docs/checkpoint.md) |
@@ -30,7 +33,11 @@ npm test
 npm run test:pack
 ```
 
-`demo` 无需密钥。售后示例加载两款真实插件和订单工具，预期看到 `eligible: true` 和 `receipts: ['lookup_order']`。课程示例分别演示纯检索、生成回答与校验引用。两个示例的模型响应由本机脚本指定，避免测试花费及随机结果。`test:pack` 将 tarball 安装到独立目录，运行外部 TypeScript 类型检查、六个离线示例和带插件的 HTTP 调用，最后清理临时目录。
+`demo` 无需密钥。售后示例加载两款真实插件和订单工具，预期看到 `eligible: true` 和 `receipts: ['lookup_order']`。课程示例分别演示纯检索、生成回答与校验引用。两个示例的模型响应由本机脚本指定，避免测试花费及随机结果。`test:pack` 将 tarball 安装到独立目录，运行外部 TypeScript 类型检查、九个离线示例和带插件的 HTTP 调用，最后清理临时目录。
+
+### 跨轮处理一笔售后请求
+
+构建后运行 `node examples/service-team.mjs`。第一轮按用户要求只记录订单号。第二轮并行查退货政策和订单，物流专家调用订单工具与计算器插件，最终生成带政策来源的客服草稿。示例订单还剩 4 天退货期。可直接查看[网关、插件与委派配置](examples/server.mjs)。
 
 ## 真实模型联调
 
@@ -38,9 +45,12 @@ npm run test:pack
 
 ```sh
 DSH_APP_BASE_URL=http://127.0.0.1:8080/v1 DSH_APP_MODEL=default_model npm run test:live -- --plugins
+DSH_APP_BASE_URL=http://127.0.0.1:8080/v1 DSH_APP_MODEL=default_model npm run test:agents:live
 ```
 
-本地 Qwen3-1.7B-4bit 连续三轮通过 12 项检查，覆盖两个租户的问答与引用、订单工具选择和计算器调用。[联调记录](docs/live-evaluation.md) 列出了样本、判定方式和限制。DeepSeek 官方接口只做过模拟响应测试。需要实测时，清除兼容服务地址，在服务端注入 `DEEPSEEK_API_KEY`，执行 `npm run test:live`。这会把合成数据发给供应商，可能计费。
+`test:agents:live` 用两个租户的随机工单号检查跨轮召回，再由物流专家调用订单工具取回各自的取件码。已用本地 Qwen3-1.7B-4bit 在内存和 PostgreSQL 上跑通。[联调说明](docs/agent-team.md#中文说明)记录了保存整句提问导致模型沿用旧指令的问题和修正方式。
+
+此前本地 Qwen3-1.7B-4bit 连续三轮通过 12 项检查，覆盖两个租户的问答与引用、订单工具选择和计算器调用。[联调记录](docs/live-evaluation.md) 列出了样本、判定方式和限制。DeepSeek 官方接口只做过模拟响应测试。需要实测时，清除兼容服务地址，在服务端注入 `DEEPSEEK_API_KEY`，执行 `npm run test:live`。这会把合成数据发给供应商，可能计费。
 
 ## 持久化知识库和审批
 
@@ -63,7 +73,7 @@ const result = await gateway.ask(sessionId, '提交地点', '实验报告交到�
 
 ## 将包引入现有应用
 
-从源码目录执行 `npm pack`，在另一个项目中执行 `npm install --ignore-scripts /path/to/yuhangwu97-dsh-app-sdk-0.1.0-dev.4.tgz`。安装后运行以下命令生成独立的知识问答示例。初始化不会覆盖已有文件。
+从源码目录执行 `npm pack`，在另一个项目中执行 `npm install --ignore-scripts /path/to/yuhangwu97-dsh-app-sdk-0.1.0-dev.5.tgz`。安装后运行以下命令生成独立的知识问答示例。初始化不会覆盖已有文件。
 
 ```sh
 npx --no-install dsh-app doctor
@@ -110,7 +120,7 @@ await importDocument(knowledge, {
 })
 ```
 
-在源码目录执行 `npm run serve -- --plugins` 可运行独立售后示例。服务仅监听本机，使用脚本模型。支持 `POST /v1/run`、`/v1/search`、`/v1/ask`。SSE 返回处理状态、心跳和最终结果或错误，模型草稿不会逐字发出。[调用示例和权限说明](docs/http.md#中文说明)包含接入步骤。
+在源码目录执行 `npm run serve -- --plugins` 可运行独立售后示例。服务仅监听本机，使用脚本模型。支持 `POST /v1/run`、`/v1/search`、`/v1/ask`、`/v1/chat`、`/v1/team`。SSE 返回处理状态、心跳和最终结果或错误，模型草稿不会逐字发出。[调用示例和权限说明](docs/http.md#中文说明)包含接入步骤。
 
 ## 引入社区插件
 
@@ -152,8 +162,12 @@ console.log(await createAgent({ plugins }).ready())
 |---|---|
 | `tool` | 字符串、数字、整数、布尔参数，宿主执行 Zod 校验与授权。返回 JSON 字节数上限 64000 |
 | `createAgent` | 每次运行新建 DSH 进程、工作目录和本机工具通道，默认 60 秒超时。拒绝斜杠开头的输入。无跨次会话恢复 |
+| `createAgentTeam` | 主管可委派给已授权的专家，整次请求共享模型调用上限，各自拥有独立工具集 |
+| `createMemory` | 按租户、用户和会话读取历史，偏好按用户共享。宿主选择保留内容，支持 PostgreSQL |
+| `dag<I>()` | 根据依赖调度节点，限制并发，对明确声明的幂等读取按策略重试，记录每步耗时与状态 |
+| `estimateTokenCost` | 按业务方提供的费率估算费用。[用量与追踪](docs/model-usage.md)说明了缺失数据的处理方式 |
 | `requiredTools` | 必须收到指定业务工具的成功回执。只约束工具名称，授权回调还需绑定目标资源与参数。不会校验自然语言结论 |
-| `createTenantGateway` | 按服务端会话解析用户与租户，绑定模型、工具、插件、知识源和并发限制。提供 `run`、`search`、`ask` |
+| `createTenantGateway` | 按服务端会话解析用户与租户，绑定模型、工具、插件、知识源和并发限制。提供 `run`、`search`、`ask` 和可选的 `chat`、`team` |
 | `postgresKnowledge` | 持久化分段与权限，按版本替换，支持关键词和 pgvector 精确检索、排序融合、回查撤权 |
 | `approvalCheckpoint` | 暂停、审批、拒绝、恢复及结果重放。可使用内存或 PostgreSQL 存储 |
 | `usage` | 成功运行后汇总各轮输入、输出、缓存命中及总 Token 数。缺报时返回空值 |

@@ -54,6 +54,9 @@ try {
     'tenant.mjs',
     'checkpoint.mjs',
     'server.mjs',
+    'memory.mjs',
+    'dag.mjs',
+    'service-team.mjs',
   ]) {
     await copyFile(join('examples', name), join(dir, name))
   }
@@ -70,7 +73,15 @@ try {
   ])
   run(process.execPath, ['support.mjs'])
   run(process.execPath, ['course.mjs'])
-  for (const example of ['workflow.mjs', 'knowledge.mjs', 'tenant.mjs', 'checkpoint.mjs'])
+  for (const example of [
+    'workflow.mjs',
+    'knowledge.mjs',
+    'tenant.mjs',
+    'checkpoint.mjs',
+    'memory.mjs',
+    'dag.mjs',
+    'service-team.mjs',
+  ])
     run(process.execPath, [example])
   const { startDemoServer } = await import(pathToFileURL(join(dir, 'server.mjs')).href)
   const server = await startDemoServer({ port: 0, plugins: true })
@@ -85,7 +96,18 @@ try {
     const result = await response.json()
     assert.deepEqual(result.receipts, ['lookup_order'])
     assert.deepEqual(result.executedTools, ['lookup_order', 'evaluate_expression'])
-    console.log('PASS installed HTTP service with catalog plugins')
+    const delegated = await fetch('http://127.0.0.1:' + server.address().port + '/v1/team', {
+      method: 'POST',
+      headers: { authorization: 'Bearer demo-session', 'content-type': 'application/json' },
+      body: JSON.stringify({ input: 'Check order A41' }),
+      signal: AbortSignal.timeout(60000),
+    })
+    assert.equal(delegated.status, 200)
+    const team = await delegated.json()
+    assert.deepEqual(team.receipts, ['delegate'])
+    assert.equal(team.modelCalls, 5)
+    assert.ok(!('delegations' in team || 'trace' in team))
+    console.log('PASS installed HTTP service and delegated lookup with catalog plugins')
   } finally {
     server.close()
     server.closeAllConnections()
