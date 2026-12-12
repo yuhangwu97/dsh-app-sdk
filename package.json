@@ -1,0 +1,53 @@
+{
+  "name": "@yuhangwu97/dsh-app-sdk",
+  "version": "0.1.0-dev.1",
+  "private": true,
+  "type": "module",
+  "description": "Integrate DeepSeek Harness plugins, business tools, typed workflows and cited knowledge retrieval into Node.js apps.",
+  "engines": {
+    "node": ">=24.9.0"
+  },
+  "files": [
+    "dist",
+    "examples",
+    "README.zh-CN.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "import": "./dist/testing.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "demo": "npm run build && node examples/support.mjs && node examples/course.mjs",
+    "prepack": "npm run build",
+    "test:pack": "node scripts/smoke.mjs",
+    "doctor": "npm run build && node dist/cli.js doctor",
+    "plugins:verify": "npm run build && node dist/cli.js plugins verify examples/plugins.json"
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh-sdk-client": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
+    "zod": "4.6.6"
+  },
+  "devDependencies": {
+    "dsh-plugin-calculator": "0.2.1",
+    "dsh-message-datetime": "0.1.3",
+    "typescript": "5.9.3",
+    "@types/node": "24.10.1"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yuhangwu97/dsh-app-sdk.git"
+  },
+  "bin": {
+    "dsh-app": "dist/cli.js"
+  }
+}

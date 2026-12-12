@@ -1,0 +1,63 @@
+import { execFileSync } from 'node:child_process'
+import { join, resolve } from 'node:path'
+import { mkdtemp, rm, writeFile, copyFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { readFileSync } from 'node:fs'
+
+const dir = await mkdtemp(join(tmpdir(), 'sdk-consumer-'))
+const npm = process.env.npm_execpath
+if (!npm) throw Error('Use npm run test:pack')
+const pkg = JSON.parse(readFileSync('package.json', 'utf8'))
+const run = (cmd, args) => execFileSync(cmd, args, { cwd: dir, stdio: 'inherit' })
+try {
+  execFileSync(process.execPath, [npm, 'pack', '--pack-destination', dir, '--silent'], {
+    stdio: 'inherit',
+  })
+  const file = pkg.name.slice(1).replace('/', '-') + '-' + pkg.version + '.tgz'
+  const dependencies = {
+    [pkg.name]: 'file:./' + file,
+    'dsh-message-datetime': pkg.devDependencies['dsh-message-datetime'],
+    'dsh-plugin-calculator': pkg.devDependencies['dsh-plugin-calculator'],
+  }
+  await writeFile(
+    join(dir, 'package.json'),
+    JSON.stringify({ type: 'module', private: true, dependencies }),
+  )
+  run(process.execPath, [
+    npm,
+    'install',
+    '--prefer-offline',
+    '--ignore-scripts',
+    '--no-fund',
+    '--no-audit',
+    '--fetch-retries=1',
+  ])
+  const cli = join(dir, 'node_modules', '.bin', 'dsh-app')
+  const manifest = join(dir, 'plugins.json')
+  await copyFile('examples/plugins.json', manifest)
+  run(cli, ['doctor', '--json'])
+  run(cli, ['plugins', 'verify', manifest, '--json'])
+  run(cli, ['init'])
+  run(process.execPath, ['dsh-example.mjs'])
+  for (const name of ['plugins.mjs', 'support.mjs', 'course.mjs']) {
+    await copyFile(join('examples', name), join(dir, name))
+  }
+  await copyFile('test/consumer.ts', join(dir, 'consumer.ts'))
+  run(process.execPath, [
+    resolve('node_modules/typescript/bin/tsc'),
+    '--noEmit',
+    '--strict',
+    '--module',
+    'NodeNext',
+    '--target',
+    'ES2023',
+    'consumer.ts',
+  ])
+  run(process.execPath, ['support.mjs'])
+  run(process.execPath, ['course.mjs'])
+  if (process.env.SDK_PACK_DIR) {
+    await copyFile(join(dir, file), join(process.env.SDK_PACK_DIR, file))
+  }
+} finally {
+  await rm(dir, { recursive: true, force: true })
+}
