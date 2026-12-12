@@ -59,3 +59,73 @@ test('plugin compatibility report checks behavior as well as versions', async ()
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+async function withReport(check) {
+  const dir = await mkdtemp(resolve('.sdk-cli-'))
+  try {
+    const file = join(dir, 'plugins.json')
+    const samples = JSON.parse(await readFile('examples/plugins.json', 'utf8'))
+    await check(samples, async (entries, code = 0, format = '--json') => {
+      await writeFile(file, JSON.stringify(entries))
+      const proc = spawnSync(process.execPath, [cli, 'plugins', 'report', file, format], {
+        encoding: 'utf8',
+        timeout: 45000,
+      })
+      assert.equal(proc.status, code, proc.stderr)
+      assert.doesNotMatch(proc.stdout + proc.stderr, /REPORT_CANARY|\.sdk-cli-/)
+      return format === '--json' ? JSON.parse(proc.stdout) : proc.stdout
+    })
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
+test('report verifies each plugin and its probes, then checks the full composition', async () => {
+  await withReport(async ([calc, clock], report) => {
+    const result = await report([calc, clock])
+    assert.equal(result.ok, true)
+    assert.equal(result.schemaVersion, 1)
+    assert.deepEqual(
+      result.plugins.map((p) => p.code),
+      ['PASS', 'PASS'],
+    )
+    assert.deepEqual(result.plugins[0].verifiedTools, ['evaluate_expression'])
+    assert.equal(result.plugins[1].contextChecks, 1)
+    assert.deepEqual(result.combined.verifiedTools, ['evaluate_expression'])
+    assert.equal(result.combined.contextChecks, 1)
+  })
+})
+
+test('report retains successful rows after a failed probe without echoing its input or output', async () => {
+  await withReport(async ([calc, clock], report) => {
+    calc.probe.expectedText = 'REPORT_CANARY'
+    const result = await report([calc, clock], 1)
+    assert.equal(result.ok, false)
+    assert.deepEqual(
+      result.plugins.map((p) => p.code),
+      ['MISSING_RECEIPT', 'PASS'],
+    )
+    assert.equal(result.combined.code, 'MISSING_RECEIPT')
+  })
+})
+
+test('report flags a combination-only tool name conflict', async () => {
+  await withReport(async ([calc], report) => {
+    const result = await report([calc, { ...calc, id: 'second' }], 1)
+    assert.deepEqual(
+      result.plugins.map((p) => p.code),
+      ['PASS', 'PASS'],
+    )
+    assert.equal(result.combined.code, 'INVALID_INPUT')
+    assert.equal(result.ok, false)
+  })
+})
+
+test('markdown skips a malformed combination without suppressing valid rows', async () => {
+  await withReport(async ([, clock], report) => {
+    const body = await report([{ config: 'REPORT_CANARY' }, clock], 1, '--markdown')
+    assert.match(body, /Invalid entry \| INVALID_MANIFEST/)
+    assert.match(body, /dsh-message-datetime@0\.1\.3 \| PASS/)
+    assert.match(body, /Standalone passes 1\/2 · Combined check SKIPPED_INVALID_MANIFEST/)
+  })
+})

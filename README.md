@@ -4,7 +4,14 @@
 
 Connect **DeepSeek Harness** to a Node.js application. Keep authorization and business logic in your service, check which plugins actually work, and validate citations against documents the current user can read.
 
-Independent TypeScript developer preview. The source and local tarball use `@yuhangwu97/dsh-app-sdk`. No npm release yet.
+Independent TypeScript developer preview `0.1.0-dev.2`. The source and local tarball use `@yuhangwu97/dsh-app-sdk`. No npm release yet.
+
+| Task | Start here |
+| --- | --- |
+| Run a live model with DSH | [Local or hosted evaluation](docs/live-evaluation.md) |
+| Import Markdown and check access | [Index updates](examples/knowledge.mjs) · [Tenant gateway](docs/tenant-gateway.md) |
+| Combine business operations | [Parallel reads and branches](docs/workflow.md) |
+| Check installed DSH plugins | [Compatibility reports](docs/plugin-compatibility.md) |
 
 ## Try it without an API key
 
@@ -15,18 +22,18 @@ git clone https://github.com/yuhangwu97/dsh-app-sdk.git
 cd dsh-app-sdk
 npm ci --ignore-scripts --no-audit --no-fund
 npm run doctor
-npm run plugins:verify
+npm run plugins:report
 npm run demo
 ```
 
-The examples run real DSH subprocesses with local scripted model responses. The support example checks a return policy and produces a `lookup_order` receipt. The course example searches as a student, excludes teacher-only notes and returns the reference `lab-1@3`.
+The Agent examples run real DSH subprocesses with local scripted model responses. The support example checks a return policy and produces a `lookup_order` receipt. The course example searches as a student, excludes teacher-only notes and returns the reference `lab-1@3`.
 
 ## Use it in an existing service
 
 Run `npm pack` in this repository. In a different Node.js project, install the resulting tarball. Use its actual path.
 
 ```sh
-npm install --ignore-scripts /path/to/yuhangwu97-dsh-app-sdk-0.1.0-dev.1.tgz
+npm install --ignore-scripts /path/to/yuhangwu97-dsh-app-sdk-0.1.0-dev.2.tgz
 npx --no-install dsh-app doctor
 npx --no-install dsh-app init
 node dsh-example.mjs
@@ -59,7 +66,15 @@ console.log(result.receipts) // ['lookup_order']
 
 In a service, derive the principal from the authenticated request. Check the target record in `authorize` and pass the supplied abort signal to downstream queries. The model sees only the schema-approved result. A required receipt confirms that the named handler succeeded. Your service must still validate the requested resource, business decision and response.
 
-**Optional live run.** After building, explicitly set `DEEPSEEK_API_KEY` in the server environment and run `node examples/course.mjs --live`. This sends the synthetic question and course excerpt to DeepSeek and may incur charges. The live path has not been tested in this preview. The SDK does not load your personal DSH profile.
+## Try a live model
+
+With a streaming, tool-capable OpenAI-compatible server on loopback, select its base URL and model ID.
+
+```sh
+DSH_APP_BASE_URL=http://127.0.0.1:8080/v1 DSH_APP_MODEL=default_model npm run test:live -- --plugins
+```
+
+On local Qwen3-1.7B-4bit, three runs passed 12 checks covering two tenant-specific questions, tool selection and calculator use. See [the setup and limits](docs/live-evaluation.md). The official DeepSeek route has only been tested with HTTP fixtures. To try it, leave the base URL unset, provide `DEEPSEEK_API_KEY` on the server and run `npm run test:live`. This sends synthetic data to the provider and may incur charges.
 
 ## Check plugins before use
 
@@ -69,6 +84,18 @@ Review the code of every plugin before running it. The CLI executes the installe
 | --- | --- |
 | `dsh-plugin-calculator@0.2.1` | Four tools advertised. The `evaluate_expression` probe must return `17*23 = 391` |
 | `dsh-message-datetime@0.1.3` | The first request must include a clock marker |
+
+For a standalone check per plugin and a combined check, use `npm run plugins:report`. To use the same manifest in your application, install the reviewed versions in the project that owns the manifest.
+
+```sh
+npm install --ignore-scripts --save-exact dsh-plugin-calculator@0.2.1 dsh-message-datetime@0.1.3
+```
+
+```js
+import { createAgent, loadPlugins } from '@yuhangwu97/dsh-app-sdk'
+const plugins = await loadPlugins(new URL('./plugins.json', import.meta.url))
+console.log(await createAgent({ plugins }).ready())
+```
 
 A failed check returns a nonzero exit code. `PLUGIN_CAPABILITY_MISSING` means an expected package, version, tool or marker was unavailable. `UNEXPECTED_TOOL` means an undeclared tool appeared. `MISSING_RECEIPT` means a required business call or the configured probe result was absent. See [the CLI tests](test/cli.test.mjs) for failure cases.
 
@@ -80,12 +107,14 @@ A failed check returns a nonzero exit code. `PLUGIN_CAPABILITY_MISSING` means an
 | --- | --- |
 | `createAgent` | Each run gets its own DSH process, temporary home, workspace and local tool bridge. Timeout defaults to 60 seconds per invocation. Slash commands are rejected. |
 | `tool` | Scalar arguments, host-side Zod validation and an authorization callback. Results are limited to 64,000 JSON bytes. |
-| `workflow<I>()` | Typed serial steps. Exceptions stop the sequence. No persistent checkpointing or automatic retries. |
+| `workflow<I>()` | Typed steps, bounded parallel reads and conditional branches. Exceptions stop the sequence. No persistent checkpointing or automatic retries. |
+| `createTenantGateway` | Resolve identity from a server session. Pin each tenant’s model, tools, plugins, knowledge and concurrency limit. Exposes `run`, `search` and `ask`. |
+| `markdownKnowledge` | In-memory section and paragraph search with Han character pairs, per-document permissions, revision checks and deletion. |
 | `textKnowledge` | Tenant and reader filters precede in-memory keyword ranking. Replace the `Knowledge` interface with an authorized search service for your own index. |
-| `askKnowledge` | Checks the model's source numbers against retrieved passages, then rechecks access and revision. A valid citation does not prove every claim in the answer. |
+| `askKnowledge` | Checks the model's source numbers against retrieved passages, then rechecks access, revision and text for every supplied passage. A valid citation does not prove every claim in the answer. |
 
-Run `npm test` for the local suite. `npm run test:pack` installs the npm tarball in a temporary consumer project, type-checks the external API and runs the CLI and both examples.
+Run `npm test` for the local suite. `npm run test:pack` installs the npm tarball in a temporary consumer project, type-checks the external API and runs the CLI and five offline examples.
 
 ### Trust boundary
 
-Use trusted plugins and read-only data. Plugins run in the DSH child process and can access its environment, including model credentials and the local bridge token. Independent directories and tool filters provide no OS-level tenant isolation. Do not run untrusted plugins or serve mutually untrusted tenants with this preview. Review [upstream safety guidance](https://github.com/deepseek-ai/deepseek-harness/blob/master/SAFETY.md) before deployment.
+Use trusted plugins and read-only data. Plugins run in the DSH child process and can access its environment, including temporary tokens for the host model and tool bridges. The long-lived provider key stays in the host configuration. Independent directories and tool filters provide no OS-level tenant isolation. Do not run untrusted plugins or serve mutually untrusted tenants with this preview. Review [upstream safety guidance](https://github.com/deepseek-ai/deepseek-harness/blob/master/SAFETY.md) before deployment.

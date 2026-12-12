@@ -1,13 +1,5 @@
-// Resolve packages in the consumer project, independent of the DSH working directory.
-export const calculator = {
-  id: 'calculator',
-  entry: import.meta.resolve('dsh-plugin-calculator'),
-  tools: ['basic_arithmetic', 'scientific_calculation', 'unit_conversion', 'evaluate_expression'],
-}
-export const clock = {
-  id: 'clock',
-  entry: import.meta.resolve('dsh-message-datetime'),
-  tools: [],
-  contextIncludes: 'Current time:',
-  config: { timeZone: 'Asia/Singapore' },
-}
+import { loadPlugins } from '@yuhangwu97/dsh-app-sdk'
+
+const plugins = await loadPlugins(new URL('./plugins.json', import.meta.url))
+export const calculator = plugins.find((plugin) => plugin.id === 'calculator')
+export const clock = plugins.find((plugin) => plugin.id === 'clock')

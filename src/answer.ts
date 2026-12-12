@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { AppError, identity, type Knowledge, type Principal } from './core.js'
+import { AppError, identity, type Knowledge, type Passage, type Principal } from './core.js'
 
 export interface AnswerOptions {
   knowledge: Knowledge
@@ -13,6 +13,19 @@ const answer = z.strictObject({
   answer: z.string().trim().min(1),
   citations: z.array(z.number().int().positive()).min(1),
 })
+
+// A model can use text it never cites. Recheck every passage it saw.
+export function assertSources(sources: readonly Passage[], current: readonly Passage[]) {
+  if (
+    sources.some(
+      (source) =>
+        !current.some(
+          (p) => p.id === source.id && p.revision === source.revision && p.text === source.text,
+        ),
+    )
+  )
+    throw new AppError('INSUFFICIENT_EVIDENCE')
+}
 
 /** Citation numbers refer to this request only. Always rebuild citations from the host's own results. */
 export async function askKnowledge(options: AnswerOptions, principal: Principal) {
@@ -40,16 +53,10 @@ export async function askKnowledge(options: AnswerOptions, principal: Principal)
   if (!parsed.success) throw new AppError('INSUFFICIENT_EVIDENCE')
   const current = await knowledge.search(query, who)
   signal?.throwIfAborted()
+  assertSources(sources, current)
   const citations = [...new Set(parsed.data.citations)].map((index) => {
     const source = sources[index - 1]
-    if (
-      !source ||
-      !current.some(
-        (p) => p.id === source.id && p.revision === source.revision && p.text === source.text,
-      )
-    ) {
-      throw new AppError('INSUFFICIENT_EVIDENCE')
-    }
+    if (!source) throw new AppError('INSUFFICIENT_EVIDENCE')
     return { id: source.id, revision: source.revision }
   })
   return { answer: parsed.data.answer, citations }

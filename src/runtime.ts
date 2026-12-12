@@ -7,7 +7,10 @@ import { mkdtemp, rm, writeFile, access } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { AppError, type BusinessTool, type Context } from './core.js'
-import { frames, type Script } from './testing.js'
+import { frames } from './testing.js'
+import { modelTarget, openAiAdapter, type Model } from './model.js'
+import { pipeline } from 'node:stream/promises'
+import { Readable } from 'node:stream'
 
 export interface Plugin {
   id: string
@@ -21,7 +24,10 @@ export interface RuntimeOptions {
   tools: readonly BusinessTool[]
   plugins: readonly Plugin[]
   timeoutMs: number
-  model: { apiKey: string; name?: string } | { script: Script }
+  model: Model
+  maxModelCalls: number
+  checkAccess?: () => Promise<void>
+  maxTokens?: number
 }
 
 async function readJson(req: IncomingMessage, max: number) {
@@ -35,7 +41,7 @@ async function readJson(req: IncomingMessage, max: number) {
   return JSON.parse(Buffer.concat(chunks).toString())
 }
 
-async function patchFile(root: string, opts: RuntimeOptions) {
+async function patchFile(root: string, opts: RuntimeOptions, url: string) {
   const path = join(root, 'service.patch.yml')
   const tools = opts.tools.map(({ name, description, parameters }) => ({
     name,
@@ -43,6 +49,9 @@ async function patchFile(root: string, opts: RuntimeOptions) {
     parameters,
   }))
   const insert = []
+  if ('protocol' in opts.model && opts.model.protocol === 'openai') {
+    insert.push(openAiAdapter(opts.model.name, url))
+  }
   if (tools.length)
     insert.push({
       id: 'business-tools',
@@ -72,7 +81,11 @@ async function patchFile(root: string, opts: RuntimeOptions) {
 export async function runOnce(opts: RuntimeOptions, prompt: string, context: Context, probe = false) {
   const { model } = opts
   const script = 'script' in model ? model.script : undefined
-  if (!script && (!('apiKey' in model) || !model.apiKey?.trim())) throw new AppError('NOT_CONFIGURED')
+  const target = modelTarget(model)
+  if (!script && !target?.openAI && (!('apiKey' in model) || !model.apiKey?.trim()))
+    throw new AppError('NOT_CONFIGURED')
+  const modelToken = randomUUID()
+  let modelCalls = 0
   const token = randomUUID()
   const done = new AbortController()
   const signal = AbortSignal.any([context.signal, AbortSignal.timeout(opts.timeoutMs), done.signal])
@@ -80,10 +93,57 @@ export async function runOnce(opts: RuntimeOptions, prompt: string, context: Con
   let failure: AppError | undefined
   let step = 0
   const server = createServer(async (req, res) => {
-    if (req.method !== 'POST' || signal.aborted) return res.writeHead(404).end()
+    if (req.method !== 'POST' || signal.aborted || failure) return res.writeHead(404).end()
     try {
-      if (script && req.url?.startsWith('/v1/messages')) {
-        const reply = script(await readJson(req, 4_000_000), step)
+      if (req.url === (target?.path ?? '/v1/messages')) {
+        const allowed = target?.openAI
+          ? req.headers.authorization === 'Bearer ' + modelToken
+          : req.headers['x-api-key'] === modelToken
+        if (!allowed) return res.writeHead(403).end()
+        const payload = await readJson(req, 4_000_000)
+        if (!probe) await opts.checkAccess?.()
+        signal.throwIfAborted()
+        if (++modelCalls > opts.maxModelCalls) throw new AppError('MODEL_LIMIT')
+        if (target && !('script' in model)) {
+          if (payload.model !== target.name) throw new AppError('DENIED')
+          const headers: Record<string, string> = {
+            'content-type': 'application/json',
+            accept: 'text/event-stream',
+          }
+          if (target.openAI) {
+            if (model.apiKey) headers.authorization = 'Bearer ' + model.apiKey
+          } else {
+            headers['x-api-key'] = model.apiKey!
+            headers['anthropic-version'] = '2023-06-01'
+            const beta = req.headers['anthropic-beta']
+            if (typeof beta === 'string') headers['anthropic-beta'] = beta
+          }
+          if (opts.maxTokens) payload.max_tokens = opts.maxTokens
+          const upstream = await fetch(target.url, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(payload),
+            redirect: 'error',
+            signal,
+          }).catch(() => {
+            throw new AppError('MODEL_UNAVAILABLE')
+          })
+          if (!upstream.ok || !upstream.body) {
+            await upstream.body?.cancel()
+            throw new AppError('MODEL_UNAVAILABLE', 'HTTP ' + upstream.status)
+          }
+          res.writeHead(200, {
+            'content-type': upstream.headers.get('content-type') ?? 'text/event-stream',
+          })
+          await pipeline(
+            Readable.fromWeb(upstream.body as import('node:stream/web').ReadableStream),
+            res,
+            { signal },
+          )
+          return
+        }
+        if (!script) throw new AppError('NOT_CONFIGURED')
+        const reply = script(payload, step)
         res.writeHead(200, { 'content-type': 'text/event-stream' }).end(frames(reply, step++))
         return
       }
@@ -93,32 +153,36 @@ export async function runOnce(opts: RuntimeOptions, prompt: string, context: Con
       const { name, args } = await readJson(req, 64_000)
       const tool = opts.tools.find((t) => t.name === name)
       if (!tool || failure) throw new AppError('DENIED')
-      const text = await tool.invoke(args, { ...context, signal })
+      await opts.checkAccess?.()
+      const text = await tool.invoke(args, { ...context, signal, checkAccess: opts.checkAccess })
       signal.throwIfAborted()
+      await opts.checkAccess?.()
       receipts.push(tool.name)
       res.writeHead(200, { 'content-type': 'application/json' }).end(text)
     } catch (error) {
       failure ??= error instanceof AppError ? error : new AppError('TOOL_FAILED')
-      res.writeHead(400).end()
+      if (!res.headersSent) res.writeHead(400).end()
+      else res.destroy()
     }
   })
   let runtime: DeepSeekHarness | undefined
   const root = await mkdtemp(join(tmpdir(), 'dsh-app-'))
   try {
-    const patch = await patchFile(root, opts)
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')
     const addr = server.address()
     if (!addr || typeof addr === 'string') throw new AppError('RUNTIME_FAILED')
     const url = 'http://127.0.0.1:' + addr.port
+    const patch = await patchFile(root, opts, url)
     runtime = new DeepSeekHarness({
       profile: 'sdk-minimal',
       patches: [patch],
       cwd: root,
       processCwd: root,
       dshHome: join(root, 'dsh'),
-      provider: 'deepseek-official',
-      model: 'name' in model ? model.name : 'deepseek-v4-flash',
+      provider: target?.openAI ? 'app-gateway' : 'deepseek-official',
+      model: target?.name ?? 'deepseek-v4-flash',
+      maxTokens: opts.maxTokens,
       env: {
         HOME: root,
         PATH: process.env.PATH,
@@ -126,9 +190,9 @@ export async function runOnce(opts: RuntimeOptions, prompt: string, context: Con
         DSH_PRIMARY_RUNTIME: '',
         APP_TOKEN: token,
         APP_BRIDGE: url,
-        ...('script' in model
-          ? { DEEPSEEK_API_KEY: 'local-only', DEEPSEEK_BASE_URL: url }
-          : { DEEPSEEK_API_KEY: model.apiKey }),
+        DEEPSEEK_API_KEY: modelToken,
+        DEEPSEEK_BASE_URL: url,
+        APP_MODEL_TOKEN: modelToken,
       },
       initializeTimeoutMs: Math.min(20_000, opts.timeoutMs),
       requestTimeoutMs: opts.timeoutMs,
@@ -146,7 +210,26 @@ export async function runOnce(opts: RuntimeOptions, prompt: string, context: Con
         throw new AppError('TOOL_FAILED')
       if (result.finishReason !== 'completed' || !result.finalResponse.trim())
         throw new AppError('RUNTIME_FAILED')
-      return { text: result.finalResponse, receipts, runtimeStatus: result.finishReason }
+      // Publish correlated tool names, never the arguments, prompts or raw return values.
+      const calls = new Map<string, string>()
+      const executedTools: string[] = []
+      for (const event of result.events) {
+        if (event.type === 'assistant/message') {
+          for (const block of event.data.message.content) {
+            if (block.type === 'tool-call') calls.set(block.id, block.name)
+          }
+        } else if (event.type === 'tool/result') {
+          const name = calls.get(event.data.message.toolCallId)
+          if (name) executedTools.push(name)
+        }
+      }
+      return {
+        text: result.finalResponse,
+        receipts,
+        executedTools,
+        runtimeStatus: result.finishReason,
+        modelCalls,
+      }
     } finally {
       signal.removeEventListener('abort', abort)
     }

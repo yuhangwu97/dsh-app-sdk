@@ -43,6 +43,8 @@ test('native plugin, host tool and context injection all reach the runtime', asy
   assert.equal(report.tools.length, 5)
   const result = await agent.run('Order A42', who)
   assert.deepEqual(result.receipts, [read.tool])
+  assert.deepEqual(result.executedTools, [read.tool, 'evaluate_expression'])
+  assert.equal(result.modelCalls, 3)
   assert.deepEqual(calls, [who])
   assert.match(final, /Current time:/)
   assert.match(final, /17\*23 = 391/)

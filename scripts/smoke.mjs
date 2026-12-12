@@ -37,9 +37,17 @@ try {
   await copyFile('examples/plugins.json', manifest)
   run(cli, ['doctor', '--json'])
   run(cli, ['plugins', 'verify', manifest, '--json'])
+  run(cli, ['plugins', 'report', manifest, '--json'])
   run(cli, ['init'])
   run(process.execPath, ['dsh-example.mjs'])
-  for (const name of ['plugins.mjs', 'support.mjs', 'course.mjs']) {
+  for (const name of [
+    'plugins.mjs',
+    'support.mjs',
+    'course.mjs',
+    'workflow.mjs',
+    'knowledge.mjs',
+    'tenant.mjs',
+  ]) {
     await copyFile(join('examples', name), join(dir, name))
   }
   await copyFile('test/consumer.ts', join(dir, 'consumer.ts'))
@@ -55,6 +63,7 @@ try {
   ])
   run(process.execPath, ['support.mjs'])
   run(process.execPath, ['course.mjs'])
+  for (const example of ['workflow.mjs', 'knowledge.mjs', 'tenant.mjs']) run(process.execPath, [example])
   if (process.env.SDK_PACK_DIR) {
     await copyFile(join(dir, file), join(process.env.SDK_PACK_DIR, file))
   }

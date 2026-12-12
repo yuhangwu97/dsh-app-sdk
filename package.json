@@ -1,6 +1,6 @@
 {
   "name": "@yuhangwu97/dsh-app-sdk",
-  "version": "0.1.0-dev.1",
+  "version": "0.1.0-dev.2",
   "private": true,
   "type": "module",
   "description": "Integrate DeepSeek Harness plugins, business tools, typed workflows and cited knowledge retrieval into Node.js apps.",
@@ -10,6 +10,7 @@
   "files": [
     "dist",
     "examples",
+    "docs",
     "README.zh-CN.md"
   ],
   "exports": {
@@ -24,14 +25,17 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "npm run build && node --test test/*.test.mjs",
-    "demo": "npm run build && node examples/support.mjs && node examples/course.mjs",
+    "test": "npm run build && node --test --test-concurrency=2 test/*.test.mjs",
+    "demo": "npm run build && node examples/support.mjs && node examples/course.mjs && node examples/knowledge.mjs && node examples/workflow.mjs && node examples/tenant.mjs",
     "prepack": "npm run build",
     "test:pack": "node scripts/smoke.mjs",
     "doctor": "npm run build && node dist/cli.js doctor",
-    "plugins:verify": "npm run build && node dist/cli.js plugins verify examples/plugins.json"
+    "plugins:verify": "npm run build && node dist/cli.js plugins verify examples/plugins.json",
+    "test:live": "npm run build && node examples/live.mjs",
+    "plugins:report": "npm run build && node dist/cli.js plugins report examples/plugins.json --markdown"
   },
   "dependencies": {
+    "@deepseek-ai/dsh-llm-pi-ai": "0.2.2-rc.5",
     "@deepseek-ai/dsh-sdk-client": "0.2.2-rc.5",
     "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
     "zod": "4.6.6"

@@ -1,4 +1,12 @@
-import { createAgent, workflow, tool, z } from '@yuhangwu97/dsh-app-sdk'
+import {
+  loadPlugins,
+  createTenantGateway,
+  markdownKnowledge,
+  createAgent,
+  workflow,
+  tool,
+  z,
+} from '@yuhangwu97/dsh-app-sdk'
 import { scripted } from '@yuhangwu97/dsh-app-sdk/testing'
 const toolSpec = tool({
   name: 'read_course',
@@ -17,3 +25,32 @@ void bot
 void p
 // @ts-expect-error A numeric input must not be accepted.
 flow.run(13, { tenant: 'one', user: 'user' })
+
+const delivery = workflow<string>()
+  .parallel({ stock: async (s) => s.length, price: (s) => s.toUpperCase() }, { concurrency: 2 })
+  .branch(
+    (v) => v.stock > 0,
+    (v) => v.price,
+    () => false as const,
+  )
+const estimate: Promise<string | false> = delivery.run('x', { tenant: 'store', user: 'l' })
+void estimate
+// @ts-expect-error The prior step has a string or false, not a stock property.
+delivery.step((v) => v.stock)
+const knowledge = markdownKnowledge()
+knowledge.upsert({ tenant: 'store', id: 'x', revision: '1', markdown: 'available' })
+const gateway = createTenantGateway<string>({
+  authenticate: (s) => (s ? { tenant: 'store', user: 'l' } : null),
+  tenants: [
+    {
+      tenant: 'store',
+      knowledge,
+      agent: { model: { protocol: 'openai', baseURL: 'http://127.0.0.1:8080/v1', name: 'local' } },
+    },
+  ],
+})
+gateway.search('session', 'available')
+// @ts-expect-error Only host session IDs accepted here.
+gateway.search({ tenant: 'store', user: 'l' }, 'available')
+const installed = await loadPlugins(new URL('./plugins.json', import.meta.url))
+createAgent({ plugins: installed })
