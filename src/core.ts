@@ -106,6 +106,8 @@ export interface Passage {
   text: string
 }
 export interface Knowledge {
+  /** Optional direct reload by source ID. Enforce the same permissions as search. */
+  reload?(ids: readonly string[], who: Principal): Promise<Passage[]>
   search(query: string, who: Principal, limit?: number): Promise<Passage[]>
 }
 

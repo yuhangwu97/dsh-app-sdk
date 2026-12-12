@@ -1,0 +1,319 @@
+import { AppError, identity, type Knowledge, type Passage, type Principal } from './core.js'
+import { documentSchema, keywords, splitDocument, type MarkdownDocument } from './knowledge.js'
+import type { CheckpointStore } from './checkpoint.js'
+export { postgresSchema } from './postgres-schema.js'
+
+// Structural subset of pg.Pool. Applications supply and own their connections.
+interface Connection {
+  query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>
+  release(destroy?: boolean): void
+}
+export interface PostgresPool {
+  connect(): Promise<Connection>
+}
+
+export interface EmbeddingModel {
+  /** Include the model revision and preprocessing version. */
+  id: string
+  dimensions: number
+  minSimilarity: number
+  embed(text: string, kind: 'query' | 'passage'): Promise<readonly number[]>
+}
+export interface PostgresOptions {
+  tenant: string
+  reader: PostgresPool
+  writer?: PostgresPool
+  embedding?: EmbeddingModel
+  /** One score per visible candidate. A higher score ranks earlier. */
+  rerank?: (query: string, candidates: readonly Readonly<Passage>[]) => Promise<readonly number[]>
+}
+export interface PostgresKnowledge extends Knowledge {
+  upsert(doc: MarkdownDocument, expectedRevision?: string): Promise<void>
+  remove(tenant: string, id: string, expectedRevision: string): Promise<boolean>
+}
+
+async function transaction<T>(
+  pool: PostgresPool,
+  tenant: string,
+  purpose: 'read' | 'ingest' | 'workflow',
+  action: (c: Connection) => Promise<T>,
+): Promise<T> {
+  const c = await pool.connect()
+  let destroy = false
+  try {
+    await c.query(purpose === 'read' ? 'BEGIN READ ONLY' : 'BEGIN')
+    // Application traffic never uses the schema owner or an RLS-bypassing role.
+    const binding = await c.query(
+      `SELECT 1 FROM dsh_app.bindings b JOIN pg_catalog.pg_roles r ON r.rolname=b.login
+      WHERE b.login=session_user AND current_user=session_user AND NOT r.rolsuper AND NOT r.rolbypassrls
+      AND b.tenant=$1 AND b.purpose=$2`,
+      [tenant, purpose],
+    )
+    if (binding.rows.length !== 1) throw new AppError('DENIED')
+    const result = await action(c)
+    await c.query('COMMIT')
+    return result
+  } catch (e) {
+    try {
+      await c.query('ROLLBACK')
+    } catch {
+      destroy = true
+    }
+    throw e
+  } finally {
+    c.release(destroy)
+  }
+}
+
+function nonempty(s: unknown): s is string {
+  return typeof s === 'string' && !!s.trim() && !s.includes('\0')
+}
+
+async function vector(model: EmbeddingModel | undefined, text: string, kind: 'query' | 'passage') {
+  if (!model) return null
+  const raw = await model.embed(text, kind)
+  if (
+    !Array.isArray(raw) ||
+    raw.length !== model.dimensions ||
+    Array.from(raw).some((n) => typeof n !== 'number' || !Number.isFinite(Math.fround(n))) ||
+    !raw.some((n) => Math.fround(n) !== 0)
+  )
+    throw new AppError('INVALID_OUTPUT', 'Invalid embedding')
+  return JSON.stringify(raw)
+}
+
+// Use exact distances over visible passages. The two ranked lists are combined by
+// reciprocal rank fusion. No vector from another embedding space is compared.
+const retrieve = `
+WITH visible AS MATERIALIZED (
+ SELECT document,ordinal,revision,body,
+   (SELECT count(*) FROM unnest(terms) term WHERE term=ANY($2::text[])) AS hits,
+   CASE WHEN model=$3 AND public.vector_dims(embedding)=$4
+     THEN 1 - (embedding OPERATOR(public.<=>) $5::public.vector) END AS similarity
+ FROM dsh_app.passages
+ WHERE tenant=$1
+), ranks AS (
+ SELECT *,
+   CASE WHEN hits>0 THEN row_number() OVER(ORDER BY hits DESC,document COLLATE "C",ordinal) END AS lexical,
+   CASE WHEN similarity>=$6 THEN row_number() OVER(ORDER BY similarity DESC NULLS LAST,document COLLATE "C",ordinal) END AS semantic
+ FROM visible
+)
+SELECT document,ordinal,revision,body FROM ranks
+WHERE lexical IS NOT NULL OR semantic IS NOT NULL
+ORDER BY coalesce(1.0/(60+lexical),0)+coalesce(1.0/(60+semantic),0) DESC,document COLLATE "C",ordinal
+LIMIT $7`
+
+export function postgresKnowledge(options: PostgresOptions): PostgresKnowledge {
+  const { tenant, reader, writer, rerank } = options
+  const model = options.embedding
+  const embedding = model && {
+    id: model.id,
+    dimensions: model.dimensions,
+    minSimilarity: model.minSimilarity,
+    embed: model.embed.bind(model),
+  }
+  if (
+    !nonempty(tenant) ||
+    !reader ||
+    (embedding &&
+      (!nonempty(embedding.id) ||
+        !Number.isInteger(embedding.dimensions) ||
+        embedding.dimensions < 1 ||
+        embedding.dimensions > 16000 ||
+        !Number.isFinite(embedding.minSimilarity) ||
+        embedding.minSimilarity < -1 ||
+        embedding.minSimilarity > 1))
+  )
+    throw new AppError('INVALID_INPUT', 'Invalid tenant or embedding settings')
+
+  function passages(rows: Record<string, unknown>[]) {
+    return rows.map((r) => ({
+      id: String(r.document) + '#p' + r.ordinal,
+      revision: String(r.revision),
+      text: String(r.body),
+    }))
+  }
+  async function reload(ids: readonly string[], who: Principal) {
+    const principal = identity(who)
+    if (principal.tenant !== tenant) throw new AppError('DENIED')
+    if (ids.length > 50) throw new AppError('INVALID_INPUT')
+    const keys = ids.map((id) => {
+      const m = /^([\s\S]+)#p([1-9]\d*)$/.exec(id)
+      if (!m || Number(m[2]) > 2147483647) throw new AppError('INVALID_INPUT')
+      return { document: m[1], ordinal: Number(m[2]) }
+    })
+    return transaction(reader, tenant, 'read', async (c) => {
+      await c.query("SELECT set_config('dsh_app.reader',$1,true)", [principal.user])
+      const { rows } = await c.query(
+        `SELECT p.document,p.ordinal,p.revision,p.body FROM dsh_app.passages p
+        JOIN unnest($2::text[],$3::integer[]) k(document,ordinal)
+        ON k.document=p.document AND k.ordinal=p.ordinal WHERE p.tenant=$1`,
+        [tenant, keys.map((k) => k.document), keys.map((k) => k.ordinal)],
+      )
+      return passages(rows)
+    })
+  }
+  // Lock a document even before the first insert. Replace all its passages atomically.
+  async function change<T>(
+    id: string,
+    expected: string | undefined,
+    fn: (c: Connection, previous?: { readers: string[] | null }) => Promise<T>,
+  ) {
+    if (!writer) throw new AppError('DENIED')
+    return transaction(writer, tenant, 'ingest', async (c) => {
+      await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [
+        JSON.stringify([tenant, id]),
+      ])
+      const {
+        rows: [current],
+      } = await c.query(
+        'SELECT revision,readers FROM dsh_app.passages WHERE tenant=$1 AND document=$2 AND ordinal=1',
+        [tenant, id],
+      )
+      if (current && current.revision !== expected)
+        throw new AppError('INVALID_INPUT', 'Document revision conflict')
+      if (current)
+        await c.query('DELETE FROM dsh_app.passages WHERE tenant=$1 AND document=$2', [tenant, id])
+      return fn(c, current ? { readers: current.readers as string[] | null } : undefined)
+    })
+  }
+
+  return {
+    reload,
+    async upsert(input, expected) {
+      const parsed = documentSchema.safeParse(input)
+      if (!parsed.success || expected === parsed.data.revision) throw new AppError('INVALID_INPUT')
+      const doc = parsed.data
+      if (doc.tenant !== tenant || !writer) throw new AppError('DENIED')
+      const chunks = splitDocument(doc)
+      if (embedding) {
+        // Validate binding and revision before exposing any text to the embedding service.
+        // Recheck under the write lock because another writer may win during inference.
+        await transaction(writer, tenant, 'ingest', async (c) => {
+          const { rows } = await c.query(
+            'SELECT revision FROM dsh_app.passages WHERE tenant=$1 AND document=$2 AND ordinal=1',
+            [tenant, doc.id],
+          )
+          if (rows[0]?.revision !== expected)
+            throw new AppError('INVALID_INPUT', 'Document revision conflict')
+        })
+      }
+      // Never hold a transaction open during external embedding calls.
+      const embeddings: (string | null)[] = []
+      for (const chunk of chunks) embeddings.push(await vector(embedding, chunk.text, 'passage'))
+      await change(doc.id, expected, async (c, previous) => {
+        if (!previous && expected !== undefined)
+          throw new AppError('INVALID_INPUT', 'Document revision conflict')
+        const readers = doc.readers ?? previous?.readers ?? null
+        for (const [i, chunk] of chunks.entries()) {
+          await c.query(
+            `INSERT INTO dsh_app.passages
+            (tenant,document,ordinal,revision,readers,body,terms,model,embedding)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::public.vector)`,
+            [
+              tenant,
+              doc.id,
+              i + 1,
+              doc.revision,
+              readers,
+              chunk.text,
+              [...chunk.terms],
+              embedding?.id ?? null,
+              embeddings[i],
+            ],
+          )
+        }
+      })
+    },
+    async remove(target, id, expected) {
+      if (tenant !== target) throw new AppError('DENIED')
+      if (!nonempty(id) || !nonempty(expected)) throw new AppError('INVALID_INPUT')
+      return change(id, expected, async (_c, current) => !!current)
+    },
+    async search(query, who, limit = 5) {
+      const principal = identity(who)
+      if (principal.tenant !== tenant) throw new AppError('DENIED')
+      if (!nonempty(query) || !Number.isInteger(limit) || limit < 1 || limit > 50)
+        throw new AppError('INVALID_INPUT')
+      const terms = [...keywords(query)]
+      if (!terms.length) throw new AppError('INVALID_INPUT')
+      if (embedding) await transaction(reader, tenant, 'read', async () => {})
+      const q = await vector(embedding, query, 'query')
+      const visible = () =>
+        transaction(reader, tenant, 'read', async (c) => {
+          await c.query("SELECT set_config('dsh_app.reader',$1,true)", [principal.user])
+          const { rows } = await c.query(retrieve, [
+            tenant,
+            terms,
+            embedding?.id ?? null,
+            embedding?.dimensions ?? null,
+            q,
+            embedding?.minSimilarity ?? null,
+            rerank ? Math.max(20, limit) : limit,
+          ])
+          return passages(rows)
+        })
+      const candidates = await visible()
+      if (!rerank || !candidates.length) return candidates
+      const scores = await rerank(query, structuredClone(candidates))
+      if (
+        !Array.isArray(scores) ||
+        scores.length !== candidates.length ||
+        Array.from(scores).some((n) => !Number.isFinite(n))
+      )
+        throw new AppError('INVALID_OUTPUT', 'Expected one finite score per candidate')
+      const ranked = candidates
+        .map((p, i) => ({ p, score: scores[i] }))
+        .sort((a, b) => b.score - a.score)
+      // Do not release stale data if the reranker ran while access was revoked.
+      const current = await reload(
+        candidates.map((p) => p.id),
+        principal,
+      )
+      return ranked
+        .map((x) => x.p)
+        .filter((p) =>
+          current.some((c) => c.id === p.id && c.revision === p.revision && c.text === p.text),
+        )
+        .slice(0, limit)
+    },
+  }
+}
+
+/** Supply a workflow-only pool. Checkpoint keys and values stay opaque to storage. */
+export function postgresCheckpointStore({
+  tenant,
+  pool,
+}: {
+  tenant: string
+  pool: PostgresPool
+}): CheckpointStore {
+  if (!nonempty(tenant)) throw new AppError('INVALID_INPUT')
+  return {
+    tenant,
+    read(key) {
+      return transaction(pool, tenant, 'workflow', async (c) => {
+        const result = await c.query(
+          'SELECT value FROM dsh_app.checkpoints WHERE tenant=$1 AND key=$2',
+          [tenant, key],
+        )
+        return result.rows.length ? String(result.rows[0].value) : null
+      })
+    },
+    compareAndSwap(key, expected, next) {
+      return transaction(pool, tenant, 'workflow', async (c) => {
+        const result =
+          expected === null
+            ? await c.query(
+                'INSERT INTO dsh_app.checkpoints (tenant,key,value) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING RETURNING 1',
+                [tenant, key, next],
+              )
+            : await c.query(
+                'UPDATE dsh_app.checkpoints SET value=$3 WHERE tenant=$1 AND key=$2 AND value=$4 RETURNING 1',
+                [tenant, key, next, expected],
+              )
+        return result.rows.length === 1
+      })
+    },
+  }
+}

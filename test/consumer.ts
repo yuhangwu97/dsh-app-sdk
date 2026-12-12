@@ -1,4 +1,9 @@
+import { Pool } from 'pg'
 import {
+  postgresKnowledge,
+  postgresCheckpointStore,
+  approvalCheckpoint,
+  type ModelUsage,
   loadPlugins,
   createTenantGateway,
   markdownKnowledge,
@@ -54,3 +59,19 @@ gateway.search('session', 'available')
 gateway.search({ tenant: 'store', user: 'l' }, 'available')
 const installed = await loadPlugins(new URL('./plugins.json', import.meta.url))
 createAgent({ plugins: installed })
+
+const pool = new Pool()
+const persistent = postgresKnowledge({ tenant: 'school', reader: pool })
+const review = approvalCheckpoint<{ id: string }, string>({
+  name: 'review',
+  version: '1',
+  store: postgresCheckpointStore({ tenant: 'school', pool: new Pool() }),
+  authorize: ({ reviewer }) => reviewer.user === 'admin',
+  execute: async (state) => state.id,
+})
+review.pause('run', { id: '1' }, { tenant: 'school', user: 'owner' })
+// @ts-expect-error Wrong snapshot shape
+review.pause('run', { id: 3 }, { tenant: 'school', user: 'owner' })
+const usage: ModelUsage | null = (await bot.run('ping', { tenant: 'school', user: 'owner' })).usage
+void usage
+void persistent

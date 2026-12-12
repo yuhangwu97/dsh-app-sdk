@@ -51,7 +51,12 @@ export async function askKnowledge(options: AnswerOptions, principal: Principal)
   }
   const parsed = answer.safeParse(raw)
   if (!parsed.success) throw new AppError('INSUFFICIENT_EVIDENCE')
-  const current = await knowledge.search(query, who)
+  const current = knowledge.reload
+    ? await knowledge.reload(
+        sources.map((p) => p.id),
+        who,
+      )
+    : await knowledge.search(query, who)
   signal?.throwIfAborted()
   assertSources(sources, current)
   const citations = [...new Set(parsed.data.citations)].map((index) => {

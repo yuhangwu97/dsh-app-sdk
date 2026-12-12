@@ -79,7 +79,7 @@ try {
   const result = await assistant.run('请查询订单 A41 的快递运单号。请准确返回完整运单号。', reader)
   assert.ok(result.text.includes(shipment))
   assert.deepEqual(result.receipts, ['lookup_order'])
-  console.log('PASS tool choice', result.receipts, 'requests', result.modelCalls)
+  console.log('PASS tool choice', result.receipts, 'requests', result.modelCalls, 'usage', result.usage)
 } catch (error) {
   failed = true
   console.error('FAIL tool choice', error.code ?? 'INVALID_RESPONSE')
@@ -92,7 +92,14 @@ if (process.argv.includes('--plugins')) {
     const result = await bot.run('请使用工具准确计算 157*263 的值。请返回计算器的结果。', reader)
     assert.ok(result.text.replaceAll(',', '').includes(String(157 * 263)))
     assert.ok(result.executedTools.some((name) => calculator.tools.includes(name)))
-    console.log('PASS live plugin', result.executedTools, 'requests', result.modelCalls)
+    console.log(
+      'PASS live plugin',
+      result.executedTools,
+      'requests',
+      result.modelCalls,
+      'usage',
+      result.usage,
+    )
   } catch (error) {
     failed = true
     console.error('FAIL live plugin', error.code ?? 'INVALID_RESPONSE')

@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { AppError, type BusinessTool, type Context } from './core.js'
 import { frames } from './testing.js'
 import { modelTarget, openAiAdapter, type Model } from './model.js'
+import { summarizeUsage } from './usage.js'
 import { pipeline } from 'node:stream/promises'
 import { Readable } from 'node:stream'
 
@@ -229,6 +230,7 @@ export async function runOnce(opts: RuntimeOptions, prompt: string, context: Con
         executedTools,
         runtimeStatus: result.finishReason,
         modelCalls,
+        usage: summarizeUsage(result.events, modelCalls),
       }
     } finally {
       signal.removeEventListener('abort', abort)

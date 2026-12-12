@@ -36,7 +36,7 @@ Supply your own `sessionStore`, `schoolModelKey` and `sessionId`. The session st
 | No knowledge source | `NOT_CONFIGURED` |
 | Model request budget exceeded | `MODEL_LIMIT` before forwarding another request |
 
-The gateway checks identity before retrieval, before model dispatch, around host tool calls and before returning. During `ask` it rechecks every passage sent to the model, including uncited text. A custom search adapter must enforce both tenant and reader permissions, return stable identifiers and revisions, and provide consistent ordering. A fresh search can reject an answer if rankings change. Access checks cannot recall data already sent. The host must enforce resource permissions at the data source and handle cancellation in its own calls.
+The gateway checks identity before retrieval, before model dispatch, around host tool calls and before returning. During `ask` it rechecks every passage sent to the model, including uncited text. A custom search adapter must enforce both tenant and reader permissions, return stable identifiers and revisions, and provide consistent ordering. Adapters with `reload(ids, principal)` can recheck sources by ID, as in [the PostgreSQL adapter](postgres.md). For other adapters, a fresh search can reject an answer if rankings change. Access checks cannot recall data already sent. The host must enforce resource permissions at the data source and handle cancellation in its own calls.
 
 `markdownKnowledge()` indexes ATX headings, paragraphs and fenced code in memory. Search matches normalized words and adjacent Han character pairs. A new document without `readers` is tenant-visible. An empty list grants access to nobody. To update, pass the current revision as the second argument of `upsert` and assign a fresh revision. Omitting `readers` on update preserves the restriction. Keep write methods in the trusted ingestion service. See [the update and deletion example](../examples/knowledge.mjs).
 
@@ -52,7 +52,7 @@ This preview supports tests within a single trust domain. Temporary directories,
 
 业务服务只接收会话凭据。`authenticate` 必须在服务端核验有效期、撤销状态和租户归属，失败返回 `null`。按租户固定模型、插件、工具与知识源，禁止从请求体覆盖这些配置。可直接运行 [示例](../examples/tenant.mjs) 检查同名用户和同名文档，以及注销后拒绝读取。
 
-`search` 只检索，`run` 运行 Agent，`ask` 将检索片段交给模型生成带引用的回答。网关在检索、转发模型请求、业务工具调用及返回结果等环节复核身份。问答期间复查所有送给模型的片段，包括未引用的片段。权限撤销、片段版本或正文变化、重新排序导致原片段查不到，都会使本轮回答失败。已经发送给供应商的数据无法追回。每次查询仍需在存储层按租户和读者授权。
+`search` 只检索，`run` 运行 Agent，`ask` 将检索片段交给模型生成带引用的回答。网关在检索、转发模型请求、业务工具调用及返回结果等环节复核身份。问答期间复查所有送给模型的片段，包括未引用的片段。权限撤销、片段版本或正文变化、重新检索导致原片段查不到，都会使本轮回答失败。支持 `reload` 的知识源可直接按段落 ID 回查，避免反复计算查询向量。已经发送给供应商的数据无法追回。每次查询仍需在存储层按租户和读者授权。
 
 `markdownKnowledge()` 是进程内索引。新增时省略 `readers` 表示租户内可见，空数组表示无人可读。更新需同时提供旧版本和新的版本号，省略读者会沿用原权限。文档增删仅交给宿主的可信写入服务。[示例](../examples/knowledge.mjs) 包含按标题分段、中文搜索、更新和删除。
 

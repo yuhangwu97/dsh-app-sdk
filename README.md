@@ -4,11 +4,13 @@
 
 Connect **DeepSeek Harness** to a Node.js application. Keep authorization and business logic in your service, check which plugins actually work, and validate citations against documents the current user can read.
 
-Independent TypeScript developer preview `0.1.0-dev.2`. The source and local tarball use `@yuhangwu97/dsh-app-sdk`. No npm release yet.
+Independent TypeScript developer preview `0.1.0-dev.3`. The source and local tarball use `@yuhangwu97/dsh-app-sdk`. No npm release yet.
 
 | Task | Start here |
 | --- | --- |
 | Run a live model with DSH | [Local or hosted evaluation](docs/live-evaluation.md) |
+| Store documents and decisions | [PostgreSQL and pgvector](docs/postgres.md) · [Approval example](examples/checkpoint.mjs) |
+| Track input, output and cached tokens | [Model usage](docs/model-usage.md) |
 | Import Markdown and check access | [Index updates](examples/knowledge.mjs) · [Tenant gateway](docs/tenant-gateway.md) |
 | Combine business operations | [Parallel reads and branches](docs/workflow.md) |
 | Check installed DSH plugins | [Compatibility reports](docs/plugin-compatibility.md) |
@@ -33,7 +35,7 @@ The Agent examples run real DSH subprocesses with local scripted model responses
 Run `npm pack` in this repository. In a different Node.js project, install the resulting tarball. Use its actual path.
 
 ```sh
-npm install --ignore-scripts /path/to/yuhangwu97-dsh-app-sdk-0.1.0-dev.2.tgz
+npm install --ignore-scripts /path/to/yuhangwu97-dsh-app-sdk-0.1.0-dev.3.tgz
 npx --no-install dsh-app doctor
 npx --no-install dsh-app init
 node dsh-example.mjs
@@ -76,6 +78,23 @@ DSH_APP_BASE_URL=http://127.0.0.1:8080/v1 DSH_APP_MODEL=default_model npm run te
 
 On local Qwen3-1.7B-4bit, three runs passed 12 checks covering two tenant-specific questions, tool selection and calculator use. See [the setup and limits](docs/live-evaluation.md). The official DeepSeek route has only been tested with HTTP fixtures. To try it, leave the base URL unset, provide `DEEPSEEK_API_KEY` on the server and run `npm run test:live`. This sends synthetic data to the provider and may incur charges.
 
+## Persist knowledge and approval decisions
+
+Pass a tenant-bound PostgreSQL adapter to the same gateway used for in-memory queries. Initialize the [schema and database logins](docs/postgres.md) first. The application owns the pools and authenticates each session.
+
+```js
+import { postgresKnowledge, createTenantGateway } from '@yuhangwu97/dsh-app-sdk'
+
+const knowledge = postgresKnowledge({ tenant: 'school', reader: schoolReadPool })
+const gateway = createTenantGateway({
+  authenticate: session => sessionStore.validate(session),
+  tenants: [{ tenant: 'school', knowledge, agent: { model: schoolModel } }]
+})
+const result = await gateway.ask(sessionId, 'submission', 'Where do I submit the lab?')
+```
+
+Pass an embedding model to enable hybrid retrieval. The [local database evaluation](docs/postgres.md#local-evaluation) covers four Chinese paraphrases and two tenant-specific answers from a local model. For a human decision between workflow steps, combine [approvalCheckpoint](docs/checkpoint.md) and `postgresCheckpointStore`. A second process can resume a pending review. A claimed action with an unknown outcome requires reconciliation.
+
 ## Check plugins before use
 
 Review the code of every plugin before running it. The CLI executes the installed plugins named in a JSON manifest. It never installs them. Use the [sample manifest](examples/plugins.json) with `node dist/cli.js plugins verify examples/plugins.json --json`. Packages resolve from the manifest directory. Use an exact version and a harmless probe.
@@ -107,13 +126,15 @@ A failed check returns a nonzero exit code. `PLUGIN_CAPABILITY_MISSING` means an
 | --- | --- |
 | `createAgent` | Each run gets its own DSH process, temporary home, workspace and local tool bridge. Timeout defaults to 60 seconds per invocation. Slash commands are rejected. |
 | `tool` | Scalar arguments, host-side Zod validation and an authorization callback. Results are limited to 64,000 JSON bytes. |
-| `workflow<I>()` | Typed steps, bounded parallel reads and conditional branches. Exceptions stop the sequence. No persistent checkpointing or automatic retries. |
+| `workflow<I>()` | Typed steps, bounded parallel reads and conditional branches. Exceptions stop the sequence. Use an explicit approval checkpoint between steps. No automatic retries. |
+| `postgresKnowledge` | Revision-checked Markdown writes, database row policies, optional exact vector search and reranking. The application supplies the pools and embedding function. |
+| `approvalCheckpoint` | Pause, authorize a reviewer and conditionally resume. Choose in-memory or PostgreSQL storage. |
 | `createTenantGateway` | Resolve identity from a server session. Pin each tenant’s model, tools, plugins, knowledge and concurrency limit. Exposes `run`, `search` and `ask`. |
 | `markdownKnowledge` | In-memory section and paragraph search with Han character pairs, per-document permissions, revision checks and deletion. |
 | `textKnowledge` | Tenant and reader filters precede in-memory keyword ranking. Replace the `Knowledge` interface with an authorized search service for your own index. |
 | `askKnowledge` | Checks the model's source numbers against retrieved passages, then rechecks access, revision and text for every supplied passage. A valid citation does not prove every claim in the answer. |
 
-Run `npm test` for the local suite. `npm run test:pack` installs the npm tarball in a temporary consumer project, type-checks the external API and runs the CLI and five offline examples.
+Run `npm test` for the local suite. `npm run test:pack` installs the npm tarball in a temporary consumer project, type-checks the external API and runs the CLI and six offline examples. The optional `npm run test:postgres` suite requires a dedicated loopback instance. See [test setup](docs/postgres.md#local-evaluation).
 
 ### Trust boundary
 

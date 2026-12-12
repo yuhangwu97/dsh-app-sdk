@@ -18,7 +18,7 @@ export interface MarkdownKnowledge extends Knowledge {
 }
 
 const key = z.string().refine((value) => value.trim().length > 0)
-const documentSchema = z.strictObject({
+export const documentSchema = z.strictObject({
   tenant: key,
   id: key,
   revision: key,
@@ -37,7 +37,7 @@ interface Entry {
 
 // Index overlapping Han pairs to find e.g. "退货期限" without requiring word separators.
 // Also index individual characters for explicit one-character search terms.
-function keywords(text: string, indexing = false): Set<string> {
+export function keywords(text: string, indexing = false): Set<string> {
   const terms = new Set<string>()
   const normalized = text
     .normalize('NFKC')
@@ -57,7 +57,7 @@ function keywords(text: string, indexing = false): Set<string> {
   return terms
 }
 
-function splitDocument({ markdown, id, revision }: MarkdownDocument): Chunk[] {
+export function splitDocument({ markdown, id, revision }: MarkdownDocument): Chunk[] {
   const chunks: Chunk[] = []
   const headings: string[] = []
   let lines: string[] = []

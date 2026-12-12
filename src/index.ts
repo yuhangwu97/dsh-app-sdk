@@ -6,5 +6,7 @@ export type { Model } from './model.js'
 export { markdownKnowledge, type MarkdownDocument, type MarkdownKnowledge } from './knowledge.js'
 export { createAgent, type AgentOptions, type Report } from './agent.js'
 export { createTenantGateway, type TenantConfig, type TenantOptions } from './tenant.js'
-
 export { loadPlugins } from './plugins.js'
+export * from './checkpoint.js'
+export * from './postgres.js'
+export type { ModelUsage } from './usage.js'

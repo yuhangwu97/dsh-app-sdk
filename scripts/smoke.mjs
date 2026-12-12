@@ -16,6 +16,8 @@ try {
   const file = pkg.name.slice(1).replace('/', '-') + '-' + pkg.version + '.tgz'
   const dependencies = {
     [pkg.name]: 'file:./' + file,
+    pg: pkg.devDependencies.pg,
+    '@types/pg': pkg.devDependencies['@types/pg'],
     'dsh-message-datetime': pkg.devDependencies['dsh-message-datetime'],
     'dsh-plugin-calculator': pkg.devDependencies['dsh-plugin-calculator'],
   }
@@ -47,6 +49,7 @@ try {
     'workflow.mjs',
     'knowledge.mjs',
     'tenant.mjs',
+    'checkpoint.mjs',
   ]) {
     await copyFile(join('examples', name), join(dir, name))
   }
@@ -63,7 +66,8 @@ try {
   ])
   run(process.execPath, ['support.mjs'])
   run(process.execPath, ['course.mjs'])
-  for (const example of ['workflow.mjs', 'knowledge.mjs', 'tenant.mjs']) run(process.execPath, [example])
+  for (const example of ['workflow.mjs', 'knowledge.mjs', 'tenant.mjs', 'checkpoint.mjs'])
+    run(process.execPath, [example])
   if (process.env.SDK_PACK_DIR) {
     await copyFile(join(dir, file), join(process.env.SDK_PACK_DIR, file))
   }

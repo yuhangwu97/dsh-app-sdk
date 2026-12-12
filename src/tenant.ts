@@ -94,9 +94,24 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
           const rows = await adapter.search(query, principal, limit)
           const snapshot = rows.map(({ id, revision, text }) => ({ id, revision, text }))
           verifySources ??= async () =>
-            assertSources(snapshot, await adapter.search(query, principal, limit))
+            assertSources(
+              snapshot,
+              adapter.reload
+                ? await adapter.reload(
+                    snapshot.map((p) => p.id),
+                    principal,
+                  )
+                : await adapter.search(query, principal, limit),
+            )
           return snapshot
         },
+      }
+      if (policy.knowledge?.reload) {
+        const reload = policy.knowledge.reload.bind(policy.knowledge)
+        knowledge.reload = async (ids) => {
+          await checkSession()
+          return reload(ids, principal)
+        }
       }
       const result = await action(principal, createAgent({ ...policy.agent, checkAccess }), knowledge)
       await checkSession()

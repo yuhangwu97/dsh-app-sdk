@@ -1,6 +1,6 @@
 {
   "name": "@yuhangwu97/dsh-app-sdk",
-  "version": "0.1.0-dev.2",
+  "version": "0.1.0-dev.3",
   "private": true,
   "type": "module",
   "description": "Integrate DeepSeek Harness plugins, business tools, typed workflows and cited knowledge retrieval into Node.js apps.",
@@ -26,13 +26,15 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "npm run build && node --test --test-concurrency=2 test/*.test.mjs",
-    "demo": "npm run build && node examples/support.mjs && node examples/course.mjs && node examples/knowledge.mjs && node examples/workflow.mjs && node examples/tenant.mjs",
+    "demo": "npm run build && node examples/support.mjs && node examples/course.mjs && node examples/knowledge.mjs && node examples/workflow.mjs && node examples/tenant.mjs && node examples/checkpoint.mjs",
     "prepack": "npm run build",
     "test:pack": "node scripts/smoke.mjs",
     "doctor": "npm run build && node dist/cli.js doctor",
     "plugins:verify": "npm run build && node dist/cli.js plugins verify examples/plugins.json",
     "test:live": "npm run build && node examples/live.mjs",
-    "plugins:report": "npm run build && node dist/cli.js plugins report examples/plugins.json --markdown"
+    "plugins:report": "npm run build && node dist/cli.js plugins report examples/plugins.json --markdown",
+    "test:postgres": "npm run build && node --test test/integration/postgres.test.mjs",
+    "test:postgres:live": "npm run build && node test/integration/live-postgres.mjs"
   },
   "dependencies": {
     "@deepseek-ai/dsh-llm-pi-ai": "0.2.2-rc.5",
@@ -41,10 +43,12 @@
     "zod": "4.6.6"
   },
   "devDependencies": {
-    "dsh-plugin-calculator": "0.2.1",
+    "@types/node": "24.10.1",
+    "@types/pg": "8.23.1",
     "dsh-message-datetime": "0.1.3",
-    "typescript": "5.9.3",
-    "@types/node": "24.10.1"
+    "dsh-plugin-calculator": "0.2.1",
+    "pg": "8.23.1",
+    "typescript": "5.9.3"
   },
   "license": "MIT",
   "repository": {
