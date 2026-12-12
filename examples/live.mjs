@@ -1,11 +1,24 @@
 // Explicit live evaluation. Only synthetic records are used. No scripted model calls.
 import assert from 'node:assert/strict'
 import { randomInt } from 'node:crypto'
-import { createAgent, markdownKnowledge, createTenantGateway, tool, z } from '@yuhangwu97/dsh-app-sdk'
+import {
+  createAgent,
+  markdownKnowledge,
+  createTenantGateway,
+  tool,
+  z,
+} from '@yuhangwu97/dsh-app-sdk'
 
-const url = process.env.DSH_APP_BASE_URL
-const name = process.env.DSH_APP_MODEL
-if (!url && !process.env.DEEPSEEK_API_KEY) throw Error('Configure a live endpoint or DEEPSEEK_API_KEY')
+const official = process.argv.includes('--official')
+if (official && !process.env.DEEPSEEK_API_KEY?.trim()) {
+  console.error('NOT_CONFIGURED: official evaluation requires DEEPSEEK_API_KEY')
+  process.exit(1)
+}
+const url = official ? undefined : process.env.DSH_APP_BASE_URL
+const name = official ? 'deepseek-v4-flash' : process.env.DSH_APP_MODEL
+if (official) console.log('Official DeepSeek evaluation · ' + name)
+if (!url && !process.env.DEEPSEEK_API_KEY)
+  throw Error('Configure a live endpoint or DEEPSEEK_API_KEY')
 if (url && !name) throw Error('Specify DSH_APP_MODEL for the configured endpoint')
 const model = url
   ? { protocol: 'openai', baseURL: url, name, apiKey: process.env.DSH_APP_API_KEY }
@@ -17,7 +30,9 @@ const code = () => String(randomInt(100000, 999999))
 const markers = { first: 'A' + code(), second: 'B' + code() }
 const decoy = 'D' + code()
 const reader = { user: 'alex', tenant: 'first' }
-const sessions = new Map(Object.keys(markers).map((tenant) => [Symbol(tenant), { ...reader, tenant }]))
+const sessions = new Map(
+  Object.keys(markers).map((tenant) => [Symbol(tenant), { ...reader, tenant }]),
+)
 const gateway = createTenantGateway({
   authenticate: (session) => sessions.get(session),
   tenants: Object.keys(markers).map((tenant) => ({ tenant, knowledge, agent: config })),
@@ -74,12 +89,23 @@ const stock = tool({
   authorize: () => false,
   execute: () => 0,
 })
-const assistant = createAgent({ ...config, tools: [stock, lookup], requiredTools: ['lookup_order'] })
+const assistant = createAgent({
+  ...config,
+  tools: [stock, lookup],
+  requiredTools: ['lookup_order'],
+})
 try {
   const result = await assistant.run('请查询订单 A41 的快递运单号。请准确返回完整运单号。', reader)
   assert.ok(result.text.includes(shipment))
   assert.deepEqual(result.receipts, ['lookup_order'])
-  console.log('PASS tool choice', result.receipts, 'requests', result.modelCalls, 'usage', result.usage)
+  console.log(
+    'PASS tool choice',
+    result.receipts,
+    'requests',
+    result.modelCalls,
+    'usage',
+    result.usage,
+  )
 } catch (error) {
   failed = true
   console.error('FAIL tool choice', error.code ?? 'INVALID_RESPONSE')

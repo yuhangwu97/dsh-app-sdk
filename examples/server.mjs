@@ -13,7 +13,7 @@ import {
 } from '@yuhangwu97/dsh-app-sdk'
 
 // Public demo credentials and synthetic data. Never reuse them in a deployed service.
-export async function createSupportGateway({ plugins = false, onTrace } = {}) {
+export async function createSupportGateway({ plugins = false, editing = false, onTrace } = {}) {
   const principal = { tenant: 'shop', user: 'lin' }
   const order = { id: 'A41', daysSinceDelivery: 3 }
   const knowledge = markdownKnowledge()
@@ -91,11 +91,22 @@ export async function createSupportGateway({ plugins = false, onTrace } = {}) {
       d.task === task,
   })
   return createTenantGateway({
-    authenticate: (token) => (token === 'demo-session' ? principal : null),
+    authenticate(token) {
+      if (token === 'demo-session') return principal
+      if (editing && token === 'demo-editor') return { tenant: 'shop', user: 'editor' }
+      return null
+    },
     tenants: [
       {
         tenant: principal.tenant,
         knowledge,
+        ingestion: editing
+          ? {
+              source: 'demo-import',
+              readers: ['editor'],
+              authorize: (who) => who.user === 'editor',
+            }
+          : undefined,
         team,
         memory: createMemory(),
         chatWith: 'team',
@@ -106,8 +117,8 @@ export async function createSupportGateway({ plugins = false, onTrace } = {}) {
   })
 }
 
-export async function startDemoServer({ port = 0, plugins = false } = {}) {
-  const gateway = await createSupportGateway({ plugins })
+export async function startDemoServer({ port = 0, plugins = false, editing = false } = {}) {
+  const gateway = await createSupportGateway({ plugins, editing })
   const server = createServer(createHttpHandler(gateway))
   server.listen(port, '127.0.0.1')
   await once(server, 'listening')
@@ -118,6 +129,7 @@ if (import.meta.main) {
   const server = await startDemoServer({
     port: Number(process.env.PORT ?? 8787),
     plugins: process.argv.includes('--plugins'),
+    editing: process.argv.includes('--editing'),
   })
   console.log('Offline demo at http://127.0.0.1:' + server.address().port)
 }

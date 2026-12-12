@@ -119,6 +119,73 @@ class ClientTests(unittest.TestCase):
                     self.assertEqual(headers["Accept"], self.media.split(";")[0])
         self.assertEqual(len(self.calls), 10)
 
+    def test_sync_previews_and_applies_immutable_request_snapshot(self):
+        changes = [
+            {"op": "upsert", "id": "a", "markdown": "新内容"},
+            {"op": "upsert", "id": "b", "markdown": "updated", "expectedRevision": "1"},
+            {"op": "upsert", "id": "c", "markdown": "unchanged", "expectedRevision": "2"},
+            {"op": "remove", "id": "d", "expectedRevision": "3"},
+        ]
+        for dry in (False, True):
+            report = {
+                "dryRun": dry, "created": 1, "updated": 1, "unchanged": 1, "removed": 1,
+                "results": [
+                    {"id": "a", "status": "created"}, {"id": "b", "status": "updated"},
+                    {"id": "c", "status": "unchanged", "revision": "2"},
+                    {"id": "d", "status": "removed"},
+                ],
+            }
+            if not dry:
+                report["results"][0]["revision"] = "4"
+                report["results"][1]["revision"] = "5"
+            self.media = "application/json"
+            self.body = encode(report)
+            self.assertEqual(self.client.sync(changes, dry_run=dry), report)
+            self.media = SSE
+            self.body = PROGRESS + b"event: response\ndata: " + self.body + b"\n\n"
+            batch = [dict(row) for row in changes]
+            result = self.client.sync(batch, dry_run=dry, on_status=lambda _: batch[0].update(id="changed"))
+            self.assertEqual(result, report)
+            self.assertEqual(batch[0]["id"], "changed")
+            for path, headers, body in self.calls[-2:]:
+                self.assertEqual(path, "/api/v1/sync")
+                self.assertEqual(headers["Authorization"], "Bearer private-session")
+                self.assertEqual(body, {"changes": changes, "dryRun": dry})
+
+    def test_sync_input_permissions_and_preconditions(self):
+        change = {"op": "upsert", "id": "doc", "markdown": "text"}
+        for batch in (
+            [], [change] * 101, [change, change], [dict(change, op="unknown")],
+            [dict(change, readers=["any"])], [dict(change, tenant="other")],
+            [dict(change, source="other")], [dict(change, markdown=" ")],
+            [dict(change, id="\x00")], [dict(change, expectedRevision=None)],
+            [{"op": "remove", "id": "doc"}], [dict(change, op="remove", expectedRevision="1")],
+        ):
+            self.failure(None, "INVALID_INPUT", lambda: self.client.sync(batch))
+        self.failure(None, "INVALID_INPUT", lambda: self.client.sync([change], dry_run=1))
+        with self.assertRaises(ValueError):
+            Client("https://gateway.example", "demo-editor")
+        self.assertEqual(self.calls, [])
+
+    def test_sync_mismatched_reports_and_permission_denial(self):
+        change = {"op": "upsert", "id": "doc", "markdown": "text"}
+        row = {"id": "doc", "status": "created", "revision": "1"}
+        report = {
+            "dryRun": False, "created": 1, "updated": 0, "unchanged": 0, "removed": 0,
+            "results": [row],
+        }
+        for bad in (
+            {"results": [row]}, dict(report, dryRun=0), dict(report, created=True),
+            dict(report, results=[]), dict(report, results=[dict(row, id="different")]),
+            dict(report, results=[dict(row, revision=None)]),
+            dict(report, created=0, removed=1, results=[{"id": "doc", "status": "removed"}]),
+        ):
+            self.body = encode(bad)
+            self.failure(200, "INVALID_RESPONSE", lambda: self.client.sync([change]))
+        self.status = 403
+        self.body = encode({"error": {"code": "DENIED"}})
+        self.failure(403, "DENIED", lambda: self.client.sync([change]))
+
     def test_json_failure_before_stream_and_terminal_error_with_http_200(self):
         self.status = 409
         self.body = encode({"error": {"code": "MEMORY_CONFLICT", "message": "private"}})

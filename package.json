@@ -1,7 +1,11 @@
 {
   "name": "@yuhangwu97/dsh-app-sdk",
-  "version": "0.1.0-dev.6",
-  "private": true,
+  "version": "0.1.0-dev.7",
+  "publishConfig": {
+    "access": "public",
+    "tag": "next",
+    "registry": "https://registry.npmjs.org/"
+  },
   "type": "module",
   "description": "Integrate DeepSeek Harness plugins, business tools, typed workflows and cited knowledge retrieval into Node.js apps.",
   "engines": {
@@ -31,6 +35,8 @@
     "test:pack": "node scripts/smoke.mjs",
     "doctor": "npm run build && node dist/cli.js doctor",
     "plugins:verify": "npm run build && node dist/cli.js plugins verify examples/plugins.json",
+    "test:official": "npm run build && node --env-file-if-exists=.env.local examples/live.mjs --official",
+    "test:isolation": "node scripts/isolation.mjs",
     "test:live": "npm run build && node examples/live.mjs",
     "plugins:report": "npm run build && node dist/cli.js plugins report examples/plugins.json --markdown",
     "test:postgres": "npm run build && node --test test/integration/*postgres.test.mjs",

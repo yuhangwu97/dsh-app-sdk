@@ -1,108 +1,99 @@
-# DSH App SDK
+<p align="center">
+  <img src="docs/assets/cover.svg" width="100%" alt="DSH App SDK · Built on DeepSeek Harness for TypeScript, Go, Python and Java">
+</p>
 
-**English** · [简体中文](README.zh-CN.md) · [TypeScript](docs/node-api.md) · [Go](clients/go/README.md) · [Python](clients/python/README.md) · [OpenAPI](docs/openapi.json)
+<h3 align="center">Build agent workflows with your business APIs, trusted knowledge and human approvals</h3>
 
-Connect [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) to an existing business application. Register tools, index documents and build approval workflows in TypeScript. Call the same agents from Go or Python through a shared HTTP gateway.
+<p align="center">
+  <strong>English</strong>　·　<a href="README.zh-CN.md">简体中文</a>　·　<a href="docs/quickstart.md">Quickstart</a>　·　<a href="docs/openapi.json">API</a>　·　<a href="docs/plugin-development.md">Plugins</a>　·　<a href="https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.7">Download preview</a>
+</p>
 
-**Developer preview `0.1.0-dev.6`** · [MIT](LICENSE) · Independent community project · Install from source. No npm or PyPI release yet.
+**DSH App SDK** is an open-source framework for adding AI agents to existing business applications. It connects [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) to the APIs, documents and access policies your services already use.
 
-## Try a return request without an API key
+Give a support agent access to a customer's own orders. Have a knowledge assistant cite the exact policy revision it used. Pause an expense workflow until an authorized reviewer signs off. Your application controls which tools can run, which documents each user can read and which actions require approval.
 
-A customer asks the assistant to remember order A41. On the next turn, they ask how long they have left to return it. The workflow reads the policy while a delivery specialist checks the order and calls a calculator plugin.
+**Independent community project**　[MIT license](LICENSE)　·　[Developer preview 0.1.0-dev.7](docs/distribution.md)　·　[Deployment boundaries](docs/enterprise.md)
+
+## What goes into one customer answer?
+
+> **Customer**　Remember order A41. How long do I have left to return it?
+>
+> **Support draft**　Your order arrived 3 days ago. The 7-day return policy gives you **4 more days** to request a return.<br>
+> **Source**　`returns#p1`, revision `1`　·　**Tools**　`lookup_order`, `evaluate_expression`
+
+The [support workflow](examples/service-team.mjs) runs two tasks in parallel. One agent retrieves the return policy the customer can read. A delivery specialist checks the order and calls a DSH calculator plugin. The workflow combines the results into a cited draft for a support rep to review.
+
+Try it on Node.js 24.9+ without an API key. The model is scripted and the order is synthetic. The DSH processes, business tool, plugins and workflow all run locally.
 
 ```sh
-git clone https://github.com/yuhangwu97/dsh-app-sdk.git
+git clone --branch v0.1.0-dev.7 https://github.com/yuhangwu97/dsh-app-sdk.git
 cd dsh-app-sdk
 npm ci --ignore-scripts --no-audit --no-fund
 npm run build
 node examples/service-team.mjs
 ```
 
-Expect **4 days remaining** and a citation to `returns#p1`, revision `1`. The terminal shows each step, attempt count and elapsed time. Scripted model responses drive real DSH processes, tools and plugins. [Read the workflow](examples/service-team.mjs) or [inspect the permissions](examples/server.mjs).
+Inspect the citations, timing and attempts for each step in your terminal. To start a standalone project instead, choose an [application template](#start-with-an-application-template).
 
-Use Node.js 24.9+, npm and about 1 GB of disk space. The host needs subprocesses and loopback sockets. The first install needs access to the npm registry.
+## One runtime, four languages
 
-## Choose your integration
+![TypeScript integrates in process. Go, Python and Java use an HTTP gateway. The host checks access before DSH calls models and tools.](docs/assets/architecture-en.png)
 
-| Application | Integration | Capabilities |
+Your service authenticates each user. The Node.js host manages model credentials, plugin loading and document permissions. Go, Python and Java applications call the same gateway using application sessions.
+
+| Stack | What you can build | Get started |
 | --- | --- | --- |
-| [TypeScript / Node.js](docs/node-api.md) | In-process SDK | Register tools and plugins, write knowledge, define and resume workflows, serve the gateway |
-| [Go](clients/go/README.md) | Standard library client | Five HTTP operations, typed responses, context cancellation and SSE progress |
-| [Python](clients/python/README.md) | Standard library client | Five HTTP operations, typed dictionaries, timeouts and SSE progress |
-| [Other languages](docs/openapi.json) | Bearer session with JSON or SSE | Implement the [HTTP contract](docs/http.md) or generate a client |
+| **TypeScript** | Business tools, document pipelines, parallel workflows and resumable approvals | [Node.js SDK](docs/node-api.md) |
+| **Go** | Typed steps, conditional workflows, knowledge writes and context cancellation | [Go SDK](clients/go/README.md) · [Workflow](clients/go/examples/workflow/main.go) |
+| **Python** | Document sync and retrieval workflows with progress events over SSE | [Python SDK](clients/python/README.md) · [Workflow](clients/python/examples/workflow.py) |
+| **Java 17** | Spring Boot services with an injected gateway and per-request credentials | [Java SDK](clients/java/README.md) · [Spring example](clients/java/examples/support) |
+| **Other languages** | Integrations using the shared HTTP contract | [OpenAPI 3.1](docs/openapi.json) · [HTTP guide](docs/http.md) |
 
-### TypeScript
+Go and Python workflows run in the calling process. Use server-side durable workflows to resume after a restart. Java supports six synchronous JSON operations. The host must explicitly enable document writes and controls the tenant, source and readers.
 
-Save this as `demo.mjs` in the built checkout. Search runs locally without a model. To use it elsewhere, [install the SDK tarball](docs/node-api.md#use-it-in-an-existing-service).
+## Start with an application template
 
-```js
-import { markdownKnowledge, syncKnowledge } from '@yuhangwu97/dsh-app-sdk'
+Run one command from the built checkout. Each template creates a standalone project and runs offline after installation.
 
-const index = markdownKnowledge()
-await syncKnowledge(index, {
-  tenant: 'shop',
-  source: 'help-center',
-  changes: [{ op: 'upsert', id: 'returns', markdown: 'Returns within 7 days of delivery.' }]
-})
-const hits = await index.search('returns', { tenant: 'shop', user: 'lin' })
-console.log(hits[0].text)
-```
+| Application | Create it | Make it yours |
+| --- | --- | --- |
+| **Knowledge assistant** | `node dist/cli.js init knowledge handbook` | Supply a Markdown handbook and verify cited revisions |
+| **Customer support** | `node dist/cli.js init support service-desk` | Connect your order API and keep eligibility rules in your service |
+| **Approval assistant** | `node dist/cli.js init approval expenses` | Authenticate the applicant and reviewer separately, then record approved expenses |
 
-### Go and Python
-
-Start the local demo gateway from the repository root. Run clients in a second terminal. The demo session is for synthetic data on loopback only.
+For the handbook example, look up the travel expense policy in the included Chinese sample.
 
 ```sh
-npm run serve -- --plugins
+cd handbook
+npm install --ignore-scripts
+npm start -- 差旅报销
 ```
 
-**Go 1.22+** · Run `(cd clients/go && go run ./examples/support)`. In your own Go module, run `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@main`. The package name is `dshapp`.
+[Standalone installation](docs/quickstart.md)　·　[Use your own documents](examples/templates/README.md)　·　[Publish after approval](examples/policy-review.mjs)
 
-```go
-client, err := dshapp.New("http://127.0.0.1:8787", "demo-session")
-if err != nil { log.Fatal(err) }
-result, err := client.Ask(context.Background(), "returns", "How long do I have?")
-if err != nil { log.Fatal(err) }
-fmt.Println(result.Answer, result.Citations)
-```
+## Explore the DSH plugin ecosystem
 
-**Python 3.10+** · In a virtual environment, run `python3 -m pip install ./clients/python` and then `python3 clients/python/examples/support.py`.
+Filter the offline directory by keyword, category and test status. Inspect pinned versions, registered tools and install commands without executing plugin code.
 
-```python
-from dsh_app_sdk import Client
+[![Offline directory showing a pinned calculator version, install command and compatibility report](docs/assets/plugins-en.png)](docs/plugin-development.md)
 
-client = Client("http://127.0.0.1:8787", "demo-session")
-reply = client.ask("returns", "How long do I have?", on_status=print)
-print(reply["answer"], reply["citations"])
-```
+The screenshot uses a community snapshot with **8,154 entries**. The **six plugins** in the SDK catalog passed individual and combined checks in the recorded environment. Compatibility results apply to the tested versions. Review third-party code before executing it.
 
-Both calls return the seven-day policy and a citation. SSE sends progress, heartbeats and a final result or error. The gateway resolves the authenticated session and owns tenant selection, model credentials and tool permissions.
+[Download the offline catalog](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.7/plugin-directory.html)　·　[View test results](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.7/compatibility.json)　·　[Install a plugin](docs/plugin-catalog.md)　·　[Create a plugin](docs/plugin-development.md)
 
-## Build a workflow
+## Integration guides
 
-| Goal | Guides and runnable examples |
+| Question | Explore |
 | --- | --- |
-| Keep documents and reader permissions current | [PDF and Office imports](docs/documents.md) · [Incremental sync](docs/sync.md) · [PostgreSQL and pgvector](docs/postgres.md) |
-| Compare retrieval quality | [Hit rate, recall, MRR and access checks](docs/retrieval.md) · [Evaluation example](examples/retrieval.mjs) |
-| Review a policy before publishing it | [Publication flow](examples/policy-review.mjs) · [Durable workflows](docs/durable.md) · [Single approval checkpoint](docs/checkpoint.md) |
-| Remember a customer preference and delegate tasks | [Scoped memory](docs/memory.md) · [Agent teams](docs/agent-team.md) |
-| Control parallel work and retries | [Steps and branches](docs/workflow.md) · [Dependency graphs](docs/dag.md) |
-| Reuse or create a DSH plugin | [Install plugins](docs/plugin-catalog.md) · [Market search and plugin template](docs/plugin-development.md) |
-| Track usage and bound requests | [Tenant gateway](docs/tenant-gateway.md) · [Shared quotas](docs/quota.md) · [Traces and cost estimates](docs/model-usage.md) |
+| How do I keep policy answers current and permission-aware? | [File imports](docs/documents.md) · [Incremental sync](docs/sync.md) · [Retrieval quality](docs/retrieval.md) |
+| How do I delegate parts of a task? | [Scoped memory](docs/memory.md) · [Agent teams](docs/agent-team.md) · [Parallel workflows](docs/dag.md) |
+| How can approvals survive a service restart? | [Durable workflows](docs/durable.md) · [PostgreSQL storage](docs/postgres.md) |
+| How do I manage access and usage? | [Tenant gateway](docs/tenant-gateway.md) · [Shared quotas](docs/quota.md) · [Traces and cost estimates](docs/model-usage.md) |
 
-## Test with a live model
+## Validation and deployment boundaries
 
-Set the URL and model ID of a local streaming OpenAI-compatible server.
+Local Qwen3 tests covered answers across tenants, document updates and permission revocation. The official DeepSeek endpoint still needs live verification. With a server-side key, `npm run test:official` sends synthetic requests that may incur charges. [Model evaluation](docs/live-evaluation.md)
 
-```sh
-DSH_APP_BASE_URL=http://127.0.0.1:8080/v1 DSH_APP_MODEL=default_model npm run test:review:live
-DSH_APP_BASE_URL=http://127.0.0.1:8080/v1 DSH_APP_MODEL=default_model npm run test:clients:live
-```
+Two independent workers passed same-ID document, foreign-token rejection, token rotation and citation tests with external networking disabled and a scripted model. Before serving mutually untrusted customers, validate per-user authentication, network egress, plugin isolation and data recovery. [Isolation test and deployment guide](docs/enterprise.md)
 
-The second command requires Go and Python. It checks a JSON answer in Go and an SSE answer in Python against two different tenants.
-
-Local Qwen3-1.7B-4bit passed checks for updated citations and revoked access across two tenants. BGE with pgvector ranked the expected passage first for four deliberately paraphrased Chinese queries. These are small integration fixtures. See [retrieval results](docs/retrieval.md) and [model evaluation](docs/live-evaluation.md) for scope and setup. The hosted DeepSeek API has not been tested with live credentials.
-
-Run `npm test` for local regressions and `npm run test:pack` for an independent installation. With Go and Python available, `npm run test:clients` starts a temporary gateway and runs both clients.
-
-**Deployment boundary** · Load reviewed plugins only. Per-request directories, gateway checks and database row policies do not provide OS isolation. Keep mutually untrusted tenants out of this preview. Review runtime isolation, network egress, log redaction, idempotency and data retention before deployment.
+Preview builds are distributed through GitHub releases and versioned Go tags. Publication to npm, PyPI and Maven Central is pending.

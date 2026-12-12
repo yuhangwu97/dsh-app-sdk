@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { bindIngestion, type IngestionPolicy, type SyncRequest } from './ingestion.js'
 import type { TenantQuota } from './quota.js'
 import { askKnowledge, assertSources } from './answer.js'
 import { AppError, identity, type Knowledge, type Principal } from './core.js'
@@ -12,7 +13,7 @@ export type ChatResult = Awaited<ReturnType<ReturnType<typeof scopedAgent>['run'
 
 export interface GatewayEvent {
   requestId: string
-  operation: 'run' | 'team' | 'chat' | 'search' | 'ask'
+  operation: 'run' | 'team' | 'chat' | 'search' | 'ask' | 'sync'
   status: 'succeeded' | 'denied' | 'throttled' | 'cancelled' | 'failed'
   durationMs: number
 }
@@ -21,6 +22,7 @@ export interface TenantConfig {
   tenant: string
   agent: Omit<AgentOptions, 'checkAccess'>
   knowledge?: Knowledge
+  ingestion?: IngestionPolicy
   team?: AgentTeam
   memory?: ConversationMemory
   /** Chat is read-only unless the host selects text to retain. */
@@ -49,6 +51,7 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
     {
       agent: TenantConfig['agent']
       knowledge?: Knowledge
+      ingest?: ReturnType<typeof bindIngestion>
       memory?: ConversationMemory
       team?: AgentTeam
       retain?: TenantConfig['retain']
@@ -63,6 +66,7 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
     tenant,
     agent,
     knowledge,
+    ingestion,
     team,
     memory,
     retain,
@@ -87,6 +91,7 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
     policies.set(tenant, {
       agent: snapshotAgent(agent),
       knowledge,
+      ingest: bindIngestion(knowledge, ingestion),
       team,
       memory,
       retain,
@@ -117,6 +122,7 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
       agent: ReturnType<typeof scopedAgent>,
       knowledge: Knowledge,
       scope: {
+        ingest?: ReturnType<typeof bindIngestion>
         policy: Pick<TenantConfig, 'memory' | 'team' | 'retain' | 'chatWith'>
         checkSession: () => Promise<void>
         checkAccess: () => Promise<void>
@@ -193,6 +199,7 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
         knowledge,
         {
           policy,
+          ingest: policy.ingest,
           checkSession,
           checkAccess,
           watchTeam(verify) {
@@ -203,7 +210,8 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
           },
         },
       )
-      await checkSession()
+      if (operation === 'search' && verifyContext) await checkAccess()
+      else await checkSession()
       status = 'succeeded'
       return result
     } catch (error) {
@@ -286,6 +294,17 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
             await checkAccess()
           }
           return result
+        },
+      )
+    },
+    sync(session: Session, input: SyncRequest, signal?: AbortSignal) {
+      return withScope(
+        'sync',
+        session,
+        signal,
+        (principal, _agent, _knowledge, { ingest, checkSession }) => {
+          if (!ingest) throw new AppError('NOT_CONFIGURED')
+          return ingest(principal, input, checkSession)
         },
       )
     },

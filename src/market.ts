@@ -26,41 +26,36 @@ function display(text: string) {
     .slice(0, 360)
 }
 
-/** Read a local DSH format-1 index as data. Nothing is installed or imported from the index. */
-export async function searchPluginMarket(file: string | URL, query: string, limit = 20) {
-  if (
-    typeof query !== 'string' ||
-    !query.trim() ||
-    !Number.isInteger(limit) ||
-    limit < 1 ||
-    limit > 100
-  )
-    throw new AppError('INVALID_INPUT')
+export async function localJson(file: string | URL, maxBytes: number) {
+  const url = file instanceof URL ? file : pathToFileURL(resolve(file))
+  if (url.protocol !== 'file:' || url.host || url.search || url.hash) throw Error()
+  const handle = await open(url, 'r')
   try {
-    const url = file instanceof URL ? file : pathToFileURL(resolve(file))
-    if (url.protocol !== 'file:' || url.host || url.search || url.hash) throw Error()
-    const handle = await open(url, 'r')
-    const data = await (async () => {
-      try {
-        const stat = await handle.stat()
-        if (!stat.isFile() || stat.size > 32 * 1024 * 1024) throw Error()
-        const buf = Buffer.alloc(stat.size + 1)
-        let offset = 0
-        while (offset < buf.length) {
-          const { bytesRead } = await handle.read(buf, offset, buf.length - offset)
-          if (!bytesRead) break
-          offset += bytesRead
-        }
-        if (offset !== stat.size) throw Error()
-        return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buf.subarray(0, offset)))
-      } finally {
-        await handle.close()
-      }
-    })()
+    const stat = await handle.stat()
+    if (!stat.isFile() || stat.size > maxBytes) throw Error()
+    const buf = Buffer.alloc(stat.size + 1)
+    let offset = 0
+    while (offset < buf.length) {
+      const { bytesRead } = await handle.read(buf, offset, buf.length - offset)
+      if (!bytesRead) break
+      offset += bytesRead
+    }
+    if (offset !== stat.size) throw Error()
+    const data: unknown = JSON.parse(
+      new TextDecoder('utf-8', { fatal: true }).decode(buf.subarray(0, offset)),
+    )
+    return { data, url }
+  } finally {
+    await handle.close()
+  }
+}
+
+export async function marketSnapshot(file: string | URL, terms: string[] = [], limit = Infinity) {
+  try {
+    const { data, url } = await localJson(file, 32 * 1024 * 1024)
     const index = parseMarketIndex(data, url.href)
-    const terms = query.toLowerCase().trim().split(/\s+/)
     const catalog = searchPlugins()
-    const matches: MarketMatch[] = []
+    const matches: (MarketMatch & { keywords: string })[] = []
     let total = 0
     for (const plugin of index.plugins) {
       const titles = translations(plugin.title)
@@ -85,6 +80,7 @@ export async function searchPluginMarket(file: string | URL, query: string, limi
         source: source.type,
         title: display(titles[0] ?? plugin.name),
         summary: display(descriptions.join(' · ')),
+        keywords: display([...titles.slice(1), ...keywords].join(' ')),
         ...(category ? { category: display(category) } : {}),
         catalogId: known?.id ?? null,
       })
@@ -93,4 +89,19 @@ export async function searchPluginMarket(file: string | URL, query: string, limi
   } catch {
     throw new AppError('INVALID_INPUT', 'Expected a local DSH format-1 market index up to 32 MiB')
   }
+}
+
+/** Read a local DSH format-1 index as data. Nothing is installed or imported from the index. */
+export async function searchPluginMarket(file: string | URL, query: string, limit = 20) {
+  if (
+    typeof query !== 'string' ||
+    !query.trim() ||
+    !Number.isInteger(limit) ||
+    limit < 1 ||
+    limit > 100
+  )
+    throw new AppError('INVALID_INPUT')
+  const terms = query.toLowerCase().trim().split(/\s+/)
+  const page = await marketSnapshot(file, terms, limit)
+  return { ...page, matches: page.matches.map(({ keywords, ...match }): MarketMatch => match) }
 }

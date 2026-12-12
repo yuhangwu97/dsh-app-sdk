@@ -5,13 +5,17 @@ from __future__ import annotations
 import ipaddress
 import json
 import re
+from collections.abc import Sequence
 from http.client import HTTPConnection, HTTPException, HTTPResponse, HTTPSConnection, IncompleteRead
 from time import monotonic
 from typing import Any, Callable, Literal, TypedDict, TypeVar
 from urllib.parse import urlsplit
 
+from .workflow import Step, StepError, Workflow
+
 __all__ = [
     "Client", "ClientError", "RunResult", "Usage", "Passage", "Citation", "Answer", "StatusCallback",
+    "KnowledgeChange", "Upsert", "Remove", "SyncResult", "SyncReport", "Step", "StepError", "Workflow",
 ]
 
 StatusCallback = Callable[[Literal["processing", "heartbeat"]], None]
@@ -45,6 +49,43 @@ class Passage(Citation):
 class Answer(TypedDict):
     answer: str
     citations: list[Citation]
+
+
+class _NewDocument(TypedDict):
+    op: Literal["upsert"]
+    id: str
+    markdown: str
+
+
+class Upsert(_NewDocument, total=False):
+    expectedRevision: str
+
+
+class Remove(TypedDict):
+    op: Literal["remove"]
+    id: str
+    expectedRevision: str
+
+
+KnowledgeChange = Upsert | Remove
+
+
+class _Outcome(TypedDict):
+    id: str
+    status: Literal["created", "updated", "unchanged", "removed"]
+
+
+class SyncResult(_Outcome, total=False):
+    revision: str
+
+
+class SyncReport(TypedDict):
+    dryRun: bool
+    created: int
+    updated: int
+    unchanged: int
+    removed: int
+    results: list[SyncResult]
 
 
 class ClientError(Exception):
@@ -102,8 +143,8 @@ def _endpoint(base_url: str, session: str) -> tuple[str, int, str, bool]:
         local = ipaddress.ip_address(host).is_loopback
     except ValueError:
         local = False
-    if not local and (url.scheme != "https" or session == "demo-session"):
-        raise ValueError("Plain HTTP and demo-session are limited to loopback")
+    if not local and (url.scheme != "https" or session in ("demo-session", "demo-editor")):
+        raise ValueError("Plain HTTP and demo credentials are limited to loopback")
     secure = url.scheme == "https"
     return host, port or (443 if secure else 80), url.path.rstrip("/"), secure
 
@@ -209,6 +250,69 @@ def _answer(value: Any) -> Answer:
     return {"answer": _text(value["answer"]), "citations": citations}
 
 
+def _changes(changes: Sequence[KnowledgeChange]) -> list[KnowledgeChange]:
+    if not isinstance(changes, Sequence) or not 1 <= len(changes) <= 100:
+        raise ClientError(None, "INVALID_INPUT")
+    seen: set[str] = set()
+    batch: list[KnowledgeChange] = []
+    for item in changes:
+        if not isinstance(item, dict):
+            raise ClientError(None, "INVALID_INPUT")
+        change = item.copy()
+        keys = set(change)
+        if change.get("op") == "upsert":
+            keys.discard("expectedRevision")
+            valid = keys == {"op", "id", "markdown"}
+        else:
+            valid = change.get("op") == "remove" and keys == {"op", "id", "expectedRevision"}
+        if not valid or any(
+            not isinstance(v, str) or not v.strip() or "\x00" in v for v in change.values()
+        ) or change["id"] in seen:
+            raise ClientError(None, "INVALID_INPUT")
+        seen.add(change["id"])
+        batch.append(change)
+    return batch
+
+
+def _sync_report(value: Any, changes: list[KnowledgeChange], dry_run: bool) -> SyncReport:
+    rows = _items(value["results"])
+    if value["dryRun"] is not dry_run or len(rows) != len(changes):
+        raise ClientError(200, "INVALID_RESPONSE")
+    counts = {"created": 0, "updated": 0, "unchanged": 0, "removed": 0}
+    results: list[SyncResult] = []
+    for change, row in zip(changes, rows):
+        status = row["status"]
+        expected = change.get("expectedRevision")
+        if (
+            row["id"] != change["id"] or status not in counts
+            or (status == "removed") != (change["op"] == "remove")
+            or (status == "created" and expected is not None)
+            or (status == "updated" and expected is None)
+        ):
+            raise ClientError(200, "INVALID_RESPONSE")
+        result: SyncResult = {"id": change["id"], "status": status}
+        if status == "removed" or (dry_run and status != "unchanged"):
+            if "revision" in row:
+                raise ClientError(200, "INVALID_RESPONSE")
+        else:
+            revision = _text(row["revision"])
+            if (
+                "\x00" in revision or re.search(r"[\ud800-\udfff]", revision)
+                or (status == "updated" and revision == expected)
+                or (status == "unchanged" and expected is not None and revision != expected)
+            ):
+                raise ClientError(200, "INVALID_RESPONSE")
+            result["revision"] = revision
+        results.append(result)
+        counts[status] += 1
+    if any(_count(value[key]) != count for key, count in counts.items()):
+        raise ClientError(200, "INVALID_RESPONSE")
+    return {
+        "dryRun": dry_run, "results": results, "created": counts["created"],
+        "updated": counts["updated"], "unchanged": counts["unchanged"], "removed": counts["removed"],
+    }
+
+
 class Client:
     """Make one direct POST per call. No redirects, environment proxies or retries."""
 
@@ -244,11 +348,22 @@ class Client:
     def ask(self, query: str, question: str, *, on_status: StatusCallback | None = None) -> Answer:
         return self._post("ask", {"query": query, "question": question}, on_status, _answer)
 
+    def sync(self, changes: Sequence[KnowledgeChange], *, dry_run: bool = False,
+             on_status: StatusCallback | None = None) -> SyncReport:
+        """Preview or apply 1–100 changes. Writes are atomic per document."""
+        if type(dry_run) is not bool:
+            raise ClientError(None, "INVALID_INPUT")
+        batch = _changes(changes)
+        return self._post(
+            "sync", {"changes": batch, "dryRun": dry_run}, on_status,
+            lambda data: _sync_report(data, batch, dry_run),
+        )
+
     def _post(self, path: str, body: dict[str, Any], callback: StatusCallback | None,
               parse: Callable[[Any], _Result]) -> _Result:
         if callback is not None and not callable(callback):
             raise ValueError("Expected a status callback")
-        if any(not isinstance(v, str) for k, v in body.items() if k != "limit"):
+        if path != "sync" and any(not isinstance(v, str) for k, v in body.items() if k != "limit"):
             raise ClientError(None, "INVALID_INPUT")
         headers = {
             "Authorization": "Bearer " + self._session,

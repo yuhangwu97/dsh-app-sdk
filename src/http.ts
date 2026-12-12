@@ -1,5 +1,6 @@
 import type { IncomingMessage, RequestListener } from 'node:http'
 import { z } from 'zod'
+import { syncInput } from './ingestion.js'
 import { AppError, type Code } from './core.js'
 import type { createTenantGateway } from './tenant.js'
 
@@ -7,6 +8,7 @@ type TenantGateway = ReturnType<typeof createTenantGateway<string>>
 // A custom gateway may return only the public fields, with no SDK telemetry.
 type PublicRun = Omit<Awaited<ReturnType<TenantGateway['run']>>, 'trace'>
 type Gateway = Pick<TenantGateway, 'search' | 'ask'> & {
+  sync?: TenantGateway['sync']
   run(...args: Parameters<TenantGateway['run']>): Promise<PublicRun>
   chat?(...args: Parameters<TenantGateway['chat']>): Promise<PublicRun>
   team?(...args: Parameters<TenantGateway['team']>): Promise<PublicRun>
@@ -22,6 +24,7 @@ export type HttpOptions = z.input<typeof settings>
 
 const text = z.string().regex(/\S/)
 const request = z.discriminatedUnion('path', [
+  z.object({ path: z.literal('/v1/sync'), body: syncInput }),
   z.object({ path: z.literal('/v1/run'), body: z.strictObject({ input: text }) }),
   z.object({
     path: z.literal('/v1/chat'),
@@ -41,6 +44,23 @@ const citation = z.object({ id: text, revision: text })
 const passage = citation.extend({ text })
 const answer = z.object({ answer: text, citations: z.array(citation).min(1) })
 const count = z.int().nonnegative()
+const syncReport = z.object({
+  dryRun: z.boolean(),
+  created: count,
+  updated: count,
+  unchanged: count,
+  removed: count,
+  results: z
+    .array(
+      z.object({
+        id: text,
+        status: z.enum(['created', 'updated', 'unchanged', 'removed']),
+        revision: text.optional(),
+      }),
+    )
+    .min(1)
+    .max(100),
+})
 const tools = z.array(z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/))
 const runResult = z.object({
   text,
@@ -75,6 +95,9 @@ async function dispatch(
   signal: AbortSignal,
 ) {
   switch (input.path) {
+    case '/v1/sync':
+      if (!gateway.sync) throw new AppError('NOT_CONFIGURED')
+      return output(syncReport, await gateway.sync(session, input.body, signal))
     case '/v1/run':
       return completed(await gateway.run(session, input.body.input, signal))
     case '/v1/chat':

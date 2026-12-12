@@ -2,7 +2,7 @@
 
 [中文说明](#中文说明) · [Offline server](../examples/server.mjs) · [HTTP tests](../test/http.test.mjs)
 
-[OpenAPI 3.1](openapi.json) · [Go client](../clients/go/README.md) · [Python client](../clients/python/README.md)
+[OpenAPI 3.1](openapi.json) · [Go client](../clients/go/README.md) · [Python client](../clients/python/README.md) · [Spring Boot](../clients/java/README.md)
 
 ## Try the loopback demo
 
@@ -52,8 +52,9 @@ The options shown are defaults. Send one `Authorization: Bearer <session>` heade
 | `/v1/team` | `{"input":"Check stock and shipping"}` | Same public fields as `/v1/run`. The server chooses the team and delegation limits. |
 | `/v1/search` | `{"query":"returns","limit":1}` | Array of `{id, revision, text}`. Optional integer limit from 1 to 50, default 5. |
 | `/v1/ask` | `{"query":"returns","question":"How long?"}` | `{answer, citations}` with host-verified `{id, revision}` entries |
+| `/v1/sync` | `{"dryRun":true,"changes":[{"op":"upsert","id":"manual","markdown":"New text"}]}` | [Sync report](enterprise.md) with counts, IDs and revisions |
 
-Chat and team are optional. Gateways implementing only `run`, `search` and `ask` continue to work. Enable `memory` or `team` on the tenant before calling the corresponding route. Chat reads existing memory by default. Set the tenant's `retain` callback to select which text to save after each turn. Keep the same nonblank thread identifier (up to 256 characters) across related turns. It selects a conversation within the authenticated account. The client cannot supply stored turns, preferences, agent selection or delegation budgets. The handler omits trace records, delegation details and memory snapshots from both JSON and event responses.
+Knowledge writes, chat and team are optional. Gateways implementing only `run`, `search` and `ask` continue to work. Enable `memory` or `team` on the tenant before calling the corresponding route. Chat reads existing memory by default. Set the tenant's `retain` callback to select which text to save after each turn. Keep the same nonblank thread identifier (up to 256 characters) across related turns. It selects a conversation within the authenticated account. The client cannot supply stored turns, preferences, agent selection or delegation budgets. The handler omits trace records, delegation details and memory snapshots from both JSON and event responses.
 
 | HTTP | Error code | Client action |
 | --- | --- | --- |
@@ -66,7 +67,7 @@ Failures have the shape `{"error":{"code":"DENIED"}}`. Only allowlisted codes le
 
 ## Read progress events
 
-Send `Accept: text/event-stream` on any of the five POST requests. Use a streaming HTTP client such as `fetch` or `curl -N`. Inspect the response content type first. Errors before the stream starts use normal JSON and an HTTP error status.
+Send `Accept: text/event-stream` on any of the six POST requests. Use a streaming HTTP client such as `fetch` or `curl -N`. Inspect the response content type first. Errors before the stream starts use normal JSON and an HTTP error status.
 
 ```text
 event: status
@@ -89,7 +90,9 @@ Keep the public demo token on loopback. For deployment, configure TLS, header an
 
 安装项目依赖后运行 `npm run serve`，在另一终端执行文首的命令。示例仅监听本机，使用公开演示凭据和脚本模型，实际运行 DSH、只读订单工具与知识检索。运行 `npm run serve -- --plugins` 会加载示例插件，并在查询 A41 时调用计算器。设置 `PORT=0` 可分配临时端口。
 
-业务服务可把已配置的 `createTenantGateway<string>` 传入 `createHttpHandler(gateway)`。身份只来自服务端核验的 Bearer 会话。请求体只接受表中的字段，默认上限 64 KiB。普通请求返回 JSON。五条路由都支持 `Accept: text/event-stream`，客户端先检查响应类型。请求格式错误仍返回普通 JSON。进入事件流后，HTTP 200 和 `status` 只表示开始处理，权限仍可能被拒绝。默认每 15 秒发送心跳。以最终的 `response` 或 `error` 判断结果。此接口提供处理进度，不逐字输出模型草稿。
+业务服务可把已配置的 `createTenantGateway<string>` 传入 `createHttpHandler(gateway)`。身份只来自服务端核验的 Bearer 会话。请求体只接受表中的字段，默认上限 64 KiB。普通请求返回 JSON。六条路由都支持 `Accept: text/event-stream`，客户端先检查响应类型。请求格式错误仍返回普通 JSON。进入事件流后，HTTP 200 和 `status` 只表示开始处理，权限仍可能被拒绝。默认每 15 秒发送心跳。以最终的 `response` 或 `error` 判断结果。此接口提供处理进度，不逐字输出模型草稿。
+
+写入接口 `/v1/sync` 默认关闭。开启方式、版本校验与权限边界请看[企业接入](enterprise.md#中文说明)。
 
 演示服务仅支持示例订单 A41。用 `Remember order A41` 记住订单号后，可在同一线程省略编号继续提问。直接调用 `/v1/team` 时仍需带上编号。
 

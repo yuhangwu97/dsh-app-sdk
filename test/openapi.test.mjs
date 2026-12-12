@@ -49,11 +49,12 @@ function exactFields(schema, example) {
   assert.deepEqual([...schema.required].sort(), Object.keys(example).sort())
 }
 
-test('OpenAPI examples dispatch all five POSTs and match the public JSON and SSE projections', async () => {
+test('OpenAPI examples dispatch all six POSTs and match the public JSON and SSE projections', async () => {
   assert.match(api.openapi, /^3\.1\./)
   assert.deepEqual(api.security, [{ bearerSession: [] }])
   assert.equal(api.components.securitySchemes.bearerSession.scheme, 'bearer')
   const inputs = {
+    sync: (b) => [b],
     run: (b) => [b.input],
     chat: (b) => [b.thread, b.input],
     team: (b) => [b.input],
@@ -82,7 +83,14 @@ test('OpenAPI examples dispatch all five POSTs and match the public JSON and SSE
     const result = resolve(output[json].schema)
     const privateData = { internal: 'hidden' }
     let raw
-    if (name === 'search') {
+    if (name === 'sync') {
+      exactFields(result, expected)
+      raw = {
+        ...expected,
+        ...privateData,
+        results: expected.results.map((row) => ({ ...row, ...privateData })),
+      }
+    } else if (name === 'search') {
       exactFields(resolve(result.items), expected[0])
       raw = expected.map((p) => ({ ...p, ...privateData }))
     } else if (name === 'ask') {

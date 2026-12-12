@@ -77,6 +77,7 @@ function conflict(): never {
 export async function syncKnowledge(
   index: MarkdownKnowledge | PostgresKnowledge,
   options: SyncOptions,
+  checkWrite?: () => Promise<void>,
 ): Promise<SyncReport> {
   const metadata = syncMetadata.get(index)
   if (!metadata) throw new AppError('NOT_CONFIGURED', 'Expected a built-in knowledge index')
@@ -108,7 +109,7 @@ export async function syncKnowledge(
       report.removed++
       report.results.push({ id, status: 'removed' })
       writes.push(async () => {
-        if (!(await index.remove(tenant, id, change.expectedRevision))) conflict()
+        if (!(await index.remove(tenant, id, change.expectedRevision, checkWrite))) conflict()
       })
       continue
     }
@@ -135,9 +136,14 @@ export async function syncKnowledge(
     report[status]++
     report.results.push({ id, status, ...(!dryRun && { revision }) })
     writes.push(async () => {
-      await index.upsert(doc, expectedRevision)
+      await index.upsert(doc, expectedRevision, checkWrite)
     })
   }
-  if (!dryRun) for (const write of writes) await write()
+  if (!dryRun) {
+    for (const write of writes) {
+      if (checkWrite) await checkWrite()
+      await write()
+    }
+  }
   return report
 }

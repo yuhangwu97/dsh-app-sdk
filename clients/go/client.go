@@ -86,7 +86,7 @@ func New(baseURL, session string) (*Client, error) {
 	if !bearer.MatchString(session) {
 		return nil, errors.New("dshapp requires a valid bearer session")
 	}
-	if session == "demo-session" && !loopback(u.Hostname()) {
+	if (session == "demo-session" || session == "demo-editor") && !loopback(u.Hostname()) {
 		return nil, errors.New("dshapp demo credentials require a loopback host")
 	}
 	return &Client{
@@ -238,6 +238,8 @@ func nonempty(s string) bool { return strings.TrimSpace(s) != "" }
 
 func valid(value any) bool {
 	switch v := value.(type) {
+	case syncResponse:
+		return v.DryRun != nil && v.Created != nil && v.Updated != nil && v.Unchanged != nil && v.Removed != nil && v.Results != nil
 	case RunResult:
 		if !nonempty(v.Text) || v.ModelCalls < 1 || v.Receipts == nil || v.ExecutedTools == nil {
 			return false

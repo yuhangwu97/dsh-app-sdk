@@ -34,8 +34,17 @@ export interface PostgresOptions {
   rerank?: (query: string, candidates: readonly Readonly<Passage>[]) => Promise<readonly number[]>
 }
 export interface PostgresKnowledge extends Knowledge {
-  upsert(doc: MarkdownDocument, expectedRevision?: string): Promise<void>
-  remove(tenant: string, id: string, expectedRevision: string): Promise<boolean>
+  upsert(
+    doc: MarkdownDocument,
+    expectedRevision?: string,
+    checkWrite?: () => Promise<void>,
+  ): Promise<void>
+  remove(
+    tenant: string,
+    id: string,
+    expectedRevision: string,
+    checkWrite?: () => Promise<void>,
+  ): Promise<boolean>
 }
 
 async function transaction<T>(
@@ -164,6 +173,7 @@ export function postgresKnowledge(options: PostgresOptions): PostgresKnowledge {
     id: string,
     expected: string | undefined,
     fn: (c: Connection, previous?: { readers: string[] | null }) => Promise<T>,
+    checkWrite?: () => Promise<void>,
   ) {
     if (!writer) throw new AppError('DENIED')
     return transaction(writer, tenant, 'ingest', async (c) => {
@@ -180,13 +190,19 @@ export function postgresKnowledge(options: PostgresOptions): PostgresKnowledge {
         throw new AppError('INVALID_INPUT', 'Document revision conflict')
       if (current)
         await c.query('DELETE FROM dsh_app.passages WHERE tenant=$1 AND document=$2', [tenant, id])
-      return fn(c, current ? { readers: current.readers as string[] | null } : undefined)
+      const result = await fn(
+        c,
+        current ? { readers: current.readers as string[] | null } : undefined,
+      )
+      // Session or grant may have changed during embedding or while waiting on the lock.
+      if (checkWrite) await checkWrite()
+      return result
     })
   }
 
   const index: PostgresKnowledge = {
     reload,
-    async upsert(input, expected) {
+    async upsert(input, expected, checkWrite) {
       const parsed = documentSchema.safeParse(input)
       if (!parsed.success || expected === parsed.data.revision) throw new AppError('INVALID_INPUT')
       const doc = parsed.data
@@ -206,35 +222,43 @@ export function postgresKnowledge(options: PostgresOptions): PostgresKnowledge {
       }
       // Never hold a transaction open during external embedding calls.
       const embeddings: (string | null)[] = []
-      for (const chunk of chunks) embeddings.push(await vector(embedding, chunk.text, 'passage'))
-      await change(doc.id, expected, async (c, previous) => {
-        if (!previous && expected !== undefined)
-          throw new AppError('INVALID_INPUT', 'Document revision conflict')
-        const readers = doc.readers ?? previous?.readers ?? null
-        for (const [i, chunk] of chunks.entries()) {
-          await c.query(
-            `INSERT INTO dsh_app.passages
+      for (const chunk of chunks) {
+        if (embedding && checkWrite) await checkWrite()
+        embeddings.push(await vector(embedding, chunk.text, 'passage'))
+      }
+      await change(
+        doc.id,
+        expected,
+        async (c, previous) => {
+          if (!previous && expected !== undefined)
+            throw new AppError('INVALID_INPUT', 'Document revision conflict')
+          const readers = doc.readers ?? previous?.readers ?? null
+          for (const [i, chunk] of chunks.entries()) {
+            await c.query(
+              `INSERT INTO dsh_app.passages
             (tenant,document,ordinal,revision,readers,body,terms,model,embedding)
             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::public.vector)`,
-            [
-              tenant,
-              doc.id,
-              i + 1,
-              doc.revision,
-              readers,
-              chunk.text,
-              [...chunk.terms],
-              embedding?.id ?? null,
-              embeddings[i],
-            ],
-          )
-        }
-      })
+              [
+                tenant,
+                doc.id,
+                i + 1,
+                doc.revision,
+                readers,
+                chunk.text,
+                [...chunk.terms],
+                embedding?.id ?? null,
+                embeddings[i],
+              ],
+            )
+          }
+        },
+        checkWrite,
+      )
     },
-    async remove(target, id, expected) {
+    async remove(target, id, expected, checkWrite) {
       if (tenant !== target) throw new AppError('DENIED')
       if (!nonempty(id) || !nonempty(expected)) throw new AppError('INVALID_INPUT')
-      return change(id, expected, async (_c, current) => !!current)
+      return change(id, expected, async (_c, current) => !!current, checkWrite)
     },
     async search(query, who, limit = 5) {
       const principal = identity(who)

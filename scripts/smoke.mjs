@@ -10,7 +10,12 @@ const dir = await mkdtemp(join(tmpdir(), 'sdk-consumer-'))
 const npm = process.env.npm_execpath
 if (!npm) throw Error('Use npm run test:pack')
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'))
-const run = (cmd, args) => execFileSync(cmd, args, { cwd: dir, stdio: 'inherit' })
+const run = (cmd, args) =>
+  execFileSync(cmd, args, {
+    cwd: dir,
+    stdio: 'inherit',
+    env: { ...process.env, USE_DEEPSEEK: '0', HANDBOOK: '', DEEPSEEK_API_KEY: '' },
+  })
 try {
   execFileSync(process.execPath, [npm, 'pack', '--pack-destination', dir, '--silent'], {
     stdio: 'inherit',
@@ -47,6 +52,10 @@ try {
   run(cli, ['doctor', '--json'])
   run(cli, ['plugins', 'verify', manifest, '--json'])
   run(cli, ['plugins', 'report', manifest, '--json'])
+  for (const name of ['knowledge', 'support', 'approval']) {
+    run(cli, ['init', name, name])
+    run(process.execPath, [join(name, 'app.mjs')])
+  }
   run(cli, ['init'])
   run(process.execPath, ['dsh-example.mjs'])
   for (const name of [

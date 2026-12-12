@@ -4,7 +4,7 @@
 
 Go 1.22 or later. This client uses only the Go standard library. The Node.js gateway runs DSH, tools and tenant policies.
 
-## Try all five routes
+## Try the support demo
 
 From the repository root, install the server dependencies with `npm ci --ignore-scripts --no-audit --no-fund` and run `npm run serve`. In a second terminal at the repository root, run the following.
 
@@ -19,10 +19,10 @@ The example uses `DSH_APP_URL` (default `http://127.0.0.1:8787`) and `DSH_APP_SE
 ## Use in an existing Go module
 
 ```sh
-go get github.com/yuhangwu97/dsh-app-sdk/clients/go@main
+go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0-dev.7
 ```
 
-Pin a reviewed commit for deployment. Pass a raw session handle issued by the host application. Keep model credentials on the gateway.
+The module tag in the repository is `clients/go/v0.1.0-dev.7`. Pass a raw session handle issued by the host application. Keep model credentials on the gateway.
 
 ```go
 package main
@@ -63,10 +63,34 @@ func main() {
 | `client.Team(ctx, input)` | `RunResult` |
 | `client.Search(ctx, query, limit)` | `[]Passage`, with `0` selecting the gateway's default limit |
 | `client.Ask(ctx, query, question)` | `Answer` with citations |
+| `client.Sync(ctx, request)` | `SyncReport` with counts and one result per document |
 
 Each call returns a result and an error. Append a single callback to request SSE. It receives only `processing` and `heartbeat` and should return promptly. Read the final return value for the answer. A stream error can have HTTP status 200. A missing terminal event returns `INCOMPLETE_STREAM`. Check downstream state before resubmitting an interrupted action.
 
-The client accepts HTTPS or loopback HTTP. The public `demo-session` is restricted to loopback, including over HTTPS. It refuses redirects, caps responses at 4 MiB and sets a 90-second timeout per request. Use the context for earlier cancellation. The client does not retry. Missing token counts are represented by nil pointers.
+The client accepts HTTPS or loopback HTTP. The public `demo-session` and `demo-editor` are restricted to loopback, including over HTTPS. It refuses redirects, caps responses at 4 MiB and sets a 90-second timeout per request. Use the context for earlier cancellation. The client does not retry. Missing token counts are represented by nil pointers.
+
+## Publish knowledge from a local workflow
+
+Start the demo from the repository root with `npm run serve -- --editing`. From `clients/go`, run the [publishing example](examples/workflow/main.go).
+
+```sh
+DSH_APP_SESSION=demo-editor go run ./examples/workflow
+```
+
+The example previews a synthetic note, publishes it via SSE, checks the indexed revision and repeats the workflow to verify that the write is skipped. It then removes the note by revision.
+
+```go
+changes := []dshapp.KnowledgeChange{
+    {Op: "upsert", ID: "travel", Markdown: "Submit expenses within 30 days."},
+}
+preview, err := client.Sync(ctx, dshapp.SyncRequest{Changes: changes, DryRun: true})
+if err != nil { return err }
+fmt.Println(preview.Created, preview.Unchanged)
+```
+
+Send 1–100 unique document IDs per batch. To apply changes, omit `DryRun`. Save the returned `Results[i].Revision` as `ExpectedRevision` for edits and removals. Use `Op: "remove"` without Markdown for deletion. The gateway must authorize writes and supplies tenant, source and reader permissions. A dry run reserves nothing. Writes are atomic per document. Reconcile interrupted batches before resubmitting.
+
+`dshapp.NewWorkflow` accepts named `Step[S]` values. Each step receives the same context and the previous step's state. A false `When` selects `Otherwise` or skips the step. `flow.Run(ctx, initial)` stops at the first error or cancellation. Use `errors.As` with `*dshapp.StepError` for the step name and with `*dshapp.APIError` for the gateway failure. Each run needs fresh mutable state. Steps run in your process without persistence, retries or rollback.
 
 ## 中文说明
 
@@ -74,6 +98,14 @@ The client accepts HTTPS or loopback HTTP. The public `demo-session` is restrict
 
 在仓库根目录执行 `npm ci --ignore-scripts --no-audit --no-fund` 和 `npm run serve`。另开一个终端进入 `clients/go`，执行 `go test ./...` 和 `go run ./examples/support`。示例默认连接 `http://127.0.0.1:8787`，仅在本机回环地址使用默认凭据 `demo-session`。可通过 `DSH_APP_URL` 和 `DSH_APP_SESSION` 覆盖。示例会检查订单工具、检索、引用、团队委派、两轮对话和缺少证据时的错误。
 
-接入自己的 Go 项目时，按上方命令引入模块。用 `dshapp.New` 传入网关地址和原始会话令牌，省略 `Bearer` 前缀。五个方法都接受上下文，末尾可选一个回调启用 SSE。回调仅收到 `processing` 和 `heartbeat`，最终结果由方法返回。事件流即使返回 HTTP 200，仍需检查 `error`。如连接提前中断，先核对实际业务状态。
+接入自己的 Go 项目时，按上方命令引入指定版本。用 `dshapp.New` 传入网关地址和原始会话令牌，省略 `Bearer` 前缀。六个方法都接受上下文，末尾可选一个回调启用 SSE。回调仅收到 `processing` 和 `heartbeat`，最终结果由方法返回。事件流即使返回 HTTP 200，仍需检查 `error`。如连接提前中断，先核对实际业务状态。
 
-客户端只接受 HTTPS 或本机回环 HTTP，拒绝重定向。公开凭据 `demo-session` 仅限本机回环地址，即使远程服务启用 HTTPS 也不可使用。单次请求默认超时 90 秒，响应上限 4 MiB，不自动重试。可用 `context` 提前取消。
+客户端只接受 HTTPS 或本机回环 HTTP，拒绝重定向。公开凭据 `demo-session` 和 `demo-editor` 仅限本机回环地址。单次请求默认超时 90 秒，响应上限 4 MiB，不自动重试。可用 `context` 提前取消。
+
+### 定义工作流并写入知识库
+
+在仓库根目录用 `npm run serve -- --editing` 启动演示网关。另开终端进入 `clients/go`，执行 `DSH_APP_SESSION=demo-editor go run ./examples/workflow`。[示例](examples/workflow/main.go)预演并发布一篇测试文档，检索核对版本，再跑一次流程确认内容相同时跳过写入，最后按版本删除。
+
+`client.Sync` 每批接收 1 至 100 个不同的文档 ID，租户、来源、读者和写入权限由网关决定。`DryRun: true` 只预演，不锁定版本。提交后保存 `Results[i].Revision`，修改或删除时传入 `ExpectedRevision`。删除使用 `Op: "remove"`，省略 Markdown。每篇文档单独提交，批次中断后应先核对实际写入结果。
+
+`dshapp.NewWorkflow` 按顺序组合具名的 `Step[S]`，每步接收相同的上下文和上一步返回的状态。`When` 为假时执行 `Otherwise`，缺省时跳过该步。`flow.Run(ctx, initial)` 遇错或取消会停止。可用 `errors.As` 读取 `*dshapp.StepError` 的步骤名和底层 `*dshapp.APIError`。每次运行应提供独立的可变状态。流程在 Go 进程内执行，无自动持久化、重试或回滚。

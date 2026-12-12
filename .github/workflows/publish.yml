@@ -1,0 +1,91 @@
+name: Publish SDK packages
+on:
+  workflow_dispatch:
+    inputs:
+      destination:
+        type: choice
+        description: Select a release tag above. Check verifies the archives without publishing.
+        required: true
+        default: check
+        options: [check, npm, pypi, both]
+permissions:
+  contents: read
+concurrency:
+  group: registry-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - name: Verify release identity and SHA-256
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          test "$GITHUB_REF_TYPE" = tag
+          test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+          test "$(git rev-parse "refs/tags/clients/go/$GITHUB_REF_NAME^{commit}")" = "$GITHUB_SHA"
+          gh release download "$GITHUB_REF_NAME" -D packages -p SHA256SUMS -p '*.whl' -p '*.tar.gz' -p '*.tgz'
+      - name: Rebuild and compare the packaged SDK
+        run: |
+          npm ci --ignore-scripts --no-fund --no-audit
+          npm run build
+          python3 scripts/check-release.py packages
+      - name: Validate npm and Python distributions
+        run: |
+          npm publish ./packages/*.tgz --ignore-scripts --access public --tag next --dry-run
+          python3 -m venv .verify
+          source .verify/bin/activate
+          python3 -m pip install 'twine>=6,<7'
+          python3 -m twine check --strict packages/*.tar.gz packages/*.whl
+          python3 -m pip install --no-index packages/*.whl
+          python3 -m unittest discover -s clients/python/tests
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: verified
+          path: packages/
+          retention-days: 1
+  npm:
+    if: inputs.destination == 'npm' || inputs.destination == 'both'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org/
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: verified
+          path: packages
+      - run: npm publish ./packages/*.tgz --ignore-scripts --access public --tag next --provenance
+  pypi:
+    if: inputs.destination == 'pypi' || inputs.destination == 'both'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: pypi
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: verified
+          path: packages
+      - run: mkdir dist && mv packages/*.whl packages/*.tar.gz dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1

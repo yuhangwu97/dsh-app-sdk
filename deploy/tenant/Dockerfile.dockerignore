@@ -1,0 +1,11 @@
+*
+!package.json
+!package-lock.json
+!dist/
+!dist/**
+!deploy/
+!deploy/tenant/
+!deploy/tenant/*.mjs
+
+!examples/
+!examples/*plugins.json

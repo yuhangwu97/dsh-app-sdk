@@ -1,0 +1,28 @@
+# Install a tagged preview · 安装与发布
+
+[Release files](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.7) · [中文说明](#中文说明)
+
+The GitHub preview distributes the npm tarball, Python wheel and source distribution, a Java archive with Maven coordinates and a plugin compatibility report. Verify downloaded files against SHA256SUMS. Avoid installing from a moving branch when reproducing a deployment.
+
+```sh
+npm install --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.7/yuhangwu97-dsh-app-sdk-0.1.0-dev.7.tgz
+python3 -m pip install https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.7/dsh_app_sdk-0.1.0.dev7-py3-none-any.whl
+go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0-dev.7
+```
+
+Run the Python command inside a virtual environment and the Go command in a module. Java users can [build from source](../clients/java/README.md) or unpack the Java archive in a fresh directory. The archive contains two JARs and three POMs in Maven repository layout. Pass the unpacked path to Maven as `-Dmaven.repo.local=/absolute/path` when building the example. Third-party dependencies still come from the configured repositories.
+
+## Registry promotion for maintainers
+
+1. Keep the npm manifest, lock, OpenAPI and Maven versions in sync. Map `0.1.0-dev.N` to Python `0.1.0.devN`. Tag the tested commit as both `v0.1.0-dev.N` and `clients/go/v0.1.0-dev.N`. Never move published tags.
+2. Run tests and package from a clean checkout. Use `npm pack`, `python3 -m build clients/python`, and `mvn -f clients/java/pom.xml install`. Generate SHA256SUMS over the release assets. Build the Node.js SDK in this checkout before checking the directory with `python3 scripts/check-release.py <directory>` (Python 3.11+). Upload the reviewed files to the tagged GitHub preview.
+3. Run [Publish SDK packages](../.github/workflows/publish.yml) from the release tag with destination `check`. Use `gh workflow run publish.yml --ref v0.1.0-dev.7 -f destination=check`. The verification job checks both tags, metadata, hashes and sources. It runs npm publication in dry-run mode and checks the Python artifacts with Twine. This is independent of registry authorization.
+4. For the first npm upload, verify ownership of the scope with `npm whoami --registry=https://registry.npmjs.org/` in an authenticated maintainer shell. Publish the verified tarball with `npm publish ./yuhangwu97-dsh-app-sdk-0.1.0-dev.7.tgz --access public --tag next --ignore-scripts`. Configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) for subsequent uploads. Use the GitHub owner `yuhangwu97`, repo `dsh-app-sdk`, workflow `publish.yml`, environment `npm` and direct publish permission.
+5. For PyPI, bind the same repository and workflow to the `pypi` environment for project `dsh-app-sdk`. [Pending publishers](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/) can create the first release. Verify ownership before selecting a registry. Restrict GitHub environments to reviewed release tags and authorized maintainers.
+6. Run the workflow on the same tag with `npm`, `pypi` or `both` only for destinations that still need an upload. It uses short-lived OIDC identities and the checked archives. Verify the exact npm and PyPI versions from a clean consumer before announcing registry availability. Use a new version for corrections.
+
+## 中文说明
+
+从文首选择一种语言安装即可。Python 使用虚拟环境，Go 在已有模块中执行。Java 可按[源码说明](../clients/java/README.md)安装，或将发布页的 Java 压缩包解压到新的目录，把目录绝对路径传给 Maven 的 `-Dmaven.repo.local` 参数。第三方依赖仍从 Maven 仓库解析。
+
+GitHub 预览包与 npm、PyPI 和 Maven Central 的上架状态分别记录。Go 子模块有独立标签。发布流程默认选择 check，只核对标签、元数据、文件校验值、安装与打包结果。首次上传前核对账号和包归属，按上方说明配置可信发布。预览包使用 npm 的 next 标签。多仓库分发可能部分成功，只对未完成的目标重试。不得在工作流、提交或聊天中写入长期密钥。

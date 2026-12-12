@@ -212,6 +212,8 @@ export async function runOnce(
         PATH: process.env.PATH,
         TMPDIR: root,
         DSH_PRIMARY_RUNTIME: '',
+        // Read the pinned native binding directly in workers with a noexec temporary mount.
+        ...(process.env.NARB_DISABLE_NATIVE_CACHE === '1' && { NARB_DISABLE_NATIVE_CACHE: '1' }),
         APP_TOKEN: token,
         APP_BRIDGE: url,
         DEEPSEEK_API_KEY: modelToken,

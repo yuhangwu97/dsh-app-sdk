@@ -1,108 +1,99 @@
-# DSH App SDK
+<p align="center">
+  <img src="docs/assets/cover.svg" width="100%" alt="DSH App SDK · 基于 DeepSeek Harness，支持 TypeScript、Go、Python 和 Java">
+</p>
 
-[English](README.md) · **简体中文** · [TypeScript](docs/node-api.zh-CN.md) · [Go](clients/go/README.md) · [Python](clients/python/README.md) · [OpenAPI](docs/openapi.json)
+<h3 align="center">把企业知识、业务工具和人工审批编排成可追溯的 Agent 工作流</h3>
 
-把 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 接入现有业务系统。用 TypeScript 注册订单查询等业务工具、管理知识库和编排审批流程，Go 和 Python 服务通过同一个网关调用 Agent。
+<p align="center">
+  <a href="README.md">English</a>　·　<strong>简体中文</strong>　·　<a href="docs/quickstart.zh-CN.md">快速开始</a>　·　<a href="docs/openapi.json">API</a>　·　<a href="docs/plugin-development.md#中文说明">插件开发</a>　·　<a href="https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.7">下载预览版</a>
+</p>
 
-**开发预览 `0.1.0-dev.6`**　[MIT](LICENSE) · 独立社区项目 · 从源码安装，尚未发布到 npm 或 PyPI
+**DSH App SDK** 是基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的开源 AI 应用开发框架。保留你现有的订单系统、知识库和权限体系，用熟悉的语言把 Agent 接入业务流程。
 
-## 先跑通一笔退货咨询
+让客服助手查订单时只看到当前客户的数据，让知识助手在回答里标出制度原文和版本，让审批助手在需要人做决定时停下来。开发者可以追踪每一步调用了什么工具、依据哪份资料、由谁授权继续。
 
-客户先说“记住订单 A41”，然后问“还能退几天？”示例会并行查退货政策和签收日期，物流专家调用订单工具和计算器插件，最后生成附有政策来源的客服草稿。
+**独立社区项目**　[MIT 许可证](LICENSE)　·　[开发预览 0.1.0-dev.7](docs/distribution.md#中文说明)　·　[部署与隔离边界](docs/enterprise.md#中文说明)
+
+## 一笔退货咨询，需要哪些系统协作？
+
+> **客户**　记住我的订单 A41。这个订单还能退几天？
+>
+> **客服草稿**　这笔订单已签收 3 天，按签收后 7 天内可退的规定，您还有 **4 天** 可以申请退货。<br>
+> **依据**　退货政策 `returns#p1`，版本 `1`　·　**工具**　`lookup_order`、`evaluate_expression`
+
+[完整示例](examples/service-team.mjs)把一次咨询拆成两个并行任务。知识助手检索客户有权查看的退货政策，物流助手调用订单系统核对签收时间，再通过 DSH 计算器插件算出剩余天数。工作流汇总答案和引用，生成供客服审核的草稿。
+
+在 Node.js 24.9+ 环境中运行下面的命令。示例使用合成订单和脚本模型，无需 API Key。DSH、业务工具、插件和工作流都会实际执行。
 
 ```sh
-git clone https://github.com/yuhangwu97/dsh-app-sdk.git
+git clone --branch v0.1.0-dev.7 https://github.com/yuhangwu97/dsh-app-sdk.git
 cd dsh-app-sdk
 npm ci --ignore-scripts --no-audit --no-fund
 npm run build
 node examples/service-team.mjs
 ```
 
-预期结果是**还剩 4 天**，引用 `returns#p1` 的第 1 版。终端还会显示每个节点的状态、尝试次数和耗时。示例使用脚本模型，无需密钥，DSH、插件和订单工具实际运行。[查看工作流](examples/service-team.mjs) · [查看工具与权限配置](examples/server.mjs)
+终端会显示两个并行任务的执行时间、重试次数和引用来源。想直接创建新项目，选择下方的[应用模板](#从一个业务场景开始)。
 
-需要 Node.js 24.9+、npm、约 1 GB 安装空间，以及启动子进程和监听回环端口的权限。首次安装需要访问 npm 仓库。
+## 一套运行时，接入四种语言
 
-## 选择接入方式
+![TypeScript 直接调用 SDK，Go、Python 和 Java 经 HTTP 网关接入。宿主控制身份和权限，DeepSeek Harness 执行模型和工具调用。](docs/assets/architecture-zh.png)
 
-| 业务服务 | 接入方式 | 可用能力 |
+企业服务负责验证登录身份和业务权限。Node.js 宿主管理模型密钥、插件和知识来源。Go、Python 和 Java 可以使用已有业务会话调用同一个网关，客户端无需保存模型密钥。
+
+| 技术栈 | 可以直接做什么 | 接入文档 |
 | --- | --- | --- |
-| [TypeScript / Node.js](docs/node-api.zh-CN.md) | 直接导入 SDK | 注册工具、接入插件、写入知识库、定义和恢复流程、启动网关 |
-| [Go](clients/go/README.md) | Go 标准库客户端 | 五个 HTTP 接口、类型化结果、`context.Context` 取消、SSE 进度 |
-| [Python](clients/python/README.md) | Python 标准库客户端 | 五个 HTTP 接口、`TypedDict` 结果、超时和 SSE 进度 |
-| [其他语言](docs/openapi.json) | Bearer 会话 + JSON 或 SSE | 按 [HTTP 协议](docs/http.md#中文说明) 接入已有服务 |
+| **TypeScript** | 注册业务工具、管理知识库、定义 DAG 与可恢复审批流程 | [Node.js SDK](docs/node-api.zh-CN.md) |
+| **Go** | 用类型化步骤和条件分支编排流程，写入文档，通过 Context 取消调用 | [Go SDK](clients/go/README.md) · [工作流](clients/go/examples/workflow/main.go) |
+| **Python** | 编写知识同步和检索流程，通过 SSE 接收进度 | [Python SDK](clients/python/README.md) · [工作流](clients/python/examples/workflow.py) |
+| **Java 17** | 通过 Spring Boot Starter 注入网关，按请求绑定用户会话 | [Java SDK](clients/java/README.md) · [Spring 示例](clients/java/examples/support) |
+| **其他语言** | 基于 HTTP 协议接入已有服务 | [OpenAPI 3.1](docs/openapi.json) · [接口约定](docs/http.md#中文说明) |
 
-### TypeScript 直接调用
+Go 和 Python 的流程在调用方进程执行。跨进程审批与恢复由服务端工作流负责。Java 当前支持六个同步 JSON 接口。知识写入默认关闭，启用后仍由服务端指定租户、来源和读者。
 
-在本仓库构建后，以下代码可保存为 `demo.mjs` 运行。检索无需模型。集成到其他项目时，先按[安装指南](docs/node-api.zh-CN.md#将包引入现有应用)安装本地 tarball。
+## 从一个业务场景开始
 
-```js
-import { markdownKnowledge, syncKnowledge } from '@yuhangwu97/dsh-app-sdk'
+在上面构建好的仓库中执行一条命令，即可生成独立项目。模板默认离线运行。
 
-const index = markdownKnowledge()
-await syncKnowledge(index, {
-  tenant: 'shop',
-  source: 'help-center',
-  changes: [{ op: 'upsert', id: 'returns', markdown: '签收后 7 天内可以退货。' }]
-})
-const hits = await index.search('退货', { tenant: 'shop', user: 'lin' })
-console.log(hits[0].text)
-```
+| 应用 | 创建命令 | 改造入口 |
+| --- | --- | --- |
+| **企业知识助手** | `node dist/cli.js init knowledge handbook` | 用自己的 Markdown 手册替换样例，核对答案和引用版本 |
+| **智能客服** | `node dist/cli.js init support service-desk` | 将订单查询工具接到已有 API，由业务代码判定退货资格 |
+| **审批助手** | `node dist/cli.js init approval expenses` | 接入申请人和审批人的登录身份，只在批准后记账 |
 
-### Go 和 Python 调用网关
-
-在仓库根目录启动演示服务，另开终端运行客户端。服务默认监听 `http://127.0.0.1:8787`。演示账号只用于本机合成数据。
+以知识助手为例，进入项目后查询差旅报销规定。
 
 ```sh
-npm run serve -- --plugins
+cd handbook
+npm install --ignore-scripts
+npm start -- 差旅报销
 ```
 
-**Go 1.22+**　运行 `(cd clients/go && go run ./examples/support)`。在现有 Go 模块中运行 `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@main`，包名为 `dshapp`。
+[独立安装与模板指南](docs/quickstart.zh-CN.md)　·　[替换自己的资料](examples/templates/README.md)　·　[审批通过后发布知识](examples/policy-review.mjs)
 
-```go
-client, err := dshapp.New("http://127.0.0.1:8787", "demo-session")
-if err != nil { log.Fatal(err) }
-result, err := client.Ask(context.Background(), "returns", "How long do I have?")
-if err != nil { log.Fatal(err) }
-fmt.Println(result.Answer, result.Citations)
-```
+## 复用 DeepSeek Harness 插件
 
-**Python 3.10+**　在虚拟环境中安装 `python3 -m pip install ./clients/python`，再运行 `python3 clients/python/examples/support.py`。
+在离线目录中按关键词、分类和验证状态筛选插件，查看精确版本、工具清单和安装命令。浏览目录不会执行插件代码。
 
-```python
-from dsh_app_sdk import Client
+[![插件目录实测截图，展示精确小数插件的版本、安装命令与验证结果](docs/assets/plugins-zh.png)](docs/plugin-development.md#中文说明)
 
-client = Client("http://127.0.0.1:8787", "demo-session")
-reply = client.ask("returns", "How long do I have?", on_status=print)
-print(reply["answer"], reply["citations"])
-```
+截图加载了含 **8,154 条记录** 的社区市场快照。SDK 内置目录的 **6 款插件** 在报告所列环境中分别通过独立和组合测试。兼容性报告记录实测结果，不能替代第三方代码安全审查。
 
-两种客户端都应收到 7 天的退货政策和来源。SSE 会发送处理状态、心跳和最终结果。部署时由服务端验证登录会话，选择租户和模型。客户端无需持有模型密钥，不能指定租户身份、工具权限或要安装的插件。
+[下载离线目录](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.7/plugin-directory.html)　·　[查看验证报告](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.7/compatibility.json)　·　[安装已有插件](docs/plugin-catalog.md#项目接入)　·　[开发自己的插件](docs/plugin-development.md#中文说明)
 
-## 按业务场景找示例
+## 深入集成
 
-| 想做什么 | 先看这里 |
+| 业务问题 | 相关能力 |
 | --- | --- |
-| 整理企业资料，增量同步权限与修订 | [导入 PDF、Word、Excel](docs/documents.md#中文指南) · [同步预演](docs/sync.md) · [混合检索](docs/postgres.md#接入指南) |
-| 判断检索有没有改善 | [命中率、召回率、MRR 和越权检查](docs/retrieval.md) · [运行示例](examples/retrieval.mjs) |
-| 审核后发布知识，重启后接续 | [政策发布示例](examples/policy-review.mjs) · [持久化工作流](docs/durable.md) · [单次审批](docs/checkpoint.md) |
-| 让 Agent 记住用户选择并委派任务 | [选择性记忆](docs/memory.md#中文指南) · [多 Agent 协作](docs/agent-team.md#中文说明) |
-| 控制并行、分支和失败重试 | [基础 Workflow](docs/workflow.md) · [DAG 与执行记录](docs/dag.md#中文说明) |
-| 接入已有 DSH 插件或开发新插件 | [安装与复用](docs/plugin-catalog.md#项目接入) · [市场检索和插件模板](docs/plugin-development.md#中文说明) |
-| 追踪费用和限制请求 | [租户网关](docs/tenant-gateway.md#租户网关) · [跨进程配额](docs/quota.md) · [调用追踪与估算](docs/model-usage.md) |
+| 制度修订后，如何让员工查到有权查看的新版本？ | [导入企业资料](docs/documents.md#中文指南) · [增量同步](docs/sync.md) · [混合检索与评测](docs/retrieval.md) |
+| 如何把复杂任务交给多个 Agent？ | [会话记忆](docs/memory.md#中文指南) · [专家委派](docs/agent-team.md#中文说明) · [并行编排](docs/dag.md#中文说明) |
+| 审批过程中服务重启，如何接着执行？ | [持久化工作流](docs/durable.md) · [PostgreSQL 存储](docs/postgres.md#接入指南) |
+| 如何控制访问范围和模型用量？ | [多租户网关](docs/tenant-gateway.md#租户网关) · [跨进程配额](docs/quota.md) · [调用追踪](docs/model-usage.md) |
 
-## 真实模型与验证边界
+## 验证与部署边界
 
-使用本机兼容服务时，按实际端口和模型 ID 执行。
+本地 Qwen3 已验证跨租户问答、文档更新和权限撤销。官方 DeepSeek 付费接口仍待实测。已配置服务端密钥时，可用 `npm run test:official` 运行合成数据测试，调用可能产生费用。[模型验证记录](docs/live-evaluation.md)
 
-```sh
-DSH_APP_BASE_URL=http://127.0.0.1:8080/v1 DSH_APP_MODEL=default_model npm run test:review:live
-DSH_APP_BASE_URL=http://127.0.0.1:8080/v1 DSH_APP_MODEL=default_model npm run test:clients:live
-```
+两个独立容器已通过同名文档、跨租户拒绝、令牌轮换和引用核对。测试使用无外网环境和脚本模型。面向互不信任的客户部署前，仍需验证用户级鉴权、网络出口、插件隔离和数据恢复。[隔离测试与部署说明](docs/enterprise.md#中文说明)
 
-第二条命令需要 Go 和 Python，分别用 JSON、SSE 验证两个租户的答案和引用。
-
-本地 Qwen3-1.7B-4bit 已验证两个租户的知识更新、引用和权限撤销。BGE 与 pgvector 在 4 条刻意改写的中文问题上全部首位命中。样本很小，详见[检索评测](docs/retrieval.md)和[模型联调记录](docs/live-evaluation.md)。DeepSeek 官方付费接口尚未实测。
-
-`npm test` 运行本地回归。`npm run test:pack` 验证独立项目安装。安装 Go 与 Python 后，`npm run test:clients` 会自动启动临时网关并运行两种客户端。
-
-**生产边界**　只加载经过审查的插件。独立工作目录、网关授权和数据库行策略不能提供操作系统级隔离。请勿用当前预览版承载互不信任的客户。上线前需验证运行环境隔离、网络出口、日志脱敏、业务写入幂等性与数据留存策略。
+当前通过 GitHub 预览包和 Go 版本标签分发，尚未上架 npm、PyPI 或 Maven Central。

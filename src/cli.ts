@@ -17,7 +17,7 @@ const json = flags.includes('--json')
 const markdown = flags.includes('--markdown')
 const args = flags.filter((f) => f !== '--json' && f !== '--markdown')
 const usage =
-  'dsh-app doctor | init | plugins search [term] | plugins discover <index.json> <query> | plugins create <id> | plugins install <id... | --manifest file> [--dry-run] | plugins list | plugins verify|report <manifest.json | --profile directory> [--json | --markdown]'
+  'dsh-app doctor | init [knowledge|support|approval <dir>] | plugins search [term] | plugins discover <index.json> <query> | plugins browse <output.html> [--index index.json] [--report compatibility.json] | plugins create <id> | plugins install <id... | --manifest file> [--dry-run] | plugins list | plugins verify|report <manifest.json | --profile directory> [--json | --markdown]'
 
 function versions() {
   const client = '@deepseek-ai/dsh-sdk-client/package.json'
@@ -170,6 +170,10 @@ async function main() {
   const isReport = checkArgs && args[0] === 'plugins' && args[1] === 'report'
   if (markdown && (json || !isReport)) throw new AppError('INVALID_INPUT', usage)
   if (!args.length || args[0] === '--help') return { usage }
+  if (args.length === 3 && args[0] === 'init') {
+    const { scaffoldApp } = await import('./templates.js')
+    return scaffoldApp(args[1], args[2])
+  }
   if (args.length === 1 && args[0] === 'init') {
     await copyFile(
       new URL('../examples/course.mjs', import.meta.url),
@@ -179,6 +183,10 @@ async function main() {
     return { created: 'dsh-example.mjs', next: 'node dsh-example.mjs' }
   }
   if (args[0] === 'plugins') {
+    if (args[1] === 'browse') {
+      const { browsePlugins } = await import('./market-view.js')
+      return browsePlugins(args.slice(2))
+    }
     if (args[1] === 'discover' && args.length === 4) return searchPluginMarket(args[2], args[3])
     if (args[1] === 'create' && args.length === 3) return scaffoldPlugin(args[2])
     if (args[1] === 'search' && args.length <= 3) {
@@ -231,7 +239,7 @@ try {
     error instanceof AppError
       ? error.message
       : code === 'EEXIST'
-        ? 'dsh-example.mjs exists. No files changed.'
+        ? 'Output already exists. No files changed.'
         : 'Check the command, manifest and installed packages.'
   console.error(JSON.stringify({ ok: false, code, message }))
   process.exitCode = 1
