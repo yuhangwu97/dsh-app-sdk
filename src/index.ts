@@ -10,3 +10,11 @@ export { loadPlugins } from './plugins.js'
 export * from './checkpoint.js'
 export * from './postgres.js'
 export type { ModelUsage } from './usage.js'
+export { searchPlugins, loadProfilePlugins } from './catalog.js'
+export { createHttpHandler, type HttpOptions } from './http.js'
+export {
+  documentToMarkdown,
+  importDocument,
+  type DocumentInput,
+  type DocumentSource,
+} from './documents.js'

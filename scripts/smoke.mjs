@@ -1,3 +1,5 @@
+import { pathToFileURL } from 'node:url'
+import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { join, resolve } from 'node:path'
 import { mkdtemp, rm, writeFile, copyFile } from 'node:fs/promises'
@@ -18,8 +20,6 @@ try {
     [pkg.name]: 'file:./' + file,
     pg: pkg.devDependencies.pg,
     '@types/pg': pkg.devDependencies['@types/pg'],
-    'dsh-message-datetime': pkg.devDependencies['dsh-message-datetime'],
-    'dsh-plugin-calculator': pkg.devDependencies['dsh-plugin-calculator'],
   }
   await writeFile(
     join(dir, 'package.json'),
@@ -36,7 +36,10 @@ try {
   ])
   const cli = join(dir, 'node_modules', '.bin', 'dsh-app')
   const manifest = join(dir, 'plugins.json')
-  await copyFile('examples/plugins.json', manifest)
+  run(cli, ['plugins', 'search', 'calculator', '--json'])
+  run(cli, ['plugins', 'install', 'calculator', 'clock', '--dry-run', '--json'])
+  run(cli, ['plugins', 'install', 'calculator', 'clock', '--json'])
+  run(cli, ['plugins', 'list', '--json'])
   run(cli, ['doctor', '--json'])
   run(cli, ['plugins', 'verify', manifest, '--json'])
   run(cli, ['plugins', 'report', manifest, '--json'])
@@ -50,6 +53,7 @@ try {
     'knowledge.mjs',
     'tenant.mjs',
     'checkpoint.mjs',
+    'server.mjs',
   ]) {
     await copyFile(join('examples', name), join(dir, name))
   }
@@ -68,6 +72,24 @@ try {
   run(process.execPath, ['course.mjs'])
   for (const example of ['workflow.mjs', 'knowledge.mjs', 'tenant.mjs', 'checkpoint.mjs'])
     run(process.execPath, [example])
+  const { startDemoServer } = await import(pathToFileURL(join(dir, 'server.mjs')).href)
+  const server = await startDemoServer({ port: 0, plugins: true })
+  try {
+    const response = await fetch('http://127.0.0.1:' + server.address().port + '/v1/run', {
+      method: 'POST',
+      headers: { authorization: 'Bearer demo-session', 'content-type': 'application/json' },
+      body: JSON.stringify({ input: 'Check order A41' }),
+      signal: AbortSignal.timeout(60000),
+    })
+    assert.equal(response.status, 200)
+    const result = await response.json()
+    assert.deepEqual(result.receipts, ['lookup_order'])
+    assert.deepEqual(result.executedTools, ['lookup_order', 'evaluate_expression'])
+    console.log('PASS installed HTTP service with catalog plugins')
+  } finally {
+    server.close()
+    server.closeAllConnections()
+  }
   if (process.env.SDK_PACK_DIR) {
     await copyFile(join(dir, file), join(process.env.SDK_PACK_DIR, file))
   }

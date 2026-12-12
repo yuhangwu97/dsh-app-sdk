@@ -29,12 +29,10 @@ export const manifest = z
 
 export type Entry = z.infer<typeof manifest>[number]
 
-export async function resolvePlugins(file: string, entries: Entry[]): Promise<Plugin[]> {
-  const fromProject = createRequire(file)
+export function validateEntries(entries: Entry[]) {
   const ids = new Set(['business-tools', 'app-llm-pi-ai'])
   const tools = new Set<string>()
-  const plugins: Plugin[] = []
-  for (const { package: pkg, version, probe, ...p } of entries) {
+  for (const { package: pkg, probe, ...p } of entries) {
     if (ids.has(p.id) || (!p.tools.length && !p.contextIncludes))
       throw new AppError('INVALID_INPUT', p.id + ' · duplicate ID or missing capability')
     ids.add(p.id)
@@ -45,6 +43,14 @@ export async function resolvePlugins(file: string, entries: Entry[]): Promise<Pl
     if (probe && !p.tools.includes(probe.tool))
       throw new AppError('INVALID_INPUT', p.id + ' · undeclared probe')
     if (isBuiltin(pkg)) throw new AppError('INVALID_INPUT', p.id + ' · expected a plugin package')
+  }
+}
+
+export async function resolvePlugins(file: string, entries: Entry[]): Promise<Plugin[]> {
+  validateEntries(entries)
+  const fromProject = createRequire(file)
+  const plugins: Plugin[] = []
+  for (const { package: pkg, version, probe, ...p } of entries) {
     try {
       // Read metadata as data, even when a package remaps its package.json export.
       const metadata = JSON.parse(await readFile(fromProject.resolve(pkg + '/package.json'), 'utf8'))

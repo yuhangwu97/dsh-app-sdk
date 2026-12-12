@@ -2,6 +2,8 @@
 
 Run a standalone check for every entry in a manifest, then check the whole set in one DSH runtime. This helps detect duplicate tool names, missing dependencies, missing context markers and probes that return unexpected results.
 
+For package installation and native profile reuse, see [the plugin catalog](plugin-catalog.md).
+
 ## Run the sample
 
 From the source checkout, install the locked dependencies and build once. The included probes use synthetic inputs and a local scripted model.

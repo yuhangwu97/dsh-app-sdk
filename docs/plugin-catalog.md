@@ -1,0 +1,70 @@
+# Install and reuse DSH plugins
+
+[中文说明](#项目接入) · [Writing a compatibility probe](plugin-compatibility.md)
+
+## Install in an application
+
+Install the SDK tarball first. Run the following in an npm project with a `package.json`. Review packages and probe inputs before executing them.
+
+```sh
+npx --no-install dsh-app plugins search
+npx --no-install dsh-app plugins search 计算
+npx --no-install dsh-app plugins install calculator clock --dry-run
+npx --no-install dsh-app plugins install calculator clock
+npx --no-install dsh-app plugins list --json
+npx --no-install dsh-app plugins report plugins.json --markdown
+```
+
+`search` reads the bundled catalog. Search by ID, package, tool name or bilingual description. Use `--json` to parse the results. `install` accepts one or more listed IDs, package names or exact package-version pairs. No URL, local file or arbitrary npm package is accepted as a selector.
+
+| ID | Tested package | Verified behavior |
+| --- | --- | --- |
+| `calculator` | [dsh-plugin-calculator 0.2.1](https://www.npmjs.com/package/dsh-plugin-calculator/v/0.2.1) | Four registered tools. `evaluate_expression` returns 391 for 17 × 23. |
+| `clock` | [dsh-message-datetime 0.1.3](https://www.npmjs.com/package/dsh-message-datetime/v/0.1.3) | A current-time marker reaches the model request. |
+| `todo` | [@deepseek-ai/dsh-tool-todo 0.2.2-rc.5](https://www.npmjs.com/package/@deepseek-ai/dsh-tool-todo/v/0.2.2-rc.5) | `todo_write` records a pending item in this run. The SDK discards the session on close. |
+| `time-context` | [@deepseek-ai/dsh-time-context 0.2.2-rc.5](https://www.npmjs.com/package/@deepseek-ai/dsh-time-context/v/0.2.2-rc.5) | A time-sampling marker reaches the model request. |
+| `noatmark` | [noatmark-dsh-plugin 0.1.0](https://www.npmjs.com/package/noatmark-dsh-plugin/v/0.1.0) | Four registered tools. `sanitize_csv` escapes a synthetic formula cell. |
+
+On macOS arm64 with Node.js 26.13.1 and DSH 0.2.2-rc.5, all five passed standalone checks and one combined check. The probes used local scripted model responses. Only the named probes and markers were checked. Inspect the [original two entries](../examples/plugins.json), [upstream plugins](../examples/dsh-plugins.json) and [community extension](../examples/community-plugins.json) for exact parameters.
+
+The installation command invokes [npm install](https://docs.npmjs.com/cli/v11/commands/npm-install/) with exact versions, lifecycle scripts disabled and workspaces disabled. It updates the current npm package and lockfile using your configured registry. It verifies package resolution and writes `plugins.json` in the current directory. Repeating an install preserves matching entries and their existing configuration. It rejects conflicting IDs, tool names, versions and dependency ranges. A concurrent SDK install in the same directory is refused. If interrupted, confirm the process has exited before removing a stale `.dsh-app-install.lock`.
+
+`--dry-run` only plans changes. Review the project diff after installation. npm can change dependencies before a later check fails. The manifest is written last. Disabling lifecycle scripts does not sandbox runtime code. `list` checks local package resolution only. `report` actually starts DSH and may run each configured probe twice. Other plugins can still be installed manually and declared in a [custom manifest](plugin-compatibility.md).
+
+```js
+import { createAgent, loadPlugins, searchPlugins } from '@yuhangwu97/dsh-app-sdk'
+
+console.log(searchPlugins('todo_write'))
+const plugins = await loadPlugins(new URL('./plugins.json', import.meta.url))
+console.log(await createAgent({ plugins }).ready())
+```
+
+## Reuse an existing DSH profile
+
+The SDK can read the pinned calculator and clock bundles from an explicit `sdk-minimal` profile. This path leaves the profile unchanged. For a reproducible test use a separate DSH home with [the DSH CLI](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/docs/cli-help.md) and pnpm installed.
+
+```sh
+export DSH_HOME="$PWD/.demo-dsh"
+dsh --profile sdk-minimal --dump-default-config >/dev/null
+dsh plugin --profile sdk-minimal add --save-exact --ignore-scripts dsh-plugin-calculator@0.2.1 dsh-message-datetime@0.1.3
+npx --no-install dsh-app plugins report --profile "$DSH_HOME/profiles/sdk-minimal" --markdown
+```
+
+```js
+import { join } from 'node:path'
+import { createAgent, loadProfilePlugins } from '@yuhangwu97/dsh-app-sdk'
+
+const plugins = await loadProfilePlugins(join(process.env.DSH_HOME, 'profiles', 'sdk-minimal'))
+const agent = createAgent({ plugins })
+console.log(await agent.ready())
+```
+
+The loader resolves the installed entries and uses their default configuration. It requires the base `@deepseek-ai/dsh-sdk-minimal` bundle first, followed by one or both tested bundles at exact versions. Both Cordis layers must contain only an empty list and optional full-line comments. Unknown bundles, overrides, missing files or dependency ranges fail closed. No profile scripts, credentials or session history are imported. Each run still launches in its own temporary DSH home.
+
+## 项目接入
+
+在已安装 SDK 的 npm 项目中执行文首命令。`search` 按中英文关键词、工具名和包名查询内置目录。`install --dry-run` 只列出计划。确认包来源后执行 `install`，它会更新项目依赖、锁文件和当前目录的 `plugins.json`，跳过 npm 生命周期脚本。`list` 核对已安装版本。`report` 会真正运行插件并验证声明的探针。请先审查插件及探针，再接入业务数据。
+
+重复安装保留已有配置。若项目已经使用不同版本、版本范围或冲突的工具名，命令会停止。npm 更新和清单写入是两个操作，失败后请检查依赖文件的改动。需要接入目录之外的包时，可手工安装、编写清单并运行兼容性检查。
+
+如果已经用原生 DSH 安装计算器或时钟，可显式传入 `sdk-minimal` 目录，直接使用现有依赖。此路径只支持上表中的 `calculator` 和 `clock` 及其精确版本，且不支持自定义 Cordis 配置。任务清单、时间上下文和文本清理插件走项目级安装。

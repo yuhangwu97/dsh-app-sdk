@@ -1,0 +1,13 @@
+[
+  {
+    "id": "noatmark",
+    "package": "noatmark-dsh-plugin",
+    "version": "0.1.0",
+    "tools": ["sanitize_text", "scan_text", "clean_format", "sanitize_csv"],
+    "probe": {
+      "tool": "sanitize_csv",
+      "args": { "csv": "label,value\nsample,=1+2" },
+      "expectedText": "{\n  \"sanitized\": \"label,value\\nsample,'=1+2\",\n  \"escaped_cells\": 1,\n  \"delimiter\": \",\"\n}"
+    }
+  }
+]

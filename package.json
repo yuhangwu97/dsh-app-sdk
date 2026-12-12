@@ -1,6 +1,6 @@
 {
   "name": "@yuhangwu97/dsh-app-sdk",
-  "version": "0.1.0-dev.3",
+  "version": "0.1.0-dev.4",
   "private": true,
   "type": "module",
   "description": "Integrate DeepSeek Harness plugins, business tools, typed workflows and cited knowledge retrieval into Node.js apps.",
@@ -26,7 +26,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "npm run build && node --test --test-concurrency=2 test/*.test.mjs",
-    "demo": "npm run build && node examples/support.mjs && node examples/course.mjs && node examples/knowledge.mjs && node examples/workflow.mjs && node examples/tenant.mjs && node examples/checkpoint.mjs",
+    "demo": "npm run build && node examples/support.mjs && node examples/course.mjs && node examples/knowledge.mjs && node examples/workflow.mjs && node examples/tenant.mjs && node examples/checkpoint.mjs && node examples/documents.mjs",
     "prepack": "npm run build",
     "test:pack": "node scripts/smoke.mjs",
     "doctor": "npm run build && node dist/cli.js doctor",
@@ -34,7 +34,10 @@
     "test:live": "npm run build && node examples/live.mjs",
     "plugins:report": "npm run build && node dist/cli.js plugins report examples/plugins.json --markdown",
     "test:postgres": "npm run build && node --test test/integration/postgres.test.mjs",
-    "test:postgres:live": "npm run build && node test/integration/live-postgres.mjs"
+    "test:postgres:live": "npm run build && node test/integration/live-postgres.mjs",
+    "serve": "npm run build && node examples/server.mjs",
+    "plugins:search": "npm run build && node dist/cli.js plugins search",
+    "test:http:live": "npm run build && node test/integration/http-documents.mjs"
   },
   "dependencies": {
     "@deepseek-ai/dsh-llm-pi-ai": "0.2.2-rc.5",
@@ -47,7 +50,10 @@
     "@types/pg": "8.23.1",
     "dsh-message-datetime": "0.1.3",
     "dsh-plugin-calculator": "0.2.1",
+    "fflate": "0.8.4",
+    "pdfjs-dist": "6.5.438",
     "pg": "8.23.1",
+    "saxes": "6.0.0",
     "typescript": "5.9.3"
   },
   "license": "MIT",
@@ -57,5 +63,21 @@
   },
   "bin": {
     "dsh-app": "dist/cli.js"
+  },
+  "peerDependencies": {
+    "fflate": "0.8.4",
+    "pdfjs-dist": "6.5.438",
+    "saxes": "6.0.0"
+  },
+  "peerDependenciesMeta": {
+    "fflate": {
+      "optional": true
+    },
+    "pdfjs-dist": {
+      "optional": true
+    },
+    "saxes": {
+      "optional": true
+    }
   }
 }

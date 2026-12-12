@@ -1,0 +1,22 @@
+[
+  {
+    "id": "todo",
+    "package": "@deepseek-ai/dsh-tool-todo",
+    "version": "0.2.2-rc.5",
+    "tools": ["todo_write"],
+    "config": { "allowParallelInProgress": false },
+    "probe": {
+      "tool": "todo_write",
+      "args": { "todos": [{ "content": "Check the sample order", "status": "pending" }] },
+      "expectedText": "Updated todo list: 1 pending, 0 in progress, 0 completed."
+    }
+  },
+  {
+    "id": "time-context",
+    "package": "@deepseek-ai/dsh-time-context",
+    "version": "0.2.2-rc.5",
+    "tools": [],
+    "contextIncludes": "Time sampled while preparing turn",
+    "config": { "timeZone": "UTC" }
+  }
+]

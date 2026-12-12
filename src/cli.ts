@@ -3,6 +3,8 @@ import { copyFile, readFile } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
+import { profileEntries, searchPlugins } from './catalog.js'
+import { installPlugins, pluginList } from './install.js'
 import { manifest, resolvePlugins, type Entry } from './plugins.js'
 import { AppError, createAgent, z } from './index.js'
 import type { Step } from './testing.js'
@@ -13,7 +15,7 @@ const json = flags.includes('--json')
 const markdown = flags.includes('--markdown')
 const args = flags.filter((f) => f !== '--json' && f !== '--markdown')
 const usage =
-  'dsh-app doctor | init | plugins verify <manifest.json> [--json] | plugins report <manifest.json> [--json | --markdown]'
+  'dsh-app doctor | init | plugins search [term] | plugins install <id...> [--dry-run] | plugins list | plugins verify|report <manifest.json | --profile directory> [--json | --markdown]'
 
 function versions() {
   const client = '@deepseek-ai/dsh-sdk-client/package.json'
@@ -161,7 +163,9 @@ function formatMarkdown(result: Awaited<ReturnType<typeof report>>) {
 }
 
 async function main() {
-  const isReport = args.length === 3 && args[0] === 'plugins' && args[1] === 'report'
+  const profile = args.length === 4 && args[2] === '--profile'
+  const checkArgs = (args.length === 3 && args[2] !== '--profile') || profile
+  const isReport = checkArgs && args[0] === 'plugins' && args[1] === 'report'
   if (markdown && (json || !isReport)) throw new AppError('INVALID_INPUT', usage)
   if (!args.length || args[0] === '--help') return { usage }
   if (args.length === 1 && args[0] === 'init') {
@@ -172,14 +176,32 @@ async function main() {
     )
     return { created: 'dsh-example.mjs', next: 'node dsh-example.mjs' }
   }
+  if (args[0] === 'plugins') {
+    if (args[1] === 'search' && args.length <= 3) {
+      const plugins = searchPlugins(args[2])
+      if (json) return { plugins }
+      console.log(
+        plugins.map((p) => [p.id, p.package + '@' + p.version, p.summary].join('  ')).join('\n') ||
+          'No matching plugins',
+      )
+      return
+    }
+    if (args[1] === 'list' && args.length === 2) return { plugins: await pluginList() }
+    if (args[1] === 'install')
+      return installPlugins(
+        args.slice(2).filter((a) => a !== '--dry-run'),
+        args.includes('--dry-run'),
+      )
+  }
   const environment = versions()
   if (environment.client !== environment.runtime)
     throw new AppError('RUNTIME_FAILED', 'DSH version mismatch')
   if (args.length === 1 && args[0] === 'doctor')
     return { ...environment, ...(await createAgent().ready()) }
-  if (isReport || (args.length === 3 && args[0] === 'plugins' && args[1] === 'verify')) {
-    const file = resolve(args[2])
-    const data: unknown = JSON.parse(await readFile(file, 'utf8'))
+  if (isReport || (checkArgs && args[0] === 'plugins' && args[1] === 'verify')) {
+    const native = profile ? await profileEntries(args[3]) : undefined
+    const file = native?.file ?? resolve(args[2])
+    const data: unknown = native?.entries ?? JSON.parse(await readFile(file, 'utf8'))
     if (!isReport) return { ...environment, ...(await verify(file, manifest.parse(data))) }
     const result = await report(file, data, environment)
     console.log(markdown ? formatMarkdown(result) : JSON.stringify(result, null, json ? 0 : 2))

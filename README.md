@@ -4,7 +4,7 @@
 
 Connect **DeepSeek Harness** to a Node.js application. Keep authorization and business logic in your service, check which plugins actually work, and validate citations against documents the current user can read.
 
-Independent TypeScript developer preview `0.1.0-dev.3`. The source and local tarball use `@yuhangwu97/dsh-app-sdk`. No npm release yet.
+Independent TypeScript developer preview `0.1.0-dev.4`. The source and local tarball use `@yuhangwu97/dsh-app-sdk`. No npm release yet.
 
 | Task | Start here |
 | --- | --- |
@@ -13,7 +13,9 @@ Independent TypeScript developer preview `0.1.0-dev.3`. The source and local tar
 | Track input, output and cached tokens | [Model usage](docs/model-usage.md) |
 | Import Markdown and check access | [Index updates](examples/knowledge.mjs) · [Tenant gateway](docs/tenant-gateway.md) |
 | Combine business operations | [Parallel reads and branches](docs/workflow.md) |
-| Check installed DSH plugins | [Compatibility reports](docs/plugin-compatibility.md) |
+| Install DSH plugins | [Catalog and native profiles](docs/plugin-catalog.md) · [Compatibility reports](docs/plugin-compatibility.md) |
+| Import PDFs and Office files | [Trusted document import](docs/documents.md) |
+| Call from another service | [HTTP and SSE](docs/http.md) · [Runnable server](examples/server.mjs) |
 
 ## Try it without an API key
 
@@ -35,7 +37,7 @@ The Agent examples run real DSH subprocesses with local scripted model responses
 Run `npm pack` in this repository. In a different Node.js project, install the resulting tarball. Use its actual path.
 
 ```sh
-npm install --ignore-scripts /path/to/yuhangwu97-dsh-app-sdk-0.1.0-dev.3.tgz
+npm install --ignore-scripts /path/to/yuhangwu97-dsh-app-sdk-0.1.0-dev.4.tgz
 npx --no-install dsh-app doctor
 npx --no-install dsh-app init
 node dsh-example.mjs
@@ -95,20 +97,34 @@ const result = await gateway.ask(sessionId, 'submission', 'Where do I submit the
 
 Pass an embedding model to enable hybrid retrieval. The [local database evaluation](docs/postgres.md#local-evaluation) covers four Chinese paraphrases and two tenant-specific answers from a local model. For a human decision between workflow steps, combine [approvalCheckpoint](docs/checkpoint.md) and `postgresCheckpointStore`. A second process can resume a pending review. A claimed action with an unknown outcome requires reconciliation.
 
+## Import a document and serve answers
+
+After installing the SDK, install only the parser dependencies you need. For Word and Excel, use `npm install --save-exact fflate@0.8.4 saxes@6.0.0`. For text-based PDFs, install `pdfjs-dist@6.5.438`. [Import a trusted document](docs/documents.md) into either knowledge store.
+
+```js
+import { readFile } from 'node:fs/promises'
+import { importDocument, markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+const knowledge = markdownKnowledge()
+await importDocument(knowledge, {
+  tenant: 'school', id: 'lab', revision: '1', readers: ['lin'],
+  filename: 'lab.docx', data: await readFile('./lab.docx')
+})
+```
+
+Use the index with your tenant gateway. To try a complete example from the source checkout, run `npm run serve -- --plugins`. The [HTTP adapter](docs/http.md) supports `POST /v1/run`, `/v1/search` and `/v1/ask`. SSE sends progress, heartbeats and a final response or error. The server withholds model drafts until the gateway finishes its checks.
+
 ## Check plugins before use
 
-Review the code of every plugin before running it. The CLI executes the installed plugins named in a JSON manifest. It never installs them. Use the [sample manifest](examples/plugins.json) with `node dist/cli.js plugins verify examples/plugins.json --json`. Packages resolve from the manifest directory. Use an exact version and a harmless probe.
-
-| Tested plugin | Check on this configuration |
-| --- | --- |
-| `dsh-plugin-calculator@0.2.1` | Four tools advertised. The `evaluate_expression` probe must return `17*23 = 391` |
-| `dsh-message-datetime@0.1.3` | The first request must include a clock marker |
-
-For a standalone check per plugin and a combined check, use `npm run plugins:report`. To use the same manifest in your application, install the reviewed versions in the project that owns the manifest.
+The [catalog](docs/plugin-catalog.md) includes five tested plugins. Review the packages and probes first. From the npm project where you installed the SDK, install exact versions and generate a manifest.
 
 ```sh
-npm install --ignore-scripts --save-exact dsh-plugin-calculator@0.2.1 dsh-message-datetime@0.1.3
+npx --no-install dsh-app plugins search
+npx --no-install dsh-app plugins install calculator clock --dry-run
+npx --no-install dsh-app plugins install calculator clock
+npx --no-install dsh-app plugins report plugins.json --markdown
 ```
+
+For supported pinned bundles already installed in a plain DSH `sdk-minimal` profile, use [loadProfilePlugins](docs/plugin-catalog.md#reuse-an-existing-dsh-profile). For a project manifest, save this module next to `plugins.json`.
 
 ```js
 import { createAgent, loadPlugins } from '@yuhangwu97/dsh-app-sdk'
@@ -134,7 +150,7 @@ A failed check returns a nonzero exit code. `PLUGIN_CAPABILITY_MISSING` means an
 | `textKnowledge` | Tenant and reader filters precede in-memory keyword ranking. Replace the `Knowledge` interface with an authorized search service for your own index. |
 | `askKnowledge` | Checks the model's source numbers against retrieved passages, then rechecks access, revision and text for every supplied passage. A valid citation does not prove every claim in the answer. |
 
-Run `npm test` for the local suite. `npm run test:pack` installs the npm tarball in a temporary consumer project, type-checks the external API and runs the CLI and six offline examples. The optional `npm run test:postgres` suite requires a dedicated loopback instance. See [test setup](docs/postgres.md#local-evaluation).
+Run `npm test` for the local suite. `npm run test:pack` installs the npm tarball in a temporary consumer project, type-checks the external API and runs the CLI, six offline examples and an HTTP request with installed plugins. The optional `npm run test:postgres` suite requires a dedicated loopback instance. See [test setup](docs/postgres.md#local-evaluation).
 
 ### Trust boundary
 

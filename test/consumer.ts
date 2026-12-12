@@ -4,6 +4,11 @@ import {
   postgresCheckpointStore,
   approvalCheckpoint,
   type ModelUsage,
+  searchPlugins,
+  loadProfilePlugins,
+  documentToMarkdown,
+  importDocument,
+  createHttpHandler,
   loadPlugins,
   createTenantGateway,
   markdownKnowledge,
@@ -75,3 +80,16 @@ review.pause('run', { id: 3 }, { tenant: 'school', user: 'owner' })
 const usage: ModelUsage | null = (await bot.run('ping', { tenant: 'school', user: 'owner' })).usage
 void usage
 void persistent
+
+const handler = createHttpHandler(gateway, { heartbeatMs: 1000 })
+void handler
+void searchPlugins('calculator')[0].version
+void loadProfilePlugins
+const file = { filename: 'lab.docx', data: new Uint8Array(10) }
+const text: Promise<string> = documentToMarkdown(file)
+void text
+const input = { ...file, tenant: 'school', id: 'manual', revision: '1' }
+void importDocument(knowledge, input)
+void importDocument(persistent, input)
+// @ts-expect-error Reader permissions must be an array of IDs.
+void importDocument(knowledge, { ...input, readers: true })
