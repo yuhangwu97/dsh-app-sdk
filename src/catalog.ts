@@ -6,6 +6,7 @@ import { AppError } from './core.js'
 import { manifest, resolvePlugins, type Entry } from './plugins.js'
 
 const descriptions: Record<string, string> = {
+  decimal: 'Exact decimals, batch and matrix calculations · 精确小数、批量计算和矩阵',
   noatmark: 'Text cleanup and CSV sanitizing · 文本清理与表格格式',
   calculator: 'Arithmetic, units and expressions · 数学计算、单位换算与表达式',
   clock: 'Turn timestamp and timezone context · 每轮对话的时间和时区',
@@ -52,7 +53,11 @@ export async function profileEntries(directory: string | URL) {
     const file = join(dir, 'package.json')
     const metadata = JSON.parse(await readFile(file, 'utf8'))
     const bundles = metadata.dsh?.profile?.bundles
-    if (!Array.isArray(bundles) || bundles[0] !== '@deepseek-ai/dsh-sdk-minimal' || bundles.length < 2)
+    if (
+      !Array.isArray(bundles) ||
+      bundles[0] !== '@deepseek-ai/dsh-sdk-minimal' ||
+      bundles.length < 2
+    )
       throw Error()
     for (const name of ['cordis.yml', 'cordis.patch.yml']) {
       const yaml = await readFile(join(dir, name), 'utf8')

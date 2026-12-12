@@ -1,0 +1,83 @@
+# Incremental knowledge sync
+
+[中文指南](#中文指南) · [Example](../examples/sync.mjs) · [PostgreSQL setup](postgres.md) · [Document extraction](documents.md)
+
+Use `syncKnowledge` in a **trusted ingestion job**. It accepts the original instance returned by `markdownKnowledge()` or `postgresKnowledge()`. The host assigns a tenant, a stable source identifier and stable document IDs. Store returned revisions in your source manifest. Keep the writer, manifest and sync operation out of reader-facing APIs.
+
+Run `npm run build` and `node examples/sync.mjs` in the checkout for an offline demonstration.
+
+## Preview, apply and replace
+
+```js
+import { markdownKnowledge, syncKnowledge } from '@yuhangwu97/dsh-app-sdk'
+
+const index = markdownKnowledge()
+const scope = { tenant: 'school', source: 'course-wiki' }
+const manual = {
+  op: 'upsert',
+  id: 'manual',
+  markdown: '实验报告每周五提交。',
+  readers: ['alice'],
+}
+const batch = { ...scope, changes: [manual] }
+const plan = await syncKnowledge(index, { ...batch, dryRun: true })
+const first = await syncKnowledge(index, batch)
+const revision = first.results[0].revision
+
+// An unchanged source needs no rewrite or passage embeddings.
+const repeated = await syncKnowledge(index, batch)
+const second = await syncKnowledge(index, {
+  ...scope,
+  changes: [{
+    op: 'upsert',
+    id: manual.id,
+    markdown: '实验报告改为每周三提交。',
+    expectedRevision: revision,
+  }],
+})
+```
+
+The update preserves Alice's read access. Remove this specific version with an explicit change.
+
+```js
+await syncKnowledge(index, {
+  ...scope,
+  changes: [{ op: 'remove', id: manual.id, expectedRevision: second.results[0].revision }],
+})
+```
+
+For a trusted PDF, DOCX or XLSX file, use `await documentToMarkdown({ filename, data })` to prepare the Markdown before sync. `importDocument` writes with a caller-defined revision and is a separate ingestion path. Choose one writer for each document ID.
+
+## Contract
+
+- One request accepts up to 100 changes with distinct document IDs. Omitted documents are left alone. An empty batch performs no writes. The default source is `default`. Multiple feeds in a tenant should each have their own source name and disjoint IDs.
+- A create omits `expectedRevision`. A replacement or removal requires the current revision. Any supplied stale revision fails, including an otherwise identical update or removal of an absent document. A same-source retry without a revision succeeds only for an identical existing document or a new ID.
+- On creation, omitting `readers` permits the whole tenant. On replacement it preserves the previous ACL. An empty array denies all readers. Changes to the ACL trigger a fresh revision and reindex the document.
+- Equality uses Markdown with normalized line endings, the set of readers, and the embedding model ID and dimensions. A preprocessing change requires a new model ID. Reader order and duplicates do not matter. A matching fingerprint skips keyword indexing and embedding calls. Other whitespace changes count as edits.
+- The response includes `dryRun`, counts for `created`, `updated`, `unchanged` and `removed`, and ordered `results` with `id` and `status`. Successful creates and updates return new revisions. Unchanged items return the existing revision. A dry run reports planned changes without issuing new revisions, computing embeddings or writing. It does not reserve a version.
+
+## Consistency and access
+
+Preflight checks the complete batch before the first write or embedding request. It rejects malformed bodies, duplicate IDs, missing or stale revisions with `INVALID_INPUT`. Manually managed documents, other sources and a mismatched PostgreSQL tenant or writer role raise `DENIED`. Even a dry run uses a tenant-bound `ingest` pool to inspect metadata. The server assigns the source. Its name alone does not grant access.
+
+**Atomicity is per document.** Writes execute in input order. PostgreSQL verifies the writer and revision before embedding, then checks the revision again under a transaction lock before replacing all passages. The model call runs outside the transaction. A concurrent change can make a completed embedding unnecessary. If the model, storage or a later revision check fails, the call rejects and earlier commits remain. Reconcile those documents with the authoritative source before retrying. To recover a revision for an already applied upsert, preview the same body and intended ACL without `expectedRevision` and check for `unchanged`.
+
+Treat revisions as opaque. Each write has a fresh random component, including after deletion and recreation. The existing passage schema stores the ownership and body fingerprints in the revision. The ACL comparison stays within the writer. No migration is needed. Reserve the `sync.v1.` prefix for the SDK. Direct writes or manual database edits can break provenance checks, so keep write permissions on the trusted host.
+
+## 中文指南
+
+`syncKnowledge` 用于可信后端的增量导入。宿主确定租户、稳定的来源名和文档 ID，保存每次写入返回的版本号。传入 `markdownKnowledge()` 或 `postgresKnowledge()` 返回的原始实例。读者接口不应持有写入连接、同步权限或来源清单。
+
+在源码目录执行 `npm run build` 和 `node examples/sync.mjs` 即可离线体验。PDF、DOCX 和 XLSX 可先通过 `documentToMarkdown` 提取正文，再按上方示例同步。`importDocument` 使用调用方指定的版本，属于独立写入方式。同一 ID 建议只由一个写入流程负责。
+
+- 每批最多 100 项，ID 不能重复，未列出的文档保持原状。默认来源为 `default`。同租户多个来源应使用不同来源名和互不冲突的 ID。
+- 新建时省略 `expectedRevision`。正文、读者名单或向量空间发生变化时，必须提供当前版本号。删除需显式提交 `remove` 和当前版本。即使内容相同，传入过期版本也会失败。
+- 创建时省略 `readers` 表示租户内可读。更新时省略则保留原权限，空数组表示无人可读。更改权限会重新生成版本并重建索引。
+- 比较前统一换行符，读者名单按集合比较。模型 ID 和向量维度也参与判断。修改预处理逻辑时应更新模型 ID。相同文档跳过关键词索引和向量计算。
+- `dryRun: true` 只预检，不写入、不计算向量，也不锁定后续版本。报告包含创建、更新、未变、删除的数量及原顺序的逐项结果。正式创建和更新会返回新版本，未变项返回已有版本。
+
+首次写入或向量调用前会检查全批数据。无效正文、重复 ID、缺少版本或版本冲突返回 `INVALID_INPUT`。其他来源、手工管理的文档、错误租户或错误数据库角色返回 `DENIED`。即使预览也需要绑定租户的 `ingest` 连接。来源名由宿主分配，不能代替鉴权。
+
+**原子性以单个文档为单位。** PostgreSQL 在调用向量模型前验证写入角色和版本，模型调用结束后在事务锁内再次校验版本并替换全部片段。批次按顺序执行。若后续模型调用、存储或版本检查失败，先前已提交的文档仍然生效。重试前请先与来源核对。对于可能已写入的文档，可以省略预期版本，使用相同正文和目标读者名单预览，从 `unchanged` 结果取回当前版本。
+
+每次写入都会生成新的随机版本成分，删除后重新导入相同正文也不会沿用旧版本。现有数据库结构无需迁移。版本号应原样保存，`sync.v1.` 前缀由 SDK 保留。请避免绕过同步流程直接改写托管文档。

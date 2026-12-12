@@ -4,7 +4,9 @@ import { constants } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { profileEntries, searchPlugins } from './catalog.js'
-import { installPlugins, pluginList } from './install.js'
+import { searchPluginMarket } from './market.js'
+import { scaffoldPlugin } from './scaffold.js'
+import { installManifest, installPlugins, pluginList } from './install.js'
 import { manifest, resolvePlugins, type Entry } from './plugins.js'
 import { AppError, createAgent, z } from './index.js'
 import type { Step } from './testing.js'
@@ -15,7 +17,7 @@ const json = flags.includes('--json')
 const markdown = flags.includes('--markdown')
 const args = flags.filter((f) => f !== '--json' && f !== '--markdown')
 const usage =
-  'dsh-app doctor | init | plugins search [term] | plugins install <id...> [--dry-run] | plugins list | plugins verify|report <manifest.json | --profile directory> [--json | --markdown]'
+  'dsh-app doctor | init | plugins search [term] | plugins discover <index.json> <query> | plugins create <id> | plugins install <id... | --manifest file> [--dry-run] | plugins list | plugins verify|report <manifest.json | --profile directory> [--json | --markdown]'
 
 function versions() {
   const client = '@deepseek-ai/dsh-sdk-client/package.json'
@@ -177,6 +179,8 @@ async function main() {
     return { created: 'dsh-example.mjs', next: 'node dsh-example.mjs' }
   }
   if (args[0] === 'plugins') {
+    if (args[1] === 'discover' && args.length === 4) return searchPluginMarket(args[2], args[3])
+    if (args[1] === 'create' && args.length === 3) return scaffoldPlugin(args[2])
     if (args[1] === 'search' && args.length <= 3) {
       const plugins = searchPlugins(args[2])
       if (json) return { plugins }
@@ -187,11 +191,14 @@ async function main() {
       return
     }
     if (args[1] === 'list' && args.length === 2) return { plugins: await pluginList() }
-    if (args[1] === 'install')
-      return installPlugins(
-        args.slice(2).filter((a) => a !== '--dry-run'),
-        args.includes('--dry-run'),
-      )
+    if (args[1] === 'install') {
+      const rest = args.slice(2).filter((a) => a !== '--dry-run')
+      if (rest[0] === '--manifest') {
+        if (rest.length !== 2 || rest[1].startsWith('-')) throw new AppError('INVALID_INPUT', usage)
+        return installManifest(rest[1], args.includes('--dry-run'))
+      }
+      return installPlugins(rest, args.includes('--dry-run'))
+    }
   }
   const environment = versions()
   if (environment.client !== environment.runtime)

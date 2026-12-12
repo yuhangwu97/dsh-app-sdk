@@ -15,7 +15,7 @@ npx --no-install dsh-app plugins list --json
 npx --no-install dsh-app plugins report plugins.json --markdown
 ```
 
-`search` reads the bundled catalog. Search by ID, package, tool name or bilingual description. Use `--json` to parse the results. `install` accepts one or more listed IDs, package names or exact package-version pairs. No URL, local file or arbitrary npm package is accepted as a selector.
+`search` reads the bundled catalog. Search by ID, package, tool name or bilingual description. Use `--json` to parse the results. `install` accepts one or more listed IDs, package names or exact package-version pairs. Use [a reviewed manifest](plugin-development.md) to install packages outside the bundled catalog.
 
 | ID | Tested package | Verified behavior |
 | --- | --- | --- |
@@ -23,9 +23,10 @@ npx --no-install dsh-app plugins report plugins.json --markdown
 | `clock` | [dsh-message-datetime 0.1.3](https://www.npmjs.com/package/dsh-message-datetime/v/0.1.3) | A current-time marker reaches the model request. |
 | `todo` | [@deepseek-ai/dsh-tool-todo 0.2.2-rc.5](https://www.npmjs.com/package/@deepseek-ai/dsh-tool-todo/v/0.2.2-rc.5) | `todo_write` records a pending item in this run. The SDK discards the session on close. |
 | `time-context` | [@deepseek-ai/dsh-time-context 0.2.2-rc.5](https://www.npmjs.com/package/@deepseek-ai/dsh-time-context/v/0.2.2-rc.5) | A time-sampling marker reaches the model request. |
+| `decimal` | [@qqiqiq/dsh-calculator 1.2.0](https://www.npmjs.com/package/@qqiqiq/dsh-calculator/v/1.2.0) | `calculate` returns 0.3 for 0.1 + 0.2 in exact mode. This plugin adds calculation instructions to the prompt. |
 | `noatmark` | [noatmark-dsh-plugin 0.1.0](https://www.npmjs.com/package/noatmark-dsh-plugin/v/0.1.0) | Four registered tools. `sanitize_csv` escapes a synthetic formula cell. |
 
-On macOS arm64 with Node.js 26.13.1 and DSH 0.2.2-rc.5, all five passed standalone checks and one combined check. The probes used local scripted model responses. Only the named probes and markers were checked. Inspect the [original two entries](../examples/plugins.json), [upstream plugins](../examples/dsh-plugins.json) and [community extension](../examples/community-plugins.json) for exact parameters.
+On macOS arm64 with Node.js 26.13.1 and DSH 0.2.2-rc.5, all six passed standalone checks and one combined check. The probes used local scripted model responses. Only the named probes and markers were checked. Inspect the [original two entries](../examples/plugins.json), [upstream plugins](../examples/dsh-plugins.json) and [community extension](../examples/community-plugins.json) for exact parameters.
 
 The installation command invokes [npm install](https://docs.npmjs.com/cli/v11/commands/npm-install/) with exact versions, lifecycle scripts disabled and workspaces disabled. It updates the current npm package and lockfile using your configured registry. It verifies package resolution and writes `plugins.json` in the current directory. Repeating an install preserves matching entries and their existing configuration. It rejects conflicting IDs, tool names, versions and dependency ranges. A concurrent SDK install in the same directory is refused. If interrupted, confirm the process has exited before removing a stale `.dsh-app-install.lock`.
 
@@ -67,4 +68,4 @@ The loader resolves the installed entries and uses their default configuration. 
 
 重复安装保留已有配置。若项目已经使用不同版本、版本范围或冲突的工具名，命令会停止。npm 更新和清单写入是两个操作，失败后请检查依赖文件的改动。需要接入目录之外的包时，可手工安装、编写清单并运行兼容性检查。
 
-如果已经用原生 DSH 安装计算器或时钟，可显式传入 `sdk-minimal` 目录，直接使用现有依赖。此路径只支持上表中的 `calculator` 和 `clock` 及其精确版本，且不支持自定义 Cordis 配置。任务清单、时间上下文和文本清理插件走项目级安装。
+如果已经用原生 DSH 安装计算器或时钟，可显式传入 `sdk-minimal` 目录，直接使用现有依赖。此路径只支持上表中的 `calculator` 和 `clock` 及其精确版本，且不支持自定义 Cordis 配置。任务清单、时间上下文、精确小数和文本清理插件走项目级安装。另见[市场检索、清单安装与插件模板](plugin-development.md#中文说明)。

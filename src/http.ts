@@ -113,6 +113,7 @@ const statusByCode = new Map<Code, number>([
   ['MEMORY_CONFLICT', 409],
   ['INSUFFICIENT_EVIDENCE', 422],
   ['TENANT_BUSY', 429],
+  ['QUOTA_EXCEEDED', 429],
   ['INVALID_OUTPUT', 502],
   ['MODEL_UNAVAILABLE', 502],
   ['MISSING_RECEIPT', 502],

@@ -1,6 +1,15 @@
 import { Pool } from 'pg'
 import {
   createMemory,
+  createTenantQuota,
+  memoryCheckpointStore,
+  type GatewayEvent,
+  searchPluginMarket,
+  syncKnowledge,
+  type SyncReport,
+  evaluateRetrieval,
+  rerankKnowledge,
+  durableWorkflow,
   createAgentTeam,
   estimateTokenCost,
   dag,
@@ -147,3 +156,46 @@ void createHttpHandler({
     return publicResult
   },
 })
+
+const snapshot: SyncReport = await syncKnowledge(knowledge, {
+  tenant: 'store',
+  source: 'updates',
+  changes: [{ op: 'upsert', id: 'course', markdown: 'Sample' }],
+})
+void snapshot.created
+const reranked = rerankKnowledge(knowledge, async (_, rows) => rows.map(() => 1))
+const metrics = await evaluateRetrieval(
+  reranked,
+  [{ principal: { tenant: 'store', user: 'l' }, query: 'Sample', relevant: ['course#p1'] }],
+  1,
+)
+void metrics.recallAtK
+const store = memoryCheckpointStore()
+const flowWithReview = durableWorkflow<{ id: string }>({
+  name: 'issue',
+  version: '1',
+  store,
+  authorize: () => true,
+})
+  .step('format', (record) => record.id.toUpperCase(), { idempotent: true })
+  .approval('review', (_, ctx) => ctx.reviewer.user === 'manager')
+  .step('count', (text) => text.length)
+const count: Promise<number> = flowWithReview.result('run', { tenant: 'store', user: 'l' })
+void count
+// @ts-expect-error The last step produces a number.
+flowWithReview.step('invalid', (value: string) => value)
+const quota = createTenantQuota({ tenant: 'store', limit: 10, windowMs: 60000, store })
+void createTenantGateway({
+  authenticate: () => null,
+  tenants: [
+    {
+      tenant: 'store',
+      agent: {},
+      quota,
+      onAudit(event: GatewayEvent) {
+        void event.status
+      },
+    },
+  ],
+})
+void searchPluginMarket

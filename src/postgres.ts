@@ -1,5 +1,11 @@
 import { AppError, identity, type Knowledge, type Passage, type Principal } from './core.js'
-import { documentSchema, keywords, splitDocument, type MarkdownDocument } from './knowledge.js'
+import {
+  documentSchema,
+  keywords,
+  splitDocument,
+  syncMetadata,
+  type MarkdownDocument,
+} from './knowledge.js'
 import type { CheckpointStore } from './checkpoint.js'
 export { postgresSchema } from './postgres-schema.js'
 
@@ -178,7 +184,7 @@ export function postgresKnowledge(options: PostgresOptions): PostgresKnowledge {
     })
   }
 
-  return {
+  const index: PostgresKnowledge = {
     reload,
     async upsert(input, expected) {
       const parsed = documentSchema.safeParse(input)
@@ -278,6 +284,32 @@ export function postgresKnowledge(options: PostgresOptions): PostgresKnowledge {
         .slice(0, limit)
     },
   }
+  syncMetadata.set(index, {
+    model: embedding?.id,
+    dimensions: embedding?.dimensions,
+    async read(target, ids) {
+      if (target !== tenant || !writer) throw new AppError('DENIED')
+      return transaction(writer, tenant, 'ingest', async (c) => {
+        const { rows } = await c.query(
+          `SELECT document, revision, readers, model, public.vector_dims(embedding) AS dimensions
+           FROM dsh_app.passages WHERE tenant=$1 AND document=ANY($2::text[]) AND ordinal=1`,
+          [tenant, ids],
+        )
+        return new Map(
+          rows.map((r) => [
+            String(r.document),
+            {
+              revision: String(r.revision),
+              readers: (r.readers ?? undefined) as string[] | undefined,
+              model: r.model === null ? undefined : String(r.model),
+              dimensions: r.dimensions === null ? undefined : Number(r.dimensions),
+            },
+          ]),
+        )
+      })
+    },
+  })
+  return index
 }
 
 /** Supply a workflow-only pool. Checkpoint keys and values stay opaque to storage. */

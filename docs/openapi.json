@@ -1,0 +1,584 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "DSH App SDK tenant gateway",
+    "version": "0.1.0-dev.6",
+    "description": "Use exact paths without query strings. Send one Bearer session and an uncompressed UTF-8 JSON body. The default body limit is 65536 bytes. Responses default to JSON. Send Accept: text/event-stream with a nonzero quality to request SSE. Before the stream opens, failures return an HTTP error status and JSON, even for SSE clients. Once HTTP 200 is sent, a gateway failure ends the stream with an error event. Never treat HTTP 200 alone as completion."
+  },
+  "servers": [{"url":"/"}],
+  "security": [{"bearerSession":[]}],
+  "paths": {
+    "/v1/run": {
+      "post": {
+        "operationId": "run",
+        "summary": "Run the configured agent",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref":"#/components/schemas/RunInput"},
+              "example": {"input":"Check order A41"}
+            }
+          }
+        },
+        "responses": {
+          "200": {"$ref":"#/components/responses/RunResult"},
+          "400": {"$ref":"#/components/responses/InvalidInput"},
+          "401": {"$ref":"#/components/responses/Unauthorized"},
+          "403": {"$ref":"#/components/responses/Denied"},
+          "404": {"$ref":"#/components/responses/NotFound"},
+          "405": {"$ref":"#/components/responses/MethodNotAllowed"},
+          "409": {"$ref":"#/components/responses/MemoryConflict"},
+          "413": {"$ref":"#/components/responses/BodyTooLarge"},
+          "415": {"$ref":"#/components/responses/UnsupportedMediaType"},
+          "422": {"$ref":"#/components/responses/InsufficientEvidence"},
+          "429": {"$ref":"#/components/responses/Throttled"},
+          "500": {"$ref":"#/components/responses/RuntimeFailed"},
+          "502": {"$ref":"#/components/responses/UpstreamFailed"},
+          "503": {"$ref":"#/components/responses/NotConfigured"},
+          "504": {"$ref":"#/components/responses/Timeout"}
+        }
+      }
+    },
+    "/v1/chat": {
+      "post": {
+        "operationId": "chat",
+        "summary": "Chat in a host-managed thread",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref":"#/components/schemas/ChatInput"},
+              "example": {"thread":"order-help","input":"What next?"}
+            }
+          }
+        },
+        "responses": {
+          "200": {"$ref":"#/components/responses/RunResult"},
+          "400": {"$ref":"#/components/responses/InvalidInput"},
+          "401": {"$ref":"#/components/responses/Unauthorized"},
+          "403": {"$ref":"#/components/responses/Denied"},
+          "404": {"$ref":"#/components/responses/NotFound"},
+          "405": {"$ref":"#/components/responses/MethodNotAllowed"},
+          "409": {"$ref":"#/components/responses/MemoryConflict"},
+          "413": {"$ref":"#/components/responses/BodyTooLarge"},
+          "415": {"$ref":"#/components/responses/UnsupportedMediaType"},
+          "422": {"$ref":"#/components/responses/InsufficientEvidence"},
+          "429": {"$ref":"#/components/responses/Throttled"},
+          "500": {"$ref":"#/components/responses/RuntimeFailed"},
+          "502": {"$ref":"#/components/responses/UpstreamFailed"},
+          "503": {"$ref":"#/components/responses/NotConfigured"},
+          "504": {"$ref":"#/components/responses/Timeout"}
+        }
+      }
+    },
+    "/v1/team": {
+      "post": {
+        "operationId": "team",
+        "summary": "Run the configured agent team",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref":"#/components/schemas/RunInput"},
+              "example": {"input":"Check stock and shipping"}
+            }
+          }
+        },
+        "responses": {
+          "200": {"$ref":"#/components/responses/RunResult"},
+          "400": {"$ref":"#/components/responses/InvalidInput"},
+          "401": {"$ref":"#/components/responses/Unauthorized"},
+          "403": {"$ref":"#/components/responses/Denied"},
+          "404": {"$ref":"#/components/responses/NotFound"},
+          "405": {"$ref":"#/components/responses/MethodNotAllowed"},
+          "409": {"$ref":"#/components/responses/MemoryConflict"},
+          "413": {"$ref":"#/components/responses/BodyTooLarge"},
+          "415": {"$ref":"#/components/responses/UnsupportedMediaType"},
+          "422": {"$ref":"#/components/responses/InsufficientEvidence"},
+          "429": {"$ref":"#/components/responses/Throttled"},
+          "500": {"$ref":"#/components/responses/RuntimeFailed"},
+          "502": {"$ref":"#/components/responses/UpstreamFailed"},
+          "503": {"$ref":"#/components/responses/NotConfigured"},
+          "504": {"$ref":"#/components/responses/Timeout"}
+        }
+      }
+    },
+    "/v1/search": {
+      "post": {
+        "operationId": "search",
+        "summary": "Search passages visible to the current user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {"schema":{"$ref":"#/components/schemas/SearchInput"},"example":{"query":"returns"}}
+          }
+        },
+        "responses": {
+          "200": {"$ref":"#/components/responses/SearchResult"},
+          "400": {"$ref":"#/components/responses/InvalidInput"},
+          "401": {"$ref":"#/components/responses/Unauthorized"},
+          "403": {"$ref":"#/components/responses/Denied"},
+          "404": {"$ref":"#/components/responses/NotFound"},
+          "405": {"$ref":"#/components/responses/MethodNotAllowed"},
+          "409": {"$ref":"#/components/responses/MemoryConflict"},
+          "413": {"$ref":"#/components/responses/BodyTooLarge"},
+          "415": {"$ref":"#/components/responses/UnsupportedMediaType"},
+          "422": {"$ref":"#/components/responses/InsufficientEvidence"},
+          "429": {"$ref":"#/components/responses/Throttled"},
+          "500": {"$ref":"#/components/responses/RuntimeFailed"},
+          "502": {"$ref":"#/components/responses/UpstreamFailed"},
+          "503": {"$ref":"#/components/responses/NotConfigured"},
+          "504": {"$ref":"#/components/responses/Timeout"}
+        }
+      }
+    },
+    "/v1/ask": {
+      "post": {
+        "operationId": "ask",
+        "summary": "Answer from visible passages with verified citations",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref":"#/components/schemas/AskInput"},
+              "example": {"query":"returns","question":"How long do I have to return an order?"}
+            }
+          }
+        },
+        "responses": {
+          "200": {"$ref":"#/components/responses/Answer"},
+          "400": {"$ref":"#/components/responses/InvalidInput"},
+          "401": {"$ref":"#/components/responses/Unauthorized"},
+          "403": {"$ref":"#/components/responses/Denied"},
+          "404": {"$ref":"#/components/responses/NotFound"},
+          "405": {"$ref":"#/components/responses/MethodNotAllowed"},
+          "409": {"$ref":"#/components/responses/MemoryConflict"},
+          "413": {"$ref":"#/components/responses/BodyTooLarge"},
+          "415": {"$ref":"#/components/responses/UnsupportedMediaType"},
+          "422": {"$ref":"#/components/responses/InsufficientEvidence"},
+          "429": {"$ref":"#/components/responses/Throttled"},
+          "500": {"$ref":"#/components/responses/RuntimeFailed"},
+          "502": {"$ref":"#/components/responses/UpstreamFailed"},
+          "503": {"$ref":"#/components/responses/NotConfigured"},
+          "504": {"$ref":"#/components/responses/Timeout"}
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerSession": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "opaque session",
+        "description": "The host resolves the authenticated tenant and user from this session."
+      }
+    },
+    "schemas": {
+      "RunInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["input"],
+        "properties": {"input":{"type":"string","pattern":"\\S"}}
+      },
+      "ChatInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["thread","input"],
+        "properties": {
+          "thread": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 256,
+            "description": "At most 256 UTF-16 code units, scoped to the authenticated account."
+          },
+          "input": {"type":"string","pattern":"\\S"}
+        }
+      },
+      "SearchInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["query"],
+        "properties": {
+          "query": {"type":"string","pattern":"\\S"},
+          "limit": {"type":"integer","minimum":1,"maximum":50,"default":5}
+        }
+      },
+      "AskInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["query","question"],
+        "properties": {"query":{"type":"string","pattern":"\\S"},"question":{"type":"string","pattern":"\\S"}}
+      },
+      "ToolNames": {"type":"array","items":{"type":"string","pattern":"^[a-zA-Z][a-zA-Z0-9_]{0,63}$"}},
+      "Usage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["inputTokens","outputTokens","totalTokens","cacheReadTokens"],
+        "properties": {
+          "inputTokens": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "outputTokens": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "totalTokens": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "cacheReadTokens": {"type":["integer","null"],"minimum":0,"maximum":9007199254740991}
+        }
+      },
+      "RunResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text","receipts","executedTools","modelCalls","usage"],
+        "properties": {
+          "text": {"type":"string","pattern":"\\S"},
+          "receipts": {"$ref":"#/components/schemas/ToolNames"},
+          "executedTools": {"$ref":"#/components/schemas/ToolNames"},
+          "modelCalls": {"type":"integer","minimum":1,"maximum":9007199254740991},
+          "usage": {"oneOf":[{"$ref":"#/components/schemas/Usage"},{"type":"null"}]}
+        }
+      },
+      "Citation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id","revision"],
+        "properties": {"id":{"type":"string","pattern":"\\S"},"revision":{"type":"string","pattern":"\\S"}}
+      },
+      "Passage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id","revision","text"],
+        "properties": {
+          "id": {"type":"string","pattern":"\\S"},
+          "revision": {"type":"string","pattern":"\\S"},
+          "text": {"type":"string","pattern":"\\S"}
+        }
+      },
+      "SearchResult": {
+        "type": "array",
+        "items": {"$ref":"#/components/schemas/Passage"},
+        "maxItems": 50,
+        "description": "At most the requested limit, which defaults to 5."
+      },
+      "Answer": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["answer","citations"],
+        "properties": {
+          "answer": {"type":"string","pattern":"\\S"},
+          "citations": {"type":"array","items":{"$ref":"#/components/schemas/Citation"},"minItems":1}
+        }
+      },
+      "GatewayError": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["code"],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "INVALID_INPUT",
+                  "UNAUTHORIZED",
+                  "DENIED",
+                  "NOT_FOUND",
+                  "METHOD_NOT_ALLOWED",
+                  "MEMORY_CONFLICT",
+                  "BODY_TOO_LARGE",
+                  "UNSUPPORTED_MEDIA_TYPE",
+                  "INSUFFICIENT_EVIDENCE",
+                  "TENANT_BUSY",
+                  "QUOTA_EXCEEDED",
+                  "RUNTIME_FAILED",
+                  "INVALID_OUTPUT",
+                  "MODEL_UNAVAILABLE",
+                  "MISSING_RECEIPT",
+                  "MODEL_LIMIT",
+                  "DELEGATION_LIMIT",
+                  "TOOL_FAILED",
+                  "NOT_CONFIGURED",
+                  "ABORTED",
+                  "TIMEOUT"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "EventStream": {
+        "type": "string",
+        "description": "UTF-8 server-sent events. Each frame contains an event name and a JSON data line. The first event is status with {\"status\":\"processing\"}. Zero or more heartbeat events carry {}. A single response event carries the application/json success value for this operation, or an error event carries a GatewayError. A stream ending before either terminal event is incomplete."
+      }
+    },
+    "responses": {
+      "RunResult": {
+        "description": "JSON result or HTTP 200 event stream. Check the final event for success or failure.",
+        "content": {
+          "application/json": {
+            "schema": {"$ref":"#/components/schemas/RunResult"},
+            "example": {"text":"Done","receipts":[],"executedTools":[],"modelCalls":1,"usage":null}
+          },
+          "text/event-stream": {
+            "schema": {"$ref":"#/components/schemas/EventStream"},
+            "examples": {
+              "completed": {
+                "value": "event: status\ndata: {\"status\":\"processing\"}\n\nevent: heartbeat\ndata: {}\n\nevent: response\ndata: {\"text\":\"Done\",\"receipts\":[],\"executedTools\":[],\"modelCalls\":1,\"usage\":null}\n\n"
+              },
+              "denied": {
+                "value": "event: status\ndata: {\"status\":\"processing\"}\n\nevent: error\ndata: {\"error\":{\"code\":\"DENIED\"}}\n\n"
+              }
+            }
+          }
+        }
+      },
+      "SearchResult": {
+        "description": "JSON result or HTTP 200 event stream. Check the final event for success or failure.",
+        "content": {
+          "application/json": {
+            "schema": {"$ref":"#/components/schemas/SearchResult"},
+            "example": [{"id":"policy#p1","revision":"r1","text":"Returns within 7 days."}]
+          },
+          "text/event-stream": {
+            "schema": {"$ref":"#/components/schemas/EventStream"},
+            "examples": {
+              "completed": {
+                "value": "event: status\ndata: {\"status\":\"processing\"}\n\nevent: heartbeat\ndata: {}\n\nevent: response\ndata: [{\"id\":\"policy#p1\",\"revision\":\"r1\",\"text\":\"Returns within 7 days.\"}]\n\n"
+              },
+              "denied": {
+                "value": "event: status\ndata: {\"status\":\"processing\"}\n\nevent: error\ndata: {\"error\":{\"code\":\"DENIED\"}}\n\n"
+              }
+            }
+          }
+        }
+      },
+      "Answer": {
+        "description": "JSON result or HTTP 200 event stream. Check the final event for success or failure.",
+        "content": {
+          "application/json": {
+            "schema": {"$ref":"#/components/schemas/Answer"},
+            "example": {"answer":"7 days","citations":[{"id":"policy#p1","revision":"r1"}]}
+          },
+          "text/event-stream": {
+            "schema": {"$ref":"#/components/schemas/EventStream"},
+            "examples": {
+              "completed": {
+                "value": "event: status\ndata: {\"status\":\"processing\"}\n\nevent: heartbeat\ndata: {}\n\nevent: response\ndata: {\"answer\":\"7 days\",\"citations\":[{\"id\":\"policy#p1\",\"revision\":\"r1\"}]}\n\n"
+              },
+              "denied": {
+                "value": "event: status\ndata: {\"status\":\"processing\"}\n\nevent: error\ndata: {\"error\":{\"code\":\"DENIED\"}}\n\n"
+              }
+            }
+          }
+        }
+      },
+      "InvalidInput": {
+        "description": "Malformed JSON, invalid UTF-8 or invalid input.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {"$ref":"#/components/schemas/GatewayError"},
+                {"properties":{"error":{"properties":{"code":{"enum":["INVALID_INPUT"]}}}}}
+              ]
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Missing, duplicate or malformed Authorization header.",
+        "headers": {"WWW-Authenticate":{"schema":{"type":"string","const":"Bearer"}}},
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {"$ref":"#/components/schemas/GatewayError"},
+                {"properties":{"error":{"properties":{"code":{"enum":["UNAUTHORIZED"]}}}}}
+              ]
+            }
+          }
+        }
+      },
+      "Denied": {
+        "description": "The host denied or revoked access.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {"$ref":"#/components/schemas/GatewayError"},
+                {"properties":{"error":{"properties":{"code":{"enum":["DENIED"]}}}}}
+              ]
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Unknown path, including URLs containing a query string.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {"$ref":"#/components/schemas/GatewayError"},
+                {"properties":{"error":{"properties":{"code":{"enum":["NOT_FOUND"]}}}}}
+              ]
+            }
+          }
+        }
+      },
+      "MethodNotAllowed": {
+        "description": "Only POST is accepted on these paths.",
+        "headers": {"Allow":{"schema":{"type":"string","const":"POST"}}},
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {"$ref":"#/components/schemas/GatewayError"},
+                {"properties":{"error":{"properties":{"code":{"enum":["METHOD_NOT_ALLOWED"]}}}}}
+              ]
+            }
+          }
+        }
+      },
+      "MemoryConflict": {
+        "description": "A concurrent write changed the conversation. Reconcile before resubmitting.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {"$ref":"#/components/schemas/GatewayError"},
+                {"properties":{"error":{"properties":{"code":{"enum":["MEMORY_CONFLICT"]}}}}}
+              ]
+            }
+          }
+        }
+      },
+      "BodyTooLarge": {
+        "description": "The request exceeds the configured byte limit.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {"$ref":"#/components/schemas/GatewayError"},
+                {"properties":{"error":{"properties":{"code":{"enum":["BODY_TOO_LARGE"]}}}}}
+              ]
+            }
+          }
+        }
+      },
+      "UnsupportedMediaType": {
+        "description": "Send uncompressed UTF-8 application/json.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {"$ref":"#/components/schemas/GatewayError"},
+                {
+                  "properties": {"error":{"properties":{"code":{"enum":["UNSUPPORTED_MEDIA_TYPE"]}}}}
+                }
+              ]
+            }
+          }
+        }
+      },
+      "InsufficientEvidence": {
+        "description": "The host could not verify sufficient evidence.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {"$ref":"#/components/schemas/GatewayError"},
+                {
+                  "properties": {"error":{"properties":{"code":{"enum":["INSUFFICIENT_EVIDENCE"]}}}}
+                }
+              ]
+            }
+          }
+        }
+      },
+      "Throttled": {
+        "description": "Tenant concurrency or request quota reached.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {"$ref":"#/components/schemas/GatewayError"},
+                {
+                  "properties": {"error":{"properties":{"code":{"enum":["TENANT_BUSY","QUOTA_EXCEEDED"]}}}}
+                }
+              ]
+            }
+          }
+        }
+      },
+      "RuntimeFailed": {
+        "description": "Execution failed. Internal details are withheld.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {"$ref":"#/components/schemas/GatewayError"},
+                {"properties":{"error":{"properties":{"code":{"enum":["RUNTIME_FAILED"]}}}}}
+              ]
+            }
+          }
+        }
+      },
+      "UpstreamFailed": {
+        "description": "Invalid result, missing receipt, model or tool failure, or an execution limit.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {"$ref":"#/components/schemas/GatewayError"},
+                {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "INVALID_OUTPUT",
+                            "MODEL_UNAVAILABLE",
+                            "MISSING_RECEIPT",
+                            "MODEL_LIMIT",
+                            "DELEGATION_LIMIT",
+                            "TOOL_FAILED"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "NotConfigured": {
+        "description": "The requested capability is unavailable.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {"$ref":"#/components/schemas/GatewayError"},
+                {"properties":{"error":{"properties":{"code":{"enum":["NOT_CONFIGURED"]}}}}}
+              ]
+            }
+          }
+        }
+      },
+      "Timeout": {
+        "description": "The request was aborted or timed out.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {"$ref":"#/components/schemas/GatewayError"},
+                {"properties":{"error":{"properties":{"code":{"enum":["ABORTED","TIMEOUT"]}}}}}
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

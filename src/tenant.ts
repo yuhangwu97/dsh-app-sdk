@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+import type { TenantQuota } from './quota.js'
 import { askKnowledge, assertSources } from './answer.js'
 import { AppError, identity, type Knowledge, type Principal } from './core.js'
 import { memoryPrompt, type ConversationMemory, type MemoryTurn } from './memory.js'
@@ -6,6 +8,13 @@ import { scopedAgent, snapshotAgent, type AgentOptions } from './agent.js'
 
 export type ChatResult = Awaited<ReturnType<ReturnType<typeof scopedAgent>['run']>> & {
   delegations?: Delegation[]
+}
+
+export interface GatewayEvent {
+  requestId: string
+  operation: 'run' | 'team' | 'chat' | 'search' | 'ask'
+  status: 'succeeded' | 'denied' | 'throttled' | 'cancelled' | 'failed'
+  durationMs: number
 }
 
 export interface TenantConfig {
@@ -21,6 +30,9 @@ export interface TenantConfig {
   ) => MemoryTurn | null | Promise<MemoryTurn | null>
   chatWith?: 'agent' | 'team'
   maxConcurrent?: number
+  quota?: TenantQuota
+  /** Best effort, one outcome per request mapped to this tenant. Never contains user data. */
+  onAudit?: (event: Readonly<GatewayEvent>) => void | Promise<void>
 }
 
 export interface TenantOptions<Session> {
@@ -41,6 +53,8 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
       team?: AgentTeam
       retain?: TenantConfig['retain']
       chatWith: 'agent' | 'team'
+      quota?: TenantQuota
+      onAudit?: TenantConfig['onAudit']
       active: number
       limit: number
     }
@@ -53,6 +67,8 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
     memory,
     retain,
     chatWith = 'agent',
+    quota,
+    onAudit,
     maxConcurrent: limit = 2,
   } of options.tenants) {
     if (
@@ -60,6 +76,8 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
       policies.has(tenant) ||
       !Number.isSafeInteger(limit) ||
       limit < 1 ||
+      (quota !== undefined && (quota?.tenant !== tenant || typeof quota.consume !== 'function')) ||
+      (onAudit !== undefined && typeof onAudit !== 'function') ||
       (memory?.tenant !== undefined && memory.tenant !== tenant) ||
       (retain && (!memory || typeof retain !== 'function')) ||
       !['agent', 'team'].includes(chatWith) ||
@@ -73,6 +91,8 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
       memory,
       retain,
       chatWith,
+      quota,
+      onAudit,
       active: 0,
       limit,
     })
@@ -89,6 +109,7 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
   }
 
   async function withScope<R>(
+    operation: GatewayEvent['operation'],
     session: Session,
     signal: AbortSignal | undefined,
     action: (
@@ -108,9 +129,13 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
     const principal = await resolve(session)
     const policy = policies.get(principal.tenant)
     if (!policy) throw new AppError('DENIED')
-    if (policy.active >= policy.limit) throw new AppError('TENANT_BUSY')
-    policy.active++
+    const started = performance.now()
+    let admitted = false
+    let status: GatewayEvent['status'] = 'failed'
     try {
+      if (policy.active >= policy.limit) throw new AppError('TENANT_BUSY')
+      policy.active++
+      admitted = true
       let verifyTeam: (() => Promise<void>) | undefined
       const checkSession = async () => {
         signal?.throwIfAborted()
@@ -120,6 +145,11 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
         signal?.throwIfAborted()
         if (current.tenant !== principal.tenant || current.user !== principal.user)
           throw new AppError('DENIED')
+      }
+      if (policy.quota) {
+        signal?.throwIfAborted()
+        await policy.quota.consume(principal)
+        await checkSession()
       }
       let verifyContext: (() => Promise<void>) | undefined
       const checkAccess = async () => {
@@ -174,18 +204,41 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
         },
       )
       await checkSession()
+      status = 'succeeded'
       return result
+    } catch (error) {
+      const code = error instanceof AppError ? error.code : undefined
+      if (signal?.aborted || code === 'ABORTED') status = 'cancelled'
+      else if (code === 'DENIED') status = 'denied'
+      else if (code === 'TENANT_BUSY' || code === 'QUOTA_EXCEEDED') status = 'throttled'
+      throw error
     } finally {
-      policy.active--
+      if (admitted) policy.active--
+      if (policy.onAudit) {
+        const event = Object.freeze({
+          requestId: randomUUID(),
+          operation,
+          status,
+          durationMs: performance.now() - started,
+        })
+        try {
+          void Promise.resolve(policy.onAudit(event)).catch(() => {})
+        } catch {
+          /* Observers have no authority over the result. */
+        }
+      }
     }
   }
 
   return {
     run(session: Session, input: string, signal?: AbortSignal) {
-      return withScope(session, signal, (principal, agent) => agent.run(input, principal, signal))
+      return withScope('run', session, signal, (principal, agent) =>
+        agent.run(input, principal, signal),
+      )
     },
     team(session: Session, input: string, signal?: AbortSignal) {
       return withScope(
+        'team',
         session,
         signal,
         (principal, _agent, _knowledge, { policy, checkAccess, watchTeam }) => {
@@ -201,6 +254,7 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
       signal?: AbortSignal,
     ): Promise<ChatResult> {
       return withScope(
+        'chat',
         session,
         signal,
         async (
@@ -236,12 +290,12 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
       )
     },
     search(session: Session, query: string, limit?: number, signal?: AbortSignal) {
-      return withScope(session, signal, (principal, _agent, knowledge) =>
+      return withScope('search', session, signal, (principal, _agent, knowledge) =>
         knowledge.search(query, principal, limit),
       )
     },
     ask(session: Session, query: string, question: string, signal?: AbortSignal) {
-      return withScope(session, signal, (principal, agent, knowledge) =>
+      return withScope('ask', session, signal, (principal, agent, knowledge) =>
         askKnowledge({ agent, knowledge, query, question, signal }, principal),
       )
     },

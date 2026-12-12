@@ -43,7 +43,7 @@ export async function pluginList() {
   )
 }
 
-async function change(keys: string[], dryRun: boolean) {
+async function change(items: Entry[], dryRun: boolean) {
   const file = resolve('plugins.json')
   const before = await contents(file)
   const entries = parseEntries(before)
@@ -54,8 +54,7 @@ async function change(keys: string[], dryRun: boolean) {
   const additions: Entry[] = []
   const toInstall: string[] = []
   const selected: Entry[] = []
-  for (const key of keys) {
-    const item = catalogEntry(key)
+  for (const item of items) {
     if (selected.some((e) => e.id === item.id)) continue
     selected.push(item)
     const current = entries.find((e) => e.id === item.id || e.package === item.package)
@@ -142,13 +141,37 @@ async function change(keys: string[], dryRun: boolean) {
 
 export async function installPlugins(keys: string[], dryRun: boolean) {
   if (!keys.length) throw new AppError('INVALID_INPUT', 'Specify at least one catalog id')
-  if (dryRun) return change(keys, true)
+  return install(keys.map(catalogEntry), dryRun)
+}
+
+/** The host supplies a reviewed SDK manifest, never a market index or npm spec. */
+export async function installManifest(file: string, dryRun: boolean) {
+  const raw = await contents(resolve(file))
+  const entries = parseEntries(raw)
+  const names = new Set<string>()
+  for (const entry of entries) {
+    const pkg = entry.package
+    if (
+      !/^(@[a-z0-9][a-z0-9_-]*\/)?[a-z0-9][a-z0-9._-]*$/.test(pkg) ||
+      ['node_modules', 'favicon.ico', 'constructor', 'prototype'].includes(pkg) ||
+      names.has(pkg) ||
+      pkg.length > 214
+    )
+      throw new AppError('INVALID_INPUT', 'Expected distinct npm package names')
+    names.add(pkg)
+  }
+  if (!entries.length) throw new AppError('INVALID_INPUT', 'Provide a reviewed SDK plugin manifest')
+  return install(entries, dryRun)
+}
+
+async function install(items: Entry[], dryRun: boolean) {
+  if (dryRun) return change(items, true)
   const lock = resolve('.dsh-app-install.lock')
   const handle = await open(lock, 'wx', 0o600).catch(() => {
     throw conflict()
   })
   try {
-    return await change(keys, false)
+    return await change(items, false)
   } finally {
     await handle.close()
     await unlink(lock)

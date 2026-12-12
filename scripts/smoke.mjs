@@ -40,6 +40,10 @@ try {
   run(cli, ['plugins', 'install', 'calculator', 'clock', '--dry-run', '--json'])
   run(cli, ['plugins', 'install', 'calculator', 'clock', '--json'])
   run(cli, ['plugins', 'list', '--json'])
+  await copyFile('examples/plugins.json', join(dir, 'approved.json'))
+  run(cli, ['plugins', 'install', '--manifest', 'approved.json', '--json'])
+  run(cli, ['plugins', 'create', 'service-desk', '--json'])
+  run(cli, ['plugins', 'verify', 'dsh-plugin-service-desk/plugins.json', '--json'])
   run(cli, ['doctor', '--json'])
   run(cli, ['plugins', 'verify', manifest, '--json'])
   run(cli, ['plugins', 'report', manifest, '--json'])
@@ -57,6 +61,10 @@ try {
     'memory.mjs',
     'dag.mjs',
     'service-team.mjs',
+    'sync.mjs',
+    'retrieval.mjs',
+    'durable.mjs',
+    'policy-review.mjs',
   ]) {
     await copyFile(join('examples', name), join(dir, name))
   }
@@ -81,6 +89,10 @@ try {
     'memory.mjs',
     'dag.mjs',
     'service-team.mjs',
+    'sync.mjs',
+    'retrieval.mjs',
+    'durable.mjs',
+    'policy-review.mjs',
   ])
     run(process.execPath, [example])
   const { startDemoServer } = await import(pathToFileURL(join(dir, 'server.mjs')).href)

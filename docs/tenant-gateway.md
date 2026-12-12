@@ -57,3 +57,11 @@ This preview supports tests within a single trust domain. Temporary directories,
 `markdownKnowledge()` 是进程内索引。新增时省略 `readers` 表示租户内可见，空数组表示无人可读。更新需同时提供旧版本和新的版本号，省略读者会沿用原权限。文档增删仅交给宿主的可信写入服务。[示例](../examples/knowledge.mjs) 包含按标题分段、中文搜索、更新和删除。
 
 每个网关实例对每个租户默认允许 2 个在途请求，超过返回 `TENANT_BUSY`。业务工具必须自行处理取消。临时目录和令牌尚不能隔离文件系统与网络。插件有权使用子进程能访问的资源。预览阶段仅限同一信任域试用。多客户上线前还需验证独立运行身份、存储及网络隔离、跨实例配额、凭据轮换、日志脱敏、故障恢复和高并发撤权。
+
+## Admission and outcomes / 配额与请求记录
+
+A tenant can define a shared [quota](quota.md) and an optional `onAudit` observer. The gateway checks local concurrency before consuming shared quota. It verifies the session again after waiting for the store. Every operation mapped to the tenant produces one outcome, including requests rejected for overload. The observer receives a random request ID, operation, duration in milliseconds and a status of `succeeded`, `failed`, `denied`, `cancelled` or `throttled`. The event describes the gateway operation only. It cannot confirm delivery to the caller. Requests that never resolved to a configured tenant have no tenant event.
+
+The observer runs on a best-effort basis. A failed callback does not change the gateway response. Use an independent durable audit log for decisions with business consequences.
+
+可在租户配置中同时设置 `quota` 和 `onAudit`。先检查单实例并发，再扣减共享额度，等待存储后重新验证登录会话。已匹配到租户的每次网关操作都会生成一条结果事件，包括限流。事件仅含随机请求标识、操作名、耗时和状态，不记录会话凭证、用户、问题、模型答复或文档内容。无法识别租户的请求不会触发租户回调。回调失败不影响请求，关键审批记录应由业务端独立持久化。

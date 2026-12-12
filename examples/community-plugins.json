@@ -9,5 +9,21 @@
       "args": { "csv": "label,value\nsample,=1+2" },
       "expectedText": "{\n  \"sanitized\": \"label,value\\nsample,'=1+2\",\n  \"escaped_cells\": 1,\n  \"delimiter\": \",\"\n}"
     }
+  },
+  {
+    "package": "@qqiqiq/dsh-calculator",
+    "id": "decimal",
+    "version": "1.2.0",
+    "tools": [
+      "calculate"
+    ],
+    "probe": {
+      "tool": "calculate",
+      "args": {
+        "expression": "0.1+0.2",
+        "precision": "exact"
+      },
+      "expectedText": "0.1+0.2  =  0.3"
+    }
   }
 ]

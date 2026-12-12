@@ -35,6 +35,23 @@ interface Entry {
   chunks: Chunk[]
 }
 
+// Ingestion-only metadata. Neither the public Knowledge API nor a spread of an index
+// should give a reader access to the ACLs and revisions of arbitrary documents.
+interface SyncRecord {
+  revision: string
+  readers?: string[]
+  model?: string
+  dimensions?: number
+}
+export const syncMetadata = new WeakMap<
+  Knowledge,
+  {
+    model?: string
+    dimensions?: number
+    read(tenant: string, ids: string[]): Promise<Map<string, SyncRecord>>
+  }
+>()
+
 // Index overlapping Han pairs to find e.g. "退货期限" without requiring word separators.
 // Also index individual characters for explicit one-character search terms.
 export function keywords(text: string, indexing = false): Set<string> {
@@ -57,8 +74,9 @@ export function keywords(text: string, indexing = false): Set<string> {
   return terms
 }
 
-export function splitDocument({ markdown, id, revision }: MarkdownDocument): Chunk[] {
-  const chunks: Chunk[] = []
+// Preflight uses the same parser without allocating a second keyword index.
+export function scanMarkdown(markdown: string, emit?: (text: string) => void) {
+  let hasBody = false
   const headings: string[] = []
   let lines: string[] = []
   let fence = ''
@@ -67,9 +85,10 @@ export function splitDocument({ markdown, id, revision }: MarkdownDocument): Chu
     const paragraph = lines.join('\n').trim()
     lines = []
     if (!paragraph) return
+    hasBody = true
+    if (!emit) return
     const title = headings.filter(Boolean).join(' / ')
-    const text = title ? title + '\n' + paragraph : paragraph
-    chunks.push({ id: id + '#p' + (chunks.length + 1), revision, text, terms: keywords(text, true) })
+    emit(title ? title + '\n' + paragraph : paragraph)
   }
 
   for (const line of markdown.split(/\r\n?|\n/)) {
@@ -95,14 +114,26 @@ export function splitDocument({ markdown, id, revision }: MarkdownDocument): Chu
     else lines.push(line)
   }
   flush()
-  if (!chunks.length) throw new AppError('INVALID_INPUT', 'Document has no body')
+  if (!hasBody) throw new AppError('INVALID_INPUT', 'Document has no body')
+}
+
+export function splitDocument({ markdown, id, revision }: MarkdownDocument): Chunk[] {
+  const chunks: Chunk[] = []
+  scanMarkdown(markdown, (text) => {
+    chunks.push({
+      id: id + '#p' + (chunks.length + 1),
+      revision,
+      text,
+      terms: keywords(text, true),
+    })
+  })
   return chunks
 }
 
 /** In-memory Markdown search. Keep mutation methods on the trusted ingestion side. */
 export function markdownKnowledge(): MarkdownKnowledge {
   const tenants = new Map<string, Map<string, Entry>>()
-  return {
+  const index: MarkdownKnowledge = {
     upsert(input, expectedRevision) {
       const parsed = documentSchema.safeParse(input)
       if (!parsed.success) throw new AppError('INVALID_INPUT', 'Invalid Markdown document')
@@ -154,4 +185,17 @@ export function markdownKnowledge(): MarkdownKnowledge {
         .map(({ chunk: { id, revision, text } }) => ({ id, revision, text }))
     },
   }
+  syncMetadata.set(index, {
+    async read(tenant, ids) {
+      const docs = tenants.get(tenant)
+      const result = new Map<string, SyncRecord>()
+      for (const id of ids) {
+        const doc = docs?.get(id)
+        if (doc)
+          result.set(id, { revision: doc.revision, readers: doc.readers && [...doc.readers] })
+      }
+      return result
+    },
+  })
+  return index
 }

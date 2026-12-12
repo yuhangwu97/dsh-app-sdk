@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dsh-app-sdk"
+version = "0.1.0.dev6"
+description = "Typed HTTP and SSE client for the DSH App SDK gateway"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/yuhangwu97/dsh-app-sdk"
+
+[tool.setuptools]
+packages = ["dsh_app_sdk"]
+
+[tool.setuptools.package-data]
+dsh_app_sdk = ["py.typed"]

@@ -2,3 +2,9 @@ node_modules/
 dist/
 *.tgz
 .env*
+__pycache__/
+*.py[cod]
+*.egg-info/
+*.whl
+.venv/
+clients/python/build/

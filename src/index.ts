@@ -7,6 +7,7 @@ export { markdownKnowledge, type MarkdownDocument, type MarkdownKnowledge } from
 export { createAgent, type AgentOptions, type Report } from './agent.js'
 export {
   createTenantGateway,
+  type GatewayEvent,
   type ChatResult,
   type TenantConfig,
   type TenantOptions,
@@ -33,3 +34,8 @@ export {
 export * from './memory.js'
 export * from './dag.js'
 export * from './team.js'
+export * from './retrieval.js'
+export * from './sync.js'
+export { searchPluginMarket, type MarketMatch } from './market.js'
+export * from './durable.js'
+export * from './quota.js'

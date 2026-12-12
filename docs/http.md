@@ -2,6 +2,8 @@
 
 [中文说明](#中文说明) · [Offline server](../examples/server.mjs) · [HTTP tests](../test/http.test.mjs)
 
+[OpenAPI 3.1](openapi.json) · [Go client](../clients/go/README.md) · [Python client](../clients/python/README.md)
+
 ## Try the loopback demo
 
 From a checkout with dependencies installed, run `npm run serve`. In another terminal, try the requests below. The demo uses synthetic data, a scripted local model, a real DSH runtime and a read-only order tool. It needs no model key.
@@ -55,11 +57,12 @@ Chat and team are optional. Gateways implementing only `run`, `search` and `ask`
 
 | HTTP | Error code | Client action |
 | --- | --- | --- |
+| 429 | `QUOTA_EXCEEDED` | The shared [tenant allowance](quota.md) is spent. Do not automatically retry writes. |
 | 409 | `MEMORY_CONFLICT` | Another operation changed memory. Reconcile the conversation before resubmitting. |
 | 502 | `DELEGATION_LIMIT` | The team reached its delegation budget. Review the task and host policy. |
 | 503 | `NOT_CONFIGURED` | The selected capability is unavailable. Check the tenant configuration. |
 
-Failures have the shape `{"error":{"code":"DENIED"}}`. Only allowlisted codes leave the handler. JSON responses use 400 for invalid requests, 401 for missing or malformed credentials, 403 for denied access, 404 or 405 for routing errors, 413 for size, 415 for media type, 422 for insufficient evidence and 429 for tenant saturation. Unexpected failures return 500, upstream and configuration failures can return 502 or 503, and timeouts return 504.
+Failures have the shape `{"error":{"code":"DENIED"}}`. Only allowlisted codes leave the handler. JSON responses use 400 for invalid requests, 401 for missing or malformed credentials, 403 for denied access, 404 or 405 for routing errors, 413 for size, 415 for media type, 422 for insufficient evidence and 429 for tenant saturation or exhausted quota. Unexpected failures return 500, upstream and configuration failures can return 502 or 503, and timeouts return 504.
 
 ## Read progress events
 
