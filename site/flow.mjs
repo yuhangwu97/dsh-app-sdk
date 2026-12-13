@@ -6,6 +6,8 @@ export function flow({ t, base, home, icon }) {
 <div class="breadcrumbs"><a href="${home}preview/">${t('开发预览', 'Developer preview')}</a> ${icon('next')} Workflow</div>
 <h1>${t('可视化工作流编排', 'Workflow builder')}</h1>
 <p>${t('从一条退货请求开始，调整节点与连线，在浏览器运行 SDK 并导出 Node.js 项目。仅使用示例数据，无需模型密钥。', 'Start with a return request. Edit nodes and connections, run the SDK locally and export a Node.js project. Use sample data only. No model key required.')}</p>
+<p id="wf-loading" role="status">${t('正在加载编排器…', 'Loading the workflow editor…')}</p>
+<fieldset id="wf-editor" disabled aria-label="${t('工作流编辑区', 'Workflow editor')}">
 <div class="wf-bar">
 <label>${t('输入', 'Input')} <input id="wf-input" maxlength="256"></label>
 <label>${t('并发上限', 'Concurrency')} <select id="wf-limit"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
@@ -37,13 +39,13 @@ ${btn('zip', icon('download') + t('导出项目', 'Export ZIP'))}
 </div>
 <fieldset><legend>${t('上游节点', 'Upstream steps')}</legend><div id="wf-links"></div></fieldset>
 <p>${t('拖动节点到下游节点，或勾选上游节点连线。无上游时使用工作流输入。每次合并最多保留 4,000 个字符。', 'Drag one node onto the next or select dependencies. Root nodes use the workflow input. Merge output is limited to 4,000 characters.')}</p>
-</aside></div>
+</aside></div></fieldset>
 <div class="wf-controls"><h2>${t('运行结果', 'Run results')}</h2><span role="status" id="wf-status"></span></div>
 <div id="wf-results"></div>
 <details><summary>${t('查看 SDK 代码', 'View SDK code')}</summary>
 <div class="snippet"><div><span>app.mjs</span><button class="copy">${icon('copy')}${t('复制', 'Copy')}</button></div><pre><code id="wf-code"></code></pre></div></details>
 <p>${t('解压项目，在 Node.js 24.9+ 环境依次运行 npm ci --ignore-scripts 和 npm start。载入导出的 workflow.json 可继续编辑。更改只保留到页面刷新。', 'Extract the ZIP. Use Node.js 24.9+ to run npm ci --ignore-scripts and then npm start. Reload workflow.json to resume editing. Refreshing clears your changes.')}</p>
 <a class="more" href="${home}articles/workflows/">${t('了解并行与重试', 'Learn about parallelism and retries')} ${icon('arrow')}</a>
-<script type="module" src="${base}assets/flow.js"></script>
+<script type="module" src="${base}assets/flow.js?v=2"></script>
 </main>`
 }

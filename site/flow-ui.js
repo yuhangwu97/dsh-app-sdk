@@ -1,7 +1,5 @@
 import { downloadProject } from './project.js'
-const { plan, runFlow, sampleFlow, exportCode, limit } = await import(
-  new URL('./flow-core.js', import.meta.url).href
-)
+import { plan, runFlow, sampleFlow, exportCode, limit } from './flow-core.js'
 const t = (zh, en) => (document.documentElement.lang.startsWith('zh') ? zh : en)
 const $ = (id) => document.getElementById('wf-' + id)
 const el = (name, text, parent) => {
@@ -270,6 +268,8 @@ $('file').onchange = async () => {
   }
 }
 reset()
+$('editor').disabled = false
+$('loading').hidden = true
 
 new ResizeObserver(() => {
   const narrow = $('board').clientWidth < 552

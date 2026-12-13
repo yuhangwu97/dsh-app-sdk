@@ -78,6 +78,13 @@
   resize: vertical;
   line-height: 1.5;
 }
+#wf-editor {
+  margin: 0;
+  min-inline-size: 0;
+}
+#wf-editor:disabled {
+  opacity: .55;
+}
 .wf fieldset {
   border: none;
   padding: 0;
