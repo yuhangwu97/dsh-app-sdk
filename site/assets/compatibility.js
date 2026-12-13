@@ -88,11 +88,14 @@ function mount() {
       data.hidden = false
       message.textContent = t('本机自检，报告未签名。', 'Local self-check. Report is unsigned.')
     } catch {
+      if (input.files[0] !== file) return
       message.textContent = t(
         '无法读取报告。请选择本页示例项目生成的 compatibility.json，最大 256 KB。',
         'Choose a valid compatibility.json from the generated project, up to 256 KB.',
       )
     }
   }
+  // A native file picker may finish before the module graph has loaded.
+  if (input.files.length) input.onchange()
 }
 if (typeof document !== 'undefined') mount()
