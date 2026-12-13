@@ -1,6 +1,6 @@
 # DSH App SDK 中文开发指南
 
-[项目首页](README.md) · [English](README.en.md) · [快速开始](docs/quickstart.zh-CN.md) · [SDK 下载](docs/distribution.md#中文说明)
+[在线开发预览](https://yuhangwu97.github.io/dsh-app-sdk/preview/) · [技术文章](https://yuhangwu97.github.io/dsh-app-sdk/articles/) · [项目首页](README.md) · [English](README.en.md) · [快速开始](docs/quickstart.zh-CN.md) · [SDK 下载](docs/distribution.md#中文说明)
 
 从现有服务接入时，先根据技术栈选择调用方式。希望独立运行的团队可以直接[生成应用模板](#从一个业务场景开始)。
 

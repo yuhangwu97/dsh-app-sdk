@@ -1,0 +1,106 @@
+// A pair of labels, followed by the reference pages in reading order.
+export const groups = [
+  [
+    ['开始使用', 'Get started'],
+    [
+      ['quickstart', '快速开始', 'Quickstart'],
+      ['integrations', '接入现有系统', 'Connect a service'],
+      ['distribution', '安装与版本管理', 'Install & distribute'],
+      ['live-evaluation', '模型接入与验证', 'Model evaluation'],
+    ],
+  ],
+  [
+    ['开发语言', 'SDKs'],
+    [
+      ['node-api', 'TypeScript / Node.js', 'TypeScript / Node.js'],
+      ['go', 'Go', 'Go', 'clients/go/README.md'],
+      ['python', 'Python', 'Python', 'clients/python/README.md'],
+      ['java', 'Java / Spring Boot', 'Java / Spring Boot', 'clients/java/README.md'],
+      ['http', 'HTTP 与流式响应', 'HTTP & streaming'],
+      ['api', '接口参考', 'API reference', 'docs/openapi.json'],
+    ],
+  ],
+  [
+    ['知识库', 'Knowledge'],
+    [
+      ['rag', 'Dify 与 RAGFlow', 'Dify & RAGFlow'],
+      ['documents', '导入本地资料', 'Document import'],
+      ['sync', '增量同步', 'Incremental sync'],
+      ['retrieval', '检索与评测', 'Retrieval quality'],
+      ['postgres', 'PostgreSQL 存储', 'PostgreSQL'],
+    ],
+  ],
+  [
+    ['工具与插件', 'Tools & extensions'],
+    [
+      ['community', '社区插件接入', 'Community plugins'],
+      ['dsh', 'DSH 原生运行时', 'Native DSH'],
+      ['plugin-catalog', '内置插件', 'Bundled plugins'],
+      ['plugin-compatibility', '兼容性测试', 'Compatibility'],
+      ['plugin-development', '创建插件', 'Build a plugin'],
+      ['skills', 'Agent Skills', 'Agent Skills'],
+      ['mcp', 'MCP 工具', 'MCP tools'],
+    ],
+  ],
+  [
+    ['工作流与协作', 'Orchestration'],
+    [
+      ['agent-team', '多 Agent 协作', 'Agent teams'],
+      ['memory', '会话记忆', 'Memory'],
+      ['workflow', '只读工作流', 'Read-only flows'],
+      ['dag', '并行任务与依赖', 'Parallel steps'],
+      ['checkpoint', '审批检查点', 'Approval checkpoints'],
+      ['durable', '持久化与恢复', 'Durable workflows'],
+    ],
+  ],
+  [
+    ['企业部署', 'Operations'],
+    [
+      ['tenant-gateway', '租户网关', 'Tenant gateway'],
+      ['enterprise', '部署与隔离', 'Deployment'],
+      ['quota', '配额控制', 'Quotas'],
+      ['model-usage', '用量与追踪', 'Usage & traces'],
+    ],
+  ],
+]
+export const articles = [
+  {
+    id: 'plugins',
+    topic: ['插件机制', 'Plugin runtime'],
+    title: ['从搜索到调用，DSH 插件如何接入业务系统', 'From a search result to a DSH tool call'],
+    blurb: [
+      '追踪一次单位换算，看 SDK 怎样锁定版本、发现工具并核对执行回执。',
+      'Follow a unit conversion through version pinning, tool discovery and execution receipts.',
+    ],
+  },
+  {
+    id: 'rag',
+    topic: ['知识检索', 'Knowledge retrieval'],
+    title: [
+      '复用 Dify 与 RAGFlow，如何让答案跟上权限变化',
+      'Reusing Dify and RAGFlow when access changes',
+    ],
+    blurb: [
+      '从一次退货咨询出发，追踪文档授权、内容版本和答案引用。',
+      'Trace document access, revisions and citations through a returns inquiry.',
+    ],
+  },
+  {
+    id: 'workflows',
+    topic: ['工作流', 'Workflows'],
+    title: [
+      '从并行查询到人工审批，怎样让工作流安全恢复',
+      'From parallel queries to resumable approvals',
+    ],
+    blurb: [
+      '用售后和审批示例区分可重试的查询、需要确认的操作和重启后的恢复。',
+      'Learn where to retry a read, request approval and resume after a restart.',
+    ],
+  },
+]
+export function sourceFor([id, , , src], lang) {
+  if (src) return src
+  return (
+    'docs/' + id + (lang === 'zh' && ['quickstart', 'node-api'].includes(id) ? '.zh-CN' : '') + '.md'
+  )
+}

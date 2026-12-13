@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict'
+import { readFileSync, readdirSync } from 'node:fs'
+import { join, relative, resolve, sep } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+const out = resolve(process.env.SITE_OUT || 'dist')
+const base = new URL('https://yuhangwu97.github.io/dsh-app-sdk/')
+const read = (file) => readFileSync(join(out, file), 'utf8')
+const files = new Set(
+  readdirSync(out, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(out, join(entry.parentPath, entry.name)).split(sep).join('/')),
+)
+
+// The build verifies these standalone release artifacts by digest. Check links
+// to the files, but never scan the embedded plugin directory as HTML.
+const labs = new Set(['preview/plugins/index.html', 'preview/knowledge/index.html'])
+const anchors = new Map()
+const errors = new Set()
+for (const file of ['index.html', 'en/index.html', '404.html', ...labs]) {
+  assert(files.has(file), 'Missing ' + file)
+}
+
+const decode = (value) =>
+  value.replace(
+    /&(amp|lt|gt|quot|#39);/g,
+    (_, name) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[name],
+  )
+
+// Collect anchors before resolving cross-page references. The renderer emits
+// quoted attributes and escapes Markdown code samples, including HTML examples.
+const links = []
+for (const file of files) {
+  if (!file.endsWith('.html') || labs.has(file)) continue
+  const ids = new Set()
+  anchors.set(file, ids)
+  for (const [, attrs] of read(file).matchAll(/<[a-z][\w:-]*\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi)) {
+    for (const [, key, , raw] of attrs.matchAll(/\s([\w:-]+)\s*=\s*(["'])(.*?)\2/gs)) {
+      const value = decode(raw)
+      if (key === 'id') {
+        if (ids.has(value)) errors.add(file + ' duplicate id #' + value)
+        ids.add(value)
+      }
+      if (key === 'src' || key === 'href' || key === 'poster') links.push([file, value])
+      if (key === 'srcset' && !value.startsWith('data:')) {
+        for (const src of value.split(',')) links.push([file, src.trim().split(/\s+/)[0]])
+      }
+      if (key === 'data-home') links.push([file, value + 'search.json', true])
+    }
+  }
+}
+
+for (const file of ['search.json', 'en/search.json']) {
+  const rows = JSON.parse(read(file))
+  assert(Array.isArray(rows) && rows.length > 0, 'Empty search index ' + file)
+  for (const row of rows) links.push([file, row.url, true])
+}
+for (const [, loc] of read('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)) {
+  links.push(['sitemap.xml', decode(loc), true])
+}
+
+let checked = 0
+for (const [file, raw, local] of links) {
+  try {
+    const referrer = new URL(file.replace(/index\.html$/, ''), base)
+    const url = new URL(raw, referrer)
+    // Search results can be opened from any page, so they must be rooted.
+    if (local && !(raw.startsWith('/') || raw.startsWith(base.href))) throw Error('expected rooted URL')
+    if (!local && url.hostname !== base.hostname) continue
+    if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname)) {
+      throw Error('outside ' + base.pathname)
+    }
+    const target = decodeURIComponent(url.pathname.slice(base.pathname.length))
+    const name = url.pathname.endsWith('/') ? target + 'index.html' : target
+    if (!files.has(name)) throw Error('missing ' + name)
+    if (url.hash && anchors.has(name) && !anchors.get(name).has(decodeURIComponent(url.hash.slice(1)))) {
+      throw Error('unknown anchor in ' + name)
+    }
+    checked++
+  } catch (error) {
+    errors.add(file + ' → ' + raw + ' (' + error.message + ')')
+  }
+}
+if (errors.size) throw Error([...errors].join('\n'))
+
+// Exercise the same bundled DAG and knowledge lookup that the preview imports.
+const { runDemo } = await import(pathToFileURL(join(out, 'assets/demo.js')).href)
+for (const scenario of ['standard', 'expired', 'retry', 'denied']) {
+  const { trace, order, elapsed, remaining, source, error } = await runDemo(scenario)
+  const denied = scenario === 'denied'
+  const expired = scenario === 'expired'
+  assert.equal(order, expired ? 'B12' : 'A41', scenario)
+  assert.equal(error, denied ? 'DENIED' : null, scenario)
+  assert.equal(elapsed, denied ? null : expired ? 9 : 3, scenario)
+  assert.equal(remaining, denied ? null : expired ? 0 : 4, scenario)
+  assert.equal(source, denied ? null : 'returns#p1', scenario)
+  assert.deepEqual(
+    trace.map((step) => [step.name, step.status, step.attempts]),
+    [
+      ['policy', denied ? 'cancelled' : 'succeeded', scenario === 'retry' ? 2 : 1],
+      ['delivery', denied ? 'failed' : 'succeeded', 1],
+      ['draft', denied ? 'skipped' : 'succeeded', denied ? 0 : 1],
+    ],
+    scenario,
+  )
+}
+console.log(`Checked ${anchors.size} HTML pages, ${checked} local references and four demo scenarios`)

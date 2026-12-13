@@ -5,7 +5,7 @@
 <h2 align="center">A framework for enterprise AI agents</h2>
 
 <p align="center">
-  <a href="README.md">中文</a> · <a href="docs/quickstart.md">Start</a> · <a href="docs/node-api.md">SDK</a> · <a href="docs/community.md">Plugins</a> · <a href="https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.10">Download ↗</a>
+  <a href="README.md">中文</a> · <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/">Home</a> · <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/docs/quickstart/">Docs</a> · <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/articles/">Articles</a> · <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/preview/">Preview ↗</a>
 </p>
 
 **DSH App SDK** brings [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) into your existing application. Agents can look up policies, call business APIs and request approval. Your service decides what the current user can see and which actions need human review.
@@ -13,6 +13,8 @@
 - **Keep your knowledge base.** Search Dify, RAGFlow or an internal index and retain source IDs and document revisions.
 - **Use your existing stack.** Embed the SDK in TypeScript or share one gateway across Go, Python and Java services.
 - **Reuse DSH plugins.** Search npm and GitHub, pin a release and discover its tool schemas. Compatible plugins need no custom adapter.
+
+**Try online**　[Run a workflow](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/)　·　[Browse plugins](https://yuhangwu97.github.io/dsh-app-sdk/preview/plugins/)　·　[Test retrieval](https://yuhangwu97.github.io/dsh-app-sdk/preview/knowledge/)
 
 ## Can I still return order A41?
 
@@ -105,6 +107,6 @@ The [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugi
 | [Java 17 / Spring Boot](clients/java/README.md) | Inject a gateway client and pass sessions per request. [Spring example](clients/java/examples/support) |
 | [HTTP / OpenAPI](docs/openapi.json) | Call the [HTTP gateway](docs/http.md) and keep model credentials on the server |
 
-**Independent project · [MIT](LICENSE) · [Developer preview](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.10)**
+**Independent project · [MIT](LICENSE) · [Download the preview](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/#downloads)**
 
 Packages are distributed through GitHub. Live testing of the official DeepSeek endpoint and production tenant isolation are pending. Validate authorization, worker isolation and recovery on your infrastructure before connecting customer data. [Evaluation](docs/live-evaluation.md) · [Deployment guide](docs/enterprise.md) · [Report an issue](https://github.com/yuhangwu97/dsh-app-sdk/issues)

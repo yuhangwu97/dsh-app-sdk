@@ -5,7 +5,7 @@
 <h2 align="center">企业级 AI Agent 应用开发框架</h2>
 
 <p align="center">
-  <a href="README.en.md">English</a> · <a href="docs/quickstart.zh-CN.md">快速开始</a> · <a href="README.zh-CN.md">开发指南</a> · <a href="docs/community.md#中文说明">插件</a> · <a href="https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.10">下载 ↗</a>
+  <a href="README.en.md">English</a> · <a href="https://yuhangwu97.github.io/dsh-app-sdk/">官网</a> · <a href="https://yuhangwu97.github.io/dsh-app-sdk/docs/quickstart/">文档</a> · <a href="https://yuhangwu97.github.io/dsh-app-sdk/articles/">技术文章</a> · <a href="https://yuhangwu97.github.io/dsh-app-sdk/preview/">开发预览 ↗</a>
 </p>
 
 **DSH App SDK** 把 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 接进你已有的业务系统。让 Agent 用员工或客户的身份查资料、调接口、发起审批。哪些数据可见、哪些操作要人确认，仍由你的应用决定。
@@ -13,6 +13,8 @@
 - **已有知识库**　直接检索 Dify、RAGFlow 或内部索引，保留文档来源和版本。
 - **已有业务服务**　用 TypeScript 嵌入 SDK，或从 Go、Python、Java 调用同一个网关。
 - **已有 DSH 插件**　搜索 npm 和 GitHub，锁定版本后自动发现工具和参数。兼容的插件无需逐个适配。
+
+**在线体验**　[试跑四种售后场景](https://yuhangwu97.github.io/dsh-app-sdk/preview/)　·　[浏览插件市场](https://yuhangwu97.github.io/dsh-app-sdk/preview/plugins/)　·　[打开知识库验收台](https://yuhangwu97.github.io/dsh-app-sdk/preview/knowledge/)
 
 ## 从一个售后问题开始
 
@@ -105,6 +107,6 @@ npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}'
 | [Java 17 / Spring Boot](clients/java/README.md) | 用 Starter 注入网关客户端，按请求传入业务会话。[Spring 示例](clients/java/examples/support) |
 | [HTTP / OpenAPI](docs/openapi.json) | 从其他语言调用 [HTTP 网关](docs/http.md#中文说明)，模型密钥保留在服务端 |
 
-**独立开源项目 · [MIT](LICENSE) · [开发预览版](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.10)**
+**独立开源项目 · [MIT](LICENSE) · [下载开发预览版](https://yuhangwu97.github.io/dsh-app-sdk/preview/#downloads)**
 
 当前通过 GitHub 分发。官方 DeepSeek 接口和生产级多租户隔离仍待验证。接入客户数据前，请在自己的环境复核权限、插件隔离和恢复流程。[模型实测](docs/live-evaluation.md) · [企业部署指南](docs/enterprise.md#中文说明) · [反馈问题](https://github.com/yuhangwu97/dsh-app-sdk/issues)

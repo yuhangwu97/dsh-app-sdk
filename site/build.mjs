@@ -1,0 +1,312 @@
+import { readFileSync, mkdirSync, writeFileSync, copyFileSync, existsSync, cpSync } from 'node:fs'
+import { resolve, join, dirname, posix } from 'node:path'
+import { createHash } from 'node:crypto'
+import MarkdownIt from 'markdown-it'
+import hljs from 'highlight.js'
+import { groups, articles, sourceFor } from './content.mjs'
+import { buildDemo } from './bundle.mjs'
+import { renderShell, landing, preview, readingList, icon } from './layout.mjs'
+
+const repo = resolve(import.meta.dirname, '..')
+const source = (file) => readFileSync(join(repo, file), 'utf8')
+const config = JSON.parse(source('site/preview.json'))
+const version = 'v' + config.version
+const base = '/dsh-app-sdk/'
+const origin = 'https://yuhangwu97.github.io'
+const github = 'https://github.com/yuhangwu97/dsh-app-sdk'
+const release = github + '/releases/tag/' + version
+const download = github + '/releases/download/' + version + '/'
+const out = resolve(process.env.SITE_OUT || 'dist')
+const put = (name, data) => {
+  const target = join(out, name)
+  mkdirSync(dirname(target), { recursive: true })
+  writeFileSync(target, data)
+}
+const esc = (str) =>
+  String(str)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+const resources = {
+  'plugin-directory.html': 'preview/plugins/index.html',
+  'knowledge-check.html': 'preview/knowledge/index.html',
+  'community-checks.json': 'assets/community-checks.json',
+}
+let receipts
+for (const [name, file] of Object.entries(resources)) {
+  const bytes = process.env.DSH_RELEASE_DIR
+    ? readFileSync(join(process.env.DSH_RELEASE_DIR, name))
+    : await fetch(download + name, { signal: AbortSignal.timeout(90000) }).then(async (r) => {
+        if (!r.ok) throw Error(name + ': ' + r.status)
+        return Buffer.from(await r.arrayBuffer())
+      })
+  if (createHash('sha256').update(bytes).digest('hex') !== config.assets[name])
+    throw Error('Release checksum mismatch: ' + name)
+  put(file, bytes)
+  if (name.endsWith('.json')) receipts = JSON.parse(bytes)
+}
+cpSync(join(repo, 'site/assets'), join(out, 'assets'), { recursive: true })
+cpSync(join(repo, 'docs/assets'), join(out, 'assets/docs'), { recursive: true })
+copyFileSync(join(repo, 'docs/openapi.json'), join(out, 'openapi.json'))
+await buildDemo(join(out, 'assets/demo.js'))
+put('.nojekyll', '')
+const articlesFile = (item, lang) => 'site/articles/' + item.id + (lang === 'en' ? '.en' : '') + '.md'
+const pages = groups.flatMap(([group, rows]) =>
+  rows.map((row) => ({ id: row[0], title: row.slice(1, 3), group, row })),
+)
+const slug = (text) =>
+  text
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}_\s-]/gu, '')
+    .replaceAll(' ', '-')
+const sitemap = []
+const routes = new Map()
+for (const lang of ['zh', 'en']) {
+  for (const page of pages) {
+    const f = sourceFor(page.row, lang)
+    routes.set(f, { to: 'docs/' + page.id + '/', lang: routes.has(f) ? '' : lang })
+  }
+  for (const art of articles)
+    routes.set(articlesFile(art, lang), { to: 'articles/' + art.id + '/', lang })
+}
+routes.set('README.md', { to: '', lang: 'zh' })
+routes.set('README.zh-CN.md', { to: '', lang: 'zh' })
+routes.set('README.en.md', { to: '', lang: 'en' })
+
+function apiReference(t) {
+  const spec = JSON.parse(source('docs/openapi.json'))
+  const details = Object.entries(spec.paths).map(([path, { post }]) => {
+    const request = post.requestBody.content['application/json']
+    const body = spec.components.schemas[request.schema.$ref.split('/').pop()]
+    const properties = Object.entries(body.properties ?? {})
+      .map(
+        ([key, type]) =>
+          '| `' +
+          key +
+          '` | ' +
+          (type.type ?? type.$ref?.split('/').pop() ?? 'JSON') +
+          ' | ' +
+          (body.required?.includes(key) ? t('必填', 'Required') : t('可选', 'Optional')) +
+          ' |',
+      )
+      .join('\n')
+    const response = spec.components.responses[post.responses['200'].$ref.split('/').pop()]
+    return [
+      '## POST ' + path,
+      post.summary,
+      properties &&
+        [
+          '| ' + t('请求字段 | 类型 | 要求', 'Request field | Type | Rule') + ' |',
+          '| --- | --- | --- |',
+          properties,
+        ].join('\n'),
+      request.example && '```json\n' + JSON.stringify(request.example, null, 2) + '\n```',
+      response.description,
+      t('响应格式', 'Content types') +
+        '  ·  ' +
+        Object.keys(response.content ?? {})
+          .map((s) => '`' + s + '`')
+          .join(' / '),
+    ]
+      .filter(Boolean)
+      .join('\n\n')
+  })
+  return [
+    t(
+      '业务系统使用已有登录会话调用网关，由服务端确定用户和租户。示例只展示请求体。使用 `Authorization: Bearer <session>` 传递会话，模型密钥仅保留在服务端。',
+      'Send an existing session using `Authorization: Bearer <session>`. The host resolves the user and tenant. Keep model keys on the server. Examples below show request bodies.',
+    ),
+    '[OpenAPI 3.1](openapi.json) · [HTTP / SSE](http.md)',
+    ...details,
+  ].join('\n\n')
+}
+function renderer(file, home, t) {
+  const toc = [],
+    ids = new Set()
+  const md = new MarkdownIt({ html: false, linkify: false, typographer: false })
+  function target(raw) {
+    if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(raw) || raw.startsWith('#')) return raw
+    const [name, anchor] = raw.split('#')
+    const disk = posix.normalize(posix.join(posix.dirname(file), decodeURIComponent(name)))
+    const hash = anchor ? '#' + anchor : ''
+    if (disk === 'docs/openapi.json') return base + 'openapi.json'
+    if (disk.startsWith('docs/assets/')) return base + 'assets/' + disk.slice(5)
+    const match = routes.get(disk)
+    if (match) return (match.lang ? base + (match.lang === 'en' ? 'en/' : '') : home) + match.to + hash
+    if (!existsSync(join(repo, disk)) || disk.startsWith('..'))
+      throw Error(file + ' missing target ' + disk)
+    return github + '/blob/main/' + disk + hash
+  }
+  for (const rule of ['link_open', 'image']) {
+    const original = md.renderer.rules[rule]
+    md.renderer.rules[rule] = (tokens, i, opts, env, self) => {
+      const token = tokens[i],
+        attr = rule === 'image' ? 'src' : 'href'
+      token.attrSet(attr, target(token.attrGet(attr)))
+      return original ? original(tokens, i, opts, env, self) : self.renderToken(tokens, i, opts)
+    }
+  }
+  md.renderer.rules.heading_open = (tokens, i) => {
+    const token = tokens[i],
+      text = tokens[i + 1].content.replace(/[`*]/g, '')
+    let id = slug(text),
+      index = 0
+    while (ids.has(id)) id = slug(text) + '-' + ++index
+    ids.add(id)
+    if (token.tag === 'h2' || token.tag === 'h3') toc.push({ text, id, tag: token.tag })
+    return (
+      '<' +
+      token.tag +
+      ' id="' +
+      esc(id) +
+      '"><a class="anchor" href="#' +
+      encodeURIComponent(id) +
+      '" aria-label="' +
+      esc(text) +
+      '">#</a>'
+    )
+  }
+  md.renderer.rules.fence = (tokens, i) => {
+    const token = tokens[i],
+      lang = token.info.trim().split(/\s/)[0] || 'text'
+    const code = hljs.getLanguage(lang)
+      ? hljs.highlight(token.content, { language: lang }).value
+      : esc(token.content)
+    return `<div class="snippet"><div><span>${esc(lang)}</span><button class="copy">${icon('copy')}${t('复制', 'Copy')}</button></div><pre tabindex="0"><code>${code}</code></pre></div>`
+  }
+  md.renderer.rules.table_open = () => '<div class="table-scroll"><table>'
+  md.renderer.rules.table_close = () => '</table></div>'
+  return { toc, render: (body) => md.render(body) }
+}
+
+for (const lang of ['zh', 'en']) {
+  const t = (zh, en) => (lang === 'en' ? en : zh)
+  const home = base + t('', 'en/'),
+    other = base + t('en/', '')
+  const search = []
+  const ctx = { lang, t, base, home, other, github, release, download, version, receipts, esc, articles }
+  const product = t('企业级 AI Agent 应用开发框架', 'Enterprise AI agent framework')
+  const description = t(
+    '通过 DeepSeek Harness 接入现有业务系统和知识库，使用多语言 SDK 构建 Agent、工作流和插件。',
+    'Build agents with DeepSeek Harness, existing knowledge bases, business APIs and DSH plugins.',
+  )
+  function page(path, title, body, desc = description) {
+    const url = home + path
+    put(url.slice(base.length) + 'index.html', renderShell({ ...ctx, path, title, body, desc, origin }))
+    sitemap.push(origin + url)
+  }
+  const add = (url, title, group, body) =>
+    search.push({ url: home + url, title, group, body: body.replace(/[\s#*`|]+/g, ' ').trim() })
+  page('', product, landing(ctx))
+  page('preview/', t('开发预览', 'Developer preview'), preview(ctx))
+  page('articles/', t('技术文章', 'Engineering notes'), readingList(ctx))
+  add(
+    'preview/',
+    t('开发预览', 'Developer preview'),
+    version,
+    'SDK download 下载 demo DAG workflow 插件市场 工作流 知识库验收台 运行示例',
+  )
+  for (const [id, zh, en] of [
+    ['plugins', '插件市场', 'Plugin directory'],
+    ['knowledge', '知识库验收台', 'Knowledge Check'],
+  ]) {
+    search.push({
+      url: base + 'preview/' + id + '/',
+      title: t(zh, en),
+      group: version,
+      body: zh + ' ' + en + ' browser 试用',
+    })
+  }
+  for (const kind of ['docs', 'articles']) {
+    const collection = kind === 'docs' ? pages : articles,
+      isDoc = kind === 'docs'
+    const name = t(...(isDoc ? ['开发文档', 'Documentation'] : ['技术文章', 'Engineering notes']))
+    const pathFor = (item) => kind + '/' + item.id + '/'
+    const link = (item, cls = '') =>
+      `<a class="${cls}" href="${home + pathFor(item)}">${esc(t(...item.title))}</a>`
+    for (const [index, entry] of collection.entries()) {
+      const file = isDoc ? sourceFor(entry.row, lang) : articlesFile(entry, lang)
+      const title = t(...entry.title),
+        topic = t(...(entry.group || entry.topic))
+      const body = (file === 'docs/openapi.json' ? apiReference(t) : source(file))
+        .replace(/^# [^\n]+\n+/, '')
+        .trim()
+      const { render, toc } = renderer(file, home, t)
+      const html = render(body)
+      const zh = toc.find((v) => /^(中文|项目接入|接入指南|租户网关|真实模型联调|模型用量)/.test(v.text))
+      const sections = body.split(/\n(?=## )/)
+      add(pathFor(entry), title, topic, sections.shift())
+      for (const section of sections) {
+        const h = section.split('\n')[0].replace(/^## /, '').replace(/[`*]/g, '')
+        const anchor = toc.find((v) => v.text === h)
+        add(pathFor(entry) + (anchor ? '#' + encodeURIComponent(anchor.id) : ''), h, title, section)
+      }
+      const list = isDoc
+        ? groups
+            .map(
+              ([group, rows]) =>
+                `<h3>${t(...group)}</h3>${rows
+                  .map(([id]) =>
+                    link(
+                      pages.find((p) => p.id === id),
+                      id === entry.id ? 'active' : '',
+                    ),
+                  )
+                  .join('')}`,
+            )
+            .join('')
+        : collection.map((p) => link(p, p === entry ? 'active' : '')).join('')
+      const path = pathFor(entry)
+      const back = home + (isDoc ? 'docs/quickstart/' : 'articles/')
+      const sidebar = `<aside class="docnav" id="docnav"><nav aria-label="${name}">${list}</nav></aside>`
+      const nav = `<div class="breadcrumbs"><a href="${back}">${name}</a> ${icon('next')} ${esc(topic)}</div>`
+      const local =
+        lang === 'zh' && isDoc && zh && !file.includes('.zh-CN.')
+          ? `<a class="zh-jump" href="#${encodeURIComponent(zh.id)}">跳至中文说明 ↓</a>`
+          : ''
+      const tocLinks = toc
+        .map(
+          ({ text, id, tag }) => `<a class="${tag}" href="#${encodeURIComponent(id)}">${esc(text)}</a>`,
+        )
+        .join('')
+      const sourceLink = `<a class="source" href="${github}/blob/main/${file}">${icon('source')} ${t('查看源文件', 'View source')}</a>`
+      const footer = `<nav class="siblings">${index ? link(collection[index - 1], 'prev') : ''}${index + 1 < collection.length ? link(collection[index + 1], 'next') : ''}</nav>`
+      const next = isDoc
+        ? ''
+        : `<div class="article-end"><a href="${home}preview/">${t('打开开发预览，亲手试一试', 'Try the developer preview')} ${icon('arrow')}</a></div>`
+      page(
+        path,
+        title,
+        `<main class="docs wrap ${isDoc ? '' : 'reading'}" id="main">
+      <button type="button" class="doc-toggle" aria-controls="docnav" aria-expanded="false">${icon('menu')} ${name} ${icon('down')}</button>
+      ${sidebar}
+      <article class="prose">${nav}<h1>${esc(title)}</h1>${local}${html}${next}${sourceLink}${footer}</article>
+      <aside class="outline">${tocLinks ? '<h3>' + t('本页内容', 'On this page') + '</h3>' + tocLinks : ''}${sourceLink}</aside>
+      </main>`,
+        entry.blurb ? t(...entry.blurb) : title + ' · ' + description,
+      )
+    }
+  }
+  put(home.slice(base.length) + 'search.json', JSON.stringify(search))
+  if (lang === 'zh')
+    put(
+      '404.html',
+      renderShell({
+        ...ctx,
+        path: '',
+        origin,
+        title: '404',
+        desc: description,
+        body: `<main class="wrap intro" id="main"><h1>找不到这个页面</h1><a href="${home}">返回首页 / Home</a></main>`,
+      }),
+    )
+}
+put(
+  'sitemap.xml',
+  '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+    sitemap.map((url) => '<url><loc>' + esc(url) + '</loc></url>').join('') +
+    '</urlset>',
+)
+console.log('Built ' + sitemap.length + ' site pages and both interactive labs')
