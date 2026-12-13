@@ -1,0 +1,135 @@
+.compat {
+  padding: 34px 0 80px;
+}
+.compat h1 {
+  font-size: clamp(28px, 4vw, 42px);
+  margin: 23px 0 12px;
+}
+.compat h2 {
+  font-size: 22px;
+}
+.compat > p {
+  max-width: 780px;
+}
+.compat-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(20px, 4vw, 50px);
+  align-items: start;
+  margin: 36px 0 46px;
+}
+.compat-grid section {
+  min-width: 0;
+}
+.compat-grid li {
+  margin-top: 10px;
+  color: var(--dim);
+}
+.compat-grid ol {
+  padding-left: 22px;
+}
+.compat-build,
+.release-checks tbody a {
+  color: var(--accent);
+  font-weight: 590;
+}
+.compat .snippet {
+  margin: 16px 0 0;
+}
+.compat .snippet pre {
+  font-size: 13px;
+}
+.report-pane {
+  padding: clamp(18px, 3vw, 30px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.report-pane p,
+.release-checks > p {
+  font-size: 14px;
+  margin-top: 14px;
+}
+.report-pane > p:nth-last-of-type(2) {
+  font-weight: 650;
+  color: var(--ink);
+  margin-top: 24px;
+}
+.read-report {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  min-height: 90px;
+  border-radius: 10px;
+  border: 1px dashed var(--accent);
+  color: var(--accent);
+  background: var(--bg);
+  margin: 20px 0;
+}
+.read-report input {
+  cursor: pointer;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+.read-report:focus-within {
+  outline: 2px solid var(--accent);
+}
+#report-data {
+  margin-top: 16px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+#report-data strong {
+  font: 600 14px/1.5 var(--mono);
+}
+#report-data dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 12px;
+}
+#report-data dd {
+  margin-left: 10px;
+  text-align: right;
+  font-weight: 600;
+}
+#report-data [data-status='pass'] {
+  color: var(--accent);
+}
+#report-data [data-status='fail'] {
+  color: #bc4618;
+}
+[data-theme='dark'] #report-data [data-status='fail'] {
+  color: #ff9279;
+}
+.release-checks .table-scroll {
+  margin-top: 16px;
+}
+.release-checks tbody a {
+  font: 13px var(--mono);
+}
+.release-checks .ic {
+  vertical-align: middle;
+}
+@media (max-width: 830px) {
+  .compat-grid {
+    grid-template-columns: 100%;
+    margin-top: 24px;
+  }
+  .compat .section-title {
+    flex-wrap: wrap;
+  }
+  .compat .snippet pre {
+    white-space: pre-wrap;
+  }
+  .compat .snippet > div {
+    gap: 6px;
+  }
+  .compat .snippet button {
+    flex-shrink: 0;
+  }
+}

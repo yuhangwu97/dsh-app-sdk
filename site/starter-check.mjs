@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { starterFiles as generate, starterPackage } from './assets/starter.js'
+import { validReport } from './assets/compatibility.js'
+import { execFileSync } from 'node:child_process'
+import { starterFiles as generate, starterPackage, clients } from './assets/starter.js'
 import { directorySelector } from '../src/market-page.ts'
 
 export function checkStarters(read) {
@@ -19,7 +21,8 @@ export function checkStarters(read) {
     if (!path || path === sdk) continue
     assert(!dep.dev && dep.integrity && dep.resolved.startsWith('https://registry.npmjs.org/'))
   }
-  const starterFiles = (options) => generate({ ...options, lock })
+  const templates = JSON.parse(read('assets/plugin-clients.json'))
+  const starterFiles = (options) => generate({ ...options, lock, templates })
   const original = read('preview/plugins/offline.html')
   assert.equal(createHash('sha256').update(original).digest('hex'), assets['plugin-directory.html'])
   const online = read('preview/plugins/index.html')
@@ -63,10 +66,63 @@ export function checkStarters(read) {
       )
     }
   }
+  for (const [target, client] of Object.entries(clients)) {
+    for (const lang of ['zh', 'en']) {
+      const sample = calls[0]
+      const files = starterFiles({ ...sample, sample, version, target, lang })
+      const pkg = JSON.parse(files['package.json'])
+      assert.equal(pkg.dshClient, target)
+      assert.equal(pkg.scripts.start, client.command + ' tools')
+      assert.equal(pkg.scripts.verify, 'node verify.mjs')
+      assert(files[client.file].length > 200)
+      assert(files['README.md'].includes('npm run quickstart -- --trust --call'))
+      assert.deepEqual(JSON.parse(files['expected.json']), sample)
+      const changed = starterFiles({
+        ...sample,
+        sample,
+        version,
+        target,
+        lang,
+        args: { value: 'different' },
+      })
+      assert.equal(JSON.parse(changed['expected.json']), null)
+      for (const name of ['app.mjs', 'verify.mjs', client.file, 'package.json'])
+        assert.equal(files[name], changed[name])
+    }
+    const report = {
+      schema: 'dsh-compat/1',
+      sdk: version,
+      node: process.version,
+      client: target,
+      checkedAt: new Date().toISOString(),
+      selector: calls[0].selector,
+      tool: calls[0].tool,
+      tools: [calls[0].tool],
+      contextChecked: false,
+      stages: { install: 'pass', discovery: 'pass', call: 'pass' },
+    }
+    assert(validReport(report))
+    assert(!validReport({ ...report, tools: [] }))
+    assert(!validReport({ ...report, selector: 'github:team/plugin' }))
+    assert(!validReport({ ...report, stages: { ...report.stages, discovery: 'fail' } }))
+    assert(validReport({ ...report, stages: { ...report.stages, call: 'executed' } }))
+    assert(
+      validReport({
+        ...report,
+        tool: null,
+        tools: [],
+        contextChecked: true,
+        stages: { ...report.stages, call: 'skip' },
+      }),
+    )
+  }
+  execFileSync(process.execPath, ['--input-type=module', '--check'], { input: templates['verify.mjs'] })
+  assert.throws(() => starterFiles({ version, selector: calls[0].selector, target: '../' }))
   const pin = 'github:team/repo/plugins/one'
   const opts = { selector: pin, version, lang: 'en' }
   const unpinned = starterFiles(opts)
   assert.match(unpinned['README.md'], /--trust SHA/)
+  assert.doesNotMatch(unpinned['README.md'], /quickstart/)
   assert.doesNotMatch(
     starterFiles({ ...opts, selector: pin + '#' + 'f'.repeat(40) })['README.md'],
     /--trust SHA/,

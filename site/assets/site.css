@@ -637,7 +637,7 @@ footer a:hover,
   line-height: 1.85;
   margin: 14px 0;
 }
-fieldset {
+#cases {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 7px;
@@ -647,19 +647,19 @@ fieldset {
   margin: 18px 0 0;
   padding: 0;
 }
-legend {
+#cases legend {
   font-size: 14px;
   padding: 0 0 8px;
   font-weight: 620;
 }
-fieldset button {
+#cases button {
   padding: 8px 2px;
   border: 1px solid var(--line);
   border-radius: 7px;
   font-size: 14px;
   min-height: 42px;
 }
-fieldset button[aria-pressed='true'] {
+#cases button[aria-pressed='true'] {
   background: var(--tint);
   color: var(--accent);
   border-color: var(--accent);
@@ -1462,10 +1462,10 @@ td {
   .prose td code {
     overflow-wrap: anywhere;
   }
-  fieldset {
+  #cases {
     gap: 5px;
   }
-  fieldset button {
+  #cases button {
     font-size: 13px;
   }
   #explain {
@@ -1552,5 +1552,53 @@ td {
   }
   .preview .intro {
     padding-top: 30px;
+  }
+}
+
+.preview .intro p {
+  max-width: 850px;
+}
+.preview .labs {
+  margin: 0 0 46px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.preview .labs a {
+  padding: 22px;
+  min-width: 0;
+}
+.preview .labs h2 {
+  font-size: 20px;
+  gap: 8px;
+}
+.preview .labs h2 .ic {
+  flex-shrink: 0;
+}
+.preview .labs p {
+  font-size: 14px;
+}
+@media (max-width: 990px) {
+  .preview .labs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 650px) {
+  .preview .labs {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .preview .labs a {
+    padding: 16px;
+  }
+  .preview .labs a > .ic {
+    float: left;
+    margin-right: 12px;
+  }
+  .preview .labs h2 {
+    margin-top: 0;
+    font-size: 18px;
+  }
+  .preview .labs p {
+    clear: both;
   }
 }

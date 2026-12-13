@@ -177,29 +177,62 @@ export function preview(c) {
   )
   const options = [
     [
+      'source',
+      'connect',
+      '多语言插件示例',
+      'Plugin starters',
+      '选择插件和语言，下载 Go、Python、Java 或 Node.js 项目。',
+      'Pick a plugin and download a Go, Python, Java or Node.js starter.',
+    ],
+    [
+      'workflow',
+      'workflow',
+      '可视化工作流',
+      'Workflow builder',
+      '连接检索、条件和合并节点，试跑后导出 SDK 代码。',
+      'Connect lookup, condition and merge steps. Run the graph and export SDK code.',
+    ],
+    [
+      'order',
+      'templates',
+      '企业应用模板',
+      'Enterprise templates',
+      '改写知识助手、智能客服或审批助手的示例数据，下载可运行项目。',
+      'Customize and download a knowledge, customer service or approval assistant.',
+    ],
+    [
       'plug',
       'plugins',
       '插件市场',
       'Plugin directory',
-      '搜索 15,522 条社区记录，为有安装来源的插件生成 Node.js 项目。兼容性需在本机验证。',
-      'Search 15,522 community listings and generate a Node.js starter for installable sources. Verify compatibility locally.',
+      '在 15,522 条社区记录中按来源、关键词和分类筛选。',
+      'Filter 15,522 community listings by source, keyword and category.',
+    ],
+    [
+      'check',
+      'compatibility',
+      '插件兼容性认证',
+      'Plugin compatibility',
+      '查阅发布实测，导入本机报告，核对安装、工具发现与调用结果。',
+      'Inspect release checks or open a local install, discovery and invocation report.',
     ],
     [
       'book',
       'knowledge',
       '知识库验收台',
-      'Knowledge Check',
-      '切换客户和员工身份，检查召回、漏检和越权结果。请只使用示例或脱敏数据。',
-      'Compare synthetic customer and staff searches. Check misses and unexpected access. Use redacted data only. Chinese UI.',
+      'Knowledge check',
+      '切换客户和员工身份，检查召回、漏检和越权结果。',
+      'Test retrieval and access across customer and staff identities. Chinese UI.',
     ],
   ]
   const suffix = version.slice(1)
   return `<main class="wrap compact preview" id="main">
   <div class="intro"><a class="tag" href="${release}"><i></i>${version} ${icon('open')}</a>
   <h1>${t('开发预览', 'Developer preview')}</h1>
-  <p>${t('在浏览器里运行工作流、检验知识库或搜索社区插件。无需账号和模型密钥。', 'Run a workflow, test retrieval or browse plugins in your browser. No account or model key required.')}</p>
-  <nav class="jump"><a href="${base}preview/plugins/">${t('插件市场', 'Plugins')} ${icon('arrow')}</a><a href="${home}preview/connect/">${t('生成插件示例', 'Plugin starter')} ${icon('arrow')}</a><a href="${base}preview/knowledge/">${t('知识库验收台', 'Knowledge Check')} ${icon('arrow')}</a><a href="#downloads">${t('下载 SDK', 'Download SDK')} ${icon('download')}</a></nav></div>
-  <div class="tryout"><div><h2>${t('试跑售后工作流', 'Run a support workflow')}</h2>
+  <p>${t('在浏览器里编排工作流、选用社区插件，或从一个可运行的业务模板开始。无需账号和模型密钥。', 'Build a workflow, explore plugins or start from a runnable application. No account or model key required.')}</p>
+  <nav class="jump"><a href="#trial">${t('试跑售后流程', 'Try a workflow')} ${icon('down')}</a><a href="#downloads">${t('下载 SDK', 'Download SDK')} ${icon('download')}</a></nav></div>
+  <section class="labs">${options.map(([image, key, zh, en, cz, ce]) => `<a href="${['plugins', 'knowledge'].includes(key) ? base : home}preview/${key}/">${icon(image)}<h2>${t(zh, en)} ${icon('arrow')}</h2><p>${t(cz, ce)}</p></a>`).join('')}</section>
+  <div class="tryout" id="trial"><div><h2>${t('试跑售后工作流', 'Run a support workflow')}</h2>
   <p>${t('浏览器实际执行 SDK 的 dag() 和文本检索。使用合成订单和固定规则，不连接模型、生产接口或第三方插件。', 'The SDK’s dag() and text retrieval run in your browser against synthetic orders and fixed rules. No model, production API or plugin runs here.')}</p>
   <fieldset id="cases"><legend>${t('切换场景即可运行', 'Choose a scenario to run')}</legend>
   ${cases.map((label, i) => `<button data-case="${assets[i]}" aria-pressed="${i === 0}">${label}</button>`).join('')}</fieldset>
@@ -213,10 +246,9 @@ export function preview(c) {
     .map((label) => '<th>' + label + '</th>')
     .join('')}</tr></thead>
   <tbody id="trace"></tbody></table></div></section>
-  <section class="labs">${options.map(([image, key, zh, en, cz, ce]) => `<a href="${base}preview/${key}/">${icon(image)}<h2>${t(zh, en)} ${icon('arrow')}</h2><p>${t(cz, ce)}</p></a>`).join('')}</section>
   <section class="evidence"><div class="section-title"><h2>${t('插件实测记录', 'Plugin results')}</h2><a href="${base}assets/community-checks.json">JSON ${icon('open')}</a></div>
   <p>${t('以下结果来自发布前在 Node.js 上的实际调用。展开可查看固定来源、参数和原始文本回执。', 'These calls ran in Node.js before release. Expand a record to inspect the pin, arguments and original text.')}</p>
-  ${receipts.calls.map((call) => `<details><summary><code>${esc(call.tool)}</code> <span>${esc(call.selector.split('#')[0])}</span></summary><pre>${esc(call.selector)}<br>${esc(JSON.stringify(call.args))}<br>${esc(call.text)}</pre><a class="more" href="${home}preview/connect/#${encodeURIComponent(call.selector)}">${t('生成示例项目','Get starter project')} ${icon('arrow')}</a></details>`).join('')}
+  ${receipts.calls.map((call) => `<details><summary><code>${esc(call.tool)}</code> <span>${esc(call.selector.split('#')[0])}</span></summary><pre>${esc(call.selector)}<br>${esc(JSON.stringify(call.args))}<br>${esc(call.text)}</pre><a class="more" href="${home}preview/connect/#${encodeURIComponent(call.selector)}">${t('生成示例项目', 'Get starter project')} ${icon('arrow')}</a></details>`).join('')}
   <a class="more" href="${home}articles/plugins/">${t('复现一次真实插件调用', 'Reproduce a plugin call')} ${icon('arrow')}</a></section>
   <section class="downloads" id="downloads"><h2>${t('下载开发预览版', 'Get the preview')} · ${version}</h2>
   <p>${t('下载文件来自 GitHub Releases。npm、PyPI 与 Maven Central 尚未正式上架。官方 DeepSeek 端点和生产级多租户隔离仍需实测。', 'Packages are distributed through GitHub Releases. Registry publication, hosted DeepSeek evaluation and production tenant isolation are pending.')}</p>

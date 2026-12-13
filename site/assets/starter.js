@@ -41,12 +41,24 @@ if (command === 'preview' && !params.length) {
   output(await installCommunityPlugin(pin, { ...options, trust: true }))
 } else if (command === 'tools' && !params.length || command === 'call' &&
            params.length === 2 && /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(params[0]) &&
-           params[1] === 'args.json') {
+           ['args.json', '-'].includes(params[1])) {
   await checkManifest(needsCommit ? null : selector)
   const plugins = await loadPlugins(new URL('./plugins.json', import.meta.url))
-  output(command === 'tools'
-    ? await describePluginTools(plugins)
-    : await callPluginTool(plugins, params[0], await json('./args.json')))
+  if (command === 'tools') {
+    output(await describePluginTools(plugins))
+  } else {
+    let args
+    if (params[1] === '-') {
+      let input = ''
+      process.stdin.setEncoding('utf8')
+      for await (const part of process.stdin) {
+        input += part
+        if (input.length > 512000) throw Error('Input too large')
+      }
+      args = JSON.parse(input)
+    } else args = await json('./args.json')
+    output(await callPluginTool(plugins, params[0], args))
+  }
 } else {
   throw Error('Use npm run preview, npm run setup, npm start or npm run call -- TOOL args.json')
 }
@@ -76,7 +88,7 @@ function exactVersion(value) {
   )
 }
 
-function validSource(value) {
+export function validSource(value) {
   if (typeof value !== 'string' || value.length > 1024 || value.trim() !== value) return false
   if (!value.startsWith('github:')) {
     const at = value.lastIndexOf('@')
@@ -112,82 +124,15 @@ function validSource(value) {
   )
 }
 
-const zh = (needsCommit) => `# DSH 社区插件示例
-
-在解压后的项目目录中使用 Node.js 24.9+ 和 npm。查看 plugin.json 中的来源和配置，再核对 package.json 中的 SDK 版本。package-lock.json 固定 SDK 及其运行依赖，插件由 setup 单独安装。
-
-\`\`\`sh
-npm ci --ignore-scripts
-npm run preview
-\`\`\`
-
-预演只解析来源。${
-  needsCommit
-    ? '此项目会联网查询 GitHub 默认分支。审查预演返回的提交和依赖，把下方 SHA 替换为审查过的 40 位提交号。'
-    : '请审查预演所示版本的源码和依赖。'
-}
-
-**信任边界**　setup 会下载并初始化插件，start 和 call 也会执行第三方代码。工作进程使用本机授予的文件和网络权限。请在受限环境执行，不要在项目文件里放凭据。
-
-\`\`\`sh
-npm run setup -- --trust${needsCommit ? ' SHA' : ''}
-npm start
-\`\`\`
-
-setup 会在 plugins.json 记录版本和工具，npm start 显示工具参数定义。只注入上下文的插件可能返回空列表，检查 setup 输出的 contextChecked。
-
-若 setup 提示 INSTALL_FAILED，先检查网络、npm 仓库或 GitHub 可用性，再核对版本和依赖。网络恢复后可对同一来源重新运行 setup。首次安装失败时无需手动创建 plugins.json。若插件要求单独配置，请先阅读插件文档，在 plugin.json 中填写 config。不要把密钥写入项目。
-
-## 显式调用
-
-核对工具名和权限后，确认命令中的工具名与实际注册名一致，并按工具定义编辑 args.json。若 plugin.json 包含 tool，args.json 提供对应调用示例。示例不会自动执行。
-
-\`\`\`sh
-npm run call -- TOOL args.json
-\`\`\`
-
-直接调用使用本地脚本模型。业务鉴权和审批由调用方负责。写操作超时后先核对业务状态。更换来源或配置时使用新的项目目录。
-`
-
-const en = (needsCommit) => `# DSH community plugin starter
-
-Use Node.js 24.9+ and npm in the extracted directory. Inspect the source and settings in plugin.json and the SDK version in package.json. The lockfile pins the SDK and its runtime dependencies. Setup installs the plugin separately.
-
-\`\`\`sh
-npm ci --ignore-scripts
-npm run preview
-\`\`\`
-
-Preview only resolves the source. ${
-  needsCommit
-    ? 'The preview contacts GitHub to resolve the default branch. Review that revision and its dependencies, then replace SHA below with the full 40-character commit you reviewed.'
-    : 'Review the source and dependencies of the pinned release before continuing.'
-}
-
-**Trust boundary**　Setup downloads and initializes the plugin. Start and call also execute third-party code with the worker's file and network permissions. Use a restricted environment and keep credentials out of project files.
-
-\`\`\`sh
-npm run setup -- --trust${needsCommit ? ' SHA' : ''}
-npm start
-\`\`\`
-
-Setup records the pin and tools in plugins.json. The start command shows tool schemas. For a context-only plugin the list can be empty. Check contextChecked in the setup output.
-
-If setup reports INSTALL_FAILED, check connectivity to npm or GitHub and verify the selected version and dependencies. Once connectivity returns, retry setup for the same pin. Never create plugins.json by hand to bypass setup. For extensions requiring settings, follow their documentation and add config to plugin.json. Keep secrets out of the project.
-
-## Call a tool explicitly
-
-Check permissions and the registered tool name in the command. Edit args.json to match the schema. When plugin.json contains a tool field, args.json holds an example for that tool. Examples never run automatically.
-
-\`\`\`sh
-npm run call -- TOOL args.json
-\`\`\`
-
-Direct calls use a local scripted model. Your service handles business authorization and approval. Check business state before retrying a timed-out write. Use a fresh project when changing the source or settings.
-`
-
 const json = (value) => JSON.stringify(value, null, 2) + '\n'
 const record = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+
+export const clients = {
+  node: { label: 'Node.js', required: 'Node.js 24.9+', file: 'app.mjs', command: 'node app.mjs' },
+  go: { label: 'Go', required: 'Go 1.20+', file: 'main.go', command: 'go run main.go' },
+  python: { label: 'Python', required: 'Python 3.10+', file: 'main.py', command: 'python3 main.py' },
+  java: { label: 'Java', required: 'JDK 17+', file: 'Main.java', command: 'java Main.java' },
+}
 
 export function starterPackage(version) {
   const release = 'https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v' + version
@@ -213,12 +158,17 @@ export function starterFiles({
   version,
   lock,
   lang = 'zh',
+  target = 'node',
+  templates,
+  sample,
   tool,
   args,
   config,
   contextIncludes,
 }) {
   if (
+    !Object.hasOwn(clients, target) ||
+    !templates?.['verify.mjs'] ||
     typeof lock !== 'string' ||
     !validSource(selector) ||
     !exactVersion(version) ||
@@ -239,23 +189,117 @@ export function starterFiles({
   if (contextIncludes !== undefined && (typeof contextIncludes !== 'string' || !contextIncludes.trim()))
     throw Error('Invalid context marker')
   const pin = selector.replace(/#[a-f\d]{40}$/i, (hash) => hash.toLowerCase())
-  let readme = (lang === 'zh' ? zh : en)(pin.startsWith('github:') && !pin.includes('#'))
-  if (contextIncludes && !tool) readme = readme.split('\n## ')[0].trimEnd() + '\n'
-  else if (tool) readme = readme.replace('TOOL', tool)
-  else
-    readme = readme
-      .replace('## 显式调用', '## 显式调用\n\n将 TOOL 替换为 npm start 列出的工具名。')
-      .replace(
-        '## Call a tool explicitly',
-        '## Call a tool explicitly\n\nReplace TOOL with a name returned by npm start.',
-      )
+  const client = clients[target]
+  const pkg = starterPackage(version)
+  pkg.dshClient = target
+  pkg.scripts.start = client.command + ' tools'
+  pkg.scripts.call = client.command + ' call'
+  pkg.scripts.verify = 'node verify.mjs'
+  pkg.scripts.prequickstart = 'npm ci --ignore-scripts'
+  pkg.scripts.quickstart = 'node verify.mjs'
+  const fixture =
+    sample && sample.selector === pin && sample.tool === tool && json(sample.args) === json(args)
+      ? sample
+      : null
+  const readme = instructions({
+    lang,
+    client,
+    tool,
+    contextIncludes,
+    needsSHA: pin.startsWith('github:') && !pin.includes('#'),
+  })
   return {
-    'package.json': json(starterPackage(version)),
+    ...(target === 'node' ? {} : { [client.file]: templates[client.file] }),
+    ...(target === 'go' ? { 'go.mod': 'module example.com/dsh-plugin-starter\n\ngo 1.20\n' } : {}),
+    'package.json': json(pkg),
     'package-lock.json': lock,
     'plugin.json': json({ selector: pin, tool, config, contextIncludes: contextIncludes?.trim() }),
     'args.json': json(args ?? {}),
     'app.mjs': app,
+    'verify.mjs': templates['verify.mjs'],
+    'expected.json': json(fixture),
     'README.md': readme,
-    '.gitignore': 'node_modules/\n.dsh-plugins/\n.dsh-app-install.lock\n.env*\n',
+    '.gitignore': 'node_modules/\n.dsh-plugins/\n.dsh-app-install.lock\ncompatibility.json\n.env*\n',
   }
+}
+
+function instructions({ lang, client, tool, contextIncludes, needsSHA }) {
+  const t = (zh, en) => (lang === 'zh' ? zh : en)
+  const code = (text) => '```sh\n' + text + '\n```'
+  const env = client.required + (client.file === 'app.mjs' ? '' : ' + Node.js 24.9+')
+  const verify = ' -- --trust' + (needsSHA ? ' SHA' : '') + (tool ? ' --call' : '')
+  const lines = [
+    '# DSH · ' + client.label + ' ' + t('插件示例', 'plugin starter'),
+    env + ' · npm · ' + client.file,
+    t(
+      '从项目根目录执行命令。插件通过本机的 Node.js 运行，无需网关或模型密钥。请先审查 plugin.json 中的来源、插件依赖和 args.json 中的参数。安装和运行插件会执行第三方代码，请使用受限环境，勿添加凭据。',
+      'Use the project directory. Plugins run in a local Node.js process without a gateway or model key. Review plugin.json, dependencies and args.json. Installation and execution run third-party code. Use a restricted environment without credentials.',
+    ),
+    t(
+      '只有 --call 会在检测时调用工具。请先确认权限，避免重复执行写操作。',
+      'Only --call invokes a tool during verification. Review permissions and avoid duplicate writes.',
+    ),
+  ]
+  if (!needsSHA)
+    lines.push(
+      t('## 一条命令运行', '## Quick start'),
+      t(
+        '确认信任后，在新解压的目录中执行。此命令会重装锁定的 SDK 依赖，安装插件并使用所选语言检测。',
+        'After review, run this once in a fresh directory. It reinstalls the locked SDK dependencies, installs the plugin and checks it through the selected client.',
+      ),
+      code('npm run quickstart' + verify),
+    )
+  lines.push(
+    t('## 分步预演和检测', '## Manual preview and verification'),
+    t(
+      '如需先查看来源与版本，可以按下列步骤操作。预演不会运行插件。',
+      'Use these steps to preview the source and version before setup. Preview does not run the plugin.',
+    ),
+    code('npm ci --ignore-scripts\nnpm run preview'),
+    needsSHA
+      ? t(
+          '预演会查询 GitHub 默认分支。审查提交及依赖，将 SHA 换成已核对的 40 位提交号。',
+          'Preview resolves the GitHub default branch. Review its dependencies, then replace SHA with the reviewed 40-character commit.',
+        )
+      : t(
+          '确认信任后运行。已完成快速启动时可跳过。',
+          'Only proceed after review. Skip this if you already ran quick start.',
+        ),
+    code('npm run verify' + verify),
+    t(
+      '如只需安装，使用 npm run setup -- --trust' +
+        (needsSHA ? ' SHA' : '') +
+        '。安装记录保存在 plugins.json。安装失败时请检查 npm、GitHub 连通性与版本。需要非敏感配置时，在首次安装前按插件文档向 plugin.json 添加 config 对象。更换来源或配置时请使用新目录。',
+      'For installation alone use npm run setup -- --trust' +
+        (needsSHA ? ' SHA' : '') +
+        '. Setup writes plugins.json. If installation fails, check npm, GitHub and the version. For non-sensitive settings, add config to plugin.json before setup. Use a fresh project after changing the source or settings.',
+    ),
+    t('## 查看工具', '## Inspect tools'),
+    code(client.command + ' tools'),
+  )
+  if (contextIncludes)
+    lines.push(
+      t(
+        '此插件只提供上下文，确认报告中的 contextChecked 为 true。',
+        'For this context-only plugin check that contextChecked is true.',
+      ),
+    )
+  else
+    lines.push(
+      t('## 单独调用', '## Direct invocation'),
+      t(
+        '根据实际工具定义编辑 args.json。如有 TOOL 占位符，将它替换为工具名。以下两种方式任选其一。',
+        'Edit args.json to match the input schema. Replace TOOL with the registered name if needed. Choose one of these equivalent commands.',
+      ),
+      code(client.command + ' call ' + (tool || 'TOOL') + ' args.json'),
+      code('npm run call -- ' + (tool || 'TOOL') + ' args.json'),
+    )
+  lines.push(
+    t('## 核对报告', '## Inspect results'),
+    t(
+      '将 compatibility.json 放入[插件兼容性认证中心](https://yuhangwu97.github.io/dsh-app-sdk/preview/compatibility/)查看。文件仅在浏览器读取，不包含调用参数或返回正文。只有 expected.json 中的 selector、tool、args 匹配时，才按 text 逐字核对返回值。未提供基准时只记录执行状态。业务权限与审批由接入方负责。',
+      'Open compatibility.json in the [compatibility center](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/compatibility/). The file stays in the browser and omits input and output text. If selector, tool and args in expected.json match, the check compares output with text exactly. Without a matching fixture it records execution only. Your application handles business permissions and approvals.',
+    ),
+  )
+  return lines.join('\n\n') + '\n'
 }

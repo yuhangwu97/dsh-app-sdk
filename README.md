@@ -14,7 +14,7 @@
 - **已有业务服务**　用 TypeScript 嵌入 SDK，或从 Go、Python、Java 调用同一个网关。
 - **已有 DSH 插件**　搜索 npm 和 GitHub，锁定版本后自动发现工具和参数。兼容的插件无需逐个适配。
 
-**在线体验**　[试跑四种售后场景](https://yuhangwu97.github.io/dsh-app-sdk/preview/)　·　[浏览插件市场](https://yuhangwu97.github.io/dsh-app-sdk/preview/plugins/)　·　[生成插件示例](https://yuhangwu97.github.io/dsh-app-sdk/preview/connect/)　·　[打开知识库验收台](https://yuhangwu97.github.io/dsh-app-sdk/preview/knowledge/)
+**在线体验**　[多语言插件示例](https://yuhangwu97.github.io/dsh-app-sdk/preview/connect/)　·　[可视化工作流](https://yuhangwu97.github.io/dsh-app-sdk/preview/workflow/)　·　[企业应用模板](https://yuhangwu97.github.io/dsh-app-sdk/preview/templates/)　·　[插件兼容性认证](https://yuhangwu97.github.io/dsh-app-sdk/preview/compatibility/)
 
 ## 从一个售后问题开始
 
@@ -67,7 +67,7 @@ const flow = dag({ concurrency: 2 })
 
 ## 搜到插件，直接调用
 
-第一次试用可以[下载计算器示例项目](https://yuhangwu97.github.io/dsh-app-sdk/preview/connect/#dsh-calc-tool%400.1.0)。项目里有调用代码和参数，解压后按 README 在本机运行。
+下载计算器示例项目　[Go](https://yuhangwu97.github.io/dsh-app-sdk/preview/connect/?client=go#dsh-calc-tool%400.1.0) · [Python](https://yuhangwu97.github.io/dsh-app-sdk/preview/connect/?client=python#dsh-calc-tool%400.1.0) · [Java](https://yuhangwu97.github.io/dsh-app-sdk/preview/connect/?client=java#dsh-calc-tool%400.1.0) · [Node.js](https://yuhangwu97.github.io/dsh-app-sdk/preview/connect/?client=node#dsh-calc-tool%400.1.0)。解压后用本机 Node.js 24.9+ 运行 DSH，并安装所选语言的工具链。核对插件源码、依赖和参数后，执行 `npm run quickstart -- --trust --call`。项目会安装插件、发现工具，核对计算结果是否为 `96`，并生成[本地检测报告](https://yuhangwu97.github.io/dsh-app-sdk/preview/compatibility/)。
 
 在[已安装 SDK 的项目](docs/distribution.md#中文说明)里试一次。搜索在本地匹配关键词，预演会列出准备安装的版本。
 

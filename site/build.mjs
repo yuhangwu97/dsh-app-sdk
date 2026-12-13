@@ -5,6 +5,9 @@ import MarkdownIt from 'markdown-it'
 import hljs from 'highlight.js'
 import { groups, articles, sourceFor } from './content.mjs'
 import { buildConnect, buildDirectory, connector } from './connect.mjs'
+import { flow } from './flow.mjs'
+import { templateHub } from './templates.mjs'
+import { compatibility } from './compatibility.mjs'
 import { buildDemo } from './bundle.mjs'
 import { renderShell, landing, preview, readingList, icon } from './layout.mjs'
 
@@ -32,9 +35,10 @@ const esc = (str) =>
 const resources = {
   'plugin-directory.html': 'preview/plugins/offline.html',
   'knowledge-check.html': 'preview/knowledge/index.html',
+  'compatibility.json': 'assets/compatibility.json',
   'community-checks.json': 'assets/community-checks.json',
 }
-let receipts
+let receipts, catalogChecks
 for (const [name, file] of Object.entries(resources)) {
   const bytes = process.env.DSH_RELEASE_DIR
     ? readFileSync(join(process.env.DSH_RELEASE_DIR, name))
@@ -46,7 +50,8 @@ for (const [name, file] of Object.entries(resources)) {
     throw Error('Release checksum mismatch: ' + name)
   put(file, bytes)
   if (name === 'plugin-directory.html') buildDirectory({ bytes, source, put })
-  if (name.endsWith('.json')) receipts = JSON.parse(bytes)
+  if (name === 'compatibility.json') catalogChecks = JSON.parse(bytes)
+  if (name === 'community-checks.json') receipts = JSON.parse(bytes)
 }
 cpSync(join(repo, 'site/assets'), join(out, 'assets'), { recursive: true })
 cpSync(join(repo, 'docs/assets'), join(out, 'assets/docs'), { recursive: true })
@@ -189,7 +194,23 @@ for (const lang of ['zh', 'en']) {
   const home = base + t('', 'en/'),
     other = base + t('en/', '')
   const search = []
-  const ctx = { lang, t, base, home, other, github, release, download, version, receipts, esc, articles }
+  const ctx = {
+    lang,
+    t,
+    source,
+    icon,
+    catalogChecks,
+    base,
+    home,
+    other,
+    github,
+    release,
+    download,
+    version,
+    receipts,
+    esc,
+    articles,
+  }
   const product = t('企业级 AI Agent 应用开发框架', 'Enterprise AI agent framework')
   const description = t(
     '通过 DeepSeek Harness 接入现有业务系统和知识库，使用多语言 SDK 构建 Agent、工作流和插件。',
@@ -206,11 +227,44 @@ for (const lang of ['zh', 'en']) {
   page('preview/', t('开发预览', 'Developer preview'), preview(ctx))
   const starter = t('生成插件示例项目', 'Build a plugin starter')
   const intro = t(
-    '搜索 DSH 插件，下载包含安装预演、工具发现与调用代码的 Node.js 示例项目。',
-    'Find a DSH plugin and download a Node.js starter with install preview, tool discovery and direct calls.',
+    '选择 DSH 插件和编程语言，下载带自动检测的 Go、Python、Java 或 Node.js 项目。',
+    'Download a DSH plugin starter for Go, Python, Java or Node.js with automated compatibility checks.',
   )
-  page('preview/connect/', starter, connector({ ...ctx, icon }), intro)
+  page('preview/connect/', starter, connector(ctx), intro)
   add('preview/connect/', starter, version, intro + ' ZIP npm GitHub')
+  for (const [path, title, render, summary] of [
+    [
+      'workflow',
+      t('可视化工作流编排', 'Workflow builder'),
+      flow,
+      t(
+        '编辑 DAG，连接节点并试跑，导出 SDK 源码或项目。',
+        'Edit a DAG, connect nodes, test the workflow and export SDK code.',
+      ),
+    ],
+    [
+      'templates',
+      t('企业应用模板中心', 'Enterprise templates'),
+      templateHub,
+      t(
+        '编辑并下载知识助手、智能客服、审批助手项目。',
+        'Configure and download knowledge, customer service and approval assistants.',
+      ),
+    ],
+    [
+      'compatibility',
+      t('插件兼容性认证中心', 'Plugin compatibility center'),
+      compatibility,
+      t(
+        '核对插件安装、工具发现和调用结果，查看本地检测报告。',
+        'Check plugin installation, discovery and call results and inspect a local report.',
+      ),
+    ],
+  ]) {
+    const url = 'preview/' + path + '/'
+    page(url, title, render(ctx), summary)
+    add(url, title, version, summary)
+  }
   page('articles/', t('技术文章', 'Engineering notes'), readingList(ctx))
   add(
     'preview/',

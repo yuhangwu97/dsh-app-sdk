@@ -66,3 +66,5 @@ export async function runDemo(scenario: Scenario = 'standard'): Promise<DemoResu
     return { trace: error.trace, order, elapsed: null, remaining: null, source: null, error: error.code }
   }
 }
+
+export { dag, textKnowledge }

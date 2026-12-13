@@ -1,3 +1,5 @@
+import { checkTemplates } from './templates-check.mjs'
+import { checkFlow } from './flow-check.mjs'
 import { checkStarters } from './starter-check.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
@@ -15,7 +17,11 @@ const files = new Set(
 
 // The build verifies release assets before rendering the online directory. Check links
 // to the files, but never scan the embedded plugin directory as HTML.
-const labs = new Set(['preview/plugins/index.html', 'preview/plugins/offline.html', 'preview/knowledge/index.html'])
+const labs = new Set([
+  'preview/plugins/index.html',
+  'preview/plugins/offline.html',
+  'preview/knowledge/index.html',
+])
 const anchors = new Map()
 const errors = new Set()
 for (const file of ['index.html', 'en/index.html', '404.html', ...labs]) {
@@ -65,6 +71,12 @@ for (const { selector } of JSON.parse(read('assets/community-checks.json')).call
   for (const prefix of ['', 'en/']) anchors.get(prefix + 'preview/connect/index.html').add(selector)
 }
 
+for (const prefix of ['', 'en/']) {
+  const builder = anchors.get(prefix + 'preview/connect/index.html')
+  for (const pin of JSON.parse(read('assets/plugin-pins.json')).selectors) builder.add(pin)
+  for (const id of ['knowledge', 'support', 'approval'])
+    anchors.get(prefix + 'preview/templates/index.html').add(id)
+}
 let checked = 0
 for (const [file, raw, local] of links) {
   try {
@@ -112,3 +124,6 @@ for (const scenario of ['standard', 'expired', 'retry', 'denied']) {
 }
 console.log(`Checked ${anchors.size} HTML pages, ${checked} local references and four demo scenarios`)
 checkStarters(read)
+
+checkTemplates(read)
+await checkFlow(out)

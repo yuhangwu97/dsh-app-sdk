@@ -2,11 +2,12 @@
 
 ## 从市场下载一个示例项目
 
-还没有 Node.js 项目？在[插件市场](https://yuhangwu97.github.io/dsh-app-sdk/preview/plugins/)选择有安装来源的 npm 包或 GitHub 仓库，打开[接入向导](https://yuhangwu97.github.io/dsh-app-sdk/preview/connect/)生成并下载项目。网页只生成文件，第三方插件在本机运行。已有 SDK 项目可直接跳到下一节。
+从[插件市场](https://yuhangwu97.github.io/dsh-app-sdk/preview/plugins/)选择有安装来源的条目，再[生成示例项目](https://yuhangwu97.github.io/dsh-app-sdk/preview/connect/)。可选 Go、Python、Java 和 Node.js。各语言客户端通过标准输入输出与本机的 Node.js 24.9+ 进程通信，无需 HTTP 网关或模型密钥。
 
-1. 解压后在项目目录执行 `npm ci --ignore-scripts`，再用 `npm run preview` 核对来源。预演不会执行插件。
-2. 审查源码和依赖后，执行 `npm run setup -- --trust`。这一步会运行插件代码。若 GitHub 项目尚未锁定版本，按预演提示把完整的 40 位提交号一并传给安装命令。
-3. 用 `npm start` 查看实际工具及参数。本版为四款实测插件提供了调用样例。其他插件先按工具定义填写 `args.json`，再把 `npm run call -- <tool> args.json` 中的 `<tool>` 换成工具名。找不到工具时先核对安装版本和注册名，参数报错时核对必填字段与类型。
+1. 解压并审查插件来源、依赖、权限及参数。固定版本的样例可以执行 `npm run quickstart -- --trust --call`，自动安装依赖并执行第三方代码。只想发现工具时，去掉 `--call`。
+2. 需要分步预演时，运行 `npm ci --ignore-scripts` 和 `npm run preview`。若 GitHub 来源未固定提交，在 `npm run verify -- --trust SHA` 中将 SHA 替换为审查过的完整提交号。
+3. 用 `npm start` 查看工具定义，编辑 `args.json`，按项目 README 中的命令用所选语言调用。注意避免重复写入。
+4. 在[兼容性认证中心](https://yuhangwu97.github.io/dsh-app-sdk/preview/compatibility/)打开 `compatibility.json`。只有 `expected.json` 中的来源、工具和参数都匹配，才会逐字核对输出。无匹配基准时只记录执行结果。本机报告不带签名。
 
 ## 先确认将要运行哪一份代码
 

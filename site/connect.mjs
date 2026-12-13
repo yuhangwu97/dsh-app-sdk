@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { directorySelector, renderPage } from '../src/market-page.ts'
-import { starterPackage } from './assets/starter.js'
+import { clients, starterPackage } from './assets/starter.js'
 import { build } from 'esbuild'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -41,9 +41,23 @@ export function buildDirectory({ bytes, source, put }) {
 
 export async function buildConnect(out, options) {
   await buildStarterLock(options)
+  const names = ['main.go', 'main.py', 'Main.java', 'verify.mjs']
+  options.put(
+    'assets/plugin-clients.json',
+    JSON.stringify(
+      Object.fromEntries(names.map((file) => [file, options.source('site/starters/' + file)])),
+    ),
+  )
   await build({
-    entryPoints: [fileURLToPath(new URL('./connect-ui.js', import.meta.url))],
-    outfile: join(out, 'assets/connect.js'),
+    entryPoints: Object.fromEntries(
+      ['connect', 'templates', 'flow'].map((name) => [
+        name,
+        fileURLToPath(new URL('./' + name + '-ui.js', import.meta.url)),
+      ]),
+    ),
+    outdir: join(out, 'assets'),
+    alias: { zod: fileURLToPath(new URL('./node_modules/zod/index.js', import.meta.url)) },
+    external: ['./demo.js', './flow-core.js'],
     bundle: true,
     platform: 'browser',
     format: 'esm',
@@ -61,9 +75,9 @@ export function connector({ t, home, base, icon, version, esc, receipts }) {
   }
   return `<main class="wrap compact builder" id="main">
   <link rel="stylesheet" href="${base}assets/connect.css">
-  <div class="breadcrumbs"><a href="${home}preview/">${t('开发预览', 'Developer preview')}</a> ${icon('next')} <a href="${base}preview/plugins/">${t('插件市场', 'Plugin directory')}</a> ${icon('next')} Node.js</div>
+  <div class="breadcrumbs"><a href="${home}preview/">${t('开发预览', 'Developer preview')}</a> ${icon('next')} <a href="${base}preview/plugins/">${t('插件市场', 'Plugin directory')}</a> </div>
   <div class="builder-intro"><h1>${t('生成插件示例项目', 'Build a plugin starter')}</h1>
-    <p>${t('选择一个社区插件，把安装、工具发现和调用示例一起下载。项目在浏览器生成，不上传参数，不执行插件。', 'Choose a plugin and download a Node.js project for installation, discovery and direct calls. Files are built in this browser. No inputs are uploaded and no plugin runs here.')}</p>
+    <p>${t('选好插件和语言，下载可运行的项目。浏览器只生成文件，安装和调用在本机完成。', 'Pick a plugin and a language. Generate a project in your browser, then install and run it locally.')}</p>
   </div>
   <noscript>${t('请启用 JavaScript 以在浏览器内生成文件。', 'Enable JavaScript to generate files locally.')}</noscript>
   <div id="loading" role="status">${t('正在读取版本清单…', 'Reading the version catalog…')}</div>
@@ -83,6 +97,15 @@ export function connector({ t, home, base, icon, version, esc, receipts }) {
         <div class="selected-top"><span id="provider"></span><span id="proof"></span><span class="kit-version">SDK ${esc(version)}</span></div>
         <h2 id="pin-name"></h2>
         <a id="inspect" rel="noreferrer" target="_blank">${t('查看插件来源', 'Inspect plugin source')} ${icon('open')}</a>
+        <fieldset class="client-picker"><legend>${t('项目语言', 'Client language')}</legend>
+          <div>${Object.entries(clients)
+            .map(
+              ([key, c]) =>
+                `<label><input type="radio" name="client" value="${key}"><span>${c.label}</span></label>`,
+            )
+            .join('')}</div>
+          <p id="kit-runtime"></p><p>${t('各语言使用标准库，通过本地 Node.js 进程运行 DSH 插件，无需部署网关。', 'Each client uses its standard library and a local Node.js process for DSH. No gateway required.')}</p>
+        </fieldset>
         <div id="commit-row" hidden><label for="commit">${t('GitHub 提交号', 'GitHub commit SHA')}</label>
           <input class="field" id="commit" spellcheck="false" maxlength="128" placeholder="${t('可选，粘贴完整的 40 位提交号', 'Optional 40-character SHA')}">
           <p>${t('留空时，先在本机预演并审查提交，再将完整提交号传给安装脚本。', 'If blank, preview locally and review the commit before passing its full SHA to setup.')}</p>
@@ -97,18 +120,24 @@ export function connector({ t, home, base, icon, version, esc, receipts }) {
         </div>
         <details id="historical" hidden><summary>${t('查看发布时的调用回执', 'View recorded invocation')}</summary><pre></pre></details>
         <p id="kit-error" role="alert"></p>
-        <div class="kit-controls"><button type="button" class="btn primary" id="save-kit">${icon('download')} ${t('下载示例项目', 'Download starter')} · ZIP</button>
+        <div class="kit-controls"><button type="button" class="btn primary" id="save-kit">${icon('download')} ${t('下载项目', 'Download')} <span id="kit-language"></span> ZIP</button>
         <button type="button" class="btn" id="view-kit" aria-expanded="false" aria-controls="files">${icon('source')} ${t('查看项目文件', 'View files')}</button></div>
         <div role="status" id="kit-note"></div>
         <div id="files" hidden><nav aria-label="${t('项目文件', 'Project files')}"></nav><div class="snippet"><div><span></span><button type="button" class="copy">${icon('copy')}${t('复制', 'Copy')}</button></div><pre tabindex="0"><code></code></pre></div></div>
         <section id="local-steps"><h3>${t('在本机运行', 'Run locally')}</h3>
+          <div id="fast-path">
+          <p>${t('先审查插件来源、依赖与参数。在解压目录运行以下命令会安装依赖并执行第三方代码。带 --call 时还会实际调用工具。', 'Review source, dependencies and arguments. This command installs dependencies and runs third-party code in the extracted folder. With --call it also invokes the tool.')}</p>
+          <div class="snippet"><div><span>${t('信任后运行一次', 'Run once after review')}</span><button type="button" class="copy">${icon('copy')}${t('复制', 'Copy')}</button></div><pre><code id="fast-cmd"></code></pre></div></div>
+          <details id="manual-steps"><summary>${t('分步预演与安装', 'Preview and install step by step')}</summary>
           <p>${t('解压 ZIP，进入包含 package.json 的目录。使用 Node.js 24.9+，先核对来源，检查预演结果。', 'Extract the ZIP and open the folder containing package.json. Use Node.js 24.9+ to preview the source.')}</p>
           <div class="snippet"><div><span>${t('准备与预演', 'Install SDK & preview')}</span><button class="copy" type="button">${icon('copy')}${t('复制', 'Copy')}</button></div><pre><code>npm ci --ignore-scripts
 npm run preview</code></pre></div>
           <p id="trust-hint"></p>
           <div class="snippet"><div><span>${t('审核通过后执行', 'After review')}</span><button type="button" class="copy">${icon('copy')}${t('复制', 'Copy')}</button></div><pre><code id="setup-cmd"></code></pre></div>
+          </details>
+          <a class="more" id="check-link" href="${home}preview/compatibility/">${t('在兼容性认证中心查看 compatibility.json', 'Inspect compatibility.json in the compatibility center')} ${icon('arrow')}</a>
           <p id="call-hint"></p>
-          <div class="snippet" id="call-block"><div><span>${t('确认工具和参数后调用', 'After checking the tool and inputs')}</span><button type="button" class="copy">${icon('copy')}${t('复制', 'Copy')}</button></div><pre><code id="call-cmd"></code></pre></div>
+          <div class="snippet" id="call-block"><div><span>${t('单独调用', 'Direct invocation')}</span><button type="button" class="copy">${icon('copy')}${t('复制', 'Copy')}</button></div><pre><code id="call-cmd"></code></pre></div>
           <a class="more" href="${home}articles/plugins/">${t('了解安装与回执校验原理', 'How installation and receipts work')} ${icon('arrow')}</a>
         </section>
       </div>

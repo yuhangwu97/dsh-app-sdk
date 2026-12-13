@@ -14,7 +14,7 @@
 - **Use your existing stack.** Embed the SDK in TypeScript or share one gateway across Go, Python and Java services.
 - **Reuse DSH plugins.** Search npm and GitHub, pin a release and discover its tool schemas. Compatible plugins need no custom adapter.
 
-**Try online**　[Run a workflow](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/)　·　[Browse plugins](https://yuhangwu97.github.io/dsh-app-sdk/preview/plugins/)　·　[Get a plugin starter](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/connect/)　·　[Test retrieval](https://yuhangwu97.github.io/dsh-app-sdk/preview/knowledge/)
+**Try online**　[Plugin starters](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/connect/)　·　[Workflow builder](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/workflow/)　·　[App templates](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/templates/)　·　[Compatibility checks](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/compatibility/)
 
 ## Can I still return order A41?
 
@@ -67,7 +67,7 @@ From the built checkout, run `node dist/cli.js init knowledge handbook` to creat
 
 ## Find a plugin and call its tools
 
-For a first run, [get the calculator starter](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/connect/#dsh-calc-tool%400.1.0). Extract the project and follow its README to run the included example locally.
+Download the calculator starter for [Go](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/connect/?client=go#dsh-calc-tool%400.1.0) · [Python](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/connect/?client=python#dsh-calc-tool%400.1.0) · [Java](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/connect/?client=java#dsh-calc-tool%400.1.0) · [Node.js](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/connect/?client=node#dsh-calc-tool%400.1.0). Each project uses Node.js 24.9+ to run DSH locally. Install the selected language toolchain, extract the ZIP and review the plugin source, dependencies and inputs. Run `npm run quickstart -- --trust --call` to install, discover the tools and compare the answer with `96`. Inspect the [local report](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/compatibility/) in your browser.
 
 From an [existing SDK project](docs/distribution.md), search the community feeds and preview the pinned package.
 

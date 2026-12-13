@@ -1,5 +1,5 @@
-import { strToU8, zipSync } from 'fflate'
-import { starterFiles } from './assets/starter.js'
+import { saveProject } from './project.js'
+import { clients, starterFiles } from './assets/starter.js'
 
 const lang = document.documentElement.lang.startsWith('zh') ? 'zh' : 'en'
 const t = (zh, en) => (lang === 'zh' ? zh : en)
@@ -12,7 +12,23 @@ const read = async (path) => {
   return r.json()
 }
 
-function mount({ selectors, settings }, { calls }, lock) {
+function mount({ selectors, settings }, { calls }, lock, templates) {
+  const requested = new URL(location.href).searchParams.get('client')
+  let target = Object.hasOwn(clients, requested) ? requested : 'node'
+  const radios = document.querySelectorAll('[name=client]')
+  for (const option of radios) {
+    option.checked = option.value === target
+    option.addEventListener('change', () => {
+      if (!option.checked) return
+      target = option.value
+      const url = new URL(location.href)
+      url.searchParams.set('client', target)
+      history.replaceState(null, '', url)
+      active = clients[target].file
+      $('#files nav').replaceChildren()
+      render()
+    })
+  }
   const known = new Set(selectors)
   const samples = new Map(calls.map((item) => [item.selector, item]))
   const commit = $('#commit')
@@ -24,7 +40,7 @@ function mount({ selectors, settings }, { calls }, lock) {
   const view = $('#view-kit')
   const save = $('#save-kit')
   let source, github, record, contents
-  let active = 'plugin.json'
+  let active = clients[target].file
 
   function filter() {
     const q = search.value.trim().toLowerCase()
@@ -79,6 +95,12 @@ function mount({ selectors, settings }, { calls }, lock) {
     $('#kit-error').textContent = ''
     const fragment = hash(invalidCommit ? source : selector)
     $('.locale').hash = fragment
+    $('.locale').search = '?client=' + target
+    const client = clients[target]
+    $('#kit-runtime').textContent =
+      client.required + (target === 'node' ? '' : ' + Node.js 24.9+') + ' · ' + client.file
+    $('#kit-language').textContent = client.label
+    $('#check-link').search = '?client=' + target
     for (const a of document.querySelectorAll('[data-sample]')) {
       if (a.dataset.sample === selector) a.setAttribute('aria-current', 'true')
       else a.removeAttribute('aria-current')
@@ -131,6 +153,9 @@ function mount({ selectors, settings }, { calls }, lock) {
       try {
         contents = starterFiles({
           selector,
+          target,
+          templates,
+          sample: record,
           lock,
           version,
           lang,
@@ -149,7 +174,10 @@ function mount({ selectors, settings }, { calls }, lock) {
     showFiles()
     if (error) return
     $('#setup-cmd').textContent =
-      'npm run setup -- --trust' + (needsCommit ? ' SHA' : '') + '\nnpm start'
+      'npm run verify -- --trust' + (needsCommit ? ' SHA' : '') + (tool ? ' --call' : '')
+    $('#fast-path').hidden = needsCommit
+    if (needsCommit) $('#manual-steps').open = true
+    $('#fast-cmd').textContent = $('#setup-cmd').textContent.replace('run verify', 'run quickstart')
     $('#trust-hint').textContent =
       (needsCommit
         ? t(
@@ -158,25 +186,25 @@ function mount({ selectors, settings }, { calls }, lock) {
           )
         : '') +
       t(
-        '审查源码和依赖后再安装。安装和后续命令会运行第三方代码，请使用权限受限的环境。',
-        'Review the source and dependencies before setup. Setup and subsequent commands run third-party code. Use a restricted environment.',
+        '审查来源与依赖后，在受限环境执行。此命令安装并发现工具。带 --call 时还会实际调用所选工具，执行前请核对权限和参数。',
+        'Review the source and dependencies first. Install and discover tools in a restricted environment. With --call the command invokes the selected tool. Check permissions and arguments beforehand.',
       )
     $('#call-hint').textContent = context
       ? t(
-          '请检查 setup 输出的 contextChecked，工具列表应为空。',
-          'Check contextChecked in setup output. Expect an empty tool list.',
+          '请检查报告中的 contextChecked，工具列表应为空。',
+          'Check contextChecked in the report. Expect an empty tool list.',
         )
       : tool
         ? t(
-            '核对 npm start 返回的工具名、参数定义和操作权限。',
-            'Check the tool name, schema and permissions after npm start.',
+            '以下为安装后的独立调用命令。上一步已调用过工具，写入类操作请勿重复执行。',
+            'Run this independently after setup. The previous step already called the tool. Avoid duplicating writes.',
           )
         : t(
             '根据 npm start 返回的工具定义编辑 args.json，将 TOOL 换成实际工具名。',
             'Use the schema from npm start to edit args.json. Replace TOOL with a registered tool name.',
           )
     $('#call-block').hidden = context
-    $('#call-cmd').textContent = 'npm run call -- ' + (tool || 'TOOL') + ' args.json'
+    $('#call-cmd').textContent = client.command + ' call ' + (tool || 'TOOL') + ' args.json'
   }
   function reset() {
     record = samples.get(selected())
@@ -218,7 +246,7 @@ function mount({ selectors, settings }, { calls }, lock) {
     $('#commit-row').hidden = !github
     $('#context-note').hidden = !settings[source]?.contextIncludes
     $('#argument-form').hidden = !$('#context-note').hidden
-    active = 'plugin.json'
+    active = clients[target].file
     reset()
   }
   search.oninput = filter
@@ -243,17 +271,7 @@ function mount({ selectors, settings }, { calls }, lock) {
   }
   save.onclick = () => {
     if (!contents) return
-    const archive = Object.fromEntries(
-      Object.entries(contents).map(([key, value]) => ['dsh-plugin-starter/' + key, strToU8(value)]),
-    )
-    const url = URL.createObjectURL(new Blob([zipSync(archive)], { type: 'application/zip' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = 'dsh-plugin-starter.zip'
-    document.body.append(link)
-    link.click()
-    link.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 30000)
+    saveProject(target === 'node' ? 'dsh-plugin-starter' : 'dsh-plugin-' + target, contents)
     $('#kit-note').textContent = t(
       '已生成项目。解压后按下方步骤运行。',
       'Project generated. Extract it and follow the steps below.',
@@ -265,14 +283,15 @@ function mount({ selectors, settings }, { calls }, lock) {
   $('.kit').hidden = false
 }
 try {
-  const [pins, receipts, lock] = await Promise.all([
+  const [pins, receipts, lock, templates] = await Promise.all([
     read('./plugin-pins.json'),
     read('./community-checks.json'),
     read('./starter-' + version + '.lock.json'),
+    read('./plugin-clients.json'),
   ])
   if (lock.packages['node_modules/@yuhangwu97/dsh-app-sdk'].version !== version)
     throw Error('Wrong SDK version')
-  mount(pins, receipts, JSON.stringify(lock, null, 2) + '\n')
+  mount(pins, receipts, JSON.stringify(lock, null, 2) + '\n', templates)
 } catch {
   $('#loading').textContent = t(
     '清单加载失败，请刷新页面重试。',

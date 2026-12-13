@@ -2,11 +2,12 @@ A delivery system reports 2 kilometers, but a service ticket needs meters. Follo
 
 ## Download a starter from the directory
 
-Starting from scratch? Choose an npm package or GitHub repository with an install source in the [plugin directory](https://yuhangwu97.github.io/dsh-app-sdk/preview/plugins/). Use the [setup guide](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/connect/) to generate and download a Node.js project. The page generates files. Third-party code runs locally. If you already have an SDK project, skip to the next section.
+Choose an installable entry in the [directory](https://yuhangwu97.github.io/dsh-app-sdk/preview/plugins/), then [download a starter](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/connect/) for Go, Python, Java or Node.js. The generated clients communicate with a local Node.js 24.9+ process over standard input and output. No HTTP gateway or model credentials are needed.
 
-1. Unzip the project, open its directory and run `npm ci --ignore-scripts`. Check the source with `npm run preview`. Preview does not execute the plugin.
-2. Review the code and dependencies before running `npm run setup -- --trust`. This step executes plugin code. For an unpinned GitHub source, include the full 40-character commit SHA in the setup command as shown by the preview.
-3. Run `npm start` to inspect the registered tools and their inputs. Four tested plugins include sample calls. For other plugins, prepare `args.json` from the schema and replace `<tool>` in `npm run call -- <tool> args.json` with the registered name. For a missing tool, check its name and installed version. For input errors, check required fields and types.
+1. Extract the ZIP and inspect the source, dependencies, permissions and arguments. For a pinned sample, run `npm run quickstart -- --trust --call`. This installs dependencies and executes third-party code. Omit `--call` to inspect tools without invoking one.
+2. For a manual preview use `npm ci --ignore-scripts` and `npm run preview`. With an unpinned GitHub source, replace SHA in `npm run verify -- --trust SHA` with the full commit you reviewed.
+3. Run `npm start` to inspect schemas and edit `args.json`. The README shows how to call a tool through your chosen language. Repeating a write can have side effects.
+4. Inspect `compatibility.json` in the [compatibility center](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/compatibility/). A matching source, tool and input in `expected.json` enables exact output comparison. The unsigned report records execution separately when there is no matching fixture.
 
 ## Identify the code that will run
 
