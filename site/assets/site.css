@@ -638,6 +638,11 @@ footer a:hover,
   margin: 14px 0;
 }
 fieldset {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+  min-inline-size: 0;
+  max-width: 480px;
   border: none;
   margin: 18px 0 0;
   padding: 0;
@@ -648,11 +653,11 @@ legend {
   font-weight: 620;
 }
 fieldset button {
-  padding: 6px 12px;
+  padding: 8px 2px;
   border: 1px solid var(--line);
   border-radius: 7px;
   font-size: 14px;
-  margin: 0 6px 6px 0;
+  min-height: 42px;
 }
 fieldset button[aria-pressed='true'] {
   background: var(--tint);
@@ -1446,6 +1451,25 @@ td {
   }
   .prose h1 {
     font-size: 28px;
+  }
+  .prose table {
+    overflow-wrap: normal;
+    min-width: 32em;
+  }
+  .prose td:first-child {
+    min-width: 7.5em;
+  }
+  .prose td code {
+    overflow-wrap: anywhere;
+  }
+  fieldset {
+    gap: 5px;
+  }
+  fieldset button {
+    font-size: 13px;
+  }
+  #explain {
+    min-height: 0;
   }
   th,
   td {
