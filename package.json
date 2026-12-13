@@ -1,6 +1,6 @@
 {
   "name": "@yuhangwu97/dsh-app-sdk",
-  "version": "0.1.0-dev.9",
+  "version": "0.1.0-dev.10",
   "publishConfig": {
     "access": "public",
     "tag": "next",
@@ -16,6 +16,7 @@
     "examples",
     "docs",
     "README.zh-CN.md",
+    "README.en.md",
     "scripts/check-rag.mjs"
   ],
   "exports": {
@@ -35,6 +36,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "npm run build && node --test --test-concurrency=2 test/*.test.mjs",
+    "demo:support": "npm run build && node examples/service-team.mjs",
     "demo": "npm run build && node examples/support.mjs && node examples/course.mjs && node examples/knowledge.mjs && node examples/workflow.mjs && node examples/tenant.mjs && node examples/checkpoint.mjs && node examples/documents.mjs && node examples/memory.mjs && node examples/dag.mjs && node examples/service-team.mjs && node examples/sync.mjs && node examples/durable.mjs && node examples/retrieval.mjs && node examples/policy-review.mjs",
     "prepack": "npm run build",
     "test:pack": "node scripts/smoke.mjs",

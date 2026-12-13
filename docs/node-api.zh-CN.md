@@ -38,7 +38,7 @@ const result = await gateway.ask(sessionId, '提交地点', '实验报告交到�
 
 ## 将包引入现有应用
 
-从源码目录执行 `npm pack`，在另一个项目中执行 `npm install --ignore-scripts /path/to/yuhangwu97-dsh-app-sdk-0.1.0-dev.9.tgz`。安装后运行以下命令生成独立的知识问答示例。初始化不会覆盖已有文件。
+从源码目录执行 `npm pack`，在另一个项目中执行 `npm install --ignore-scripts /path/to/yuhangwu97-dsh-app-sdk-0.1.0-dev.10.tgz`。安装后运行以下命令生成独立的知识问答示例。初始化不会覆盖已有文件。
 
 ```sh
 npx --no-install dsh-app doctor

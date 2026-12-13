@@ -1,0 +1,110 @@
+<p align="center">
+  <img src="docs/assets/cover.svg" width="100%" alt="DSH App SDK · Built on DeepSeek Harness for TypeScript, Go, Python and Java">
+</p>
+
+<h2 align="center">A framework for enterprise AI agents</h2>
+
+<p align="center">
+  <a href="README.md">中文</a> · <a href="docs/quickstart.md">Start</a> · <a href="docs/node-api.md">SDK</a> · <a href="docs/community.md">Plugins</a> · <a href="https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.10">Download ↗</a>
+</p>
+
+**DSH App SDK** brings [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) into your existing application. Agents can look up policies, call business APIs and request approval. Your service decides what the current user can see and which actions need human review.
+
+- **Keep your knowledge base.** Search Dify, RAGFlow or an internal index and retain source IDs and document revisions.
+- **Use your existing stack.** Embed the SDK in TypeScript or share one gateway across Go, Python and Java services.
+- **Reuse DSH plugins.** Search npm and GitHub, pin a release and discover its tool schemas. Compatible plugins need no custom adapter.
+
+## Can I still return order A41?
+
+A support rep needs a deadline and a policy they can check. The workflow retrieves the policy while a delivery specialist checks the customer's order and calls a calculator plugin. The final step combines both results into a cited draft.
+
+<a href="examples/service-team.mjs">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/assets/returns-en-mobile.svg">
+    <img width="100%" alt="Support workflow with parallel policy retrieval and order lookup, a calculation and the cited response" src="docs/assets/returns-en.svg">
+  </picture>
+</a>
+
+Use **Node.js 24.9+**. No model key is required. The order is synthetic and the model is scripted. DSH, retrieval, the business tool, plugins and workflow run locally.
+
+```sh
+git clone --depth 1 --branch v0.1.0-dev.10 https://github.com/yuhangwu97/dsh-app-sdk.git
+cd dsh-app-sdk
+npm ci --ignore-scripts
+npm run demo:support
+```
+
+Look for **4 days left**, a citation to `returns#p1` revision `1`, and the timing, attempt count and status of each step.
+
+[Read the source](examples/service-team.mjs)　·　[Connect your own services](docs/integrations.md)　·　[Install in an existing app](docs/distribution.md)
+
+## Express the workflow in code
+
+This excerpt from the [support example](examples/service-team.mjs) uses a session from the host application. The gateway validates that session. The draft waits for both branches.
+
+```ts
+const flow = dag({ concurrency: 2 })
+  .node('policy', [], ({ signal }) =>
+    gateway.ask(session, 'returns', 'How long is the return window?', signal))
+  .node('delivery', [], ({ signal }) =>
+    gateway.chat(session, thread, 'How long do I have left?', signal))
+  .node('draft', ['policy', 'delivery'], ({ deps }) => ({
+    text: deps.policy.answer + ' ' + deps.delivery.text,
+    citations: deps.policy.citations,
+  }))
+```
+
+| Build | Connect | Starter |
+| --- | --- | --- |
+| Knowledge assistant | [Dify, RAGFlow](docs/rag.md) or [local files](docs/documents.md) with per-user retrieval and citations | [knowledge](examples/templates/knowledge.mjs) |
+| Customer support | [Order API](docs/node-api.md), [MCP tools](docs/mcp.md) and a [returns Skill](examples/skills/returns/SKILL.md) | [support](examples/templates/support.mjs) |
+| Approval assistant | [Human review](docs/checkpoint.md) and [resumable workflows](docs/durable.md) before recording a decision | [approval](examples/templates/approval.mjs) |
+| Custom agent | Your [model](docs/live-evaluation.md), [Skills](docs/skills.md) and [DSH extensions](docs/community.md) | [general](examples/templates/general.mjs) |
+
+From the built checkout, run `node dist/cli.js init knowledge handbook` to create a standalone assistant. Substitute another template and directory to change the application. [Run a template →](examples/templates/README.md)
+
+## Find a plugin and call its tools
+
+From an [existing SDK project](docs/distribution.md), search the community feeds and preview the pinned package.
+
+```sh
+npx --no-install dsh-app plugins search dsh-calc-tool
+npx --no-install dsh-app plugins install dsh-calc-tool@0.1.0 --dry-run
+```
+
+Review [the package and dependencies](https://www.npmjs.com/package/dsh-calc-tool/v/0.1.0) first. `--trust` runs third-party code. The call below returns `15 + 27 * sqrt(9) = 96` without a model key.
+
+```sh
+npx --no-install dsh-app plugins install dsh-calc-tool@0.1.0 --trust
+npx --no-install dsh-app plugins tools
+npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}'
+```
+
+Share the reviewed `plugins.json` and run `plugins restore --trust` to reinstall the same npm versions or GitHub commits. Community packages have their own dependency trees. The application's dependencies and lockfile stay unchanged.
+
+[Offline directory](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.10/plugin-directory.html)　·　[GitHub and private indexes](docs/community.md)　·　[Node.js API](docs/community.md#embed-in-a-nodejs-application)
+
+<details>
+<summary><strong>View the market and test coverage</strong> · 15,522 searchable community records</summary>
+
+![Offline market with source, category and compatibility filters](docs/assets/plugins-en.png)
+
+The [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) snapshot has 15,322 records with install commands and 200 for browsing only. A listing cannot establish compatibility or safety.
+
+- [Community results](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.10/community-checks.json) cover three npm packages and one GitHub repository. We cleared the installation, restored all four, discovered seven tools and checked four real calls.
+- [Bundled catalog results](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.10/compatibility.json) cover six exact versions, independently and together. See the [native DSH client](docs/dsh.md) for plugins that require custom services or desktop hooks.
+
+</details>
+
+## Choose your language
+
+| Integration | Entry point |
+| --- | --- |
+| [TypeScript / Node.js](docs/node-api.md) | Create agents, connect retrieval, register tools and compose workflows in process |
+| [Go](clients/go/README.md) · [Python](clients/python/README.md) | Conditional workflows, document writes and SSE progress. [Go example](clients/go/examples/workflow/main.go) · [Python example](clients/python/examples/workflow.py) |
+| [Java 17 / Spring Boot](clients/java/README.md) | Inject a gateway client and pass sessions per request. [Spring example](clients/java/examples/support) |
+| [HTTP / OpenAPI](docs/openapi.json) | Call the [HTTP gateway](docs/http.md) and keep model credentials on the server |
+
+**Independent project · [MIT](LICENSE) · [Developer preview](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.10)**
+
+Packages are distributed through GitHub. Live testing of the official DeepSeek endpoint and production tenant isolation are pending. Validate authorization, worker isolation and recovery on your infrastructure before connecting customer data. [Evaluation](docs/live-evaluation.md) · [Deployment guide](docs/enterprise.md) · [Report an issue](https://github.com/yuhangwu97/dsh-app-sdk/issues)

@@ -1,6 +1,6 @@
 # Node.js integration guide
 
-[Quickstart](../README.md) · [中文指南](node-api.zh-CN.md)
+[Quickstart](../README.en.md) · [中文指南](node-api.zh-CN.md)
 
 [Integration example](integrations.md) · [Dify and RAGFlow](rag.md) · [Skills](skills.md) · [MCP](mcp.md) · [DSH plugins and native client](dsh.md)
 
@@ -9,7 +9,7 @@
 Run `npm pack` in this repository. In a different Node.js project, install the resulting tarball. Use its actual path.
 
 ```sh
-npm install --ignore-scripts /path/to/yuhangwu97-dsh-app-sdk-0.1.0-dev.9.tgz
+npm install --ignore-scripts /path/to/yuhangwu97-dsh-app-sdk-0.1.0-dev.10.tgz
 npx --no-install dsh-app doctor
 npx --no-install dsh-app init
 node dsh-example.mjs

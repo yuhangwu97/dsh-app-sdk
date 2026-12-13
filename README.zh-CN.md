@@ -1,74 +1,8 @@
-<p align="center">
-  <img src="docs/assets/cover.svg" width="100%" alt="DSH App SDK · 基于 DeepSeek Harness，支持 TypeScript、Go、Python 和 Java">
-</p>
+# DSH App SDK 中文开发指南
 
-<h2 align="center">企业级 AI Agent 应用开发框架</h2>
+[项目首页](README.md) · [English](README.en.md) · [快速开始](docs/quickstart.zh-CN.md) · [SDK 下载](docs/distribution.md#中文说明)
 
-<p align="center">
-  <a href="README.md">English</a>　·　<strong>简体中文</strong>　·　<a href="docs/quickstart.zh-CN.md">快速开始</a>　·　<a href="docs/openapi.json">API</a>　·　<a href="docs/community.md#中文说明">社区插件</a>　·　<a href="https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.9">下载预览版</a>
-</p>
-
-**DSH App SDK** 基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)。在 TypeScript 中直接组合 Agent、知识库、工具和工作流，或让 Go、Python、Java 服务通过同一个网关调用。
-
-已有 Dify、RAGFlow 或内部检索服务？保留现有索引。已有订单、工单和审批系统？通过业务 API 或 MCP 接入。团队可以把操作规范写成 `SKILL.md`，复用 DSH 开源插件，把登录和业务权限留在自己的系统里。
-
-**独立社区项目**　[MIT 许可证](LICENSE)　·　[开发预览 0.1.0-dev.9](docs/distribution.md#中文说明)　·　[部署与隔离边界](docs/enterprise.md#中文说明)
-
-## 先跑一个通用 Agent
-
-使用 Node.js 24.9+。创建项目，搜索社区插件，预览将要安装的版本。全程无需模型密钥。
-
-```sh
-npm exec --yes --ignore-scripts --package=https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.9/yuhangwu97-dsh-app-sdk-0.1.0-dev.9.tgz -- dsh-app init general my-agent
-cd my-agent
-npm install --ignore-scripts
-npx --no-install dsh-app plugins search dsh-calc-tool
-npx --no-install dsh-app plugins install dsh-calc-tool@0.1.0 --dry-run
-```
-
-审查[插件和依赖](https://www.npmjs.com/package/dsh-calc-tool/v/0.1.0)后再运行以下命令。`--trust` 会在本机执行第三方代码。SDK 自动发现工具和参数，无需为这个插件编写适配器。
-
-```sh
-npx --no-install dsh-app plugins install dsh-calc-tool@0.1.0 --trust
-npx --no-install dsh-app plugins tools
-npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}'
-DSH_PLUGIN_MANIFEST=./plugins.json npm start
-```
-
-直接调用返回 `15 + 27 * sqrt(9) = 96`。启动 Agent 后，工具列表中会出现 `calc`。按[模板指南](examples/templates/README.md)接入模型，或在已有项目里[直接调用 SDK](docs/community.md#中文说明)。
-
-## 接入已有系统
-
-| 已有资产 | 接入方式 | 可验证的结果 |
-| --- | --- | --- |
-| Dify、RAGFlow、自建 RAG | [知识检索](docs/rag.md#中文说明) | 按权限读取已有数据集，保留文档、片段和内容版本 |
-| 企业 API、MCP Server | [业务工具](docs/node-api.zh-CN.md) · [MCP](docs/mcp.md#中文说明) | 指定对模型可见的工具，调用前校验订单等业务权限 |
-| 团队操作规范 | [Agent Skills](docs/skills.md#中文说明) | 先列出名称与简介，只加载选中技能的正文 |
-| DSH 插件、原生工程 | [通用加载与原生入口](docs/dsh.md#中文说明) | 检查已安装包或本地插件，复杂配置可交给上游客户端 |
-| 上线前的检索用例 | [知识库验收台](apps/knowledge-check/README.md) · [下载离线 HTML](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.9/knowledge-check.html) | 用同一份题单检查未命中、误召回和越权结果 |
-
-[端到端接入示例](docs/integrations.md#中文说明)用 Dify 查询退货政策，按 Skill 指令通过 MCP 查签收天数，再调用 DSH 计算器。测试覆盖无权读取和查询中途撤权。Dify 和 RAGFlow 当前做了本地协议测试，接入真实部署后可运行 `npm run test:rag:live` 核对预期文档。
-
-## 一笔退货咨询，需要哪些系统协作？
-
-> **客户**　记住我的订单 A41。这个订单还能退几天？
->
-> **客服草稿**　这笔订单已签收 3 天，按签收后 7 天内可退的规定，您还有 **4 天** 可以申请退货。<br>
-> **依据**　退货政策 `returns#p1`，版本 `1`　·　**工具**　`lookup_order`、`evaluate_expression`
-
-[完整示例](examples/service-team.mjs)把一次咨询拆成两个并行任务。知识助手检索客户有权查看的退货政策，物流助手调用订单系统核对签收时间，再通过 DSH 计算器插件算出剩余天数。工作流汇总答案和引用，生成供客服审核的草稿。
-
-在 Node.js 24.9+ 环境中运行下面的命令。示例使用合成订单和脚本模型，无需 API Key。DSH、业务工具、插件和工作流都会实际执行。
-
-```sh
-git clone --branch v0.1.0-dev.9 https://github.com/yuhangwu97/dsh-app-sdk.git
-cd dsh-app-sdk
-npm ci --ignore-scripts --no-audit --no-fund
-npm run build
-node examples/service-team.mjs
-```
-
-终端会显示两个并行任务的执行时间、重试次数和引用来源。想直接创建新项目，选择下方的[应用模板](#从一个业务场景开始)。
+从现有服务接入时，先根据技术栈选择调用方式。希望独立运行的团队可以直接[生成应用模板](#从一个业务场景开始)。
 
 ## 一套运行时，接入四种语言
 
@@ -86,9 +20,22 @@ node examples/service-team.mjs
 
 Go 和 Python 的流程在调用方进程执行。跨进程审批与恢复由服务端工作流负责。Java 当前支持六个同步 JSON 接口。知识写入默认关闭，启用后仍由服务端指定租户、来源和读者。
 
+## 接入已有系统
+
+| 已有资产 | 接入方式 | 可验证的结果 |
+| --- | --- | --- |
+| Dify、RAGFlow、自建 RAG | [知识检索](docs/rag.md#中文说明) | 按权限读取已有数据集，保留文档、片段和内容版本 |
+| 企业 API、MCP Server | [业务工具](docs/node-api.zh-CN.md) · [MCP](docs/mcp.md#中文说明) | 指定对模型可见的工具，调用前校验订单等业务权限 |
+| 团队操作规范 | [Agent Skills](docs/skills.md#中文说明) | 先列出名称与简介，只加载选中技能的正文 |
+| DSH 插件、原生工程 | [通用加载与原生入口](docs/dsh.md#中文说明) | 检查已安装包或本地插件，复杂配置可交给上游客户端 |
+| 上线前的检索用例 | [知识库验收台](apps/knowledge-check/README.md) · [下载离线 HTML](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.10/knowledge-check.html) | 用同一份题单检查未命中、误召回和越权结果 |
+
+[端到端接入示例](docs/integrations.md#中文说明)用 Dify 查询退货政策，按 Skill 指令通过 MCP 查签收天数，再调用 DSH 计算器。测试覆盖无权读取和查询中途撤权。Dify 和 RAGFlow 当前做了本地协议测试，接入真实部署后可运行 `npm run test:rag:live` 核对预期文档。
+
+
 ## 从一个业务场景开始
 
-在上面构建好的仓库中执行一条命令，即可生成独立项目。模板默认离线运行。
+在仓库根目录执行 `npm ci --ignore-scripts` 和 `npm run build`，再选择一条创建命令。模板默认离线运行。
 
 | 应用 | 创建命令 | 改造入口 |
 | --- | --- | --- |
@@ -119,7 +66,7 @@ npm start -- 差旅报销
 | [社区插件调用](examples/community.mjs) | 3 个 npm 插件和 1 个 GitHub 插件安装、清理后恢复，发现 7 个工具，核对 4 个真实调用结果 |
 | [SDK 内置目录](docs/plugin-catalog.md#项目接入) | 6 款固定版本分别通过单独和组合测试 |
 
-[社区接入指南](docs/community.md#中文说明)　·　[下载离线市场](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.9/plugin-directory.html)　·　[社区调用记录](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.9/community-checks.json)　·　[内置插件报告](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.9/compatibility.json)　·　[开发插件](docs/plugin-development.md#中文说明)
+[社区接入指南](docs/community.md#中文说明)　·　[下载离线市场](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.10/plugin-directory.html)　·　[社区调用记录](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.10/community-checks.json)　·　[内置插件报告](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.10/compatibility.json)　·　[开发插件](docs/plugin-development.md#中文说明)
 
 ## 深入集成
 

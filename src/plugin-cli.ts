@@ -1,5 +1,5 @@
 import { AppError } from './core.js'
-import { loadPlugins, manifest } from './plugins.js'
+import { loadPlugins, manifest, readPluginManifest, resolvePlugins } from './plugins.js'
 import { searchPlugins } from './catalog.js'
 import { searchPluginDirectory } from './plugin-directory.js'
 import { callPluginTool, describePluginTools } from './plugin-call.js'
@@ -98,9 +98,8 @@ export async function useTools(command: string, input: string[]) {
   const { args, flags } = parse(input, [], ['--manifest', '--file', '--timeout'])
   const timeoutMs = Number(flags.get('--timeout') ?? 30000)
   const file = flags.get('--manifest') ?? 'plugins.json'
-  const plugins = await loadPlugins(file)
   if (command === 'tools' && !args.length && !flags.has('--file'))
-    return { tools: await describePluginTools(plugins, { timeoutMs }) }
+    return { tools: await describePluginTools(await loadPlugins(file), { timeoutMs }) }
   if (
     command !== 'call' ||
     !args.length ||
@@ -116,8 +115,8 @@ export async function useTools(command: string, input: string[]) {
   } catch {
     throw new AppError('INVALID_INPUT', 'Expected a JSON argument object or --file args.json')
   }
-  // Direct calls need only the declaring package. Other plugins do not execute.
-  const selected = plugins.filter((p) => p.tools.includes(args[0]))
+  const { path, entries } = await readPluginManifest(file)
+  const selected = await resolvePlugins(path, entries, args[0])
   if (selected.length !== 1)
     throw new AppError('DENIED', 'Tool is not installed. Use plugins tools')
   return callPluginTool(selected, args[0], data as Record<string, unknown>, { timeoutMs })

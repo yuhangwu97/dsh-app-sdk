@@ -1,13 +1,13 @@
 # Integration quickstart
 
-[Overview](../README.md) · [中文指南](quickstart.zh-CN.md) · [Downloads](distribution.md)
+[Overview](../README.en.md) · [中文指南](quickstart.zh-CN.md) · [Downloads](distribution.md)
 
 ## Start from a template
 
 Use Node.js 24.9+ to create a standalone knowledge assistant. No model key is required.
 
 ```sh
-npm exec --yes --ignore-scripts --package=https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.9/yuhangwu97-dsh-app-sdk-0.1.0-dev.9.tgz -- dsh-app init knowledge handbook
+npm exec --yes --ignore-scripts --package=https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.10/yuhangwu97-dsh-app-sdk-0.1.0-dev.10.tgz -- dsh-app init knowledge handbook
 cd handbook
 npm install --ignore-scripts
 npm start -- 差旅报销
@@ -73,7 +73,7 @@ Start the local demo gateway from the repository root. Run clients in a second t
 npm run serve -- --plugins
 ```
 
-**Go 1.22+** · Run `(cd clients/go && go run ./examples/support)`. In your own Go module, run `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0-dev.9`. The package name is `dshapp`.
+**Go 1.22+** · Run `(cd clients/go && go run ./examples/support)`. In your own Go module, run `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0-dev.10`. The package name is `dshapp`.
 
 ```go
 client, err := dshapp.New("http://127.0.0.1:8787", "demo-session")

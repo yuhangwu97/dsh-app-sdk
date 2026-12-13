@@ -201,7 +201,9 @@ async function main() {
     }
     if (args[1] === 'list' && args.length === 2) return { plugins: await pluginList() }
     if (args[1] === 'install') {
-      const target = args.slice(2).find((a) => !a.startsWith('-'))
+      const input = args.slice(2)
+      const targets = input.filter((a) => !a.startsWith('-'))
+      const target = targets[0]
       const builtin = searchPlugins().some((p) =>
         [p.id, p.package, p.package + '@' + p.version].includes(target ?? ''),
       )
@@ -210,13 +212,11 @@ async function main() {
         (!args.includes('--manifest') &&
           !builtin &&
           (target?.startsWith('github:') ||
-            (!!target &&
-              args.includes('--dry-run') &&
-              args.filter((a) => !a.startsWith('-')).length === 1)))
+            (targets.length === 1 && args.includes('--dry-run'))))
       ) {
-        return (await import('./plugin-cli.js')).communityInstall(args.slice(2))
+        return (await import('./plugin-cli.js')).communityInstall(input)
       }
-      const rest = args.slice(2).filter((a) => a !== '--dry-run')
+      const rest = input.filter((a) => a !== '--dry-run')
       if (rest[0] === '--manifest') {
         if (rest.length !== 2 || rest[1].startsWith('-')) throw new AppError('INVALID_INPUT', usage)
         return installManifest(rest[1], args.includes('--dry-run'))

@@ -7,7 +7,7 @@
 在 Node.js 24.9+ 环境中选一个模板。以下命令创建知识助手项目，无需模型密钥。
 
 ```sh
-npm exec --yes --ignore-scripts --package=https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.9/yuhangwu97-dsh-app-sdk-0.1.0-dev.9.tgz -- dsh-app init knowledge handbook
+npm exec --yes --ignore-scripts --package=https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.10/yuhangwu97-dsh-app-sdk-0.1.0-dev.10.tgz -- dsh-app init knowledge handbook
 cd handbook
 npm install --ignore-scripts
 npm start -- 差旅报销
@@ -73,7 +73,7 @@ console.log(hits[0].text)
 npm run serve -- --plugins
 ```
 
-**Go 1.22+**　运行 `(cd clients/go && go run ./examples/support)`。在现有 Go 模块中运行 `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0-dev.9`，包名为 `dshapp`。
+**Go 1.22+**　运行 `(cd clients/go && go run ./examples/support)`。在现有 Go 模块中运行 `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0-dev.10`，包名为 `dshapp`。
 
 ```go
 client, err := dshapp.New("http://127.0.0.1:8787", "demo-session")

@@ -49,6 +49,7 @@ try {
   ])
   const cli = join(dir, 'node_modules', '.bin', 'dsh-app')
   const manifest = join(dir, 'plugins.json')
+  run(cli, ['plugins', 'install', 'dsh-calc-tool@0.1.0', '--dry-run'])
   run(cli, ['plugins', 'search', 'calculator', '--local', '--json'])
   run(cli, ['plugins', 'install', 'calculator', 'clock', '--dry-run', '--json'])
   run(cli, ['plugins', 'install', 'calculator', 'clock', '--json'])

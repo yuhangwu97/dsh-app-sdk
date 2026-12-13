@@ -119,6 +119,18 @@ async function fixture(t, name = 'dsh-demo-lookup', opts = {}) {
   await writeFile(join(dir, 'package-lock.json'), '{"name":"untouched"}')
   return { dir, file, name, selector: name + '@' + version, run, index }
 }
+test('preview an exact npm selector directly from search, without extra source flags', async (t) => {
+  const { dir, selector, run } = await fixture(t)
+  const before = await readdir(dir)
+  assert.deepEqual(await run('install', selector, '--dry-run'), {
+    ok: true,
+    dryRun: true,
+    selector,
+    manifest: 'plugins.json',
+    executesPlugin: false,
+  })
+  assert.deepEqual(await readdir(dir), before)
+})
 test('an unlisted npm tool goes from search to a real CLI call with no adapter or project lockfile edits', async (t) => {
   const { dir, file, name, selector, run, index } = await fixture(t)
   const page = await run('search', '工单', '--index', index)
@@ -159,6 +171,41 @@ test('an unlisted npm tool goes from search to a real CLI call with no adapter o
   broken[0].version = '3.0.0'
   await writeFile(file, JSON.stringify(broken))
   await assert.rejects(loadPlugins(file), { code: 'INVALID_INPUT' })
+})
+test('a partial restore leaves the restored tool callable but still validates the full manifest', async (t) => {
+  const { file, name, selector, run } = await fixture(t)
+  const ready = {
+    id: name,
+    package: name,
+    version,
+    community: selector,
+    tools: ['lookup_ticket'],
+  }
+  const missing = {
+    id: 'missing',
+    package: 'dsh-missing',
+    version,
+    community: 'dsh-missing@' + version,
+    tools: ['missing_tool'],
+  }
+  const call = () => run('call', 'lookup_ticket', '{"reference":"R3"}')
+  const errorCode = (code) => (error) => JSON.parse(error.stderr).code === code
+  await writeFile(file, JSON.stringify([ready, missing]))
+  await assert.rejects(run('restore', '--trust'), errorCode('INSTALL_FAILED'))
+  assert.equal((await call()).text, 'Ticket R3')
+  await assert.rejects(run('call', 'missing_tool'), errorCode('PLUGIN_CAPABILITY_MISSING'))
+  await assert.rejects(run('tools'), errorCode('PLUGIN_CAPABILITY_MISSING'))
+  await assert.rejects(loadPlugins(file), { code: 'PLUGIN_CAPABILITY_MISSING' })
+  for (const invalid of [
+    { tools: 'missing_tool' },
+    { tools: ready.tools },
+    { id: ready.id },
+    { community: 'dsh-missing@9.0.0' },
+    { community: 'github:acme/missing' },
+  ]) {
+    await writeFile(file, JSON.stringify([ready, { ...missing, ...invalid }]))
+    await assert.rejects(call(), errorCode('INVALID_INPUT'))
+  }
 })
 test('an incompatible downloaded package never becomes active or leaves an install directory', async (t) => {
   const { dir, selector, run } = await fixture(t, 'dsh-incompatible', {

@@ -48,18 +48,27 @@ export function validateEntries(entries: Entry[]) {
   }
 }
 
-export async function resolvePlugins(file: string, entries: Entry[]): Promise<Plugin[]> {
+export async function resolvePlugins(
+  file: string,
+  entries: Entry[],
+  tool?: string,
+): Promise<Plugin[]> {
   validateEntries(entries)
+  // Validate every pin before narrowing a direct call to its declaring package.
+  for (const { community, package: pkg, version } of entries) {
+    if (!community) continue
+    if (community.startsWith('github:')) {
+      const { parseSelector } = await import('./github-source.js')
+      if (!parseSelector(community).hash)
+        throw new AppError('INVALID_INPUT', 'Expected a pinned GitHub source')
+    } else if (community !== pkg + '@' + version)
+      throw new AppError('INVALID_INPUT', 'Community pin mismatch')
+  }
   const fromProject = createRequire(file)
   const plugins: Plugin[] = []
   for (const row of entries) {
+    if (tool !== undefined && !row.tools.includes(tool)) continue
     if (row.community) {
-      if (row.community.startsWith('github:')) {
-        const { parseSelector } = await import('./github-source.js')
-        if (!parseSelector(row.community).hash)
-          throw new AppError('INVALID_INPUT', 'Expected a pinned GitHub source')
-      } else if (row.community !== row.package + '@' + row.version)
-        throw new AppError('INVALID_INPUT', 'Community pin mismatch')
       plugins.push(await resolveCommunityModule(storePath(dirname(file), row.community), row))
       continue
     }
@@ -83,8 +92,7 @@ export async function resolvePlugins(file: string, entries: Entry[]): Promise<Pl
   return plugins
 }
 
-/** Resolve a trusted local manifest without importing plugins, running probes or installing packages. */
-export async function loadPlugins(file: string | URL): Promise<Plugin[]> {
+export async function readPluginManifest(file: string | URL) {
   let path: string
   let entries: Entry[]
   try {
@@ -106,5 +114,11 @@ export async function loadPlugins(file: string | URL): Promise<Plugin[]> {
   } catch {
     throw new AppError('INVALID_INPUT', 'Expected a readable local plugin manifest')
   }
+  return { path, entries }
+}
+
+/** Resolve a trusted local manifest without importing plugins, running probes or installing packages. */
+export async function loadPlugins(file: string | URL): Promise<Plugin[]> {
+  const { path, entries } = await readPluginManifest(file)
   return resolvePlugins(path, entries)
 }

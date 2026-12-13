@@ -1,139 +1,110 @@
 <p align="center">
-  <img src="docs/assets/cover.svg" width="100%" alt="DSH App SDK · Built on DeepSeek Harness for TypeScript, Go, Python and Java">
+  <img src="docs/assets/cover.svg" width="100%" alt="DSH App SDK · 基于 DeepSeek Harness，支持 TypeScript、Go、Python 和 Java">
 </p>
 
-<h2 align="center">An open-source framework for enterprise AI agent applications</h2>
+<h2 align="center">企业级 AI Agent 应用开发框架</h2>
 
 <p align="center">
-  <strong>English</strong>　·　<a href="README.zh-CN.md">简体中文</a>　·　<a href="docs/quickstart.md">Quickstart</a>　·　<a href="docs/openapi.json">API</a>　·　<a href="docs/community.md">Community plugins</a>　·　<a href="https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.9">Download preview</a>
+  <a href="README.en.md">English</a> · <a href="docs/quickstart.zh-CN.md">快速开始</a> · <a href="README.zh-CN.md">开发指南</a> · <a href="docs/community.md#中文说明">插件</a> · <a href="https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.10">下载 ↗</a>
 </p>
 
-**DSH App SDK** brings [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) into your application. Build agents and workflows in TypeScript, or call one shared gateway from Go, Python and Java.
+**DSH App SDK** 把 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 接进你已有的业务系统。让 Agent 用员工或客户的身份查资料、调接口、发起审批。哪些数据可见、哪些操作要人确认，仍由你的应用决定。
 
-Keep your existing Dify, RAGFlow or internal search index. Connect order and ticket systems through business APIs or MCP. Load operating procedures from `SKILL.md`, reuse DSH plugins and keep session checks and permissions in your service.
+- **已有知识库**　直接检索 Dify、RAGFlow 或内部索引，保留文档来源和版本。
+- **已有业务服务**　用 TypeScript 嵌入 SDK，或从 Go、Python、Java 调用同一个网关。
+- **已有 DSH 插件**　搜索 npm 和 GitHub，锁定版本后自动发现工具和参数。兼容的插件无需逐个适配。
 
-**Independent community project**　[MIT license](LICENSE)　·　[Developer preview 0.1.0-dev.9](docs/distribution.md)　·　[Deployment boundaries](docs/enterprise.md)
+## 从一个售后问题开始
 
-## Start with a general agent
+> 客户问「订单 A41 还能退货吗？」客服需要一条可以核对的答复，附上退货期限和政策原文出处。
 
-Use Node.js 24.9+ to create a project, find a community plugin and preview the selected version. This walkthrough needs no model key.
+<a href="examples/service-team.mjs">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/assets/returns-zh-mobile.svg">
+    <img width="100%" alt="订单 A41 的客服工作流。并行检索退货政策、查询订单并用插件计算剩余天数，汇总成带引用的草稿。" src="docs/assets/returns-zh.svg">
+  </picture>
+</a>
+
+使用 **Node.js 24.9+**，无需模型密钥。示例用合成订单和脚本模型，DSH、检索、业务工具、插件和工作流都在本机运行。
 
 ```sh
-npm exec --yes --ignore-scripts --package=https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.9/yuhangwu97-dsh-app-sdk-0.1.0-dev.9.tgz -- dsh-app init general my-agent
-cd my-agent
-npm install --ignore-scripts
+git clone --depth 1 --branch v0.1.0-dev.10 https://github.com/yuhangwu97/dsh-app-sdk.git
+cd dsh-app-sdk
+npm ci --ignore-scripts
+npm run demo:support
+```
+
+运行后会看到剩余 **4 天**、引用 `returns#p1` 第 1 版，以及每一步的耗时、尝试次数和执行状态。
+
+[查看工作流源码](examples/service-team.mjs)　·　[替换成自己的订单接口和知识库](docs/integrations.md#中文说明)　·　[在已有项目安装 SDK](docs/distribution.md#中文说明)
+
+## 把业务逻辑留在自己的代码里
+
+下面是[售后示例](examples/service-team.mjs)里的编排方式。`session` 来自业务登录，`gateway` 负责核验身份。政策查询和订单处理可以并行，两个结果齐备后才生成草稿。
+
+```ts
+const flow = dag({ concurrency: 2 })
+  .node('policy', [], ({ signal }) =>
+    gateway.ask(session, 'returns', '退货期限是多久？', signal))
+  .node('delivery', [], ({ signal }) =>
+    gateway.chat(session, thread, '这笔订单还剩几天？', signal))
+  .node('draft', ['policy', 'delivery'], ({ deps }) => ({
+    text: deps.policy.answer + ' ' + deps.delivery.text,
+    citations: deps.policy.citations,
+  }))
+```
+
+| 要做的应用 | 先接入什么 | 可以直接改的模板 |
+| --- | --- | --- |
+| 企业知识助手 | [Dify、RAGFlow](docs/rag.md#中文说明) 或 [本地文档](docs/documents.md#中文指南)，按用户权限检索并引用原文 | [knowledge](examples/templates/knowledge.mjs) |
+| 智能客服 | [订单 API](docs/node-api.zh-CN.md)、[MCP 工具](docs/mcp.md#中文说明) 和 [客服 Skill](examples/skills/returns/SKILL.md) | [support](examples/templates/support.mjs) |
+| 审批助手 | [人工审批](docs/checkpoint.md) 和 [可恢复工作流](docs/durable.md)，批准后才执行业务写入 | [approval](examples/templates/approval.mjs) |
+| 自定义 Agent | [模型](docs/live-evaluation.md)、[Skills](docs/skills.md#中文说明) 和 [DSH 插件](docs/community.md#中文说明) | [general](examples/templates/general.mjs) |
+
+在已构建的仓库中执行 `node dist/cli.js init knowledge handbook` 生成独立知识助手。其他模板只需换掉模板名和目录名。[运行模板 →](examples/templates/README.md)
+
+## 搜到插件，直接调用
+
+在[已安装 SDK 的项目](docs/distribution.md#中文说明)里试一次。搜索在本地匹配关键词，预演会列出准备安装的版本。
+
+```sh
 npx --no-install dsh-app plugins search dsh-calc-tool
 npx --no-install dsh-app plugins install dsh-calc-tool@0.1.0 --dry-run
 ```
 
-Review [the package and dependencies](https://www.npmjs.com/package/dsh-calc-tool/v/0.1.0) first. `--trust` runs third-party code locally. The SDK discovers the tools and schemas directly from DSH.
+审查[源码和依赖](https://www.npmjs.com/package/dsh-calc-tool/v/0.1.0)后再继续。`--trust` 会执行第三方代码。下方直接调用返回 `15 + 27 * sqrt(9) = 96`，无需模型密钥。
 
 ```sh
 npx --no-install dsh-app plugins install dsh-calc-tool@0.1.0 --trust
 npx --no-install dsh-app plugins tools
 npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}'
-DSH_PLUGIN_MANIFEST=./plugins.json npm start
 ```
 
-The direct call returns `15 + 27 * sqrt(9) = 96`. The agent then starts with `calc` in its tool list. [Connect your model](examples/templates/README.md) or [use the SDK in an existing app](docs/community.md#embed-in-a-nodejs-application).
+安装记录保存在 `plugins.json`。同事拿到清单后可审查并执行 `plugins restore --trust`，恢复相同的 npm 版本或 GitHub 提交。插件依赖单独存放，保留业务项目的依赖和锁文件。
 
-## Connect your stack
+[下载离线插件市场](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.10/plugin-directory.html)　·　[GitHub 仓库安装与内网索引](docs/community.md#中文说明)　·　[用代码调用](docs/community.md#embed-in-a-nodejs-application)
 
-| Existing asset | Integration | What you can verify |
-| --- | --- | --- |
-| Dify, RAGFlow or custom retrieval | [Knowledge adapters](docs/rag.md) | Authorize reads and retain document IDs, passage IDs and content revisions |
-| Business APIs and MCP servers | [Business tools](docs/node-api.md) · [MCP](docs/mcp.md) | Choose visible tools and check permissions on the requested order |
-| Team procedures | [Agent Skills](docs/skills.md) | List metadata first and load selected instructions on demand |
-| DSH extensions and profiles | [Plugin loader and native client](docs/dsh.md) | Check installed packages and local plugins or keep upstream patches |
-| Retrieval test cases | [Knowledge Check](apps/knowledge-check/README.md#english) · [Offline HTML](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.9/knowledge-check.html) | Check missed documents, unexpected matches and unauthorized results |
+<details>
+<summary><strong>查看离线市场和实测范围</strong>　15,522 条社区记录可搜索</summary>
 
-The [integration example](docs/integrations.md) combines Dify policy retrieval, a returns Skill, an authorized MCP lookup and a DSH calculator. It tests denial and mid-request revocation. Dify and RAGFlow have local HTTP contract tests. Run `npm run test:rag:live` from the checkout to verify a known document on your deployment.
+![离线市场支持按来源、分类和验证结果筛选，查看版本和复制安装命令](docs/assets/plugins-zh.png)
 
-## What goes into one customer answer?
+本版 [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) 快照有 15,322 条记录可生成接入命令，另有 200 条仅供浏览。收录不代表兼容或安全认证。
 
-> **Customer**　Remember order A41. How long do I have left to return it?
->
-> **Support draft**　Your order arrived 3 days ago. The 7-day return policy gives you **4 more days** to request a return.<br>
-> **Source**　`returns#p1`, revision `1`　·　**Tools**　`lookup_order`, `evaluate_expression`
+- [社区调用记录](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.10/community-checks.json)覆盖 3 个 npm 插件和 1 个 GitHub 插件。清理并恢复后发现 7 个工具，核对了 4 次真实调用。
+- [内置目录报告](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.10/compatibility.json)覆盖 6 款固定版本的单独和组合测试。需要编译、桌面界面或特殊服务的插件可参考[原生 DSH 接入](docs/dsh.md#中文说明)。
 
-The [support workflow](examples/service-team.mjs) runs two tasks in parallel. One agent retrieves the return policy the customer can read. A delivery specialist checks the order and calls a DSH calculator plugin. The workflow combines the results into a cited draft for a support rep to review.
+</details>
 
-Try it on Node.js 24.9+ without an API key. The model is scripted and the order is synthetic. The DSH processes, business tool, plugins and workflow all run locally.
+## 选择你的技术栈
 
-```sh
-git clone --branch v0.1.0-dev.9 https://github.com/yuhangwu97/dsh-app-sdk.git
-cd dsh-app-sdk
-npm ci --ignore-scripts --no-audit --no-fund
-npm run build
-node examples/service-team.mjs
-```
-
-Inspect the citations, timing and attempts for each step in your terminal. To start a standalone project instead, choose an [application template](#start-with-an-application-template).
-
-## One runtime, four languages
-
-![TypeScript integrates in process. Go, Python and Java use an HTTP gateway. The host checks access before DSH calls models and tools.](docs/assets/architecture-en.png)
-
-Your service authenticates each user. The Node.js host manages model credentials, plugin loading and document permissions. Go, Python and Java applications call the same gateway using application sessions.
-
-| Stack | What you can build | Get started |
-| --- | --- | --- |
-| **TypeScript** | Business tools, document pipelines, parallel workflows and resumable approvals | [Node.js SDK](docs/node-api.md) |
-| **Go** | Typed steps, conditional workflows, knowledge writes and context cancellation | [Go SDK](clients/go/README.md) · [Workflow](clients/go/examples/workflow/main.go) |
-| **Python** | Document sync and retrieval workflows with progress events over SSE | [Python SDK](clients/python/README.md) · [Workflow](clients/python/examples/workflow.py) |
-| **Java 17** | Spring Boot services with an injected gateway and per-request credentials | [Java SDK](clients/java/README.md) · [Spring example](clients/java/examples/support) |
-| **Other languages** | Integrations using the shared HTTP contract | [OpenAPI 3.1](docs/openapi.json) · [HTTP guide](docs/http.md) |
-
-Go and Python workflows run in the calling process. Use server-side durable workflows to resume after a restart. Java supports six synchronous JSON operations. The host must explicitly enable document writes and controls the tenant, source and readers.
-
-## Start with an application template
-
-Run one command from the built checkout. Each template creates a standalone project and runs offline after installation.
-
-| Application | Create it | Make it yours |
-| --- | --- | --- |
-| **General agent** | `node dist/cli.js init general my-agent` | Choose plugins, a Skill and a model for your own use case |
-| **Knowledge assistant** | `node dist/cli.js init knowledge handbook` | Supply a Markdown handbook and verify cited revisions |
-| **Customer support** | `node dist/cli.js init support service-desk` | Connect your order API and keep eligibility rules in your service |
-| **Approval assistant** | `node dist/cli.js init approval expenses` | Authenticate the applicant and reviewer separately, then record approved expenses |
-
-For the handbook example, look up the travel expense policy in the included Chinese sample.
-
-```sh
-cd handbook
-npm install --ignore-scripts
-npm start -- 差旅报销
-```
-
-[Standalone installation](docs/quickstart.md)　·　[Use your own documents](examples/templates/README.md)　·　[Publish after approval](examples/policy-review.mjs)
-
-## Explore the DSH plugin ecosystem
-
-**Find npm packages and GitHub repositories, install a pin and call its tools.** DSH supplies the tool schemas. Share the reviewed manifest and run `plugins restore --trust` on another machine. Teams can point search at an internal DSH index.
-
-[![Offline directory showing package versions, install commands and compatibility checks](docs/assets/plugins-en.png)](docs/community.md)
-
-| What we checked | Results |
+| 接入方式 | 开发入口 |
 | --- | --- |
-| [Community directory](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) snapshot | 15,522 searchable entries, 15,322 with install commands. Listings and commands carry no compatibility guarantee |
-| [Community calls](examples/community.mjs) | Installed and restored 3 npm plugins and 1 GitHub plugin, discovered 7 tools and checked 4 real results |
-| [SDK catalog](docs/plugin-catalog.md) | 6 pinned versions passed individual and combined checks |
+| [TypeScript / Node.js](docs/node-api.zh-CN.md) | 直接创建 Agent，组合检索、工具、插件和工作流 |
+| [Go](clients/go/README.md) · [Python](clients/python/README.md) | 编写条件工作流、写入知识库、接收 SSE 进度。查看 [Go 示例](clients/go/examples/workflow/main.go) 和 [Python 示例](clients/python/examples/workflow.py) |
+| [Java 17 / Spring Boot](clients/java/README.md) | 用 Starter 注入网关客户端，按请求传入业务会话。[Spring 示例](clients/java/examples/support) |
+| [HTTP / OpenAPI](docs/openapi.json) | 从其他语言调用 [HTTP 网关](docs/http.md#中文说明)，模型密钥保留在服务端 |
 
-[Integration guide](docs/community.md)　·　[Offline directory](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.9/plugin-directory.html)　·　[Community results](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.9/community-checks.json)　·　[Catalog report](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.9/compatibility.json)　·　[Create a plugin](docs/plugin-development.md)
+**独立开源项目 · [MIT](LICENSE) · [开发预览版](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.10)**
 
-## Integration guides
-
-| Question | Explore |
-| --- | --- |
-| How do I keep policy answers current and permission-aware? | [File imports](docs/documents.md) · [Incremental sync](docs/sync.md) · [Retrieval quality](docs/retrieval.md) |
-| How do I delegate parts of a task? | [Scoped memory](docs/memory.md) · [Agent teams](docs/agent-team.md) · [Parallel workflows](docs/dag.md) |
-| How can approvals survive a service restart? | [Durable workflows](docs/durable.md) · [PostgreSQL storage](docs/postgres.md) |
-| How do I manage access and usage? | [Tenant gateway](docs/tenant-gateway.md) · [Shared quotas](docs/quota.md) · [Traces and cost estimates](docs/model-usage.md) |
-
-## Validation and deployment boundaries
-
-Local Qwen3 tests covered answers across tenants, document updates and permission revocation. The official DeepSeek endpoint still needs live verification. With a server-side key, `npm run test:official` sends synthetic requests that may incur charges. [Model evaluation](docs/live-evaluation.md)
-
-Two independent workers passed same-ID document, foreign-token rejection, token rotation and citation tests with external networking disabled and a scripted model. Before serving mutually untrusted customers, validate per-user authentication, network egress, plugin isolation and data recovery. [Isolation test and deployment guide](docs/enterprise.md)
-
-Preview builds are distributed through GitHub releases and versioned Go tags. Publication to npm, PyPI and Maven Central is pending.
+当前通过 GitHub 分发。官方 DeepSeek 接口和生产级多租户隔离仍待验证。接入客户数据前，请在自己的环境复核权限、插件隔离和恢复流程。[模型实测](docs/live-evaluation.md) · [企业部署指南](docs/enterprise.md#中文说明) · [反馈问题](https://github.com/yuhangwu97/dsh-app-sdk/issues)

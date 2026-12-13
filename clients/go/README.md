@@ -21,10 +21,10 @@ The example uses `DSH_APP_URL` (default `http://127.0.0.1:8787`) and `DSH_APP_SE
 ## Use in an existing Go module
 
 ```sh
-go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0-dev.9
+go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0-dev.10
 ```
 
-The module tag in the repository is `clients/go/v0.1.0-dev.9`. Pass a raw session handle issued by the host application. Keep model credentials on the gateway.
+The module tag in the repository is `clients/go/v0.1.0-dev.10`. Pass a raw session handle issued by the host application. Keep model credentials on the gateway.
 
 ```go
 package main
