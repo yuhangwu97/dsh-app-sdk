@@ -1,5 +1,13 @@
 A delivery system reports 2 kilometers, but a service ticket needs meters. Follow one DSH plugin from a repository search to a verified result of 2,000 meters.
 
+## Download a starter from the directory
+
+Starting from scratch? Choose an npm package or GitHub repository with an install source in the [plugin directory](https://yuhangwu97.github.io/dsh-app-sdk/preview/plugins/). Use the [setup guide](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/connect/) to generate and download a Node.js project. The page generates files. Third-party code runs locally. If you already have an SDK project, skip to the next section.
+
+1. Unzip the project, open its directory and run `npm ci --ignore-scripts`. Check the source with `npm run preview`. Preview does not execute the plugin.
+2. Review the code and dependencies before running `npm run setup -- --trust`. This step executes plugin code. For an unpinned GitHub source, include the full 40-character commit SHA in the setup command as shown by the preview.
+3. Run `npm start` to inspect the registered tools and their inputs. Four tested plugins include sample calls. For other plugins, prepare `args.json` from the schema and replace `<tool>` in `npm run call -- <tool> args.json` with the registered name. For a missing tool, check its name and installed version. For input errors, check required fields and types.
+
 ## Identify the code that will run
 
 Start in a project with [the SDK installed](../../docs/distribution.md). This example uses Node.js 24.9+ and a local scripted model. You can run it without a DeepSeek key.

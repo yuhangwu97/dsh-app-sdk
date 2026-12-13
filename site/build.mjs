@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import MarkdownIt from 'markdown-it'
 import hljs from 'highlight.js'
 import { groups, articles, sourceFor } from './content.mjs'
+import { buildConnect, buildDirectory, connector } from './connect.mjs'
 import { buildDemo } from './bundle.mjs'
 import { renderShell, landing, preview, readingList, icon } from './layout.mjs'
 
@@ -29,7 +30,7 @@ const esc = (str) =>
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
 const resources = {
-  'plugin-directory.html': 'preview/plugins/index.html',
+  'plugin-directory.html': 'preview/plugins/offline.html',
   'knowledge-check.html': 'preview/knowledge/index.html',
   'community-checks.json': 'assets/community-checks.json',
 }
@@ -44,12 +45,14 @@ for (const [name, file] of Object.entries(resources)) {
   if (createHash('sha256').update(bytes).digest('hex') !== config.assets[name])
     throw Error('Release checksum mismatch: ' + name)
   put(file, bytes)
+  if (name === 'plugin-directory.html') buildDirectory({ bytes, source, put })
   if (name.endsWith('.json')) receipts = JSON.parse(bytes)
 }
 cpSync(join(repo, 'site/assets'), join(out, 'assets'), { recursive: true })
 cpSync(join(repo, 'docs/assets'), join(out, 'assets/docs'), { recursive: true })
 copyFileSync(join(repo, 'docs/openapi.json'), join(out, 'openapi.json'))
 await buildDemo(join(out, 'assets/demo.js'))
+await buildConnect(out, { config, source, put })
 put('.nojekyll', '')
 const articlesFile = (item, lang) => 'site/articles/' + item.id + (lang === 'en' ? '.en' : '') + '.md'
 const pages = groups.flatMap(([group, rows]) =>
@@ -201,6 +204,13 @@ for (const lang of ['zh', 'en']) {
     search.push({ url: home + url, title, group, body: body.replace(/[\s#*`|]+/g, ' ').trim() })
   page('', product, landing(ctx))
   page('preview/', t('开发预览', 'Developer preview'), preview(ctx))
+  const starter = t('生成插件示例项目', 'Build a plugin starter')
+  const intro = t(
+    '搜索 DSH 插件，下载包含安装预演、工具发现与调用代码的 Node.js 示例项目。',
+    'Find a DSH plugin and download a Node.js starter with install preview, tool discovery and direct calls.',
+  )
+  page('preview/connect/', starter, connector({ ...ctx, icon }), intro)
+  add('preview/connect/', starter, version, intro + ' ZIP npm GitHub')
   page('articles/', t('技术文章', 'Engineering notes'), readingList(ctx))
   add(
     'preview/',

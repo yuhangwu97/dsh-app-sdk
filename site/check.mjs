@@ -1,3 +1,4 @@
+import { checkStarters } from './starter-check.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
@@ -12,9 +13,9 @@ const files = new Set(
     .map((entry) => relative(out, join(entry.parentPath, entry.name)).split(sep).join('/')),
 )
 
-// The build verifies these standalone release artifacts by digest. Check links
+// The build verifies release assets before rendering the online directory. Check links
 // to the files, but never scan the embedded plugin directory as HTML.
-const labs = new Set(['preview/plugins/index.html', 'preview/knowledge/index.html'])
+const labs = new Set(['preview/plugins/index.html', 'preview/plugins/offline.html', 'preview/knowledge/index.html'])
 const anchors = new Map()
 const errors = new Set()
 for (const file of ['index.html', 'en/index.html', '404.html', ...labs]) {
@@ -57,6 +58,11 @@ for (const file of ['search.json', 'en/search.json']) {
 }
 for (const [, loc] of read('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)) {
   links.push(['sitemap.xml', decode(loc), true])
+}
+
+// Plugin deep links select a release example, rather than a section of the document.
+for (const { selector } of JSON.parse(read('assets/community-checks.json')).calls) {
+  for (const prefix of ['', 'en/']) anchors.get(prefix + 'preview/connect/index.html').add(selector)
 }
 
 let checked = 0
@@ -105,3 +111,4 @@ for (const scenario of ['standard', 'expired', 'retry', 'denied']) {
   )
 }
 console.log(`Checked ${anchors.size} HTML pages, ${checked} local references and four demo scenarios`)
+checkStarters(read)

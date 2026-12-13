@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "esbuild": "0.28.2",
+    "fflate": "0.8.4",
     "highlight.js": "11.12.0",
     "markdown-it": "15.0.3",
     "zod": "4.6.6"

@@ -14,7 +14,7 @@
 - **Use your existing stack.** Embed the SDK in TypeScript or share one gateway across Go, Python and Java services.
 - **Reuse DSH plugins.** Search npm and GitHub, pin a release and discover its tool schemas. Compatible plugins need no custom adapter.
 
-**Try online**　[Run a workflow](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/)　·　[Browse plugins](https://yuhangwu97.github.io/dsh-app-sdk/preview/plugins/)　·　[Test retrieval](https://yuhangwu97.github.io/dsh-app-sdk/preview/knowledge/)
+**Try online**　[Run a workflow](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/)　·　[Browse plugins](https://yuhangwu97.github.io/dsh-app-sdk/preview/plugins/)　·　[Get a plugin starter](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/connect/)　·　[Test retrieval](https://yuhangwu97.github.io/dsh-app-sdk/preview/knowledge/)
 
 ## Can I still return order A41?
 
@@ -66,6 +66,8 @@ const flow = dag({ concurrency: 2 })
 From the built checkout, run `node dist/cli.js init knowledge handbook` to create a standalone assistant. Substitute another template and directory to change the application. [Run a template →](examples/templates/README.md)
 
 ## Find a plugin and call its tools
+
+For a first run, [get the calculator starter](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/connect/#dsh-calc-tool%400.1.0). Extract the project and follow its README to run the included example locally.
 
 From an [existing SDK project](docs/distribution.md), search the community feeds and preview the pinned package.
 

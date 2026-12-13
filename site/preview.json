@@ -4,5 +4,7 @@
     "plugin-directory.html": "19f0f36570dacd22bc1e2581ab292c24c2755ab81c01a7a7541067e52393d0a0",
     "knowledge-check.html": "148862eac491e1d55be85ebb33f8dad10dccbce93a0e4d4bd3bdcf62b8b102cc",
     "community-checks.json": "4e6e35acfd051ef6f36a5fc7e331c060ffa1dcf1b23c107ad9a714cdd185c47e"
-  }
+  },
+  "sourceLockSha256": "0dd85e55b0269b3eb40a8e4eb5f85f073a5b11dcbd8ed8ce194713a8e1b2d3e7",
+  "sdkIntegrity": "sha512-TKf6j99PKLfBnKhw/f9Y6oNr0xYmvQ+hR0i1Ij5K97mIxkcDX2tRsqNEFa54P6bOef6kOOCUZQ/T07VcLBUf6w=="
 }

@@ -1,0 +1,330 @@
+.builder {
+  padding-block: 34px 90px;
+}
+.builder [hidden] {
+  display: none !important;
+}
+.builder-intro {
+  margin: 24px 0 32px;
+}
+.builder-intro h1 {
+  font-size: clamp(28px, 4vw, 42px);
+}
+.builder-intro p {
+  max-width: 780px;
+  margin-top: 10px;
+}
+.kit {
+  display: grid;
+  grid-template-columns: minmax(250px, 30%) minmax(0, 1fr);
+  gap: clamp(28px, 5vw, 68px);
+  align-items: start;
+}
+.picker {
+  position: sticky;
+  top: calc(var(--top) + 24px);
+  padding: 22px 0;
+  min-width: 0;
+}
+.builder label {
+  display: block;
+  font-size: 15px;
+  font-weight: 630;
+}
+.pin-filter,
+.builder .field {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 8px;
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  margin: 8px 0;
+  font-size: 14px;
+}
+.pin-filter .ic {
+  color: var(--mute);
+  flex-shrink: 0;
+}
+.pin-filter input {
+  border: 0;
+  outline: none;
+  background: none;
+  min-width: 0;
+  flex: 1;
+}
+.pin-filter:focus-within,
+.builder .field:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.pin-label {
+  font-weight: 560;
+  font-size: 13px;
+  margin: 24px 0 8px;
+  color: var(--dim);
+}
+.sample-options a,
+.pin-hits a {
+  overflow-wrap: anywhere;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  margin: 3px 0;
+}
+.sample-options a[aria-current] {
+  color: var(--accent);
+  background: var(--tint);
+  font-weight: 640;
+}
+.sample-options a:hover,
+.pin-hits a:hover {
+  background: var(--surface);
+  color: var(--accent);
+}
+.sample-options code {
+  margin-left: auto;
+  color: var(--dim);
+  font-size: 12px;
+}
+.pin-hits {
+  max-height: 45vh;
+  overflow: auto;
+}
+.pin-hits a {
+  font: 13px/1.55 var(--mono);
+}
+.picker .more {
+  margin-top: 22px;
+}
+.project {
+  min-width: 0;
+  border-radius: 16px;
+  padding: clamp(20px, 3vw, 34px);
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 30px #032e2210;
+}
+.selected-top,
+.kit-controls,
+.label-row,
+#files nav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.selected-top,
+#kit-note,
+#reset-kit,
+#inspect,
+.builder small {
+  font-size: 13px;
+  color: var(--dim);
+}
+#provider {
+  font: 600 13px var(--mono);
+  padding: 5px 9px;
+  border-radius: 5px;
+  color: var(--accent);
+  background: var(--tint);
+}
+.kit-version {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+#pin-name {
+  margin: 14px 0 4px;
+  overflow-wrap: anywhere;
+  font: 600 clamp(18px, 2.2vw, 25px)/1.35 var(--mono);
+  letter-spacing: -0.04em;
+}
+#inspect,
+#reset-kit,
+#kit-note,
+.breadcrumbs a:hover,
+#historical summary {
+  color: var(--accent);
+}
+#inspect:hover,
+#reset-kit:hover {
+  text-decoration: underline;
+}
+#inspect .ic {
+  width: 14px;
+  vertical-align: middle;
+}
+#commit-row,
+#context-note,
+.label-row,
+#local-steps {
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+  margin-top: 20px;
+}
+.label-row {
+  justify-content: space-between;
+}
+.builder .field {
+  font: 14px/1.6 var(--mono);
+  background: var(--surface);
+}
+.builder textarea.field {
+  display: block;
+  resize: vertical;
+  min-height: 86px;
+}
+.builder label[for='arguments'] {
+  margin-top: 16px;
+}
+.builder small {
+  font: 12px var(--mono);
+  margin-left: 6px;
+}
+.project p,
+#context-note {
+  font-size: 14px;
+}
+#historical {
+  font-size: 14px;
+  margin: 14px 0;
+}
+#historical pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  background: var(--surface);
+  padding: 16px;
+  border-radius: 8px;
+  margin-top: 10px;
+}
+#kit-error:not(:empty),
+#kit-note:not(:empty) {
+  margin-top: 12px;
+}
+#kit-error,
+.bad-pin {
+  color: #b53619;
+}
+[data-theme='dark'] #kit-error,
+[data-theme='dark'] .bad-pin {
+  color: #ff9279;
+}
+.kit-controls {
+  margin-top: 20px;
+}
+.kit-controls button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+#files {
+  margin: 22px 0;
+}
+#files nav {
+  gap: 6px;
+}
+#files nav button {
+  font: 12px var(--mono);
+  padding: 8px;
+  border-radius: 6px;
+}
+#files nav button:hover,
+#files nav [aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--tint);
+}
+#files pre {
+  max-height: 420px;
+}
+.builder .snippet {
+  margin: 12px 0 18px;
+}
+.builder .snippet pre {
+  font-size: 13px;
+}
+#local-steps {
+  margin-top: 30px;
+  padding-top: 26px;
+}
+#local-steps h3 {
+  margin-bottom: 10px;
+}
+#local-steps .more {
+  margin-top: 22px;
+}
+@media (max-width: 880px) {
+  .kit {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .picker {
+    position: static;
+    padding: 0;
+  }
+  .sample-options {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+  }
+  .sample-options .pin-label {
+    grid-column: 1/-1;
+    margin: 12px 0 4px;
+  }
+  .sample-options a {
+    background: var(--surface);
+    margin: 0;
+  }
+  .picker .more {
+    margin-top: 12px;
+  }
+  .builder-intro {
+    margin: 16px 0 22px;
+  }
+}
+@media (max-width: 560px) {
+  .builder {
+    padding-block: 22px 54px;
+  }
+  .builder-intro p {
+    font-size: 14px;
+  }
+  .builder .field,
+  .pin-filter input {
+    font-size: 16px;
+  }
+  .project {
+    padding: 17px;
+  }
+  .sample-options a {
+    display: block;
+    padding: 8px 12px;
+  }
+  .sample-options code {
+    display: block;
+  }
+  .sample-options .ic {
+    display: none;
+  }
+  .kit-controls .btn {
+    width: 100%;
+  }
+  .selected-top {
+    gap: 7px;
+  }
+  .selected-top,
+  .kit-version {
+    font-size: 11px;
+  }
+  .breadcrumbs {
+    flex-wrap: wrap;
+  }
+}
+#use-sample {
+  margin-top: 12px;
+}

@@ -26,8 +26,9 @@ on('#theme', () => {
     localStorage.setItem('dsh-app-theme', root.dataset.theme)
   } catch {}
 })
+const openMenus = () => $$('#menu[aria-expanded=true], .doc-toggle[aria-expanded=true]')
 document.addEventListener('click', (e) => {
-  for (const button of $$('[aria-expanded=true]')) {
+  for (const button of openMenus()) {
     const target = document.getElementById(button.getAttribute('aria-controls'))
     if (target && !target.contains(e.target) && !button.contains(e.target)) toggle(button)
   }
@@ -149,7 +150,7 @@ document.addEventListener('keydown', (e) => {
     if (dialog.open) dialog.close()
     else search()
   }
-  if (e.key === 'Escape') for (const btn of $$('[aria-expanded=true]')) toggle(btn)
+  if (e.key === 'Escape') for (const btn of openMenus()) toggle(btn)
   if (!dialog.open || e.target !== input) return
   const links = Array.from(output.querySelectorAll('a'))
   if (!links.length) return

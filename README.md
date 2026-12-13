@@ -14,7 +14,7 @@
 - **已有业务服务**　用 TypeScript 嵌入 SDK，或从 Go、Python、Java 调用同一个网关。
 - **已有 DSH 插件**　搜索 npm 和 GitHub，锁定版本后自动发现工具和参数。兼容的插件无需逐个适配。
 
-**在线体验**　[试跑四种售后场景](https://yuhangwu97.github.io/dsh-app-sdk/preview/)　·　[浏览插件市场](https://yuhangwu97.github.io/dsh-app-sdk/preview/plugins/)　·　[打开知识库验收台](https://yuhangwu97.github.io/dsh-app-sdk/preview/knowledge/)
+**在线体验**　[试跑四种售后场景](https://yuhangwu97.github.io/dsh-app-sdk/preview/)　·　[浏览插件市场](https://yuhangwu97.github.io/dsh-app-sdk/preview/plugins/)　·　[生成插件示例](https://yuhangwu97.github.io/dsh-app-sdk/preview/connect/)　·　[打开知识库验收台](https://yuhangwu97.github.io/dsh-app-sdk/preview/knowledge/)
 
 ## 从一个售后问题开始
 
@@ -66,6 +66,8 @@ const flow = dag({ concurrency: 2 })
 在已构建的仓库中执行 `node dist/cli.js init knowledge handbook` 生成独立知识助手。其他模板只需换掉模板名和目录名。[运行模板 →](examples/templates/README.md)
 
 ## 搜到插件，直接调用
+
+第一次试用可以[下载计算器示例项目](https://yuhangwu97.github.io/dsh-app-sdk/preview/connect/#dsh-calc-tool%400.1.0)。项目里有调用代码和参数，解压后按 README 在本机运行。
 
 在[已安装 SDK 的项目](docs/distribution.md#中文说明)里试一次。搜索在本地匹配关键词，预演会列出准备安装的版本。
 

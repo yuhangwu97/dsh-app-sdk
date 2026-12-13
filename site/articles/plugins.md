@@ -1,5 +1,13 @@
 配送系统记录了 2 公里，工单却要求填写米数。用一个单位换算插件，看看 SDK 如何找到可执行的代码、识别工具，再核对返回的 2,000 米。
 
+## 从市场下载一个示例项目
+
+还没有 Node.js 项目？在[插件市场](https://yuhangwu97.github.io/dsh-app-sdk/preview/plugins/)选择有安装来源的 npm 包或 GitHub 仓库，打开[接入向导](https://yuhangwu97.github.io/dsh-app-sdk/preview/connect/)生成并下载项目。网页只生成文件，第三方插件在本机运行。已有 SDK 项目可直接跳到下一节。
+
+1. 解压后在项目目录执行 `npm ci --ignore-scripts`，再用 `npm run preview` 核对来源。预演不会执行插件。
+2. 审查源码和依赖后，执行 `npm run setup -- --trust`。这一步会运行插件代码。若 GitHub 项目尚未锁定版本，按预演提示把完整的 40 位提交号一并传给安装命令。
+3. 用 `npm start` 查看实际工具及参数。本版为四款实测插件提供了调用样例。其他插件先按工具定义填写 `args.json`，再把 `npm run call -- <tool> args.json` 中的 `<tool>` 换成工具名。找不到工具时先核对安装版本和注册名，参数报错时核对必填字段与类型。
+
 ## 先确认将要运行哪一份代码
 
 在[已安装 SDK 的项目](../../docs/distribution.md)中执行以下命令。示例使用 Node.js 24.9+ 和本地脚本模型，不需要 DeepSeek 密钥。

@@ -32,8 +32,10 @@ npm run check --prefix site
 
 - `content.mjs` 管理导航顺序、中文和英文标题。参考页复用 `docs/`、客户端 README 和 OpenAPI 文档。部分技术参考保留原文的双语编排。
 - `articles/` 每个主题使用 `name.md` 和 `name.en.md`。标题由模板生成。文章里的文件链接相对源文档书写，构建器会转换成站内链接或 GitHub 源码链接。
-- `preview.json` 指定已经发布的 GitHub 预览版本和三个文件的哈希。发布新版本后，对照该版本的 SHA256SUMS、仓库文档和实测结果再更新。不要使用可变的 latest 地址。预览资源与发布包逐字节一致。
+- `preview.json` 指定已经发布的 GitHub 预览版本和三个文件的哈希。发布新版本后，对照该版本的 SHA256SUMS、仓库文档和实测结果再更新。不要使用可变的 latest 地址。知识库验收台、调用记录与 `preview/plugins/offline.html` 保留发布原件。在线市场从校验通过的目录读取 JSON，使用 SDK 渲染器加入项目生成入口。
+- `connect.mjs` 从同一份目录生成可选来源和必要的内置配置。`connect-ui.js` 仅在浏览器生成 Node.js 项目和 ZIP，示例回执匹配到具体版本或提交。安装与执行由开发者在本机确认。
+- 示例项目使用 `npm ci --ignore-scripts`。升级预览时，在 `preview.json` 记录发布标签下 `package-lock.json` 的 SHA-256，以及经 SHA256SUMS 核验的 SDK tgz 的 SHA-512 SRI。构建优先使用校验一致的本地锁文件，主分支依赖变动后回读该标签。生成的锁文件只固定 SDK 运行依赖，社区插件在显式信任后单独安装。
 - `demo.ts` 在浏览器直接使用仓库当前的 `src/dag.ts` 和 `src/core.ts`。浏览器适配仅替换可取消的延迟函数。订单与身份是合成数据，未接入在线模型、插件执行器或生产系统。实际 DSH 工作流可在仓库根目录安装 SDK 依赖后运行 `npm run demo:support`。
-- `check.mjs` 检查本地链接、锚点、搜索记录和四个工作流用例。站点不收集模型密钥，不依赖外部搜索服务。
+- `check.mjs` 检查本地链接、锚点、搜索记录、四个工作流用例、可生成项目的全部来源和实测调用样例。站点不收集模型密钥，不依赖外部搜索服务。
 
 [Pages 工作流](../.github/workflows/pages.yml) 在相关 PR 上构建并核对页面。合入 main 或从 main 手动运行后，仅部署 `site/dist`。GitHub Releases 的校验和包分发由其他工作流管理。

@@ -81,6 +81,7 @@ test('CLI renders the SDK catalog offline with no implicit probe, install or ove
   )
   assert.ok(data.items.every((i) => !i.check))
   assert.match(html, /default-src 'none'/)
+  assert.doesNotMatch(html, /\/dsh-app-sdk\//, 'CLI output keeps navigation offline')
   for (const tag of ['script', 'style']) {
     const content = html.split('<' + tag + '>')[1].split('</' + tag + '>')[0]
     const digest = createHash('sha256').update(content).digest('base64')

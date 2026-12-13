@@ -2,8 +2,10 @@ import type { Directory, Listing, Evidence } from './market-view.js'
 
 // Keep the page self-contained. Only these two fixed blocks can execute or
 // style the document. Untrusted JSON stays in an inert script data block.
-export function renderPage(data: Directory, digest: (value: string) => string) {
-  const script = '(' + mount.toString() + ')()'
+export function renderPage(data: Directory, digest: (value: string) => string, pages = false) {
+  // Only the site build opts in. Neither the CLI nor a listing supplies a URL.
+  const root = pages === true ? ',"/dsh-app-sdk/"' : ''
+  const script = '(' + mount.toString() + ')(' + directorySelector.toString() + root + ')'
   const payload = JSON.stringify(data).replaceAll('<', '\\u003c')
   return `<!doctype html>
 <html lang="en"><head>
@@ -51,6 +53,12 @@ header div,header strong,.bar,nav,#overview,.switch,.command{display:flex;align-
 header div{height:66px}
 header strong{font-size:18px;letter-spacing:-.4px;margin-right:auto}
 header svg{color:var(--accent)}
+#preview,.starter{color:var(--accent);font-weight:600;text-decoration:none}
+#preview{font-size:14px}
+#preview:hover{text-decoration:underline;text-underline-offset:4px}
+.starter{display:inline-flex;align-items:center;justify-content:center;gap:18px;border-radius:8px;background:var(--accent);color:white;padding:10px 16px;margin:4px 0 10px;font-size:14px}
+.starter::after{content:"→"}
+.starter:hover{background:#014d45}
 #local,.sub,nav,#overview,.origin{color:var(--text);font-size:13px}
 #local::before,.badge::before{display:inline-block;vertical-align:2px;content:"";width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:6px}
 #local::before{background:#0f9470}
@@ -106,10 +114,31 @@ select{max-width:none}
 .detail #panel,.back{display:block}
 .back{margin-bottom:10px}
 #local{display:none}
+.starter{width:100%}
+}
+@media(max-width:520px){
+header div{height:auto;min-height:66px;flex-wrap:wrap;gap:4px;padding-block:10px}
+#preview{order:1;width:100%;padding-block:4px}
 }
 `
-// Serialized after tsc, so this function must not close over module bindings.
-function mount() {
+// Both functions are serialized for the standalone HTML and must not close over module bindings.
+export function directorySelector(item: Listing) {
+  // Use only the normalized source selector produced by the SDK. Never turn a
+  // display name, repository URL, report or third-party command into shell text.
+  if (item.catalog) return item.catalog.package + '@' + item.catalog.version
+  const market = item.market
+  if (!market?.selector || !/^[A-Za-z0-9@][\p{L}\p{N}_.@~+:/-]*$/u.test(market.selector))
+    return null
+  if (market.source === 'github')
+    return market.selector.startsWith('github:') ? market.selector : null
+  return market.source === 'npm' &&
+    market.compatible &&
+    market.selector === market.package + '@' + market.version
+    ? market.selector
+    : null
+}
+
+function mount(selector: typeof directorySelector, siteRoot = '') {
   const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
   const { items, indexed, report }: Directory = JSON.parse(get('data').textContent!)
   const input = get<HTMLInputElement>('query')
@@ -125,6 +154,12 @@ function mount() {
   const workspace = get('workspace')
   let chinese = navigator.language.startsWith('zh')
   const t = (en: string, zh: string) => (chinese ? zh : en)
+  const previewPath = () => siteRoot + t('en/preview/', 'preview/')
+  const preview = siteRoot ? document.createElement('a') : null
+  if (preview) {
+    preview.id = 'preview'
+    get('local').replaceWith(preview)
+  }
   const number = (value: number) => value.toLocaleString(chinese ? 'zh-CN' : 'en-US')
   const size = 10
   let page = 0
@@ -163,21 +198,6 @@ function mount() {
       : item.package + '@' + item.version
   }
 
-  function selector(item: Listing) {
-    // Use only the normalized source selector produced by the SDK. Never turn a
-    // display name, repository URL, report or third-party command into shell text.
-    if (item.catalog) return item.catalog.package + '@' + item.catalog.version
-    const market = item.market
-    if (!market?.selector || !/^[A-Za-z0-9@][\p{L}\p{N}_.@~+:/-]*$/u.test(market.selector))
-      return null
-    if (market.source === 'github')
-      return market.selector.startsWith('github:') ? market.selector : null
-    return market.source === 'npm' &&
-      market.compatible &&
-      market.selector === market.package + '@' + market.version
-      ? market.selector
-      : null
-  }
   function unavailable(item: Listing) {
     const market = item.market
     if (!market) return t('This report contains no install source.', '这条报告未提供安装来源。')
@@ -207,6 +227,13 @@ function mount() {
     if (!target) {
       panel.append(element('p', t('Browse only. ', '仅浏览。') + unavailable(item)))
       return
+    }
+    if (preview) {
+      const starter = document.createElement('a')
+      starter.className = 'starter'
+      starter.textContent = t('Get starter project', '生成示例项目')
+      starter.href = previewPath() + 'connect/#' + encodeURIComponent(target)
+      panel.append(starter)
     }
     const prefix = 'npx --no-install dsh-app plugins '
     const install = prefix + 'install ' + target
@@ -475,7 +502,10 @@ function mount() {
   function translate() {
     document.documentElement.lang = t('en', 'zh-CN')
     get('language').textContent = t('中文', 'English')
-    get('local').textContent = t('Offline', '离线浏览')
+    if (preview) {
+      preview.href = previewPath()
+      preview.textContent = t('← Developer preview', '← 返回开发预览')
+    } else get('local').textContent = t('Offline', '离线浏览')
     get('heading').textContent = t('Plugin directory', '插件目录')
     const overview = get('overview')
     overview.replaceChildren(

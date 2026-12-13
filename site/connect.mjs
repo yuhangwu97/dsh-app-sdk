@@ -1,0 +1,154 @@
+import { createHash } from 'node:crypto'
+import { directorySelector, renderPage } from '../src/market-page.ts'
+import { starterPackage } from './assets/starter.js'
+import { build } from 'esbuild'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+// Only read inert data from the checksum-verified directory. The original release
+// stays downloadable. Re-render the online edition with the same SDK renderer.
+export function buildDirectory({ bytes, source, put }) {
+  const block = bytes
+    .toString('utf8')
+    .match(/<script id="data" type="application\/json">([\s\S]*?)<\/script>/)
+  if (!block) throw Error('No directory data found in the pinned release')
+  const data = JSON.parse(block[1])
+  const digest = (value) => createHash('sha256').update(value).digest('base64')
+  const online = renderPage(data, digest, true)
+  put('preview/plugins/index.html', online)
+  const selectors = new Set()
+  const settings = {}
+  const bundled = ['plugins', 'community-plugins', 'dsh-plugins'].flatMap((file) =>
+    JSON.parse(source('examples/' + file + '.json')),
+  )
+  for (const item of data.items) {
+    const selector = directorySelector(item)
+    if (!selector) continue
+    selectors.add(selector)
+    const { catalog } = item
+    if (catalog) {
+      const match = bundled.find(
+        (p) => p.id === catalog.id && p.package === catalog.package && p.version === catalog.version,
+      )
+      // Keep only explicit host-provided settings. Do not copy catalog metadata,
+      // probes or configuration strings from a marketplace into project files.
+      if (match?.config || match?.contextIncludes)
+        settings[selector] = { config: match.config, contextIncludes: match.contextIncludes }
+    }
+  }
+  put('assets/plugin-pins.json', JSON.stringify({ selectors: [...selectors].sort(), settings }))
+}
+
+export async function buildConnect(out, options) {
+  await buildStarterLock(options)
+  await build({
+    entryPoints: [fileURLToPath(new URL('./connect-ui.js', import.meta.url))],
+    outfile: join(out, 'assets/connect.js'),
+    bundle: true,
+    platform: 'browser',
+    format: 'esm',
+    target: 'es2022',
+    minify: true,
+  })
+}
+
+export function connector({ t, home, base, icon, version, esc, receipts }) {
+  const names = {
+    calc: t('表达式计算', 'Calculator'),
+    pace_calc: t('配速换算', 'Running pace'),
+    count_text: t('中英文计数', 'Word count'),
+    convert_unit: t('单位换算', 'Unit conversion'),
+  }
+  return `<main class="wrap compact builder" id="main">
+  <link rel="stylesheet" href="${base}assets/connect.css">
+  <div class="breadcrumbs"><a href="${home}preview/">${t('开发预览', 'Developer preview')}</a> ${icon('next')} <a href="${base}preview/plugins/">${t('插件市场', 'Plugin directory')}</a> ${icon('next')} Node.js</div>
+  <div class="builder-intro"><h1>${t('生成插件示例项目', 'Build a plugin starter')}</h1>
+    <p>${t('选择一个社区插件，把安装、工具发现和调用示例一起下载。项目在浏览器生成，不上传参数，不执行插件。', 'Choose a plugin and download a Node.js project for installation, discovery and direct calls. Files are built in this browser. No inputs are uploaded and no plugin runs here.')}</p>
+  </div>
+  <noscript>${t('请启用 JavaScript 以在浏览器内生成文件。', 'Enable JavaScript to generate files locally.')}</noscript>
+  <div id="loading" role="status">${t('正在读取版本清单…', 'Reading the version catalog…')}</div>
+  <div class="kit" hidden>
+    <aside class="picker">
+      <label for="find-pin">${t('选择插件', 'Choose a plugin')}</label>
+      <div class="pin-filter">${icon('search')}<input id="find-pin" type="search" maxlength="1024" autocomplete="off" placeholder="${t('包名或 GitHub 仓库', 'Package or GitHub repo')}"></div>
+      <div class="pin-hits" hidden></div>
+      <div class="sample-options"><div class="pin-label">${t('带实测回执的示例', 'Tested examples')}</div>
+      ${receipts.calls.map((item) => `<a data-sample="${esc(item.selector)}" href="#${encodeURIComponent(item.selector)}"><span>${esc(names[item.tool] || item.tool)}</span><code>${esc(item.tool)}</code>${icon('next')}</a>`).join('')}
+      </div>
+      <a class="more" href="${base}preview/plugins/">${t('按用途浏览插件市场', 'Browse by category')} ${icon('arrow')}</a>
+    </aside>
+    <section class="project">
+      <div class="bad-pin" hidden role="alert">${t('此来源不在本版可生成项目的清单中。请核对链接，或从列表中选择一个插件。', 'This selection is unavailable in the current release. Check the link or choose another plugin.')}</div>
+      <div class="selection" hidden>
+        <div class="selected-top"><span id="provider"></span><span id="proof"></span><span class="kit-version">SDK ${esc(version)}</span></div>
+        <h2 id="pin-name"></h2>
+        <a id="inspect" rel="noreferrer" target="_blank">${t('查看插件来源', 'Inspect plugin source')} ${icon('open')}</a>
+        <div id="commit-row" hidden><label for="commit">${t('GitHub 提交号', 'GitHub commit SHA')}</label>
+          <input class="field" id="commit" spellcheck="false" maxlength="128" placeholder="${t('可选，粘贴完整的 40 位提交号', 'Optional 40-character SHA')}">
+          <p>${t('留空时，先在本机预演并审查提交，再将完整提交号传给安装脚本。', 'If blank, preview locally and review the commit before passing its full SHA to setup.')}</p>
+          <a id="use-sample" class="more" hidden>${t('使用实测提交和参数', 'Load the tested commit and inputs')} ${icon('arrow')}</a></div>
+        <div id="context-note" hidden>${t('此插件只注入上下文。安装时 SDK 会验证指定的上下文标记，没有可直接调用的工具。', 'This extension provides context only. The SDK verifies its marker at setup. There is no direct tool call.')}</div>
+        <div id="argument-form">
+          <div class="label-row"><label for="method">${t('工具名', 'Tool name')}</label><button type="button" id="reset-kit">${t('重置参数', 'Reset inputs')}</button></div>
+          <input class="field" id="method" maxlength="64" spellcheck="false" placeholder="${t('可留空，安装后通过 npm start 查看', 'Optional. Run npm start to discover tools')}">
+          <label for="arguments">${t('调用参数', 'Arguments')} <small>args.json</small></label>
+          <textarea class="field" id="arguments" rows="4" spellcheck="false" maxlength="64000"></textarea>
+          <p>${t('参数会写进下载文件。请使用合成数据，避免填写凭据、个人信息或客户资料。', 'Arguments are saved in the ZIP. Use synthetic values only. Omit credentials, personal and customer data.')}</p>
+        </div>
+        <details id="historical" hidden><summary>${t('查看发布时的调用回执', 'View recorded invocation')}</summary><pre></pre></details>
+        <p id="kit-error" role="alert"></p>
+        <div class="kit-controls"><button type="button" class="btn primary" id="save-kit">${icon('download')} ${t('下载示例项目', 'Download starter')} · ZIP</button>
+        <button type="button" class="btn" id="view-kit" aria-expanded="false" aria-controls="files">${icon('source')} ${t('查看项目文件', 'View files')}</button></div>
+        <div role="status" id="kit-note"></div>
+        <div id="files" hidden><nav aria-label="${t('项目文件', 'Project files')}"></nav><div class="snippet"><div><span></span><button type="button" class="copy">${icon('copy')}${t('复制', 'Copy')}</button></div><pre tabindex="0"><code></code></pre></div></div>
+        <section id="local-steps"><h3>${t('在本机运行', 'Run locally')}</h3>
+          <p>${t('解压 ZIP，进入包含 package.json 的目录。使用 Node.js 24.9+，先核对来源，检查预演结果。', 'Extract the ZIP and open the folder containing package.json. Use Node.js 24.9+ to preview the source.')}</p>
+          <div class="snippet"><div><span>${t('准备与预演', 'Install SDK & preview')}</span><button class="copy" type="button">${icon('copy')}${t('复制', 'Copy')}</button></div><pre><code>npm ci --ignore-scripts
+npm run preview</code></pre></div>
+          <p id="trust-hint"></p>
+          <div class="snippet"><div><span>${t('审核通过后执行', 'After review')}</span><button type="button" class="copy">${icon('copy')}${t('复制', 'Copy')}</button></div><pre><code id="setup-cmd"></code></pre></div>
+          <p id="call-hint"></p>
+          <div class="snippet" id="call-block"><div><span>${t('确认工具和参数后调用', 'After checking the tool and inputs')}</span><button type="button" class="copy">${icon('copy')}${t('复制', 'Copy')}</button></div><pre><code id="call-cmd"></code></pre></div>
+          <a class="more" href="${home}articles/plugins/">${t('了解安装与回执校验原理', 'How installation and receipts work')} ${icon('arrow')}</a>
+        </section>
+      </div>
+    </section>
+  </div>
+  <script type="module" src="${base}assets/connect.js"></script>
+  </main>`
+}
+
+// The starter is a consumer of the published tarball. Reuse its production
+// dependency tree without resolving hundreds of ranges in every new project.
+async function buildStarterLock({ config, source, put }) {
+  const { version, sourceLockSha256, sdkIntegrity } = config
+  const hash = (data) => createHash('sha256').update(data).digest('hex')
+  let text = source('package-lock.json')
+  if (hash(text) !== sourceLockSha256) {
+    // main can advance independently of the preview version.
+    const url =
+      'https://raw.githubusercontent.com/yuhangwu97/dsh-app-sdk/v' + version + '/package-lock.json'
+    const response = await fetch(url, { signal: AbortSignal.timeout(30000) })
+    if (!response.ok) throw Error('Cannot read published SDK lockfile')
+    text = await response.text()
+  }
+  if (hash(text) !== sourceLockSha256) throw Error('Release lockfile checksum mismatch')
+  const { packages } = JSON.parse(text)
+  const { name, devDependencies, ...sdk } = packages['']
+  const app = starterPackage(version)
+  const resolved = app.dependencies[name]
+  if (!resolved || sdk.version !== version || !/^sha512-[A-Za-z0-9+/]{86}==$/.test(sdkIntegrity)) {
+    throw Error('Release metadata does not match the selected SDK')
+  }
+  const lock = {
+    name: app.name,
+    lockfileVersion: 3,
+    requires: true,
+    packages: {
+      '': { name: app.name, dependencies: app.dependencies, engines: app.engines },
+      ['node_modules/' + name]: { ...sdk, resolved, integrity: sdkIntegrity },
+      ...Object.fromEntries(Object.entries(packages).filter(([path, item]) => path && !item.dev)),
+    },
+  }
+  put('assets/starter-' + version + '.lock.json', JSON.stringify(lock, null, 2) + '\n')
+}
