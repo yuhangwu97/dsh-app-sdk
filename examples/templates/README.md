@@ -6,6 +6,7 @@ In a generated directory, install the pinned SDK with `npm install --ignore-scri
 
 | Template | Command | Behavior |
 | --- | --- | --- |
+| general | `npm start` | Check capabilities with no model key. 启动 DSH 并列出当前插件、工具和技能。 |
 | knowledge | `npm start -- 差旅报销` | Quote the best passage with its version. Set HANDBOOK to a local Markdown path to change the source. 替换 Markdown 手册后可以查询自己的资料。 |
 | support | `npm start -- A41` or `npm start -- B12` | Look up an order, check eligibility and draft a reply. 订单分别在退货期内和期外。 |
 | approval | `npm start`, `npm start -- approve`, `npm start -- reject` | Simulate an expense request, approval or rejection. 只有审批通过后才会在内存中记账。 |
@@ -15,3 +16,19 @@ Each start creates a fresh demo with synthetic users. No real money moves. Repla
 Knowledge and support use a scripted model by default. Only set USE_DEEPSEEK=1 with a server-side DEEPSEEK_API_KEY if you have approval to send the input and selected passages or tool results to the provider. Online runs may incur charges.
 
 每次启动创建独立样例。上线前应替换身份校验和存储，使用独立的审核人身份，保留幂等键。只有在允许向服务商发送问题、命中的文档或工具结果时，才同时设置 USE_DEEPSEEK=1 和服务端 DEEPSEEK_API_KEY。在线调用可能产生费用。
+
+## General agent · 通用 Agent
+
+In the generated general project, run these commands after installing the SDK. The first two commands install and execute trusted plugin code. The last command requires a local compatible model service. Omit the question for a local capability check.
+
+在通用项目中安装 SDK 后，先审查要运行的插件，再安装并检查。最后一行需要本机已启动兼容服务，去掉问题即可只检查能力。
+
+```sh
+npx --no-install dsh-app plugins install calculator
+DSH_PLUGIN_MANIFEST=./plugins.json npm start
+DSH_PLUGIN_MANIFEST=./plugins.json DSH_APP_BASE_URL=http://127.0.0.1:8080/v1 DSH_APP_MODEL=default_model npm start -- 'Calculate 157 * 263 using a tool'
+```
+
+Set `DSH_SKILL` to one reviewed SKILL.md file or its directory. For official DeepSeek, omit `DSH_APP_BASE_URL`, set `USE_DEEPSEEK=1` and provide `DEEPSEEK_API_KEY` in the server environment. For compatible endpoints, keep credentials in `DSH_APP_API_KEY`. Questions, enabled instructions and tool outputs can reach the selected provider. Calls may incur charges.
+
+`DSH_SKILL` 指向可信 SKILL.md 或所在目录。官方 DeepSeek 模式要移除 `DSH_APP_BASE_URL`，设置 `USE_DEEPSEEK=1` 和服务端 `DEEPSEEK_API_KEY`。兼容服务使用独立的 `DSH_APP_API_KEY`。提问、技能正文和工具结果可能发给模型，在线调用可能产生费用。

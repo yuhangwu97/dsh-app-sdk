@@ -7,7 +7,7 @@
 Use Node.js 24.9+ to create a standalone knowledge assistant. No model key is required.
 
 ```sh
-npm exec --yes --ignore-scripts --package=https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.7/yuhangwu97-dsh-app-sdk-0.1.0-dev.7.tgz -- dsh-app init knowledge handbook
+npm exec --yes --ignore-scripts --package=https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.8/yuhangwu97-dsh-app-sdk-0.1.0-dev.8.tgz -- dsh-app init knowledge handbook
 cd handbook
 npm install --ignore-scripts
 npm start -- 差旅报销
@@ -15,11 +15,12 @@ npm start -- 差旅报销
 
 | Template | First run | Adapt it |
 | --- | --- | --- |
+| [general](../examples/templates/general.mjs) | `npm start` checks registered capabilities | Select plugins, instructions and a model endpoint |
 | [knowledge](../examples/templates/knowledge.mjs) | Retrieve the 30-day expense policy and its revision | Point `HANDBOOK` at local Markdown and pass your own search term |
 | [support](../examples/templates/support.mjs) | `npm start -- A41` returns 4 days left. `B12` is expired. | Connect your order service and keep authorization in the tool |
 | [approval](../examples/templates/approval.mjs) | Start pending. Try `npm start -- approve` or `npm start -- reject`. | Authenticate the reviewer and persist checkpoints |
 
-Replace `knowledge handbook` with `support service-desk` or `approval expenses` and enter the corresponding directory. Each run starts with fresh sample data. [Template guide](../examples/templates/README.md)
+Replace `knowledge handbook` with `general my-agent`, `support service-desk` or `approval expenses` and enter the corresponding directory. Each run starts with fresh sample data. [Template guide](../examples/templates/README.md)
 
 ## Try a return request without an API key
 
@@ -72,7 +73,7 @@ Start the local demo gateway from the repository root. Run clients in a second t
 npm run serve -- --plugins
 ```
 
-**Go 1.22+** · Run `(cd clients/go && go run ./examples/support)`. In your own Go module, run `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0-dev.7`. The package name is `dshapp`.
+**Go 1.22+** · Run `(cd clients/go && go run ./examples/support)`. In your own Go module, run `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0-dev.8`. The package name is `dshapp`.
 
 ```go
 client, err := dshapp.New("http://127.0.0.1:8787", "demo-session")

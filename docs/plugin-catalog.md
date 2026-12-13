@@ -2,6 +2,8 @@
 
 [中文说明](#项目接入) · [Writing a compatibility probe](plugin-compatibility.md)
 
+[Inspect a trusted local plugin or use the native client](dsh.md) · [接入其他 DSH 插件](dsh.md#中文说明)
+
 ## Install in an application
 
 Install the SDK tarball first. Run the following in an npm project with a `package.json`. Review packages and probe inputs before executing them.

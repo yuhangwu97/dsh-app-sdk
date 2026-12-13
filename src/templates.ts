@@ -2,7 +2,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { AppError } from './core.js'
 
-const templates = ['knowledge', 'support', 'approval']
+const templates = ['knowledge', 'general', 'support', 'approval']
 
 /** Create a standalone example under a new directory. Never modify an existing project. */
 export async function scaffoldApp(name: string, dir: string) {

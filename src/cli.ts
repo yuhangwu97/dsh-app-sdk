@@ -17,7 +17,7 @@ const json = flags.includes('--json')
 const markdown = flags.includes('--markdown')
 const args = flags.filter((f) => f !== '--json' && f !== '--markdown')
 const usage =
-  'dsh-app doctor | init [knowledge|support|approval <dir>] | plugins search [term] | plugins discover <index.json> <query> | plugins browse <output.html> [--index index.json] [--report compatibility.json] | plugins create <id> | plugins install <id... | --manifest file> [--dry-run] | plugins list | plugins verify|report <manifest.json | --profile directory> [--json | --markdown]'
+  'dsh-app doctor | init [general|knowledge|support|approval <dir>] | plugins inspect <installed-package|local-path> [--options file.json] | plugins search [term] | plugins discover <index.json> <query> | plugins browse <output.html> [--index index.json] [--report compatibility.json] | plugins create <id> | plugins install <id... | --manifest file> [--dry-run] | plugins list | plugins verify|report <manifest.json | --profile directory> [--json | --markdown]'
 
 function versions() {
   const client = '@deepseek-ai/dsh-sdk-client/package.json'
@@ -211,6 +211,15 @@ async function main() {
   const environment = versions()
   if (environment.client !== environment.runtime)
     throw new AppError('RUNTIME_FAILED', 'DSH version mismatch')
+  if (
+    args[0] === 'plugins' &&
+    args[1] === 'inspect' &&
+    (args.length === 3 || (args.length === 5 && args[3] === '--options'))
+  ) {
+    const { inspectDshPlugin } = await import('./dsh-plugin.js')
+    const options = args[4] ? JSON.parse(await readFile(args[4], 'utf8')) : {}
+    return { ...environment, ...(await inspectDshPlugin(args[2], options)) }
+  }
   if (args.length === 1 && args[0] === 'doctor')
     return { ...environment, ...(await createAgent().ready()) }
   if (isReport || (checkArgs && args[0] === 'plugins' && args[1] === 'verify')) {

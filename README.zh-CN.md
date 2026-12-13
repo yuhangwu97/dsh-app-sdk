@@ -2,17 +2,43 @@
   <img src="docs/assets/cover.svg" width="100%" alt="DSH App SDK · 基于 DeepSeek Harness，支持 TypeScript、Go、Python 和 Java">
 </p>
 
-<h3 align="center">把企业知识、业务工具和人工审批编排成可追溯的 Agent 工作流</h3>
+<h2 align="center">企业级 AI Agent 应用开发框架</h2>
 
 <p align="center">
-  <a href="README.md">English</a>　·　<strong>简体中文</strong>　·　<a href="docs/quickstart.zh-CN.md">快速开始</a>　·　<a href="docs/openapi.json">API</a>　·　<a href="docs/plugin-development.md#中文说明">插件开发</a>　·　<a href="https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.7">下载预览版</a>
+  <a href="README.md">English</a>　·　<strong>简体中文</strong>　·　<a href="docs/quickstart.zh-CN.md">快速开始</a>　·　<a href="docs/openapi.json">API</a>　·　<a href="docs/plugin-development.md#中文说明">插件开发</a>　·　<a href="https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.8">下载预览版</a>
 </p>
 
-**DSH App SDK** 是基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的开源 AI 应用开发框架。保留你现有的订单系统、知识库和权限体系，用熟悉的语言把 Agent 接入业务流程。
+**DSH App SDK** 基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)。在 TypeScript 中直接组合 Agent、知识库、工具和工作流，或让 Go、Python、Java 服务通过同一个网关调用。
 
-让客服助手查订单时只看到当前客户的数据，让知识助手在回答里标出制度原文和版本，让审批助手在需要人做决定时停下来。开发者可以追踪每一步调用了什么工具、依据哪份资料、由谁授权继续。
+已有 Dify、RAGFlow 或内部检索服务？保留现有索引。已有订单、工单和审批系统？通过业务 API 或 MCP 接入。团队可以把操作规范写成 `SKILL.md`，复用 DSH 开源插件，把登录和业务权限留在自己的系统里。
 
-**独立社区项目**　[MIT 许可证](LICENSE)　·　[开发预览 0.1.0-dev.7](docs/distribution.md#中文说明)　·　[部署与隔离边界](docs/enterprise.md#中文说明)
+**独立社区项目**　[MIT 许可证](LICENSE)　·　[开发预览 0.1.0-dev.8](docs/distribution.md#中文说明)　·　[部署与隔离边界](docs/enterprise.md#中文说明)
+
+## 先跑一个通用 Agent
+
+使用 Node.js 24.9+。下面的命令从 GitHub 预览版创建项目，安装计算器插件，启动 DSH 并检查可用工具。无需模型密钥，插件会在本机运行。
+
+```sh
+npm exec --yes --ignore-scripts --package=https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.8/yuhangwu97-dsh-app-sdk-0.1.0-dev.8.tgz -- dsh-app init general my-agent
+cd my-agent
+npm install --ignore-scripts
+npx --no-install dsh-app plugins install calculator
+DSH_PLUGIN_MANIFEST=./plugins.json npm start
+```
+
+看到 `sdk-minimal` 和 `evaluate_expression` 后，按[模板指南](examples/templates/README.md)设置本地模型或官方 DeepSeek，再执行 `DSH_PLUGIN_MANIFEST=./plugins.json npm start -- "用工具计算 157 × 263"`。已有项目可以直接[安装 SDK](docs/distribution.md#中文说明)。
+
+## 接入已有系统
+
+| 已有资产 | 接入方式 | 可验证的结果 |
+| --- | --- | --- |
+| Dify、RAGFlow、自建 RAG | [知识检索](docs/rag.md#中文说明) | 按权限读取已有数据集，保留文档、片段和内容版本 |
+| 企业 API、MCP Server | [业务工具](docs/node-api.zh-CN.md) · [MCP](docs/mcp.md#中文说明) | 指定对模型可见的工具，调用前校验订单等业务权限 |
+| 团队操作规范 | [Agent Skills](docs/skills.md#中文说明) | 先列出名称与简介，只加载选中技能的正文 |
+| DSH 插件、原生工程 | [通用加载与原生入口](docs/dsh.md#中文说明) | 检查已安装包或本地插件，复杂配置可交给上游客户端 |
+| 上线前的检索用例 | [知识库验收台](apps/knowledge-check/README.md) · [下载离线 HTML](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.8/knowledge-check.html) | 用同一份题单检查未命中、误召回和越权结果 |
+
+[端到端接入示例](docs/integrations.md#中文说明)用 Dify 查询退货政策，按 Skill 指令通过 MCP 查签收天数，再调用 DSH 计算器。测试覆盖无权读取和查询中途撤权。Dify 和 RAGFlow 当前做了本地协议测试，接入真实部署后可运行 `npm run test:rag:live` 核对预期文档。
 
 ## 一笔退货咨询，需要哪些系统协作？
 
@@ -26,7 +52,7 @@
 在 Node.js 24.9+ 环境中运行下面的命令。示例使用合成订单和脚本模型，无需 API Key。DSH、业务工具、插件和工作流都会实际执行。
 
 ```sh
-git clone --branch v0.1.0-dev.7 https://github.com/yuhangwu97/dsh-app-sdk.git
+git clone --branch v0.1.0-dev.8 https://github.com/yuhangwu97/dsh-app-sdk.git
 cd dsh-app-sdk
 npm ci --ignore-scripts --no-audit --no-fund
 npm run build
@@ -57,6 +83,7 @@ Go 和 Python 的流程在调用方进程执行。跨进程审批与恢复由服
 
 | 应用 | 创建命令 | 改造入口 |
 | --- | --- | --- |
+| **通用 Agent** | `node dist/cli.js init general my-agent` | 选择插件、Skill 和模型，保留自己的业务入口 |
 | **企业知识助手** | `node dist/cli.js init knowledge handbook` | 用自己的 Markdown 手册替换样例，核对答案和引用版本 |
 | **智能客服** | `node dist/cli.js init support service-desk` | 将订单查询工具接到已有 API，由业务代码判定退货资格 |
 | **审批助手** | `node dist/cli.js init approval expenses` | 接入申请人和审批人的登录身份，只在批准后记账 |
@@ -79,7 +106,7 @@ npm start -- 差旅报销
 
 截图加载了含 **8,154 条记录** 的社区市场快照。SDK 内置目录的 **6 款插件** 在报告所列环境中分别通过独立和组合测试。兼容性报告记录实测结果，不能替代第三方代码安全审查。
 
-[下载离线目录](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.7/plugin-directory.html)　·　[查看验证报告](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.7/compatibility.json)　·　[安装已有插件](docs/plugin-catalog.md#项目接入)　·　[开发自己的插件](docs/plugin-development.md#中文说明)
+[下载离线目录](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.8/plugin-directory.html)　·　[查看验证报告](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.8/compatibility.json)　·　[安装已有插件](docs/plugin-catalog.md#项目接入)　·　[开发自己的插件](docs/plugin-development.md#中文说明)
 
 ## 深入集成
 

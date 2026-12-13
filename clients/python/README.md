@@ -2,7 +2,9 @@
 
 [中文说明](#中文说明) · [Gateway contract](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/http.md) · [Runnable example](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/clients/python/examples/support.py)
 
-Use Python 3.10+ to call the DSH App SDK gateway. The synchronous client has no runtime dependencies outside the standard library. The Node.js gateway runs DSH and controls model credentials, tools, memory and tenant access.
+[DSH App SDK](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/README.md) is an open-source framework for enterprise AI agent applications built on DeepSeek Harness. A Python job can sync an employee handbook and check that answers cite the latest revision. For questions about deadlines, the host can expose your leave API as an authorized tool and load a [reviewed DSH clock plugin](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/plugin-catalog.md) to supply the current time.
+
+The synchronous Python 3.10+ client uses only the standard library. Define workflows locally and call the Node.js gateway over HTTP with JSON responses or SSE progress. The gateway runs DSH and manages model credentials, tools, memory and tenant access.
 
 ## Try the support demo
 
@@ -79,7 +81,9 @@ Send 1–100 unique document IDs per batch. Call `client.sync(changes)` to apply
 
 ## 中文说明
 
-Python 3.10 及以上版本可用，运行时只依赖标准库。Python 调用 HTTP 网关，Node.js 服务负责 DSH、模型凭据、业务工具、会话记忆和租户授权。
+[DSH App SDK](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/README.zh-CN.md) 是基于 DeepSeek Harness 的开源企业级 AI Agent 应用开发框架。Python 任务可以同步员工手册，并核对回答是否引用了最新版本。员工询问请假截止时间时，宿主可将现有请假 API 封装为需授权的工具，供 Agent 查询申请记录，再用[经宿主审核的 DSH 时钟插件](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/plugin-catalog.md#项目接入)获取当前时间。
+
+Python 3.10 及以上版本可用，同步客户端仅依赖标准库。工作流在本地编排，通过 HTTP 调用 Node.js 网关，可直接接收 JSON 结果或通过 SSE 获取进度。网关运行 DSH，管理模型凭据、业务工具、会话记忆和租户权限。
 
 在仓库根目录运行 `npm ci --ignore-scripts --no-audit --no-fund` 和 `npm run serve`。另开终端，激活 Python 虚拟环境，运行上方的安装命令和 `examples/support.py` 示例。示例使用合成订单，检查订单查询、知识检索、带引用的回答、团队委派和两轮 SSE 对话，并验证新线程无法沿用前一线程的订单号。
 

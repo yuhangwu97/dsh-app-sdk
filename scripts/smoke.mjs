@@ -14,7 +14,15 @@ const run = (cmd, args) =>
   execFileSync(cmd, args, {
     cwd: dir,
     stdio: 'inherit',
-    env: { ...process.env, USE_DEEPSEEK: '0', HANDBOOK: '', DEEPSEEK_API_KEY: '' },
+    env: {
+      ...process.env,
+      USE_DEEPSEEK: '0',
+      HANDBOOK: '',
+      DEEPSEEK_API_KEY: '',
+      DSH_SKILL: '',
+      DSH_APP_BASE_URL: '',
+      DSH_PLUGIN_MANIFEST: '',
+    },
   })
 try {
   execFileSync(process.execPath, [npm, 'pack', '--pack-destination', dir, '--silent'], {
@@ -50,9 +58,10 @@ try {
   run(cli, ['plugins', 'create', 'service-desk', '--json'])
   run(cli, ['plugins', 'verify', 'dsh-plugin-service-desk/plugins.json', '--json'])
   run(cli, ['doctor', '--json'])
+  run(cli, ['plugins', 'inspect', './dsh-plugin-service-desk', '--json'])
   run(cli, ['plugins', 'verify', manifest, '--json'])
   run(cli, ['plugins', 'report', manifest, '--json'])
-  for (const name of ['knowledge', 'support', 'approval']) {
+  for (const name of ['knowledge', 'general', 'support', 'approval']) {
     run(cli, ['init', name, name])
     run(process.execPath, [join(name, 'app.mjs')])
   }

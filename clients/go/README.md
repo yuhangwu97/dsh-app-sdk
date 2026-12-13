@@ -2,7 +2,9 @@
 
 [中文说明](#中文说明) · [Gateway contract](../../docs/http.md) · [Runnable example](examples/support/main.go)
 
-Go 1.22 or later. This client uses only the Go standard library. The Node.js gateway runs DSH, tools and tenant policies.
+[DSH App SDK](../../README.md) is an open-source framework for enterprise AI agent applications built on DeepSeek Harness. A Go returns service can ask an agent how many days a customer has left to return an order. The host exposes your delivery API as an authorized tool and loads a [reviewed DSH calculator plugin](../../docs/plugin-catalog.md) to do the arithmetic.
+
+The Go 1.22+ client uses only the standard library. Compose steps locally and call the Node.js gateway over HTTP with JSON responses or SSE progress. The gateway runs DSH, holds model credentials and enforces tenant and tool permissions.
 
 ## Try the support demo
 
@@ -19,10 +21,10 @@ The example uses `DSH_APP_URL` (default `http://127.0.0.1:8787`) and `DSH_APP_SE
 ## Use in an existing Go module
 
 ```sh
-go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0-dev.7
+go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0-dev.8
 ```
 
-The module tag in the repository is `clients/go/v0.1.0-dev.7`. Pass a raw session handle issued by the host application. Keep model credentials on the gateway.
+The module tag in the repository is `clients/go/v0.1.0-dev.8`. Pass a raw session handle issued by the host application. Keep model credentials on the gateway.
 
 ```go
 package main
@@ -94,7 +96,9 @@ Send 1–100 unique document IDs per batch. To apply changes, omit `DryRun`. Sav
 
 ## 中文说明
 
-适用 Go 1.22 及以上版本，仅依赖标准库。Go 应用调用网关，DSH、模型凭据、工具和租户授权由 Node.js 服务管理。
+[DSH App SDK](../../README.zh-CN.md) 是基于 DeepSeek Harness 的开源企业级 AI Agent 应用开发框架。Go 售后服务可以让 Agent 核算订单还剩几天可退。宿主将现有物流 API 封装为需授权的工具，供 Agent 查询签收时间，再用[经宿主审核的 DSH 计算器插件](../../docs/plugin-catalog.md#项目接入)计算剩余天数。
+
+Go 1.22 及以上版本可用，仅依赖标准库。工作流在 Go 进程内编排，通过 HTTP 调用 Node.js 网关，可直接接收 JSON 结果或通过 SSE 获取进度。网关运行 DSH，保管模型凭据并校验租户和工具权限。
 
 在仓库根目录执行 `npm ci --ignore-scripts --no-audit --no-fund` 和 `npm run serve`。另开一个终端进入 `clients/go`，执行 `go test ./...` 和 `go run ./examples/support`。示例默认连接 `http://127.0.0.1:8787`，仅在本机回环地址使用默认凭据 `demo-session`。可通过 `DSH_APP_URL` 和 `DSH_APP_SESSION` 覆盖。示例会检查订单工具、检索、引用、团队委派、两轮对话和缺少证据时的错误。
 

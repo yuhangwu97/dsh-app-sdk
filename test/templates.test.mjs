@@ -11,7 +11,7 @@ const run = promisify(execFile)
 test('init produces runnable standalone projects and never overwrites a directory', async () => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-templates-'))
   try {
-    for (const name of ['support', 'approval', 'knowledge']) {
+    for (const name of ['general', 'support', 'approval', 'knowledge']) {
       const target = join(root, name)
       const args = [resolve('dist/cli.js'), 'init', name, target]
       const result = JSON.parse((await run(process.execPath, args)).stdout)
@@ -38,4 +38,21 @@ test('approvals default to pending and record only on explicit approval', async 
     const { stdout } = await run(process.execPath, ['examples/templates/approval.mjs', decision])
     assert.deepEqual(JSON.parse(stdout), { status, recorded })
   }
+})
+test('general template checks reviewed capabilities without any model or implicit API key', async () => {
+  const env = {
+    ...process.env,
+    USE_DEEPSEEK: '0',
+    DSH_APP_BASE_URL: '',
+    DEEPSEEK_API_KEY: 'unused',
+    DSH_PLUGIN_MANIFEST: './examples/plugins.json',
+    DSH_SKILL: './examples/skills/returns',
+  }
+  const args = ['examples/templates/general.mjs']
+  const { stdout } = await run(process.execPath, args, { env })
+  const report = JSON.parse(stdout)
+  assert.deepEqual(report.skills, ['returns'])
+  assert.deepEqual(report.plugins, ['calculator', 'clock'])
+  assert.ok(report.tools.includes('evaluate_expression'))
+  await assert.rejects(run(process.execPath, [...args, 'a task'], { env }), /Set USE_DEEPSEEK/)
 })

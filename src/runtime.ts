@@ -101,6 +101,10 @@ export async function runOnce(
   const done = new AbortController()
   const deadline = AbortSignal.timeout(opts.timeoutMs)
   const signal = AbortSignal.any([context.signal, deadline, done.signal])
+  const allowedTools = new Set([
+    ...opts.tools.map((t) => t.name),
+    ...opts.plugins.flatMap((p) => p.tools),
+  ])
   const receipts: string[] = []
   let failure: AppError | undefined
   let step = 0
@@ -114,7 +118,15 @@ export async function runOnce(
           : req.headers['x-api-key'] === modelToken
         if (!allowed) return res.writeHead(403).end()
         const payload = await readJson(req, 4_000_000)
-        if (!probe) await opts.checkAccess?.()
+        if (!probe) {
+          await opts.checkAccess?.()
+          // A new DSH child is started for the real request. Recheck tool visibility
+          // on each turn before passing a changing inventory to any model.
+          for (const tool of payload.tools ?? []) {
+            const name = target?.openAI ? tool?.function?.name : tool?.name
+            if (!allowedTools.has(name)) throw new AppError('UNEXPECTED_TOOL')
+          }
+        }
         signal.throwIfAborted()
         if (++modelCalls > opts.maxModelCalls) throw new AppError('MODEL_LIMIT')
         if (target && !('script' in model)) {

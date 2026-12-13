@@ -1,0 +1,19 @@
+{
+  "name": "dsh-knowledge-check",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Offline knowledge retrieval checks for enterprise AI agents built with DSH App SDK.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "npm run build && node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "zod": "4.6.6"
+  }
+}

@@ -2,7 +2,9 @@
 
 [中文说明](#中文说明) · [HTTP contract](../../docs/http.md) · [Spring Boot example](examples/support/src/main/java/example/SupportApplication.java)
 
-Call a DSH App gateway from a Java 17 service. The plain client uses the JDK HTTP client and Jackson. The optional Spring Boot starter registers a shared `DshGateway` connection pool. Each caller supplies their own application session. Model credentials, tenant selection, tools, plugin loading and document access stay on the gateway.
+[DSH App SDK](../../README.md) is an open-source framework for enterprise AI agent applications built on DeepSeek Harness. A Spring Boot expense service can ask an agent to summarize a claim for a reviewer. The host exposes your expense API as an authorized tool and loads a [reviewed DSH calculator plugin](../../docs/plugin-catalog.md) to total the line items.
+
+The Java 17 client uses the JDK HTTP client and Jackson for synchronous JSON calls. The optional Spring Boot starter registers a shared `DshGateway` connection pool. Each caller supplies their own application session. The Node.js gateway runs DSH and controls model credentials, tenant selection, tools, plugins and document access.
 
 ## Run a support request
 
@@ -30,7 +32,7 @@ After the local installation, add this dependency to your own project. The sampl
 <dependency>
   <groupId>io.github.yuhangwu97</groupId>
   <artifactId>dsh-app-spring-boot-starter</artifactId>
-  <version>0.1.0-dev.7</version>
+  <version>0.1.0-dev.8</version>
 </dependency>
 ```
 
@@ -98,7 +100,9 @@ Handle local input errors as `IllegalArgumentException`. Inspect `DshException.s
 
 ## 中文说明
 
-Java 17 客户端提供六个同步 JSON 接口。Spring Boot Starter 已在 4.2.0 下验证。预览版从源码安装，尚未发布到 Maven Central。模型密钥、插件、业务工具和知识库权限由 Node.js 网关管理。
+[DSH App SDK](../../README.zh-CN.md) 是基于 DeepSeek Harness 的开源企业级 AI Agent 应用开发框架。Spring Boot 报销服务可以让 Agent 为审核人生成费用摘要。宿主将现有报销 API 封装为需授权的工具，供 Agent 查询明细，再用[经宿主审核的 DSH 计算器插件](../../docs/plugin-catalog.md#项目接入)汇总金额。
+
+Java 17 客户端提供六个同步 HTTP JSON 接口。Spring Boot Starter 已在 4.2.0 下验证。预览版从源码安装，尚未发布到 Maven Central。Node.js 网关运行 DSH，管理模型密钥、租户、插件、业务工具和知识库权限。
 
 1. 在仓库根目录执行 `mvn -f clients/java/pom.xml install`，把两个模块装到本机 Maven 仓库。
 2. 按文首命令安装 Node.js 依赖，运行 `npm run serve -- --plugins --editing`。示例使用合成订单和脚本模型，真实执行 DSH 工具。

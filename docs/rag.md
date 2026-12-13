@@ -1,0 +1,108 @@
+# Query an existing Dify or RAGFlow dataset
+
+[中文说明](#中文说明) · [Tenant gateway](tenant-gateway.md) · [Retrieval evaluation](retrieval.md) · [Protocol tests](../test/rag.test.mjs)
+
+Use `difyKnowledge` or `ragflowKnowledge` in the Node.js host to search one existing dataset without importing or re-embedding its documents. Both implement the SDK's read-only `Knowledge` interface. The provider keeps its search engine, ingestion pipeline and ranking policy.
+
+## Try a read with one allowed document
+
+Build the SDK from source. Save this example as `check-rag.mjs` in the repository root. Configure the four environment variables on the server, choose a known document and run `node check-rag.mjs`. The sample calls the retrieval service only. It prints identifiers and hashes, which can also be sensitive.
+
+```js
+import { difyKnowledge, ragflowKnowledge, ragDocumentId } from '@yuhangwu97/dsh-app-sdk'
+
+function required(name) {
+  const value = process.env[name]
+  if (!value) throw Error('Missing ' + name)
+  return value
+}
+
+const expected = required('RAG_DOCUMENT_ID')
+const options = {
+  baseURL: required('RAG_BASE_URL'),
+  apiKey: required('RAG_API_KEY'),
+  datasetId: required('RAG_DATASET_ID'),
+  tenant: 'store',
+  authorize: who => who.tenant === 'store' && who.user === 'lin',
+  allowDocument: (who, documentId) => who.user === 'lin' && documentId === expected,
+}
+
+const knowledge = difyKnowledge(options) // For RAGFlow use ragflowKnowledge(options)
+const hits = await knowledge.search('return policy', { tenant: 'store', user: 'lin' }, 5)
+console.log(hits.map(({ id, revision }) => ({ id, documentId: ragDocumentId(id), revision })))
+```
+
+Replace the sample identities and policy with current permissions from your application. Bind `knowledge` to the matching tenant in [createTenantGateway](tenant-gateway.md). Business services can use the existing `/v1/search` and `/v1/ask` routes. A search sends the query to the provider. An answer can also send selected passages to the configured model. Review both data flows.
+
+## Provider contracts
+
+Set `baseURL` to the service root, for example `https://intranet.example/knowledge`. The SDK preserves proxy prefixes and appends the API path. Keep the version suffix out of the base URL.
+
+| Adapter | Request | Supported evidence |
+| --- | --- | --- |
+| [Dify](https://docs.dify.ai/en/api-reference/knowledge-bases/retrieve-chunks-from-a-knowledge-base-test-retrieval) | `POST /v1/datasets/{datasetId}/retrieve` with `query` | Internal datasets with `records[].segment`, including `id`, `document_id` and `content`. A nonblank Q&A `answer` is appended on a new line. |
+| [RAGFlow](https://ragflow.io/docs/http_api_reference#retrieve-chunks) | `POST /api/v1/retrieval` with `question`, one `dataset_ids` entry, `page: 1`, `page_size: limit` and `include_knowledge_compilation: false` | `code: 0` and `data.chunks[]` with matching `dataset_id`, `document_id`, `id` and `content`. Highlights and aggregate metadata are ignored. |
+
+Dify uses the saved retrieval configuration. Its configured top K may be smaller than the SDK limit. External Dify records without segment IDs are unsupported. RAGFlow limits the first result page and excludes compiled knowledge by request. Check whether your installed version honors that flag. Both adapters preserve order, filter documents and cap the result to 1–50 passages, five by default. Filtering may leave fewer passages or none. No additional page is fetched.
+
+## Access and failure behavior
+
+- Use server-held Bearer credentials with the narrowest available access. Dify needs a [knowledge base API key](https://docs.dify.ai/en/api-reference/guides/get-started). Never let callers choose the endpoint, dataset, tenant or service key. Use HTTPS. HTTP works by default on `localhost`, `127.0.0.1` and `[::1]`. Setting `allowInsecureHttp: true` explicitly allows plaintext HTTP elsewhere. Only use it on an appropriately protected network. Redirects are rejected.
+- Each instance pins a tenant. `authorize(who)` must return true before the request and before results leave the adapter. `allowDocument(who, documentId)` receives the raw document ID once per distinct document considered in that search. False hides it. Omit this callback only when every authorized user can read all documents. Both callbacks can be asynchronous. A thrown error or non-boolean decision denies the request. Filtering happens in the trusted host after retrieval, so restrict the service credential and the upstream dataset as well.
+- The source ID is `provider:datasetId:encodedDocumentId#encodedChunkId`. It exposes identifiers. `ragDocumentId(id)` decodes a canonical ID and grants no permission. Revisions are SHA-256 hashes of the returned text. During answer generation the SDK repeats the search to check all supplied sources. Changes to permissions, content or ranking can invalidate the evidence. Account for additional requests in latency and quota estimates.
+- Defaults are `timeoutMs: 10000` per search and `maxResponseBytes: 2097152` (maximum 16 MiB). The deadline includes authorization and reading the body. Host callbacks should enforce their own timeouts because the SDK cannot stop their internal work. Queries are limited to 16,384 UTF-16 units. Each response may contain up to 1,000 records.
+- Access failures yield `DENIED`, timeouts `ABORTED`, and network or HTTP failures `RUNTIME_FAILED`. Invalid JSON, unexpected response shape, duplicate source IDs and mismatched datasets yield `INVALID_OUTPUT`. The SDK returns no provider error text or partial batch.
+
+After building, run `node --test test/rag.test.mjs` for local HTTP fixtures. These tests cover request and response contracts. Verify your own deployment separately with a known document, a restricted document, a revoked session and an edited passage before enabling answers.
+
+## 中文说明
+
+在 Node.js 宿主中用 `difyKnowledge` 或 `ragflowKnowledge` 直接检索一个已有数据集，保留原系统的入库、向量化与排序配置。适配器只提供读取能力。业务服务仍通过网关的 `/v1/search` 和 `/v1/ask` 调用。
+
+### 先查一份已授权的资料
+
+构建 SDK 后，把文首代码保存为仓库根目录的 `check-rag.mjs`。在服务端配置 `RAG_BASE_URL`、`RAG_API_KEY`、`RAG_DATASET_ID`、`RAG_DOCUMENT_ID`。最后一项填允许测试的原始文档 ID。根据服务选择适配器，把查询词换成这份资料里的关键词，运行 `node check-rag.mjs`。示例仅发起检索，输出来源标识、文档 ID 和内容哈希。请按敏感数据要求处理这些输出。
+
+- `baseURL` 填服务根地址，可带反向代理前缀，例如 `https://intranet.example/knowledge`。SDK 自动追加 API 路径。默认只允许 HTTPS 及本机 `localhost`、`127.0.0.1`、`[::1]` 的 HTTP。内网确需明文 HTTP 时显式设置 `allowInsecureHttp: true`，密钥和数据会以明文传输。适配器拒绝重定向。
+- [Dify 内部知识库](https://docs.dify.ai/en/api-reference/knowledge-bases/retrieve-chunks-from-a-knowledge-base-test-retrieval)使用知识库密钥。请求只发送查询词，沿用已配置的召回条数。要求结果包含段落及文档 ID，问答段落会拼接非空答案。缺少段落标识的外部知识库格式暂不支持。
+- [RAGFlow](https://ragflow.io/docs/http_api_reference#retrieve-chunks)请求单个数据集第一页的原始片段，要求返回匹配的数据集 ID。请确认部署版本支持关闭知识编译结果。两种适配器都保留原排序，过滤后最多返回指定数量，默认 5 条，可设 1 到 50 条。权限过滤后结果可能不足，SDK 不会自动翻页。
+
+### 接入业务权限
+
+给每个租户配置独立适配器，在[租户网关](tenant-gateway.md#租户网关)绑定对应的 `knowledge`。服务地址、访问密钥和数据集由宿主固定，客户端只持有业务会话。上游会收到查询词，调用问答时模型也可能收到已授权的片段。上线前核对数据流向。
+
+`authorize(who)` 必填，在发送查询前和返回结果前检查身份。可选的 `allowDocument(who, documentId)` 对每次检索涉及的文档逐一判断，返回 false 时隐藏该文档。省略它意味着已授权的用户可读整个数据集。两者都支持异步，抛错或未返回布尔值时拒绝请求。文档过滤发生在检索之后，宿主可能已经收到受限原文，应同时收窄上游密钥权限。
+
+来源 ID 包含服务类型、数据集、文档和片段标识。`ragDocumentId(id)` 解码原始文档 ID，读取原文仍须单独鉴权。`revision` 由返回文本的 SHA-256 哈希生成。问答会重新检索并核对模型见过的所有片段，权限撤销、内容修改或排名变化都可能导致证据失效。容量规划应计入复核请求。
+
+默认每次检索限时 10 秒，响应上限 2 MiB，可通过 `timeoutMs` 和 `maxResponseBytes` 调整。超时、非成功响应、文档标识不符、重复来源和格式错误均会报错，错误信息隐藏底层响应。构建后运行 `node --test test/rag.test.mjs` 可执行本机 HTTP 模拟测试。测试只核对协议。请在自己的 Dify 或 RAGFlow 实例上复测允许访问、无权访问、撤权和内容更新四种情况。
+
+## Check a deployment / 实例验收
+
+Use an approved test dataset with a known query and document. The live checker uses its own `DSH_RAG_*` settings. Inject the API key through a server-side secret store and export the other variables before running the command from a source checkout with dependencies installed.
+
+请选用已批准的测试数据集、一条已知查询和对应的原始文档 ID。验收命令单独读取下列 `DSH_RAG_*` 环境变量。通过服务端密钥管理工具注入访问密钥，在已安装依赖的源码仓库根目录执行命令。
+
+| Variable | Setting | 配置 |
+| --- | --- | --- |
+| `DSH_RAG_PROVIDER` | `dify` or `ragflow` | 选择服务 |
+| `DSH_RAG_BASE_URL` | Service root including any proxy prefix | 服务根地址，可带代理前缀 |
+| `DSH_RAG_DATASET` | Dataset ID | 知识库或数据集 ID |
+| `DSH_RAG_API_KEY` | Server-held API key | 仅保存在服务端的密钥 |
+| `DSH_RAG_QUERY` | A test question suitable for sending upstream | 允许发送到检索服务的测试问题 |
+| `DSH_RAG_EXPECTED_DOCUMENT` | Exact upstream document ID | 预期文档的原始 ID，不能填片段或引用 ID |
+| `DSH_RAG_ALLOW_HTTP` | Optional. Set to `1` only for approved plaintext HTTP outside loopback. | 可选。仅在允许非回环明文 HTTP 时设为 `1` |
+
+```sh
+npm run test:rag:live
+```
+
+The source command also reads `.env.local` if present. With the SDK installed as a dependency, export the variables and run the packaged checker directly. 源码命令也会读取本地已有的 `.env.local`。在已安装 SDK 的项目中，先导出环境变量，再直接运行包内脚本。
+
+```sh
+node node_modules/@yuhangwu97/dsh-app-sdk/scripts/check-rag.mjs
+```
+
+The checker makes one retrieval request. It permits only the expected document and checks every returned citation ID. The upstream service may still return other candidates to the host. Success prints `PASS dify retrieval` or `PASS ragflow retrieval`. Missing configuration, an absent match or service failure exits with status 1. Diagnostics contain only fixed failure codes and missing variable names. This checks retrieval for a synthetic principal. Validate end-user permissions and model answers separately.
+
+命令只发起一次检索，宿主只放行预期文档并逐条核对来源 ID。上游仍可能向宿主返回其他候选。成功输出 `PASS dify retrieval` 或 `PASS ragflow retrieval`。缺少配置、未命中或服务失败时以状态码 1 退出，仅输出错误码或缺失变量名。该检查使用合成身份，不验证最终用户权限或模型答案。日常回归中的 [HTTP 模拟测试](../test/rag-live.test.mjs) 不会连接真实实例。

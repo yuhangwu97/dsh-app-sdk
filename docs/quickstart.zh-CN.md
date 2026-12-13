@@ -7,7 +7,7 @@
 在 Node.js 24.9+ 环境中选一个模板。以下命令创建知识助手项目，无需模型密钥。
 
 ```sh
-npm exec --yes --ignore-scripts --package=https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.7/yuhangwu97-dsh-app-sdk-0.1.0-dev.7.tgz -- dsh-app init knowledge handbook
+npm exec --yes --ignore-scripts --package=https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.8/yuhangwu97-dsh-app-sdk-0.1.0-dev.8.tgz -- dsh-app init knowledge handbook
 cd handbook
 npm install --ignore-scripts
 npm start -- 差旅报销
@@ -15,11 +15,12 @@ npm start -- 差旅报销
 
 | 模板 | 首次运行 | 替换为自己的业务 |
 | --- | --- | --- |
+| [general](../examples/templates/general.mjs) | `npm start` 检查 DSH 插件、工具和技能 | 选择本地或官方模型，按需开启工具 |
 | [knowledge](../examples/templates/knowledge.mjs) | 返回 30 天内提交发票的规定及原文版本 | 设置 `HANDBOOK` 指向本地 Markdown |
 | [support](../examples/templates/support.mjs) | `npm start -- A41` 查询剩余 4 天，`B12` 已过期 | 接入订单服务，保留工具授权 |
 | [approval](../examples/templates/approval.mjs) | 默认待审批，`npm start -- approve` 通过后记账，`reject` 拒绝 | 接入独立审批人身份和持久存储 |
 
-将命令最后的 `knowledge handbook` 替换为 `support service-desk` 或 `approval expenses`，再进入对应目录。模板默认使用合成数据或本地摘录，每次启动独立运行。[模板说明](../examples/templates/README.md)
+将命令最后的 `knowledge handbook` 替换为 `general my-agent`、`support service-desk` 或 `approval expenses`，再进入对应目录。模板默认使用合成数据或本地摘录，每次启动独立运行。[模板说明](../examples/templates/README.md)
 
 ## 先跑通一笔退货咨询
 
@@ -72,7 +73,7 @@ console.log(hits[0].text)
 npm run serve -- --plugins
 ```
 
-**Go 1.22+**　运行 `(cd clients/go && go run ./examples/support)`。在现有 Go 模块中运行 `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0-dev.7`，包名为 `dshapp`。
+**Go 1.22+**　运行 `(cd clients/go && go run ./examples/support)`。在现有 Go 模块中运行 `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0-dev.8`，包名为 `dshapp`。
 
 ```go
 client, err := dshapp.New("http://127.0.0.1:8787", "demo-session")

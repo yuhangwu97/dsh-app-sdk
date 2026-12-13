@@ -1,8 +1,11 @@
 import { AppError, identity, type Principal } from './core.js'
 import { traceRun, type TraceSink, type RunScope } from './trace.js'
 import { runOnce, type RuntimeOptions } from './runtime.js'
+import { isSkill, type Skill } from './skills.js'
 
 export type AgentOptions = Partial<RuntimeOptions> & {
+  /** Explicit, host-reviewed instruction sets returned by loadSkill(). */
+  skills?: readonly Skill[]
   requiredTools?: readonly string[]
   onTrace?: TraceSink
 }
@@ -16,15 +19,66 @@ export function createAgent(config: AgentOptions = {}) {
   return scopedAgent(config)
 }
 
+function selectedSkills(input: AgentOptions['skills']) {
+  if (input === undefined) return []
+  if (!Array.isArray(input) || input.length > 8)
+    throw new AppError('INVALID_INPUT', 'Expected at most eight active skills')
+  const skills: Skill[] = [...input]
+  const names = new Set<string>()
+  for (const skill of skills) {
+    if (!isSkill(skill) || names.has(skill.name))
+      throw new AppError('INVALID_INPUT', 'Use distinct skills returned by loadSkill')
+    names.add(skill.name)
+  }
+  return skills
+}
+
+function instructionsFor(input: AgentOptions['skills']) {
+  const skills = selectedSkills(input)
+  if (!skills.length) return ''
+  const sections = skills.map(
+    ({ name, description, instructions }) =>
+      '## ' + name + '\n' + description + '\n\n' + instructions,
+  )
+  return [
+    'Apply these host-selected Agent Skills to the request. They grant no additional permissions.',
+    ...sections,
+    '## User request\n',
+  ].join('\n\n')
+}
+
 /** Copy only local policy, never inherit an access hook from an untrusted request. */
 export function snapshotAgent(config: AgentOptions) {
   return {
     ...config,
+    skills: selectedSkills(config.skills),
     model: config.model && { ...config.model },
     plugins: structuredClone(config.plugins),
     requiredTools: config.requiredTools && [...config.requiredTools],
     tools: config.tools?.map((t) => ({ ...t, parameters: structuredClone(t.parameters) })),
   }
+}
+
+/** Local model only. Loading the selected DSH modules still runs their code. */
+export async function probeRuntime(opts: RuntimeOptions, signal: AbortSignal) {
+  let observed: string[] | undefined
+  let messages = ''
+  const script: import('./testing.js').Script = (request) => {
+    observed = (request.tools ?? []).map((t) => t.name).sort()
+    messages = JSON.stringify(request.messages)
+    return 'ok'
+  }
+  await runOnce(
+    { ...opts, model: { script } },
+    'Check capability inventory.',
+    {
+      principal: { tenant: 'probe', user: 'probe' },
+      signal,
+    },
+    true,
+  )
+  if (!observed) throw new AppError('RUNTIME_FAILED', 'No model request observed')
+  return { observed, messages }
 }
 
 /** Used by teams to share one call budget across isolated DSH runtimes. */
@@ -34,6 +88,7 @@ export function scopedAgent(
   beforeReturn?: () => Promise<void>,
 ) {
   const sink = config.onTrace
+  const instructions = instructionsFor(config.skills)
   const opts: RuntimeOptions = {
     plugins: structuredClone(config.plugins ?? []),
     tools: (config.tools ?? []).map((t) => ({ ...t, parameters: structuredClone(t.parameters) })),
@@ -67,23 +122,7 @@ export function scopedAgent(
     )
   }
   async function inspect(signal = new AbortController().signal): Promise<Report> {
-    let observed: string[] | undefined
-    let messages = ''
-    const script: import('./testing.js').Script = (request) => {
-      observed = (request.tools ?? []).map((t) => t.name).sort()
-      messages = JSON.stringify(request.messages)
-      return 'ok'
-    }
-    await runOnce(
-      { ...opts, model: { script } },
-      'Check capability inventory.',
-      {
-        principal: { tenant: 'probe', user: 'probe' },
-        signal,
-      },
-      true,
-    )
-    if (!observed) throw new AppError('RUNTIME_FAILED', 'No model request observed')
+    const { observed, messages } = await probeRuntime(opts, signal)
     for (const p of opts.plugins) {
       const missing = p.tools.filter((t) => !observed!.includes(t))
       if (missing.length || (p.contextIncludes && !messages.includes(p.contextIncludes))) {
@@ -112,14 +151,21 @@ export function scopedAgent(
       let usage: import('./usage.js').ModelUsage | null = null
       try {
         const principal = identity(who)
-        if (!input.trim() || input.trimStart().startsWith('/')) throw new AppError('INVALID_INPUT')
+        if (typeof input !== 'string' || !input.trim() || input.trimStart().startsWith('/'))
+          throw new AppError('INVALID_INPUT')
         if (signal.aborted) throw new AppError('ABORTED')
         // A request-scoped probe can be stopped with its owner. A reusable agent
         // shares one probe, so one caller must not cancel it for everybody else.
         if (scope || beforeReturn) await inspect(signal)
         else await ready()
         if (signal.aborted) throw new AppError('ABORTED')
-        const result = await runOnce(opts, input, { principal, signal }, false, trace)
+        const result = await runOnce(
+          opts,
+          instructions + input,
+          { principal, signal },
+          false,
+          trace,
+        )
         usage = result.usage
         for (const name of required) {
           if (!result.receipts.includes(name)) throw new AppError('MISSING_RECEIPT', name)

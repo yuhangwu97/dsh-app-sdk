@@ -2,6 +2,8 @@
 
 [快速开始](../README.zh-CN.md) · [English](node-api.md)
 
+[现有系统接入示例](integrations.md#中文说明) · [Dify 与 RAGFlow](rag.md#中文说明) · [Skills](skills.md#中文说明) · [MCP](mcp.md#中文说明) · [DSH 插件与原生入口](dsh.md#中文说明)
+
 ## 真实模型联调
 
 在本机启动支持流式响应和工具调用的模型服务，按实际地址和模型 ID 执行。
@@ -36,7 +38,7 @@ const result = await gateway.ask(sessionId, '提交地点', '实验报告交到�
 
 ## 将包引入现有应用
 
-从源码目录执行 `npm pack`，在另一个项目中执行 `npm install --ignore-scripts /path/to/yuhangwu97-dsh-app-sdk-0.1.0-dev.7.tgz`。安装后运行以下命令生成独立的知识问答示例。初始化不会覆盖已有文件。
+从源码目录执行 `npm pack`，在另一个项目中执行 `npm install --ignore-scripts /path/to/yuhangwu97-dsh-app-sdk-0.1.0-dev.8.tgz`。安装后运行以下命令生成独立的知识问答示例。初始化不会覆盖已有文件。
 
 ```sh
 npx --no-install dsh-app doctor
