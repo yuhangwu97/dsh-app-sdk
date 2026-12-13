@@ -6,6 +6,7 @@ Start in a project with [the SDK installed](distribution.md). Decide how the app
 
 | You already have | Use | What happens |
 | --- | --- | --- |
+| A [community package or repository](community.md) | `plugins search`, `install`, `tools`, `call` | Pin the source and discover tools automatically in DSH |
 | A tested plugin from the [catalog](plugin-catalog.md) | `plugins install` and `loadPlugins` | Install exact versions and reuse the project manifest |
 | A trusted npm package, local package directory or compiled JS plugin | `plugins inspect` and `loadDshPlugin` | Inspect the model-visible inventory, review it, then declare the expected tools |
 | A DSH SDK profile with custom patches, services or multiple mounts | [Native client](#native-client) | Pass the original configuration to DSH in a separate trusted application |
@@ -83,6 +84,8 @@ export async function checkNativeProfile({ profile, patches, dshHome, cwd, env }
 Choose a dedicated worker, directory and minimal environment. Use the [upstream profile rules](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/architecture.md). This interface does **not** apply the tenant gateway, tool inventory checks, quotas, credential relay or file and shell restrictions of the application SDK. Avoid exposing it to HTTP request parameters. A successful handshake does not establish plugin or business compatibility.
 
 ## 中文说明
+
+对于 npm 包和 GitHub 仓库，先用[社区插件接入](community.md#中文说明)自动识别已注册的工具。下文介绍手动加载本地模块和使用原生配置的方式。
 
 在[已安装 SDK](distribution.md#中文说明) 的项目里，按用途选择入口。
 

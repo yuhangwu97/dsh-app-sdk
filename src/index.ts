@@ -43,4 +43,23 @@ export * from './quota.js'
 export * from './rag.js'
 export * from './mcp.js'
 export * from './skills.js'
-export * from './dsh-plugin.js'
+export { loadDshPlugin, inspectDshPlugin, type DshPluginOptions } from './dsh-plugin.js'
+export * from './plugin-call.js'
+export {
+  searchCommunityPlugins,
+  defaultCommunityIndex,
+  type CommunityPluginMatch,
+  type CommunitySearchOptions,
+} from './community-search.js'
+export {
+  searchGithubPlugins,
+  defaultGithubIndex,
+  type GithubPluginMatch,
+  type GithubSearchOptions,
+} from './github-search.js'
+export {
+  installCommunityPlugin,
+  restoreCommunityPlugins,
+  type CommunityInstallOptions,
+} from './community-install.js'
+export { searchPluginDirectory, type PluginDirectoryOptions } from './plugin-directory.js'

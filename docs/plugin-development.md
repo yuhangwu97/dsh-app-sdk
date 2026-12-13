@@ -2,7 +2,7 @@
 
 [中文说明](#中文说明) · [Tested catalog](plugin-catalog.md) · [Compatibility reports](plugin-compatibility.md)
 
-Run the commands below in an npm project with the [SDK installed](node-api.md#use-it-in-an-existing-service). The SDK ships a small catalog of pinned plugins. To explore further, you can query a local DSH format-1 market index. The two lists have different purposes.
+Run the commands below in an npm project with the [SDK installed](node-api.md#use-it-in-an-existing-service). Use [community search and automatic tool discovery](community.md) for npm and GitHub sources. This page covers the viewer, local snapshots, manual manifests and plugin development.
 
 ## Browse plugins offline
 
@@ -28,13 +28,13 @@ node dist/cli.js plugins browse checked.html --report compatibility.json
 
 The viewer reads schema 1 reports up to 2 MiB, including reports containing failed checks. It shows the recorded environment, individual probes and the combined result for that manifest. Click the summary to filter to the tested set. A registration check alone appears as **Registered only**. **Probe passed** requires a successful tool result or a context check. The viewer cannot authenticate an imported report or certify package safety. Repeat the checks after changing your dependencies, configuration or environment.
 
-Only matching SDK IDs, names and exact versions share a row with a report. Other tested packages appear separately. Market entries with a matching default npm source, name and version share a catalog row. The SDK pin supplies the install command. Market-only rows have no installer. The HTML embeds display metadata and report identifiers, so review the file before sharing it.
+Only matching SDK IDs, names and exact versions share a row with a report. Other tested packages appear separately. Market entries with a matching default npm source, name and version share a catalog row. With `plugins browse directory.html --community`, supported npm and GitHub listings include preview and trust commands. Other rows explain why they are browse only. The HTML embeds display metadata and report identifiers, so review the file before sharing it.
 
 ## Search a market snapshot
 
 ```sh
 npx --no-install dsh-app plugins discover ./index.json decimal --json
-npx --no-install dsh-app plugins search decimal
+npx --no-install dsh-app plugins search decimal --local
 ```
 
 ```js
@@ -108,7 +108,7 @@ node dist/cli.js plugins report examples/plugins.json --json > compatibility.jso
 node dist/cli.js plugins browse checked.html --report compatibility.json
 ```
 
-可追加 `--index ./index.json` 加载市场快照。两个参数均可省略。页面仅对默认 npm 来源、包名和版本一致的市场条目合并展示 SDK 内置版本，安装命令仅来自内置目录。报告还需匹配插件 ID，否则单独列出。市场快照中的其他插件需自行审查。
+可追加 `--index ./index.json` 加载市场快照。两个参数均可省略。页面仅对默认 npm 来源、包名和版本一致的市场条目合并展示 SDK 内置版本，也可用 `plugins browse directory.html --community` 生成带[社区安装和工具发现](community.md#中文说明)命令的离线市场。报告还需匹配插件 ID，否则单独列出。市场快照中的其他插件需自行审查。
 
 页面支持最大 2 MiB 的第 1 版 JSON 报告，包括失败记录。点击检测摘要可筛选本次测试清单。“仅注册”表示只检查了工具注册，“探针通过”表示实际核对了工具返回值或上下文标记。组合结果针对整份清单。报告由用户导入，页面无法核验其真实性。检测结果只覆盖记录的版本、环境和行为，不提供安全认证。变更依赖或配置后应重新测试。分享 HTML 前请确认可公开其中的市场元数据和检测标识。
 
@@ -118,6 +118,6 @@ node dist/cli.js plugins browse checked.html --report compatibility.json
 
 实测社区快照 `dsh-plugin-catalog@2026.1212.34301` 的 `index.json` 可解析 8,154 条。用“精确小数”检索到 `@qqiqiq/dsh-calculator@1.2.0`。SDK 内置目录有 6 款通过单独及组合探针的插件。搜索结果中 `catalogId` 为非空值表示包名和版本匹配，仍需审查来源及实际安装包。市场数据不会自动触发下载和执行。
 
-接入目录外的插件时，把审核过的 npm 精确版本、工具名、探针输入和预期结果写入 `approved.json`，执行 `plugins install --manifest approved.json --dry-run` 检查计划，安装后核对项目清单并执行 `plugins verify plugins.json`。清单只能由可信宿主提供。安装跳过生命周期脚本，验证则会真正执行插件代码。
+需要自己指定工具清单和探针时，把审核过的 npm 精确版本、工具名、探针输入和预期结果写入 `approved.json`，执行 `plugins install --manifest approved.json --dry-run` 检查计划，安装后核对项目清单并执行 `plugins verify plugins.json`。清单只能由可信宿主提供。安装跳过生命周期脚本，验证则会真正执行插件代码。
 
 用 `plugins create service-desk` 生成独立私有包。示例把工单编号 42 格式化成 `T-000042`。修改 `index.js` 时同步修改工具声明和测试探针，再运行上面的验证命令。生成器不会覆盖已有目录，也不会发布插件。业务身份、密钥与授权逻辑应留在宿主服务。

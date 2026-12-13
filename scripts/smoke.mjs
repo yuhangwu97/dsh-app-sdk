@@ -49,7 +49,7 @@ try {
   ])
   const cli = join(dir, 'node_modules', '.bin', 'dsh-app')
   const manifest = join(dir, 'plugins.json')
-  run(cli, ['plugins', 'search', 'calculator', '--json'])
+  run(cli, ['plugins', 'search', 'calculator', '--local', '--json'])
   run(cli, ['plugins', 'install', 'calculator', 'clock', '--dry-run', '--json'])
   run(cli, ['plugins', 'install', 'calculator', 'clock', '--json'])
   run(cli, ['plugins', 'list', '--json'])
@@ -60,6 +60,8 @@ try {
   run(cli, ['doctor', '--json'])
   run(cli, ['plugins', 'inspect', './dsh-plugin-service-desk', '--json'])
   run(cli, ['plugins', 'verify', manifest, '--json'])
+  run(cli, ['plugins', 'tools', '--json'])
+  run(cli, ['plugins', 'call', 'evaluate_expression', '{"expression":"7-3"}', '--json'])
   run(cli, ['plugins', 'report', manifest, '--json'])
   for (const name of ['knowledge', 'general', 'support', 'approval']) {
     run(cli, ['init', name, name])

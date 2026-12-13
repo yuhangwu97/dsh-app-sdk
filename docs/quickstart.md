@@ -7,7 +7,7 @@
 Use Node.js 24.9+ to create a standalone knowledge assistant. No model key is required.
 
 ```sh
-npm exec --yes --ignore-scripts --package=https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.8/yuhangwu97-dsh-app-sdk-0.1.0-dev.8.tgz -- dsh-app init knowledge handbook
+npm exec --yes --ignore-scripts --package=https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.9/yuhangwu97-dsh-app-sdk-0.1.0-dev.9.tgz -- dsh-app init knowledge handbook
 cd handbook
 npm install --ignore-scripts
 npm start -- 差旅报销
@@ -73,7 +73,7 @@ Start the local demo gateway from the repository root. Run clients in a second t
 npm run serve -- --plugins
 ```
 
-**Go 1.22+** · Run `(cd clients/go && go run ./examples/support)`. In your own Go module, run `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0-dev.8`. The package name is `dshapp`.
+**Go 1.22+** · Run `(cd clients/go && go run ./examples/support)`. In your own Go module, run `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0-dev.9`. The package name is `dshapp`.
 
 ```go
 client, err := dshapp.New("http://127.0.0.1:8787", "demo-session")
@@ -107,6 +107,8 @@ python3 clients/python/examples/workflow.py
 Go and Python run conditional workflows in the caller and stop on errors. Use server-side durable workflows for restart recovery. For Java, run `mvn -f clients/java/pom.xml install`, then inject DshGateway in the [Spring Boot example](../clients/java/README.md).
 
 ### Browse plugins
+
+Use `npx --no-install dsh-app plugins search dsh-calc-tool` to [find, install and invoke community plugins](community.md) from npm or GitHub. The examples below use the bundled catalog.
 
 Run `node dist/cli.js plugins browse plugins.html` and open the offline directory. Load a local market snapshot and [compatibility report](plugin-development.md) to filter by evidence. Six plugins passed individual and combined checks on the recorded runtime and versions.
 

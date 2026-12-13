@@ -1,9 +1,12 @@
 import { createHash } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
+import { pathToFileURL } from 'node:url'
 import { z } from 'zod'
 import { searchPlugins } from './catalog.js'
 import { AppError } from './core.js'
-import { localJson, marketSnapshot } from './market.js'
+import { localJson } from './market.js'
+import { communitySnapshot, type CommunityPluginMatch } from './community-search.js'
+import { githubSnapshot, type GithubPluginMatch } from './github-search.js'
 import { renderPage } from './market-page.js'
 import { manifest } from './plugins.js'
 
@@ -52,7 +55,7 @@ export type Listing = {
   package: string
   version: string
   catalog?: ReturnType<typeof searchPlugins>[number]
-  market?: Awaited<ReturnType<typeof marketSnapshot>>['matches'][number]
+  market?: CommunityPluginMatch | GithubPluginMatch
   check?: Evidence
 }
 export interface Directory {
@@ -70,7 +73,22 @@ async function readReport(file: string) {
   }
 }
 
-async function directory(indexFile?: string, reportFile?: string): Promise<Directory> {
+async function markets(community: boolean, file?: string) {
+  // Supplying --index keeps the original offline contract, even for a string
+  // that looks like a remote URL. Only --community contacts online directories.
+  if (file) return communitySnapshot(pathToFileURL(file))
+  if (!community) return []
+  const [packages, repositories] = await Promise.all([communitySnapshot(), githubSnapshot()])
+  // GitHub plugin display names are not unique. Keep distinct repository paths.
+  const unique = new Map(repositories.map((item) => [item.repository, item]))
+  return [...packages, ...unique.values()]
+}
+
+async function directory(
+  community: boolean,
+  indexFile?: string,
+  reportFile?: string,
+): Promise<Directory> {
   const items: Listing[] = searchPlugins().map((catalog) => ({
     package: catalog.package,
     version: catalog.version,
@@ -78,9 +96,10 @@ async function directory(indexFile?: string, reportFile?: string): Promise<Direc
   }))
   const catalog = new Map(items.map((item) => [item.catalog!.id, item]))
   const report = reportFile ? await readReport(reportFile) : undefined
-  const index = indexFile ? await marketSnapshot(indexFile) : undefined
-  for (const market of index?.matches ?? []) {
-    const entry = market.catalogId ? catalog.get(market.catalogId) : undefined
+  const index = await markets(community, indexFile)
+  for (const market of index) {
+    const entry =
+      market.source !== 'github' && market.catalogId ? catalog.get(market.catalogId) : undefined
     if (entry && !entry.market) entry.market = market
     else items.push({ package: market.package, version: market.version, market })
   }
@@ -93,23 +112,30 @@ async function directory(indexFile?: string, reportFile?: string): Promise<Direc
       entry.check = check
     else items.push({ package: check.package, version: check.version, check })
   }
-  return { items, indexed: index?.indexed ?? 0, report }
+  return { items, indexed: index.length, report }
 }
 
 export async function browsePlugins(args: string[]) {
   const [created, ...flags] = args
-  const usage = 'plugins browse <output.html> [--index index.json] [--report compatibility.json]'
+  const usage =
+    'plugins browse <output.html> [--community | --index index.json] [--report compatibility.json]'
   const options = new Map<string, string>()
   if (!created || created.startsWith('-') || !/\.html$/i.test(created))
     throw new AppError('INVALID_INPUT', usage)
-  for (let i = 0; i < flags.length; i += 2) {
-    const key = flags[i],
-      file = flags[i + 1]
+  let community = false
+  for (let i = 0; i < flags.length; i++) {
+    const key = flags[i]
+    if (key === '--community' && !community) {
+      community = true
+      continue
+    }
+    const file = flags[++i]
     if (!['--index', '--report'].includes(key) || options.has(key) || !file || file.startsWith('-'))
       throw new AppError('INVALID_INPUT', usage)
     options.set(key, file)
   }
-  const data = await directory(options.get('--index'), options.get('--report'))
+  if (community && options.has('--index')) throw new AppError('INVALID_INPUT', usage)
+  const data = await directory(community, options.get('--index'), options.get('--report'))
   const digest = (value: string) => createHash('sha256').update(value).digest('base64')
   await writeFile(created, renderPage(data, digest), { flag: 'wx', mode: 0o600 })
   return {

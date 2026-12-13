@@ -3,6 +3,7 @@ import { dirname, isAbsolute, join, relative, resolve, basename, extname } from 
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { parse } from 'yaml'
+import { exports as resolveExports } from 'resolve.exports'
 import { z } from 'zod'
 import { AppError } from './core.js'
 import { manifest } from './plugins.js'
@@ -63,7 +64,7 @@ async function inPackage(root: string, path: string) {
   return target
 }
 
-async function resolveSource(source: string | URL, options: DshPluginOptions) {
+export async function resolveSource(source: string | URL, options: DshPluginOptions) {
   try {
     const from = options.from === undefined ? resolve('package.json') : local(options.from)
     const pkg =
@@ -102,7 +103,11 @@ async function resolveSource(source: string | URL, options: DshPluginOptions) {
         if (mount.config) config = { ...mount.config, ...config }
       }
       const req = createRequire(pkg ? from : join(dir, 'package.json'))
-      entry = await inPackage(dir, req.resolve(pkg ?? (info.exports !== undefined ? name : dir)))
+      const exported =
+        info.exports !== undefined
+          ? resolveExports(info as Parameters<typeof resolveExports>[0], '.')?.[0]
+          : undefined
+      entry = await inPackage(dir, exported ? resolve(dir, exported) : req.resolve(pkg ?? dir))
     } else {
       if (!(await stat(path)).isFile()) throw Error()
       id = basename(path, extname(path)).replace(/\./g, '-')

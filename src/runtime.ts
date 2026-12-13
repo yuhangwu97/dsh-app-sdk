@@ -3,8 +3,9 @@ import { createServer, type IncomingMessage } from 'node:http'
 import { once } from 'node:events'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
-import { mkdtemp, rm, writeFile, access } from 'node:fs/promises'
-import { join } from 'node:path'
+import { mkdtemp, rm, writeFile, access, mkdir, symlink, realpath } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { AppError, type BusinessTool, type Context } from './core.js'
 import { frames } from './testing.js'
@@ -18,6 +19,8 @@ export interface Plugin {
   id: string
   /** Use import.meta.resolve() in the consuming application. Single-entry plugins only. */
   entry: string
+  /** Native DSH bundle mounted in this worker's temporary SDK profile. */
+  bundle?: { package: string; version: string }
   tools: readonly string[]
   contextIncludes?: string
   config?: Record<string, unknown>
@@ -60,17 +63,65 @@ async function patchFile(root: string, opts: RuntimeOptions, url: string) {
       name: fileURLToPath(new URL('./bridge.js', import.meta.url)),
       config: { tools },
     })
+  const bundles: Record<string, string> = Object.create(null)
+  const profile = join(root, 'dsh', 'profiles', 'sdk-minimal')
   for (const p of opts.plugins) {
     try {
       const name = fileURLToPath(p.entry)
       await access(name)
-      insert.push({ id: p.id, name, config: p.config ?? {} })
+      if (p.bundle) {
+        const pkg = p.bundle.package
+        if (
+          !/^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/.test(pkg) ||
+          Object.hasOwn(bundles, pkg) ||
+          pkg === '@deepseek-ai/dsh-sdk-minimal' ||
+          p.config
+        )
+          throw Error()
+        const link = join(profile, 'node_modules', pkg)
+        await mkdir(dirname(link), { recursive: true })
+        await symlink(name, link, 'junction')
+        const { resolveBundleDir } = await import('@deepseek-ai/dsh-app-boot')
+        const client = createRequire(import.meta.url).resolve(
+          '@deepseek-ai/dsh-sdk-client/package.json',
+        )
+        const anchor = createRequire(client).resolve('@deepseek-ai/dsh/package.json')
+        const actual = resolveBundleDir('dsh', pkg, anchor, profile)
+        if ((await realpath(actual)) !== (await realpath(name))) {
+          // DSH checks its own installation first. A different copy may
+          // exist there. Mount only an unambiguous self-insert by absolute
+          // path in that case, or fail rather than executing the other copy.
+          const { resolveSource } = await import('./dsh-plugin.js')
+          const resolved = await resolveSource(name, { id: p.id, version: p.bundle.version })
+          insert.push({
+            id: p.id,
+            name: fileURLToPath(resolved.plugin.entry),
+            config: resolved.plugin.config ?? {},
+          })
+          continue
+        }
+        bundles[pkg] = p.bundle.version
+      } else insert.push({ id: p.id, name, config: p.config ?? {} })
     } catch {
       throw new AppError(
         'PLUGIN_CAPABILITY_MISSING',
         p.id + ' · check entry URL and package version',
       )
     }
+  }
+  // Let DSH resolve its own entry names, multi-file overlays and service graph.
+  // User-selected bundles load below the host's final restrictions.
+  if (Object.keys(bundles).length) {
+    await writeFile(
+      join(profile, 'package.json'),
+      JSON.stringify({
+        name: 'dsh-profile-sdk-minimal',
+        private: true,
+        dependencies: bundles,
+        dsh: { profile: { bundles: ['@deepseek-ai/dsh-sdk-minimal', ...Object.keys(bundles)] } },
+      }),
+      { mode: 0o600 },
+    )
   }
   const patch: unknown[] = [
     'persistent-bash',

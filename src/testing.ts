@@ -1,6 +1,6 @@
 /** Scripted local model for integration tests. Each step is one model request. */
 export interface ModelRequest {
-  tools?: { name: string }[]
+  tools?: { name: string; description?: string; input_schema?: Record<string, unknown> }[]
   messages: { role: string; content: unknown }[]
 }
 export type Step = string | { tool: string; args: Record<string, unknown> }

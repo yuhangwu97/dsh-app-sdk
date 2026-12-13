@@ -85,7 +85,9 @@ nav{border-top:1px solid var(--line)}
 #panel p{color:var(--text);font-size:14px;margin:7px 0}
 .origin{color:var(--accent);font-weight:600}
 code,.sub{font:13px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace}
-.switch{gap:4px;font-size:13px;margin-bottom:10px}
+.switch{flex-wrap:wrap;gap:4px;font-size:13px;margin-bottom:10px}
+.command code{min-width:0;overflow-wrap:anywhere}
+#panel .review{border-left:3px solid #ba7b23;padding-left:10px;color:#714a10}
 .switch button[aria-pressed=true]{background:var(--soft)}
 .command{background:#152f33;color:#f2faf9;border-radius:8px;padding:12px;justify-content:space-between}
 .command button{background:#2d494c;color:white;font-size:13px;flex:none}
@@ -155,28 +157,100 @@ function mount() {
     return item.market?.title || item.package
   }
 
+  function identifier(item: Listing) {
+    return item.market?.source === 'github'
+      ? item.market.repository
+      : item.package + '@' + item.version
+  }
+
+  function selector(item: Listing) {
+    // Use only the normalized source selector produced by the SDK. Never turn a
+    // display name, repository URL, report or third-party command into shell text.
+    if (item.catalog) return item.catalog.package + '@' + item.catalog.version
+    const market = item.market
+    if (!market?.selector || !/^[A-Za-z0-9@][\p{L}\p{N}_.@~+:/-]*$/u.test(market.selector))
+      return null
+    if (market.source === 'github')
+      return market.selector.startsWith('github:') ? market.selector : null
+    return market.source === 'npm' &&
+      market.compatible &&
+      market.selector === market.package + '@' + market.version
+      ? market.selector
+      : null
+  }
+  function unavailable(item: Listing) {
+    const market = item.market
+    if (!market) return t('This report contains no install source.', '这条报告未提供安装来源。')
+    if (market.source === 'github')
+      return t('Review this repository path manually.', '请手动核对该仓库的目录路径。')
+    if (market.unavailableReason === 'custom-registry')
+      return t(
+        'This release requires a custom registry. Check the original index.',
+        '此版本指定了其他 npm 源，请核查原始索引。',
+      )
+    if (market.unavailableReason === 'git')
+      return t(
+        'Use the Git source and pinned commit from the original DSH index.',
+        '请在原始 DSH 索引中核对 Git 来源与提交版本。',
+      )
+    if (!market.compatible)
+      return t(
+        'No recommended release matches this DSH version.',
+        '当前 DSH 版本没有匹配的推荐版本。',
+      )
+    return t('No supported install source.', '暂无支持的安装来源。')
+  }
+
   function commands(item: Listing) {
-    const catalog = item.catalog
+    const target = selector(item)
     panel.append(element('h3', t('Use in your project', '项目接入')))
-    if (!catalog) {
+    if (!target) {
+      panel.append(element('p', t('Browse only. ', '仅浏览。') + unavailable(item)))
+      return
+    }
+    const prefix = 'npx --no-install dsh-app plugins '
+    const install = prefix + 'install ' + target
+    const guide = t(
+      'Run in your npm project with the SDK installed.',
+      '在已安装 SDK 的 npm 项目中运行。',
+    )
+    const choices = [
+      [t('Preview', '预演'), install + ' --dry-run', guide],
+      [t('Install', '安装'), install + (item.catalog ? '' : ' --trust'), guide],
+      [
+        t('Tools', '工具列表'),
+        prefix + 'tools',
+        t('Check registered tools after installation.', '安装后查看已注册的工具。'),
+      ],
+    ]
+    if (item.catalog) {
+      choices.push([
+        t('Report', '检测'),
+        prefix + 'report plugins.json --json > compatibility.json',
+        t(
+          'Review plugins.json before running. Probes execute plugin code and replace compatibility.json.',
+          '先审查 plugins.json。检测将执行插件代码并覆盖 compatibility.json。',
+        ),
+      ])
+    } else {
+      const github = item.market?.source === 'github'
       panel.append(
         element(
           'p',
           t(
-            'Review the source, pin an exact npm version and supply your own manifest and probes. Only SDK catalog pins have install commands.',
-            '请先审查源码，锁定 npm 版本，编写清单和测试探针。仅 SDK 内置版本提供安装命令。',
-          ),
+            'Community listing without certification. Review the source before using --trust, which runs third-party code.',
+            '社区条目未经认证。请先审查源码，--trust 会运行第三方代码。',
+          ) +
+            (github
+              ? t(
+                  ' HEAD can change. Use the selector with the full commit SHA returned by Preview.',
+                  ' HEAD 可能变化。安装时建议使用预演返回的含完整提交号的仓库参数。',
+                )
+              : ''),
+          'review',
         ),
       )
-      return
     }
-    const prefix = 'npx --no-install dsh-app plugins '
-    const install = prefix + 'install ' + catalog.package + '@' + catalog.version
-    const choices = [
-      [t('Preview', '预演'), install + ' --dry-run'],
-      [t('Install', '安装'), install],
-      [t('Report', '检测'), prefix + 'report plugins.json --json > compatibility.json'],
-    ]
     const tabs = element('div', '', 'switch')
     const block = element('div', '', 'command')
     const value = element('code', '')
@@ -197,22 +271,13 @@ function mount() {
         hint.textContent = t('Press Ctrl+C or ⌘C to copy', '按 Ctrl+C 或 ⌘C 复制')
       }
     }
-    for (const [key, command] of choices) {
+    for (const [key, command, instructions] of choices) {
       const button = element('button', key)
       button.onclick = () => {
         for (const child of tabs.children)
           child.setAttribute('aria-pressed', String(child === button))
         value.textContent = command
-        hint.textContent =
-          command === choices[2][1]
-            ? t(
-                'Review plugins.json before running. Probes execute plugin code and replace compatibility.json.',
-                '先审查 plugins.json。检测将执行插件代码并覆盖 compatibility.json。',
-              )
-            : t(
-                'Run in your npm project with the SDK installed.',
-                '在已安装 SDK 的 npm 项目中运行。',
-              )
+        hint.textContent = instructions
       }
       tabs.append(button)
     }
@@ -236,7 +301,7 @@ function mount() {
       market &&
         (catalog
           ? t('Market pin matches', '市场同名同版本')
-          : t('Market', '市场') + ' · ' + market.source),
+          : t('Market', '市场') + ' · ' + (market.source === 'github' ? 'GitHub' : market.source)),
       !catalog && check && t('Local report', '本地报告'),
     ]
       .filter(Boolean)
@@ -245,7 +310,7 @@ function mount() {
       back,
       element('div', origin, 'origin'),
       element('h2', name(item)),
-      element('code', item.package + '@' + item.version),
+      element('code', identifier(item)),
     )
     if (catalog) {
       const [en, zh] = catalog.summary.split(' · ')
@@ -342,10 +407,7 @@ function mount() {
       const button = element('button', '', 'row')
       const info = element('span', '')
       const kind = evidence(item.check)
-      info.append(
-        element('strong', name(item)),
-        element('span', item.package + '@' + item.version, 'sub'),
-      )
+      info.append(element('strong', name(item)), element('span', identifier(item), 'sub'))
       button.append(info, element('span', label(kind), 'badge ' + kind))
       button.setAttribute('aria-pressed', String(selected === item))
       button.onclick = () => {
@@ -374,6 +436,8 @@ function mount() {
         item.market?.summary,
         item.market?.category,
         item.market?.keywords,
+        item.market?.selector,
+        identifier(item),
         name(item),
         item.check?.code,
       ]
@@ -391,6 +455,10 @@ function mount() {
         (!source.value ||
           (source.value === 'sdk' && item.catalog) ||
           (source.value === 'market' && item.market) ||
+          (source.value === 'npm' && item.market?.source === 'npm') ||
+          (source.value === 'github' && item.market?.source === 'github') ||
+          (source.value === 'commands' && !!selector(item)) ||
+          (source.value === 'browse' && !selector(item)) ||
           (source.value === 'report' && item.check)) &&
         terms.every((term) => search.get(item)!.includes(term)),
     )
@@ -448,7 +516,15 @@ function mount() {
     options(source, [
       ['', t('All sources', '全部来源')],
       ['sdk', t('SDK catalog', 'SDK 内置')],
-      ...(indexed ? [['market', t('Market', '市场索引')]] : []),
+      ...(indexed
+        ? [
+            ['market', t('Market', '市场索引')],
+            ...(items.some((i) => i.market?.source === 'npm') ? [['npm', 'npm']] : []),
+            ...(items.some((i) => i.market?.source === 'github') ? [['github', 'GitHub']] : []),
+            ['commands', t('With commands', '有接入命令')],
+            ['browse', t('Browse only', '仅浏览')],
+          ]
+        : []),
       ...(report ? [['report', t('Local report', '本地报告')]] : []),
     ])
     options(category, [['', t('All categories', '全部分类')], ...categories.map((k) => [k, k])])

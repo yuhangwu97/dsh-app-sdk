@@ -5,28 +5,37 @@
 <h2 align="center">An open-source framework for enterprise AI agent applications</h2>
 
 <p align="center">
-  <strong>English</strong>　·　<a href="README.zh-CN.md">简体中文</a>　·　<a href="docs/quickstart.md">Quickstart</a>　·　<a href="docs/openapi.json">API</a>　·　<a href="docs/plugin-development.md">Plugins</a>　·　<a href="https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.8">Download preview</a>
+  <strong>English</strong>　·　<a href="README.zh-CN.md">简体中文</a>　·　<a href="docs/quickstart.md">Quickstart</a>　·　<a href="docs/openapi.json">API</a>　·　<a href="docs/community.md">Community plugins</a>　·　<a href="https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.9">Download preview</a>
 </p>
 
 **DSH App SDK** brings [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) into your application. Build agents and workflows in TypeScript, or call one shared gateway from Go, Python and Java.
 
 Keep your existing Dify, RAGFlow or internal search index. Connect order and ticket systems through business APIs or MCP. Load operating procedures from `SKILL.md`, reuse DSH plugins and keep session checks and permissions in your service.
 
-**Independent community project**　[MIT license](LICENSE)　·　[Developer preview 0.1.0-dev.8](docs/distribution.md)　·　[Deployment boundaries](docs/enterprise.md)
+**Independent community project**　[MIT license](LICENSE)　·　[Developer preview 0.1.0-dev.9](docs/distribution.md)　·　[Deployment boundaries](docs/enterprise.md)
 
 ## Start with a general agent
 
-Use Node.js 24.9+. These commands install the GitHub preview and a calculator plugin, start DSH and check the registered tools. The plugin runs locally. No model key is required.
+Use Node.js 24.9+ to create a project, find a community plugin and preview the selected version. This walkthrough needs no model key.
 
 ```sh
-npm exec --yes --ignore-scripts --package=https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.8/yuhangwu97-dsh-app-sdk-0.1.0-dev.8.tgz -- dsh-app init general my-agent
+npm exec --yes --ignore-scripts --package=https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.9/yuhangwu97-dsh-app-sdk-0.1.0-dev.9.tgz -- dsh-app init general my-agent
 cd my-agent
 npm install --ignore-scripts
-npx --no-install dsh-app plugins install calculator
+npx --no-install dsh-app plugins search dsh-calc-tool
+npx --no-install dsh-app plugins install dsh-calc-tool@0.1.0 --dry-run
+```
+
+Review [the package and dependencies](https://www.npmjs.com/package/dsh-calc-tool/v/0.1.0) first. `--trust` runs third-party code locally. The SDK discovers the tools and schemas directly from DSH.
+
+```sh
+npx --no-install dsh-app plugins install dsh-calc-tool@0.1.0 --trust
+npx --no-install dsh-app plugins tools
+npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}'
 DSH_PLUGIN_MANIFEST=./plugins.json npm start
 ```
 
-Look for `sdk-minimal` and `evaluate_expression`. Follow the [template guide](examples/templates/README.md) to connect a local model or DeepSeek, then try `DSH_PLUGIN_MANIFEST=./plugins.json npm start -- "Use a tool to calculate 157 * 263"`. For an existing application, [install the SDK directly](docs/distribution.md).
+The direct call returns `15 + 27 * sqrt(9) = 96`. The agent then starts with `calc` in its tool list. [Connect your model](examples/templates/README.md) or [use the SDK in an existing app](docs/community.md#embed-in-a-nodejs-application).
 
 ## Connect your stack
 
@@ -36,7 +45,7 @@ Look for `sdk-minimal` and `evaluate_expression`. Follow the [template guide](ex
 | Business APIs and MCP servers | [Business tools](docs/node-api.md) · [MCP](docs/mcp.md) | Choose visible tools and check permissions on the requested order |
 | Team procedures | [Agent Skills](docs/skills.md) | List metadata first and load selected instructions on demand |
 | DSH extensions and profiles | [Plugin loader and native client](docs/dsh.md) | Check installed packages and local plugins or keep upstream patches |
-| Retrieval test cases | [Knowledge Check](apps/knowledge-check/README.md#english) · [Offline HTML](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.8/knowledge-check.html) | Check missed documents, unexpected matches and unauthorized results |
+| Retrieval test cases | [Knowledge Check](apps/knowledge-check/README.md#english) · [Offline HTML](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.9/knowledge-check.html) | Check missed documents, unexpected matches and unauthorized results |
 
 The [integration example](docs/integrations.md) combines Dify policy retrieval, a returns Skill, an authorized MCP lookup and a DSH calculator. It tests denial and mid-request revocation. Dify and RAGFlow have local HTTP contract tests. Run `npm run test:rag:live` from the checkout to verify a known document on your deployment.
 
@@ -52,7 +61,7 @@ The [support workflow](examples/service-team.mjs) runs two tasks in parallel. On
 Try it on Node.js 24.9+ without an API key. The model is scripted and the order is synthetic. The DSH processes, business tool, plugins and workflow all run locally.
 
 ```sh
-git clone --branch v0.1.0-dev.8 https://github.com/yuhangwu97/dsh-app-sdk.git
+git clone --branch v0.1.0-dev.9 https://github.com/yuhangwu97/dsh-app-sdk.git
 cd dsh-app-sdk
 npm ci --ignore-scripts --no-audit --no-fund
 npm run build
@@ -100,13 +109,17 @@ npm start -- 差旅报销
 
 ## Explore the DSH plugin ecosystem
 
-Filter the offline directory by keyword, category and test status. Inspect pinned versions, registered tools and install commands without executing plugin code.
+**Find npm packages and GitHub repositories, install a pin and call its tools.** DSH supplies the tool schemas. Share the reviewed manifest and run `plugins restore --trust` on another machine. Teams can point search at an internal DSH index.
 
-[![Offline directory showing a pinned calculator version, install command and compatibility report](docs/assets/plugins-en.png)](docs/plugin-development.md)
+[![Offline directory showing package versions, install commands and compatibility checks](docs/assets/plugins-en.png)](docs/community.md)
 
-The screenshot uses a community snapshot with **8,154 entries**. The **six plugins** in the SDK catalog passed individual and combined checks in the recorded environment. Compatibility results apply to the tested versions. Review third-party code before executing it.
+| What we checked | Results |
+| --- | --- |
+| [Community directory](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) snapshot | 15,522 searchable entries, 15,322 with install commands. Listings and commands carry no compatibility guarantee |
+| [Community calls](examples/community.mjs) | Installed and restored 3 npm plugins and 1 GitHub plugin, discovered 7 tools and checked 4 real results |
+| [SDK catalog](docs/plugin-catalog.md) | 6 pinned versions passed individual and combined checks |
 
-[Download the offline catalog](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.8/plugin-directory.html)　·　[View test results](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.8/compatibility.json)　·　[Install a plugin](docs/plugin-catalog.md)　·　[Create a plugin](docs/plugin-development.md)
+[Integration guide](docs/community.md)　·　[Offline directory](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.9/plugin-directory.html)　·　[Community results](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.9/community-checks.json)　·　[Catalog report](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.9/compatibility.json)　·　[Create a plugin](docs/plugin-development.md)
 
 ## Integration guides
 

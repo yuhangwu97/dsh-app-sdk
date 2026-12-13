@@ -9,7 +9,7 @@
 Run `npm pack` in this repository. In a different Node.js project, install the resulting tarball. Use its actual path.
 
 ```sh
-npm install --ignore-scripts /path/to/yuhangwu97-dsh-app-sdk-0.1.0-dev.8.tgz
+npm install --ignore-scripts /path/to/yuhangwu97-dsh-app-sdk-0.1.0-dev.9.tgz
 npx --no-install dsh-app doctor
 npx --no-install dsh-app init
 node dsh-example.mjs
@@ -86,6 +86,8 @@ await importDocument(knowledge, {
 Use the index with your tenant gateway. To try a complete example from the source checkout, run `npm run serve -- --plugins`. The [HTTP adapter](http.md) supports `POST /v1/run`, `/v1/search`, `/v1/ask`, `/v1/chat` and `/v1/team`. SSE sends progress, heartbeats and a final response or error. The server withholds model drafts until the gateway finishes its checks.
 
 ## Check plugins before use
+
+Use `npx --no-install dsh-app plugins search dsh-calc-tool` to [find, install and invoke community plugins](community.md) from npm or GitHub. The examples below use the bundled catalog.
 
 The [catalog](plugin-catalog.md) includes six tested plugins. Review the packages and probes first. From the npm project where you installed the SDK, install exact versions and generate a manifest.
 

@@ -10,14 +10,14 @@ Install the SDK tarball first. Run the following in an npm project with a `packa
 
 ```sh
 npx --no-install dsh-app plugins search
-npx --no-install dsh-app plugins search 计算
+npx --no-install dsh-app plugins search 计算 --local
 npx --no-install dsh-app plugins install calculator clock --dry-run
 npx --no-install dsh-app plugins install calculator clock
 npx --no-install dsh-app plugins list --json
 npx --no-install dsh-app plugins report plugins.json --markdown
 ```
 
-`search` reads the bundled catalog. Search by ID, package, tool name or bilingual description. Use `--json` to parse the results. `install` accepts one or more listed IDs, package names or exact package-version pairs. Use [a reviewed manifest](plugin-development.md) to install packages outside the bundled catalog.
+Use `search --local` for the bundled catalog. A keyword without `--local` searches the [community](community.md). Search by ID, package, tool name or bilingual description. Use `--json` to parse the results. `install` accepts one or more listed IDs, package names or exact package-version pairs. For other packages use [automatic tool discovery](community.md) or supply [a reviewed manifest](plugin-development.md).
 
 | ID | Tested package | Verified behavior |
 | --- | --- | --- |
@@ -66,8 +66,8 @@ The loader resolves the installed entries and uses their default configuration. 
 
 ## 项目接入
 
-在已安装 SDK 的 npm 项目中执行文首命令。`search` 按中英文关键词、工具名和包名查询内置目录。`install --dry-run` 只列出计划。确认包来源后执行 `install`，它会更新项目依赖、锁文件和当前目录的 `plugins.json`，跳过 npm 生命周期脚本。`list` 核对已安装版本。`report` 会真正运行插件并验证声明的探针。请先审查插件及探针，再接入业务数据。
+在已安装 SDK 的 npm 项目中执行文首命令。带搜索词时用 `search --local` 按中英文关键词、工具名和包名查询内置目录。`install --dry-run` 只列出计划。确认包来源后执行 `install`，它会更新项目依赖、锁文件和当前目录的 `plugins.json`，跳过 npm 生命周期脚本。`list` 核对已安装版本。`report` 会真正运行插件并验证声明的探针。请先审查插件及探针，再接入业务数据。
 
-重复安装保留已有配置。若项目已经使用不同版本、版本范围或冲突的工具名，命令会停止。npm 更新和清单写入是两个操作，失败后请检查依赖文件的改动。需要接入目录之外的包时，可手工安装、编写清单并运行兼容性检查。
+重复安装保留已有配置。若项目已经使用不同版本、版本范围或冲突的工具名，命令会停止。npm 更新和清单写入是两个操作，失败后请检查依赖文件的改动。需要接入目录之外的包时，可使用[社区插件自动发现](community.md#中文说明)，也可自行编写清单并运行兼容性检查。
 
 如果已经用原生 DSH 安装计算器或时钟，可显式传入 `sdk-minimal` 目录，直接使用现有依赖。此路径只支持上表中的 `calculator` 和 `clock` 及其精确版本，且不支持自定义 Cordis 配置。任务清单、时间上下文、精确小数和文本清理插件走项目级安装。另见[市场检索、清单安装与插件模板](plugin-development.md#中文说明)。

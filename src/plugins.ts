@@ -1,9 +1,10 @@
 import { readFile } from 'node:fs/promises'
 import { createRequire, isBuiltin } from 'node:module'
-import { resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { z } from 'zod'
 import { AppError } from './core.js'
+import { resolveCommunityModule, storePath } from './community-module.js'
 import type { Plugin } from './runtime.js'
 
 const id = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/)
@@ -11,8 +12,9 @@ export const manifest = z
   .array(
     z.strictObject({
       id,
-      package: z.string().regex(/^(@[a-z0-9_-]+\/)?[a-z0-9_-][a-z0-9._-]*$/),
-      version: z.string().regex(/^\d+\.\d+\.\d+([-+][\w.-]+)?$/),
+      package: z.string().regex(/^(@[a-z0-9._~-]+\/)?[a-z0-9_-][a-z0-9._~-]*$/),
+      version: z.string().regex(/^\d+\.\d+\.\d+(-[\w.-]+)?(\+[\w.-]+)?$/),
+      community: z.string().min(1).max(1024).optional(),
       tools: z.array(id),
       config: z.record(z.string(), z.unknown()).optional(),
       contextIncludes: z.string().trim().min(1).optional(),
@@ -50,10 +52,23 @@ export async function resolvePlugins(file: string, entries: Entry[]): Promise<Pl
   validateEntries(entries)
   const fromProject = createRequire(file)
   const plugins: Plugin[] = []
-  for (const { package: pkg, version, probe, ...p } of entries) {
+  for (const row of entries) {
+    if (row.community) {
+      if (row.community.startsWith('github:')) {
+        const { parseSelector } = await import('./github-source.js')
+        if (!parseSelector(row.community).hash)
+          throw new AppError('INVALID_INPUT', 'Expected a pinned GitHub source')
+      } else if (row.community !== row.package + '@' + row.version)
+        throw new AppError('INVALID_INPUT', 'Community pin mismatch')
+      plugins.push(await resolveCommunityModule(storePath(dirname(file), row.community), row))
+      continue
+    }
+    const { package: pkg, version, probe, community, ...p } = row
     try {
       // Read metadata as data, even when a package remaps its package.json export.
-      const metadata = JSON.parse(await readFile(fromProject.resolve(pkg + '/package.json'), 'utf8'))
+      const metadata = JSON.parse(
+        await readFile(fromProject.resolve(pkg + '/package.json'), 'utf8'),
+      )
       if (metadata.name !== pkg || metadata.version !== version)
         throw new AppError('PLUGIN_CAPABILITY_MISSING', p.id + ' · expected ' + pkg + '@' + version)
       plugins.push({ ...p, entry: pathToFileURL(fromProject.resolve(pkg)).href })

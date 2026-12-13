@@ -7,7 +7,7 @@
 在 Node.js 24.9+ 环境中选一个模板。以下命令创建知识助手项目，无需模型密钥。
 
 ```sh
-npm exec --yes --ignore-scripts --package=https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.8/yuhangwu97-dsh-app-sdk-0.1.0-dev.8.tgz -- dsh-app init knowledge handbook
+npm exec --yes --ignore-scripts --package=https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.9/yuhangwu97-dsh-app-sdk-0.1.0-dev.9.tgz -- dsh-app init knowledge handbook
 cd handbook
 npm install --ignore-scripts
 npm start -- 差旅报销
@@ -73,7 +73,7 @@ console.log(hits[0].text)
 npm run serve -- --plugins
 ```
 
-**Go 1.22+**　运行 `(cd clients/go && go run ./examples/support)`。在现有 Go 模块中运行 `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0-dev.8`，包名为 `dshapp`。
+**Go 1.22+**　运行 `(cd clients/go && go run ./examples/support)`。在现有 Go 模块中运行 `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0-dev.9`，包名为 `dshapp`。
 
 ```go
 client, err := dshapp.New("http://127.0.0.1:8787", "demo-session")
@@ -107,6 +107,8 @@ python3 clients/python/examples/workflow.py
 Go 和 Python 的流程在调用方执行，支持条件分支和失败中止。需跨进程恢复时使用服务端持久化工作流。Java 项目可执行 `mvn -f clients/java/pom.xml install`，再按 [Spring Boot 示例](../clients/java/README.md)注入 DshGateway。
 
 ### 浏览插件
+
+使用 `npx --no-install dsh-app plugins search dsh-calc-tool` 搜索社区。按[通用接入指南](community.md#中文说明)安装 npm 或 GitHub 插件，自动读取工具及参数并直接调用。下方为内置目录示例。
 
 运行 `node dist/cli.js plugins browse plugins.html`，用浏览器打开生成的离线目录。可加载本地市场快照和[兼容性报告](plugin-development.md#中文说明)。已验证的 6 款插件通过了单独及组合测试，报告仅覆盖指定环境和版本。
 

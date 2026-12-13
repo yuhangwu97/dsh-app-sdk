@@ -17,7 +17,7 @@ const json = flags.includes('--json')
 const markdown = flags.includes('--markdown')
 const args = flags.filter((f) => f !== '--json' && f !== '--markdown')
 const usage =
-  'dsh-app doctor | init [general|knowledge|support|approval <dir>] | plugins inspect <installed-package|local-path> [--options file.json] | plugins search [term] | plugins discover <index.json> <query> | plugins browse <output.html> [--index index.json] [--report compatibility.json] | plugins create <id> | plugins install <id... | --manifest file> [--dry-run] | plugins list | plugins verify|report <manifest.json | --profile directory> [--json | --markdown]'
+  'dsh-app doctor | init [general|knowledge|support|approval <dir>] | plugins inspect <installed-package|local-path> [--options file.json] | plugins search [term] [--community|--local|--github] [--index file-or-url] [--limit n] [--offset n] | plugins discover <index.json> <query> | plugins browse <output.html> [--community|--index index.json] [--report compatibility.json] | plugins create <id> | plugins install <id... | --manifest file> [--dry-run] | plugins install <package[@version]|github:owner/repo[/dir][#sha]> --dry-run|--trust [--index file-or-url] [--options file.json] | plugins tools [--manifest file] | plugins call <tool> [json|--file args.json] [--manifest file] [--timeout ms] | plugins restore --dry-run|--trust | plugins list | plugins verify|report <manifest.json | --profile directory> [--json | --markdown]'
 
 function versions() {
   const client = '@deepseek-ai/dsh-sdk-client/package.json'
@@ -189,17 +189,33 @@ async function main() {
     }
     if (args[1] === 'discover' && args.length === 4) return searchPluginMarket(args[2], args[3])
     if (args[1] === 'create' && args.length === 3) return scaffoldPlugin(args[2])
-    if (args[1] === 'search' && args.length <= 3) {
-      const plugins = searchPlugins(args[2])
-      if (json) return { plugins }
-      console.log(
-        plugins.map((p) => [p.id, p.package + '@' + p.version, p.summary].join('  ')).join('\n') ||
-          'No matching plugins',
-      )
-      return
+    if (args[1] === 'search') return (await import('./plugin-cli.js')).search(args.slice(2), json)
+    if (args[1] === 'tools' || args[1] === 'call')
+      return (await import('./plugin-cli.js')).useTools(args[1], args.slice(2))
+    if (args[1] === 'restore' && args.length === 3 && ['--trust', '--dry-run'].includes(args[2])) {
+      const { restoreCommunityPlugins } = await import('./community-install.js')
+      return restoreCommunityPlugins({
+        trust: args[2] === '--trust',
+        dryRun: args[2] === '--dry-run',
+      })
     }
     if (args[1] === 'list' && args.length === 2) return { plugins: await pluginList() }
     if (args[1] === 'install') {
+      const target = args.slice(2).find((a) => !a.startsWith('-'))
+      const builtin = searchPlugins().some((p) =>
+        [p.id, p.package, p.package + '@' + p.version].includes(target ?? ''),
+      )
+      if (
+        args.some((f) => ['--trust', '--index', '--options', '--community'].includes(f)) ||
+        (!args.includes('--manifest') &&
+          !builtin &&
+          (target?.startsWith('github:') ||
+            (!!target &&
+              args.includes('--dry-run') &&
+              args.filter((a) => !a.startsWith('-')).length === 1)))
+      ) {
+        return (await import('./plugin-cli.js')).communityInstall(args.slice(2))
+      }
       const rest = args.slice(2).filter((a) => a !== '--dry-run')
       if (rest[0] === '--manifest') {
         if (rest.length !== 2 || rest[1].startsWith('-')) throw new AppError('INVALID_INPUT', usage)

@@ -38,7 +38,7 @@ const result = await gateway.ask(sessionId, '提交地点', '实验报告交到�
 
 ## 将包引入现有应用
 
-从源码目录执行 `npm pack`，在另一个项目中执行 `npm install --ignore-scripts /path/to/yuhangwu97-dsh-app-sdk-0.1.0-dev.8.tgz`。安装后运行以下命令生成独立的知识问答示例。初始化不会覆盖已有文件。
+从源码目录执行 `npm pack`，在另一个项目中执行 `npm install --ignore-scripts /path/to/yuhangwu97-dsh-app-sdk-0.1.0-dev.9.tgz`。安装后运行以下命令生成独立的知识问答示例。初始化不会覆盖已有文件。
 
 ```sh
 npx --no-install dsh-app doctor
@@ -88,6 +88,8 @@ await importDocument(knowledge, {
 在源码目录执行 `npm run serve -- --plugins` 可运行独立售后示例。服务仅监听本机，使用脚本模型。支持 `POST /v1/run`、`/v1/search`、`/v1/ask`、`/v1/chat`、`/v1/team`。SSE 返回处理状态、心跳和最终结果或错误，模型草稿不会逐字发出。[调用示例和权限说明](http.md#中文说明)包含接入步骤。
 
 ## 引入社区插件
+
+使用 `npx --no-install dsh-app plugins search dsh-calc-tool` 搜索社区。按[通用接入指南](community.md#中文说明)安装 npm 或 GitHub 插件，自动读取工具及参数并直接调用。下方为内置目录示例。
 
 在已安装 SDK 的 npm 应用里搜索插件，预览变更，审查来源后安装。安装命令会固定版本、禁用安装脚本并生成 `plugins.json`。验证命令会实际运行插件。
 

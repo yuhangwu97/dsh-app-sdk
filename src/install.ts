@@ -11,7 +11,7 @@ const execute = promisify(execFile)
 const conflict = () =>
   new AppError('PLUGIN_CONFLICT', 'Check plugins.json, dependency versions and concurrent edits')
 
-async function contents(path: string) {
+export async function contents(path: string) {
   try {
     if (!(await lstat(path)).isFile()) throw conflict()
     return await readFile(path, 'utf8')
@@ -20,7 +20,7 @@ async function contents(path: string) {
     throw e
   }
 }
-function parseEntries(raw: string | null) {
+export function parseEntries(raw: string | null) {
   if (raw === null) return []
   const entries = manifest.parse(JSON.parse(raw))
   validateEntries(entries)
@@ -38,7 +38,14 @@ export async function pluginList() {
       } catch {
         /* Display only the declared version. */
       }
-      return { id: entry.id, package: entry.package, version: entry.version, resolved }
+      return {
+        id: entry.id,
+        package: entry.package,
+        version: entry.version,
+        tools: entry.tools,
+        selector: entry.community ?? entry.package + '@' + entry.version,
+        resolved,
+      }
     }),
   )
 }
@@ -61,6 +68,7 @@ async function change(items: Entry[], dryRun: boolean) {
     if (current) {
       // Keep host-specific configuration and probe inputs on repeated installs.
       if (
+        current.community !== undefined ||
         current.package !== item.package ||
         current.version !== item.version ||
         current.id !== item.id ||
@@ -150,6 +158,8 @@ export async function installManifest(file: string, dryRun: boolean) {
   const entries = parseEntries(raw)
   const names = new Set<string>()
   for (const entry of entries) {
+    if (entry.community)
+      throw new AppError('INVALID_INPUT', 'Use community installation for a community pin')
     const pkg = entry.package
     if (
       !/^(@[a-z0-9][a-z0-9_-]*\/)?[a-z0-9][a-z0-9._-]*$/.test(pkg) ||
