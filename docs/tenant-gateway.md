@@ -40,6 +40,31 @@ The gateway checks identity before retrieval, before model dispatch, around host
 
 `markdownKnowledge()` indexes ATX headings, paragraphs and fenced code in memory. Search matches normalized words and adjacent Han character pairs. A new document without `readers` is tenant-visible. An empty list grants access to nobody. To update, pass the current revision as the second argument of `upsert` and assign a fresh revision. Omitting `readers` on update preserves the restriction. Keep write methods in the trusted ingestion service. See [the update and deletion example](../examples/knowledge.mjs).
 
+## Recheck operation grants
+
+The `main` checkout adds `authorizeOperation` to each tenant's configuration. The dev.10 package predates this check and ignores the extra property. Build from source before relying on it.
+
+```ts
+const gateway = createTenantGateway<string>({
+  authenticate: token => sessionStore.validate(token),
+  tenants: [{
+    tenant: 'school',
+    agent: { model: { apiKey: schoolModelKey } },
+    knowledge: index,
+    authorizeOperation: ({ tenant, user }, operation) =>
+      grants.hasPermission(tenant, user, operation)
+  }]
+})
+```
+
+Provide a server-side `grants` service. Key grants by tenant, user and the exact route operation (`run`, `team`, `chat`, `search`, `ask` or `sync`). When configured, the hook must return or resolve to boolean `true`. Any other value or an exception gives `DENIED`. It runs before quota consumption and at subsequent session checks, including the final response check. Keep it side-effect free. Revocation can suppress a result but cannot undo a completed write. Quota already spent is retained. Omitting the hook preserves existing access behavior.
+
+An `ask` grant lets the model read authorized passages even if direct `search` is denied. Apply document ACLs, ingestion rules and business tool permissions independently. See [operation and revocation tests](../test/tenant-controls.test.mjs).
+
+## Local isolation checks
+
+The 2026-12-13 local regression passed 21 PostgreSQL 16.16 and pgvector integration cases using a fresh temporary database. A two-worker check covered separate PID, network and mount namespaces, read-only roots, rejection of the other tenant’s credential, read/write permissions and answers with citations. It reused a dev.8 image, then repeated the checks with the current compiled code and missing runtime dependencies mounted read-only. The deployment image for a customer environment still needs its own isolation and recovery tests.
+
 ## Before serving different customers
 
 This preview supports tests within a single trust domain. Temporary directories, per-run tokens and process-local limits do not isolate the filesystem or network. Plugins run code under the worker's OS identity and can access its temporary capabilities. A timed-out tool can keep running if the host ignores cancellation.
@@ -51,6 +76,10 @@ This preview supports tests within a single trust domain. Temporary directories,
 ## 租户网关
 
 业务服务只接收会话凭据。`authenticate` 必须在服务端核验有效期、撤销状态和租户归属，失败返回 `null`。按租户固定模型、插件、工具与知识源，禁止从请求体覆盖这些配置。可直接运行 [示例](../examples/tenant.mjs) 检查同名用户和同名文档，以及注销后拒绝读取。
+
+源码主分支新增按租户配置的 `authorizeOperation(principal, operation)`，用法见上方示例。dev.10 安装包会忽略这个新字段，依赖此策略时须使用含该功能的源码构建。权限服务按租户、用户和具体操作（`run`、`team`、`chat`、`search`、`ask`、`sync`）查询当前授权。配置后只接受布尔值 `true`，其他返回值和异常均按 `DENIED` 处理。省略该回调时保留既有行为。
+
+网关在扣减配额前、请求中的会话复核点和返回前检查操作权限，回调应无副作用。执行中撤权可阻止返回结果，无法撤销已完成的写入，已扣额度也不会退回。允许 `ask` 即使禁止直接 `search`，模型仍能读取已授权片段。文档可见范围、知识写入和工具调用须分别授权。
 
 `search` 只检索，`run` 运行 Agent，`ask` 将检索片段交给模型生成带引用的回答。网关在检索、转发模型请求、业务工具调用及返回结果等环节复核身份。问答期间复查所有送给模型的片段，包括未引用的片段。权限撤销、片段版本或正文变化、重新检索导致原片段查不到，都会使本轮回答失败。支持 `reload` 的知识源可直接按段落 ID 回查，避免反复计算查询向量。已经发送给供应商的数据无法追回。每次查询仍需在存储层按租户和读者授权。
 
@@ -65,3 +94,5 @@ A tenant can define a shared [quota](quota.md) and an optional `onAudit` observe
 The observer runs on a best-effort basis. A failed callback does not change the gateway response. Use an independent durable audit log for decisions with business consequences.
 
 可在租户配置中同时设置 `quota` 和 `onAudit`。先检查单实例并发，再扣减共享额度，等待存储后重新验证登录会话。已匹配到租户的每次网关操作都会生成一条结果事件，包括限流。事件仅含随机请求标识、操作名、耗时和状态，不记录会话凭证、用户、问题、模型答复或文档内容。无法识别租户的请求不会触发租户回调。回调失败不影响请求，关键审批记录应由业务端独立持久化。
+
+2026-12-13 在临时 PostgreSQL 16.16 与 pgvector 实例完成 21 项集成检查。双租户隔离检查覆盖进程、网络和挂载命名空间、只读根目录、跨租户凭证拒绝、读写权限与带引用问答。先复用 dev.8 本地镜像，再以只读挂载本轮编译代码与缺少的运行依赖复验。客户生产镜像及其环境仍需单独验证隔离与恢复。

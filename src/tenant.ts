@@ -31,6 +31,11 @@ export interface TenantConfig {
     principal: Principal,
   ) => MemoryTurn | null | Promise<MemoryTurn | null>
   chatWith?: 'agent' | 'team'
+  /** Optional server-side grant for this operation. Rechecked during the request. */
+  authorizeOperation?: (
+    principal: Principal,
+    operation: GatewayEvent['operation'],
+  ) => boolean | Promise<boolean>
   maxConcurrent?: number
   quota?: TenantQuota
   /** Best effort, one outcome per request mapped to this tenant. Never contains user data. */
@@ -56,6 +61,7 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
       team?: AgentTeam
       retain?: TenantConfig['retain']
       chatWith: 'agent' | 'team'
+      authorizeOperation?: TenantConfig['authorizeOperation']
       quota?: TenantQuota
       onAudit?: TenantConfig['onAudit']
       active: number
@@ -71,6 +77,7 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
     memory,
     retain,
     chatWith = 'agent',
+    authorizeOperation,
     quota,
     onAudit,
     maxConcurrent: limit = 2,
@@ -81,6 +88,7 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
       !Number.isSafeInteger(limit) ||
       limit < 1 ||
       (quota !== undefined && (quota?.tenant !== tenant || typeof quota.consume !== 'function')) ||
+      (authorizeOperation !== undefined && typeof authorizeOperation !== 'function') ||
       (onAudit !== undefined && typeof onAudit !== 'function') ||
       (memory?.tenant !== undefined && memory.tenant !== tenant) ||
       (retain && (!memory || typeof retain !== 'function')) ||
@@ -96,6 +104,7 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
       memory,
       retain,
       chatWith,
+      authorizeOperation,
       quota,
       onAudit,
       active: 0,
@@ -147,11 +156,24 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
         signal?.throwIfAborted()
         await verifyTeam?.()
         signal?.throwIfAborted()
+        if (policy.authorizeOperation) {
+          let allowed = false
+          try {
+            const authorize = policy.authorizeOperation
+            allowed = (await authorize(principal, operation)) === true
+          } catch {
+            // A failed permission lookup cannot grant access or expose backend errors.
+          }
+          signal?.throwIfAborted()
+          if (!allowed) throw new AppError('DENIED')
+        }
+        // Re-read the session after asynchronous policy checks as well.
         const current = await resolve(session)
         signal?.throwIfAborted()
         if (current.tenant !== principal.tenant || current.user !== principal.user)
           throw new AppError('DENIED')
       }
+      if (policy.authorizeOperation) await checkSession()
       if (policy.quota) {
         signal?.throwIfAborted()
         await policy.quota.consume(principal)
