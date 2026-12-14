@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { create as tar } from 'tar'
 import {
+  checkPluginBatch,
   installCommunityPlugin,
   loadPlugins,
   callPluginTool,
@@ -32,7 +33,7 @@ export function apply(ctx){
  }))
 }
 `
-async function fixture(t, name = 'dsh-demo-lookup', opts = {}) {
+async function fixture(t, name = 'dsh-demo-lookup', opts = {}, source = moduleSource) {
   const dir = await mkdtemp(join(tmpdir(), 'sdk-community-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   const file = join(dir, 'plugins.json')
@@ -48,7 +49,7 @@ async function fixture(t, name = 'dsh-demo-lookup', opts = {}) {
     ...opts,
   }
   await writeFile(join(root, 'package.json'), JSON.stringify(metadata))
-  await writeFile(join(root, 'entry.js'), moduleSource)
+  await writeFile(join(root, 'entry.js'), source)
   await writeFile(
     join(root, 'cordis.patch.yml'),
     JSON.stringify([{ insert: [{ id: 'demo-lookup', name }] }]),
@@ -316,4 +317,143 @@ test('trust, pins, sources, locks and store paths are validated before installat
   assert.equal(page.indexed, 2)
   assert.equal(page.matches.length, 1)
   assert.equal(page.total, 2)
+})
+
+test('batch plans validate every exact pin without trusting, downloading or echoing fixtures', async (t) => {
+  const { dir, selector, run } = await fixture(t)
+  const row = {
+    selector,
+    tool: 'lookup_ticket',
+    args: { reference: 'INPUT_HIDDEN' },
+    expectedText: 'EXPECTED_HIDDEN',
+    config: { key: 'CONFIG_HIDDEN' },
+  }
+  const github = 'github:Org/Project/tools/one#' + hash
+  const before = await readdir(dir)
+  const plan = await checkPluginBatch([row, { selector: github }])
+  assert.equal(plan.schema, 'dsh-batch-plan/1')
+  assert.equal(plan.mode, 'dry-run')
+  assert.deepEqual(plan.selectors, [selector, github])
+  assert.doesNotMatch(JSON.stringify(plan), /HIDDEN|lookup_ticket/)
+  assert.deepEqual(await readdir(dir), before)
+  await writeFile(join(dir, 'review.json'), JSON.stringify([row]))
+  assert.equal((await run('batch', 'review.json')).mode, 'dry-run')
+  for (const args of [
+    ['--call'],
+    ['--dry-run', '--trust'],
+    ['--trust', '--trust'],
+    ['--concurrency', '5'],
+    ['--concurrency', '1.5'],
+    ['--index', 'index.json'],
+    ['extra'],
+  ]) {
+    await assert.rejects(run('batch', 'review.json', ...args), (error) => {
+      assert.equal(JSON.parse(error.stderr).code, 'INVALID_INPUT')
+      return true
+    })
+  }
+  for (const bad of [
+    [],
+    [row, row],
+    Array(101).fill(row),
+    [row, { selector: 'unpinned' }],
+    [{ selector: '@scoped/pkg' }],
+    [{ selector: 'pkg@latest' }],
+    [{ selector: 'pkg@^1.0.0' }],
+    [{ selector: 'github:Org/Project' }],
+    [{ selector: 'github:Org/Project#main' }],
+    [{ selector: github }, { selector: 'github:org/project/tools/one#' + hash.toUpperCase() }],
+    [{ selector, args: {} }],
+    [{ selector, tool: 'lookup_ticket' }],
+    [{ selector, expectedText: 'EXPECTED_HIDDEN' }],
+    [{ ...row, args: [] }],
+    [{ ...row, args: { payload: 'A'.repeat(64000) } }],
+    [{ ...row, command: 'UNTRUSTED' }],
+  ])
+    await assert.rejects(checkPluginBatch(bad, { trust: true, call: true }), {
+      code: 'INVALID_INPUT',
+    })
+  for (const bad of [
+    { call: true },
+    { trust: 'yes' },
+    { concurrency: 0 },
+    { concurrency: 5 },
+    { arbitrary: true },
+  ]) {
+    await assert.rejects(checkPluginBatch([row], bad), { code: 'INVALID_INPUT' })
+  }
+})
+
+test('batch continues after failure, verifies exact output and leaves no project files', async (t) => {
+  // Some plugins import shared runtime modules available only in the parent project.
+  const source = 'import "fixture-dsh-runtime"\n' + moduleSource
+  const { dir, selector, name, run } = await fixture(t, 'dsh-demo-lookup', {}, source)
+  const runtime = join(dir, 'node_modules', 'fixture-dsh-runtime')
+  await mkdir(runtime, { recursive: true })
+  await writeFile(join(runtime, 'package.json'), '{"exports":"./index.js"}')
+  await writeFile(join(runtime, 'index.js'), 'module.exports = {}')
+  const row = {
+    selector,
+    tool: 'lookup_ticket',
+    args: { reference: 'INPUT_HIDDEN' },
+    expectedText: 'Ticket INPUT_HIDDEN',
+  }
+  const missing = { selector: name + '@2.0.0' }
+  const file = join(dir, 'review.json')
+  await writeFile(file, JSON.stringify([missing, row]))
+  const before = await readdir(dir)
+  const checkFailure = async () => {
+    const error = await run('batch', file, '--trust', '--call', '--concurrency', '2').then(
+      () => assert.fail('expected a nonzero exit'),
+      (e) => e,
+    )
+    assert.equal(error.code, 1)
+    assert.doesNotMatch(error.stdout + error.stderr, /HIDDEN|sdk-community-|dsh-batch-/)
+    return JSON.parse(error.stdout)
+  }
+  const result = await checkFailure()
+  assert.equal(result.schema, 'dsh-batch/1')
+  assert.equal(result.ok, false)
+  assert.equal(result.mode, 'call')
+  assert.deepEqual(
+    result.results.map((row) => row.selector),
+    [missing.selector, selector],
+  )
+  assert.equal(result.results[0].errorCode, 'INSTALL_FAILED')
+  assert.deepEqual(result.results[0].stages, { install: 'fail', discovery: 'skip', call: 'skip' })
+  assert.deepEqual(result.results[1].stages, { install: 'pass', discovery: 'pass', call: 'pass' })
+  assert.deepEqual(result.results[1].tools, ['lookup_ticket'])
+  assert.deepEqual(result.summary, {
+    total: 2,
+    installed: 1,
+    discovered: 1,
+    matched: 1,
+    executed: 0,
+    skipped: 1,
+    failed: 1,
+  })
+
+  await writeFile(file, JSON.stringify([{ ...row, expectedText: 'WRONG_HIDDEN' }]))
+  const mismatch = await checkFailure()
+  assert.equal(mismatch.results[0].errorCode, 'OUTPUT_MISMATCH')
+  assert.equal(mismatch.results[0].stages.call, 'fail')
+  const discovery = await run('batch', file, '--trust')
+  assert.equal(discovery.mode, 'discover')
+  assert.equal(discovery.results[0].stages.call, 'skip')
+  assert.equal(discovery.results[0].tool, null)
+  await writeFile(file, JSON.stringify([{ ...row, expectedText: undefined }]))
+  const unverified = await run('batch', file, '--trust', '--call')
+  assert.equal(unverified.summary.matched, 0)
+  assert.equal(unverified.summary.executed, 1)
+  assert.equal(unverified.results[0].stages.call, 'executed')
+  await writeFile(file, JSON.stringify([{ ...row, tool: 'missing_tool' }]))
+  const absent = await checkFailure()
+  assert.equal(absent.results[0].errorCode, 'TOOL_NOT_FOUND')
+  assert.deepEqual(absent.results[0].stages, { install: 'pass', discovery: 'fail', call: 'skip' })
+  await writeFile(file, JSON.stringify([{ ...row, args: {} }]))
+  const invalidArgs = await checkFailure()
+  assert.equal(invalidArgs.results[0].errorCode, 'CALL_FAILED')
+  assert.equal(invalidArgs.results[0].stages.call, 'fail')
+  const files = (await readdir(dir)).filter((name) => name !== 'cache')
+  assert.deepEqual(files, before)
 })

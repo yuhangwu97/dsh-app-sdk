@@ -14,7 +14,7 @@
 - **已有业务服务**　用 TypeScript 嵌入 SDK，或从 Go、Python、Java 调用同一个网关。
 - **已有 DSH 插件**　搜索 npm 和 GitHub，锁定版本后自动发现工具和参数。兼容的插件无需逐个适配。
 
-**在线体验**　[多语言插件示例](https://yuhangwu97.github.io/dsh-app-sdk/preview/connect/)　·　[可视化工作流](https://yuhangwu97.github.io/dsh-app-sdk/preview/workflow/)　·　[企业应用模板](https://yuhangwu97.github.io/dsh-app-sdk/preview/templates/)　·　[插件兼容性认证](https://yuhangwu97.github.io/dsh-app-sdk/preview/compatibility/)
+**在线体验**　[多语言插件示例](https://yuhangwu97.github.io/dsh-app-sdk/preview/connect/)　·　[工作流导出](https://yuhangwu97.github.io/dsh-app-sdk/preview/workflow/)　·　[企业应用模板](https://yuhangwu97.github.io/dsh-app-sdk/preview/templates/)　·　[批量测插件](https://yuhangwu97.github.io/dsh-app-sdk/preview/compatibility/)　·　[私有化部署](https://yuhangwu97.github.io/dsh-app-sdk/preview/deploy/)
 
 ## 从一个售后问题开始
 
@@ -99,6 +99,14 @@ npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}'
 - [内置目录报告](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.10/compatibility.json)覆盖 6 款固定版本的单独和组合测试。需要编译、桌面界面或特殊服务的插件可参考[原生 DSH 接入](docs/dsh.md#中文说明)。
 
 </details>
+
+## 上线前，先在本机跑通
+
+| 要验证什么 | 如何操作 |
+| --- | --- |
+| [工作流能否复用](https://yuhangwu97.github.io/dsh-app-sdk/preview/workflow/) | 试跑后选择 Node.js、Go、Python 或 Java，解压执行 `npm run quickstart`。四种项目共用本机 Node.js 24.9+ SDK。 |
+| [插件结果是否符合预期](https://yuhangwu97.github.io/dsh-app-sdk/preview/compatibility/) | 选择插件或编辑清单，下载后执行 `npm ci --ignore-scripts` 和 `npm start` 预演。审查固定版本后再运行第三方代码。[main 分支 SDK 与 CLI](docs/community.md#中文说明) · [CI 检测](.github/workflows/plugin-batch.yml) |
+| [租户数据是否隔离](https://yuhangwu97.github.io/dsh-app-sdk/preview/deploy/) | 用 Docker Compose 启动双租户试点，验证同编号文档隔离、跨租户拒绝与只读权限。[部署手册](docs/enterprise.md#中文说明) |
 
 ## 选择你的技术栈
 

@@ -45,6 +45,7 @@ export * from './mcp.js'
 export * from './skills.js'
 export { loadDshPlugin, inspectDshPlugin, type DshPluginOptions } from './dsh-plugin.js'
 export * from './plugin-call.js'
+export * from './plugin-batch.js'
 export {
   searchCommunityPlugins,
   defaultCommunityIndex,

@@ -2,6 +2,59 @@
 
 [HTTP](http.md) · [Go](../clients/go/README.md) · [Python](../clients/python/README.md) · [Java](../clients/java/README.md) · [中文说明](#中文说明)
 
+## Private deployment
+
+This two-tenant reference stack runs the SDK over HTTP, backed by PostgreSQL 16 and pgvector. It serves Markdown ingestion and text retrieval without an API key. No model, embedding provider, plugin execution or remote service is enabled. Start from the unzipped project root or a checkout.
+
+**Requirements** • Linux or macOS, Node.js 24.9+, local Docker Engine 28+ with Linux containers and Compose v2.24+. Keep loopback ports 18787 and 18788 free or export `DSH_ALPHA_PORT` and `DSH_BETA_PORT` before initialization. The first build needs access to the Node and pgvector base images and the npm registry. The host does not need npm dependencies.
+
+```sh
+node deploy/private/manage.mjs init
+node deploy/private/manage.mjs preflight
+node deploy/private/manage.mjs up
+node deploy/private/manage.mjs status
+node deploy/private/manage.mjs verify
+```
+
+- Run `init` once. It refuses to overwrite the state directory. The default is `~/.dsh-private`. For another instance, export `DSH_PRIVATE_DIR` with a new path outside this checkout for every command, and choose different ports. Keep its parent private and share it with Docker Desktop. `stack.json` records the project and ports. `secrets/` and its parent are owner-only directories. Individual secret files must remain readable by the service UID inside each container. Do not copy them to a shared location or include them in source archives.
+- `preflight` checks the state, distinct credentials, Docker and Compose configuration. `up` reuses `dsh-app-postgres:local` (pgvector on PG16) and `dsh-app-gateway:local` when inputs match. A one-shot bootstrap creates the reviewed [schema](../src/postgres-schema.ts), binds read and ingest logins and stops on schema drift. The gateways never receive administrator credentials. The database has no published port.
+- `alpha` and `beta` have separate processes, Docker networks and tokens. They **share a database**, with row-level security and distinct login roles. Each exposes `POST /v1/search` to both roles and `POST /v1/sync` to editors. `verify` sends real local requests and expects HTTP 403 for foreign credentials, read-only writes and disabled execution. It expects HTTP 400 for a tenant override, checks different text under the same ID, then removes the probes by revision. A successful run prints `PASS`. If interrupted, reconcile the reported synthetic ID before retrying.
+
+### Query alpha · 查询 alpha
+
+After checking `status`, read the search token directly from its file. An empty array is expected before ingesting documents. Only give a calling service its own token, never the state directory.
+
+```sh
+node --input-type=module <<'JS'
+import { readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+const dir = process.env.DSH_PRIVATE_DIR || join(homedir(), '.dsh-private')
+const { alpha } = JSON.parse(readFileSync(join(dir, 'stack.json')))
+const token = readFileSync(join(dir, 'secrets', 'alpha_reader'), 'utf8').trim()
+const result = await fetch('http://127.0.0.1:' + alpha + '/v1/search', {
+  method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
+  headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+  body: JSON.stringify({ query: 'receipt' }),
+})
+if (!result.ok) throw Error('HTTP ' + result.status)
+console.log(await result.json())
+JS
+```
+
+### Stop and recover
+
+```sh
+# Optional downtime test in a dedicated acceptance environment
+node deploy/private/manage.mjs verify --recreate
+# Stop this project and preserve its files
+node deploy/private/manage.mjs down
+```
+
+Use `up` again to resume. The downtime test recreates all three containers and checks the original passages and revisions. `down` keeps `data/`, credentials and settings. Take an encrypted, access-controlled backup of the **entire** stopped state directory and preserve file ownership. Test restoration on an isolated host with the same PostgreSQL major version and reviewed image versions. Inspect schema changes and plan a migration before upgrades. Never rerun initialization to rotate passwords against existing data.
+
+This single-host preview uses role tokens and plain HTTP on loopback. For customer traffic, add an authenticated TLS ingress, per-user authorization and revocation, managed secret rotation, egress restrictions, auditing, backup drills and availability planning. Network egress remains possible. Treat database administrators and the Docker host as trusted. Review and pin the image supply chain before distribution to disconnected sites.
+
 ## Add a writer to an existing service
 
 Start with one built-in knowledge index per tenant. Supply your own session validation and account policy. The existing read endpoints keep working when ingestion is omitted. Use the same index for authorized reads and writes.
@@ -42,7 +95,7 @@ Use `npm run serve -- --editing` on loopback to try the Go or Python workflow ex
 
 ## Exercise worker isolation
 
-Build from the checkout after `npm ci --ignore-scripts`. The build context includes the compiled SDK, locked dependencies, bundled catalog manifests and the worker. Never include a token in the image.
+Build from the checkout after `npm ci --ignore-scripts`. The image builds the SDK from source with locked dependencies and includes the bundled catalog manifests and worker. Never include a token in the image.
 
 ```sh
 npm run build
@@ -55,6 +108,36 @@ The test starts two disposable workers without external network interfaces. It u
 The [worker](../deploy/tenant/server.mjs) expects one fixed TENANT and two different random tokens in /run/secrets/reader and /run/secrets/editor. Use 32–256 ASCII letters, digits, underscores or dashes. It rereads them on every validation. OFFICIAL_MODEL=1 also requires /run/secrets/deepseek at startup. The sample has role-level credentials and volatile storage. Use an authenticated ingress, per-user revocation, separate [database roles](postgres.md), tenant-specific volumes, an egress allowlist and audited plugins before accepting customer data. Never mount a container engine socket, user home directory or another tenant's secrets into a worker. The test does not cover an exposed ingress, external model traffic, hostile plugins, shared-kernel vulnerabilities, backups or operational compliance.
 
 ## 中文说明
+
+### 私有化部署
+
+在解压后的项目根目录或源码仓库运行。需要 Linux 或 macOS、Node.js 24.9 以上、本机 Docker Engine 28 以上（Linux 容器）及 Compose v2.24 以上。首次构建需要访问 Node、pgvector 基础镜像和 npm 仓库，宿主机无需安装项目依赖。默认监听 `127.0.0.1` 的 18787、18788 端口。需要改端口时，在初始化前设置 `DSH_ALPHA_PORT`、`DSH_BETA_PORT`。
+
+```sh
+node deploy/private/manage.mjs init
+node deploy/private/manage.mjs preflight
+node deploy/private/manage.mjs up
+node deploy/private/manage.mjs status
+node deploy/private/manage.mjs verify
+```
+
+- **配置与密钥**　`init` 只运行一次，拒绝覆盖已有目录。默认在 `~/.dsh-private` 生成项目配置 `stack.json`、密钥目录 `secrets/` 和数据目录 `data/`。另建实例时先指定仓库外尚不存在的 `DSH_PRIVATE_DIR` 并选择其他端口。后续每条命令沿用同一目录。确保父目录可信且 Docker 可访问。状态目录和密钥目录都仅限文件所有者访问。单个密钥文件需允许容器内服务账号读取，请勿复制到共享目录。
+- **启动**　`preflight` 检查配置、密钥是否独立、Docker 与 Compose 配置。`up` 复用 `dsh-app-postgres:local`（PostgreSQL 16 和 pgvector），构建输入一致时复用 `dsh-app-gateway:local`。一次性初始化容器负责创建表、角色和租户绑定。遇到已部署的表结构版本变化时先审查迁移。两个网关分别使用独立进程、网络、读写账号和访问令牌。它们共用同一个数据库，通过行级安全策略隔离数据，数据库不映射宿主机端口。
+- **接入**　确认 `status` 显示三个服务健康后，运行[查询示例](#query-alpha--查询-alpha)。空库返回 `[]`。`alpha_reader` 只允许 `POST /v1/search`，`alpha_editor` 还允许 `POST /v1/sync`。另一个租户使用 `beta_reader`、`beta_editor`。仅向服务分发对应令牌。模板提供 Markdown 写入和文本检索，无需模型密钥，默认关闭模型、向量生成和插件执行。
+- **验收**　`verify` 实际写入同 ID、不同正文的随机文档，校验各自的检索内容和版本，再按版本清理。跨租户读写、只读账号写入及被禁用的执行接口都应返回 403，正文指定其他租户应返回 400。成功显示 `PASS`。清理异常时按提示的文档 ID 核对残留记录。
+
+```sh
+# 可选，会中断当前实例，仅在独立验收环境测试容器重建和数据保留
+node deploy/private/manage.mjs verify --recreate
+# 停止当前实例并保留全部数据和密钥，再次使用 up 可恢复
+node deploy/private/manage.mjs down
+```
+
+停机后将整个状态目录连同文件属主和权限加密备份，限制访问。使用相同数据库主版本和经审核的镜像在隔离主机演练恢复。换密时需同步更新数据库登录凭据，不能对已有数据重新初始化。
+
+这是单机开发预览。宿主机与数据库管理员仍在信任范围内，本地接口使用 HTTP，容器仍可能访问外网。正式接入客户数据前需落实 TLS 入口、用户级鉴权与吊销、密钥托管轮换、出口控制、审计、容灾及可用性方案。离线交付前还需审核和锁定镜像版本。
+
+### 对接现有服务
 
 只读服务无需开启写入。将 `ingestion` 加入租户配置后，宿主决定来源、可读用户和编辑权限。不同信任范围使用不同来源。权限回调应核对整批文档 ID 和操作，包括删除和预演。回调会重复执行，必须无副作用、有超时，独立于数据库写入连接池，避免在事务中等待同一连接或锁。
 

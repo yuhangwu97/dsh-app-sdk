@@ -10,7 +10,15 @@ function matches(token, expected) {
   return actual.length === expected.length && timingSafeEqual(actual, expected)
 }
 
-export async function startWorker({ tenant, credentials, model, knowledge, host, port }) {
+export async function startWorker({
+  tenant,
+  credentials,
+  model,
+  knowledge,
+  host,
+  port,
+  authorizeOperation,
+}) {
   async function keys() {
     const { reader, editor } = await credentials()
     if (
@@ -35,6 +43,7 @@ export async function startWorker({ tenant, credentials, model, knowledge, host,
       {
         tenant,
         knowledge,
+        authorizeOperation,
         agent: { model, maxTokens: 512, maxModelCalls: 2 },
         ingestion: {
           source: 'handbook',

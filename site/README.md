@@ -33,10 +33,12 @@ npm run check --prefix site
 - `content.mjs` 管理导航顺序、中文和英文标题。参考页复用 `docs/`、客户端 README 和 OpenAPI 文档。部分技术参考保留原文的双语编排。
 - `articles/` 每个主题使用 `name.md` 和 `name.en.md`。标题由模板生成。文章里的文件链接相对源文档书写，构建器会转换成站内链接或 GitHub 源码链接。
 - `preview.json` 指定已经发布的 GitHub 预览版本和四个文件的哈希。发布新版本后，对照该版本的 SHA256SUMS、仓库文档和实测结果再更新。不要使用可变的 latest 地址。知识库验收台、调用记录与 `preview/plugins/offline.html` 保留发布原件。在线市场从校验通过的目录读取 JSON，使用 SDK 渲染器加入项目生成入口。
-- `connect.mjs` 从同一份目录生成可选来源和必要的内置配置。`connect-ui.js` 仅在浏览器生成 Node.js 项目和 ZIP，示例回执匹配到具体版本或提交。安装与执行由开发者在本机确认。
+- `connect.mjs` 从同一份目录生成可选来源和必要的内置配置。`connect-ui.js` 在浏览器生成四种语言的项目和 ZIP，示例回执匹配到具体版本或提交。安装与执行由开发者在本机确认。
 - 示例项目使用 `npm ci --ignore-scripts`。升级预览时，在 `preview.json` 记录发布标签下 `package-lock.json` 的 SHA-256，以及经 SHA256SUMS 核验的 SDK tgz 的 SHA-512 SRI。构建优先使用校验一致的本地锁文件，主分支依赖变动后回读该标签。生成的锁文件只固定 SDK 运行依赖，社区插件在显式信任后单独安装。
 - `starters/` 包含 Go、Python、Java 客户端和本地验证脚本。每种语言都通过本机 Node.js 进程与 DSH 通信，插件代码不会发送到网站执行。仅当来源、工具、输入和预期输出均符合时，才记录调用验证通过。兼容性页面只在浏览器内读取报告。
-- `flow-ui.js` 和 `assets/flow-core.js` 负责画布与 SDK 导出。`templates.mjs` 从仓库的应用模板构造可编辑项目。两者都使用 `project.js` 打包并附加同版本的 SDK 锁文件。
+- `batch.mjs` 将主分支的批量检测逻辑与已发布的 SDK 运行时组合。`batch-receipt.json` 来自固定清单真实调用，更新时需同时检查输入、输出、版本及脱敏。`kits-check.mjs` 核对报告、失败状态、部署包内容和散列。发布流程不执行第三方插件。
+- `deployment.mjs` 只打包列出的源码、文档和构建文件，不含本机配置或凭据。下载包是主分支的部署试点，独立于版本化的 SDK 发行物。
+- `flow-ui.js` 和 `assets/flow-core.js` 负责画布与 SDK 导出，`assets/flow-export.js` 生成 Node.js、Go、Python、Java 的本地入口。CI 设置 `DSH_FLOW_REQUIRE_CLIENTS=1` 强制验证全部语言。`templates.mjs` 从仓库的应用模板构造可编辑项目。两者都使用 `project.js` 打包并附加同版本的 SDK 锁文件。
 - `demo.ts` 在浏览器直接使用仓库当前的 `src/dag.ts` 和 `src/core.ts`。浏览器适配仅替换可取消的延迟函数。订单与身份是合成数据，未接入在线模型、插件执行器或生产系统。实际 DSH 工作流可在仓库根目录安装 SDK 依赖后运行 `npm run demo:support`。
 - `check.mjs` 检查本地链接、锚点、搜索记录、四个工作流用例、可生成项目的全部来源和实测调用样例。站点不收集模型密钥，不依赖外部搜索服务。
 

@@ -1,11 +1,12 @@
 *
 !package.json
 !package-lock.json
-!dist/
-!dist/**
+!tsconfig.json
+!src/
+!src/*.ts
+!src/*.js
 !deploy/
 !deploy/tenant/
 !deploy/tenant/*.mjs
-
 !examples/
 !examples/*plugins.json

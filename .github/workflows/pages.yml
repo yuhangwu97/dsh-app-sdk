@@ -10,6 +10,11 @@ on:
       - 'clients/*/README.md'
       - 'src/**'
       - 'examples/*plugins.json'
+      - 'examples/plugin-batch.json'
+      - 'deploy/**'
+      - 'package*.json'
+      - 'tsconfig.json'
+      - 'LICENSE'
       - 'examples/templates/**'
   pull_request:
     paths:
@@ -19,6 +24,11 @@ on:
       - 'clients/*/README.md'
       - 'src/**'
       - 'examples/*plugins.json'
+      - 'examples/plugin-batch.json'
+      - 'deploy/**'
+      - 'package*.json'
+      - 'tsconfig.json'
+      - 'LICENSE'
       - 'examples/templates/**'
   workflow_dispatch:
 
@@ -41,6 +51,8 @@ jobs:
       - name: Build documentation and verify preview checksums
         run: npm run build --prefix site
       - name: Check links, search results and workflow scenarios
+        env:
+          DSH_FLOW_REQUIRE_CLIENTS: '1'
         run: npm run check --prefix site
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

@@ -50,14 +50,14 @@ export async function buildConnect(out, options) {
   )
   await build({
     entryPoints: Object.fromEntries(
-      ['connect', 'templates', 'flow'].map((name) => [
+      ['connect', 'templates', 'flow', 'batch'].map((name) => [
         name,
         fileURLToPath(new URL('./' + name + '-ui.js', import.meta.url)),
       ]),
     ),
     outdir: join(out, 'assets'),
     alias: { zod: fileURLToPath(new URL('./node_modules/zod/index.js', import.meta.url)) },
-    external: ['./demo.js', './flow-core.js'],
+    external: ['./demo.js', './flow-core.js*'],
     bundle: true,
     platform: 'browser',
     format: 'esm',

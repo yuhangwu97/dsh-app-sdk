@@ -9,6 +9,12 @@ Choose an installable entry in the [directory](https://yuhangwu97.github.io/dsh-
 3. Run `npm start` to inspect schemas and edit `args.json`. The README shows how to call a tool through your chosen language. Repeating a write can have side effects.
 4. Inspect `compatibility.json` in the [compatibility center](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/compatibility/). A matching source, tool and input in `expected.json` enables exact output comparison. The unsigned report records execution separately when there is no matching fixture.
 
+## Test several pins together
+
+Use the [batch manifest](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/compatibility/#batch) to select up to 100 exact npm versions or full GitHub commits. Extract the ZIP and run `npm ci --ignore-scripts` and `npm start` to preview. Review each source and fixture first. On a restricted host without credentials, `npm start -- --trust` runs third-party code to test installation and discovery. Add `--call` only for reviewed calls.
+
+Open `compatibility.json` locally. A failed check does not suppress later results. Count a match only if `expectedText` was compared. A successful call without a fixture is listed separately. See the [SDK, CLI and CI guide](../../docs/community.md).
+
 ## Identify the code that will run
 
 Start in a project with [the SDK installed](../../docs/distribution.md). This example uses Node.js 24.9+ and a local scripted model. You can run it without a DeepSeek key.

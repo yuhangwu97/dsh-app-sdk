@@ -1,0 +1,91 @@
+# Invoke through manage.mjs. The project name, ports and absolute file paths
+# are fixed at initialization. The database is not published to the host.
+x-worker: &worker
+  image: dsh-app-gateway:local
+  pull_policy: never
+  init: true
+  user: "10001:10001"
+  read_only: true
+  tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=128m,mode=1777"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 128
+  mem_limit: 768m
+  cpus: 1
+  command: ["node", "deploy/tenant/private.mjs"]
+  healthcheck:
+    test: ["CMD", "node", "deploy/tenant/private.mjs", "health"]
+    interval: 10s
+    timeout: 6s
+    retries: 5
+    start_period: 10s
+    start_interval: 2s
+
+services:
+  db:
+    image: dsh-app-postgres:local
+    pull_policy: never
+    restart: unless-stopped
+    networks: [alpha, beta]
+    environment:
+      POSTGRES_DB: handbooks
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    secrets: [postgres]
+    volumes:
+      - type: bind
+        source: ${DSH_PRIVATE_DIR:?}/data
+        target: /var/lib/postgresql/data
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "handbooks"]
+      interval: 3s
+      timeout: 3s
+      retries: 25
+
+  bootstrap:
+    <<: *worker
+    profiles: [provision]
+    networks: [alpha]
+    healthcheck: { disable: true }
+    command: ["node", "deploy/tenant/private.mjs", "init"]
+    secrets: [postgres, alpha_read, alpha_ingest, beta_read, beta_ingest]
+
+  alpha:
+    <<: *worker
+    restart: unless-stopped
+    networks: [alpha]
+    ports: ["127.0.0.1:${DSH_ALPHA_PORT:?}:8787"]
+    environment: { TENANT: alpha }
+    secrets:
+      - alpha_read
+      - alpha_ingest
+      - { source: alpha_reader, target: reader }
+      - { source: alpha_editor, target: editor }
+  beta:
+    <<: *worker
+    restart: unless-stopped
+    networks: [beta]
+    ports: ["127.0.0.1:${DSH_BETA_PORT:?}:8787"]
+    environment: { TENANT: beta }
+    secrets:
+      - beta_read
+      - beta_ingest
+      - { source: beta_reader, target: reader }
+      - { source: beta_editor, target: editor }
+
+networks:
+  alpha: {}
+  beta: {}
+
+secrets:
+  postgres: { file: "${DSH_PRIVATE_DIR:?}/secrets/postgres" }
+  alpha_read: { file: "${DSH_PRIVATE_DIR:?}/secrets/alpha_read" }
+  alpha_ingest: { file: "${DSH_PRIVATE_DIR:?}/secrets/alpha_ingest" }
+  alpha_reader: { file: "${DSH_PRIVATE_DIR:?}/secrets/alpha_reader" }
+  alpha_editor: { file: "${DSH_PRIVATE_DIR:?}/secrets/alpha_editor" }
+  beta_read: { file: "${DSH_PRIVATE_DIR:?}/secrets/beta_read" }
+  beta_ingest: { file: "${DSH_PRIVATE_DIR:?}/secrets/beta_ingest" }
+  beta_reader: { file: "${DSH_PRIVATE_DIR:?}/secrets/beta_reader" }
+  beta_editor: { file: "${DSH_PRIVATE_DIR:?}/secrets/beta_editor" }

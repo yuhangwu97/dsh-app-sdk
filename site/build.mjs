@@ -7,6 +7,8 @@ import { groups, articles, sourceFor } from './content.mjs'
 import { buildConnect, buildDirectory, connector } from './connect.mjs'
 import { flow } from './flow.mjs'
 import { templateHub } from './templates.mjs'
+import { buildPrivateKit, deployment } from './deployment.mjs'
+import { buildBatch } from './batch.mjs'
 import { compatibility } from './compatibility.mjs'
 import { buildDemo } from './bundle.mjs'
 import { renderShell, landing, preview, readingList, icon } from './layout.mjs'
@@ -57,9 +59,12 @@ cpSync(join(repo, 'site/assets'), join(out, 'assets'), { recursive: true })
 cpSync(join(repo, 'docs/assets'), join(out, 'assets/docs'), { recursive: true })
 copyFileSync(join(repo, 'docs/openapi.json'), join(out, 'openapi.json'))
 await buildDemo(join(out, 'assets/demo.js'))
+const kit = buildPrivateKit({ source, put })
+await buildBatch({ source, put, receipts })
 await buildConnect(out, { config, source, put })
 put('.nojekyll', '')
-const articlesFile = (item, lang) => 'site/articles/' + item.id + (lang === 'en' ? '.en' : '') + '.md'
+const articlesFile = (item, lang) =>
+  'site/articles/' + item.id + (lang === 'en' ? '.en' : '') + '.md'
 const pages = groups.flatMap(([group, rows]) =>
   rows.map((row) => ({ id: row[0], title: row.slice(1, 3), group, row })),
 )
@@ -142,7 +147,8 @@ function renderer(file, home, t) {
     if (disk === 'docs/openapi.json') return base + 'openapi.json'
     if (disk.startsWith('docs/assets/')) return base + 'assets/' + disk.slice(5)
     const match = routes.get(disk)
-    if (match) return (match.lang ? base + (match.lang === 'en' ? 'en/' : '') : home) + match.to + hash
+    if (match)
+      return (match.lang ? base + (match.lang === 'en' ? 'en/' : '') : home) + match.to + hash
     if (!existsSync(join(repo, disk)) || disk.startsWith('..'))
       throw Error(file + ' missing target ' + disk)
     return github + '/blob/main/' + disk + hash
@@ -195,6 +201,7 @@ for (const lang of ['zh', 'en']) {
     other = base + t('en/', '')
   const search = []
   const ctx = {
+    kit,
     lang,
     t,
     source,
@@ -218,7 +225,10 @@ for (const lang of ['zh', 'en']) {
   )
   function page(path, title, body, desc = description) {
     const url = home + path
-    put(url.slice(base.length) + 'index.html', renderShell({ ...ctx, path, title, body, desc, origin }))
+    put(
+      url.slice(base.length) + 'index.html',
+      renderShell({ ...ctx, path, title, body, desc, origin }),
+    )
     sitemap.push(origin + url)
   }
   const add = (url, title, group, body) =>
@@ -234,12 +244,21 @@ for (const lang of ['zh', 'en']) {
   add('preview/connect/', starter, version, intro + ' ZIP npm GitHub')
   for (const [path, title, render, summary] of [
     [
+      'deploy',
+      t('企业私有化部署', 'Private deployment'),
+      deployment,
+      t(
+        '下载 Docker Compose 部署包，验收双租户检索、权限与数据持久化。',
+        'Deploy with Docker Compose and verify tenant isolation, grants and persistence.',
+      ),
+    ],
+    [
       'workflow',
       t('可视化工作流编排', 'Workflow builder'),
       flow,
       t(
-        '编辑 DAG，连接节点并试跑，导出 SDK 源码或项目。',
-        'Edit a DAG, connect nodes, test the workflow and export SDK code.',
+        '编辑 DAG 并试跑，导出 Go、Python、Java 或 Node.js 项目。',
+        'Edit and test a DAG, then export Go, Python, Java or Node.js projects.',
       ),
     ],
     [
@@ -256,8 +275,8 @@ for (const lang of ['zh', 'en']) {
       t('插件兼容性认证中心', 'Plugin compatibility center'),
       compatibility,
       t(
-        '核对插件安装、工具发现和调用结果，查看本地检测报告。',
-        'Check plugin installation, discovery and call results and inspect a local report.',
+        '批量核对插件安装、工具发现和调用结果，查看本地检测报告。',
+        'Batch check plugin installation, discovery and calls. Inspect local reports.',
       ),
     ],
   ]) {
@@ -299,7 +318,9 @@ for (const lang of ['zh', 'en']) {
         .trim()
       const { render, toc } = renderer(file, home, t)
       const html = render(body)
-      const zh = toc.find((v) => /^(中文|项目接入|接入指南|租户网关|真实模型联调|模型用量)/.test(v.text))
+      const zh = toc.find((v) =>
+        /^(中文|项目接入|接入指南|租户网关|真实模型联调|模型用量)/.test(v.text),
+      )
       const sections = body.split(/\n(?=## )/)
       add(pathFor(entry), title, topic, sections.shift())
       for (const section of sections) {
@@ -332,7 +353,8 @@ for (const lang of ['zh', 'en']) {
           : ''
       const tocLinks = toc
         .map(
-          ({ text, id, tag }) => `<a class="${tag}" href="#${encodeURIComponent(id)}">${esc(text)}</a>`,
+          ({ text, id, tag }) =>
+            `<a class="${tag}" href="#${encodeURIComponent(id)}">${esc(text)}</a>`,
         )
         .join('')
       const sourceLink = `<a class="source" href="${github}/blob/main/${file}">${icon('source')} ${t('查看源文件', 'View source')}</a>`

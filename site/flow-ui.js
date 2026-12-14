@@ -1,5 +1,6 @@
 import { downloadProject } from './project.js'
-import { plan, runFlow, sampleFlow, exportCode, limit } from './flow-core.js'
+import { plan, runFlow, sampleFlow, exportCode, limit } from './flow-core.js?v=3'
+import { targets, workflowProject } from './assets/flow-export.js'
 const t = (zh, en) => (document.documentElement.lang.startsWith('zh') ? zh : en)
 const $ = (id) => document.getElementById('wf-' + id)
 const el = (name, text, parent) => {
@@ -114,21 +115,66 @@ function draw(levels) {
     }),
   )
 }
+let archive,
+  file,
+  downloading = false
+const requested = new URL(location.href).searchParams.get('client')
+$('client').value = Object.hasOwn(targets, requested) ? requested : 'node'
+function showFile(name) {
+  file = name
+  $('filename').textContent = file || ''
+  $('code').textContent = archive?.files[file] || ''
+  for (const button of $('file-tabs').children) {
+    button.setAttribute('aria-pressed', String(button.textContent === file))
+  }
+  const pre = $('code').closest('pre')
+  pre.scrollTop = pre.scrollLeft = 0
+}
+function renderExport(valid) {
+  const target = $('client').value
+  const client = targets[target]
+  document.querySelector('.locale').search = '?client=' + target
+  $('entry').textContent = client.file
+  $('runtime').textContent = client.requires
+  $('command').textContent = client.command + t(' "换货"', ' "exchange"')
+  archive = valid ? workflowProject(graph, target, exportCode, t) : null
+  $('zip').disabled = downloading || !archive
+  $('view').disabled = !archive
+  $('file-tabs').replaceChildren()
+  for (const name of Object.keys(archive?.files || {})) {
+    const btn = el('button', name, $('file-tabs'))
+    btn.type = 'button'
+    btn.onclick = () => showFile(name)
+  }
+  showFile(archive && Object.hasOwn(archive.files, file) ? file : archive?.entry)
+}
+$('client').onchange = () => {
+  const url = new URL(location.href)
+  url.searchParams.set('client', $('client').value)
+  history.replaceState(null, '', url)
+  file = undefined
+  $('download').textContent = ''
+  renderExport(!!archive)
+}
+$('view').onclick = () => {
+  $('preview').open = true
+  $('preview').scrollIntoView({ block: 'start' })
+}
 function update() {
   revision++
   $('results').replaceChildren()
   $('status').textContent = t('等待运行', 'Ready')
   $('size').textContent = graph.nodes.length + ' / ' + limit + t(' 个节点', ' steps')
   $('alert').textContent = ''
-  $('code').textContent = ''
+  $('download').textContent = ''
   let levels
   try {
     levels = plan(graph).levels
-    $('code').textContent = exportCode(graph)
   } catch (error) {
     $('alert').textContent = messages[error.message] || t('请检查工作流。', 'Check the workflow.')
   }
-  $('zip').disabled = $('run').disabled = !levels
+  $('run').disabled = !levels
+  renderExport(!!levels)
   $('add').disabled = graph.nodes.length >= limit
   $('remove').disabled = graph.nodes.length <= 1
   draw(levels || graph.nodes.map((node, i) => [i]))
@@ -231,22 +277,29 @@ $('run').onclick = async () => {
   }
 }
 $('zip').onclick = async () => {
+  if (!archive || downloading) return
+  const snapshot = archive
   try {
-    $('alert').textContent = ''
-    $('zip').disabled = true
-    await downloadProject('dsh-workflow', {
-      'app.mjs': exportCode(graph),
-      'workflow.json': JSON.stringify(graph, null, 2) + '\n',
-      'README.md':
-        t(
-          '# DSH 工作流\n\n使用 Node.js 24.9+，依次运行 npm ci --ignore-scripts 与 npm start。可将 workflow.json 载入编排器继续编辑。运行入口为 app.mjs。',
-          '# DSH workflow\n\nUse Node.js 24.9+. Run npm ci --ignore-scripts and npm start. The entry point is app.mjs. Import workflow.json in the builder for further edits.',
-        ) + '\n',
-    })
+    downloading = $('zip').disabled = true
+    $('download').textContent = t('正在生成项目…', 'Preparing ZIP…')
+    await downloadProject(snapshot.name, snapshot.files, snapshot.scripts)
+    $('download').textContent =
+      snapshot.name +
+      '.zip · ' +
+      (archive === snapshot
+        ? t('已生成，解压后运行 npm run quickstart', 'Ready. Extract and run npm run quickstart.')
+        : t(
+            '已下载点击时的版本，请重新导出修改。',
+            'The ZIP contains the previous selection. Export again for the latest changes.',
+          ))
   } catch {
-    $('alert').textContent = t('导出失败，请重试。', 'Export failed. Retry.')
+    $('download').textContent = t(
+      '导出失败，请检查网络后重试。',
+      'Export failed. Check your connection and try again.',
+    )
   } finally {
-    $('zip').disabled = !$('code').textContent
+    downloading = false
+    $('zip').disabled = !archive
   }
 }
 $('load').onclick = () => $('file').click()

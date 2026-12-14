@@ -121,3 +121,29 @@ export async function useTools(command: string, input: string[]) {
     throw new AppError('DENIED', 'Tool is not installed. Use plugins tools')
   return callPluginTool(selected, args[0], data as Record<string, unknown>, { timeoutMs })
 }
+
+export async function batch(input: string[]) {
+  const { args, flags } = parse(input, ['--trust', '--call', '--dry-run'], ['--concurrency'])
+  if (
+    args.length !== 1 ||
+    (flags.has('--dry-run') && (flags.has('--trust') || flags.has('--call'))) ||
+    !/^[1-4]$/.test(flags.get('--concurrency') ?? '2')
+  ) {
+    throw new AppError('INVALID_INPUT', 'Expected one batch file and concurrency 1–4')
+  }
+  let data: unknown
+  try {
+    data = (await localJson(args[0], 4 * 1024 * 1024)).data
+  } catch {
+    throw new AppError('INVALID_INPUT', 'Expected a local JSON batch file up to 4 MiB')
+  }
+  if (!Array.isArray(data)) throw new AppError('INVALID_INPUT')
+  const { checkPluginBatch } = await import('./plugin-batch.js')
+  const result = await checkPluginBatch(data, {
+    trust: flags.has('--trust'),
+    call: flags.has('--call'),
+    concurrency: Number(flags.get('--concurrency') ?? 2),
+  })
+  if (!result.ok) process.exitCode = 1
+  return result
+}

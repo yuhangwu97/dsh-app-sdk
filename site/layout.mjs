@@ -159,6 +159,7 @@ export function landing(c) {
   <h1>${t('企业级 AI Agent<br><em>应用开发框架</em>', 'AI agents for<br><em>enterprise apps</em>')}</h1>
   <p>${t('基于 DeepSeek Harness，复用现有知识库、业务接口和社区插件。你的应用决定谁能访问数据、哪些操作需要审批。', 'Build on DeepSeek Harness. Bring existing knowledge bases, APIs and community plugins into one workflow. Your app controls access and approvals.')}</p>
   ${buttons(t, home)}<small>TypeScript <b>·</b> Go <b>·</b> Python <b>·</b> Java</small>
+  <nav class="jump"><a href="${home}preview/deploy/">${t('私有化部署包','Private deployment kit')} ${icon('arrow')}</a></nav>
   </div>${demo(t)}</div></section>
   <section class="wrap compact section"><div class="section-title"><h2>${t('接入已有系统', 'Connect your stack')}</h2><a href="${home}docs/integrations/">${t('集成示例', 'Integration example')} ${icon('arrow')}</a></div>
   <div class="routes">${routes.map(([iconName, id, zh, en, pz, pe]) => `<a href="${home}docs/${id}/">${icon(iconName)}<h3>${t(zh, en)}</h3><p>${t(pz, pe)}</p></a>`).join('')}</div></section>
@@ -189,8 +190,8 @@ export function preview(c) {
       'workflow',
       '可视化工作流',
       'Workflow builder',
-      '连接检索、条件和合并节点，试跑后导出 SDK 代码。',
-      'Connect lookup, condition and merge steps. Run the graph and export SDK code.',
+      '连接节点并试跑，导出 Go、Python、Java 或 Node.js 项目。',
+      'Build and test a graph. Export Go, Python, Java or Node.js projects.',
     ],
     [
       'order',
@@ -213,8 +214,8 @@ export function preview(c) {
       'compatibility',
       '插件兼容性认证',
       'Plugin compatibility',
-      '查阅发布实测，导入本机报告，核对安装、工具发现与调用结果。',
-      'Inspect release checks or open a local install, discovery and invocation report.',
+      '选择多个插件，批量验证安装和调用，从报告筛出失败项。',
+      'Batch check plugins, inspect calls and filter failures in local reports.',
     ],
     [
       'book',
@@ -230,7 +231,7 @@ export function preview(c) {
   <div class="intro"><a class="tag" href="${release}"><i></i>${version} ${icon('open')}</a>
   <h1>${t('开发预览', 'Developer preview')}</h1>
   <p>${t('在浏览器里编排工作流、选用社区插件，或从一个可运行的业务模板开始。无需账号和模型密钥。', 'Build a workflow, explore plugins or start from a runnable application. No account or model key required.')}</p>
-  <nav class="jump"><a href="#trial">${t('试跑售后流程', 'Try a workflow')} ${icon('down')}</a><a href="#downloads">${t('下载 SDK', 'Download SDK')} ${icon('download')}</a></nav></div>
+  <nav class="jump"><a href="${home}preview/deploy/">${t('企业私有化部署','Private deployment')} ${icon('arrow')}</a><a href="#trial">${t('试跑售后流程', 'Try a workflow')} ${icon('down')}</a><a href="#downloads">${t('下载 SDK', 'Download SDK')} ${icon('download')}</a></nav></div>
   <section class="labs">${options.map(([image, key, zh, en, cz, ce]) => `<a href="${['plugins', 'knowledge'].includes(key) ? base : home}preview/${key}/">${icon(image)}<h2>${t(zh, en)} ${icon('arrow')}</h2><p>${t(cz, ce)}</p></a>`).join('')}</section>
   <div class="tryout" id="trial"><div><h2>${t('试跑售后工作流', 'Run a support workflow')}</h2>
   <p>${t('浏览器实际执行 SDK 的 dag() 和文本检索。使用合成订单和固定规则，不连接模型、生产接口或第三方插件。', 'The SDK’s dag() and text retrieval run in your browser against synthetic orders and fixed rules. No model, production API or plugin runs here.')}</p>

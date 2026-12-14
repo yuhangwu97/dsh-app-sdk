@@ -135,7 +135,21 @@ ${step.toString()}
 const flow = dag({ concurrency: ${graph.concurrency} })
 ${lines.join('\n')}
 
-const { results, trace } = await flow.run(${literal(graph.input)}, ${literal(who)})
+const [argument, ...extra] = process.argv.slice(2)
+if (extra.length) throw Error('Expected one workflow input')
+let input = argument ?? ${literal(graph.input)}
+if (argument === '--stdin') {
+  input = ''
+  process.stdin.setEncoding('utf8')
+  for await (const part of process.stdin) {
+    input += part
+    if (input.length > 256) throw Error('Input exceeds 256 characters')
+  }
+}
+if (!input.trim() || input.length > 256 || /[\\r\\n]/.test(input))
+  throw Error('Expected one nonblank line up to 256 characters')
+
+const { results, trace } = await flow.run(input, ${literal(who)})
 console.log(JSON.stringify({ results, trace }, null, 2))
 `
 }

@@ -14,7 +14,7 @@
 - **Use your existing stack.** Embed the SDK in TypeScript or share one gateway across Go, Python and Java services.
 - **Reuse DSH plugins.** Search npm and GitHub, pin a release and discover its tool schemas. Compatible plugins need no custom adapter.
 
-**Try online**　[Plugin starters](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/connect/)　·　[Workflow builder](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/workflow/)　·　[App templates](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/templates/)　·　[Compatibility checks](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/compatibility/)
+**Try online**　[Plugin starters](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/connect/)　·　[Workflow builder](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/workflow/)　·　[App templates](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/templates/)　·　[Batch checks](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/compatibility/)　·　[Private deployment](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/deploy/)
 
 ## Can I still return order A41?
 
@@ -99,6 +99,14 @@ The [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugi
 - [Bundled catalog results](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.10/compatibility.json) cover six exact versions, independently and together. See the [native DSH client](docs/dsh.md) for plugins that require custom services or desktop hooks.
 
 </details>
+
+## Test a workflow before rollout
+
+| Goal | How to check |
+| --- | --- |
+| [Export a workflow](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/workflow/) | Run the graph and choose Node.js, Go, Python or Java. Extract the ZIP and run `npm run quickstart`. Each client uses the local Node.js 24.9+ SDK. |
+| [Check multiple plugins](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/compatibility/) | Download the check project, run `npm ci --ignore-scripts` and preview with `npm start`. Review every pin before executing third-party code. [SDK and CLI on main](docs/community.md) · [CI workflow](.github/workflows/plugin-batch.yml) |
+| [Deploy privately](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/deploy/) | Start a two-tenant Docker Compose pilot. Test separate credentials, read-only access and retrieval of different content with the same ID. [Runbook](docs/enterprise.md) |
 
 ## Choose your language
 

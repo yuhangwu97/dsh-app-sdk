@@ -21,7 +21,7 @@ export function saveProject(name, files) {
 
 const json = (data) => JSON.stringify(data, null, 2) + '\n'
 
-export async function downloadProject(name, files) {
+export async function downloadProject(name, files, scripts = { start: 'node app.mjs' }) {
   const version = document.documentElement.dataset.version.slice(1)
   const response = await fetch(new URL('./starter-' + version + '.lock.json', import.meta.url))
   if (!response.ok) throw Error('Cannot load SDK dependency lock')
@@ -30,6 +30,6 @@ export async function downloadProject(name, files) {
     throw Error('Wrong SDK version')
   const app = starterPackage(version)
   app.name = lock.name = lock.packages[''].name = name
-  app.scripts = { start: 'node app.mjs' }
+  app.scripts = scripts
   saveProject(name, { ...files, 'package.json': json(app), 'package-lock.json': json(lock) })
 }

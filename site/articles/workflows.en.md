@@ -1,5 +1,16 @@
 The carrier issued a return label for order A41, but the support service never got the receipt. Restarting the workflow could issue a second label. To design a recovery path, decide which operations can run in parallel, who can approve a write and what evidence will tell you how far the last attempt got.
 
+## Run the graph in your language
+
+In the [builder](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/workflow/), compare `退货` (return) and `换货` (exchange). Inspect the policy reference and routing decision, then choose Go, Python, Java or Node.js. The ZIP includes the saved graph, client and SDK lockfile. Install the indicated toolchain and Node.js 24.9+, then run the following in the extracted directory.
+
+```sh
+npm run quickstart
+npm start -- "换货"
+```
+
+Go, Python and Java pass input over stdin to a local Node.js SDK process. The returned JSON contains node results and a trace. No gateway is required. The editor uses local examples. Connect your business APIs and approval rules separately.
+
 ## Run four experiments
 
 Start at the root of the SDK checkout with Node.js 24.9 or later. The examples use synthetic orders and scripted models. They require no model key and send no orders to a carrier. The first example runs the DSH plugins pinned in the project.

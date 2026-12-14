@@ -1,0 +1,37 @@
+[
+  {
+    "selector": "dsh-calc-tool@0.1.0",
+    "tool": "calc",
+    "args": {
+      "expression": "15 + 27 * sqrt(9)"
+    },
+    "expectedText": "15 + 27 * sqrt(9) = 96"
+  },
+  {
+    "selector": "dsh-pace-calc@0.1.1",
+    "tool": "pace_calc",
+    "args": {
+      "dist": 5,
+      "min": 30
+    },
+    "expectedText": "{\n  \"distanceKm\": 5,\n  \"time\": \"30分0秒\",\n  \"pace\": \"6′00″/km\",\n  \"speedKmh\": 10,\n  \"note\": \"配速 = 总时间 ÷ 距离；例：5km/30分钟 = 6′00″/km = 10km/h。\"\n}"
+  },
+  {
+    "selector": "dsh-text-count@1.0.1",
+    "tool": "count_text",
+    "args": {
+      "text": "你好 DSH SDK"
+    },
+    "expectedText": "字数 wordCount=4(中文 2 + 西文词 2);标点=0(全角 0 + 半角 0);字符=10(去空白 8,字素 10);含标点字数=2;行数=1(非空 1);UTF-8 字节=14"
+  },
+  {
+    "selector": "github:TYEclipse/dsh-units#c2ddd12d56e3bc027eb72cb0e166f86e4417962b",
+    "tool": "convert_unit",
+    "args": {
+      "value": 2,
+      "from": "km",
+      "to": "m"
+    },
+    "expectedText": "2 km = 2000 m (length, × 1000)"
+  }
+]

@@ -60,6 +60,33 @@ export function assistant(model) {
 
 The SDK runs the plugin array you pass. Filter it against the caller's permissions first. A direct call validates the declared tool and JSON arguments, then returns its text receipt. It does not apply tenant authorization or business approval. Keep installation, arbitrary manifest paths and raw tool selection out of public request handlers.
 
+## Batch compatibility checks
+
+[Select plugins and download a project](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/compatibility/#batch). The download includes the current batch runner with the pinned preview runtime. The CLI and SDK entry points below require a build of `main`.
+
+For repository checks run [Check plugin compatibility](https://github.com/yuhangwu97/dsh-app-sdk/actions/workflows/plugin-batch.yml) manually on `main`. The default `dry-run` checks pins. Only choose `discover` or `call` after reviewing the checked-in manifest and dependencies. Both execute third-party code. The `call` job requires every result to match. Download the validated `plugin-batch-report` artifact within seven days. Open `plugin-batch.json` in the report viewer for execution modes. A preview is a plan only.
+
+Use the current source checkout for this command. Review [the sample manifest](../examples/plugin-batch.json) and dependencies first. The default preview validates the entire file offline and returns a `dsh-batch-plan/1` list of pins. It downloads and runs nothing.
+
+```sh
+npm ci --ignore-scripts
+npm run build
+node dist/cli.js plugins batch examples/plugin-batch.json --json
+```
+
+Use a disposable worker without customer data or credentials. **`--trust` runs third-party code** during installation and discovery. Run from a writable project with the SDK installed. Each pin uses a separate `.dsh-batch-*` directory under that project so it can resolve shared DSH dependencies. The runner removes the directory on completion. Plugins can access host files and the network with the worker's permissions. Add `--call` only for reviewed, side-effect-free inputs. Calls are never retried by the batch runner.
+
+```sh
+node dist/cli.js plugins batch examples/plugin-batch.json --trust --call --concurrency 2 --json > batch-results.json
+```
+
+The SDK equivalent is `await checkPluginBatch(entries, { trust: true, call: true, concurrency: 2 })`. Concurrency ranges from 1 to 4 and defaults to 2.
+
+- Supply an array of 1–100 unique `selector` pins, up to 4 MiB. Use exact npm versions or GitHub URLs in the form `github:owner/repo[/dir]#<40-hex-commit>`. Optional `config` and `contextIncludes` follow installation options.
+- For an invocation, provide both `tool` and JSON object `args` (up to 64,000 serialized bytes). Set `expectedText` for an exact string comparison, including whitespace.
+- A `dsh-batch/1` report preserves input order with one `dsh-compat/1` result per pin. It includes selectors, tool names and stage outcomes, excluding raw errors, configuration, inputs and outputs. A failed check records an `errorCode`, continues the batch and makes the CLI exit 1 after writing the report. Invalid manifests stop before any installs.
+- `summary.matched` counts exact matches, `executed` counts successful calls without an expected value, and `skipped` counts calls that never ran. For a CI job requiring a verified response from every plugin, require both `report.ok` and `report.summary.matched === report.summary.total`.
+
 ## Choose a source
 
 | Goal | Command or SDK option |
@@ -101,6 +128,33 @@ npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}'
 ```
 
 实测返回 `15 + 27 * sqrt(9) = 96`。复杂输入可以改用 `plugins call calc --file args.json`。工具列表和调用都支持 `--manifest 路径` 和 `--timeout 毫秒数`。命令行直接调用时只启动声明目标工具的插件。超时或回执丢失后，写操作可能已生效，请先核对业务状态。
+
+### 批量检测插件兼容性
+
+[选插件并下载检测项目](https://yuhangwu97.github.io/dsh-app-sdk/preview/compatibility/#batch)。下载包内置当前批量检测逻辑，运行时锁定到预览版本。以下 CLI 和 SDK 入口需从 `main` 构建。
+
+仓库维护者也可在 `main` 手动运行 [Check plugin compatibility](https://github.com/yuhangwu97/dsh-app-sdk/actions/workflows/plugin-batch.yml)。默认 `dry-run` 只预检版本。审查仓库清单和依赖后再选择 `discover` 或 `call`，这两种模式都会执行第三方代码。`call` 要求所有结果与基准匹配。通过格式校验的报告会在 `plugin-batch-report` 保留七天。将执行模式产出的 `plugin-batch.json` 导入兼容性中心即可查看，预演计划不能作为实测报告。
+
+在当前源码目录运行。先审查[清单示例](../examples/plugin-batch.json)和插件依赖。默认离线校验整份清单，返回 `dsh-batch-plan/1` 预检结果，不下载或执行插件。
+
+```sh
+npm ci --ignore-scripts
+npm run build
+node dist/cli.js plugins batch examples/plugin-batch.json --json
+```
+
+**仅添加 `--trust` 也会在安装和工具发现阶段运行第三方代码。** 从已安装 SDK 的可写项目目录运行。每个插件使用该目录下独立的 `.dsh-batch-*` 临时目录，从父项目解析共享 DSH 依赖，检测结束后自动清理。插件仍可使用执行环境的文件和网络权限，请在没有业务数据和密钥的隔离环境中执行。确认样例无副作用后再加 `--call`，批量检测不会自动重试调用。
+
+```sh
+node dist/cli.js plugins batch examples/plugin-batch.json --trust --call --concurrency 2 --json > batch-results.json
+```
+
+SDK 对应方法为 `await checkPluginBatch(entries, { trust: true, call: true, concurrency: 2 })`。并发默认 2，可设为 1 至 4。
+
+- 清单使用 JSON 数组，最多 4 MiB，含 1 至 100 个不重复的 `selector`。指定 npm 精确版本或带完整 40 位提交号的 GitHub 来源。可选 `config` 和 `contextIncludes` 与单个插件安装时含义一致。
+- 需要调用的条目同时填写 `tool` 和 JSON 对象 `args`，后者序列化后上限 64,000 字节。填写 `expectedText` 后按完整文本比较，包括空格和换行。
+- `dsh-batch/1` 报告按原顺序列出每个插件的 `dsh-compat/1` 结果，保留来源、工具名和阶段状态，省略原始异常、配置、参数和输出。清单无效时整批停止。运行中单项失败会记录 `errorCode` 并继续其余项，报告输出后进程以 1 退出。
+- `summary.matched` 代表结果完全匹配，`executed` 代表调用成功但缺少预期值，`skipped` 代表未调用。若发布要求所有结果都已核验，CI 应同时检查 `report.ok` 与 `report.summary.matched === report.summary.total`。
 
 ### 从哪里找插件
 

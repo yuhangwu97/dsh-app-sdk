@@ -1,8 +1,21 @@
+FROM node:24-bookworm-slim AS build
+WORKDIR /opt/dsh
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY tsconfig.json ./
+COPY src/ src/
+RUN npm run build
+# Keep pg (a host dependency) and its locked transitive dependencies in the
+# private worker. The public SDK still does not require a database driver.
+RUN node -e 'const p=require("./package.json");p.dependencies.pg=p.devDependencies.pg;delete p.devDependencies.pg;require("fs").writeFileSync("package.json",JSON.stringify(p))' \
+ && npm prune --omit=dev --ignore-scripts --offline --no-audit --no-fund \
+ && node -e 'require("pg")'
+
 FROM node:24-bookworm-slim
 WORKDIR /opt/dsh
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && npm cache clean --force
-COPY dist/ dist/
+COPY --from=build /opt/dsh/node_modules node_modules/
+COPY --from=build /opt/dsh/dist dist/
 COPY examples/*plugins.json examples/
 COPY deploy/tenant/*.mjs deploy/tenant/
 USER 10001:10001

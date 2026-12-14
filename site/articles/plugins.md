@@ -9,6 +9,12 @@
 3. 用 `npm start` 查看工具定义，编辑 `args.json`，按项目 README 中的命令用所选语言调用。注意避免重复写入。
 4. 在[兼容性认证中心](https://yuhangwu97.github.io/dsh-app-sdk/preview/compatibility/)打开 `compatibility.json`。只有 `expected.json` 中的来源、工具和参数都匹配，才会逐字核对输出。无匹配基准时只记录执行结果。本机报告不带签名。
 
+## 批量比较多个插件
+
+在[批量清单](https://yuhangwu97.github.io/dsh-app-sdk/preview/compatibility/#batch)中选择最多 100 个固定版本的 npm 包或 GitHub 完整提交号。解压后运行 `npm ci --ignore-scripts` 和 `npm start` 预演。逐项核对来源和参数，在没有凭据的受限环境执行 `npm start -- --trust`，安装与发现过程会运行第三方代码。仅在确认可以调用时追加 `--call`。
+
+在浏览器导入 `compatibility.json`。一项失败时，其余项目会继续检测。只有返回文本与 `expectedText` 匹配才计入结果匹配，缺少基准的调用会单列。详见 [SDK、CLI 与 CI 说明](../../docs/community.md)。
+
 ## 先确认将要运行哪一份代码
 
 在[已安装 SDK 的项目](../../docs/distribution.md)中执行以下命令。示例使用 Node.js 24.9+ 和本地脚本模型，不需要 DeepSeek 密钥。

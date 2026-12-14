@@ -1,0 +1,95 @@
+{
+  "ok": true,
+  "sdk": "0.1.0-dev.10",
+  "node": "v24.22.3",
+  "checkedAt": "2026-12-14T03:06:15.313Z",
+  "concurrency": 2,
+  "schema": "dsh-batch/1",
+  "mode": "call",
+  "summary": {
+    "total": 4,
+    "installed": 4,
+    "discovered": 4,
+    "matched": 4,
+    "executed": 0,
+    "skipped": 0,
+    "failed": 0
+  },
+  "results": [
+    {
+      "schema": "dsh-compat/1",
+      "checkedAt": "2026-12-14T03:06:15.313Z",
+      "sdk": "0.1.0-dev.10",
+      "node": "v24.22.3",
+      "client": "node",
+      "selector": "dsh-calc-tool@0.1.0",
+      "tools": [
+        "calc"
+      ],
+      "tool": "calc",
+      "contextChecked": false,
+      "stages": {
+        "install": "pass",
+        "discovery": "pass",
+        "call": "pass"
+      }
+    },
+    {
+      "schema": "dsh-compat/1",
+      "checkedAt": "2026-12-14T03:06:15.313Z",
+      "sdk": "0.1.0-dev.10",
+      "node": "v24.22.3",
+      "client": "node",
+      "selector": "dsh-pace-calc@0.1.1",
+      "tools": [
+        "pace_calc"
+      ],
+      "tool": "pace_calc",
+      "contextChecked": false,
+      "stages": {
+        "install": "pass",
+        "discovery": "pass",
+        "call": "pass"
+      }
+    },
+    {
+      "schema": "dsh-compat/1",
+      "checkedAt": "2026-12-14T03:06:17.769Z",
+      "sdk": "0.1.0-dev.10",
+      "node": "v24.22.3",
+      "client": "node",
+      "selector": "dsh-text-count@1.0.1",
+      "tools": [
+        "count_text"
+      ],
+      "tool": "count_text",
+      "contextChecked": false,
+      "stages": {
+        "install": "pass",
+        "discovery": "pass",
+        "call": "pass"
+      }
+    },
+    {
+      "schema": "dsh-compat/1",
+      "checkedAt": "2026-12-14T03:06:18.118Z",
+      "sdk": "0.1.0-dev.10",
+      "node": "v24.22.3",
+      "client": "node",
+      "selector": "github:TYEclipse/dsh-units#c2ddd12d56e3bc027eb72cb0e166f86e4417962b",
+      "tools": [
+        "convert_unit",
+        "list_units",
+        "unit_price",
+        "unit_sum"
+      ],
+      "tool": "convert_unit",
+      "contextChecked": false,
+      "stages": {
+        "install": "pass",
+        "discovery": "pass",
+        "call": "pass"
+      }
+    }
+  ]
+}

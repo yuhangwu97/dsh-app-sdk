@@ -1,3 +1,4 @@
+import { checkKits } from './kits-check.mjs'
 import { checkTemplates } from './templates-check.mjs'
 import { checkFlow } from './flow-check.mjs'
 import { checkStarters } from './starter-check.mjs'
@@ -126,4 +127,5 @@ console.log(`Checked ${anchors.size} HTML pages, ${checked} local references and
 checkStarters(read)
 
 checkTemplates(read)
+checkKits(out)
 await checkFlow(out)

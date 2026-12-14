@@ -1,0 +1,105 @@
+name: Check plugin compatibility
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        description: Review examples/plugin-batch.json first. Discover and call execute third-party code.
+        required: true
+        default: dry-run
+        options: [dry-run, discover, call]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Build SDK
+        run: |
+          npm ci --ignore-scripts --no-fund --no-audit
+          npm run build
+      - name: Check reviewed pins and validate the report
+        id: batch
+        env:
+          MODE: ${{ inputs.mode }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { spawnSync } from 'node:child_process'
+          import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+          import { validBatch, validManifest } from './site/assets/batch-core.js'
+          import { validReport } from './site/assets/compatibility.js'
+
+          const { MODE: mode, RUNNER_TEMP: tmp, PATH } = process.env
+          const flags = new Map([['dry-run', []], ['discover', ['--trust']], ['call', ['--trust', '--call']]])
+          const file = 'examples/plugin-batch.json'
+          const rows = JSON.parse(readFileSync(file))
+          const sdk = JSON.parse(readFileSync('package.json')).version
+          if (!flags.has(mode) || !validManifest(rows) ||
+              (mode === 'call' && !rows.every(r => r.tool && typeof r.expectedText === 'string')))
+            throw Error('Review mode, pins and exact output fixtures')
+
+          // Never inherit runner commands or relay plugin stdout/stderr into Actions logs.
+          const home = mkdtempSync(tmp + '/batch-')
+          try {
+            const run = spawnSync(process.execPath, ['dist/cli.js', 'plugins', 'batch', file, ...flags.get(mode), '--json'], {
+              env: { PATH, HOME: home, TMPDIR: home, LANG: 'C.UTF-8' },
+              stdio: ['ignore', 'pipe', 'ignore'], timeout: 900000, maxBuffer: 4194304
+            })
+            if (run.error) throw Error()
+            const r = JSON.parse(run.stdout)
+            const selectors = rows.map(row => row.selector)
+            const meta = { sdk, node: process.version, mode, concurrency: r.concurrency, checkedAt: r.checkedAt }
+            const iso = value => new Date(value).toISOString() === value
+            if (r.mode !== mode || r.sdk !== sdk || r.node !== meta.node || !iso(r.checkedAt) ||
+                r.concurrency !== 2) throw Error()
+
+            // Only approved metadata and validated compatibility fields reach the artifact.
+            let report
+            if (mode === 'dry-run') {
+              if (r.schema !== 'dsh-batch-plan/1' || r.ok !== true ||
+                  JSON.stringify(r.selectors) !== JSON.stringify(selectors)) throw Error()
+              report = { ...meta, schema: r.schema, ok: true, selectors }
+            } else {
+              if (!validBatch(r, validReport) || r.results.length !== rows.length) throw Error()
+              const results = r.results.map((row, i) => {
+                const { schema, checkedAt, client, node, sdk, selector, tools, tool, contextChecked, errorCode } = row
+                const { install, discovery, call } = row.stages
+                if (!iso(checkedAt) || selector !== selectors[i] ||
+                    tool !== (mode === 'call' ? rows[i].tool : null)) throw Error()
+                return { schema, checkedAt, client, node, sdk, selector, tools, tool, contextChecked,
+                  stages: { install, discovery, call }, errorCode }
+              })
+              const { total, installed, discovered, matched, executed, skipped, failed } = r.summary
+              const summary = { total, installed, discovered, matched, executed, skipped, failed }
+              report = { ...meta, schema: r.schema, ok: r.ok, results, summary }
+            }
+            writeFileSync(tmp + '/plugin-batch.json', JSON.stringify(report, null, 2) + '\n', { flag: 'wx' })
+            appendFileSync(process.env.GITHUB_OUTPUT, 'validated=true\n')
+            if (run.status !== 0 || !report.ok || (mode === 'call' && report.summary.matched !== rows.length))
+              process.exitCode = 1
+          } catch {
+            console.error('Missing or invalid compatibility report. Raw output withheld.')
+            process.exitCode = 1
+          } finally {
+            rmSync(home, { recursive: true, force: true })
+          }
+          NODE
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: "!cancelled() && steps.batch.outputs.validated == 'true'"
+        with:
+          name: plugin-batch-report
+          path: ${{ runner.temp }}/plugin-batch.json
+          if-no-files-found: error
+          retention-days: 7
