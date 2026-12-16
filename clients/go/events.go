@@ -12,10 +12,10 @@ import (
 
 // The gateway streams control events and exactly one terminal JSON value.
 // No raw event payload is passed to caller callbacks.
-func readEvents(ctx context.Context, reader *io.LimitedReader, notify ProgressFunc) ([]byte, error) {
+func readEvents(ctx context.Context, reader *io.LimitedReader, requestID string, notify ProgressFunc) ([]byte, error) {
 	const status = http.StatusOK
-	invalid := &APIError{Status: status, Code: "INVALID_RESPONSE"}
-	oversized := &APIError{Status: status, Code: "RESPONSE_TOO_LARGE"}
+	invalid := &APIError{Status: status, Code: "INVALID_RESPONSE", RequestID: requestID}
+	oversized := &APIError{Status: status, Code: "RESPONSE_TOO_LARGE", RequestID: requestID}
 	scanner := bufio.NewScanner(reader)
 	scanner.Buffer(make([]byte, 4096), maxResponse+1)
 	var event string
@@ -71,7 +71,7 @@ func readEvents(ctx context.Context, reader *io.LimitedReader, notify ProgressFu
 		case "response":
 			return payload, nil
 		case "error":
-			return nil, apiError(status, payload)
+			return nil, apiError(status, requestID, payload)
 		default:
 			return nil, invalid
 		}
@@ -85,7 +85,7 @@ func readEvents(ctx context.Context, reader *io.LimitedReader, notify ProgressFu
 		return nil, oversized
 	}
 	if err := scanner.Err(); err != nil && err != io.ErrUnexpectedEOF {
-		return nil, transportError(ctx, status, err)
+		return nil, transportError(ctx, status, requestID, err)
 	}
-	return nil, &APIError{Status: status, Code: "INCOMPLETE_STREAM"}
+	return nil, &APIError{Status: status, Code: "INCOMPLETE_STREAM", RequestID: requestID}
 }
