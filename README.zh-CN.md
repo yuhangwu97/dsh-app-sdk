@@ -7,7 +7,7 @@
 <p align="center">
   <a href="README.md">项目首页</a> ·
   <a href="README.en.md">English</a> ·
-  <a href="https://yuhangwu97.github.io/dsh-app-sdk/preview/">在线开发预览</a> ·
+  <a href="docs/client-compatibility.md">四语言兼容矩阵</a> ·
   <a href="docs/quickstart.zh-CN.md">快速开始</a> ·
   <a href="docs/architecture.md">架构与 ADR</a> ·
   <a href="SECURITY.md">安全模型</a> ·
@@ -19,44 +19,69 @@
 
 从现有业务服务接入时，先按技术栈选定调用方式，再对照 [企业接入指南](https://yuhangwu97.github.io/dsh-app-sdk/docs/enterprise-guide/) 与 [安全策略](SECURITY.md) 核对权限边界与恢复流程。希望快速独立运行的团队可以直接跳转至 [从一个业务场景开始](#从一个业务场景开始)。
 
-## 零信任运行时与多语言接入
+## 零信任运行时与四语言对等接入
 
 <p align="center">
   <img src="docs/assets/security-boundary.svg" width="100%" alt="DSH App SDK 宿主安全边界、隔离子进程运行时与多语言网关">
 </p>
 
-企业服务负责验证登录身份与业务权限；Node.js 宿主统一管理模型密钥、插件清单与知识来源，并通过回环代理与隔离子进程（默认禁用 `persistent-bash`、`persistent-pwsh`、`tool-fs` 等内置工具）通信。Go、Python 与 Java 客户端仅携带业务会话访问网关，无需保存模型密钥。
+企业服务负责验证登录身份与业务权限；Node.js 宿主统一管理模型密钥、插件清单与知识来源，并通过回环代理与隔离子进程（默认禁用 `persistent-bash`、`persistent-pwsh`、`tool-fs` 等内置工具）通信。**TypeScript、Go、Python 与 Java 17 全部具备一等公民能力**，仅携带业务会话访问网关，无需保存模型密钥：
 
-| 技术栈 | 可以直接做什么 | 接入文档与示例 |
-| --- | --- | --- |
-| **TypeScript / Node.js** | 注册宿主鉴权工具、管理知识库、编排 DAG 与持久化审批流 | [Node.js SDK](docs/node-api.zh-CN.md) · [15 行快速示例](README.md#30-秒体验核心差异) |
-| **Go** | 用类型化步骤和条件分支编排流程、写入文档、通过 `context` 取消调用与接收 SSE | [Go SDK](clients/go/README.md) · [工作流示例](clients/go/examples/workflow/main.go) |
-| **Python** | 编写知识同步与权限检索流程，通过 SSE 接收流式进度 | [Python SDK](clients/python/README.md) · [工作流示例](clients/python/examples/workflow.py) |
-| **Java 17 / Spring Boot** | 通过 Spring Boot Starter 注入网关客户端，按请求绑定用户会话 | [Java SDK](clients/java/README.md) · [Spring 示例](clients/java/examples/support) |
-| **其他语言（HTTP）** | 基于 OpenAPI 3.1 接入已有服务与运维探针（`/healthz`、`/readyz`、`/metrics`） | [OpenAPI 3.1](docs/openapi.json) · [接口约定](docs/http.md#中文说明) · [可观测性](docs/observability.md) |
+| 技术栈 | 网关 6 接口与异步 | SSE 进度流 | 并发工作流 | 409 部分同步回执 | 健康 / 指标 / 追踪 | 接入文档与示例 |
+| --- | --- | --- | --- | --- | --- | --- |
+| **TypeScript / Node.js** | 进程内直调 + HTTP 宿主 | 原生 SSE 发射 | `dag()` + `durableWorkflow()` | `reportPartial` | `/healthz` `/readyz` `/metrics` + OTel | [Node.js SDK](docs/node-api.zh-CN.md) · [10 秒示例](README.md#10-秒看懂代码) |
+| **Go (1.22+)** | `Run/Chat/Team/Search/Ask/Sync` | 回调流式 | `Workflow` (`Step/Branch/Parallel`) | `ReportPartial` + 409 回执 | `Healthz/Readyz/Metrics` + `WithRequestID` | [Go SDK](clients/go/README.md) · [工作流示例](clients/go/examples/workflow/main.go) |
+| **Python (3.10+)** | 同步 `DshClient` + `AsyncDshClient` (`asyncio`) | 同步/异步回调 | `Workflow` & `AsyncWorkflow` (`step/branch/parallel`) | `report_partial` + `SyncConflictError` | `healthz/readyz/metrics` + `request_id` | [Python SDK](clients/python/README.md) · [工作流示例](clients/python/examples/workflow.py) |
+| **Java 17 / Spring Boot** | `DshClient` / `DshGateway` + Spring Boot Starter | `GatewayEvent` 回调流式 | `DshWorkflow` (`step/branch/parallel`) | `reportPartial` + `DshException.completed()` | `healthz/readyz/metrics` + `X-Request-Id` | [Java SDK](clients/java/README.md) · [Spring 示例](clients/java/examples/support) |
+| **其他语言（HTTP）** | [OpenAPI 3.1](docs/openapi.json) 全接口 | `Accept: text/event-stream` | 服务端持久化审批流 | `reportPartial: true` | `GET /healthz` `/readyz` `/metrics` | [接口约定](docs/http.md#中文说明) · [兼容矩阵](docs/client-compatibility.md) |
 
-> **说明**：Go 和 Python 工作流在调用方进程执行，跨进程审批与恢复由服务端持久化工作流负责；Java 当前覆盖六个同步 JSON 接口；知识写入默认关闭，启用后仍由服务端强制指定租户、来源与读者范围。
+> **边界说明**：Go、Python、Java 的本地工作流（`Step` / `Branch` / `Parallel`）在调用方进程执行，跨进程重启可恢复的人工审批流由 Node.js 宿主侧 [持久化工作流](docs/durable.md) 托管；知识写入（`sync`）默认关闭，开启后仍由服务端强制绑定租户、来源与读者范围。
 
-## 5 层严格单向架构
+## 5 层严格单向架构与子路径导出
 
 <p align="center">
   <img src="docs/assets/layers-architecture.svg" width="100%" alt="DSH App SDK 5 层严格单向架构：97 个模块、441 条依赖、0 循环依赖">
 </p>
 
-源码严格划分为 `L0 contracts` → `L1 runtime` → `L2 orchestration / knowledge / connectors` → `L3 governance / gateway` → `L4 tooling` 五个层级（97 模块、441 条内部依赖、0 循环依赖），由 `npm run check:layers` 在每次 CI 中强制验证。详见 [架构规范与 ADR](docs/architecture.md) · [贡献指南](CONTRIBUTING.md)。
+源码严格划分为 `L0 contracts` → `L1 runtime` → `L2 orchestration / knowledge / connectors` → `L3 governance / gateway` → `L4 tooling` 五个层级（97 模块、441 条内部依赖、0 循环依赖），由 `npm run check:layers` 在每次 CI 中强制校验。TypeScript 业务方既可从根包导入，也可按层精确导入子路径以控制依赖边界：
 
-## 接入已有系统与启动控制台
+| 子路径导出 | 层级 | 典型内容 |
+| --- | --- | --- |
+| `@yuhangwu97/dsh-app-sdk` | 根入口 | 完整常用 API（`createAgent`、`tool`、`dag`、`durableWorkflow`、`createGateway` 等） |
+| `@yuhangwu97/dsh-app-sdk/contracts` | L0 | 共享类型、错误码、身份/会话契约 |
+| `@yuhangwu97/dsh-app-sdk/runtime` | L1 | 隔离 DSH 子进程引导、模型代理、工具桥接 |
+| `@yuhangwu97/dsh-app-sdk/orchestration` | L2 | `dag()`、`workflow()`、`durableWorkflow()`、专家团队 |
+| `@yuhangwu97/dsh-app-sdk/knowledge` | L2 | 检索、增量同步、文档治理、评测与引用校验 |
+| `@yuhangwu97/dsh-app-sdk/connectors` | L2 | Dify / RAGFlow / MCP / Skills / 插件连接器 |
+| `@yuhangwu97/dsh-app-sdk/postgres` | L2 | PostgreSQL `FORCE RLS` 存储适配器 |
+| `@yuhangwu97/dsh-app-sdk/governance` | L3 | 组织权限、预算配额、审计日志、OpenTelemetry / Prometheus |
+| `@yuhangwu97/dsh-app-sdk/gateway` | L3 | 多租户网关、HTTP 处理器、`/healthz` `/readyz` `/metrics` |
+| `@yuhangwu97/dsh-app-sdk/tooling` | L4 | 验证工具、诊断与控制台辅助 |
+| `@yuhangwu97/dsh-app-sdk/testing` · `/native` | 专用入口 | 离线 `scripted()` 脚本模型与测试桩 / 上游原生 DSH 入口 |
+
+详见 [架构规范与 ADR](docs/architecture.md) · [可观测性与健康探针](docs/observability.md) · [贡献指南](CONTRIBUTING.md)。
+
+## 售后并行工作流演示（无需模型密钥）
+
+> 客户问「订单 A41 还能退货吗？」系统并行检索退货政策、查询客户订单并用插件计算剩余天数，最终汇总成带政策原文版本号的核对草稿。
+
+<a href="examples/service-team.mjs">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/assets/returns-zh-mobile.svg">
+    <img width="100%" alt="订单 A41 的客服工作流。并行检索退货政策、查询订单并用插件计算剩余天数，汇总成带引用的草稿。" src="docs/assets/returns-zh.svg">
+  </picture>
+</a>
 
 **[GitHub 预览版 v0.1.0-dev.11](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11)** · [Node.js 安装包](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz) · [SHA-256](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/SHA256SUMS) · npm 待发布。
 
-使用 **Node.js 24.9+**，在源码仓库中构建并启动控制台演示（如需生成本地安装包，停止后运行 `npm pack`）：
+使用 **Node.js 24.9+**，从源码仓库运行完整售后 DAG 示例并启动交互式企业控制台：
 
 ```sh
 git clone https://github.com/yuhangwu97/dsh-app-sdk.git
 cd dsh-app-sdk
 git switch --detach v0.1.0-dev.11
 npm ci --ignore-scripts
-npm run build
+npm run demo:support
 node dist/cli.js console --demo
 ```
 
@@ -79,12 +104,15 @@ npx --no-install dsh-app init pilot-finance ./expense-pilot
 
 **[企业管理控制台](docs/console.md)** · **[六项生产验收](docs/production.md)** · [企业验收中心](https://yuhangwu97.github.io/dsh-app-sdk/preview/acceptance/) · [行业试点与连接器](https://yuhangwu97.github.io/dsh-app-sdk/preview/pilots/) · [知识验收实验室](https://yuhangwu97.github.io/dsh-app-sdk/preview/quality/) · [严格验收](docs/verification.md#中文指南) · [组织权限](docs/organization.md) · [连接器](docs/connectors.md) · [审计](docs/audit.md) · [预算和路由](docs/budget.md) · [知识治理](docs/governance.md)
 
+## 接入已有企业资产
+
 | 已有资产 | 接入方式 | 可验证的结果 |
 | --- | --- | --- |
 | Dify、RAGFlow、自建 RAG | [知识检索](docs/rag.md#中文说明) | 按权限读取已有数据集，保留文档、片段与内容版本 |
 | 企业 API、MCP Server | [业务工具](docs/node-api.zh-CN.md) · [MCP](docs/mcp.md#中文说明) | 显式声明对模型可见的工具，调用前校验业务权限并裁剪敏感输出 |
 | 团队操作规范 | [Agent Skills](docs/skills.md#中文说明) | 先列出名称与简介，仅加载宿主选中的技能正文，不额外授权限 |
 | DSH 插件、原生工程 | [通用加载与原生入口](docs/dsh.md#中文说明) | 校验工具清单与版本锁定，复杂配置可交给上游原生客户端 |
+| 运维监控与追踪 | [可观测性与探针](docs/observability.md) | 原生 `/healthz` `/readyz` `/metrics`、OpenTelemetry Span、Prometheus 指标与 `X-Request-Id` 贯穿四语言 |
 | 上线前检索题单 | [知识库验收台](apps/knowledge-check/README.md) · [离线 HTML](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/knowledge-check.html) | 用统一题单核对未命中、误召回与越权结果 |
 
 [端到端接入示例](docs/integrations.md#中文说明) 串联了 Dify 退货政策查询、Skill 指导下的 MCP 签收天数查询与 DSH 计算器插件，并覆盖无权读取与查询中途撤权测试。Dify 与 RAGFlow 当前通过本地协议测试；接入真实服务后请运行 `npm run test:rag:live` 验证预期文档。
@@ -141,4 +169,4 @@ npm start -- 差旅报销
 - **OAuth 撤权与多租户隔离**：[提交 `26422d4` 的验证记录](https://github.com/yuhangwu97/dsh-app-sdk/blob/26422d49ebd9fd980c0d54ed944ac5b20a9128b2/docs/validation/2026-12-16-enterprise.json) 涵盖 297 项核心测试与 28 项 PostgreSQL `FORCE RLS` 测试；[OAuth 示例](https://github.com/yuhangwu97/dsh-app-sdk/blob/26422d49ebd9fd980c0d54ed944ac5b20a9128b2/docs/enterprise-identity.md#中文接入) 使用本地授权服务器与模拟目录验证了令牌撤销、移除成员与检索中途撤权。双网关 360 秒角色令牌低负载测试核对 5,368 次授权读取，拒绝 270 次跨租户读取。
 - **模型与私有化边界**：本地 Qwen3 已验证跨租户问答、文档更新与撤权；官方 DeepSeek 付费接口仍待实测（配置服务端密钥后可运行 `npm run test:official`，可能产生费用）。双容器 Docker Compose 试点已通过同名文档隔离、跨租户拒绝、令牌轮换与引用核对（无外网 + 脚本模型）。面向真实生产与互不信任的第三方插件部署前，请务必在目标环境完成真实 SSO/IdP、容器/OS 隔离、网络出口策略、持久负载与灾备恢复验证。
 
-[安全策略](SECURITY.md) · [架构与 ADR](docs/architecture.md) · [模型验证记录](docs/live-evaluation.md) · [负载与恢复实测](docs/production-checks.md) · [隔离测试与部署说明](docs/enterprise.md#中文说明) · [变更日志](CHANGELOG.md) · [贡献指南](CONTRIBUTING.md) · [安装与版本说明](docs/distribution.md#中文说明)
+[安全策略](SECURITY.md) · [架构与 ADR](docs/architecture.md) · [客户端兼容性](docs/client-compatibility.md) · [模型验证记录](docs/live-evaluation.md) · [负载与恢复实测](docs/production-checks.md) · [隔离测试与部署说明](docs/enterprise.md#中文说明) · [变更日志](CHANGELOG.md) · [贡献指南](CONTRIBUTING.md) · [安装与版本说明](docs/distribution.md#中文说明)
