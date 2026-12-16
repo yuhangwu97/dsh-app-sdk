@@ -1,0 +1,241 @@
+{
+  "date": "2026-12-16",
+  "source": "0154e43",
+  "scope": "Local synthetic validation during development, single macOS arm64 host and Linux containers. Shared host under load.",
+  "node": "24.22.3",
+  "core": {
+    "tests": 284,
+    "pass": 284,
+    "fail": 0,
+    "skipped": 0
+  },
+  "postgres": {
+    "tests": 28,
+    "pass": 28,
+    "fail": 0,
+    "skipped": 0
+  },
+  "previewApplications": [
+    "knowledge",
+    "general",
+    "support",
+    "approval"
+  ],
+  "restore": [
+    {
+      "independent": false,
+      "newLogins": 0,
+      "recoveredBatch": [
+        "verified",
+        "created"
+      ],
+      "backupBytes": 15566,
+      "dumpMs": 307,
+      "restoreMs": 434,
+      "tenants": 2,
+      "deniedReaders": 2,
+      "duplicateReviewRejected": true,
+      "issued": 1,
+      "originalStillPending": true,
+      "indexed": true,
+      "passed": true
+    },
+    {
+      "independent": true,
+      "newLogins": 6,
+      "recoveredBatch": [
+        "verified",
+        "created"
+      ],
+      "backupBytes": 15566,
+      "dumpMs": 394,
+      "restoreMs": 500,
+      "tenants": 2,
+      "deniedReaders": 2,
+      "duplicateReviewRejected": true,
+      "issued": 1,
+      "originalStillPending": true,
+      "indexed": true,
+      "passed": true
+    }
+  ],
+  "workerIsolation": {
+    "passed": true,
+    "imageId": "sha256:12f863018446d4eb39617ff6919daa5236c33dc7a8053f0bebb2303d47a755aa",
+    "sdk": "0.1.0-dev.11",
+    "node": "v24.24.0",
+    "workers": 2,
+    "pluginTotals": [
+      300,
+      303
+    ],
+    "checks": [
+      "separate-pid-net-mount",
+      "loopback-only",
+      "non-root-no-capabilities",
+      "read-only-root",
+      "private-tmpfs",
+      "trusted-plugin-receipts",
+      "reader-write-denied",
+      "foreign-read-write-denied",
+      "tenant-override-rejected",
+      "same-id-distinct-cited-answers",
+      "reader-rotation"
+    ],
+    "checkedAt": "2026-12-16T08:14:14.374Z",
+    "durationMs": 5160
+  },
+  "compose": {
+    "recreatePassed": true,
+    "seconds": 180,
+    "verifiedSearches": 2668,
+    "foreignReadsDenied": 136,
+    "windows": [
+      {
+        "elapsedMs": 60084,
+        "windowMs": 60084,
+        "verifiedSearches": 848,
+        "foreignReadsDenied": 44,
+        "maxPairMs": 206
+      },
+      {
+        "elapsedMs": 120099,
+        "windowMs": 60015,
+        "verifiedSearches": 906,
+        "foreignReadsDenied": 46,
+        "maxPairMs": 306
+      },
+      {
+        "elapsedMs": 180073,
+        "windowMs": 59974,
+        "verifiedSearches": 914,
+        "foreignReadsDenied": 46,
+        "maxPairMs": 77
+      }
+    ],
+    "cleanupPassed": true
+  },
+  "retrieval": {
+    "version": "16.16 (Debian 16.16-1.pgdg13+1)",
+    "postings": 2999907,
+    "bytes": 543883264,
+    "tenantPassages": 100000,
+    "buildMs": 33669,
+    "plans": {
+      "rare": {
+        "indexes": [
+          "bindings_pkey",
+          "passage_terms_pkey",
+          "passages_pkey"
+        ],
+        "passageScans": 0
+      },
+      "medium": {
+        "indexes": [
+          "bindings_pkey",
+          "passage_terms_pkey",
+          "passages_pkey"
+        ],
+        "passageScans": 3
+      },
+      "common": {
+        "indexes": [
+          "bindings_pkey",
+          "passage_terms_pkey",
+          "passages_pkey"
+        ],
+        "passageScans": 1
+      }
+    },
+    "equalResults": true,
+    "scan": {
+      "quality": {
+        "k": 5,
+        "positive": 12,
+        "negative": 4,
+        "hitRate": 0.9166666666666666,
+        "recallAtK": 0.9166666666666666,
+        "mrrAtK": 0.875,
+        "emptyAccuracy": 1,
+        "forbiddenHits": 0,
+        "samples": 16,
+        "p50Ms": 73.95,
+        "p95Ms": 257.46
+      },
+      "workload": {
+        "samples": 150,
+        "p50Ms": 83.29,
+        "p95Ms": 335.19
+      },
+      "groups": {
+        "rare": {
+          "samples": 50,
+          "p50Ms": 62.45,
+          "p95Ms": 142.69
+        },
+        "medium": {
+          "samples": 50,
+          "p50Ms": 60.49,
+          "p95Ms": 138.58
+        },
+        "common": {
+          "samples": 50,
+          "p50Ms": 233.23,
+          "p95Ms": 371.12
+        }
+      }
+    },
+    "index": {
+      "quality": {
+        "k": 5,
+        "positive": 12,
+        "negative": 4,
+        "hitRate": 0.9166666666666666,
+        "recallAtK": 0.9166666666666666,
+        "mrrAtK": 0.875,
+        "emptyAccuracy": 1,
+        "forbiddenHits": 0,
+        "samples": 16,
+        "p50Ms": 23.1,
+        "p95Ms": 37.94
+      },
+      "workload": {
+        "samples": 150,
+        "p50Ms": 67.22,
+        "p95Ms": 316.76
+      },
+      "groups": {
+        "rare": {
+          "samples": 50,
+          "p50Ms": 25.6,
+          "p95Ms": 75.07
+        },
+        "medium": {
+          "samples": 50,
+          "p50Ms": 59.3,
+          "p95Ms": 161.2
+        },
+        "common": {
+          "samples": 50,
+          "p50Ms": 237.06,
+          "p95Ms": 361.13
+        }
+      }
+    }
+  },
+  "expensePolicy": {
+    "scripted": true,
+    "correctAccepted": 5,
+    "wrongRejected": 10,
+    "validParaphraseRejected": 1
+  },
+  "official": {
+    "provider": "deepseek",
+    "model": "deepseek-v4-flash",
+    "checkedAt": "2026-12-16T08:09:35.594Z",
+    "checks": [],
+    "passed": false,
+    "code": "NOT_CONFIGURED"
+  },
+  "externalRag": "NOT_CONFIGURED"
+}

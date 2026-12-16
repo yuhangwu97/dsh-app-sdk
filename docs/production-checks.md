@@ -2,7 +2,29 @@
 
 [原始数据 / Measurements](validation/2026-12-16.json) · [隔离检查 / Worker isolation](isolation-check.md) · [检索 / Retrieval](knowledge-scale.md) · [客户端 / Clients](client-compatibility.md)
 
-## 2026-12-16 · 本地验证
+## 2026-12-16 · 追加验证
+
+[本轮测试数据](validation/2026-12-16-recovery.json) · [报销规则评测](answer-validation.md) · [私有部署操作](enterprise.md#check-the-running-stack-over-time)
+
+- 核心测试 284 项，PostgreSQL 集成测试 28 项，均无失败或跳过。新增的下游回执测试让业务表先提交，再模拟响应丢失。两个连接同时核对，只有一个能保存结果，没有再次发起业务写入。
+- 在同一台主机的两个独立 PostgreSQL 16 实例间执行逻辑恢复。校验集群标识不同，在目标实例重新创建六个登录角色并使用新密码。恢复后按受限角色回查两个租户的同名资料。未授权读者均被拒绝。核对失联批次后只写第二项，审批通过后拒绝重复审批，原库的待审与批次状态均未改变。
+- 实际启动两个网关和一个数据库的 Compose 项目，停机重建容器后复核两租户的同名文档和版本。重建后连续检查 180 秒，核对 2,668 次授权读取，拒绝 136 次跨租户读取。这是短时低负载检查，仍需长时间运行验收。另在两个无外网容器中验证受信任插件，两个插件回执分别为 300 和 303 分。私有部署默认关闭插件，两个测试独立进行。
+- 扩大到十万段资料。150 组配对查询的排名一致，低频词 P50 从 62.45 降到 25.60 毫秒，常见词从 233.23 升到 237.06 毫秒。混合词频 P95 从 335.19 降到 316.76 毫秒，新增索引占 518.7 MiB。16 道合成题 Recall@5 仍为 91.67%。当时主机负载较高，仅对比同轮配对结果。
+- 15 条合成报销答案均引用正确制度。业务规则保留了 5 条正确答案，拦截 10 条错误答案。另测一条语义正确的改写也被拦截。此示例要求固定句式，实际业务必须独立标注和评估误拒率。
+
+### Repeat the recovery check
+
+After building, use a local Docker engine with Linux containers. The following script starts two disposable loopback databases with random credentials and tmpfs data, runs the PostgreSQL suite, compares same-cluster and independent-cluster restoration, and stops its containers. It uses a pinned pgvector image by default. To select a reviewed local build, set `DSH_TEST_PG_IMAGE`. The restored cluster uses new passwords for the original six role names. Cluster identifiers must differ. The two servers share a physical host, so host loss, point-in-time recovery and real downstream side effects require further testing.
+
+```sh
+npm run build
+bash scripts/check-postgres.sh
+npm run test:pack
+```
+
+For a separate, larger corpus use the [local database fixture](postgres.md#local-evaluation) with adequate disk and temporary space. The 100,000-passage run used a 3 GiB tmpfs. Run `DSH_BENCH_PASSAGES=100000 node scripts/benchmark-knowledge.mjs`. Run the [worker isolation tests](isolation-check.md) and [private deployment checks](enterprise.md) separately.
+
+## 2026-12-16 · 首轮本地验证
 
 在开发分支的 dev.11 源码上分阶段实测。使用 Node.js 24.22.3、Apple silicon、Linux 容器、PostgreSQL 16.16 和合成数据。各轮运行时本机也有其他开发活动。下表记录单次结果，不能用来承诺生产吞吐、恢复时间或客户数据安全。
 
@@ -68,4 +90,4 @@ node test/integration/live-review.mjs --postgres
 DSH_TEST_AGENT_MAX_TOKENS=1024 node test/integration/live-agents.mjs --postgres
 ```
 
-The restore drill reuses cluster roles. It checks application state in a second database on the same server. Independent disaster recovery, sustained load, customer-specific retrieval and answer labels, untrusted plugin containment and live hosted providers remain open.
+The original single-cluster drill above reuses cluster roles. It checks application state in a second database on the same server. Off-host disaster recovery, long-duration load, customer-specific retrieval and answer labels, untrusted plugin containment and live hosted providers remain open.

@@ -42,6 +42,16 @@ console.log(await result.json())
 JS
 ```
 
+### Check the running stack over time
+
+Use an isolated acceptance deployment. From the same shell used to start it, run the following command. The default duration is 300 seconds. Choose an integer from 1 to 86400.
+
+```sh
+DSH_SOAK_SECONDS=180 node deploy/private/manage.mjs verify --soak
+```
+
+This option checks the same synthetic document and exact revision on both gateways in sequence, pauses 100 ms between pairs and probes both foreign reader tokens every 20 pairs. Each minute and at the end it rechecks container health and port ownership. Each JSON line shows window counts, elapsed time and the slowest pair of reads. A wrong answer, unexpected HTTP status, timeout or failed health check stops the run. Require exit status zero and the final PASS after cleanup. After a hard interruption, check for unfinished test writes before repeating. Use separate runs for `--soak` and `--recreate`. This is a continuity check at low load. Run the [capacity and recovery checks](production-checks.md) separately.
+
 ### Stop and recover
 
 ```sh
@@ -150,3 +160,5 @@ node deploy/private/manage.mjs down
 上面的隔离测试使用同一镜像启动两个无外网的独立容器，检查文件系统、命名空间、权限、令牌轮换和同名文档的引用。示例进程使用内存知识库和角色级令牌。生产部署仍需接入用户级身份、租户专属持久化、可信 TLS 入口、网络出口白名单、插件审核、日志脱敏和故障恢复。不能据此认定具备不可信插件沙箱或已通过生产合规验收。
 
 复测可参考[双租户容器与插件隔离](isolation-check.md)和[负载、检索与数据库恢复实测](production-checks.md)。
+
+在独立验收环境运行 `DSH_SOAK_SECONDS=180 node deploy/private/manage.mjs verify --soak`，持续核对两端原文、版本及跨租户拒绝。支持 1 至 86400 秒，默认 300 秒。每分钟及结束时输出本窗口的成功读取数、拒绝次数、最慢一对读取耗时。任一异常都会中止。以退出码 0 及清理后的 PASS 为准。另行运行 `verify --recreate` 时会停机重建容器，请勿与持续检查并行。
