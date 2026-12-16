@@ -30,6 +30,7 @@ npm run check --prefix site
 
 ## 内容和版本
 
+- `npm.json` 单独记录 Node.js 候选包版本、已验证的源码提交和 npm 上架状态。`published: false` 时中英文首页与预览页提供固定提交的构建命令。仅在从 npm 回读精确版本和 `next` 标签、核对包完整性并完成干净安装验证后，将 `published` 改为 `true`，同步更新安装文档并重新构建。GitHub 下载与在线生成项目仍使用 `preview.json`。
 - `content.mjs` 管理导航顺序、中文和英文标题。参考页复用 `docs/`、客户端 README 和 OpenAPI 文档。部分技术参考保留原文的双语编排。
 - `articles/` 每个主题使用 `name.md` 和 `name.en.md`。标题由模板生成。文章里的文件链接相对源文档书写，构建器会转换成站内链接或 GitHub 源码链接。
 - `preview.json` 指定已经发布的 GitHub 预览版本和四个文件的哈希。发布新版本后，对照该版本的 SHA256SUMS、仓库文档和实测结果再更新。不要使用可变的 latest 地址。知识库验收台、调用记录与 `preview/plugins/offline.html` 保留发布原件。在线市场从校验通过的目录读取 JSON，使用 SDK 渲染器加入项目生成入口。

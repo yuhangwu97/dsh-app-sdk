@@ -21,6 +21,13 @@ const source = (file) => readFileSync(join(repo, file), 'utf8')
 const config = JSON.parse(source('site/preview.json'))
 const version = 'v' + config.version
 const sourceVersion = 'v' + JSON.parse(source('package.json')).version
+// Registry availability is independent of the GitHub assets used by project downloads.
+const npm = JSON.parse(source('site/npm.json'))
+if (
+  typeof npm.version !== 'string' || !/^0\.1\.0-dev\.\d+$/.test(npm.version) ||
+  typeof npm.sourceCommit !== 'string' || !/^[a-f0-9]{40}$/.test(npm.sourceCommit) ||
+  typeof npm.published !== 'boolean'
+) throw Error('Expected an explicit npm preview version, source commit and publication status')
 const base = '/dsh-app-sdk/'
 const origin = 'https://yuhangwu97.github.io'
 const github = 'https://github.com/yuhangwu97/dsh-app-sdk'
@@ -221,6 +228,7 @@ for (const lang of ['zh', 'en']) {
     download,
     version,
     sourceVersion,
+    npm,
     receipts,
     esc,
     articles,
@@ -242,6 +250,13 @@ for (const lang of ['zh', 'en']) {
     search.push({ url: home + url, title, group, body: body.replace(/[\s#*`|]+/g, ' ').trim() })
   page('', product, landing(ctx))
   page('preview/', t('开发预览', 'Developer preview'), preview(ctx))
+  add(
+    'preview/#downloads',
+    t('安装 Node.js SDK', 'Install the Node.js SDK'),
+    'npm ' + npm.version,
+    (npm.published ? t('已发布', 'Published') : t('待发布，使用源码构建', 'Pending, build from source')) +
+      ' @yuhangwu97/dsh-app-sdk console GitHub Releases ' + version,
+  )
   const starter = t('生成插件示例项目', 'Build a plugin starter')
   const intro = t(
     '选择 DSH 插件和编程语言，下载带自动检测的 Go、Python、Java 或 Node.js 项目。',

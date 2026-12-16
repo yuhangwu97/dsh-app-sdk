@@ -4,10 +4,10 @@
 
 ## Start from a template
 
-Use Node.js 24.9+ to create a standalone knowledge assistant. No model key is required.
+**dev.11 is pending publication to npm.** Use Node.js 24.9+ and [install the local dev.11 archive](distribution.md) in your project. Run the following commands in that project to create a knowledge assistant without a model key.
 
 ```sh
-npm exec --yes --ignore-scripts --package=https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.10/yuhangwu97-dsh-app-sdk-0.1.0-dev.10.tgz -- dsh-app init knowledge handbook
+npx --no-install dsh-app init knowledge handbook
 cd handbook
 npm install --ignore-scripts
 npm start -- 差旅报销
@@ -29,6 +29,7 @@ A customer asks the assistant to remember order A41. On the next turn, they ask 
 ```sh
 git clone https://github.com/yuhangwu97/dsh-app-sdk.git
 cd dsh-app-sdk
+git switch --detach 1f96e6fb67b0fd36065a6908d452af99612cc252
 npm ci --ignore-scripts --no-audit --no-fund
 npm run build
 node examples/service-team.mjs

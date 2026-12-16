@@ -1397,6 +1397,11 @@ td {
   .prose li + li {
     margin-top: 6px;
   }
+  .downloads .snippet pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .downloads .snippet pre,
   .prose .snippet pre {
     font-size: 13px;
     padding: 13px;

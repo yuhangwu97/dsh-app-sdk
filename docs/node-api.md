@@ -6,7 +6,7 @@
 
 ## Use it in an existing service
 
-Run `npm pack` in this repository. In a different Node.js project, install the resulting tarball. Use its actual path.
+The dev.11 preview is pending publication to npm. Use a local archive or [build one from the pinned source](distribution.md). In your Node.js project, replace the path below with the actual file path.
 
 ```sh
 npm install --ignore-scripts /path/to/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz

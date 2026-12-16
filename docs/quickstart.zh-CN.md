@@ -4,10 +4,10 @@
 
 ## 从应用模板开始
 
-在 Node.js 24.9+ 环境中选一个模板。以下命令创建知识助手项目，无需模型密钥。
+**dev.11 待发布到 npm。** 在 Node.js 24.9+ 环境中，先按[本地打包与安装](distribution.md#中文说明)将 dev.11 安装到自己的项目，再在项目目录中运行以下命令。无需模型密钥。
 
 ```sh
-npm exec --yes --ignore-scripts --package=https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.10/yuhangwu97-dsh-app-sdk-0.1.0-dev.10.tgz -- dsh-app init knowledge handbook
+npx --no-install dsh-app init knowledge handbook
 cd handbook
 npm install --ignore-scripts
 npm start -- 差旅报销
@@ -29,6 +29,7 @@ npm start -- 差旅报销
 ```sh
 git clone https://github.com/yuhangwu97/dsh-app-sdk.git
 cd dsh-app-sdk
+git switch --detach 1f96e6fb67b0fd36065a6908d452af99612cc252
 npm ci --ignore-scripts --no-audit --no-fund
 npm run build
 node examples/service-team.mjs

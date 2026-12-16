@@ -2,7 +2,7 @@
 
 [Runnable example](../examples/pilots.mjs) · [Business tests](../test/pilots.test.mjs) · [组织权限](organization.md) · [企业连接器](connectors.md)
 
-Run all nine read-only rules on synthetic records or select one ID. No network service, model token or live customer data is required after installation. Use a source checkout containing these modules.
+Run all nine read-only rules on synthetic records or select one ID. No network service, model token or live customer data is required after installation. With the [local dev.11 package](distribution.md) installed, run `npx --no-install dsh-app pilot --json`. To include the tests, run the commands below from a dev.11 source checkout.
 
 ```sh
 npm ci --ignore-scripts
@@ -27,6 +27,8 @@ node --test test/pilots.test.mjs
 | government | Document checklist · 检查表单与附件后转人工 | form, attachments |
 
 ## Scaffold a local project · 生成可编辑项目
+
+以下示例在已构建的源码目录运行。安装 dev.11 本地包后，将 `node dist/cli.js` 换成 `npx --no-install dsh-app`。
 
 ```sh
 node dist/cli.js pilot finance --json

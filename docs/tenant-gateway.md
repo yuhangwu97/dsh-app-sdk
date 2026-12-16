@@ -42,7 +42,7 @@ The gateway checks identity before retrieval, before model dispatch, around host
 
 ## Validate an answer against its citations
 
-The source checkout adds an optional `validateAnswer` hook to the tenant configuration and to `askKnowledge` options. The dev.10 archive ignores it. Test the deployed build with an intentionally incorrect answer before relying on this policy.
+The [dev.11 preview](distribution.md) adds an optional `validateAnswer` hook to the tenant configuration and to `askKnowledge` options. The dev.10 archive ignores it. Test the deployed build with an intentionally incorrect answer before relying on this policy.
 
 For a service that must quote one approved policy paragraph verbatim, the host can use the following rule.
 
@@ -63,7 +63,7 @@ The built-in Markdown index can reload up to 50 passages by ID under the current
 
 ## Recheck operation grants
 
-The `main` checkout adds `authorizeOperation` to each tenant's configuration. The dev.10 package predates this check and ignores the extra property. Build from source before relying on it.
+The dev.11 preview adds `authorizeOperation` to each tenant's configuration. The dev.10 package predates this check and ignores the extra property. Verify the deployed version and test a denied request before relying on the check.
 
 ```ts
 const gateway = createTenantGateway<string>({
@@ -98,7 +98,7 @@ This preview supports tests within a single trust domain. Temporary directories,
 
 业务服务只接收会话凭据。`authenticate` 必须在服务端核验有效期、撤销状态和租户归属，失败返回 `null`。按租户固定模型、插件、工具与知识源，禁止从请求体覆盖这些配置。可直接运行 [示例](../examples/tenant.mjs) 检查同名用户和同名文档，以及注销后拒绝读取。
 
-源码主分支新增按租户配置的 `authorizeOperation(principal, operation)`，用法见上方示例。dev.10 安装包会忽略这个新字段，依赖此策略时须使用含该功能的源码构建。权限服务按租户、用户和具体操作（`run`、`team`、`chat`、`search`、`ask`、`sync`）查询当前授权。配置后只接受布尔值 `true`，其他返回值和异常均按 `DENIED` 处理。省略该回调时保留既有行为。
+[dev.11 预览版](distribution.md#中文说明)新增按租户配置的 `authorizeOperation(principal, operation)`，用法见上方示例。dev.10 安装包会忽略这个新字段，部署后应核对版本并测试拒绝场景。权限服务按租户、用户和具体操作（`run`、`team`、`chat`、`search`、`ask`、`sync`）查询当前授权。配置后只接受布尔值 `true`，其他返回值和异常均按 `DENIED` 处理。省略该回调时保留既有行为。
 
 网关在扣减配额前、请求中的会话复核点和返回前检查操作权限，回调应无副作用。执行中撤权可阻止返回结果，无法撤销已完成的写入，已扣额度也不会退回。允许 `ask` 即使禁止直接 `search`，模型仍能读取已授权片段。文档可见范围、知识写入和工具调用须分别授权。
 
@@ -106,7 +106,7 @@ This preview supports tests within a single trust domain. Temporary directories,
 
 `markdownKnowledge()` 是进程内索引。新增时省略 `readers` 表示租户内可见，空数组表示无人可读。更新需同时提供旧版本和新的版本号，省略读者会沿用原权限。文档增删仅交给宿主的可信写入服务。[示例](../examples/knowledge.mjs) 包含按标题分段、中文搜索、更新和删除。按 ID 回查时最多读取 50 个片段，每次按当前租户及读者权限过滤。自定义适配器如在 `search` 中增加授权规则，也应在 `reload` 实施相同检查，或省略该方法并重新检索。
 
-源码支持为租户的 `ask` 或直接调用的 `askKnowledge` 配置 [`validateAnswer`](#validate-an-answer-against-its-citations)。dev.10 安装包会忽略该字段。上面的示例仅接受逐字引用指定退货政策的回答，原文写 7 天时会拒绝 30 天，也会拒绝改写。服务端回调收到身份、查询词、问题、候选答案、去重后的只读引用原文及可选取消信号。仅返回或异步解析为布尔值 `true` 时通过，其他返回值和异常均产生 `INSUFFICIENT_EVIDENCE`。回调执行前和通过后都会复核全部片段，包括未引用的片段。公开回执仍只含答案和引用的 ID、版本。省略回调时不评判答案的事实准确性。
+dev.11 支持为租户的 `ask` 或直接调用的 `askKnowledge` 配置 [`validateAnswer`](#validate-an-answer-against-its-citations)。dev.10 安装包会忽略该字段。上面的示例仅接受逐字引用指定退货政策的回答，原文写 7 天时会拒绝 30 天，也会拒绝改写。服务端回调收到身份、查询词、问题、候选答案、去重后的只读引用原文及可选取消信号。仅返回或异步解析为布尔值 `true` 时通过，其他返回值和异常均产生 `INSUFFICIENT_EVIDENCE`。回调执行前和通过后都会复核全部片段，包括未引用的片段。公开回执仍只含答案和引用的 ID、版本。省略回调时不评判答案的事实准确性。
 
 每个网关实例对每个租户默认允许 2 个在途请求，超过返回 `TENANT_BUSY`。业务工具必须自行处理取消。临时目录和令牌尚不能隔离文件系统与网络。插件有权使用子进程能访问的资源。预览阶段仅限同一信任域试用。多客户上线前还需验证独立运行身份、存储及网络隔离、跨实例配额、凭据轮换、日志脱敏、故障恢复和高并发撤权。
 

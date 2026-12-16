@@ -2,7 +2,7 @@
 
 [六项生产验收 / Production checks](production.md) · [管理控制台 / Console](console.md) · [中文指南](#中文指南) · [Pilot guide](enterprise-guide.md) · [CLI checks](../test/enterprise.test.mjs) · [Sample report](validation/enterprise-demo.json)
 
-Use a build of main with Node.js 24.9+. The dev.10 downloads predate these commands. From an installed SDK use `npx --no-install dsh-app` in place of `node dist/cli.js`.
+Use Node.js 24.9+ with the [dev.11 local package or source](distribution.md). The GitHub dev.10 downloads predate these commands. In a project with the SDK installed, skip the first two lines and replace `node dist/cli.js` with `npx --no-install dsh-app`.
 
 ```sh
 npm ci --ignore-scripts
@@ -38,7 +38,7 @@ Only a literal true passes. Errors, timeouts and negative checks fail even when 
 
 ## 中文指南
 
-在主线源码目录按页首命令运行。默认不访问外部服务。用新目录保存 JSON 与独立 HTML，已有目录会拒绝覆盖。可在[企业验收中心](https://yuhangwu97.github.io/dsh-app-sdk/preview/acceptance/)打开文件，按结果筛选。本地样例的 `ok` 仅表示本轮执行的检查达标。目标环境准入需使用上面的严格模式，并核对原始回执。
+按页首命令在 dev.11 源码根目录运行，或在[安装本地包](distribution.md#中文说明)后直接执行 `npx --no-install dsh-app verify --enterprise --json --output checks-01`。默认不访问外部服务。用新目录保存 JSON 与独立 HTML，已有目录会拒绝覆盖。可在[企业验收中心](https://yuhangwu97.github.io/dsh-app-sdk/preview/acceptance/)打开文件，按结果筛选。本地样例的 `ok` 仅表示本轮执行的检查达标。目标环境准入需使用上面的严格模式，并核对原始回执。
 
 | 检查项 | 宿主应验证的事实 |
 | --- | --- |

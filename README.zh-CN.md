@@ -24,16 +24,35 @@ Go 和 Python 的流程在调用方进程执行。跨进程审批与恢复由服
 
 **[企业管理控制台](docs/console.md)** · **[六项生产验收](docs/production.md)**
 
-在 **main 主分支** 构建后运行 `node dist/cli.js console --demo`，打开终端给出的本机地址。用演示账号管理成员、设置应用预算、处理审批、查看审计和导入报告。运行 `node dist/cli.js verify --production --output production-01` 查看还缺哪些证据。无配置时六项均为待验，退出码为 1。已发布的 dev.10 不含这两条命令。
+**0.1.0-dev.11 待发布到 npm。** 使用 Node.js 24.9+，在新目录运行以下命令即可启动演示。要生成运行包，可在停止演示后执行 `npm pack`。
+
+```sh
+git clone https://github.com/yuhangwu97/dsh-app-sdk.git
+cd dsh-app-sdk
+git switch --detach 1f96e6fb67b0fd36065a6908d452af99612cc252
+npm ci --ignore-scripts
+npm run build
+node dist/cli.js console --demo
+```
+
+已有本地安装包时，在自己的业务项目中将示例路径换成实际路径，按下方命令安装并启动。[版本说明](docs/distribution.md#中文说明)
+
+```sh
+npm install --ignore-scripts /path/to/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz
+npx --no-install dsh-app doctor
+npx --no-install dsh-app console --demo
+```
+
+打开终端给出的本机地址。用演示账号管理成员、设置应用预算、处理审批、查看审计和导入报告。按 Ctrl+C 停止演示。运行 `npx --no-install dsh-app verify --production --output production-01` 查看还缺哪些证据。无配置时六项均为待验，退出码为 1。
 
 [企业验收中心](https://yuhangwu97.github.io/dsh-app-sdk/preview/acceptance/) · [行业试点与连接器](https://yuhangwu97.github.io/dsh-app-sdk/preview/pilots/) · [知识验收实验室](https://yuhangwu97.github.io/dsh-app-sdk/preview/quality/)
 
-在已构建的主线源码中运行以下命令。首条命令向新目录写入 JSON 与独立 HTML 报告，第二条运行九个行业的只读用例。
+以下命令依次生成 JSON 与独立 HTML 报告、运行九个行业的只读用例、创建财务试点项目。若在已构建的源码仓库中运行，将 `npx --no-install dsh-app` 换成 `node dist/cli.js`。
 
 ```sh
-node dist/cli.js verify --enterprise --output checks-01 --json
-node dist/cli.js pilot --json
-node dist/cli.js init pilot-finance ./expense-pilot
+npx --no-install dsh-app verify --enterprise --output checks-01 --json
+npx --no-install dsh-app pilot --json
+npx --no-install dsh-app init pilot-finance ./expense-pilot
 ```
 
 本地检查使用合成数据。未配置的六项目标环境检查保留为待验。[严格验收](docs/verification.md#中文指南) · [组织权限](docs/organization.md) · [连接器](docs/connectors.md) · [审计](docs/audit.md) · [预算和路由](docs/budget.md) · [知识治理](docs/governance.md)
@@ -51,14 +70,14 @@ node dist/cli.js init pilot-finance ./expense-pilot
 
 ## 从一个业务场景开始
 
-以下步骤使用主分支的 **0.1.0-dev.11 源码**。在仓库根目录执行 `npm ci --ignore-scripts` 和 `npm run build`，再选择一条创建命令。模板默认离线运行。复制生成的项目时请保留随附的运行包。[已发布的 dev.10](docs/distribution.md#中文说明) 不包含操作授权、答案校验和写入对账。
+在安装了 **0.1.0-dev.11** 的项目中选择一条创建命令。模板默认离线运行。复制生成的项目时请保留随附的运行包。[GitHub dev.10 预览包](docs/distribution.md#中文说明) 不包含操作授权、答案校验和写入对账。
 
 | 应用 | 创建命令 | 改造入口 |
 | --- | --- | --- |
-| **通用 Agent** | `node dist/cli.js init general my-agent` | 选择插件、Skill 和模型，保留自己的业务入口 |
-| **企业知识助手** | `node dist/cli.js init knowledge handbook` | 用自己的 Markdown 手册替换样例，核对答案和引用版本 |
-| **智能客服** | `node dist/cli.js init support service-desk` | 将订单查询工具接到已有 API，由业务代码判定退货资格 |
-| **审批助手** | `node dist/cli.js init approval expenses` | 接入申请人和审批人的登录身份，只在批准后记账 |
+| **通用 Agent** | `npx --no-install dsh-app init general my-agent` | 选择插件、Skill 和模型，保留自己的业务入口 |
+| **企业知识助手** | `npx --no-install dsh-app init knowledge handbook` | 用自己的 Markdown 手册替换样例，核对答案和引用版本 |
+| **智能客服** | `npx --no-install dsh-app init support service-desk` | 将订单查询工具接到已有 API，由业务代码判定退货资格 |
+| **审批助手** | `npx --no-install dsh-app init approval expenses` | 接入申请人和审批人的登录身份，只在批准后记账 |
 
 以知识助手为例，进入项目后查询差旅报销规定。
 
@@ -105,4 +124,4 @@ npm start -- 差旅报销
 
 两个独立容器已通过同名文档、跨租户拒绝、令牌轮换和引用核对。测试使用无外网环境和脚本模型。面向互不信任的客户部署前，仍需验证用户级鉴权、网络出口、插件隔离和数据恢复。[隔离测试与部署说明](docs/enterprise.md#中文说明)
 
-当前通过 GitHub 预览包和 Go 版本标签分发，尚未上架 npm、PyPI 或 Maven Central。
+[安装与版本说明](docs/distribution.md#中文说明)分别列出 Node.js SDK 的安装方式、GitHub dev.10 预览文件和 Go 模块标签。Python 和 Java 仍使用 GitHub 文件或源码构建。

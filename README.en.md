@@ -27,11 +27,12 @@ A support rep needs a deadline and a policy they can check. The workflow retriev
   </picture>
 </a>
 
-The commands below use the **v0.1.0-dev.10** release and **Node.js 24.9+**. No model key is required. The order is synthetic and the model is scripted. DSH, retrieval, the business tool, plugins and workflow run locally.
+**0.1.0-dev.11 is pending publication to npm.** Run this example from the pinned source with **Node.js 24.9+**. No model key is required. The order is synthetic and the model is scripted. DSH, retrieval, the business tool, plugins and workflow run locally.
 
 ```sh
-git clone --depth 1 --branch v0.1.0-dev.10 https://github.com/yuhangwu97/dsh-app-sdk.git
+git clone https://github.com/yuhangwu97/dsh-app-sdk.git
 cd dsh-app-sdk
+git switch --detach 1f96e6fb67b0fd36065a6908d452af99612cc252
 npm ci --ignore-scripts
 npm run demo:support
 ```
@@ -67,20 +68,28 @@ From the built checkout, run `node dist/cli.js init knowledge handbook` to creat
 
 ## Connect an enterprise service
 
-For operation grants, answer validation and write recovery, run `npm ci --ignore-scripts` and `npm run build` in a **0.1.0-dev.11 source checkout** from `main`. These features are unavailable in the dev.10 release above. [Enterprise guide](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/enterprise-guide/) · [Version details](docs/distribution.md)
+Use the local dev.11 tarball or run `npm pack` in the source checkout above to create one. In your application directory, replace the path below with the actual file path.
+
+```sh
+npm install --ignore-scripts /path/to/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz
+npx --no-install dsh-app doctor
+npx --no-install dsh-app console --demo
+```
+
+[Installation details](docs/distribution.md) cover local archives and the command to use after npm publication. This version supports operation grants, answer validation and write recovery. [Enterprise guide](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/enterprise-guide/)
 
 **[Enterprise console](docs/console.md)** · **[Six production checks](docs/production.md)**
 
-From a build of **main**, run `node dist/cli.js console --demo` and open the printed loopback URL. Manage members, app budgets and approvals, review events and import reports. The demo uses synthetic data. Run `node dist/cli.js verify --production --output production-01` to see missing evidence. With no configuration, all six targets remain pending and the command exits with code 1. The published dev.10 package predates both commands.
+Open the printed loopback URL. Manage members, budgets and approvals, review events and import reports using synthetic data. Stop with Ctrl+C. Run `npx --no-install dsh-app verify --production --output production-01` to see missing evidence. With no configuration, all six targets remain pending and the command exits with code 1.
 
 [Enterprise checks](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/acceptance/) · [Industry pilots and connectors](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/pilots/) · [Knowledge test lab](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/quality/)
 
-After building main, generate JSON and standalone HTML in a new directory, exercise nine read-only pilot scenarios or scaffold a finance project.
+Generate JSON and standalone HTML in a new directory, exercise nine read-only pilot scenarios or scaffold a finance project. In a built checkout, replace `npx --no-install dsh-app` with `node dist/cli.js`.
 
 ```sh
-node dist/cli.js verify --enterprise --output checks-01 --json
-node dist/cli.js pilot --json
-node dist/cli.js init pilot-finance ./expense-pilot
+npx --no-install dsh-app verify --enterprise --output checks-01 --json
+npx --no-install dsh-app pilot --json
+npx --no-install dsh-app init pilot-finance ./expense-pilot
 ```
 
 Local checks use synthetic data. All six unconfigured target checks remain pending. [Strict checks](docs/verification.md) · [Organization policy](docs/organization.md) · [Connectors](docs/connectors.md) · [Audit](docs/audit.md) · [Budgets](docs/budget.md) · [Knowledge governance](docs/governance.md)
@@ -147,4 +156,4 @@ Use commit `26422d4` to run the [OAuth example](https://github.com/yuhangwu97/ds
 
 **Independent project · [MIT](LICENSE) · [Download the preview](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/#downloads)**
 
-Packages are distributed through GitHub. Employee SSO, live Dify and RAGFlow deployments and the paid DeepSeek API still need testing. Verify tenant and plugin isolation, recovery and sustained load on your infrastructure before connecting customer data. [Evaluation](docs/live-evaluation.md) · [Load and recovery results](docs/production-checks.md) · [Deployment guide](docs/enterprise.md) · [Report an issue](https://github.com/yuhangwu97/dsh-app-sdk/issues)
+The GitHub downloads linked above are dev.10 assets. Employee SSO, live Dify and RAGFlow deployments and the paid DeepSeek API still need testing. Verify tenant and plugin isolation, recovery and sustained load on your infrastructure before connecting customer data. [Evaluation](docs/live-evaluation.md) · [Load and recovery results](docs/production-checks.md) · [Deployment guide](docs/enterprise.md) · [Report an issue](https://github.com/yuhangwu97/dsh-app-sdk/issues)

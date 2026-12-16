@@ -27,11 +27,12 @@
   </picture>
 </a>
 
-以下命令使用已发布的 **v0.1.0-dev.10** 和 **Node.js 24.9+**，无需模型密钥。示例用合成订单和脚本模型，DSH、检索、业务工具、插件和工作流都在本机运行。
+**0.1.0-dev.11 待发布到 npm。** 使用 **Node.js 24.9+** 从以下固定提交运行示例，无需模型密钥。示例用合成订单和脚本模型，DSH、检索、业务工具、插件和工作流都在本机运行。
 
 ```sh
-git clone --depth 1 --branch v0.1.0-dev.10 https://github.com/yuhangwu97/dsh-app-sdk.git
+git clone https://github.com/yuhangwu97/dsh-app-sdk.git
 cd dsh-app-sdk
+git switch --detach 1f96e6fb67b0fd36065a6908d452af99612cc252
 npm ci --ignore-scripts
 npm run demo:support
 ```
@@ -67,20 +68,28 @@ const flow = dag({ concurrency: 2 })
 
 ## 接入企业系统
 
-要试用操作授权、答案校验和写入恢复，请在主分支的 **0.1.0-dev.11 源码** 目录执行 `npm ci --ignore-scripts` 和 `npm run build`。上面的 dev.10 示例不包含这些能力。[企业接入指南](https://yuhangwu97.github.io/dsh-app-sdk/docs/enterprise-guide/) · [版本说明](docs/distribution.md#中文说明)
+已有 dev.11 本地安装包时，在业务项目目录中将示例路径换成实际文件路径。也可以在上面的源码目录执行 `npm pack` 生成同版本包。
+
+```sh
+npm install --ignore-scripts /path/to/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz
+npx --no-install dsh-app doctor
+npx --no-install dsh-app console --demo
+```
+
+[安装与版本说明](docs/distribution.md#中文说明)列出了本地安装步骤和发布后的 npm 命令。本版支持操作授权、答案校验和写入恢复。[企业接入指南](https://yuhangwu97.github.io/dsh-app-sdk/docs/enterprise-guide/)
 
 **[企业管理控制台](docs/console.md)** · **[六项生产验收](docs/production.md)**
 
-在 **main 主分支** 构建后运行 `node dist/cli.js console --demo`，打开终端给出的本机地址。用演示账号管理成员、设置应用预算、处理审批、查看审计和导入报告。运行 `node dist/cli.js verify --production --output production-01` 查看还缺哪些证据。无配置时六项均为待验，退出码为 1。已发布的 dev.10 不含这两条命令。
+打开终端给出的本机地址。用演示账号管理成员、设置应用预算、处理审批、查看审计和导入报告。按 Ctrl+C 停止演示。运行 `npx --no-install dsh-app verify --production --output production-01` 查看还缺哪些证据。无配置时六项均为待验，退出码为 1。
 
 [企业验收中心](https://yuhangwu97.github.io/dsh-app-sdk/preview/acceptance/) · [行业试点与连接器](https://yuhangwu97.github.io/dsh-app-sdk/preview/pilots/) · [知识验收实验室](https://yuhangwu97.github.io/dsh-app-sdk/preview/quality/)
 
-在已构建的主线源码中运行以下命令。首条命令向新目录写入 JSON 与独立 HTML 报告，第二条运行九个行业的只读用例。
+以下命令依次生成 JSON 与独立 HTML 报告、运行九个行业的只读用例、创建财务试点项目。若在已构建的源码仓库中运行，将 `npx --no-install dsh-app` 换成 `node dist/cli.js`。
 
 ```sh
-node dist/cli.js verify --enterprise --output checks-01 --json
-node dist/cli.js pilot --json
-node dist/cli.js init pilot-finance ./expense-pilot
+npx --no-install dsh-app verify --enterprise --output checks-01 --json
+npx --no-install dsh-app pilot --json
+npx --no-install dsh-app init pilot-finance ./expense-pilot
 ```
 
 本地检查使用合成数据。未配置的六项目标环境检查保留为待验。[严格验收](docs/verification.md#中文指南) · [组织权限](docs/organization.md) · [连接器](docs/connectors.md) · [审计](docs/audit.md) · [预算和路由](docs/budget.md) · [知识治理](docs/governance.md)
@@ -147,4 +156,4 @@ npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}'
 
 **独立开源项目 · [MIT](LICENSE) · [下载开发预览版](https://yuhangwu97.github.io/dsh-app-sdk/preview/#downloads)**
 
-当前通过 GitHub 分发。员工单点登录、真实 Dify 与 RAGFlow 服务、DeepSeek 付费接口仍待联调。接入客户数据前，请在目标环境验证租户与插件隔离、恢复流程和持续负载。[模型实测](docs/live-evaluation.md) · [负载与恢复实测](docs/production-checks.md) · [企业部署指南](docs/enterprise.md#中文说明) · [反馈问题](https://github.com/yuhangwu97/dsh-app-sdk/issues)
+文中的 GitHub 离线下载对应 dev.10。员工单点登录、真实 Dify 与 RAGFlow 服务、DeepSeek 付费接口仍待联调。接入客户数据前，请在目标环境验证租户与插件隔离、恢复流程和持续负载。[模型实测](docs/live-evaluation.md) · [负载与恢复实测](docs/production-checks.md) · [企业部署指南](docs/enterprise.md#中文说明) · [反馈问题](https://github.com/yuhangwu97/dsh-app-sdk/issues)

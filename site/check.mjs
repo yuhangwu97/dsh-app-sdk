@@ -3,6 +3,7 @@ import { checkKits } from './kits-check.mjs'
 import { checkTemplates } from './templates-check.mjs'
 import { checkFlow } from './flow-check.mjs'
 import { checkStarters } from './starter-check.mjs'
+import { npmInstall } from './layout.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
@@ -64,8 +65,31 @@ for (const file of ['search.json', 'en/search.json']) {
   assert(Array.isArray(rows) && rows.length > 0, 'Empty search index ' + file)
   for (const row of rows) links.push([file, row.url, true])
 }
-// Keep the source pilot discoverable alongside the separately tagged downloads.
+// The npm preview and the GitHub files used in generated projects have independent versions.
+const npm = JSON.parse(readFileSync(new URL('./npm.json', import.meta.url), 'utf8'))
+const preview = JSON.parse(readFileSync(new URL('./preview.json', import.meta.url), 'utf8'))
+const github = 'https://github.com/yuhangwu97/dsh-app-sdk'
+const pinned = '@yuhangwu97/dsh-app-sdk@' + npm.version
+const npmUrl = 'https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/' + npm.version
 for (const prefix of ['', 'en/']) {
+  const t = (zh, en) => prefix ? en : zh
+  for (const published of [false, true]) {
+    const panel = npmInstall({ t, github, home: base.pathname + prefix, npm: { ...npm, published } })
+    assert.equal(panel.includes(npmUrl), published)
+    assert.equal(panel.includes('npm install --save-exact --ignore-scripts ' + pinned), published)
+    assert.equal(panel.includes('git switch --detach ' + npm.sourceCommit), !published)
+    assert.equal(panel.includes(t('npm 待发布', 'npm publication pending')), !published)
+    assert(panel.includes(published ? 'npx --no-install dsh-app console --demo' : 'node dist/cli.js console --demo'))
+    if (npm.published === published) {
+      for (const path of ['index.html', 'preview/index.html']) {
+        const page = read(prefix + path)
+        assert(page.includes(panel))
+        assert(page.includes('data-version="v' + preview.version + '"'))
+        assert.equal(page.includes(npmUrl), published)
+      }
+    }
+  }
+  assert(read(prefix + 'preview/index.html').includes(github + '/releases/download/v' + preview.version + '/SHA256SUMS'))
   for(const feature of ['pilots','acceptance','quality']) {
     const path = prefix + 'preview/' + feature + '/'
     assert(files.has(path+'index.html'))
