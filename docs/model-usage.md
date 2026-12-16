@@ -61,6 +61,50 @@ count is unknown, the estimate is also null. The helper charges cache writes at
 the input rate. If members use different prices, apply their respective rates to
 individual traces and report any incomplete estimates separately.
 
+## Monitor one tenant
+
+Run `node examples/usage-monitor.mjs` after building the SDK. The
+[offline example](../examples/usage-monitor.mjs) makes two requests with a scripted
+model, crosses a token threshold once and exports the counters.
+
+```js
+import { createTenantUsageMonitor } from '@yuhangwu97/dsh-app-sdk'
+
+const monitor = createTenantUsageMonitor({
+  rates: { inputPerMillion: 2, outputPerMillion: 4 },
+  specialistRates: { lookup: { inputPerMillion: 3, outputPerMillion: 6 } },
+  thresholds: { failed: 5, maxDurationMs: 10000, knownCost: 10, unpricedCalls: 1 },
+  onAlert: ({ metric, threshold, value }) => console.warn({ metric, threshold, value }),
+})
+// Set onTrace: monitor.onTrace in this tenant's agent and team configurations.
+// Read monitor.snapshot() at any time. At the end of a window export monitor.drain().
+```
+
+Create one monitor per configured tenant in the host. The host binds the sink and
+labels exports. Traces carry no tenant identity, so sharing a monitor combines all
+its sources. Use only the SDK's `onTrace` delivery. Replaying traces or adding a
+team's final totals will double count. No trace IDs, names, request bodies or
+individual samples are retained in counters or emitted in alerts.
+
+| Snapshot fields | Scope |
+| --- | --- |
+| `runs`, `succeeded`, `failed`, `cancelled` | Agent and supervisor outcomes. Gateway denials before a run and delivery after a run are outside these counters. |
+| `totalDurationMs`, `meanDurationMs`, `maxDurationMs` | Root durations only. The mean is null before the first root finishes. |
+| `modelCalls`, `inputTokens`, `outputTokens`, `totalTokens` | Per-member calls, including specialists, and reported tokens only. |
+| `missingUsageCalls`, `unpricedCalls` | Calls in spans without usage, and calls in spans without a cost estimate. The latter includes the former and spans missing required cache details. |
+| `knownCost`, `estimatedCost` | Sum of priced spans in one currency. The full estimate is null whenever any calls remain unpriced. |
+
+Thresholds support `failed`, `cancelled`, `maxDurationMs`, `modelCalls`,
+`totalTokens`, `unpricedCalls` and `knownCost`. Each positive threshold invokes the
+configured observer once upon reaching or exceeding it. Exceptions or rejected
+promises do not interrupt execution. Keep the callback fast. Alerts are best effort.
+
+`drain()` returns a frozen snapshot and resets counters and thresholds. Rotation
+is host-controlled. Spans count when they finish, so one team can straddle windows.
+Counters use fixed space per monitor plus configured price overrides. Each process
+has independent state that disappears on restart. Export periodically, enforce
+quotas independently and reconcile costs against provider records.
+
 ## 模型用量、调用追踪和费用估算
 
 独立 Agent 和团队均可配置 `onTrace`，成功时也可直接读取 `result.trace`。按
@@ -73,3 +117,20 @@ individual traces and report any incomplete estimates separately.
 `usage` 已汇总主管和专家，调用价格相同时只计算一次。不同模型价格不同时，分别按成员的
 追踪记录计算。费率按相同币种、每百万 Token 传入，缓存写入按普通输入计价。用量缺失，
 或缓存有折扣但缺少命中数时，估算返回 `null`。最终账单以服务商记录为准。
+
+### 按租户统计并告警
+
+构建后运行 `node examples/usage-monitor.mjs`。示例用脚本模型执行两次调用，共 30 个
+Token，达到 20 个 Token 的阈值时触发一次告警。宿主应为每个已配置的租户单独创建
+`createTenantUsageMonitor`，在该租户的 Agent 和团队配置中绑定 `onTrace: monitor.onTrace`。
+追踪没有租户身份，共用实例会混合不同租户的数据。只接收一次 SDK 追踪事件，避免额外累加团队结果。
+
+成功、失败、取消和耗时按独立 Agent 或主管统计。模型调用、已知 Token 和费用按成员各自的
+追踪统计，专家可用 `specialistRates` 覆盖默认费率。用量缺失的调用计入 `missingUsageCalls`。
+`unpricedCalls` 还包含缺少计价所需缓存信息的调用。只要存在无法计价的调用，
+`estimatedCost` 就是 `null`，可单独查看已计价部分 `knownCost`。
+
+用 `snapshot()` 查看当前汇总，按业务周期调用 `drain()` 取回汇总并清零。每个阈值在一个
+周期内达到或超过时触发一次，告警仅含指标、阈值和当前值。追踪按完成时间归入周期，
+主管与专家可能跨周期。计数器仅保存在当前进程，重启后丢失。宿主应定期导出，另行执行
+配额限制、持久审计及账单核对。
