@@ -44,6 +44,7 @@
   border: 1px solid var(--line);
   border-radius: 16px;
   background: var(--surface);
+  box-shadow: var(--shadow-sm);
 }
 .report-pane p,
 .release-checks > p {
@@ -151,6 +152,7 @@
   border-radius: 16px;
   background: var(--surface);
   padding: clamp(16px, 2.4vw, 28px);
+  box-shadow: var(--shadow-sm);
 }
 .batch-header,
 .batch-actions,

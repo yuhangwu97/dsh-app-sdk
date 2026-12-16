@@ -1,5 +1,6 @@
-if (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches)
-  document.documentElement.dataset.theme = 'dark'
+const mediaDark = matchMedia('(prefers-color-scheme: dark)')
+if (!document.documentElement.dataset.theme)
+  document.documentElement.dataset.theme = mediaDark.matches ? 'dark' : 'light'
 const root = document.documentElement
 const t = (zh, en) => (root.lang.startsWith('zh') ? zh : en)
 const $ = (sel) => document.querySelector(sel)
@@ -7,6 +8,21 @@ const $$ = (sel) => Array.from(document.querySelectorAll(sel))
 const on = (id, fn) => {
   if ($(id)) $(id).addEventListener('click', fn)
 }
+const syncThemeButton = () => {
+  const btn = $('#theme')
+  if (!btn) return
+  const dark = root.dataset.theme === 'dark'
+  btn.setAttribute('aria-pressed', String(dark))
+  btn.title = dark ? t('切换到浅色主题', 'Switch to light theme') : t('切换到深色主题', 'Switch to dark theme')
+}
+syncThemeButton()
+mediaDark.addEventListener?.('change', (e) => {
+  try {
+    if (localStorage.getItem('dsh-app-theme')) return
+  } catch {}
+  root.dataset.theme = e.matches ? 'dark' : 'light'
+  syncThemeButton()
+})
 const show = (el, val) => el.setAttribute('aria-expanded', String(val))
 const toggle = (button) => {
   const target = document.getElementById(button.getAttribute('aria-controls'))
@@ -18,10 +34,9 @@ const toggle = (button) => {
 on('#menu', (e) => toggle(e.currentTarget))
 on('.doc-toggle', (e) => toggle(e.currentTarget))
 on('#theme', () => {
-  const dark =
-    root.dataset.theme === 'dark' ||
-    (!root.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches)
+  const dark = root.dataset.theme === 'dark'
   root.dataset.theme = dark ? 'light' : 'dark'
+  syncThemeButton()
   try {
     localStorage.setItem('dsh-app-theme', root.dataset.theme)
   } catch {}
@@ -40,6 +55,7 @@ for (const button of $$('.copy'))
     try {
       await navigator.clipboard.writeText(text.textContent.trimEnd())
       label.textContent = t('已复制', 'Copied')
+      button.classList.add('copied')
     } catch {
       const range = new Range()
       range.selectNodeContents(text)
@@ -47,10 +63,44 @@ for (const button of $$('.copy'))
       window.getSelection().addRange(range)
       label.textContent = t('请手动复制', 'Select & copy')
     }
-    setTimeout(() => {
+    clearTimeout(button._copyTimer)
+    button._copyTimer = setTimeout(() => {
       label.textContent = t('复制', 'Copy')
+      button.classList.remove('copied')
     }, 1800)
   }
+for (const group of $$('[data-tabs]')) {
+  const tabs = Array.from(group.querySelectorAll('[role="tab"]'))
+  const panels = Array.from(group.querySelectorAll('[role="tabpanel"]'))
+  const activate = (next, focus = false) => {
+    for (const tab of tabs) {
+      const active = tab === next
+      tab.setAttribute('aria-selected', String(active))
+      tab.tabIndex = active ? 0 : -1
+    }
+    for (const panel of panels) panel.hidden = panel.id !== next.getAttribute('aria-controls')
+    if (focus) next.focus()
+  }
+  for (const tab of tabs) {
+    tab.addEventListener('click', () => activate(tab))
+    tab.addEventListener('keydown', (e) => {
+      const i = tabs.indexOf(tab)
+      if (e.key === 'ArrowRight') {
+        e.preventDefault()
+        activate(tabs[(i + 1) % tabs.length], true)
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault()
+        activate(tabs[(i - 1 + tabs.length) % tabs.length], true)
+      } else if (e.key === 'Home') {
+        e.preventDefault()
+        activate(tabs[0], true)
+      } else if (e.key === 'End') {
+        e.preventDefault()
+        activate(tabs[tabs.length - 1], true)
+      }
+    })
+  }
+}
 const outline = $$('.outline a[href^="#"]')
 const sections = outline.map((a) => document.getElementById(decodeURIComponent(a.hash.slice(1))))
 if (sections.length) {

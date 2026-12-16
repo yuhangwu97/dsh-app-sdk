@@ -54,10 +54,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  background: var(--bg-elevated);
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 14px 20px;
   color: var(--dim);
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
 }
 .accept-filters button[aria-pressed='true'],
 .accept-filters button:hover {

@@ -27,6 +27,7 @@
   border-radius: 16px;
   padding: clamp(18px, 2vw, 26px);
   background: var(--surface);
+  box-shadow: var(--shadow-sm);
 }
 .quality aside h2 {
   font-size: 17px;
@@ -111,11 +112,13 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   padding: 20px 0;
   margin: 22px 0;
-  background: var(--wash);
-  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
   text-align: center;
   font-size: 14px;
   color: var(--dim);
+  box-shadow: var(--shadow-sm);
 }
 #quality-metrics > div {
   padding: 0 6px;
