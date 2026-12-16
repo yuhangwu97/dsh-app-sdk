@@ -22,3 +22,7 @@ jobs:
           package-manager-cache: false
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm test
+      - name: PostgreSQL isolation and recovery on two disposable clusters
+        run: bash scripts/check-postgres.sh
+      - name: Install and exercise the packed SDK and generated applications
+        run: npm run test:pack
