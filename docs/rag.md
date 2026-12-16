@@ -91,6 +91,7 @@ Use an approved test dataset with a known query and document. The live checker u
 | `DSH_RAG_API_KEY` | Server-held API key | 仅保存在服务端的密钥 |
 | `DSH_RAG_QUERY` | A test question suitable for sending upstream | 允许发送到检索服务的测试问题 |
 | `DSH_RAG_EXPECTED_DOCUMENT` | Exact upstream document ID | 预期文档的原始 ID，不能填片段或引用 ID |
+| `DSH_RAG_EXPECTED_REVISION` | Optional `sha256:` plus 64 lowercase hex digits for one expected passage | 可选。预期文档中一段已核准原文的摘要 |
 | `DSH_RAG_ALLOW_HTTP` | Optional. Set to `1` only for approved plaintext HTTP outside loopback. | 可选。仅在允许非回环明文 HTTP 时设为 `1` |
 
 ```sh
@@ -103,6 +104,19 @@ The source command also reads `.env.local` if present. With the SDK installed as
 node node_modules/@yuhangwu97/dsh-app-sdk/scripts/check-rag.mjs
 ```
 
-The checker makes one retrieval request. It permits only the expected document and checks every returned citation ID. The upstream service may still return other candidates to the host. Success prints `PASS dify retrieval` or `PASS ragflow retrieval`. Missing configuration, an absent match or service failure exits with status 1. Diagnostics contain only fixed failure codes and missing variable names. This checks retrieval for a synthetic principal. Validate end-user permissions and model answers separately.
+To collect one JSON report on standard output, use the following command after building. Use it in place of the text command above. Each configured run can incur one upstream retrieval charge.
 
-命令只发起一次检索，宿主只放行预期文档并逐条核对来源 ID。上游仍可能向宿主返回其他候选。成功输出 `PASS dify retrieval` 或 `PASS ragflow retrieval`。缺少配置、未命中或服务失败时以状态码 1 退出，仅输出错误码或缺失变量名。该检查使用合成身份，不验证最终用户权限或模型答案。日常回归中的 [HTTP 模拟测试](../test/rag-live.test.mjs) 不会连接真实实例。
+构建后可改用以下命令，将单份 JSON 报告写到标准输出。与上面的文本命令二选一。每次运行最多发起一次上游检索，可能产生费用。
+
+```sh
+node --env-file-if-exists=.env.local scripts/check-rag.mjs --json
+```
+
+- Require exit status zero and `passed: true`. The default text output stays `PASS dify retrieval` or `PASS ragflow retrieval`. On failure the checker exits with status 1. JSON includes the provider name if recognized, UTC start time, elapsed milliseconds, checks attempted, and a fixed error code and missing variable names when applicable. It omits addresses, keys, queries, identifiers, content and hashes.
+- `scope: retrieval` checks the response from the configured endpoint. The host permits only the expected document and checks every returned citation ID. Other candidates may still reach the host. To check edited content, optionally supply the revision of one expected passage from a trusted reference. At least one of the first five permitted passages must match. Hash the exact UTF-8 text without adding a trailing newline. For Dify Q&A with a nonblank answer, hash the content followed by a newline and the answer. The revision and expected document ID stay local.
+- `scope: host` checks synthetic access rules in the SDK. An unlisted user is denied before sending a query. The checker observes a second authorization after the expected document passes filtering, withdraws the reader grant and confirms that a new search is denied locally. It makes no provider-side permission changes. Verify actual end-user identities, provider access controls and model answers separately.
+
+验收时同时检查退出码 0 和 `passed: true`。默认文本输出保持 `PASS dify retrieval` 或 `PASS ragflow retrieval`。失败退出码为 1。报告只记录已识别的服务类型、UTC 开始时间、耗时、检查结果及必要的固定错误码和缺失变量名。不会输出地址、密钥、查询、标识、原文或摘要。
+
+- `retrieval` 核对配置端点返回的结果。宿主只放行预期文档，逐条核对引用。其他候选仍可能到达宿主。资料更新后，可用独立核准的一段原文预先计算 `DSH_RAG_EXPECTED_REVISION`，要求返回的至多五段中至少一段匹配。按实际 UTF-8 文本计算 SHA-256，不额外添加行尾换行。Dify 问答有非空回答时，按正文、一个换行符及回答拼接后计算。预期文档 ID 和摘要只在本地比对。
+- `host` 验证合成身份的本地授权。未获授权的用户在发出查询前即被拒绝。匹配预期文档后检查适配器是否复核访问权，再撤销读者权限并确认后续读取被本地拒绝。检查不会修改服务端权限。真实用户身份、服务端权限和模型答案仍须单独验收。日常回归的 [HTTP 模拟测试](../test/rag-live.test.mjs) 仅使用本机回环服务。
