@@ -106,3 +106,86 @@ test('citation recheck fails if document access changes during model work', asyn
   await assert.rejects(askKnowledge(options, alice), { code: 'INSUFFICIENT_EVIDENCE' })
   assert.deepEqual(await kb.search('期限', alice), [])
 })
+
+test('Markdown reload reads exact paragraph IDs under the current tenant and ACL', async () => {
+  const kb = markdownKnowledge()
+  const doc = { ...policy, id: 'rules#p1', markdown: 'first\n\nsecond', readers: ['alice'] }
+  kb.upsert(doc)
+  kb.upsert({ ...doc, tenant: 'B', markdown: 'other tenant' })
+  const ids = ['rules#p1#p2', 'missing#p1', 'rules#p1#p1']
+  const hits = await kb.reload(ids, alice)
+  assert.deepEqual(hits, [
+    { id: ids[0], text: 'second', revision: 'r1' },
+    { id: ids[2], text: 'first', revision: 'r1' },
+  ])
+  hits[0].text = 'mutated'
+  assert.equal((await kb.reload(ids, alice))[0].text, 'second')
+  assert.deepEqual(await kb.reload(ids, bob), [])
+  assert.deepEqual(await kb.reload(ids, other), [
+    { id: ids[2], text: 'other tenant', revision: 'r1' },
+  ])
+  kb.upsert({ ...doc, readers: [], revision: 'r2' }, 'r1')
+  assert.deepEqual(await kb.reload(ids, alice), [])
+  for (const bad of [['doc'], ['rules#p0'], [null], Array(51).fill(ids[0])])
+    await assert.rejects(kb.reload(bad, alice), invalid)
+  // Adapters that wrap search to add access checks must not inherit the fast path.
+  assert.equal({ ...kb }.reload, undefined)
+  kb.search = async () => []
+  assert.equal(kb.reload, undefined)
+})
+
+test('a host validator can require exact evidence and cannot change the returned citations', async () => {
+  const knowledge = markdownKnowledge()
+  knowledge.upsert({ ...policy, markdown: '退货期限为7天。\n\n退货请联系客服。' })
+  const question = '期限是多少？'
+  const ask = (answer, validateAnswer) =>
+    askKnowledge({
+      knowledge,
+      query: '退货',
+      question,
+      agent: { run: async () => ({ text: JSON.stringify({ answer, citations: [1, 1] }) }) },
+      validateAnswer,
+    }, alice)
+  let seen
+  const validate = async (candidate) => {
+    seen = candidate
+    return candidate.citations.some((p) => p.text === candidate.answer)
+  }
+  const insufficient = { code: 'INSUFFICIENT_EVIDENCE', message: 'INSUFFICIENT_EVIDENCE' }
+  await assert.rejects(ask('退货期限为30天。', validate), insufficient)
+  assert.deepEqual(seen.principal, alice)
+  assert.equal(seen.question, question)
+  assert.deepEqual(seen.citations, [{ id: 'policy#p1', revision: 'r1', text: '退货期限为7天。' }])
+  assert.ok([seen, seen.citations, seen.citations[0]].every(Object.isFrozen))
+  assert.deepEqual(await ask('退货期限为7天。', validate), {
+    answer: '退货期限为7天。',
+    citations: [{ id: 'policy#p1', revision: 'r1' }],
+  })
+  await assert.rejects(ask('bad', () => 'true'), insufficient)
+  await assert.rejects(ask('bad', async () => { throw Error('private text') }), insufficient)
+  await assert.rejects(ask('bad', null), invalid)
+})
+
+test('validator cancellation and uncited source revocation suppress the answer', async () => {
+  const knowledge = markdownKnowledge()
+  knowledge.upsert(policy)
+  knowledge.upsert({ ...policy, id: 'other' })
+  const controller = new AbortController()
+  const ask = (validateAnswer) =>
+    askKnowledge({
+      knowledge,
+      query: '退货',
+      question: '多久？',
+      agent: { run: async () => ({ text: '{"answer":"七天","citations":[1]}' }) },
+      validateAnswer,
+      signal: controller.signal,
+    }, alice)
+  await assert.rejects(ask(async () => {
+    knowledge.remove('A', 'other', 'r1')
+    return true
+  }), { code: 'INSUFFICIENT_EVIDENCE' })
+  await assert.rejects(ask(({ signal }) => {
+    controller.abort()
+    signal.throwIfAborted()
+  }), { name: 'AbortError' })
+})

@@ -130,7 +130,7 @@ A failed check returns a nonzero exit code. `PLUGIN_CAPABILITY_MISSING` means an
 | `createTenantGateway` | Resolve identity from a server session. Pin each tenant’s model, tools, plugins, knowledge and concurrency limit. Exposes `run`, `search`, `ask` and optional `chat` and `team` capabilities. |
 | `markdownKnowledge` | In-memory section and paragraph search with Han character pairs, per-document permissions, revision checks and deletion. |
 | `textKnowledge` | Tenant and reader filters precede in-memory keyword ranking. Replace the `Knowledge` interface with an authorized search service for your own index. |
-| `askKnowledge` | Checks the model's source numbers against retrieved passages, then rechecks access, revision and text for every supplied passage. A valid citation does not prove every claim in the answer. |
+| `askKnowledge` | Checks source numbers, access, revision and text for every supplied passage. Add [`validateAnswer`](tenant-gateway.md#validate-an-answer-against-its-citations) for host-defined checks on the answer and cited text. |
 
 Run `npm test` for the local suite. `npm run test:pack` installs the npm tarball in a temporary consumer project, type-checks the external API and runs the CLI, thirteen offline examples and HTTP requests with installed plugins. The optional `npm run test:postgres` suite requires a dedicated loopback instance. See [test setup](postgres.md#local-evaluation).
 

@@ -227,3 +227,34 @@ test('reassignment during asynchronous authorization prevents execution', async 
   await assert.rejects(gateway.run('alice', 'test'), { code: 'DENIED' })
   assert.equal(invoked, false)
 })
+
+test('ask uses the configured tenant validator and rechecks the session after validation', async () => {
+  const users = sessions()
+  const knowledge = markdownKnowledge()
+  knowledge.upsert({ tenant: 'a', id: 'returns', markdown: 'Returns within 7 days', revision: '1' })
+  const agent = { model: { script: scripted('{"answer":"30 days","citations":[1]}') } }
+  let revoke = false
+  const policy = {
+    tenant: 'a',
+    knowledge,
+    agent,
+    async validateAnswer({ principal, citations, answer }) {
+      if (revoke) {
+        users.delete('alice')
+        return true
+      }
+      return principal.tenant === 'a' && citations[0].text.includes(answer)
+    },
+  }
+  const authenticate = (s) => users.get(s)
+  const gateway = createTenantGateway({ authenticate, tenants: [policy] })
+  policy.validateAnswer = () => true
+  const ask = () => gateway.ask('alice', 'returns', 'How long?')
+  await assert.rejects(ask(), { code: 'INSUFFICIENT_EVIDENCE' })
+  revoke = true
+  await assert.rejects(ask(), { code: 'DENIED' })
+  assert.throws(() => createTenantGateway({
+    authenticate,
+    tenants: [{ ...policy, validateAnswer: false }],
+  }), { code: 'INVALID_INPUT' })
+})

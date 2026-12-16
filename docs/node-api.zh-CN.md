@@ -144,7 +144,7 @@ console.log(await createAgent({ plugins }).ready())
 | `usage` | 成功运行后汇总各轮输入、输出、缓存命中及总 Token 数。缺报时返回空值 |
 | `markdownKnowledge` | 按标题和段落切分，支持中文相邻双字检索、文档读者权限、按版本更新和删除。进程重启后需重新导入 |
 | `textKnowledge` | 内存文档按租户与用户过滤，再按空白切词的子串匹配数排序。无索引服务、向量和自动文件解析 |
-| `askKnowledge` | 将可访问片段传给 Agent，要求返回 JSON，按本轮序号重建来源，再次检索并复核全部片段的权限、版本与正文。不能保证片段支持每个事实 |
+| `askKnowledge` | 按本轮序号重建来源，复核全部片段的权限、版本与正文。可配置 [`validateAnswer`](tenant-gateway.md#validate-an-answer-against-its-citations) 按业务规则校验答案与引用原文 |
 | `workflow<I>()` | `step` 串行、`parallel` 有界并发、`branch` 条件分支。失败时通知并行任务取消，等待已启动任务结束。可在步骤间显式保存审批检查点，不自动重试 |
 
 `AppError.code` 可区分 `PLUGIN_CAPABILITY_MISSING`、`UNEXPECTED_TOOL`、`MISSING_RECEIPT`、`DENIED`、`INSUFFICIENT_EVIDENCE` 等情况。`runtimeStatus` 只描述运行结果。工具回执不能替代业务事务和对账。检索或流程中自定义函数的错误由调用方处理。

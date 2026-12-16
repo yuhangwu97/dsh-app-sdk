@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { AppError, identity, type Knowledge, type Passage } from './core.js'
+import { AppError, identity, type Knowledge, type Passage, type Principal } from './core.js'
 
 export class DocumentRevisionConflict extends AppError {
   constructor() {
@@ -191,6 +191,30 @@ export function markdownKnowledge(): MarkdownKnowledge {
         .map(({ chunk: { id, revision, text } }) => ({ id, revision, text }))
     },
   }
+  async function reload(ids: readonly string[], who: Principal) {
+    const { tenant, user } = identity(who)
+    if (!Array.isArray(ids) || ids.length > 50) throw new AppError('INVALID_INPUT')
+    const docs = tenants.get(tenant)
+    const passages: Passage[] = []
+    for (const id of ids) {
+      const match = typeof id === 'string' && /^([\s\S]+)#p([1-9]\d*)$/.exec(id)
+      if (!match || Number(match[2]) > 2147483647) throw new AppError('INVALID_INPUT')
+      const doc = docs?.get(match[1])
+      if (!doc || (doc.readers && !doc.readers.has(user))) continue
+      const chunk = doc.chunks[Number(match[2]) - 1]
+      if (chunk) passages.push({ id: chunk.id, revision: chunk.revision, text: chunk.text })
+    }
+    return passages
+  }
+  // A wrapper may add access controls in search. Never copy this fast path
+  // through object spread or inherit it after replacing the original search.
+  const search = index.search
+  Object.defineProperty(index, 'reload', {
+    configurable: true,
+    get() {
+      return this === index && this.search === search ? reload : undefined
+    },
+  })
   syncMetadata.set(index, {
     async read(tenant, ids) {
       const docs = tenants.get(tenant)
