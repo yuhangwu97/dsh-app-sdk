@@ -2,6 +2,7 @@
 // Do not inherit developer credentials or contact external providers in the test suite.
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { resolve } from 'node:path'
@@ -118,4 +119,77 @@ test('live checker rejects misses and provider failures without exposing respons
   await check({ ...env, DSH_RAG_PROVIDER: 'ragflow' }, 'INVALID_OUTPUT')
   result = { status: 403, message: 'private_error' }
   await check(env, 'RUNTIME_FAILED')
+})
+
+const digest = (text) => 'sha256:' + createHash('sha256').update(text).digest('hex')
+
+async function report(env, code) {
+  const result = await run(process.execPath, [script, '--json'], { env, timeout: 15_000 }).catch((e) => e)
+  assert.equal(result.code, code ? 1 : undefined)
+  assert.equal(result.stderr, '')
+  assert.doesNotMatch(result.stdout, /private_|127\.0\.0\.1|file:\/\/|sha256:|[0-9a-f]{64}/)
+  const data = JSON.parse(result.stdout)
+  assert.equal(data.passed, !code)
+  assert.equal(data.code, code)
+  assert.ok(Number.isFinite(Date.parse(data.checkedAt)))
+  assert.ok(Number.isInteger(data.durationMs) && data.durationMs >= 0)
+  return data
+}
+
+test('JSON checks separate a single upstream retrieval from local denials, recheck and revocation', async (t) => {
+  const answer = 'private_answer'
+  const { env, calls } = await fixture(t, (url) =>
+    url.endsWith('/retrieve')
+      ? { records: [{ segment: other }, { segment: { ...segment, answer } }] }
+      : { code: 0, data: { chunks: [other, segment] } },
+  )
+  for (const provider of ['dify', 'ragflow']) {
+    const text = provider === 'dify' ? segment.content + '\n' + answer : segment.content
+    const data = await report({
+      ...env, DSH_RAG_PROVIDER: provider, DSH_RAG_EXPECTED_REVISION: digest(text),
+    })
+    assert.equal(data.provider, provider)
+    assert.deepEqual(data.checks, [
+      { scope: 'host', scenario: 'unlisted-user', passed: true },
+      { scope: 'retrieval', scenario: 'expected-document', passed: true },
+      { scope: 'retrieval', scenario: 'expected-revision', passed: true },
+      { scope: 'host', scenario: 'authorize-after-filter', passed: true },
+      { scope: 'host', scenario: 'revoked-reader', passed: true },
+    ])
+    assert.equal(calls.length, 1)
+    const { body } = calls.pop()
+    assert.equal(body.query ?? body.question, config.DSH_RAG_QUERY)
+    assert.doesNotMatch(JSON.stringify(body), /sha256:|private_document|reader|guest/)
+  }
+})
+
+test('JSON distinguishes a stale expected passage from a miss or upstream failure', async (t) => {
+  let result = { records: [{ segment: { ...other, content: 'private_old' } }, { segment }] }
+  const { env, calls } = await fixture(t, () => result)
+  const stale = await report(
+    { ...env, DSH_RAG_EXPECTED_REVISION: digest('private_old') },
+    'INSUFFICIENT_EVIDENCE',
+  )
+  assert.deepEqual(stale.checks.at(-1), { scope: 'retrieval', scenario: 'expected-revision', passed: false })
+  result = { records: [{ segment: other }] }
+  const miss = await report(env, 'INSUFFICIENT_EVIDENCE')
+  assert.deepEqual(miss.checks.at(-1), { scope: 'retrieval', scenario: 'expected-document', passed: false })
+  result = { status: 403, message: 'private_failure' }
+  const failed = await report(env, 'RUNTIME_FAILED')
+  assert.deepEqual(failed.checks, [
+    { scope: 'host', scenario: 'unlisted-user', passed: true },
+    { scope: 'retrieval', scenario: 'expected-document', passed: false },
+  ])
+  assert.equal(calls.length, 3)
+})
+
+test('JSON rejects missing and invalid settings before sending any request', async (t) => {
+  const { env, calls } = await fixture(t, () => ({ records: [] }))
+  const missing = await report({ ...env, DSH_RAG_API_KEY: '' }, 'NOT_CONFIGURED')
+  assert.deepEqual(missing.missing, ['DSH_RAG_API_KEY'])
+  assert.deepEqual(missing.checks, [])
+  const invalid = await report({ ...env, DSH_RAG_PROVIDER: 'private_unknown' }, 'INVALID_INPUT')
+  assert.equal(invalid.provider, null)
+  await report({ ...env, DSH_RAG_EXPECTED_REVISION: 'private_bad' }, 'INVALID_INPUT')
+  assert.equal(calls.length, 0)
 })
