@@ -2,7 +2,7 @@
 
 [在线开发预览](https://yuhangwu97.github.io/dsh-app-sdk/preview/) · [技术文章](https://yuhangwu97.github.io/dsh-app-sdk/articles/) · [项目首页](README.md) · [English](README.en.md) · [快速开始](docs/quickstart.zh-CN.md) · [SDK 下载](docs/distribution.md#中文说明)
 
-从现有服务接入时，先根据技术栈选择调用方式。希望独立运行的团队可以直接[生成应用模板](#从一个业务场景开始)。
+从现有服务接入时，先根据技术栈选择调用方式，再按[企业接入指南](https://yuhangwu97.github.io/dsh-app-sdk/docs/enterprise-guide/)核对权限和恢复流程。希望独立运行的团队可以直接[生成应用模板](#从一个业务场景开始)。
 
 ## 一套运行时，接入四种语言
 
@@ -35,7 +35,7 @@ Go 和 Python 的流程在调用方进程执行。跨进程审批与恢复由服
 
 ## 从一个业务场景开始
 
-在仓库根目录执行 `npm ci --ignore-scripts` 和 `npm run build`，再选择一条创建命令。模板默认离线运行。
+以下步骤使用主分支的 **0.1.0-dev.11 源码**。在仓库根目录执行 `npm ci --ignore-scripts` 和 `npm run build`，再选择一条创建命令。模板默认离线运行。复制生成的项目时请保留随附的运行包。[已发布的 dev.10](docs/distribution.md#中文说明) 不包含操作授权、答案校验和写入对账。
 
 | 应用 | 创建命令 | 改造入口 |
 | --- | --- | --- |
@@ -73,11 +73,17 @@ npm start -- 差旅报销
 | 业务问题 | 相关能力 |
 | --- | --- |
 | 制度修订后，如何让员工查到有权查看的新版本？ | [导入企业资料](docs/documents.md#中文指南) · [增量同步](docs/sync.md) · [混合检索与评测](docs/retrieval.md) |
+| 报销制度引用正确，如何发现结论算错了？ | [校验实付金额与报销上限](docs/answer-validation.md#中文说明) · [运行示例](examples/expense-policy.mjs) |
 | 如何把复杂任务交给多个 Agent？ | [会话记忆](docs/memory.md#中文指南) · [专家委派](docs/agent-team.md#中文说明) · [并行编排](docs/dag.md#中文说明) |
 | 审批过程中服务重启，如何接着执行？ | [持久化工作流](docs/durable.md) · [PostgreSQL 存储](docs/postgres.md#接入指南) |
+| 审批后调用超时或批量同步中断，如何避免重复写入？ | [核对下游回执](docs/durable.md#reconcile-an-uncertain-step) · [按批次查询和恢复](docs/sync.md#按批次查询和恢复) |
 | 如何控制访问范围和模型用量？ | [多租户网关](docs/tenant-gateway.md#租户网关) · [跨进程配额](docs/quota.md) · [调用追踪](docs/model-usage.md) |
 
 ## 验证与部署边界
+
+[提交 26422d4 的验证记录](https://github.com/yuhangwu97/dsh-app-sdk/blob/26422d49ebd9fd980c0d54ed944ac5b20a9128b2/docs/validation/2026-12-16-enterprise.json)中，核心测试 297 项、PostgreSQL 测试 28 项全部通过。[OAuth 示例](https://github.com/yuhangwu97/dsh-app-sdk/blob/26422d49ebd9fd980c0d54ed944ac5b20a9128b2/docs/enterprise-identity.md#中文接入)用本地授权服务器签发服务令牌，在内存知识库和 PostgreSQL 上验证了令牌撤销、移除组织成员和检索中途撤权。组织目录使用模拟数据，员工单点登录和真实目录仍需单独验收。
+
+另一次双网关检查使用角色令牌，在 360 秒内核对 5,368 次授权读取，拒绝 270 次跨租户读取。该结果仅覆盖单机短时低负载运行。
 
 本地 Qwen3 已验证跨租户问答、文档更新和权限撤销。官方 DeepSeek 付费接口仍待实测。已配置服务端密钥时，可用 `npm run test:official` 运行合成数据测试，调用可能产生费用。[模型验证记录](docs/live-evaluation.md) · [负载与恢复实测](docs/production-checks.md)
 

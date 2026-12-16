@@ -5,7 +5,7 @@
 <h2 align="center">A framework for enterprise AI agents</h2>
 
 <p align="center">
-  <a href="README.md">中文</a> · <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/">Home</a> · <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/docs/quickstart/">Docs</a> · <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/articles/">Articles</a> · <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/preview/">Preview ↗</a>
+  <a href="README.md">中文</a> · <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/">Home</a> · <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/docs/quickstart/">Docs</a> · <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/docs/enterprise-guide/">Enterprise guide</a> · <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/articles/">Articles</a> · <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/preview/">Preview ↗</a>
 </p>
 
 **DSH App SDK** brings [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) into your existing application. Agents can look up policies, call business APIs and request approval. Your service decides what the current user can see and which actions need human review.
@@ -27,7 +27,7 @@ A support rep needs a deadline and a policy they can check. The workflow retriev
   </picture>
 </a>
 
-Use **Node.js 24.9+**. No model key is required. The order is synthetic and the model is scripted. DSH, retrieval, the business tool, plugins and workflow run locally.
+The commands below use the **v0.1.0-dev.10** release and **Node.js 24.9+**. No model key is required. The order is synthetic and the model is scripted. DSH, retrieval, the business tool, plugins and workflow run locally.
 
 ```sh
 git clone --depth 1 --branch v0.1.0-dev.10 https://github.com/yuhangwu97/dsh-app-sdk.git
@@ -64,6 +64,16 @@ const flow = dag({ concurrency: 2 })
 | Custom agent | Your [model](docs/live-evaluation.md), [Skills](docs/skills.md) and [DSH extensions](docs/community.md) | [general](examples/templates/general.mjs) |
 
 From the built checkout, run `node dist/cli.js init knowledge handbook` to create a standalone assistant. Substitute another template and directory to change the application. [Run a template →](examples/templates/README.md)
+
+## Connect an enterprise service
+
+For operation grants, answer validation and write recovery, run `npm ci --ignore-scripts` and `npm run build` in a **0.1.0-dev.11 source checkout** from `main`. These features are unavailable in the dev.10 release above. [Enterprise guide](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/enterprise-guide/) · [Version details](docs/distribution.md)
+
+| Business question | Where to start |
+| --- | --- |
+| Can support staff look up policies without editing them? | Map the session to a tenant and user in the [tenant gateway](docs/tenant-gateway.md#recheck-operation-grants). Allow `search` and deny `sync`. |
+| What if the citation is right but the reimbursement is wrong? | [Check the answer against the claim](docs/answer-validation.md). The example rejects a reimbursement of 400 yuan for a 350-yuan stay even though the policy allows up to 400. |
+| What if an approved request times out or a document import stops? | Check [downstream receipts](docs/durable.md#reconcile-an-uncertain-step) or [batch progress](docs/sync.md#query-and-resume-a-server-side-batch). Resolve uncertain writes before resuming unfinished work. |
 
 ## Find a plugin and call its tools
 
@@ -108,6 +118,8 @@ The [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugi
 | [Check multiple plugins](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/compatibility/) | Download the check project, run `npm ci --ignore-scripts` and preview with `npm start`. Review every pin before executing third-party code. [SDK and CLI on main](docs/community.md) · [CI workflow](.github/workflows/plugin-batch.yml) |
 | [Deploy privately](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/deploy/) | Start a two-tenant Docker Compose pilot. Test separate credentials, read-only access and retrieval of different content with the same ID. [Runbook](docs/enterprise.md) |
 
+Use commit `26422d4` to run the [OAuth example](https://github.com/yuhangwu97/dsh-app-sdk/blob/26422d49ebd9fd980c0d54ed944ac5b20a9128b2/docs/enterprise-identity.md). It tests revocation during retrieval with a local authorization server and a simulated directory. [Recorded results](https://github.com/yuhangwu97/dsh-app-sdk/blob/26422d49ebd9fd980c0d54ed944ac5b20a9128b2/docs/validation/2026-12-16-enterprise.json) show 297 core and 28 PostgreSQL tests passed. In a separate 360-second low-load check with role tokens, two gateways rejected 270 cross-tenant reads.
+
 ## Choose your language
 
 | Integration | Entry point |
@@ -119,4 +131,4 @@ The [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugi
 
 **Independent project · [MIT](LICENSE) · [Download the preview](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/#downloads)**
 
-Packages are distributed through GitHub. Live testing of the official DeepSeek endpoint and production tenant isolation are pending. Validate authorization, worker isolation and recovery on your infrastructure before connecting customer data. [Evaluation](docs/live-evaluation.md) · [Load and recovery results](docs/production-checks.md) · [Deployment guide](docs/enterprise.md) · [Report an issue](https://github.com/yuhangwu97/dsh-app-sdk/issues)
+Packages are distributed through GitHub. Employee SSO, live Dify and RAGFlow deployments and the paid DeepSeek API still need testing. Verify tenant and plugin isolation, recovery and sustained load on your infrastructure before connecting customer data. [Evaluation](docs/live-evaluation.md) · [Load and recovery results](docs/production-checks.md) · [Deployment guide](docs/enterprise.md) · [Report an issue](https://github.com/yuhangwu97/dsh-app-sdk/issues)

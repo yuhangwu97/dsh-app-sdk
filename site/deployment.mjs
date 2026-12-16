@@ -56,7 +56,7 @@ export function buildPrivateKit({ source, put }) {
   return { hash, size: Math.ceil(bytes.length / 1024) }
 }
 
-export function deployment({ t, base, home, kit, icon, esc }) {
+export function deployment({ t, base, home, kit, icon, esc, sourceVersion }) {
   const snippet = (name, commands) =>
     `<div class="snippet"><div><span>${name}</span><button type="button" class="copy">${icon('copy')}${t('复制', 'Copy')}</button></div><pre><code>${esc(commands)}</code></pre></div>`
   const cmd = (actions) =>
@@ -72,7 +72,8 @@ export function deployment({ t, base, home, kit, icon, esc }) {
  <p>${t('用两家企业的同一份文档编号，验证各自只能读取自己的内容。下载源码包，在本机启动独立网关和 PostgreSQL，无需模型密钥。', 'Use the same document ID in two organizations and check that each sees only its own data. Start two local gateways and PostgreSQL from source. No model key required.')}</p>
  <div class="buttons"><a id="private-download" class="btn primary" href="${base}assets/dsh-private.zip" download>${icon('download')} ${t('下载部署包', 'Download kit')} · ${kit.size} KiB</a>
  <a class="btn" href="${home}docs/enterprise/">${t('部署手册', 'Runbook')} ${icon('arrow')}</a></div>
- <details><summary>main · ${t('试点版', 'Pilot')} · SHA-256</summary><code>${kit.hash}</code>
+ <nav class="jump"><a href="${home}docs/enterprise-guide/">${t('企业接入与验收', 'Enterprise pilot guide')} ${icon('arrow')}</a><a href="${home}docs/production-checks/">${t('负载与恢复实测', 'Load and recovery tests')} ${icon('arrow')}</a></nav>
+ <details><summary>main · ${sourceVersion} · ${t('试点版', 'Pilot')} · SHA-256</summary><code>${kit.hash}</code>
  <a href="${base}assets/dsh-private.sha256" download>${t('下载校验文件', 'Download checksum')} ${icon('download')}</a></details></div>
  <figure aria-label="${t('本机部署架构', 'Local architecture')}">
  <figcaption>${icon('workflow')} 127.0.0.1 <span>Docker Compose</span></figcaption>

@@ -4,6 +4,7 @@ export const groups = [
     ['开始使用', 'Get started'],
     [
       ['quickstart', '快速开始', 'Quickstart'],
+      ['enterprise-guide', '企业接入与验收', 'Enterprise pilot guide'],
       ['integrations', '接入现有系统', 'Connect a service'],
       ['distribution', '安装与版本管理', 'Install & distribute'],
       ['live-evaluation', '模型接入与验证', 'Model evaluation'],
@@ -106,6 +107,6 @@ export const articles = [
 export function sourceFor([id, , , src], lang) {
   if (src) return src
   return (
-    'docs/' + id + (lang === 'zh' && ['quickstart', 'node-api'].includes(id) ? '.zh-CN' : '') + '.md'
+    'docs/' + id + (lang === 'zh' && ['quickstart', 'node-api', 'enterprise-guide'].includes(id) ? '.zh-CN' : '') + '.md'
   )
 }

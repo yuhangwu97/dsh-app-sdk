@@ -5,7 +5,7 @@
 <h2 align="center">企业级 AI Agent 应用开发框架</h2>
 
 <p align="center">
-  <a href="README.en.md">English</a> · <a href="https://yuhangwu97.github.io/dsh-app-sdk/">官网</a> · <a href="https://yuhangwu97.github.io/dsh-app-sdk/docs/quickstart/">文档</a> · <a href="https://yuhangwu97.github.io/dsh-app-sdk/articles/">技术文章</a> · <a href="https://yuhangwu97.github.io/dsh-app-sdk/preview/">开发预览 ↗</a>
+  <a href="README.en.md">English</a> · <a href="https://yuhangwu97.github.io/dsh-app-sdk/">官网</a> · <a href="https://yuhangwu97.github.io/dsh-app-sdk/docs/quickstart/">文档</a> · <a href="https://yuhangwu97.github.io/dsh-app-sdk/docs/enterprise-guide/">企业接入</a> · <a href="https://yuhangwu97.github.io/dsh-app-sdk/articles/">技术文章</a> · <a href="https://yuhangwu97.github.io/dsh-app-sdk/preview/">开发预览 ↗</a>
 </p>
 
 **DSH App SDK** 把 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 接进你已有的业务系统。让 Agent 用员工或客户的身份查资料、调接口、发起审批。哪些数据可见、哪些操作要人确认，仍由你的应用决定。
@@ -27,7 +27,7 @@
   </picture>
 </a>
 
-使用 **Node.js 24.9+**，无需模型密钥。示例用合成订单和脚本模型，DSH、检索、业务工具、插件和工作流都在本机运行。
+以下命令使用已发布的 **v0.1.0-dev.10** 和 **Node.js 24.9+**，无需模型密钥。示例用合成订单和脚本模型，DSH、检索、业务工具、插件和工作流都在本机运行。
 
 ```sh
 git clone --depth 1 --branch v0.1.0-dev.10 https://github.com/yuhangwu97/dsh-app-sdk.git
@@ -64,6 +64,16 @@ const flow = dag({ concurrency: 2 })
 | 自定义 Agent | [模型](docs/live-evaluation.md)、[Skills](docs/skills.md#中文说明) 和 [DSH 插件](docs/community.md#中文说明) | [general](examples/templates/general.mjs) |
 
 在已构建的仓库中执行 `node dist/cli.js init knowledge handbook` 生成独立知识助手。其他模板只需换掉模板名和目录名。[运行模板 →](examples/templates/README.md)
+
+## 接入企业系统
+
+要试用操作授权、答案校验和写入恢复，请在主分支的 **0.1.0-dev.11 源码** 目录执行 `npm ci --ignore-scripts` 和 `npm run build`。上面的 dev.10 示例不包含这些能力。[企业接入指南](https://yuhangwu97.github.io/dsh-app-sdk/docs/enterprise-guide/) · [版本说明](docs/distribution.md#中文说明)
+
+| 业务问题 | 接入方式 |
+| --- | --- |
+| 如何让客服只能查阅制度，不能修改？ | 在[租户网关](docs/tenant-gateway.md#租户网关)按业务会话识别租户和用户，允许 `search`，拒绝 `sync`。 |
+| 引用的制度正确，报销金额却算错了？ | 用[业务规则](docs/answer-validation.md#中文说明)核对结论。示例中住宿上限 400 元，实付 350 元，回答 400 元会被拦截。 |
+| 审批后接口超时，或批量同步中断了？ | 先查[下游回执](docs/durable.md#reconcile-an-uncertain-step)或[批次进度](docs/sync.md#按批次查询和恢复)，核对后只继续未完成的步骤。 |
 
 ## 搜到插件，直接调用
 
@@ -108,6 +118,8 @@ npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}'
 | [插件结果是否符合预期](https://yuhangwu97.github.io/dsh-app-sdk/preview/compatibility/) | 选择插件或编辑清单，下载后执行 `npm ci --ignore-scripts` 和 `npm start` 预演。审查固定版本后再运行第三方代码。[main 分支 SDK 与 CLI](docs/community.md#中文说明) · [CI 检测](.github/workflows/plugin-batch.yml) |
 | [租户数据是否隔离](https://yuhangwu97.github.io/dsh-app-sdk/preview/deploy/) | 用 Docker Compose 启动双租户试点，验证同编号文档隔离、跨租户拒绝与只读权限。[部署手册](docs/enterprise.md#中文说明) |
 
+要复现 [OAuth 接入示例](https://github.com/yuhangwu97/dsh-app-sdk/blob/26422d49ebd9fd980c0d54ed944ac5b20a9128b2/docs/enterprise-identity.md#中文接入)，请使用提交 `26422d4`。示例通过本地授权服务器和模拟组织目录验证检索中途撤权。[本轮验证记录](https://github.com/yuhangwu97/dsh-app-sdk/blob/26422d49ebd9fd980c0d54ed944ac5b20a9128b2/docs/validation/2026-12-16-enterprise.json)中，297 项核心测试、28 项 PostgreSQL 测试全部通过。另用角色令牌在双网关上低负载运行 360 秒，拒绝 270 次跨租户读取。
+
 ## 选择你的技术栈
 
 | 接入方式 | 开发入口 |
@@ -119,4 +131,4 @@ npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}'
 
 **独立开源项目 · [MIT](LICENSE) · [下载开发预览版](https://yuhangwu97.github.io/dsh-app-sdk/preview/#downloads)**
 
-当前通过 GitHub 分发。官方 DeepSeek 接口和生产级多租户隔离仍待验证。接入客户数据前，请在自己的环境复核权限、插件隔离和恢复流程。[模型实测](docs/live-evaluation.md) · [负载与恢复实测](docs/production-checks.md) · [企业部署指南](docs/enterprise.md#中文说明) · [反馈问题](https://github.com/yuhangwu97/dsh-app-sdk/issues)
+当前通过 GitHub 分发。员工单点登录、真实 Dify 与 RAGFlow 服务、DeepSeek 付费接口仍待联调。接入客户数据前，请在目标环境验证租户与插件隔离、恢复流程和持续负载。[模型实测](docs/live-evaluation.md) · [负载与恢复实测](docs/production-checks.md) · [企业部署指南](docs/enterprise.md#中文说明) · [反馈问题](https://github.com/yuhangwu97/dsh-app-sdk/issues)

@@ -17,6 +17,7 @@ const repo = resolve(import.meta.dirname, '..')
 const source = (file) => readFileSync(join(repo, file), 'utf8')
 const config = JSON.parse(source('site/preview.json'))
 const version = 'v' + config.version
+const sourceVersion = 'v' + JSON.parse(source('package.json')).version
 const base = '/dsh-app-sdk/'
 const origin = 'https://yuhangwu97.github.io'
 const github = 'https://github.com/yuhangwu97/dsh-app-sdk'
@@ -214,6 +215,7 @@ for (const lang of ['zh', 'en']) {
     release,
     download,
     version,
+    sourceVersion,
     receipts,
     esc,
     articles,

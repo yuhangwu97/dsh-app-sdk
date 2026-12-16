@@ -117,6 +117,23 @@ export function readingList(c) {
   return `<main class="wrap compact" id="main"><div class="intro"><span class="eyebrow">ENGINEERING / DSH</span><h1>${t('技术文章', 'Engineering notes')}</h1><p>${t('沿着一个具体问题读代码。每篇都配有可复现的操作、预期结果和故障排查方法。', 'Explore the code behind a concrete use case. Each guide includes commands, expected results and failure cases.')}</p></div><div class="article-grid">${articles.map((a, i) => articleCard(c, a, i)).join('')}</div></main>`
 }
 
+function enterprisePilot({ t, home, version, sourceVersion }) {
+  return `<section class="wrap compact section" aria-labelledby="pilot-title">
+  <div class="section-title"><h2 id="pilot-title">${t('从报销助手开始企业试点', 'Pilot an expense assistant')}</h2>
+  <a href="${home}docs/enterprise-guide/">${t('企业接入与验收', 'Enterprise pilot guide')} ${icon('arrow')}</a></div>
+  <div class="pilot">
+    <div><h3>${t('引用了正确的制度，金额就一定对吗？', 'Right policy, wrong amount?')}</h3>
+    <p>${t('员工按时提交了一张 350 元的住宿发票。制度规定每晚最多报销 400 元。即使助手引用了正确条款，应用仍要核对实际支出。', 'An employee submits a ¥350 hotel receipt on time. The policy caps reimbursement at ¥400 per night. Even with the right citation, the app must check the actual expense.')}</p>
+    <nav class="jump"><a href="${home}docs/answer-validation/">${t('查看校验规则', 'Check the answer')} ${icon('arrow')}</a>
+    <a href="${home}docs/production-checks/">${t('负载与恢复实测', 'Load and recovery tests')} ${icon('arrow')}</a></nav></div>
+    <div class="claim">
+      <div><span>${t('制度上限', 'Policy limit')}</span><s>¥400</s><span>${t('拒绝', 'Rejected')}</span></div>
+      <div><span>${t('实际支出', 'Actual expense')}</span><strong>¥350</strong><span>${t('通过', 'Accepted')}</span></div>
+      <p>${t('合成示例使用源码', 'Synthetic example from source')} ${sourceVersion} · ${t('下载版', 'SDK download')} ${version}</p>
+    </div>
+  </div></section>`
+}
+
 export function landing(c) {
   const { t, home, base, release, version, articles } = c
   const routes = [
@@ -159,10 +176,11 @@ export function landing(c) {
   <h1>${t('企业级 AI Agent<br><em>应用开发框架</em>', 'AI agents for<br><em>enterprise apps</em>')}</h1>
   <p>${t('基于 DeepSeek Harness，复用现有知识库、业务接口和社区插件。你的应用决定谁能访问数据、哪些操作需要审批。', 'Build on DeepSeek Harness. Bring existing knowledge bases, APIs and community plugins into one workflow. Your app controls access and approvals.')}</p>
   ${buttons(t, home)}<small>TypeScript <b>·</b> Go <b>·</b> Python <b>·</b> Java</small>
-  <nav class="jump"><a href="${home}preview/deploy/">${t('私有化部署包','Private deployment kit')} ${icon('arrow')}</a></nav>
+  <nav class="jump"><a href="${home}docs/enterprise-guide/">${t('企业接入与验收', 'Enterprise pilot guide')} ${icon('arrow')}</a><a href="${home}preview/deploy/">${t('私有化部署包','Private deployment kit')} ${icon('arrow')}</a></nav>
   </div>${demo(t)}</div></section>
   <section class="wrap compact section"><div class="section-title"><h2>${t('接入已有系统', 'Connect your stack')}</h2><a href="${home}docs/integrations/">${t('集成示例', 'Integration example')} ${icon('arrow')}</a></div>
   <div class="routes">${routes.map(([iconName, id, zh, en, pz, pe]) => `<a href="${home}docs/${id}/">${icon(iconName)}<h3>${t(zh, en)}</h3><p>${t(pz, pe)}</p></a>`).join('')}</div></section>
+  ${enterprisePilot(c)}
   <section class="wrap compact section"><div class="section-title"><h2>${t('技术文章', 'Engineering notes')}</h2><a href="${home}articles/">${t('浏览全部', 'Browse all')} ${icon('arrow')}</a></div>
   <div class="article-grid">${articles.map((a, i) => articleCard(c, a, i)).join('')}</div></section>
   <section class="wrap compact band"><div><h2>${t('探索 DSH 插件市场', 'Explore the DSH plugin directory')}</h2><p>${t('按来源、分类和检测状态筛选插件，下载可在本机运行的示例项目。', 'Filter plugins by source, category and check status, then download a local starter project.')}</p></div><a class="btn" href="${base}preview/plugins/">${t('浏览插件', 'Browse plugins')} ${icon('arrow')}</a></section>
@@ -231,7 +249,7 @@ export function preview(c) {
   <div class="intro"><a class="tag" href="${release}"><i></i>${version} ${icon('open')}</a>
   <h1>${t('开发预览', 'Developer preview')}</h1>
   <p>${t('在浏览器里编排工作流、选用社区插件，或从一个可运行的业务模板开始。无需账号和模型密钥。', 'Build a workflow, explore plugins or start from a runnable application. No account or model key required.')}</p>
-  <nav class="jump"><a href="${home}preview/deploy/">${t('企业私有化部署','Private deployment')} ${icon('arrow')}</a><a href="#trial">${t('试跑售后流程', 'Try a workflow')} ${icon('down')}</a><a href="#downloads">${t('下载 SDK', 'Download SDK')} ${icon('download')}</a></nav></div>
+  <nav class="jump"><a href="${home}docs/enterprise-guide/">${t('企业接入与验收', 'Enterprise pilot guide')} ${icon('arrow')}</a><a href="${home}preview/deploy/">${t('企业私有化部署','Private deployment')} ${icon('arrow')}</a><a href="#trial">${t('试跑售后流程', 'Try a workflow')} ${icon('down')}</a><a href="#downloads">${t('下载 SDK', 'Download SDK')} ${icon('download')}</a></nav></div>
   <section class="labs">${options.map(([image, key, zh, en, cz, ce]) => `<a href="${['plugins', 'knowledge'].includes(key) ? base : home}preview/${key}/">${icon(image)}<h2>${t(zh, en)} ${icon('arrow')}</h2><p>${t(cz, ce)}</p></a>`).join('')}</section>
   <div class="tryout" id="trial"><div><h2>${t('试跑售后工作流', 'Run a support workflow')}</h2>
   <p>${t('浏览器实际执行 SDK 的 dag() 和文本检索。使用合成订单和固定规则，不连接模型、生产接口或第三方插件。', 'The SDK’s dag() and text retrieval run in your browser against synthetic orders and fixed rules. No model, production API or plugin runs here.')}</p>
@@ -253,6 +271,7 @@ export function preview(c) {
   <a class="more" href="${home}articles/plugins/">${t('复现一次真实插件调用', 'Reproduce a plugin call')} ${icon('arrow')}</a></section>
   <section class="downloads" id="downloads"><h2>${t('下载开发预览版', 'Get the preview')} · ${version}</h2>
   <p>${t('下载文件来自 GitHub Releases。npm、PyPI 与 Maven Central 尚未正式上架。官方 DeepSeek 端点和生产级多租户隔离仍需实测。', 'Packages are distributed through GitHub Releases. Registry publication, hosted DeepSeek evaluation and production tenant isolation are pending.')}</p>
+  <p>${t('需要校验报销结论？请按', 'To validate expense claims, follow the')} <a href="${home}docs/enterprise-guide/">${t('企业接入指南', 'enterprise pilot guide')}</a> ${t('从源码构建', 'and build from source at')} ${c.sourceVersion}${t('。', '.')}</p>
   <nav>${[
     ['Node.js · TGZ', download + 'yuhangwu97-dsh-app-sdk-' + suffix + '.tgz'],
     ['Python · WHL', download + 'dsh_app_sdk-' + suffix.replace('-dev.', '.dev') + '-py3-none-any.whl'],

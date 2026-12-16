@@ -63,6 +63,16 @@ for (const file of ['search.json', 'en/search.json']) {
   assert(Array.isArray(rows) && rows.length > 0, 'Empty search index ' + file)
   for (const row of rows) links.push([file, row.url, true])
 }
+// Keep the source pilot discoverable alongside the separately tagged downloads.
+for (const prefix of ['', 'en/']) {
+  const guide = base.pathname + prefix + 'docs/enterprise-guide/'
+  for (const path of ['', 'preview/', 'preview/deploy/']) {
+    const page = prefix + path + 'index.html'
+    assert(read(page).includes('href="' + guide + '"'), 'Missing enterprise guide link on ' + page)
+  }
+  assert(JSON.parse(read(prefix + 'search.json')).some(row => row.url === guide))
+  assert(read(prefix + 'docs/enterprise-guide/index.html').includes('examples/expense-policy.mjs'))
+}
 for (const [, loc] of read('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)) {
   links.push(['sitemap.xml', decode(loc), true])
 }
