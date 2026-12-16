@@ -61,6 +61,7 @@ export const groups = [
     ['企业部署', 'Operations'],
     [
       ['tenant-gateway', '租户网关', 'Tenant gateway'],
+      ['enterprise-identity', '企业身份与操作授权', 'OAuth and directory access'],
       ['enterprise', '部署与隔离', 'Deployment'],
       ['isolation-check', '容器与插件隔离测试', 'Worker isolation'],
       ['production-checks', '负载与恢复实测', 'Load and recovery'],

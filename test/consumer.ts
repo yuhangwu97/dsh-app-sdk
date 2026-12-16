@@ -31,6 +31,7 @@ import {
   createHttpHandler,
   loadPlugins,
   createTenantGateway,
+  oauthIntrospection,
   markdownKnowledge,
   createAgent,
   workflow,
@@ -83,6 +84,20 @@ const gateway = createTenantGateway<string>({
 gateway.search('session', 'available')
 // @ts-expect-error Only host session IDs accepted here.
 gateway.search({ tenant: 'store', user: 'l' }, 'available')
+const authenticated = createTenantGateway({
+  authenticateForOperation: oauthIntrospection({
+    endpoint: 'https://login.example.test/introspect',
+    issuer: 'https://login.example.test',
+    clientId: 'sdk', clientSecret: 'fixture', audience: 'api',
+    scopes: { search: ['read'] },
+    resolvePrincipal: ({ subject, clientId }) =>
+      clientId === 'portal' ? { tenant: 'store', user: subject } : null,
+  }),
+  tenants: [{ tenant: 'store', knowledge, agent: {} }],
+})
+authenticated.search('token', 'available')
+// @ts-expect-error Introspection accepts only Bearer token strings.
+authenticated.search({ tenant: 'store', user: 'l' }, 'available')
 const installed = await loadPlugins(new URL('./plugins.json', import.meta.url))
 createAgent({ plugins: installed })
 

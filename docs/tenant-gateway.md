@@ -1,6 +1,6 @@
 # Tenant gateway
 
-[中文说明](#租户网关) · [Runnable example](../examples/tenant.mjs) · [Regression tests](../test/tenant.test.mjs)
+[中文说明](#租户网关) · [OAuth 企业身份接入](enterprise-identity.md) · [Runnable example](../examples/tenant.mjs) · [Regression tests](../test/tenant.test.mjs)
 
 Use this gateway in a trusted Node.js service. The caller supplies a session handle. The host maps that handle to an authenticated tenant and user. Bind models, allowed plugins, business tools and the knowledge adapter at startup. Keep all of these settings out of client payloads.
 

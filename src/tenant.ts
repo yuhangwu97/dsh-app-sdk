@@ -50,9 +50,25 @@ export interface TenantOptions<Session> {
   tenants: readonly TenantConfig[]
 }
 
+/** Alternative to authenticate for credentials whose grants depend on the operation. */
+export interface OperationTenantOptions<Session> {
+  authenticateForOperation: (
+    session: Session,
+    operation: GatewayEvent['operation'],
+    signal?: AbortSignal,
+  ) => Principal | null | Promise<Principal | null>
+  tenants: readonly TenantConfig[]
+}
+
 /** Trusted host boundary. Never register tenants or model endpoints from an incoming request. */
-export function createTenantGateway<Session>(options: TenantOptions<Session>) {
-  const authenticate = options.authenticate
+export function createTenantGateway<Session>(
+  options: TenantOptions<Session> | OperationTenantOptions<Session>,
+) {
+  const authenticate = 'authenticate' in options ? options.authenticate : undefined
+  const forOperation = 'authenticateForOperation' in options ? options.authenticateForOperation : undefined
+  if (('authenticate' in options) === ('authenticateForOperation' in options) ||
+      typeof (authenticate ?? forOperation) !== 'function')
+    throw new AppError('INVALID_INPUT', 'Configure one session validator')
   const policies = new Map<
     string,
     {
@@ -118,11 +134,15 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
     })
   }
 
-  async function resolve(session: Session) {
+  async function resolve(session: Session, operation: GatewayEvent['operation'], signal?: AbortSignal) {
     try {
-      const principal = await authenticate(session)
+      const principal = forOperation
+        ? await forOperation(session, operation, signal)
+        : await authenticate!(session)
+      signal?.throwIfAborted()
       if (principal) return identity(principal)
     } catch {
+      signal?.throwIfAborted()
       /* Never forward authentication service details. */
     }
     throw new AppError('DENIED')
@@ -147,7 +167,7 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
     ) => Promise<R>,
   ) {
     signal?.throwIfAborted()
-    const principal = await resolve(session)
+    const principal = await resolve(session, operation, signal)
     const policy = policies.get(principal.tenant)
     if (!policy) throw new AppError('DENIED')
     const started = performance.now()
@@ -174,7 +194,7 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
           if (!allowed) throw new AppError('DENIED')
         }
         // Re-read the session after asynchronous policy checks as well.
-        const current = await resolve(session)
+        const current = await resolve(session, operation, signal)
         signal?.throwIfAborted()
         if (current.tenant !== principal.tenant || current.user !== principal.user)
           throw new AppError('DENIED')
