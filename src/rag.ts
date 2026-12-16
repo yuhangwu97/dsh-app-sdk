@@ -1,3 +1,4 @@
+import { readResponse } from './response-json.js'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { AppError, identity, type Knowledge, type Passage, type Principal } from './core.js'
@@ -161,30 +162,6 @@ function passages(provider: Provider, datasetId: string, raw: unknown) {
       seen.add(id)
       return { id, documentId: row.document_id, content: row.content }
     })
-  } catch {
-    throw new AppError('INVALID_OUTPUT')
-  }
-}
-
-async function readResponse(response: Response, maxBytes: number) {
-  if (
-    !response.body ||
-    response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !==
-      'application/json' ||
-    Number(response.headers.get('content-length')) > maxBytes
-  )
-    throw new AppError('INVALID_OUTPUT')
-  const chunks: Uint8Array[] = []
-  let size = 0
-  for await (const bytes of response.body) {
-    size += bytes.length
-    if (size > maxBytes) throw new AppError('INVALID_OUTPUT')
-    chunks.push(bytes)
-  }
-  try {
-    return JSON.parse(
-      new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)),
-    ) as unknown
   } catch {
     throw new AppError('INVALID_OUTPUT')
   }

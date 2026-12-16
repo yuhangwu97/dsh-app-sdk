@@ -11,6 +11,7 @@ export {
   type ChatResult,
   type TenantConfig,
   type TenantOptions,
+  type OperationTenantOptions,
 } from './tenant.js'
 export { loadPlugins } from './plugins.js'
 export * from './checkpoint.js'
@@ -66,3 +67,4 @@ export {
 } from './community-install.js'
 export { searchPluginDirectory, type PluginDirectoryOptions } from './plugin-directory.js'
 export * from './sync-batch.js'
+export { oauthIntrospection, type IntrospectionOptions } from './introspection.js'
