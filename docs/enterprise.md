@@ -95,6 +95,8 @@ Use `npm run serve -- --editing` on loopback to try the Go or Python workflow ex
 
 ## Exercise worker isolation
 
+See [worker checks and JSON receipts](isolation-check.md) and [load and restore drills](production-checks.md).
+
 Build from the checkout after `npm ci --ignore-scripts`. The image builds the SDK from source with locked dependencies and includes the bundled catalog manifests and worker. Never include a token in the image.
 
 ```sh
@@ -146,3 +148,5 @@ node deploy/private/manage.mjs down
 每次可提交 1 到 100 条变更，默认请求上限 64 KiB。先预演，再正式提交并保存每条结果的 revision。替换或删除必须传 expectedRevision。整批预检后逐文档提交，超时、中断和冲突时，先核对已生效的版本再重试。预演不会锁定版本。调用方无法通过请求修改读者、租户和来源。
 
 上面的隔离测试使用同一镜像启动两个无外网的独立容器，检查文件系统、命名空间、权限、令牌轮换和同名文档的引用。示例进程使用内存知识库和角色级令牌。生产部署仍需接入用户级身份、租户专属持久化、可信 TLS 入口、网络出口白名单、插件审核、日志脱敏和故障恢复。不能据此认定具备不可信插件沙箱或已通过生产合规验收。
+
+复测可参考[双租户容器与插件隔离](isolation-check.md)和[负载、检索与数据库恢复实测](production-checks.md)。

@@ -19,6 +19,8 @@ else await run()
 async function run(pool) {
   const shared = markdownKnowledge()
   const schools = pool ? ['a', 'b'] : Array.from({ length: 8 }, (_, i) => 'school-' + i)
+  const tenantLimit = Number(process.env.DSH_BENCH_TENANT_LIMIT ?? (Math.ceil(clients / schools.length) + 1))
+  assert(Number.isInteger(tenantLimit) && tenantLimit >= 1 && tenantLimit <= 256)
   const sessions = new Map()
   const subjects = []
   const tenants = await Promise.all(schools.map(async (tenant) => {
@@ -34,7 +36,7 @@ async function run(pool) {
     await index.upsert({ ...doc, id: 'restricted', readers: ['teacher'], markdown: 'delivery hidden' })
     return {
       tenant,
-      maxConcurrent: Math.ceil(clients / schools.length) + 1,
+      maxConcurrent: tenantLimit,
       knowledge: index,
       agent: {
         model: {
@@ -103,7 +105,7 @@ async function run(pool) {
     const ok = successes.reduce((a, b) => a + b, 0)
     const passed = !mismatches && !failures && !throttled && successes.every(n => n > 0)
     console.log(JSON.stringify({
-      backend: pool ? 'postgres' : 'markdown', mode, clients, seconds, elapsedMs, successes, ok, failures, mismatches, throttled,
+      backend: pool ? 'postgres' : 'markdown', mode, clients, tenantLimit, seconds, elapsedMs, successes, ok, failures, mismatches, throttled,
       requestsPerSecond: Math.round(ok * 1000 / elapsedMs * 100) / 100,
       p50Ms: percentile(ok, .5), p95Ms: percentile(ok, .95), p99Ms: percentile(ok, .99),
       peakSampledHostRssMiB: Math.ceil(maxRss / 1048576), passed,

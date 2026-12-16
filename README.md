@@ -119,4 +119,4 @@ npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}'
 
 **独立开源项目 · [MIT](LICENSE) · [下载开发预览版](https://yuhangwu97.github.io/dsh-app-sdk/preview/#downloads)**
 
-当前通过 GitHub 分发。官方 DeepSeek 接口和生产级多租户隔离仍待验证。接入客户数据前，请在自己的环境复核权限、插件隔离和恢复流程。[模型实测](docs/live-evaluation.md) · [企业部署指南](docs/enterprise.md#中文说明) · [反馈问题](https://github.com/yuhangwu97/dsh-app-sdk/issues)
+当前通过 GitHub 分发。官方 DeepSeek 接口和生产级多租户隔离仍待验证。接入客户数据前，请在自己的环境复核权限、插件隔离和恢复流程。[模型实测](docs/live-evaluation.md) · [负载与恢复实测](docs/production-checks.md) · [企业部署指南](docs/enterprise.md#中文说明) · [反馈问题](https://github.com/yuhangwu97/dsh-app-sdk/issues)
