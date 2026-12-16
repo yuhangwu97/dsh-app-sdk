@@ -1,3 +1,4 @@
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, RequestListener } from 'node:http'
 import { z } from 'zod'
 import { AppError, type Code } from '../contracts/errors.js'
@@ -15,13 +16,45 @@ type Gateway = Pick<TenantGateway, 'search' | 'ask'> & {
   team?(...args: Parameters<TenantGateway['team']>): Promise<PublicRun>
 }
 
+export interface HealthCheckOptions {
+  /** Liveness probe for `GET /healthz`. Defaults to healthy when `healthChecks` is enabled. */
+  live?: () => boolean | Promise<boolean>
+  /** Readiness probe for `GET /readyz`. Defaults to ready when `healthChecks` is enabled. */
+  ready?: () => boolean | Promise<boolean>
+  /** Maximum probe execution time in milliseconds. Defaults to 5000 ms. */
+  timeoutMs?: number
+}
+
+export interface HttpOptions {
+  maxBodyBytes?: number
+  timeoutMs?: number
+  heartbeatMs?: number
+  /** Opt-in operational probes exposing `GET /healthz` and `GET /readyz`. Disabled by default. */
+  healthChecks?: HealthCheckOptions
+  /** Opt-in Prometheus exposition callback exposing `GET /metrics`. Disabled by default. */
+  metrics?: () => string | Promise<string>
+  /** Optional Bearer token required for `GET /metrics` (verified using timing-safe comparison). */
+  metricsToken?: string
+}
+
 const duration = z.int().positive().max(2_147_483_647)
+const bearerTokenPattern = /^[a-zA-Z0-9._~+/-]+=*$/
+const safeRequestIdPattern = /^[a-zA-Z0-9._:/-]{1,128}$/
+const probeFn = z.custom<() => boolean | Promise<boolean>>((v) => typeof v === 'function')
+const metricsFn = z.custom<() => string | Promise<string>>((v) => typeof v === 'function')
+const healthChecksSchema = z.strictObject({
+  live: probeFn.optional(),
+  ready: probeFn.optional(),
+  timeoutMs: duration.optional(),
+})
 const settings = z.strictObject({
   maxBodyBytes: z.int().positive().default(65_536),
   timeoutMs: duration.default(60_000),
   heartbeatMs: duration.default(15_000),
+  healthChecks: healthChecksSchema.optional(),
+  metrics: metricsFn.optional(),
+  metricsToken: z.string().min(1).max(8192).regex(bearerTokenPattern).optional(),
 })
-export type HttpOptions = z.input<typeof settings>
 
 const text = z.string().regex(/\S/)
 const request = z.discriminatedUnion('path', [
@@ -136,6 +169,7 @@ class HttpError extends Error {
     readonly status: number,
     readonly code: string,
     readonly completed?: SyncReport['results'],
+    readonly allow?: string,
   ) {
     super(code)
   }
@@ -167,12 +201,51 @@ function publicError(error: unknown) {
   return new HttpError(500, 'RUNTIME_FAILED')
 }
 
+function extractBearerToken(req: IncomingMessage): string | null {
+  const auth = req.headersDistinct.authorization
+  const token = auth?.length === 1 ? /^Bearer +([a-zA-Z0-9._~+/-]+=*)$/i.exec(auth[0])?.[1] : null
+  return token ?? null
+}
+
+function resolveRequestId(req: IncomingMessage): string {
+  const header = req.headersDistinct['x-request-id']
+  if (header?.length === 1 && safeRequestIdPattern.test(header[0])) return header[0]
+  return randomUUID()
+}
+
+function tokenDigest(token: string): Buffer {
+  return createHash('sha256').update(token, 'utf8').digest()
+}
+
+async function runHealthProbe(
+  check: (() => boolean | Promise<boolean>) | undefined,
+  timeoutMs: number,
+  signal: AbortSignal,
+): Promise<boolean> {
+  if (!check) return true
+  if (signal.aborted) return false
+  let timer: NodeJS.Timeout | undefined
+  try {
+    const probe = Promise.resolve().then(() => check())
+    // Suppress late rejections if the probe loses the timeout race.
+    probe.catch(() => {})
+    const deadline = new Promise<false>((resolve) => {
+      timer = setTimeout(() => resolve(false), timeoutMs)
+      signal.addEventListener('abort', () => resolve(false), { once: true })
+    })
+    return (await Promise.race([probe, deadline])) === true
+  } catch {
+    return false
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 async function readRequest(req: IncomingMessage, max: number, signal: AbortSignal) {
   if (!paths.has(req.url ?? '')) throw new HttpError(404, 'NOT_FOUND')
-  if (req.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED')
+  if (req.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', undefined, 'POST')
   const headers = req.headersDistinct
-  const auth = headers.authorization
-  const token = auth?.length === 1 && /^Bearer +([a-zA-Z0-9._~+\/-]+=*)$/i.exec(auth[0])?.[1]
+  const token = extractBearerToken(req)
   if (!token) throw new HttpError(401, 'UNAUTHORIZED')
   const type = headers['content-type']
   if (
@@ -224,12 +297,18 @@ function event(name: string, data: unknown) {
 export function createHttpHandler(gateway: Gateway, options: HttpOptions = {}): RequestListener {
   const parsed = settings.safeParse(options)
   if (!parsed.success) throw new AppError('INVALID_INPUT', 'HTTP limits')
-  const { maxBodyBytes, timeoutMs, heartbeatMs } = parsed.data
+  const { maxBodyBytes, timeoutMs, heartbeatMs, healthChecks, metrics, metricsToken } = parsed.data
+  if (metricsToken !== undefined && !metrics)
+    throw new AppError('INVALID_INPUT', 'metricsToken requires metrics')
+  const expectedMetricsDigest = metricsToken !== undefined ? tokenDigest(metricsToken) : undefined
+  const probeTimeoutMs = Math.min(timeoutMs, healthChecks?.timeoutMs ?? 5_000)
 
   return async (req, res) => {
+    const requestId = resolveRequestId(req)
     res.setHeader('Cache-Control', 'no-store, no-transform')
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('Vary', 'Accept, Authorization')
+    res.setHeader('X-Request-Id', requestId)
     const controller = new AbortController()
     const { signal } = controller
     const disconnect = () => controller.abort()
@@ -243,6 +322,34 @@ export function createHttpHandler(gateway: Gateway, options: HttpOptions = {}): 
     let heartbeat: NodeJS.Timeout | undefined
 
     async function execute() {
+      const url = req.url ?? ''
+      if (healthChecks && (url === '/healthz' || url === '/readyz')) {
+        if (req.method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', undefined, 'GET')
+        const isLive = url === '/healthz'
+        const ok = await runHealthProbe(
+          isLive ? healthChecks.live : healthChecks.ready,
+          probeTimeoutMs,
+          signal,
+        )
+        const status = ok ? 200 : 503
+        const body = isLive
+          ? { status: ok ? 'ok' : 'unhealthy' }
+          : { status: ok ? 'ready' : 'not_ready' }
+        return { kind: 'json' as const, status, body }
+      }
+      if (metrics && url === '/metrics') {
+        if (req.method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', undefined, 'GET')
+        if (expectedMetricsDigest) {
+          const token = extractBearerToken(req)
+          if (!token) throw new HttpError(401, 'UNAUTHORIZED')
+          if (!timingSafeEqual(tokenDigest(token), expectedMetricsDigest))
+            throw new HttpError(403, 'DENIED')
+        }
+        const text = await metrics()
+        if (typeof text !== 'string') throw new AppError('INVALID_OUTPUT')
+        return { kind: 'metrics' as const, status: 200, body: text }
+      }
+
       const { token, input } = await readRequest(req, maxBodyBytes, signal)
       signal.throwIfAborted()
       if (wantsEvents(req.headers.accept)) {
@@ -255,26 +362,33 @@ export function createHttpHandler(gateway: Gateway, options: HttpOptions = {}): 
           if (!res.writableNeedDrain) res.write(event('heartbeat', {}))
         }, heartbeatMs)
       }
-      return dispatch(gateway, token, input, signal)
+      const data = await dispatch(gateway, token, input, signal)
+      return { kind: 'json' as const, status: 200, body: data }
     }
 
     try {
       // Return on deadline even if a host callback ignores cancellation.
       const result = await Promise.race([execute(), cancelled])
-      if (heartbeat) res.end(event('response', result))
+      if (heartbeat) res.end(event('response', result.body))
+      else if (result.kind === 'metrics')
+        res
+          .writeHead(result.status, {
+            'Content-Type': 'text/plain; version=0.0.4; charset=utf-8',
+          })
+          .end(result.body)
       else
         res
-          .writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
-          .end(JSON.stringify(result))
+          .writeHead(result.status, { 'Content-Type': 'application/json; charset=utf-8' })
+          .end(JSON.stringify(result.body))
     } catch (error) {
       if (res.destroyed || res.writableEnded) return
-      const { status, code, completed } = publicError(error)
+      const { status, code, completed, allow } = publicError(error)
       const payload = { error: { code, completed } }
       if (heartbeat) res.end(event('error', payload))
       else {
         if (!req.complete) res.setHeader('Connection', 'close')
         if (status === 401) res.setHeader('WWW-Authenticate', 'Bearer')
-        if (status === 405) res.setHeader('Allow', 'POST')
+        if (status === 405) res.setHeader('Allow', allow ?? 'POST')
         res
           .writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
           .end(JSON.stringify(payload))
