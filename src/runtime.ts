@@ -134,6 +134,23 @@ async function patchFile(root: string, opts: RuntimeOptions, url: string) {
   return path
 }
 
+/** Validate the actual request, including the first turn of a scoped run. */
+export function checkToolInventory(
+  allowed: ReadonlySet<string>,
+  names: readonly string[],
+  requireAll: boolean,
+) {
+  const seen = new Set<string>()
+  for (const name of names) {
+    if (!allowed.has(name) || seen.has(name)) throw new AppError('UNEXPECTED_TOOL')
+    seen.add(name)
+  }
+  if (requireAll) {
+    for (const name of allowed)
+      if (!seen.has(name)) throw new AppError('PLUGIN_CAPABILITY_MISSING', name)
+  }
+}
+
 export async function runOnce(
   opts: RuntimeOptions,
   prompt: string,
@@ -171,12 +188,10 @@ export async function runOnce(
         const payload = await readJson(req, 4_000_000)
         if (!probe) {
           await opts.checkAccess?.()
-          // A new DSH child is started for the real request. Recheck tool visibility
-          // on each turn before passing a changing inventory to any model.
-          for (const tool of payload.tools ?? []) {
-            const name = target?.openAI ? tool?.function?.name : tool?.name
-            if (!allowedTools.has(name)) throw new AppError('UNEXPECTED_TOOL')
-          }
+          const names: string[] = []
+          for (const tool of payload.tools ?? [])
+            names.push(target?.openAI ? tool?.function?.name : tool?.name)
+          checkToolInventory(allowedTools, names, modelCalls === 0 && !opts.plugins.length)
         }
         signal.throwIfAborted()
         if (++modelCalls > opts.maxModelCalls) throw new AppError('MODEL_LIMIT')

@@ -106,3 +106,32 @@ test('an undeclared capability is rejected and missing credentials never call a 
   })
   await assert.rejects(createAgent().run('hello', who), { code: 'NOT_CONFIGURED' })
 })
+
+test('first-turn inventory requires all host tools and rejects duplicates or unknown tools', async () => {
+  const { checkToolInventory } = await import('../dist/runtime.js')
+  const allowed = new Set(['lookup', 'quote'])
+  checkToolInventory(allowed, ['quote', 'lookup'], true)
+  checkToolInventory(allowed, ['quote'], false)
+  assert.throws(() => checkToolInventory(allowed, ['quote'], true), {
+    code: 'PLUGIN_CAPABILITY_MISSING',
+  })
+  for (const names of [['lookup', 'lookup'], ['other']]) {
+    for (const first of [true, false])
+      assert.throws(() => checkToolInventory(allowed, names, first), { code: 'UNEXPECTED_TOOL' })
+  }
+})
+
+test('scoped agents retain the plugin context probe before invoking the model', async () => {
+  const { createTenantGateway } = await import('@yuhangwu97/dsh-app-sdk')
+  let called = false
+  const agent = {
+    plugins: [{ ...clock, contextIncludes: 'missing-context-fixture' }],
+    model: { script: () => { called = true; return 'unexpected' } },
+  }
+  const gateway = createTenantGateway({
+    authenticate: () => who,
+    tenants: [{ tenant: who.tenant, agent }],
+  })
+  await assert.rejects(gateway.run('session', 'hello'), { code: 'PLUGIN_CAPABILITY_MISSING' })
+  assert.equal(called, false)
+})
