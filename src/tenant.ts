@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { openAudit, type AuditJournal } from './audit.js'
+import { captureTrace, type AuditCapture } from './trace.js'
 import { bindIngestion, type IngestionPolicy, type SyncRequest } from './ingestion.js'
 import type { TenantQuota } from './quota.js'
 import { askKnowledge, assertSources, type AnswerOptions } from './answer.js'
@@ -40,6 +42,8 @@ export interface TenantConfig {
   ) => boolean | Promise<boolean>
   maxConcurrent?: number
   quota?: TenantQuota
+  /** Required writes for mapped requests. Use a tenant-bound journal on a trusted backend. */
+  audit?: AuditJournal
   /** Best effort, one outcome per request mapped to this tenant. Never contains user data. */
   onAudit?: (event: Readonly<GatewayEvent>) => void | Promise<void>
 }
@@ -82,6 +86,7 @@ export function createTenantGateway<Session>(
       chatWith: 'agent' | 'team'
       authorizeOperation?: TenantConfig['authorizeOperation']
       quota?: TenantQuota
+      audit?: AuditJournal
       onAudit?: TenantConfig['onAudit']
       active: number
       limit: number
@@ -99,6 +104,7 @@ export function createTenantGateway<Session>(
     chatWith = 'agent',
     authorizeOperation,
     quota,
+    audit,
     onAudit,
     maxConcurrent: limit = 2,
   } of options.tenants) {
@@ -110,6 +116,7 @@ export function createTenantGateway<Session>(
       (quota !== undefined && (quota?.tenant !== tenant || typeof quota.consume !== 'function')) ||
       (authorizeOperation !== undefined && typeof authorizeOperation !== 'function') ||
       (validateAnswer !== undefined && typeof validateAnswer !== 'function') ||
+      (audit !== undefined && (audit?.tenant !== tenant || typeof audit[openAudit] !== 'function')) ||
       (onAudit !== undefined && typeof onAudit !== 'function') ||
       (memory?.tenant !== undefined && memory.tenant !== tenant) ||
       (retain && (!memory || typeof retain !== 'function')) ||
@@ -128,6 +135,7 @@ export function createTenantGateway<Session>(
       chatWith,
       authorizeOperation,
       quota,
+      audit,
       onAudit,
       active: 0,
       limit,
@@ -163,6 +171,8 @@ export function createTenantGateway<Session>(
         checkAccess: () => Promise<void>
         watch: (verify: () => Promise<void>) => void
         watchTeam: (verify: () => Promise<void>) => void
+        auditTrace?: AuditCapture
+        cite?: (rows: { id: string; revision: string }[]) => void
       },
     ) => Promise<R>,
   ) {
@@ -173,7 +183,14 @@ export function createTenantGateway<Session>(
     const started = performance.now()
     let admitted = false
     let status: GatewayEvent['status'] = 'failed'
+    const requestId = randomUUID()
+    const event = (outcome = status): GatewayEvent => Object.freeze({
+      requestId, operation, status: outcome, durationMs: performance.now() - started,
+    })
+    let audit: Awaited<ReturnType<AuditJournal[typeof openAudit]>> | undefined
+    let completion: 'pending' | 'writing' | 'recorded' = 'pending'
     try {
+      if (policy.audit) audit = await policy.audit[openAudit](principal, requestId, operation)
       if (policy.active >= policy.limit) throw new AppError('TENANT_BUSY')
       policy.active++
       admitted = true
@@ -199,7 +216,7 @@ export function createTenantGateway<Session>(
         if (current.tenant !== principal.tenant || current.user !== principal.user)
           throw new AppError('DENIED')
       }
-      if (policy.authorizeOperation) await checkSession()
+      if (policy.authorizeOperation || audit) await checkSession()
       if (policy.quota) {
         signal?.throwIfAborted()
         await policy.quota.consume(principal)
@@ -246,11 +263,17 @@ export function createTenantGateway<Session>(
       }
       const result = await action(
         principal,
-        scopedAgent({ ...policy.agent, checkAccess }, undefined, checkAccess),
+        scopedAgent({
+          ...policy.agent,
+          checkAccess,
+          onTrace: captureTrace(policy.agent.onTrace, audit?.trace, policy.agent.model),
+        }, undefined, checkAccess),
         knowledge,
         {
           policy,
           ingest: policy.ingest,
+          auditTrace: audit?.trace,
+          cite: audit?.cite,
           checkSession,
           checkAccess,
           watchTeam(verify) {
@@ -263,6 +286,15 @@ export function createTenantGateway<Session>(
       )
       if (operation === 'search' && verifyContext) await checkAccess()
       else await checkSession()
+      if (audit) {
+        // A failure after dispatch can leave a committed downstream operation.
+        // Do not replay an uncertain write, including the audit write itself.
+        completion = 'writing'
+        await audit.finish(event('succeeded'))
+        completion = 'recorded'
+        // A result must not bypass revocation while the journal commits.
+        await checkAccess()
+      }
       status = 'succeeded'
       return result
     } catch (error) {
@@ -270,18 +302,20 @@ export function createTenantGateway<Session>(
       if (signal?.aborted || code === 'ABORTED') status = 'cancelled'
       else if (code === 'DENIED') status = 'denied'
       else if (code === 'TENANT_BUSY' || code === 'QUOTA_EXCEEDED') status = 'throttled'
+      if (audit && completion !== 'writing') {
+        try {
+          await audit.finish(event(), completion === 'recorded')
+        } catch (failure) {
+          status = 'failed'
+          throw failure
+        }
+      }
       throw error
     } finally {
       if (admitted) policy.active--
       if (policy.onAudit) {
-        const event = Object.freeze({
-          requestId: randomUUID(),
-          operation,
-          status,
-          durationMs: performance.now() - started,
-        })
         try {
-          void Promise.resolve(policy.onAudit(event)).catch(() => {})
+          void Promise.resolve(policy.onAudit(event())).catch(() => {})
         } catch {
           /* Observers have no authority over the result. */
         }
@@ -300,9 +334,9 @@ export function createTenantGateway<Session>(
         'team',
         session,
         signal,
-        (principal, _agent, _knowledge, { policy, checkAccess, watchTeam }) => {
+        (principal, _agent, _knowledge, { policy, checkAccess, watchTeam, auditTrace }) => {
           if (!policy.team) throw new AppError('NOT_CONFIGURED')
-          return policy.team.run(input, principal, signal, { checkAccess, watchTeam })
+          return policy.team.run(input, principal, signal, { checkAccess, watchTeam, auditTrace })
         },
       )
     },
@@ -320,7 +354,7 @@ export function createTenantGateway<Session>(
           principal,
           agent,
           _knowledge,
-          { policy, checkAccess, checkSession, watch, watchTeam },
+          { policy, checkAccess, checkSession, watch, watchTeam, auditTrace },
         ) => {
           const { memory, retain, team, chatWith } = policy
           if (!memory) throw new AppError('NOT_CONFIGURED')
@@ -330,7 +364,7 @@ export function createTenantGateway<Session>(
           const prompt = memoryPrompt(snapshot, input)
           const result =
             chatWith === 'team' && team
-              ? await team.run(prompt, principal, signal, { checkAccess, watchTeam })
+              ? await team.run(prompt, principal, signal, { checkAccess, watchTeam, auditTrace })
               : await agent.run(prompt, principal, signal)
           await checkAccess()
           if (retain) {
@@ -360,17 +394,21 @@ export function createTenantGateway<Session>(
       )
     },
     search(session: Session, query: string, limit?: number, signal?: AbortSignal) {
-      return withScope('search', session, signal, (principal, _agent, knowledge) =>
-        knowledge.search(query, principal, limit),
-      )
+      return withScope('search', session, signal, async (principal, _agent, knowledge, { cite }) => {
+        const rows = await knowledge.search(query, principal, limit)
+        cite?.(rows)
+        return rows
+      })
     },
     ask(session: Session, query: string, question: string, signal?: AbortSignal) {
-      return withScope('ask', session, signal, (principal, agent, knowledge, { policy }) =>
-        askKnowledge(
+      return withScope('ask', session, signal, async (principal, agent, knowledge, { policy, cite }) => {
+        const result = await askKnowledge(
           { agent, knowledge, query, question, signal, validateAnswer: policy.validateAnswer },
           principal,
-        ),
-      )
+        )
+        cite?.(result.citations)
+        return result
+      })
     },
   }
 }

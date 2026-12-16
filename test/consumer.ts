@@ -247,3 +247,33 @@ void createTenantGateway({
   ],
 })
 void searchPluginMarket
+
+import {
+  createOrganizationPolicy, createKnowledgeGovernance, createAuditJournal, createBudget,
+  createBudgetRouter, createPilotTool, type EnterpriseReport, verifyEnterprise, enterpriseReportHtml,
+} from '@yuhangwu97/dsh-app-sdk'
+
+const org = createOrganizationPolicy({
+  tenant: 'store', grants: [{role:'staff', operations:['search']}],
+  member: who => ({...who, active:true, roles:['staff'], groups:[], department:'ops', position:'agent'}),
+})
+const audit = createAuditJournal({
+  tenant: 'store', secret:'synthetic-test-key-only'.repeat(2), store:memoryCheckpointStore(),
+  authorizeRead: () => false,
+})
+const pilot = createPilotTool({pilot:'finance',policy:org,authorize:()=>false,read:()=>null})
+const governed = createKnowledgeGovernance({
+  tenant:'store', source: {search:async()=>[]},versions:()=>[],
+})
+createTenantGateway({
+  authenticate: () => null, tenants: [{ tenant:'store', agent:{tools:[pilot]},
+    knowledge:governed.knowledge, authorizeOperation:org.authorizeOperation, audit }],
+})
+const ledger = createBudget({ tenant:'store', period:'test', ceiling: 100, store:memoryCheckpointStore() })
+createBudgetRouter({budget:ledger, routes:[{id:'offline',reserve:50,model:{script:()=>'ok'},
+  rates:{inputPerMillion:1,outputPerMillion:2}}]})
+const validateReport = async () => {
+  const report: EnterpriseReport = await verifyEnterprise({ requireTarget: true, probes:{directory:async()=>false} })
+  return enterpriseReportHtml(report)
+}
+void validateReport

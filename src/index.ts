@@ -68,3 +68,17 @@ export {
 export { searchPluginDirectory, type PluginDirectoryOptions } from './plugin-directory.js'
 export * from './sync-batch.js'
 export { oauthIntrospection, type IntrospectionOptions } from './introspection.js'
+export * from './budget.js'
+export * from './organization.js'
+export * from './connectors.js'
+export {
+  createAuditJournal,
+  type AuditEntry,
+  type AuditJournal,
+  type AuditOptions,
+  type AuditRecord,
+} from './audit.js'
+export * from './enterprise.js'
+export * from './governance.js'
+export { enterpriseReportHtml, parseEnterpriseReport, type EnterpriseReport, type EnterpriseCheck } from './enterprise-report.js'
+export * from './pilots.js'

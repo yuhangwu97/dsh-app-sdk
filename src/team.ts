@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { AppError, identity, tool, type Principal } from './core.js'
 import { scopedAgent, snapshotAgent, type AgentOptions } from './agent.js'
-import type { RunScope, TraceSink } from './trace.js'
+import { captureTrace, type AuditCapture, type RunScope, type TraceSink } from './trace.js'
 import type { ModelUsage } from './usage.js'
 
 type Member = Omit<AgentOptions, 'checkAccess' | 'onTrace'>
@@ -82,6 +82,7 @@ export function createAgentTeam(config: TeamOptions) {
       guards?: {
         checkAccess: () => Promise<void>
         watchTeam: (verify: () => Promise<void>) => void
+        auditTrace?: AuditCapture
       },
     ) {
       const principal = identity(who)
@@ -121,8 +122,9 @@ export function createAgentTeam(config: TeamOptions) {
           if (assignments.length >= maxDelegations) throw new AppError('DELEGATION_LIMIT')
           const index = assignments.push(Object.freeze({ ...data })) - 1
           const { specialist, task } = data
+          const member = specialists.get(specialist)!.agent
           const child = scopedAgent(
-            { ...specialists.get(specialist)!.agent, checkAccess, onTrace },
+            { ...member, checkAccess, onTrace: captureTrace(onTrace, guards?.auditTrace, member.model) },
             {
               ...scope,
               spanId: randomUUID(),
@@ -143,7 +145,10 @@ export function createAgentTeam(config: TeamOptions) {
         },
       })
       const root = scopedAgent(
-        { ...supervisor, tools: [...(supervisor.tools ?? []), delegate], checkAccess, onTrace },
+        {
+          ...supervisor, tools: [...(supervisor.tools ?? []), delegate], checkAccess,
+          onTrace: captureTrace(onTrace, guards?.auditTrace, supervisor.model),
+        },
         scope,
         async () => {
           await checkAccess()

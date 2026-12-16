@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { AppError } from './core.js'
+import type { Model } from './model.js'
 import type { ModelUsage } from './usage.js'
 
 export type RunStatus = 'succeeded' | 'failed' | 'cancelled'
@@ -22,6 +23,21 @@ export interface RunTrace {
   }[]
 }
 export type TraceSink = (trace: RunTrace) => void | Promise<void>
+
+/** Each observer receives an isolated trace. The audit snapshot is collected synchronously. */
+export type AuditCapture = (trace: RunTrace, model: string) => void
+export function captureTrace(
+  sink: TraceSink | undefined,
+  capture: AuditCapture | undefined,
+  model: Model | undefined,
+): TraceSink | undefined {
+  if (!capture) return sink
+  const name = model && 'script' in model ? 'script' : model?.name ?? 'deepseek-v4-flash'
+  return trace => {
+    capture(trace, name)
+    return sink?.(trace)
+  }
+}
 
 /** Shared by the supervisor and children for one request only. */
 export interface RunScope {
