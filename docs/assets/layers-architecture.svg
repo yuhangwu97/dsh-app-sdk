@@ -1,0 +1,302 @@
+<svg width="1200" height="724" viewBox="0 0 1200 724" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="layers-title layers-desc">
+  <title id="layers-title">DSH App SDK — 5-Layer Strict Unidirectional Architecture</title>
+  <desc id="layers-desc">Automated dependency graph enforced by scripts/check-layers.mjs: 4 root entrypoints and 5 strict layers (L4 tooling, L3 gateway/governance, L2 orchestration/knowledge/connectors, L1 runtime, L0 contracts) totaling 89 modules, 376 internal imports, and 0 cycles.</desc>
+  <defs>
+    <linearGradient id="bgL" x1="0" y1="0" x2="1200" y2="724" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#060d15"/>
+      <stop offset="100%" stop-color="#0a1622"/>
+    </linearGradient>
+    <radialGradient id="topGlow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(960 60) scale(460 220)">
+      <stop offset="0%" stop-color="#14b8a6" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#060d15" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="gridL" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#64748b" opacity="0.18"/>
+    </pattern>
+    <marker id="arrowDown" viewBox="0 0 10 10" refX="5" refY="8" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M1 2 L5 8 L9 2" fill="none" stroke="#5eead4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrowRight" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M2 1 L8 5 L2 9" fill="none" stroke="#2dd4bf" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <clipPath id="clipL">
+      <rect width="1200" height="724" rx="16"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#clipL)">
+    <rect width="1200" height="724" fill="url(#bgL)"/>
+    <rect width="1200" height="724" fill="url(#topGlow)"/>
+    <rect width="1200" height="724" fill="url(#gridL)"/>
+
+    <!-- Header -->
+    <g font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+      <text x="40" y="42" fill="#5eead4" font-size="11.5" font-weight="700" letter-spacing="2">ENFORCED BY CI · STRICT UNIDIRECTIONAL DEPENDENCY GRAPH</text>
+      <text x="40" y="72" fill="#f8fafc" font-size="25" font-weight="750" letter-spacing="-0.5">5-Layer Clean Architecture</text>
+    </g>
+
+    <!-- Header Verification Pills -->
+    <g font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="600">
+      <rect x="630" y="36" width="214" height="32" rx="8" fill="#082420" stroke="#10b981" stroke-opacity="0.5"/>
+      <circle cx="648" cy="52" r="4" fill="#34d399"/>
+      <text x="661" y="56" fill="#a7f3d0">npm run check:layers</text>
+
+      <rect x="856" y="36" width="304" height="32" rx="8" fill="#0b1f2e" stroke="#38bdf8" stroke-opacity="0.45"/>
+      <text x="1008" y="56" fill="#bae6fd" text-anchor="middle">89 modules · 376 edges · 0 cycles</text>
+    </g>
+
+    <!-- Left Dependency Direction Rail -->
+    <g>
+      <line x1="56" y1="116" x2="56" y2="672" stroke="#2dd4bf" stroke-opacity="0.4" stroke-width="2" stroke-dasharray="4 4"/>
+      <polygon points="56,682 50,670 62,670" fill="#2dd4bf" opacity="0.8"/>
+      <rect x="34" y="294" width="44" height="196" rx="8" fill="#081622" stroke="#1e3a4c"/>
+      <text x="56" y="392" fill="#5eead4" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.5" font-weight="700" letter-spacing="1.4" text-anchor="middle" transform="rotate(-90 56 392)">DOWNWARD IMPORTS ONLY</text>
+    </g>
+
+    <!-- ==================== ROOT ENTRYPOINTS ==================== -->
+    <g transform="translate(96 100)">
+      <rect width="1064" height="60" rx="12" fill="#121226" stroke="#8b5cf6" stroke-opacity="0.5" stroke-width="1.2"/>
+      <rect x="14" y="14" width="128" height="32" rx="7" fill="#2e1065" stroke="#a78bfa" stroke-opacity="0.45"/>
+      <text x="78" y="34" fill="#ddd6fe" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.5" font-weight="700" text-anchor="middle">ENTRYPOINTS</text>
+      <text x="156" y="27" fill="#e2e8f0" font-family="Inter, sans-serif" font-size="12.5" font-weight="600">4 root files</text>
+      <text x="156" y="45" fill="#94a3b8" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.5">never imported</text>
+
+      <!-- 4 Entrypoint Chips -->
+      <g font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.5">
+        <rect x="272" y="12" width="188" height="36" rx="8" fill="#1a1736" stroke="#7c3aed" stroke-opacity="0.4"/>
+        <text x="286" y="28" fill="#ede9fe" font-weight="700">src/index.ts</text>
+        <text x="286" y="42" fill="#a78bfa" font-size="10">→ L0–L4 production API</text>
+
+        <rect x="472" y="12" width="188" height="36" rx="8" fill="#1a1736" stroke="#7c3aed" stroke-opacity="0.4"/>
+        <text x="486" y="28" fill="#ede9fe" font-weight="700">src/testing.ts</text>
+        <text x="486" y="42" fill="#a78bfa" font-size="10">→ L0–L1 runtime only</text>
+
+        <rect x="672" y="12" width="184" height="36" rx="8" fill="#1a1736" stroke="#7c3aed" stroke-opacity="0.4"/>
+        <text x="686" y="28" fill="#ede9fe" font-weight="700">src/native.ts</text>
+        <text x="686" y="42" fill="#a78bfa" font-size="10">→ external DSH only</text>
+
+        <rect x="868" y="12" width="182" height="36" rx="8" fill="#1a1736" stroke="#7c3aed" stroke-opacity="0.4"/>
+        <text x="882" y="28" fill="#ede9fe" font-weight="700">src/cli.ts</text>
+        <text x="882" y="42" fill="#a78bfa" font-size="10">→ L4 tooling only</text>
+      </g>
+    </g>
+
+    <!-- Connector Entrypoints -> L4 -->
+    <line x1="628" y1="160" x2="628" y2="182" stroke="#5eead4" stroke-opacity="0.65" stroke-width="1.6" marker-end="url(#arrowDown)"/>
+
+    <!-- ==================== L4: TOOLING ==================== -->
+    <g transform="translate(96 184)">
+      <rect width="1064" height="72" rx="12" fill="#0b1b2b" stroke="#38bdf8" stroke-opacity="0.48" stroke-width="1.2"/>
+      <rect x="14" y="14" width="52" height="44" rx="8" fill="#0c3450" stroke="#38bdf8" stroke-opacity="0.5"/>
+      <text x="40" y="41" fill="#7dd3fc" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="16" font-weight="800" text-anchor="middle">L4</text>
+
+      <text x="82" y="33" fill="#f1f5f9" font-family="Inter, sans-serif" font-size="15.5" font-weight="700">Tooling &amp; Operations</text>
+      <text x="82" y="52" fill="#7dd3fc" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.5">src/tooling/** · 26 files</text>
+
+      <!-- Chips Row -->
+      <g font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.5" fill="#e0f2fe">
+        <rect x="296" y="18" width="108" height="34" rx="7" fill="#0f283d" stroke="#38bdf8" stroke-opacity="0.3"/>
+        <text x="350" y="39" text-anchor="middle">dsh-app CLI</text>
+
+        <rect x="414" y="18" width="144" height="34" rx="7" fill="#0f283d" stroke="#38bdf8" stroke-opacity="0.3"/>
+        <text x="486" y="39" text-anchor="middle">Enterprise Console</text>
+
+        <rect x="568" y="18" width="154" height="34" rx="7" fill="#0f283d" stroke="#38bdf8" stroke-opacity="0.3"/>
+        <text x="645" y="39" text-anchor="middle">Production Gate (6x)</text>
+
+        <rect x="732" y="18" width="136" height="34" rx="7" fill="#0f283d" stroke="#38bdf8" stroke-opacity="0.3"/>
+        <text x="800" y="39" text-anchor="middle">9 Industry Pilots</text>
+
+        <rect x="878" y="18" width="172" height="34" rx="7" fill="#0f283d" stroke="#38bdf8" stroke-opacity="0.3"/>
+        <text x="964" y="39" text-anchor="middle">Templates &amp; Market</text>
+      </g>
+    </g>
+
+    <!-- Connector L4 -> L3 -->
+    <line x1="350" y1="256" x2="350" y2="278" stroke="#5eead4" stroke-opacity="0.65" stroke-width="1.6" marker-end="url(#arrowDown)"/>
+    <line x1="900" y1="256" x2="900" y2="278" stroke="#5eead4" stroke-opacity="0.65" stroke-width="1.6" marker-end="url(#arrowDown)"/>
+
+    <!-- ==================== L3: GATEWAY -> GOVERNANCE ==================== -->
+    <g transform="translate(96 280)">
+      <!-- L3b: Gateway -->
+      <rect x="0" y="0" width="504" height="90" rx="12" fill="#091f24" stroke="#2dd4bf" stroke-opacity="0.52" stroke-width="1.2"/>
+      <rect x="14" y="14" width="56" height="34" rx="7" fill="#0d3b3e" stroke="#2dd4bf" stroke-opacity="0.5"/>
+      <text x="42" y="36" fill="#5eead4" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="13.5" font-weight="800" text-anchor="middle">L3b</text>
+      <text x="82" y="29" fill="#f1f5f9" font-family="Inter, sans-serif" font-size="15" font-weight="700">Multi-Language Gateway</text>
+      <text x="82" y="47" fill="#5eead4" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11">src/gateway/** · 3 files</text>
+      <g font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11" fill="#ccfbf1">
+        <rect x="14" y="56" width="144" height="24" rx="5" fill="#0e2f35" stroke="#2dd4bf" stroke-opacity="0.28"/>
+        <text x="86" y="72" text-anchor="middle">tenant.ts (Gateway)</text>
+        <rect x="166" y="56" width="152" height="24" rx="5" fill="#0e2f35" stroke="#2dd4bf" stroke-opacity="0.28"/>
+        <text x="242" y="72" text-anchor="middle">http.ts (HTTP/SSE)</text>
+        <rect x="326" y="56" width="164" height="24" rx="5" fill="#0e2f35" stroke="#2dd4bf" stroke-opacity="0.28"/>
+        <text x="408" y="72" text-anchor="middle">introspection (OAuth)</text>
+      </g>
+
+      <!-- One-way arrow L3b -> L3a -->
+      <line x1="508" y1="45" x2="554" y2="45" stroke="#2dd4bf" stroke-width="2" marker-end="url(#arrowRight)"/>
+      <text x="532" y="32" fill="#5eead4" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9.5" font-weight="700" text-anchor="middle">1-WAY</text>
+      <text x="532" y="65" fill="#f87171" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9.5" font-weight="700" text-anchor="middle">↛ REV</text>
+
+      <!-- L3a: Governance -->
+      <rect x="560" y="0" width="504" height="90" rx="12" fill="#091f24" stroke="#2dd4bf" stroke-opacity="0.52" stroke-width="1.2"/>
+      <rect x="574" y="14" width="56" height="34" rx="7" fill="#0d3b3e" stroke="#2dd4bf" stroke-opacity="0.5"/>
+      <text x="602" y="36" fill="#5eead4" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="13.5" font-weight="800" text-anchor="middle">L3a</text>
+      <text x="642" y="29" fill="#f1f5f9" font-family="Inter, sans-serif" font-size="15" font-weight="700">Enterprise Governance</text>
+      <text x="642" y="47" fill="#5eead4" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11">src/governance/** · 8 files · never imports gateway</text>
+      <g font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.6" fill="#ccfbf1">
+        <rect x="574" y="56" width="60" height="24" rx="5" fill="#0e2f35" stroke="#2dd4bf" stroke-opacity="0.28"/>
+        <text x="604" y="72" text-anchor="middle">audit</text>
+        <rect x="640" y="56" width="66" height="24" rx="5" fill="#0e2f35" stroke="#2dd4bf" stroke-opacity="0.28"/>
+        <text x="673" y="72" text-anchor="middle">budget</text>
+        <rect x="712" y="56" width="60" height="24" rx="5" fill="#0e2f35" stroke="#2dd4bf" stroke-opacity="0.28"/>
+        <text x="742" y="72" text-anchor="middle">quota</text>
+        <rect x="778" y="56" width="102" height="24" rx="5" fill="#0e2f35" stroke="#2dd4bf" stroke-opacity="0.28"/>
+        <text x="829" y="72" text-anchor="middle">organization</text>
+        <rect x="886" y="56" width="164" height="24" rx="5" fill="#0e2f35" stroke="#2dd4bf" stroke-opacity="0.28"/>
+        <text x="968" y="72" text-anchor="middle">memory · usage · cost</text>
+      </g>
+    </g>
+
+    <!-- Connectors L3 -> L2 -->
+    <line x1="264" y1="370" x2="264" y2="394" stroke="#5eead4" stroke-opacity="0.65" stroke-width="1.6" marker-end="url(#arrowDown)"/>
+    <line x1="628" y1="370" x2="628" y2="394" stroke="#5eead4" stroke-opacity="0.65" stroke-width="1.6" marker-end="url(#arrowDown)"/>
+    <line x1="992" y1="370" x2="992" y2="394" stroke="#5eead4" stroke-opacity="0.65" stroke-width="1.6" marker-end="url(#arrowDown)"/>
+
+    <!-- ==================== L2: THREE ISOLATED DOMAIN PILLARS ==================== -->
+    <g transform="translate(96 396)">
+      <!-- L2a: Orchestration -->
+      <rect x="0" y="0" width="336" height="106" rx="12" fill="#081f1a" stroke="#34d399" stroke-opacity="0.5" stroke-width="1.2"/>
+      <rect x="14" y="14" width="52" height="28" rx="6" fill="#064e3b" stroke="#34d399" stroke-opacity="0.5"/>
+      <text x="40" y="32" fill="#6ee7b7" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12.5" font-weight="800" text-anchor="middle">L2a</text>
+      <text x="76" y="28" fill="#f1f5f9" font-family="Inter, sans-serif" font-size="14.5" font-weight="700">Orchestration</text>
+      <text x="76" y="45" fill="#6ee7b7" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.8">src/orchestration/** · 5 files</text>
+      <g font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.8" fill="#d1fae5">
+        <rect x="14" y="56" width="98" height="22" rx="5" fill="#0c2e25"/>
+        <text x="63" y="71" text-anchor="middle">workflow.ts</text>
+        <rect x="118" y="56" width="68" height="22" rx="5" fill="#0c2e25"/>
+        <text x="152" y="71" text-anchor="middle">dag.ts</text>
+        <rect x="192" y="56" width="78" height="22" rx="5" fill="#0c2e25"/>
+        <text x="231" y="71" text-anchor="middle">team.ts</text>
+        <rect x="14" y="81" width="204" height="18" rx="4" fill="#0c2e25"/>
+        <text x="116" y="94" font-size="10" text-anchor="middle">checkpoint.ts · durable.ts</text>
+      </g>
+
+      <!-- Isolation Divider 1 -->
+      <line x1="350" y1="16" x2="350" y2="90" stroke="#f87171" stroke-opacity="0.35" stroke-width="1.2" stroke-dasharray="3 4"/>
+      <circle cx="350" cy="53" r="10" fill="#2a1218" stroke="#f87171" stroke-opacity="0.65"/>
+      <text x="350" y="57" fill="#fca5a5" font-family="Inter, sans-serif" font-size="11" font-weight="700" text-anchor="middle">✕</text>
+
+      <!-- L2b: Knowledge -->
+      <rect x="364" y="0" width="336" height="106" rx="12" fill="#081f1a" stroke="#34d399" stroke-opacity="0.5" stroke-width="1.2"/>
+      <rect x="378" y="14" width="52" height="28" rx="6" fill="#064e3b" stroke="#34d399" stroke-opacity="0.5"/>
+      <text x="404" y="32" fill="#6ee7b7" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12.5" font-weight="800" text-anchor="middle">L2b</text>
+      <text x="440" y="28" fill="#f1f5f9" font-family="Inter, sans-serif" font-size="14.5" font-weight="700">Knowledge &amp; RAG</text>
+      <text x="440" y="45" fill="#6ee7b7" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.8">src/knowledge/** · 12 files</text>
+      <g font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.6" fill="#d1fae5">
+        <rect x="378" y="56" width="98" height="22" rx="5" fill="#0c2e25"/>
+        <text x="427" y="71" text-anchor="middle">retrieval.ts</text>
+        <rect x="482" y="56" width="84" height="22" rx="5" fill="#0c2e25"/>
+        <text x="524" y="71" text-anchor="middle">answer.ts</text>
+        <rect x="572" y="56" width="114" height="22" rx="5" fill="#0c2e25"/>
+        <text x="629" y="71" text-anchor="middle">sync · docs</text>
+        <rect x="378" y="81" width="184" height="18" rx="4" fill="#0c2e25"/>
+        <text x="470" y="94" font-size="10" text-anchor="middle">adapters/{memory,pg,rag}</text>
+        <rect x="568" y="81" width="118" height="18" rx="4" fill="#2c171c" stroke="#f87171" stroke-opacity="0.4"/>
+        <text x="627" y="94" fill="#fca5a5" font-size="9.5" text-anchor="middle">sync ↛ adapters</text>
+      </g>
+
+      <!-- Isolation Divider 2 -->
+      <line x1="714" y1="16" x2="714" y2="90" stroke="#f87171" stroke-opacity="0.35" stroke-width="1.2" stroke-dasharray="3 4"/>
+      <circle cx="714" cy="53" r="10" fill="#2a1218" stroke="#f87171" stroke-opacity="0.65"/>
+      <text x="714" y="57" fill="#fca5a5" font-family="Inter, sans-serif" font-size="11" font-weight="700" text-anchor="middle">✕</text>
+
+      <!-- L2c: Connectors -->
+      <rect x="728" y="0" width="336" height="106" rx="12" fill="#081f1a" stroke="#34d399" stroke-opacity="0.5" stroke-width="1.2"/>
+      <rect x="742" y="14" width="52" height="28" rx="6" fill="#064e3b" stroke="#34d399" stroke-opacity="0.5"/>
+      <text x="768" y="32" fill="#6ee7b7" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12.5" font-weight="800" text-anchor="middle">L2c</text>
+      <text x="804" y="28" fill="#f1f5f9" font-family="Inter, sans-serif" font-size="14.5" font-weight="700">Enterprise Connectors</text>
+      <text x="804" y="45" fill="#6ee7b7" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.8">src/connectors/** · 6 files</text>
+      <g font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.8" fill="#d1fae5">
+        <rect x="742" y="56" width="84" height="22" rx="5" fill="#0c2e25"/>
+        <text x="784" y="71" text-anchor="middle">feishu.ts</text>
+        <rect x="832" y="56" width="80" height="22" rx="5" fill="#0c2e25"/>
+        <text x="872" y="71" text-anchor="middle">gitea.ts</text>
+        <rect x="918" y="56" width="132" height="22" rx="5" fill="#0c2e25"/>
+        <text x="984" y="71" text-anchor="middle">openapi · pg-view</text>
+        <rect x="742" y="81" width="308" height="18" rx="4" fill="#172420"/>
+        <text x="896" y="94" fill="#86efac" font-size="9.5" text-anchor="middle">ZERO CROSS-PILLAR IMPORTS (L2a ⊥ L2b ⊥ L2c)</text>
+      </g>
+    </g>
+
+    <!-- Connectors L2 -> L1 -->
+    <line x1="264" y1="502" x2="264" y2="526" stroke="#5eead4" stroke-opacity="0.65" stroke-width="1.6" marker-end="url(#arrowDown)"/>
+    <line x1="628" y1="502" x2="628" y2="526" stroke="#5eead4" stroke-opacity="0.65" stroke-width="1.6" marker-end="url(#arrowDown)"/>
+    <line x1="992" y1="502" x2="992" y2="526" stroke="#5eead4" stroke-opacity="0.65" stroke-width="1.6" marker-end="url(#arrowDown)"/>
+
+    <!-- ==================== L1: RUNTIME ==================== -->
+    <g transform="translate(96 528)">
+      <rect width="1064" height="78" rx="12" fill="#1d180c" stroke="#f59e0b" stroke-opacity="0.52" stroke-width="1.2"/>
+      <rect x="14" y="16" width="52" height="46" rx="8" fill="#451a03" stroke="#fbbf24" stroke-opacity="0.55"/>
+      <text x="40" y="45" fill="#fcd34d" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="16" font-weight="800" text-anchor="middle">L1</text>
+
+      <text x="82" y="34" fill="#f8fafc" font-family="Inter, sans-serif" font-size="15.5" font-weight="700">Isolated Agent Runtime</text>
+      <text x="82" y="54" fill="#fcd34d" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.5">src/runtime/** · 16 files</text>
+
+      <g font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11" fill="#fef3c7">
+        <rect x="296" y="13" width="82" height="24" rx="5" fill="#2c220e"/>
+        <text x="337" y="29" text-anchor="middle">agent.ts</text>
+        <rect x="384" y="13" width="88" height="24" rx="5" fill="#2c220e"/>
+        <text x="428" y="29" text-anchor="middle">runner.ts</text>
+        <rect x="478" y="13" width="76" height="24" rx="5" fill="#2c220e"/>
+        <text x="516" y="29" text-anchor="middle">tool.ts</text>
+        <rect x="560" y="13" width="88" height="24" rx="5" fill="#2c220e"/>
+        <text x="604" y="29" text-anchor="middle">bridge.js</text>
+        <rect x="654" y="13" width="120" height="24" rx="5" fill="#2c220e"/>
+        <text x="714" y="29" text-anchor="middle">mcp · skills</text>
+        <rect x="780" y="13" width="136" height="24" rx="5" fill="#2c220e"/>
+        <text x="848" y="29" text-anchor="middle">dsh-plugin · probe</text>
+        <rect x="922" y="13" width="128" height="24" rx="5" fill="#2c220e"/>
+        <text x="986" y="29" text-anchor="middle">model · trace</text>
+
+        <!-- Intra-layer guard pill -->
+        <rect x="296" y="44" width="444" height="22" rx="5" fill="#2a1419" stroke="#f87171" stroke-opacity="0.45"/>
+        <text x="518" y="59" fill="#fca5a5" font-size="10.2" text-anchor="middle">INTRA-LAYER GUARD: runner.ts ↛ { agent, dsh-plugin, plugin-loader }</text>
+      </g>
+    </g>
+
+    <!-- Connector L1 -> L0 -->
+    <line x1="628" y1="606" x2="628" y2="628" stroke="#5eead4" stroke-opacity="0.65" stroke-width="1.6" marker-end="url(#arrowDown)"/>
+
+    <!-- ==================== L0: CONTRACTS ==================== -->
+    <g transform="translate(96 630)">
+      <rect width="1064" height="66" rx="12" fill="#111d0f" stroke="#a3e635" stroke-opacity="0.52" stroke-width="1.2"/>
+      <rect x="14" y="13" width="52" height="40" rx="8" fill="#1a2e05" stroke="#a3e635" stroke-opacity="0.55"/>
+      <text x="40" y="39" fill="#bef264" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="16" font-weight="800" text-anchor="middle">L0</text>
+
+      <text x="82" y="31" fill="#f8fafc" font-family="Inter, sans-serif" font-size="15.5" font-weight="700">Pure Domain Contracts</text>
+      <text x="82" y="50" fill="#bef264" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.5">src/contracts/** · 9 files (leaf)</text>
+
+      <g font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.8" fill="#ecfccb">
+        <rect x="366" y="19" width="72" height="28" rx="6" fill="#1c2f14"/>
+        <text x="402" y="37" text-anchor="middle">errors</text>
+        <rect x="444" y="19" width="88" height="28" rx="6" fill="#1c2f14"/>
+        <text x="488" y="37" text-anchor="middle">principal</text>
+        <rect x="538" y="19" width="66" height="28" rx="6" fill="#1c2f14"/>
+        <text x="571" y="37" text-anchor="middle">model</text>
+        <rect x="610" y="19" width="60" height="28" rx="6" fill="#1c2f14"/>
+        <text x="640" y="37" text-anchor="middle">tool</text>
+        <rect x="676" y="19" width="88" height="28" rx="6" fill="#1c2f14"/>
+        <text x="720" y="37" text-anchor="middle">knowledge</text>
+        <rect x="770" y="19" width="72" height="28" rx="6" fill="#1c2f14"/>
+        <text x="806" y="37" text-anchor="middle">plugin</text>
+        <rect x="848" y="19" width="82" height="28" rx="6" fill="#1c2f14"/>
+        <text x="889" y="37" text-anchor="middle">gateway</text>
+        <rect x="936" y="19" width="114" height="28" rx="6" fill="#1c2f14"/>
+        <text x="993" y="37" text-anchor="middle">storage · trace</text>
+      </g>
+    </g>
+  </g>
+
+  <rect x="0.75" y="0.75" width="1198.5" height="722.5" rx="15.5" stroke="#1e3a4c" stroke-width="1.5"/>
+</svg>

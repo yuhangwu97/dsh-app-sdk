@@ -1,149 +1,186 @@
-<svg width="1320" height="360" viewBox="0 0 1320 360" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title">
-  <title id="title">DSH App SDK · Enterprise agents built on DeepSeek Harness</title>
+<svg width="1280" height="380" viewBox="0 0 1280 380" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="cover-title cover-desc">
+  <title id="cover-title">DSH App SDK — Zero-Trust Enterprise AI Agent Runtime &amp; Multi-Language Gateway</title>
+  <desc id="cover-desc">Built on DeepSeek Harness for TypeScript, Go, Python, and Java 17 with 5-layer strict architecture and host-child credential isolation.</desc>
   <defs>
-    <linearGradient id="surface" x1="0" y1="0" x2="1" y2=".4"><stop stop-color="#061615"/><stop offset="1" stop-color="#07151f"/></linearGradient>
-    <radialGradient id="shimmer"><stop stop-color="#07736c" stop-opacity=".68"/><stop offset="1" stop-color="#0d3536" stop-opacity="0"/></radialGradient>
-    <linearGradient id="strand0" x1="0" x2=".8" y1=".5" y2="1"><stop stop-color="#e1ff94"/><stop offset=".6" stop-color="#50f7b7"/><stop offset="1" stop-color="#06a197"/></linearGradient>
-    <linearGradient id="strand1" x1=".1" x2=".72" y1=".5" y2="1"><stop stop-color="#adfff2"/><stop offset=".56" stop-color="#23cdb8"/><stop offset="1" stop-color="#198aff"/></linearGradient>
-    <linearGradient id="strand2" x1=".5" x2="1" y1="0" y2=".73"><stop stop-color="#38b5ef"/><stop offset=".6" stop-color="#69ffda"/><stop offset="1" stop-color="#e3ffc6"/></linearGradient>
-    <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1.15" fill="#7cf7d2" opacity=".2"/></pattern>
-    <linearGradient id="fade"><stop stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient>
-    <mask id="dotsfade"><rect width="840" x="480" height="360" fill="url(#fade)"/></mask>
-    <path id="mark" d="M0-5V5M-5 0H5" stroke="#70ceb9" stroke-width="1.4"/>
-    <clipPath id="frame"><rect width="1320" height="360" rx="18"/></clipPath>
+    <linearGradient id="bg" x1="0" y1="0" x2="1280" y2="380" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#050e14"/>
+      <stop offset="55%" stop-color="#07161e"/>
+      <stop offset="100%" stop-color="#081b26"/>
+    </linearGradient>
+    <radialGradient id="glowMain" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1000 190) rotate(12) scale(360 270)">
+      <stop offset="0%" stop-color="#0d9488" stop-opacity="0.48"/>
+      <stop offset="55%" stop-color="#065f5b" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#050e14" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowLeft" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(180 60) scale(380 220)">
+      <stop offset="0%" stop-color="#14b8a6" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#050e14" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="titleGrad" x1="64" y1="120" x2="560" y2="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="72%" stop-color="#e2fdf7"/>
+      <stop offset="100%" stop-color="#99f6e4"/>
+    </linearGradient>
+    <linearGradient id="strandA" x1="0" y1="0.4" x2="0.85" y2="1">
+      <stop offset="0%" stop-color="#d9f99d"/>
+      <stop offset="52%" stop-color="#34d399"/>
+      <stop offset="100%" stop-color="#0d9488"/>
+    </linearGradient>
+    <linearGradient id="strandB" x1="0.1" y1="0.5" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#a7f3d0"/>
+      <stop offset="55%" stop-color="#2dd4bf"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+    <linearGradient id="strandC" x1="0.4" y1="0" x2="1" y2="0.8">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="55%" stop-color="#5eead4"/>
+      <stop offset="100%" stop-color="#bef264"/>
+    </linearGradient>
+    <linearGradient id="borderGrad" x1="0" y1="0" x2="1280" y2="380" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2dd4bf" stop-opacity="0.42"/>
+      <stop offset="50%" stop-color="#1e3a4c" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.38"/>
+    </linearGradient>
+    <pattern id="dotGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.1" fill="#5eead4" opacity="0.22"/>
+    </pattern>
+    <linearGradient id="dotMaskGrad" x1="480" y1="0" x2="1280" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="55%" stop-color="#ffffff" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="1"/>
+    </linearGradient>
+    <mask id="dotMask">
+      <rect x="480" y="0" width="800" height="380" fill="url(#dotMaskGrad)"/>
+    </mask>
+    <clipPath id="cardClip">
+      <rect width="1280" height="380" rx="18"/>
+    </clipPath>
+    <path id="crosshair" d="M0-5V5M-5 0H5" stroke="#5eead4" stroke-width="1.3" opacity="0.65"/>
   </defs>
-  <g clip-path="url(#frame)">
-    <path d="M0 0H1320V360H0Z" fill="url(#surface)"/>
-    <ellipse cx="1010" cy="205" rx="440" ry="315" fill="url(#shimmer)"/>
-    <rect x="480" width="840" height="360" fill="url(#dots)" mask="url(#dotsfade)"/>
-    <g stroke="#75ddca" opacity=".22" stroke-width="1">
-      <path d="M690 47H1320 M640 311H1320M751 0V360M1257 0V360"/>
-      <circle cx="1004" cy="179" r="245" stroke-dasharray="4 7"/>
-      <circle cx="1004" cy="179" r="209"/>
+
+  <g clip-path="url(#cardClip)">
+    <!-- Canvas & Atmospheric Glows -->
+    <rect width="1280" height="380" fill="url(#bg)"/>
+    <rect width="1280" height="380" fill="url(#glowMain)"/>
+    <rect width="1280" height="380" fill="url(#glowLeft)"/>
+    <rect x="480" y="0" width="800" height="380" fill="url(#dotGrid)" mask="url(#dotMask)"/>
+
+    <!-- Right Blueprint Framing -->
+    <g stroke="#5eead4" opacity="0.16" stroke-width="1">
+      <path d="M740 44H1280 M700 336H1280 M796 0V380 M1224 0V380"/>
+      <circle cx="1010" cy="190" r="218" stroke-dasharray="4 7"/>
+      <circle cx="1010" cy="190" r="176"/>
     </g>
-    <use href="#mark" x="751" y="47"/><use href="#mark" x="1257" y="47"/><use href="#mark" x="751" y="311"/><use href="#mark" x="1257" y="311"/>
-    <g transform="translate(1004 179) scale(1.07 .91) rotate(13)"><g stroke="url(#strand0)" stroke-width="1.25">
-<ellipse rx="116.0" ry="65.0" transform="rotate(-23.00) translate(75.0 0) rotate(-22.00)" opacity="0.40"/>
-<ellipse rx="117.3" ry="66.7" transform="rotate(-22.43) translate(74.3 0) rotate(-24.17)" opacity="0.42"/>
-<ellipse rx="118.6" ry="68.3" transform="rotate(-21.86) translate(73.7 0) rotate(-26.34)" opacity="0.43"/>
-<ellipse rx="119.9" ry="70.0" transform="rotate(-21.29) translate(73.0 0) rotate(-28.51)" opacity="0.45"/>
-<ellipse rx="121.1" ry="71.6" transform="rotate(-20.71) translate(72.4 0) rotate(-30.69)" opacity="0.46"/>
-<ellipse rx="122.4" ry="73.3" transform="rotate(-20.14) translate(71.7 0) rotate(-32.86)" opacity="0.48"/>
-<ellipse rx="123.7" ry="74.9" transform="rotate(-19.57) translate(71.1 0) rotate(-35.03)" opacity="0.49"/>
-<ellipse rx="125.0" ry="76.6" transform="rotate(-19.00) translate(70.4 0) rotate(-37.20)" opacity="0.51"/>
-<ellipse rx="126.3" ry="78.3" transform="rotate(-18.43) translate(69.7 0) rotate(-39.37)" opacity="0.53"/>
-<ellipse rx="127.6" ry="79.9" transform="rotate(-17.86) translate(69.1 0) rotate(-41.54)" opacity="0.54"/>
-<ellipse rx="128.9" ry="81.6" transform="rotate(-17.29) translate(68.4 0) rotate(-43.71)" opacity="0.56"/>
-<ellipse rx="130.1" ry="83.2" transform="rotate(-16.71) translate(67.8 0) rotate(-45.89)" opacity="0.57"/>
-<ellipse rx="131.4" ry="84.9" transform="rotate(-16.14) translate(67.1 0) rotate(-48.06)" opacity="0.59"/>
-<ellipse rx="132.7" ry="86.5" transform="rotate(-15.57) translate(66.5 0) rotate(-50.23)" opacity="0.60"/>
-<ellipse rx="134.0" ry="88.2" transform="rotate(-15.00) translate(65.8 0) rotate(-52.40)" opacity="0.62"/>
-<ellipse rx="135.3" ry="89.9" transform="rotate(-14.43) translate(65.1 0) rotate(-54.57)" opacity="0.64"/>
-<ellipse rx="136.6" ry="91.5" transform="rotate(-13.86) translate(64.5 0) rotate(-56.74)" opacity="0.65"/>
-<ellipse rx="137.9" ry="93.2" transform="rotate(-13.29) translate(63.8 0) rotate(-58.91)" opacity="0.67"/>
-<ellipse rx="139.1" ry="94.8" transform="rotate(-12.71) translate(63.2 0) rotate(-61.09)" opacity="0.68"/>
-<ellipse rx="140.4" ry="96.5" transform="rotate(-12.14) translate(62.5 0) rotate(-63.26)" opacity="0.70"/>
-<ellipse rx="141.7" ry="98.1" transform="rotate(-11.57) translate(61.9 0) rotate(-65.43)" opacity="0.71"/>
-<ellipse rx="143.0" ry="99.8" transform="rotate(-11.00) translate(61.2 0) rotate(-67.60)" opacity="0.73"/>
-<ellipse rx="144.3" ry="101.5" transform="rotate(-10.43) translate(60.5 0) rotate(-69.77)" opacity="0.75"/>
-<ellipse rx="145.6" ry="103.1" transform="rotate(-9.86) translate(59.9 0) rotate(-71.94)" opacity="0.76"/>
-<ellipse rx="146.9" ry="104.8" transform="rotate(-9.29) translate(59.2 0) rotate(-74.11)" opacity="0.78"/>
-<ellipse rx="148.1" ry="106.4" transform="rotate(-8.71) translate(58.6 0) rotate(-76.29)" opacity="0.79"/>
-<ellipse rx="149.4" ry="108.1" transform="rotate(-8.14) translate(57.9 0) rotate(-78.46)" opacity="0.81"/>
-<ellipse rx="150.7" ry="109.7" transform="rotate(-7.57) translate(57.3 0) rotate(-80.63)" opacity="0.82"/>
-<ellipse rx="152.0" ry="111.4" transform="rotate(-7.00) translate(56.6 0) rotate(-82.80)" opacity="0.84"/>
-<ellipse rx="153.3" ry="113.1" transform="rotate(-6.43) translate(55.9 0) rotate(-84.97)" opacity="0.86"/>
-<ellipse rx="154.6" ry="114.7" transform="rotate(-5.86) translate(55.3 0) rotate(-87.14)" opacity="0.87"/>
-<ellipse rx="155.9" ry="116.4" transform="rotate(-5.29) translate(54.6 0) rotate(-89.31)" opacity="0.89"/>
-<ellipse rx="157.1" ry="118.0" transform="rotate(-4.71) translate(54.0 0) rotate(-91.49)" opacity="0.90"/>
-<ellipse rx="158.4" ry="119.7" transform="rotate(-4.14) translate(53.3 0) rotate(-93.66)" opacity="0.92"/>
-<ellipse rx="159.7" ry="121.3" transform="rotate(-3.57) translate(52.7 0) rotate(-95.83)" opacity="0.93"/>
-<ellipse rx="161.0" ry="123.0" transform="rotate(-3.00) translate(52.0 0) rotate(-98.00)" opacity="0.95"/>
-</g>
-<g stroke="url(#strand1)" stroke-width="1.25">
-<ellipse rx="116.0" ry="65.0" transform="rotate(97.00) translate(75.0 0) rotate(-22.00)" opacity="0.40"/>
-<ellipse rx="117.3" ry="66.7" transform="rotate(97.57) translate(74.3 0) rotate(-24.17)" opacity="0.42"/>
-<ellipse rx="118.6" ry="68.3" transform="rotate(98.14) translate(73.7 0) rotate(-26.34)" opacity="0.43"/>
-<ellipse rx="119.9" ry="70.0" transform="rotate(98.71) translate(73.0 0) rotate(-28.51)" opacity="0.45"/>
-<ellipse rx="121.1" ry="71.6" transform="rotate(99.29) translate(72.4 0) rotate(-30.69)" opacity="0.46"/>
-<ellipse rx="122.4" ry="73.3" transform="rotate(99.86) translate(71.7 0) rotate(-32.86)" opacity="0.48"/>
-<ellipse rx="123.7" ry="74.9" transform="rotate(100.43) translate(71.1 0) rotate(-35.03)" opacity="0.49"/>
-<ellipse rx="125.0" ry="76.6" transform="rotate(101.00) translate(70.4 0) rotate(-37.20)" opacity="0.51"/>
-<ellipse rx="126.3" ry="78.3" transform="rotate(101.57) translate(69.7 0) rotate(-39.37)" opacity="0.53"/>
-<ellipse rx="127.6" ry="79.9" transform="rotate(102.14) translate(69.1 0) rotate(-41.54)" opacity="0.54"/>
-<ellipse rx="128.9" ry="81.6" transform="rotate(102.71) translate(68.4 0) rotate(-43.71)" opacity="0.56"/>
-<ellipse rx="130.1" ry="83.2" transform="rotate(103.29) translate(67.8 0) rotate(-45.89)" opacity="0.57"/>
-<ellipse rx="131.4" ry="84.9" transform="rotate(103.86) translate(67.1 0) rotate(-48.06)" opacity="0.59"/>
-<ellipse rx="132.7" ry="86.5" transform="rotate(104.43) translate(66.5 0) rotate(-50.23)" opacity="0.60"/>
-<ellipse rx="134.0" ry="88.2" transform="rotate(105.00) translate(65.8 0) rotate(-52.40)" opacity="0.62"/>
-<ellipse rx="135.3" ry="89.9" transform="rotate(105.57) translate(65.1 0) rotate(-54.57)" opacity="0.64"/>
-<ellipse rx="136.6" ry="91.5" transform="rotate(106.14) translate(64.5 0) rotate(-56.74)" opacity="0.65"/>
-<ellipse rx="137.9" ry="93.2" transform="rotate(106.71) translate(63.8 0) rotate(-58.91)" opacity="0.67"/>
-<ellipse rx="139.1" ry="94.8" transform="rotate(107.29) translate(63.2 0) rotate(-61.09)" opacity="0.68"/>
-<ellipse rx="140.4" ry="96.5" transform="rotate(107.86) translate(62.5 0) rotate(-63.26)" opacity="0.70"/>
-<ellipse rx="141.7" ry="98.1" transform="rotate(108.43) translate(61.9 0) rotate(-65.43)" opacity="0.71"/>
-<ellipse rx="143.0" ry="99.8" transform="rotate(109.00) translate(61.2 0) rotate(-67.60)" opacity="0.73"/>
-<ellipse rx="144.3" ry="101.5" transform="rotate(109.57) translate(60.5 0) rotate(-69.77)" opacity="0.75"/>
-<ellipse rx="145.6" ry="103.1" transform="rotate(110.14) translate(59.9 0) rotate(-71.94)" opacity="0.76"/>
-<ellipse rx="146.9" ry="104.8" transform="rotate(110.71) translate(59.2 0) rotate(-74.11)" opacity="0.78"/>
-<ellipse rx="148.1" ry="106.4" transform="rotate(111.29) translate(58.6 0) rotate(-76.29)" opacity="0.79"/>
-<ellipse rx="149.4" ry="108.1" transform="rotate(111.86) translate(57.9 0) rotate(-78.46)" opacity="0.81"/>
-<ellipse rx="150.7" ry="109.7" transform="rotate(112.43) translate(57.3 0) rotate(-80.63)" opacity="0.82"/>
-<ellipse rx="152.0" ry="111.4" transform="rotate(113.00) translate(56.6 0) rotate(-82.80)" opacity="0.84"/>
-<ellipse rx="153.3" ry="113.1" transform="rotate(113.57) translate(55.9 0) rotate(-84.97)" opacity="0.86"/>
-<ellipse rx="154.6" ry="114.7" transform="rotate(114.14) translate(55.3 0) rotate(-87.14)" opacity="0.87"/>
-<ellipse rx="155.9" ry="116.4" transform="rotate(114.71) translate(54.6 0) rotate(-89.31)" opacity="0.89"/>
-<ellipse rx="157.1" ry="118.0" transform="rotate(115.29) translate(54.0 0) rotate(-91.49)" opacity="0.90"/>
-<ellipse rx="158.4" ry="119.7" transform="rotate(115.86) translate(53.3 0) rotate(-93.66)" opacity="0.92"/>
-<ellipse rx="159.7" ry="121.3" transform="rotate(116.43) translate(52.7 0) rotate(-95.83)" opacity="0.93"/>
-<ellipse rx="161.0" ry="123.0" transform="rotate(117.00) translate(52.0 0) rotate(-98.00)" opacity="0.95"/>
-</g>
-<g stroke="url(#strand2)" stroke-width="1.25">
-<ellipse rx="116.0" ry="65.0" transform="rotate(217.00) translate(75.0 0) rotate(-22.00)" opacity="0.40"/>
-<ellipse rx="117.3" ry="66.7" transform="rotate(217.57) translate(74.3 0) rotate(-24.17)" opacity="0.42"/>
-<ellipse rx="118.6" ry="68.3" transform="rotate(218.14) translate(73.7 0) rotate(-26.34)" opacity="0.43"/>
-<ellipse rx="119.9" ry="70.0" transform="rotate(218.71) translate(73.0 0) rotate(-28.51)" opacity="0.45"/>
-<ellipse rx="121.1" ry="71.6" transform="rotate(219.29) translate(72.4 0) rotate(-30.69)" opacity="0.46"/>
-<ellipse rx="122.4" ry="73.3" transform="rotate(219.86) translate(71.7 0) rotate(-32.86)" opacity="0.48"/>
-<ellipse rx="123.7" ry="74.9" transform="rotate(220.43) translate(71.1 0) rotate(-35.03)" opacity="0.49"/>
-<ellipse rx="125.0" ry="76.6" transform="rotate(221.00) translate(70.4 0) rotate(-37.20)" opacity="0.51"/>
-<ellipse rx="126.3" ry="78.3" transform="rotate(221.57) translate(69.7 0) rotate(-39.37)" opacity="0.53"/>
-<ellipse rx="127.6" ry="79.9" transform="rotate(222.14) translate(69.1 0) rotate(-41.54)" opacity="0.54"/>
-<ellipse rx="128.9" ry="81.6" transform="rotate(222.71) translate(68.4 0) rotate(-43.71)" opacity="0.56"/>
-<ellipse rx="130.1" ry="83.2" transform="rotate(223.29) translate(67.8 0) rotate(-45.89)" opacity="0.57"/>
-<ellipse rx="131.4" ry="84.9" transform="rotate(223.86) translate(67.1 0) rotate(-48.06)" opacity="0.59"/>
-<ellipse rx="132.7" ry="86.5" transform="rotate(224.43) translate(66.5 0) rotate(-50.23)" opacity="0.60"/>
-<ellipse rx="134.0" ry="88.2" transform="rotate(225.00) translate(65.8 0) rotate(-52.40)" opacity="0.62"/>
-<ellipse rx="135.3" ry="89.9" transform="rotate(225.57) translate(65.1 0) rotate(-54.57)" opacity="0.64"/>
-<ellipse rx="136.6" ry="91.5" transform="rotate(226.14) translate(64.5 0) rotate(-56.74)" opacity="0.65"/>
-<ellipse rx="137.9" ry="93.2" transform="rotate(226.71) translate(63.8 0) rotate(-58.91)" opacity="0.67"/>
-<ellipse rx="139.1" ry="94.8" transform="rotate(227.29) translate(63.2 0) rotate(-61.09)" opacity="0.68"/>
-<ellipse rx="140.4" ry="96.5" transform="rotate(227.86) translate(62.5 0) rotate(-63.26)" opacity="0.70"/>
-<ellipse rx="141.7" ry="98.1" transform="rotate(228.43) translate(61.9 0) rotate(-65.43)" opacity="0.71"/>
-<ellipse rx="143.0" ry="99.8" transform="rotate(229.00) translate(61.2 0) rotate(-67.60)" opacity="0.73"/>
-<ellipse rx="144.3" ry="101.5" transform="rotate(229.57) translate(60.5 0) rotate(-69.77)" opacity="0.75"/>
-<ellipse rx="145.6" ry="103.1" transform="rotate(230.14) translate(59.9 0) rotate(-71.94)" opacity="0.76"/>
-<ellipse rx="146.9" ry="104.8" transform="rotate(230.71) translate(59.2 0) rotate(-74.11)" opacity="0.78"/>
-<ellipse rx="148.1" ry="106.4" transform="rotate(231.29) translate(58.6 0) rotate(-76.29)" opacity="0.79"/>
-<ellipse rx="149.4" ry="108.1" transform="rotate(231.86) translate(57.9 0) rotate(-78.46)" opacity="0.81"/>
-<ellipse rx="150.7" ry="109.7" transform="rotate(232.43) translate(57.3 0) rotate(-80.63)" opacity="0.82"/>
-<ellipse rx="152.0" ry="111.4" transform="rotate(233.00) translate(56.6 0) rotate(-82.80)" opacity="0.84"/>
-<ellipse rx="153.3" ry="113.1" transform="rotate(233.57) translate(55.9 0) rotate(-84.97)" opacity="0.86"/>
-<ellipse rx="154.6" ry="114.7" transform="rotate(234.14) translate(55.3 0) rotate(-87.14)" opacity="0.87"/>
-<ellipse rx="155.9" ry="116.4" transform="rotate(234.71) translate(54.6 0) rotate(-89.31)" opacity="0.89"/>
-<ellipse rx="157.1" ry="118.0" transform="rotate(235.29) translate(54.0 0) rotate(-91.49)" opacity="0.90"/>
-<ellipse rx="158.4" ry="119.7" transform="rotate(235.86) translate(53.3 0) rotate(-93.66)" opacity="0.92"/>
-<ellipse rx="159.7" ry="121.3" transform="rotate(236.43) translate(52.7 0) rotate(-95.83)" opacity="0.93"/>
-<ellipse rx="161.0" ry="123.0" transform="rotate(237.00) translate(52.0 0) rotate(-98.00)" opacity="0.95"/>
-</g></g>
-    <g transform="translate(66 65)" fill="#77efc5">
-      <path d="M0 0H16L28 12V28H12L0 16H12L18 22H22V15L13 6H0Z"/><path d="M0 7H10L18 15H7L0 9Z" fill="#dbff94"/>
+    <use href="#crosshair" x="796" y="44"/>
+    <use href="#crosshair" x="1224" y="44"/>
+    <use href="#crosshair" x="796" y="336"/>
+    <use href="#crosshair" x="1224" y="336"/>
+
+    <!-- Signature Parametric Orbital Mesh -->
+    <g transform="translate(1010 190) scale(0.92 0.84) rotate(12)">
+      <g stroke="url(#strandA)" stroke-width="1.2">
+        <ellipse rx="112" ry="62" transform="rotate(-22) translate(70 0) rotate(-22)" opacity="0.34"/>
+        <ellipse rx="116" ry="67" transform="rotate(-20) translate(68 0) rotate(-29)" opacity="0.40"/>
+        <ellipse rx="120" ry="72" transform="rotate(-18) translate(66 0) rotate(-36)" opacity="0.46"/>
+        <ellipse rx="124" ry="77" transform="rotate(-16) translate(64 0) rotate(-43)" opacity="0.52"/>
+        <ellipse rx="128" ry="82" transform="rotate(-14) translate(62 0) rotate(-50)" opacity="0.58"/>
+        <ellipse rx="132" ry="87" transform="rotate(-12) translate(60 0) rotate(-57)" opacity="0.64"/>
+        <ellipse rx="136" ry="92" transform="rotate(-10) translate(58 0) rotate(-64)" opacity="0.70"/>
+        <ellipse rx="140" ry="97" transform="rotate(-8) translate(56 0) rotate(-71)" opacity="0.76"/>
+        <ellipse rx="144" ry="102" transform="rotate(-6) translate(54 0) rotate(-78)" opacity="0.82"/>
+        <ellipse rx="148" ry="107" transform="rotate(-4) translate(52 0) rotate(-85)" opacity="0.88"/>
+        <ellipse rx="152" ry="112" transform="rotate(-2) translate(50 0) rotate(-92)" opacity="0.94"/>
+      </g>
+      <g stroke="url(#strandB)" stroke-width="1.2">
+        <ellipse rx="112" ry="62" transform="rotate(98) translate(70 0) rotate(-22)" opacity="0.34"/>
+        <ellipse rx="116" ry="67" transform="rotate(100) translate(68 0) rotate(-29)" opacity="0.40"/>
+        <ellipse rx="120" ry="72" transform="rotate(102) translate(66 0) rotate(-36)" opacity="0.46"/>
+        <ellipse rx="124" ry="77" transform="rotate(104) translate(64 0) rotate(-43)" opacity="0.52"/>
+        <ellipse rx="128" ry="82" transform="rotate(106) translate(62 0) rotate(-50)" opacity="0.58"/>
+        <ellipse rx="132" ry="87" transform="rotate(108) translate(60 0) rotate(-57)" opacity="0.64"/>
+        <ellipse rx="136" ry="92" transform="rotate(110) translate(58 0) rotate(-64)" opacity="0.70"/>
+        <ellipse rx="140" ry="97" transform="rotate(112) translate(56 0) rotate(-71)" opacity="0.76"/>
+        <ellipse rx="144" ry="102" transform="rotate(114) translate(54 0) rotate(-78)" opacity="0.82"/>
+        <ellipse rx="148" ry="107" transform="rotate(116) translate(52 0) rotate(-85)" opacity="0.88"/>
+        <ellipse rx="152" ry="112" transform="rotate(118) translate(50 0) rotate(-92)" opacity="0.94"/>
+      </g>
+      <g stroke="url(#strandC)" stroke-width="1.2">
+        <ellipse rx="112" ry="62" transform="rotate(218) translate(70 0) rotate(-22)" opacity="0.34"/>
+        <ellipse rx="116" ry="67" transform="rotate(220) translate(68 0) rotate(-29)" opacity="0.40"/>
+        <ellipse rx="120" ry="72" transform="rotate(222) translate(66 0) rotate(-36)" opacity="0.46"/>
+        <ellipse rx="124" ry="77" transform="rotate(224) translate(64 0) rotate(-43)" opacity="0.52"/>
+        <ellipse rx="128" ry="82" transform="rotate(226) translate(62 0) rotate(-50)" opacity="0.58"/>
+        <ellipse rx="132" ry="87" transform="rotate(228) translate(60 0) rotate(-57)" opacity="0.64"/>
+        <ellipse rx="136" ry="92" transform="rotate(230) translate(58 0) rotate(-64)" opacity="0.70"/>
+        <ellipse rx="140" ry="97" transform="rotate(232) translate(56 0) rotate(-71)" opacity="0.76"/>
+        <ellipse rx="144" ry="102" transform="rotate(234) translate(54 0) rotate(-78)" opacity="0.82"/>
+        <ellipse rx="148" ry="107" transform="rotate(236) translate(52 0) rotate(-85)" opacity="0.88"/>
+        <ellipse rx="152" ry="112" transform="rotate(238) translate(50 0) rotate(-92)" opacity="0.94"/>
+      </g>
     </g>
+
+    <!-- Floating Telemetry Badges on Right -->
+    <g font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace">
+      <rect x="824" y="62" width="184" height="30" rx="8" fill="#071822" fill-opacity="0.88" stroke="#2dd4bf" stroke-opacity="0.38"/>
+      <circle cx="841" cy="77" r="4" fill="#34d399"/>
+      <text x="854" y="81" fill="#ccfbf1" font-size="11.5" font-weight="600">5 LAYERS · 0 CYCLES</text>
+
+      <rect x="1024" y="288" width="176" height="30" rx="8" fill="#071822" fill-opacity="0.88" stroke="#38bdf8" stroke-opacity="0.4"/>
+      <circle cx="1041" cy="303" r="4" fill="#38bdf8"/>
+      <text x="1054" y="307" fill="#e0f2fe" font-size="11.5" font-weight="600">ZERO-TRUST BRIDGE</text>
+    </g>
+
+    <!-- Brand Mark + Eyebrow Pill -->
+    <g transform="translate(64 52)">
+      <rect x="0" y="0" width="424" height="34" rx="17" fill="#0b242c" stroke="#2dd4bf" stroke-opacity="0.35"/>
+      <g transform="translate(15 8) scale(0.62)" fill="#5eead4">
+        <path d="M0 0H16L28 12V28H12L0 16H12L18 22H22V15L13 6H0Z"/>
+        <path d="M0 7H10L18 15H7L0 9Z" fill="#d9f99d"/>
+      </g>
+      <text x="44" y="21.5" fill="#99f6e4" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" letter-spacing="1.5">BUILT ON DEEPSEEK HARNESS · v0.1.0-dev.11</text>
+    </g>
+
+    <!-- Main Typography -->
     <g font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
-      <text x="110" y="87" fill="#98dbc7" font-size="20" font-weight="600" letter-spacing="2.8">BUILT ON DEEPSEEK HARNESS</text>
-      <text x="60" y="211" fill="#f4fffd" font-weight="750" font-size="100" letter-spacing="-5">DSH App SDK</text>
-      <g fill="#bcdbd6" font-size="28" font-weight="500"><text x="66" y="289">TypeScript</text><text x="271" y="289">Go</text><text x="378" y="289">Python</text><text x="539" y="289">Java</text></g>
-      <path d="M238 264l-9 30m117-30-9 30m169-30-9 30" stroke="#53d4bb" stroke-width="2.5"/>
+      <text x="62" y="176" fill="url(#titleGrad)" font-size="78" font-weight="800" letter-spacing="-3.2">DSH App SDK</text>
+      <text x="66" y="220" fill="#cbd5e1" font-size="20.5" font-weight="450">Zero-Trust Enterprise AI Agent Runtime &amp; Multi-Language Gateway</text>
+    </g>
+
+    <!-- Language Stack Pills -->
+    <g transform="translate(66 248)" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600">
+      <rect x="0" y="0" width="122" height="32" rx="8" fill="#0c202c" stroke="#1e3a4c"/>
+      <circle cx="17" cy="16" r="4.5" fill="#3b82f6"/>
+      <text x="30" y="20.5" fill="#e2e8f0">TypeScript</text>
+
+      <rect x="132" y="0" width="74" height="32" rx="8" fill="#0c202c" stroke="#1e3a4c"/>
+      <circle cx="149" cy="16" r="4.5" fill="#22d3ee"/>
+      <text x="162" y="20.5" fill="#e2e8f0">Go</text>
+
+      <rect x="216" y="0" width="98" height="32" rx="8" fill="#0c202c" stroke="#1e3a4c"/>
+      <circle cx="233" cy="16" r="4.5" fill="#facc15"/>
+      <text x="246" y="20.5" fill="#e2e8f0">Python</text>
+
+      <rect x="324" y="0" width="100" height="32" rx="8" fill="#0c202c" stroke="#1e3a4c"/>
+      <circle cx="341" cy="16" r="4.5" fill="#fb923c"/>
+      <text x="354" y="20.5" fill="#e2e8f0">Java 17</text>
+
+      <rect x="434" y="0" width="126" height="32" rx="8" fill="#0c202c" stroke="#1e3a4c"/>
+      <circle cx="451" cy="16" r="4.5" fill="#34d399"/>
+      <text x="464" y="20.5" fill="#e2e8f0">OpenAPI 3.1</text>
+    </g>
+
+    <!-- Bottom Architecture Invariants Strip -->
+    <g transform="translate(66 312)" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" fill="#8bb4b0">
+      <text x="0" y="14">HOST-CHILD ISOLATION</text>
+      <circle cx="164" cy="10" r="2.2" fill="#2dd4bf"/>
+      <text x="180" y="14">TOCTOU RE-AUTH</text>
+      <circle cx="300" cy="10" r="2.2" fill="#2dd4bf"/>
+      <text x="316" y="14">POSTGRES FORCE RLS</text>
+      <circle cx="464" cy="10" r="2.2" fill="#2dd4bf"/>
+      <text x="480" y="14">DURABLE RECEIPTS</text>
     </g>
   </g>
+
+  <!-- Crisp Outer Frame -->
+  <rect x="0.75" y="0.75" width="1278.5" height="378.5" rx="17.5" stroke="url(#borderGrad)" stroke-width="1.5"/>
 </svg>
