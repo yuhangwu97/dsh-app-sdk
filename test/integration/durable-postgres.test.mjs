@@ -93,3 +93,34 @@ test('a new process resumes an approved PostgreSQL workflow and two workers race
     await assert.rejects(open(pool('a', 'read')).result('r', owner), denied)
   })
 })
+
+test('two PostgreSQL connections reconcile one stranded claim without replay', async () => {
+  await withDatabase(async ({ pool }) => {
+    const controller = new AbortController()
+    const receipts = new Map()
+    let writes = 0
+    function open() {
+      return durableWorkflow({
+        name: 'expenses', version: '1',
+        store: postgresCheckpointStore({ tenant: 'a', pool: pool('a', 'workflow') }),
+        authorize: ({ owner: who }) => who.user === owner.user,
+      }).step('charge', (amount, ctx) => {
+        writes++
+        receipts.set(ctx.idempotencyKey, amount)
+        controller.abort()
+        return amount
+      }, {
+        readReceipt: ({ idempotencyKey: key }) => receipts.has(key)
+          ? { status: 'completed', output: receipts.get(key) }
+          : null,
+      })
+    }
+    await assert.rejects(open().start('r', 42, owner, controller.signal), { name: 'AbortError' })
+    const claim = { step: 'charge', attempt: 1 }
+    const outcomes = await Promise.allSettled([open(), open()].map(w => w.reconcile('r', owner, claim)))
+    assert.equal(outcomes.filter(result => result.status === 'fulfilled').length, 1)
+    assert.equal(outcomes.find(result => result.status === 'rejected').reason.code, 'INVALID_INPUT')
+    assert.equal(await open().result('r', owner), 42)
+    assert.equal(writes, 1)
+  })
+})

@@ -139,3 +139,38 @@ test('PostgreSQL sync validates the writer, skips unchanged vectors and guards r
     )
   })
 })
+
+test('a PostgreSQL write race returns only the committed prefix with reportPartial', async () => {
+  await withDatabase(async ({ pool }) => {
+    const open = (embedding) => postgresKnowledge({
+      tenant: 'a', reader: pool('a', 'read'), writer: pool('a', 'ingest'), embedding,
+    })
+    const other = open()
+    const initial = await sync(other, [item])
+    const expectedRevision = initial.results[0].revision
+    const index = open({
+      id: 'fixture',
+      dimensions: 2,
+      minSimilarity: 0.8,
+      async embed(text) {
+        if (text === 'loser')
+          await sync(other, [{ ...item, markdown: 'winner', expectedRevision }])
+        return [1, 0]
+      },
+    })
+    const changes = [
+      { ...item, id: 'first', markdown: 'committed' },
+      { ...item, markdown: 'loser', expectedRevision },
+      { ...item, id: 'last', markdown: 'skipped' },
+    ]
+    let completed
+    await assert.rejects(sync(index, changes, { reportPartial: true }), (error) => {
+      completed = error.completed
+      return error.code === 'REVISION_CONFLICT'
+    })
+    const [saved] = await other.search('committed', alice)
+    assert.deepEqual(completed, [{ id: 'first', status: 'created', revision: saved.revision }])
+    assert.equal((await other.search('winner', alice))[0].text, 'winner')
+    assert.deepEqual(await other.search('skipped', alice), [])
+  })
+})
