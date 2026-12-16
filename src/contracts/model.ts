@@ -1,0 +1,22 @@
+/** Scripted local model for integration tests. Each step is one model request. */
+export interface ModelRequest {
+  tools?: { name: string; description?: string; input_schema?: Record<string, unknown> }[]
+  messages: { role: string; content: unknown }[]
+}
+export type Step = string | { tool: string; args: Record<string, unknown> }
+export type Script = (request: ModelRequest, index: number) => Step
+
+export type Model =
+  | { script: Script }
+  | { apiKey: string; name?: string; protocol?: 'deepseek' }
+  | { protocol: 'openai'; baseURL: string; name: string; apiKey?: string }
+
+/** Token counts for one completed run across all model calls. */
+export interface ModelUsage {
+  /** Includes cache reads and writes. */
+  inputTokens: number
+  outputTokens: number
+  totalTokens: number
+  /** Subset of inputTokens. Null if any call omitted the cache read count. */
+  cacheReadTokens: number | null
+}
