@@ -159,32 +159,44 @@ function start(compose) {
   }
 }
 
-async function verify(config, compose, mode) {
-  const recreate = mode === '--recreate'
-  const seconds = mode === '--soak' ? Number(process.env.DSH_SOAK_SECONDS ?? 300) : 0
-  if (mode === '--soak' && (!Number.isInteger(seconds) || seconds < 1 || seconds > 86400))
+// Keep the observation clock and transports replaceable for offline fault tests.
+export async function verify(config, compose, mode, {
+  run = docker, send = fetch, credential = secret, now = () => performance.now(), sleep = delay,
+  emit = (record) => console.log(JSON.stringify(record)), signal,
+  seconds = Number(process.env.DSH_SOAK_SECONDS ?? 300),
+} = {}) {
+  const soak = mode === '--soak'
+  if (soak && (!Number.isInteger(seconds) || seconds < 1 || seconds > 86400))
     throw Error('DSH_SOAK_SECONDS must be an integer from 1 to 86400')
-  function checkEndpoints() {
-    // Refuse to send a credential to an unrelated process after the stack stops.
-    for (const tenant of tenantNames) {
-      const ports = docker(
-        [
-          'ps',
-          '-q',
-          '--filter',
-          'label=com.docker.compose.project=' + config.project,
-          '--filter',
-          'label=com.docker.compose.service=' + tenant,
-          '--filter',
-          'health=healthy',
-        ],
-        true,
-      )
-      if (!ports || docker(['port', ports, '8787/tcp'], true) !== '127.0.0.1:' + config[tenant])
-        throw Error('No healthy worker at the expected loopback port for ' + tenant)
+  const summary = {
+    type: 'summary', requestedSeconds: seconds, elapsedMs: 0, windows: 0,
+    verifiedSearches: 0, foreignReadsDenied: 0, maxPairMs: 0, complete: false,
+    cleanup: 'not_needed', interrupted: false, passed: false,
+  }
+  const baseline = new Map()
+  function checkEndpoints(cleaning = false) {
+    // Never send role tokens to a replacement worker, even for cleanup.
+    for (const service of soak ? [...tenantNames, 'db'] : tenantNames) {
+      const container = run([
+        'ps', '-q', '--no-trunc',
+        '--filter', 'label=com.docker.compose.project=' + config.project,
+        '--filter', 'label=com.docker.compose.service=' + service,
+        '--filter', 'health=healthy',
+      ], true)
+      if (!/^[0-9a-f]{64}$/.test(container) || (service !== 'db' &&
+          run(['port', container, '8787/tcp'], true) !== '127.0.0.1:' + config[service]))
+        throw Error('Missing healthy service or unexpected binding for ' + service)
+      if (!soak) continue
+      const started = run(['inspect', '--format', '{{.State.StartedAt}} {{.RestartCount}}', container], true)
+      const original = baseline.get(service)
+      if (!original) baseline.set(service, { container, started })
+      else if (container !== original.container || started !== original.started) {
+        summary.change = container !== original.container ? 'replacement' : 'restart'
+        summary.service = service
+        if (!cleaning || container !== original.container) throw Error('Service changed')
+      }
     }
   }
-  checkEndpoints()
   const id = 'verify-' + randomUUID()
   const query = 'verify' + randomBytes(12).toString('hex')
   const rows = tenantNames.map((tenant, index) => ({
@@ -194,13 +206,14 @@ async function verify(config, compose, mode) {
     url: 'http://127.0.0.1:' + config[tenant] + '/v1/',
   }))
   const request = async (row, path, token, body, expected = 200) => {
-    const r = await fetch(row.url + path, {
+    if (body.changes?.[0]?.op !== 'remove') signal?.throwIfAborted()
+    const r = await send(row.url + path, {
       method: 'POST',
       redirect: 'error',
       signal: AbortSignal.timeout(15000),
       headers: {
         connection: 'close',
-        authorization: 'Bearer ' + secret(token),
+        authorization: 'Bearer ' + credential(token),
         'content-type': 'application/json',
       },
       body: JSON.stringify(body),
@@ -224,97 +237,135 @@ async function verify(config, compose, mode) {
         throw Error('Unexpected tenant search result')
     }
   }
+  async function observe() {
+    const start = now()
+    let window = start
+    let previous = start
+    let pairs = 0
+    let denied = 0
+    let slowest = 0
+    for (;;) {
+      signal?.throwIfAborted()
+      const before = now()
+      await confirm()
+      slowest = Math.max(slowest, now() - before)
+      pairs++
+      const checkForeign = (summary.verifiedSearches / rows.length) % 20 === 0
+      summary.verifiedSearches += rows.length
+      summary.maxPairMs = Math.max(summary.maxPairMs, Math.ceil(slowest))
+      if (checkForeign) {
+        for (const row of rows) {
+          await request(row, 'search', row.other + '_reader', { query }, 403)
+          denied++
+          summary.foreignReadsDenied++
+        }
+      }
+      await sleep(100)
+      const end = now()
+      summary.elapsedMs = Math.floor(end - start)
+      signal?.throwIfAborted()
+      // A suspended host or blocked check cannot stand in for a minute of observations.
+      if (end - previous > 60000) {
+        summary.gapMs = Math.round(end - previous)
+        throw Error('Observation gap')
+      }
+      previous = end
+      const finished = end - start >= seconds * 1000
+      if (!finished && end - window < 60000) continue
+      checkEndpoints()
+      emit({
+        type: 'window', elapsedMs: summary.elapsedMs, windowMs: Math.round(end - window),
+        verifiedSearches: pairs * rows.length, foreignReadsDenied: denied, maxPairMs: Math.ceil(slowest),
+      })
+      summary.windows++
+      if (finished) break
+      window = end
+      pairs = denied = slowest = 0
+    }
+  }
+  let stage = 'endpoints'
   try {
+    checkEndpoints()
+    stage = 'setup'
     for (const row of rows) {
       const body = { changes: [{ op: 'upsert', id, markdown: query + ' ' + row.marker }] }
+      // Mark even the negative probes until the gateway confirms denial.
+      row.pending = true
       await request(row, 'sync', row.tenant + '_reader', body, 403)
       await request(row, 'sync', row.other + '_editor', body, 403)
+      row.pending = false
       await request(row, 'search', row.other + '_reader', { query }, 403)
       await request(row, 'search', row.tenant + '_reader', { query, tenant: row.other }, 400)
       await request(row, 'run', row.tenant + '_editor', { input: 'example' }, 403)
+      // The server may commit before a response reaches this process.
+      row.pending = true
       const report = await request(row, 'sync', row.tenant + '_editor', body)
-      row.revision = report.results[0].revision
       assert.equal(report.created, 1)
+      assert.equal(report.results[0].id, id)
+      assert.ok(typeof report.results[0].revision === 'string' && report.results[0].revision)
+      row.revision = report.results[0].revision
     }
     await confirm()
-    if (seconds) {
-      // One loop at a time. Each minute recheck container ownership before using role tokens.
-      const start = performance.now()
-      let window = start
-      let pairs = 0
-      let denied = 0
-      let slowest = 0
-      do {
-        const before = performance.now()
-        await confirm()
-        slowest = Math.max(slowest, performance.now() - before)
-        if (pairs++ % 20 === 0) {
-          for (const row of rows) {
-            await request(row, 'search', row.other + '_reader', { query }, 403)
-            denied++
-          }
-        }
-        await delay(100)
-        const now = performance.now()
-        if (now - window >= 60000 || now - start >= seconds * 1000) {
-          checkEndpoints()
-          console.log(JSON.stringify({
-            elapsedMs: Math.round(now - start), windowMs: Math.round(now - window),
-            verifiedSearches: pairs * rows.length, foreignReadsDenied: denied,
-            maxPairMs: Math.ceil(slowest),
-          }))
-          window = now
-          pairs = denied = slowest = 0
-        }
-      } while (performance.now() - start < seconds * 1000)
+    if (soak) {
+      stage = 'observation'
+      await observe()
+      summary.complete = true
     }
-    if (recreate) {
+    if (mode === '--recreate') {
       console.log('Recreating the selected stack to check persistence')
       compose('down')
       start(compose)
       checkEndpoints()
       await confirm()
     }
+  } catch (error) {
+    if (!soak) throw error
+    summary.failure = stage
   } finally {
-    if (rows.some((row) => row.revision)) {
+    if (rows.some(row => row.pending)) {
+      summary.cleanup = 'unconfirmed'
       try {
-        checkEndpoints()
-      } catch {
-        throw Error(
-          'Check gateways and reconcile synthetic document ' + id + ' in the selected stack',
-        )
-      }
-    }
-    const cleanups = await Promise.allSettled(
-      rows
-        .filter((row) => row.revision)
-        .map(async (row) => {
+        checkEndpoints(true)
+        const cleanups = await Promise.allSettled(rows.map(async row => {
+          if (!row.pending) return
+          if (!row.revision) throw Error('Missing revision')
           const body = { changes: [{ op: 'remove', id, expectedRevision: row.revision }] }
           const result = await request(row, 'sync', row.tenant + '_editor', body)
           assert.equal(result.removed, 1)
-        }),
-    )
-    if (cleanups.some((result) => result.status === 'rejected'))
-      throw Error('Reconcile synthetic document ' + id + ' in the selected stack')
+        }))
+        if (cleanups.every(result => result.status === 'fulfilled')) summary.cleanup = 'removed'
+      } catch {
+        // Cleanup is uncertain. Do not expose raw transport or container errors.
+      }
+      if (summary.cleanup !== 'removed') {
+        const message = 'Reconcile synthetic document ' + id + ' in the selected stack'
+        if (!soak) throw Error(message)
+        console.error(message)
+      }
+    }
   }
-  console.log(
-    'PASS tenant credentials, route and write grants, same-ID retrieval, cleanup' +
-      (recreate ? ', persistence' : ''),
-  )
+  if (soak) {
+    summary.interrupted = Boolean(signal?.aborted)
+    summary.passed = summary.complete && !summary.interrupted && !summary.change &&
+      summary.cleanup === 'removed'
+    emit(summary)
+    return summary.passed
+  }
+  return true
 }
 
-const [action, flag, ...extra] = process.argv.slice(2)
-if (
-  !['init', 'preflight', 'up', 'verify', 'status', 'down'].includes(action) ||
-  (flag && !(action === 'verify' && ['--recreate', '--soak'].includes(flag))) ||
-  extra.length
-)
-  throw Error(
-    'Usage: node deploy/private/manage.mjs init|preflight|up|verify [--recreate|--soak]|status|down',
+async function main() {
+  const [action, flag, ...extra] = process.argv.slice(2)
+  const json = flag === '--soak' && extra.length === 1 && extra[0] === '--json'
+  if (
+    !['init', 'preflight', 'up', 'verify', 'status', 'down'].includes(action) ||
+    (flag && !(action === 'verify' && ['--recreate', '--soak'].includes(flag))) ||
+    (extra.length && !json)
   )
-if (action === 'init') {
-  init()
-} else {
+    throw Error(
+      'Usage: node deploy/private/manage.mjs init|preflight|up|verify [--recreate|--soak [--json]]|status|down',
+    )
+  if (action === 'init') return init()
   privateDirectory(state)
   const config = JSON.parse(readFileSync(settings, 'utf8'))
   validate(config)
@@ -372,7 +423,26 @@ if (action === 'init') {
       )
     }
     if (action === 'up') start(compose)
-    if (action === 'verify') await verify(config, compose, flag)
+    if (action === 'verify') {
+      const controller = new AbortController()
+      const stop = () => controller.abort()
+      if (flag === '--soak') {
+        process.on('SIGINT', stop)
+        process.on('SIGTERM', stop)
+      }
+      try {
+        const passed = await verify(config, compose, flag, { signal: controller.signal })
+        if (!passed) process.exitCode = 1
+        if (!passed || json) return
+        console.log('PASS tenant credentials, route and write grants, same-ID retrieval, cleanup' +
+          (flag === '--recreate' ? ', persistence' : ''))
+      } finally {
+        process.off('SIGINT', stop)
+        process.off('SIGTERM', stop)
+      }
+    }
     for (const name of tenantNames) console.log(name + ' http://127.0.0.1:' + config[name])
   }
 }
+
+if (import.meta.main) await main()
