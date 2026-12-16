@@ -1,6 +1,12 @@
 import { Pool } from 'pg'
 import {
   createMemory,
+  createSyncBatches,
+  createTenantUsageMonitor,
+  type SyncBatchProgress,
+  type TenantUsageSnapshot,
+  postgresKeywordIndex,
+  SyncConflictError,
   createTenantQuota,
   memoryCheckpointStore,
   type GatewayEvent,
@@ -69,6 +75,7 @@ const gateway = createTenantGateway<string>({
     {
       tenant: 'store',
       knowledge,
+      validateAnswer: ({ answer, citations }) => citations.some((p) => p.text === answer),
       agent: { model: { protocol: 'openai', baseURL: 'http://127.0.0.1:8080/v1', name: 'local' } },
     },
   ],
@@ -80,7 +87,9 @@ const installed = await loadPlugins(new URL('./plugins.json', import.meta.url))
 createAgent({ plugins: installed })
 
 const pool = new Pool()
-const persistent = postgresKnowledge({ tenant: 'school', reader: pool })
+const migration: string = postgresKeywordIndex
+void migration
+const persistent = postgresKnowledge({ tenant: 'school', reader: pool, keywordIndex: true })
 const review = approvalCheckpoint<{ id: string }, string>({
   name: 'review',
   version: '1',
@@ -160,9 +169,25 @@ void createHttpHandler({
 const snapshot: SyncReport = await syncKnowledge(knowledge, {
   tenant: 'store',
   source: 'updates',
+  reportPartial: true,
   changes: [{ op: 'upsert', id: 'course', markdown: 'Sample' }],
 })
 void snapshot.created
+const conflict: SyncReport['results'] | undefined = new SyncConflictError(snapshot.results).completed
+void conflict
+const batches = createSyncBatches({
+  tenant: 'store', source: 'updates', readers: ['l'],
+  index: knowledge, store: memoryCheckpointStore(),
+  authorize: ({ principal }) => principal.user === 'editor',
+})
+const editor = { tenant: 'store', user: 'editor' }
+const changes = [{ op: 'upsert', id: 'course', markdown: 'Sample' }] as const
+const applied: SyncBatchProgress = await batches.apply('a', changes, editor)
+void applied.completed
+void (await batches.status('a', editor)).total
+void (await batches.reconcile('a', changes, editor)).status
+// @ts-expect-error Batch readers are controlled by the host.
+void batches.apply('a', [{ ...changes[0], readers: ['guest'] }], editor)
 const reranked = rerankKnowledge(knowledge, async (_, rows) => rows.map(() => 1))
 const metrics = await evaluateRetrieval(
   reranked,
@@ -179,18 +204,26 @@ const flowWithReview = durableWorkflow<{ id: string }>({
 })
   .step('format', (record) => record.id.toUpperCase(), { idempotent: true })
   .approval('review', (_, ctx) => ctx.reviewer.user === 'manager')
-  .step('count', (text) => text.length)
+  .step('count', (text) => text.length, { reconcileOnError: true, readReceipt: () => null })
+void flowWithReview.reconcile('run', editor, { step: 'count', attempt: 1 })
 const count: Promise<number> = flowWithReview.result('run', { tenant: 'store', user: 'l' })
 void count
 // @ts-expect-error The last step produces a number.
 flowWithReview.step('invalid', (value: string) => value)
+const monitor = createTenantUsageMonitor({
+  rates: { inputPerMillion: 2, outputPerMillion: 4 },
+  thresholds: { failed: 1 },
+  onAlert: (alert) => { void alert.metric },
+})
+const totals: TenantUsageSnapshot = monitor.snapshot()
+void totals.estimatedCost
 const quota = createTenantQuota({ tenant: 'store', limit: 10, windowMs: 60000, store })
 void createTenantGateway({
   authenticate: () => null,
   tenants: [
     {
       tenant: 'store',
-      agent: {},
+      agent: { onTrace: monitor.onTrace },
       quota,
       onAudit(event: GatewayEvent) {
         void event.status
