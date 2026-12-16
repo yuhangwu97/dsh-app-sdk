@@ -22,6 +22,10 @@ Go 和 Python 的流程在调用方进程执行。跨进程审批与恢复由服
 
 ## 接入已有系统
 
+**[企业管理控制台](docs/console.md)** · **[六项生产验收](docs/production.md)**
+
+在 **main 主分支** 构建后运行 `node dist/cli.js console --demo`，打开终端给出的本机地址。用演示账号管理成员、设置应用预算、处理审批、查看审计和导入报告。运行 `node dist/cli.js verify --production --output production-01` 查看还缺哪些证据。无配置时六项均为待验，退出码为 1。已发布的 dev.10 不含这两条命令。
+
 [企业验收中心](https://yuhangwu97.github.io/dsh-app-sdk/preview/acceptance/) · [行业试点与连接器](https://yuhangwu97.github.io/dsh-app-sdk/preview/pilots/) · [知识验收实验室](https://yuhangwu97.github.io/dsh-app-sdk/preview/quality/)
 
 在已构建的主线源码中运行以下命令。首条命令向新目录写入 JSON 与独立 HTML 报告，第二条运行九个行业的只读用例。

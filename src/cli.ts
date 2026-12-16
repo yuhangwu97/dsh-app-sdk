@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { copyFile, readFile, mkdir, writeFile } from 'node:fs/promises'
+import { copyFile, readFile, open, mkdir, writeFile } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
@@ -17,7 +17,7 @@ const json = flags.includes('--json')
 const markdown = flags.includes('--markdown')
 const args = flags.filter((f) => f !== '--json' && f !== '--markdown')
 const usage =
-  'dsh-app doctor | verify --enterprise [--json] [--output new-directory] [--max-p95-ms n] | pilot [industry] [--json] | init [general|knowledge|support|approval|pilot-<industry> <dir>] | plugins inspect <installed-package|local-path> [--options file.json] | plugins search [term] [--community|--local|--github] [--index file-or-url] [--limit n] [--offset n] | plugins discover <index.json> <query> | plugins browse <output.html> [--community|--index index.json] [--report compatibility.json] | plugins create <id> | plugins install <id... | --manifest file> [--dry-run] | plugins install <package[@version]|github:owner/repo[/dir][#sha]> --dry-run|--trust [--index file-or-url] [--options file.json] | plugins batch <file.json> [--dry-run | --trust [--call]] [--concurrency 1-4] [--json] | plugins tools [--manifest file] | plugins call <tool> [json|--file args.json] [--manifest file] [--timeout ms] | plugins restore --dry-run|--trust | plugins list | plugins verify|report <manifest.json | --profile directory> [--json | --markdown]'
+  'dsh-app doctor | console --demo [--port n] | verify --production [--config private.json] [--allow-paid] [--allow-load] [--json] [--output new-directory] | verify --enterprise [--json] [--output new-directory] [--max-p95-ms n] | pilot [industry] [--json] | init [general|knowledge|support|approval|pilot-<industry> <dir>] | plugins inspect <installed-package|local-path> [--options file.json] | plugins search [term] [--community|--local|--github] [--index file-or-url] [--limit n] [--offset n] | plugins discover <index.json> <query> | plugins browse <output.html> [--community|--index index.json] [--report compatibility.json] | plugins create <id> | plugins install <id... | --manifest file> [--dry-run] | plugins install <package[@version]|github:owner/repo[/dir][#sha]> --dry-run|--trust [--index file-or-url] [--options file.json] | plugins batch <file.json> [--dry-run | --trust [--call]] [--concurrency 1-4] [--json] | plugins tools [--manifest file] | plugins call <tool> [json|--file args.json] [--manifest file] [--timeout ms] | plugins restore --dry-run|--trust | plugins list | plugins verify|report <manifest.json | --profile directory> [--json | --markdown]'
 
 function versions() {
   const client = '@deepseek-ai/dsh-sdk-client/package.json'
@@ -164,12 +164,53 @@ function formatMarkdown(result: Awaited<ReturnType<typeof report>>) {
   ].join('\n')
 }
 
+async function readPrivateConfig(path: string) {
+  try {
+    const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+    try {
+      const stat = await file.stat()
+      if (
+        !stat.isFile() ||
+        stat.size > 16 * 1024 * 1024 ||
+        (process.platform !== 'win32' &&
+          ((stat.mode & 0o777) !== 0o600 || stat.uid !== process.getuid?.()))
+      )
+        throw Error()
+      const bytes = Buffer.alloc(stat.size + 1)
+      let size = 0
+      while (size < bytes.length) {
+        const { bytesRead } = await file.read(bytes, size, bytes.length - size)
+        if (!bytesRead) break
+        size += bytesRead
+      }
+      if (size !== stat.size) throw Error()
+      return JSON.parse(new TextDecoder('utf8', { fatal: true }).decode(bytes.subarray(0, size)))
+    } finally {
+      await file.close()
+    }
+  } catch {
+    throw new AppError(
+      'INVALID_INPUT',
+      'Expected private production JSON (owner only, mode 0600, up to 16 MiB)',
+    )
+  }
+}
+
 async function main() {
   const profile = args.length === 4 && args[2] === '--profile'
   const checkArgs = (args.length === 3 && args[2] !== '--profile') || profile
   const isReport = checkArgs && args[0] === 'plugins' && args[1] === 'report'
   if (markdown && (json || !isReport)) throw new AppError('INVALID_INPUT', usage)
   if (!args.length || args[0] === '--help') return { usage }
+  if (
+    args[0] === 'console' &&
+    args[1] === '--demo' &&
+    (args.length === 2 || (args.length === 4 && args[2] === '--port' && /^\d+$/.test(args[3])))
+  ) {
+    const { startConsoleDemo } = await import('./console-http.js')
+    const { origin } = await startConsoleDemo(Number(args[3] ?? 0))
+    return { demo: true, origin }
+  }
   if (args[0] === 'pilot' && args.length <= 2) {
     const { enterprisePilots, verifyPilot } = await import('./pilots.js')
     const ids = args[1] ? [args[1]] : enterprisePilots.map((card) => card.id)
@@ -178,21 +219,43 @@ async function main() {
     if (!ok) process.exitCode = 1
     return { ok, pilots }
   }
-  if (args[0] === 'verify' && args[1] === '--enterprise') {
-    const { verifyEnterprise, enterpriseReportHtml } = await import('./index.js')
+  if (args[0] === 'verify' && (args[1] === '--enterprise' || args[1] === '--production')) {
+    const production = args[1] === '--production'
+    let allowPaid = false,
+      allowLoad = false,
+      config: string | undefined
+    const { verifyEnterprise, verifyProduction, enterpriseReportHtml } = await import('./index.js')
     let output: string | undefined, maxP95Ms: number | undefined
-    for (let i = 2; i < args.length; i += 2) {
-      const value = args[i + 1]
+    for (let i = 2; i < args.length; i++) {
+      if (production && args[i] === '--allow-paid' && !allowPaid) {
+        allowPaid = true
+        continue
+      }
+      if (production && args[i] === '--allow-load' && !allowLoad) {
+        allowLoad = true
+        continue
+      }
+      const flag = args[i]
+      const value = args[++i]
       if (!value?.trim() || value.startsWith('-')) throw new AppError('INVALID_INPUT', usage)
-      if (args[i] === '--output' && !output) output = value
-      else if (args[i] === '--max-p95-ms' && maxP95Ms === undefined && /^\d+$/.test(value))
+      if (production && flag === '--config' && !config) config = value
+      else if (flag === '--output' && !output) output = value
+      else if (flag === '--max-p95-ms' && maxP95Ms === undefined && /^\d+$/.test(value))
         maxP95Ms = Number(value)
       else throw new AppError('INVALID_INPUT', usage)
     }
-    const report = await verifyEnterprise({ maxP95Ms })
+    const input = config ? await readPrivateConfig(config) : {}
+    if (output) await mkdir(output, { mode: 0o700 })
+    const controller = new AbortController()
+    const cancel = () => controller.abort()
+    if (production) process.once('SIGINT', cancel)
+    const report = await (
+      production
+        ? verifyProduction(input, { allowPaid, allowLoad, maxP95Ms, signal: controller.signal })
+        : verifyEnterprise({ maxP95Ms })
+    ).finally(() => process.off('SIGINT', cancel))
     const data = JSON.stringify(report, null, json ? 0 : 2)
     if (output) {
-      await mkdir(output, { mode: 0o700 })
       const options = { flag: 'wx', mode: 0o600 }
       await writeFile(resolve(output, 'report.json'), data + '\n', options)
       await writeFile(resolve(output, 'report.html'), enterpriseReportHtml(report), options)

@@ -1,6 +1,6 @@
 # Enterprise verification · 企业验收
 
-[中文指南](#中文指南) · [Pilot guide](enterprise-guide.md) · [CLI checks](../test/enterprise.test.mjs) · [Sample report](validation/enterprise-demo.json)
+[六项生产验收 / Production checks](production.md) · [管理控制台 / Console](console.md) · [中文指南](#中文指南) · [Pilot guide](enterprise-guide.md) · [CLI checks](../test/enterprise.test.mjs) · [Sample report](validation/enterprise-demo.json)
 
 Use a build of main with Node.js 24.9+. The dev.10 downloads predate these commands. From an installed SDK use `npx --no-install dsh-app` in place of `node dist/cli.js`.
 

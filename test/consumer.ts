@@ -277,3 +277,17 @@ const validateReport = async () => {
   return enterpriseReportHtml(report)
 }
 void validateReport
+
+import { createEnterpriseConsole, createConsoleHandler, verifyProduction,
+  type ProductionConfig, type ConsoleAction } from '@yuhangwu97/dsh-app-sdk'
+const adminPanel = createEnterpriseConsole({tenant:'store',store:memoryCheckpointStore()})
+createConsoleHandler({console:adminPanel,origin:'https://admin.example.org',authenticate:()=>null})
+createTenantGateway({
+  authenticate:()=>null,tenants:[{tenant:'store',agent:{tools:[pilot]},
+    authorizeOperation:adminPanel.grant('support', org.authorizeOperation)}],
+})
+async function reviewProduction(config:ProductionConfig,version:number):Promise<ConsoleAction> {
+  const report:EnterpriseReport = await verifyProduction(config, {allowLoad:false,allowPaid:false})
+  return {version,type:'report',report}
+}
+void reviewProduction

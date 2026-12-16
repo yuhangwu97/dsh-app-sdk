@@ -39,6 +39,10 @@ async function verifyRuntime(cwd) {
   const sdk = join(cwd, 'node_modules', pkg.name)
   assert.deepEqual(JSON.parse(readFileSync(join(sdk, 'package.json'), 'utf8')), pkg)
   // Both emitted JavaScript and public declarations must survive each packaging step.
+  for (const name of ['index.html', 'app.js', 'style.css']) {
+    const file = join('apps', 'console', name)
+    assert.ok(readFileSync(join(sdk, file)).equals(readFileSync(file)), file)
+  }
   const dist = join(sdk, 'dist')
   const files = (await readdir('dist', { recursive: true })).sort()
   assert.deepEqual((await readdir(dist, { recursive: true })).sort(), files)
@@ -79,6 +83,12 @@ try {
   run(cli, ['plugins', 'verify', 'dsh-plugin-service-desk/plugins.json', '--json'])
   run(cli, ['doctor', '--json'])
   run(cli, ['verify', '--enterprise', '--json', '--output', join(dir, 'acceptance')])
+  run(process.execPath, ['--input-type=module', '-e', `
+    import { verifyProduction, createConsoleHandler, createEnterpriseConsole } from '${pkg.name}'
+    const report = await verifyProduction()
+    if (report.ok || report.checks.filter(c => c.status === 'pending').length !== 6) process.exitCode = 1
+  `])
+  console.log('PASS installed production gate and console assets')
   run(cli, ['pilot', '--json'])
   run(cli, ['plugins', 'inspect', './dsh-plugin-service-desk', '--json'])
   run(cli, ['plugins', 'verify', manifest, '--json'])

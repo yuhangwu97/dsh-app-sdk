@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta name="referrer" content="no-referrer" />
+    <title>企业管理控制台 · DSH App SDK</title>
+    <link href="/style.css" rel="stylesheet" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <section id="signin">
+      <div class="welcome">
+        <div class="wordmark"><span class="brand"></span>DSH App SDK</div>
+        <div class="welcome-title">
+          <h1>企业 AI 管理控制台</h1>
+          <p>管理成员权限、应用预算和业务审批，核对操作记录与上线验收结果。</p>
+        </div>
+        <svg class="network" viewBox="0 0 640 290" fill="none" aria-hidden="true">
+          <g stroke="currentColor" stroke-width="1.4" stroke-linejoin="round">
+            <path
+              opacity=".4"
+              d="M0 127l217 109 178-89 137 69 108-54M0 166l217 109 178-89 137 69 108-54M0 88l217 109 178-89 137 69 108-54M0 49l217 109 178-89 137 69 108-54"
+            />
+            <path d="M0 147l100 50 217-109 168 84 155-78M0 186l100 50 217-109 168 84 155-78" />
+            <g fill="#10473e">
+              <path
+                d="M58 176l42-21 42 21v23l-42 21-42-21zM443 174l42-21 42 21v23l-42 21-42-21zM537 96l42-21 42 21v23l-42 21-42-21zM171 100l42-21 42 21v23l-42 21-42-21z"
+              />
+              <path
+                d="M58 176l42 21 42-21m-42 21v23m343-46 42 21 42-21m-42 21v23m52-122 42 21 42-21m-42 21v23m-408-40 42 21 42-21m-42 21v23"
+              />
+            </g>
+            <g stroke="#9cfed2" stroke-width="2" fill="#116852">
+              <path d="M239 115l78-39 78 39v16l-78 39-78-39z" />
+              <path d="M239 90l78-39 78 39v16l-78 39-78-39z" />
+              <path d="M239 65l78-39 78 39v16l-78 39-78-39z" />
+              <path fill="#258366" d="M239 65l78-39 78 39-78 39z" />
+              <path fill="#b6ffd5" d="M285 65l32-16 32 16-32 16z" />
+            </g>
+          </g>
+        </svg>
+      </div>
+      <div class="entry">
+        <div class="login-panel">
+          <h2>登录控制台</h2>
+          <p id="login-hint">请使用当前组织签发的访问令牌。</p>
+          <div id="demos" hidden>
+            <button type="button" class="primary" id="demo-admin">管理员演示</button>
+            <div class="pair">
+              <button type="button" id="demo-reviewer">审批员演示</button>
+              <button type="button" id="demo-auditor">审计员演示</button>
+            </div>
+            <div class="divider">或使用访问令牌</div>
+          </div>
+          <form id="login" autocomplete="off">
+            <label for="token">访问令牌</label>
+            <input
+              type="password"
+              id="token"
+              autocomplete="off"
+              placeholder="输入访问令牌"
+              required
+              spellcheck="false"
+            />
+            <button class="primary" type="submit">登录</button>
+          </form>
+          <div id="login-error" class="error" role="alert"></div>
+          <small>令牌仅在当前页面使用，刷新浏览器后需要重新登录。</small>
+        </div>
+      </div>
+    </section>
+    <div id="shell" hidden>
+      <button type="button" id="shade" aria-label="收起导航" hidden></button>
+      <aside id="sidebar">
+        <div class="wordmark"><span class="brand"></span>DSH App SDK</div>
+        <span class="group-name">工作台</span>
+        <nav id="nav" aria-label="控制台导航"></nav>
+        <div class="session">
+          <span class="avatar" id="initial"></span>
+          <div><strong id="identity"></strong><small id="role"></small></div>
+          <button type="button" id="logout" aria-label="退出登录" title="退出登录"></button>
+        </div>
+      </aside>
+      <div class="workspace">
+        <header>
+          <button
+            id="menu"
+            type="button"
+            aria-label="切换导航"
+            aria-controls="sidebar"
+            aria-expanded="false"
+          ></button>
+          <div id="tenant"></div>
+          <span id="environment"></span>
+          <button type="button" id="refresh">刷新</button>
+        </header>
+        <main id="main" tabindex="-1"></main>
+      </div>
+    </div>
+    <dialog id="editor" aria-labelledby="dialog-title"></dialog>
+    <div id="notice" role="status" aria-live="polite" hidden></div>
+    <noscript>控制台需要浏览器启用 JavaScript。</noscript>
+  </body>
+</html>

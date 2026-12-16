@@ -49,6 +49,16 @@ function show(filter = 'all') {
             : t('估算费用（微单位） ', 'Estimated microunits ') + metrics.estimatedMicrounits
       title.append(cell('small', text))
     }
+    if (check.evidence) {
+      title.append(
+        cell(
+          'small',
+          Object.entries(check.evidence)
+            .map(([k, v]) => k + ' ' + v)
+            .join(' · '),
+        ),
+      )
+    }
     row.append(
       title,
       cell('span', scope === 'local' ? t('本地', 'Local') : t('目标环境', 'Target')),

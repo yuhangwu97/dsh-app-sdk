@@ -69,6 +69,10 @@ From the built checkout, run `node dist/cli.js init knowledge handbook` to creat
 
 For operation grants, answer validation and write recovery, run `npm ci --ignore-scripts` and `npm run build` in a **0.1.0-dev.11 source checkout** from `main`. These features are unavailable in the dev.10 release above. [Enterprise guide](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/enterprise-guide/) · [Version details](docs/distribution.md)
 
+**[Enterprise console](docs/console.md)** · **[Six production checks](docs/production.md)**
+
+From a build of **main**, run `node dist/cli.js console --demo` and open the printed loopback URL. Manage members, app budgets and approvals, review events and import reports. The demo uses synthetic data. Run `node dist/cli.js verify --production --output production-01` to see missing evidence. With no configuration, all six targets remain pending and the command exits with code 1. The published dev.10 package predates both commands.
+
 [Enterprise checks](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/acceptance/) · [Industry pilots and connectors](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/pilots/) · [Knowledge test lab](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/quality/)
 
 After building main, generate JSON and standalone HTML in a new directory, exercise nine read-only pilot scenarios or scaffold a finance project.

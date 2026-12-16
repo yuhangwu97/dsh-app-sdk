@@ -1,0 +1,911 @@
+// All API data is rendered as text. Tokens and tenant state live in this module only.
+const el = (id) => document.getElementById(id)
+const editor = el('editor')
+let state, token, flashTimer
+let pending = false
+let session = 0
+let demo = false
+const roles = { admin: '管理员', reviewer: '审批员', auditor: '审计员', member: '成员' }
+const actions = {
+  member: '更新成员',
+  app: '更新应用',
+  approve: '通过审批',
+  reject: '驳回审批',
+  report: '导入报告',
+  submit: '提交审批',
+  reserve: '预占预算',
+  settle: '结算费用',
+  bootstrap: '初始化',
+}
+const labels = {
+  access: '组织权限与离职撤权',
+  connector: '连接器字段与隔离',
+  answer: '引用与报销结论',
+  audit: '脱敏审计与审批回执',
+  recovery: '流程重开与重复审批',
+  budget: '预算与模型选择',
+  governance: '制度过期与撤回',
+  isolation: '双租户并发读取',
+  directory: '员工登录与离职撤权',
+  externalKnowledge: '外部知识库权限',
+  liveModel: '真实模型业务评测',
+  billing: '供应商账单核对',
+  restore: '目标环境容灾恢复',
+  sustainedLoad: '持续负载与容量',
+}
+const statuses = {
+  enabled: '已启用',
+  disabled: '已停用',
+  pending: '待审批',
+  approved: '已通过',
+  rejected: '已驳回',
+  passed: '通过',
+  failed: '失败',
+  waiting: '待验',
+}
+const paths = {
+  overview: 'M3 3h7v8H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 15h7v6H3z',
+  members:
+    'M16 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M17 4a4 4 0 0 1 0 7m1 4a5 5 0 0 1 4 5',
+  apps: 'M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5',
+  approvals: 'M8 4H4v17h16V4h-4M8 2h8v5H8zm0 12 3 3 5-6',
+  audit: 'M12 21H4V3h16v7M8 8h8M8 12h3m9 4a4 4 0 1 1-8 0 4 4 0 1 1 8 0m-1 3 3 3',
+  report: 'M12 2 3 6v5c0 6 6 10 9 11 3-1 9-5 9-11V6zM8 12l3 3 5-6',
+  logout: 'M10 3H4v18h6m-1-9h12m-5-5 5 5-5 5',
+  menu: 'M3 6h18M3 12h18M3 18h18',
+  refresh: 'M20 3v6h-6M4 21v-6h6M20 9A8.5 8.5 0 0 0 4 8m0 7a8.5 8.5 0 0 0 16 1',
+  next: 'm9 5 7 7-7 7',
+  plus: 'M12 4v16M4 12h16',
+  organization: 'M2 21h20M4 20V4h10v16m0-11h6v11M8 8h2m-2 4h2m-2 4h2',
+  upload: 'M4 15v5h16v-5M12 3v12M6 9l6-6 6 6',
+  money: 'M3 5h18v14H3zM4 9h16M7 15h4',
+  close: 'M6 6l12 12M6 18 18 6',
+  check: 'M4 12l5 5L20 6',
+  alert: 'M12 7v6m0 4v.1M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',
+}
+function svg(tag, attributes) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag)
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value)
+  return node
+}
+function icon(name) {
+  const node = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', class: 'icon' })
+  node.append(svg('path', { d: paths[name] }))
+  return node
+}
+for (const span of document.querySelectorAll('.brand')) {
+  const mark = svg('svg', { viewBox: '0 0 28 28', 'aria-hidden': 'true' })
+  mark.append(
+    svg('path', { d: 'M0 0H16L28 12V28H12L0 16H12L18 22H22V15L13 6H0Z', fill: '#7df3c5' }),
+    svg('path', { d: 'M0 7H10L18 15H7L0 9Z', fill: '#dcff9e' }),
+  )
+  span.append(mark)
+}
+function node(tag, cls, ...children) {
+  const result = document.createElement(tag)
+  if (cls) result.className = cls
+  result.append(...children.filter((child) => child !== undefined && child !== null))
+  return result
+}
+const div = (cls, ...children) => node('div', cls, ...children)
+const span = (cls, ...children) => node('span', cls, ...children)
+const small = (text) => node('small', '', text)
+function button(label, handler, cls = '', symbol) {
+  const b = node('button', cls, symbol && icon(symbol), label)
+  b.type = 'button'
+  b.onclick = handler
+  return b
+}
+const badge = (status) => span('badge ' + status, statuses[status])
+function jump(text, page) {
+  const result = node('a', 'link', text, icon('next'))
+  result.href = '#' + page
+  return result
+}
+function empty(text) {
+  return div('empty', text)
+}
+function money(value) {
+  const units = BigInt(value)
+  if (units < 0n) return '−' + money(-units)
+  const rest = String(units % 1000000n)
+    .padStart(6, '0')
+    .replace(/0+$/, '')
+  return '¥' + (units / 1000000n).toLocaleString('en-US') + '.' + rest.padEnd(2, '0')
+}
+function toUnits(text) {
+  if (!/^\d{1,10}(?:\.\d{1,6})?$/.test(text)) return null
+  const [integer, fraction = ''] = text.split('.')
+  const amount = Number(integer + fraction.padEnd(6, '0'))
+  return Number.isSafeInteger(amount) ? amount : null
+}
+const format = new Intl.DateTimeFormat('zh-CN', {
+  dateStyle: 'medium',
+  timeStyle: 'medium',
+  hour12: false,
+})
+const stamp = (value) => (Number.isNaN(Date.parse(value)) ? '—' : format.format(new Date(value)))
+const nameOf = (id) => state.members.find((member) => member.id === id)?.name ?? id
+const appName = (id) => state.apps.find((app) => app.id === id)?.name ?? id
+const admin = () => state.role === 'admin'
+const awaiting = () => state.approvals.filter((row) => row.status === 'pending')
+const canReview = (row) =>
+  row.status === 'pending' &&
+  row.applicant !== state.actor &&
+  ['admin', 'reviewer'].includes(state.role)
+const latest = () => [...state.events].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+const program = {
+  overview: ['工作总览', overview],
+  members: ['成员与权限', members],
+  apps: ['应用与预算', applications],
+  approvals: ['审批收件箱', approvals],
+  audit: ['操作审计', audit],
+  report: ['生产验收', report],
+}
+function route() {
+  const key = location.hash.slice(1)
+  return Object.hasOwn(program, key) ? key : 'overview'
+}
+function closeMenu() {
+  el('sidebar').classList.remove('open')
+  el('shade').hidden = true
+  el('menu').setAttribute('aria-expanded', 'false')
+}
+function flash(text, problem = false) {
+  clearTimeout(flashTimer)
+  const notice = el('notice')
+  notice.replaceChildren(icon(problem ? 'alert' : 'check'), text)
+  notice.className = problem ? 'problem' : ''
+  notice.hidden = false
+  flashTimer = setTimeout(() => (notice.hidden = true), problem ? 8000 : 3500)
+}
+function busy(value) {
+  pending = value
+  el('refresh').disabled = value
+  el('refresh').classList.toggle('spinning', value)
+  el('token').disabled = value
+  for (const b of document.querySelectorAll('#signin button,#editor button')) b.disabled = value
+}
+function logout(message = '') {
+  session++
+  queries.clear()
+  token = state = undefined
+  editor.close()
+  closeMenu()
+  el('notice').hidden = true
+  el('shell').hidden = true
+  for (const id of ['identity', 'role', 'initial', 'main', 'tenant', 'nav', 'editor'])
+    el(id).replaceChildren()
+  document.title = '企业管理控制台 · DSH App SDK'
+  el('signin').hidden = false
+  el('token').value = ''
+  el('login-error').textContent = message
+  busy(false)
+  if (location.hash) history.replaceState(null, '', location.pathname)
+}
+async function request(credential, payload) {
+  const headers = { Authorization: 'Bearer ' + credential }
+  if (payload) headers['Content-Type'] = 'application/json'
+  const response = await fetch(payload ? '/api/action' : '/api/state', {
+    headers,
+    method: payload ? 'POST' : 'GET',
+    body: payload ? JSON.stringify(payload) : undefined,
+    signal: AbortSignal.timeout(20000),
+    cache: 'no-store',
+    redirect: 'error',
+    credentials: 'omit',
+  })
+  if (response.status === 401) throw Error('LOGIN')
+  const result = await response.json()
+  if (!response.ok) throw Error(result.code)
+  return result
+}
+async function load(credential, payload) {
+  if (pending || !credential) return
+  const current = session
+  const first = !state
+  busy(true)
+  el('login-error').textContent = ''
+  const error = el('form-error')
+  if (error) error.textContent = ''
+  try {
+    const result = await request(credential, payload)
+    if (current !== session) return
+    token = credential
+    state = result
+    el('token').value = ''
+    editor.close()
+    editor.replaceChildren()
+    if (payload) queries.delete(route())
+    render()
+    if (!first) flash(payload ? '已保存更改' : '数据已刷新')
+  } catch (e) {
+    if (current !== session) return
+    if (e.message === 'LOGIN')
+      return logout(first ? '登录失败，请核对访问令牌。' : '登录已失效，请重新登录。')
+    if (!payload && e.message === 'DENIED') return logout('当前账号没有控制台访问权限。')
+    const conflict = e.message === 'REVISION_CONFLICT'
+    const message = conflict
+      ? '数据已变更，请刷新后核对再操作。'
+      : e.message === 'DENIED'
+        ? '当前账号没有操作权限。'
+        : e.message === 'QUOTA_EXCEEDED'
+          ? '预算不能低于已用和预占之和。'
+          : e.message === 'INVALID_INPUT'
+            ? '提交内容无效，请核对字段与业务约束。'
+            : payload
+              ? '未取得操作结果，请刷新并核对记录后再操作。'
+              : '读取失败，请检查服务连接。'
+    if (first) el('login-error').textContent = message
+    else if (editor.open && !conflict) el('form-error').textContent = message
+    else {
+      editor.close()
+      flash(message, true)
+    }
+  } finally {
+    if (current === session) busy(false)
+  }
+}
+function render(reset = false) {
+  if (!state) return
+  closeMenu()
+  const key = route()
+  el('signin').hidden = true
+  el('shell').hidden = false
+  el('identity').textContent = nameOf(state.actor)
+  el('identity').title = state.actor
+  el('initial').textContent = Array.from(nameOf(state.actor))[0]
+  el('role').textContent = roles[state.role]
+  el('tenant').replaceChildren(icon('organization'), state.tenant)
+  el('environment').textContent = demo ? '演示环境' : '企业控制台'
+  const nav = el('nav')
+  nav.replaceChildren()
+  for (const [id, [label]] of Object.entries(program)) {
+    if (id === 'audit') nav.append(span('group-name', '安全与合规'))
+    const item = node('a', 'nav-item', icon(id), label)
+    item.href = '#' + id
+    if (id === key) item.setAttribute('aria-current', 'page')
+    if (id === 'approvals' && awaiting().length)
+      item.append(span('counter', String(awaiting().length)))
+    item.onclick = closeMenu
+    nav.append(item)
+  }
+  const [title, draw] = program[key]
+  document.title = title + ' · DSH App SDK'
+  const main = el('main')
+  main.replaceChildren()
+  draw(main, title)
+  if (reset) {
+    window.scrollTo(0, 0)
+    main.focus({ preventScroll: true })
+  }
+}
+
+function heading(title, description, action) {
+  return div('heading', div('', node('h1', '', title), node('p', 'muted', description)), action)
+}
+function section(title, target, child) {
+  return node(
+    'section',
+    'panel',
+    div('section-title', node('h2', '', title), jump('查看全部', target)),
+    child,
+  )
+}
+function table(headers, rows) {
+  if (!rows.length) return empty('暂无符合条件的记录')
+  return div(
+    'scroll',
+    node(
+      'table',
+      '',
+      node('thead', '', node('tr', '', ...headers.map((h) => node('th', '', h)))),
+      node(
+        'tbody',
+        '',
+        ...rows.map((row) =>
+          node(
+            'tr',
+            '',
+            ...row.map((cell, i) => {
+              const td = node('td', '', cell)
+              td.dataset.column = headers[i]
+              return td
+            }),
+          ),
+        ),
+      ),
+    ),
+  )
+}
+function identity(name, id) {
+  return div('person', span('avatar', Array.from(name)[0]), div('title', name, small(id)))
+}
+function progress(used, total) {
+  const bar = node('progress', '')
+  bar.max = total || 1
+  bar.value = Math.min(total, used)
+  bar.setAttribute('aria-label', '已使用及预占比例')
+  return bar
+}
+function stat(page, symbol, label, value, note) {
+  const item = node('a', '')
+  item.href = '#' + page
+  item.className = 'stat'
+  item.replaceChildren(
+    span('stat-title', icon(symbol), label),
+    node('strong', 'numeric', value),
+    small(note),
+  )
+  return item
+}
+function overview(main, title) {
+  const live = state.members.filter((m) => m.active).length
+  const enabled = state.apps.filter((app) => app.enabled).length
+  const pendingRows = awaiting()
+  const sum = (key) => state.apps.reduce((amount, app) => amount + BigInt(app[key]), 0n)
+  const target = state.report?.checks.filter((item) => item.scope === 'target') ?? []
+  const count = target.filter((c) => c.status === 'passed').length
+  const stats = div(
+    'panel stats',
+    stat('members', 'members', '活跃成员', live, '共 ' + state.members.length + ' 位成员'),
+    stat('apps', 'apps', '已启用应用', enabled, '共 ' + state.apps.length + ' 个应用'),
+    stat('apps', 'money', '已用金额', money(sum('spent')), '另有 ' + money(sum('held')) + ' 预占'),
+    stat(
+      'approvals',
+      'approvals',
+      '待审批',
+      pendingRows.length,
+      pendingRows.filter(canReview).length + ' 项可由你处理',
+    ),
+  )
+  const budget = section(
+    '应用预算',
+    'apps',
+    table(
+      ['应用', '状态', '已用及预占 / 预算'],
+      state.apps
+        .slice(0, 5)
+        .map((app) => [
+          div('title', app.name),
+          badge(app.enabled ? 'enabled' : 'disabled'),
+          div(
+            'meter',
+            span('', money(app.spent + app.held), ' / ', money(app.budget)),
+            progress(app.spent + app.held, app.budget),
+          ),
+        ]),
+    ),
+  )
+  const checks = div('checks')
+  if (target.length) {
+    const gauge = svg('svg', { viewBox: '0 0 100 100', class: 'gauge', 'aria-hidden': 'true' })
+    const circle = { cx: 50, cy: 50, r: 41, pathLength: 100, fill: 'none', 'stroke-width': 9 }
+    gauge.append(
+      svg('circle', { ...circle, stroke: '#e7efed' }),
+      svg('circle', {
+        ...circle,
+        stroke: '#008267',
+        'stroke-dasharray': (100 * count) / target.length + ' 100',
+        transform: 'rotate(-90 50 50)',
+      }),
+    )
+    checks.append(
+      div('ring', gauge, node('strong', '', count, ' / ', target.length)),
+      div(
+        'target-list',
+        ...target.map((row) =>
+          div(
+            'check-row',
+            labels[row.id],
+            badge(row.status === 'pending' ? 'waiting' : row.status),
+          ),
+        ),
+      ),
+    )
+  } else checks.append(empty('暂无已导入的验收记录'))
+  const approvals = section(
+    '待审批事项',
+    'approvals',
+    pendingRows.length
+      ? div(
+          'list',
+          ...pendingRows
+            .slice(0, 4)
+            .map((row) =>
+              div(
+                'approval-item',
+                div('title', row.summary, small(nameOf(row.applicant) + ' · ' + appName(row.app))),
+                node('strong', 'numeric', money(row.amount)),
+                canReview(row)
+                  ? button('处理', () => review(row), 'compact')
+                  : jump('详情', 'approvals'),
+              ),
+            ),
+        )
+      : empty('当前没有待审批的事项'),
+  )
+  const activity = section(
+    '最近操作',
+    'audit',
+    state.events.length
+      ? div(
+          'list',
+          ...latest()
+            .slice(0, 4)
+            .map((event) =>
+              div(
+                'event',
+                span('dot'),
+                div(
+                  'title',
+                  nameOf(event.actor),
+                  ' · ',
+                  actions[event.action] ?? event.action,
+                  small(stamp(event.at)),
+                ),
+              ),
+            ),
+        )
+      : empty('暂无操作记录'),
+  )
+  main.append(
+    heading(
+      title,
+      '组织版本 ' +
+        state.version +
+        ' · 数据更新于 ' +
+        new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+    ),
+    stats,
+    div('dashboard', budget, section('目标环境验收', 'report', checks), approvals, activity),
+  )
+}
+
+// Rebuild only the result area while the user types, preserving selection and focus.
+const queries = new Map()
+function listing(main, placeholder, filters, draw) {
+  const key = route()
+  const previous = queries.get(key)
+  const search = node('input', 'search')
+  search.type = 'search'
+  search.placeholder = placeholder
+  search.setAttribute('aria-label', placeholder)
+  search.value = previous?.text ?? ''
+  const select = node('select', '')
+  select.setAttribute('aria-label', '按类型或状态筛选')
+  for (const [value, label] of Object.entries(filters)) select.add(new Option(label, value))
+  if (previous && Object.hasOwn(filters, previous.value)) select.value = previous.value
+  const result = div('result')
+  function filter() {
+    const query = search.value.trim().toLowerCase()
+    queries.set(key, { text: search.value, value: select.value })
+    const matches = (...values) =>
+      values.some((value) =>
+        String(value ?? '')
+          .toLowerCase()
+          .includes(query),
+      )
+    result.replaceChildren(draw(matches, select.value))
+  }
+  search.oninput = select.onchange = filter
+  main.append(div('panel', div('controls', search, select), result))
+  filter()
+}
+function members(main, title) {
+  main.append(
+    heading(
+      title,
+      '按组织角色控制访问权限，停用后该成员将无法继续访问。',
+      admin() ? button('新增成员', () => editMember(), 'primary', 'plus') : undefined,
+    ),
+  )
+  listing(main, '搜索姓名、成员 ID 或部门', { all: '全部角色', ...roles }, (matches, role) =>
+    table(
+      ['成员', '部门', '角色', '状态', '操作'],
+      state.members
+        .filter((m) => matches(m.name, m.id, m.department) && (role === 'all' || m.role === role))
+        .map((m) => [
+          identity(m.name, m.id),
+          m.department,
+          roles[m.role],
+          badge(m.active ? 'enabled' : 'disabled'),
+          admin() ? button('编辑', () => editMember(m), 'compact') : '只读',
+        ]),
+    ),
+  )
+}
+function applications(main, title) {
+  main.append(
+    heading(
+      title,
+      '金额单位为人民币元，预算使用情况包括实际支出和待结算预占。',
+      admin() ? button('新增应用', () => editApp(), 'primary', 'plus') : undefined,
+    ),
+  )
+  listing(
+    main,
+    '搜索应用名称或 ID',
+    { all: '全部状态', enabled: '已启用', disabled: '已停用' },
+    (matches, status) =>
+      table(
+        ['应用', '访问', '预算上限', '已用', '预占', '剩余', '操作'],
+        state.apps
+          .filter(
+            (a) =>
+              matches(a.name, a.id) && (status === 'all' || a.enabled === (status === 'enabled')),
+          )
+          .map((a) => [
+            div('title', a.name, small(a.id)),
+            badge(a.enabled ? 'enabled' : 'disabled'),
+            money(a.budget),
+            money(a.spent),
+            money(a.held),
+            div('meter', money(a.budget - a.spent - a.held), progress(a.spent + a.held, a.budget)),
+            admin() ? button('配置', () => editApp(a), 'compact') : '只读',
+          ]),
+      ),
+  )
+}
+function approvals(main, title) {
+  main.append(heading(title, '待审批 ' + awaiting().length + ' 项。审批人不能处理自己的申请。'))
+  listing(
+    main,
+    '搜索申请、编号、申请人或应用',
+    { all: '全部状态', pending: '待审批', approved: '已通过', rejected: '已驳回' },
+    (matches, status) =>
+      table(
+        ['申请事项', '申请人', '应用', '金额', '状态', '审批人', '操作'],
+        state.approvals
+          .filter(
+            (a) =>
+              matches(a.id, a.summary, a.applicant, nameOf(a.applicant), a.app, appName(a.app)) &&
+              (status === 'all' || status === a.status),
+          )
+          .map((a) => [
+            div('title', a.summary, small(a.id)),
+            nameOf(a.applicant),
+            appName(a.app),
+            money(a.amount),
+            badge(a.status),
+            a.reviewer ? nameOf(a.reviewer) : '—',
+            canReview(a)
+              ? button('处理', () => review(a), 'compact')
+              : a.status === 'pending' && a.applicant === state.actor
+                ? '本人申请'
+                : '只读',
+          ]),
+      ),
+  )
+}
+function audit(main, title) {
+  main.append(heading(title, '按发生时间从新到旧排列，时间显示为浏览器本地时间。'))
+  listing(main, '搜索操作人、动作或对象 ID', { all: '全部操作', ...actions }, (matches, action) =>
+    table(
+      ['操作时间', '操作人', '动作', '对象'],
+      latest()
+        .filter(
+          (e) =>
+            matches(
+              e.actor,
+              nameOf(e.actor),
+              e.action,
+              actions[e.action],
+              e.target,
+              e.at,
+              stamp(e.at),
+            ) &&
+            (action === 'all' || e.action === action),
+        )
+        .map((e) => [
+          stamp(e.at),
+          identity(nameOf(e.actor), e.actor),
+          actions[e.action] ?? e.action,
+          node('code', '', e.target),
+        ]),
+    ),
+  )
+}
+const metrics = {
+  concurrent: '并发',
+  p95Ms: 'P95（毫秒）',
+  cases: '样本',
+  correct: '符合预期',
+  estimatedMicrounits: '估算费用（微单位）',
+}
+function report(main, title) {
+  main.append(
+    heading(
+      title,
+      '导入记录不代表可信线上凭证。请同步核对目标环境与原始回执。',
+      admin() ? button('导入报告', importReport, 'primary', 'upload') : undefined,
+    ),
+  )
+  const r = state.report
+  if (!r)
+    return main.append(
+      div('panel', empty('暂无验收结果，请导入企业验收命令生成的 report.json 文件。')),
+    )
+  const counts = (status) => r.checks.filter((row) => row.status === status).length
+  main.append(
+    div(
+      'summary',
+      node('strong', '', r.complete ? '全部检查通过' : r.ok ? '目标环境待验' : '未达到要求'),
+      span('muted', stamp(r.checkedAt)),
+      badge('passed'),
+      String(counts('passed')),
+      badge('failed'),
+      String(counts('failed')),
+      badge('waiting'),
+      String(counts('pending')),
+    ),
+  )
+  listing(
+    main,
+    '搜索检查项或 ID',
+    {
+      all: '全部检查',
+      target: '目标环境',
+      local: '本地',
+      pending: '待验',
+      failed: '失败',
+      passed: '通过',
+    },
+    (matches, filter) =>
+      table(
+        ['检查项', '范围', '状态', '耗时', '指标'],
+        r.checks
+          .filter((c) => matches(c.id, labels[c.id]) && ['all', c.status, c.scope].includes(filter))
+          .map((c) => [
+            div('title', labels[c.id] ?? c.id, small(c.id)),
+            c.scope === 'local' ? '本地' : '目标环境',
+            badge(c.status === 'pending' ? 'waiting' : c.status),
+            c.status === 'pending' ? '—' : c.durationMs + ' ms',
+            Object.entries(c.metrics ?? c.evidence ?? {})
+              .map(([key, v]) => (metrics[key] ?? key) + ' ' + v)
+              .join(' · ') || '—',
+          ]),
+      ),
+  )
+}
+
+function edit(title, fields, payload, submit = '保存') {
+  if (pending) return
+  const version = state.version
+  const heading = node('h2', '', title)
+  heading.id = 'dialog-title'
+  const close = button('', () => editor.close(), 'plain', 'close')
+  close.setAttribute('aria-label', '关闭')
+  const error = div('error')
+  error.id = 'form-error'
+  error.role = 'alert'
+  const save = node('button', 'primary', submit)
+  save.type = 'submit'
+  const form = node(
+    'form',
+    'sheet',
+    div('section-title', heading, close),
+    ...fields,
+    error,
+    div(
+      'actions',
+      button('取消', () => editor.close()),
+      save,
+    ),
+  )
+  form.onsubmit = async (event) => {
+    event.preventDefault()
+    if (pending) return
+    const current = session
+    try {
+      const data = await payload()
+      if (current !== session || !editor.open || !form.isConnected) return
+      if (data) await load(token, { version, ...data })
+    } catch (e) {
+      error.textContent = e.message
+    }
+  }
+  editor.replaceChildren(form)
+  editor.showModal()
+}
+function field(label, input, help) {
+  return node('label', 'field', label, input, help ? small(help) : undefined)
+}
+function textInput(value = '', readonly = false) {
+  const input = node('input', '')
+  input.type = 'text'
+  input.value = value
+  input.required = true
+  input.maxLength = 100
+  input.readOnly = readonly
+  return input
+}
+function idInput(item) {
+  const id = textInput(item?.id, !!item)
+  id.pattern = '[a-zA-Z0-9_\\-]{1,64}'
+  id.maxLength = 64
+  return id
+}
+function toggle(label, initial, disabled = false) {
+  const input = node('input', '')
+  input.type = 'checkbox'
+  input.checked = initial
+  input.disabled = disabled
+  return { input, field: node('label', 'toggle', label, input) }
+}
+function editMember(item) {
+  const id = idInput(item)
+  const self = item?.id === state.actor
+  const name = textInput(item?.name)
+  const department = textInput(item?.department)
+  const role = node('select', '')
+  for (const [key, label] of Object.entries(roles)) role.add(new Option(label, key))
+  role.value = item?.role ?? 'member'
+  role.disabled = self
+  const active = toggle('启用成员', item?.active ?? true, self)
+  edit(
+    item ? '编辑成员' : '新增成员',
+    [
+      field('成员 ID', id, item ? '' : '1 至 64 位字母、数字、下划线或短横线'),
+      field('姓名', name),
+      field('部门', department),
+      field('角色', role, self ? '不可停用自己或更改自己的角色。' : ''),
+      active.field,
+    ],
+    () => {
+      if (!item && state.members.some((row) => row.id === id.value))
+        throw Error('成员 ID 已存在，请改用编辑。')
+      return {
+        type: 'member',
+        id: id.value,
+        name: name.value.trim(),
+        department: department.value.trim(),
+        role: role.value,
+        active: active.input.checked,
+      }
+    },
+  )
+}
+function editApp(item) {
+  const id = idInput(item)
+  const name = textInput(item?.name)
+  const budget = textInput(item ? money(item.budget).slice(1).replaceAll(',', '') : '')
+  budget.inputMode = 'decimal'
+  budget.placeholder = '0.00'
+  const enabled = toggle('允许访问应用', item?.enabled ?? false)
+  edit(
+    item ? '配置应用' : '新增应用',
+    [
+      field('应用 ID', id, item ? '' : '1 至 64 位字母、数字、下划线或短横线'),
+      field('应用名称', name),
+      field(
+        '预算上限（元）',
+        budget,
+        item ? '已用及预占 ' + money(item.spent + item.held) : '支持最多六位小数',
+      ),
+      enabled.field,
+    ],
+    () => {
+      if (!item && state.apps.some((row) => row.id === id.value))
+        throw Error('应用 ID 已存在，请改用配置。')
+      const amount = toUnits(budget.value.trim())
+      if (amount === null) throw Error('请输入有效金额，最多六位小数。')
+      if (item && item.budget !== amount && amount < item.spent + item.held)
+        throw Error('预算不能低于已用和预占之和。')
+      return {
+        type: 'app',
+        id: id.value,
+        name: name.value.trim(),
+        enabled: enabled.input.checked,
+        budget: amount,
+      }
+    },
+  )
+}
+function review(row) {
+  const canApprove =
+    state.apps.some((a) => a.id === row.app && a.enabled) &&
+    state.members.some((m) => m.id === row.applicant && m.active)
+  const decision = node('select', '')
+  decision.add(new Option('请选择审批决定', ''))
+  if (canApprove) decision.add(new Option('通过', 'approve'))
+  decision.add(new Option('驳回', 'reject'))
+  decision.required = true
+  edit(
+    '处理审批',
+    [
+      div(
+        'detail',
+        node('strong', '', row.summary),
+        small('编号 ' + row.id),
+        div('', nameOf(row.applicant) + ' · ' + appName(row.app)),
+        node('strong', 'numeric', money(row.amount)),
+      ),
+      field(
+        '审批决定',
+        decision,
+        canApprove ? '提交后无法重复审批。' : '申请人或应用已停用，当前仅可驳回。',
+      ),
+    ],
+    () => ({ type: 'review', id: row.id, decision: decision.value }),
+    '确认提交',
+  )
+}
+function importReport() {
+  const input = node('input', '')
+  input.type = 'file'
+  input.accept = '.json,application/json'
+  input.required = true
+  edit(
+    '导入验收报告',
+    [
+      field('报告文件', input, '选择 verify --enterprise 输出的 report.json，最大 64 KiB。'),
+      small('导入后将替换当前验收记录。仅使用已核对来源且不含敏感数据的报告。'),
+    ],
+    async () => {
+      const file = input.files[0]
+      if (!file || file.size > 65536) throw Error('文件过大或未选择。')
+      let report
+      try {
+        report = JSON.parse(await file.text())
+      } catch {
+        throw Error('无法读取 JSON 报告。')
+      }
+      if (!Array.isArray(report?.checks) || report.schemaVersion !== 1)
+        throw Error('请选择版本 1 的企业验收报告。')
+      return { type: 'report', report }
+    },
+    '确认导入',
+  )
+}
+editor.oncancel = (event) => {
+  if (pending) event.preventDefault()
+}
+window.addEventListener('hashchange', () => {
+  if (editor.open && !pending) editor.close()
+  render(true)
+})
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') closeMenu()
+})
+el('menu').append(icon('menu'))
+el('menu').onclick = () => {
+  if (!el('shade').hidden) return closeMenu()
+  el('sidebar').classList.add('open')
+  el('shade').hidden = false
+  el('menu').setAttribute('aria-expanded', 'true')
+}
+el('shade').onclick = closeMenu
+el('logout').append(icon('logout'))
+el('logout').onclick = () => logout()
+el('refresh').prepend(icon('refresh'))
+el('refresh').onclick = () => load(token)
+el('login').onsubmit = (e) => {
+  e.preventDefault()
+  const credential = el('token').value.trim()
+  el('token').value = ''
+  if (!credential) {
+    el('login-error').textContent = '请输入访问令牌。'
+    return
+  }
+  load(credential)
+}
+fetch('/api/info', {
+  cache: 'no-store',
+  credentials: 'omit',
+  redirect: 'error',
+  signal: AbortSignal.timeout(8000),
+})
+  .then((res) => (res.ok ? res.json() : null))
+  .then((info) => {
+    if (info?.demo !== true) return
+    demo = true
+    el('demos').hidden = false
+    el('login-hint').textContent = '演示环境使用合成数据。请选择一个角色体验。'
+    for (const role of ['admin', 'reviewer', 'auditor']) {
+      el('demo-' + role).onclick = () => load('demo-' + role)
+    }
+    document.querySelector('#login button').className = ''
+    el('environment').textContent = '演示环境'
+  })
+  .catch(() => {})

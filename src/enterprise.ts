@@ -280,7 +280,7 @@ export async function verifyEnterprise(options: EnterpriseVerification = {}) {
   if (
     !Number.isSafeInteger(timeoutMs) ||
     timeoutMs < 1 ||
-    timeoutMs > 3_600_000 ||
+    timeoutMs > 87_000_000 ||
     (maxP95Ms !== undefined && (!Number.isSafeInteger(maxP95Ms) || maxP95Ms < 0)) ||
     typeof requireTarget !== 'boolean' ||
     !probes ||

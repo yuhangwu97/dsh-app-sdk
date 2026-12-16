@@ -15,6 +15,9 @@ async function snapshotPreview(file: string) {
   const files = [
     'package.json',
     'LICENSE',
+    'apps/console/index.html',
+    'apps/console/app.js',
+    'apps/console/style.css',
     'examples/course.mjs',
     'examples/plugins.json',
     'examples/community-plugins.json',

@@ -55,7 +55,7 @@ const settings = z.strictObject({
     .default(2 * 1024 * 1024),
 })
 
-function configure(provider: Provider, options: RagKnowledgeOptions) {
+function configure(options: RagKnowledgeOptions) {
   try {
     const config = settings.parse(options)
     const url = new URL(config.baseURL)
@@ -66,9 +66,7 @@ function configure(provider: Provider, options: RagKnowledgeOptions) {
       (url.protocol === 'http:' && !local && !config.allowInsecureHttp)
     )
       throw Error()
-    const path =
-      provider === 'dify' ? '/v1/datasets/' + config.datasetId + '/retrieve' : '/api/v1/retrieval'
-    return { ...config, endpoint: url.href.replace(/\/+$/, '') + path }
+    return { ...config, baseURL: url.href.replace(/\/+$/, '') }
   } catch {
     throw new AppError('INVALID_INPUT')
   }
@@ -177,17 +175,49 @@ async function permit(check: () => boolean | Promise<boolean>) {
   throw new AppError('DENIED')
 }
 
+// Internal transport shared by the ACL probe and the authorized Knowledge adapter.
+// Both callers validate the host configuration before dispatch. The caller owns an error body.
+export async function retrieveRagRows(
+  provider: Provider,
+  config: Pick<z.output<typeof settings>, 'baseURL' | 'datasetId' | 'apiKey' | 'maxResponseBytes'>,
+  query: string,
+  limit: number,
+  signal: AbortSignal,
+) {
+  const { baseURL, datasetId, apiKey, maxResponseBytes } = config
+  const path = provider === 'dify' ? '/v1/datasets/' + datasetId + '/retrieve' : '/api/v1/retrieval'
+  const endpoint = baseURL + path
+  // Preserve Dify's configured retrieval policy. RAGFlow's page_size
+  // limits returned chunks, whereas top_k affects candidate generation.
+  const body =
+    provider === 'dify'
+      ? { query }
+      : {
+          question: query,
+          dataset_ids: [datasetId],
+          page: 1,
+          page_size: limit,
+          include_knowledge_compilation: false,
+        }
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    redirect: 'error',
+    signal,
+    headers: {
+      Authorization: 'Bearer ' + apiKey,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify(body),
+  })
+  if (response.status !== 200) return { ok: false as const, response }
+  const rows = passages(provider, datasetId, await readResponse(response, maxResponseBytes))
+  return { ok: true as const, rows }
+}
+
 function remoteKnowledge(provider: Provider, options: RagKnowledgeOptions): Knowledge {
-  const {
-    endpoint,
-    apiKey,
-    datasetId,
-    tenant,
-    authorize,
-    allowDocument,
-    timeoutMs,
-    maxResponseBytes,
-  } = configure(provider, options)
+  const config = configure(options)
+  const { tenant, authorize, allowDocument, timeoutMs } = config
   return {
     async search(query, who, limit = 5) {
       const principal = identity(who)
@@ -215,31 +245,12 @@ function remoteKnowledge(provider: Provider, options: RagKnowledgeOptions): Know
       }
       async function retrieve() {
         await check()
-        // Preserve Dify's configured retrieval policy. RAGFlow's page_size
-        // limits returned chunks, whereas top_k affects candidate generation.
-        const body =
-          provider === 'dify'
-            ? { query }
-            : {
-                question: query,
-                dataset_ids: [datasetId],
-                page: 1,
-                page_size: limit,
-                include_knowledge_compilation: false,
-              }
-        const response = await fetch(endpoint, {
-          method: 'POST',
-          redirect: 'error',
-          signal,
-          headers: {
-            Authorization: 'Bearer ' + apiKey,
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-          },
-          body: JSON.stringify(body),
-        })
-        if (response.status !== 200) throw new AppError('RUNTIME_FAILED')
-        const rows = passages(provider, datasetId, await readResponse(response, maxResponseBytes))
+        const result = await retrieveRagRows(provider, config, query, limit, signal)
+        if (!result.ok) {
+          await result.response.body?.cancel().catch(() => {})
+          throw new AppError('RUNTIME_FAILED')
+        }
+        const rows = result.rows
         const allowed = new Map<string, boolean>()
         const results: Passage[] = []
         for (const { id, documentId, content } of rows) {

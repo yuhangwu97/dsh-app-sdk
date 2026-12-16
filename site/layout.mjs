@@ -178,7 +178,7 @@ export function landing(c) {
   <h1>${t('企业级 AI Agent<br><em>应用开发框架</em>', 'AI agents for<br><em>enterprise apps</em>')}</h1>
   <p>${t('基于 DeepSeek Harness，复用现有知识库、业务接口和社区插件。你的应用决定谁能访问数据、哪些操作需要审批。', 'Build on DeepSeek Harness. Bring existing knowledge bases, APIs and community plugins into one workflow. Your app controls access and approvals.')}</p>
   ${buttons(t, home)}<small>TypeScript <b>·</b> Go <b>·</b> Python <b>·</b> Java</small>
-  <nav class="jump"><a href="${home}preview/acceptance/">${t('企业验收中心','Enterprise checks')} ${icon('arrow')}</a><a href="${home}docs/enterprise-guide/">${t('企业接入与验收', 'Enterprise pilot guide')} ${icon('arrow')}</a><a href="${home}preview/deploy/">${t('私有化部署包','Private deployment kit')} ${icon('arrow')}</a></nav>
+  <nav class="jump"><a href="${home}docs/console/">${t('企业管理控制台','Enterprise console')} ${icon('arrow')}</a><a href="${home}docs/production/">${t('六项生产验收','Production checks')} ${icon('arrow')}</a><a href="${home}preview/acceptance/">${t('企业验收中心','Enterprise checks')} ${icon('arrow')}</a><a href="${home}docs/enterprise-guide/">${t('企业接入与验收', 'Enterprise pilot guide')} ${icon('arrow')}</a><a href="${home}preview/deploy/">${t('私有化部署包','Private deployment kit')} ${icon('arrow')}</a></nav>
   </div>${demo(t)}</div></section>
   <section class="wrap compact section"><div class="section-title"><h2>${t('接入已有系统', 'Connect your stack')}</h2><a href="${home}docs/integrations/">${t('集成示例', 'Integration example')} ${icon('arrow')}</a></div>
   <div class="routes">${routes.map(([iconName, id, zh, en, pz, pe]) => `<a href="${home}docs/${id}/">${icon(iconName)}<h3>${t(zh, en)}</h3><p>${t(pz, pe)}</p></a>`).join('')}</div></section>

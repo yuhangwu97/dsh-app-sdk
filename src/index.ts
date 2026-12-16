@@ -42,7 +42,7 @@ export type { IngestionPolicy, SyncRequest } from './ingestion.js'
 export { searchPluginMarket, type MarketMatch } from './market.js'
 export * from './durable.js'
 export * from './quota.js'
-export * from './rag.js'
+export { difyKnowledge, ragflowKnowledge, ragDocumentId, type RagKnowledgeOptions } from './rag.js'
 export * from './mcp.js'
 export * from './skills.js'
 export { loadDshPlugin, inspectDshPlugin, type DshPluginOptions } from './dsh-plugin.js'
@@ -80,5 +80,22 @@ export {
 } from './audit.js'
 export * from './enterprise.js'
 export * from './governance.js'
-export { enterpriseReportHtml, parseEnterpriseReport, type EnterpriseReport, type EnterpriseCheck } from './enterprise-report.js'
+export {
+  enterpriseReportHtml,
+  parseEnterpriseReport,
+  type EnterpriseReport,
+  type EnterpriseCheck,
+} from './enterprise-report.js'
 export * from './pilots.js'
+export * from './console.js'
+export { createConsoleHandler, type ConsoleHttpOptions } from './console-http.js'
+export * from './production-access.js'
+export {
+  restoreSchema,
+  sustainedLoadSchema,
+  checkRestore,
+  checkSustainedLoad,
+} from './production-reliability.js'
+export * from './production-model.js'
+export * from './production-billing.js'
+export * from './production.js'

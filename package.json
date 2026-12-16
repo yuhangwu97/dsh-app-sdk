@@ -13,6 +13,7 @@
   },
   "files": [
     "dist",
+    "apps/console",
     "examples",
     "docs",
     "README.zh-CN.md",

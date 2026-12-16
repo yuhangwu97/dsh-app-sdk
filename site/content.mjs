@@ -5,6 +5,11 @@ export const groups = [
     [
       ['quickstart', '快速开始', 'Quickstart'],
       ['enterprise-guide', '企业接入与验收', 'Enterprise pilot guide'],
+      ['console', '企业管理控制台', 'Enterprise console'],
+      ['production', '六项生产验收', 'Production checks'],
+      ['production-access', '员工与知识库验收', 'Directory and knowledge checks'],
+      ['production-billing', '供应商账单核对', 'Provider reconciliation'],
+      ['production-reliability', '容灾与持续压测', 'Recovery and load'],
       ['verification','企业验收工具','Enterprise verification'],
       ['pilots','行业试点','Industry pilots'],
       ['connectors','业务连接器','Business connectors'],

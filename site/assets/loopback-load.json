@@ -1,0 +1,26 @@
+{
+  "scope": "loopback",
+  "passed": true,
+  "metrics": {
+    "elapsedMs": 300178,
+    "requests": 2998,
+    "verifiedReads": 1500,
+    "foreignReadsDenied": 1498,
+    "errors": 0,
+    "p95Ms": 7,
+    "peak": 4,
+    "maxGapMs": 407,
+    "interrupted": 0
+  },
+  "date": "2026-12-16",
+  "runtime": "Node.js 24.22.3",
+  "command": "node scripts/exercise-load.mjs 300",
+  "tenants": 2,
+  "storage": "memory",
+  "dataset": "two synthetic documents",
+  "durationSeconds": 300,
+  "concurrency": 4,
+  "requestsPerSecond": 10,
+  "maxP95Ms": 500,
+  "requestTimeoutMs": 2000
+}

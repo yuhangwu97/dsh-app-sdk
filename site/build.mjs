@@ -151,7 +151,7 @@ function renderer(file, home, t) {
     const disk = posix.normalize(posix.join(posix.dirname(file), decodeURIComponent(name)))
     const hash = anchor ? '#' + anchor : ''
     if (disk === 'docs/openapi.json') return base + 'openapi.json'
-    if (disk.startsWith('docs/assets/')) return base + 'assets/' + disk.slice(5)
+    if (disk.startsWith('docs/assets/')) return base + 'assets/docs/' + disk.slice('docs/assets/'.length)
     const match = routes.get(disk)
     if (match)
       return (match.lang ? base + (match.lang === 'en' ? 'en/' : '') : home) + match.to + hash

@@ -78,6 +78,12 @@ for (const prefix of ['', 'en/']) {
     assert(read(page).includes('href="' + guide + '"'), 'Missing enterprise guide link on ' + page)
   }
   assert(JSON.parse(read(prefix + 'search.json')).some(row => row.url === guide))
+  for (const slug of ['console', 'production']) {
+    assert(read(prefix + 'index.html').includes('docs/' + slug + '/'))
+    assert(read(prefix + 'preview/acceptance/index.html').includes('docs/' + slug + '/'))
+  }
+  assert(read(prefix + 'docs/console/index.html').includes('console --demo'))
+  assert(read(prefix + 'docs/production/index.html').includes('verify --production'))
   assert(read(prefix + 'docs/enterprise-guide/index.html').includes('examples/expense-policy.mjs'))
 }
 for (const [, loc] of read('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)) {
