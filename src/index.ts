@@ -65,3 +65,4 @@ export {
   type CommunityInstallOptions,
 } from './community-install.js'
 export { searchPluginDirectory, type PluginDirectoryOptions } from './plugin-directory.js'
+export * from './sync-batch.js'
