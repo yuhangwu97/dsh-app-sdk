@@ -41,7 +41,7 @@ A run ID is single-use within its tenant and workflow name, across owners and ve
 
 ## Recovery rules
 
-`start`, `resume`, `review`, `retry` and `status` return only `{ status, step, attempt }` plus `retryable` on failure. The attempt count is zero before execution. Only `result` releases the completed output. Supply an optional final `AbortSignal` to any of the four commands that advance work.
+`start`, `resume`, `review`, `retry`, `reconcile` and `status` return only `{ status, step, attempt }` plus `retryable` on failure. The attempt count is zero before execution. Only `result` releases the completed output. Supply an optional final `AbortSignal` to any command that changes workflow state.
 
 | State | Meaning and next action |
 | --- | --- |
@@ -56,10 +56,35 @@ Every transition uses an atomic compare-and-swap. A duplicate or stale command c
 
 Use `idempotent: true` only for repeatable operations. The step key stays stable across attempts, so a downstream system can deduplicate requests. Storage and business operations are separate transactions. A lost result write, revocation or cancellation after claiming work can leave a `running` record. The SDK neither retries it nor guarantees exactly-once external delivery. A lost acknowledgement can also hide a committed result.
 
+## Reconcile an uncertain step
+
+For steps with authoritative downstream receipts, configure a read-only host lookup. The caller supplies only the exact running step and attempt. The following example assumes a trusted receipt store that verifies scope, attempt and the original idempotency key.
+
+```ts
+const payments = durableWorkflow<{ cents: number }>({
+  name: 'payments', version: '1', store, authorize: scope => canAccessRun(scope),
+}).step('charge', submitCharge, {
+  readReceipt: async ctx => {
+    const receipt = await lookupVerifiedReceipt(ctx)
+    if (receipt?.status === 'settled')
+      return { status: 'completed', output: { reference: receipt.reference } }
+    if (receipt?.status === 'definitively_failed') return { status: 'failed' }
+    return null
+  },
+})
+
+// Only after the original worker is known to have stopped.
+await payments.reconcile(runId, owner, { step: 'charge', attempt: 1 })
+```
+
+Restrict `reconcile` to authorized operators. The host must confirm that the original worker cannot issue another write. A timeout or a missing receipt does not prove failure. Return `null` if uncertain and keep the claim in place. A successful lookup must reconstruct exactly the original step's output schema. The SDK rechecks `execute`, `reconcile` and previous approvals around the lookup. Omitting `readReceipt` disables reconciliation for that step.
+
+A confirmed outcome is committed only if the claim is unchanged. Read status again after a conflict. Reconciliation runs no business steps. Use a separate `resume` for the next ready step, `review` for an approval or `result` for the final output. A confirmed failure follows the existing retry rules. Keep an independent audit of the operator and receipt.
+
 ## Authorization and privacy
 
 - Authenticate both identities in the host. Resolve the original owner from trusted records. Bind each approval request to the exact workflow version, run, step and reviewed business data. Show that data through an authorized host view. Never accept identities or approval decisions from a model.
-- `authorize` receives the scope, an action (`start`, `resume`, `status`, `result`, `review`, `retry` or `execute`) and the step when known. Before loading a record the step can be absent. Review and retry checks always refer to the requested step. Execution checks refer to the step being run. The host must explicitly return `true`. Check session validity, ownership, action rights and resource permissions.
+- `authorize` receives the scope, an action (`start`, `resume`, `status`, `result`, `review`, `retry`, `reconcile` or `execute`) and the step when known. Before loading a record the step can be absent. Review, retry and reconciliation checks always refer to the requested step. Execution checks refer to the step being run. The host must explicitly return `true`. Check session validity, ownership, action rights and resource permissions.
 - Each approval predicate receives a fresh copy of the reviewed value and the scope with `step`, `reviewer` and `decision`. Both kinds of predicates run repeatedly, including on later reads and around execution. Keep them side-effect free. Revoking a prior reviewer's rights can block subsequent output. Recheck authorization at the data source before any write.
 - Persist only minimal plain JSON. Each input and output is limited to 65,536 UTF-8 bytes after JSON encoding. Values such as dates, `undefined`, nonfinite numbers and cyclic objects are rejected. The store contains the current value and reviewed snapshots with identities. Restrict access, encrypt storage and retain claims for the full duplicate-request window. The SDK validates the envelope. The host owns the application schema.
 - The store must preserve opaque strings exactly and compare and write atomically. The PostgreSQL test uses a separate process to approve a run, then races two connections for the same retry. Use the [disposable database setup](postgres.md#local-evaluation) before running `npm run test:postgres`.
@@ -79,8 +104,16 @@ Use `idempotent: true` only for repeatable operations. The step key stays stable
 | `rejected` | 审批拒绝，流程结束。修改申请需使用新的运行 ID。 |
 | `completed` | 通过独立授权的 `result(runId, owner)` 读取最后一步输出。 |
 
-`start`、`resume`、`review`、`retry` 和 `status` 默认只返回进度。前四个方法的最后一个可选参数为取消信号。重复提交或竞争失败可返回 `INVALID_INPUT`，先查状态再决定下一步。已成功步骤不会重新执行。仅对真正幂等的操作声明 `idempotent: true`，同一步骤各次尝试使用相同 `idempotencyKey`。流程记录与外部业务操作分别提交，不能保证外部操作恰好执行一次。
+`start`、`resume`、`review`、`retry`、`reconcile` 和 `status` 默认只返回进度。前五个方法的最后一个可选参数为取消信号。重复提交或竞争失败可返回 `INVALID_INPUT`，先查状态再决定下一步。已成功步骤不会重新执行。仅对真正幂等的操作声明 `idempotent: true`，同一步骤各次尝试使用相同 `idempotencyKey`。流程记录与外部业务操作分别提交，不能保证外部操作恰好执行一次。
 
 宿主必须认证所有者与审批人，并向审批人展示绑定本次运行和步骤的真实业务数据。`authorize` 要在读取前及执行前后核对身份和权限。读取前可能尚无步骤名。审批权限还会按原始快照复核。两类回调都要允许重复调用，避免其中出现写操作。涉及实际写入时仍需在业务数据源复核权限。执行权取得之后发生撤权、取消或结果保存失败，流程可能保持 `running`，请根据下游凭据进行人工核对。
+
+### 核对失联步骤
+
+只有能查到权威下游回执的步骤才配置 `readReceipt(ctx)`，用法见上方示例。宿主先确认原工作进程已停止且不会再次写入，再由有权限的操作员调用 `reconcile(runId, owner, { step, attempt })`。宿主应独立记录操作员和回执。查询前后都会复核 `reconcile`、`execute` 权限和已有审批。
+
+- 只读查询须核对租户、流程、步骤、本次尝试和原幂等键。确认成功后返回 `{ status: 'completed', output }`，输出须与原步骤约定一致。仅在确认最终失败时返回 `{ status: 'failed' }`。
+- 超时或查不到回执时返回 `null`，保留执行中的记录。只有原执行记录未变化时才能写入已确认结果。发生竞争时重新读取状态。
+- 对账不会自动重试或执行下一步。按返回状态调用 `resume`、`review` 或 `result`。失败后依然只允许显式重试已声明幂等的步骤。
 
 单次输入或输出限 65,536 字节的普通 JSON。流程记录含当前状态、审批快照和身份，需最小化存储内容并保护读写权限。应用自行校验业务字段。按[专用数据库说明](postgres.md#local-evaluation)配置后运行 `npm run test:postgres`，可验证跨进程审批恢复和两个连接竞争同一次重试。

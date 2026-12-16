@@ -1,6 +1,6 @@
 {
   "name": "@yuhangwu97/dsh-app-sdk",
-  "version": "0.1.0-dev.10",
+  "version": "0.1.0-dev.11",
   "publishConfig": {
     "access": "public",
     "tag": "next",

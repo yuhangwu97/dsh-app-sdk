@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { bindIngestion, type IngestionPolicy, type SyncRequest } from './ingestion.js'
 import type { TenantQuota } from './quota.js'
-import { askKnowledge, assertSources } from './answer.js'
+import { askKnowledge, assertSources, type AnswerOptions } from './answer.js'
 import { AppError, identity, type Knowledge, type Principal } from './core.js'
 import { memoryPrompt, type ConversationMemory, type MemoryTurn } from './memory.js'
 import type { AgentTeam, Delegation } from './team.js'
@@ -22,6 +22,8 @@ export interface TenantConfig {
   tenant: string
   agent: Omit<AgentOptions, 'checkAccess'>
   knowledge?: Knowledge
+  /** Trusted server-side policy for ask responses only. */
+  validateAnswer?: AnswerOptions['validateAnswer']
   ingestion?: IngestionPolicy
   team?: AgentTeam
   memory?: ConversationMemory
@@ -56,6 +58,7 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
     {
       agent: TenantConfig['agent']
       knowledge?: Knowledge
+      validateAnswer?: TenantConfig['validateAnswer']
       ingest?: ReturnType<typeof bindIngestion>
       memory?: ConversationMemory
       team?: AgentTeam
@@ -72,6 +75,7 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
     tenant,
     agent,
     knowledge,
+    validateAnswer,
     ingestion,
     team,
     memory,
@@ -89,6 +93,7 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
       limit < 1 ||
       (quota !== undefined && (quota?.tenant !== tenant || typeof quota.consume !== 'function')) ||
       (authorizeOperation !== undefined && typeof authorizeOperation !== 'function') ||
+      (validateAnswer !== undefined && typeof validateAnswer !== 'function') ||
       (onAudit !== undefined && typeof onAudit !== 'function') ||
       (memory?.tenant !== undefined && memory.tenant !== tenant) ||
       (retain && (!memory || typeof retain !== 'function')) ||
@@ -99,6 +104,7 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
     policies.set(tenant, {
       agent: snapshotAgent(agent),
       knowledge,
+      validateAnswer,
       ingest: bindIngestion(knowledge, ingestion),
       team,
       memory,
@@ -132,7 +138,7 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
       knowledge: Knowledge,
       scope: {
         ingest?: ReturnType<typeof bindIngestion>
-        policy: Pick<TenantConfig, 'memory' | 'team' | 'retain' | 'chatWith'>
+        policy: Pick<TenantConfig, 'memory' | 'team' | 'retain' | 'chatWith' | 'validateAnswer'>
         checkSession: () => Promise<void>
         checkAccess: () => Promise<void>
         watch: (verify: () => Promise<void>) => void
@@ -194,6 +200,7 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
           const adapter = policy.knowledge
           if (!adapter) throw new AppError('NOT_CONFIGURED', 'No knowledge source')
           const rows = await adapter.search(query, principal, limit)
+          if (operation === 'ask' && policy.validateAnswer) await checkSession()
           const snapshot = rows.map(({ id, revision, text }) => ({ id, revision, text }))
           verifyContext ??= async () =>
             assertSources(
@@ -212,7 +219,9 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
         const reload = policy.knowledge.reload.bind(policy.knowledge)
         knowledge.reload = async (ids) => {
           await checkSession()
-          return reload(ids, principal)
+          const rows = await reload(ids, principal)
+          if (operation === 'ask' && policy.validateAnswer) await checkSession()
+          return rows
         }
       }
       const result = await action(
@@ -336,8 +345,11 @@ export function createTenantGateway<Session>(options: TenantOptions<Session>) {
       )
     },
     ask(session: Session, query: string, question: string, signal?: AbortSignal) {
-      return withScope('ask', session, signal, (principal, agent, knowledge) =>
-        askKnowledge({ agent, knowledge, query, question, signal }, principal),
+      return withScope('ask', session, signal, (principal, agent, knowledge, { policy }) =>
+        askKnowledge(
+          { agent, knowledge, query, question, signal, validateAnswer: policy.validateAnswer },
+          principal,
+        ),
       )
     },
   }

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "DSH App SDK tenant gateway",
-    "version": "0.1.0-dev.10",
+    "version": "0.1.0-dev.11",
     "description": "Use exact paths without query strings. Send one Bearer session and an uncompressed UTF-8 JSON body. The default body limit is 65536 bytes. Responses default to JSON. Send Accept: text/event-stream with a nonzero quality to request SSE. Before the stream opens, failures return an HTTP error status and JSON, even for SSE clients. Once HTTP 200 is sent, a gateway failure ends the stream with an error event. Never treat HTTP 200 alone as completion."
   },
   "servers": [{"url":"/"}],
@@ -51,7 +51,7 @@
             "$ref": "#/components/responses/MethodNotAllowed"
           },
           "409": {
-            "$ref": "#/components/responses/MemoryConflict"
+            "$ref": "#/components/responses/SyncConflict"
           },
           "413": {
             "$ref": "#/components/responses/BodyTooLarge"
@@ -347,6 +347,11 @@
               ]
             }
           },
+          "reportPartial": {
+            "type": "boolean",
+            "default": false,
+            "description": "Return REVISION_CONFLICT and include the processed prefix on a write race."
+          },
           "dryRun": {
             "type": "boolean",
             "default": false
@@ -476,6 +481,27 @@
           "citations": {"type":"array","items":{"$ref":"#/components/schemas/Citation"},"minItems":1}
         }
       },
+      "RevisionConflict": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["code"],
+            "properties": {
+              "code": {"type":"string","const":"REVISION_CONFLICT"},
+              "completed": {
+                "description": "Absent on preflight. On a write race, the processed prefix of the input in order. The next change conflicted and subsequent writes were not attempted.",
+                "type": "array",
+                "maxItems": 99,
+                "items": {"$ref":"#/components/schemas/SyncReport/properties/results/items"}
+              }
+            }
+          }
+        }
+      },
       "GatewayError": {
         "type": "object",
         "additionalProperties": false,
@@ -518,7 +544,7 @@
       },
       "EventStream": {
         "type": "string",
-        "description": "UTF-8 server-sent events. Each frame contains an event name and a JSON data line. The first event is status with {\"status\":\"processing\"}. Zero or more heartbeat events carry {}. A single response event carries the application/json success value for this operation, or an error event carries a GatewayError. A stream ending before either terminal event is incomplete."
+        "description": "UTF-8 server-sent events. Each frame contains an event name and a JSON data line. The first event is status with {\"status\":\"processing\"}. Zero or more heartbeat events carry {}. A single response event carries the application/json success value for this operation, or an error event carries a GatewayError or an opted-in sync RevisionConflict. A stream ending before either terminal event is incomplete."
       }
     },
     "responses": {
@@ -683,6 +709,20 @@
                 {"properties":{"error":{"properties":{"code":{"enum":["METHOD_NOT_ALLOWED"]}}}}}
               ]
             }
+          }
+        }
+      },
+      "SyncConflict": {
+        "description": "With reportPartial enabled, reconcile the processed prefix before resubmitting remaining changes.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "oneOf": [
+                {"$ref":"#/components/schemas/RevisionConflict"},
+                {"$ref":"#/components/responses/MemoryConflict/content/application~1json/schema"}
+              ]
+            },
+            "example": {"error":{"code":"REVISION_CONFLICT","completed":[{"id":"old","status":"removed"}]}}
           }
         }
       },

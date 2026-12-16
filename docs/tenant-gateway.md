@@ -40,6 +40,27 @@ The gateway checks identity before retrieval, before model dispatch, around host
 
 `markdownKnowledge()` indexes ATX headings, paragraphs and fenced code in memory. Search matches normalized words and adjacent Han character pairs. A new document without `readers` is tenant-visible. An empty list grants access to nobody. To update, pass the current revision as the second argument of `upsert` and assign a fresh revision. Omitting `readers` on update preserves the restriction. Keep write methods in the trusted ingestion service. See [the update and deletion example](../examples/knowledge.mjs).
 
+## Validate an answer against its citations
+
+The source checkout adds an optional `validateAnswer` hook to the tenant configuration and to `askKnowledge` options. The dev.10 archive ignores it. Test the deployed build with an intentionally incorrect answer before relying on this policy.
+
+For a service that must quote one approved policy paragraph verbatim, the host can use the following rule.
+
+```ts
+import type { TenantConfig } from '@yuhangwu97/dsh-app-sdk'
+
+const validateAnswer: TenantConfig['validateAnswer'] = ({ answer, citations }) =>
+  citations.length === 1 &&
+  citations[0].id === 'returns#p1' &&
+  citations[0].text === answer
+```
+
+Set `validateAnswer` on that tenant alongside `knowledge`. A response saying “30 days” fails if the cited paragraph says “7 days”. This deliberately strict rule also rejects paraphrases. Choose a rule appropriate for your business.
+
+The trusted callback receives `{ principal, query, question, answer, citations, signal }`. Citations are read-only, deduplicated snapshots of the cited passages with ID, revision and text. Only a synchronous or asynchronous `true` passes. An exception or any other value produces `INSUFFICIENT_EVIDENCE`. Honor the optional cancellation signal and keep the callback free of side effects. The SDK rechecks **all** supplied passages before validation and again after acceptance. Public citations still contain only ID and revision. Without a validator, the SDK checks sources but makes no factual assessment.
+
+The built-in Markdown index can reload up to 50 passages by ID under the current tenant and reader permissions. This avoids a full search on each recheck. A custom wrapper that adds access rules to `search` must enforce those rules in `reload` as well, or omit `reload` to repeat the search.
+
 ## Recheck operation grants
 
 The `main` checkout adds `authorizeOperation` to each tenant's configuration. The dev.10 package predates this check and ignores the extra property. Build from source before relying on it.
@@ -83,7 +104,9 @@ This preview supports tests within a single trust domain. Temporary directories,
 
 `search` 只检索，`run` 运行 Agent，`ask` 将检索片段交给模型生成带引用的回答。网关在检索、转发模型请求、业务工具调用及返回结果等环节复核身份。问答期间复查所有送给模型的片段，包括未引用的片段。权限撤销、片段版本或正文变化、重新检索导致原片段查不到，都会使本轮回答失败。支持 `reload` 的知识源可直接按段落 ID 回查，避免反复计算查询向量。已经发送给供应商的数据无法追回。每次查询仍需在存储层按租户和读者授权。
 
-`markdownKnowledge()` 是进程内索引。新增时省略 `readers` 表示租户内可见，空数组表示无人可读。更新需同时提供旧版本和新的版本号，省略读者会沿用原权限。文档增删仅交给宿主的可信写入服务。[示例](../examples/knowledge.mjs) 包含按标题分段、中文搜索、更新和删除。
+`markdownKnowledge()` 是进程内索引。新增时省略 `readers` 表示租户内可见，空数组表示无人可读。更新需同时提供旧版本和新的版本号，省略读者会沿用原权限。文档增删仅交给宿主的可信写入服务。[示例](../examples/knowledge.mjs) 包含按标题分段、中文搜索、更新和删除。按 ID 回查时最多读取 50 个片段，每次按当前租户及读者权限过滤。自定义适配器如在 `search` 中增加授权规则，也应在 `reload` 实施相同检查，或省略该方法并重新检索。
+
+源码支持为租户的 `ask` 或直接调用的 `askKnowledge` 配置 [`validateAnswer`](#validate-an-answer-against-its-citations)。dev.10 安装包会忽略该字段。上面的示例仅接受逐字引用指定退货政策的回答，原文写 7 天时会拒绝 30 天，也会拒绝改写。服务端回调收到身份、查询词、问题、候选答案、去重后的只读引用原文及可选取消信号。仅返回或异步解析为布尔值 `true` 时通过，其他返回值和异常均产生 `INSUFFICIENT_EVIDENCE`。回调执行前和通过后都会复核全部片段，包括未引用的片段。公开回执仍只含答案和引用的 ID、版本。省略回调时不评判答案的事实准确性。
 
 每个网关实例对每个租户默认允许 2 个在途请求，超过返回 `TENANT_BUSY`。业务工具必须自行处理取消。临时目录和令牌尚不能隔离文件系统与网络。插件有权使用子进程能访问的资源。预览阶段仅限同一信任域试用。多客户上线前还需验证独立运行身份、存储及网络隔离、跨实例配额、凭据轮换、日志脱敏、故障恢复和高并发撤权。
 
@@ -96,3 +119,9 @@ The observer runs on a best-effort basis. A failed callback does not change the 
 可在租户配置中同时设置 `quota` 和 `onAudit`。先检查单实例并发，再扣减共享额度，等待存储后重新验证登录会话。已匹配到租户的每次网关操作都会生成一条结果事件，包括限流。事件仅含随机请求标识、操作名、耗时和状态，不记录会话凭证、用户、问题、模型答复或文档内容。无法识别租户的请求不会触发租户回调。回调失败不影响请求，关键审批记录应由业务端独立持久化。
 
 2026-12-13 在临时 PostgreSQL 16.16 与 pgvector 实例完成 21 项集成检查。双租户隔离检查覆盖进程、网络和挂载命名空间、只读根目录、跨租户凭证拒绝、读写权限与带引用问答。先复用 dev.8 本地镜像，再以只读挂载本轮编译代码与缺少的运行依赖复验。客户生产镜像及其环境仍需单独验证隔离与恢复。
+
+## Measure runtime overhead / 运行时开销
+
+After building, run `node scripts/benchmark-gateway.mjs`. Each path gets one warm-up and seven serial measurements with a fixed local answer. The gateway and team check the actual first tool inventory inline for runs without plugins. Plugin runs retain their separate capability and context check. Each run has its own worker and access checks. Measure provider latency, remote authentication, retrieval and concurrency separately before sizing a deployment.
+
+构建后执行 `node scripts/benchmark-gateway.mjs`。脚本使用本地固定回答，每条路径预热一次后串行测量七次。网关和团队在未配置插件时直接检查首次模型请求携带的工具清单。启用插件后仍单独检查能力和上下文。每次执行保留独立进程和权限复核。部署前还需测量真实模型、远程鉴权、检索及并发负载。

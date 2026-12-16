@@ -1,7 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { AppError } from './core.js'
-import { scanMarkdown, syncMetadata, type MarkdownKnowledge } from './knowledge.js'
+import {
+  DocumentRevisionConflict,
+  scanMarkdown,
+  syncMetadata,
+  type MarkdownKnowledge,
+} from './knowledge.js'
 import type { PostgresKnowledge } from './postgres.js'
 
 export type KnowledgeChange =
@@ -20,6 +25,8 @@ export interface SyncOptions {
   /** Stable host-owned source identifier. Defaults to "default". */
   source?: string
   dryRun?: boolean
+  /** Distinguish revision conflicts and attach the processed prefix on a write race. */
+  reportPartial?: boolean
   changes: readonly KnowledgeChange[]
 }
 
@@ -40,6 +47,7 @@ const request = z.strictObject({
   tenant: value,
   source: value.default('default'),
   dryRun: z.boolean().default(false),
+  reportPartial: z.boolean().default(false),
   changes: z
     .array(
       z.discriminatedUnion('op', [
@@ -69,8 +77,11 @@ function fingerprint(
   return hash([body, readers && [...new Set(readers)].sort(), space.model, space.dimensions])
 }
 
-function conflict(): never {
-  throw new AppError('INVALID_INPUT', 'Document revision conflict')
+/** Undefined during preflight. Otherwise changes[completed.length] conflicted. */
+export class SyncConflictError extends AppError {
+  constructor(readonly completed?: SyncReport['results']) {
+    super('REVISION_CONFLICT')
+  }
 }
 
 /** Trusted ingestion only. Preflight the batch, then commit changes atomically per document. */
@@ -83,7 +94,7 @@ export async function syncKnowledge(
   if (!metadata) throw new AppError('NOT_CONFIGURED', 'Expected a built-in knowledge index')
   const parsed = request.safeParse(options)
   if (!parsed.success) throw new AppError('INVALID_INPUT', 'Invalid knowledge changes')
-  const { tenant, source, changes, dryRun } = parsed.data
+  const { tenant, source, changes, dryRun, reportPartial } = parsed.data
   const ids = changes.map((c) => c.id)
   if (new Set(ids).size !== ids.length) throw new AppError('INVALID_INPUT', 'Duplicate document ID')
 
@@ -96,7 +107,14 @@ export async function syncKnowledge(
     removed: 0,
     results: [],
   }
-  const writes: (() => Promise<void>)[] = []
+  async function conflict(position?: number): Promise<never> {
+    if (!reportPartial) throw new DocumentRevisionConflict()
+    // The session or the batch grant may have changed while waiting for a write.
+    await checkWrite?.()
+    throw new SyncConflictError(position === undefined ? undefined : report.results.slice(0, position))
+  }
+  // Keep positions aligned with the original batch, including no-op entries.
+  const writes: Array<(() => Promise<void>) | null> = []
   for (const change of changes) {
     const { id, expectedRevision } = change
     const previous = existing.get(id)
@@ -104,12 +122,13 @@ export async function syncKnowledge(
     const stored = previous && revisionPattern.exec(previous.revision)
     if (previous && stored?.[1] !== owner)
       throw new AppError('DENIED', 'Document belongs to a different source')
-    if (expectedRevision !== undefined && expectedRevision !== previous?.revision) conflict()
+    if (expectedRevision !== undefined && expectedRevision !== previous?.revision) return conflict()
     if (change.op === 'remove') {
       report.removed++
       report.results.push({ id, status: 'removed' })
       writes.push(async () => {
-        if (!(await index.remove(tenant, id, change.expectedRevision, checkWrite))) conflict()
+        if (!(await index.remove(tenant, id, change.expectedRevision, checkWrite)))
+          throw new DocumentRevisionConflict()
       })
       continue
     }
@@ -123,9 +142,10 @@ export async function syncKnowledge(
       ) {
         report.unchanged++
         report.results.push({ id, status: 'unchanged', revision: previous.revision })
+        writes.push(null)
         continue
       }
-      if (expectedRevision === undefined) conflict()
+      if (expectedRevision === undefined) return conflict()
     }
 
     // The random suffix distinguishes A -> B -> A and delete/recreate from a stale A.
@@ -140,9 +160,16 @@ export async function syncKnowledge(
     })
   }
   if (!dryRun) {
-    for (const write of writes) {
+    for (const [position, write] of writes.entries()) {
+      if (!write) continue
       if (checkWrite) await checkWrite()
-      await write()
+      try {
+        await write()
+      } catch (error) {
+        if (error instanceof DocumentRevisionConflict) return conflict(position)
+        // Storage or model failures can have uncertain outcomes. Never infer a receipt.
+        throw error
+      }
     }
   }
   return report

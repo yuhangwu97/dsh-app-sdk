@@ -7,6 +7,15 @@ export interface AnswerOptions {
   query: string
   question: string
   signal?: AbortSignal
+  /** Host policy for the proposed answer. Only an explicit true permits delivery. */
+  validateAnswer?: (candidate: Readonly<{
+    principal: Principal
+    query: string
+    question: string
+    answer: string
+    citations: readonly Readonly<Passage>[]
+    signal?: AbortSignal
+  }>) => boolean | Promise<boolean>
 }
 
 const answer = z.strictObject({
@@ -29,10 +38,13 @@ export function assertSources(sources: readonly Passage[], current: readonly Pas
 
 /** Citation numbers refer to this request only. Always rebuild citations from the host's own results. */
 export async function askKnowledge(options: AnswerOptions, principal: Principal) {
-  const { agent, knowledge, query, question, signal } = options
+  const { agent, knowledge, query, question, signal, validateAnswer } = options
   const who = identity(principal)
+  if (validateAnswer !== undefined && typeof validateAnswer !== 'function')
+    throw new AppError('INVALID_INPUT', 'Expected an answer validator')
   signal?.throwIfAborted()
   const passages = await knowledge.search(query, who)
+  signal?.throwIfAborted()
   if (!passages.length) throw new AppError('INSUFFICIENT_EVIDENCE')
   const sources = passages.map(({ id, revision, text }) => ({ id, revision, text }))
   const prompt = [
@@ -51,18 +63,42 @@ export async function askKnowledge(options: AnswerOptions, principal: Principal)
   }
   const parsed = answer.safeParse(raw)
   if (!parsed.success) throw new AppError('INSUFFICIENT_EVIDENCE')
-  const current = knowledge.reload
-    ? await knowledge.reload(
-        sources.map((p) => p.id),
-        who,
-      )
-    : await knowledge.search(query, who)
-  signal?.throwIfAborted()
-  assertSources(sources, current)
-  const citations = [...new Set(parsed.data.citations)].map((index) => {
+  async function recheck() {
+    const current = knowledge.reload
+      ? await knowledge.reload(
+          sources.map((p) => p.id),
+          who,
+        )
+      : await knowledge.search(query, who)
+    signal?.throwIfAborted()
+    assertSources(sources, current)
+  }
+  const cited = [...new Set(parsed.data.citations)].map((index) => {
     const source = sources[index - 1]
     if (!source) throw new AppError('INSUFFICIENT_EVIDENCE')
-    return { id: source.id, revision: source.revision }
+    return Object.freeze(source)
   })
+  await recheck()
+  if (validateAnswer) {
+    let accepted = false
+    try {
+      const candidate = Object.freeze({
+        principal: who,
+        query,
+        question,
+        answer: parsed.data.answer,
+        citations: Object.freeze(cited),
+        signal,
+      })
+      accepted = (await validateAnswer(candidate)) === true
+    } catch {
+      // Never forward host exceptions containing evidence or service details.
+    }
+    signal?.throwIfAborted()
+    if (!accepted) throw new AppError('INSUFFICIENT_EVIDENCE')
+    // Even an uncited passage may have changed while the validator was running.
+    await recheck()
+  }
+  const citations = cited.map(({ id, revision }) => ({ id, revision }))
   return { answer: parsed.data.answer, citations }
 }

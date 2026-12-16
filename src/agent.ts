@@ -154,10 +154,11 @@ export function scopedAgent(
         if (typeof input !== 'string' || !input.trim() || input.trimStart().startsWith('/'))
           throw new AppError('INVALID_INPUT')
         if (signal.aborted) throw new AppError('ABORTED')
-        // A request-scoped probe can be stopped with its owner. A reusable agent
-        // shares one probe, so one caller must not cancel it for everybody else.
-        if (scope || beforeReturn) await inspect(signal)
-        else await ready()
+        // For a scoped run without plugins, the actual first request verifies the
+        // full inventory before forwarding. Plugins also require a context probe.
+        if (scope || beforeReturn) {
+          if (opts.plugins.length) await inspect(signal)
+        } else await ready()
         if (signal.aborted) throw new AppError('ABORTED')
         const result = await runOnce(
           opts,

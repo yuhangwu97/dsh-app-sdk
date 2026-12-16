@@ -1,6 +1,7 @@
 import type { IncomingMessage, RequestListener } from 'node:http'
 import { z } from 'zod'
 import { syncInput } from './ingestion.js'
+import { SyncConflictError, type SyncReport } from './sync.js'
 import { AppError, type Code } from './core.js'
 import type { createTenantGateway } from './tenant.js'
 
@@ -44,22 +45,18 @@ const citation = z.object({ id: text, revision: text })
 const passage = citation.extend({ text })
 const answer = z.object({ answer: text, citations: z.array(citation).min(1) })
 const count = z.int().nonnegative()
+const syncResult = z.object({
+  id: text,
+  status: z.enum(['created', 'updated', 'unchanged', 'removed']),
+  revision: text.optional(),
+})
 const syncReport = z.object({
   dryRun: z.boolean(),
   created: count,
   updated: count,
   unchanged: count,
   removed: count,
-  results: z
-    .array(
-      z.object({
-        id: text,
-        status: z.enum(['created', 'updated', 'unchanged', 'removed']),
-        revision: text.optional(),
-      }),
-    )
-    .min(1)
-    .max(100),
+  results: z.array(syncResult).min(1).max(100),
 })
 const tools = z.array(z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/))
 const runResult = z.object({
@@ -97,7 +94,17 @@ async function dispatch(
   switch (input.path) {
     case '/v1/sync':
       if (!gateway.sync) throw new AppError('NOT_CONFIGURED')
-      return output(syncReport, await gateway.sync(session, input.body, signal))
+      try {
+        return output(syncReport, await gateway.sync(session, input.body, signal))
+      } catch (error) {
+        if (!input.body.reportPartial || !(error instanceof SyncConflictError)) throw error
+        if (error.completed === undefined) throw new HttpError(409, 'REVISION_CONFLICT')
+        const { changes } = input.body
+        const prefix = z.array(syncResult).max(changes.length - 1).safeParse(error.completed)
+        if (!prefix.success || prefix.data.some((row, i) => row.id !== changes[i].id))
+          throw new AppError('INVALID_OUTPUT')
+        throw new HttpError(409, 'REVISION_CONFLICT', prefix.data)
+      }
     case '/v1/run':
       return completed(await gateway.run(session, input.body.input, signal))
     case '/v1/chat':
@@ -125,6 +132,7 @@ class HttpError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
+    readonly completed?: SyncReport['results'],
   ) {
     super(code)
   }
@@ -257,8 +265,8 @@ export function createHttpHandler(gateway: Gateway, options: HttpOptions = {}): 
           .end(JSON.stringify(result))
     } catch (error) {
       if (res.destroyed || res.writableEnded) return
-      const { status, code } = publicError(error)
-      const payload = { error: { code } }
+      const { status, code, completed } = publicError(error)
+      const payload = { error: { code, completed } }
       if (heartbeat) res.end(event('error', payload))
       else {
         if (!req.complete) res.setHeader('Connection', 'close')

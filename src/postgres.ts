@@ -1,5 +1,6 @@
 import { AppError, identity, type Knowledge, type Passage, type Principal } from './core.js'
 import {
+  DocumentRevisionConflict,
   documentSchema,
   keywords,
   splitDocument,
@@ -187,7 +188,7 @@ export function postgresKnowledge(options: PostgresOptions): PostgresKnowledge {
         [tenant, id],
       )
       if (current && current.revision !== expected)
-        throw new AppError('INVALID_INPUT', 'Document revision conflict')
+        throw new DocumentRevisionConflict()
       if (current)
         await c.query('DELETE FROM dsh_app.passages WHERE tenant=$1 AND document=$2', [tenant, id])
       const result = await fn(
@@ -217,7 +218,7 @@ export function postgresKnowledge(options: PostgresOptions): PostgresKnowledge {
             [tenant, doc.id],
           )
           if (rows[0]?.revision !== expected)
-            throw new AppError('INVALID_INPUT', 'Document revision conflict')
+            throw new DocumentRevisionConflict()
         })
       }
       // Never hold a transaction open during external embedding calls.
@@ -231,7 +232,7 @@ export function postgresKnowledge(options: PostgresOptions): PostgresKnowledge {
         expected,
         async (c, previous) => {
           if (!previous && expected !== undefined)
-            throw new AppError('INVALID_INPUT', 'Document revision conflict')
+            throw new DocumentRevisionConflict()
           const readers = doc.readers ?? previous?.readers ?? null
           for (const [i, chunk] of chunks.entries()) {
             await c.query(

@@ -11,7 +11,7 @@ interface Scope {
   runId: string
   owner: Principal
 }
-type Action = 'start' | 'status' | 'result' | 'review' | 'resume' | 'retry' | 'execute'
+type Action = 'start' | 'status' | 'result' | 'review' | 'resume' | 'retry' | 'execute' | 'reconcile'
 export interface DurableOptions {
   name: string
   version: string
@@ -33,11 +33,19 @@ export type DurableProgress = { step: string; attempt: number } & (
   | { status: 'failed'; retryable: boolean }
 )
 
+type StepOptions<N> = {
+  idempotent?: boolean
+  /** Read authoritative downstream state. Return null while the outcome is uncertain. */
+  readReceipt?: (ctx: DurableContext) => MaybePromise<
+    { status: 'completed'; output: N } | { status: 'failed' } | null
+  >
+}
+
 export interface DurableWorkflow<I, O> {
   step<N>(
     name: string,
     execute: (value: O, ctx: DurableContext) => MaybePromise<N>,
-    options?: { idempotent?: boolean },
+    options?: StepOptions<N>,
   ): DurableWorkflow<I, N>
   approval(
     name: string,
@@ -57,6 +65,12 @@ export interface DurableWorkflow<I, O> {
     failed: { step: string; attempt: number },
     signal?: AbortSignal,
   ): Promise<DurableProgress>
+  reconcile(
+    runId: string,
+    owner: Principal,
+    claim: { step: string; attempt: number },
+    signal?: AbortSignal,
+  ): Promise<DurableProgress>
   status(runId: string, owner: Principal): Promise<DurableProgress>
   result(runId: string, owner: Principal): Promise<O>
 }
@@ -66,6 +80,7 @@ type Node =
       name: string
       kind: 'step'
       idempotent: boolean
+      readReceipt?: StepOptions<unknown>['readReceipt']
       run: (value: unknown, ctx: DurableContext) => unknown
     }
   | {
@@ -83,7 +98,11 @@ const reviewSpec = z.strictObject({
   reviewer: person,
   decision: z.enum(['approve', 'reject']),
 })
-const retrySpec = z.strictObject({ step: stepName, attempt: z.int().positive() })
+const attemptSpec = z.strictObject({ step: stepName, attempt: z.int().positive() })
+const receiptSpec = z.discriminatedUnion('status', [
+  z.strictObject({ status: z.literal('completed'), output: z.unknown() }),
+  z.strictObject({ status: z.literal('failed') }),
+])
 const record = z.strictObject({
   name: id,
   version: id,
@@ -161,7 +180,7 @@ function validateCursor(row: Row, nodes: Node[]) {
     throw new AppError('RUNTIME_FAILED', 'invalid durable state')
 }
 
-/** A linear workflow. Only the worker holding the exact persisted claim can finish a step. */
+/** A linear workflow. Finalization always compares the exact persisted claim. */
 export function durableWorkflow<I>(options: DurableOptions): DurableWorkflow<I, I> {
   const { name, version, store, authorize } = options
   if (
@@ -204,7 +223,7 @@ export function durableWorkflow<I>(options: DurableOptions): DurableWorkflow<I, 
       const key = 'durable.v1.' + hash([owner.tenant, name, runId])
 
       async function check(operation: Action, current?: string) {
-        // Approval and retry permissions belong to the requested step, even after advancing.
+        // Targeted permissions belong to the requested step, even after advancing.
         const step = operation === action ? (target ?? current) : current
         signal.throwIfAborted()
         if ((await authorize({ ...scope, action: operation, step })) !== true)
@@ -282,12 +301,30 @@ export function durableWorkflow<I>(options: DurableOptions): DurableWorkflow<I, 
         }
       }
 
+      function context(claim: Row, checkAccess: () => Promise<void>): DurableContext {
+        const step = nodes[claim.index].name
+        return {
+          ...scope,
+          step,
+          principal: owner,
+          attempt: claim.attempt,
+          signal,
+          checkAccess,
+          idempotencyKey: hash([owner.tenant, name, version, runId, owner.user, step]),
+        }
+      }
+
+      function completed(row: Row, state: Row['state']): Row {
+        return row.index + 1 === nodes.length
+          ? { ...row, status: 'completed', state }
+          : next(row.index + 1, state, row.reviews)
+      }
+
       async function advance(saved: Saved): Promise<DurableProgress> {
         while (saved.row.status === 'ready') {
           const row = saved.row
           const node = nodes[row.index]
           if (node.kind !== 'step') return invalid()
-          const step = node.name
           const attempt = row.attempt + 1
           if (!Number.isSafeInteger(attempt)) return invalid()
           const checkAccess = () => access(row, 'execute')
@@ -297,20 +334,9 @@ export function durableWorkflow<I>(options: DurableOptions): DurableWorkflow<I, 
           let result: Row
           try {
             const state = snapshot(
-              await node.run(structuredClone(row.state), {
-                ...scope,
-                step,
-                principal: owner,
-                attempt,
-                signal,
-                checkAccess,
-                idempotencyKey: hash([owner.tenant, name, version, runId, owner.user, step]),
-              }),
+              await node.run(structuredClone(row.state), context(claim.row, checkAccess)),
             )
-            result =
-              row.index + 1 === nodes.length
-                ? { ...claim.row, status: 'completed', state }
-                : next(row.index + 1, state, row.reviews)
+            result = completed(claim.row, state)
           } catch {
             // Even a failed call may have changed external state. Never retry it automatically.
             result = { ...claim.row, status: 'failed' }
@@ -323,17 +349,29 @@ export function durableWorkflow<I>(options: DurableOptions): DurableWorkflow<I, 
         return progress(saved.row)
       }
 
-      return { access, advance, check, load, next, progress, save }
+      return { access, advance, check, completed, context, load, next, progress, save }
     }
 
     return {
-      step<N>(name: string, run: (value: O, ctx: DurableContext) => MaybePromise<N>, opts = {}) {
-        const parsed = z.strictObject({ idempotent: z.boolean().optional() }).safeParse(opts)
-        if (typeof run !== 'function' || !parsed.success) return invalid()
+      step<N>(
+        name: string,
+        run: (value: O, ctx: DurableContext) => MaybePromise<N>,
+        opts: StepOptions<N> = {},
+      ) {
+        const parsed = z
+          .strictObject({ idempotent: z.boolean().optional(), readReceipt: z.unknown().optional() })
+          .safeParse(opts)
+        if (
+          typeof run !== 'function' ||
+          !parsed.success ||
+          (opts.readReceipt !== undefined && typeof opts.readReceipt !== 'function')
+        )
+          return invalid()
         return add<N>({
           name,
           kind: 'step',
           idempotent: parsed.data.idempotent === true,
+          readReceipt: opts.readReceipt,
           run: (data, ctx) => run(data as O, ctx),
         })
       },
@@ -375,8 +413,47 @@ export function durableWorkflow<I>(options: DurableOptions): DurableWorkflow<I, 
         await run.access(updated)
         return run.advance(await run.save(raw, updated))
       },
+      async reconcile(runId, who, claim, signal) {
+        const parsed = attemptSpec.safeParse(claim)
+        if (!parsed.success) return invalid()
+        const run = open(runId, who, 'reconcile', signal, parsed.data.step)
+        const { raw, row } = await run.load()
+        const node = nodes[row.index]
+        if (
+          row.status !== 'running' ||
+          node.kind !== 'step' ||
+          node.name !== parsed.data.step ||
+          row.attempt !== parsed.data.attempt
+        )
+          return invalid()
+        if (!node.readReceipt) throw new AppError('NOT_CONFIGURED')
+        const checkAccess = async () => {
+          await run.access(row, 'execute')
+          await run.check('reconcile')
+        }
+        await checkAccess()
+        let receipt
+        try {
+          receipt = await node.readReceipt(run.context(row, checkAccess))
+        } catch {
+          await checkAccess()
+          throw new AppError('RUNTIME_FAILED', 'receipt lookup failed')
+        }
+        await checkAccess()
+        if (receipt === null) return run.progress(row)
+        const verified = receiptSpec.safeParse(receipt)
+        if (!verified.success) return invalid()
+        const result: Row =
+          verified.data.status === 'completed'
+            ? run.completed(row, snapshot(verified.data.output))
+            : { ...row, status: 'failed' }
+        // The original worker may still finish. Only one CAS wins. Never dispatch the next step.
+        await run.save(raw, result)
+        await run.access(result)
+        return run.progress(result)
+      },
       async retry(runId, who, failed, signal) {
-        const parsed = retrySpec.safeParse(failed)
+        const parsed = attemptSpec.safeParse(failed)
         if (!parsed.success) return invalid()
         const run = open(runId, who, 'retry', signal, parsed.data.step)
         const { raw, row } = await run.load()

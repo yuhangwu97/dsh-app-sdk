@@ -374,3 +374,105 @@ test('strict snapshots reject lossy or oversized values and corrupted storage fa
   const badOutput = empty.step('bad', () => ({ impossible: undefined }))
   assert.equal((await badOutput.start('x', 1, owner)).status, 'failed')
 })
+
+test('only an authorized host receipt can settle a lost claim, without running the next step', async () => {
+  const store = memoryCheckpointStore()
+  const controller = new AbortController()
+  const claim = { step: 'charge', attempt: 1 }
+  let key
+  let calls = 0
+  let next = 0
+  let reads = 0
+  let allowed = true
+  let approved = true
+  const open = (readReceipt) =>
+    flow(store, {
+      authorize: ({ action, step }) => action !== 'reconcile' || (allowed && step === 'charge'),
+    })
+      .approval('release', () => approved)
+      .step(
+        'charge',
+        (_, ctx) => {
+          calls++
+          key = ctx.idempotencyKey
+          controller.abort()
+          return 42
+        },
+        { readReceipt },
+      )
+      .step('publish', (n) => {
+        next++
+        return n + 1
+      })
+  await open().start('r', 1, owner)
+  await assert.rejects(open().review('r', owner, approve, controller.signal), { name: 'AbortError' })
+  await assert.rejects(open().reconcile('r', owner, claim), { code: 'NOT_CONFIGURED' })
+  const run = open(async (ctx) => {
+    reads++
+    assert.equal(ctx.idempotencyKey, key)
+    assert.equal(ctx.attempt, 1)
+    assert.deepEqual(ctx.owner, owner)
+    await ctx.checkAccess()
+    return { status: 'completed', output: 42 }
+  })
+  await assert.rejects(run.reconcile('r', owner, { ...claim, step: 'publish' }), denied)
+  for (const bad of [{ attempt: 2 }, { output: 9 }])
+    await assert.rejects(run.reconcile('r', owner, { ...claim, ...bad }), invalid)
+  allowed = false
+  await assert.rejects(run.reconcile('r', owner, claim), denied)
+  assert.equal(reads, 0)
+  allowed = true
+  const revoke = open(() => {
+    approved = false
+    return { status: 'completed', output: 42 }
+  })
+  await assert.rejects(revoke.reconcile('r', owner, claim), denied)
+  approved = true
+  const settle = (fn) => open(fn).reconcile('r', owner, claim)
+  await assert.rejects(
+    settle(() => {
+      throw Error('secret')
+    }),
+    (error) => error.code === broken.code && !error.message.includes('secret'),
+  )
+  await assert.rejects(settle(() => ({ status: 'completed', output: NaN })), invalid)
+  assert.equal((await settle(() => null)).status, 'running')
+  const results = await Promise.allSettled([
+    run.reconcile('r', owner, claim),
+    run.reconcile('r', owner, claim),
+  ])
+  assert.deepEqual(results.find((x) => x.status === 'fulfilled').value, {
+    status: 'ready',
+    step: 'publish',
+    attempt: 0,
+  })
+  assert.equal(results.find((x) => x.status === 'rejected').reason.code, 'INVALID_INPUT')
+  assert.equal(calls, 1)
+  assert.equal(next, 0)
+  assert.deepEqual(await run.resume('r', owner), done)
+  assert.equal(await run.result('r', owner), 43)
+})
+
+test('a terminal receipt settles the last step and never automatically retries a failure', async () => {
+  for (const status of ['completed', 'failed']) {
+    const controller = new AbortController()
+    let calls = 0
+    const run = flow(memoryCheckpointStore()).step(
+      'charge',
+      () => {
+        calls++
+        controller.abort()
+        return false
+      },
+      { readReceipt: () => (status === 'completed' ? { status, output: false } : { status }) },
+    )
+    await assert.rejects(run.start('r', 1, owner, controller.signal), { name: 'AbortError' })
+    const claim = { step: 'charge', attempt: 1 }
+    const state = await run.reconcile('r', owner, claim)
+    assert.equal(state.status, status)
+    if (status === 'completed') assert.equal(await run.result('r', owner), false)
+    else assert.equal(state.retryable, false)
+    await assert.rejects(run.reconcile('r', owner, claim), invalid)
+    assert.equal(calls, 1)
+  }
+})

@@ -59,6 +59,7 @@ Knowledge writes, chat and team are optional. Gateways implementing only `run`, 
 | HTTP | Error code | Client action |
 | --- | --- | --- |
 | 429 | `QUOTA_EXCEEDED` | The shared [tenant allowance](quota.md) is spent. Do not automatically retry writes. |
+| 409 | `REVISION_CONFLICT` | On `/v1/sync` with `reportPartial: true`, reconcile [the processed prefix](sync.md#conflict-receipts) before retrying. |
 | 409 | `MEMORY_CONFLICT` | Another operation changed memory. Reconcile the conversation before resubmitting. |
 | 502 | `DELEGATION_LIMIT` | The team reached its delegation budget. Review the task and host policy. |
 | 503 | `NOT_CONFIGURED` | The selected capability is unavailable. Check the tenant configuration. |
@@ -92,7 +93,7 @@ Keep the public demo token on loopback. For deployment, configure TLS, header an
 
 业务服务可把已配置的 `createTenantGateway<string>` 传入 `createHttpHandler(gateway)`。身份只来自服务端核验的 Bearer 会话。请求体只接受表中的字段，默认上限 64 KiB。普通请求返回 JSON。六条路由都支持 `Accept: text/event-stream`，客户端先检查响应类型。请求格式错误仍返回普通 JSON。进入事件流后，HTTP 200 和 `status` 只表示开始处理，权限仍可能被拒绝。默认每 15 秒发送心跳。以最终的 `response` 或 `error` 判断结果。此接口提供处理进度，不逐字输出模型草稿。
 
-写入接口 `/v1/sync` 默认关闭。开启方式、版本校验与权限边界请看[企业接入](enterprise.md#中文说明)。
+写入接口 `/v1/sync` 默认关闭。请求可选 `reportPartial: true`，版本冲突返回 409 `REVISION_CONFLICT`，写入期间的冲突附带[逐项回执](sync.md#中文指南)。开启方式、版本校验与权限边界请看[企业接入](enterprise.md#中文说明)。
 
 演示服务仅支持示例订单 A41。用 `Remember order A41` 记住订单号后，可在同一线程省略编号继续提问。直接调用 `/v1/team` 时仍需带上编号。
 
