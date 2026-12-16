@@ -65,6 +65,10 @@ Use the read-only `kb` as the `knowledge` property in [createTenantGateway](tena
 - Omitted `readers` grants tenant-wide access on creation and preserves existing permissions on update. An empty list denies all readers. The ingestion role can read all documents for its tenant.
 - `reload` checks the current text and revision of previously seen passages by ID under the current permissions. Question answering uses this path before model dispatch through the gateway and when verifying the final answer. It avoids embedding or ranking the same query repeatedly.
 
+## Optional lexical index
+
+Keyword-only search filters overlapping terms before ranking. On large tenants with selective queries, install the optional [keyword index](knowledge-scale.md) and pass `keywordIndex: true` to `postgresKnowledge`. The migration backfills existing passages under a write lock and adds a trigger. It requires separate grants on the new table. Review the storage and write costs and test on a copy first. The original schema and its digest remain unchanged. Without the flag, existing installations need no migration.
+
 ## Hybrid retrieval
 
 Supply `embedding` to both the writer and reader. Without it, the adapter uses normalized keyword overlap only. The example assumes an application-provided `encode` function and a calibrated threshold.
@@ -83,7 +87,7 @@ The model ID must include the revision and preprocessing recipe. Reindex documen
 
 The query computes exact cosine similarity over permitted rows. It combines keyword and vector ranks by adding `1 / (60 + rank)` for each matching list. Ranking ties use document ID and paragraph order. The optional `rerank(query, candidates)` callback receives only visible candidates and returns one finite score per candidate. A higher score ranks first. The candidate count is bounded by `max(20, limit)` with a maximum of 50. The adapter rechecks candidate visibility before returning results.
 
-This version scans visible rows. It has no approximate vector index, background ingestion queue or automatic truncation. Benchmark representative tenant sizes. Embedding and reranking providers can see their inputs. Choose approved providers, apply timeouts and keep their logs private.
+Hybrid search still scans visible rows, including when the keyword index is installed. It has no approximate vector index, background ingestion queue or automatic truncation. Benchmark representative tenant sizes. Embedding and reranking providers can see their inputs. Choose approved providers, apply timeouts and keep their logs private.
 
 ## Durable approval
 
@@ -122,7 +126,7 @@ On 2026-12-12, PostgreSQL 16.16 with pgvector 1.0.0 returned the intended first 
 
 1. 在独立数据库启用 pgvector，按上面的 SQL 初始化。每个租户配置三个独立账号，分别负责查询、文档导入和审批记录。应用不能持有管理员凭据。
 2. 将宿主维护的 `pg.Pool` 传给 `postgresKnowledge`。问答服务只传 `reader`，文档入库服务另传 `writer`。创建文档省略 `readers` 时租户内可读，更新省略该字段则保留原权限。修改需提供旧版本并使用新版本号。
-3. 读写两端传入相同的 `embedding` 配置即可启用向量检索。SDK 融合关键词与余弦相似度排名，还可传入 `rerank` 对已授权的候选段落重新打分。纯关键词模式无需向量模型。
+3. 纯关键词查询可按需安装[关键词倒排索引](knowledge-scale.md#中文说明)，准备好新表权限后在查询端配置 `keywordIndex: true`。旧库不启用时无需迁移。混合检索仍检查可见记录，保留仅靠语义命中的段落。读写两端传入相同的 `embedding` 配置即可启用向量检索。SDK 融合关键词与余弦相似度排名，还可传入 `rerank` 对已授权的候选段落重新打分。纯关键词模式无需向量模型。
 4. 用 `postgresCheckpointStore` 保存人工审批。多个工作进程同时恢复同一申请时，仅成功取得执行权的一方调用业务函数。若进程在取得执行权后崩溃，需按幂等键核对下游执行情况。
 5. 本轮在真实 PostgreSQL 上验证了租户与用途绑定、读者切换、并发更新、失败回滚、撤权、跨进程读取和审批竞争。四条中文改写问题与两次本地模型问答使用固定小样本。业务质量仍需独立评估。
 
