@@ -42,7 +42,12 @@ async function readJson(req: IncomingMessage, max: number) {
   return JSON.parse(Buffer.concat(chunks).toString())
 }
 
-async function patchFile(root: string, opts: RuntimeOptions, url: string) {
+async function patchFile(
+  root: string,
+  opts: RuntimeOptions,
+  url: string,
+  target?: ReturnType<typeof modelTarget>,
+) {
   const path = join(root, 'service.patch.yml')
   const tools = opts.tools.map(({ name, description, parameters }) => ({
     name,
@@ -50,8 +55,13 @@ async function patchFile(root: string, opts: RuntimeOptions, url: string) {
     parameters,
   }))
   const insert = []
-  if ('protocol' in opts.model && opts.model.protocol === 'openai') {
-    insert.push(openAiAdapter(opts.model.name, url))
+  if (target?.openAI) {
+    insert.push(
+      openAiAdapter(target.name, url, {
+        contextWindow: target.contextWindow,
+        maxTokens: target.maxTokens,
+      }),
+    )
   }
   if (tools.length)
     insert.push({
@@ -271,7 +281,7 @@ export async function runOnce(
     const addr = server.address()
     if (!addr || typeof addr === 'string') throw new AppError('RUNTIME_FAILED')
     const url = 'http://127.0.0.1:' + addr.port
-    const patch = await patchFile(root, opts, url)
+    const patch = await patchFile(root, opts, url, target)
     runtime = new DeepSeekHarness({
       profile: 'sdk-minimal',
       patches: [patch],

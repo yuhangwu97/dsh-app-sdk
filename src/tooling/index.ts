@@ -1,0 +1,42 @@
+export { searchPlugins, loadProfilePlugins } from './plugins/catalog.js'
+export { searchPluginMarket, type MarketMatch } from './plugins/market.js'
+export * from './plugins/call.js'
+export * from './plugins/batch.js'
+export {
+  searchCommunityPlugins,
+  defaultCommunityIndex,
+  type CommunityPluginMatch,
+  type CommunitySearchOptions,
+} from './plugins/community-search.js'
+export {
+  searchGithubPlugins,
+  defaultGithubIndex,
+  type GithubPluginMatch,
+  type GithubSearchOptions,
+} from './plugins/github-search.js'
+export {
+  installCommunityPlugin,
+  restoreCommunityPlugins,
+  type CommunityInstallOptions,
+} from './plugins/community-install.js'
+export { searchPluginDirectory, type PluginDirectoryOptions } from './plugins/directory.js'
+export * from './enterprise/verify.js'
+export {
+  enterpriseReportHtml,
+  parseEnterpriseReport,
+  type EnterpriseReport,
+  type EnterpriseCheck,
+} from './enterprise/report.js'
+export * from './pilots.js'
+export * from './console/console.js'
+export { createConsoleHandler, type ConsoleHttpOptions } from './console/http.js'
+export * from './enterprise/production-access.js'
+export {
+  restoreSchema,
+  sustainedLoadSchema,
+  checkRestore,
+  checkSustainedLoad,
+} from './enterprise/production-reliability.js'
+export * from './enterprise/production-model.js'
+export * from './enterprise/production-billing.js'
+export * from './enterprise/production.js'
