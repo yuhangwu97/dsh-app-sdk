@@ -1,0 +1,79 @@
+# Security Policy
+
+[中文安全策略摘要](#中文安全策略摘要) · [Architecture & ADRs](docs/architecture.md) · [Isolation Verification](docs/isolation-check.md) · [Production Checks](docs/production.md)
+
+## Supported Versions
+
+`@yuhangwu97/dsh-app-sdk` is currently distributed as signed/checksummed GitHub preview releases (`npm` publication is pending). Security fixes are applied to `main` and shipped in the next preview release.
+
+| Version | Status | Support |
+| --- | --- | --- |
+| `0.1.0-dev.11` (current preview) & `main` | Active preview | Security fixes on `main` and next preview tag |
+| `< 0.1.0-dev.11` (`0.1.0-dev.7`–`0.1.0-dev.10`) | Superseded | Unsupported — upgrade to the latest preview release |
+
+Always verify downloaded release archives against the published `SHA256SUMS` file and install with `--ignore-scripts` unless you have explicitly audited the package scripts.
+
+## Reporting a Vulnerability
+
+**Please do not report security vulnerabilities through public GitHub issues, pull requests, or discussions.**
+
+Use GitHub Private Vulnerability Reporting to notify the maintainers confidentially:
+
+- **Primary channel:** [Open a private security advisory on GitHub](https://github.com/yuhangwu97/dsh-app-sdk/security/advisories/new)
+
+### What to Include
+
+To help us reproduce and resolve the issue quickly, please include:
+
+1. **Affected version or commit SHA** (e.g., `v0.1.0-dev.11` or `git rev-parse HEAD`) and runtime environment (Node.js version, OS, PostgreSQL version if applicable).
+2. **Component or architecture layer** (e.g., `L1 runtime` bridge, `L2 knowledge` citation check, `L3 gateway` TOCTOU recheck, PostgreSQL RLS schema, or CLI/console).
+3. **Clear reproduction steps** or a minimal proof of concept.
+4. **Impact assessment** (e.g., cross-tenant data leak, privilege escalation, credential exposure, unauthorized tool invocation).
+5. **Suggested fix or mitigation**, if you have one.
+
+### Response Timeline
+
+| Milestone | Target |
+| --- | --- |
+| Initial acknowledgement | Within **72 hours** |
+| Triage & severity assessment | Within **7 calendar days** |
+| Fix & coordinated advisory (High / Critical) | Target within **30 calendar days** (or an agreed timeline for complex changes) |
+
+We follow coordinated vulnerability disclosure. Please give maintainers reasonable time to investigate, patch, and publish an advisory before public disclosure. We will credit reporters in the advisory unless anonymity is requested.
+
+---
+
+## Threat Model & Security Boundaries
+
+DSH App SDK is designed as a **zero-trust host runtime boundary** around DeepSeek Harness (DSH) and enterprise knowledge/workflow backends. Understanding what the SDK enforces — and what remains the deployer's responsibility — is critical for safe production use.
+
+### 1. Enforced by the SDK (In Scope)
+
+| Security Control | Mechanism | Code / Doc Reference |
+| --- | --- | --- |
+| **Host-Child Credential Isolation** | Model API keys, database connection pools, host sessions, and business tool implementations remain strictly inside the host Node.js process. Each DSH child run receives a sanitized environment (`HOME`, `PATH`, `TMPDIR`, and ephemeral per-run `127.0.0.1` loopback URL + random UUID bearer tokens `APP_TOKEN` and `APP_MODEL_TOKEN`). The host bridge proxies model streaming requests and `/invoke` business tool callbacks. | [`src/runtime/runner.ts`](src/runtime/runner.ts), [`src/runtime/bridge.js`](src/runtime/bridge.js) |
+| **Disabled Shell & Filesystem Built-ins** | Every DSH child invocation generates a `0600` `service.patch.yml` that explicitly disables `persistent-bash`, `persistent-pwsh`, `tool-fs`, and `tool-working-directory`. On the first model turn, `checkToolInventory` validates that the advertised tool list matches the host's allow-list (`UNEXPECTED_TOOL` on mismatch). | [`src/runtime/runner.ts`](src/runtime/runner.ts) |
+| **Mid-Flight TOCTOU Re-Authorization & Citation Reload** | `createTenantGateway` re-validates session identity (`authenticate` / `authenticateForOperation`), operation grants (`authorizeOperation`), and team/context invariants at request admission, before/after quota consumption, before/after every model call and business tool call, before/after memory persistence, and around audit completion. `askKnowledge` snapshots all retrieved passages (`id`, `revision`, `text`) and reloads/verifies **every seen passage** (including uncited ones) via `assertSources` before returning an answer or after `validateAnswer`. | [`src/gateway/tenant.ts`](src/gateway/tenant.ts), [`src/knowledge/answer.ts`](src/knowledge/answer.ts), [`docs/answer-validation.md`](docs/answer-validation.md) |
+| **PostgreSQL `FORCE ROW LEVEL SECURITY` with Purpose-Split Logins** | `postgresSchema` enables and forces RLS (`ENABLE` + `FORCE ROW LEVEL SECURITY`) on `dsh_app.passages`, `dsh_app.checkpoints`, and optional `dsh_app.passage_terms`. Every unprivileged database login is bound in `dsh_app.bindings` to one `(tenant, purpose)` pair (`read`, `ingest`, or `workflow`) with `session_user = current_user` enforced, rejecting shared logins with `SET ROLE` and keeping owners/superusers/`BYPASSRLS` out of application pools. | [`src/knowledge/adapters/postgres-schema.ts`](src/knowledge/adapters/postgres-schema.ts), [`docs/postgres.md`](docs/postgres.md) |
+| **Strict Zod Input/Output Boundaries & Safe Error Taxonomy** | Tool inputs are validated with `.strict()` Zod schemas and scalar parameter constraints; tool responses are capped at 64,000 bytes; HTTP gateway requests default to 65,536-byte max bodies and strict discriminated route schemas; durable workflow payloads are capped at 65,536 UTF-8 bytes of plain JSON. All failures map to fixed `AppError` codes without leaking raw upstream auth, database, or model provider error strings, prompts, or PII. | [`src/runtime/tool.ts`](src/runtime/tool.ts), [`src/gateway/http.ts`](src/gateway/http.ts), [`src/contracts/errors.ts`](src/contracts/errors.ts) |
+| **Idempotent & Receipt-Reconciled Durable Approvals** | `durableWorkflow` and `approvalCheckpoint` persist state via atomic compare-and-swap transitions, re-verify owner and reviewer authorization predicates across process restarts, never auto-retry non-idempotent or `running` steps, and hold ambiguous failures in `running` when `reconcileOnError: true` until an authorized operator reconciles against an authoritative downstream receipt (`readReceipt`). | [`src/orchestration/durable.ts`](src/orchestration/durable.ts), [`src/orchestration/checkpoint.ts`](src/orchestration/checkpoint.ts), [`docs/durable.md`](docs/durable.md) |
+
+### 2. Out of Scope / Deployer Responsibilities
+
+The following threats **cannot** be mitigated solely by an in-process Node.js SDK and must be enforced by your deployment architecture:
+
+- **Untrusted Third-Party JS Plugins Without Container Isolation:** Running `dsh-app plugins install ... --trust` executes third-party JavaScript inside the DSH child process with the child process's OS privileges. Although DSH shell/fs built-ins are disabled and host credentials are withheld, a malicious JS plugin can still access files, network sockets, or OS resources reachable by its child process unless isolated in dedicated per-tenant Linux containers (distinct PID/network/mount namespaces, read-only rootfs, non-root UID, dropped capabilities, `no-new-privileges`). See [`docs/isolation-check.md`](docs/isolation-check.md) and [`scripts/isolation.mjs`](scripts/isolation.mjs). Mutually untrusted plugins sharing a single worker container are **not** sandboxed from one another.
+- **Network Egress Policies, SSRF Controls & TLS:** The SDK does not implement host firewalls, egress allow-lists, DNS pinning, TLS termination, or WAF/DDoS protection. Operators must restrict egress from model/gateway workers, terminate TLS at a hardened reverse proxy, and never accept arbitrary unvalidated URLs from end users for connectors, MCP servers, or verification configs.
+- **Identity Provider (IdP) / SSO Deployment, Session Revocation & Key Rotation:** The host service is responsible for authenticating users, validating JWT/OAuth signatures and expiry, propagating directory revocation to `authenticate` / `authorizeOperation`, rotating API keys and database credentials, and protecting credentials at rest. Note that any process holding a tenant's PostgreSQL `read` login can set the transaction-local `dsh_app.reader` setting for any user within that same tenant — keep database credentials strictly inside trusted server-side configuration.
+- **Provider Hard Spend Limits, Backups & Multi-Node Rate Limiting:** SDK usage monitors, cost estimators, and in-memory concurrency/quota limits are scoped to their configured backend and do not enforce hard billing caps at upstream LLM providers. Configure provider-side spend limits, encrypted backups with tested restore drills, and edge/distributed rate limiting separately ([`docs/production.md`](docs/production.md)).
+- **Model Prompt Injection Semantics Beyond Structural Guards:** The SDK prevents prompt injection from invoking unauthorized tools, bypassing host `authorize` callbacks, or citing tampered/revoked passages. However, natural-language quality and domain-specific correctness still require host `validateAnswer` policies, scoped tools, human approvals for high-impact actions, and independent evaluation on your domain dataset.
+
+---
+
+## 中文安全策略摘要
+
+- **漏洞私密上报：** 请**勿**在公开 GitHub Issue 或 PR 中披露安全漏洞。请通过 [GitHub Private Vulnerability Reporting](https://github.com/yuhangwu97/dsh-app-sdk/security/advisories/new) 私密提交，附带受影响版本/提交号、模块层次、最小复现步骤及影响评估。
+- **响应 SLA：** 72 小时内确认收到，7 天内完成初步分级与评估，高危/严重漏洞目标 30 天内发布修复与公告。
+- **支持版本：** 当前仅维护最新预览版（`0.1.0-dev.11`）及 `main` 分支；更早的 `0.1.0-dev.*` 快照不再提供安全更新。
+- **SDK 强制边界：** 宿主-子进程回环桥接隔离模型密钥与业务工具；默认禁用 DSH 内置 shell/文件系统工具并校验首轮工具清单；请求全链路多点 TOCTOU 重验与知识引用全量重载；PostgreSQL `FORCE ROW LEVEL SECURITY` 搭配按租户与用途拆分的非特权账号；严格 Zod 输入/输出校验与固定安全错误码；面向非幂等操作的原子 CAS 审批与下游回执对账。
+- **部署方责任边界：** 第三方 JS 插件（`--trust`）需先审计代码并在独立租户容器内运行（同一工作进程内互不信任的插件之间无沙箱）；网络出口策略、TLS、真实 IdP/SSO 与密钥轮换、模型商硬预算上限、异机备份恢复及跨节点限流均由实际部署环境负责并单独验收（详见 [`docs/isolation-check.md`](docs/isolation-check.md) 与 [`docs/production.md`](docs/production.md)）。

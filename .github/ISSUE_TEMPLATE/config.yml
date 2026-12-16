@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a Security Vulnerability (Private)
+    url: https://github.com/yuhangwu97/dsh-app-sdk/security/advisories/new
+    about: Do NOT open public issues for security bugs. Follow SECURITY.md to submit a confidential advisory.
+  - name: Security Policy & Threat Model
+    url: https://github.com/yuhangwu97/dsh-app-sdk/blob/main/SECURITY.md
+    about: Review SDK-enforced security boundaries, deployer responsibilities, and disclosure timelines.
+  - name: Architecture & ADRs
+    url: https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/architecture.md
+    about: Review the 5-layer dependency matrix, directory map, and Architectural Decision Records.

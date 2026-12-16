@@ -1,0 +1,84 @@
+# Changelog
+
+All notable changes to **DSH App SDK** (`@yuhangwu97/dsh-app-sdk`) are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses preview version tags (`v0.1.0-dev.*`) ahead of its first stable release.
+
+## [Unreleased]
+
+### Added
+
+- **Automated CI Layer & Acyclicity Gate:** Added zero-dependency architecture verification guard [`scripts/check-layers.mjs`](scripts/check-layers.mjs) (`npm run check:layers`) with unit tests ([`test/layers.test.mjs`](test/layers.test.mjs)) and wired it into [`.github/workflows/sdk.yml`](.github/workflows/sdk.yml), enforcing strict 5-layer boundaries, entrypoint isolation, and zero runtime or type-only circular dependencies across all 89 `src/` modules.
+- **Open-Source Governance & Architecture Docs:** Added [`SECURITY.md`](SECURITY.md) (threat model, SDK-enforced boundaries vs deployment responsibilities, private disclosure SLA), [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md), [`CHANGELOG.md`](CHANGELOG.md), bilingual Architecture & ADRs ([`docs/architecture.md`](docs/architecture.md)), and structured GitHub Issue/PR templates under `.github/`.
+- **Modular Subpath Exports (in progress for next preview):** Planned layer-aligned `package.json` subpath exports (`./contracts`, `./runtime`, `./orchestration`, `./knowledge`, `./connectors`, `./governance`, `./gateway`, `./postgres`, `./tooling`) alongside backwards-compatible `.`, `./testing`, and `./native` entrypoints, plus configurable OpenAI-compatible model context/token limits.
+- **Production Observability & Operational Probes (in progress for next preview):** Planned opt-in `/healthz`, `/readyz`, and `/metrics` endpoints, `X-Request-Id` correlation headers, and zero-dependency OpenTelemetry OTLP/JSON trace sink and Prometheus metrics collector.
+- **Upgraded README & GitHub Pages Experience (in progress for next preview):** Redesigned flagship bilingual READMEs, custom architectural SVG diagrams, and modernized GitHub Pages documentation and interactive preview UI.
+
+### Changed
+
+- **5-Layer Architecture Refactor:** Reorganized `src/` from a flat layout into five strict unidirectional layers (`L0 contracts` -> `L1 runtime` -> `L2 orchestration / knowledge / connectors` -> `L3 governance / gateway` -> `L4 tooling`) with four root entrypoints (`src/index.ts`, `src/testing.ts`, `src/native.ts`, `src/cli.ts`), preserving public API backwards compatibility while eliminating flat source clutter.
+
+---
+
+## [0.1.0-dev.11] - 2026-12-16
+
+### Added
+
+- **Tenant Admin Console & Six Production Checks:** Added loopback enterprise admin console (`dsh-app console`) and opt-in `verify --production` suite covering `directory`, `externalKnowledge`, `liveModel`, `billing`, `restore`, and `sustainedLoad` ([`docs/console.md`](docs/console.md), [`docs/production.md`](docs/production.md)).
+- **Enterprise Verification & Industry Pilots:** Added `dsh-app verify --enterprise` with standalone JSON/HTML reports, nine read-only industry pilot scenarios (`dsh-app pilot`), and the `pilot-finance` application template ([`docs/verification.md`](docs/verification.md), [`docs/pilots.md`](docs/pilots.md)).
+- **Enterprise Governance & Read Connectors:** Added organization grant enforcement, append-only audit journal, knowledge governance, spend budgets, tenant usage/cost threshold monitoring, and read-only connectors for OpenAPI, Feishu, Gitea, and PostgreSQL views ([`docs/organization.md`](docs/organization.md), [`docs/audit.md`](docs/audit.md), [`docs/budget.md`](docs/budget.md), [`docs/governance.md`](docs/governance.md), [`docs/connectors.md`](docs/connectors.md)).
+- **Mid-Flight OAuth / Scope Revalidation:** Added Bearer scope and directory membership revalidation at gateway access checks, backed by loopback OAuth token issuance and mid-request revocation tests ([`docs/enterprise-identity.md`](docs/enterprise-identity.md)).
+- **Citation-Verified Answer Validation:** Added host `validateAnswer` policy checks and passage reload-by-ID verification (`assertSources`) across every seen passage before answer delivery ([`docs/answer-validation.md`](docs/answer-validation.md)).
+- **Resumable Document Sync Batches:** Added persisted server-side batch progress, cross-restart resumption, and opt-in partial conflict receipts for document ingestion ([`docs/sync.md`](docs/sync.md)).
+- **Optional ACL-Aware PostgreSQL Lexical Index:** Added `postgresKeywordIndex` offline migration and `keywordIndex: true` query mode for selective keyword search at scale while retaining row-level ACL enforcement ([`docs/knowledge-scale.md`](docs/knowledge-scale.md)).
+- **Container Isolation & CI Regression Gates:** Added two-tenant Linux container isolation verification (`scripts/isolation.mjs`, [`docs/isolation-check.md`](docs/isolation-check.md)) and GitHub Actions CI running disposable two-cluster PostgreSQL recovery, local OAuth revocation, and packed consumer smoke tests ([`.github/workflows/sdk.yml`](.github/workflows/sdk.yml)).
+- **Bilingual GitHub Pages & Interactive Developer Tools:** Published bilingual documentation and browser-based tools for plugin starters, workflow builder (4-language export), app templates, batch plugin compatibility, acceptance viewer, pilot catalog, knowledge test lab, and private deployment kit.
+
+### Fixed
+
+- **Durable Workflow Ambiguous Failure Handling:** Held uncertain step failures in `running` state when `reconcileOnError: true` is configured, requiring explicit operator reconciliation via `readReceipt` before retry; allowed over-limit approval rejections and receipt-based recovery of stranded claims ([`docs/durable.md`](docs/durable.md)).
+- **Inline Tool Inventory Verification:** Verified scoped tool inventories inline on the first model turn for plugin-free runs.
+- **Reproducible Preview Installation:** Pinned generated preview applications to their generating SDK build and separated GitHub preview archive instructions from pending npm publication ([`docs/distribution.md`](docs/distribution.md)).
+
+---
+
+## [0.1.0-dev.10] - 2026-12-13
+
+### Added
+
+- Complete end-to-end enterprise support agent workflow demo (`examples/service-team.mjs`) combining parallel policy retrieval, order lookup, calculator plugin execution, and cited draft generation.
+
+### Fixed
+
+- Fixed community plugin CLI preview commands and output formatting.
+
+---
+
+## [0.1.0-dev.9] - 2026-12-13
+
+### Added
+
+- Adapter-free DSH community plugin discovery, pinned installation (`--dry-run` / `--trust`), manifest restoration (`plugins restore`), tool schema introspection, and direct invocation (`dsh-app plugins call`) ([`docs/community.md`](docs/community.md)).
+
+---
+
+## [0.1.0-dev.8] - 2026-12-13
+
+### Added
+
+- General DSH agent runtime with native DSH plugin loading, RAG connectors (Dify, RAGFlow), Agent Skills loading, and MCP tool integration ([`docs/rag.md`](docs/rag.md), [`docs/skills.md`](docs/skills.md), [`docs/mcp.md`](docs/mcp.md)).
+
+---
+
+## [0.1.0-dev.7] - 2026-12-12
+
+### Added
+
+- Multi-language workflow support across TypeScript/Node.js, Go, Python, and Java 17 / Spring Boot, plus starter enterprise application templates ([`clients/go/README.md`](clients/go/README.md), [`clients/python/README.md`](clients/python/README.md), [`clients/java/README.md`](clients/java/README.md)).
+
+[Unreleased]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.1.0-dev.11...HEAD
+[0.1.0-dev.11]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.1.0-dev.10...v0.1.0-dev.11
+[0.1.0-dev.10]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.1.0-dev.9...v0.1.0-dev.10
+[0.1.0-dev.9]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.1.0-dev.8...v0.1.0-dev.9
+[0.1.0-dev.8]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.1.0-dev.7...v0.1.0-dev.8
+[0.1.0-dev.7]: https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.7

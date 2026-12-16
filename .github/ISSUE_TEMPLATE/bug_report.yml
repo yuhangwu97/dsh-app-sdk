@@ -1,0 +1,84 @@
+name: Bug Report
+description: Report a reproducible bug in DSH App SDK (do NOT report security vulnerabilities here — see SECURITY.md).
+title: "[bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **Security vulnerabilities:** Do **not** open a public issue. Follow [SECURITY.md](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/SECURITY.md) and submit a [private security advisory](https://github.com/yuhangwu97/dsh-app-sdk/security/advisories/new).
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected Layer / Component
+      description: Select the primary architecture layer or surface where the bug occurs.
+      options:
+        - "L0: contracts (errors, principal, tool, model, gateway, storage, trace)"
+        - "L1: runtime (agent, runner, bridge, tool, MCP, Skills, DSH plugins)"
+        - "L2: orchestration (workflow, DAG, team, checkpoint, durable)"
+        - "L2: knowledge (retrieval, answer validation, sync, ingestion, PostgreSQL/RAG adapters)"
+        - "L2: connectors (OpenAPI, Feishu, Gitea, Postgres view)"
+        - "L3: governance (audit, budget, cost, memory, organization, quota)"
+        - "L3: gateway (tenant gateway, HTTP gateway, OAuth introspection)"
+        - "L4: tooling (CLI, admin console, pilots, plugin manager, production checks)"
+        - "Multi-language clients (Go / Python / Java)"
+        - "Documentation / GitHub Pages / Templates"
+        - "Other / Unsure"
+    validations:
+      required: true
+  - type: input
+    id: sdk_version
+    attributes:
+      label: SDK Version or Git Commit
+      description: Output of `npx --no-install dsh-app --version` or `git rev-parse --short HEAD`.
+      placeholder: "v0.1.0-dev.11 or 37362e0"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment (Node.js, OS, Database)
+      description: Node.js version (requires >= 24.9.0), OS, and optional PostgreSQL / client runtime versions.
+      placeholder: "Node.js v24.10.1, macOS 15 / Ubuntu 24.04, PostgreSQL 16.16 + pgvector 1.0.0"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What Happened?
+      description: Describe the bug clearly, including any `AppError` code (e.g., `DENIED`, `REVISION_CONFLICT`, `INVALID_OUTPUT`).
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal Reproduction Steps
+      description: Provide minimal commands or a self-contained script (offline/scripted model preferred) that reproduces the issue.
+      placeholder: |
+        1. Run `...`
+        2. Call `...`
+        3. Observe error `...`
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+      description: Describe what you expected to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / Error Output (Redacted)
+      description: Paste relevant stack traces or JSON reports. **Redact all API keys, Bearer tokens, database URLs, and PII.**
+      render: shell
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Confirmation
+      options:
+        - label: I have confirmed this is NOT a security vulnerability (security reports go to SECURITY.md).
+          required: true
+        - label: I have redacted all secrets, tokens, and user data from logs and snippets.
+          required: true

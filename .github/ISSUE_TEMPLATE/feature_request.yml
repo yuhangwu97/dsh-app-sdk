@@ -1,0 +1,52 @@
+name: Feature Request
+description: Propose a new capability, adapter, or ergonomics improvement for DSH App SDK.
+title: "[feat]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Target Layer / Area
+      description: Which architecture layer or surface would this feature live in? See `docs/architecture.md`.
+      options:
+        - "L0: contracts"
+        - "L1: runtime"
+        - "L2: orchestration"
+        - "L2: knowledge"
+        - "L2: connectors"
+        - "L3: governance"
+        - "L3: gateway"
+        - "L4: tooling (CLI / console / templates / checks)"
+        - "Multi-language clients (Go / Python / Java)"
+        - "Documentation / GitHub Pages"
+        - "Cross-cutting / Unsure"
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem Statement & Use Case
+      description: What enterprise agent problem or workflow gap does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed API or Behavior
+      description: Sketch the desired TypeScript / HTTP / CLI interface, configuration, or behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: security
+    attributes:
+      label: Security & Multi-Tenant Considerations
+      description: How does this interact with tenant isolation, TOCTOU re-authorization, PostgreSQL RLS, credential isolation, or idempotency?
+    validations:
+      required: false
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: Describe any workarounds or alternative designs you evaluated.
+    validations:
+      required: false
