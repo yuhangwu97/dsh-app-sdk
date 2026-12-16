@@ -14,6 +14,7 @@ import {
   lstatSync,
 } from 'node:fs'
 import assert from 'node:assert/strict'
+import { setTimeout as delay } from 'node:timers/promises'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const state = resolve(process.env.DSH_PRIVATE_DIR || join(homedir(), '.dsh-private'))
@@ -158,7 +159,11 @@ function start(compose) {
   }
 }
 
-async function verify(config, compose, recreate) {
+async function verify(config, compose, mode) {
+  const recreate = mode === '--recreate'
+  const seconds = mode === '--soak' ? Number(process.env.DSH_SOAK_SECONDS ?? 300) : 0
+  if (mode === '--soak' && (!Number.isInteger(seconds) || seconds < 1 || seconds > 86400))
+    throw Error('DSH_SOAK_SECONDS must be an integer from 1 to 86400')
   function checkEndpoints() {
     // Refuse to send a credential to an unrelated process after the stack stops.
     for (const tenant of tenantNames) {
@@ -232,6 +237,37 @@ async function verify(config, compose, recreate) {
       assert.equal(report.created, 1)
     }
     await confirm()
+    if (seconds) {
+      // One loop at a time. Each minute recheck container ownership before using role tokens.
+      const start = performance.now()
+      let window = start
+      let pairs = 0
+      let denied = 0
+      let slowest = 0
+      do {
+        const before = performance.now()
+        await confirm()
+        slowest = Math.max(slowest, performance.now() - before)
+        if (pairs++ % 20 === 0) {
+          for (const row of rows) {
+            await request(row, 'search', row.other + '_reader', { query }, 403)
+            denied++
+          }
+        }
+        await delay(100)
+        const now = performance.now()
+        if (now - window >= 60000 || now - start >= seconds * 1000) {
+          checkEndpoints()
+          console.log(JSON.stringify({
+            elapsedMs: Math.round(now - start), windowMs: Math.round(now - window),
+            verifiedSearches: pairs * rows.length, foreignReadsDenied: denied,
+            maxPairMs: Math.ceil(slowest),
+          }))
+          window = now
+          pairs = denied = slowest = 0
+        }
+      } while (performance.now() - start < seconds * 1000)
+    }
     if (recreate) {
       console.log('Recreating the selected stack to check persistence')
       compose('down')
@@ -270,11 +306,11 @@ async function verify(config, compose, recreate) {
 const [action, flag, ...extra] = process.argv.slice(2)
 if (
   !['init', 'preflight', 'up', 'verify', 'status', 'down'].includes(action) ||
-  (flag && !(action === 'verify' && flag === '--recreate')) ||
+  (flag && !(action === 'verify' && ['--recreate', '--soak'].includes(flag))) ||
   extra.length
 )
   throw Error(
-    'Usage: node deploy/private/manage.mjs init|preflight|up|verify [--recreate]|status|down',
+    'Usage: node deploy/private/manage.mjs init|preflight|up|verify [--recreate|--soak]|status|down',
   )
 if (action === 'init') {
   init()
@@ -336,7 +372,7 @@ if (action === 'init') {
       )
     }
     if (action === 'up') start(compose)
-    if (action === 'verify') await verify(config, compose, flag === '--recreate')
+    if (action === 'verify') await verify(config, compose, flag)
     for (const name of tenantNames) console.log(name + ' http://127.0.0.1:' + config[name])
   }
 }
