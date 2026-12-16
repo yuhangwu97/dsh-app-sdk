@@ -1,6 +1,6 @@
 # DSH App SDK for Java and Spring Boot
 
-[中文说明](#中文说明) · [HTTP contract](../../docs/http.md) · [Spring Boot example](examples/support/src/main/java/example/SupportApplication.java)
+[中文说明](#中文说明) · [Client compatibility](../../docs/client-compatibility.md) · [HTTP contract](../../docs/http.md) · [Spring Boot example](examples/support/src/main/java/example/SupportApplication.java)
 
 [DSH App SDK](../../README.md) is an open-source framework for enterprise AI agent applications built on DeepSeek Harness. A Spring Boot expense service can ask an agent to summarize a claim for a reviewer. The host exposes your expense API as an authorized tool and loads a [reviewed DSH calculator plugin](../../docs/plugin-catalog.md) to total the line items.
 
