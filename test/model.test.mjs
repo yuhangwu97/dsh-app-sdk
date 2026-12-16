@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { createAgent, createTenantGateway, z, tool } from '@yuhangwu97/dsh-app-sdk'
 import { frames, scripted } from '@yuhangwu97/dsh-app-sdk/testing'
-import { modelTarget } from '../dist/model.js'
+import { modelTarget } from '../dist/runtime/model.js'
 
 const who = { tenant: 'shop', user: 'reader' }
 

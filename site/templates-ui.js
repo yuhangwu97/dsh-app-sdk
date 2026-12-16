@@ -1,4 +1,4 @@
-import { markdownKnowledge } from '../src/knowledge.ts'
+import { markdownKnowledge } from '../src/knowledge/adapters/memory.ts'
 import { downloadProject } from './project.js'
 
 const t = (zh, en) => (document.documentElement.lang.startsWith('zh') ? zh : en)

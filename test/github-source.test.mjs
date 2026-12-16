@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { gzipSync } from 'node:zlib'
 import { Header } from 'tar'
-import { parseSelector, pinGithubSource, stageGithubSource } from '../dist/github-source.js'
+import { parseSelector, pinGithubSource, stageGithubSource } from '../dist/tooling/plugins/github-source.js'
 
 const hash = 'a1'.repeat(20)
 const base = 'github:team/tools'

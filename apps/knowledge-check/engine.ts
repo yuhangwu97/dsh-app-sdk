@@ -1,4 +1,5 @@
-import { keywords, markdownKnowledge, scanMarkdown } from '../../src/knowledge.ts'
+import { keywords, scanMarkdown } from '../../src/knowledge/chunking.ts'
+import { markdownKnowledge } from '../../src/knowledge/adapters/memory.ts'
 
 type Role = 'customer' | 'staff'
 type Document = { id: string; title: string; markdown: string; access: 'all' | 'staff' }

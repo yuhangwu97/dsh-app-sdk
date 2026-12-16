@@ -1,4 +1,4 @@
-// Build-time copy only. Each example corresponds to an actual case in src/pilots.ts.
+// Build-time copy only. Each example corresponds to an actual case in src/tooling/pilots.ts.
 const cases = [
   [
     'finance',

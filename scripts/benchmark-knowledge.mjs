@@ -5,7 +5,7 @@ import {
   postgresKeywordIndex,
   postgresKnowledge,
 } from '@yuhangwu97/dsh-app-sdk'
-import { keywords } from '../dist/knowledge.js'
+import { keywords } from '../dist/knowledge/chunking.js'
 import { withDatabase } from '../test/integration/database.mjs'
 
 // Only for the randomly generated local roles in withDatabase.

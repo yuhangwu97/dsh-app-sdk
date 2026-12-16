@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { validReport } from './assets/compatibility.js'
 import { execFileSync } from 'node:child_process'
 import { starterFiles as generate, starterPackage, clients } from './assets/starter.js'
-import { directorySelector } from '../src/market-page.ts'
+import { directorySelector } from '../src/tooling/plugins/market-page.ts'
 
 export function checkStarters(read) {
   const { version, assets, sdkIntegrity } = JSON.parse(

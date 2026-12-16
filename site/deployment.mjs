@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readdirSync } from 'node:fs'
+import { join, relative, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { strToU8, zipSync } from 'fflate'
 
 const readme = `# DSH App SDK · Private deployment / 私有化部署
@@ -44,8 +46,11 @@ export function buildPrivateKit({ source, put }) {
     ...['enterprise', 'http', 'sync', 'durable', 'postgres'].map((name) => 'docs/' + name + '.md'),
     ...['go', 'python', 'java'].map((name) => 'clients/' + name + '/README.md'),
   ]
-  for (const f of readdirSync(new URL('../src/', import.meta.url), { withFileTypes: true })) {
-    if (f.isFile() && /^[a-z0-9-]+\.(ts|js)$/.test(f.name)) files.push('src/' + f.name)
+  const srcRoot = fileURLToPath(new URL('../src/', import.meta.url))
+  for (const f of readdirSync(srcRoot, { recursive: true, withFileTypes: true })) {
+    if (!f.isFile()) continue
+    const rel = relative(srcRoot, join(f.parentPath, f.name)).split(sep).join('/')
+    if (/^[a-z0-9-]+(?:\/[a-z0-9-]+)*\.(ts|js)$/.test(rel)) files.push('src/' + rel)
   }
   const archive = { 'dsh-private/README.md': strToU8(readme) }
   for (const file of files.sort()) archive['dsh-private/' + file] = strToU8(source(file))

@@ -9,7 +9,7 @@ import {
   createTenantGateway,
   memoryCheckpointStore,
 } from '@yuhangwu97/dsh-app-sdk'
-import { verifyEnterprise } from '../dist/enterprise.js'
+import { verifyEnterprise } from '../dist/tooling/enterprise/verify.js'
 
 const principal = (user, tenant = 'a') => ({ tenant, user })
 const member = (id, role = id) => ({ id, role, name: id, department: 'ops', active: true })

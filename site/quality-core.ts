@@ -1,7 +1,9 @@
 import { z } from 'zod'
-import { AppError, textKnowledge, type Passage } from '../src/core.js'
-import { createKnowledgeGovernance } from '../src/governance.js'
-import { evaluateRetrieval } from '../src/retrieval.js'
+import { AppError } from '../src/contracts/errors.js'
+import type { Passage } from '../src/contracts/knowledge.js'
+import { textKnowledge } from '../src/knowledge/adapters/memory.js'
+import { createKnowledgeGovernance } from '../src/governance/governance.js'
+import { evaluateRetrieval } from '../src/knowledge/retrieval.js'
 
 const name = z
   .string()

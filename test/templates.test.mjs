@@ -26,10 +26,10 @@ test('init produces runnable standalone projects and never overwrites a director
         const archive = 'dsh-app-sdk-' + pkg.version + '.tgz'
         assert.equal(metadata.dependencies[pkg.name], 'file:./' + archive)
         await extract({ cwd: target, file: join(target, archive) })
-        for (const path of ['dist/tenant.js', 'dist/index.d.ts', 'examples/plugins.json']) {
+        for (const path of ['dist/gateway/tenant.js', 'dist/index.d.ts', 'examples/plugins.json']) {
           assert.deepEqual(await readFile(join(target, 'package', path)), await readFile(path))
         }
-        await assert.rejects(readFile(join(target, 'package/src/tenant.ts')), { code: 'ENOENT' })
+        await assert.rejects(readFile(join(target, 'package/src/gateway/tenant.ts')), { code: 'ENOENT' })
       }
       const app = await readFile(join(target, 'app.mjs'), 'utf8')
       assert.equal(app, await readFile('examples/templates/' + name + '.mjs', 'utf8'))

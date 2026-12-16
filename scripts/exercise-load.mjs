@@ -2,7 +2,7 @@
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { createHttpHandler, createTenantGateway, textKnowledge } from '@yuhangwu97/dsh-app-sdk'
-import { exerciseLocalLoad } from '../dist/production-reliability.js'
+import { exerciseLocalLoad } from '../dist/tooling/enterprise/production-reliability.js'
 
 const seconds = Number(process.argv[2] ?? 300)
 if (process.argv.length > 3 || !Number.isInteger(seconds) || seconds < 2 || seconds > 86400)

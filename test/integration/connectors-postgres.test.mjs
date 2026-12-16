@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { z } from 'zod'
-import { postgresLookupTool } from '../../dist/connectors.js'
+import { postgresLookupTool } from '../../dist/connectors/index.js'
 import { withDatabase } from './database.mjs'
 
 test('PostgreSQL lookup binds both tenant and reader and refuses ambiguous view rows', async () => {

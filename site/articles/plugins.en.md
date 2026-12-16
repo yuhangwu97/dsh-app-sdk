@@ -48,7 +48,7 @@ This revision registers four tools. The package name `dsh-units` identifies the 
 
 ## How the SDK discovers tools
 
-The [installer](../../src/community-install.ts) stages dependencies in a separate directory and loads the plugin in the DSH `sdk-minimal` profile. It reads the registered tool names from a model request and checks for conflicts before updating `plugins.json`. The application keeps its original `package.json` and lockfile.
+The [installer](../../src/tooling/plugins/community-install.ts) stages dependencies in a separate directory and loads the plugin in the DSH `sdk-minimal` profile. It reads the registered tool names from a model request and checks for conflicts before updating `plugins.json`. The application keeps its original `package.json` and lockfile.
 
 The manifest records the source, version and tool names. During a call, the SDK also reads the current parameter schema from the running plugin. Save this deployment check as `check-units.mjs` and run it with `node check-units.mjs`.
 
@@ -67,7 +67,7 @@ assert.equal(result.text, '2 km = 2000 m (length, × 1000)')
 console.log(result)
 ```
 
-A [direct call](../../src/plugin-call.ts) takes two turns in the same worker.
+A [direct call](../../src/tooling/plugins/call.ts) takes two turns in the same worker.
 
 1. The first turn checks the registered tools against the manifest, validates the arguments against the target schema and requests one invocation.
 2. The second pairs `tool_use` with `tool_result` by call ID. The SDK also checks that the execution log contains exactly one invocation of the requested tool before returning its text.

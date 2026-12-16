@@ -9,7 +9,7 @@ import {
   exerciseLocalLoad,
   restoreSchema,
   sustainedLoadSchema,
-} from '../dist/production-reliability.js'
+} from '../dist/tooling/enterprise/production-reliability.js'
 
 function deployment(side) {
   return {

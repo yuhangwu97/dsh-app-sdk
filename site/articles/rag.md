@@ -62,11 +62,11 @@ function connectPolicy(config, acl) {
 
 `handbook` 是数据集，`returns` 是文档，`window` 是片段。远程适配器对最终段落文本计算 SHA-256。只改相似度分数，`revision` 不变。把条款从 7 天改为 10 天，即使片段 ID 保持不变，哈希也会变化。业务端可用 `ragDocumentId(id)` 取回原始文档 ID，打开原文前仍须鉴权。
 
-[问答实现](../../src/answer.ts)会在返回草稿前核对模型看过的**全部片段**。模型可能受没有标注引用的文字影响。只要其中一段消失，或其 `id`、`revision`、`text` 无法同时匹配，SDK 就会报 `INSUFFICIENT_EVIDENCE`。在示例中，如果查询订单时撤销文档权限，网关还会在下一轮模型调用前拦下请求。已经发送给模型的内容无法收回。
+[问答实现](../../src/knowledge/answer.ts)会在返回草稿前核对模型看过的**全部片段**。模型可能受没有标注引用的文字影响。只要其中一段消失，或其 `id`、`revision`、`text` 无法同时匹配，SDK 就会报 `INSUFFICIENT_EVIDENCE`。在示例中，如果查询订单时撤销文档权限，网关还会在下一轮模型调用前拦下请求。已经发送给模型的内容无法收回。
 
 ### 内部检索服务如何减少重复搜索
 
-自研 RAG 可以实现 [Knowledge 接口](../../src/core.ts)。`search(query, who, limit)` 返回当前用户有权查看的 `{ id, revision, text }` 列表。片段 ID 要稳定，正文更新时同步更新版本。
+自研 RAG 可以实现 [Knowledge 接口](../../src/contracts/knowledge.ts)。`search(query, who, limit)` 返回当前用户有权查看的 `{ id, revision, text }` 列表。片段 ID 要稳定，正文更新时同步更新版本。
 
 如果检索排名波动较大，原片段即使没变也可能掉出前几名。可实现 `reload(ids, who)`，按片段 ID 读取当前版本并重新核验权限。缺少这个方法时，SDK 会重复原查询。内置 Dify 和 RAGFlow 适配器走重复检索路径，估算问答延迟和配额时要计入复核请求。
 
