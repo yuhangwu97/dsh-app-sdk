@@ -1,6 +1,12 @@
 import { z } from 'zod'
 import { AppError, identity, type Knowledge, type Passage } from './core.js'
 
+export class DocumentRevisionConflict extends AppError {
+  constructor() {
+    super('INVALID_INPUT', 'Document revision conflict')
+  }
+}
+
 export interface MarkdownDocument {
   tenant: string
   id: string
@@ -141,7 +147,7 @@ export function markdownKnowledge(): MarkdownKnowledge {
       const docs = tenants.get(doc.tenant) ?? new Map<string, Entry>()
       const current = docs.get(doc.id)
       if (current?.revision !== expectedRevision || current?.revision === doc.revision) {
-        throw new AppError('INVALID_INPUT', 'Document revision conflict')
+        throw new DocumentRevisionConflict()
       }
       // Build the replacement before swapping, so malformed input leaves the old version intact.
       const chunks = splitDocument(doc)
@@ -158,7 +164,7 @@ export function markdownKnowledge(): MarkdownKnowledge {
       const current = docs?.get(id)
       if (!docs || !current) return false
       if (current.revision !== expectedRevision)
-        throw new AppError('INVALID_INPUT', 'Document revision conflict')
+        throw new DocumentRevisionConflict()
       docs.delete(id)
       if (!docs.size) tenants.delete(tenant)
       return true

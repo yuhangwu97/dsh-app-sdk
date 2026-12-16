@@ -164,3 +164,43 @@ test('preview and unchanged reports require a current grant before disclosing re
     await assert.rejects(gateway.sync('x', { ...input, dryRun }), denied)
   }
 })
+
+test('conflict receipts stop before the losing write and require a current grant', async () => {
+  for (const revoke of [false, true]) {
+    const knowledge = markdownKnowledge()
+    let allowed = true
+    const gateway = create({
+      knowledge,
+      ingestion: { ...ingestion, authorize: () => allowed },
+    })
+    const second = { ...item, id: 'second' }
+    const { results } = await gateway.sync('x', { changes: [item, second] })
+    const upsert = knowledge.upsert.bind(knowledge)
+    knowledge.upsert = (doc, expected) => {
+      if (doc.id === 'second') {
+        upsert({ ...doc, revision: 'concurrent', markdown: 'winner' }, expected)
+        allowed = !revoke
+      }
+      upsert(doc, expected)
+    }
+    const changes = [
+      item,
+      { ...item, id: 'first', markdown: 'committed' },
+      { ...second, expectedRevision: results[1].revision, markdown: 'loser' },
+      { ...item, id: 'last', markdown: 'unattempted' },
+    ]
+    let error
+    await assert.rejects(gateway.sync('x', { changes, reportPartial: true }), (e) => {
+      error = e
+      return e.code === (revoke ? 'DENIED' : 'REVISION_CONFLICT')
+    })
+    const [saved] = await knowledge.search('committed', who)
+    const receipts = [
+      { id: item.id, status: 'unchanged', revision: results[0].revision },
+      { id: 'first', status: 'created', revision: saved.revision },
+    ]
+    assert.deepEqual(error.completed, revoke ? undefined : receipts)
+    assert.deepEqual(await knowledge.search('loser unattempted', who), [])
+    assert.equal((await knowledge.search('winner', who))[0].revision, 'concurrent')
+  }
+})

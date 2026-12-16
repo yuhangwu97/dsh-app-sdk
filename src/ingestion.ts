@@ -17,11 +17,13 @@ const change = z.discriminatedUnion('op', [
 export const syncInput = z.strictObject({
   changes: z.array(change).min(1).max(100),
   dryRun: z.boolean().optional(),
+  reportPartial: z.boolean().optional(),
 })
 
 export type SyncRequest = {
   changes: readonly z.infer<typeof change>[]
   dryRun?: boolean
+  reportPartial?: boolean
 }
 
 export type IngestionPolicy = {
@@ -69,6 +71,7 @@ export function bindIngestion(index: Knowledge | undefined, policy?: IngestionPo
         tenant: who.tenant,
         source,
         dryRun: parsed.data.dryRun,
+        reportPartial: parsed.data.reportPartial,
         changes: changes.map((item) => (item.op === 'upsert' ? { ...item, readers } : item)),
       },
       check,

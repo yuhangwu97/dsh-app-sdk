@@ -58,11 +58,25 @@ For a trusted PDF, DOCX or XLSX file, use `await documentToMarkdown({ filename, 
 
 ## Consistency and access
 
-Preflight checks the complete batch before the first write or embedding request. It rejects malformed bodies, duplicate IDs, missing or stale revisions with `INVALID_INPUT`. Manually managed documents, other sources and a mismatched PostgreSQL tenant or writer role raise `DENIED`. Even a dry run uses a tenant-bound `ingest` pool to inspect metadata. The server assigns the source. Its name alone does not grant access.
+Preflight checks the complete batch before the first write or embedding request. By default it rejects malformed bodies, duplicate IDs, missing or stale revisions with `INVALID_INPUT`. Manually managed documents, other sources and a mismatched PostgreSQL tenant or writer role raise `DENIED`. Even a dry run uses a tenant-bound `ingest` pool to inspect metadata. The server assigns the source. Its name alone does not grant access.
 
 **Atomicity is per document.** Writes execute in input order. PostgreSQL verifies the writer and revision before embedding, then checks the revision again under a transaction lock before replacing all passages. The model call runs outside the transaction. A concurrent change can make a completed embedding unnecessary. If the model, storage or a later revision check fails, the call rejects and earlier commits remain. Reconcile those documents with the authoritative source before retrying. To recover a revision for an already applied upsert, preview the same body and intended ACL without `expectedRevision` and check for `unchanged`.
 
 Treat revisions as opaque. Each write has a fresh random component, including after deletion and recreation. The existing passage schema stores the ownership and body fingerprints in the revision. The ACL comparison stays within the writer. No migration is needed. Reserve the `sync.v1.` prefix for the SDK. Direct writes or manual database edits can break provenance checks, so keep write permissions on the trusted host.
+
+## Conflict receipts
+
+Set `reportPartial: true` on `syncKnowledge`, `gateway.sync` or the body of `POST /v1/sync` to distinguish stale or missing revisions from malformed input. This option requires a build that supports it. The default remains `INVALID_INPUT` (HTTP 400). Successful responses are unchanged.
+
+A revision conflict throws `SyncConflictError` in Node.js. HTTP returns 409 or an SSE terminal `error` with the same payload. For example, if the first document was deleted and the second changed concurrently:
+
+```json
+{"error":{"code":"REVISION_CONFLICT","completed":[{"id":"old","status":"removed"}]}}
+```
+
+- Preflight conflicts, including dry runs, omit `completed`. No writes occurred.
+- On a write conflict, `completed` lists the processed prefix in input order. An empty array means the first write conflicted. Save these receipts and reconcile `changes[completed.length]` with the source before submitting the remaining changes. Later writes were not attempted. An `unchanged` revision reflects preflight, and even a committed revision may have since changed.
+- The gateway rechecks the session and write grant before returning receipts. A denial, timeout, lost connection or storage failure provides no such guarantee. Reconcile with the source before retrying. Receipts are not persisted by the SDK.
 
 ## 中文指南
 
@@ -76,8 +90,10 @@ Treat revisions as opaque. Each write has a fresh random component, including af
 - 比较前统一换行符，读者名单按集合比较。模型 ID 和向量维度也参与判断。修改预处理逻辑时应更新模型 ID。相同文档跳过关键词索引和向量计算。
 - `dryRun: true` 只预检，不写入、不计算向量，也不锁定后续版本。报告包含创建、更新、未变、删除的数量及原顺序的逐项结果。正式创建和更新会返回新版本，未变项返回已有版本。
 
-首次写入或向量调用前会检查全批数据。无效正文、重复 ID、缺少版本或版本冲突返回 `INVALID_INPUT`。其他来源、手工管理的文档、错误租户或错误数据库角色返回 `DENIED`。即使预览也需要绑定租户的 `ingest` 连接。来源名由宿主分配，不能代替鉴权。
+首次写入或向量调用前会检查全批数据。默认情况下，无效正文、重复 ID、缺少版本或版本冲突返回 `INVALID_INPUT`。其他来源、手工管理的文档、错误租户或错误数据库角色返回 `DENIED`。即使预览也需要绑定租户的 `ingest` 连接。来源名由宿主分配，不能代替鉴权。
 
 **原子性以单个文档为单位。** PostgreSQL 在调用向量模型前验证写入角色和版本，模型调用结束后在事务锁内再次校验版本并替换全部片段。批次按顺序执行。若后续模型调用、存储或版本检查失败，先前已提交的文档仍然生效。重试前请先与来源核对。对于可能已写入的文档，可以省略预期版本，使用相同正文和目标读者名单预览，从 `unchanged` 结果取回当前版本。
 
 每次写入都会生成新的随机版本成分，删除后重新导入相同正文也不会沿用旧版本。现有数据库结构无需迁移。版本号应原样保存，`sync.v1.` 前缀由 SDK 保留。请避免绕过同步流程直接改写托管文档。
+
+`syncKnowledge`、`gateway.sync` 和 `POST /v1/sync` 可选 `reportPartial: true`。此时版本冲突抛出 `SyncConflictError`，HTTP 返回 409 `REVISION_CONFLICT`，已开启的 SSE 则发送同内容的终止错误事件。预检冲突不带 `completed`，没有执行写入。写入冲突时 `completed` 按输入顺序列出冲突前已处理的项目，空数组表示首项冲突。保存回执，核对 `changes[completed.length]` 后再提交尚未完成的变更。后续写入没有执行。`unchanged` 对应预检时的版本，所有版本都可能再次变化。返回前会重新检查会话和写入授权。SDK 不持久化回执，遇到撤权、超时、断线或存储异常时仍须另行核对。

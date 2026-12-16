@@ -2,7 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
-import { AppError, createHttpHandler } from '@yuhangwu97/dsh-app-sdk'
+import {
+  AppError,
+  createHttpHandler,
+  createTenantGateway,
+  markdownKnowledge,
+  SyncConflictError,
+} from '@yuhangwu97/dsh-app-sdk'
 import api from '../docs/openapi.json' with { type: 'json' }
 
 const json = 'application/json'
@@ -204,5 +210,77 @@ test('documented failures use JSON before streaming and a terminal error after H
       ['status', { status: 'processing' }],
       ['error', { error: { code } }],
     ])
+  }
+})
+
+test('opt-in sync receipts match the 409 example and the terminal SSE error', async () => {
+  const path = '/v1/sync'
+  const op = api.paths[path].post
+  const expected = resolve(op.responses[409]).content[json].example
+  assert.equal(resolve(request(op).schema).properties.reportPartial.default, false)
+  const upsert = { op: 'upsert', id: 'b', markdown: 'initial' }
+  for (const accept of [json, sse]) {
+    const knowledge = markdownKnowledge()
+    const gateway = createTenantGateway({
+      authenticate: () => ({ tenant: 't', user: 'editor' }),
+      tenants: [
+        {
+          tenant: 't',
+          agent: {},
+          knowledge,
+          ingestion: { source: 'docs', readers: ['editor'], authorize: () => true },
+        },
+      ],
+    })
+    await using server = await listen(gateway)
+    const { results } = await gateway.sync('x', { changes: [{ ...upsert, id: 'old' }, upsert] })
+    const changes = [
+      { op: 'remove', id: 'old', expectedRevision: results[0].revision },
+      { ...upsert, markdown: 'new', expectedRevision: results[1].revision },
+    ]
+    // A second editor removes B between preflight and this batch's second write.
+    const remove = knowledge.remove.bind(knowledge)
+    knowledge.remove = (...args) => {
+      const removed = remove(...args)
+      remove('t', 'b', results[1].revision)
+      return removed
+    }
+    const response = await post(server, path, { changes, reportPartial: true }, accept)
+    if (accept === json) {
+      assert.equal(response.status, 409)
+      assert.deepEqual(await response.json(), expected)
+    } else {
+      assert.equal(response.status, 200)
+      assert.deepEqual(events(await response.text()).at(-1), ['error', expected])
+    }
+    const retry = await post(server, path, { changes, reportPartial: true })
+    assert.equal(retry.status, 409)
+    assert.deepEqual(await retry.json(), { error: { code: 'REVISION_CONFLICT' } })
+    const legacy = await post(server, path, { changes })
+    assert.equal(legacy.status, 400)
+    assert.deepEqual(await legacy.json(), { error: { code: 'INVALID_INPUT' } })
+  }
+})
+
+test('custom gateway conflict receipts are projected and must match the request prefix', async () => {
+  const path = '/v1/sync'
+  const changes = ['first', 'second'].map((id) => ({ id, op: 'remove', expectedRevision: 'old' }))
+  const input = { changes, reportPartial: true }
+  const row = { id: 'first', status: 'removed' }
+  let completed = [{ ...row, readers: ['hidden'], markdown: 'hidden' }]
+  await using server = await listen({
+    sync() {
+      throw new SyncConflictError(completed)
+    },
+  })
+  const response = await post(server, path, input, sse)
+  assert.deepEqual(events(await response.text()).at(-1), [
+    'error',
+    { error: { code: 'REVISION_CONFLICT', completed: [row] } },
+  ])
+  for (completed of [[{ ...row, id: 'wrong' }], [row, { ...row, id: 'second' }]]) {
+    const invalid = await post(server, path, input)
+    assert.equal(invalid.status, 502)
+    assert.deepEqual(await invalid.json(), { error: { code: 'INVALID_OUTPUT' } })
   }
 })
