@@ -1,0 +1,135 @@
+.pilots {
+  padding: 36px 0 84px;
+}
+.pilots-start,
+.pilots-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+.pilots-start {
+  grid-template-columns: 1fr minmax(0, 1fr);
+  align-items: center;
+  gap: 6%;
+  padding: 34px 0;
+}
+.pilots h1 {
+  margin-bottom: 16px;
+  font-size: clamp(32px, 4vw, 46px);
+}
+.pilots-tools:not([hidden]),
+.pilots-tools > div,
+.pilots-tools label,
+.pilots-cards summary,
+.pilots-cards article > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pilots-tools:not([hidden]) {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+  gap: 12px;
+}
+.pilots-tools > div {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.pilots-tools button,
+.pilots-tools label {
+  font-size: 14px;
+  padding: 8px 14px;
+  border-radius: 9px;
+  color: var(--dim);
+}
+.pilots-tools button[aria-pressed='true'],
+.pilots-tools button:hover {
+  color: var(--accent);
+  background: var(--tint);
+}
+.pilots-tools label {
+  border: 1px solid var(--line);
+}
+.pilots-tools input {
+  min-width: 0;
+  border: none;
+  background: none;
+  color: var(--ink);
+}
+.pilots-cards {
+  align-items: start;
+}
+.pilots-cards article:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.pilots-cards article > div {
+  font-size: 14px;
+  color: var(--accent);
+}
+.pilots-cards h2 {
+  margin: 12px 0 8px;
+  font-size: 21px;
+}
+.pilots-cards p {
+  font-size: 15px;
+  min-height: 5em;
+  margin-bottom: 18px;
+}
+.pilots-cards summary {
+  cursor: pointer;
+  list-style: none;
+  width: fit-content;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent);
+}
+.pilots-cards summary::-webkit-details-marker {
+  display: none;
+}
+.pilots-cards details[open] summary .ic {
+  transform: rotate(180deg);
+}
+.pilots-cards .snippet {
+  margin: 14px 0 0;
+}
+.pilots-cards .snippet pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  padding: 12px;
+}
+@media (max-width: 1000px) {
+  .pilots-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 800px) {
+  .pilots-start {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding-bottom: 12px;
+  }
+}
+@media (max-width: 620px) {
+  .pilots-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pilots-cards p {
+    min-height: 0;
+  }
+  .pilots-tools label {
+    width: 100%;
+  }
+  .pilots-tools input {
+    flex: 1;
+  }
+  .pilots-tools button {
+    font-size: 13px;
+    padding: 8px;
+  }
+}

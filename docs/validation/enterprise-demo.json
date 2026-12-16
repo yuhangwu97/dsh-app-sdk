@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 1,
+  "checkedAt": "2026-12-16T08:56:43.089Z",
+  "requireTarget": false,
+  "ok": true,
+  "complete": false,
+  "checks": [
+    {
+      "id": "access",
+      "scope": "local",
+      "status": "passed",
+      "durationMs": 5
+    },
+    {
+      "id": "connector",
+      "scope": "local",
+      "status": "passed",
+      "durationMs": 2
+    },
+    {
+      "id": "answer",
+      "scope": "local",
+      "status": "passed",
+      "durationMs": 1,
+      "metrics": {
+        "cases": 2,
+        "correct": 2
+      }
+    },
+    {
+      "id": "audit",
+      "scope": "local",
+      "status": "passed",
+      "durationMs": 3
+    },
+    {
+      "id": "recovery",
+      "scope": "local",
+      "status": "passed",
+      "durationMs": 11
+    },
+    {
+      "id": "budget",
+      "scope": "local",
+      "status": "passed",
+      "durationMs": 1173,
+      "metrics": {
+        "estimatedMicrounits": 20
+      }
+    },
+    {
+      "id": "governance",
+      "scope": "local",
+      "status": "passed",
+      "durationMs": 1
+    },
+    {
+      "id": "isolation",
+      "scope": "local",
+      "status": "passed",
+      "durationMs": 2,
+      "metrics": {
+        "concurrent": 100,
+        "p95Ms": 1
+      }
+    },
+    {
+      "id": "directory",
+      "scope": "target",
+      "status": "pending",
+      "durationMs": 1
+    },
+    {
+      "id": "externalKnowledge",
+      "scope": "target",
+      "status": "pending",
+      "durationMs": 1
+    },
+    {
+      "id": "liveModel",
+      "scope": "target",
+      "status": "pending",
+      "durationMs": 1
+    },
+    {
+      "id": "billing",
+      "scope": "target",
+      "status": "pending",
+      "durationMs": 1
+    },
+    {
+      "id": "restore",
+      "scope": "target",
+      "status": "pending",
+      "durationMs": 1
+    },
+    {
+      "id": "sustainedLoad",
+      "scope": "target",
+      "status": "pending",
+      "durationMs": 1
+    }
+  ]
+}

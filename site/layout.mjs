@@ -124,7 +124,9 @@ function enterprisePilot({ t, home, version, sourceVersion }) {
   <div class="pilot">
     <div><h3>${t('引用了正确的制度，金额就一定对吗？', 'Right policy, wrong amount?')}</h3>
     <p>${t('员工按时提交了一张 350 元的住宿发票。制度规定每晚最多报销 400 元。即使助手引用了正确条款，应用仍要核对实际支出。', 'An employee submits a ¥350 hotel receipt on time. The policy caps reimbursement at ¥400 per night. Even with the right citation, the app must check the actual expense.')}</p>
-    <nav class="jump"><a href="${home}docs/answer-validation/">${t('查看校验规则', 'Check the answer')} ${icon('arrow')}</a>
+    <nav class="jump"><a href="${home}preview/pilots/">${t('行业试点与连接器','Industry pilots')} ${icon('arrow')}</a>
+    <a href="${home}preview/quality/">${t('知识验收实验室','Knowledge test lab')} ${icon('arrow')}</a>
+    <a href="${home}docs/answer-validation/">${t('查看校验规则', 'Check the answer')} ${icon('arrow')}</a>
     <a href="${home}docs/production-checks/">${t('负载与恢复实测', 'Load and recovery tests')} ${icon('arrow')}</a></nav></div>
     <div class="claim">
       <div><span>${t('制度上限', 'Policy limit')}</span><s>¥400</s><span>${t('拒绝', 'Rejected')}</span></div>
@@ -176,7 +178,7 @@ export function landing(c) {
   <h1>${t('企业级 AI Agent<br><em>应用开发框架</em>', 'AI agents for<br><em>enterprise apps</em>')}</h1>
   <p>${t('基于 DeepSeek Harness，复用现有知识库、业务接口和社区插件。你的应用决定谁能访问数据、哪些操作需要审批。', 'Build on DeepSeek Harness. Bring existing knowledge bases, APIs and community plugins into one workflow. Your app controls access and approvals.')}</p>
   ${buttons(t, home)}<small>TypeScript <b>·</b> Go <b>·</b> Python <b>·</b> Java</small>
-  <nav class="jump"><a href="${home}docs/enterprise-guide/">${t('企业接入与验收', 'Enterprise pilot guide')} ${icon('arrow')}</a><a href="${home}preview/deploy/">${t('私有化部署包','Private deployment kit')} ${icon('arrow')}</a></nav>
+  <nav class="jump"><a href="${home}preview/acceptance/">${t('企业验收中心','Enterprise checks')} ${icon('arrow')}</a><a href="${home}docs/enterprise-guide/">${t('企业接入与验收', 'Enterprise pilot guide')} ${icon('arrow')}</a><a href="${home}preview/deploy/">${t('私有化部署包','Private deployment kit')} ${icon('arrow')}</a></nav>
   </div>${demo(t)}</div></section>
   <section class="wrap compact section"><div class="section-title"><h2>${t('接入已有系统', 'Connect your stack')}</h2><a href="${home}docs/integrations/">${t('集成示例', 'Integration example')} ${icon('arrow')}</a></div>
   <div class="routes">${routes.map(([iconName, id, zh, en, pz, pe]) => `<a href="${home}docs/${id}/">${icon(iconName)}<h3>${t(zh, en)}</h3><p>${t(pz, pe)}</p></a>`).join('')}</div></section>
@@ -195,6 +197,12 @@ export function preview(c) {
     ['Eligible', 'Expired', 'Retry', 'No access'],
   )
   const options = [
+    ['check', 'acceptance','企业验收中心','Enterprise checks',
+      '打开本地报告，筛选失败项与上线前的待验项。','Open a local report and filter failures or missing target checks.'],
+    ['order','pilots','行业试点与连接器','Industry pilots and connectors',
+      '从九个行业示例中选一个，用自己的业务数据源替换合成记录。','Start with one of nine scenarios and connect your records.'],
+    ['book','quality','知识验收实验室','Knowledge test lab',
+      '导入测试集，切换身份和日期，找出越权或过期的结果。','Import fixtures, switch readers and dates, and catch unauthorized results.'],
     [
       'source',
       'connect',

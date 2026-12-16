@@ -5,6 +5,9 @@ export const groups = [
     [
       ['quickstart', '快速开始', 'Quickstart'],
       ['enterprise-guide', '企业接入与验收', 'Enterprise pilot guide'],
+      ['verification','企业验收工具','Enterprise verification'],
+      ['pilots','行业试点','Industry pilots'],
+      ['connectors','业务连接器','Business connectors'],
       ['integrations', '接入现有系统', 'Connect a service'],
       ['distribution', '安装与版本管理', 'Install & distribute'],
       ['live-evaluation', '模型接入与验证', 'Model evaluation'],
@@ -25,6 +28,7 @@ export const groups = [
   [
     ['知识库', 'Knowledge'],
     [
+      ['governance','制度版本与知识治理','Knowledge governance'],
       ['rag', 'Dify 与 RAGFlow', 'Dify & RAGFlow'],
       ['documents', '导入本地资料', 'Document import'],
       ['sync', '增量同步', 'Incremental sync'],
@@ -60,6 +64,9 @@ export const groups = [
   [
     ['企业部署', 'Operations'],
     [
+      ['organization','组织与数据权限','Organization policy'],
+      ['audit','审计与业务回执','Audit journal'],
+      ['budget','预算与模型路由','Budgets and routing'],
       ['tenant-gateway', '租户网关', 'Tenant gateway'],
       ['enterprise-identity', '企业身份与操作授权', 'OAuth and directory access'],
       ['enterprise', '部署与隔离', 'Deployment'],

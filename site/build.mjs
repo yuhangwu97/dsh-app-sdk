@@ -10,6 +10,9 @@ import { templateHub } from './templates.mjs'
 import { buildPrivateKit, deployment } from './deployment.mjs'
 import { buildBatch } from './batch.mjs'
 import { compatibility } from './compatibility.mjs'
+import { quality, buildQuality } from './quality.mjs'
+import { pilots } from './pilots.mjs'
+import { acceptance,buildAcceptance } from './acceptance.mjs'
 import { buildDemo } from './bundle.mjs'
 import { renderShell, landing, preview, readingList, icon } from './layout.mjs'
 
@@ -60,6 +63,8 @@ cpSync(join(repo, 'site/assets'), join(out, 'assets'), { recursive: true })
 cpSync(join(repo, 'docs/assets'), join(out, 'assets/docs'), { recursive: true })
 copyFileSync(join(repo, 'docs/openapi.json'), join(out, 'openapi.json'))
 await buildDemo(join(out, 'assets/demo.js'))
+await buildQuality(out)
+await buildAcceptance(out)
 const kit = buildPrivateKit({ source, put })
 await buildBatch({ source, put, receipts })
 await buildConnect(out, { config, source, put })
@@ -245,6 +250,12 @@ for (const lang of ['zh', 'en']) {
   page('preview/connect/', starter, connector(ctx), intro)
   add('preview/connect/', starter, version, intro + ' ZIP npm GitHub')
   for (const [path, title, render, summary] of [
+    ['acceptance', t('企业验收中心', 'Enterprise checks'), acceptance,
+      t('打开本地验收报告，区分合成测试和目标环境检查。', 'Review local reports and target environment checks.')],
+    ['pilots', t('行业试点与连接器','Industry pilots and connectors'), pilots,
+      t('九个行业规则、飞书、Gitea、OpenAPI 与 PostgreSQL。','Nine pilots with Feishu, Gitea, OpenAPI and PostgreSQL.')],
+    ['quality',t('知识验收实验室','Knowledge test lab'), quality,
+      t('按用户与日期评测召回、版本和越权。','Check retrieval, dates, policy revisions and reader access.')],
     [
       'deploy',
       t('企业私有化部署', 'Private deployment'),
@@ -284,7 +295,7 @@ for (const lang of ['zh', 'en']) {
   ]) {
     const url = 'preview/' + path + '/'
     page(url, title, render(ctx), summary)
-    add(url, title, version, summary)
+    add(url, title, ['acceptance','pilots','quality','deploy'].includes(path) ? sourceVersion : version, summary)
   }
   page('articles/', t('技术文章', 'Engineering notes'), readingList(ctx))
   add(

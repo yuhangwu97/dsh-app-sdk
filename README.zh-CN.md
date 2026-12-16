@@ -22,6 +22,18 @@ Go 和 Python 的流程在调用方进程执行。跨进程审批与恢复由服
 
 ## 接入已有系统
 
+[企业验收中心](https://yuhangwu97.github.io/dsh-app-sdk/preview/acceptance/) · [行业试点与连接器](https://yuhangwu97.github.io/dsh-app-sdk/preview/pilots/) · [知识验收实验室](https://yuhangwu97.github.io/dsh-app-sdk/preview/quality/)
+
+在已构建的主线源码中运行以下命令。首条命令向新目录写入 JSON 与独立 HTML 报告，第二条运行九个行业的只读用例。
+
+```sh
+node dist/cli.js verify --enterprise --output checks-01 --json
+node dist/cli.js pilot --json
+node dist/cli.js init pilot-finance ./expense-pilot
+```
+
+本地检查使用合成数据。未配置的六项目标环境检查保留为待验。[严格验收](docs/verification.md#中文指南) · [组织权限](docs/organization.md) · [连接器](docs/connectors.md) · [审计](docs/audit.md) · [预算和路由](docs/budget.md) · [知识治理](docs/governance.md)
+
 | 已有资产 | 接入方式 | 可验证的结果 |
 | --- | --- | --- |
 | Dify、RAGFlow、自建 RAG | [知识检索](docs/rag.md#中文说明) | 按权限读取已有数据集，保留文档、片段和内容版本 |

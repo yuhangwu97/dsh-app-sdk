@@ -69,6 +69,18 @@ const flow = dag({ concurrency: 2 })
 
 要试用操作授权、答案校验和写入恢复，请在主分支的 **0.1.0-dev.11 源码** 目录执行 `npm ci --ignore-scripts` 和 `npm run build`。上面的 dev.10 示例不包含这些能力。[企业接入指南](https://yuhangwu97.github.io/dsh-app-sdk/docs/enterprise-guide/) · [版本说明](docs/distribution.md#中文说明)
 
+[企业验收中心](https://yuhangwu97.github.io/dsh-app-sdk/preview/acceptance/) · [行业试点与连接器](https://yuhangwu97.github.io/dsh-app-sdk/preview/pilots/) · [知识验收实验室](https://yuhangwu97.github.io/dsh-app-sdk/preview/quality/)
+
+在已构建的主线源码中运行以下命令。首条命令向新目录写入 JSON 与独立 HTML 报告，第二条运行九个行业的只读用例。
+
+```sh
+node dist/cli.js verify --enterprise --output checks-01 --json
+node dist/cli.js pilot --json
+node dist/cli.js init pilot-finance ./expense-pilot
+```
+
+本地检查使用合成数据。未配置的六项目标环境检查保留为待验。[严格验收](docs/verification.md#中文指南) · [组织权限](docs/organization.md) · [连接器](docs/connectors.md) · [审计](docs/audit.md) · [预算和路由](docs/budget.md) · [知识治理](docs/governance.md)
+
 | 业务问题 | 接入方式 |
 | --- | --- |
 | 如何让客服只能查阅制度，不能修改？ | 在[租户网关](docs/tenant-gateway.md#租户网关)按业务会话识别租户和用户，允许 `search`，拒绝 `sync`。 |

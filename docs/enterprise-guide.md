@@ -1,5 +1,7 @@
 # Enterprise integration and acceptance
 
+[Main branch checks](verification.md) · [Organization policy](organization.md) · [Audit journal](audit.md) · [Pilots](pilots.md) · [Knowledge governance](governance.md) · [Budget](budget.md)
+
 Start with a read-only question. An employee spends 350 yuan on a hotel room in Hangzhou. The nightly limit is 400 yuan. **Can the assistant find the policy that applies to this employee, answer 350 yuan and show finance how to verify it?**
 
 Check the answer with synthetic data first. Then connect your directory and knowledge base. Keep approval and payment authorization in the business service.

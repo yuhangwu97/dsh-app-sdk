@@ -1,3 +1,4 @@
+import { checkQuality } from './quality.mjs'
 import { checkKits } from './kits-check.mjs'
 import { checkTemplates } from './templates-check.mjs'
 import { checkFlow } from './flow-check.mjs'
@@ -65,6 +66,12 @@ for (const file of ['search.json', 'en/search.json']) {
 }
 // Keep the source pilot discoverable alongside the separately tagged downloads.
 for (const prefix of ['', 'en/']) {
+  for(const feature of ['pilots','acceptance','quality']) {
+    const path = prefix + 'preview/' + feature + '/'
+    assert(files.has(path+'index.html'))
+    assert(read(prefix+'index.html').includes('href="'+base.pathname+path+'"'))
+    assert(read(prefix+'preview/index.html').includes('href="'+base.pathname+path+'"'))
+  }
   const guide = base.pathname + prefix + 'docs/enterprise-guide/'
   for (const path of ['', 'preview/', 'preview/deploy/']) {
     const page = prefix + path + 'index.html'
@@ -139,3 +146,5 @@ checkStarters(read)
 checkTemplates(read)
 checkKits(out)
 await checkFlow(out)
+
+await checkQuality(out)

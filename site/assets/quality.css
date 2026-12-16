@@ -1,0 +1,188 @@
+.quality {
+  padding: 36px 0 80px;
+  overflow-wrap: anywhere;
+}
+.quality h1 {
+  margin: 32px 0 12px;
+  font-size: clamp(30px, 4vw, 44px);
+}
+.quality h2 {
+  font-size: 20px;
+}
+.quality h3 {
+  font-size: 16px;
+}
+.quality [hidden] {
+  display: none;
+}
+.quality-workbench {
+  display: grid;
+  grid-template-columns: minmax(260px, 29%) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(20px, 4vw, 56px);
+  margin: 34px 0;
+}
+.quality aside {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: clamp(18px, 2vw, 26px);
+  background: var(--surface);
+}
+.quality aside h2 {
+  font-size: 17px;
+}
+.quality aside h2 .ic {
+  margin-right: 4px;
+  color: var(--accent);
+}
+.quality aside p,
+.quality-results > p {
+  font-size: 14px;
+  margin-top: 9px;
+}
+.quality aside label {
+  display: block;
+  margin: 15px 0 5px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.quality select {
+  width: 100%;
+  min-width: 0;
+  background: var(--bg);
+  color: var(--ink);
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  padding: 9px 12px;
+  font: inherit;
+}
+.quality select:focus-visible,
+#quality-file:focus-visible + label {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.quality input[type='checkbox'] {
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+  margin: 0 8px 0 0;
+  vertical-align: -3px;
+}
+#quality-file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+.quality aside label.btn {
+  display: flex;
+  cursor: pointer;
+  margin-top: 14px;
+}
+.quality hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 20px 0;
+}
+.quality-actions,
+.quality-heading,
+.quality article div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.quality-actions {
+  font-size: 14px;
+  color: var(--accent);
+  font-weight: 600;
+  margin: 12px 0;
+}
+.quality-actions button:hover {
+  text-decoration: underline;
+}
+.quality-heading .btn {
+  font-size: 14px;
+  padding: 9px 16px;
+}
+#quality-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 20px 0;
+  margin: 22px 0;
+  background: var(--wash);
+  border-radius: 12px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--dim);
+}
+#quality-metrics > div {
+  padding: 0 6px;
+}
+#quality-metrics > div + div {
+  border-left: 1px solid var(--line);
+}
+#quality-metrics strong {
+  display: block;
+  font: 600 clamp(18px, 2.4vw, 28px) / 1.5 var(--mono);
+  color: var(--ink);
+}
+.quality article {
+  padding: 15px 0;
+  border-bottom: 1px solid var(--line);
+}
+.quality article small,
+.quality article code {
+  color: var(--dim);
+  font-size: 13px;
+}
+.quality article p {
+  margin-top: 6px;
+  color: var(--ink);
+  font-size: 15px;
+}
+.quality article span,
+#quality-status {
+  color: var(--accent);
+}
+.quality article span {
+  font-size: 14px;
+  font-weight: 600;
+}
+.quality article[data-ok='false'] span,
+#quality-error,
+#quality-status[data-ok='false'] {
+  color: light-dark(#a53312, #ffb494);
+}
+.quality details {
+  padding: 20px 0;
+  border-block: 1px solid var(--line);
+  font-size: 15px;
+}
+.quality summary {
+  font-size: 17px;
+  font-weight: 600;
+}
+.quality details p,
+.quality details a {
+  margin-top: 12px;
+}
+@media (max-width: 750px) {
+  .quality-workbench {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .quality h1 {
+    margin-top: 20px;
+  }
+  .quality aside {
+    min-width: 0;
+  }
+  #quality-metrics {
+    font-size: 12px;
+  }
+  #quality-metrics span {
+    display: block;
+    min-height: 3.3em;
+  }
+}

@@ -69,6 +69,18 @@ From the built checkout, run `node dist/cli.js init knowledge handbook` to creat
 
 For operation grants, answer validation and write recovery, run `npm ci --ignore-scripts` and `npm run build` in a **0.1.0-dev.11 source checkout** from `main`. These features are unavailable in the dev.10 release above. [Enterprise guide](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/enterprise-guide/) · [Version details](docs/distribution.md)
 
+[Enterprise checks](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/acceptance/) · [Industry pilots and connectors](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/pilots/) · [Knowledge test lab](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/quality/)
+
+After building main, generate JSON and standalone HTML in a new directory, exercise nine read-only pilot scenarios or scaffold a finance project.
+
+```sh
+node dist/cli.js verify --enterprise --output checks-01 --json
+node dist/cli.js pilot --json
+node dist/cli.js init pilot-finance ./expense-pilot
+```
+
+Local checks use synthetic data. All six unconfigured target checks remain pending. [Strict checks](docs/verification.md) · [Organization policy](docs/organization.md) · [Connectors](docs/connectors.md) · [Audit](docs/audit.md) · [Budgets](docs/budget.md) · [Knowledge governance](docs/governance.md)
+
 | Business question | Where to start |
 | --- | --- |
 | Can support staff look up policies without editing them? | Map the session to a tenant and user in the [tenant gateway](docs/tenant-gateway.md#recheck-operation-grants). Allow `search` and deny `sync`. |
