@@ -79,7 +79,7 @@ npm start -- 差旅报销
 
 ## 验证与部署边界
 
-本地 Qwen3 已验证跨租户问答、文档更新和权限撤销。官方 DeepSeek 付费接口仍待实测。已配置服务端密钥时，可用 `npm run test:official` 运行合成数据测试，调用可能产生费用。[模型验证记录](docs/live-evaluation.md)
+本地 Qwen3 已验证跨租户问答、文档更新和权限撤销。官方 DeepSeek 付费接口仍待实测。已配置服务端密钥时，可用 `npm run test:official` 运行合成数据测试，调用可能产生费用。[模型验证记录](docs/live-evaluation.md) · [负载与恢复实测](docs/production-checks.md)
 
 两个独立容器已通过同名文档、跨租户拒绝、令牌轮换和引用核对。测试使用无外网环境和脚本模型。面向互不信任的客户部署前，仍需验证用户级鉴权、网络出口、插件隔离和数据恢复。[隔离测试与部署说明](docs/enterprise.md#中文说明)
 

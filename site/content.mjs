@@ -17,6 +17,7 @@ export const groups = [
       ['python', 'Python', 'Python', 'clients/python/README.md'],
       ['java', 'Java / Spring Boot', 'Java / Spring Boot', 'clients/java/README.md'],
       ['http', 'HTTP 与流式响应', 'HTTP & streaming'],
+      ['client-compatibility', '客户端兼容性', 'Client compatibility'],
       ['api', '接口参考', 'API reference', 'docs/openapi.json'],
     ],
   ],
@@ -28,6 +29,7 @@ export const groups = [
       ['sync', '增量同步', 'Incremental sync'],
       ['retrieval', '检索与评测', 'Retrieval quality'],
       ['postgres', 'PostgreSQL 存储', 'PostgreSQL'],
+      ['knowledge-scale', '关键词索引与规模测试', 'Keyword indexing'],
     ],
   ],
   [
@@ -58,6 +60,8 @@ export const groups = [
     [
       ['tenant-gateway', '租户网关', 'Tenant gateway'],
       ['enterprise', '部署与隔离', 'Deployment'],
+      ['isolation-check', '容器与插件隔离测试', 'Worker isolation'],
+      ['production-checks', '负载与恢复实测', 'Load and recovery'],
       ['quota', '配额控制', 'Quotas'],
       ['model-usage', '用量与追踪', 'Usage & traces'],
     ],

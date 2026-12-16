@@ -119,4 +119,4 @@ The [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugi
 
 **Independent project · [MIT](LICENSE) · [Download the preview](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/#downloads)**
 
-Packages are distributed through GitHub. Live testing of the official DeepSeek endpoint and production tenant isolation are pending. Validate authorization, worker isolation and recovery on your infrastructure before connecting customer data. [Evaluation](docs/live-evaluation.md) · [Deployment guide](docs/enterprise.md) · [Report an issue](https://github.com/yuhangwu97/dsh-app-sdk/issues)
+Packages are distributed through GitHub. Live testing of the official DeepSeek endpoint and production tenant isolation are pending. Validate authorization, worker isolation and recovery on your infrastructure before connecting customer data. [Evaluation](docs/live-evaluation.md) · [Load and recovery results](docs/production-checks.md) · [Deployment guide](docs/enterprise.md) · [Report an issue](https://github.com/yuhangwu97/dsh-app-sdk/issues)

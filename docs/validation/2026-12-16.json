@@ -1,0 +1,457 @@
+{
+  "date": "2026-12-16",
+  "sdk": "0.1.0-dev.11",
+  "node": "24.22.3",
+  "environment": "local synthetic fixtures, macOS arm64, Linux containers, separate trials during development",
+  "http": [
+    {
+      "mode": "search",
+      "clients": 64,
+      "seconds": 180,
+      "elapsedMs": 180004,
+      "successes": [
+        173423,
+        173420,
+        173416,
+        173419,
+        173418,
+        173418,
+        173422,
+        173424
+      ],
+      "ok": 1387360,
+      "failures": 0,
+      "mismatches": 0,
+      "throttled": 0,
+      "requestsPerSecond": 7707.38,
+      "p50Ms": 8,
+      "p95Ms": 16,
+      "p99Ms": 23,
+      "peakSampledHostRssMiB": 409,
+      "passed": true
+    },
+    {
+      "mode": "ask",
+      "clients": 4,
+      "seconds": 60,
+      "elapsedMs": 60198,
+      "successes": [
+        41,
+        40,
+        41,
+        41,
+        40,
+        40,
+        40,
+        40
+      ],
+      "ok": 323,
+      "failures": 0,
+      "mismatches": 0,
+      "throttled": 0,
+      "requestsPerSecond": 5.37,
+      "p50Ms": 597,
+      "p95Ms": 1707,
+      "p99Ms": 2283,
+      "peakSampledHostRssMiB": 152,
+      "passed": true
+    },
+    {
+      "backend": "postgres",
+      "mode": "search",
+      "clients": 32,
+      "seconds": 90,
+      "elapsedMs": 90050,
+      "successes": [
+        36558,
+        36562
+      ],
+      "ok": 73120,
+      "failures": 0,
+      "mismatches": 0,
+      "throttled": 3306,
+      "requestsPerSecond": 811.99,
+      "p50Ms": 38,
+      "p95Ms": 55,
+      "p99Ms": 77,
+      "peakSampledHostRssMiB": 326,
+      "passed": false
+    },
+    {
+      "backend": "postgres",
+      "mode": "search",
+      "clients": 32,
+      "tenantLimit": 32,
+      "seconds": 90,
+      "elapsedMs": 90025,
+      "successes": [
+        29561,
+        29557
+      ],
+      "ok": 59118,
+      "failures": 0,
+      "mismatches": 0,
+      "throttled": 0,
+      "requestsPerSecond": 656.68,
+      "p50Ms": 45,
+      "p95Ms": 106,
+      "p99Ms": 156,
+      "peakSampledHostRssMiB": 323,
+      "passed": true
+    }
+  ],
+  "retrieval": [
+    {
+      "version": "16.16 (Debian 16.16-1.pgdg13+1)",
+      "postings": 299907,
+      "bytes": 53755904,
+      "tenantPassages": 10000,
+      "buildMs": 2980,
+      "plans": {
+        "rare": {
+          "indexes": [
+            "bindings_pkey",
+            "passage_terms_pkey",
+            "passages_pkey"
+          ],
+          "passageScans": 0
+        },
+        "medium": {
+          "indexes": [
+            "bindings_pkey",
+            "passage_terms_pkey",
+            "passages_pkey"
+          ],
+          "passageScans": 0
+        },
+        "common": {
+          "indexes": [
+            "bindings_pkey",
+            "passage_terms_pkey",
+            "passages_pkey"
+          ],
+          "passageScans": 1
+        }
+      },
+      "equalResults": true,
+      "scan": {
+        "quality": {
+          "k": 5,
+          "positive": 12,
+          "negative": 4,
+          "hitRate": 0.9166666666666666,
+          "recallAtK": 0.9166666666666666,
+          "mrrAtK": 0.875,
+          "emptyAccuracy": 1,
+          "forbiddenHits": 0,
+          "samples": 16,
+          "p50Ms": 28.46,
+          "p95Ms": 79.87
+        },
+        "workload": {
+          "samples": 150,
+          "p50Ms": 13.94,
+          "p95Ms": 37.8
+        },
+        "groups": {
+          "rare": {
+            "samples": 50,
+            "p50Ms": 8.91,
+            "p95Ms": 29.17
+          },
+          "medium": {
+            "samples": 50,
+            "p50Ms": 9.69,
+            "p95Ms": 21.79
+          },
+          "common": {
+            "samples": 50,
+            "p50Ms": 23.03,
+            "p95Ms": 46.36
+          }
+        }
+      },
+      "index": {
+        "quality": {
+          "k": 5,
+          "positive": 12,
+          "negative": 4,
+          "hitRate": 0.9166666666666666,
+          "recallAtK": 0.9166666666666666,
+          "mrrAtK": 0.875,
+          "emptyAccuracy": 1,
+          "forbiddenHits": 0,
+          "samples": 16,
+          "p50Ms": 2.19,
+          "p95Ms": 6.34
+        },
+        "workload": {
+          "samples": 150,
+          "p50Ms": 7.25,
+          "p95Ms": 34.24
+        },
+        "groups": {
+          "rare": {
+            "samples": 50,
+            "p50Ms": 3.82,
+            "p95Ms": 20.77
+          },
+          "medium": {
+            "samples": 50,
+            "p50Ms": 4.56,
+            "p95Ms": 14.53
+          },
+          "common": {
+            "samples": 50,
+            "p50Ms": 23.71,
+            "p95Ms": 35.48
+          }
+        }
+      }
+    },
+    {
+      "version": "16.16 (Debian 16.16-1.pgdg13+1)",
+      "postings": 899907,
+      "bytes": 162373632,
+      "tenantPassages": 30000,
+      "buildMs": 5685,
+      "plans": {
+        "rare": {
+          "indexes": [
+            "bindings_pkey",
+            "passage_terms_pkey",
+            "passages_pkey"
+          ],
+          "passageScans": 0
+        },
+        "medium": {
+          "indexes": [
+            "bindings_pkey",
+            "passage_terms_pkey",
+            "passages_pkey"
+          ],
+          "passageScans": 1
+        },
+        "common": {
+          "indexes": [
+            "bindings_pkey",
+            "passage_terms_pkey",
+            "passages_pkey"
+          ],
+          "passageScans": 1
+        }
+      },
+      "equalResults": true,
+      "scan": {
+        "quality": {
+          "k": 5,
+          "positive": 12,
+          "negative": 4,
+          "hitRate": 0.9166666666666666,
+          "recallAtK": 0.9166666666666666,
+          "mrrAtK": 0.875,
+          "emptyAccuracy": 1,
+          "forbiddenHits": 0,
+          "samples": 16,
+          "p50Ms": 29.63,
+          "p95Ms": 65.51
+        },
+        "workload": {
+          "samples": 150,
+          "p50Ms": 18.38,
+          "p95Ms": 53.97
+        },
+        "groups": {
+          "rare": {
+            "samples": 50,
+            "p50Ms": 17.02,
+            "p95Ms": 18.58
+          },
+          "medium": {
+            "samples": 50,
+            "p50Ms": 18.08,
+            "p95Ms": 20.51
+          },
+          "common": {
+            "samples": 50,
+            "p50Ms": 51.39,
+            "p95Ms": 55.61
+          }
+        }
+      },
+      "index": {
+        "quality": {
+          "k": 5,
+          "positive": 12,
+          "negative": 4,
+          "hitRate": 0.9166666666666666,
+          "recallAtK": 0.9166666666666666,
+          "mrrAtK": 0.875,
+          "emptyAccuracy": 1,
+          "forbiddenHits": 0,
+          "samples": 16,
+          "p50Ms": 1.81,
+          "p95Ms": 2.23
+        },
+        "workload": {
+          "samples": 150,
+          "p50Ms": 18.44,
+          "p95Ms": 55.22
+        },
+        "groups": {
+          "rare": {
+            "samples": 50,
+            "p50Ms": 2.67,
+            "p95Ms": 4.22
+          },
+          "medium": {
+            "samples": 50,
+            "p50Ms": 18.44,
+            "p95Ms": 21.88
+          },
+          "common": {
+            "samples": 50,
+            "p50Ms": 52.17,
+            "p95Ms": 58.83
+          }
+        }
+      }
+    }
+  ],
+  "restore": [
+    {
+      "backupBytes": 10163,
+      "dumpMs": 101,
+      "restoreMs": 103,
+      "tenants": 2,
+      "deniedReaders": 2,
+      "duplicateReviewRejected": true,
+      "issued": 1,
+      "originalStillPending": true,
+      "passed": true
+    },
+    {
+      "backupBytes": 15190,
+      "dumpMs": 88,
+      "restoreMs": 57,
+      "tenants": 2,
+      "deniedReaders": 2,
+      "duplicateReviewRejected": true,
+      "issued": 1,
+      "originalStillPending": true,
+      "indexed": true,
+      "passed": true
+    }
+  ],
+  "isolation": {
+    "passed": true,
+    "imageId": "sha256:78b76c8a3545feb8ec205f8196b4374f35ebf5fddb9670e19dc7bcb2385c36b8",
+    "sdk": "0.1.0-dev.11",
+    "node": "v24.24.0",
+    "workers": 2,
+    "pluginTotals": [
+      300,
+      303
+    ],
+    "checks": [
+      "separate-pid-net-mount",
+      "loopback-only",
+      "non-root-no-capabilities",
+      "read-only-root",
+      "private-tmpfs",
+      "trusted-plugin-receipts",
+      "reader-write-denied",
+      "foreign-read-write-denied",
+      "tenant-override-rejected",
+      "same-id-distinct-cited-answers",
+      "reader-rotation"
+    ],
+    "checkedAt": "2026-12-16T07:40:51.591Z",
+    "durationMs": 1986
+  },
+  "localModel": {
+    "model": "Qwen3-1.7B-Q8_0",
+    "sha256": "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a",
+    "base": {
+      "provider": "compatible",
+      "checkedAt": "2026-12-16T07:40:26.090Z",
+      "checks": [
+        {
+          "scenario": "search-revocation",
+          "passed": true,
+          "durationMs": 1
+        },
+        {
+          "scenario": "knowledge-first",
+          "passed": true,
+          "durationMs": 5236
+        },
+        {
+          "scenario": "knowledge-second",
+          "passed": true,
+          "durationMs": 4721
+        },
+        {
+          "scenario": "tool-choice",
+          "passed": true,
+          "durationMs": 5645
+        }
+      ],
+      "passed": true
+    },
+    "plugins": {
+      "provider": "compatible",
+      "checkedAt": "2026-12-16T07:41:01.169Z",
+      "checks": [
+        {
+          "scenario": "search-revocation",
+          "passed": true,
+          "durationMs": 1
+        },
+        {
+          "scenario": "knowledge-first",
+          "passed": true,
+          "durationMs": 4075
+        },
+        {
+          "scenario": "knowledge-second",
+          "passed": true,
+          "durationMs": 3457
+        },
+        {
+          "scenario": "tool-choice",
+          "passed": true,
+          "durationMs": 5249
+        },
+        {
+          "scenario": "community-plugin",
+          "passed": true,
+          "durationMs": 6423
+        }
+      ],
+      "passed": true
+    },
+    "agents": [
+      {
+        "maxTokens": 256,
+        "passed": false,
+        "httpStatus": 500,
+        "code": "RUNTIME_FAILED"
+      },
+      {
+        "maxTokens": 1024,
+        "passed": true,
+        "runs": 2
+      }
+    ]
+  },
+  "official": {
+    "provider": "deepseek",
+    "model": "deepseek-v4-flash",
+    "checkedAt": "2026-12-16T07:36:16.834Z",
+    "checks": [],
+    "passed": false,
+    "code": "NOT_CONFIGURED"
+  },
+  "externalRag": "NOT_CONFIGURED"
+}
