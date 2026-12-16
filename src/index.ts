@@ -16,6 +16,7 @@ export { loadPlugins } from './plugins.js'
 export * from './checkpoint.js'
 export * from './postgres.js'
 export type { ModelUsage } from './usage.js'
+export * from './usage-monitor.js'
 export { searchPlugins, loadProfilePlugins } from './catalog.js'
 export { createHttpHandler, type HttpOptions } from './http.js'
 export {
