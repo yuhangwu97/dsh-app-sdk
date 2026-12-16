@@ -6,6 +6,8 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import pkg from '../package.json' with { type: 'json' }
+import { expenseFlow } from '../examples/templates/approval.mjs'
+import { memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
 
 const run = promisify(execFile)
 test('init produces runnable standalone projects and never overwrites a directory', async () => {
@@ -39,6 +41,28 @@ test('approvals default to pending and record only on explicit approval', async 
     assert.deepEqual(JSON.parse(stdout), { status, recorded })
   }
 })
+
+test('finance can reject over-limit expenses without granting authority to approve them', async () => {
+  const owner = { tenant: 'acme', user: 'staff' }
+  const reviewer = { tenant: 'acme', user: 'finance' }
+  const accept = { step: 'finance', reviewer, decision: 'approve' }
+  const reject = { ...accept, decision: 'reject' }
+  const recorded = []
+  const flow = expenseFlow(memoryCheckpointStore(), (draft) => recorded.push(draft.cents))
+  for (const cents of [99999, 100000, 100001]) {
+    const id = String(cents)
+    await flow.start(id, { cents }, owner)
+    if (cents <= 100000) {
+      assert.equal((await flow.review(id, owner, accept)).status, 'completed')
+      continue
+    }
+    await assert.rejects(flow.review(id, owner, accept), { code: 'DENIED' })
+    await assert.rejects(flow.review(id, owner, { ...reject, reviewer: owner }), { code: 'DENIED' })
+    assert.equal((await flow.review(id, owner, reject)).status, 'rejected')
+  }
+  assert.deepEqual(recorded, [99999, 100000])
+})
+
 test('general template checks reviewed capabilities without any model or implicit API key', async () => {
   const env = {
     ...process.env,

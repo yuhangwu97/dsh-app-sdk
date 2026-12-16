@@ -14,11 +14,11 @@ export function expenseFlow(store, issue) {
     })
     .approval(
       'finance',
-      (draft, { owner, reviewer }) =>
+      (draft, { owner, reviewer, decision }) =>
         reviewer.tenant === owner.tenant &&
         reviewer.user === 'finance' &&
         reviewer.user !== owner.user &&
-        draft.cents <= 100000,
+        (decision === 'reject' || draft.cents <= 100000),
     )
     .step('record', async (draft, { checkAccess, idempotencyKey }) => {
       await checkAccess()
