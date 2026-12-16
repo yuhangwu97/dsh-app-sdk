@@ -76,7 +76,29 @@ A revision conflict throws `SyncConflictError` in Node.js. HTTP returns 409 or a
 
 - Preflight conflicts, including dry runs, omit `completed`. No writes occurred.
 - On a write conflict, `completed` lists the processed prefix in input order. An empty array means the first write conflicted. Save these receipts and reconcile `changes[completed.length]` with the source before submitting the remaining changes. Later writes were not attempted. An `unchanged` revision reflects preflight, and even a committed revision may have since changed.
-- The gateway rechecks the session and write grant before returning receipts. A denial, timeout, lost connection or storage failure provides no such guarantee. Reconcile with the source before retrying. Receipts are not persisted by the SDK.
+- The gateway rechecks the session and write grant before returning receipts. A denial, timeout, lost connection or storage failure provides no such guarantee. Reconcile with the source before retrying. These calls do not persist receipts.
+
+## Query and resume a server-side batch
+
+Use `createSyncBatches` in trusted Node.js jobs that must survive a lost response. Run [the offline example](../examples/sync-batch.mjs) using `node examples/sync-batch.mjs` after building. The existing HTTP contract is unchanged.
+
+```js
+const batches = createSyncBatches({
+  tenant, source, readers, index,
+  store: postgresCheckpointStore({ tenant, pool: workflowPool }),
+  authorize: ({ principal, batchId, action, changes }) =>
+    checkCurrentBatchGrant(principal, batchId, action, changes),
+})
+await batches.apply(batchId, changes, principal)
+const progress = await batches.status(batchId, principal)
+```
+
+Supply the original built-in index, a separate workflow store and a fixed nonempty reader list. Use 1–100 changes in the gateway format. Reader lists belong to the host. IDs are limited to 256 characters. Authenticate the principal on the host. Check session validity and permission for the entire batch on every callback, including `status`, which supplies no document bodies. Grant `reconcile` only to authorized operators.
+
+- A batch ID is single-use within its tenant and source. Preserve the original ordered input in your own source system. The checkpoint holds hashes, status, total count and the processed prefix of IDs, outcomes and revisions. Protect and retain it through the retry window. Changed input, identity, readers or embedding configuration cannot reuse the batch. A preflight failure creates no new record.
+- The helper claims each item before writing and records its success using atomic compare-and-swap. `completed` returns saved receipts on replay. `ready` permits `apply` to continue with only the remaining changes. If workers race or a response is lost, read status again.
+- `running` means the item at index `progress.completed.length` is active or its outcome is unknown. `conflict` indicates a revision conflict on that item. Repeating `apply` leaves either state alone. Once the previous writer has stopped, call `batches.reconcile(batchId, changes, principal)`. This reads the current index and records `verified` only if the intended content, readers and embedding space match, or the deleted ID is absent. It verifies the observed state without attributing the write to a specific worker.
+- Reconciliation never writes documents. If the desired state is confirmed, call `apply` separately for any remaining changes. Otherwise examine the source, current revision and downstream receipts before issuing a new batch for outstanding work. Never resubmit an uncertain operation based on a timeout alone.
 
 ## 中文指南
 
@@ -96,4 +118,12 @@ A revision conflict throws `SyncConflictError` in Node.js. HTTP returns 409 or a
 
 每次写入都会生成新的随机版本成分，删除后重新导入相同正文也不会沿用旧版本。现有数据库结构无需迁移。版本号应原样保存，`sync.v1.` 前缀由 SDK 保留。请避免绕过同步流程直接改写托管文档。
 
-`syncKnowledge`、`gateway.sync` 和 `POST /v1/sync` 可选 `reportPartial: true`。此时版本冲突抛出 `SyncConflictError`，HTTP 返回 409 `REVISION_CONFLICT`，已开启的 SSE 则发送同内容的终止错误事件。预检冲突不带 `completed`，没有执行写入。写入冲突时 `completed` 按输入顺序列出冲突前已处理的项目，空数组表示首项冲突。保存回执，核对 `changes[completed.length]` 后再提交尚未完成的变更。后续写入没有执行。`unchanged` 对应预检时的版本，所有版本都可能再次变化。返回前会重新检查会话和写入授权。SDK 不持久化回执，遇到撤权、超时、断线或存储异常时仍须另行核对。
+`syncKnowledge`、`gateway.sync` 和 `POST /v1/sync` 可选 `reportPartial: true`。此时版本冲突抛出 `SyncConflictError`，HTTP 返回 409 `REVISION_CONFLICT`，已开启的 SSE 则发送同内容的终止错误事件。预检冲突不带 `completed`，没有执行写入。写入冲突时 `completed` 按输入顺序列出冲突前已处理的项目，空数组表示首项冲突。保存回执，核对 `changes[completed.length]` 后再提交尚未完成的变更。后续写入没有执行。`unchanged` 对应预检时的版本，所有版本都可能再次变化。返回前会重新检查会话和写入授权。上述调用不持久化回执，遇到撤权、超时、断线或存储异常时仍须另行核对。
+
+### 按批次查询和恢复
+
+可信 Node.js 服务可选用 `createSyncBatches`，参见[离线示例](../examples/sync-batch.mjs)。HTTP 接口不变。宿主固定租户、来源和非空读者名单，使用独立工作流存储，每批 1 到 100 项，ID 最长 256 字符。每次授权都要复核登录会话及整批访问权。`status` 只按批次授权，不接收原文。对账应单独授权。
+
+- `apply(batchId, changes, principal)` 先预检，再逐项原子认领并保存回执。同租户、来源下批次号只能绑定同一用户、同一有序输入、读者及向量配置。宿主保留原始输入，检查点只存摘要、状态、总数和已处理项目的 ID、结果及版本。请在整个重试期保护并保留检查点。
+- 断线或并发竞争后调用 `status(batchId, principal)`。已完成的批次只返回原回执。`ready` 可用原输入再次 `apply`，只处理剩余项。`running` 代表执行中或结果未知，`conflict` 代表版本冲突。两者都不会自动重放。
+- 确认原执行进程已停止后，可调用 `reconcile(batchId, changes, principal)` 核对 `changes[progress.completed.length]`。只在正文、读者和向量空间吻合，或待删除文档已不存在时记录 `verified`。它仅证明核对时的状态，不证明由哪个进程完成。对账不写文档，剩余项目需另行 `apply`。若状态仍不吻合，先核对真实业务结果及最新版本，再为未完成项目创建新批次。
