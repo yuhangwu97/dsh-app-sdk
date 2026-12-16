@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { copyFile, readFile } from 'node:fs/promises'
+import { copyFile, readFile, mkdir, writeFile } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
@@ -17,7 +17,7 @@ const json = flags.includes('--json')
 const markdown = flags.includes('--markdown')
 const args = flags.filter((f) => f !== '--json' && f !== '--markdown')
 const usage =
-  'dsh-app doctor | init [general|knowledge|support|approval <dir>] | plugins inspect <installed-package|local-path> [--options file.json] | plugins search [term] [--community|--local|--github] [--index file-or-url] [--limit n] [--offset n] | plugins discover <index.json> <query> | plugins browse <output.html> [--community|--index index.json] [--report compatibility.json] | plugins create <id> | plugins install <id... | --manifest file> [--dry-run] | plugins install <package[@version]|github:owner/repo[/dir][#sha]> --dry-run|--trust [--index file-or-url] [--options file.json] | plugins batch <file.json> [--dry-run | --trust [--call]] [--concurrency 1-4] [--json] | plugins tools [--manifest file] | plugins call <tool> [json|--file args.json] [--manifest file] [--timeout ms] | plugins restore --dry-run|--trust | plugins list | plugins verify|report <manifest.json | --profile directory> [--json | --markdown]'
+  'dsh-app doctor | verify --enterprise [--json] [--output new-directory] [--max-p95-ms n] | pilot [industry] [--json] | init [general|knowledge|support|approval|pilot-<industry> <dir>] | plugins inspect <installed-package|local-path> [--options file.json] | plugins search [term] [--community|--local|--github] [--index file-or-url] [--limit n] [--offset n] | plugins discover <index.json> <query> | plugins browse <output.html> [--community|--index index.json] [--report compatibility.json] | plugins create <id> | plugins install <id... | --manifest file> [--dry-run] | plugins install <package[@version]|github:owner/repo[/dir][#sha]> --dry-run|--trust [--index file-or-url] [--options file.json] | plugins batch <file.json> [--dry-run | --trust [--call]] [--concurrency 1-4] [--json] | plugins tools [--manifest file] | plugins call <tool> [json|--file args.json] [--manifest file] [--timeout ms] | plugins restore --dry-run|--trust | plugins list | plugins verify|report <manifest.json | --profile directory> [--json | --markdown]'
 
 function versions() {
   const client = '@deepseek-ai/dsh-sdk-client/package.json'
@@ -170,6 +170,37 @@ async function main() {
   const isReport = checkArgs && args[0] === 'plugins' && args[1] === 'report'
   if (markdown && (json || !isReport)) throw new AppError('INVALID_INPUT', usage)
   if (!args.length || args[0] === '--help') return { usage }
+  if (args[0] === 'pilot' && args.length <= 2) {
+    const { enterprisePilots, verifyPilot } = await import('./pilots.js')
+    const ids = args[1] ? [args[1]] : enterprisePilots.map((card) => card.id)
+    const pilots = await Promise.all(ids.map(verifyPilot))
+    const ok = pilots.every((result) => result.passed)
+    if (!ok) process.exitCode = 1
+    return { ok, pilots }
+  }
+  if (args[0] === 'verify' && args[1] === '--enterprise') {
+    const { verifyEnterprise, enterpriseReportHtml } = await import('./index.js')
+    let output: string | undefined, maxP95Ms: number | undefined
+    for (let i = 2; i < args.length; i += 2) {
+      const value = args[i + 1]
+      if (!value?.trim() || value.startsWith('-')) throw new AppError('INVALID_INPUT', usage)
+      if (args[i] === '--output' && !output) output = value
+      else if (args[i] === '--max-p95-ms' && maxP95Ms === undefined && /^\d+$/.test(value))
+        maxP95Ms = Number(value)
+      else throw new AppError('INVALID_INPUT', usage)
+    }
+    const report = await verifyEnterprise({ maxP95Ms })
+    const data = JSON.stringify(report, null, json ? 0 : 2)
+    if (output) {
+      await mkdir(output, { mode: 0o700 })
+      const options = { flag: 'wx', mode: 0o600 }
+      await writeFile(resolve(output, 'report.json'), data + '\n', options)
+      await writeFile(resolve(output, 'report.html'), enterpriseReportHtml(report), options)
+    }
+    console.log(data)
+    if (!report.ok) process.exitCode = 1
+    return
+  }
   if (args.length === 3 && args[0] === 'init') {
     const { scaffoldApp } = await import('./templates.js')
     return scaffoldApp(args[1], args[2])
@@ -212,8 +243,7 @@ async function main() {
         args.some((f) => ['--trust', '--index', '--options', '--community'].includes(f)) ||
         (!args.includes('--manifest') &&
           !builtin &&
-          (target?.startsWith('github:') ||
-            (targets.length === 1 && args.includes('--dry-run'))))
+          (target?.startsWith('github:') || (targets.length === 1 && args.includes('--dry-run'))))
       ) {
         return (await import('./plugin-cli.js')).communityInstall(input)
       }

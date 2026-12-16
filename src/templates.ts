@@ -2,6 +2,7 @@ import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { create as tar } from 'tar'
+import { enterprisePilots, pilotFixture } from './pilots.js'
 import { AppError } from './core.js'
 
 const templates = ['knowledge', 'general', 'support', 'approval']
@@ -19,19 +20,27 @@ async function snapshotPreview(file: string) {
     'examples/community-plugins.json',
     'examples/dsh-plugins.json',
     'examples/templates/README.md',
+    'examples/templates/pilot.mjs',
     ...templates.map((name) => 'examples/templates/' + name + '.mjs'),
     ...dist
       .filter((entry) => entry.isFile() && /^[a-z0-9-]+\.(js|d\.ts)$/.test(entry.name))
       .map((entry) => 'dist/' + entry.name),
   ]
-  await tar({ cwd, file, prefix: 'package', gzip: true, portable: true, noMtime: true }, files.sort())
+  await tar(
+    { cwd, file, prefix: 'package', gzip: true, portable: true, noMtime: true },
+    files.sort(),
+  )
 }
 
 /** Create a standalone example under a new directory. Never modify an existing project. */
 export async function scaffoldApp(name: string, dir: string) {
-  if (!templates.includes(name) || !dir?.trim()) throw new AppError('INVALID_INPUT')
+  const pilot = enterprisePilots.find((item) => name === 'pilot-' + item.id)
+  if ((!pilot && !templates.includes(name)) || !dir?.trim()) throw new AppError('INVALID_INPUT')
   const directory = resolve(dir)
-  const source = new URL('../examples/templates/' + name + '.mjs', import.meta.url)
+  const source = new URL(
+    '../examples/templates/' + (pilot ? 'pilot' : name) + '.mjs',
+    import.meta.url,
+  )
   const { name: sdk, version } = JSON.parse(
     await readFile(new URL('../package.json', import.meta.url), 'utf8'),
   )
@@ -40,15 +49,53 @@ export async function scaffoldApp(name: string, dir: string) {
     name: 'dsh-' + name,
     private: true,
     type: 'module',
-    scripts: { start: 'node app.mjs' },
+    scripts: { start: 'node app.mjs', ...(pilot ? { test: 'node app.mjs --test' } : {}) },
     dependencies: { [sdk]: archive ? 'file:./' + archive : version },
   }
   const files = [
     ['app.mjs', await readFile(source, 'utf8')],
     ['package.json', JSON.stringify(pkg, null, 2) + '\n'],
     ['.gitignore', 'node_modules/\n.env*\n'],
-    ['README.md', await readFile(new URL('./README.md', source), 'utf8')],
   ]
+  if (pilot) {
+    files.push(
+      [
+        'fixture.json',
+        JSON.stringify({ pilot: pilot.id, fields: pilotFixture(pilot.id) }, null, 2) + '\n',
+      ],
+      [
+        'README.md',
+        [
+          '# ' + pilot.title + ' · ' + pilot.titleEn,
+          '',
+          'Node.js 24.9+ · npm install --ignore-scripts · npm test · npm start',
+          '',
+          '修改 fixture.json 的 fields 后执行 npm start。npm test 运行内置合成用例。',
+          '',
+          'Edit fields in fixture.json and run npm start. Tests use independent synthetic inputs.',
+          '',
+          '替换示例身份和读取回调后再接业务系统。仅给出建议，不执行审批或写入。',
+          'Replace the demo identity and read callback before integration. Read-only suggestions.',
+          '',
+          'docker build -t dsh-pilot . && docker run --rm --network none dsh-pilot',
+          '',
+        ].join('\n'),
+      ],
+      ['.dockerignore', '*\n!package.json\n!app.mjs\n!fixture.json\n!dsh-app-sdk-*.tgz\n'],
+      [
+        'Dockerfile',
+        [
+          'FROM node:24-bookworm-slim',
+          'WORKDIR /app',
+          'COPY . .',
+          'RUN npm install --ignore-scripts --no-audit --no-fund',
+          'USER node',
+          'CMD ["node","app.mjs"]',
+          '',
+        ].join('\n'),
+      ],
+    )
+  } else files.push(['README.md', await readFile(new URL('./README.md', source), 'utf8')])
   await mkdir(directory, { mode: 0o700 })
   try {
     if (archive) await snapshotPreview(resolve(directory, archive))

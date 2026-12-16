@@ -78,17 +78,19 @@ try {
   run(cli, ['plugins', 'create', 'service-desk', '--json'])
   run(cli, ['plugins', 'verify', 'dsh-plugin-service-desk/plugins.json', '--json'])
   run(cli, ['doctor', '--json'])
+  run(cli, ['verify', '--enterprise', '--json', '--output', join(dir, 'acceptance')])
+  run(cli, ['pilot', '--json'])
   run(cli, ['plugins', 'inspect', './dsh-plugin-service-desk', '--json'])
   run(cli, ['plugins', 'verify', manifest, '--json'])
   run(cli, ['plugins', 'tools', '--json'])
   run(cli, ['plugins', 'call', 'evaluate_expression', '{"expression":"7-3"}', '--json'])
   run(cli, ['plugins', 'report', manifest, '--json'])
-  for (const name of ['knowledge', 'general', 'support', 'approval']) {
+  for (const name of ['knowledge', 'general', 'support', 'approval', 'pilot-finance']) {
     // A preview must install its own runtime without resolving the consumer's SDK.
     const preview = pkg.version.includes('-dev.')
     const app = join(preview ? root : dir, name)
     run(cli, ['init', name, app])
-    const template = readFileSync('examples/templates/' + name + '.mjs')
+    const template = readFileSync('examples/templates/' + (name === 'pilot-finance' ? 'pilot' : name) + '.mjs')
     assert.ok(readFileSync(join(app, 'app.mjs')).equals(template), name)
     if (preview) {
       const { dependencies } = JSON.parse(readFileSync(join(app, 'package.json'), 'utf8'))
@@ -116,6 +118,10 @@ try {
     'sync-batch.mjs',
     'usage-monitor.mjs',
     'expense-policy.mjs',
+    'audit.mjs',
+    'connectors.mjs',
+    'organization.mjs',
+    'pilots.mjs',
     'retrieval.mjs',
     'durable.mjs',
     'policy-review.mjs',
