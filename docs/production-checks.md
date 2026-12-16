@@ -2,6 +2,15 @@
 
 [原始数据 / Measurements](validation/2026-12-16.json) · [隔离检查 / Worker isolation](isolation-check.md) · [检索 / Retrieval](knowledge-scale.md) · [客户端 / Clients](client-compatibility.md)
 
+## 2026-12-16 · 企业身份与故障演练
+
+[测试记录](validation/2026-12-16-enterprise.json) · [OAuth 接入与复现](enterprise-identity.md) · [持续检查](enterprise.md#check-the-running-stack-over-time)
+
+- 核心 297 项、PostgreSQL 28 项全部通过。四个应用模板分别安装打包后的 SDK 并运行成功。
+- 本地授权服务器签发服务令牌，HTTP 网关分别连接内存知识库与 PostgreSQL。两组测试均验证了租户隔离、操作范围、目标服务、令牌撤销、成员移除和检索中途撤权。组织目录使用内存数据，员工单点登录仍待验收。
+- 另用角色令牌检查两个容器网关。开发期间连续观察 360 秒，核对 5,368 次授权读取，拒绝 270 次跨租户读取。最终版检查脚本分别识别主动中断与网关重启，两次均以非零状态退出。恢复后短测通过，数据库剩余测试段落为零。
+- 本轮为单机低负载抽样。长时间稳定性、跨主机容灾、DeepSeek 付费接口和外部 Dify、RAGFlow 服务仍需独立验证。
+
 ## 2026-12-16 · 追加验证
 
 [本轮测试数据](validation/2026-12-16-recovery.json) · [报销规则评测](answer-validation.md) · [私有部署操作](enterprise.md#check-the-running-stack-over-time)
