@@ -37,7 +37,7 @@ if (state.status === 'completed') {
 
 Each step receives the previous result and a context containing `name`, `version`, `runId`, `owner`, `principal`, `step`, `attempt`, `signal`, `checkAccess` and `idempotencyKey`. An approval preserves the reviewed value. Give each node a unique static name, beginning with an ASCII letter and using up to 64 letters, digits, underscores or hyphens. Define up to 32 nodes and finish with a step that returns only the intended public result.
 
-A run ID is single-use within its tenant and workflow name, across owners and versions. Register the same ordered steps, approval names and idempotence settings when reopening. Update the workflow version when code, policy or data semantics change. Keep the previous implementation available to finish prior runs. The SDK stores data only and cannot detect changes to callback code.
+A run ID is single-use within its tenant and workflow name, across owners and versions. Register the same ordered steps, approval names, idempotence and recovery settings when reopening. Update the workflow version when code, policy or data semantics change. Keep the previous implementation available to finish prior runs. The SDK stores data only and cannot detect changes to callback code.
 
 ## Recovery rules
 
@@ -48,7 +48,7 @@ A run ID is single-use within its tenant and workflow name, across owners and ve
 | `ready` | Prior progress is committed. Call `resume(runId, owner)` to start the unclaimed step. |
 | `pending` | Call `review` with the exact step, authenticated reviewer and `approve` or `reject`. |
 | `running` | A worker acquired the claim. Poll while it runs. If the worker disappeared, reconcile against downstream receipts. There is no automatic takeover. |
-| `failed` | The callback threw or produced an invalid value. Only a step declared `idempotent: true` permits `retry(runId, owner, { step, attempt })` for that exact failure. |
+| `failed` | The callback threw or produced an invalid value under the default policy, or a receipt confirmed failure. Only a step declared `idempotent: true` permits `retry(runId, owner, { step, attempt })` for that exact failure. |
 | `rejected` | Final. A new proposal needs a new run ID. |
 | `completed` | Read the final value with `result(runId, owner)`. |
 
@@ -64,6 +64,7 @@ For steps with authoritative downstream receipts, configure a read-only host loo
 const payments = durableWorkflow<{ cents: number }>({
   name: 'payments', version: '1', store, authorize: scope => canAccessRun(scope),
 }).step('charge', submitCharge, {
+  reconcileOnError: true,
   readReceipt: async ctx => {
     const receipt = await lookupVerifiedReceipt(ctx)
     if (receipt?.status === 'settled')
@@ -76,6 +77,8 @@ const payments = durableWorkflow<{ cents: number }>({
 // Only after the original worker is known to have stopped.
 await payments.reconcile(runId, owner, { step: 'charge', attempt: 1 })
 ```
+
+Use `reconcileOnError: true` when the downstream write can commit before the caller sees a timeout or invalid response. It requires `readReceipt`. If the callback throws or returns an output that cannot be saved as JSON, the step stays `running` with the original attempt and key. Even an idempotent step cannot be retried until a receipt confirms failure. Lookup is always explicit. An exception on a step without this option still produces `failed` by default. Changing this option changes the workflow plan. Keep the original configuration for existing runs.
 
 Restrict `reconcile` to authorized operators. The host must confirm that the original worker cannot issue another write. A timeout or a missing receipt does not prove failure. Return `null` if uncertain and keep the claim in place. A successful lookup must reconstruct exactly the original step's output schema. The SDK rechecks `execute`, `reconcile` and previous approvals around the lookup. Omitting `readReceipt` disables reconciliation for that step.
 
@@ -93,7 +96,7 @@ A confirmed outcome is committed only if the claim is unchanged. Read status aga
 
 运行 `npm run build` 和 `node examples/durable.mjs`，即可验证退货申请、人工审批、运费查询失败后显式重试和面单签发。示例在同一进程复用内存存储。跨进程恢复请使用 [PostgreSQL](postgres.md) 的工作流专用连接和 `postgresCheckpointStore`。
 
-用 `durableWorkflow` 定义有序步骤。每个 `.step` 接收上一步的输出，`.approval` 暂停并保持待审数据不变。最多 32 个节点，名称唯一，最后一步只返回允许交付的业务字段。重启后按原顺序、节点名、幂等设置和版本重新创建流程。回调实现或数据语义变更时更新版本，并保留旧版本处理历史请求。租户与流程名相同的情况下，运行 ID 只能使用一次。
+用 `durableWorkflow` 定义有序步骤。每个 `.step` 接收上一步的输出，`.approval` 暂停并保持待审数据不变。最多 32 个节点，名称唯一，最后一步只返回允许交付的业务字段。重启后按原顺序、节点名、幂等与恢复设置和版本重新创建流程。回调实现或数据语义变更时更新版本，并保留旧版本处理历史请求。租户与流程名相同的情况下，运行 ID 只能使用一次。
 
 | 状态 | 处理方式 |
 | --- | --- |
@@ -109,6 +112,8 @@ A confirmed outcome is committed only if the claim is unchanged. Read status aga
 宿主必须认证所有者与审批人，并向审批人展示绑定本次运行和步骤的真实业务数据。`authorize` 要在读取前及执行前后核对身份和权限。读取前可能尚无步骤名。审批权限还会按原始快照复核。两类回调都要允许重复调用，避免其中出现写操作。涉及实际写入时仍需在业务数据源复核权限。执行权取得之后发生撤权、取消或结果保存失败，流程可能保持 `running`，请根据下游凭据进行人工核对。
 
 ### 核对失联步骤
+
+下游写入可能已提交，但调用方收到超时或无效结果时，可在步骤上同时配置 `reconcileOnError: true` 和 `readReceipt`。此时回调抛错或输出不符合持久化要求，会保留原尝试的 `running` 状态和幂等键，等待显式对账。即使步骤支持幂等重试，也必须先由回执确认失败。未启用该选项的步骤仍按原规则记为 `failed`。该选项属于流程定义，已有运行须保留原配置。
 
 只有能查到权威下游回执的步骤才配置 `readReceipt(ctx)`，用法见上方示例。宿主先确认原工作进程已停止且不会再次写入，再由有权限的操作员调用 `reconcile(runId, owner, { step, attempt })`。宿主应独立记录操作员和回执。查询前后都会复核 `reconcile`、`execute` 权限和已有审批。
 
