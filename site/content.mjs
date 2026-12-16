@@ -27,6 +27,7 @@ export const groups = [
       ['rag', 'Dify 与 RAGFlow', 'Dify & RAGFlow'],
       ['documents', '导入本地资料', 'Document import'],
       ['sync', '增量同步', 'Incremental sync'],
+      ['answer-validation', '答案与业务规则校验', 'Answer validation'],
       ['retrieval', '检索与评测', 'Retrieval quality'],
       ['postgres', 'PostgreSQL 存储', 'PostgreSQL'],
       ['knowledge-scale', '关键词索引与规模测试', 'Keyword indexing'],
