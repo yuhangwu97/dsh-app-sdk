@@ -22,7 +22,11 @@ jobs:
           package-manager-cache: false
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm test
+      - name: Exercise scoped access and revocation against a loopback OAuth server
+        run: |
+          npm ci --prefix test/integration/oauth --ignore-scripts --no-audit --no-fund
+          node test/integration/oauth/verify.mjs
       - name: PostgreSQL isolation and recovery on two disposable clusters
-        run: bash scripts/check-postgres.sh
+        run: DSH_TEST_LOCAL_OAUTH=1 bash scripts/check-postgres.sh
       - name: Install and exercise the packed SDK and generated applications
         run: npm run test:pack

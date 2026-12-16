@@ -37,6 +37,9 @@ start_cluster() {
 }
 
 start_cluster DSH_TEST_POSTGRES
+if [[ "${DSH_TEST_LOCAL_OAUTH:-0}" == 1 ]]; then
+  node test/integration/oauth/verify.mjs --postgres
+fi
 node --test --test-concurrency=2 test/integration/*postgres.test.mjs
 node scripts/verify-restore.mjs
 start_cluster DSH_TEST_RESTORE
