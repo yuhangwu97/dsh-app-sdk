@@ -50,7 +50,18 @@ Use an isolated acceptance deployment. From the same shell used to start it, run
 DSH_SOAK_SECONDS=180 node deploy/private/manage.mjs verify --soak
 ```
 
-This option checks the same synthetic document and exact revision on both gateways in sequence, pauses 100 ms between pairs and probes both foreign reader tokens every 20 pairs. Each minute and at the end it rechecks container health and port ownership. Each JSON line shows window counts, elapsed time and the slowest pair of reads. A wrong answer, unexpected HTTP status, timeout or failed health check stops the run. Require exit status zero and the final PASS after cleanup. After a hard interruption, check for unfinished test writes before repeating. Use separate runs for `--soak` and `--recreate`. This is a continuity check at low load. Run the [capacity and recovery checks](production-checks.md) separately.
+The probe checks the same synthetic document and exact revision on both gateways in sequence. It pauses 100 ms between pairs and checks foreign reader tokens on the first pair and every 20 pairs thereafter. Every minute and at the end it checks worker ports and the health, container identity, start time and restart count of both gateways and the database. A changed container, a gap over 60 seconds between completed rounds, incorrect content, an unexpected status or timeout fails the check. This samples a deployment at low load. It can miss short outages between probes. Use separate runs for `--soak` and `--recreate`.
+
+For a machine-readable report, set `DSH_PRIVATE_DIR` to the initialized state path and redirect standard output to a fresh file outside the checkout. Keep diagnostics on standard error private.
+
+```sh
+report=$(mktemp "${DSH_PRIVATE_DIR:?}/soak.XXXXXXXX") &&
+  DSH_SOAK_SECONDS=86400 node deploy/private/manage.mjs verify --soak --json > "$report"
+```
+
+Each `window` line counts successful searches and denied foreign reads and reports the slowest pair in milliseconds. The final `summary` includes totals across windows, including any partial observations before a failure. Accept only exit zero, `passed: true`, `complete: true` and `cleanup: "removed"`. Without `--json`, a successful run also prints PASS and the endpoints.
+
+During verification, SIGINT and SIGTERM request a stop after the current request. The probe attempts cleanup using known revisions. If `cleanup` is `unconfirmed`, reconcile the synthetic ID reported on standard error before running again. A missing write receipt or replaced container can prevent safe removal. `not_needed` indicates no outstanding probe write. A hard stop or startup error can leave no summary. Treat any missing summary as incomplete and check for unfinished writes. Run the [capacity and recovery checks](production-checks.md) separately.
 
 ### Stop and recover
 
@@ -161,4 +172,6 @@ node deploy/private/manage.mjs down
 
 复测可参考[双租户容器与插件隔离](isolation-check.md)和[负载、检索与数据库恢复实测](production-checks.md)。
 
-在独立验收环境运行 `DSH_SOAK_SECONDS=180 node deploy/private/manage.mjs verify --soak`，持续核对两端原文、版本及跨租户拒绝。支持 1 至 86400 秒，默认 300 秒。每分钟及结束时输出本窗口的成功读取数、拒绝次数、最慢一对读取耗时。任一异常都会中止。以退出码 0 及清理后的 PASS 为准。另行运行 `verify --recreate` 时会停机重建容器，请勿与持续检查并行。
+在独立验收环境运行 `DSH_SOAK_SECONDS=180 node deploy/private/manage.mjs verify --soak --json`，支持 1 至 86400 秒，默认 300 秒。每分钟和结束时核对两个网关与数据库的健康、容器身份、启动时间及重启次数，复核网关端口。单轮间隔超过 60 秒、非预期重启或替换都会失败。低负载抽样可能漏掉短暂中断。重建测试 `verify --recreate` 会停机，请单独执行。
+
+标准输出按行记录 `window` 和末尾 `summary`。验收需同时满足退出码为 0、`passed` 和 `complete` 均为真、`cleanup` 为 `removed`。收到 SIGINT 或 SIGTERM 时会等待当前请求结束并按版本尝试删除测试文档。若 `cleanup` 为 `unconfirmed`，请按标准错误中的合成文档 ID 核对。缺少汇总应视为未完成，检查有无遗留写入，勿直接重放。
