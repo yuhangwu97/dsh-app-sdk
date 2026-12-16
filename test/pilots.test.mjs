@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createOrganizationPolicy } from '../dist/organization.js'
-import { createPilotTool, enterprisePilots, pilotFixture, verifyPilot } from '../dist/pilots.js'
+import { createOrganizationPolicy } from '../dist/governance/organization.js'
+import { createPilotTool, enterprisePilots, pilotFixture, verifyPilot } from '../dist/tooling/pilots.js'
 
 const who = { tenant: 'shop', user: 'lee' }
 const context = { principal: who, signal: new AbortController().signal }

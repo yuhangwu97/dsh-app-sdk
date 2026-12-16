@@ -3,8 +3,7 @@
 !package-lock.json
 !tsconfig.json
 !src/
-!src/*.ts
-!src/*.js
+!src/**
 !deploy/
 !deploy/tenant/
 !deploy/tenant/*.mjs

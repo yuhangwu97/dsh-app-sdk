@@ -62,11 +62,11 @@ In the [local scenario](../../test/integrations.test.mjs), the Dify fixture retu
 
 Here `handbook` is the dataset, `returns` the document and `window` the passage. Both adapters hash the final passage text with SHA-256. Changing only the similarity score leaves `revision` unchanged. Editing the policy from seven to ten days changes the hash even if the passage ID stays the same. Use `ragDocumentId(id)` to decode the upstream document ID and check access again before opening the original.
 
-The [answer code](../../src/answer.ts) rechecks **every passage the model received**, since even uncited text can influence the draft. If any original passage lacks a current match on all three fields, `id`, `revision` and `text`, the SDK raises `INSUFFICIENT_EVIDENCE`. In the example, revoking document access during the order lookup also stops the next model turn. Prior disclosures to the model cannot be undone.
+The [answer code](../../src/knowledge/answer.ts) rechecks **every passage the model received**, since even uncited text can influence the draft. If any original passage lacks a current match on all three fields, `id`, `revision` and `text`, the SDK raises `INSUFFICIENT_EVIDENCE`. In the example, revoking document access during the order lookup also stops the next model turn. Prior disclosures to the model cannot be undone.
 
 ### Reduce repeat searches in an internal service
 
-For an in-house index, implement the [Knowledge interface](../../src/core.ts). Return authorized `{ id, revision, text }` rows from `search(query, who, limit)`. Use stable passage IDs and update the revision whenever the text changes.
+For an in-house index, implement the [Knowledge interface](../../src/contracts/knowledge.ts). Return authorized `{ id, revision, text }` rows from `search(query, who, limit)`. Use stable passage IDs and update the revision whenever the text changes.
 
 Ranking changes can push an unchanged source out of the result set. Implement `reload(ids, who)` to look up those exact passages and check current permissions. Without it, the SDK repeats the query. Both built-in remote adapters repeat retrieval, so include verification requests in latency and quota estimates.
 

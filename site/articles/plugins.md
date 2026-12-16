@@ -48,7 +48,7 @@ npx --no-install dsh-app plugins call convert_unit '{"value":2,"from":"km","to":
 
 ## 为什么不用为每个包写适配器
 
-[安装器](../../src/community-install.ts)先把依赖放进独立的临时目录，再让 DSH 在 `sdk-minimal` 中加载插件。它从模型请求中读取实际注册的工具名，检查冲突，通过后才写入 `plugins.json`。项目的 `package.json` 和锁文件保持原样。
+[安装器](../../src/tooling/plugins/community-install.ts)先把依赖放进独立的临时目录，再让 DSH 在 `sdk-minimal` 中加载插件。它从模型请求中读取实际注册的工具名，检查冲突，通过后才写入 `plugins.json`。项目的 `package.json` 和锁文件保持原样。
 
 清单记录了来源、版本和工具名。调用时 SDK 还会向运行中的插件读取参数定义。可以把下面的代码保存为 `check-units.mjs`，用 `node check-units.mjs` 给部署流程加一道验收。
 
@@ -67,7 +67,7 @@ assert.equal(result.text, '2 km = 2000 m (length, × 1000)')
 console.log(result)
 ```
 
-[直接调用](../../src/plugin-call.ts)在同一个工作进程里完成两轮交互。
+[直接调用](../../src/tooling/plugins/call.ts)在同一个工作进程里完成两轮交互。
 
 1. 第一轮核对工具清单，按目标工具的参数定义校验输入，再发出一次调用。
 2. 第二轮按调用 ID 配对 `tool_use` 和 `tool_result`，确认执行记录中只有目标工具，并返回文本。

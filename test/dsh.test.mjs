@@ -108,7 +108,7 @@ test('an undeclared capability is rejected and missing credentials never call a 
 })
 
 test('first-turn inventory requires all host tools and rejects duplicates or unknown tools', async () => {
-  const { checkToolInventory } = await import('../dist/runtime.js')
+  const { checkToolInventory } = await import('../dist/runtime/runner.js')
   const allowed = new Set(['lookup', 'quote'])
   checkToolInventory(allowed, ['quote', 'lookup'], true)
   checkToolInventory(allowed, ['quote'], false)

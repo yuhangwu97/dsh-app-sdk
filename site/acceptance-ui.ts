@@ -2,7 +2,7 @@ import {
   checksCatalog,
   parseEnterpriseReport,
   enterpriseReportHtml,
-} from '../src/enterprise-report.js'
+} from '../src/tooling/enterprise/report.js'
 import sample from '../docs/validation/enterprise-demo.json' with { type: 'json' }
 
 const zh = document.documentElement.lang.startsWith('zh')

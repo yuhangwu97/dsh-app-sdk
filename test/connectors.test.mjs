@@ -9,7 +9,7 @@ import {
   openApiGetTool,
   postgresLookupTool,
   readConnector,
-} from '../dist/connectors.js'
+} from '../dist/connectors/index.js'
 
 const who = { tenant: 'shop', user: 'kai' }
 const ctx = { principal: who, signal: new AbortController().signal }

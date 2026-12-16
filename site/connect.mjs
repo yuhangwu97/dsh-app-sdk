@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { directorySelector, renderPage } from '../src/market-page.ts'
+import { directorySelector, renderPage } from '../src/tooling/plugins/market-page.ts'
 import { clients, starterPackage } from './assets/starter.js'
 import { build } from 'esbuild'
 import { join } from 'node:path'

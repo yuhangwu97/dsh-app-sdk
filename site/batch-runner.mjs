@@ -1,4 +1,4 @@
-import { checkPluginBatch } from '../src/plugin-batch.ts'
+import { checkPluginBatch } from '../src/tooling/plugins/batch.ts'
 import { readFile, writeFile, rename, rm } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 

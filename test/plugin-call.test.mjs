@@ -4,7 +4,7 @@ import { mkdtemp, writeFile, rm, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { callPluginTool, describePluginTools } from '../dist/plugin-call.js'
+import { callPluginTool, describePluginTools } from '../dist/tooling/plugins/call.js'
 import { calculator, clock } from '../examples/plugins.mjs'
 
 const expression = 'evaluate_expression'

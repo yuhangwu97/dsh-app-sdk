@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createEnterpriseConsole } from '../../dist/console.js'
-import { postgresCheckpointStore } from '../../dist/postgres.js'
+import { createEnterpriseConsole } from '../../dist/tooling/console/console.js'
+import { postgresCheckpointStore } from '../../dist/knowledge/adapters/postgres.js'
 import { withDatabase } from './database.mjs'
 
 const actor = (user, tenant = 'a') => ({ tenant, user })

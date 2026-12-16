@@ -1,6 +1,6 @@
 # PostgreSQL knowledge and approvals
 
-[中文指南](#接入指南) · [Schema](../src/postgres-schema.ts) · [Database tests](../test/integration/postgres.test.mjs) · [Local model evaluation](#local-evaluation)
+[中文指南](#接入指南) · [Schema](../src/knowledge/adapters/postgres-schema.ts) · [Database tests](../test/integration/postgres.test.mjs) · [Local model evaluation](#local-evaluation)
 
 This adapter keeps Markdown passages and named approval decisions across application restarts. Supply your own [node-postgres pools](https://node-postgres.com/features/transactions). The SDK never creates a database or runs a migration on startup. The in-memory APIs still work without a database driver.
 

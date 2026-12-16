@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { askKnowledge, markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
-import { createKnowledgeGovernance } from '../dist/governance.js'
+import { createKnowledgeGovernance } from '../dist/governance/governance.js'
 
 const who = { tenant: 'school', user: 'lee' }
 const employee = {

@@ -101,9 +101,9 @@ function digest() {
     'package.json',
     'package-lock.json',
     'tsconfig.json',
-    ...readdirSync(join(root, 'src'))
-      .filter((name) => /\.(ts|js)$/.test(name))
-      .map((name) => 'src/' + name),
+    ...readdirSync(join(root, 'src'), { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile() && /\.(ts|js)$/.test(entry.name))
+      .map((entry) => relative(root, join(entry.parentPath, entry.name)).split(sep).join('/')),
     ...readdirSync(join(root, 'examples'))
       .filter((name) => name.endsWith('plugins.json'))
       .map((name) => 'examples/' + name),

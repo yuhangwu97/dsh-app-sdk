@@ -40,7 +40,7 @@ npm run check --prefix site
 - `batch.mjs` 将主分支的批量检测逻辑与已发布的 SDK 运行时组合。`batch-receipt.json` 来自固定清单真实调用，更新时需同时检查输入、输出、版本及脱敏。`kits-check.mjs` 核对报告、失败状态、部署包内容和散列。发布流程不执行第三方插件。
 - `deployment.mjs` 只打包列出的源码、文档和构建文件，不含本机配置或凭据。下载包是主分支的部署试点，独立于版本化的 SDK 发行物。
 - `flow-ui.js` 和 `assets/flow-core.js` 负责画布与 SDK 导出，`assets/flow-export.js` 生成 Node.js、Go、Python、Java 的本地入口。CI 设置 `DSH_FLOW_REQUIRE_CLIENTS=1` 强制验证全部语言。`templates.mjs` 从仓库的应用模板构造可编辑项目。两者都使用 `project.js` 打包并附加同版本的 SDK 锁文件。
-- `demo.ts` 在浏览器直接使用仓库当前的 `src/dag.ts` 和 `src/core.ts`。浏览器适配仅替换可取消的延迟函数。订单与身份是合成数据，未接入在线模型、插件执行器或生产系统。实际 DSH 工作流可在仓库根目录安装 SDK 依赖后运行 `npm run demo:support`。
+- `demo.ts` 在浏览器直接使用仓库当前的 `src/orchestration/dag.ts`、`src/contracts/errors.ts` 和 `src/knowledge/adapters/memory.ts`。浏览器适配仅替换可取消的延迟函数。订单与身份是合成数据，未接入在线模型、插件执行器或生产系统。实际 DSH 工作流可在仓库根目录安装 SDK 依赖后运行 `npm run demo:support`。
 - `check.mjs` 检查本地链接、锚点、搜索记录、四个工作流用例、可生成项目的全部来源和实测调用样例。站点不收集模型密钥，不依赖外部搜索服务。
 
 [Pages 工作流](../.github/workflows/pages.yml) 在相关 PR 上构建并核对页面。合入 main 或从 main 手动运行后，仅部署 `site/dist`。GitHub Releases 的校验和包分发由其他工作流管理。

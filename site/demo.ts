@@ -1,5 +1,6 @@
-import { AppError, textKnowledge } from '../src/core.js'
-import { dag, DagError, type DagTrace } from '../src/dag.js'
+import { AppError } from '../src/contracts/errors.js'
+import { textKnowledge } from '../src/knowledge/adapters/memory.js'
+import { dag, DagError, type DagTrace } from '../src/orchestration/dag.js'
 import { setTimeout as delay } from './timers.js'
 
 type Scenario = 'standard' | 'expired' | 'retry' | 'denied'

@@ -3,15 +3,15 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
-import { createHttpHandler } from '../dist/http.js'
-import { createTenantGateway } from '../dist/tenant.js'
-import { textKnowledge } from '../dist/core.js'
+import { createHttpHandler } from '../dist/gateway/http.js'
+import { createTenantGateway } from '../dist/gateway/tenant.js'
+import { textKnowledge } from '../dist/knowledge/adapters/memory.js'
 import {
   checkDirectory,
   checkExternalKnowledge,
   directorySchema,
   externalKnowledgeSchema,
-} from '../dist/production-access.js'
+} from '../dist/tooling/enterprise/production-access.js'
 
 const hash = (text) => createHash('sha256').update(text).digest('hex')
 const signal = () => new AbortController().signal

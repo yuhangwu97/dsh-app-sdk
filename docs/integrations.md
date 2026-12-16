@@ -54,7 +54,7 @@ export async function connectReturns(host) {
 
 The search term is fixed to `returns`. It omits the order number. The model sees the order ID, authorized passages and selected tool outputs. Treat the reply as a draft. Have business code check the exact order, window and final eligibility before authorizing any refund. A receipt proves that a named tool ran. It cannot establish the correctness of an answer.
 
-For another application, construct a tenant with `knowledge: ragflowKnowledge(options)`, `difyKnowledge(options)`, `markdownKnowledge()` or your own [Knowledge](../src/core.ts) implementation. Go, Python and Java clients can keep the same gateway contract. The remote retrieval adapters are read-only. Use the original platform to ingest documents.
+For another application, construct a tenant with `knowledge: ragflowKnowledge(options)`, `difyKnowledge(options)`, `markdownKnowledge()` or your own [Knowledge](../src/contracts/knowledge.ts) implementation. Go, Python and Java clients can keep the same gateway contract. The remote retrieval adapters are read-only. Use the original platform to ingest documents.
 
 ## Design references
 

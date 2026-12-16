@@ -11,7 +11,7 @@ import {
   defaultCommunityIndex,
   isCommunityPackage,
   searchCommunityPlugins,
-} from '../dist/community-search.js'
+} from '../dist/tooling/plugins/community-search.js'
 
 const version = (value, range, source = { type: 'npm' }) => ({
   version: value,

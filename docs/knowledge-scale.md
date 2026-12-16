@@ -1,6 +1,6 @@
 # PostgreSQL keyword indexing and local scale checks
 
-[中文说明](#中文说明) · [Database setup](postgres.md) · [Migration](../src/postgres-schema.ts) · [Benchmark](../scripts/benchmark-knowledge.mjs)
+[中文说明](#中文说明) · [Database setup](postgres.md) · [Migration](../src/knowledge/adapters/postgres-schema.ts) · [Benchmark](../scripts/benchmark-knowledge.mjs)
 
 The optional index targets selective lexical searches, such as course codes or uncommon phrases. Try the default keyword search first. Common terms may cost more with the index. Vector and hybrid searches keep the existing exact ranking over all visible passages.
 

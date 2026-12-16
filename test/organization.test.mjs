@@ -3,7 +3,7 @@ import { once } from 'node:events'
 import { createServer } from 'node:http'
 import test from 'node:test'
 import { createTenantGateway, oauthIntrospection } from '@yuhangwu97/dsh-app-sdk'
-import { createOrganizationPolicy, organizationLookup } from '../dist/organization.js'
+import { createOrganizationPolicy, organizationLookup } from '../dist/governance/organization.js'
 
 const who = { tenant: 'school', user: 'lee' }
 const employee = {

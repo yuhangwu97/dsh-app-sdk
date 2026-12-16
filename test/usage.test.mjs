@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createAgent, createAgentTeam, createTenantUsageMonitor, tool, z } from '@yuhangwu97/dsh-app-sdk'
 import { frames, scripted } from '@yuhangwu97/dsh-app-sdk/testing'
-import { summarizeUsage } from '../dist/usage.js'
+import { summarizeUsage } from '../dist/runtime/usage.js'
 
 const who = { tenant: 'shop', user: 'reader' }
 const message = (usage) => ({ type: 'assistant/message', data: { usage } })

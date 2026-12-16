@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { searchGithubPlugins } from '@yuhangwu97/dsh-app-sdk'
-import { githubSnapshot } from '../dist/github-search.js'
+import { githubSnapshot } from '../dist/tooling/plugins/github-search.js'
 
 const basic = {
   name: 'Ledger',
