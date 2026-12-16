@@ -476,3 +476,72 @@ test('a terminal receipt settles the last step and never automatically retries a
     assert.equal(calls, 1)
   }
 })
+
+test('receipt-required steps keep a lost response or invalid output claimed until explicit settlement', async () => {
+  for (const lost of ['timeout', 'invalid output']) {
+    const store = memoryCheckpointStore()
+    const claim = { step: 'charge', attempt: 1 }
+    const running = { ...claim, status: 'running' }
+    let writes = 0
+    let reads = 0
+    let key
+    const open = (readReceipt, reconcileOnError = true) =>
+      flow(store)
+        .step(
+          'charge',
+          (_, ctx) => {
+            writes++
+            key = ctx.idempotencyKey
+            if (lost === 'timeout') throw Error('connection closed after commit')
+            return { reference: undefined }
+          },
+          { idempotent: true, reconcileOnError, readReceipt },
+        )
+        .step('publish', (receipt) => receipt.reference)
+    const lookup = (ctx) => {
+      reads++
+      assert.equal(ctx.idempotencyKey, key)
+      assert.equal(ctx.attempt, 1)
+      return { status: 'completed', output: { reference: 'A41' } }
+    }
+    assert.deepEqual(await open(lookup).start('r', 42, owner), running)
+    assert.deepEqual(await open(lookup).resume('r', owner), running)
+    assert.equal(reads, 0)
+    await assert.rejects(open(lookup, false).status('r', owner), denied)
+    assert.deepEqual(await open(() => null).reconcile('r', owner, claim), running)
+    await assert.rejects(open(lookup).retry('r', owner, claim), invalid)
+    await assert.rejects(open(lookup).result('r', owner), invalid)
+    assert.deepEqual(await open(lookup).reconcile('r', owner, claim), {
+      step: 'publish', attempt: 0, status: 'ready',
+    })
+    assert.deepEqual(await open(lookup).resume('r', owner), done)
+    assert.equal(await open(lookup).result('r', owner), 'A41')
+    assert.equal(reads, 1)
+    assert.equal(writes, 1)
+  }
+})
+
+test('a confirmed failure permits only an explicit retry of the exact idempotent attempt', async () => {
+  const graph = flow(memoryCheckpointStore())
+  assert.throws(() => graph.step('charge', assert.fail, { reconcileOnError: true }), invalid)
+  const attempts = []
+  const run = graph.step(
+    'charge',
+    (_, ctx) => {
+      attempts.push(ctx.attempt)
+      if (ctx.attempt === 1) throw Error('no response')
+      return 42
+    },
+    { idempotent: true, reconcileOnError: true, readReceipt: () => ({ status: 'failed' }) },
+  )
+  const claim = { step: 'charge', attempt: 1 }
+  const failed = { ...claim, status: 'failed', retryable: true }
+  assert.deepEqual(await run.start('r', 1, owner), { ...claim, status: 'running' })
+  assert.deepEqual(await run.reconcile('r', owner, claim), failed)
+  assert.deepEqual(await run.resume('r', owner), failed)
+  assert.deepEqual(attempts, [1])
+  await assert.rejects(run.retry('r', owner, { ...claim, attempt: 2 }), invalid)
+  assert.equal((await run.retry('r', owner, claim)).status, 'completed')
+  assert.deepEqual(attempts, [1, 2])
+  assert.equal(await run.result('r', owner), 42)
+})

@@ -35,6 +35,8 @@ export type DurableProgress = { step: string; attempt: number } & (
 
 type StepOptions<N> = {
   idempotent?: boolean
+  /** Keep a thrown call or invalid output running until explicit receipt reconciliation. */
+  reconcileOnError?: boolean
   /** Read authoritative downstream state. Return null while the outcome is uncertain. */
   readReceipt?: (ctx: DurableContext) => MaybePromise<
     { status: 'completed'; output: N } | { status: 'failed' } | null
@@ -80,6 +82,7 @@ type Node =
       name: string
       kind: 'step'
       idempotent: boolean
+      reconcileOnError: boolean
       readReceipt?: StepOptions<unknown>['readReceipt']
       run: (value: unknown, ctx: DurableContext) => unknown
     }
@@ -192,7 +195,14 @@ export function durableWorkflow<I>(options: DurableOptions): DurableWorkflow<I, 
     invalid()
 
   function chain<O>(nodes: Node[]): DurableWorkflow<I, O> {
-    const plan = hash(nodes.map((n) => [n.name, n.kind, n.kind === 'step' && n.idempotent]))
+    // Preserve the digest of existing definitions. Bind any stricter recovery policy to the run.
+    const plan = hash(
+      nodes.map((n) =>
+        n.kind === 'step' && n.reconcileOnError
+          ? [n.name, n.kind, n.idempotent, 'reconcileOnError']
+          : [n.name, n.kind, n.kind === 'step' && n.idempotent],
+      ),
+    )
     function add<N>(node: Node): DurableWorkflow<I, N> {
       if (
         !stepName.safeParse(node.name).success ||
@@ -339,6 +349,11 @@ export function durableWorkflow<I>(options: DurableOptions): DurableWorkflow<I, 
             result = completed(claim.row, state)
           } catch {
             // Even a failed call may have changed external state. Never retry it automatically.
+            if (node.reconcileOnError) {
+              await checkAccess()
+              saved = claim
+              break
+            }
             result = { ...claim.row, status: 'failed' }
           }
           // Cancellation, access loss or an uncertain result write leaves the claim in place.
@@ -359,11 +374,16 @@ export function durableWorkflow<I>(options: DurableOptions): DurableWorkflow<I, 
         opts: StepOptions<N> = {},
       ) {
         const parsed = z
-          .strictObject({ idempotent: z.boolean().optional(), readReceipt: z.unknown().optional() })
+          .strictObject({
+            idempotent: z.boolean().optional(),
+            reconcileOnError: z.boolean().optional(),
+            readReceipt: z.unknown().optional(),
+          })
           .safeParse(opts)
         if (
           typeof run !== 'function' ||
           !parsed.success ||
+          (parsed.data.reconcileOnError && opts.readReceipt === undefined) ||
           (opts.readReceipt !== undefined && typeof opts.readReceipt !== 'function')
         )
           return invalid()
@@ -371,6 +391,7 @@ export function durableWorkflow<I>(options: DurableOptions): DurableWorkflow<I, 
           name,
           kind: 'step',
           idempotent: parsed.data.idempotent === true,
+          reconcileOnError: parsed.data.reconcileOnError === true,
           readReceipt: opts.readReceipt,
           run: (data, ctx) => run(data as O, ctx),
         })
