@@ -113,8 +113,10 @@
 .wf-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(280px, 29%);
-  border-radius: 14px;
+  border-radius: 16px;
   border: 1px solid var(--line);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-md);
   margin-bottom: 30px;
   overflow: hidden;
 }

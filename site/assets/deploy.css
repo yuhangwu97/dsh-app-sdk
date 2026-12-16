@@ -49,7 +49,8 @@
   padding: clamp(17px, 3vw, 32px);
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 20px;
+  border-radius: 18px;
+  box-shadow: var(--shadow-md);
   position: relative;
 }
 .deploy figcaption {

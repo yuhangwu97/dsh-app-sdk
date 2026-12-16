@@ -233,6 +233,8 @@ for (const lang of ['zh', 'en']) {
     receipts,
     esc,
     articles,
+    highlight: (code, language) =>
+      hljs.getLanguage(language) ? hljs.highlight(code, { language }).value : esc(code),
   }
   const product = t('企业级 AI Agent 应用开发框架', 'Enterprise AI agent framework')
   const description = t(
@@ -391,7 +393,9 @@ for (const lang of ['zh', 'en']) {
         )
         .join('')
       const sourceLink = `<a class="source" href="${github}/blob/main/${file}">${icon('source')} ${t('查看源文件', 'View source')}</a>`
-      const footer = `<nav class="siblings">${index ? link(collection[index - 1], 'prev') : ''}${index + 1 < collection.length ? link(collection[index + 1], 'next') : ''}</nav>`
+      const sibling = (item, cls, dir) =>
+        `<a class="${cls}" href="${home + pathFor(item)}"><small>${dir}</small><span>${esc(t(...item.title))}</span></a>`
+      const footer = `<nav class="siblings" aria-label="${t('相邻页面', 'Pagination')}">${index ? sibling(collection[index - 1], 'prev', t('上一篇', 'Previous')) : '<span></span>'}${index + 1 < collection.length ? sibling(collection[index + 1], 'next', t('下一篇', 'Next')) : ''}</nav>`
       const next = isDoc
         ? ''
         : `<div class="article-end"><a href="${home}preview/">${t('打开开发预览，亲手试一试', 'Try the developer preview')} ${icon('arrow')}</a></div>`
@@ -418,7 +422,7 @@ for (const lang of ['zh', 'en']) {
         origin,
         title: '404',
         desc: description,
-        body: `<main class="wrap intro" id="main"><h1>找不到这个页面</h1><a href="${home}">返回首页 / Home</a></main>`,
+        body: `<main class="wrap compact intro not-found" id="main"><span class="eyebrow">404 · NOT FOUND</span><h1>找不到这个页面 / Page not found</h1><p>请求的文档或预览路径不存在。你可以返回首页，或按 ⌘K 搜索文档与 API。</p><div class="buttons"><a class="btn primary" href="${home}">返回首页 / Home ${icon('arrow')}</a><a class="btn" href="${home}docs/quickstart/">快速开始 / Quickstart</a></div></main>`,
       }),
     )
 }
