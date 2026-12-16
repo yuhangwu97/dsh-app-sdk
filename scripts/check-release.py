@@ -16,6 +16,25 @@ def require(condition, message):
         raise SystemExit(message)
 
 
+def verify_npm(archive, package):
+    # This project uses literal files and directory names in package.json.
+    # Compare the whole payload, including examples, plugin manifests and OpenAPI.
+    expected = {'package/' + name: Path(name) for name in ['README.md', 'LICENSE', 'package.json']}
+    for name in package['files']:
+        root = Path(name)
+        require(root.exists(), 'Missing package input: ' + name)
+        for path in (root.rglob('*') if root.is_dir() else [root]):
+            if path.is_file():
+                expected['package/' + path.as_posix()] = path
+    require({'package/dist/index.js', 'package/dist/index.d.ts', 'package/dist/cli.js'} <= expected.keys(),
+            'Build the tagged SDK before checking the archive')
+    for member in archive:
+        path = expected.pop(member.name, None)
+        require(path is not None and member.isfile(), 'Unexpected or duplicate npm entry: ' + member.name)
+        require(archive.extractfile(member).read() == path.read_bytes(), 'Content mismatch in ' + str(path))
+    require(not expected, 'Missing npm entries: ' + ', '.join(sorted(expected)))
+
+
 def main(folder):
     package = json.loads(Path('package.json').read_text())
     version = package['version']
@@ -42,24 +61,18 @@ def main(folder):
     for name in names:
         require(hashlib.sha256((folder/name).read_bytes()).hexdigest() == checks[name],
                 'Hash mismatch in ' + name)
+    require(not package.get('private'), 'Expected a public npm package')
     with tarfile.open(folder/npm) as archive:
-        meta = json.load(archive.extractfile('package/package.json'))
-        require(meta == package and not meta.get('private'), 'Unexpected npm metadata')
-        entries = set(archive.getnames())
-        require({'package/dist/index.js','package/dist/cli.js','package/LICENSE'} <= entries, 'Incomplete npm package')
-        compiled = [path for path in Path('dist').rglob('*') if path.is_file()]
-        require({f'package/{p}' for p in compiled} == {e for e in entries if e.startswith('package/dist/')},
-                'Build the tagged SDK before checking the archive')
-        for file in compiled + list(Path('examples/templates').iterdir()):
-            require(archive.extractfile('package/' + str(file)).read() == file.read_bytes(), 'Content mismatch in '+str(file))
+        verify_npm(archive, package)
     with zipfile.ZipFile(folder/whl) as archive:
         info = archive.read(f'dsh_app_sdk-{py_version}.dist-info/METADATA')
-        for path in Path('clients/python/dsh_app_sdk').glob('*.py'):
+        modules = Path('clients/python/dsh_app_sdk')
+        for path in [modules/'py.typed', *modules.glob('*.py')]:
             require(archive.read('dsh_app_sdk/'+path.name) == path.read_bytes(), 'Wheel content mismatch')
     with tarfile.open(folder/src) as archive:
         sdist = archive.extractfile(f'dsh_app_sdk-{py_version}/PKG-INFO').read()
         root = Path('clients/python')
-        for path in [root/'pyproject.toml', *(root/'dsh_app_sdk').glob('*.py')]:
+        for path in [root/'pyproject.toml', modules/'py.typed', *modules.glob('*.py')]:
             require(archive.extractfile(f'dsh_app_sdk-{py_version}/' + str(path.relative_to(root))).read() == path.read_bytes(),
                     'Source distribution mismatch')
     for metadata in [info, sdist]:

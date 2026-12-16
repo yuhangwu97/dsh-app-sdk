@@ -2,17 +2,18 @@ import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { join, resolve } from 'node:path'
-import { mkdtemp, rm, writeFile, copyFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, rm, writeFile, copyFile, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 
-const dir = await mkdtemp(join(tmpdir(), 'sdk-consumer-'))
 const npm = process.env.npm_execpath
 if (!npm) throw Error('Use npm run test:pack')
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'))
-const run = (cmd, args) =>
+const root = await mkdtemp(join(tmpdir(), 'sdk-consumer-'))
+const dir = join(root, 'consumer')
+const run = (cmd, args, cwd = dir) =>
   execFileSync(cmd, args, {
-    cwd: dir,
+    cwd,
     stdio: 'inherit',
     env: {
       ...process.env,
@@ -24,7 +25,32 @@ const run = (cmd, args) =>
       DSH_PLUGIN_MANIFEST: '',
     },
   })
+const install = (cwd) => run(process.execPath, [
+  npm,
+  'install',
+  '--prefer-offline',
+  '--ignore-scripts',
+  '--no-fund',
+  '--no-audit',
+  '--fetch-retries=1',
+], cwd)
+
+async function verifyRuntime(cwd) {
+  const sdk = join(cwd, 'node_modules', pkg.name)
+  assert.deepEqual(JSON.parse(readFileSync(join(sdk, 'package.json'), 'utf8')), pkg)
+  // Both emitted JavaScript and public declarations must survive each packaging step.
+  const dist = join(sdk, 'dist')
+  const files = (await readdir('dist', { recursive: true })).sort()
+  assert.deepEqual((await readdir(dist, { recursive: true })).sort(), files)
+  for (const file of files) {
+    const source = join('dist', file)
+    if (statSync(source).isFile()) assert.ok(readFileSync(join(dist, file)).equals(readFileSync(source)), file)
+  }
+  return sdk
+}
+
 try {
+  await mkdir(dir)
   execFileSync(process.execPath, [npm, 'pack', '--pack-destination', dir, '--silent'], {
     stdio: 'inherit',
   })
@@ -38,15 +64,8 @@ try {
     join(dir, 'package.json'),
     JSON.stringify({ type: 'module', private: true, dependencies }),
   )
-  run(process.execPath, [
-    npm,
-    'install',
-    '--prefer-offline',
-    '--ignore-scripts',
-    '--no-fund',
-    '--no-audit',
-    '--fetch-retries=1',
-  ])
+  install(dir)
+  const sdk = await verifyRuntime(dir)
   const cli = join(dir, 'node_modules', '.bin', 'dsh-app')
   const manifest = join(dir, 'plugins.json')
   run(cli, ['plugins', 'install', 'dsh-calc-tool@0.1.0', '--dry-run'])
@@ -54,7 +73,7 @@ try {
   run(cli, ['plugins', 'install', 'calculator', 'clock', '--dry-run', '--json'])
   run(cli, ['plugins', 'install', 'calculator', 'clock', '--json'])
   run(cli, ['plugins', 'list', '--json'])
-  await copyFile('examples/plugins.json', join(dir, 'approved.json'))
+  await copyFile(join(sdk, 'examples/plugins.json'), join(dir, 'approved.json'))
   run(cli, ['plugins', 'install', '--manifest', 'approved.json', '--json'])
   run(cli, ['plugins', 'create', 'service-desk', '--json'])
   run(cli, ['plugins', 'verify', 'dsh-plugin-service-desk/plugins.json', '--json'])
@@ -65,30 +84,44 @@ try {
   run(cli, ['plugins', 'call', 'evaluate_expression', '{"expression":"7-3"}', '--json'])
   run(cli, ['plugins', 'report', manifest, '--json'])
   for (const name of ['knowledge', 'general', 'support', 'approval']) {
-    run(cli, ['init', name, name])
-    run(process.execPath, [join(name, 'app.mjs')])
+    // A preview must install its own runtime without resolving the consumer's SDK.
+    const preview = pkg.version.includes('-dev.')
+    const app = join(preview ? root : dir, name)
+    run(cli, ['init', name, app])
+    const template = readFileSync('examples/templates/' + name + '.mjs')
+    assert.ok(readFileSync(join(app, 'app.mjs')).equals(template), name)
+    if (preview) {
+      const { dependencies } = JSON.parse(readFileSync(join(app, 'package.json'), 'utf8'))
+      assert.equal(dependencies[pkg.name], 'file:./dsh-app-sdk-' + pkg.version + '.tgz')
+      install(app)
+      await verifyRuntime(app)
+    }
+    run(process.execPath, ['app.mjs'], app)
+    await rm(app, { recursive: true })
+    console.log('PASS generated application', name)
   }
   run(cli, ['init'])
   run(process.execPath, ['dsh-example.mjs'])
-  for (const name of [
-    'plugins.mjs',
+  const examples = [
     'support.mjs',
     'course.mjs',
     'workflow.mjs',
     'knowledge.mjs',
     'tenant.mjs',
     'checkpoint.mjs',
-    'server.mjs',
     'memory.mjs',
     'dag.mjs',
     'service-team.mjs',
     'sync.mjs',
     'sync-batch.mjs',
+    'usage-monitor.mjs',
+    'expense-policy.mjs',
     'retrieval.mjs',
     'durable.mjs',
     'policy-review.mjs',
-  ]) {
-    await copyFile(join('examples', name), join(dir, name))
+  ]
+  for (const name of ['plugins.mjs', 'server.mjs', ...examples]) {
+    await copyFile(join(sdk, 'examples', name), join(dir, name))
   }
   await copyFile('test/consumer.ts', join(dir, 'consumer.ts'))
   run(process.execPath, [
@@ -101,23 +134,7 @@ try {
     'ES2023',
     'consumer.ts',
   ])
-  run(process.execPath, ['support.mjs'])
-  run(process.execPath, ['course.mjs'])
-  for (const example of [
-    'workflow.mjs',
-    'knowledge.mjs',
-    'tenant.mjs',
-    'checkpoint.mjs',
-    'memory.mjs',
-    'dag.mjs',
-    'service-team.mjs',
-    'sync.mjs',
-    'sync-batch.mjs',
-    'retrieval.mjs',
-    'durable.mjs',
-    'policy-review.mjs',
-  ])
-    run(process.execPath, [example])
+  for (const example of examples) run(process.execPath, [example])
   const { startDemoServer } = await import(pathToFileURL(join(dir, 'server.mjs')).href)
   const server = await startDemoServer({ port: 0, plugins: true })
   try {
@@ -151,5 +168,5 @@ try {
     await copyFile(join(dir, file), join(process.env.SDK_PACK_DIR, file))
   }
 } finally {
-  await rm(dir, { recursive: true, force: true })
+  await rm(root, { recursive: true, force: true })
 }
