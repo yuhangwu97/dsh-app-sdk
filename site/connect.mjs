@@ -66,7 +66,7 @@ export async function buildConnect(out, options) {
   })
 }
 
-export function connector({ t, home, base, icon, version, esc, receipts }) {
+export function connector({ t, home, base, icon, version, esc, receipts, communityDate }) {
   const names = {
     calc: t('表达式计算', 'Calculator'),
     pace_calc: t('配速换算', 'Running pace'),
@@ -86,7 +86,7 @@ export function connector({ t, home, base, icon, version, esc, receipts }) {
       <label for="find-pin">${t('选择插件', 'Choose a plugin')}</label>
       <div class="pin-filter">${icon('search')}<input id="find-pin" type="search" maxlength="1024" autocomplete="off" placeholder="${t('包名或 GitHub 仓库', 'Package or GitHub repo')}"></div>
       <div class="pin-hits" hidden></div>
-      <div class="sample-options"><div class="pin-label">${t('带实测回执的示例', 'Tested examples')}</div>
+      <div class="sample-options"><div class="pin-label">${t('历史示例', 'History')} · ${communityDate}</div>
       ${receipts.calls.map((item) => `<a data-sample="${esc(item.selector)}" href="#${encodeURIComponent(item.selector)}"><span>${esc(names[item.tool] || item.tool)}</span><code>${esc(item.tool)}</code>${icon('next')}</a>`).join('')}
       </div>
       <a class="more" href="${base}preview/plugins/">${t('按用途浏览插件市场', 'Browse by category')} ${icon('arrow')}</a>
@@ -118,7 +118,7 @@ export function connector({ t, home, base, icon, version, esc, receipts }) {
           <textarea class="field" id="arguments" rows="4" spellcheck="false" maxlength="64000"></textarea>
           <p>${t('参数会写进下载文件。请使用合成数据，避免填写凭据、个人信息或客户资料。', 'Arguments are saved in the ZIP. Use synthetic values only. Omit credentials, personal and customer data.')}</p>
         </div>
-        <details id="historical" hidden><summary>${t('查看发布时的调用回执', 'View recorded invocation')}</summary><pre></pre></details>
+        <details id="historical" hidden><summary>${t('查看历史调用回执', 'View recorded invocation')} · ${communityDate}</summary><pre></pre></details>
         <p id="kit-error" role="alert"></p>
         <div class="kit-controls"><button type="button" class="btn primary" id="save-kit">${icon('download')} ${t('下载项目', 'Download')} <span id="kit-language"></span> ZIP</button>
         <button type="button" class="btn" id="view-kit" aria-expanded="false" aria-controls="files">${icon('source')} ${t('查看项目文件', 'View files')}</button></div>

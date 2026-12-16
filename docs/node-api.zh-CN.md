@@ -38,7 +38,13 @@ const result = await gateway.ask(sessionId, '提交地点', '实验报告交到�
 
 ## 将包引入现有应用
 
-dev.11 待发布到 npm。使用本地安装包，或[按固定提交打包](distribution.md#中文说明)。将示例路径替换为实际文件路径，在业务项目中执行 `npm install --ignore-scripts /path/to/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz`。安装后运行以下命令生成独立的知识问答示例。初始化不会覆盖已有文件。
+dev.11 已在 GitHub Releases 提供，npm 尚未上架。在业务项目中运行以下命令。也可以先[下载并核验安装包](distribution.md#中文说明)。
+
+```sh
+npm install --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz
+```
+
+安装后运行以下命令生成独立的知识问答示例。初始化不会覆盖已有文件。
 
 ```sh
 npx --no-install dsh-app doctor

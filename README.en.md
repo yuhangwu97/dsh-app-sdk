@@ -27,12 +27,14 @@ A support rep needs a deadline and a policy they can check. The workflow retriev
   </picture>
 </a>
 
-**0.1.0-dev.11 is pending publication to npm.** Run this example from the pinned source with **Node.js 24.9+**. No model key is required. The order is synthetic and the model is scripted. DSH, retrieval, the business tool, plugins and workflow run locally.
+**[GitHub preview v0.1.0-dev.11](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11)** · [Node.js archive](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz) · [SHA-256](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/SHA256SUMS) · npm publication pending.
+
+Run this example from the pinned source with **Node.js 24.9+**. No model key is required. The order is synthetic and the model is scripted. DSH, retrieval, the business tool, plugins and workflow run locally.
 
 ```sh
 git clone https://github.com/yuhangwu97/dsh-app-sdk.git
 cd dsh-app-sdk
-git switch --detach 1f96e6fb67b0fd36065a6908d452af99612cc252
+git switch --detach v0.1.0-dev.11
 npm ci --ignore-scripts
 npm run demo:support
 ```
@@ -68,10 +70,10 @@ From the built checkout, run `node dist/cli.js init knowledge handbook` to creat
 
 ## Connect an enterprise service
 
-Use the local dev.11 tarball or run `npm pack` in the source checkout above to create one. In your application directory, replace the path below with the actual file path.
+Install the GitHub archive directly in your project and start the console.
 
 ```sh
-npm install --ignore-scripts /path/to/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz
+npm install --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz
 npx --no-install dsh-app doctor
 npx --no-install dsh-app console --demo
 ```
@@ -121,7 +123,7 @@ npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}'
 
 Share the reviewed `plugins.json` and run `plugins restore --trust` to reinstall the same npm versions or GitHub commits. Community packages have their own dependency trees. The application's dependencies and lockfile stay unchanged.
 
-[Offline directory](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.10/plugin-directory.html)　·　[GitHub and private indexes](docs/community.md)　·　[Node.js API](docs/community.md#embed-in-a-nodejs-application)
+[Offline directory](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/plugin-directory.html)　·　[GitHub and private indexes](docs/community.md)　·　[Node.js API](docs/community.md#embed-in-a-nodejs-application)
 
 <details>
 <summary><strong>View the market and test coverage</strong> · 15,522 searchable community records</summary>
@@ -130,8 +132,8 @@ Share the reviewed `plugins.json` and run `plugins restore --trust` to reinstall
 
 The [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) snapshot has 15,322 records with install commands and 200 for browsing only. A listing cannot establish compatibility or safety.
 
-- [Community results](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.10/community-checks.json) cover three npm packages and one GitHub repository. We cleared the installation, restored all four, discovered seven tools and checked four real calls.
-- [Bundled catalog results](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.10/compatibility.json) cover six exact versions, independently and together. See the [native DSH client](docs/dsh.md) for plugins that require custom services or desktop hooks.
+- [Community results from 2026-12-13](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/community-checks.json) cover three npm packages and one GitHub repository. We cleared the installation, restored all four, discovered seven tools and checked four real calls.
+- [Bundled catalog results](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/compatibility.json) cover six exact versions, independently and together. See the [native DSH client](docs/dsh.md) for plugins that require custom services or desktop hooks.
 
 </details>
 
@@ -156,4 +158,4 @@ Use commit `26422d4` to run the [OAuth example](https://github.com/yuhangwu97/ds
 
 **Independent project · [MIT](LICENSE) · [Download the preview](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/#downloads)**
 
-The GitHub downloads linked above are dev.10 assets. Employee SSO, live Dify and RAGFlow deployments and the paid DeepSeek API still need testing. Verify tenant and plugin isolation, recovery and sustained load on your infrastructure before connecting customer data. [Evaluation](docs/live-evaluation.md) · [Load and recovery results](docs/production-checks.md) · [Deployment guide](docs/enterprise.md) · [Report an issue](https://github.com/yuhangwu97/dsh-app-sdk/issues)
+Employee SSO, live Dify and RAGFlow deployments and the paid DeepSeek API still need testing. Verify tenant and plugin isolation, recovery and sustained load on your infrastructure before connecting customer data. [Evaluation](docs/live-evaluation.md) · [Load and recovery results](docs/production-checks.md) · [Deployment guide](docs/enterprise.md) · [Report an issue](https://github.com/yuhangwu97/dsh-app-sdk/issues)

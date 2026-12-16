@@ -4,9 +4,10 @@
 
 ## 从应用模板开始
 
-**dev.11 待发布到 npm。** 在 Node.js 24.9+ 环境中，先按[本地打包与安装](distribution.md#中文说明)将 dev.11 安装到自己的项目，再在项目目录中运行以下命令。无需模型密钥。
+**[GitHub dev.11 预览版](distribution.md#中文说明)** 已提供下载，npm 待发布。使用 Node.js 24.9+ 在业务项目中运行以下命令，无需模型密钥。
 
 ```sh
+npm install --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz
 npx --no-install dsh-app init knowledge handbook
 cd handbook
 npm install --ignore-scripts
@@ -29,7 +30,7 @@ npm start -- 差旅报销
 ```sh
 git clone https://github.com/yuhangwu97/dsh-app-sdk.git
 cd dsh-app-sdk
-git switch --detach 1f96e6fb67b0fd36065a6908d452af99612cc252
+git switch --detach v0.1.0-dev.11
 npm ci --ignore-scripts --no-audit --no-fund
 npm run build
 node examples/service-team.mjs
@@ -74,7 +75,7 @@ console.log(hits[0].text)
 npm run serve -- --plugins
 ```
 
-**Go 1.22+**　运行 `(cd clients/go && go run ./examples/support)`。在现有 Go 模块中运行 `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0-dev.10`，包名为 `dshapp`。
+**Go 1.22+**　运行 `(cd clients/go && go run ./examples/support)`。在现有 Go 模块中运行 `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0-dev.11`，包名为 `dshapp`。
 
 ```go
 client, err := dshapp.New("http://127.0.0.1:8787", "demo-session")

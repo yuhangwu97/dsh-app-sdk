@@ -229,6 +229,7 @@ for (const lang of ['zh', 'en']) {
     version,
     sourceVersion,
     npm,
+    communityDate: new Date(receipts.checkedAt).toISOString().slice(0, 10),
     receipts,
     esc,
     articles,
@@ -253,8 +254,12 @@ for (const lang of ['zh', 'en']) {
   add(
     'preview/#downloads',
     t('安装 Node.js SDK', 'Install the Node.js SDK'),
-    'npm ' + npm.version,
-    (npm.published ? t('已发布', 'Published') : t('待发布，使用源码构建', 'Pending, build from source')) +
+    'Node.js · ' + npm.version,
+    (npm.published
+      ? t('已发布到 npm', 'Published on npm')
+      : config.version === npm.version
+        ? t('从 GitHub 下载 TGZ，npm 待发布', 'Download the GitHub TGZ, npm publication pending')
+        : t('npm 待发布，使用源码构建', 'npm publication pending, build from source')) +
       ' @yuhangwu97/dsh-app-sdk console GitHub Releases ' + version,
   )
   const starter = t('生成插件示例项目', 'Build a plugin starter')

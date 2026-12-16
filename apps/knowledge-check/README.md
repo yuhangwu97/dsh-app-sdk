@@ -1,6 +1,6 @@
 # 知识库验收台 · Knowledge Check
 
-[English](#english) · [DSH App SDK](../../README.zh-CN.md) · [v0.1.0-dev.10 下载页](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.10)
+[English](#english) · [DSH App SDK](../../README.zh-CN.md) · [v0.1.0-dev.11 下载页](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11)
 
 用一组真实提问检查企业知识库。哪份资料应该排在前几位？没有答案时是否返回了无关内容？客户能否检索到只供员工查看的文档？
 
@@ -10,7 +10,7 @@
 
 ## 从一个未命中的问题开始
 
-在 [GitHub 预览版](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.10) 下载 `knowledge-check.html`，保存到本机后用现代浏览器打开。文件已包含演示数据和检索引擎。命令行工具 `check.mjs`、项目 `sample.json` 和脱敏排名 `sample-trace.json` 随同一版本分发。
+在 [GitHub 预览版](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11) 下载 `knowledge-check.html`，保存到本机后用现代浏览器打开。文件已包含演示数据和检索引擎。命令行工具 `check.mjs`、项目 `sample.json` 和脱敏排名 `sample-trace.json` 随同一版本分发。
 
 1. 打开后，示例项目有 **7/8 通过**。第 2 题问「钱什么时候到账？」，文档只写了「原路返还」。
 2. 在用例详情选择「编辑文档」，把「原路返还」改为「原路返还并到账」，点击「保存并验收」。结果变为 **8/8 通过**。点击「保存项目」下载修改后的 JSON，之后可用「打开项目」恢复。
@@ -64,7 +64,7 @@ node check.mjs --json --trace sample-trace.json sample.json
 
 ## English
 
-[Download the v0.1.0-dev.10 preview](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.10) and open `knowledge-check.html` locally in a modern browser. This offline [DSH App SDK](../../README.md) example uses the SDK's Markdown keyword search. You can also score rankings from an existing retrieval service. The browser interface is in Chinese. Both modes work without a server, model or API key.
+[Download the v0.1.0-dev.11 preview](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11) and open `knowledge-check.html` locally in a modern browser. This offline [DSH App SDK](../../README.md) example uses the SDK's Markdown keyword search. You can also score rankings from an existing retrieval service. The browser interface is in Chinese. Both modes work without a server, model or API key.
 
 ### Try the sample
 

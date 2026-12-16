@@ -3,7 +3,7 @@ import { checkKits } from './kits-check.mjs'
 import { checkTemplates } from './templates-check.mjs'
 import { checkFlow } from './flow-check.mjs'
 import { checkStarters } from './starter-check.mjs'
-import { npmInstall } from './layout.mjs'
+import { sdkInstall } from './layout.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
@@ -67,29 +67,52 @@ for (const file of ['search.json', 'en/search.json']) {
 }
 // The npm preview and the GitHub files used in generated projects have independent versions.
 const npm = JSON.parse(readFileSync(new URL('./npm.json', import.meta.url), 'utf8'))
+const history = JSON.parse(read('assets/community-checks.json'))
+const communityDate = new Date(history.checkedAt).toISOString().slice(0, 10)
 const preview = JSON.parse(readFileSync(new URL('./preview.json', import.meta.url), 'utf8'))
 const github = 'https://github.com/yuhangwu97/dsh-app-sdk'
 const pinned = '@yuhangwu97/dsh-app-sdk@' + npm.version
 const npmUrl = 'https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/' + npm.version
+const version = 'v' + preview.version
+const download = github + '/releases/download/' + version + '/'
+const tgz = 'yuhangwu97-dsh-app-sdk-' + preview.version + '.tgz'
+const lock = JSON.parse(read('assets/starter-' + preview.version + '.lock.json'))
+assert.equal(lock.packages['node_modules/@yuhangwu97/dsh-app-sdk'].resolved, download + tgz)
 for (const prefix of ['', 'en/']) {
   const t = (zh, en) => prefix ? en : zh
-  for (const published of [false, true]) {
-    const panel = npmInstall({ t, github, home: base.pathname + prefix, npm: { ...npm, published } })
+  const options = { t, github, home: base.pathname + prefix, version, npm }
+  // Cover all three states independently of the release currently pinned for visitors.
+  for (const [published, release] of [[false, 'v' + npm.version], [false, 'v0.1.0-dev.0'], [true, 'v' + npm.version]]) {
+    const archive = !published && release === 'v' + npm.version
+    const source = !published && !archive
+    const panel = sdkInstall({ ...options, version: release, npm: { ...npm, published } })
     assert.equal(panel.includes(npmUrl), published)
     assert.equal(panel.includes('npm install --save-exact --ignore-scripts ' + pinned), published)
-    assert.equal(panel.includes('git switch --detach ' + npm.sourceCommit), !published)
+    assert.equal(panel.includes('git switch --detach ' + npm.sourceCommit), source)
+    assert.equal(panel.includes('npm install --ignore-scripts ./yuhangwu97-dsh-app-sdk-' + npm.version + '.tgz'), archive)
     assert.equal(panel.includes(t('npm 待发布', 'npm publication pending')), !published)
-    assert(panel.includes(published ? 'npx --no-install dsh-app console --demo' : 'node dist/cli.js console --demo'))
-    if (npm.published === published) {
-      for (const path of ['index.html', 'preview/index.html']) {
-        const page = read(prefix + path)
-        assert(page.includes(panel))
-        assert(page.includes('data-version="v' + preview.version + '"'))
-        assert.equal(page.includes(npmUrl), published)
-      }
+    assert(panel.includes(source ? 'node dist/cli.js console --demo' : 'npx --no-install dsh-app console --demo'))
+  }
+  const panel = sdkInstall(options)
+  for (const path of ['index.html', 'preview/index.html']) {
+    const page = read(prefix + path)
+    assert(page.includes(panel))
+    assert(page.includes('data-version="' + version + '"'))
+    assert.equal(page.includes(npmUrl), npm.published)
+    if (!npm.published && preview.version === npm.version) {
+      assert(panel.includes('href="' + download + tgz + '"'))
+      assert(panel.includes('href="' + download + 'SHA256SUMS"'))
     }
   }
-  assert(read(prefix + 'preview/index.html').includes(github + '/releases/download/v' + preview.version + '/SHA256SUMS'))
+  const downloads = read(prefix + 'preview/index.html')
+  assert(downloads.includes('href="' + base.pathname + 'preview/plugins/offline.html"'))
+  for (const route of ['', 'compatibility/', 'connect/']) {
+    assert(read(prefix + 'preview/' + route + 'index.html').includes(communityDate))
+  }
+  for (const name of [tgz, 'dsh_app_sdk-' + preview.version.replace('-dev.', '.dev') + '-py3-none-any.whl',
+    'dsh-app-java-' + preview.version + '.zip', 'SHA256SUMS']) {
+    assert(downloads.includes('href="' + download + name + '"'), 'Missing download ' + name)
+  }
   for(const feature of ['pilots','acceptance','quality']) {
     const path = prefix + 'preview/' + feature + '/'
     assert(files.has(path+'index.html'))
@@ -115,7 +138,7 @@ for (const [, loc] of read('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)) {
 }
 
 // Plugin deep links select a release example, rather than a section of the document.
-for (const { selector } of JSON.parse(read('assets/community-checks.json')).calls) {
+for (const { selector } of history.calls) {
   for (const prefix of ['', 'en/']) anchors.get(prefix + 'preview/connect/index.html').add(selector)
 }
 

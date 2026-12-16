@@ -27,12 +27,14 @@
   </picture>
 </a>
 
-**0.1.0-dev.11 待发布到 npm。** 使用 **Node.js 24.9+** 从以下固定提交运行示例，无需模型密钥。示例用合成订单和脚本模型，DSH、检索、业务工具、插件和工作流都在本机运行。
+**[GitHub 预览版 v0.1.0-dev.11](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11)** · [Node.js 安装包](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz) · [SHA-256](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/SHA256SUMS) · npm 待发布。
+
+使用 **Node.js 24.9+** 从以下固定提交运行示例，无需模型密钥。示例用合成订单和脚本模型，DSH、检索、业务工具、插件和工作流都在本机运行。
 
 ```sh
 git clone https://github.com/yuhangwu97/dsh-app-sdk.git
 cd dsh-app-sdk
-git switch --detach 1f96e6fb67b0fd36065a6908d452af99612cc252
+git switch --detach v0.1.0-dev.11
 npm ci --ignore-scripts
 npm run demo:support
 ```
@@ -68,10 +70,10 @@ const flow = dag({ concurrency: 2 })
 
 ## 接入企业系统
 
-已有 dev.11 本地安装包时，在业务项目目录中将示例路径换成实际文件路径。也可以在上面的源码目录执行 `npm pack` 生成同版本包。
+在业务项目目录中直接安装 GitHub 预览包并启动控制台。
 
 ```sh
-npm install --ignore-scripts /path/to/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz
+npm install --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz
 npx --no-install dsh-app doctor
 npx --no-install dsh-app console --demo
 ```
@@ -121,7 +123,7 @@ npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}'
 
 安装记录保存在 `plugins.json`。同事拿到清单后可审查并执行 `plugins restore --trust`，恢复相同的 npm 版本或 GitHub 提交。插件依赖单独存放，保留业务项目的依赖和锁文件。
 
-[下载离线插件市场](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.10/plugin-directory.html)　·　[GitHub 仓库安装与内网索引](docs/community.md#中文说明)　·　[用代码调用](docs/community.md#embed-in-a-nodejs-application)
+[下载离线插件市场](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/plugin-directory.html)　·　[GitHub 仓库安装与内网索引](docs/community.md#中文说明)　·　[用代码调用](docs/community.md#embed-in-a-nodejs-application)
 
 <details>
 <summary><strong>查看离线市场和实测范围</strong>　15,522 条社区记录可搜索</summary>
@@ -130,8 +132,8 @@ npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}'
 
 本版 [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) 快照有 15,322 条记录可生成接入命令，另有 200 条仅供浏览。收录不代表兼容或安全认证。
 
-- [社区调用记录](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.10/community-checks.json)覆盖 3 个 npm 插件和 1 个 GitHub 插件。清理并恢复后发现 7 个工具，核对了 4 次真实调用。
-- [内置目录报告](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.10/compatibility.json)覆盖 6 款固定版本的单独和组合测试。需要编译、桌面界面或特殊服务的插件可参考[原生 DSH 接入](docs/dsh.md#中文说明)。
+- [2026-12-13 社区调用记录](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/community-checks.json)覆盖 3 个 npm 插件和 1 个 GitHub 插件。清理并恢复后发现 7 个工具，核对了 4 次真实调用。
+- [内置目录报告](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/compatibility.json)覆盖 6 款固定版本的单独和组合测试。需要编译、桌面界面或特殊服务的插件可参考[原生 DSH 接入](docs/dsh.md#中文说明)。
 
 </details>
 
@@ -156,4 +158,4 @@ npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}'
 
 **独立开源项目 · [MIT](LICENSE) · [下载开发预览版](https://yuhangwu97.github.io/dsh-app-sdk/preview/#downloads)**
 
-文中的 GitHub 离线下载对应 dev.10。员工单点登录、真实 Dify 与 RAGFlow 服务、DeepSeek 付费接口仍待联调。接入客户数据前，请在目标环境验证租户与插件隔离、恢复流程和持续负载。[模型实测](docs/live-evaluation.md) · [负载与恢复实测](docs/production-checks.md) · [企业部署指南](docs/enterprise.md#中文说明) · [反馈问题](https://github.com/yuhangwu97/dsh-app-sdk/issues)
+员工单点登录、真实 Dify 与 RAGFlow 服务、DeepSeek 付费接口仍待联调。接入客户数据前，请在目标环境验证租户与插件隔离、恢复流程和持续负载。[模型实测](docs/live-evaluation.md) · [负载与恢复实测](docs/production-checks.md) · [企业部署指南](docs/enterprise.md#中文说明) · [反馈问题](https://github.com/yuhangwu97/dsh-app-sdk/issues)

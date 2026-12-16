@@ -136,28 +136,45 @@ function enterprisePilot({ t, home, version, sourceVersion }) {
   </div></section>`
 }
 
-export function npmInstall({ t, home, github, npm }) {
+const archiveName = (version) => 'yuhangwu97-dsh-app-sdk-' + version + '.tgz'
+
+function installLabel({ t, version, npm }) {
+  if (npm.published) return 'npm next · ' + npm.version
+  const channel = version === 'v' + npm.version ? 'GitHub' : t('源码', 'Source')
+  return channel + ' v' + npm.version + ' · npm ' + t('待发布', 'pending')
+}
+
+export function sdkInstall({ t, home, github, version, npm }) {
   const pkg = '@yuhangwu97/dsh-app-sdk'
   const pin = pkg + '@' + npm.version
-  const instructions = npm.published
-    ? `<a href="https://www.npmjs.com/package/${pkg}/v/${npm.version}">${pin} ${icon('open')}</a> · ${t('已发布至 npm 的 next 标签。以下命令固定安装此版本。', 'Published on npm under the next tag. These commands pin this version.')}`
-    : `<a href="${github}/tree/${npm.sourceCommit}">${t('源码', 'Source')} v${npm.version} · ${npm.sourceCommit.slice(0, 7)}</a> · ${t('npm 待发布。安装包已通过本机验证。在新目录运行以下命令。', 'npm publication pending. The package passed local installation tests. Run these commands in a fresh directory.')}`
-  const commands = npm.published
-    ? 'npm install --save-exact --ignore-scripts ' + pin + '\nnpx --no-install dsh-app console --demo'
-    : `git clone ${github}.git dsh-console
+  let instructions, commands, downloads = ''
+  if (npm.published) {
+    instructions = `<a href="https://www.npmjs.com/package/${pkg}/v/${npm.version}">${pin} ${icon('open')}</a> · ${t('已发布至 npm 的 next 标签。以下命令固定安装此版本。', 'Published on npm under the next tag. These commands pin this version.')}`
+    commands = 'npm install --save-exact --ignore-scripts ' + pin + '\nnpx --no-install dsh-app console --demo'
+  } else if (version === 'v' + npm.version) {
+    const download = github + '/releases/download/' + version + '/'
+    const file = archiveName(npm.version)
+    instructions = `GitHub Releases · ${version} · ${t('npm 待发布。将安装包下载到项目目录，核对 SHA-256 后运行以下命令。', 'npm publication pending. Download the archive into your project, verify its SHA-256 and run these commands.')}`
+    downloads = `<nav><a class="btn primary" href="${download + file}">${icon('download')}${t('下载 Node.js 安装包', 'Download Node.js SDK')} · TGZ</a>
+    <a class="btn" href="${download}SHA256SUMS">SHA256SUMS ${icon('download')}</a></nav>`
+    commands = 'npm install --ignore-scripts ./' + file + '\nnpx --no-install dsh-app console --demo'
+  } else {
+    instructions = `<a href="${github}/tree/${npm.sourceCommit}">${t('源码', 'Source')} v${npm.version} · ${npm.sourceCommit.slice(0, 7)}</a> · ${t('npm 待发布。安装包已通过本机验证。在新目录运行以下命令。', 'npm publication pending. The package passed local installation tests. Run these commands in a fresh directory.')}`
+    commands = `git clone ${github}.git dsh-console
 cd dsh-console
 git switch --detach ${npm.sourceCommit}
 npm ci --ignore-scripts
 npm run build
 node dist/cli.js console --demo`
+  }
   return `<h2>${t('在本机启动企业管理控制台', 'Run the enterprise console locally')}</h2>
-  <p>${instructions}</p>
+  <p>${instructions}</p>${downloads}
   <div class="snippet"><div><span>Node.js 24.9+</span><button type="button" class="copy">${icon('copy')}${t('复制', 'Copy')}</button></div><pre><code>${commands}</code></pre></div>
   <p>${t('打开终端输出的本机地址，使用合成数据体验审批、预算和验收报告。', 'Open the printed loopback URL to explore approvals, budgets and reports with synthetic data.')} <a href="${home}docs/console/">${t('控制台接入指南', 'Console guide')}</a></p>`
 }
 
 export function landing(c) {
-  const { t, home, base, npm, articles } = c
+  const { t, home, base, articles } = c
   const routes = [
     [
       'terminal',
@@ -194,13 +211,13 @@ export function landing(c) {
   ]
   return `<main id="main">
   <section class="hero"><div class="wrap compact"><div class="pitch">
-  <a class="tag" href="#install"><i></i>${npm.published ? 'npm next · ' + npm.version : t('源码', 'Source') + ' v' + npm.version + ' · npm ' + t('待发布', 'pending')} ${icon('down')}</a>
+  <a class="tag" href="#install"><i></i>${installLabel(c)} ${icon('down')}</a>
   <h1>${t('企业级 AI Agent<br><em>应用开发框架</em>', 'AI agents for<br><em>enterprise apps</em>')}</h1>
   <p>${t('基于 DeepSeek Harness，复用现有知识库、业务接口和社区插件。你的应用决定谁能访问数据、哪些操作需要审批。', 'Build on DeepSeek Harness. Bring existing knowledge bases, APIs and community plugins into one workflow. Your app controls access and approvals.')}</p>
   ${buttons(t, home)}<small>TypeScript <b>·</b> Go <b>·</b> Python <b>·</b> Java</small>
   <nav class="jump"><a href="${home}docs/console/">${t('企业管理控制台','Enterprise console')} ${icon('arrow')}</a><a href="${home}docs/production/">${t('六项生产验收','Production checks')} ${icon('arrow')}</a><a href="${home}preview/acceptance/">${t('企业验收中心','Enterprise checks')} ${icon('arrow')}</a><a href="${home}docs/enterprise-guide/">${t('企业接入与验收', 'Enterprise pilot guide')} ${icon('arrow')}</a><a href="${home}preview/deploy/">${t('私有化部署包','Private deployment kit')} ${icon('arrow')}</a></nav>
   </div>${demo(t)}</div></section>
-  <section class="wrap compact downloads" id="install">${npmInstall(c)}</section>
+  <section class="wrap compact downloads" id="install">${sdkInstall(c)}</section>
   <section class="wrap compact section"><div class="section-title"><h2>${t('接入已有系统', 'Connect your stack')}</h2><a href="${home}docs/integrations/">${t('集成示例', 'Integration example')} ${icon('arrow')}</a></div>
   <div class="routes">${routes.map(([iconName, id, zh, en, pz, pe]) => `<a href="${home}docs/${id}/">${icon(iconName)}<h3>${t(zh, en)}</h3><p>${t(pz, pe)}</p></a>`).join('')}</div></section>
   ${enterprisePilot(c)}
@@ -253,8 +270,8 @@ export function preview(c) {
       'plugins',
       '插件市场',
       'Plugin directory',
-      '在 15,522 条社区记录中按来源、关键词和分类筛选。',
-      'Filter 15,522 community listings by source, keyword and category.',
+      '按来源、关键词和分类筛选保留的社区目录快照。',
+      'Filter the archived community snapshot by source, keyword or category.',
     ],
     [
       'check',
@@ -294,16 +311,17 @@ export function preview(c) {
     .map((label) => '<th>' + label + '</th>')
     .join('')}</tr></thead>
   <tbody id="trace"></tbody></table></div></section>
-  <section class="evidence"><div class="section-title"><h2>${t('插件实测记录', 'Plugin results')}</h2><a href="${base}assets/community-checks.json">JSON ${icon('open')}</a></div>
-  <p>${t('以下结果来自发布前在 Node.js 上的实际调用。展开可查看固定来源、参数和原始文本回执。', 'These calls ran in Node.js before release. Expand a record to inspect the pin, arguments and original text.')}</p>
+  <section class="evidence"><div class="section-title"><h2>${t('社区插件历史回执', 'Community plugin history')}</h2><a href="${base}assets/community-checks.json">JSON ${icon('open')}</a></div>
+  <p>${c.communityDate} · ${receipts.calls.length} ${t('次历史调用，展开可查看固定来源、参数和原始返回值。', 'recorded calls. Expand each entry for the source, inputs and original output.')}
+  <a href="${base}preview/plugins/offline.html">${t('离线目录', 'The offline directory')}</a>${t('保留当时的社区快照。本次另行验证了固定版本的插件，见', ' preserves a community snapshot. See the separate pinned plugin checks for')} <a href="${home}preview/compatibility/#release">SDK ${version} ${t('兼容性报告', 'compatibility')} ${icon('arrow')}</a></p>
   ${receipts.calls.map((call) => `<details><summary><code>${esc(call.tool)}</code> <span>${esc(call.selector.split('#')[0])}</span></summary><pre>${esc(call.selector)}<br>${esc(JSON.stringify(call.args))}<br>${esc(call.text)}</pre><a class="more" href="${home}preview/connect/#${encodeURIComponent(call.selector)}">${t('生成示例项目', 'Get starter project')} ${icon('arrow')}</a></details>`).join('')}
   <a class="more" href="${home}articles/plugins/">${t('复现一次真实插件调用', 'Reproduce a plugin call')} ${icon('arrow')}</a></section>
-  <section class="downloads" id="downloads">${npmInstall(c)}</section>
+  <section class="downloads" id="downloads">${sdkInstall(c)}</section>
   <section class="downloads"><h2>GitHub Releases · ${version}</h2>
   <p>${t('以下下载文件和在线生成项目的 SDK 均固定在', 'The archives below and the SDK in browser-generated projects are pinned to')} ${version}${t('。Python 和 Java 可使用下方归档，PyPI 与 Maven Central 尚未上架。', '. Use the archives for Python and Java. Publication on PyPI and Maven Central is pending.')}</p>
   <p>${t('官方 DeepSeek 端点和生产级多租户隔离仍需实测。', 'Hosted DeepSeek evaluation and production tenant isolation still require verification.')} <a href="${home}docs/production/">${t('六项生产验收', 'Production checks')}</a></p>
   <nav>${[
-    ['Node.js · TGZ', download + 'yuhangwu97-dsh-app-sdk-' + suffix + '.tgz'],
+    ['Node.js · TGZ', download + archiveName(suffix)],
     ['Python · WHL', download + 'dsh_app_sdk-' + suffix.replace('-dev.', '.dev') + '-py3-none-any.whl'],
     ['Java · ZIP', download + 'dsh-app-java-' + suffix + '.zip'],
     ['Go · ' + version, home + 'docs/go/'],

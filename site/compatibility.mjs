@@ -22,6 +22,8 @@ export function compatibility(ctx) {
     )
   if (catalogChecks.sdk !== version.slice(1) || !catalogChecks.ok)
     throw Error('Check the SDK compatibility report')
+  const table = (rows) => `<div class="table-scroll"><table><thead><tr><th>${t('插件来源', 'Source')}</th><th>${t('发现工具数', 'Tools found')}</th><th>${t('已核对项', 'Checked')}</th></tr></thead>
+    <tbody>${rows.join('')}</tbody></table></div>`
   return `<main id="main" class="wrap compact compat">
     <link rel="stylesheet" href="${base}assets/compatibility.css?v=2">
     <div class="breadcrumbs"><a href="${home}preview/">${t('开发预览', 'Developer preview')}</a> ${icon('next')} ${t('插件', 'Plugins')}</div>
@@ -40,7 +42,7 @@ npm run preview</code></pre></div>
     <section class="report-pane" id="reports"><h2>${t('读取本地报告', 'Inspect a local report')}</h2>
       <p>${t('选择单个插件或批量项目生成的 compatibility.json。文件仅在浏览器内读取，不上传，也不会改变下方发布记录。', 'Open a single or batch compatibility.json. Files stay in this browser and cannot change the release results.')}</p>
       <label class="read-report">${icon('doc')}<span>${t('选择报告文件', 'Choose a report')}</span><input id="receipt-file" type="file" accept=".json,application/json"></label>
-      <button type="button" id="batch-example">${t('查看批量实测样例', 'View a sample batch report')} ${icon('arrow')}</button>
+      <button type="button" id="batch-example">${t('查看历史批量样例', 'View a historical batch report')} ${icon('arrow')}</button>
       <p id="report-message" role="status"></p>
       <div id="report-data" hidden><strong></strong><p></p><dl></dl></div>
       <p>${t('判定规则', 'Comparison rules')}</p>
@@ -69,10 +71,12 @@ npm run preview</code></pre></div>
         .map((pair) => `<th>${t(...pair)}</th>`)
         .join('')}</tr></thead><tbody></tbody></table></div>
     </section>
-    <section class="release-checks" id="release"><div class="section-title"><h2>${t('发布实测', 'Release results')}</h2><code>${esc(version)}</code></div>
-      <p>${t('社区插件使用固定版本或提交号，内置插件使用随版本发布的探针。点击来源可生成复测项目。', 'Community calls pin a version or commit. Bundled checks use release probes. Choose a source to generate a project.')}</p>
-      <div class="table-scroll"><table><thead><tr><th>${t('插件来源', 'Source')}</th><th>${t('发现工具数', 'Tools found')}</th><th>${t('已核对项', 'Checked')}</th></tr></thead>
-      <tbody>${callRows.join('')}${bundled.join('')}</tbody></table></div>
+    <section class="release-checks" id="release"><div class="section-title"><h2>${t('固定版本插件兼容性', 'Pinned plugin compatibility')}</h2><code>${esc(version)}</code></div>
+      <p>${t('本次发布使用 SDK 内置探针验证下列插件。点击来源可生成复测项目。', 'The SDK probes verified these pinned plugins for this release. Choose a source to generate a test project.')}</p>
+      ${table(bundled)}
+      <h3>${t('社区插件历史回执', 'Community plugin history')}</h3>
+      <p>${ctx.communityDate} · ${callRows.length} ${t('次社区插件调用，保留原始版本和提交号。', 'historical calls with original plugin versions and commit IDs.')}</p>
+      ${table(callRows)}
       <nav class="jump"><a href="${base}assets/community-checks.json">${t('社区调用记录', 'Community calls')} ${icon('open')}</a><a href="${base}assets/compatibility.json">${t('内置检测记录', 'Bundled checks')} ${icon('open')}</a><a href="${home}articles/plugins/">${t('了解插件验证原理', 'How verification works')} ${icon('arrow')}</a></nav></section>
     <script type="module" src="${base}assets/compatibility.js?v=2"></script>
   </main>`

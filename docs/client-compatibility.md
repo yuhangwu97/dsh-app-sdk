@@ -4,8 +4,7 @@
 
 ## Choose a runtime
 
-This matrix describes the **0.1.0-dev.11 source checkout**. The dev.10 downloads
-are a separate preview. Keep client and gateway revisions in the deployment record.
+This matrix describes the [0.1.0-dev.11 GitHub preview](distribution.md). Keep client and gateway revisions in the deployment record.
 The host controls tenant grants, model credentials, evidence validation and write access.
 
 | Source | Minimum runtime | Gateway operations | Progress | Workflow execution |
@@ -71,7 +70,7 @@ These results cover that runtime combination. A JDK 17 runtime requires its own 
 
 ## 中文说明
 
-上表对应 dev.11 源码。Node.js 托管网关，Go、Python 和 Java 均可调用六个 JSON 接口。
+上表对应 GitHub dev.11 预览版。Node.js 托管网关，Go、Python 和 Java 均可调用六个 JSON 接口。
 Go 和 Python 可接收 SSE 进度并在本地编排步骤，Java 提供同步调用及可选 Spring Boot
 Starter。可视化工作流导出的三种语言入口仍需本地 Node.js。普通 HTTP 客户端只需连接网关。
 

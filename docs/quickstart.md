@@ -4,9 +4,10 @@
 
 ## Start from a template
 
-**dev.11 is pending publication to npm.** Use Node.js 24.9+ and [install the local dev.11 archive](distribution.md) in your project. Run the following commands in that project to create a knowledge assistant without a model key.
+Use the [GitHub dev.11 archive](distribution.md) with Node.js 24.9+. npm publication is pending. No model key is required.
 
 ```sh
+npm install --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz
 npx --no-install dsh-app init knowledge handbook
 cd handbook
 npm install --ignore-scripts
@@ -29,7 +30,7 @@ A customer asks the assistant to remember order A41. On the next turn, they ask 
 ```sh
 git clone https://github.com/yuhangwu97/dsh-app-sdk.git
 cd dsh-app-sdk
-git switch --detach 1f96e6fb67b0fd36065a6908d452af99612cc252
+git switch --detach v0.1.0-dev.11
 npm ci --ignore-scripts --no-audit --no-fund
 npm run build
 node examples/service-team.mjs
@@ -74,7 +75,7 @@ Start the local demo gateway from the repository root. Run clients in a second t
 npm run serve -- --plugins
 ```
 
-**Go 1.22+** · Run `(cd clients/go && go run ./examples/support)`. In your own Go module, run `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0-dev.10`. The package name is `dshapp`.
+**Go 1.22+** · Run `(cd clients/go && go run ./examples/support)`. In your own Go module, run `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0-dev.11`. The package name is `dshapp`.
 
 ```go
 client, err := dshapp.New("http://127.0.0.1:8787", "demo-session")

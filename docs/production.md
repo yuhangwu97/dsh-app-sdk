@@ -2,11 +2,11 @@
 
 [管理控制台](console.md) · [自定义验收](verification.md) · [CLI 和模型测试](../test/production.test.mjs)
 
-Use Node.js 24.9+ with the [dev.11 local archive or source](distribution.md). Run the strict gate without credentials first. The strict gate exits with code 1 until all eight local checks and six target checks pass. Only include sections approved for this run. A paid model and a load test each require an explicit switch. Never put the configuration in a browser, a repository or CI logs.
+Use Node.js 24.9+ with the [dev.11 release or source](distribution.md). Run the strict gate without credentials first. The strict gate exits with code 1 until all eight local checks and six target checks pass. Only include sections approved for this run. A paid model and a load test each require an explicit switch. Never put the configuration in a browser, a repository or CI logs.
 
 ## 先看缺口
 
-[安装 dev.11 本地包](distribution.md#中文说明)后，在业务项目目录中运行 `npx --no-install dsh-app verify --production --json --output checks-01`。下文其他命令中的 `node dist/cli.js` 也可换成 `npx --no-install dsh-app`。
+[安装 dev.11 发布包](distribution.md#中文说明)后，在业务项目目录中运行 `npx --no-install dsh-app verify --production --json --output checks-01`。下文其他命令中的 `node dist/cli.js` 也可换成 `npx --no-install dsh-app`。
 
 若选择从 dev.11 源码运行，在仓库根目录执行以下命令。
 

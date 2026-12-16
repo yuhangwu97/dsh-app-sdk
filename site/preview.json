@@ -1,11 +1,11 @@
 {
-  "version": "0.1.0-dev.10",
+  "version": "0.1.0-dev.11",
   "assets": {
-    "plugin-directory.html": "19f0f36570dacd22bc1e2581ab292c24c2755ab81c01a7a7541067e52393d0a0",
-    "knowledge-check.html": "148862eac491e1d55be85ebb33f8dad10dccbce93a0e4d4bd3bdcf62b8b102cc",
-    "compatibility.json": "e1a003135c588c62cbce68d6d330dc6e128924d6c2e62bf0a049e7e3270f67a9",
+    "plugin-directory.html": "f808d24b013f6e1a83960b0751024a05c29e19d96172dd20f363ff327cc560b6",
+    "knowledge-check.html": "77ec6bbf4afcacd82c74cff00ec3f93df5f68c3c386e600c80319cec6e93201e",
+    "compatibility.json": "84333882ab40548f23a8f970fa4755f6e7f4ddfcd02baa9c75ef11cfefef41fc",
     "community-checks.json": "4e6e35acfd051ef6f36a5fc7e331c060ffa1dcf1b23c107ad9a714cdd185c47e"
   },
-  "sourceLockSha256": "0dd85e55b0269b3eb40a8e4eb5f85f073a5b11dcbd8ed8ce194713a8e1b2d3e7",
-  "sdkIntegrity": "sha512-TKf6j99PKLfBnKhw/f9Y6oNr0xYmvQ+hR0i1Ij5K97mIxkcDX2tRsqNEFa54P6bOef6kOOCUZQ/T07VcLBUf6w=="
+  "sourceLockSha256": "132f842e1dfddd22558fe3c87cd18632c23e0004013814a1a0e91afc58bf8e2d",
+  "sdkIntegrity": "sha512-4WLVdN7FZcEtxTxGgJ9ZIAO8vGTtyTIfPbY2UbunfUYZcu6OEJlA2uCxp08WhsPh0P0zdv2bSnpdldQ1f7VH0Q=="
 }

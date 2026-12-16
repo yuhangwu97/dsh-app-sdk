@@ -24,21 +24,23 @@ Go 和 Python 的流程在调用方进程执行。跨进程审批与恢复由服
 
 **[企业管理控制台](docs/console.md)** · **[六项生产验收](docs/production.md)**
 
-**0.1.0-dev.11 待发布到 npm。** 使用 Node.js 24.9+，在新目录运行以下命令即可启动演示。要生成运行包，可在停止演示后执行 `npm pack`。
+**[GitHub 预览版 v0.1.0-dev.11](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11)** · [Node.js 安装包](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz) · [SHA-256](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/SHA256SUMS) · npm 待发布。
+
+使用 Node.js 24.9+，在新目录运行以下命令即可启动演示。要生成运行包，可在停止演示后执行 `npm pack`。
 
 ```sh
 git clone https://github.com/yuhangwu97/dsh-app-sdk.git
 cd dsh-app-sdk
-git switch --detach 1f96e6fb67b0fd36065a6908d452af99612cc252
+git switch --detach v0.1.0-dev.11
 npm ci --ignore-scripts
 npm run build
 node dist/cli.js console --demo
 ```
 
-已有本地安装包时，在自己的业务项目中将示例路径换成实际路径，按下方命令安装并启动。[版本说明](docs/distribution.md#中文说明)
+也可以在自己的业务项目中直接安装 GitHub 预览包并启动。[版本说明](docs/distribution.md#中文说明)
 
 ```sh
-npm install --ignore-scripts /path/to/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz
+npm install --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz
 npx --no-install dsh-app doctor
 npx --no-install dsh-app console --demo
 ```
@@ -63,14 +65,14 @@ npx --no-install dsh-app init pilot-finance ./expense-pilot
 | 企业 API、MCP Server | [业务工具](docs/node-api.zh-CN.md) · [MCP](docs/mcp.md#中文说明) | 指定对模型可见的工具，调用前校验订单等业务权限 |
 | 团队操作规范 | [Agent Skills](docs/skills.md#中文说明) | 先列出名称与简介，只加载选中技能的正文 |
 | DSH 插件、原生工程 | [通用加载与原生入口](docs/dsh.md#中文说明) | 检查已安装包或本地插件，复杂配置可交给上游客户端 |
-| 上线前的检索用例 | [知识库验收台](apps/knowledge-check/README.md) · [下载离线 HTML](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.10/knowledge-check.html) | 用同一份题单检查未命中、误召回和越权结果 |
+| 上线前的检索用例 | [知识库验收台](apps/knowledge-check/README.md) · [下载离线 HTML](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/knowledge-check.html) | 用同一份题单检查未命中、误召回和越权结果 |
 
 [端到端接入示例](docs/integrations.md#中文说明)用 Dify 查询退货政策，按 Skill 指令通过 MCP 查签收天数，再调用 DSH 计算器。测试覆盖无权读取和查询中途撤权。Dify 和 RAGFlow 当前做了本地协议测试，接入真实部署后可运行 `npm run test:rag:live` 核对预期文档。
 
 
 ## 从一个业务场景开始
 
-在安装了 **0.1.0-dev.11** 的项目中选择一条创建命令。模板默认离线运行。复制生成的项目时请保留随附的运行包。[GitHub dev.10 预览包](docs/distribution.md#中文说明) 不包含操作授权、答案校验和写入对账。
+在安装了 **0.1.0-dev.11** 的项目中选择一条创建命令。模板默认离线运行。复制生成的项目时请保留随附的运行包。旧版 dev.10 不包含操作授权、答案校验和写入对账。
 
 | 应用 | 创建命令 | 改造入口 |
 | --- | --- | --- |
@@ -101,7 +103,7 @@ npm start -- 差旅报销
 | [社区插件调用](examples/community.mjs) | 3 个 npm 插件和 1 个 GitHub 插件安装、清理后恢复，发现 7 个工具，核对 4 个真实调用结果 |
 | [SDK 内置目录](docs/plugin-catalog.md#项目接入) | 6 款固定版本分别通过单独和组合测试 |
 
-[社区接入指南](docs/community.md#中文说明)　·　[下载离线市场](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.10/plugin-directory.html)　·　[社区调用记录](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.10/community-checks.json)　·　[内置插件报告](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.10/compatibility.json)　·　[开发插件](docs/plugin-development.md#中文说明)
+[社区接入指南](docs/community.md#中文说明)　·　[下载离线市场](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/plugin-directory.html)　·　[2026-12-13 社区调用记录](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/community-checks.json)　·　[内置插件报告](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/compatibility.json)　·　[开发插件](docs/plugin-development.md#中文说明)
 
 ## 深入集成
 
@@ -124,4 +126,4 @@ npm start -- 差旅报销
 
 两个独立容器已通过同名文档、跨租户拒绝、令牌轮换和引用核对。测试使用无外网环境和脚本模型。面向互不信任的客户部署前，仍需验证用户级鉴权、网络出口、插件隔离和数据恢复。[隔离测试与部署说明](docs/enterprise.md#中文说明)
 
-[安装与版本说明](docs/distribution.md#中文说明)分别列出 Node.js SDK 的安装方式、GitHub dev.10 预览文件和 Go 模块标签。Python 和 Java 仍使用 GitHub 文件或源码构建。
+[安装与版本说明](docs/distribution.md#中文说明)分别列出 Node.js SDK 的安装方式、GitHub dev.11 预览文件和 Go 模块标签。Python 和 Java 仍使用 GitHub 文件或源码构建。

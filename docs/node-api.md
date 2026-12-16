@@ -6,10 +6,10 @@
 
 ## Use it in an existing service
 
-The dev.11 preview is pending publication to npm. Use a local archive or [build one from the pinned source](distribution.md). In your Node.js project, replace the path below with the actual file path.
+The dev.11 preview is pending publication to npm. Use the [versioned GitHub archive](distribution.md) directly in your Node.js project.
 
 ```sh
-npm install --ignore-scripts /path/to/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz
+npm install --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz
 npx --no-install dsh-app doctor
 npx --no-install dsh-app init
 node dsh-example.mjs

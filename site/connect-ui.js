@@ -106,7 +106,7 @@ function mount({ selectors, settings }, { calls }, lock, templates) {
       else a.removeAttribute('aria-current')
     }
     $('#proof').textContent = record
-      ? t('此版本有实测回执', 'Tested version')
+      ? t('有历史回执', 'Historical receipt')
       : t('待本机验证', 'Verify locally')
     if (github) {
       const sample = calls.find((c) => c.selector.startsWith(source + '#'))
