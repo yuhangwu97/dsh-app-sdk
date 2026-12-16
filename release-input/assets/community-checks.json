@@ -1,0 +1,94 @@
+{
+  "node": "v24.22.3",
+  "platform": "darwin",
+  "arch": "arm64",
+  "checkedAt": "2026-12-13T11:22:05.527Z",
+  "restored": true,
+  "plugins": [
+    {
+      "id": "dsh-calc-tool",
+      "package": "dsh-calc-tool",
+      "version": "0.1.0",
+      "community": "dsh-calc-tool@0.1.0",
+      "tools": [
+        "calc"
+      ]
+    },
+    {
+      "id": "dsh-pace-calc",
+      "package": "dsh-pace-calc",
+      "version": "0.1.1",
+      "community": "dsh-pace-calc@0.1.1",
+      "tools": [
+        "pace_calc"
+      ]
+    },
+    {
+      "id": "dsh-text-count",
+      "package": "dsh-text-count",
+      "version": "1.0.1",
+      "community": "dsh-text-count@1.0.1",
+      "tools": [
+        "count_text"
+      ]
+    },
+    {
+      "id": "dsh-units",
+      "package": "dsh-units",
+      "version": "0.7.0",
+      "community": "github:TYEclipse/dsh-units#c2ddd12d56e3bc027eb72cb0e166f86e4417962b",
+      "tools": [
+        "convert_unit",
+        "list_units",
+        "unit_price",
+        "unit_sum"
+      ]
+    }
+  ],
+  "tools": [
+    "calc",
+    "convert_unit",
+    "count_text",
+    "list_units",
+    "pace_calc",
+    "unit_price",
+    "unit_sum"
+  ],
+  "calls": [
+    {
+      "selector": "dsh-calc-tool@0.1.0",
+      "tool": "calc",
+      "args": {
+        "expression": "15 + 27 * sqrt(9)"
+      },
+      "text": "15 + 27 * sqrt(9) = 96"
+    },
+    {
+      "selector": "dsh-pace-calc@0.1.1",
+      "tool": "pace_calc",
+      "args": {
+        "dist": 5,
+        "min": 30
+      },
+      "text": "{\n  \"distanceKm\": 5,\n  \"time\": \"30分0秒\",\n  \"pace\": \"6′00″/km\",\n  \"speedKmh\": 10,\n  \"note\": \"配速 = 总时间 ÷ 距离；例：5km/30分钟 = 6′00″/km = 10km/h。\"\n}"
+    },
+    {
+      "selector": "dsh-text-count@1.0.1",
+      "tool": "count_text",
+      "args": {
+        "text": "你好 DSH SDK"
+      },
+      "text": "字数 wordCount=4(中文 2 + 西文词 2);标点=0(全角 0 + 半角 0);字符=10(去空白 8,字素 10);含标点字数=2;行数=1(非空 1);UTF-8 字节=14"
+    },
+    {
+      "selector": "github:TYEclipse/dsh-units#c2ddd12d56e3bc027eb72cb0e166f86e4417962b",
+      "tool": "convert_unit",
+      "args": {
+        "value": 2,
+        "from": "km",
+        "to": "m"
+      },
+      "text": "2 km = 2000 m (length, × 1000)"
+    }
+  ]
+}

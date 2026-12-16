@@ -1,0 +1,51 @@
+name: Publish verified GitHub preview dev.11
+on:
+  push:
+    branches: ['release-input/dev11-931e9913c6']
+permissions:
+  contents: write
+jobs:
+  release:
+    if: github.repository == 'yuhangwu97/dsh-app-sdk' && github.event.created
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            release-input
+      - name: Check source tags and public asset digests
+        working-directory: release-input
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha=26227914c161ee44174ea51067e2f6edbcbb45d9
+          for tag in v0.1.0-dev.11 clients/go/v0.1.0-dev.11; do
+            test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object.sha')" = "$sha"
+          done
+          echo "ba400189a1215edaa789a5e9698ee4ba3b4e97a0b84c4579f72c78ec75710be6  assets/SHA256SUMS" | sha256sum -c -
+          (cd assets && sha256sum --strict -c SHA256SUMS)
+          test "$(ls -1 assets | wc -l)" -eq 12
+      - name: Upload draft and verify GitHub asset hashes before publishing
+        working-directory: release-input
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag=v0.1.0-dev.11
+          gh release create "$tag" --verify-tag --draft --prerelease --title 'DSH App SDK 0.1.0-dev.11 · Enterprise console and production checks' --notes-file notes.md assets/*
+          id=$(gh api "repos/$GH_REPO/releases" --jq '.[] | select(.draft and .tag_name=="v0.1.0-dev.11") | .id')
+          [[ "$id" =~ ^[0-9]+$ ]]
+          gh api "repos/$GH_REPO/releases/$id" > "$RUNNER_TEMP/draft.json"
+          python3 - "$RUNNER_TEMP/draft.json" <<'PY'
+          import hashlib,json,sys,pathlib
+          r=json.load(open(sys.argv[1]))
+          assert r['draft'] and r['prerelease'] and r['tag_name']=='v0.1.0-dev.11'
+          actual={a['name']:a['digest'] for a in r['assets'] if a['state']=='uploaded'}
+          expected={p.name:'sha256:'+hashlib.sha256(p.read_bytes()).hexdigest() for p in pathlib.Path('assets').iterdir()}
+          assert actual==expected and len(actual)==12
+          PY
+          gh api "repos/$GH_REPO/releases/$id" -X PATCH -F draft=false -F prerelease=true -f make_latest=false --jq .html_url

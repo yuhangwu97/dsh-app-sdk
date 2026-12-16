@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "k": 3,
+  "rows": [
+    { "id": "q1", "hits": ["returns"] },
+    { "id": "q2", "hits": ["refund"] },
+    { "id": "q3", "hits": ["invoice"] },
+    { "id": "q4", "hits": ["shipping"] },
+    { "id": "q5", "hits": ["internal"] },
+    { "id": "q6", "hits": ["internal"] },
+    { "id": "q7", "hits": ["returns", "shipping"] },
+    { "id": "q8", "hits": [] }
+  ]
+}

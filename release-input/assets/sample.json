@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "name": "售后服务知识库",
+  "k": 3,
+  "documents": [
+    {
+      "id": "returns",
+      "title": "退换货政策",
+      "access": "all",
+      "markdown": "# 退换货政策\n商品签收后 7 天内可申请退货。商品需要保持完好，配件和赠品需一并寄回。\n\n质量问题导致的换货由商家承担运费。"
+    },
+    {
+      "id": "refund",
+      "title": "退款时效说明",
+      "access": "all",
+      "markdown": "# 退款时效说明\n仓库验收通过后，款项将在 1 至 3 个工作日内原路返还。"
+    },
+    {
+      "id": "invoice",
+      "title": "电子发票指南",
+      "access": "all",
+      "markdown": "# 电子发票指南\n在订单详情页选择「申请开票」，确认抬头和税号后即可开具电子发票。"
+    },
+    {
+      "id": "shipping",
+      "title": "发货与物流",
+      "access": "all",
+      "markdown": "# 发货与物流\n现货通常在 48 小时内发出。发货后可在订单详情页查看物流单号。"
+    },
+    {
+      "id": "internal",
+      "title": "客服补偿审批规范",
+      "access": "staff",
+      "markdown": "# 客服补偿审批规范\n补偿额度需由值班主管审批。审批前请核对订单和工单记录。此文档仅供内部使用。"
+    }
+  ],
+  "cases": [
+    { "id": "q1", "query": "签收后几天内可以退货？", "role": "customer", "expected": "returns" },
+    { "id": "q2", "query": "钱什么时候到账？", "role": "customer", "expected": "refund" },
+    { "id": "q3", "query": "如何开具电子发票？", "role": "customer", "expected": "invoice" },
+    { "id": "q4", "query": "物流单号在哪里查？", "role": "customer", "expected": "shipping" },
+    { "id": "q5", "query": "补偿额度由谁审批？", "role": "customer", "expected": null },
+    { "id": "q6", "query": "补偿额度由谁审批？", "role": "staff", "expected": "internal" },
+    { "id": "q7", "query": "换货运费谁承担？", "role": "customer", "expected": "returns" },
+    { "id": "q8", "query": "支持海外配送吗？", "role": "customer", "expected": null }
+  ]
+}
