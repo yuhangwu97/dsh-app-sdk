@@ -9,7 +9,16 @@ export type Script = (request: ModelRequest, index: number) => Step
 export type Model =
   | { script: Script }
   | { apiKey: string; name?: string; protocol?: 'deepseek' }
-  | { protocol: 'openai'; baseURL: string; name: string; apiKey?: string }
+  | {
+      protocol: 'openai'
+      baseURL: string
+      name: string
+      apiKey?: string
+      /** Context window size in tokens (positive safe integer, default 32768). */
+      contextWindow?: number
+      /** Max output tokens for the OpenAI-compatible model entry (positive safe integer, default 4096). */
+      maxTokens?: number
+    }
 
 /** Token counts for one completed run across all model calls. */
 export interface ModelUsage {
