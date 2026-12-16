@@ -119,3 +119,9 @@ The observer runs on a best-effort basis. A failed callback does not change the 
 可在租户配置中同时设置 `quota` 和 `onAudit`。先检查单实例并发，再扣减共享额度，等待存储后重新验证登录会话。已匹配到租户的每次网关操作都会生成一条结果事件，包括限流。事件仅含随机请求标识、操作名、耗时和状态，不记录会话凭证、用户、问题、模型答复或文档内容。无法识别租户的请求不会触发租户回调。回调失败不影响请求，关键审批记录应由业务端独立持久化。
 
 2026-12-13 在临时 PostgreSQL 16.16 与 pgvector 实例完成 21 项集成检查。双租户隔离检查覆盖进程、网络和挂载命名空间、只读根目录、跨租户凭证拒绝、读写权限与带引用问答。先复用 dev.8 本地镜像，再以只读挂载本轮编译代码与缺少的运行依赖复验。客户生产镜像及其环境仍需单独验证隔离与恢复。
+
+## Measure runtime overhead / 运行时开销
+
+After building, run `node scripts/benchmark-gateway.mjs`. Each path gets one warm-up and seven serial measurements with a fixed local answer. The gateway and team check the actual first tool inventory inline for runs without plugins. Plugin runs retain their separate capability and context check. Each run has its own worker and access checks. Measure provider latency, remote authentication, retrieval and concurrency separately before sizing a deployment.
+
+构建后执行 `node scripts/benchmark-gateway.mjs`。脚本使用本地固定回答，每条路径预热一次后串行测量七次。网关和团队在未配置插件时直接检查首次模型请求携带的工具清单。启用插件后仍单独检查能力和上下文。每次执行保留独立进程和权限复核。部署前还需测量真实模型、远程鉴权、检索及并发负载。
