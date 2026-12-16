@@ -32,7 +32,7 @@ After the local installation, add this dependency to your own project. The sampl
 <dependency>
   <groupId>io.github.yuhangwu97</groupId>
   <artifactId>dsh-app-spring-boot-starter</artifactId>
-  <version>0.1.0-dev.10</version>
+  <version>0.1.0-dev.11</version>
 </dependency>
 ```
 

@@ -5,6 +5,7 @@ import { promisify } from 'node:util'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
+import { extract } from 'tar'
 import pkg from '../package.json' with { type: 'json' }
 import { expenseFlow } from '../examples/templates/approval.mjs'
 import { memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
@@ -21,6 +22,15 @@ test('init produces runnable standalone projects and never overwrites a director
       const metadata = JSON.parse(await readFile(join(target, 'package.json'), 'utf8'))
       assert.equal(metadata.private, true)
       assert.ok(metadata.dependencies[pkg.name].includes(pkg.version))
+      if (pkg.version.includes('-dev.')) {
+        const archive = 'dsh-app-sdk-' + pkg.version + '.tgz'
+        assert.equal(metadata.dependencies[pkg.name], 'file:./' + archive)
+        await extract({ cwd: target, file: join(target, archive) })
+        for (const path of ['dist/tenant.js', 'dist/index.d.ts', 'examples/plugins.json']) {
+          assert.deepEqual(await readFile(join(target, 'package', path)), await readFile(path))
+        }
+        await assert.rejects(readFile(join(target, 'package/src/tenant.ts')), { code: 'ENOENT' })
+      }
       const app = await readFile(join(target, 'app.mjs'), 'utf8')
       assert.equal(app, await readFile('examples/templates/' + name + '.mjs', 'utf8'))
       await assert.rejects(run(process.execPath, args))

@@ -32,3 +32,7 @@ DSH_PLUGIN_MANIFEST=./plugins.json DSH_APP_BASE_URL=http://127.0.0.1:8080/v1 DSH
 Set `DSH_SKILL` to one reviewed SKILL.md file or its directory. For official DeepSeek, omit `DSH_APP_BASE_URL`, set `USE_DEEPSEEK=1` and provide `DEEPSEEK_API_KEY` in the server environment. For compatible endpoints, keep credentials in `DSH_APP_API_KEY`. Questions, enabled instructions and tool outputs can reach the selected provider. Calls may incur charges.
 
 `DSH_SKILL` 指向可信 SKILL.md 或所在目录。官方 DeepSeek 模式要移除 `DSH_APP_BASE_URL`，设置 `USE_DEEPSEEK=1` 和服务端 `DEEPSEEK_API_KEY`。兼容服务使用独立的 `DSH_APP_API_KEY`。提问、技能正文和工具结果可能发给模型，在线调用可能产生费用。
+
+Preview builds include a local SDK runtime archive. Keep the generated `dsh-app-sdk-*.tgz` with the project when copying or committing it. Regenerate from a reviewed clean build when updating the SDK.
+
+预览版会附带本次构建的 SDK 运行包。复制或提交项目时请保留生成的 `dsh-app-sdk-*.tgz`。更新 SDK 时请使用经过核对的干净构建重新生成。

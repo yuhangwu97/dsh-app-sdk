@@ -2,6 +2,8 @@
 
 [Release files](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.10) · [中文说明](#中文说明)
 
+**Source build 0.1.0-dev.11** · The commands below download the previous dev.10 release. For operation grants, answer validation, conflict receipts and receipt reconciliation, build this checkout with `npm ci --ignore-scripts` and `npm run build`. Its preview CLI includes a local runtime archive in each generated application. Keep that archive with the application.
+
 The GitHub preview distributes the npm tarball, Python wheel and source distribution, a Java archive with Maven coordinates and a plugin compatibility report. [Knowledge Check](../apps/knowledge-check/README.md) is available as a separate offline HTML file and CLI with synthetic fixtures. Verify downloaded files against SHA256SUMS. Avoid installing from a moving branch when reproducing a deployment.
 
 ```sh
@@ -23,6 +25,6 @@ Run the Python command inside a virtual environment and the Go command in a modu
 
 ## 中文说明
 
-从文首选择一种语言安装即可。另附[知识库验收台](../apps/knowledge-check/README.md)的离线页面、命令行工具和合成样例。Python 使用虚拟环境，Go 在已有模块中执行。Java 可按[源码说明](../clients/java/README.md)安装，或将发布页的 Java 压缩包解压到新的目录，把目录绝对路径传给 Maven 的 `-Dmaven.repo.local` 参数。第三方依赖仍从 Maven 仓库解析。
+当前源码版本为 0.1.0-dev.11。文首的下载命令仍指向已发布的 dev.10。操作授权、答案校验、部分同步回执和工作流对账需要使用新源码构建。预览版 CLI 创建的应用会附带本次构建的运行包，复制或提交应用时请保留它。另附[知识库验收台](../apps/knowledge-check/README.md)的离线页面、命令行工具和合成样例。Python 使用虚拟环境，Go 在已有模块中执行。Java 可按[源码说明](../clients/java/README.md)安装，或将发布页的 Java 压缩包解压到新的目录，把目录绝对路径传给 Maven 的 `-Dmaven.repo.local` 参数。第三方依赖仍从 Maven 仓库解析。
 
 GitHub 预览包与 npm、PyPI 和 Maven Central 的上架状态分别记录。Go 子模块有独立标签。发布流程默认选择 check，只核对标签、元数据、文件校验值、安装与打包结果。首次上传前核对账号和包归属，按上方说明配置可信发布。预览包使用 npm 的 next 标签。多仓库分发可能部分成功，只对未完成的目标重试。不得在工作流、提交或聊天中写入长期密钥。
