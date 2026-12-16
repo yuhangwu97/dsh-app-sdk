@@ -40,10 +40,10 @@
 ## 5 层严格单向架构
 
 <p align="center">
-  <img src="docs/assets/layers-architecture.svg" width="100%" alt="DSH App SDK 5 层严格单向架构：89 个模块、376 条依赖、0 循环依赖">
+  <img src="docs/assets/layers-architecture.svg" width="100%" alt="DSH App SDK 5 层严格单向架构：97 个模块、441 条依赖、0 循环依赖">
 </p>
 
-源码严格划分为 `L0 contracts` → `L1 runtime` → `L2 orchestration / knowledge / connectors` → `L3 governance / gateway` → `L4 tooling` 五个层级（89 模块、376 条内部依赖、0 循环依赖），由 `npm run check:layers` 在每次 CI 中强制验证。详见 [架构规范与 ADR](docs/architecture.md) · [贡献指南](CONTRIBUTING.md)。
+源码严格划分为 `L0 contracts` → `L1 runtime` → `L2 orchestration / knowledge / connectors` → `L3 governance / gateway` → `L4 tooling` 五个层级（97 模块、441 条内部依赖、0 循环依赖），由 `npm run check:layers` 在每次 CI 中强制验证。详见 [架构规范与 ADR](docs/architecture.md) · [贡献指南](CONTRIBUTING.md)。
 
 ## 接入已有系统与启动控制台
 
@@ -137,7 +137,7 @@ npm start -- 差旅报销
 
 ## 验证与部署边界
 
-- **自动化核心验证**：`npm run check:layers` 通过（89 模块、376 依赖、0 循环）；`npm test` 398 项全部通过；`npm run test:pack` 覆盖打包安装、CLI、5 套模板与 20 个示例。
+- **自动化核心验证**：`npm run check:layers` 通过（97 模块、441 依赖、0 循环）；`npm test` 415 项全部通过；`npm run test:pack` 覆盖打包安装、CLI、5 套模板与 20 个示例。
 - **OAuth 撤权与多租户隔离**：[提交 `26422d4` 的验证记录](https://github.com/yuhangwu97/dsh-app-sdk/blob/26422d49ebd9fd980c0d54ed944ac5b20a9128b2/docs/validation/2026-12-16-enterprise.json) 涵盖 297 项核心测试与 28 项 PostgreSQL `FORCE RLS` 测试；[OAuth 示例](https://github.com/yuhangwu97/dsh-app-sdk/blob/26422d49ebd9fd980c0d54ed944ac5b20a9128b2/docs/enterprise-identity.md#中文接入) 使用本地授权服务器与模拟目录验证了令牌撤销、移除成员与检索中途撤权。双网关 360 秒角色令牌低负载测试核对 5,368 次授权读取，拒绝 270 次跨租户读取。
 - **模型与私有化边界**：本地 Qwen3 已验证跨租户问答、文档更新与撤权；官方 DeepSeek 付费接口仍待实测（配置服务端密钥后可运行 `npm run test:official`，可能产生费用）。双容器 Docker Compose 试点已通过同名文档隔离、跨租户拒绝、令牌轮换与引用核对（无外网 + 脚本模型）。面向真实生产与互不信任的第三方插件部署前，请务必在目标环境完成真实 SSO/IdP、容器/OS 隔离、网络出口策略、持久负载与灾备恢复验证。
 

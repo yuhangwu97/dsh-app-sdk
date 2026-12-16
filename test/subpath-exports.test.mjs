@@ -92,6 +92,8 @@ test('every modular subpath loads cleanly and shares exact module identity with 
   assert.equal(governance.createBudget, root.createBudget)
   assert.equal(governance.createAuditJournal, root.createAuditJournal)
   assert.equal(governance.estimateTokenCost, root.estimateTokenCost)
+  assert.equal(governance.createOtelTraceSink, root.createOtelTraceSink)
+  assert.equal(governance.createPrometheusCollector, root.createPrometheusCollector)
   assert.equal(gateway.createTenantGateway, root.createTenantGateway)
   assert.equal(gateway.createHttpHandler, root.createHttpHandler)
   assert.equal(gateway.oauthIntrospection, root.oauthIntrospection)

@@ -29,7 +29,11 @@ export * from './knowledge/adapters/postgres.js'
 export type { ModelUsage } from './contracts/model.js'
 export * from './governance/usage-monitor.js'
 export { searchPlugins, loadProfilePlugins } from './tooling/plugins/catalog.js'
-export { createHttpHandler, type HttpOptions } from './gateway/http.js'
+export {
+  createHttpHandler,
+  type HttpOptions,
+  type HealthCheckOptions,
+} from './gateway/http.js'
 export {
   documentToMarkdown,
   importDocument,
@@ -90,6 +94,7 @@ export {
 } from './governance/audit.js'
 export * from './tooling/enterprise/verify.js'
 export * from './governance/governance.js'
+export * from './governance/otel.js'
 export {
   enterpriseReportHtml,
   parseEnterpriseReport,

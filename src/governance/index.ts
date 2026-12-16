@@ -12,3 +12,4 @@ export {
   type AuditRecord,
 } from './audit.js'
 export * from './governance.js'
+export * from './otel.js'

@@ -73,7 +73,7 @@ const result = await agent.run('订单 A41 还能退货吗？', { tenant: 'shop'
 | **执行中途撤权（TOCTOU）** | 仅在入口鉴权一次，检索或长推理期间员工离职/令牌撤销无法中断 | **多点重验**：每次模型调用前、工具执行前、引用重载前均触发 `checkAccess()` 与 OAuth 自省校验 |
 | **多租户数据库隔离** | 依赖应用层手写 `WHERE tenant_id = ?`，容易漏条件导致跨租户泄漏 | **PostgreSQL `FORCE ROW LEVEL SECURITY`**，配合按用途拆分的低权限数据库登录角色强制隔离 |
 | **非幂等审批与写入恢复** | 审批后调用下游超时即盲目重试，易造成重复打款或重复写单 | **持久化检查点 + 回执对账**：恢复前先核对下游回执或服务端批次进度，绝不盲目重试不确定写入 |
-| **长期演进与架构腐化** | 模块互相引用、循环依赖蔓延，核心运行时难以独立测试 | **严格 5 层单向架构**（`L0 contracts` → `L4 tooling`），89 个模块、`0` 循环依赖，由 CI `npm run check:layers` 强制把关 |
+| **长期演进与架构腐化** | 模块互相引用、循环依赖蔓延，核心运行时难以独立测试 | **严格 5 层单向架构**（`L0 contracts` → `L4 tooling`），97 个模块、`0` 循环依赖，由 CI `npm run check:layers` 强制把关 |
 
 ## 零信任安全边界与多语言网关
 
@@ -86,7 +86,7 @@ const result = await agent.run('订单 A41 还能退货吗？', { tenant: 'shop'
 ## 5 层严格单向架构
 
 <p align="center">
-  <img src="docs/assets/layers-architecture.svg" width="100%" alt="DSH App SDK 5 层严格单向依赖架构图：89 个模块、376 条内部依赖、0 循环依赖">
+  <img src="docs/assets/layers-architecture.svg" width="100%" alt="DSH App SDK 5 层严格单向依赖架构图：97 个模块、441 条内部依赖、0 循环依赖">
 </p>
 
 `src/` 下仅允许 4 个根入口（`index.ts`、`testing.ts`、`native.ts`、`cli.ts`）与 8 个分层目录，所有依赖严格自上而下：`L2` 三大领域支柱（`orchestration` / `knowledge` / `connectors`）彼此零横向依赖，`L3` 仅允许 `gateway → governance` 单向依赖。每次 PR 均通过 `npm run check:layers` 自动校验。详见 [架构设计与 ADR](docs/architecture.md)。
@@ -212,7 +212,7 @@ npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}' 
 
 我们坚持**不夸大未验证项**，明确区分「已自动化验证」与「需在你的目标环境联调」的边界：
 
-- **已通过自动化验证**：`npm run check:layers`（89 模块、376 条内部依赖、0 循环依赖、0 分层违规）；`npm test`（398 项测试通过）；`npm run test:pack`（打包安装、CLI、5 套模板与 20 个示例验证）；PostgreSQL `FORCE RLS` 双集群隔离测试（28 项）；本地 OAuth 授权服务器与模拟目录的检索中途撤权验证（提交 `26422d4`，[验证记录](https://github.com/yuhangwu97/dsh-app-sdk/blob/26422d49ebd9fd980c0d54ed944ac5b20a9128b2/docs/validation/2026-12-16-enterprise.json)）；双网关 360 秒低负载角色令牌检查（5,368 次授权读取、拒绝 270 次跨租户读取）；双容器 Docker Compose 同编号文档隔离与令牌轮换测试（无外网 + 脚本模型）。
+- **已通过自动化验证**：`npm run check:layers`（97 模块、441 条内部依赖、0 循环依赖、0 分层违规）；`npm test`（415 项测试通过）；`npm run test:pack`（打包安装、CLI、5 套模板与 20 个示例验证）；PostgreSQL `FORCE RLS` 双集群隔离测试（28 项）；本地 OAuth 授权服务器与模拟目录的检索中途撤权验证（提交 `26422d4`，[验证记录](https://github.com/yuhangwu97/dsh-app-sdk/blob/26422d49ebd9fd980c0d54ed944ac5b20a9128b2/docs/validation/2026-12-16-enterprise.json)）；双网关 360 秒低负载角色令牌检查（5,368 次授权读取、拒绝 270 次跨租户读取）；双容器 Docker Compose 同编号文档隔离与令牌轮换测试（无外网 + 脚本模型）。
 - **尚未发布或仍需目标环境实测**：npm 公共包待发布（当前提供 GitHub Preview `v0.1.0-dev.11` TGZ 与 SHA-256）；员工单点登录（SSO）、真实 Dify / RAGFlow 服务（配置后运行 `npm run test:rag:live`）、官方 DeepSeek 付费接口（配置服务端密钥后运行 `npm run test:official`，可能产生费用）仍需在你的基础设施完成联调；接入互不信任的第三方插件前，仍须落实容器/OS 级隔离、出口网络策略与恢复演练。
 
 | 上线前验证目标 | 操作方式 |

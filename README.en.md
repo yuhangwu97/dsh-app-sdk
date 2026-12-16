@@ -72,7 +72,7 @@ const result = await agent.run('Can I still return order A41?', { tenant: 'shop'
 | **Mid-Flight Revocation (TOCTOU)** | Auth checked once at request entry; revoked tokens keep running mid-turn | **Multi-point re-checks**: `checkAccess()` and OAuth introspection re-verify before every model call, tool call, and citation reload |
 | **Multi-Tenant DB Isolation** | Hand-written `WHERE tenant_id = ?` filters prone to cross-tenant leaks | **PostgreSQL `FORCE ROW LEVEL SECURITY`** with unprivileged, purpose-split database logins |
 | **Non-Idempotent Approval Writes** | Blind retries after timeout risk duplicate charges or double writes | **Receipt-reconciled durable checkpoints**: verifies downstream receipts or server batch progress before resuming unfinished steps |
-| **Layered Architecture** | Tangled cross-imports and circular dependencies erode maintainability | **Strict 5-layer unidirectional graph** (`L0 contracts` → `L4 tooling`), 89 modules, `0` cycles gated in CI via `npm run check:layers` |
+| **Layered Architecture** | Tangled cross-imports and circular dependencies erode maintainability | **Strict 5-layer unidirectional graph** (`L0 contracts` → `L4 tooling`), 97 modules, `0` cycles gated in CI via `npm run check:layers` |
 
 ## Zero-Trust Security Boundary & Multi-Language Gateway
 
@@ -85,7 +85,7 @@ Business services in TypeScript, Go, Python, and Java 17 pass only their existin
 ## 5-Layer Clean Architecture
 
 <p align="center">
-  <img src="docs/assets/layers-architecture.svg" width="100%" alt="DSH App SDK 5-Layer Strict Unidirectional Architecture: 89 modules, 376 internal imports, 0 cycles">
+  <img src="docs/assets/layers-architecture.svg" width="100%" alt="DSH App SDK 5-Layer Strict Unidirectional Architecture: 97 modules, 441 internal imports, 0 cycles">
 </p>
 
 Only 4 root entrypoints (`index.ts`, `testing.ts`, `native.ts`, `cli.ts`) and 8 layer directories exist under `src/`. All imports flow strictly downward: the three `L2` domain pillars (`orchestration`, `knowledge`, `connectors`) have zero cross-pillar edges, and `L3` allows only one-way `gateway → governance`. Every PR is guarded automatically by `npm run check:layers`. See [Architecture & ADRs](docs/architecture.md).
@@ -211,7 +211,7 @@ The [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugi
 
 We explicitly separate what is **verified automatically today** from what **still requires validation in your target environment**:
 
-- **Verified automatically**: `npm run check:layers` (89 modules, 376 internal imports, 0 cycles, 0 layer violations); `npm test` (398 tests passing); `npm run test:pack` (tarball install, CLI, 5 templates, 20 examples); 28 PostgreSQL `FORCE RLS` isolation tests on disposable clusters; mid-flight retrieval revocation against a loopback OAuth server & simulated directory (commit `26422d4`, [recorded results](https://github.com/yuhangwu97/dsh-app-sdk/blob/26422d49ebd9fd980c0d54ed944ac5b20a9128b2/docs/validation/2026-12-16-enterprise.json)); 360-second dual-gateway low-load check with role tokens (5,368 authorized reads, 270 cross-tenant reads rejected); two-container Docker Compose same-ID isolation & token rotation (offline + scripted model).
+- **Verified automatically**: `npm run check:layers` (97 modules, 441 internal imports, 0 cycles, 0 layer violations); `npm test` (415 tests passing); `npm run test:pack` (tarball install, CLI, 5 templates, 20 examples); 28 PostgreSQL `FORCE RLS` isolation tests on disposable clusters; mid-flight retrieval revocation against a loopback OAuth server & simulated directory (commit `26422d4`, [recorded results](https://github.com/yuhangwu97/dsh-app-sdk/blob/26422d49ebd9fd980c0d54ed944ac5b20a9128b2/docs/validation/2026-12-16-enterprise.json)); 360-second dual-gateway low-load check with role tokens (5,368 authorized reads, 270 cross-tenant reads rejected); two-container Docker Compose same-ID isolation & token rotation (offline + scripted model).
 - **Pending / opt-in in your environment**: npm registry publication is pending (install via GitHub preview `v0.1.0-dev.11` TGZ + SHA-256); real enterprise SSO/IdPs, live Dify and RAGFlow servers (run `npm run test:rag:live` once configured), and the paid official DeepSeek API (opt-in `npm run test:official` with server-side key; incurs usage cost) require target-environment validation. Untrusted third-party JS plugins still require container/OS isolation, egress policy, and recovery drills before handling customer data.
 
 | Pre-Rollout Check | How to Run |
