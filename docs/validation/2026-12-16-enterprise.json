@@ -1,0 +1,219 @@
+{
+  "date": "2026-12-16",
+  "source": "a39267d",
+  "scope": "Local synthetic checks on one macOS arm64 host with Linux containers. Independent OAuth and private gateway runs.",
+  "node": "24.22.3",
+  "core": {
+    "tests": 297,
+    "pass": 297,
+    "fail": 0,
+    "skipped": 0
+  },
+  "postgres": {
+    "tests": 28,
+    "pass": 28,
+    "fail": 0,
+    "skipped": 0
+  },
+  "restore": [
+    {
+      "independent": false,
+      "newLogins": 0,
+      "recoveredBatch": [
+        "verified",
+        "created"
+      ],
+      "backupBytes": 15564,
+      "dumpMs": 103,
+      "restoreMs": 131,
+      "tenants": 2,
+      "deniedReaders": 2,
+      "duplicateReviewRejected": true,
+      "issued": 1,
+      "originalStillPending": true,
+      "indexed": true,
+      "passed": true
+    },
+    {
+      "independent": true,
+      "newLogins": 6,
+      "recoveredBatch": [
+        "verified",
+        "created"
+      ],
+      "backupBytes": 15566,
+      "dumpMs": 73,
+      "restoreMs": 100,
+      "tenants": 2,
+      "deniedReaders": 2,
+      "duplicateReviewRejected": true,
+      "issued": 1,
+      "originalStillPending": true,
+      "indexed": true,
+      "passed": true
+    }
+  ],
+  "oauth": {
+    "issuer": "oidc-provider 9.16.1 on loopback",
+    "directory": "in-memory fixture",
+    "runs": [
+      {
+        "passed": true,
+        "backend": "markdown",
+        "grant": "client_credentials",
+        "checks": [
+          "same-user-distinct-tenants",
+          "read-only-and-unmapped-operations",
+          "other-audience",
+          "revoked-token",
+          "removed-membership",
+          "revocation-during-retrieval"
+        ]
+      },
+      {
+        "passed": true,
+        "backend": "postgres",
+        "grant": "client_credentials",
+        "checks": [
+          "same-user-distinct-tenants",
+          "read-only-and-unmapped-operations",
+          "other-audience",
+          "revoked-token",
+          "removed-membership",
+          "revocation-during-retrieval"
+        ]
+      }
+    ]
+  },
+  "privateDeployment": {
+    "gatewaySource": "389927c",
+    "authentication": "role tokens",
+    "observation": "Low-load sample during probe development, before final counter and timeout adjustments.",
+    "windows": [
+      {
+        "type": "window",
+        "elapsedMs": 60006,
+        "windowMs": 60007,
+        "verifiedSearches": 888,
+        "foreignReadsDenied": 46,
+        "maxPairMs": 130
+      },
+      {
+        "type": "window",
+        "elapsedMs": 120045,
+        "windowMs": 60039,
+        "verifiedSearches": 896,
+        "foreignReadsDenied": 44,
+        "maxPairMs": 55
+      },
+      {
+        "type": "window",
+        "elapsedMs": 180150,
+        "windowMs": 60105,
+        "verifiedSearches": 908,
+        "foreignReadsDenied": 46,
+        "maxPairMs": 55
+      },
+      {
+        "type": "window",
+        "elapsedMs": 240160,
+        "windowMs": 60010,
+        "verifiedSearches": 914,
+        "foreignReadsDenied": 46,
+        "maxPairMs": 92
+      },
+      {
+        "type": "window",
+        "elapsedMs": 300295,
+        "windowMs": 60135,
+        "verifiedSearches": 894,
+        "foreignReadsDenied": 44,
+        "maxPairMs": 99
+      },
+      {
+        "type": "window",
+        "elapsedMs": 360083,
+        "windowMs": 59788,
+        "verifiedSearches": 868,
+        "foreignReadsDenied": 44,
+        "maxPairMs": 137
+      }
+    ],
+    "summary": {
+      "type": "summary",
+      "requestedSeconds": 360,
+      "elapsedMs": 360083,
+      "windows": 6,
+      "verifiedSearches": 5368,
+      "foreignReadsDenied": 270,
+      "maxPairMs": 137,
+      "complete": true,
+      "cleanup": "removed",
+      "interrupted": false,
+      "passed": true
+    },
+    "finalProbe": {
+      "expectedFailures": {
+        "sigterm": {
+          "type": "summary",
+          "requestedSeconds": 6,
+          "elapsedMs": 933,
+          "windows": 0,
+          "verifiedSearches": 14,
+          "foreignReadsDenied": 2,
+          "maxPairMs": 62,
+          "complete": false,
+          "cleanup": "removed",
+          "interrupted": true,
+          "passed": false,
+          "failure": "observation"
+        },
+        "gatewayRestart": {
+          "type": "summary",
+          "requestedSeconds": 12,
+          "elapsedMs": 12080,
+          "windows": 0,
+          "verifiedSearches": 76,
+          "foreignReadsDenied": 4,
+          "maxPairMs": 80,
+          "complete": false,
+          "cleanup": "removed",
+          "interrupted": false,
+          "passed": false,
+          "change": "restart",
+          "service": "alpha",
+          "failure": "observation"
+        }
+      },
+      "recheck": {
+        "type": "summary",
+        "requestedSeconds": 6,
+        "elapsedMs": 6025,
+        "windows": 1,
+        "verifiedSearches": 86,
+        "foreignReadsDenied": 6,
+        "maxPairMs": 93,
+        "complete": true,
+        "cleanup": "removed",
+        "interrupted": false,
+        "passed": true
+      },
+      "remainingPassages": 0
+    }
+  },
+  "previewApplications": [
+    "knowledge",
+    "general",
+    "support",
+    "approval"
+  ],
+  "externalChecks": {
+    "deepseek": "NOT_CONFIGURED",
+    "rag": "NOT_CONFIGURED"
+  },
+  "unverified": [
+    "Employee SSO and a customer directory",
+    "Hosted DeepSeek, Dify and RAGFlow",
+    "Sustained traffic and multi-host failover"
+  ]
+}
