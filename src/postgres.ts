@@ -8,7 +8,7 @@ import {
   type MarkdownDocument,
 } from './knowledge.js'
 import type { CheckpointStore } from './checkpoint.js'
-export { postgresSchema } from './postgres-schema.js'
+export { postgresSchema, postgresKeywordIndex } from './postgres-schema.js'
 
 // Structural subset of pg.Pool. Applications supply and own their connections.
 interface Connection {
@@ -31,6 +31,8 @@ export interface PostgresOptions {
   reader: PostgresPool
   writer?: PostgresPool
   embedding?: EmbeddingModel
+  /** Requires the optional postgresKeywordIndex migration. Applies to lexical search only. */
+  keywordIndex?: boolean
   /** One score per visible candidate. A higher score ranks earlier. */
   rerank?: (query: string, candidates: readonly Readonly<Passage>[]) => Promise<readonly number[]>
 }
@@ -98,6 +100,38 @@ async function vector(model: EmbeddingModel | undefined, text: string, kind: 'qu
   return JSON.stringify(raw)
 }
 
+// A lexical search only needs matching passages. The optional postings lookup
+// narrows the input under RLS. The original terms determine all scores and ties.
+function lexicalQuery(indexed: boolean) {
+  // Bound posting reads for common terms. The extra row selects an exact scan,
+  // never a truncated candidate set. OFFSET 0 keeps the selective path keyed.
+  const source = indexed ? `(
+   WITH hits AS MATERIALIZED (
+     SELECT document,ordinal FROM dsh_app.passage_terms
+     WHERE tenant=$1 AND term_hash=ANY(ARRAY(
+       SELECT md5(term)::uuid FROM unnest($2::text[]) term
+     ))
+     LIMIT 129
+   )
+   SELECT p.* FROM (SELECT DISTINCT document,ordinal FROM hits) h
+   CROSS JOIN LATERAL (
+     SELECT document,ordinal,revision,body,terms FROM dsh_app.passages
+     WHERE tenant=$1 AND document=h.document AND ordinal=h.ordinal OFFSET 0
+   ) p
+   WHERE (SELECT count(*) FROM hits) <= 128
+   UNION ALL
+   SELECT document,ordinal,revision,body,terms FROM dsh_app.passages
+   WHERE tenant=$1 AND (SELECT count(*) FROM hits) > 128
+ ) candidates` : 'dsh_app.passages'
+  return `
+ SELECT document,ordinal,revision,body
+ FROM ${source}
+ WHERE ${indexed ? '' : 'tenant=$1 AND '}terms && $2::text[]
+ ORDER BY (SELECT count(*) FROM unnest(terms) term WHERE term=ANY($2::text[])) DESC,
+          document COLLATE "C",ordinal
+ LIMIT $3`
+}
+
 // Use exact distances over visible passages. The two ranked lists are combined by
 // reciprocal rank fusion. No vector from another embedding space is compared.
 const retrieve = `
@@ -121,6 +155,7 @@ LIMIT $7`
 
 export function postgresKnowledge(options: PostgresOptions): PostgresKnowledge {
   const { tenant, reader, writer, rerank } = options
+  const lexical = lexicalQuery(options.keywordIndex === true)
   const model = options.embedding
   const embedding = model && {
     id: model.id,
@@ -131,6 +166,7 @@ export function postgresKnowledge(options: PostgresOptions): PostgresKnowledge {
   if (
     !nonempty(tenant) ||
     !reader ||
+    (options.keywordIndex !== undefined && typeof options.keywordIndex !== 'boolean') ||
     (embedding &&
       (!nonempty(embedding.id) ||
         !Number.isInteger(embedding.dimensions) ||
@@ -273,14 +309,19 @@ export function postgresKnowledge(options: PostgresOptions): PostgresKnowledge {
       const visible = () =>
         transaction(reader, tenant, 'read', async (c) => {
           await c.query("SELECT set_config('dsh_app.reader',$1,true)", [principal.user])
+          const count = rerank ? Math.max(20, limit) : limit
+          if (!embedding) {
+            const { rows } = await c.query(lexical, [tenant, terms, count])
+            return passages(rows)
+          }
           const { rows } = await c.query(retrieve, [
             tenant,
             terms,
-            embedding?.id ?? null,
-            embedding?.dimensions ?? null,
+            embedding.id,
+            embedding.dimensions,
             q,
-            embedding?.minSimilarity ?? null,
-            rerank ? Math.max(20, limit) : limit,
+            embedding.minSimilarity,
+            count,
           ])
           return passages(rows)
         })
