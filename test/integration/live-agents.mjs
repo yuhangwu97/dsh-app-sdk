@@ -17,7 +17,10 @@ import {
 const { DSH_APP_BASE_URL: baseURL, DSH_APP_MODEL: name } = process.env
 if (!baseURL || !name || !['localhost', '127.0.0.1', '[::1]'].includes(new URL(baseURL).hostname))
   throw Error('Set a loopback DSH_APP_BASE_URL and DSH_APP_MODEL')
-const agent = { model: { protocol: 'openai', baseURL, name }, maxTokens: 256, timeoutMs: 90000 }
+// A reasoning model may use most of a small output budget before emitting text.
+const maxTokens = Number(process.env.DSH_TEST_AGENT_MAX_TOKENS ?? 256)
+assert(Number.isSafeInteger(maxTokens) && maxTokens >= 1 && maxTokens <= 4096)
+const agent = { model: { protocol: 'openai', baseURL, name }, maxTokens, timeoutMs: 90000 }
 async function run(pool) {
   const sessions = new Map()
   const store = memoryCheckpointStore()
