@@ -1,7 +1,7 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import { z } from 'zod'
-import { AppError } from './core.js'
-import { readResponse } from './response-json.js'
+import { AppError } from '../../contracts/errors.js'
+import { readResponse } from '../../runtime/response-json.js'
 
 const name = z
   .string()

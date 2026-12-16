@@ -1,0 +1,371 @@
+import { copyFile, readFile, open, mkdir, writeFile } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { createRequire } from 'node:module'
+import { resolve } from 'node:path'
+import { z } from 'zod'
+import { profileEntries, searchPlugins } from './plugins/catalog.js'
+import { searchPluginMarket } from './plugins/market.js'
+import { scaffoldPlugin } from './plugins/scaffold.js'
+import { installManifest, installPlugins, pluginList } from './plugins/install.js'
+import { manifest, resolvePlugins, type Entry } from '../runtime/plugin-loader.js'
+import { AppError } from '../contracts/errors.js'
+import type { Step } from '../contracts/model.js'
+import { createAgent } from '../runtime/agent.js'
+
+const require = createRequire(import.meta.url)
+const flags = process.argv.slice(2)
+const json = flags.includes('--json')
+const markdown = flags.includes('--markdown')
+const args = flags.filter((f) => f !== '--json' && f !== '--markdown')
+const usage =
+  'dsh-app doctor | console --demo [--port n] | verify --production [--config private.json] [--allow-paid] [--allow-load] [--json] [--output new-directory] | verify --enterprise [--json] [--output new-directory] [--max-p95-ms n] | pilot [industry] [--json] | init [general|knowledge|support|approval|pilot-<industry> <dir>] | plugins inspect <installed-package|local-path> [--options file.json] | plugins search [term] [--community|--local|--github] [--index file-or-url] [--limit n] [--offset n] | plugins discover <index.json> <query> | plugins browse <output.html> [--community|--index index.json] [--report compatibility.json] | plugins create <id> | plugins install <id... | --manifest file> [--dry-run] | plugins install <package[@version]|github:owner/repo[/dir][#sha]> --dry-run|--trust [--index file-or-url] [--options file.json] | plugins batch <file.json> [--dry-run | --trust [--call]] [--concurrency 1-4] [--json] | plugins tools [--manifest file] | plugins call <tool> [json|--file args.json] [--manifest file] [--timeout ms] | plugins restore --dry-run|--trust | plugins list | plugins verify|report <manifest.json | --profile directory> [--json | --markdown]'
+
+function versions() {
+  const client = '@deepseek-ai/dsh-sdk-client/package.json'
+  const runtime = createRequire(require.resolve(client))('@deepseek-ai/dsh/package.json')
+  return {
+    sdk: require('../../package.json').version,
+    node: process.version,
+    platform: process.platform,
+    arch: process.arch,
+    client: require(client).version,
+    runtime: runtime.version,
+  }
+}
+
+async function verify(file: string, entries: Entry[]) {
+  const plugins = await resolvePlugins(file, entries)
+  const probes = entries.flatMap((p) => (p.probe ? [p.probe] : []))
+  const verified = new Set<string>()
+  const agent = createAgent({
+    plugins,
+    maxModelCalls: probes.length + 1,
+    model: {
+      script: (request, index): Step => {
+        const previous = probes[index - 1]
+        if (previous) {
+          const hits = request.messages.flatMap((m) => (Array.isArray(m.content) ? m.content : []))
+          const ok = hits.some(
+            (r) =>
+              r?.type === 'tool_result' &&
+              r.tool_use_id === 'call_' + (index - 1) &&
+              !r.is_error &&
+              Array.isArray(r.content) &&
+              r.content.some((c: { text?: string }) => c.text === previous.expectedText),
+          )
+          if (ok) verified.add(previous.tool)
+        }
+        const next = probes[index]
+        return next ? { tool: next.tool, args: next.args } : 'checked'
+      },
+    },
+  })
+  const report = await agent.ready()
+  if (probes.length) {
+    await agent.run('Run the configured plugin checks.', { tenant: 'probe', user: 'probe' })
+    for (const probe of probes)
+      if (!verified.has(probe.tool)) throw new AppError('MISSING_RECEIPT', probe.tool)
+  }
+  return {
+    ...report,
+    checks: entries.map((p) => ({
+      id: p.id,
+      package: p.package,
+      version: p.version,
+      contextChecked: !!p.contextIncludes,
+      verifiedTool: p.probe?.tool ?? null,
+    })),
+  }
+}
+
+// Only publish declared identifiers and fixed error codes. Runtime messages can
+// contain private paths, plugin configuration, model inputs or tool results.
+async function check(file: string, entries: Entry[]) {
+  try {
+    const { tools, checks } = await verify(file, entries)
+    return {
+      ok: true,
+      code: 'PASS',
+      toolCount: tools.length,
+      verifiedTools: checks.flatMap((p) => (p.verifiedTool ? [p.verifiedTool] : [])),
+      contextChecks: checks.filter((p) => p.contextChecked).length,
+    }
+  } catch (error) {
+    return { ok: false, code: error instanceof AppError ? error.code : 'CHECK_FAILED' }
+  }
+}
+
+async function report(file: string, data: unknown, environment: ReturnType<typeof versions>) {
+  const raw = z.array(z.unknown()).min(1).parse(data)
+  const entries: Entry[] = []
+  const plugins = []
+  for (const [index, item] of raw.entries()) {
+    const parsed = manifest.element.safeParse(item)
+    if (!parsed.success) {
+      plugins.push({ index, ok: false, code: 'INVALID_MANIFEST' })
+      continue
+    }
+    const entry = parsed.data
+    entries.push(entry)
+    const { id, package: pkg, version } = entry
+    plugins.push({ index, id, package: pkg, version, ...(await check(file, [entry])) })
+  }
+  // A successful subset cannot establish compatibility of the requested set.
+  const combined =
+    entries.length === raw.length
+      ? await check(file, entries)
+      : { ok: false, code: 'SKIPPED_INVALID_MANIFEST' }
+  return {
+    schemaVersion: 1,
+    ...environment,
+    profile: 'sdk-minimal',
+    ok: combined.ok && plugins.every((p) => p.ok),
+    plugins,
+    combined,
+  }
+}
+
+function formatMarkdown(result: Awaited<ReturnType<typeof report>>) {
+  const passed = result.plugins.filter((p) => p.ok).length
+  const rows = result.plugins.map((p) => {
+    const pkg = 'package' in p ? [p.package, p.version].join('@') : 'Invalid entry'
+    const probes = ('verifiedTools' in p && p.verifiedTools?.join(', ')) || '—'
+    const context = 'contextChecks' in p && p.contextChecks ? 'PASS' : '—'
+    return ['|', p.index + 1, '|', pkg, '|', p.code, '|', probes, '|', context, '|'].join(' ')
+  })
+  return [
+    '# DSH plugin compatibility',
+    '',
+    [
+      'SDK',
+      result.sdk,
+      '· DSH client',
+      result.client,
+      '· runtime',
+      result.runtime,
+      '·',
+      result.profile,
+      '· Node',
+      result.node,
+      '·',
+      result.platform,
+      result.arch,
+    ].join(' '),
+    '',
+    '| # | Package | Standalone | Verified tools | Context |',
+    '| --- | --- | --- | --- | --- |',
+    ...rows,
+    '',
+    'Standalone passes ' +
+      passed +
+      '/' +
+      result.plugins.length +
+      ' · Combined check ' +
+      result.combined.code,
+  ].join('\n')
+}
+
+async function readPrivateConfig(path: string) {
+  try {
+    const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+    try {
+      const stat = await file.stat()
+      if (
+        !stat.isFile() ||
+        stat.size > 16 * 1024 * 1024 ||
+        (process.platform !== 'win32' &&
+          ((stat.mode & 0o777) !== 0o600 || stat.uid !== process.getuid?.()))
+      )
+        throw Error()
+      const bytes = Buffer.alloc(stat.size + 1)
+      let size = 0
+      while (size < bytes.length) {
+        const { bytesRead } = await file.read(bytes, size, bytes.length - size)
+        if (!bytesRead) break
+        size += bytesRead
+      }
+      if (size !== stat.size) throw Error()
+      return JSON.parse(new TextDecoder('utf8', { fatal: true }).decode(bytes.subarray(0, size)))
+    } finally {
+      await file.close()
+    }
+  } catch {
+    throw new AppError(
+      'INVALID_INPUT',
+      'Expected private production JSON (owner only, mode 0600, up to 16 MiB)',
+    )
+  }
+}
+
+async function main() {
+  const profile = args.length === 4 && args[2] === '--profile'
+  const checkArgs = (args.length === 3 && args[2] !== '--profile') || profile
+  const isReport = checkArgs && args[0] === 'plugins' && args[1] === 'report'
+  if (markdown && (json || !isReport)) throw new AppError('INVALID_INPUT', usage)
+  if (!args.length || args[0] === '--help') return { usage }
+  if (
+    args[0] === 'console' &&
+    args[1] === '--demo' &&
+    (args.length === 2 || (args.length === 4 && args[2] === '--port' && /^\d+$/.test(args[3])))
+  ) {
+    const { startConsoleDemo } = await import('./console/http.js')
+    const { origin } = await startConsoleDemo(Number(args[3] ?? 0))
+    return { demo: true, origin }
+  }
+  if (args[0] === 'pilot' && args.length <= 2) {
+    const { enterprisePilots, verifyPilot } = await import('./pilots.js')
+    const ids = args[1] ? [args[1]] : enterprisePilots.map((card) => card.id)
+    const pilots = await Promise.all(ids.map(verifyPilot))
+    const ok = pilots.every((result) => result.passed)
+    if (!ok) process.exitCode = 1
+    return { ok, pilots }
+  }
+  if (args[0] === 'verify' && (args[1] === '--enterprise' || args[1] === '--production')) {
+    const production = args[1] === '--production'
+    let allowPaid = false,
+      allowLoad = false,
+      config: string | undefined
+    const [{ verifyEnterprise }, { verifyProduction }, { enterpriseReportHtml }] =
+      await Promise.all([
+        import('./enterprise/verify.js'),
+        import('./enterprise/production.js'),
+        import('./enterprise/report.js'),
+      ])
+    let output: string | undefined, maxP95Ms: number | undefined
+    for (let i = 2; i < args.length; i++) {
+      if (production && args[i] === '--allow-paid' && !allowPaid) {
+        allowPaid = true
+        continue
+      }
+      if (production && args[i] === '--allow-load' && !allowLoad) {
+        allowLoad = true
+        continue
+      }
+      const flag = args[i]
+      const value = args[++i]
+      if (!value?.trim() || value.startsWith('-')) throw new AppError('INVALID_INPUT', usage)
+      if (production && flag === '--config' && !config) config = value
+      else if (flag === '--output' && !output) output = value
+      else if (flag === '--max-p95-ms' && maxP95Ms === undefined && /^\d+$/.test(value))
+        maxP95Ms = Number(value)
+      else throw new AppError('INVALID_INPUT', usage)
+    }
+    const input = config ? await readPrivateConfig(config) : {}
+    if (output) await mkdir(output, { mode: 0o700 })
+    const controller = new AbortController()
+    const cancel = () => controller.abort()
+    if (production) process.once('SIGINT', cancel)
+    const report = await (
+      production
+        ? verifyProduction(input, { allowPaid, allowLoad, maxP95Ms, signal: controller.signal })
+        : verifyEnterprise({ maxP95Ms })
+    ).finally(() => process.off('SIGINT', cancel))
+    const data = JSON.stringify(report, null, json ? 0 : 2)
+    if (output) {
+      const options = { flag: 'wx', mode: 0o600 }
+      await writeFile(resolve(output, 'report.json'), data + '\n', options)
+      await writeFile(resolve(output, 'report.html'), enterpriseReportHtml(report), options)
+    }
+    console.log(data)
+    if (!report.ok) process.exitCode = 1
+    return
+  }
+  if (args.length === 3 && args[0] === 'init') {
+    const { scaffoldApp } = await import('./templates.js')
+    return scaffoldApp(args[1], args[2])
+  }
+  if (args.length === 1 && args[0] === 'init') {
+    await copyFile(
+      new URL('../../examples/course.mjs', import.meta.url),
+      'dsh-example.mjs',
+      constants.COPYFILE_EXCL,
+    )
+    return { created: 'dsh-example.mjs', next: 'node dsh-example.mjs' }
+  }
+  if (args[0] === 'plugins') {
+    if (args[1] === 'batch') return (await import('./plugins/cli.js')).batch(args.slice(2))
+    if (args[1] === 'browse') {
+      const { browsePlugins } = await import('./plugins/market-view.js')
+      return browsePlugins(args.slice(2))
+    }
+    if (args[1] === 'discover' && args.length === 4) return searchPluginMarket(args[2], args[3])
+    if (args[1] === 'create' && args.length === 3) return scaffoldPlugin(args[2])
+    if (args[1] === 'search') return (await import('./plugins/cli.js')).search(args.slice(2), json)
+    if (args[1] === 'tools' || args[1] === 'call')
+      return (await import('./plugins/cli.js')).useTools(args[1], args.slice(2))
+    if (args[1] === 'restore' && args.length === 3 && ['--trust', '--dry-run'].includes(args[2])) {
+      const { restoreCommunityPlugins } = await import('./plugins/community-install.js')
+      return restoreCommunityPlugins({
+        trust: args[2] === '--trust',
+        dryRun: args[2] === '--dry-run',
+      })
+    }
+    if (args[1] === 'list' && args.length === 2) return { plugins: await pluginList() }
+    if (args[1] === 'install') {
+      const input = args.slice(2)
+      const targets = input.filter((a) => !a.startsWith('-'))
+      const target = targets[0]
+      const builtin = searchPlugins().some((p) =>
+        [p.id, p.package, p.package + '@' + p.version].includes(target ?? ''),
+      )
+      if (
+        args.some((f) => ['--trust', '--index', '--options', '--community'].includes(f)) ||
+        (!args.includes('--manifest') &&
+          !builtin &&
+          (target?.startsWith('github:') || (targets.length === 1 && args.includes('--dry-run'))))
+      ) {
+        return (await import('./plugins/cli.js')).communityInstall(input)
+      }
+      const rest = input.filter((a) => a !== '--dry-run')
+      if (rest[0] === '--manifest') {
+        if (rest.length !== 2 || rest[1].startsWith('-')) throw new AppError('INVALID_INPUT', usage)
+        return installManifest(rest[1], args.includes('--dry-run'))
+      }
+      return installPlugins(rest, args.includes('--dry-run'))
+    }
+  }
+  const environment = versions()
+  if (environment.client !== environment.runtime)
+    throw new AppError('RUNTIME_FAILED', 'DSH version mismatch')
+  if (
+    args[0] === 'plugins' &&
+    args[1] === 'inspect' &&
+    (args.length === 3 || (args.length === 5 && args[3] === '--options'))
+  ) {
+    const { inspectDshPlugin } = await import('../runtime/dsh-plugin.js')
+    const options = args[4] ? JSON.parse(await readFile(args[4], 'utf8')) : {}
+    return { ...environment, ...(await inspectDshPlugin(args[2], options)) }
+  }
+  if (args.length === 1 && args[0] === 'doctor')
+    return { ...environment, ...(await createAgent().ready()) }
+  if (isReport || (checkArgs && args[0] === 'plugins' && args[1] === 'verify')) {
+    const native = profile ? await profileEntries(args[3]) : undefined
+    const file = native?.file ?? resolve(args[2])
+    const data: unknown = native?.entries ?? JSON.parse(await readFile(file, 'utf8'))
+    if (!isReport) return { ...environment, ...(await verify(file, manifest.parse(data))) }
+    const result = await report(file, data, environment)
+    console.log(markdown ? formatMarkdown(result) : JSON.stringify(result, null, json ? 0 : 2))
+    if (!result.ok) process.exitCode = 1
+    return
+  }
+  throw new AppError('INVALID_INPUT', usage)
+}
+try {
+  const result = await main()
+  if (result) console.log(JSON.stringify({ ok: true, ...result }, null, json ? 0 : 2))
+} catch (error) {
+  const code =
+    error instanceof AppError
+      ? error.code
+      : error instanceof z.ZodError || error instanceof SyntaxError
+        ? 'INVALID_MANIFEST'
+        : ((error as NodeJS.ErrnoException).code ?? 'CHECK_FAILED')
+  const message =
+    error instanceof AppError
+      ? error.message
+      : code === 'EEXIST'
+        ? 'Output already exists. No files changed.'
+        : 'Check the command, manifest and installed packages.'
+  console.error(JSON.stringify({ ok: false, code, message }))
+  process.exitCode = 1
+}

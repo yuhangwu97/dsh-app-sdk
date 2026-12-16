@@ -1,10 +1,11 @@
 import { readFile } from 'node:fs/promises'
 import { createServer, type RequestListener, type IncomingMessage } from 'node:http'
 import { once } from 'node:events'
-import { AppError, identity, type Principal } from './core.js'
+import { AppError } from '../../contracts/errors.js'
+import { identity, type Principal } from '../../contracts/principal.js'
 import { createEnterpriseConsole, type EnterpriseConsole } from './console.js'
-import { memoryCheckpointStore } from './checkpoint.js'
-import { verifyEnterprise } from './enterprise.js'
+import { memoryCheckpointStore } from '../../orchestration/checkpoint.js'
+import { verifyEnterprise } from '../enterprise/verify.js'
 
 export interface ConsoleHttpOptions {
   console: EnterpriseConsole
@@ -73,7 +74,7 @@ function handler(opts: ConsoleHttpOptions, demo: boolean): RequestListener {
         return reply(403, { code: 'DENIED' })
       const file = files.get(req.url ?? '')
       if (file && req.method === 'GET') {
-        const bytes = await readFile(new URL('../apps/console/' + file[0], import.meta.url))
+        const bytes = await readFile(new URL('../../../apps/console/' + file[0], import.meta.url))
         res.writeHead(200, { 'Content-Type': file[1] + '; charset=utf-8' })
         res.end(bytes)
         return

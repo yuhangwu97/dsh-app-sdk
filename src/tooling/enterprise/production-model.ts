@@ -1,7 +1,7 @@
 import { randomInt, randomBytes } from 'node:crypto'
 import { z } from 'zod'
-import { estimateMicrounits } from './budget.js'
-import { readResponse } from './response-json.js'
+import { estimateMicrounits } from '../../governance/budget.js'
+import { readResponse } from '../../runtime/response-json.js'
 
 const rate = z
   .number()

@@ -1,7 +1,9 @@
 import { z } from 'zod'
-import { AppError, type BusinessTool, type Context } from './core.js'
-import { readConnector, type ConnectorPolicy } from './connectors.js'
-import { createOrganizationPolicy } from './organization.js'
+import { AppError } from '../contracts/errors.js'
+import type { Context } from '../contracts/principal.js'
+import type { BusinessTool } from '../contracts/tool.js'
+import { readConnector, type ConnectorPolicy } from '../connectors/index.js'
+import { createOrganizationPolicy } from '../governance/organization.js'
 
 interface Decision {
   decision: string

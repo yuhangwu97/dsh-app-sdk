@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { AppError } from './core.js'
-import { verifyEnterprise, type EnterpriseVerification } from './enterprise.js'
-import { parseEnterpriseReport, targets } from './enterprise-report.js'
+import { AppError } from '../../contracts/errors.js'
+import { verifyEnterprise, type EnterpriseVerification } from './verify.js'
+import { parseEnterpriseReport, targets } from './report.js'
 import {
   directorySchema,
   externalKnowledgeSchema,

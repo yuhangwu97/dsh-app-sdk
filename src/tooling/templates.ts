@@ -1,17 +1,17 @@
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
-import { resolve } from 'node:path'
+import { relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { create as tar } from 'tar'
 import { enterprisePilots, pilotFixture } from './pilots.js'
-import { AppError } from './core.js'
+import { AppError } from '../contracts/errors.js'
 
 const templates = ['knowledge', 'general', 'support', 'approval']
 
 // A preview checkout may be ahead of the public release. Ship its compiled
 // runtime with the scaffold, excluding customer data and unrelated examples.
 async function snapshotPreview(file: string) {
-  const cwd = fileURLToPath(new URL('../', import.meta.url))
-  const dist = await readdir(resolve(cwd, 'dist'), { withFileTypes: true })
+  const cwd = fileURLToPath(new URL('../../', import.meta.url))
+  const dist = await readdir(resolve(cwd, 'dist'), { recursive: true, withFileTypes: true })
   const files = [
     'package.json',
     'LICENSE',
@@ -26,8 +26,9 @@ async function snapshotPreview(file: string) {
     'examples/templates/pilot.mjs',
     ...templates.map((name) => 'examples/templates/' + name + '.mjs'),
     ...dist
-      .filter((entry) => entry.isFile() && /^[a-z0-9-]+\.(js|d\.ts)$/.test(entry.name))
-      .map((entry) => 'dist/' + entry.name),
+      .filter((entry) => entry.isFile())
+      .map((entry) => relative(cwd, resolve(entry.parentPath, entry.name)).split(sep).join('/'))
+      .filter((entry) => /^dist\/[a-z0-9-]+(?:\/[a-z0-9-]+)*\.(?:js|d\.ts)$/.test(entry)),
   ]
   await tar(
     { cwd, file, prefix: 'package', gzip: true, portable: true, noMtime: true },
@@ -41,11 +42,11 @@ export async function scaffoldApp(name: string, dir: string) {
   if ((!pilot && !templates.includes(name)) || !dir?.trim()) throw new AppError('INVALID_INPUT')
   const directory = resolve(dir)
   const source = new URL(
-    '../examples/templates/' + (pilot ? 'pilot' : name) + '.mjs',
+    '../../examples/templates/' + (pilot ? 'pilot' : name) + '.mjs',
     import.meta.url,
   )
   const { name: sdk, version } = JSON.parse(
-    await readFile(new URL('../package.json', import.meta.url), 'utf8'),
+    await readFile(new URL('../../package.json', import.meta.url), 'utf8'),
   )
   const archive = version.includes('-dev.') ? 'dsh-app-sdk-' + version + '.tgz' : undefined
   const pkg = {

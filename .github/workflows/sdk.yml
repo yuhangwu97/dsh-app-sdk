@@ -21,6 +21,7 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run check:layers
       - run: npm test
       - name: Run offline enterprise checks and industry scenarios
         run: |

@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
-import { AppError, identity, type Principal } from './core.js'
-import type { CheckpointStore } from './checkpoint.js'
-import { parseEnterpriseReport } from './enterprise-report.js'
-import type { GatewayEvent } from './tenant.js'
+import { AppError } from '../../contracts/errors.js'
+import { identity, type Principal } from '../../contracts/principal.js'
+import type { CheckpointStore } from '../../contracts/storage.js'
+import type { GatewayEvent } from '../../contracts/gateway.js'
+import { parseEnterpriseReport } from '../enterprise/report.js'
 
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
 const label = z

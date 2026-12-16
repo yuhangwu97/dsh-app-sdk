@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
 import { z } from 'zod'
-import { retrieveRagRows } from './rag.js'
-import { readResponse } from './response-json.js'
+import { retrieveRagRows } from '../../knowledge/adapters/rag.js'
+import { readResponse } from '../../runtime/response-json.js'
 
 const id = z
   .string()

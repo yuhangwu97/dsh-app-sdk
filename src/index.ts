@@ -1,10 +1,20 @@
-export * from './core.js'
-export type { Plugin } from './runtime.js'
+export { AppError, type Code } from './contracts/errors.js'
+export { identity, type Principal, type Context } from './contracts/principal.js'
+export type { BusinessTool } from './contracts/tool.js'
+export type { Passage, Knowledge } from './contracts/knowledge.js'
+export { tool } from './runtime/tool.js'
+export { textKnowledge } from './knowledge/adapters/memory.js'
+export { workflow, type Workflow } from './orchestration/workflow.js'
+export type { Plugin } from './contracts/plugin.js'
 export { z } from 'zod'
-export { askKnowledge, type AnswerOptions } from './answer.js'
-export type { Model } from './model.js'
-export { markdownKnowledge, type MarkdownDocument, type MarkdownKnowledge } from './knowledge.js'
-export { createAgent, type AgentOptions, type Report } from './agent.js'
+export { askKnowledge, type AnswerOptions } from './knowledge/answer.js'
+export type { Model } from './contracts/model.js'
+export {
+  markdownKnowledge,
+  type MarkdownDocument,
+  type MarkdownKnowledge,
+} from './knowledge/adapters/memory.js'
+export { createAgent, type AgentOptions, type Report } from './runtime/agent.js'
 export {
   createTenantGateway,
   type GatewayEvent,
@@ -12,90 +22,90 @@ export {
   type TenantConfig,
   type TenantOptions,
   type OperationTenantOptions,
-} from './tenant.js'
-export { loadPlugins } from './plugins.js'
-export * from './checkpoint.js'
-export * from './postgres.js'
-export type { ModelUsage } from './usage.js'
-export * from './usage-monitor.js'
-export { searchPlugins, loadProfilePlugins } from './catalog.js'
-export { createHttpHandler, type HttpOptions } from './http.js'
+} from './gateway/tenant.js'
+export { loadPlugins } from './runtime/plugin-loader.js'
+export * from './orchestration/checkpoint.js'
+export * from './knowledge/adapters/postgres.js'
+export type { ModelUsage } from './contracts/model.js'
+export * from './governance/usage-monitor.js'
+export { searchPlugins, loadProfilePlugins } from './tooling/plugins/catalog.js'
+export { createHttpHandler, type HttpOptions } from './gateway/http.js'
 export {
   documentToMarkdown,
   importDocument,
   type DocumentInput,
   type DocumentSource,
-} from './documents.js'
+} from './knowledge/documents.js'
+export { estimateTokenCost, type TokenRates } from './governance/cost.js'
+export type { RunTrace, RunStatus, TraceSink } from './contracts/trace.js'
+export * from './governance/memory.js'
+export * from './orchestration/dag.js'
+export * from './orchestration/team.js'
+export * from './knowledge/retrieval.js'
+export * from './knowledge/sync.js'
+export type { IngestionPolicy, SyncRequest } from './knowledge/ingestion.js'
+export { searchPluginMarket, type MarketMatch } from './tooling/plugins/market.js'
+export * from './orchestration/durable.js'
+export * from './governance/quota.js'
 export {
-  estimateTokenCost,
-  type RunTrace,
-  type RunStatus,
-  type TraceSink,
-  type TokenRates,
-} from './trace.js'
-export * from './memory.js'
-export * from './dag.js'
-export * from './team.js'
-export * from './retrieval.js'
-export * from './sync.js'
-export type { IngestionPolicy, SyncRequest } from './ingestion.js'
-export { searchPluginMarket, type MarketMatch } from './market.js'
-export * from './durable.js'
-export * from './quota.js'
-export { difyKnowledge, ragflowKnowledge, ragDocumentId, type RagKnowledgeOptions } from './rag.js'
-export * from './mcp.js'
-export * from './skills.js'
-export { loadDshPlugin, inspectDshPlugin, type DshPluginOptions } from './dsh-plugin.js'
-export * from './plugin-call.js'
-export * from './plugin-batch.js'
+  difyKnowledge,
+  ragflowKnowledge,
+  ragDocumentId,
+  type RagKnowledgeOptions,
+} from './knowledge/adapters/rag.js'
+export * from './runtime/mcp.js'
+export * from './runtime/skills.js'
+export { loadDshPlugin, inspectDshPlugin, type DshPluginOptions } from './runtime/dsh-plugin.js'
+export * from './tooling/plugins/call.js'
+export * from './tooling/plugins/batch.js'
 export {
   searchCommunityPlugins,
   defaultCommunityIndex,
   type CommunityPluginMatch,
   type CommunitySearchOptions,
-} from './community-search.js'
+} from './tooling/plugins/community-search.js'
 export {
   searchGithubPlugins,
   defaultGithubIndex,
   type GithubPluginMatch,
   type GithubSearchOptions,
-} from './github-search.js'
+} from './tooling/plugins/github-search.js'
 export {
   installCommunityPlugin,
   restoreCommunityPlugins,
   type CommunityInstallOptions,
-} from './community-install.js'
-export { searchPluginDirectory, type PluginDirectoryOptions } from './plugin-directory.js'
-export * from './sync-batch.js'
-export { oauthIntrospection, type IntrospectionOptions } from './introspection.js'
-export * from './budget.js'
-export * from './organization.js'
-export * from './connectors.js'
+} from './tooling/plugins/community-install.js'
+export { searchPluginDirectory, type PluginDirectoryOptions } from './tooling/plugins/directory.js'
+export * from './knowledge/sync-batch.js'
+export { oauthIntrospection, type IntrospectionOptions } from './gateway/introspection.js'
+export * from './governance/budget.js'
+export * from './governance/organization.js'
+export * from './connectors/index.js'
 export {
   createAuditJournal,
   type AuditEntry,
   type AuditJournal,
   type AuditOptions,
   type AuditRecord,
-} from './audit.js'
-export * from './enterprise.js'
-export * from './governance.js'
+} from './governance/audit.js'
+export * from './tooling/enterprise/verify.js'
+export * from './governance/governance.js'
 export {
   enterpriseReportHtml,
   parseEnterpriseReport,
   type EnterpriseReport,
   type EnterpriseCheck,
-} from './enterprise-report.js'
-export * from './pilots.js'
-export * from './console.js'
-export { createConsoleHandler, type ConsoleHttpOptions } from './console-http.js'
-export * from './production-access.js'
+} from './tooling/enterprise/report.js'
+export * from './tooling/pilots.js'
+export * from './tooling/console/console.js'
+export { createConsoleHandler, type ConsoleHttpOptions } from './tooling/console/http.js'
+export * from './tooling/enterprise/production-access.js'
 export {
   restoreSchema,
   sustainedLoadSchema,
   checkRestore,
   checkSustainedLoad,
-} from './production-reliability.js'
-export * from './production-model.js'
-export * from './production-billing.js'
-export * from './production.js'
+} from './tooling/enterprise/production-reliability.js'
+export * from './tooling/enterprise/production-model.js'
+export * from './tooling/enterprise/production-billing.js'
+export * from './tooling/enterprise/production.js'
