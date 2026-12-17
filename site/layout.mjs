@@ -1,4 +1,4 @@
-import { homeExamples, sdkLanguages } from './content.mjs'
+import { apiPages, homeExamples, sdkLanguages } from './content.mjs'
 import { pluginFinder } from './plugin-finder.mjs'
 
 const icons = {
@@ -52,11 +52,12 @@ export function renderShell({
   version,
   release,
 }) {
+  const isApi = apiPages.some(([key]) => path === 'docs/' + key + '/')
   const links = [
-    ['docs/quickstart/', t('文档', 'Docs'), path.startsWith('docs/') && path !== 'docs/api/'],
+    ['docs/', t('文档', 'Docs'), path.startsWith('docs/') && !isApi],
     ['preview/connect/', t('DSH 插件', 'DSH plugins'), path === 'preview/connect/'],
     ['preview/', t('在线体验', 'Playground'), path.startsWith('preview/') && path !== 'preview/connect/'],
-    ['docs/api/', 'API', path === 'docs/api/'],
+    ['docs/reference/', 'API', isApi],
     ['articles/', t('技术文章', 'Articles'), path.startsWith('articles/')],
   ]
   const label = t('搜索文档', 'Search docs')
@@ -77,6 +78,7 @@ export function renderShell({
 <script>try{const s=localStorage.getItem('dsh-app-theme');document.documentElement.dataset.theme=s||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
 <link rel="stylesheet" href="${base}assets/site.css">
 ${path === '' ? '<link rel="stylesheet" href="' + base + 'assets/home.css">' : ''}
+${path.startsWith('docs/') ? '<link rel="stylesheet" href="' + base + 'assets/docs.css">' : ''}
 <script type="module" src="${base}assets/site.js"></script></head>
 <body>
 <a class="skip" href="#main">${t('跳到正文', 'Skip to content')}</a>
@@ -94,12 +96,14 @@ ${body}
   <div class="footer-brand">
     ${brand}
     <p>${t('基于 DeepSeek Harness 的开源 SDK。复用社区插件，把智能体接入现有业务。', 'An open-source SDK for building agents with DeepSeek Harness, community plugins and your own APIs.')}</p>
-    <div class="footer-meta"><span>${t('独立社区项目', 'Independent community project')}</span><span>·</span><a href="${github}/blob/main/LICENSE">MIT License</a><span>·</span><a href="${release}">${version}</a></div>
+    <div class="footer-meta"><span>${t('独立社区项目', 'Independent community project')}</span><span>·</span><a href="${github}/blob/main/LICENSE">MIT License</a><span>·</span><a href="${release}">${t('GitHub 固定版', 'Pinned release')} ${version}</a></div>
   </div>
   <div class="footer-col">
     <h4>${t('开发资源', 'Documentation')}</h4>
+    <a href="${home}docs/">${t('文档首页', 'Documentation home')}</a>
     <a href="${home}docs/quickstart/">${t('快速开始', 'Quickstart')}</a>
     <a href="${home}docs/enterprise/">${t('企业部署', 'Deployment')}</a>
+    <a href="${home}docs/reference/">${t('SDK 方法速查', 'SDK method index')}</a>
     <a href="${home}docs/api/">${t('OpenAPI 接口参考', 'API Reference')}</a>
     <a href="${home}docs/community/">${t('复用 DSH 插件', 'Reuse DSH plugins')}</a>
     <a href="${home}articles/">${t('技术文章', 'Engineering Notes')}</a>

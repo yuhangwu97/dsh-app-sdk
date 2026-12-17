@@ -1,6 +1,6 @@
 # DSH App SDK 中文开发指南
 
-[项目首页](README.md) · [English](README.en.md) · [官网](https://yuhangwu97.github.io/dsh-app-sdk/) · [安装与校验](docs/distribution.md#中文说明) · [架构设计](docs/architecture.md) · [安全模型](SECURITY.md)
+[项目首页](README.md) · [English](README.en.md) · [官网](https://yuhangwu97.github.io/dsh-app-sdk/) · [接口与方法](docs/reference.zh-CN.md) · [安装与校验](docs/distribution.md#中文说明) · [架构设计](docs/architecture.md) · [安全模型](SECURITY.md)
 
 按项目现状选择入口。
 

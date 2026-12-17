@@ -6,6 +6,7 @@
   <a href="README.md">中文</a> ·
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/"><strong>Website</strong></a> ·
   <a href="#quickstart">Quickstart</a> ·
+  <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/docs/reference/">API reference</a> ·
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/preview/plugins/">Plugin directory</a> ·
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/preview/connect/">Generate a starter</a> ·
   <a href="docs/enterprise-guide.md">Enterprise guide</a> ·

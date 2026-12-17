@@ -1,0 +1,47 @@
+# API overview
+
+## Choose a method
+
+Import the functions you need from `@yuhangwu97/dsh-app-sdk` with Node.js 24.9+. This reference covers the dev.12 rolling build. See [installation options](quickstart.md#choose-your-integration).
+
+| Goal | Call sequence | What to check |
+| --- | --- | --- |
+| Retrieve handbook passages | [markdownKnowledge](knowledge-api.md#markdownknowledge) → [upsert](knowledge-api.md#knowledgeupsert) → [search](knowledge-api.md#knowledgesearch) | Visible hits include ID, revision and text |
+| Answer from a source | [askKnowledge](knowledge-api.md#askknowledge) | Check citations and business rules |
+| Look up an order | [tool](agent-api.md#tool) → [createAgent](agent-api.md#createagent) → [agent.run](agent-api.md#agentrun) | Check host receipts and the order system |
+| Call a reviewed DSH tool | [loadApprovedPlugins](plugin-api.md#loadapprovedplugins) → [callPluginTool](plugin-api.md#callplugintool) | Verify the manifest, versions, approved tools and business output |
+| Expose an API | [createTenantGateway](gateway-api.md#createtenantgateway) → [createHttpHandler](gateway-api.md#createhttphandler) | Compare the same request under two identities in the [service example](service.md) |
+
+## Start with a local call
+
+Save as `lookup.mjs` and run `node lookup.mjs` after installing the SDK. No model is involved. Resolve who from a verified session in your application.
+
+```js
+import { textKnowledge } from '@yuhangwu97/dsh-app-sdk'
+
+const kb = textKnowledge([{
+  id: 'returns', revision: 'r1', text: 'Return items within 7 days.',
+  tenant: 'shop', readers: ['lin'],
+}])
+const who = { tenant: 'shop', user: 'lin' }
+console.log(await kb.search('return', who, 3))
+```
+
+Expect revision r1 of returns. Changing the user to kai produces an empty array. Local search expects a trusted principal. HTTP callers supply a session to the gateway.
+
+## HTTP and SDK mapping
+
+Go, Python, Java and browser clients can call the gateway through the application backend. Use POST with `Authorization: Bearer <session>`. See the [HTTP reference](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/api/) for examples and errors.
+
+| HTTP | Node.js | Body fields | Purpose |
+| --- | --- | --- | --- |
+| [POST /v1/search](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/api/#post-v1search) | [gateway.search](gateway-api.md#gatewaysearch) | query, optional limit | Retrieve passages |
+| [POST /v1/ask](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/api/#post-v1ask) | [gateway.ask](gateway-api.md#gatewayask) | query, question | Answer with citations |
+| [POST /v1/run](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/api/#post-v1run) | [gateway.run](gateway-api.md#gatewayrun) | input | Run a task |
+| [POST /v1/chat](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/api/#post-v1chat) | [gateway.chat](gateway-api.md#gatewaychat) | thread, input | Continue a conversation |
+| [POST /v1/team](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/api/#post-v1team) | [gateway.team](gateway-api.md#gatewayteam) | input | Delegate to a team |
+| [POST /v1/sync](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/api/#post-v1sync) | [gateway.sync](gateway-api.md#gatewaysync) | changes, optional dryRun and reportPartial | Preview or apply changes |
+
+## Handle failures
+
+Check [AppError](agent-api.md#apperror) codes for direct calls and `error.code` for JSON failures. For SSE, inspect the response type first. After the stream opens wait for a final response or error event. If a write times out or disconnects, reconcile against the original record before retrying.

@@ -1,85 +1,122 @@
-// A pair of labels, followed by the reference pages in reading order.
+// Each section owns a reading order, icon and stable fragment on the docs home.
+export const apiPages = [
+  ['reference', '接口与方法总览', 'API overview'],
+  ['agent-api', 'Agent 与业务工具', 'Agents & tools'],
+  ['knowledge-api', '知识库方法', 'Knowledge methods'],
+  ['plugin-api', '插件方法', 'Plugin methods'],
+  ['gateway-api', '租户网关方法', 'Gateway methods'],
+  ['api', 'HTTP 接口与错误码', 'HTTP API & errors', 'docs/openapi.json'],
+]
+
 export const groups = [
   [
-    ['开始使用', 'Get started'],
+    ['入门与安装', 'Start here'],
     [
       ['quickstart', '快速开始', 'Quickstart'],
-      ['enterprise-guide', '企业接入与验收', 'Enterprise pilot guide'],
-      ['console', '企业管理控制台', 'Enterprise console'],
-      ['production', '六项生产验收', 'Production checks'],
-      ['production-access', '员工与知识库验收', 'Directory and knowledge checks'],
-      ['production-billing', '供应商账单核对', 'Provider reconciliation'],
-      ['production-reliability', '容灾与持续压测', 'Recovery and load'],
-      ['verification','企业验收工具','Enterprise verification'],
-      ['pilots','行业试点','Industry pilots'],
-      ['connectors','业务连接器','Business connectors'],
-      ['integrations', '接入现有系统', 'Connect a service'],
+      ['workspace', '定制企业工作空间', 'Customize the workspace'],
       ['distribution', '安装与版本管理', 'Install & distribute'],
-      ['live-evaluation', '模型接入与验证', 'Model evaluation'],
+      ['architecture', 'SDK 分层与设计', 'Architecture'],
     ],
+    'rocket',
+  ],
+  [['API 参考', 'API reference'], apiPages, 'boxes'],
+  [
+    ['开发与接入', 'Build an application'],
+    [
+      ['service', '把检索接入业务后端', 'Add search to a backend'],
+      ['node-api', 'TypeScript / Node.js', 'TypeScript / Node.js'],
+      ['integrations', '接入现有系统', 'Connect a service'],
+      ['connectors','业务连接器','Business connectors'],
+      ['live-evaluation', '模型接入与验证', 'Model evaluation'],
+      ['console', '企业管理控制台', 'Enterprise console'],
+      ['pilots','行业试点','Industry pilots'],
+    ],
+    'terminal',
   ],
   [
-    ['开发语言', 'SDKs'],
+    ['网关与客户端', 'Gateway & clients'],
     [
-      ['node-api', 'TypeScript / Node.js', 'TypeScript / Node.js'],
+      ['http', 'HTTP 与流式响应', 'HTTP & streaming'],
       ['go', 'Go', 'Go', 'clients/go/README.md'],
       ['python', 'Python', 'Python', 'clients/python/README.md'],
       ['java', 'Java / Spring Boot', 'Java / Spring Boot', 'clients/java/README.md'],
-      ['http', 'HTTP 与流式响应', 'HTTP & streaming'],
       ['client-compatibility', '客户端兼容性', 'Client compatibility'],
-      ['api', '接口参考', 'API reference', 'docs/openapi.json'],
     ],
+    'source',
   ],
   [
-    ['知识库', 'Knowledge'],
+    ['知识库与检索', 'Knowledge & retrieval'],
     [
-      ['governance','制度版本与知识治理','Knowledge governance'],
-      ['rag', 'Dify 与 RAGFlow', 'Dify & RAGFlow'],
       ['documents', '导入本地资料', 'Document import'],
+      ['rag', 'Dify 与 RAGFlow', 'Dify & RAGFlow'],
       ['sync', '增量同步', 'Incremental sync'],
-      ['answer-validation', '答案与业务规则校验', 'Answer validation'],
       ['retrieval', '检索与评测', 'Retrieval quality'],
+      ['governance','制度版本与知识治理','Knowledge governance'],
+      ['answer-validation', '答案与业务规则校验', 'Answer validation'],
       ['postgres', 'PostgreSQL 存储', 'PostgreSQL'],
       ['knowledge-scale', '关键词索引与规模测试', 'Keyword indexing'],
     ],
+    'book',
   ],
   [
-    ['工具与插件', 'Tools & extensions'],
+    ['插件与工具', 'Plugins & tools'],
     [
       ['community', '社区插件接入', 'Community plugins'],
-      ['dsh', 'DSH 原生运行时', 'Native DSH'],
       ['plugin-catalog', '内置插件', 'Bundled plugins'],
       ['plugin-compatibility', '兼容性测试', 'Compatibility'],
       ['plugin-development', '创建插件', 'Build a plugin'],
+      ['dsh', 'DSH 原生运行时', 'Native DSH'],
       ['skills', 'Agent Skills', 'Agent Skills'],
       ['mcp', 'MCP 工具', 'MCP tools'],
     ],
+    'plug',
   ],
   [
-    ['工作流与协作', 'Orchestration'],
+    ['会话与工作流', 'Sessions & workflows'],
     [
-      ['agent-team', '多 Agent 协作', 'Agent teams'],
       ['memory', '会话记忆', 'Memory'],
       ['workflow', '只读工作流', 'Read-only flows'],
       ['dag', '并行任务与依赖', 'Parallel steps'],
       ['checkpoint', '审批检查点', 'Approval checkpoints'],
       ['durable', '持久化与恢复', 'Durable workflows'],
+      ['agent-team', '多 Agent 协作', 'Agent teams'],
     ],
+    'workflow',
   ],
   [
-    ['企业部署', 'Operations'],
+    ['身份与治理', 'Access & governance'],
     [
+      ['tenant-gateway', '租户网关', 'Tenant gateway'],
+      ['enterprise-identity', '企业身份与操作授权', 'OAuth and directory access'],
       ['organization','组织与数据权限','Organization policy'],
       ['audit','审计与业务回执','Audit journal'],
       ['budget','预算与模型路由','Budgets and routing'],
-      ['tenant-gateway', '租户网关', 'Tenant gateway'],
-      ['enterprise-identity', '企业身份与操作授权', 'OAuth and directory access'],
-      ['enterprise', '部署与隔离', 'Deployment'],
-      ['isolation-check', '容器与插件隔离测试', 'Worker isolation'],
-      ['production-checks', '负载与恢复实测', 'Load and recovery'],
       ['quota', '配额控制', 'Quotas'],
       ['model-usage', '用量与追踪', 'Usage & traces'],
     ],
+    'shield',
+  ],
+  [
+    ['部署与运维', 'Deployment & operations'],
+    [
+      ['enterprise', '部署与隔离', 'Deployment'],
+      ['observability', '健康检查与可观测性', 'Probes and monitoring'],
+      ['isolation-check', '容器与插件隔离测试', 'Worker isolation'],
+      ['production-reliability', '容灾与持续压测', 'Recovery and load'],
+      ['production-checks', '负载与恢复实测', 'Load and recovery'],
+    ],
+    'layers',
+  ],
+  [
+    ['试点与验收', 'Pilot & verification'],
+    [
+      ['enterprise-guide', '企业接入与验收', 'Enterprise pilot guide'],
+      ['verification','企业验收工具','Enterprise verification'],
+      ['production', '六项生产验收', 'Production checks'],
+      ['production-access', '员工与知识库验收', 'Directory and knowledge checks'],
+      ['production-billing', '供应商账单核对', 'Provider reconciliation'],
+    ],
+    'check',
   ],
 ]
 export const articles = [
@@ -117,11 +154,14 @@ export const articles = [
     ],
   },
 ]
+const localizedDocs = new Set([
+  ...apiPages.map(([id]) => id),
+  'quickstart', 'workspace', 'service', 'node-api', 'enterprise-guide',
+  'community', 'workflow', 'checkpoint', 'plugin-compatibility',
+])
 export function sourceFor([id, , , src], lang) {
   if (src) return src
-  return (
-    'docs/' + id + (lang === 'zh' && ['quickstart', 'node-api', 'enterprise-guide'].includes(id) ? '.zh-CN' : '') + '.md'
-  )
+  return 'docs/' + id + (lang === 'zh' && localizedDocs.has(id) ? '.zh-CN' : '') + '.md'
 }
 
 // Both examples use the published GitHub preview API, independent of main-only exports.

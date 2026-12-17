@@ -140,7 +140,13 @@ function match() {
         break
       }
     }
-    if (rank >= 0) candidates.push({ row, rank })
+    if (rank < 0) continue
+    if (!words.length) {
+      if (!/\/docs\/(quickstart|workspace|service|community|reference|api|enterprise-guide|distribution)\/$/.test(row.url)) continue
+    } else if (/^(处理错误和事件流|Errors and streaming)$/.test(row.title)) {
+      rank += 4
+    }
+    candidates.push({ row, rank })
   }
   output.replaceChildren()
   cursor = -1
@@ -190,6 +196,19 @@ async function search() {
   match()
 }
 on('#search', search)
+function revealSection() {
+  let target
+  try { target = document.getElementById(decodeURIComponent(location.hash.slice(1))) }
+  catch { return }
+  if (!target) return
+  const reference = target.closest('details.reference')
+  if (reference) {
+    reference.open = true
+    target.scrollIntoView({ block: 'start' })
+  }
+}
+revealSection()
+window.addEventListener('hashchange', revealSection)
 on('#find button', () => dialog.close())
 dialog.addEventListener('click', (e) => {
   if (e.target === dialog) dialog.close()
@@ -319,4 +338,22 @@ if ($('#run')) {
       execute()
     }
   if (trace) execute()
+}
+
+const methodFilter = $('#method-filter')
+if (methodFilter) {
+  const sections = $$('.method-index section')
+  const filterMethods = () => {
+    const term = methodFilter.value.trim().toLowerCase().replace(/\(\)$/, '')
+    for (const section of sections) {
+      const groupMatches = section.querySelector('a').textContent.toLowerCase().includes(term)
+      const entries = [...section.querySelectorAll('div a')]
+      for (const entry of entries)
+        entry.hidden = !groupMatches && !entry.textContent.toLowerCase().includes(term)
+      section.hidden = entries.every(entry => entry.hidden)
+    }
+    $('.method-index [role=status]').hidden = sections.some(section => !section.hidden)
+  }
+  methodFilter.addEventListener('input', filterMethods)
+  filterMethods()
 }

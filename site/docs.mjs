@@ -1,0 +1,147 @@
+import { apiPages, groups, sourceFor } from './content.mjs'
+
+export function docsNav({ home, t, icon }, pageId = '') {
+  const active = id => id === pageId ? ' class="active" aria-current="page"' : ''
+  const name = t('文档目录', 'Browse documentation')
+  const sections = groups.map(([label, rows, symbol], index) => {
+    const open = pageId ? rows.some(([id]) => id === pageId) : index === 0
+    const links = rows.map(([id, zh, en]) =>
+      `<a href="${home}docs/${id}/"${active(id)}>${t(zh, en)}</a>`).join('')
+    return `<details${open ? ' open' : ''}><summary>${icon(symbol)}${t(...label)}${icon('next')}</summary>${links}</details>`
+  }).join('')
+  return `<button type="button" class="doc-toggle" aria-controls="docnav" aria-expanded="false">${icon('menu')}${name}${icon('down')}</button>
+    <aside class="docnav" id="docnav"><nav aria-label="${name}">
+      <a href="${home}docs/"${active('')}>${icon('book')}${t('文档首页', 'Documentation home')}</a>
+      ${sections}
+    </nav></aside>`
+}
+
+export function docsHome(c) {
+  const { home, base, t, icon, sourceVersion, version } = c
+  const url = id => home + 'docs/' + id + '/'
+  const links = groups.flatMap(([, rows]) => rows)
+  const title = id => t(...links.find(([key]) => key === id).slice(1, 3))
+  const paths = [
+    ['terminal', '接入已有系统', 'Integrate a service',
+      '用两个账号检索同一份资料，确认员工只能读到获准的段落。',
+      'Query the same policy as two employees and compare document access.',
+      ['service', 'enterprise-identity', 'rag']],
+    ['plug', '复用 DSH 插件', 'Reuse DSH plugins',
+      '从一次计算器调用开始，再为业务应用限定插件版本和工具范围。',
+      'Call a calculator, verify its output, then restrict approved tools and versions.',
+      ['community', 'plugin-compatibility', 'plugin-development']],
+    ['shield', '准备上线', 'Prepare for launch',
+      '从一个只读试点开始，逐项核对隔离、监控和生产验收条件。',
+      'Run a read-only pilot, isolate workers and check production readiness.',
+      ['enterprise-guide', 'enterprise', 'production']],
+  ]
+  const card = ([symbol, zh, en, intro, introEn, ids]) =>
+    `<section class="route-card"><div class="route-title">${icon(symbol)}<h3>${t(zh, en)}</h3></div>
+    <p>${t(intro, introEn)}</p><ol>${ids.map((id,i) => `<li><a href="${url(id)}"><span>0${i + 1}</span>${title(id)}${icon('next')}</a></li>`).join('')}</ol></section>`
+  const languages = [['reference',t('SDK 方法速查','SDK methods')],['node-api','TypeScript'],['go','Go'],['python','Python'],['java','Java'],['http','HTTP / SSE'],['api','HTTP API']]
+  return `<main class="docs wrap docs-home" id="main">
+  ${docsNav(c)}
+  <div class="docs-content">
+    <div class="docs-title"><h1>${t('开发文档', 'Documentation')}</h1>
+      <a href="#directory">${t('全部 ' + links.length + ' 篇文档', 'All ' + links.length + ' guides')}${icon('down')}</a>
+    </div>
+    <section class="start-panel">
+      <div>
+        <span class="start-label">${icon('rocket')}${t('首次使用', 'QUICKSTART')} · Node.js 24.9+</span>
+        <h2>${t('运行企业工作空间', 'Run the enterprise workspace')}</h2>
+        <p>${t('在本机启动 DeepSeek Harness 工作空间，查到差旅报销期限，再换成自己的手册。无需模型密钥。', 'Start the DeepSeek Harness workspace locally, find an expense policy, then add your own handbook. No model key required.')}</p>
+        <div class="buttons"><a class="btn primary" href="${url('quickstart')}">${t('跟着教程启动', 'Start the tutorial')} ${icon('arrow')}</a>
+        <a class="btn" href="${base}downloads/dsh-workspace.zip">${icon('download')} ${t('下载项目', 'Download')} ZIP</a></div>
+        <a class="customize" href="${url('workspace')}">${t('已经启动？定制界面和业务工具', 'Already running? Customize the UI and tools')} ${icon('next')}</a>
+      </div>
+      <a href="${url('workspace')}" class="start-image"><img src="${base}assets/enterprise-workbench.png" width="1440" height="900" alt="${t('查看工作空间定制指南', 'Open the workspace customization guide')}"></a>
+    </section>
+    <div class="doc-release">${icon('layers')}<span>${t('工作空间使用', 'Workspace on')} <strong>${sourceVersion}</strong> ${t('滚动包。GitHub 固定版', 'rolling build. The pinned GitHub release')} ${version} ${t('不含工作空间。', 'does not include the workspace.')}</span> <a href="${url('distribution')}">${t('版本与校验', 'Versions & checksums')}${icon('next')}</a></div>
+    <h2>${t('按任务阅读', 'Choose a task')}</h2>
+    <div class="task-routes">${paths.map(card).join('')}</div>
+    <div class="doc-languages"><h2>${t('开发参考', 'Developer reference')}</h2>
+      <nav>${languages.map(([id,label]) => `<a href="${url(id)}">${label} ${icon('arrow')}</a>`).join('')}</nav>
+    </div>
+    <section class="doc-index" id="directory">
+      <h2>${t('全部文档', 'All guides')}</h2>
+      ${groups.map(([name,rows,symbol]) => `<div id="group-${symbol}"><h3>${icon(symbol)} ${t(...name)}</h3><nav>${rows.map(([id,zh,en])=>`<a href="${url(id)}">${t(zh,en)}</a>`).join('')}</nav></div>`).join('')}
+    </section>
+  </div></main>`
+}
+
+// A few bilingual sources have a complete localized section after the English reference.
+// Keep both on the same URL for existing fragment links, but lead with the chosen language.
+const translated = /^## (?:中文(?:说明|指南|接入|架构概览)|项目接入|接入指南|租户网关|真实模型联调|模型用量、调用追踪和费用估算)\s*$/m
+export function splitGuide(id, body, file, t) {
+  if (id === 'quickstart') {
+    const offset = body.search(/^## (选择接入方式|Choose your integration)$/m)
+    if (offset > 0) return [body.slice(0,offset), body.slice(offset), t('其他安装方式与业务示例', 'Alternative installs and examples')]
+  }
+  if (file.includes('.zh-CN.') || file.endsWith('openapi.json')) return [body]
+  const marker = body.match(translated)
+  if (!marker) return [body]
+  const before = body.slice(0, marker.index).trim()
+  const after = body.slice(marker.index).trim()
+  // Shared appendices, e.g. RAG deployment checks, belong to both languages.
+  const appendix = after.search(/^## .*(?: \/ |Live document check)/m)
+  const localized = appendix > 0 ? after.slice(0, appendix) : after
+  const extra = appendix > 0 ? '\n\n' + after.slice(appendix) : ''
+  return t(
+    [localized + extra, before, '英文原文与代码示例'],
+    [before + extra, localized, '中文说明'],
+  )
+}
+
+// Preserve bookmarked fragments when a shared reference gets a separate Chinese edition.
+export const oldFragments = {
+  'node-api': { 'use-it-in-an-existing-service': '将包引入现有应用' },
+  community: {
+    '中文说明': '选择安装方式',
+    'try-a-calculation': '复用项目中的-npm-插件',
+    'install-from-github': '从-github-安装',
+    'embed-in-a-nodejs-application': '从共享清单中只加载已批准的包',
+    'limit-a-shared-manifest-to-approved-plugins': '从共享清单中只加载已批准的包',
+    'batch-compatibility-checks': '批量检测插件兼容性',
+    'choose-a-source': '从哪里找插件',
+    'reuse-a-reviewed-project': '项目接入和部署',
+  },
+  'plugin-compatibility': {
+    'reuse-installed-npm-plugins': '复用已安装的-npm-插件',
+    'run-the-sample': '生成报告',
+    'reuse-the-manifest-in-your-application': '服务启动时复用清单',
+    'add-your-plugin': '为关键工具添加回执检查',
+    'interpret-and-share-results': '读懂结果',
+  },
+  workflow: {
+    'try-a-delivery-estimate': '跑通配送预估',
+    'compose-a-typed-workflow': '用-typescript-组装步骤',
+    'failure-and-cancellation': '取消请求与处理失败',
+  },
+  checkpoint: {
+    'host-responsibilities': '拆成三个业务入口',
+    'decision-and-failure-semantics': '判断能否继续执行',
+    'storage-contract': '选择可恢复的存储',
+  },
+}
+
+// Method names are the reference pages' second-level headings. Reuse their URLs in both languages.
+export function methodIndex({ home, t, icon, source, lang, sourceVersion, esc }, slug) {
+  const rows = apiPages.slice(1).map(row => {
+    const [id, zh, en] = row
+    const body = source(sourceFor(row, lang))
+    const labels = id === 'api'
+      ? Object.keys(JSON.parse(body).paths).map(path => 'POST ' + path)
+      : [...body.matchAll(/^## ([\w.]+)$/gm)].map(match => match[1])
+    const url = home + 'docs/' + id + '/'
+    const links = labels.map(label =>
+      `<a href="${url}#${encodeURIComponent(slug(label))}">${esc(label)}</a>`).join('')
+    return `<section><a href="${url}">${t(zh,en)} ${icon('next')}</a><div>${links}</div></section>`
+  }).join('')
+  const hint = t('查找方法、类型或路径，例如 agent.run、/v1/search', 'Find a method, type or path, e.g. agent.run')
+  return `<section class="method-index">
+    <div><label for="method-filter">${icon('search')}<input type="search" id="method-filter" aria-label="${hint}" placeholder="${hint}"></label>
+    <small>${sourceVersion}</small></div>
+    ${rows}
+    <p role="status" hidden>${t('没有匹配项。试试 search、plugin 或工具。', 'No matches. Try search, plugin or tools.')}</p>
+  </section>`
+}
