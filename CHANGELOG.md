@@ -8,15 +8,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- [Approved plugins](docs/community.md#limit-a-shared-manifest-to-approved-plugins) — `loadApprovedPlugins` selects installed tool plugins from a reviewed manifest by exact npm version or GitHub commit and complete tool list. Available from the root and runtime exports on `main`.
 - **Automated CI Layer & Acyclicity Gate:** Added zero-dependency architecture verification guard [`scripts/check-layers.mjs`](scripts/check-layers.mjs) (`npm run check:layers`) with unit tests ([`test/layers.test.mjs`](test/layers.test.mjs)) and wired it into [`.github/workflows/sdk.yml`](.github/workflows/sdk.yml), enforcing strict 5-layer boundaries, entrypoint isolation, and zero runtime or type-only circular dependencies across all 89 `src/` modules.
 - **Open-Source Governance & Architecture Docs:** Added [`SECURITY.md`](SECURITY.md) (threat model, SDK-enforced boundaries vs deployment responsibilities, private disclosure SLA), [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md), [`CHANGELOG.md`](CHANGELOG.md), bilingual Architecture & ADRs ([`docs/architecture.md`](docs/architecture.md)), and structured GitHub Issue/PR templates under `.github/`.
 - **Modular Subpath Exports (in progress for next preview):** Planned layer-aligned `package.json` subpath exports (`./contracts`, `./runtime`, `./orchestration`, `./knowledge`, `./connectors`, `./governance`, `./gateway`, `./postgres`, `./tooling`) alongside backwards-compatible `.`, `./testing`, and `./native` entrypoints, plus configurable OpenAI-compatible model context/token limits.
 - **Production Observability & Operational Probes (in progress for next preview):** Planned opt-in `/healthz`, `/readyz`, and `/metrics` endpoints, `X-Request-Id` correlation headers, and zero-dependency OpenTelemetry OTLP/JSON trace sink and Prometheus metrics collector.
-- **Upgraded README & GitHub Pages Experience (in progress for next preview):** Redesigned flagship bilingual READMEs, custom architectural SVG diagrams, and modernized GitHub Pages documentation and interactive preview UI.
+- The bilingual homepage now searches the pinned DSH plugin catalog and opens the selected source and language in the starter generator. The README walks through a local order lookup and a community calculator.
 
 ### Changed
 
 - **5-Layer Architecture Refactor:** Reorganized `src/` from a flat layout into five strict unidirectional layers (`L0 contracts` -> `L1 runtime` -> `L2 orchestration / knowledge / connectors` -> `L3 governance / gateway` -> `L4 tooling`) with four root entrypoints (`src/index.ts`, `src/testing.ts`, `src/native.ts`, `src/cli.ts`), preserving public API backwards compatibility while eliminating flat source clutter.
+
+### Fixed
+
+- Generated batch projects import the pinned SDK’s public `checkPluginBatch` API. Building the documentation no longer requires the SDK checkout’s runtime dependencies.
 
 ---
 

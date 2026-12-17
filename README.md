@@ -1,117 +1,103 @@
 <p align="center">
-  <img src="docs/assets/cover.svg" width="100%" alt="DSH App SDK — 零信任企业级 AI Agent 运行时与四语言网关">
-</p>
-
-<h2 align="center">让 AI Agent 安全接入企业系统：密钥隔离、执行中撤权、防重复写入，一套网关打通 TS / Go / Python / Java</h2>
-
-<p align="center">
-  <a href="https://github.com/yuhangwu97/dsh-app-sdk/actions/workflows/sdk.yml"><img src="https://github.com/yuhangwu97/dsh-app-sdk/actions/workflows/sdk.yml/badge.svg" alt="CI SDK Tests"></a>
-  <a href="docs/architecture.md"><img src="https://img.shields.io/badge/Architecture-5_Layers_%C2%B7_0_Cycles-10b981?style=flat-square" alt="5-Layer Architecture · 0 Cycles"></a>
-  <a href=".github/workflows/sdk.yml"><img src="https://img.shields.io/badge/Tests-415_Passing-0ea5e9?style=flat-square" alt="415 Tests Passing"></a>
-  <a href="docs/client-compatibility.md"><img src="https://img.shields.io/badge/SDKs-TS_%C2%B7_Go_%C2%B7_Python_%C2%B7_Java_17-0f766e?style=flat-square" alt="TypeScript · Go · Python · Java 17"></a>
-  <a href="https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11"><img src="https://img.shields.io/badge/Preview-v0.1.0--dev.11-f59e0b?style=flat-square" alt="Preview v0.1.0-dev.11"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-64748b?style=flat-square" alt="MIT License"></a>
+  <a href="https://yuhangwu97.github.io/dsh-app-sdk/"><img src="site/assets/sdk-banner.svg" width="100%" alt="DSH App SDK · 基于 DeepSeek Harness 的开源 Agent SDK"></a>
 </p>
 
 <p align="center">
-  <a href="README.en.md"><strong>English</strong></a> ·
-  <a href="#10-秒看懂代码">10 秒看懂</a> ·
-  <a href="#四语言能力一览">四语言 SDK</a> ·
+  <a href="README.en.md">English</a> ·
+  <a href="https://yuhangwu97.github.io/dsh-app-sdk/"><strong>官网</strong></a> ·
   <a href="#快速开始">快速开始</a> ·
+  <a href="https://yuhangwu97.github.io/dsh-app-sdk/preview/plugins/">插件目录</a> ·
+  <a href="https://yuhangwu97.github.io/dsh-app-sdk/preview/connect/">生成示例项目</a> ·
   <a href="README.zh-CN.md">中文开发指南</a> ·
-  <a href="docs/architecture.md">架构设计</a> ·
-  <a href="SECURITY.md">安全模型</a> ·
-  <a href="https://yuhangwu97.github.io/dsh-app-sdk/preview/">在线预览 ↗</a>
+  <a href="LICENSE">MIT</a>
 </p>
 
----
+**DSH App SDK** 是基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的开源 SDK。用它把业务 API、知识库和现有 DSH 插件接到同一个 Agent。例如，客服 Agent 可以查询订单、核对退货政策、调用计算器，再起草回复。
 
-基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 构建的企业级 AI Agent 运行时与多租户网关，直接复用已有 Dify / RAGFlow / PostgreSQL / MCP / Skills 与业务 API，无需推翻现有架构。
-
-## 核心优势
-
-- **零信任隔离**：模型 API 密钥与数据权限永不离开宿主进程；子进程默认禁用 Shell / FS 内置工具，每次模型调用、工具执行与引用重载前实时重验身份，执行中途撤权（TOCTOU）立即中断。
-- **生产级可靠**：PostgreSQL `FORCE RLS` 数据库级多租户隔离 + 审批后下游回执对账（绝不盲目重试不确定写入）+ 内置 OpenTelemetry / Prometheus 与 `/healthz`、`/readyz`、`/metrics` 探针。
-- **四语言一等公民**：TypeScript 进程内原生嵌入，Go、Python（同步 + `asyncio` 异步）与 Java 17（Spring Boot Starter）全量对等支持 6 大网关接口、SSE 实时进度、并发工作流、409 部分同步回执与运维探针。
-
-## 10 秒看懂代码
-
-在宿主侧用 `tool()` 强制执行业务鉴权与 Zod 输出裁剪（未声明的内部字段永不泄漏给模型），`createAgent()` 可无缝切换 DeepSeek / OpenAI 兼容模型与离线脚本验证：
-
-```ts
-import { createAgent, tool, z } from '@yuhangwu97/dsh-app-sdk'
-import { scripted } from '@yuhangwu97/dsh-app-sdk/testing'
-
-const lookupOrder = tool({
-  name: 'lookup_order',
-  description: '查询当前客户订单签收后的天数。',
-  input: z.object({ id: z.string().min(1) }),
-  output: z.object({ daysSinceDelivery: z.number().int().nonnegative() }),
-  authorize: (p, { id }) => p.tenant === 'shop' && isOrderOwner(p.user, id),
-  execute: ({ id }) => findOrder(id), // Zod 自动裁剪敏感字段后再返回给隔离 DSH 子进程
-})
-
-const agent = createAgent({
-  tools: [lookupOrder],
-  requiredTools: ['lookup_order'],
-  model: process.env.DEEPSEEK_API_KEY
-    ? { apiKey: process.env.DEEPSEEK_API_KEY } // 或 { protocol: 'openai', baseURL, name }
-    : { script: scripted({ tool: 'lookup_order', args: { id: 'A41' } }, '订单 A41 还剩 4 天退货期。') },
-})
-const result = await agent.run('订单 A41 还能退货吗？', { tenant: 'shop', user: 'lin' })
-```
-
-## 四语言能力一览
-
-所有客户端共享同一套多租户网关与安全边界（完整能力矩阵见 [客户端兼容性](docs/client-compatibility.md)）：
-
-| 语言 / 运行时 | 网关 6 大接口 | SSE 进度流 | 并发工作流 | 409 部分同步回执 | 健康 / 指标 / `X-Request-Id` | 文档与示例 |
-| --- | --- | --- | --- | --- | --- | --- |
-| **TypeScript** (Node 24.9+) | 进程内直调 + HTTP 宿主 | 原生发射 | `dag()` + `durableWorkflow()` | `reportPartial` | `/healthz` `/readyz` `/metrics` + OTel | [Node.js SDK](docs/node-api.zh-CN.md) · [模板](examples/templates/README.md) |
-| **Go** (1.22+) | `Run/Chat/Team/Search/Ask/Sync` | 回调流式 | `Workflow` + `Parallel` / `ParallelStep` | `ReportPartial` + `AsSyncConflict` | `Healthz/Readyz/Metrics` + `WithRequestID` | [Go SDK](clients/go/README.md) · [示例](clients/go/examples/workflow/main.go) |
-| **Python** (3.10+) | 同步 `Client` + `AsyncDshClient` | 同步/异步回调 | `Workflow` & `AsyncWorkflow` (`parallel`) | `report_partial` + `SyncConflictError` | `healthz/readyz/metrics` + `request_id` | [Python SDK](clients/python/README.md) · [示例](clients/python/examples/workflow.py) |
-| **Java 17** (Spring Boot) | `DshClient` / `DshGateway` + Starter | `GatewayEvent` 流式 | `DshWorkflow` (`step/branch/parallel`) | `reportPartial` + `DshException.completed()` | `healthz/readyz/metrics` + `X-Request-Id` | [Java SDK](clients/java/README.md) · [示例](clients/java/examples/support) |
-| **任意语言 (HTTP)** | [OpenAPI 3.1](docs/openapi.json) | `text/event-stream` | 服务端持久化审批流 | `reportPartial: true` | `GET /healthz` `/readyz` `/metrics` | [HTTP 协议](docs/http.md#中文说明) · [可观测性](docs/observability.md) |
-
-## 核心架构边界
-
-<p align="center">
-  <img src="docs/assets/security-boundary.svg" width="100%" alt="DSH App SDK 零信任宿主安全边界、隔离子进程运行时与多语言网关架构图">
-</p>
-
-外部 TS / Go / Python / Java 服务仅携带业务登录会话调用网关，不接触模型密钥；Node.js 宿主统一把控身份映射、租户授权、知识可见性、配额与审计，DeepSeek Harness 在受控子进程中仅能通过回环代理调用宿主白名单工具。详见 [5 层架构与 ADR](docs/architecture.md) · [安全策略与威胁模型](SECURITY.md)。
+在 **Node.js** 服务里直接导入 SDK，或让 **Go、Python、Java** 服务[调用同一个网关](#四语言能力一览)。业务系统继续管理用户身份、数据权限和最终审批。
 
 ## 快速开始
 
-无需 API 密钥，3 条命令在本地跑通售后并行 DAG 与交互式企业管理控制台（需 **Node.js 24.9+**）：
+用 **Node.js 24.9+** 和 npm，在空目录运行。已有 npm 项目可以只执行第二行来安装 SDK。当前安装源是 [GitHub 预览版 dev.11](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11)，npm 公共包尚未发布。[校验文件与安装说明](docs/distribution.md#中文说明)
 
 ```sh
-git clone --branch v0.1.0-dev.11 --depth 1 https://github.com/yuhangwu97/dsh-app-sdk.git && cd dsh-app-sdk
-npm ci --ignore-scripts && npm run demo:support
-node dist/cli.js console --demo
+npm init -y
+npm install --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz
+npx --no-install dsh-app init support service-desk
+cd service-desk
+npm install --ignore-scripts
+npm start -- A41
 ```
 
-> 已有项目可直接安装 [GitHub 预览包 v0.1.0-dev.11](docs/distribution.md#中文说明)（npm 公共包待发布），或在线体验 [四语言工作流导出](https://yuhangwu97.github.io/dsh-app-sdk/preview/workflow/) 与 [私有化部署试点](https://yuhangwu97.github.io/dsh-app-sdk/preview/deploy/)。
+**订单 A41 还剩 4 天可退。** 输出中的 `remaining` 为 `4`，`receipts` 包含 `return_window`。换成 `npm start -- B12` 看已过期的订单。DSH 和订单工具在本机执行。请保持 `USE_DEEPSEEK` 未设置，使用示例订单和脚本模型，无需 API 密钥。
 
-## 深入文档导航
+打开生成的 [`app.mjs`](examples/templates/support.mjs)，把示例身份换成已验证的登录会话，把订单查询换成自己的 API。也可以从[知识助手、通用 Agent 或审批模板](README.zh-CN.md#从一个业务场景开始)开始。
 
-| 主题 | 入口 |
+## 复用 DSH 开源包
+
+兼容的 DSH 插件可以直接加载。以社区计算器为例，可继续使用上面的示例项目，先预览版本。
+
+```sh
+npx --no-install dsh-app plugins install dsh-calc-tool@0.1.0 --dry-run
+```
+
+> **先审核[插件源码及依赖](https://www.npmjs.com/package/dsh-calc-tool/v/0.1.0)。** 预览只解析来源。带 `--trust` 的安装、工具发现和调用都会执行第三方代码。请在隔离环境运行，限制文件和网络访问。
+
+```sh
+npx --no-install dsh-app plugins install dsh-calc-tool@0.1.0 --trust
+npx --no-install dsh-app plugins tools
+npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}'
+```
+
+预期回执为 `15 + 27 * sqrt(9) = 96`。SDK 将版本和发现的工具写入 `plugins.json`。已有 [GitHub 插件](docs/community.md#install-from-github)可固定到提交，也能[加载本地包或官方 DSH 工具](docs/dsh.md#中文说明)。
+
+<a id="10-秒看懂代码"></a>
+
+### 让 Agent 使用这个插件
+
+在上面的项目里把以下代码保存为 `calc.mjs`。确保清单中只有已审核的计算器。通过服务端环境变量提供密钥，再运行 `node calc.mjs`。这一步会调用 DeepSeek，可能产生费用。
+
+```js
+import { createAgent, loadPlugins } from '@yuhangwu97/dsh-app-sdk'
+
+const apiKey = process.env.DEEPSEEK_API_KEY
+if (!apiKey) throw new Error('请配置 DEEPSEEK_API_KEY')
+
+const plugins = await loadPlugins(new URL('./plugins.json', import.meta.url))
+const agent = createAgent({ model: { apiKey }, plugins })
+const result = await agent.run('请用 calc 计算 15 + 27 * sqrt(9)', {
+  tenant: 'demo', user: 'lin',
+})
+console.log(result.text, result.executedTools)
+```
+
+查看 `executedTools` 确认模型是否调用了 `calc`。接入企业服务时，宿主需根据已认证用户选择允许的插件。直接调用插件工具不会自动检查业务权限。[插件接入指南](docs/community.md#中文说明) · [OpenAI 兼容模型](docs/live-evaluation.md)
+
+> **主分支新增** · [`loadApprovedPlugins` 示例](examples/approved-plugins.mjs)按批准的包版本与完整工具清单加载插件。该接口、多模块子路径和[运维探针](docs/observability.md)需要从 `main` 构建，均未包含在上面的 dev.11 安装包中。
+
+## 四语言能力一览
+
+| 服务端技术栈 | 如何接入 | 示例 |
+| --- | --- | --- |
+| [TypeScript / Node.js 24.9+](docs/node-api.zh-CN.md) | 直接创建 Agent、定义工具或托管网关 | [订单查询与工具授权](examples/templates/support.mjs) |
+| [Go 1.22+](clients/go/README.md) | 使用标准库客户端传递业务会话 | [客服服务](clients/go/examples/support/main.go) |
+| [Python 3.10+](clients/python/README.md) | 通过 `Client` 查询知识和调用 Agent | [客服脚本](clients/python/examples/support.py) |
+| [Java 17 / Spring Boot](clients/java/README.md) | 通过 Maven 客户端或 Starter 接入网关 | [Spring Boot 应用](clients/java/examples/support) |
+
+网关由 Node.js 运行，保管模型密钥并检查租户授权。其他语言可使用 [HTTP 协议](docs/http.md#中文说明)或 [OpenAPI](docs/openapi.json)。SSE 提供处理状态、心跳和最终结果。可跨重启恢复的审批流程由宿主[单独编排](docs/durable.md)。[主分支客户端能力矩阵](docs/client-compatibility.md)
+
+<a id="核心优势"></a>
+<a id="核心架构边界"></a>
+
+## 接入企业系统
+
+| 要解决的问题 | 接入路径 |
 | --- | --- |
-| **中文开发指南** | [README.zh-CN.md](README.zh-CN.md)（完整接入指南、4 套应用模板、15,522 插件快照与子路径导入） |
-| **四语言与协议** | [客户端兼容性](docs/client-compatibility.md) · [HTTP 网关](docs/http.md#中文说明) · [OpenAPI 3.1](docs/openapi.json) |
-| **架构与安全** | [5 层架构与 ADR](docs/architecture.md) · [安全与威胁模型](SECURITY.md) · [PostgreSQL RLS](docs/postgres.md#接入指南) |
-| **可观测与验收** | [可观测性与探针](docs/observability.md) · [六项生产验收](docs/production.md) · [企业管理控制台](docs/console.md) |
-| **已有资产与插件** | [Dify / RAGFlow](docs/rag.md#中文说明) · [MCP 工具](docs/mcp.md#中文说明) · [Agent Skills](docs/skills.md#中文说明) · [社区插件](docs/community.md#中文说明) |
-| **社区与变更** | [贡献指南](CONTRIBUTING.md) · [变更日志](CHANGELOG.md) · [在线官网与预览 ↗](https://yuhangwu97.github.io/dsh-app-sdk/) |
+| 如何让 Agent 只查自己的订单？ | [业务工具与授权](docs/node-api.zh-CN.md) · [多租户网关](docs/tenant-gateway.md) · [组织权限](docs/organization.md) |
+| 如何复用现有知识库和操作手册？ | [Dify / RAGFlow](docs/rag.md) · [MCP](docs/mcp.md) · [Agent Skills](docs/skills.md) · [答案与引用核对](docs/answer-validation.md) |
+| 审批后业务接口超时，如何确认是否已写入？ | [持久化工作流与下游回执](docs/durable.md#reconcile-an-uncertain-step) · [审计记录](docs/audit.md) |
+| 上线前要验证什么？ | [安全边界](SECURITY.md) · [隔离部署](docs/enterprise.md) · [已有验证记录](docs/production-checks.md) · [目标环境验收](docs/production.md) |
 
-> **诚实验证边界**：自动化已覆盖 5 层单向门禁（97 模块 / 0 循环）、415 项测试、打包冒烟、PostgreSQL `FORCE RLS` 隔离、OAuth 执行中途撤权与双容器隔离测试；真实企业 SSO、生产 Dify / RAGFlow 与官方付费 DeepSeek 接口需在你的目标环境联调验证（详见 [README.zh-CN.md](README.zh-CN.md#验证与部署边界)）。
+<a id="深入文档导航"></a>
 
----
-
-<p align="center">
-  <a href="LICENSE">MIT License</a> ·
-  <a href="README.en.md">English README</a> ·
-  <a href="README.zh-CN.md">中文开发指南</a> ·
-  <a href="https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11">Preview v0.1.0-dev.11</a> ·
-  <a href="https://github.com/yuhangwu97/dsh-app-sdk/issues">反馈问题</a>
-</p>
+[架构设计](docs/architecture.md) · [原生 DSH 客户端](docs/dsh.md#native-client) · [开发插件](docs/plugin-development.md) · [贡献指南](CONTRIBUTING.md) · [变更日志](CHANGELOG.md) · [反馈问题](https://github.com/yuhangwu97/dsh-app-sdk/issues)

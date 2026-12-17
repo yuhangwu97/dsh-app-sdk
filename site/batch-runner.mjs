@@ -1,4 +1,4 @@
-import { checkPluginBatch } from '../src/tooling/plugins/batch.ts'
+import { checkPluginBatch } from '@yuhangwu97/dsh-app-sdk'
 import { readFile, writeFile, rename, rm } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 

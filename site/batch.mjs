@@ -1,9 +1,5 @@
-import { build } from 'esbuild'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-
-// Share the checkout's batch logic with downloads. The pinned release supplies
-// the runtime and plugin primitives. No plugin is installed during a site build.
+// Use the public checkPluginBatch export from the exact SDK in the generated lockfile.
+// Never bundle the checkout’s private runtime or install plugins during a site build.
 export async function buildBatch({ source, put, receipts }) {
   const samples = JSON.parse(source('examples/plugin-batch.json'))
   for (const sample of samples) {
@@ -18,27 +14,7 @@ export async function buildBatch({ source, put, receipts }) {
       throw Error('Batch fixtures differ from the checked release')
   }
   put('assets/batch-samples.json', JSON.stringify(samples, null, 2) + '\n')
-  const root = fileURLToPath(new URL('..', import.meta.url))
-  const result = await build({
-    entryPoints: [join(root, 'site/batch-runner.mjs')],
-    write: false,
-    bundle: true,
-    platform: 'node',
-    format: 'esm',
-    target: 'node24',
-    plugins: [
-      {
-        name: 'use-pinned-runtime',
-        setup(build) {
-          build.onResolve(
-            { filter: /^(\.\/(core|community-install|plugin-call|plugins)\.js|zod)$/ },
-            () => ({ path: '@yuhangwu97/dsh-app-sdk', external: true }),
-          )
-        },
-      },
-    ],
-  })
-  put('assets/batch-runner.txt', result.outputFiles[0].text)
+  put('assets/batch-runner.txt', source('site/batch-runner.mjs'))
 }
 
 export function batchPanel({ base, home, t, icon }) {

@@ -16,6 +16,7 @@
     "apps/console",
     "examples",
     "docs",
+    "site/assets/sdk-banner.svg",
     "README.zh-CN.md",
     "README.en.md",
     "scripts/check-rag.mjs"

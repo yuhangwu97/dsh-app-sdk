@@ -8,6 +8,7 @@ const $$ = (sel) => Array.from(document.querySelectorAll(sel))
 const on = (id, fn) => {
   if ($(id)) $(id).addEventListener('click', fn)
 }
+if (!/Mac|iPhone|iPad/.test(navigator.platform)) $('#search kbd').textContent = 'Ctrl K'
 const syncThemeButton = () => {
   const btn = $('#theme')
   if (!btn) return

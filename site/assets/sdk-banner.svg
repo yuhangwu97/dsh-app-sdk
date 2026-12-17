@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="266" viewBox="0 0 1200 266" role="img" aria-label="DSH App SDK — Open-source agent SDK for DeepSeek Harness">
+  <defs>
+    <linearGradient id="bg" x2="1" y2=".3"><stop stop-color="#0c142f"/><stop offset=".64" stop-color="#112353"/><stop offset="1" stop-color="#123f9e"/></linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.2" fill="#88c6ff" opacity=".28"/></pattern>
+    <linearGradient id="wire"><stop stop-color="#4684ff" stop-opacity="0"/><stop offset=".63" stop-color="#629dff"/><stop offset="1" stop-color="#85e6ff"/></linearGradient>
+    <path id="line" d="M600 0h142c88 0 110 92 194 92h264"/>
+  </defs>
+  <rect width="1200" height="266" rx="20" fill="url(#bg)"/>
+  <rect x="545" width="645" height="266" fill="url(#grid)"/>
+  <g stroke="url(#wire)" stroke-width="2" fill="none">
+    <use href="#line" y="14"/><use href="#line" y="26"/><use href="#line" y="38"/>
+    <g transform="translate(0 266) scale(1 -1)"><use href="#line" y="14"/><use href="#line" y="26"/><use href="#line" y="38"/></g>
+  </g>
+  <g transform="translate(856 71) scale(3.1)">
+    <rect width="40" height="40" rx="11" fill="#2154ed" stroke="#7199ff" stroke-width=".55"/>
+    <path d="M10 9h11a11 11 0 0 1 0 22H10l5.5-5.5H21a5.5 5.5 0 0 0 0-11h-5.5Z" fill="white"/>
+    <path d="m8 14 6 6-6 6h6l6-6-6-6z" fill="#9fe7ff"/>
+  </g>
+  <g fill="#96e6ff"><circle cx="780" cy="44" r="5"/><circle cx="1040" cy="106" r="5"/><circle cx="1104" cy="148" r="5"/></g>
+  <g font-family="Inter, -apple-system, Segoe UI, Arial, sans-serif">
+    <text x="64" y="138" fill="#fff" font-weight="700" font-size="78" letter-spacing="-3">DSH App SDK</text>
+    <text x="68" y="191" fill="#c1d8ff" font-size="28">Open-source agent SDK for DeepSeek Harness</text>
+  </g>
+</svg>

@@ -1,4 +1,5 @@
-import { heroMetrics, codeTabs, bentoFeatures, previewTools } from './content.mjs'
+import { homeExamples, sdkLanguages } from './content.mjs'
+import { pluginFinder } from './plugin-finder.mjs'
 
 const icons = {
   search: 'M20 20l-5-5M17 10a7 7 0 1 1-14 0a7 7 0 1 1 14 0',
@@ -52,10 +53,11 @@ export function renderShell({
   release,
 }) {
   const links = [
-    ['docs/quickstart/', t('文档', 'Docs')],
-    ['articles/', t('技术文章', 'Articles')],
-    ['preview/', t('开发预览', 'Preview')],
-    ['docs/api/', t('接口参考', 'API')],
+    ['docs/quickstart/', t('文档', 'Docs'), path.startsWith('docs/') && path !== 'docs/api/'],
+    ['preview/connect/', t('DSH 插件', 'DSH plugins'), path === 'preview/connect/'],
+    ['preview/', t('在线体验', 'Playground'), path.startsWith('preview/') && path !== 'preview/connect/'],
+    ['docs/api/', 'API', path === 'docs/api/'],
+    ['articles/', t('技术文章', 'Articles'), path.startsWith('articles/')],
   ]
   const label = t('搜索文档', 'Search docs')
   const brand = `<a class="brand" href="${home}"><img src="${base}assets/icon.svg" width="32" height="32" alt=""><span>DSH App SDK</span></a>`
@@ -74,12 +76,13 @@ export function renderShell({
 <link rel="icon" href="${base}assets/icon.svg">
 <script>try{const s=localStorage.getItem('dsh-app-theme');document.documentElement.dataset.theme=s||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
 <link rel="stylesheet" href="${base}assets/site.css">
+${path === '' ? '<link rel="stylesheet" href="' + base + 'assets/home.css">' : ''}
 <script type="module" src="${base}assets/site.js"></script></head>
 <body>
 <a class="skip" href="#main">${t('跳到正文', 'Skip to content')}</a>
-<header><div class="top wrap">
+<header><div class="top wrap${path === '' ? ' compact' : ''}">
 ${brand}
-<nav id="topnav" aria-label="${t('主导航', 'Primary')}">${links.map(([url, text]) => `<a href="${home + url}" ${path === url || (url === 'docs/quickstart/' && path.startsWith('docs/') && path !== 'docs/api/') || (['articles/', 'preview/'].includes(url) && path.startsWith(url)) ? 'aria-current="page"' : ''}>${text}</a>`).join('')}</nav>
+<nav id="topnav" aria-label="${t('主导航', 'Primary')}">${links.map(([url, text, current]) => `<a href="${home + url}"${current ? ' aria-current="page"' : ''}>${text}</a>`).join('')}</nav>
 <div class="actions"><button id="search" type="button" aria-label="${label}">${icon('search')}<span>${label}</span><kbd>⌘ K</kbd></button>
 <a class="locale" href="${other + path}" aria-label="${t('Switch to English', '切换到中文')}">${t('EN', '中')}</a>
 <button id="theme" type="button" aria-label="${t('切换明暗主题', 'Toggle color theme')}"><span class="theme-sun">${icon('sun')}</span><span class="theme-moon">${icon('moon')}</span></button>
@@ -90,14 +93,15 @@ ${body}
 <footer class="site-footer"><div class="wrap compact footer-grid">
   <div class="footer-brand">
     ${brand}
-    <p>${t('基于 DeepSeek Harness 的零信任企业级 AI Agent 运行时与多语言网关。', 'Zero-Trust Enterprise AI Agent Runtime & Multi-Language Gateway built on DeepSeek Harness.')}</p>
+    <p>${t('基于 DeepSeek Harness 的开源 SDK。复用社区插件，把智能体接入现有业务。', 'An open-source SDK for building agents with DeepSeek Harness, community plugins and your own APIs.')}</p>
     <div class="footer-meta"><span>${t('独立社区项目', 'Independent community project')}</span><span>·</span><a href="${github}/blob/main/LICENSE">MIT License</a><span>·</span><a href="${release}">${version}</a></div>
   </div>
   <div class="footer-col">
-    <h4>${t('架构与文档', 'Documentation')}</h4>
+    <h4>${t('开发资源', 'Documentation')}</h4>
     <a href="${home}docs/quickstart/">${t('快速开始', 'Quickstart')}</a>
-    <a href="${home}docs/enterprise/">${t('架构与部署', 'Architecture')}</a>
+    <a href="${home}docs/enterprise/">${t('企业部署', 'Deployment')}</a>
     <a href="${home}docs/api/">${t('OpenAPI 接口参考', 'API Reference')}</a>
+    <a href="${home}docs/community/">${t('复用 DSH 插件', 'Reuse DSH plugins')}</a>
     <a href="${home}articles/">${t('技术文章', 'Engineering Notes')}</a>
   </div>
   <div class="footer-col">
@@ -119,9 +123,6 @@ ${body}
 <div id="matches" aria-live="polite"></div></dialog>
 </body></html>`
 }
-
-const buttons = (t, home) =>
-  `<div class="buttons"><a class="btn primary" href="${home}docs/quickstart/">${t('快速开始', 'Quickstart')} ${icon('arrow')}</a><a class="btn secondary" href="${home}preview/">${icon('play')}${t('实时交互预览', 'Live Interactive Preview')}</a></div>`
 
 function demo(t, full = false) {
   const node = (key, img, label, value) =>
@@ -157,32 +158,7 @@ export function readingList(c) {
   return `<main class="wrap compact" id="main"><div class="intro"><span class="eyebrow">ENGINEERING / DSH</span><h1>${t('技术文章', 'Engineering notes')}</h1><p>${t('沿着一个具体问题读代码。每篇都配有可复现的操作、预期结果和故障排查方法。', 'Explore the code behind a concrete use case. Each guide includes commands, expected results and failure cases.')}</p></div><div class="article-grid">${articles.map((a, i) => articleCard(c, a, i)).join('')}</div></main>`
 }
 
-function enterprisePilot({ t, home, version, sourceVersion }) {
-  return `<section class="wrap compact section" aria-labelledby="pilot-title">
-  <div class="section-head"><div class="section-meta"><span class="eyebrow">${t('业务规则核验', 'GROUNDED VERIFICATION')}</span><h2 id="pilot-title">${t('从报销助手开始企业试点', 'Pilot an expense assistant')}</h2></div>
-  <a class="section-link" href="${home}docs/enterprise-guide/">${t('企业接入与验收', 'Enterprise pilot guide')} ${icon('arrow')}</a></div>
-  <div class="pilot">
-    <div><h3>${t('引用了正确的制度，金额就一定对吗？', 'Right policy, wrong amount?')}</h3>
-    <p>${t('员工按时提交了一张 350 元的住宿发票。制度规定每晚最多报销 400 元。即使助手引用了正确条款，应用仍要核对实际支出。', 'An employee submits a ¥350 hotel receipt on time. The policy caps reimbursement at ¥400 per night. Even with the right citation, the app must check the actual expense.')}</p>
-    <nav class="jump"><a href="${home}preview/pilots/">${t('行业试点与连接器', 'Industry pilots')} ${icon('arrow')}</a>
-    <a href="${home}preview/quality/">${t('知识验收实验室', 'Knowledge test lab')} ${icon('arrow')}</a>
-    <a href="${home}docs/answer-validation/">${t('查看校验规则', 'Check the answer')} ${icon('arrow')}</a>
-    <a href="${home}docs/production-checks/">${t('负载与恢复实测', 'Load and recovery tests')} ${icon('arrow')}</a></nav></div>
-    <div class="claim">
-      <div class="claim-row claim-reject"><span>${t('制度上限', 'Policy limit')}</span><s>¥400</s><em class="badge badge-danger">${t('拒绝', 'Rejected')}</em></div>
-      <div class="claim-row claim-pass"><span>${t('实际支出', 'Actual expense')}</span><strong>¥350</strong><em class="badge badge-ok">${t('通过', 'Accepted')}</em></div>
-      <p>${t('合成示例使用源码', 'Synthetic example from source')} ${sourceVersion} · GitHub ${version}</p>
-    </div>
-  </div></section>`
-}
-
 const archiveName = (version) => 'yuhangwu97-dsh-app-sdk-' + version + '.tgz'
-
-function installLabel({ t, version, npm }) {
-  if (npm.published) return 'npm next · ' + npm.version
-  const channel = version === 'v' + npm.version ? 'GitHub' : t('源码', 'Source')
-  return channel + ' v' + npm.version + ' · npm ' + t('待发布', 'pending')
-}
 
 export function sdkInstall({ t, home, github, version, npm }) {
   const pkg = '@yuhangwu97/dsh-app-sdk'
@@ -196,7 +172,7 @@ export function sdkInstall({ t, home, github, version, npm }) {
   } else if (version === 'v' + npm.version) {
     const download = github + '/releases/download/' + version + '/'
     const file = archiveName(npm.version)
-    instructions = `GitHub Releases · ${version} · ${t('npm 待发布。将安装包下载到项目目录，核对 SHA-256 后运行以下命令。', 'npm publication pending. Download the archive into your project, verify its SHA-256 and run these commands.')}`
+    instructions = `GitHub Releases · ${version} · ${t('npm 待发布。下载到项目目录，核对 SHA-256 后安装。', 'npm publication pending. Download the archive into your project, verify its SHA-256 and run these commands.')}`
     downloads = `<nav><a class="btn primary" href="${download + file}">${icon('download')}${t('下载 Node.js 安装包', 'Download Node.js SDK')} · TGZ</a>
     <a class="btn" href="${download}SHA256SUMS">SHA256SUMS ${icon('download')}</a></nav>`
     commands = 'npm install --ignore-scripts ./' + file + '\nnpx --no-install dsh-app console --demo'
@@ -209,157 +185,115 @@ npm ci --ignore-scripts
 npm run build
 node dist/cli.js console --demo`
   }
-  return `<h2>${t('在本机启动企业管理控制台', 'Run the enterprise console locally')}</h2>
+  return `<h2>${t('安装 SDK，启动本地控制台', 'Install the SDK and run the console')}</h2>
   <p>${instructions}</p>${downloads}
   <div class="snippet"><div><span>Node.js 24.9+</span><button type="button" class="copy">${icon('copy')}${t('复制', 'Copy')}</button></div><pre><code>${commands}</code></pre></div>
   <p>${t('打开终端输出的本机地址，使用合成数据体验审批、预算和验收报告。', 'Open the printed loopback URL to explore approvals, budgets and reports with synthetic data.')} <a href="${home}docs/console/">${t('控制台接入指南', 'Console guide')}</a></p>`
 }
 
-function codeShowcase({ t, home, highlight, esc }) {
-  const tabs = codeTabs
-    .map(
-      (item, i) =>
-        `<button type="button" role="tab" id="tab-${item.id}" aria-controls="panel-${item.id}" aria-selected="${i === 0}" tabindex="${i === 0 ? '0' : '-1'}" data-tab="${item.id}">${esc(item.label)}</button>`,
-    )
-    .join('')
-  const panels = codeTabs
-    .map((item, i) => {
-      const highlighted = highlight ? highlight(item.code, item.lang) : esc(item.code)
-      return `<div class="code-panel" role="tabpanel" id="panel-${item.id}" aria-labelledby="tab-${item.id}"${i === 0 ? '' : ' hidden'}>
-        <div class="snippet code-window">
-          <div>
-            <span class="code-meta"><b>${esc(item.file)}</b><i>${esc(item.runtime)}</i></span>
-            <button type="button" class="copy">${icon('copy')}${t('复制', 'Copy')}</button>
-          </div>
-          <pre tabindex="0"><code>${highlighted}</code></pre>
-        </div>
-        <div class="code-foot">
-          <span>${t('所有客户端共享同一份 OpenAPI 3.1 网关契约与 SSE 协议。', 'All clients share one OpenAPI 3.1 gateway contract and SSE streaming protocol.')}</span>
-          <a class="more" href="${home}docs/${item.doc}/">${t(...item.docLabel)} ${icon('arrow')}</a>
-        </div>
-      </div>`
-    })
-    .join('')
-  return `<section class="wrap compact section" aria-labelledby="sdk-tabs-title">
-  <div class="section-head">
-    <div class="section-meta">
-      <span class="eyebrow">${t('多语言统一接入', 'MULTI-LANGUAGE GATEWAY')}</span>
-      <h2 id="sdk-tabs-title">${t('一套零信任网关，原生支持四种主流语言', 'One gateway, native ergonomics across four languages')}</h2>
-    </div>
-    <a class="section-link" href="${home}docs/api/">${t('OpenAPI 3.1 接口参考', 'OpenAPI 3.1 Reference')} ${icon('arrow')}</a>
-  </div>
-  <div class="code-tabs" data-tabs>
-    <div class="tab-bar" role="tablist" aria-label="${t('选择编程语言', 'Choose SDK language')}">${tabs}</div>
-    ${panels}
-  </div></section>`
+function editor({ t, home, highlight }) {
+  const examples = homeExamples(t)
+  const tabs = examples.map(({ id }, i) =>
+    `<button type="button" role="tab" id="tab-${id}" aria-controls="panel-${id}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}"><span aria-hidden="true">JS</span> ${id}.mjs</button>`,
+  )
+  const panels = examples.map(({ id, doc, code, hint, link }, i) =>
+    `<section class="snippet" role="tabpanel" id="panel-${id}" aria-labelledby="tab-${id}"${i ? ' hidden' : ''}>
+      <pre tabindex="0"><span aria-hidden="true">${code.split('\n').map((_, n) => n + 1).join('\n')}</span><code>${highlight(code, 'js')}</code></pre>
+      <div>
+        <button type="button" class="copy" aria-live="polite">${icon('copy')}${t('复制', 'Copy')}</button>
+        <span>${hint}</span>
+        <a href="${home}docs/${doc}/">${link} ${icon('arrow')}</a>
+      </div>
+    </section>`,
+  )
+  return `<div class="sdk-editor" data-tabs>
+    <div role="tablist" aria-label="${t('Node.js 示例', 'Node.js examples')}">${tabs.join('')}</div>
+    ${panels.join('')}
+  </div>`
 }
 
-function bentoShowcase({ t, home }) {
-  const cards = bentoFeatures
-    .map((item) => {
-      const pills = item.pills
-        ? `<div class="bento-pills">${item.pills.map((p) => `<span>${p}</span>`).join('')}</div>`
-        : ''
-      const layers = item.layers
-        ? `<div class="layer-stack" aria-label="${t('五层架构', 'Five-layer architecture')}">${item.layers
-            .map(
-              (layer) =>
-                `<div class="layer-node"><kbd>${layer.id}</kbd><strong>${t(...layer.name)}</strong><small>${t(...layer.desc)}</small></div>`,
-            )
-            .join('')}</div>`
-        : ''
-      return `<article class="bento-card bento-${item.span}">
-        <div class="bento-top"><span class="icon-well">${icon(item.icon)}</span><span class="bento-kicker">${t(...item.kicker)}</span></div>
-        <h3>${t(...item.title)}</h3>
-        <p>${t(...item.desc)}</p>
-        ${pills}${layers}
-        <a class="bento-link" href="${home}docs/${item.doc}/">${t(...item.docLabel)} ${icon('arrow')}</a>
-      </article>`
-    })
-    .join('')
-  return `<section class="wrap compact section" aria-labelledby="capabilities-title">
-  <div class="section-head">
-    <div class="section-meta">
-      <span class="eyebrow">${t('核心架构与安全保障', 'ARCHITECTURE & GUARANTEES')}</span>
-      <h2 id="capabilities-title">${t('为生产环境零信任 Agent 打造', 'Engineered for zero-trust enterprise production')}</h2>
-    </div>
-    <a class="section-link" href="${home}docs/integrations/">${t('查看集成示例', 'Integration guide')} ${icon('arrow')}</a>
-  </div>
-  <div class="bento-grid">${cards}</div></section>`
-}
-
-function interactiveHub({ t, home, base }) {
-  const cards = previewTools
-    .map((tool) => {
-      const href = tool.key ? `${home}preview/${tool.key}/` : `${home}preview/`
-      return `<a class="hub-card" href="${href}">
-        <div class="hub-card-top"><span class="icon-well sm">${icon(tool.icon)}</span><span class="hub-tag">${t(...tool.tag)}</span></div>
-        <h3>${t(...tool.title)} ${icon('arrow')}</h3>
-        <p>${t(...tool.desc)}</p>
-      </a>`
-    })
-    .join('')
-  return `<section class="wrap compact section" aria-labelledby="preview-hub-title">
-  <div class="section-head">
-    <div class="section-meta">
-      <span class="eyebrow">${t('浏览器在线实验室', 'INTERACTIVE PREVIEW HUB')}</span>
-      <h2 id="preview-hub-title">${t('免账号、免密钥，直接在浏览器验证全链路能力', 'Test workflows, plugins & compliance live in your browser')}</h2>
-    </div>
-    <a class="section-link" href="${base}preview/plugins/">${t('浏览插件市场快照', 'Plugin directory')} ${icon('open')}</a>
-  </div>
-  <div class="hub-cards">${cards}</div></section>`
+function languageBar({ home, t }) {
+  const links = sdkLanguages.map(([slug, name, runtime]) =>
+    `<a href="${home}docs/${slug}/"><strong>${name} ${icon('open')}</strong><span>${runtime}</span></a>`,
+  )
+  return `<nav class="sdk-languages" aria-label="${t('按语言查看文档', 'SDK guides by language')}">
+    <div class="wrap compact">${links.join('')}</div>
+  </nav>`
 }
 
 export function landing(c) {
-  const { t, home, base, articles } = c
-  const metrics = heroMetrics
-    .map(
-      (m) =>
-        `<div class="metric-item"><strong>${t(m.valueZh, m.value)}</strong><span>${t(...m.label)}</span></div>`,
-    )
-    .join('')
-  return `<main id="main">
-  <section class="hero">
-    <div class="hero-glow" aria-hidden="true"></div>
-    <div class="wrap compact hero-grid">
-      <div class="pitch">
-        <a class="tag" href="#install"><i></i><span>${installLabel(c)}</span>${icon('down')}</a>
-        <h1>${t('零信任企业级<br><em>AI Agent 运行时</em>', 'Zero-Trust Enterprise<br><em>AI Agent Runtime</em>')}</h1>
-        <p>${t('基于 DeepSeek Harness 的企业级 AI Agent 运行时与多语言网关。宿主隔离模型凭据，在运行中核验数据权限与引用，让工作流在人工审批与重启后安全恢复。', 'Zero-Trust Enterprise AI Agent Runtime & Multi-Language Gateway built on DeepSeek Harness. Keep credentials in the host, enforce permissions mid-flight, and resume durable approvals safely.')}</p>
-        ${buttons(t, home)}
-        <nav class="jump" aria-label="${t('企业快捷入口', 'Enterprise shortcuts')}">
-          <a href="${home}docs/console/">${t('企业管理控制台', 'Enterprise console')} ${icon('arrow')}</a>
-          <a href="${home}docs/production/">${t('六项生产验收', 'Production checks')} ${icon('arrow')}</a>
-          <a href="${home}preview/acceptance/">${t('企业验收中心', 'Enterprise checks')} ${icon('arrow')}</a>
-          <a href="${home}docs/enterprise-guide/">${t('企业接入与验收', 'Enterprise pilot guide')} ${icon('arrow')}</a>
-          <a href="${home}preview/deploy/">${t('私有化部署包', 'Private deployment kit')} ${icon('arrow')}</a>
-        </nav>
+  const { t, home, base, version, release } = c
+  const guide = (path, zh, en) => `<a href="${home + path}">${t(zh, en)} ${icon('arrow')}</a>`
+  return `<main id="main" class="sdk-home">
+  <section class="sdk-intro" aria-labelledby="home-title">
+    <div class="wrap compact sdk-split">
+      <div class="sdk-copy">
+        <a class="sdk-release" href="${release}">${icon('boxes')} ${version} · ${t('开源预览版', 'Open-source preview')} ${icon('next')}</a>
+        <h1 id="home-title">${t('把 <em>AI Agent</em><br>接入现有业务', 'Build <em>AI agents</em><br>for your stack')}</h1>
+        <p>${t('基于 DeepSeek Harness 的开源 SDK。让智能体调用你的业务 API、检索企业知识库，直接复用 DSH 社区插件。', 'An open-source SDK built on DeepSeek Harness. Connect agents to your APIs and knowledge bases, and reuse DSH community plugins.')}</p>
+        <div class="buttons">
+          <a class="btn primary" href="#install">${t('安装 SDK', 'Install SDK')} ${icon('arrow')}</a>
+          <a class="btn" href="#plugins">${icon('plug')} ${t('探索插件', 'Explore plugins')}</a>
+        </div>
+      </div>
+      ${editor(c)}
+    </div>
+  </section>
+  ${languageBar(c)}
+  <section class="wrap compact sdk-section" id="plugins" aria-labelledby="plugins-title">
+    <div class="sdk-heading">
+      <div>
+        <h2 id="plugins-title">${t('复用现成的 DSH 插件', 'Reuse existing DSH plugins')}</h2>
+        <p>${t('从 npm 或 GitHub 选择兼容的插件，生成带调用示例的项目，无需手写适配器。', 'Generate a starter from a compatible npm package or GitHub repository. The SDK discovers the tools for you.')}</p>
+      </div>
+      <a class="more" href="${base}preview/plugins/">${t('浏览插件市场', 'Browse directory')} ${icon('open')}</a>
+    </div>
+    ${pluginFinder(c)}
+    <nav class="jump" aria-label="${t('插件开发', 'Plugin development')}">
+      ${guide('docs/community/', '接入 npm 和 GitHub 包', 'Use npm and GitHub packages')}
+      ${guide('preview/compatibility/', '检查插件兼容性', 'Check compatibility')}
+      ${guide('docs/plugin-development/', '开发自己的插件', 'Build a plugin')}
+    </nav>
+  </section>
+  <section class="sdk-workflow" aria-labelledby="workflow-title">
+    <div class="wrap compact sdk-split sdk-section">
+      <div>
+        <h2 id="workflow-title">${t('用一笔订单试跑售后助手', 'Try a support workflow')}</h2>
+        <p>${t('助手同时查退货政策和订单签收日期，算出剩余天数。这个示例在浏览器里使用合成数据，无需模型密钥。', 'The assistant checks a return policy and a delivery date in parallel, then calculates the days remaining. This browser demo uses synthetic data and needs no API key.')}</p>
+        <div class="sdk-guides">
+          ${guide('preview/#trial', '切换订单状态，查看执行记录', 'Try access denial and inspect the trace')}
+          ${guide('docs/rag/', '接入 Dify 或 RAGFlow 知识库', 'Connect Dify or RAGFlow')}
+          ${guide('docs/connectors/', '读取自己的业务数据', 'Read from your business APIs')}
+          ${guide('preview/workflow/', '编排并导出工作流', 'Design and export a workflow')}
+        </div>
       </div>
       ${demo(t)}
     </div>
-    <div class="wrap compact">
-      <div class="metrics-strip" aria-label="${t('核心架构指标', 'Key architecture metrics')}">${metrics}</div>
-    </div>
   </section>
-  ${codeShowcase(c)}
-  ${bentoShowcase(c)}
-  ${interactiveHub(c)}
-  <section class="wrap compact section"><div class="install-card downloads" id="install">${sdkInstall(c)}</div></section>
-  ${enterprisePilot(c)}
-  <section class="wrap compact section" aria-labelledby="articles-title">
-    <div class="section-head"><div class="section-meta"><span class="eyebrow">${t('深入原理', 'DEEP DIVES')}</span><h2 id="articles-title">${t('技术文章', 'Engineering notes')}</h2></div>
-    <a class="section-link" href="${home}articles/">${t('浏览全部', 'Browse all')} ${icon('arrow')}</a></div>
-    <div class="article-grid">${articles.map((a, i) => articleCard(c, a, i)).join('')}</div>
-  </section>
-  <section class="wrap compact band">
-    <div>
-      <span class="eyebrow">${t('开放插件生态', 'DSH ECOSYSTEM')}</span>
-      <h2>${t('探索 DSH 插件市场与知识库验收台', 'Explore the DSH plugin directory & knowledge lab')}</h2>
-      <p>${t('按来源、分类和检测状态筛选社区插件，或切换客户与员工身份在线检验知识召回与越权拦截。', 'Filter community plugins by source, category, and compatibility status, or test knowledge retrieval across reader identities.')}</p>
-    </div>
-    <div class="band-actions">
-      <a class="btn primary" href="${base}preview/plugins/">${t('浏览插件市场', 'Browse plugins')} ${icon('arrow')}</a>
-      <a class="btn" href="${base}preview/knowledge/">${t('知识库验收台', 'Knowledge check')} ${icon('open')}</a>
+  <section class="wrap compact sdk-section" id="install">
+    <div class="downloads sdk-install">${sdkInstall(c)}</div>
+    <div class="sdk-start">
+      <div>
+        <h3>${t('开发第一个 Agent', 'Build your first agent')}</h3>
+        <p>${t('用 TypeScript 直接嵌入 SDK。Go、Python 和 Java 服务通过 HTTP 接入 Node.js 网关。', 'Embed the SDK in TypeScript or connect Go, Python and Java services to the Node.js gateway over HTTP.')}</p>
+        <nav class="jump">
+          ${guide('docs/quickstart/', '快速开始', 'Quickstart')}
+          ${guide('preview/templates/', '下载应用模板', 'Application templates')}
+          ${guide('preview/#downloads', '其他语言安装包', 'Client downloads')}
+        </nav>
+      </div>
+      <div>
+        <h3>${t('接入企业环境', 'Connect your business systems')}</h3>
+        <p>${t('下载项目固定使用 GitHub 预览版。文档跟随 main 更新，部署前请核对版本和目标环境。', 'Downloads use the pinned GitHub preview. Docs follow main. Check your version and deployment environment before rollout.')}</p>
+        <nav class="jump">
+          ${guide('docs/enterprise-guide/', '接入指南', 'Integration guide')}
+          ${guide('preview/pilots/', '行业试点', 'Industry pilots')}
+          ${guide('preview/quality/', '评测知识库', 'Evaluate retrieval')}
+          ${guide('preview/deploy/', '私有化部署', 'Private deployment')}
+          ${guide('docs/production/', '生产检查', 'Production checks')}
+          ${guide('preview/acceptance/', '查看验收报告', 'Check reports')}
+        </nav>
+      </div>
     </div>
   </section>
   </main>`

@@ -236,7 +236,7 @@ for (const lang of ['zh', 'en']) {
     highlight: (code, language) =>
       hljs.getLanguage(language) ? hljs.highlight(code, { language }).value : esc(code),
   }
-  const product = t('企业级 AI Agent 应用开发框架', 'Enterprise AI agent framework')
+  const product = t('基于 DeepSeek Harness 的开源 Agent SDK', 'Open-source agent SDK for DeepSeek Harness')
   const description = t(
     '通过 DeepSeek Harness 接入现有业务系统和知识库，使用多语言 SDK 构建 Agent、工作流和插件。',
     'Build agents with DeepSeek Harness, existing knowledge bases, business APIs and DSH plugins.',
