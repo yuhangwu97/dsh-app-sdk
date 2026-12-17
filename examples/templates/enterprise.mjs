@@ -14,6 +14,11 @@ if (!/^[A-Za-z0-9._~+/-]{32,512}=*$/.test(env.DSH_SESSION_TOKEN ?? ''))
 const digest = (token) => createHash('sha256').update(token).digest()
 const expected = digest(env.DSH_SESSION_TOKEN)
 const principal = { tenant: 'local', user: 'operator' }
+// Replace with a revocable session lookup for real callers. Both routes use this check.
+function authenticate(token) {
+  return token && timingSafeEqual(digest(token), expected) ? principal : null
+}
+
 const live = env.DSH_LIVE_MODEL === '1'
 if (live && !env.DEEPSEEK_API_KEY?.trim()) throw Error('Set DEEPSEEK_API_KEY for live use')
 if (!live && (env.DSH_TRUST_CALC === '1' || env.DSH_ENABLE_TICKETS === '1'))
@@ -26,18 +31,19 @@ await syncKnowledge(knowledge, {
   source: 'workbench',
   changes: [{ op: 'upsert', id: 'handbook', readers: [principal.user], markdown }],
 })
+const modes = live ? ['search', 'ask', 'run'] : ['search']
+const capabilities = await businessCapabilities(principal, env)
 const gateway = createTenantGateway({
-  // One local operator. Replace this with a revocable session lookup for each real caller.
-  authenticate: token => timingSafeEqual(digest(token), expected) ? principal : null,
+  authenticate,
   tenants: [{
     tenant: principal.tenant,
-    authorizeOperation: (_, op) => op === 'search' || (live && (op === 'run' || op === 'ask')),
+    authorizeOperation: (_, op) => modes.includes(op),
     knowledge,
     agent: {
       model: live ? { apiKey: env.DEEPSEEK_API_KEY } : undefined,
       maxModelCalls: 4,
       maxTokens: 1024,
-      ...await businessCapabilities(principal, env),
+      ...capabilities,
     },
   }],
 })
@@ -55,8 +61,30 @@ for (const [file, mime] of [
   assets.set('/' + file, { mime, bytes: await readFile(new URL(file, web)) })
 }
 assets.set('/', assets.get('/index.html'))
-// Report only enabled modes after checking the same local session as the gateway.
-const modes = live ? ['search', 'ask', 'run'] : ['search']
+
+// Only the local operator has access to this entire handbook. Never reuse the
+// preview across users with different document grants.
+function handbookPreview(source) {
+  const chapters = []
+  let remaining = 32 * 1024 - 2 // JSON array brackets
+  for (const section of source.split(/^#[ \t]+/m, 25).slice(1)) {
+    const newline = section.indexOf('\n')
+    if (newline < 0) continue
+    const title = section.slice(0, newline).split('·', 1)[0].trim()
+    const text = section.slice(newline + 1).trim()
+    if (!title || !text) continue
+    const chapter = { title, text }
+    remaining -= Buffer.byteLength(JSON.stringify(chapter)) + (chapters.length ? 1 : 0)
+    if (remaining < 0) break
+    chapters.push(chapter)
+  }
+  return chapters
+}
+
+const tools = []
+if (capabilities.plugins.some(plugin => plugin.tools.includes('calc'))) tools.push('calc')
+if (capabilities.tools.some(tool => tool.name === 'ticket_status')) tools.push('ticket_status')
+const localSession = JSON.stringify({ modes, tools, chapters: handbookPreview(markdown) })
 
 const server = createServer((req, res) => {
   res.setHeader('Cache-Control', 'no-store')
@@ -73,10 +101,11 @@ const server = createServer((req, res) => {
     return res.end(JSON.stringify({ error: { code: 'DENIED' } }))
   }
   if (req.method === 'GET' && req.url === '/session') {
-    const token = req.headers.authorization?.match(/^Bearer (.+)$/i)?.[1]
-    const ok = token && timingSafeEqual(digest(token), expected)
+    const auth = req.headersDistinct.authorization
+    const token = auth?.length === 1 ? /^Bearer +([a-zA-Z0-9._~+/-]+=*)$/i.exec(auth[0])?.[1] : null
+    const ok = authenticate(token) === principal
     res.writeHead(ok ? 200 : 401, { 'Content-Type': 'application/json' })
-    return res.end(JSON.stringify(ok ? { modes } : { error: { code: 'UNAUTHORIZED' } }))
+    return res.end(ok ? localSession : JSON.stringify({ error: { code: 'UNAUTHORIZED' } }))
   }
   const asset = req.method === 'GET' && assets.get(req.url)
   if (!asset) return api(req, res)

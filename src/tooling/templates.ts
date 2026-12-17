@@ -7,7 +7,7 @@ import { AppError } from '../contracts/errors.js'
 
 const templates = ['knowledge', 'general', 'support', 'approval', 'enterprise']
 const enterpriseFiles = ['enterprise.md', 'business.mjs', 'handbook.md']
-const workbench = ['index.html', 'workbench.js', 'workbench.css', 'NOTICE.txt', 'workbench.jsx', 'theme.css', 'build.mjs', 'package.json']
+const workbench = ['index.html', 'workbench.js', 'workbench.css', 'NOTICE.txt', 'workbench.jsx', 'workspace.jsx', 'theme.css', 'build.mjs', 'package.json']
 
 // A preview checkout may be ahead of the public release. Ship its compiled
 // runtime with the scaffold, excluding customer data and unrelated examples.

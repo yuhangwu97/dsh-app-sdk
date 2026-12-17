@@ -6,6 +6,8 @@
 
 用 `enterprise` 模板生成一个 Node.js 服务和基于 **DSH AppFrame 原生组件** 改造的工作台。默认只在本机检索手册，无需模型密钥。
 
+**[直接下载工作空间 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip)** · [SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip.sha256)。解压后按项目中的 README 启动，已包含可编辑的 React 前端、Node.js 网关和 SDK 归档。也可用下面的命令生成同一个项目。
+
 准备 **Node.js 24.9+** 和 Bash。在空目录运行以下命令，已有 npm 项目可跳过第一行。用密码管理器生成独立的 64 位随机十六进制令牌，出现提示时粘贴并按回车，终端不会回显。
 
 ```bash

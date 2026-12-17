@@ -20,6 +20,8 @@ Import the SDK in **Node.js** or [call a shared gateway](#choose-your-client) fr
 
 The `enterprise` template creates a Node.js service and a workbench adapted from **native DSH AppFrame components**. Start with local handbook search. No model key is required.
 
+**[Download the workspace ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip)** · [SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip.sha256). Unzip and follow the included README to run the editable React UI and Node.js gateway. The CLI below generates the same project.
+
 Use **Node.js 24.9+** and Bash in an empty directory. Skip the first line in an existing npm project. Generate a separate random token of 64 hex characters in a password manager. Paste it at the hidden prompt and press Enter.
 
 ```bash

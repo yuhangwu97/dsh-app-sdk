@@ -203,6 +203,7 @@
   border: 1px solid var(--line-strong);
   box-shadow: 0 12px 38px #1026530c;
 }
+.sdk-workbench .buttons { margin: 20px 0 12px; flex-wrap: wrap; }
 .sdk-workbench .downloads { margin: 0; }
 .sdk-workbench .snippet { margin-block: 16px; }
 .sdk-workbench pre { white-space: pre-wrap; overflow-wrap: anywhere; }

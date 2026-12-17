@@ -233,12 +233,17 @@ npm install --ignore-scripts
   return `<section id="install" class="wrap compact sdk-section sdk-split sdk-workbench">
     <div>
       <h2>${t('启动企业工作台', 'Run the enterprise workbench')}</h2>
-      <p>${t('基于 DeepSeek Harness 前端改造，附可编辑的 React 源码。替换 handbook.md 就能检索自己的资料。接入模型后，可开启带引用的问答和业务工具。', 'Customize the DeepSeek Harness UI with the included React source. Replace handbook.md to search your own documents locally. Enable the model for cited answers and business tools.')}</p>
-      <a href="${base}assets/enterprise-workbench.png"><img loading="lazy" src="${base}assets/enterprise-workbench.png" width="1280" height="720" alt="${t('企业工作台运行截图', 'Enterprise workbench screenshot')}"></a>
+      <p>${t('在同一个工作空间里管理对话、检索手册、对照引用。下载完整项目，或用 CLI 生成可改造的 DeepSeek Harness 前端和 Node.js 网关。', 'Search your handbook, manage conversations and inspect sources side by side. Download the project or generate the editable DeepSeek Harness UI and Node.js gateway with the CLI.')}</p>
+      <a href="${base}assets/enterprise-workbench.png"><img loading="lazy" src="${base}assets/enterprise-workbench.png" width="1440" height="900" alt="${t('企业工作台运行截图', 'Enterprise workbench screenshot')}"></a>
+      <div class="buttons">
+        <a class="btn primary" href="${downloads}dsh-workspace.zip">${icon('download')}${t('下载工作空间', 'Get workspace')} · ZIP</a>
+        <a class="btn" href="${downloads}dsh-workspace.zip.sha256">SHA-256</a>
+      </div>
+      <p>${t('解压后按 README.md 启动，无需再运行 init。', 'Unzip and follow README.md. Skip the init step.')}</p>
     </div>
     <div class="downloads">
       <p><strong>${sourceVersion} · main</strong> · ${t('官网滚动构建，内容可能更新。请留存安装包和校验值。', 'Rolling snapshot. Save the archive and checksum for reproducibility.')}</p>
-      <nav><a class="btn primary" href="${downloads + file}">${icon('download')}${t('下载 SDK', 'Get SDK')} · TGZ</a>
+      <nav><a class="btn" href="${downloads + file}">${icon('download')}${t('下载 SDK', 'Get SDK')} · TGZ</a>
       <a class="btn" href="${downloads}SHA256SUMS">SHA-256</a><a class="btn" href="${downloads}SOURCE_COMMIT">Commit</a></nav>
       <div class="snippet"><div><span>Node.js 24.9+ · Bash</span><button class="copy" type="button">${icon('copy')}${t('复制', 'Copy')}</button></div><pre tabindex="0"><code>${commands}</code></pre></div>
       <p>${t('在空目录运行。提示时输入随机生成的 64 位十六进制令牌。打开终端显示的地址，用同一令牌连接后搜索“报销”。', 'Run in an empty directory. Enter a random 64-character hex token when prompted. Open the printed URL, connect with the same token and search for “expenses”.')}</p>

@@ -21,9 +21,19 @@ npm start
 
 Open [the local workbench](http://127.0.0.1:8787/) and search for **expenses** or **leave**. Expect the 30-day receipt deadline or the three-working-day leave rule. Replace `handbook.md` and restart to rebuild the in-memory index. Override `PORT` if necessary. Use the printed 127.0.0.1 origin.
 
+## 使用工作台 · Using the workbench
+
+左侧可以新建或搜索对话、浏览知识库和工具、回看历史。主区可选择快捷任务或输入问题，回答下方可查看引用来源。右侧面板展示手册资料和已启用的工具，窄屏可从知识库或工具入口打开。刷新页面或断开连接会清空本页对话，历史不会自动发送给模型。
+
+Use the left sidebar to start or search conversations, browse the knowledge base and tools, or revisit history. In the main area, pick a quick task or type a question, then review the sources cited below the answer. The right panel shows handbook passages and enabled tools. On narrow screens, open it from the knowledge base or tools menu. Refreshing or disconnecting clears this tab’s conversations. Requests omit previous turns.
+
+登录后，`GET /session` 返回可用模式 `modes`、已启用的工具名 `tools`（`string[]`，可包含 `calc` 和 `ticket_status`）及手册片段 `chapters`（`{title, text}[]`）。工具已启用不代表已执行，实际调用以 `/v1/run` 的结果为准。此模板仅适用于获准阅读整本 `handbook.md` 的本机单用户。上线前，服务端应在每次请求时按当前用户身份和权限筛选模式、工具及资料。
+
+After sign-in, `GET /session` returns available `modes`, enabled tool names in `tools` (`string[]`, optionally including `calc` and `ticket_status`), and handbook passages in `chapters` (`{title, text}[]`). Check the `/v1/run` response for actual tool calls. The local operator has access to the entire handbook. Before deployment, filter modes, tools and passages on the server for each request using the caller’s current identity and permissions.
+
 ## 改造工作台 · Customize the UI
 
-生成目录中的 `web/` 包含已编译页面和可编辑源码。修改 `web/workbench.jsx` 中的品牌、快捷问题与结果组件，调整 `web/theme.css` 中的颜色和排版。只在开发时安装前端依赖，构建后重启 Node.js 服务。
+生成目录中的 `web/` 包含已编译页面和可编辑源码。在 `web/workbench.jsx` 调整会话与结果组件，在 `web/workspace.jsx` 修改品牌、快捷任务和资料面板，调整 `web/theme.css` 中的颜色和排版。只在开发时安装前端依赖，构建后重启 Node.js 服务。
 
 The bundled UI uses the [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) AppFrame, responsive sidebar, conversation layout and message clock. It uses the SDK HTTP gateway for search, answers and agent calls. No desktop shell or filesystem access is exposed. Rebuild from the project root after editing the JSX or theme, then restart the server.
 
@@ -32,13 +42,13 @@ npm install --prefix web --ignore-scripts
 npm run build --prefix web
 ```
 
-`web/NOTICE.txt` 保留上游许可。对话只在当前页面保留，断开连接后清空。每次请求独立发送，历史不会自动交给模型。Keep the notices when redistributing. Disconnect clears this tab’s history. Requests do not include previous turns.
+再分发时保留 `web/NOTICE.txt` 中的上游许可。Keep the upstream notices in `web/NOTICE.txt` when redistributing.
 
 ## 服务接入 · API
 
 | Route | Request | Result |
 | --- | --- | --- |
-| GET `/session` | Bearer token | Enabled modes for this local session |
+| GET `/session` | Bearer token | Available `modes`, enabled `tools` and visible `chapters` |
 | GET `/healthz`, `/readyz` | No credentials | Process health and local startup only |
 | POST `/v1/search` | `{"query":"报销","limit":5}` | Visible passages with IDs and revisions |
 | POST `/v1/ask` | `{"query":"expenses","question":"When are receipts due?"}` | Live answer with citations |

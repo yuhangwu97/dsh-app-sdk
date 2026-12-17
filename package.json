@@ -17,6 +17,7 @@
     "apps/enterprise-web/index.html",
     "apps/enterprise-web/NOTICE.txt",
     "apps/enterprise-web/workbench.jsx",
+    "apps/enterprise-web/workspace.jsx",
     "apps/enterprise-web/theme.css",
     "apps/enterprise-web/build.mjs",
     "apps/enterprise-web/package.json",

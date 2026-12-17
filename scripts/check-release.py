@@ -29,7 +29,7 @@ def verify_npm(archive, package):
     require({'package/dist/index.js', 'package/dist/index.d.ts', 'package/dist/cli.js'} <= expected.keys(),
             'Build the tagged SDK before checking the archive')
     workbench = ('index.html', 'workbench.js', 'workbench.css', 'NOTICE.txt',
-                 'workbench.jsx', 'theme.css', 'build.mjs', 'package.json')
+                 'workbench.jsx', 'workspace.jsx', 'theme.css', 'build.mjs', 'package.json')
     templates = ('enterprise.mjs', 'enterprise.md', 'business.mjs', 'handbook.md')
     for directory, names in [('apps/enterprise-web', workbench), ('examples/templates', templates)]:
         for name in names:
