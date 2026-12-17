@@ -7,7 +7,7 @@ import { AppError } from '../contracts/errors.js'
 
 const templates = ['knowledge', 'general', 'support', 'approval', 'enterprise']
 const enterpriseFiles = [
-  'enterprise.md', 'business.mjs', 'handbook.md',
+  'enterprise.md', 'business.mjs', 'handbook.md', 'studio-host.mjs',
   '.dsh/skills/policy-review/SKILL.md', '.dsh/skills/case-handoff/SKILL.md',
   '.dsh/skills/review-plan/SKILL.md',
 ]
@@ -24,6 +24,10 @@ async function snapshotPreview(file: string) {
     'apps/console/index.html',
     'apps/console/app.js',
     'apps/console/style.css',
+    'apps/console/market.js',
+    'apps/console/market.css',
+    'apps/console/designer.js',
+    'apps/console/designer.css',
     ...workbench.map((name) => 'apps/enterprise-web/' + name),
     ...enterpriseFiles.map((name) => 'examples/templates/' + name),
     'examples/course.mjs',
@@ -62,7 +66,11 @@ export async function scaffoldApp(name: string, dir: string) {
     name: 'dsh-' + name,
     private: true,
     type: 'module',
-    scripts: { start: 'node app.mjs', ...(pilot ? { test: 'node app.mjs --test' } : {}) },
+    scripts: {
+      start: 'node app.mjs',
+      ...(name === 'enterprise' ? { studio: 'dsh-app console --studio' } : {}),
+      ...(pilot ? { test: 'node app.mjs --test' } : {}),
+    },
     dependencies: { [sdk]: archive ? 'file:./' + archive : version },
   }
   const files = [

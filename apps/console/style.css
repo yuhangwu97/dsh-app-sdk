@@ -967,3 +967,14 @@ dialog::backdrop,
     padding-right: 14px;
   }
 }
+
+.org-select, .tenant-card, .tenant-name {display:flex;align-items:center;gap:14px}
+.org-select {color:var(--muted);margin:0 0 12px}
+.org-select select {flex:1}
+#sidebar .nav-item {padding-block:9px;margin-block:3px}
+#sidebar .group-name {margin-block:20px 9px}
+#tenant:hover {color:var(--green)}
+#tenant svg:last-child {width:14px;height:14px}
+.tenant-card {justify-content:space-between;flex-wrap:wrap;padding:24px;margin-bottom:20px}
+.tenant-name>.icon {padding:12px;width:52px;height:52px;background:var(--pale);color:var(--green);border-radius:14px}
+@media(max-width:480px){#environment {display:none}}

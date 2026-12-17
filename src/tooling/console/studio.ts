@@ -1,0 +1,208 @@
+import { createHash } from 'node:crypto'
+import { z } from 'zod'
+import { AppError } from '../../contracts/errors.js'
+import type { Knowledge, Passage } from '../../contracts/knowledge.js'
+import type { Principal } from '../../contracts/principal.js'
+import { markdownKnowledge } from '../../knowledge/adapters/memory.js'
+import { workflow } from '../../orchestration/workflow.js'
+import { searchPlugins } from '../plugins/catalog.js'
+
+const key = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
+const pin = z.string().regex(/^[a-f0-9]{64}$/)
+const fields = {
+  label: z.string().trim().min(1).max(40).regex(/^[^\p{C}]+$/u),
+  instruction: z.string().trim().max(600),
+}
+const step = z.discriminatedUnion('kind', [
+  z.strictObject({ ...fields, kind: z.literal('retrieve') }),
+  z.strictObject({ ...fields, kind: z.literal('agent'), instruction: fields.instruction.min(1) }),
+  z.strictObject({ ...fields, kind: z.literal('plugin'), plugin: key }),
+  z.strictObject({ ...fields, kind: z.literal('review') }),
+])
+export const flowSteps = z.array(step).min(1).max(8)
+  .refine(items => items.every((item, i) => item.kind !== 'review' || i === items.length - 1))
+export type StudioStep = z.infer<typeof step>
+const grants = z.array(z.strictObject({ id: key, pin })).max(100)
+export const studioData = z.strictObject({
+  grants,
+  installed: z.array(z.strictObject({
+    id: key, template: key, steps: flowSteps,
+    release: z.strictObject({ revision: z.int().positive(), steps: flowSteps, grants }).optional(),
+  })).max(500),
+})
+type StudioData = z.infer<typeof studioData>
+const version = z.int().positive()
+export const install = z.strictObject({
+  type: z.literal('install'), version, template: key, id: key,
+  name: z.string().trim().min(1).max(100).regex(/^[^\p{C}]+$/u),
+  budget: z.int().nonnegative(),
+})
+export const flow = z.strictObject({
+  type: z.literal('flow'), version, id: key, steps: flowSteps, publish: z.boolean(),
+})
+export const grant = z.strictObject({
+  type: z.literal('grant'), version, id: key, pin, enabled: z.boolean(),
+})
+const input = z.string().trim().min(1).max(2000)
+export const preview = z.strictObject({ id: key, version, steps: flowSteps, input })
+export const invocation = z.strictObject({ id: key, input, requestId: key })
+export type StudioPreview = z.input<typeof preview>
+export type StudioInvocation = z.input<typeof invocation>
+
+export interface StudioContext {
+  principal: Principal
+  app: string
+  requestId: string
+  input: string
+  instruction: string
+  signal: AbortSignal
+  checkAccess: () => Promise<void>
+}
+export interface StudioPlugin {
+  id: string
+  name: string
+  version: string
+  tools: readonly string[]
+  summary: string
+  /** A reviewed, host-bound operation. Never resolve module paths from a flow. */
+  execute: (context: StudioContext) => string | Promise<string>
+}
+export interface StudioOptions {
+  plugins?: readonly StudioPlugin[]
+  /** Live adapters are only used by runPublished, never by the browser preview. */
+  agent?: (context: StudioContext) => string | Promise<string>
+  knowledge?: Knowledge
+  previewDocuments?: readonly Passage[]
+}
+
+const agent = (label: string, instruction: string): StudioStep => ({ kind: 'agent', label, instruction })
+const lookup: StudioStep = { kind: 'retrieve', label: '检索制度', instruction: '' }
+const review: StudioStep = { kind: 'review', label: '提交人工复核', instruction: '' }
+const redact: StudioStep = { kind: 'plugin', plugin: 'redact', label: '遮盖联系方式', instruction: '' }
+const catalog = [
+  { id: 'policy', name: '制度问答', category: '知识服务', summary: '检索员工手册，按条款回答并保留引用。', steps: [
+    lookup, agent('生成答复', '仅根据检索结果回答，附上段落编号和版本。缺少依据时请转人工。')] },
+  { id: 'support', name: '售后客服', category: '客户服务', summary: '核对售后规则，拟定回复后交由客服确认。', steps: [
+    lookup, agent('起草回复', '根据已查到的售后政策说明办理条件和下一步，不承诺退款。'), review] },
+  { id: 'expense', name: '差旅报销预审', category: '财务协作', summary: '核对时限和所需凭证，生成待复核的申请摘要。', steps: [
+    lookup, agent('核对报销条件', '整理报销时限和需要补充的发票信息，不执行付款。'), review] },
+  { id: 'privacy', name: '联系信息脱敏', category: '数据处理', summary: '用本地规则遮盖文本中的常见手机号与邮箱，交给专人核对。', steps: [redact, review] },
+  { id: 'summary', name: '会议纪要', category: '办公协作', summary: '从会议记录提取决议、责任人和待办事项。', steps: [
+    agent('提取决议', '从会议记录中提取已确认的决议、责任人和时间。'),
+    agent('整理待办', '按责任人分组整理成简洁纪要，未明确的信息标注为待确认。')] },
+  { id: 'handoff', name: '工单交接', category: '客户服务', summary: '遮盖常见联系方式，汇总已知事实和待核对问题。', steps: [
+    redact, agent('编写交接单', '区分已核实记录与用户陈述，整理交接事项，不补写个人信息。'), review] },
+]
+
+const builtins: StudioPlugin[] = [
+  { id: 'redact', name: '内置 · 联系方式脱敏', version: '1.0.0', tools: ['redact'],
+    summary: '本地替换常见邮箱和中国大陆手机号，不能覆盖全部敏感信息。',
+    execute: ({ input }) => input.replace(/[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}/g, '[邮箱]')
+      .replace(/(?<!\d)1[3-9]\d{9}(?!\d)/g, '[手机号]') },
+  { id: 'text-stats', name: '内置 · 文本统计', version: '1.0.0', tools: ['text_stats'],
+    summary: '统计字符和非空行，保留原文供后续节点使用。',
+    execute: ({ input }) => `共 ${Array.from(input).length} 字符，${input.split(/\r?\n/).filter(s => s.trim()).length} 个非空行\n${input}` },
+]
+type Manifest = Pick<StudioPlugin, 'id' | 'name' | 'version' | 'summary' | 'tools'>
+function describe(item: Manifest, available: boolean) {
+  const { id, name, version, summary } = item
+  const tools = [...item.tools]
+  const digest = createHash('sha256').update(JSON.stringify([id, name, version, tools])).digest('hex')
+  return { id, name, version, summary, tools, pin: digest, available }
+}
+function deny(): never { throw new AppError('DENIED') }
+
+export function studioRuntime(tenant: string, options: StudioOptions = {}) {
+  const { agent, knowledge } = options
+  const local = markdownKnowledge()
+  for (const doc of options.previewDocuments ?? [])
+    local.upsert({ tenant, id: doc.id, revision: doc.revision, markdown: doc.text })
+  const registry = new Map(searchPlugins().map(item =>
+    [item.id, describe({ ...item, name: item.package }, false)]))
+  const executors = new Map<string, StudioPlugin['execute']>()
+  for (const item of [...builtins, ...(options.plugins ?? [])]) {
+    if (!key.safeParse(item.id).success || executors.has(item.id) ||
+      !item.name?.trim() || !/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(item.version) ||
+      !Array.isArray(item.tools) || !item.tools.length || item.tools.some(t => !key.safeParse(t).success) ||
+      new Set(item.tools).size !== item.tools.length || typeof item.execute !== 'function')
+      throw new AppError('INVALID_INPUT', 'Invalid studio plugin')
+    registry.set(item.id, describe(item, true))
+    executors.set(item.id, item.execute)
+  }
+
+  function dependencies(steps: StudioStep[], data: StudioData) {
+    const result = new Map<string, string>()
+    for (const step of steps) {
+      if (step.kind !== 'plugin') continue
+      const item = registry.get(step.plugin)
+      if (!item?.available || !data.grants.some(g => g.id === item.id && g.pin === item.pin)) deny()
+      result.set(item.id, item.pin)
+    }
+    return Array.from(result, ([id, pin]) => ({ id, pin }))
+  }
+  function current(item: StudioData['installed'][number], data: StudioData) {
+    if (!item.release) return false
+    try {
+      return JSON.stringify(dependencies(item.release.steps, data)) === JSON.stringify(item.release.grants)
+    } catch { return false }
+  }
+  function view(data: StudioData, apps: { id: string; name: string }[]) {
+    return {
+      catalog: structuredClone(catalog),
+      plugins: structuredClone(Array.from(registry.values())),
+      grants: data.grants.filter(g => registry.get(g.id)?.pin === g.pin && registry.get(g.id)?.available).map(g => g.id),
+      installed: data.installed.map(item => ({
+        id: item.id, template: item.template, name: apps.find(a => a.id === item.id)?.name ?? item.id,
+        steps: item.steps, published: current(item, data),
+        dirty: !!item.release && JSON.stringify(item.steps) !== JSON.stringify(item.release.steps),
+        revision: item.release?.revision, publishedSteps: item.release?.steps,
+      })),
+    }
+  }
+
+  async function run(steps: StudioStep[], request: StudioInvocation, principal: Principal,
+    checkAccess: () => Promise<void>, signal: AbortSignal, previewOnly: boolean) {
+    const trace: { kind: StudioStep['kind']; label: string; output: string }[] = []
+    let chain = workflow<string>()
+    for (const step of steps) {
+      chain = chain.step(async value => {
+        await checkAccess()
+        const ctx = { principal, app: request.id, requestId: request.requestId, input: value,
+          instruction: step.instruction, signal, checkAccess }
+        let output: string
+        switch (step.kind) {
+          case 'retrieve': {
+            const index = previewOnly ? local : knowledge
+            if (!index) throw new AppError('NOT_CONFIGURED')
+            const hits = await index.search(step.instruction || value, principal, 3)
+            if (!hits.length && !previewOnly) throw new AppError('INSUFFICIENT_EVIDENCE')
+            output = hits.length ? [value, ...hits.map(h => `[${h.id} · ${h.revision}] ${h.text}`)].join('\n')
+              : value + '\n（未命中预览资料）'
+            break
+          }
+          case 'agent':
+            if (!previewOnly && !agent) throw new AppError('NOT_CONFIGURED')
+            output = previewOnly ? `[提示词预览] ${step.instruction}\n${value}` : await agent!(ctx)
+            break
+          case 'plugin': {
+            const execute = executors.get(step.plugin)
+            if (!execute) deny()
+            output = previewOnly && !builtins.some(item => item.id === step.plugin)
+              ? `[仅预览，未调用 ${step.plugin}]\n${value}` : await execute(ctx)
+            break
+          }
+          case 'review':
+            output = [previewOnly ? '[预览，未提交审批]' : '[待人工复核]', step.instruction, value].filter(Boolean).join('\n')
+        }
+        if (typeof output !== 'string' || !output.trim() || output.length > 16000)
+          throw new AppError('INVALID_OUTPUT')
+        await checkAccess()
+        trace.push({ kind: step.kind, label: step.label, output })
+        return output
+      })
+    }
+    const output = await chain.run(request.input, principal, signal)
+    return { output, trace }
+  }
+  return { registry, catalog, dependencies, current, view, run }
+}

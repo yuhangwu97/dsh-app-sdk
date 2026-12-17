@@ -30,7 +30,7 @@ export {
 } from './enterprise/report.js'
 export * from './pilots.js'
 export * from './console/console.js'
-export { createConsoleHandler, type ConsoleHttpOptions } from './console/http.js'
+export { createConsoleHandler, createMultiTenantConsoleHandler, type ConsoleHttpOptions, type MultiTenantConsoleHttpOptions } from './console/http.js'
 export * from './enterprise/production-access.js'
 export {
   restoreSchema,

@@ -6,6 +6,12 @@ import type { CheckpointStore } from '../../contracts/storage.js'
 import type { GatewayEvent } from '../../contracts/gateway.js'
 import { parseEnterpriseReport } from '../enterprise/report.js'
 
+import {
+  studioRuntime, studioData, install, flow, grant as pluginGrant, preview, invocation,
+  type StudioInvocation, type StudioOptions, type StudioPreview,
+} from './studio.js'
+export type { StudioContext, StudioOptions, StudioPlugin, StudioStep, StudioPreview, StudioInvocation } from './studio.js'
+
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
 const label = z
   .string()
@@ -30,6 +36,7 @@ const approval = submission.extend({
   reviewer: id.optional(),
 })
 const action = z.discriminatedUnion('type', [
+  install, flow, pluginGrant,
   member.extend({ version, type: z.literal('member') }),
   application.extend({ version, type: z.literal('app') }),
   z.strictObject({
@@ -52,7 +59,7 @@ const event = z.strictObject({
   at: z.iso.datetime(),
   target: id,
   action: z.enum([
-    'bootstrap',
+    'bootstrap', 'install', 'draft', 'publish', 'grant', 'revoke', 'unpublish', 'run',
     'member',
     'app',
     'approve',
@@ -78,6 +85,7 @@ const state = seed.extend({
   approvals: z.array(approval).max(5000).refine(distinct),
   charges: z.array(charge).max(10000).refine(distinct),
   events: z.array(event).max(1000),
+  studio: studioData.default({ grants: [], installed: [] }),
   report: z.unknown(),
 })
 type Data = z.infer<typeof state>
@@ -123,8 +131,9 @@ function checkedReport(input: unknown) {
 }
 
 /** One store-bound tenant. Only the trusted backend may bootstrap or supply a principal. */
-export function createEnterpriseConsole(options: { tenant: string; store: CheckpointStore }) {
+export function createEnterpriseConsole(options: { tenant: string; store: CheckpointStore; studio?: StudioOptions }) {
   const tenant = valid(id, options.tenant)
+  const studio = studioRuntime(tenant, options.studio)
   const store = options.store
   if (typeof store?.read !== 'function' || typeof store.compareAndSwap !== 'function')
     throw new AppError('INVALID_INPUT')
@@ -147,6 +156,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       approvals: [],
       charges: [],
       events: [],
+      studio: { grants: [], installed: [] },
       report: null,
     }
     record(data, 'system', 'bootstrap', tenant)
@@ -199,6 +209,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       members,
       events,
       apps: totals(data),
+      studio: studio.view(data.studio, data.apps),
       report: data.report === null ? null : checkedReport(data.report),
     }
   }
@@ -210,6 +221,45 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         if (user.role !== 'admin' && !(user.role === 'reviewer' && cmd.type === 'review')) deny()
         if (data.version !== cmd.version) conflict()
         switch (cmd.type) {
+          case 'install': {
+            const template = studio.catalog.find(t => t.id === cmd.template)
+            if (!template) throw new AppError('INVALID_INPUT')
+            if (data.apps.some(a => a.id === cmd.id)) conflict()
+            data.apps.push({ id: cmd.id, name: cmd.name, enabled: true, budget: cmd.budget })
+            data.studio.installed.push({ id: cmd.id, template: template.id, steps: structuredClone(template.steps) })
+            record(data, user.id, 'install', cmd.id)
+            break
+          }
+          case 'flow': {
+            const item = data.studio.installed.find(i => i.id === cmd.id)
+            if (!item) deny()
+            const pins = studio.dependencies(cmd.steps, data.studio)
+            item.steps = cmd.steps
+            if (cmd.publish) {
+              requireApp(data, item.id)
+              item.release = { steps: cmd.steps, revision: data.version + 1, grants: pins }
+            }
+            record(data, user.id, cmd.publish ? 'publish' : 'draft', cmd.id)
+            break
+          }
+          case 'grant': {
+            const plugin = studio.registry.get(cmd.id)
+            if (!plugin?.available || plugin.pin !== cmd.pin) conflict()
+            const previous = data.studio.grants.find(g => g.id === cmd.id)
+            if (cmd.enabled && previous?.pin === plugin.pin) conflict()
+            if (!cmd.enabled && !previous) conflict()
+            data.studio.grants = data.studio.grants.filter(g => g.id !== cmd.id)
+            if (cmd.enabled) data.studio.grants.push({ id: cmd.id, pin: plugin.pin })
+            // A new version or later re-grant must never silently restore a release.
+            for (const item of data.studio.installed) {
+              if (item.release?.grants.some(g => g.id === cmd.id)) {
+                delete item.release
+                record(data, user.id, 'unpublish', item.id)
+              }
+            }
+            record(data, user.id, cmd.enabled ? 'grant' : 'revoke', cmd.id)
+            break
+          }
           case 'member': {
             const { version, type, ...item } = cmd
             if (item.id === user.id && (!item.active || item.role !== 'admin')) deny()
@@ -329,6 +379,72 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       conflict()
     return data.version
   }
-  return Object.freeze({ tenant, bootstrap, view, apply, submit, decision, grant, reserve, settle })
+  /** Preview accepts only a tenant administrator's own draft. No model, external calls or writes. */
+  async function runStudio(who: Principal, input: StudioPreview, guard?: () => Promise<void>) {
+    const request = valid(preview, input)
+    const p = identity(who)
+    const check = async () => {
+      await guard?.()
+      const { data } = await load()
+      if (access(data, p).role !== 'admin' || !data.studio.installed.some(i => i.id === request.id)) deny()
+      if (data.version !== request.version) conflict()
+      studio.dependencies(request.steps, data.studio)
+    }
+    await check()
+    return studio.run(request.steps, { ...request, requestId: 'preview' }, p, check, AbortSignal.timeout(15000), true)
+  }
+
+  /** Server-only entry. Revalidate the session, membership, publication and grants between nodes. */
+  async function runPublished(
+    who: Principal,
+    input: StudioInvocation,
+    authorize: (principal: Principal, app: string) => boolean | Promise<boolean>,
+    signal: AbortSignal = AbortSignal.timeout(60000),
+  ) {
+    const request = valid(invocation, input)
+    const p = identity(who)
+    const checkSession = async () => {
+      signal.throwIfAborted()
+      if (typeof authorize !== 'function' || (await authorize(p, request.id)) !== true) deny()
+      signal.throwIfAborted()
+    }
+    function release(data: Data) {
+      requireApp(data, request.id)
+      if (access(data, p).role === 'auditor') deny()
+      const item = data.studio.installed.find(i => i.id === request.id)
+      if (!item?.release || !studio.current(item, data.studio)) deny()
+      return item.release
+    }
+    await checkSession()
+    const { data } = await load()
+    const active = release(data)
+    const reviewing = active.steps.at(-1)?.kind === 'review'
+    if (reviewing && data.approvals.some(a => a.id === request.requestId)) conflict()
+    const check = async () => {
+      await checkSession()
+      if (release((await load()).data).revision !== active.revision) deny()
+    }
+    const result = await studio.run(active.steps, request, p, check, signal, false)
+    await write(p, (next, user) => {
+      if (release(next).revision !== active.revision) deny()
+      if (reviewing) {
+        if (next.approvals.some(a => a.id === request.requestId)) conflict()
+        next.approvals.unshift({
+          id: request.requestId, app: request.id, applicant: p.user, amount: 0, status: 'pending',
+          summary: `应用 ${request.id} · 版本 ${active.revision} · 结果复核`,
+        })
+        record(next, user.id, 'submit', request.requestId)
+      }
+      record(next, user.id, 'run', request.id)
+    }, checkSession)
+    // Intermediate values may contain raw personal data or privileged retrievals.
+    return {
+      output: result.output,
+      trace: result.trace.map(({ kind, label }) => ({ kind, label })),
+      revision: active.revision,
+      approvalId: reviewing ? request.requestId : null,
+    }
+  }
+  return Object.freeze({ tenant, bootstrap, view, apply, submit, decision, grant, reserve, settle, runStudio, runPublished })
 }
 export type EnterpriseConsole = ReturnType<typeof createEnterpriseConsole>

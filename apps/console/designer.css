@@ -1,0 +1,172 @@
+.fd-editor {
+  padding: 0;
+  margin: 0;
+  min-inline-size: 0;
+}
+.designer .empty p { margin: 8px 0 15px }
+.fd-toolbar, .fd-actions, .fd-row, .fd-palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  align-items: center;
+}
+.fd-toolbar {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.fd-toolbar select { max-width: min(290px, 100%); font-weight: 600; padding: 8px 10px }
+.fd-toolbar .badge { margin-right: auto }
+.fd-toolbar button, .fd-actions button { font-size: 13px; padding: 7px 12px }
+.fd-toolbar .plain { color: var(--muted) }
+.fd-toolbar .icon, .fd-preview .icon { width: 16px; height: 16px }
+.fd-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(310px, 39%);
+}
+.fd-layout > * { min-width: 0 }
+.fd-board {
+  padding: 22px;
+  text-align: center;
+  border-radius: 0 0 0 14px;
+  background: radial-gradient(#c9dcd6 0.8px, transparent 1px) 0 0 / 16px 16px, #f5faf8;
+}
+.fd-row { justify-content: space-between; margin-bottom: 10px }
+.fd-palette { justify-content: center; margin: 18px 0 8px }
+.fd-retrieve { --tone: #126ba0; --wash: #e1f2ff }
+.fd-agent { --tone: #7141b3; --wash: #f1eaff }
+.fd-plugin { --tone: #9b530e; --wash: #fff1da }
+.fd-review { --tone: var(--green); --wash: var(--pale) }
+.fd-add {
+  padding: 6px 10px;
+  gap: 5px;
+  font-size: 13px;
+}
+.fd-add .icon { color: var(--tone); width: 16px; height: 16px }
+.fd-flow {
+  margin: 22px auto 6px;
+  width: min(100%, 360px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.fd-end {
+  padding: 4px 20px;
+  border-radius: 20px;
+  background: var(--deep);
+  color: #e6fff5;
+  font-size: 12px;
+  letter-spacing: .06em;
+}
+.fd-connector {
+  width: 2px;
+  height: 22px;
+  position: relative;
+  background: #85b7a8;
+}
+.fd-connector::after {
+  content: '';
+  position: absolute;
+  bottom: 3px;
+  width: 5px;
+  height: 5px;
+  left: -2.5px;
+  border: solid #568d7f;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.fd-step {
+  width: 100%;
+  border: 1px solid #c6dad4;
+  border-radius: 12px;
+  box-shadow: 0 3px 6px #143d3308;
+  padding: 13px 15px;
+  gap: 13px;
+  text-align: left;
+}
+.fd-step[aria-pressed=true] {
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px #18745a21, 0 4px 12px #143d3312;
+}
+.fd-step.fd-over { border: 1px dashed var(--green); background: var(--pale) }
+.fd-text { flex: 1; min-width: 0 }
+.fd-text strong, .fd-text small { display: block; overflow: hidden; text-overflow: ellipsis }
+.fd-text small { margin-top: 2px }
+.fd-index { color: var(--muted); font: 12px monospace }
+.fd-glyph {
+  display: grid;
+  place-items: center;
+  color: var(--tone);
+  background: var(--wash);
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+.fd-rail { border-left: 1px solid var(--line) }
+.fd-inspector, .fd-preview { padding: 22px }
+.fd-inspector .field { grid-template-columns: minmax(0,1fr) }
+.fd-editor textarea {
+  font: inherit;
+  font-weight: 400;
+  color: inherit;
+  padding: 10px 12px;
+  border: 1px solid #cedbd7;
+  border-radius: 8px;
+  resize: vertical;
+  width: 100%;
+  min-width: 0;
+  display: block;
+}
+.fd-editor textarea:read-only { background: var(--bg); color: var(--muted) }
+.fd-actions .fd-remove { margin-left: auto; color: #a43730; border-color: #edd0cb }
+.fd-note { margin-top: 13px; font-size: 13px; color: var(--muted) }
+.fd-preview { border-top: 1px solid var(--line) }
+.fd-preview textarea { margin: 14px 0 7px }
+.fd-trace:not(:empty) {
+  margin-top: 16px;
+  padding: 13px 15px;
+  background: #f0f8f5;
+  border-radius: 10px;
+  font-size: 13px;
+}
+.fd-trace strong { color: var(--green) }
+.fd-trace p {
+  white-space: pre-wrap;
+  max-height: 240px;
+  overflow: auto;
+  margin: 6px 0 10px;
+}
+.fd-trace details { padding: 7px 0; border-top: 1px solid #d7e9e2 }
+.fd-trace summary { font-weight: 550; cursor: pointer }
+@media (max-width: 1070px) {
+  .fd-toolbar, .fd-board, .fd-inspector, .fd-preview { padding: 15px }
+  .fd-toolbar select { max-width: 200px }
+  .fd-toolbar button, .fd-actions button { padding: 6px 9px }
+}
+@media (max-width: 720px) {
+  .fd-layout { display: block }
+  .fd-rail { border-left: none; border-top: 1px solid var(--line) }
+  .fd-board { border-radius: 0 }
+  .fd-toolbar { gap: 7px; justify-content: space-between }
+  .fd-toolbar .badge { margin-right: 0 }
+  .fd-toolbar select { max-width: calc(100% - 87px); flex: 1 1 100% }
+  .fd-toolbar button, .fd-toolbar button.plain { padding: 6px; gap: 4px }
+  .fd-toolbar .plain .icon { display: none }
+  .fd-step { padding: 10px; gap: 10px }
+  .fd-connector { height: 16px }
+}
+.fd-release {
+  margin: 20px auto 0;
+  background: white;
+  text-align: left;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  padding: 10px 14px;
+  font-size: 13px;
+  width: min(100%, 360px);
+}
+.fd-release summary { cursor: pointer; font-weight: 600 }
+.fd-release ol { padding-left: 20px }
+.fd-release li + li { margin-top: 8px }
+.fd-preview .fd-actions { gap: 3px }
+.fd-preview .fd-actions button { padding: 5px 8px }
+.fd-preview .plain { color: var(--green) }

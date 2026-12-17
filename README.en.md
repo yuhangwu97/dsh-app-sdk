@@ -21,6 +21,8 @@ Import the SDK in **Node.js** or [call a shared gateway](#choose-your-client) fr
 
 ## Quickstart
 
+[Open the enterprise app studio](docs/studio.md) to install six templates, edit and publish Agent workflows and manage plugins across tenants. After installing the rolling build below, run `npx --no-install dsh-app console --studio`.
+
 The `enterprise` template creates a Node.js service and a workbench adapted from **native DSH AppFrame components**. Start with local handbook search. No model key is required.
 
 **[Download the workspace ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip)** · [SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip.sha256). Unzip and follow the included README to run the editable React UI and Node.js gateway. The CLI below generates the same project.

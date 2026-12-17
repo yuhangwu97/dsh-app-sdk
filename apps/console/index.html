@@ -7,6 +7,8 @@
     <meta name="referrer" content="no-referrer" />
     <title>企业管理控制台 · DSH App SDK</title>
     <link href="/style.css" rel="stylesheet" />
+    <link href="/market.css" rel="stylesheet" />
+    <link href="/designer.css" rel="stylesheet" />
     <script type="module" src="/app.js"></script>
   </head>
   <body>
@@ -15,7 +17,7 @@
         <div class="wordmark"><span class="brand"></span>DSH App SDK</div>
         <div class="welcome-title">
           <h1>企业 AI 管理控制台</h1>
-          <p>管理成员权限、应用预算和业务审批，核对操作记录与上线验收结果。</p>
+          <p>从应用市场安装模板，编排 Agent，管理企业插件、成员权限与预算。</p>
         </div>
         <svg class="network" viewBox="0 0 640 290" fill="none" aria-hidden="true">
           <g stroke="currentColor" stroke-width="1.4" stroke-linejoin="round">
@@ -47,6 +49,9 @@
           <h2>登录控制台</h2>
           <p id="login-hint">请使用当前组织签发的访问令牌。</p>
           <div id="demos" hidden>
+            <label class="org-select" for="demo-org">演示企业
+              <select id="demo-org"><option value="demo">云帆科技</option><option value="north">北辰制造</option></select>
+            </label>
             <button type="button" class="primary" id="demo-admin">管理员演示</button>
             <div class="pair">
               <button type="button" id="demo-reviewer">审批员演示</button>
@@ -92,7 +97,7 @@
             aria-controls="sidebar"
             aria-expanded="false"
           ></button>
-          <div id="tenant"></div>
+          <a href="#tenants" id="tenant" title="企业与租户"></a>
           <span id="environment"></span>
           <button type="button" id="refresh">刷新</button>
         </header>

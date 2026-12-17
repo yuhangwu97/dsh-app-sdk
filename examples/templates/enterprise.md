@@ -21,6 +21,12 @@ npm start
 
 Open [the local workbench](http://127.0.0.1:8787/) and search for **expenses** or **leave**. Expect the 30-day receipt deadline or the three-working-day leave rule. Replace `handbook.md` and restart to rebuild the in-memory index. Override `PORT` if necessary. Use the printed 127.0.0.1 origin.
 
+## 应用市场与 Agent 编排 · App studio
+
+安装依赖后执行 `npm run studio -- --port 18874`，打开 `http://127.0.0.1:18874/#market`。这是独立的本机双租户演示，重启清空数据。接入实际会话、知识和模型时，请从 `studio-host.mjs` 开始，参阅[开发指南](https://yuhangwu97.github.io/dsh-app-sdk/docs/studio/)。
+
+After installing dependencies, run `npm run studio -- --port 18874` and open `http://127.0.0.1:18874/#market`. This separate two-tenant demo resets on restart. Adapt `studio-host.mjs` for [server integration](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/studio/).
+
 ## 使用工作台 · Using the workbench
 
 左侧可以新建或搜索对话、浏览知识库和工具、回看历史。主区可选择快捷任务或输入问题，回答下方可查看引用来源。右侧面板展示手册资料和已启用的工具，窄屏可从知识库或工具入口打开。刷新页面或断开连接会清空本页对话，历史不会自动发送给模型。

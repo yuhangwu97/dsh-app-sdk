@@ -1,0 +1,153 @@
+.mk-toolbar, .mk-controls, .mk-switch, .mk-caption, .mk-header, .mk-footer,
+.mk-package, .mk-tags, .mk-affected, .mk-deps, .mk-detail > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.mk-toolbar, .mk-footer, .mk-deps, .mk-caption {justify-content: space-between}
+.mk-toolbar, .mk-footer, .mk-deps, .mk-package, .mk-tags, .mk-affected {flex-wrap: wrap}
+.mk-switch {
+  padding: 4px;
+  gap: 3px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: #eaf0ee;
+}
+.mk-switch button {
+  border: 0;
+  padding: 7px 12px;
+  background: transparent;
+  color: #526b66;
+  border-radius: 7px;
+  font-size: 13px;
+}
+.mk-switch span {font-variant-numeric: tabular-nums; font-weight: 500}
+.mk-switch button[aria-pressed=true] {
+  background: white;
+  color: var(--green);
+  box-shadow: 0 1px 4px #143d331c;
+}
+.mk-switch button:hover {color: var(--green)}
+.mk-controls input {width: clamp(218px, 20vw, 310px)}
+.mk-controls input, .mk-controls select {padding: 9px 12px}
+.mk-caption {font-size: 13px; color: var(--muted); margin: 15px 0 10px}
+.mk-root .empty button {margin-left: 10px}
+.mk-grid, .mk-list {display: grid; gap: 16px}
+.mk-grid {grid-template-columns: repeat(3, minmax(0, 1fr))}
+.mk-list {grid-template-columns: minmax(0, 1fr); gap: 12px}
+.mk-card, .mk-plugin {
+  padding: clamp(18px, 1.65vw, 24px);
+  transition: box-shadow .15s, border-color .15s;
+}
+.mk-card:hover, .mk-plugin:hover {border-color: #c6dad4; box-shadow: 0 5px 16px #15403909}
+.mk-card {display: flex; flex-direction: column; gap: 14px}
+.mk-title {flex: 1; min-width: 0}
+.mk-title small {margin-bottom: 2px; font-weight: 500}
+.mk-mark {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  background: var(--pale);
+  color: var(--green);
+  flex: none;
+}
+.mk-mark .icon {width: 24px; height: 24px}
+.mk-support {color: #3166b3; background: #e9f1ff}
+.mk-expense {color: #9c5b0f; background: #fff3df}
+.mk-privacy {color: #7553a6; background: #f3edff}
+.mk-summary {color: #076c83; background: #def5fb}
+.mk-handoff {color: #ad4b36; background: #ffece7}
+.mk-npm {background: #f0f3f7; color: #536584}
+.mk-description {color: #526963; line-height: 1.75}
+.mk-description small {margin-top: 3px; font-variant-numeric: tabular-nums}
+.mk-card .mk-description {flex: 1}
+.mk-warning {color: #895100}
+.mk-detail > summary {
+  list-style: none;
+  cursor: pointer;
+  font-weight: 560;
+  color: var(--green);
+  font-size: 13px;
+  gap: 5px;
+  width: fit-content;
+}
+.mk-detail > summary small {margin-left: 5px}
+.mk-detail > summary::-webkit-details-marker {display: none}
+.mk-detail > summary .icon {width: 15px; height: 15px}
+.mk-detail[open] > summary .icon {transform: rotate(90deg)}
+.mk-steps {
+  font-size: 13px;
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 15px 12px;
+  border-radius: 10px;
+  background: #f6f9f8;
+}
+.mk-steps li {position: relative; margin-left: 4px; padding: 0 0 15px 18px}
+.mk-steps li:last-child {padding-bottom: 0}
+.mk-steps li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 10px;
+  bottom: -10px;
+  width: 1px;
+  background: #c1dcd2;
+}
+.mk-steps li::after {
+  content: '';
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  left: 0;
+  top: 7px;
+  border-radius: 50%;
+  background: #32957e;
+}
+.mk-steps small {display: inline; margin-left: 8px}
+.mk-steps p {color: var(--muted); margin-top: 3px; white-space: pre-wrap}
+.mk-footer {border-top: 1px solid var(--line); padding-top: 14px}
+.mk-card button.primary, .mk-plugin button {font-size: 13px; padding: 7px 12px}
+.mk-affected, .mk-deps {margin-top: 10px}
+.mk-copies {max-width: 100%}
+.mk-copies[open] {width: 100%}
+.mk-copies summary {cursor: pointer; color: var(--green); font-size: 13px}
+.mk-copies button {margin-top: 6px; margin-right: 6px}
+.mk-affected button, .mk-copies button {max-width: 100%; white-space: normal; overflow-wrap: anywhere}
+.mk-plugin {display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 16px}
+.mk-plugin-info {display: grid; gap: 7px; min-width: 0}
+.mk-package {gap: 7px 12px}
+.mk-package code {color: var(--muted)}
+.mk-plugin .mk-description {font-size: 13px}
+.mk-tags {gap: 5px; margin-bottom: 4px}
+.mk-tags code {
+  background: #f2f6f5;
+  color: #3a5a53;
+  border-radius: 5px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+.mk-operation {text-align: right}
+.mk-operation small {margin-top: 6px}
+.mk-revoke {color: #9c402d; border-color: #eed8d2}
+.mk-revoke:hover {border-color: #dfad9d; background: #fff8f4}
+@media (max-width: 1220px) {
+  .mk-grid {grid-template-columns: repeat(2, minmax(0, 1fr))}
+}
+@media (max-width: 720px) {
+  .mk-grid {grid-template-columns: minmax(0, 1fr); gap: 12px}
+  .mk-controls {width: 100%}
+  .mk-controls input {flex: 1; width: auto}
+  .mk-controls select {max-width: 40%}
+  .mk-switch {flex-wrap: wrap; max-width: 100%}
+  .mk-switch button {font-size: 12px; padding: 7px 8px; gap: 4px}
+  .mk-header .mk-mark {width: 40px; height: 40px}
+  .mk-plugin {grid-template-columns: 34px minmax(0, 1fr); gap: 10px}
+  .mk-plugin .mk-mark {width: 34px; height: 34px; border-radius: 9px}
+  .mk-plugin .mk-mark .icon {width: 20px; height: 20px}
+  .mk-package h2 {font-size: 15px}
+  .mk-operation {grid-column: 2; text-align: left}
+  .mk-operation:empty {display: none}
+}

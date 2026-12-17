@@ -104,7 +104,7 @@ export {
 } from './tooling/enterprise/report.js'
 export * from './tooling/pilots.js'
 export * from './tooling/console/console.js'
-export { createConsoleHandler, type ConsoleHttpOptions } from './tooling/console/http.js'
+export { createConsoleHandler, createMultiTenantConsoleHandler, type ConsoleHttpOptions, type MultiTenantConsoleHttpOptions } from './tooling/console/http.js'
 export * from './tooling/enterprise/production-access.js'
 export {
   restoreSchema,

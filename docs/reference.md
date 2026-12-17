@@ -6,6 +6,7 @@ Import the functions you need from `@yuhangwu97/dsh-app-sdk` with Node.js 24.9+.
 
 | Goal | Call sequence | What to check |
 | --- | --- | --- |
+| Publish a tenant app | [createEnterpriseConsole](studio.md#createenterpriseconsole) → [runStudio](studio.md#runstudio) → [runPublished](studio.md#runpublished) | Inspect the tenant, release, output and approval ID |
 | Retrieve handbook passages | [markdownKnowledge](knowledge-api.md#markdownknowledge) → [upsert](knowledge-api.md#knowledgeupsert) → [search](knowledge-api.md#knowledgesearch) | Visible hits include ID, revision and text |
 | Answer from a source | [askKnowledge](knowledge-api.md#askknowledge) | Check citations and business rules |
 | Look up an order | [tool](agent-api.md#tool) → [createAgent](agent-api.md#createagent) → [agent.run](agent-api.md#agentrun) | Check host receipts and the order system |

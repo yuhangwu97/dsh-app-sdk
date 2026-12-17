@@ -52,7 +52,7 @@ export function docsHome(c) {
         <p>${t('在本机启动 DeepSeek Harness 工作空间，查到差旅报销期限，再换成自己的手册。无需模型密钥。', 'Start the DeepSeek Harness workspace locally, find an expense policy, then add your own handbook. No model key required.')}</p>
         <div class="buttons"><a class="btn primary" href="${url('quickstart')}">${t('跟着教程启动', 'Start the tutorial')} ${icon('arrow')}</a>
         <a class="btn" href="${base}downloads/dsh-workspace.zip">${icon('download')} ${t('下载项目', 'Download')} ZIP</a></div>
-        <a class="customize" href="${url('workspace')}">${t('已经启动？定制界面和业务工具', 'Already running? Customize the UI and tools')} ${icon('next')}</a>
+        <a class="customize" href="${url('studio')}">${t('应用市场、Agent 编排与多租户管理', 'App market, Agent studio and tenant management')} ${icon('next')}</a>
       </div>
       <a href="${url('workspace')}" class="start-image"><img src="${base}assets/enterprise-workbench.png" width="1440" height="900" alt="${t('查看工作空间定制指南', 'Open the workspace customization guide')}"></a>
     </section>
@@ -126,7 +126,8 @@ export const oldFragments = {
 
 // Method names are the reference pages' second-level headings. Reuse their URLs in both languages.
 export function methodIndex({ home, t, icon, source, lang, sourceVersion, esc }, slug) {
-  const rows = apiPages.slice(1).map(row => {
+  const studio = groups.flatMap(([, items]) => items).find(([id]) => id === 'studio')
+  const rows = [...apiPages.slice(1), studio].map(row => {
     const [id, zh, en] = row
     const body = source(sourceFor(row, lang))
     const labels = id === 'api'

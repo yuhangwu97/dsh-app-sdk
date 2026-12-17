@@ -15,6 +15,11 @@ export interface ConsoleHttpOptions {
   origin: string
 }
 
+export interface MultiTenantConsoleHttpOptions extends Omit<ConsoleHttpOptions, 'console'> {
+  /** Each console owns its tenant ID, storage boundary and permission checks. */
+  tenants: readonly { console: EnterpriseConsole; name: string }[]
+}
+
 async function body(req: IncomingMessage) {
   if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json')
     throw new AppError('INVALID_INPUT')
@@ -36,10 +41,18 @@ const files = new Map([
   ['/', ['index.html', 'text/html']],
   ['/style.css', ['style.css', 'text/css']],
   ['/app.js', ['app.js', 'text/javascript']],
+  ['/designer.js', ['designer.js', 'text/javascript']],
+  ['/designer.css', ['designer.css', 'text/css']],
+  ['/market.js', ['market.js', 'text/javascript']],
+  ['/market.css', ['market.css', 'text/css']],
 ])
 
-function handler(opts: ConsoleHttpOptions, demo: boolean): RequestListener {
-  const { console: admin, authenticate, origin } = opts
+function handler(
+  { authenticate, origin }: Omit<ConsoleHttpOptions, 'console'>,
+  consoles: ReadonlyMap<string, { console: EnterpriseConsole; name?: string }>,
+  demo = false,
+): RequestListener {
+  if (typeof authenticate !== 'function') throw new AppError('INVALID_INPUT')
   let host: string
   try {
     const url = new URL(origin)
@@ -81,9 +94,13 @@ function handler(opts: ConsoleHttpOptions, demo: boolean): RequestListener {
       }
       if (req.url === '/api/info' && req.method === 'GET') return reply(200, { demo })
       const write = req.url === '/api/action' && req.method === 'POST'
-      if (!write && !(req.url === '/api/state' && req.method === 'GET'))
+      const run = req.url === '/api/studio/run' && req.method === 'POST'
+      if (!write && !run && !(req.url === '/api/state' && req.method === 'GET'))
         return reply(404, { code: 'NOT_FOUND' })
-      const token = req.headers.authorization?.match(/^Bearer ([a-zA-Z0-9._~+/-]{1,8192}=*)$/i)?.[1]
+      const authHeaders = req.headersDistinct.authorization
+      const token = authHeaders?.length === 1
+        ? authHeaders[0].match(/^Bearer ([a-zA-Z0-9._~+/-]{1,8192}=*)$/i)?.[1]
+        : undefined
       if (!token) return reply(401, { code: 'DENIED' })
       const deadline = AbortSignal.timeout(15000)
       const controller = new AbortController()
@@ -97,15 +114,33 @@ function handler(opts: ConsoleHttpOptions, demo: boolean): RequestListener {
       }
       const who = await auth()
       if (!who) return reply(401, { code: 'DENIED' })
+      // Route solely by verified identity. The header only guards against a
+      // stale editor submitting changes after the active tenant has changed.
+      const binding = consoles.get(who.tenant)
+      if (!binding) throw new AppError('DENIED')
+      const { console: admin, name: tenantName } = binding
+      if (write || run) {
+        const expected = req.headersDistinct['x-console-tenant']
+        const required = tenantName !== undefined && !(demo && who.tenant === 'demo')
+        if (expected ? expected.length !== 1 || expected[0] !== who.tenant : required)
+          throw new AppError('DENIED')
+      }
       const guard = async () => {
         const next = await auth()
         if (!next || next.tenant !== who.tenant || next.user !== who.user)
           throw new AppError('DENIED')
       }
+      if (run) {
+        const input = await body(req)
+        await guard()
+        const result = await admin.runStudio(who, input, guard)
+        await guard()
+        return reply(200, result)
+      }
       if (write) await admin.apply(who, await body(req), guard)
       const snapshot = await admin.view(who)
       await guard()
-      reply(200, snapshot)
+      reply(200, tenantName === undefined ? snapshot : { ...snapshot, tenantName })
     } catch (error) {
       if (res.destroyed || res.headersSent) return
       const code = error instanceof AppError ? error.code : 'RUNTIME_FAILED'
@@ -114,9 +149,21 @@ function handler(opts: ConsoleHttpOptions, demo: boolean): RequestListener {
           return reply(403, { code })
         case 'QUOTA_EXCEEDED':
         case 'REVISION_CONFLICT':
+        case 'PLUGIN_CAPABILITY_MISSING':
+        case 'PLUGIN_CONFLICT':
           return reply(409, { code })
         case 'INVALID_INPUT':
           return reply(400, { code })
+        case 'TENANT_BUSY':
+          return reply(429, { code })
+        case 'TOOL_FAILED':
+        case 'MODEL_UNAVAILABLE':
+        case 'INVALID_OUTPUT':
+          return reply(502, { code })
+        case 'NOT_CONFIGURED':
+          return reply(503, { code })
+        case 'ABORTED':
+          return reply(504, { code })
         default:
           return reply(503, { code: 'RUNTIME_FAILED' })
       }
@@ -126,13 +173,49 @@ function handler(opts: ConsoleHttpOptions, demo: boolean): RequestListener {
 
 /** Serve on a dedicated origin. No built-in identities or default tenant are configured. */
 export function createConsoleHandler(options: ConsoleHttpOptions): RequestListener {
-  return handler(options, false)
+  return handler(options, new Map([[options.console.tenant, { console: options.console }]]))
 }
 
-export async function startConsoleDemo(port = 0) {
+function multiTenantHandler(options: MultiTenantConsoleHttpOptions, demo: boolean) {
+  if (!Array.isArray(options.tenants) || !options.tenants.length)
+    throw new AppError('INVALID_INPUT')
+  const consoles = new Map<string, { console: EnterpriseConsole; name: string }>()
+  for (const entry of options.tenants) {
+    const tenant = entry?.console?.tenant
+    if (
+      typeof tenant !== 'string' ||
+      !/^[a-zA-Z0-9_-]{1,64}$/.test(tenant) ||
+      consoles.has(tenant) ||
+      typeof entry.name !== 'string' ||
+      !entry.name.trim() ||
+      entry.name.length > 100 ||
+      /\p{C}/u.test(entry.name)
+    )
+      throw new AppError('INVALID_INPUT')
+    consoles.set(tenant, { console: entry.console, name: entry.name.trim() })
+  }
+  return handler(options, consoles, demo)
+}
+
+/** POST requests must echo the session's tenant ID in X-Console-Tenant. */
+export function createMultiTenantConsoleHandler(options: MultiTenantConsoleHttpOptions): RequestListener {
+  return multiTenantHandler(options, false)
+}
+
+export async function startConsoleDemo(port = 0, studioOnly = false) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new AppError('INVALID_INPUT')
   const tenant = 'demo'
-  const admin = createEnterpriseConsole({ tenant, store: memoryCheckpointStore() })
+  const admin = createEnterpriseConsole({
+    tenant,
+    store: memoryCheckpointStore(),
+    studio: {
+      previewDocuments: [
+        { id: 'expenses', text: '差旅报销需在返程后 30 天内提交发票。', revision: 'v1' },
+        { id: 'returns', text: '未拆封商品签收后 7 天内可申请退货，请提供订单号。', revision: 'v1' },
+        { id: 'leave', text: '申请休假请提前 3 个工作日向主管提交申请。', revision: 'v1' },
+      ],
+    },
+  })
   const who = (user: string) => ({ tenant, user })
   const yuan = 1_000_000
   await admin.bootstrap({
@@ -184,14 +267,48 @@ export async function startConsoleDemo(port = 0) {
     id: 'KB-021',
     decision: 'approve',
   })
-  await admin.apply(who('admin'), {
-    version: (await admin.view(who('admin'))).version,
-    type: 'report',
-    report: await verifyEnterprise(),
-  })
+  if (!studioOnly) {
+    await admin.apply(who('admin'), {
+      version: (await admin.view(who('admin'))).version,
+      type: 'report',
+      report: await verifyEnterprise(),
+    })
+  }
   const sessions = new Map(
     ['admin', 'reviewer', 'auditor'].map((user) => ['demo-' + user, who(user)]),
   )
+  // Reuse IDs across isolated stores so a tenant change is visible even for
+  // the same user and application identifiers.
+  const north = createEnterpriseConsole({
+    tenant: 'north',
+    store: memoryCheckpointStore(),
+    studio: {
+      previewDocuments: [
+        { id: 'expenses', text: '北辰制造差旅报销需在返程后 15 天内提交发票。', revision: 'v1' },
+        { id: 'purchase', text: '备件采购需填写设备编号、零件规格和使用产线。', revision: 'v1' },
+      ],
+    },
+  })
+  await north.bootstrap({
+    members: [
+      { id: 'admin', name: '秦越', department: '数字化中心', role: 'admin', active: true },
+      { id: 'reviewer', name: '马晓', department: '采购部', role: 'reviewer', active: true },
+      { id: 'auditor', name: '何澄', department: '内控部', role: 'auditor', active: true },
+      { id: 'yan', name: '严博', department: '生产部', role: 'member', active: true },
+    ],
+    apps: [
+      { id: 'knowledge', name: '设备维保手册', enabled: true, budget: 800 * yuan },
+      { id: 'purchase', name: '备件采购助手', enabled: true, budget: 1600 * yuan },
+    ],
+  })
+  await north.submit({ tenant: 'north', user: 'yan' }, {
+    app: 'purchase',
+    id: 'PO-018',
+    amount: 480 * yuan,
+    summary: '更换一号产线传动皮带',
+  })
+  for (const user of ['admin', 'reviewer', 'auditor'])
+    sessions.set('demo-north-' + user, { tenant: 'north', user })
   const server = createServer()
   server.listen(port, '127.0.0.1')
   await once(server, 'listening')
@@ -203,7 +320,14 @@ export async function startConsoleDemo(port = 0) {
   const origin = 'http://127.0.0.1:' + address.port
   server.on(
     'request',
-    handler({ console: admin, origin, authenticate: (token) => sessions.get(token) ?? null }, true),
+    multiTenantHandler({
+      tenants: [
+        { console: admin, name: '云帆科技' },
+        { console: north, name: '北辰制造' },
+      ],
+      origin,
+      authenticate: (token) => sessions.get(token) ?? null,
+    }, true),
   )
   return { server, origin }
 }

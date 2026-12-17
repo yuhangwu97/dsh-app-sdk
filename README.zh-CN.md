@@ -14,6 +14,8 @@
 
 ## 创建企业工作台
 
+**开发企业应用** · [应用市场与 Agent 编排](docs/studio.zh-CN.md)支持安装 6 个模板、试运行、发布和按企业授权插件。安装下方滚动包后，可运行 `npx --no-install dsh-app console --studio` 体验两家企业的独立配置。
+
 用 `enterprise` 模板生成一个 Node.js 服务和基于 **DSH AppFrame 原生组件** 改造的工作台。默认只在本机检索手册，无需模型密钥。
 
 **[直接下载工作空间 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip)** · [SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip.sha256)。解压后按项目中的 README 启动，已包含可编辑的 React 前端、Node.js 网关和 SDK 归档。也可用下面的命令生成同一个项目。

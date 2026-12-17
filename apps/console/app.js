@@ -1,3 +1,7 @@
+import { market, plugins } from './market.js'
+import { designer } from './designer.js'
+
+let selectedApp
 // All API data is rendered as text. Tokens and tenant state live in this module only.
 const el = (id) => document.getElementById(id)
 const editor = el('editor')
@@ -7,6 +11,8 @@ let session = 0
 let demo = false
 const roles = { admin: '管理员', reviewer: '审批员', auditor: '审计员', member: '成员' }
 const actions = {
+  install: '安装应用', draft: '保存草稿', publish: '发布编排', unpublish: '下线编排',
+  grant: '批准插件', revoke: '撤销插件', run: '运行应用',
   member: '更新成员',
   app: '更新应用',
   approve: '通过审批',
@@ -44,6 +50,10 @@ const statuses = {
   waiting: '待验',
 }
 const paths = {
+  market: 'M3 10v11h18V10M2 10l2-7h16l2 7a3 3 0 0 1-5 2 4 4 0 0 1-5 0 4 4 0 0 1-5 0 3 3 0 0 1-5-2M9 21v-6h6v6',
+  designer: 'M3 3h6v6H3zM15 15h6v6h-6zM9 6h6a3 3 0 0 1 3 3v6M15 18H9a3 3 0 0 1-3-3V9',
+  plugins: 'M7 3v5m10-5v5M5 8h14v3a7 7 0 0 1-14 0zM12 18v4',
+  tenants: 'M3 21V3h11v18M14 8h7v13H2M7 7h3m-3 5h3m-3 5h3m7-5h1m-1 5h1',
   overview: 'M3 3h7v8H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 15h7v6H3z',
   members:
     'M16 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M17 4a4 4 0 0 1 0 7m1 4a5 5 0 0 1 4 5',
@@ -136,6 +146,10 @@ const canReview = (row) =>
 const latest = () => [...state.events].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
 const program = {
   overview: ['工作总览', overview],
+  market: ['应用市场', studioPage(market, '选择模板安装到当前企业，再配置步骤与发布版本。')],
+  designer: ['Agent 编排', studioPage(designer, '按顺序连接检索、Agent、插件与人工复核。试运行不调用付费模型。')],
+  plugins: ['插件管理中心', studioPage(plugins, '按版本和工具范围授权。接入新的执行器需要由服务端审查并注册。')],
+  tenants: ['企业与租户', tenants],
   members: ['成员与权限', members],
   apps: ['应用与预算', applications],
   approvals: ['审批收件箱', approvals],
@@ -164,10 +178,12 @@ function busy(value) {
   el('refresh').disabled = value
   el('refresh').classList.toggle('spinning', value)
   el('token').disabled = value
+  el('demo-org').disabled = value
   for (const b of document.querySelectorAll('#signin button,#editor button')) b.disabled = value
 }
 function logout(message = '') {
   session++
+  selectedApp = undefined
   queries.clear()
   token = state = undefined
   editor.close()
@@ -183,10 +199,13 @@ function logout(message = '') {
   busy(false)
   if (location.hash) history.replaceState(null, '', location.pathname)
 }
-async function request(credential, payload) {
+async function request(credential, payload, path) {
   const headers = { Authorization: 'Bearer ' + credential }
-  if (payload) headers['Content-Type'] = 'application/json'
-  const response = await fetch(payload ? '/api/action' : '/api/state', {
+  if (payload) {
+    headers['Content-Type'] = 'application/json'
+    headers['X-Console-Tenant'] = state.tenant
+  }
+  const response = await fetch(path ?? (payload ? '/api/action' : '/api/state'), {
     headers,
     method: payload ? 'POST' : 'GET',
     body: payload ? JSON.stringify(payload) : undefined,
@@ -211,6 +230,9 @@ async function load(credential, payload) {
   try {
     const result = await request(credential, payload)
     if (current !== session) return
+    if (!first && (result.tenant !== state.tenant || result.actor !== state.actor))
+      return logout('会话身份已变化，请重新登录。')
+    if (payload?.type === 'install') selectedApp = payload.id
     token = credential
     state = result
     el('token').value = ''
@@ -218,7 +240,9 @@ async function load(credential, payload) {
     editor.replaceChildren()
     if (payload) queries.delete(route())
     render()
-    if (!first) flash(payload ? '已保存更改' : '数据已刷新')
+    if (!first) flash(payload?.type === 'install' ? '已安装应用，可进入 Agent 编排'
+      : payload?.type === 'flow' ? (payload.publish ? '已发布新的流程版本' : '草稿已保存')
+      : payload ? '已保存更改' : '数据已刷新')
   } catch (e) {
     if (current !== session) return
     if (e.message === 'LOGIN')
@@ -256,11 +280,12 @@ function render(reset = false) {
   el('identity').title = state.actor
   el('initial').textContent = Array.from(nameOf(state.actor))[0]
   el('role').textContent = roles[state.role]
-  el('tenant').replaceChildren(icon('organization'), state.tenant)
+  el('tenant').replaceChildren(icon('organization'), state.tenantName || state.tenant, icon('next'))
   el('environment').textContent = demo ? '演示环境' : '企业控制台'
   const nav = el('nav')
   nav.replaceChildren()
   for (const [id, [label]] of Object.entries(program)) {
+    if (id === 'tenants') nav.append(span('group-name', '企业管理'))
     if (id === 'audit') nav.append(span('group-name', '安全与合规'))
     const item = node('a', 'nav-item', icon(id), label)
     item.href = '#' + id
@@ -279,6 +304,65 @@ function render(reset = false) {
     window.scrollTo(0, 0)
     main.focus({ preventScroll: true })
   }
+}
+
+function studioPage(draw, description) {
+  return (main, title) => {
+    const current = session
+    const version = state.version
+    const run = async data => {
+      if (pending || current !== session) throw Error('请等待当前操作完成。')
+      try {
+        const result = await request(token, { ...data, version }, '/api/studio/run')
+        if (current !== session) throw Error('LOGIN')
+        return result
+      } catch (error) {
+        if (error.message === 'LOGIN' && current === session) logout('登录已失效，请重新登录。')
+        throw Error(({
+          DENIED: '请检查当前角色和步骤所需的插件授权。',
+          REVISION_CONFLICT: '应用配置已变更，请刷新后重试。',
+          INVALID_INPUT: '请核对输入、节点顺序和步骤配置。',
+          INVALID_OUTPUT: '输出为空或过长，请缩短内容后重试。',
+        })[error.message] || '试运行未完成，请检查网络或重新登录。')
+      }
+    }
+    main.append(heading(title, description), draw({
+      state, run, flash, node, button, icon, money, admin, edit, field, idInput, textInput, toUnits,
+      selected: selectedApp, select: id => { if (current === session) selectedApp = id },
+      apply: data => current === session && load(token, { ...data, version }),
+    }))
+  }
+}
+
+function tenants(main, title) {
+  const { installed, grants } = state.studio
+  const enabled = new Set(state.apps.filter(a => a.enabled).map(a => a.id))
+  const switchTenant = () => {
+    if (pending) return
+    if (demo) el('demo-org').value = state.tenant === 'demo' ? 'north' : 'demo'
+    logout()
+    if (demo) el('demo-org').focus()
+    else el('token').focus()
+  }
+  main.append(
+    heading(title, '企业由登录会话确定。切换企业时会清空当前页面并重新验证身份。',
+      button('切换企业', switchTenant, 'primary', 'organization')),
+    div('panel tenant-card', div('tenant-name', icon('organization'),
+      div('', node('h2', '', state.tenantName || state.tenant), small('租户 ID · ' + state.tenant))),
+      div('person', span('avatar', Array.from(nameOf(state.actor))[0]),
+        div('', nameOf(state.actor), small(roles[state.role] + ' · ' + state.actor)))),
+    div('panel stats',
+      stat('members', 'members', '有效成员', state.members.filter(m => m.active).length, '查看成员与权限'),
+      stat('market', 'market', '市场应用', installed.length, '已安装到当前企业'),
+      stat('designer', 'designer', '在线编排', installed.filter(a => a.published && enabled.has(a.id)).length, '已发布且启用'),
+      stat('plugins', 'plugins', '授权插件', grants.length, '仅限本企业使用')),
+    section('企业应用', 'apps', table(['应用', '应用 ID', '访问', '编排状态', '预算上限'],
+      state.apps.map(a => {
+        const item = installed.find(i => i.id === a.id)
+        return [a.name, a.id, badge(a.enabled ? 'enabled' : 'disabled'),
+          !item ? '独立应用' : !item.published ? '草稿' : item.dirty ? '已发布 · 新草稿' : '已发布', money(a.budget)]
+      }))),
+  )
 }
 
 function heading(title, description, action) {
@@ -861,7 +945,20 @@ function importReport() {
 editor.oncancel = (event) => {
   if (pending) event.preventDefault()
 }
-window.addEventListener('hashchange', () => {
+function canLeave() {
+  return !el('main').querySelector('[data-unsaved]') || window.confirm('当前编排尚未保存，放弃修改并继续？')
+}
+window.addEventListener('beforeunload', event => {
+  if (el('main').querySelector('[data-unsaved]')) {
+    event.preventDefault()
+    event.returnValue = true
+  }
+})
+window.addEventListener('hashchange', event => {
+  if (!canLeave()) {
+    history.replaceState(null, '', event.oldURL)
+    return
+  }
   if (editor.open && !pending) editor.close()
   render(true)
 })
@@ -877,9 +974,9 @@ el('menu').onclick = () => {
 }
 el('shade').onclick = closeMenu
 el('logout').append(icon('logout'))
-el('logout').onclick = () => logout()
+el('logout').onclick = () => canLeave() && logout()
 el('refresh').prepend(icon('refresh'))
-el('refresh').onclick = () => load(token)
+el('refresh').onclick = () => canLeave() && load(token)
 el('login').onsubmit = (e) => {
   e.preventDefault()
   const credential = el('token').value.trim()
@@ -903,7 +1000,7 @@ fetch('/api/info', {
     el('demos').hidden = false
     el('login-hint').textContent = '演示环境使用合成数据。请选择一个角色体验。'
     for (const role of ['admin', 'reviewer', 'auditor']) {
-      el('demo-' + role).onclick = () => load('demo-' + role)
+      el('demo-' + role).onclick = () => load((el('demo-org').value === 'north' ? 'demo-north-' : 'demo-') + role)
     }
     document.querySelector('#login button').className = ''
     el('environment').textContent = '演示环境'

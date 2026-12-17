@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- [Enterprise app studio](docs/studio.md) with a template market, visual workflow editor, tenant-scoped plugin approvals and server-side published execution. Start with `dsh-app console --studio`.
+
 - `init enterprise` creates a local workbench with a customizable DeepSeek Harness frontend, handbook search and optional live answers, agents and scoped tools.
 - Installed DSH packages with restricted manifest exports can be resolved from their reviewed ESM entry. See [the example manifest](examples/installed-plugins.json).
 - npm-only archive checks and a downloadable main build with checksums and a source revision.

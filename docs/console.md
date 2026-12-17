@@ -1,5 +1,7 @@
 # Enterprise console · 企业管理控制台
 
+[dev.12 应用市场、Agent 编排、插件与多租户接入](studio.zh-CN.md) · [Enterprise app studio](studio.md)
+
 用管理控制台核对成员角色、应用预算、审批和操作记录。先用 Node.js 24.9+ 在本机试用，示例只监听回环地址，退出后清空数据。请勿通过代理公开演示环境。实际部署需使用独立来源、服务端会话和租户专属存储。
 
 [生产验收](production.md) · [授权策略](organization.md) · [PostgreSQL 测试](../test/integration/console-postgres.test.mjs) · [HTTP 测试](../test/console-http.test.mjs)

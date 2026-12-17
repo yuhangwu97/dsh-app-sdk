@@ -243,7 +243,7 @@ npm install --ignore-scripts
         <a class="btn primary" href="${downloads}dsh-workspace.zip">${icon('download')}${t('下载工作空间', 'Get workspace')} · ZIP</a>
         <a class="btn" href="${downloads}dsh-workspace.zip.sha256">SHA-256</a>
       </div>
-      <p>${t('解压后按 README.md 启动，无需再运行 init。', 'Unzip and follow README.md. Skip the init step.')}</p>
+      <p>${t('解压并安装依赖后，运行', 'After installing dependencies, run')} <code>npm run studio</code> ${t('体验', 'to explore the')} <a href="${home}docs/studio/">${t('应用市场、Agent 编排与多租户管理', 'app market, Agent editor and tenant settings')}</a>${t('。', '.')}</p>
     </div>
     <div class="downloads">
       <p><strong>${sourceVersion} · main</strong> · ${t('官网滚动构建，内容可能更新。请留存安装包和校验值。', 'Rolling snapshot. Save the archive and checksum for reproducibility.')}</p>
