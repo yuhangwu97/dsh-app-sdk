@@ -2,6 +2,7 @@ import { AppError } from '../../contracts/errors.js'
 import { manifest } from '../../contracts/plugin.js'
 import { loadPlugins, readPluginManifest, resolvePlugins } from '../../runtime/plugin-loader.js'
 import { searchPlugins } from './catalog.js'
+import { dshWorksIndex } from './community-search.js'
 import { searchPluginDirectory } from './directory.js'
 import { callPluginTool, describePluginTools } from './call.js'
 import { installCommunityPlugin } from './community-install.js'
@@ -29,10 +30,13 @@ function parse(input: string[], switches: string[], values: string[]) {
 export async function search(input: string[], json: boolean) {
   const { args, flags } = parse(
     input,
-    ['--community', '--local', '--github'],
+    ['--community', '--local', '--github', '--dshworks'],
     ['--limit', '--offset', '--index'],
   )
   const query = args.join(' ')
+  const dshWorks = flags.has('--dshworks')
+  if (dshWorks && ['--community', '--local', '--github', '--index'].some((key) => flags.has(key)))
+    throw new AppError('INVALID_INPUT', 'Use --dshworks without other plugin sources')
   if (flags.has('--local') || (!query && !flags.size)) {
     if (flags.size > 1) throw new AppError('INVALID_INPUT')
     const plugins = searchPlugins(query)
@@ -43,7 +47,7 @@ export async function search(input: string[], json: boolean) {
     )
     return
   }
-  const index = flags.get('--index')
+  const index = dshWorks ? dshWorksIndex : flags.get('--index')
   const github = flags.has('--github')
   const { defaultGithubIndex } = await import('./github-search.js')
   const results = await searchPluginDirectory(query, {
@@ -57,10 +61,11 @@ export async function search(input: string[], json: boolean) {
   console.log(results.total + ' matches / ' + results.indexed + ' indexed')
   for (const item of results.matches) {
     const hint = item.selector ?? item.package + ' [browse only]'
-    console.log(hint + '  ' + item.title + '  ' + item.summary.slice(0, 135))
+    const stars = dshWorks && 'stars' in item && item.stars !== undefined ? '  ★ ' + item.stars : ''
+    console.log(hint + stars + '  ' + item.title + '  ' + item.summary.slice(0, 135))
   }
   if (results.matches.some((m) => m.selector))
-    console.log('Preview: dsh-app plugins install <selector> --dry-run')
+    console.log('Preview: dsh-app plugins install <selector> --dry-run' + (dshWorks ? ' --index ' + dshWorksIndex : ''))
 }
 
 export async function communityInstall(input: string[]) {

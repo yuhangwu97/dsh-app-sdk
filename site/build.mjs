@@ -3,6 +3,8 @@ import { resolve, join, dirname, posix } from 'node:path'
 import { createHash } from 'node:crypto'
 import MarkdownIt from 'markdown-it'
 import hljs from 'highlight.js'
+import { docsHome, docsNav, methodIndex, oldFragments, splitGuide } from './docs.mjs'
+import { apiReference } from './api-docs.mjs'
 import { groups, articles, sourceFor } from './content.mjs'
 import { buildConnect, buildDirectory, connector } from './connect.mjs'
 import { flow } from './flow.mjs'
@@ -101,58 +103,12 @@ routes.set('README.md', { to: '', lang: 'zh' })
 routes.set('README.zh-CN.md', { to: '', lang: 'zh' })
 routes.set('README.en.md', { to: '', lang: 'en' })
 
-function apiReference(t) {
-  const spec = JSON.parse(source('docs/openapi.json'))
-  const details = Object.entries(spec.paths).map(([path, { post }]) => {
-    const request = post.requestBody.content['application/json']
-    const body = spec.components.schemas[request.schema.$ref.split('/').pop()]
-    const properties = Object.entries(body.properties ?? {})
-      .map(
-        ([key, type]) =>
-          '| `' +
-          key +
-          '` | ' +
-          (type.type ?? type.$ref?.split('/').pop() ?? 'JSON') +
-          ' | ' +
-          (body.required?.includes(key) ? t('必填', 'Required') : t('可选', 'Optional')) +
-          ' |',
-      )
-      .join('\n')
-    const response = spec.components.responses[post.responses['200'].$ref.split('/').pop()]
-    return [
-      '## POST ' + path,
-      post.summary,
-      properties &&
-        [
-          '| ' + t('请求字段 | 类型 | 要求', 'Request field | Type | Rule') + ' |',
-          '| --- | --- | --- |',
-          properties,
-        ].join('\n'),
-      request.example && '```json\n' + JSON.stringify(request.example, null, 2) + '\n```',
-      response.description,
-      t('响应格式', 'Content types') +
-        '  ·  ' +
-        Object.keys(response.content ?? {})
-          .map((s) => '`' + s + '`')
-          .join(' / '),
-    ]
-      .filter(Boolean)
-      .join('\n\n')
-  })
-  return [
-    t(
-      '业务系统使用已有登录会话调用网关，由服务端确定用户和租户。示例只展示请求体。使用 `Authorization: Bearer <session>` 传递会话，模型密钥仅保留在服务端。',
-      'Send an existing session using `Authorization: Bearer <session>`. The host resolves the user and tenant. Keep model keys on the server. Examples below show request bodies.',
-    ),
-    '[OpenAPI 3.1](openapi.json) · [HTTP / SSE](http.md)',
-    ...details,
-  ].join('\n\n')
-}
-function renderer(file, home, t) {
+function renderer(file, home, t, aliases) {
   const toc = [],
     ids = new Set()
   const md = new MarkdownIt({ html: false, linkify: false, typographer: false })
   function target(raw) {
+    if (raw.startsWith(origin + base)) return raw.slice(origin.length)
     if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(raw) || raw.startsWith('#')) return raw
     const [name, anchor] = raw.split('#')
     const disk = posix.normalize(posix.join(posix.dirname(file), decodeURIComponent(name)))
@@ -160,8 +116,11 @@ function renderer(file, home, t) {
     if (disk === 'docs/openapi.json') return base + 'openapi.json'
     if (disk.startsWith('docs/assets/')) return base + 'assets/docs/' + disk.slice('docs/assets/'.length)
     const match = routes.get(disk)
-    if (match)
-      return (match.lang ? base + (match.lang === 'en' ? 'en/' : '') : home) + match.to + hash
+    if (match) {
+      const localized = match.lang === 'en' && home === base && match.to.startsWith('docs/') &&
+        !disk.endsWith('.zh-CN.md') && disk !== file.replace('.zh-CN.md', '.md')
+      return (match.lang && !localized ? base + (match.lang === 'en' ? 'en/' : '') : home) + match.to + hash
+    }
     if (!existsSync(join(repo, disk)) || disk.startsWith('..'))
       throw Error(file + ' missing target ' + disk)
     return github + '/blob/main/' + disk + hash
@@ -182,9 +141,11 @@ function renderer(file, home, t) {
       index = 0
     while (ids.has(id)) id = slug(text) + '-' + ++index
     ids.add(id)
-    if (token.tag === 'h2' || token.tag === 'h3') toc.push({ text, id, tag: token.tag })
+    if (token.tag === 'h2' || token.tag === 'h3') toc.push({ text, id, tag: token.tag, line: token.map[0] })
+    const legacy = Object.entries(aliases || {}).filter(([,dest]) => dest === id)
+      .map(([key]) => '<span class="old-fragment" id="' + esc(key) + '"></span>').join('')
     return (
-      '<' +
+      legacy + '<' +
       token.tag +
       ' id="' +
       esc(id) +
@@ -252,10 +213,13 @@ for (const lang of ['zh', 'en']) {
   const add = (url, title, group, body) =>
     search.push({ url: home + url, title, group, body: body.replace(/[\s#*`|]+/g, ' ').trim() })
   page('', product, landing(ctx))
+  const docsTitle = t('开发文档', 'Documentation')
+  page('docs/', docsTitle, docsHome(ctx))
+  add('docs/', docsTitle, 'DSH App SDK', t('文档目录 入门 SDK 开发指南', 'Documentation index and tutorials'))
   page('preview/', t('开发预览', 'Developer preview'), preview(ctx))
   add(
     'preview/#downloads',
-    t('安装 Node.js SDK', 'Install the Node.js SDK'),
+    t('安装固定版控制台', 'Install the pinned console'),
     'Node.js · ' + npm.version,
     (npm.published
       ? t('已发布到 npm', 'Published on npm')
@@ -348,62 +312,59 @@ for (const lang of ['zh', 'en']) {
       const file = isDoc ? sourceFor(entry.row, lang) : articlesFile(entry, lang)
       const title = t(...entry.title),
         topic = t(...(entry.group || entry.topic))
-      const body = (file === 'docs/openapi.json' ? apiReference(t) : source(file))
+      const body = (file === 'docs/openapi.json' ? apiReference(JSON.parse(source(file)), t) : source(file))
         .replace(/^# [^\n]+\n+/, '')
         .trim()
-      const { render, toc } = renderer(file, home, t)
-      const html = render(body)
-      const zh = toc.find((v) =>
-        /^(中文|项目接入|接入指南|租户网关|真实模型联调|模型用量)/.test(v.text),
-      )
-      const sections = body.split(/\n(?=## )/)
-      add(pathFor(entry), title, topic, sections.shift())
-      for (const section of sections) {
-        const h = section.split('\n')[0].replace(/^## /, '').replace(/[`*]/g, '')
-        const anchor = toc.find((v) => v.text === h)
-        add(pathFor(entry) + (anchor ? '#' + encodeURIComponent(anchor.id) : ''), h, title, section)
+      const aliases = isDoc && lang === 'zh' ? oldFragments[entry.id] : undefined
+      const { render, toc } = renderer(file, home, t, aliases)
+      const [primary, supplement, label] = isDoc ? splitGuide(entry.id, body, file, t) : [body]
+      // Use parsed heading locations so Markdown inside a code example stays searchable in its section.
+      const renderSection = (source, isMain) => {
+        const start = toc.length
+        const html = render(source)
+        const headings = toc.slice(start).filter(v => v.tag === 'h2')
+        const lines = source.split('\n')
+        if (isMain) {
+          const intro = lines.slice(0, headings[0]?.line).join(' ')
+          const keywords = entry.id === 'quickstart' ? ' ZIP TGZ npm install dsh-app init enterprise 工作台' : ''
+          add(pathFor(entry), title, topic, intro + keywords)
+        }
+        headings.forEach((anchor, i) => {
+          const caption = /^中文(说明|接入|指南)$/.test(anchor.text) ? title : anchor.text
+          const part = lines.slice(anchor.line, headings[i + 1]?.line).join(' ')
+          add(pathFor(entry) + '#' + encodeURIComponent(anchor.id), caption, title, part)
+        })
+        return html
       }
-      const list = isDoc
-        ? groups
-            .map(
-              ([group, rows]) =>
-                `<h3>${t(...group)}</h3>${rows
-                  .map(([id]) =>
-                    link(
-                      pages.find((p) => p.id === id),
-                      id === entry.id ? 'active' : '',
-                    ),
-                  )
-                  .join('')}`,
-            )
-            .join('')
-        : collection.map((p) => link(p, p === entry ? 'active' : '')).join('')
+      const indexHtml = entry.id === 'reference' ? methodIndex(ctx, slug) : ''
+      const primaryHtml = indexHtml + renderSection(primary, true)
+      const mainToc = toc.filter(v => !/^中文(说明|接入|指南)$/.test(v.text))
+      const reference = supplement
+        ? `<details class="reference"><summary>${icon('book')}${label}${icon('down')}</summary>${renderSection(supplement, false)}</details>` : ''
+      const refersBack = lang === 'zh' && entry.id !== 'quickstart' && /上方|上面|上文|文首|上述/.test(primary)
+      const html = refersBack ? reference + primaryHtml : primaryHtml + reference
       const path = pathFor(entry)
-      const back = home + (isDoc ? 'docs/quickstart/' : 'articles/')
-      const sidebar = `<aside class="docnav" id="docnav"><nav aria-label="${name}">${list}</nav></aside>`
+      const back = home + (isDoc ? 'docs/' : 'articles/')
+      const sidebar = isDoc ? docsNav(ctx, entry.id) :
+        `<button type="button" class="doc-toggle" aria-controls="docnav" aria-expanded="false">${icon('menu')} ${name} ${icon('down')}</button>
+        <aside class="docnav" id="docnav"><nav aria-label="${name}">${collection.map(p => link(p, p === entry ? 'active' : '')).join('')}</nav></aside>`
       const nav = `<div class="breadcrumbs"><a href="${back}">${name}</a> ${icon('next')} ${esc(topic)}</div>`
-      const local =
-        lang === 'zh' && isDoc && zh && !file.includes('.zh-CN.')
-          ? `<a class="zh-jump" href="#${encodeURIComponent(zh.id)}">跳至中文说明 ↓</a>`
-          : ''
-      const tocLinks = toc
-        .map(
-          ({ text, id, tag }) =>
-            `<a class="${tag}" href="#${encodeURIComponent(id)}">${esc(text)}</a>`,
-        )
-        .join('')
+      const tocLinks = mainToc.map(({ text, id, tag }) =>
+        `<a class="${tag}" href="#${encodeURIComponent(id)}">${esc(text)}</a>`).join('')
+      const local = isDoc && tocLinks ? `<details class="local-outline"><summary>${t('本页内容', 'On this page')}${icon('down')}</summary>${tocLinks}</details>` : ''
       const sourceLink = `<a class="source" href="${github}/blob/main/${file}">${icon('source')} ${t('查看源文件', 'View source')}</a>`
       const sibling = (item, cls, dir) =>
         `<a class="${cls}" href="${home + pathFor(item)}"><small>${dir}</small><span>${esc(t(...item.title))}</span></a>`
-      const footer = `<nav class="siblings" aria-label="${t('相邻页面', 'Pagination')}">${index ? sibling(collection[index - 1], 'prev', t('上一篇', 'Previous')) : '<span></span>'}${index + 1 < collection.length ? sibling(collection[index + 1], 'next', t('下一篇', 'Next')) : ''}</nav>`
+      const previous = collection[index - 1]
+      const following = collection[index + 1]
+      const footer = `<nav class="siblings"  aria-label="${t('相邻页面', 'Pagination')}">${previous && previous.group === entry.group ? sibling(previous, 'prev', t('上一篇', 'Previous')) : '<span></span>'}${following && following.group === entry.group ? sibling(following, 'next', t('下一篇', 'Next')) : ''}</nav>`
       const next = isDoc
-        ? ''
+        ? `<a class="doc-back" href="${back}#directory">${icon('book')} ${t('浏览全部文档', 'Browse all guides')}</a>`
         : `<div class="article-end"><a href="${home}preview/">${t('打开开发预览，亲手试一试', 'Try the developer preview')} ${icon('arrow')}</a></div>`
       page(
         path,
         title,
         `<main class="docs wrap ${isDoc ? '' : 'reading'}" id="main">
-      <button type="button" class="doc-toggle" aria-controls="docnav" aria-expanded="false">${icon('menu')} ${name} ${icon('down')}</button>
       ${sidebar}
       <article class="prose">${nav}<h1>${esc(title)}</h1>${local}${html}${next}${sourceLink}${footer}</article>
       <aside class="outline">${tocLinks ? '<h3>' + t('本页内容', 'On this page') + '</h3>' + tocLinks : ''}${sourceLink}</aside>

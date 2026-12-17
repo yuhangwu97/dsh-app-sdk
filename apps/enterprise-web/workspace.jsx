@@ -1,11 +1,15 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { formatMessageClock } from '@deepseek-ai/dsh-client-ui-chat/src/client/chat/message-chrome.ts'
 
+export const HISTORY_LIMIT = 30
+
 const ICONS = {
   grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   layers: 'M12 2 2 7l10 5 10-5-10-5ZM2 12l10 5 10-5M2 17l10 5 10-5',
   file: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5',
   clock: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM12 6v6l4 2',
+  usage: 'M3 3v18h18M8 16v-5m5 5V5m5 11V8',
+  list: 'M3 6l2 2 4-5M12 6h9M3 16l2 2 4-5M12 16h9',
   panel: 'M3 4h18v16H3zM15 4v16',
   lock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',
   unlock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 7.5-2',
@@ -721,10 +725,174 @@ const CAPABILITIES = [
     env: 'DSH_ENABLE_TICKETS=1',
     desc: '在受限权限内查询已授权工单状态，执行后在对话回执栏明确标记。',
   },
+  {
+    key: 'todo_write',
+    mode: 'run',
+    icon: 'list',
+    tileClass: 'wb-tile wb-tile-green',
+    name: '任务规划',
+    env: 'DSH_TRUST_TODO=1',
+    desc: '创建和更新本轮任务清单，下一轮不会保留。审核插件并设置 DSH_TRUST_TODO=1。',
+  },
 ]
+
+const numberFormat = new Intl.NumberFormat('zh-CN')
+
+// Derive counts from retained successes only. A missing usage report has no token value.
+function summarizeHistory(history = []) {
+  const counts = { search: 0, ask: 0, run: 0 }
+  const receipts = new Map()
+  let calls = 0
+  let reported = 0
+  let input = 0
+  let output = 0
+  let total = 0
+
+  for (const thread of history) {
+    for (const { mode, result, error } of thread.items) {
+      if (error || result == null) continue
+      if (mode in counts) counts[mode] += 1
+      if (mode !== 'run') continue
+      calls += result.modelCalls ?? 0
+      for (const name of result.receipts ?? []) {
+        receipts.set(name, (receipts.get(name) ?? 0) + 1)
+      }
+      if (result.usage) {
+        reported += 1
+        input += result.usage.inputTokens
+        output += result.usage.outputTokens
+        total += result.usage.totalTokens
+      }
+    }
+  }
+  return { counts, calls, receipts, reported, input, output, total }
+}
+
+function UsagePanel({ history, useMode }) {
+  const { counts, calls, receipts, reported, input, output, total } = useMemo(
+    () => summarizeHistory(history),
+    [history],
+  )
+  const requests = counts.search + counts.ask + counts.run
+
+  if (!requests) {
+    return (
+      <div className="wb-locked-box">
+        <span className="wb-locked-box-icon">
+          <Icon name="usage" />
+        </span>
+        <div className="wb-locked-box-title">暂无用量记录</div>
+        <p className="wb-locked-box-desc">完成一次检索、问答或智能体请求后，在这里查看统计。</p>
+        <button type="button" className="wb-btn wb-btn-soft wb-btn-sm" onClick={() => useMode('search')}>
+          <span>切换到知识检索</span>
+          <Icon name="arrow" />
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="wb-usage">
+      <div className="wb-usage-summary">
+        <div className="wb-usage-summary-head">
+          <span className="wb-usage-heading">
+            <Icon name="usage" />
+            <span>成功请求</span>
+          </span>
+          <span className="wb-usage-total">{numberFormat.format(requests)} 次</span>
+        </div>
+
+        <svg
+          className="wb-usage-bar"
+          viewBox={`0 0 ${requests} 1`}
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <rect className="wb-usage-seg-search" width={counts.search} height="1" />
+          <rect className="wb-usage-seg-ask" x={counts.search} width={counts.ask} height="1" />
+          <rect className="wb-usage-seg-run" x={counts.search + counts.ask} width={counts.run} height="1" />
+        </svg>
+
+        <dl className="wb-usage-dl">
+          {Object.entries(MODE_META).map(([key, meta]) => (
+            <div className="wb-usage-row" key={key}>
+              <dt>
+                <span className={`wb-usage-dot wb-usage-dot-${key}`} aria-hidden="true" />
+                <span>{meta.short}</span>
+              </dt>
+              <dd>{numberFormat.format(counts[key])} 次</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+
+      {counts.run > 0 && (
+        <section className="wb-usage-card">
+          <span className="wb-usage-heading">智能体用量</span>
+          <dl className="wb-usage-dl">
+            <div className="wb-usage-row">
+              <dt>模型调用</dt>
+              <dd>{numberFormat.format(calls)} 次</dd>
+            </div>
+            {reported > 0 && (
+              <>
+                <div className="wb-usage-row">
+                  <dt>输入</dt>
+                  <dd className="wb-mono">{numberFormat.format(input)} tokens</dd>
+                </div>
+                <div className="wb-usage-row">
+                  <dt>输出</dt>
+                  <dd className="wb-mono">{numberFormat.format(output)} tokens</dd>
+                </div>
+              </>
+            )}
+            <div className="wb-usage-row">
+              <dt>已报告总量</dt>
+              <dd className="wb-mono">
+                {reported ? `${numberFormat.format(total)} tokens` : '未统计'}
+              </dd>
+            </div>
+          </dl>
+          {reported < counts.run && (
+            <p className="wb-usage-note">
+              有 {counts.run - reported} 次智能体请求未返回 Token 用量。
+            </p>
+          )}
+        </section>
+      )}
+
+      {counts.ask > 0 && (
+        <p className="wb-usage-note">知识问答未返回模型调用次数和 Token 用量，未计入模型统计。</p>
+      )}
+
+      {counts.run > 0 && (
+        <section className="wb-usage-card">
+          <span className="wb-usage-heading">业务工具回执</span>
+          {receipts.size > 0 ? (
+            <dl className="wb-usage-dl">
+              {Array.from(receipts, ([name, count]) => (
+                <div className="wb-usage-row" key={name}>
+                  <dt className="wb-mono">{name}</dt>
+                  <dd>{numberFormat.format(count)} 次</dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <p className="wb-usage-note">暂无业务工具回执。</p>
+          )}
+        </section>
+      )}
+
+      <p className="wb-usage-foot">
+        仅统计本次连接在当前页面保留的最近 {HISTORY_LIMIT} 个对话。刷新或断开后清空。
+      </p>
+    </div>
+  )
+}
 
 export function EvidenceInspector({
   session,
+  history = [],
   tab,
   switchTab,
   close,
@@ -783,12 +951,21 @@ export function EvidenceInspector({
           aria-selected={tab === '工具'}
           onClick={() => switchTab('工具')}
         >
-          <span>能力与工具</span>
+          <span>工具</span>
           {session && <span className="wb-tab-badge">{enabledCapCount}</span>}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          className="wb-tab"
+          aria-selected={tab === '用量'}
+          onClick={() => switchTab('用量')}
+        >
+          <span>用量</span>
         </button>
       </div>
 
-      <div className="wb-inspector-scroll" role="tabpanel">
+      <div className="wb-inspector-scroll" role="tabpanel" key={tab}>
         {tab === '知识库' ? (
           detail ? (
             <div className="wb-evidence-view">
@@ -944,7 +1121,7 @@ export function EvidenceInspector({
               )}
             </>
           )
-        ) : (
+        ) : tab === '工具' ? (
           <>
             <div className="wb-mode-summary">
               <span>当前网关模式</span>
@@ -1008,10 +1185,42 @@ export function EvidenceInspector({
               })}
             </div>
 
-            <p className="wb-cap-note">
-              能力开关由服务端环境变量控制。每次工具调用的真实执行结果，请以对话卡片底部的回执为准。
-            </p>
+            {session?.skills?.length > 0 && (
+              <section className="wb-skills-card" aria-label="已启用的指令技能">
+                <div className="wb-skills-head">
+                  <span className="wb-skills-title">
+                    <Icon name="spark" />
+                    <span>已启用的指令技能</span>
+                  </span>
+                  <span className="wb-tab-badge">{session.skills.length}</span>
+                </div>
+                <ul className="wb-skill-list">
+                  {session.skills.map(name => (
+                    <li key={name} className="wb-skill-chip">
+                      {name}
+                    </li>
+                  ))}
+                </ul>
+                <p className="wb-usage-note">技能提供任务说明，不授予工具权限。</p>
+              </section>
+            )}
+
+            <p className="wb-cap-note">此处显示服务端配置。实际调用请查看每轮结果。</p>
           </>
+        ) : session ? (
+          <UsagePanel history={history} useMode={useMode} />
+        ) : (
+          <div className="wb-locked-box">
+            <span className="wb-locked-box-icon">
+              <Icon name="usage" />
+            </span>
+            <div className="wb-locked-box-title">连接后查看用量</div>
+            <p className="wb-locked-box-desc">查看成功请求、智能体用量和业务工具回执。</p>
+            <button type="button" className="wb-btn wb-btn-primary wb-btn-sm" onClick={login}>
+              <Icon name="key" />
+              <span>连接工作台</span>
+            </button>
+          </div>
         )}
       </div>
 

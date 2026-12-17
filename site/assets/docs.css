@@ -1,0 +1,142 @@
+/* Documentation navigation is shared across the index and reference pages. */
+.docnav details {border:0;margin:3px 0}
+.docnav summary,.docnav nav>a,.reference>summary,.local-outline summary,.doc-back,.route-title,
+.doc-index h3,.doc-languages nav,.doc-languages a,.docs-title,.docs-title a,.doc-release,
+.doc-release a,.start-label,.customize,.route-card li a {display:flex;align-items:center;gap:10px}
+.docnav summary,.reference>summary,.local-outline summary {list-style:none;cursor:pointer}
+.docs summary::-webkit-details-marker {display:none}
+.docnav summary,.docnav nav>a {padding:10px;border-radius:9px;font-weight:560;line-height:1.45}
+.docnav nav>a {margin-bottom:14px}
+.docnav summary:hover {background:var(--surface)}
+.docnav summary .ic,.docnav nav>a .ic {width:17px;height:17px;color:var(--mute)}
+.docnav [open] summary .ic,.docnav nav>a.active .ic {color:var(--accent)}
+.docnav summary .ic:last-child,.reference>summary .ic:last-child,.local-outline .ic {margin-left:auto}
+.docnav [open] summary .ic:last-child {transform:rotate(90deg)}
+.docnav details a {padding:6px 9px 6px 13px;font-size:13.5px;border-radius:0 7px 7px 0;margin-left:18px;border-left:1px solid var(--line)}
+.docnav details a.active {border-color:var(--accent)}
+.docnav details[open] {margin-bottom:13px}
+.docnav summary .ic:last-child {width:14px;height:14px}
+.docnav {min-height:calc(100dvh - var(--top) - 1px);padding-block:27px 40px}
+.docs-home {grid-template-columns:232px minmax(0,1fr)}
+.docs-content {min-width:0;padding:35px 0 72px}
+.docs-title {justify-content:space-between;margin-bottom:22px}
+.docs-title h1 {font-size:clamp(30px,3vw,38px)}
+.docs-title a {color:var(--accent);font-size:14px;gap:4px}
+.docs-title a:hover {text-decoration:underline}
+.docs-content h2 {margin:36px 0 17px;font-size:22px}
+.start-panel {
+  display:grid;grid-template-columns:1.03fr 1fr;align-items:center;gap:28px;
+  padding:clamp(22px,2.5vw,36px);border:1px solid var(--grid);border-radius:18px;
+  background:radial-gradient(ellipse at 85% 75%,var(--grid),transparent 55%),linear-gradient(120deg,var(--wash),var(--tint));
+}
+.start-label {font-size:13px;color:var(--accent);font-weight:600}
+.start-label .ic {width:18px;height:18px}
+.start-panel h2 {font-size:clamp(23px,2.15vw,30px);margin:14px 0 10px;letter-spacing:-.03em}
+.start-panel p {font-size:15px;line-height:1.75}
+.start-panel .buttons {margin:22px 0 14px;gap:10px}
+.start-panel .btn {padding:9px 15px;font-size:14px}
+.start-image img {display:block;width:100%;height:auto;border-radius:10px;box-shadow:var(--shadow-md);border:1px solid var(--line)}
+.customize,.doc-release a {width:fit-content;font-size:13px;color:var(--accent);gap:3px;font-weight:530}
+.customize:hover,.doc-release a:hover {text-decoration:underline}
+.doc-release {font-size:13px;margin-top:15px;color:var(--mute);align-items:baseline;gap:7px}
+.doc-release .ic {align-self:center}
+.doc-release strong {font-family:var(--mono);color:var(--dim);font-size:12px}
+.doc-release a {flex:none}
+.task-routes {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.route-card {border:1px solid var(--line);border-radius:14px;padding:21px 22px 14px;display:flex;flex-direction:column;box-shadow:var(--shadow-sm)}
+.route-title h3 {font-size:17px}
+.route-title .ic {width:34px;height:34px;padding:7px;border-radius:9px;color:var(--accent);background:var(--tint)}
+.route-card:nth-child(2) .route-title .ic {color:light-dark(#7642da,#c5aaff);background:#965bed19}
+.route-card:nth-child(3) .route-title .ic {color:light-dark(#008075,#63dacc);background:#00a79416}
+.route-card p {font-size:14px;line-height:1.7;margin:13px 0 17px}
+.route-card ol {margin:auto 0 0;padding:10px 0 0;border-top:1px solid var(--line);list-style:none}
+.route-card li a {font-size:14px;padding:7px 0;line-height:1.45;color:var(--ink);gap:11px}
+.route-card li a span {font:12px var(--mono);color:var(--mute)}
+.route-card li a .ic {color:var(--mute);margin-left:auto;width:14px}
+.route-card li a:hover,.route-card li a:hover .ic,.doc-index a:hover,.doc-languages a:hover {color:var(--accent)}
+.doc-languages nav {flex-wrap:wrap;gap:10px}
+.doc-languages a {padding:9px 15px;border-radius:9px;background:var(--surface);color:var(--ink);font-size:14px}
+.doc-languages .ic {color:var(--mute);width:14px;transform:rotate(-45deg)}
+.doc-index>div {border-top:1px solid var(--line);display:grid;grid-template-columns:195px 1fr;gap:20px;padding:19px 0}
+.doc-index h3 {align-self:start;font-size:15px;padding-top:3px}
+.doc-index .ic {color:var(--accent)}
+.doc-index nav {display:flex;flex-wrap:wrap;gap:10px 22px}
+.doc-index a {font-size:14px;color:var(--dim)}
+.prose h1 {font-size:clamp(29px,2.65vw,37px);margin-bottom:20px}
+.prose h2 {font-size:23px;margin-top:1.7em}
+.prose h3 {margin-top:1.65em}
+.prose p,.prose ol,.prose ul {line-height:1.82}
+.prose img {display:block;height:auto;border:1px solid var(--line);border-radius:10px}
+.prose .snippet pre {white-space:pre;overflow:auto;margin:0;border:0;border-radius:0;background:var(--code-bg)}
+.prose blockquote p {margin:.6em 0}
+.prose .doc-back {width:fit-content;margin-top:30px;font-size:14px}
+.prose .reference,.local-outline {margin:24px 0;padding:0 18px;border-radius:10px;border:1px solid var(--line-strong)}
+.prose .reference>summary,.local-outline summary {font-size:14px;color:var(--accent)}
+.reference[open]>summary .ic:last-child,.local-outline[open] summary .ic {transform:rotate(180deg)}
+.reference>h2:first-of-type {margin-top:0}
+.local-outline {display:none;margin:16px 0;background:var(--surface)}
+.local-outline a {display:block;padding:6px 0;font-size:14px}
+.local-outline a.h3 {padding-left:16px}
+.local-outline a:last-child {margin-bottom:12px}
+.prose .old-fragment {display:block;height:0;position:relative}
+.prose h2:is([id="中文说明"],[id="中文指南"],[id="中文接入"]) {font-size:0;border:0;margin:0;padding:0}
+.prose h2:is([id="中文说明"],[id="中文指南"],[id="中文接入"]) .anchor {display:none}
+.outline a.h3 {font-size:12.5px}
+@media (max-width:1120px) {
+  .local-outline {display:block}
+  .task-routes {gap:12px}
+  .route-card {padding:14px}
+  .route-title {gap:7px}
+  .route-title h3 {font-size:16px}
+  .start-panel {gap:16px}
+}
+@media (max-width:1000px) {
+  .task-routes {grid-template-columns:1fr}
+  .route-card {padding:18px 20px 13px}
+  .route-card p {margin:10px 0 12px}
+  .start-panel {grid-template-columns:1fr}
+  .start-image {display:none}
+  .doc-index>div {grid-template-columns:1fr;gap:12px}
+}
+@media (max-width:860px) {
+  .docnav {min-height:0}
+  .docs-content {padding-top:22px}
+  .docs-title {margin-bottom:16px}
+  .doc-release {display:block;font-size:12.5px}
+  .doc-release>.ic {margin-right:6px}
+  .doc-release a {display:inline-flex;margin-left:4px}
+  .docs-content h2 {margin:26px 0 14px}
+  .start-panel h2 {margin-top:10px}
+  .prose h2 {font-size:21px}
+}
+@media (max-width:540px) {
+  .docs-title a {font-size:13px}
+  .start-panel {padding:18px;border-radius:14px}
+  .start-panel .buttons {gap:8px}
+  .start-panel .btn {font-size:13px;padding:9px 12px}
+  .start-image {display:block;margin-top:3px}
+  .docs-title h1 {font-size:28px}
+  .docs-content h2 {font-size:20px}
+  .start-panel h2 {font-size:23px}
+  .doc-languages a {padding:8px 10px}
+  .prose .snippet pre {white-space:pre-wrap;overflow-wrap:anywhere}
+}
+
+.method-index {border:1px solid var(--line);border-radius:14px;padding:0 20px;box-shadow:var(--shadow-sm);margin-top:22px}
+.method-index>div,.method-index label,.method-index section>a,.method-index section div {display:flex;align-items:center;gap:8px}
+.method-index label {flex:1;min-width:0;color:var(--mute)}
+.method-index input {width:100%;min-width:0;color:var(--ink);font:inherit;font-size:14px;background:transparent;padding:16px 0;border:0}
+.method-index small {color:var(--mute);font:12px var(--mono)}
+.method-index section {padding:15px 0 17px;border-top:1px solid var(--line)}
+.method-index section>a {width:fit-content;font-size:15px;font-weight:600;gap:4px;color:var(--ink)}
+.method-index section>a .ic {width:15px;color:var(--mute)}
+.method-index section div {margin-top:9px;flex-wrap:wrap;gap:7px}
+.method-index section div a {font:13px/1.5 var(--mono);padding:3px 8px;border-radius:5px;background:var(--surface);color:var(--dim)}
+.method-index section div a:is(:hover,:focus-visible) {text-decoration:none;color:var(--accent);background:var(--tint)}
+.method-index [hidden] {display:none}
+@media(max-width:650px) {
+  .method-index {padding:0 12px}
+  .method-index input {font-size:16px}
+  .method-index small {display:none}
+  .method-index section div a {font-size:12px}
+}

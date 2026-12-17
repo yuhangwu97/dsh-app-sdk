@@ -6,6 +6,7 @@
   <a href="README.en.md">English</a> ·
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/"><strong>官网</strong></a> ·
   <a href="#快速开始">快速开始</a> ·
+  <a href="https://yuhangwu97.github.io/dsh-app-sdk/docs/reference/">接口与方法</a> ·
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/preview/plugins/">插件目录</a> ·
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/preview/connect/">生成示例项目</a> ·
   <a href="README.zh-CN.md">中文开发指南</a> ·
@@ -15,6 +16,8 @@
 **DSH App SDK** 是基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的开源 SDK。用它把业务 API、知识库和现有 DSH 插件接到同一个 Agent。例如，客服 Agent 可以查询订单、核对退货政策、调用计算器，再起草回复。
 
 在 **Node.js** 服务里直接导入 SDK，或让 **Go、Python、Java** 服务[调用同一个网关](#四语言能力一览)。业务系统继续管理用户身份、数据权限和最终审批。
+
+[复用 DSH 生态方案](https://yuhangwu97.github.io/dsh-app-sdk/docs/ecosystem/) · 项目技能、任务清单、热门插件与工作台用量
 
 ## 快速开始
 

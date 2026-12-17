@@ -1939,15 +1939,17 @@ button.wb-status-pill:hover {
 
 .wb-tab {
   flex: 1;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   height: 30px;
-  padding: 0 8px;
+  padding: 0 6px;
   border-radius: 7px;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 520;
+  white-space: nowrap;
   color: var(--text-secondary);
   transition: background 0.15s var(--ease), color 0.15s var(--ease), box-shadow 0.15s var(--ease);
 }
@@ -2363,6 +2365,207 @@ button.wb-status-pill:hover {
   line-height: 1.6;
   color: var(--text-muted);
   padding: 4px 2px;
+}
+
+/* Enabled Instruction Skills section inside Capabilities tab */
+.wb-skills-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-canvas);
+  box-shadow: var(--specular-top);
+}
+
+.wb-skills-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wb-skills-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 640;
+  color: var(--text-primary);
+}
+
+.wb-skills-title svg {
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+}
+
+.wb-skill-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wb-skill-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--accent-soft-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 540;
+  overflow-wrap: anywhere;
+}
+
+/* Usage Analytics tab */
+.wb-usage {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+  animation: wb-fade-up 0.2s var(--ease);
+}
+
+.wb-usage-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 15px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--accent-soft-border);
+  background: linear-gradient(145deg, var(--accent-soft) 0%, var(--bg-canvas) 100%);
+  box-shadow: var(--shadow-xs), var(--specular-top);
+}
+
+.wb-usage-summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wb-usage-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 640;
+  color: var(--text-primary);
+}
+
+.wb-usage-heading svg {
+  width: 15px;
+  height: 15px;
+  color: var(--accent);
+}
+
+.wb-usage-total {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--accent);
+}
+
+.wb-usage-bar {
+  display: block;
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--bg-subtle);
+}
+
+.wb-usage-seg-search {
+  fill: var(--accent);
+}
+
+.wb-usage-seg-ask {
+  fill: var(--violet);
+}
+
+.wb-usage-seg-run {
+  fill: var(--teal);
+}
+
+.wb-usage-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-canvas);
+  box-shadow: var(--specular-top);
+}
+
+.wb-usage-dl {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+
+.wb-usage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.wb-usage-row dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.wb-usage-row dd {
+  margin: 0;
+  flex: none;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.wb-usage-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex: none;
+}
+
+.wb-usage-dot-search {
+  background: var(--accent);
+}
+
+.wb-usage-dot-ask {
+  background: var(--violet);
+}
+
+.wb-usage-dot-run {
+  background: var(--teal);
+}
+
+.wb-usage-note {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-muted);
+}
+
+.wb-usage-foot {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-muted);
 }
 
 .wb-inspector-foot {

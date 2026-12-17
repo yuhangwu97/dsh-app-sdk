@@ -6,6 +6,7 @@
   <a href="README.md">中文</a> ·
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/"><strong>Website</strong></a> ·
   <a href="#quickstart">Quickstart</a> ·
+  <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/docs/reference/">API reference</a> ·
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/preview/plugins/">Plugin directory</a> ·
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/preview/connect/">Generate a starter</a> ·
   <a href="docs/enterprise-guide.md">Enterprise guide</a> ·
@@ -15,6 +16,8 @@
 **DSH App SDK** is an open-source SDK for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness). Combine your APIs, knowledge base and existing DSH plugins in one agent. A support agent can look up an order, check the returns policy, calculate the days left and draft a reply.
 
 Import the SDK in **Node.js** or [call a shared gateway](#choose-your-client) from **Go, Python or Java**. Your application keeps control of identity, data access and final approvals.
+
+[DSH ecosystem patterns](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/ecosystem/) · Project skills, task planning, popular plugins and usage
 
 ## Quickstart
 

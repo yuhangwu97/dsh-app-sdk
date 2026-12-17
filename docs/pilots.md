@@ -1,5 +1,7 @@
 # Industry pilots · 行业试点
 
+从九个只读示例中选一个，替换成自己的业务数据。安装 [dev.11 发布包](distribution.md) 后，运行 `npx --no-install dsh-app pilot --json` 可先查看合成记录的结果。试用不需要模型密钥。
+
 [Runnable example](../examples/pilots.mjs) · [Business tests](../test/pilots.test.mjs) · [组织权限](organization.md) · [企业连接器](connectors.md)
 
 Run all nine read-only rules on synthetic records or select one ID. No network service, model token or live customer data is required after installation. With the [local dev.11 package](distribution.md) installed, run `npx --no-install dsh-app pilot --json`. To include the tests, run the commands below from a dev.11 source checkout.

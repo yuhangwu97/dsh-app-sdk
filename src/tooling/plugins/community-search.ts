@@ -16,12 +16,16 @@ export { isCommunityPackage }
 
 /** Third-party format-1 data. No package, image or script in the index is fetched. */
 export const defaultCommunityIndex = 'https://awesome-dsh-plugin.com/index.json'
+// This optional, larger registry is never queried by a default search.
+export const dshWorksIndex = 'https://dsh.works/awesome-dsh-plugins/market/index.json'
 const maxBytes = 32 * 1024 * 1024
 
 export interface CommunityPluginMatch extends MarketMatch {
   keywords: string
   /** Compatibility with engines.dsh in the index. Actual package checks still apply. */
   compatible: boolean
+  /** Optional repository star count reported by the index. Not an execution or trust signal. */
+  stars?: number
   selector: string | null
   unavailableReason?: 'git' | 'custom-registry' | 'incompatible' | 'invalid-package'
 }
@@ -58,13 +62,13 @@ function indexURL(input: string | URL) {
   throw new AppError('INVALID_INPUT', 'Expected a local file, HTTPS or loopback index')
 }
 
-async function remoteIndex(url: URL, signal: AbortSignal) {
+async function remoteIndex(url: URL, signal: AbortSignal, byteLimit: number) {
   const response = await fetch(url, {
     signal,
     redirect: 'error',
     headers: { accept: 'application/json' },
   })
-  if (!response.ok || !response.body || Number(response.headers.get('content-length')) > maxBytes) {
+  if (!response.ok || !response.body || Number(response.headers.get('content-length')) > byteLimit) {
     await response.body?.cancel()
     throw new AppError(response.ok ? 'INVALID_OUTPUT' : 'RUNTIME_FAILED')
   }
@@ -72,7 +76,7 @@ async function remoteIndex(url: URL, signal: AbortSignal) {
   let size = 0
   for await (const chunk of response.body) {
     size += chunk.byteLength
-    if (size > maxBytes) throw new AppError('INVALID_OUTPUT')
+    if (size > byteLimit) throw new AppError('INVALID_OUTPUT')
     chunks.push(chunk)
   }
   try {
@@ -81,14 +85,14 @@ async function remoteIndex(url: URL, signal: AbortSignal) {
     )
     return data
   } catch {
-    throw new AppError('INVALID_OUTPUT', 'Expected a JSON index up to 32 MiB')
+    throw new AppError('INVALID_OUTPUT', 'Expected a valid UTF-8 JSON index')
   }
 }
 
 /** Shared, read-only JSON loader for host-selected community sources. */
 export async function readCommunityIndex({
   index = defaultCommunityIndex,
-  timeoutMs = 20_000,
+  timeoutMs,
   signal,
 }: Pick<CommunitySearchOptions, 'index' | 'timeoutMs' | 'signal'>): Promise<{
   data: unknown
@@ -96,14 +100,15 @@ export async function readCommunityIndex({
 }> {
   if (!settings.safeParse({ index, timeoutMs, signal }).success) throw new AppError('INVALID_INPUT')
   const url = indexURL(index)
-  const deadline = AbortSignal.timeout(timeoutMs)
+  const largeIndex = url.href === dshWorksIndex
+  const deadline = AbortSignal.timeout(timeoutMs ?? (largeIndex ? 60_000 : 20_000))
   const stop = signal ? AbortSignal.any([signal, deadline]) : deadline
   try {
     stop.throwIfAborted()
     const data =
       url.protocol === 'file:'
         ? (await localJson(url, maxBytes)).data
-        : await remoteIndex(url, stop)
+        : await remoteIndex(url, stop, largeIndex ? 64 * 1024 * 1024 : maxBytes)
     stop.throwIfAborted()
     return { data, url }
   } catch (error) {
@@ -211,6 +216,7 @@ function results(index: MarketIndex, query: string, options: CommunitySearchOpti
             : titles.some((title) => title.toLowerCase().includes(term))
               ? 3
               : 4
+    const stars = plugin.metadata.sortKeys.stars
     hits.push({
       score,
       match: {
@@ -218,6 +224,7 @@ function results(index: MarketIndex, query: string, options: CommunitySearchOpti
         version,
         source: source.type,
         compatible,
+        ...(Number.isSafeInteger(stars) && stars >= 0 ? { stars } : {}),
         selector,
         catalogId,
         title: display(titles[0] ?? name),

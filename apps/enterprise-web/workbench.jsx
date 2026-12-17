@@ -8,6 +8,7 @@ import {
   Dialog,
   EvidenceInspector,
   FinderDialog,
+  HISTORY_LIMIT,
   Icon,
   MODE_META,
   Mark,
@@ -170,8 +171,8 @@ async function fetchSession(token, signal) {
     err.status = response.status
     throw err
   }
-  const { modes = ['search'], tools = [], chapters = [] } = await response.json()
-  return { token, modes, tools, chapters }
+  const { modes = ['search'], tools = [], chapters = [], skills = [] } = await response.json()
+  return { token, modes, tools, chapters, skills }
 }
 
 async function callGateway(mode, query, token, signal) {
@@ -554,7 +555,7 @@ function Sidebar({
 }) {
   const liveEnabled = Boolean(session?.modes.includes('ask') || session?.modes.includes('run'))
   const enabledCapCount = session
-    ? ['search', 'ask', 'calc', 'ticket_status'].filter(
+    ? ['search', 'ask', 'calc', 'ticket_status', 'todo_write'].filter(
         k => session.modes.includes(k) || session.tools.includes(k),
       ).length
     : 0
@@ -643,6 +644,20 @@ function Sidebar({
               {session && <span className="wb-nav-count">{enabledCapCount}</span>}
             </>
           )}
+        </button>
+
+        <button
+          type="button"
+          className="wb-nav-item"
+          title="会话用量统计"
+          aria-label="会话用量统计"
+          onClick={() => {
+            closeDrawer()
+            onOpenTab('用量')
+          }}
+        >
+          <Icon name="usage" />
+          {!rail && <span className="wb-nav-item-label">用量统计</span>}
         </button>
       </div>
 
@@ -981,7 +996,7 @@ function Workbench() {
     setHistory(previous => {
       const existing = previous.find(t => t.id === threadId)
       const updated = { id: threadId, items: [...(existing?.items ?? []), turn] }
-      return [updated, ...previous.filter(t => t.id !== threadId)].slice(0, 30)
+      return [updated, ...previous.filter(t => t.id !== threadId)].slice(0, HISTORY_LIMIT)
     })
     setActiveThreadId(threadId)
     setDraft('')
@@ -1053,6 +1068,7 @@ function Workbench() {
     <EvidenceInspector
       key={session ? 'connected' : 'offline'}
       session={session}
+      history={history}
       tab={tab}
       switchTab={nextTab => openInspector(nextTab)}
       close={() => setOpenPanel(false)}

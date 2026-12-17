@@ -1,4 +1,4 @@
-import { loadApprovedPlugins, openApiGetTool, z } from '@yuhangwu97/dsh-app-sdk'
+import { loadApprovedPlugins, loadDshPlugin, loadSkillSet, openApiGetTool, z } from '@yuhangwu97/dsh-app-sdk'
 
 // Replace this one-record grant with an authoritative per-user policy before adding users.
 function ticketTool(principal, env) {
@@ -45,5 +45,15 @@ export async function businessCapabilities(principal, env) {
         allow: { 'dsh-calc-tool@0.1.0': ['calc'] },
       })
     : []
-  return { tools, plugins }
+  if (env.DSH_TRUST_TODO === '1') {
+    plugins.push(await loadDshPlugin('@deepseek-ai/dsh-tool-todo', {
+      from: import.meta.url, version: '0.2.2-rc.5',
+      config: { allowParallelInProgress: false }, tools: ['todo_write'],
+    }))
+  }
+  // Do not let a request or a model choose a skill path or grant a tool.
+  const skills = env.DSH_ENABLE_SKILLS === '1'
+    ? await loadSkillSet(new URL('./.dsh/skills/', import.meta.url), ['policy-review', 'case-handoff', 'review-plan'])
+    : []
+  return { tools, plugins, skills }
 }

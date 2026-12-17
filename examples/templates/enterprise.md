@@ -27,9 +27,9 @@ Open [the local workbench](http://127.0.0.1:8787/) and search for **expenses** o
 
 Use the left sidebar to start or search conversations, browse the knowledge base and tools, or revisit history. In the main area, pick a quick task or type a question, then review the sources cited below the answer. The right panel shows handbook passages and enabled tools. On narrow screens, open it from the knowledge base or tools menu. Refreshing or disconnecting clears this tab’s conversations. Requests omit previous turns.
 
-登录后，`GET /session` 返回可用模式 `modes`、已启用的工具名 `tools`（`string[]`，可包含 `calc` 和 `ticket_status`）及手册片段 `chapters`（`{title, text}[]`）。工具已启用不代表已执行，实际调用以 `/v1/run` 的结果为准。此模板仅适用于获准阅读整本 `handbook.md` 的本机单用户。上线前，服务端应在每次请求时按当前用户身份和权限筛选模式、工具及资料。
+登录后，`GET /session` 返回可用模式 `modes`、已启用的工具名 `tools`（`string[]`，可包含 `calc`、`ticket_status`、`todo_write`）、可选的技能名 `skills` 及手册片段 `chapters`（`{title, text}[]`）。工具已启用不代表已执行，实际调用以 `/v1/run` 的结果为准。此模板仅适用于获准阅读整本 `handbook.md` 的本机单用户。上线前，服务端应在每次请求时按当前用户身份和权限筛选模式、工具及资料。
 
-After sign-in, `GET /session` returns available `modes`, enabled tool names in `tools` (`string[]`, optionally including `calc` and `ticket_status`), and handbook passages in `chapters` (`{title, text}[]`). Check the `/v1/run` response for actual tool calls. The local operator has access to the entire handbook. Before deployment, filter modes, tools and passages on the server for each request using the caller’s current identity and permissions.
+After sign-in, `GET /session` returns available `modes`, enabled tool names in `tools` (`string[]`, optionally including `calc`, `ticket_status`, and `todo_write`), optional skill names in `skills`, and handbook passages in `chapters` (`{title, text}[]`). Check the `/v1/run` response for actual tool calls. The local operator has access to the entire handbook. Before deployment, filter modes, tools and passages on the server for each request using the caller’s current identity and permissions.
 
 ## 改造工作台 · Customize the UI
 
@@ -63,6 +63,11 @@ All POST requests require JSON and an authenticated Bearer session. Missing cred
 1. **在线模型 · Live model** — 仅在获准发送问题、命中文档和工具输出后，从服务端注入 `DEEPSEEK_API_KEY` 并设置 `DSH_LIVE_MODEL=1`。重启后开启 `ask` 和 `run`，可能产生费用。Only enable these settings when permitted to send data to DeepSeek and incur charges. Startup probes do not verify provider access.
 2. **只读业务 API · Ticket lookup** — 在线模式下在服务端配置 `DSH_ENABLE_TICKETS=1`、`DSH_TICKET_API`（HTTPS 根地址）、只读 `DSH_TICKET_TOKEN` 和一个获准的 `DSH_TICKET_ID`。修改 `business.mjs` 对接自己的路径、授权函数与字段。The sample allows a single ID. The service must return HTTP 200 and JSON such as `{"id":"A41","status":"open"}` from `GET /tickets/A41`. The connector checks the ID and exposes only `status` (open, pending or closed). The upstream service must enforce access as well.
 3. **DSH 插件 · Plugins** — 在独立、无密钥的安装环境中先运行 `npx --no-install dsh-app plugins install dsh-calc-tool@0.1.0 --dry-run`。审核源码、配置和依赖后，使用受限工作进程将 `--dry-run` 换成 `--trust` 安装。将插件与清单置于生成项目目录，复核 `plugins.json`，在线模式下设置 `DSH_TRUST_CALC=1`。安装和运行可能执行第三方代码。Review code and dependencies before installation, which can execute third-party code. Restrict file and network access. Change the exact pin and entire tool list in `business.mjs` for other reviewed packages.
+
+4. **项目技能 · Project skills** — 先审核 `.dsh/skills/` 下的三份 `SKILL.md`。在线模式下，设置 `DSH_ENABLE_SKILLS=1` 并重启。工具页会显示 `policy-review`、`case-handoff`、`review-plan`。在 `business.mjs` 的 `loadSkillSet` 调用中调整名单。只加载列出的指令，不授予额外权限。Review these instructions before they are sent to the model. No filesystem tools are granted.
+5. **任务规划 · Task planning** — 审查后，安装 `npm install --save-exact --ignore-scripts @deepseek-ai/dsh-tool-todo@0.2.2-rc.5`。在线模式下设置 `DSH_TRUST_TODO=1` 并重启。用智能体整理一份多步骤审核计划，按响应的 `executedTools` 查看是否调用了 `todo_write`。The checklist belongs to one run. It does not create a persistent business task.
+
+**工作上下文 → 用量** 汇总本次连接中已返回的结果。知识问答不提供用量明细，智能体缺失的用量也不会折算成零。Usage covers this tab’s connected session and may be partial. Check the provider’s ledger for billing.
 
 ## 上线前 · Before deployment
 
