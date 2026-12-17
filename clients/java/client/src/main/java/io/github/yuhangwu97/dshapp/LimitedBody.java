@@ -8,13 +8,17 @@ import java.util.concurrent.Flow;
 
 /** Stop reading oversized replies before materializing the complete body, including chunked replies. */
 final class LimitedBody implements HttpResponse.BodySubscriber<byte[]> {
+    static final int MAX_BYTES = 4 * 1024 * 1024;
+
     private final HttpResponse.BodySubscriber<byte[]> sink = HttpResponse.BodySubscribers.ofByteArray();
     private final int status;
-    private int remaining = 4 * 1024 * 1024;
+    private final String requestId;
+    private int remaining = MAX_BYTES;
     private Flow.Subscription upstream;
 
     LimitedBody(HttpResponse.ResponseInfo info) {
         this.status = info.statusCode();
+        this.requestId = DshClient.sanitizeRequestId(info.headers().firstValue("X-Request-Id").orElse(null));
     }
 
     @Override public CompletionStage<byte[]> getBody() { return sink.getBody(); }
@@ -29,7 +33,7 @@ final class LimitedBody implements HttpResponse.BodySubscriber<byte[]> {
             remaining -= chunk.remaining();
             if (remaining < 0) {
                 upstream.cancel();
-                sink.onError(new DshException(status, "RESPONSE_TOO_LARGE"));
+                sink.onError(new DshException(status, "RESPONSE_TOO_LARGE", requestId));
                 return;
             }
         }

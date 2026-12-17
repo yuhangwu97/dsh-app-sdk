@@ -14,8 +14,13 @@
     {
       "name": "dsh.gateway.timeout",
       "type": "java.time.Duration",
-      "description": "Timeout for each gateway request, including response body delivery.",
+      "description": "Timeout for each gateway request, including response body and SSE stream delivery.",
       "defaultValue": "90s"
+    },
+    {
+      "name": "dsh.gateway.metrics-token",
+      "type": "java.lang.String",
+      "description": "Optional raw Bearer token sent on GET /metrics requests when no per-call token is provided."
     }
   ]
 }
