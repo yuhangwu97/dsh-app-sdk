@@ -1,5 +1,7 @@
 # Search, install and call DSH community plugins
 
+[DSH ecosystem patterns](ecosystem.md) · Project skills, task planning, popular plugins and usage
+
 [简体中文](#中文说明) · [Install the SDK](distribution.md) · [Runnable checks](../examples/community.mjs) · [DSH market format](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/plugin-market.md)
 
 Run these commands from an npm project with the SDK installed. The SDK asks DSH for the tools and input schemas each plugin actually registers. A compatible plugin needs no SDK adapter, hardcoded tool names or hand-written manifest. Direct calls use a local scripted model and require no model API key.

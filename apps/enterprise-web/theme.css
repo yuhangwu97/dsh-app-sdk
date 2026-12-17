@@ -138,6 +138,24 @@ article section {border:1px solid var(--line);background:white;border-radius:4px
 .tool-list summary {cursor:pointer;font-size:14px;font-weight:550;list-style:none}
 .tool-list small {margin-left:auto;font-weight:400;gap:5px}
 .tool-list .enabled {color:#158167}
+.skills ul {list-style:none;padding:0;margin:10px 0;display:flex;gap:6px;flex-wrap:wrap}
+.skills li {background:var(--soft);color:#2751ba;font-size:13px;padding:4px 9px;border-radius:7px;overflow-wrap:anywhere}
+.usage {font-size:14px;font-variant-numeric:tabular-nums}
+.usage-summary {padding:14px 15px;border:1px solid #dce6fa;border-radius:14px;background:linear-gradient(135deg,#edf3ff,#fafcff)}
+.usage-summary h3 svg,.usage-summary b {color:var(--accent)}
+.usage-summary b {font-size:18px}
+.usage-summary>svg {display:block;width:100%;height:8px;margin:14px 0;border-radius:5px}
+.usage .search {color:var(--accent)}
+.usage .ask {color:#8866e6}
+.usage .run {color:#0e9e92}
+.usage rect {fill:currentColor}
+.usage dt i {display:inline-block;background:currentColor;width:8px;height:8px;border-radius:50%;margin-right:8px}
+.usage>h3 {margin:22px 0 10px}
+.usage dl {display:grid;gap:8px;margin:0}
+.usage dt {color:#465977;overflow-wrap:anywhere}
+.usage dd {flex:none;margin:0;font-weight:550}
+.context .usage p,.skills p {font-size:13px;margin:10px 0}
+.context .usage>p:last-child {border-top:1px solid var(--line);padding-top:14px;margin-top:20px}
 .source {margin-top:18px;overflow-wrap:anywhere}
 .source h3 {margin-top:13px}
 .source p {color:#273b5c;font-size:15px}

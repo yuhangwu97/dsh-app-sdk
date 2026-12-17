@@ -135,6 +135,19 @@ console.log(JSON.parse(json).status)
 
 With `lookup` and `who` from the first example, this prints `shipped`. Direct calls produce no agent receipts. Passing `{ id: 'B12' }` instead causes authorization to fail with `DENIED` before execution.
 
+## loadSkillSet
+
+`loadSkillSet(root: string | URL, names: readonly string[]) → Promise<readonly Skill[]>` reads 1–8 reviewed local `<name>/SKILL.md` files in order and returns a frozen array. Names must be distinct, NFKC-normalized and match the directory and frontmatter. Invalid names, traversal, links or invalid files fail the operation with `INVALID_INPUT`. No scanning, script execution or tool grants occur.
+
+```js
+import { loadSkillSet, createAgent } from '@yuhangwu97/dsh-app-sdk'
+
+const skills = await loadSkillSet('./.dsh/skills', ['policy-review', 'review-plan'])
+const reviewer = createAgent({ skills, model })
+```
+
+Use the [enterprise skill files](ecosystem.md) and a host-configured model. For individual files use `loadSkill`, or list headers with `listSkills`. See [format and permissions](skills.md).
+
 ## requiredTools
 
 With `requiredTools: ['lookup_order']`, every successful run needs at least one receipt for that business tool. Only names listed in the same configuration's `tools` are valid. If the model skips the lookup and returns text directly, `run` rejects with `MISSING_RECEIPT`.

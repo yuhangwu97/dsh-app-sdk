@@ -1,12 +1,16 @@
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
-import { relative, resolve, sep } from 'node:path'
+import { dirname, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { create as tar } from 'tar'
 import { enterprisePilots, pilotFixture } from './pilots.js'
 import { AppError } from '../contracts/errors.js'
 
 const templates = ['knowledge', 'general', 'support', 'approval', 'enterprise']
-const enterpriseFiles = ['enterprise.md', 'business.mjs', 'handbook.md']
+const enterpriseFiles = [
+  'enterprise.md', 'business.mjs', 'handbook.md',
+  '.dsh/skills/policy-review/SKILL.md', '.dsh/skills/case-handoff/SKILL.md',
+  '.dsh/skills/review-plan/SKILL.md',
+]
 const workbench = ['index.html', 'workbench.js', 'workbench.css', 'NOTICE.txt', 'workbench.jsx', 'workspace.jsx', 'theme.css', 'build.mjs', 'package.json']
 
 // A preview checkout may be ahead of the public release. Ship its compiled
@@ -118,8 +122,11 @@ export async function scaffoldApp(name: string, dir: string) {
   try {
     if (name === 'enterprise') await mkdir(resolve(directory, 'web'), { mode: 0o700 })
     if (archive) await snapshotPreview(resolve(directory, archive))
-    for (const [file, data] of files)
+    for (const [file, data] of files) {
+      if (file.startsWith('.dsh/skills/'))
+        await mkdir(dirname(resolve(directory, file)), { mode: 0o700, recursive: true })
       await writeFile(resolve(directory, file), data, { flag: 'wx' })
+    }
   } catch (error) {
     await rm(directory, { recursive: true, force: true })
     throw error

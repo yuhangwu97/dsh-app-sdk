@@ -1,5 +1,7 @@
 # 定制企业工作空间
 
+[复用 DSH 生态方案](ecosystem.zh-CN.md) · 项目技能、任务清单、热门插件与工作台用量
+
 跟着[快速开始](quickstart.zh-CN.md)跑通检索后，用下面的步骤把工作台改成一个访客接待助手。前两节只用本地资料，不需要模型密钥。以下路径均相对于解压或生成的项目根目录，里面应有 `app.mjs`、`handbook.md` 和 `web/`。
 
 ![工作空间左侧管理对话，中间选择任务，右侧查看手册章节](https://yuhangwu97.github.io/dsh-app-sdk/assets/enterprise-workbench.png)

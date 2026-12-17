@@ -61,6 +61,7 @@ export const groups = [
   [
     ['插件与工具', 'Plugins & tools'],
     [
+      ['ecosystem', '复用 DSH 生态方案', 'DSH ecosystem patterns'],
       ['community', '社区插件接入', 'Community plugins'],
       ['plugin-catalog', '内置插件', 'Bundled plugins'],
       ['plugin-compatibility', '兼容性测试', 'Compatibility'],
@@ -157,7 +158,7 @@ export const articles = [
 const localizedDocs = new Set([
   ...apiPages.map(([id]) => id),
   'quickstart', 'workspace', 'service', 'node-api', 'enterprise-guide',
-  'community', 'workflow', 'checkpoint', 'plugin-compatibility',
+  'community', 'workflow', 'checkpoint', 'plugin-compatibility', 'ecosystem',
 ])
 export function sourceFor([id, , , src], lang) {
   if (src) return src

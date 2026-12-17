@@ -17,6 +17,8 @@
 
 Import the SDK in **Node.js** or [call a shared gateway](#choose-your-client) from **Go, Python or Java**. Your application keeps control of identity, data access and final approvals.
 
+[DSH ecosystem patterns](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/ecosystem/) · Project skills, task planning, popular plugins and usage
+
 ## Quickstart
 
 The `enterprise` template creates a Node.js service and a workbench adapted from **native DSH AppFrame components**. Start with local handbook search. No model key is required.

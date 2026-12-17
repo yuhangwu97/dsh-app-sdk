@@ -17,6 +17,8 @@
 
 在 **Node.js** 服务里直接导入 SDK，或让 **Go、Python、Java** 服务[调用同一个网关](#四语言能力一览)。业务系统继续管理用户身份、数据权限和最终审批。
 
+[复用 DSH 生态方案](https://yuhangwu97.github.io/dsh-app-sdk/docs/ecosystem/) · 项目技能、任务清单、热门插件与工作台用量
+
 ## 快速开始
 
 用 `enterprise` 模板生成一个 Node.js 服务和基于 **DSH AppFrame 原生组件** 改造的工作台。默认只在本机检索手册，无需模型密钥。

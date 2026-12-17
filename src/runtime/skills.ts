@@ -31,7 +31,7 @@ export function isSkill(value: unknown): value is Skill {
   return typeof value === 'object' && value !== null && loaded.has(value as Skill)
 }
 
-async function localPath(location: string | URL) {
+function resolveLocal(location: string | URL) {
   if (typeof location === 'string') {
     if (!location.trim() || /(?:^|[\\/])(?:\.|%2e){2}(?=[\\/]|$)/i.test(location)) throw inaccessible()
     if (/^file:/i.test(location)) location = new URL(location)
@@ -42,7 +42,11 @@ async function localPath(location: string | URL) {
     location = fileURLToPath(location)
   }
   if (typeof location !== 'string' || /^[\\/]{2}/.test(location)) throw inaccessible()
-  const resolved = resolve(location)
+  return resolve(location)
+}
+
+async function localPath(location: string | URL) {
+  const resolved = resolveLocal(location)
   const file = basename(resolved) === 'SKILL.md' ? resolved : join(resolved, 'SKILL.md')
   // macOS commonly exposes the system temporary directory through /var.
   // Canonicalize that trusted prefix only. Reject symlinks further down.
@@ -100,6 +104,11 @@ function mapping(node: unknown) {
   return entries
 }
 
+function validName(name: string) {
+  return Array.from(name).length <= 64 && name === name.toLowerCase() &&
+    /^[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*$/u.test(name)
+}
+
 function parse(path: string, bytes: Buffer, metadataOnly: boolean) {
   try {
     // Latin-1 preserves byte offsets, including when a UTF-8 character spans
@@ -119,8 +128,7 @@ function parse(path: string, bytes: Buffer, metadataOnly: boolean) {
     const name = scalar(data.get('name')).normalize('NFKC')
     const description = scalar(data.get('description'))
     if (
-      Array.from(name).length > 64 || name !== name.toLowerCase() ||
-      !/^[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*$/u.test(name) ||
+      !validName(name) ||
       name !== basename(dirname(path)).normalize('NFKC') ||
       !description.trim() || Array.from(description).length > 1024
     ) throw invalid()
@@ -165,4 +173,39 @@ export async function loadSkill(location: string | URL): Promise<Skill> {
   const skill = Object.freeze(parse(path, bytes, false))
   loaded.add(skill)
   return skill
+}
+
+/** Load only the named direct children of a reviewed local root, in host order. */
+export async function loadSkillSet(root: string | URL, names: readonly string[]): Promise<readonly Skill[]> {
+  const count = Array.isArray(names) ? names.length : 0
+  if (count < 1 || count > 8)
+    throw new AppError('INVALID_INPUT', 'Expected one to eight skill names')
+  const selected = new Set<string>()
+  for (let i = 0; i < count; i++) {
+    const name = names[i]
+    if (
+      typeof name !== 'string' || name.length > 128 ||
+      name !== name.normalize('NFKC') || !validName(name) || selected.has(name)
+    )
+      throw new AppError('INVALID_INPUT', 'Expected distinct canonical skill names')
+    selected.add(name)
+  }
+
+  // Validate before joining so normalization cannot hide traversal or a remote URL.
+  let directory: string
+  try {
+    // URL parsing can strip controls and trailing spaces before resolving "..".
+    if (typeof root === 'string' && /^file:/i.test(root) && /[\u0000-\u001f?#]| $/.test(root))
+      throw inaccessible()
+    directory = resolveLocal(root)
+  } catch {
+    throw inaccessible()
+  }
+  const skills: Skill[] = []
+  for (const name of selected) {
+    const skill = await loadSkill(join(directory, name, 'SKILL.md'))
+    if (skill.name !== name) throw invalid()
+    skills.push(skill)
+  }
+  return Object.freeze(skills)
 }

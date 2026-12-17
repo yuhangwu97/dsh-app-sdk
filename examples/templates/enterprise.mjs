@@ -21,8 +21,9 @@ function authenticate(token) {
 
 const live = env.DSH_LIVE_MODEL === '1'
 if (live && !env.DEEPSEEK_API_KEY?.trim()) throw Error('Set DEEPSEEK_API_KEY for live use')
-if (!live && (env.DSH_TRUST_CALC === '1' || env.DSH_ENABLE_TICKETS === '1'))
-  throw Error('Optional tools require explicit DSH_LIVE_MODEL=1')
+const extensions = ['DSH_TRUST_CALC', 'DSH_ENABLE_TICKETS', 'DSH_TRUST_TODO', 'DSH_ENABLE_SKILLS']
+if (!live && extensions.some(name => env[name] === '1'))
+  throw Error('Optional tools and skills require explicit DSH_LIVE_MODEL=1')
 
 const knowledge = markdownKnowledge()
 const markdown = await readFile(new URL('./handbook.md', import.meta.url), 'utf8')
@@ -84,7 +85,9 @@ function handbookPreview(source) {
 const tools = []
 if (capabilities.plugins.some(plugin => plugin.tools.includes('calc'))) tools.push('calc')
 if (capabilities.tools.some(tool => tool.name === 'ticket_status')) tools.push('ticket_status')
-const localSession = JSON.stringify({ modes, tools, chapters: handbookPreview(markdown) })
+if (capabilities.plugins.some(plugin => plugin.tools.includes('todo_write'))) tools.push('todo_write')
+const skills = capabilities.skills.map(skill => skill.name)
+const localSession = JSON.stringify({ modes, tools, ...(skills.length ? { skills } : {}), chapters: handbookPreview(markdown) })
 
 const server = createServer((req, res) => {
   res.setHeader('Cache-Control', 'no-store')

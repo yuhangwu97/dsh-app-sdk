@@ -1,10 +1,15 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
+
+export const modes = { search: '知识检索', ask: '知识问答', run: '智能体' }
+export const historyLimit = 30
 
 const icons = {
   grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   layers: 'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
   file: 'M5 2h9l5 5v15H5zM14 2v6h5M9 12h6M9 16h4',
   clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
+  usage: 'M3 3v18h18M8 16v-5m5 5V5m5 11V8',
+  list: 'M3 6l2 2 4-5M12 6h9M3 16l2 2 4-5M12 16h9',
   panel: 'M3 4h18v16H3zM15 4v16',
   lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
   close: 'M6 6l12 12M6 18 18 6',
@@ -118,8 +123,75 @@ const tools = [
   ['ask', 'spark', '知识问答', '根据检索片段生成带引用的回答。在服务端配置模型并设置 DSH_LIVE_MODEL=1。'],
   ['calc', 'calc', '计算器', '使用 dsh-calc-tool 计算表达式。审核插件并配置 DSH_TRUST_CALC=1。'],
   ['ticket_status', 'ticket', '工单查询', '查询已授权的工单。配置只读服务和 DSH_ENABLE_TICKETS=1。'],
+  ['todo_write', 'list', '任务规划', '创建和更新本轮任务清单，下一轮不会保留。审核插件并设置 DSH_TRUST_TODO=1。'],
 ]
-export function Context({ session, tab, switchTab, close, detail, inspect, login, choose, useMode }) {
+
+// Derive counts from retained successes only. A missing usage report has no token value.
+function summarize(history) {
+  const counts = { search: 0, ask: 0, run: 0 }
+  const receipts = new Map()
+  let calls = 0, reported = 0, input = 0, output = 0, total = 0
+  for (const thread of history) {
+    for (const { mode, result, error } of thread.items) {
+      if (error || result == null) continue
+      counts[mode]++
+      if (mode !== 'run') continue
+      calls += result.modelCalls
+      for (const name of result.receipts) receipts.set(name, (receipts.get(name) ?? 0) + 1)
+      if (result.usage) {
+        reported++
+        input += result.usage.inputTokens
+        output += result.usage.outputTokens
+        total += result.usage.totalTokens
+      }
+    }
+  }
+  return { counts, calls, receipts, reported, input, output, total }
+}
+
+const number = new Intl.NumberFormat('zh-CN')
+function Usage({ history, useMode }) {
+  const { counts, calls, receipts, reported, input, output, total } = useMemo(() => summarize(history), [history])
+  const requests = counts.search + counts.ask + counts.run
+  if (!requests) return <div className="locked"><Icon name="usage"/><b>暂无用量记录</b>
+    <p>完成一次检索、问答或智能体请求后，在这里查看统计。</p>
+    <button onClick={() => useMode('search')}>切换到知识检索 <Icon name="arrow"/></button></div>
+  return <div className="usage">
+    <div className="usage-summary">
+      <div className="between"><h3><Icon name="usage"/>成功请求</h3><b>{number.format(requests)} 次</b></div>
+      <svg viewBox={'0 0 ' + requests + ' 1'} preserveAspectRatio="none" aria-hidden="true">
+        <rect className="search" width={counts.search} height="1"/>
+        <rect className="ask" x={counts.search} width={counts.ask} height="1"/>
+        <rect className="run" x={counts.search + counts.ask} width={counts.run} height="1"/>
+      </svg>
+      <dl>{Object.entries(modes).map(([key, label]) => <div className="between" key={key}>
+        <dt><i className={key}/>{label}</dt><dd>{number.format(counts[key])} 次</dd>
+      </div>)}</dl>
+    </div>
+    {counts.run > 0 && <>
+      <h3>智能体用量</h3>
+      <dl>
+        <div className="between"><dt>模型调用</dt><dd>{number.format(calls)} 次</dd></div>
+        {reported > 0 && <>
+          <div className="between"><dt>输入</dt><dd>{number.format(input)} tokens</dd></div>
+          <div className="between"><dt>输出</dt><dd>{number.format(output)} tokens</dd></div>
+        </>}
+        <div className="between"><dt>已报告总量</dt><dd>{reported ? number.format(total) + ' tokens' : '未统计'}</dd></div>
+      </dl>
+      {reported < counts.run && <p>有 {counts.run - reported} 次智能体请求未返回 Token 用量。</p>}
+    </>}
+    {counts.ask > 0 && <p>知识问答未返回模型调用次数和 Token 用量，未计入模型统计。</p>}
+    {counts.run > 0 && <>
+      <h3>业务工具回执</h3>
+      {receipts.size ? <dl>{Array.from(receipts, ([name, count]) =>
+        <div className="between" key={name}><dt>{name}</dt><dd>{number.format(count)} 次</dd></div>)}</dl>
+        : <p>暂无业务工具回执。</p>}
+    </>}
+    <p>仅统计本次连接在当前页面保留的最近 {historyLimit} 个对话。刷新或断开后清空。</p>
+  </div>
+}
+
+export function Context({ session, history, tab, switchTab, close, detail, inspect, login, choose, useMode }) {
   const [filter, setFilter] = useState('')
   const chapters = session?.chapters ?? []
   const show = chapters.filter(c => (c.title + c.text).toLowerCase().includes(filter.trim().toLowerCase()))
@@ -127,9 +199,9 @@ export function Context({ session, tab, switchTab, close, detail, inspect, login
     <div className="between context-head"><h3><Icon name="layers"/>工作上下文</h3>
       <button className="square" aria-label="收起工作上下文" onClick={close}><Icon name="close"/></button>
     </div>
-    <div className="tabs">{['知识库', '工具'].map(name =>
+    <div className="tabs">{['知识库', '工具', '用量'].map(name =>
       <button key={name} aria-pressed={tab === name} onClick={() => switchTab(name)}>{name}</button>)}</div>
-    <div className="context-scroll">
+    <div className="context-scroll" key={tab}>
       {tab === '知识库' && (detail ? <>
         <button className="return" onClick={() => inspect(null)}><Icon name="back"/>返回资料目录</button>
         <div className="source"><span className="tile"><Icon name="file"/></span><h3>{detail.title || detail.id}</h3>
@@ -156,8 +228,17 @@ export function Context({ session, tab, switchTab, close, detail, inspect, login
             <p>{info}</p>{enabled && <button onClick={() => useMode(key === 'ask' || key === 'search' ? key : 'run')}>切换到对应模式 <Icon name="arrow"/></button>}
           </details>
         })}
-        <p>此处显示服务端配置。实际执行情况以每轮工具回执为准。</p>
+        <p>此处显示服务端配置。实际调用请查看每轮结果。</p>
+        {session?.skills?.length > 0 && <section className="skills">
+          <h3>已启用的指令技能</h3>
+          <ul>{session.skills.map(name => <li key={name}>{name}</li>)}</ul>
+          <p>技能提供任务说明，不授予工具权限。</p>
+        </section>}
       </div>}
+      {tab === '用量' && (session ? <Usage history={history} useMode={useMode}/> :
+        <div className="locked"><Icon name="usage"/><b>连接后查看用量</b>
+          <p>查看成功请求、智能体用量和业务工具回执。</p>
+          <button onClick={login}>连接工作台 <Icon name="arrow"/></button></div>)}
     </div>
     <div className="context-foot"><Icon name="lock"/>{session ? '当前会话 · 本地存储已关闭' : '等待连接 · 仅限本机'}</div>
   </div>

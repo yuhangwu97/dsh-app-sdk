@@ -135,6 +135,19 @@ console.log(JSON.parse(json).status)
 
 沿用首例的 `lookup` 和 `who`，结果为 `shipped`。直接调用不会产生 Agent 运行回执。传入 `{ id: 'B12' }` 时，示例的 `authorize` 会拒绝该订单，抛出 `DENIED`，不会执行查询。
 
+## loadSkillSet
+
+`loadSkillSet(root: string | URL, names: readonly string[]) → Promise<readonly Skill[]>` 在本机可信目录中按顺序读取 1–8 份已审核的 `<name>/SKILL.md`，返回冻结数组。名称采用 NFKC 规范形式，须与目录和文件头一致，不可重复。拒绝路径跳转、链接、非法名称和无效文件，整组失败抛出 `INVALID_INPUT`。不自动扫描目录，不执行脚本，不增加工具权限。
+
+```js
+import { loadSkillSet, createAgent } from '@yuhangwu97/dsh-app-sdk'
+
+const skills = await loadSkillSet('./.dsh/skills', ['policy-review', 'review-plan'])
+const reviewer = createAgent({ skills, model })
+```
+
+以上示例复用[企业项目中的技能](ecosystem.zh-CN.md)，`model` 由服务端配置。只加载单个文件可用 `loadSkill`，只列出候选头信息可用 `listSkills`。见[格式与安全边界](skills.md)。
+
 ## requiredTools
 
 声明 `requiredTools: ['lookup_order']` 后，每次成功运行至少需要一条该名称的业务工具回执。仅允许引用同一配置中 `tools` 的名称。若模型直接返回一句话而跳过查询，`run` 会抛出 `MISSING_RECEIPT`。

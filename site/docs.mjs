@@ -29,7 +29,7 @@ export function docsHome(c) {
     ['plug', '复用 DSH 插件', 'Reuse DSH plugins',
       '从一次计算器调用开始，再为业务应用限定插件版本和工具范围。',
       'Call a calculator, verify its output, then restrict approved tools and versions.',
-      ['community', 'plugin-compatibility', 'plugin-development']],
+      ['community', 'ecosystem', 'plugin-compatibility']],
     ['shield', '准备上线', 'Prepare for launch',
       '从一个只读试点开始，逐项核对隔离、监控和生产验收条件。',
       'Run a read-only pilot, isolate workers and check production readiness.',

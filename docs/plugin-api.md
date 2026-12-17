@@ -134,6 +134,8 @@ const page = await sdk.searchPluginDirectory('calc', { index: './index.json', li
 console.log(page.total, page.unavailable, page.matches)
 ```
 
+Pass `{ index: sdk.dshWorksIndex }` alone for the [DSH Works registry](ecosystem.md). This source defaults to 60 seconds and a 64 MiB decoded limit. Exact package matches come first, then results by optional repository `stars` descending. Stars never grant access.
+
 ## searchCommunityPlugins
 
 `searchCommunityPlugins(query?: string, options?: CommunitySearchOptions)`

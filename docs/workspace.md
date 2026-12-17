@@ -1,5 +1,7 @@
 # Customize the enterprise workspace
 
+[DSH ecosystem patterns](ecosystem.md) · Project skills, task planning, popular plugins and usage
+
 After the [quickstart](quickstart.md), turn the sample handbook into a visitor desk assistant. The first two sections use local search and need no model key. All paths below are relative to the extracted or generated project containing `app.mjs`, `handbook.md` and `web/`.
 
 ![The workspace has conversation navigation, task shortcuts and a handbook panel](https://yuhangwu97.github.io/dsh-app-sdk/assets/enterprise-workbench.png)

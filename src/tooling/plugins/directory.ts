@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
-import { marketCandidates, type CommunityPluginMatch } from './community-search.js'
+import { dshWorksIndex, marketCandidates, type CommunityPluginMatch } from './community-search.js'
 import { githubCandidates, type GithubPluginMatch } from './github-search.js'
 
 const index = z.union([z.string().trim().min(1), z.instanceof(URL)]).optional()
@@ -63,7 +63,16 @@ export async function searchPluginDirectory(query = '', options: PluginDirectory
             ? 3
             : 4
   }
-  hits.sort((a, b) => rank(a) - rank(b))
+  // Keep exact package matches first. Only sort by stars inside the opted-in
+  // DSH Works feed, never compare unrelated registries' popularity metrics.
+  const popular = index?.toString() === dshWorksIndex && !githubIndex
+  const stars = (item: Candidate) => 'stars' in item ? item.stars ?? -1 : -1
+  hits.sort((a, b) => {
+    const left = rank(a)
+    const right = rank(b)
+    if (popular && left && right) return stars(b) - stars(a) || left - right
+    return left - right
+  })
   return {
     indexed,
     total: hits.length,

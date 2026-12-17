@@ -5,10 +5,9 @@ import { SIDEBAR_AUTO_COLLAPSE, SIDEBAR_MIN, SIDEBAR_MAX } from '@deepseek-ai/ds
 import hero from '@deepseek-ai/dsh-client-ui-conversation/src/client/skeleton/HeroShell.module.css'
 import { observeControlRow } from '@deepseek-ai/dsh-client-ui-conversation/src/client/skeleton/control-row-layout.ts'
 import { formatMessageClock } from '@deepseek-ai/dsh-client-ui-chat/src/client/chat/message-chrome.ts'
-import { Mark, Icon, Visual, Tasks, Context, Dialog, Finder } from './workspace.jsx'
+import { Mark, Icon, Visual, Tasks, Context, Dialog, Finder, modes, historyLimit } from './workspace.jsx'
 import './theme.css'
 
-const modes = { search: '知识检索', ask: '知识问答', run: '智能体' }
 // Bind the Harness shell to this tab. Keep the native drawer, rail and resize handles.
 function Frame({ sidebar, panel, children }) {
   const [layoutInfo, set] = useState({ viewportWidth: innerWidth, sidebar: 264, rightbar: 300, narrowExpanded: false })
@@ -56,8 +55,8 @@ function Login({ onConnect, onClose }) {
       const response = await fetch('/session', { headers: { Authorization: 'Bearer ' + token }, redirect: 'error',
         signal: AbortSignal.any([request.current.signal, AbortSignal.timeout(10000)]) })
       if (response.ok) {
-        const { modes, tools = [], chapters = [] } = await response.json()
-        return onConnect({ token, modes, tools, chapters })
+        const { modes, tools = [], chapters = [], skills = [] } = await response.json()
+        return onConnect({ token, modes, tools, chapters, skills })
       }
       setError('连接未获授权，请核对令牌后重试。')
     } catch { setError('无法连接本机服务，请检查终端。') }
@@ -160,7 +159,7 @@ function Workbench() {
     const id = thread ?? crypto.randomUUID()
     const item = { query, mode: selected, time: Date.now() }
     const updated = { id, items: [...(current?.items ?? []), item] }
-    save(previous => [updated, ...previous.filter(h => h.id !== id)].slice(0, 30))
+    save(previous => [updated, ...previous.filter(h => h.id !== id)].slice(0, historyLimit))
     select(id)
     write('')
     setBusy(true)
@@ -209,7 +208,7 @@ function Workbench() {
     if (!session) showLogin(true)
     else if (!active.current) send(title, 'search')
   }
-  const panel = openPanel && <Context key={session ? 'connected' : 'offline'} session={session} tab={tab}
+  const panel = openPanel && <Context key={session ? 'connected' : 'offline'} session={session} tab={tab} history={history}
     switchTab={view} close={() => setPanel(false)} detail={detail} inspect={inspect}
     login={() => showLogin(true)} choose={choose} useMode={setWorkMode}/>
   const sidebar = (toggle, rail, close) => <aside className={rail ? 'rail' : ''}>

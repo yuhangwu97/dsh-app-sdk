@@ -134,6 +134,8 @@ const page = await sdk.searchPluginDirectory('calc', { index: './index.json', li
 console.log(page.total, page.unavailable, page.matches)
 ```
 
+显式传入 `{ index: sdk.dshWorksIndex }` 时只查 [DSH Works 社区市场](ecosystem.zh-CN.md)。此来源的默认超时为 60 秒，解压后限制为 64 MiB。完整包名精确匹配优先，其他结果按索引提供的仓库星标 `stars` 降序排列。星标可缺失，不参与授权判断。
+
 ## searchCommunityPlugins
 
 `searchCommunityPlugins(query?: string, options?: CommunitySearchOptions)`

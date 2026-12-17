@@ -65,6 +65,7 @@ export * from './tooling/plugins/batch.js'
 export {
   searchCommunityPlugins,
   defaultCommunityIndex,
+  dshWorksIndex,
   type CommunityPluginMatch,
   type CommunitySearchOptions,
 } from './tooling/plugins/community-search.js'
