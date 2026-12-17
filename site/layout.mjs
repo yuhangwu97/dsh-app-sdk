@@ -181,7 +181,9 @@ export function sdkInstall({ t, home, github, version, npm }) {
     <a class="btn" href="${download}SHA256SUMS">SHA256SUMS ${icon('download')}</a></nav>`
     commands = 'npm install --ignore-scripts ./' + file + '\nnpx --no-install dsh-app console --demo'
   } else {
-    instructions = `<a href="${github}/tree/${npm.sourceCommit}">${t('源码', 'Source')} v${npm.version} · ${npm.sourceCommit.slice(0, 7)}</a> · ${t('npm 待发布。安装包已通过本机验证。在新目录运行以下命令。', 'npm publication pending. The package passed local installation tests. Run these commands in a fresh directory.')}`
+    instructions = `<a href="${github}/tree/${npm.sourceCommit}">${t('源码', 'Source')} v${npm.version} · ${npm.sourceCommit.slice(0, 7)}</a> · ${t('npm 待发布。可下载官网安装包，或用以下命令从固定提交构建。', 'npm publication pending. Download the rolling SDK or build this pinned revision.')}`
+    downloads = `<nav><a class="btn primary" href="https://yuhangwu97.github.io/dsh-app-sdk/downloads/${archiveName(npm.version)}">${icon('download')}${t('下载官网滚动包', 'Download rolling SDK')} · TGZ</a>
+    <a class="btn" href="${home}docs/distribution/">${t('安装与校验', 'Install and verify')} ${icon('arrow')}</a></nav>`
     commands = `git clone ${github}.git dsh-console
 cd dsh-console
 git switch --detach ${npm.sourceCommit}
