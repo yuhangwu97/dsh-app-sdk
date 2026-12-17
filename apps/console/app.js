@@ -1,3 +1,5 @@
+import { keys } from './keys.js'
+import { mountSso, signOutSso, ssoToken } from './sso.js'
 import { library } from './library.js'
 import { exchange } from './exchange.js'
 import { runs } from './runs.js'
@@ -18,6 +20,7 @@ let session = 0
 let demo = false
 const roles = { admin: '管理员', reviewer: '审批员', auditor: '审计员', member: '成员' }
 const actions = {
+  keyCreate: '签发 API Key', keyRotate: '轮换 API Key', keyRevoke: '撤销 API Key',
   saveTemplate: '创建模板', importTemplate: '导入模板', installTemplate: '安装私有模板',
   shareTemplate: '调整分发', removeTemplate: '移除模板',
   saveDocument: '保存文档', removeDocument: '移除文档',
@@ -63,6 +66,7 @@ const statuses = {
   waiting: '待验',
 }
 const paths = {
+  keys: 'M14 13a6 6 0 1 0-3-3L3 18v3h4v-3h3v-2l4-3ZM16 7h.01',
   exchange: 'M3 7l9-5 9 5-9 5zM3 12l9 5 9-5M3 17l9 5 9-5',
   runs: 'M2 12h5l3-9 4 18 3-9h5',
   library: 'M3 4h6a3 3 0 0 1 3 3v14a4 4 0 0 0-4-3H3zM21 4h-6a3 3 0 0 0-3 3v14a4 4 0 0 1 4-3h5z',
@@ -175,6 +179,7 @@ const program = {
   tenants: ['企业与租户', studioPage(tenancy, '管理当前企业的资源上限和运行状态。切换企业时需要重新验证身份。')],
   directory: ['组织目录', studioPage(directory, '按部门查看人员分布，管理企业成员与访问权限。')],
   members: ['成员与权限', members],
+  keys: ['API Key 管理', studioPage(keys, '为后端服务签发仅限指定企业、成员和已发布应用的密钥。')],
   costs: ['模型与成本', studioPage(costs, '选择本企业的默认模型，核对员工应用的 Token 用量和预估费用。')],
   apps: ['应用与预算', applications],
   approvals: ['审批收件箱', approvals],
@@ -183,6 +188,7 @@ const program = {
 }
 function route() {
   const key = location.hash.slice(1)
+  if (key === 'keys' && !state?.apiKeys) return 'overview'
   return Object.hasOwn(program, key) ? key : 'overview'
 }
 function closeMenu() {
@@ -237,7 +243,7 @@ async function request(credential, payload, path) {
     signal: AbortSignal.timeout(['pluginInstall', 'pluginUpgrade'].includes(payload?.type) ? 200000 : 20000),
     cache: 'no-store',
     redirect: 'error',
-    credentials: 'omit',
+    credentials: 'same-origin',
   })
   if (response.status === 401) throw Error('LOGIN')
   const result = await response.json()
@@ -321,6 +327,7 @@ function render(reset = false) {
   const nav = el('nav')
   nav.replaceChildren()
   for (const [id, [label]] of Object.entries(program)) {
+    if (id === 'keys' && !state.apiKeys) continue
     if (id === 'tenants') nav.append(span('group-name', '企业管理'))
     if (id === 'audit') nav.append(span('group-name', '安全与合规'))
     const item = node('a', 'nav-item', icon(id), label)
@@ -354,6 +361,12 @@ function studioPage(draw, description) {
         return result
       } catch (error) {
         if (error.message === 'LOGIN' && current === session) logout('登录已失效，请重新登录。')
+        if (path === '/api/keys') throw Error(({
+          DENIED: '请核对管理员权限、成员状态和应用授权。',
+          INVALID_INPUT: '请检查密钥名称、有效期和授权范围。',
+          REVISION_CONFLICT: '数据已更新，请刷新后重试。',
+          QUOTA_EXCEEDED: '最多保留 200 个有效密钥，请先撤销不用的密钥。',
+        })[error.message] || '请刷新并核对密钥状态，避免重复签发。')
         throw Error(({
           DENIED: '请检查当前角色和步骤所需的插件授权。',
           REVISION_CONFLICT: '应用配置已变更，请刷新后重试。',
@@ -364,6 +377,7 @@ function studioPage(draw, description) {
       }
     }
     main.append(heading(title, description), draw({
+      manageKey: query('/api/keys'), refresh: () => current === session && load(token),
       run: query('/api/studio/run'), inspect: query('/api/library/inspect'), offers: query('/api/templates/offers'),
       state, flash, node, button, icon, money, admin, edit, field, idInput, textInput, toUnits,
       badge, section, table, stat, switchTenant, demo, editMember, roles,
@@ -375,6 +389,7 @@ function studioPage(draw, description) {
 
 function switchTenant() {
   if (pending) return
+  if (ssoToken()) return signOutSso(token, logout)
   if (demo) el('demo-org').value = state.tenant === 'demo' ? 'north' : 'demo'
   logout()
   el(demo ? 'demo-org' : 'token').focus()
@@ -691,6 +706,7 @@ function audit(main, title) {
               e.action,
               actions[e.action],
               e.target,
+              e.keyId ?? '', e.keyUser ?? '', e.keyApp ?? '',
               e.at,
               stamp(e.at),
             ) &&
@@ -704,7 +720,8 @@ function audit(main, title) {
             'v' + e.revision, e.percent && '· ' + e.percent + '%',
           ].filter(Boolean).join(' ')) : e.recipient ? small((e.enabled ? '分发至 ' : '撤回于 ') + e.recipient)
             : e.pluginVersion ? small('v' + e.pluginVersion + (e.locked == null ? '' : e.locked ? ' · 已锁定' : ' · 已解锁')) : null),
-          node('code', '', e.target),
+          div('title', node('code', '', e.target), e.keyId ? small('Key ID · ' + e.keyId)
+            : e.keyUser ? small(e.keyUser + ' · ' + e.keyApp) : null),
         ]),
     ),
   )
@@ -993,7 +1010,7 @@ el('menu').onclick = () => {
 }
 el('shade').onclick = closeMenu
 el('logout').append(icon('logout'))
-el('logout').onclick = () => canLeave() && logout()
+el('logout').onclick = () => canLeave() && signOutSso(token, logout)
 el('refresh').prepend(icon('refresh'))
 el('refresh').onclick = () => canLeave() && load(token)
 el('login').onsubmit = (e) => {
@@ -1008,12 +1025,13 @@ el('login').onsubmit = (e) => {
 }
 fetch('/api/info', {
   cache: 'no-store',
-  credentials: 'omit',
+  credentials: 'same-origin',
   redirect: 'error',
   signal: AbortSignal.timeout(8000),
 })
   .then((res) => (res.ok ? res.json() : null))
   .then((info) => {
+    if (info?.sso) return mountSso(info.sso, load)
     if (info?.demo !== true) return
     demo = true
     el('demos').hidden = false

@@ -1,6 +1,6 @@
 # App market and Agent studio
 
-Start from eight templates, connect nodes on a freeform canvas and [publish to an employee page, API or portal](publishing.md). The console ships in the dev.12 rolling build and runs on your machine. The site hosts documentation and downloads only.
+Start from eight templates, connect nodes on a freeform canvas and [publish to an employee page, API or portal](publishing.md). The console ships in the 0.1.0 rolling build and runs on your machine. The site hosts documentation and downloads only.
 
 ## Run locally
 
@@ -16,7 +16,7 @@ To retain apps, documents and runs, use the [persistent deployment wizard](studi
 In an existing Node.js project, install the rolling package directly.
 
 ```sh
-npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0-dev.12.tgz
+npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0.tgz
 npx --no-install dsh-app console --studio --port 18874 --app-port 18875
 ```
 

@@ -87,10 +87,10 @@ npm install --ignore-scripts
 
 ### TypeScript 直接调用
 
-在已有 npm 项目根目录安装官网 dev.12 滚动包。也可在新目录先运行 `npm init -y`。npm 官方仓库发布仍待授权，[GitHub 固定版 dev.11](distribution.md#中文说明) 不含企业工作台。
+在已有 npm 项目根目录安装官网 0.1.0 滚动包。也可在新目录先运行 `npm init -y`。npm 官方仓库发布仍待授权，[GitHub 固定版 dev.11](distribution.md#中文说明) 不含企业工作台。
 
 ```sh
-npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0-dev.12.tgz
+npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0.tgz
 ```
 
 只需要检索能力时，将下方代码保存为 `demo.mjs`，运行 `node demo.mjs`。终端应打印 7 天退货条款。[Node.js 接口指南](node-api.zh-CN.md)
@@ -114,7 +114,7 @@ console.log(hits[0].text)
 
 ## 从应用模板开始
 
-已在父项目安装 dev.12 SDK 后，可用 CLI 创建与 ZIP 相同的工作台。目标目录必须尚不存在。
+已在父项目安装 0.1.0 SDK 后，可用 CLI 创建与 ZIP 相同的工作台。目标目录必须尚不存在。
 
 ```sh
 npx --no-install dsh-app init enterprise my-service

@@ -4,11 +4,11 @@ Give an existing product a read-only search endpoint. Lin can read the return po
 
 ## 1. Install in an empty directory
 
-Use Node.js 24.9+ and npm. Skip the first command in an existing project. This is a rolling dev.12 snapshot. Keep the [archive, checksum and revision](distribution.md).
+Use Node.js 24.9+ and npm. Skip the first command in an existing project. This is a rolling 0.1.0 snapshot. Keep the [archive, checksum and revision](distribution.md).
 
 ```sh
 npm init -y
-npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0-dev.12.tgz
+npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0.tgz
 ```
 
 ## 2. Save the server

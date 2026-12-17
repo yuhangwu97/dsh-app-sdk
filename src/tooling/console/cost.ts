@@ -19,7 +19,7 @@ const key = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
 const label = z.string().trim().min(1).max(100).refine(s => !/[\p{C}]/u.test(s))
 const count = z.int().nonnegative()
 const price = z.number().nonnegative()
-const registration = z.object({
+export const registration = z.object({
   id: key, name: label, model: label, demo: z.boolean().default(false),
   rates: z.object({
     inputPerMillion: price, outputPerMillion: price, cachedInputPerMillion: price.optional(),

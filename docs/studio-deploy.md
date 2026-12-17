@@ -23,9 +23,16 @@ This stack starts with an empty library. Upload [documents](library.md) and expl
 
 In a new directory run `npm run setup` and choose `production`. Enter the verified tenant and first administrator IDs, local ports and two different HTTPS origins without trailing slashes, such as `https://console.example.org` and `https://apps.example.org`. Bindings use loopback only. Terminate TLS at a reverse proxy and preserve the original Host, Origin and Authorization headers. Apply rate and body limits. The database has no published host port.
 
+## Connect the production workspace
+
+1. Use different HTTPS hostnames. Preserve the Host, Origin, Authorization and Cookie headers at the proxy, including Set-Cookie on responses. Exclude callback query strings and credentials from logs.
+2. Configure the protected `.studio/sessions.json` following [OIDC setup](sso.md). Replace the empty key under `sso.console.users` with the verified subject of the first administrator. Configure employee identities and explicit app grants. Add those members to the tenant directory.
+3. Set `apiKeys` to `true` only for [backend integrations](api-keys.md). Add [model routes](model-gateway.md) for authorized applications. With no routes configured, production Agent steps cannot run.
+4. Run `npm run deploy`. Select the tenant model under 模型与成本. Restart after editing the mounted configuration. Deployment checks for at least one mapped active administrator before replacing the service. The built-in adapter uses static mappings and single-process sessions. Replacing the process clears the sessions.
+
 ## access
 
-Replace the default [studio-access.mjs](../examples/templates/studio-access.mjs) implementation. Production deployment checks `access({ tenant })` before startup. The default throws. Supply your verified session store, live directory lookup, entitlements, reviewed plugins and models. You can also use [createEnterpriseSessions](onboarding.md#createenterprisesessions).
+For an existing session service, customize [studio-access.mjs](../examples/templates/studio-access.mjs) or use [createEnterpriseSessions](onboarding.md#createenterprisesessions). Startup calls `access({ tenant, admin, origin, publishOrigin, settings })` with the mounted configuration. The following alternative requires your session store, live directory, entitlements and approved providers.
 
 ```js
 export function access({ tenant }) {

@@ -105,6 +105,8 @@ export {
 export * from './tooling/pilots.js'
 export * from './tooling/console/console.js'
 export * from './tooling/console/onboarding.js'
+export * from './tooling/console/sso.js'
+export * from './tooling/console/model-gateway.js'
 export { createPublishedAppHandler, type PublishedAppHttpOptions } from './tooling/console/published.js'
 export { createConsoleHandler, createMultiTenantConsoleHandler, type ConsoleHttpOptions, type MultiTenantConsoleHttpOptions } from './tooling/console/http.js'
 export * from './tooling/enterprise/production-access.js'

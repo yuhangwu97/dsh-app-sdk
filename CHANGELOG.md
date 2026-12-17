@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- [Enterprise SSO](docs/sso.md) with separate OIDC clients for administrators and employees.
+- [Application API keys](docs/api-keys.md) with tenant, app and member scopes, rotation, revocation and audit records.
+- [Model gateway](docs/model-gateway.md) for DeepSeek and OpenAI-compatible providers, including app restrictions, concurrency, timeouts and usage receipts.
+- Stable npm release support for `latest`. Generated applications retain the runtime used to create them.
+
 - [Versioned plugin management](docs/extensions.md) for reviewed releases, including installation, upgrades, locks and removal.
 - [Tenant document library](docs/library.md) with file import, passage previews, reader restrictions and search inspection.
 - [Agent teams and run history](docs/runs.md) with shared inputs, role assignments, coordinated output and read-only replay of step timings and error codes.

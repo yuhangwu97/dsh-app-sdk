@@ -48,11 +48,11 @@ export function modelProvider({ id, name, model, rates }) {
 // tenants: [{ tenant, name, store, studio, providers }]. Bootstrap each tenant once at provisioning time.
 // authenticate(token, signal) must look up the current session. allow must check the app entitlement.
 export function createStudioHost({
-  tenants, origin, authenticate, allow, publishOrigin, authenticateApp, embedOrigins,
+  tenants, origin, sso, authenticate = sso?.authenticate, allow, publishOrigin, authenticateApp = sso?.authenticateApp, embedOrigins,
 }) {
   if (typeof allow !== 'function') throw new AppError('INVALID_INPUT')
-  const slots = tenants.map(({ name, tenant, store, studio, providers, templateRecipients }) => ({
-    name, console: createEnterpriseConsole({ tenant, store, studio, providers, templateRecipients }),
+  const slots = tenants.map(({ name, tenant, store, studio, providers, apiKeys, templateRecipients }) => ({
+    name, console: createEnterpriseConsole({ tenant, store, studio, providers, apiKeys, templateRecipients }),
   }))
   const handler = createMultiTenantConsoleHandler({ tenants: slots, origin, authenticate, publishOrigin })
   // Require an explicit resolver for the employee-facing HTTP service.
@@ -64,6 +64,11 @@ export function createStudioHost({
   const consoles = new Map(slots.map(slot => [slot.console.tenant, slot.console]))
 
   async function invoke(token, request, signal = AbortSignal.timeout(60000)) {
+    if (typeof token === 'string' && token.startsWith('dsh_app_')) {
+      const binding = consoles.get(token.slice('dsh_app_'.length).split('.')[0])
+      if (!binding) throw new AppError('DENIED')
+      return binding.runWithApiKey(token, request, allow, signal)
+    }
     const who = await resolveApp(token, signal)
     const admin = who && consoles.get(who.tenant)
     if (!admin) throw new AppError('DENIED')
@@ -73,5 +78,9 @@ export function createStudioHost({
         && (await allow(principal, app, signal)) === true
     }, signal)
   }
-  return { handler, publishedHandler, invoke }
+  return {
+    handler: sso ? sso.wrapConsole(handler) : handler,
+    publishedHandler: sso && publishedHandler ? sso.wrapApp(publishedHandler) : publishedHandler,
+    invoke,
+  }
 }

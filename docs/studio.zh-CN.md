@@ -1,6 +1,6 @@
 # 应用市场与 Agent 编排
 
-从 8 个应用模板开始，在自由画布中配置执行路径。发布后可[打开员工网页、调用 API 或嵌入企业门户](publishing.zh-CN.md)。控制台随 dev.12 滚动包提供。安装后在本机运行，官网仅提供文档与下载。
+从 8 个应用模板开始，在自由画布中配置执行路径。发布后可[打开员工网页、调用 API 或嵌入企业门户](publishing.zh-CN.md)。控制台随 0.1.0 滚动包提供。安装后在本机运行，官网仅提供文档与下载。
 
 ## 启动控制台
 
@@ -16,7 +16,7 @@ npm run studio -- --port 18874 --app-port 18875
 已有 Node.js 项目可以直接安装[滚动包](distribution.md)，无需生成工作空间。
 
 ```sh
-npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0-dev.12.tgz
+npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0.tgz
 npx --no-install dsh-app console --studio --port 18874 --app-port 18875
 ```
 

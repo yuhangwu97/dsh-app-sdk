@@ -9,10 +9,10 @@
 在已有项目中运行以下命令。在空目录试用时，先执行 `npm init -y`。
 
 ```sh
-npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0-dev.12.tgz
+npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0.tgz
 ```
 
-官网 dev.12 是随 `main` 更新的预览包。正式复用前，请[核对归档和源码版本](distribution.md)，保留安装包与 `package-lock.json`。下面使用 ESM，文件扩展名为 `.mjs`。TypeScript 项目可直接使用包内的类型声明。
+官网 0.1.0 是随 `main` 更新的预览包。正式复用前，请[核对归档和源码版本](distribution.md)，保留安装包与 `package-lock.json`。下面使用 ESM，文件扩展名为 `.mjs`。TypeScript 项目可直接使用包内的类型声明。
 
 ## 运行第一个业务工具
 

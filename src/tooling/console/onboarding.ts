@@ -19,16 +19,17 @@ export interface EnterpriseProvisionOptions {
   seed: ConsoleSeed
   studio?: StudioOptions
   providers?: readonly StudioProvider[]
+  apiKeys?: boolean
   templateRecipients?: readonly string[]
 }
 
 /** One trusted provisioning job per tenant. A concurrent or repeated insert fails with REVISION_CONFLICT. */
 export async function provisionEnterpriseTenant({
-  tenant, pool, seed, studio, providers, templateRecipients,
+  tenant, pool, seed, studio, providers, apiKeys, templateRecipients,
 }: EnterpriseProvisionOptions): Promise<EnterpriseConsole> {
   if (typeof pool?.connect !== 'function') throw new AppError('INVALID_INPUT')
   const store = postgresCheckpointStore({ tenant, pool })
-  const instance = createEnterpriseConsole({ tenant, store, studio, providers, templateRecipients })
+  const instance = createEnterpriseConsole({ tenant, store, studio, providers, apiKeys, templateRecipients })
   await instance.bootstrap(seed)
   return instance
 }

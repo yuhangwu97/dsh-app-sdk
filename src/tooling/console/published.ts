@@ -3,6 +3,7 @@ import type { IncomingMessage, RequestListener } from 'node:http'
 import { AppError, type Code } from '../../contracts/errors.js'
 import { identity, type Principal } from '../../contracts/principal.js'
 import type { EnterpriseConsole } from './console.js'
+import { keyPrefix } from './keys.js'
 import { invocation } from './studio.js'
 
 export interface PublishedAppHttpOptions {
@@ -34,7 +35,7 @@ const statuses = new Map<Code, number>([
   ['INVALID_INPUT', 400], ['DENIED', 403], ['REVISION_CONFLICT', 409],
   ['PLUGIN_CAPABILITY_MISSING', 409], ['PLUGIN_CONFLICT', 409], ['QUOTA_EXCEEDED', 409],
   ['INSUFFICIENT_EVIDENCE', 422], ['TENANT_BUSY', 429], ['MODEL_LIMIT', 429],
-  ['MODEL_UNAVAILABLE', 502], ['TOOL_FAILED', 502], ['INVALID_OUTPUT', 502],
+  ['MODEL_UNAVAILABLE', 502], ['MISSING_RECEIPT', 502], ['TOOL_FAILED', 502], ['INVALID_OUTPUT', 502],
   ['NOT_CONFIGURED', 503], ['RUNTIME_FAILED', 503], ['ABORTED', 504],
 ])
 
@@ -77,6 +78,7 @@ export function createPublishedAppHandler({
   }
   const parents = embedOrigins.map(item => checkedOrigin(item).origin).join(' ') || "'none'"
   const files = new Map([
+    ['/sso.js', ['sso.js', 'text/javascript']],
     ['/published.js', ['published.js', 'text/javascript']],
     ['/published.css', ['published.css', 'text/css']],
   ])
@@ -128,6 +130,15 @@ export function createPublishedAppHandler({
       const client = new AbortController()
       res.on('close', () => client.abort())
       const signal = AbortSignal.any([client.signal, deadline])
+      const expected = headers['x-console-tenant']
+      if (token.startsWith(keyPrefix)) {
+        const tenant = token.slice(keyPrefix.length).split('.')[0]
+        const admin = registry.get(tenant)
+        if (!admin || expected?.length !== 1 || expected[0] !== tenant)
+          return reply(403, { code: 'DENIED' })
+        const result = await admin.runWithApiKey(token, { id: app, ...input }, allow, signal)
+        return reply(200, { requestId: input.requestId, ...result })
+      }
       const resolve = async () => {
         signal.throwIfAborted()
         const value = await authenticate(token, signal)
@@ -137,7 +148,6 @@ export function createPublishedAppHandler({
       const who = await resolve()
       if (!who) return reply(401, { code: 'DENIED' })
       const admin = registry.get(who.tenant)
-      const expected = headers['x-console-tenant']
       if (!admin || expected?.length !== 1 || expected[0] !== who.tenant)
         return reply(403, { code: 'DENIED' })
       const authorize = async () => {

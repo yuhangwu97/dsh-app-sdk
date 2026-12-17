@@ -1,6 +1,6 @@
 # Reuse DSH ecosystem patterns
 
-Start with the dev.12 [enterprise workspace](quickstart.md). Run commands in the installed project. For older projects, extract the new ZIP in a separate directory and review changes before merging.
+Start with the 0.1.0 [enterprise workspace](quickstart.md). Run commands in the installed project. For older projects, extract the new ZIP in a separate directory and review changes before merging.
 
 ## Choose a pattern
 

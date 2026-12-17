@@ -71,7 +71,7 @@ async function initialize() {
 async function authorization() {
   if (!local) {
     const { access } = await import('./studio-access.mjs')
-    const hooks = await access({ tenant })
+    const hooks = await access({ tenant, admin, origin, publishOrigin, settings: JSON.parse(await secret('sessions')) })
     if (!['authenticate', 'authenticateApp', 'allow'].every(key => typeof hooks?.[key] === 'function'))
       throw Error('Missing session or authorization adapter')
     return hooks
@@ -80,11 +80,34 @@ async function authorization() {
   if (![keys.console, keys.app].every(k => /^[a-f0-9]{64}$/.test(k)) || keys.console === keys.app)
     throw Error('Invalid local credentials')
   return {
+    apiKeys: true,
     authenticate: token => token === keys.console ? { tenant, user: admin } : null,
     authenticateApp: token => token === keys.app ? { tenant, user: 'employee' } : null,
     allow: who => who.tenant === tenant && who.user === 'employee',
     studio: { agent: ({ instruction, input }) => '[本机回显，未调用模型] ' + instruction + '\n' + input },
   }
+}
+// Check the proposed directory against the current database before replacing a running service.
+// An administrator handover must work without retaining the original account.
+async function checkDirectory() {
+  const { consoleUsers } = await authorization()
+  if (!consoleUsers) return // Custom adapters own their directory checks.
+  const client = await pool('workflow')
+  try {
+    const store = postgresCheckpointStore({ tenant, pool: client })
+    const instance = createEnterpriseConsole({ tenant, store })
+    for (const user of consoleUsers) {
+      try {
+        const { members } = await instance.view({ tenant, user })
+        if (members.some(m => m.active && m.role === 'admin' && consoleUsers.includes(m.id))) return
+        break
+      } catch (error) {
+        if (error.code !== 'DENIED') throw error
+      }
+    }
+    console.error('Map a verified console subject to an active administrator in this tenant.')
+    throw Error('Missing administrator binding')
+  } finally { await client.end() }
 }
 async function health(port, url) {
   return new Promise((resolve, reject) => {
@@ -97,12 +120,12 @@ async function health(port, url) {
   })
 }
 async function serve() {
-  const { authenticate, authenticateApp, allow, studio, providers } = await authorization()
+  const { sso, authenticate, authenticateApp, allow, studio, providers, apiKeys } = await authorization()
   const client = await pool('workflow')
   const store = postgresCheckpointStore({ tenant, pool: client })
   const { handler, publishedHandler } = createStudioHost({
-    origin, publishOrigin, authenticate, authenticateApp, allow,
-    tenants: [{ name: tenant, tenant, store, studio, providers }],
+    origin, publishOrigin, sso, authenticate, authenticateApp, allow,
+    tenants: [{ name: tenant, tenant, store, studio, providers, apiKeys }],
   })
   const servers = [createServer(handler), createServer(publishedHandler)]
   await Promise.all(servers.map((server, i) => once(server.listen(8080 + i, '0.0.0.0'), 'listening')))
@@ -115,6 +138,7 @@ async function serve() {
 try {
   if (process.argv[2] === 'init') await initialize()
   else if (process.argv[2] === 'check') await authorization()
+  else if (process.argv[2] === 'directory') await checkDirectory()
   else if (process.argv[2] === 'health') await Promise.all([health(8080, origin), health(8081, publishOrigin)])
   else await serve()
 } catch (error) {

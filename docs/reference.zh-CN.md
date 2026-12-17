@@ -2,10 +2,13 @@
 
 ## 应该调用哪个方法
 
-使用 Node.js 24.9+ 时，从 `@yuhangwu97/dsh-app-sdk` 导入所需方法。以下参考对应官网 dev.12 滚动包，[安装说明](node-api.zh-CN.md#将包引入现有应用)包含下载地址与版本差异。
+使用 Node.js 24.9+ 时，从 `@yuhangwu97/dsh-app-sdk` 导入所需方法。以下参考对应官网 0.1.0 滚动包，[安装说明](node-api.zh-CN.md#将包引入现有应用)包含下载地址与版本差异。
 
 | 业务需求 | 调用顺序 | 怎样判断成功 |
 | --- | --- | --- |
+| 企业账号登录 | [createEnterpriseSso](sso.zh-CN.md#createenterprisesso) → wrapConsole / wrapApp | 核对签发方、客户端和成员映射，再用 revokeUser 撤销会话 |
+| 业务后端调用 | [instance.manageApiKey](api-keys.zh-CN.md#instancemanageapikey) → [instance.runWithApiKey](api-keys.zh-CN.md#instancerunwithapikey) | 核对应用范围，轮换后旧密钥失效 |
+| 注册模型路由 | [createModelGateway](model-gateway.zh-CN.md#createmodelgateway) → providers | 按请求号核对模型身份、用量和费用估算 |
 | 创建、预览和发布企业应用 | [createEnterpriseConsole](studio.zh-CN.md#createenterpriseconsole) → [runStudio](studio.zh-CN.md#runstudio) → [runPublished](studio.zh-CN.md#runpublished) | 对照租户、发布版本、执行结果和审批单号 |
 | 企业开户与会话 | [provisionEnterpriseTenant](onboarding.zh-CN.md#provisionenterprisetenant) → [createEnterpriseSessions](onboarding.zh-CN.md#createenterprisesessions) | 持久化管理员，分开校验管理和员工会话 |
 | 接入模型与用量 | [StudioProvider](model-center.zh-CN.md#studioprovider) → [estimateTokenCost](model-center.zh-CN.md#estimatetokencost) | 追溯请求、节点、Token 和估算金额 |

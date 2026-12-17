@@ -1,4 +1,4 @@
-"""Check preview archives against the current checkout before distribution."""
+"""Check release archives against the current checkout before distribution."""
 import argparse
 import hashlib
 import json
@@ -50,7 +50,8 @@ def verify_npm(archive, package):
 def main(folder, npm_only):
     package = json.loads(Path('package.json').read_text())
     version = package['version']
-    require(re.fullmatch(r'0\.1\.0-dev\.\d+', version), 'Expected a 0.1.0 preview')
+    require(re.fullmatch(r'(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}(?:-dev\.(?:0|[1-9]\d*))?', version), 'Invalid release version')
+    tag = 'next' if '-dev.' in version else 'latest'
     require(package['name'] == '@yuhangwu97/dsh-app-sdk', 'Unexpected npm package')
     lock = json.loads(Path('package-lock.json').read_text())
     for manifest in (lock, lock['packages']['']):
@@ -58,7 +59,7 @@ def main(folder, npm_only):
                 'package-lock.json does not match the SDK')
     publish = package.get('publishConfig', {})
     require((publish.get('access'), publish.get('tag'), publish.get('registry')) ==
-            ('public', 'next', 'https://registry.npmjs.org/'), 'Expected a public preview on the npm next tag')
+            ('public', tag, 'https://registry.npmjs.org/'), f'Expected public npm publication under {tag}')
     require(package.get('bin', {}).get('dsh-app') == 'dist/cli.js', 'Missing dsh-app executable')
     python = tomllib.loads(Path('clients/python/pyproject.toml').read_text())['project']
     py_version = version.replace('-dev.', '.dev')

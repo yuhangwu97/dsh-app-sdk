@@ -22,10 +22,10 @@ export function docsHome(c) {
   const links = groups.flatMap(([, rows]) => rows)
   const title = id => t(...links.find(([key]) => key === id).slice(1, 3))
   const paths = [
-    ['book', '接入企业资料', 'Connect enterprise data',
-      '绑定员工身份，配置文档读者，核对员工能检索到的段落。',
-      'Bind employee identities, set document readers and verify access.',
-      ['onboarding', 'library', 'service']],
+    ['book', '接入企业系统', 'Connect enterprise systems',
+      '员工用企业账号登录，业务后端用应用密钥，模型凭据由网关保管。',
+      'Sign employees in, authorize backend calls and configure model access.',
+      ['sso', 'api-keys', 'model-gateway']],
     ['plug', '复用插件和模板', 'Reuse plugins and templates',
       '接入 DSH 插件并锁定版本，再向指定企业分发应用草稿。',
       'Connect DSH plugins, pin reviewed versions and share a draft.',
@@ -127,6 +127,8 @@ export const oldFragments = {
 // Method names are the reference pages' second-level headings. Reuse their URLs in both languages.
 export function methodIndex({ home, t, icon, source, lang, sourceVersion, esc }, slug) {
   const commands = {
+    sso: ['createEnterpriseSso', 'wrapConsole', 'wrapApp', 'revokeUser', 'GET /sso/login', 'GET /sso/callback', 'POST /sso/logout'],
+    'api-keys': ['instance.manageApiKey', 'POST /api/keys', 'keyCreate', 'keyRotate', 'keyRevoke'],
     library: ['instance.inspect', 'POST /api/library/inspect', 'saveDocument', 'removeDocument'],
     extensions: ['instance.apply', 'pluginInstall', 'pluginUpgrade', 'pluginLock', 'pluginRemove', 'grant'],
     exchange: ['instance.apply', 'saveTemplate', 'installTemplate', 'importTemplate', 'shareTemplate', 'removeTemplate'],
@@ -145,6 +147,7 @@ export function methodIndex({ home, t, icon, source, lang, sourceVersion, esc },
       const [anchor, ...aliases] = commands[id]
       for (const label of aliases) entries.push([label, anchor])
     }
+    if (id === 'api-keys') entries.push(['POST /api/apps/:id/run', 'instance.runWithApiKey'])
     if (id === 'exchange') entries.push(['POST /api/templates/offers', 'instance.sharedTemplates'])
     if (!entries.length) return ''
     const links = entries.map(([label, anchor]) =>

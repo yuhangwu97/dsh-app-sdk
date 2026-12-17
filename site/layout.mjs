@@ -171,7 +171,7 @@ export function sdkInstall({ t, home, github, version, npm }) {
     commands,
     downloads = ''
   if (npm.published) {
-    instructions = `<a href="https://www.npmjs.com/package/${pkg}/v/${npm.version}">${pin} ${icon('open')}</a> · ${t('已发布至 npm 的 next 标签。以下命令固定安装此版本。', 'Published on npm under the next tag. These commands pin this version.')}`
+    instructions = `<a href="https://www.npmjs.com/package/${pkg}/v/${npm.version}">${pin} ${icon('open')}</a> · ${t('已发布到 npm。以下命令固定安装此版本。', 'Published on npm. These commands pin this version.')}`
     commands = 'npm install --save-exact --ignore-scripts ' + pin + '\nnpx --no-install dsh-app console --demo'
   } else if (version === 'v' + npm.version) {
     const download = github + '/releases/download/' + version + '/'
@@ -306,7 +306,10 @@ export function landing(c) {
           ${guide('docs/exchange/', '在私有市场分发应用模板', 'Share templates in a private market')}
           ${guide('docs/publishing/', '灰度发布员工应用与版本回滚', 'Roll out and roll back employee apps')}
           ${guide('docs/runs/', '回放多 Agent 协作与失败节点', 'Trace Agent teams and inspect failures')}
-          ${guide('docs/onboarding/', '企业开户与登录接入', 'Provision tenants and connect SSO')}
+          ${guide('docs/onboarding/', '企业开户与成员目录', 'Provision tenants and members')}
+          ${guide('docs/sso/', '通过企业账号登录（OIDC）', 'Sign in with enterprise SSO')}
+          ${guide('docs/api-keys/', '签发和轮换应用 API Key', 'Issue and rotate API keys')}
+          ${guide('docs/model-gateway/', '接入 DeepSeek 或兼容模型', 'Connect a model gateway')}
           ${guide('docs/model-center/', '切换模型与核对 Token 用量', 'Choose a model and review token usage')}
           ${guide('preview/workflow/', '在线体验工作流导出', 'Try the workflow exporter')}
         </div>

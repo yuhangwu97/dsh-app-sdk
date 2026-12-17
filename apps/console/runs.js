@@ -3,11 +3,12 @@ const kinds = {
   plugin: '插件', retrieve: '知识检索', branch: '条件分支',
 }
 const guidance = {
-  DENIED: '核对成员、企业状态、应用版本和插件授权。执行期间的撤权也会中止任务。',
+  DENIED: '核对成员、企业状态、应用版本、模型路由范围和插件授权。执行期间的撤权也会中止任务。',
   INSUFFICIENT_EVIDENCE: '检查检索来源、资料版本和当前成员的阅读权限。可在画布中配置无命中路径。',
   NOT_CONFIGURED: '核对所选模型、企业知识库与宿主适配器的注册情况。',
   QUOTA_EXCEEDED: '核对应用预算、企业额度与未结算的预占记录。',
   MODEL_UNAVAILABLE: '核对模型服务可用性和供应商回执。',
+  MISSING_RECEIPT: '供应商未返回用量。请按请求号核对账单，勿自动重试。',
   MODEL_LIMIT: '检查模型调用次数、上下文长度和供应商限制。',
   TENANT_BUSY: '检查并发限制，检索节点可配置有限次数的繁忙重试。',
   ABORTED: '调用取消、超时或同一批次的其他任务失败，已发出的调用仍可能产生费用。',

@@ -1,6 +1,6 @@
 # Publish apps and manage tenants
 
-The employee page, portal iframe and HTTP API share tenant policy, authorization and rollout assignment. These instructions cover the current source with Node.js 24.9+. If using the rolling dev.12 archive, check that your build includes rollouts and version history.
+The employee page, portal iframe and HTTP API share tenant policy, authorization and rollout assignment. These instructions cover the current source with Node.js 24.9+. If using the rolling 0.1.0 archive, check that your build includes rollouts and version history.
 
 ## From the canvas to the employee page
 

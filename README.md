@@ -38,7 +38,10 @@ npm run studio -- --port 18874 --app-port 18875
 | 准备知识与工具 | [上传文档、预览分段、调试检索](docs/library.zh-CN.md) · [安装、升级和锁定插件](docs/extensions.zh-CN.md) |
 | 复用模板 | [私有市场、JSON 导入导出与跨企业分发](docs/exchange.zh-CN.md) |
 | 交付给员工 | [员工网页、API、门户嵌入、灰度与回滚](docs/publishing.zh-CN.md) |
-| 接入企业登录 | [PostgreSQL 开户、SSO 会话校验与组织目录](docs/onboarding.zh-CN.md) |
+| 员工单点登录 | [登记 OIDC 客户端、绑定成员和撤销会话](docs/sso.zh-CN.md) |
+| 后端调用应用 | [签发、轮换和撤销限定成员与应用的 API Key](docs/api-keys.zh-CN.md) |
+| 接入模型网关 | [配置 DeepSeek 或 OpenAI 兼容服务、并发限制和用量回执](docs/model-gateway.zh-CN.md) |
+| 接入组织目录 | [PostgreSQL 开户、SSO 会话校验与组织目录](docs/onboarding.zh-CN.md) |
 | 排查与核算 | [定位失败节点与耗时](docs/runs.zh-CN.md) · [切换模型、核对 Token 与预估费用](docs/model-center.zh-CN.md) |
 | 管理企业 | [席位、应用数、预算上限与暂停恢复](docs/publishing.zh-CN.md#管理企业配额与暂停) |
 
@@ -56,7 +59,7 @@ npm run studio -- --port 18874 --app-port 18875
 
 ```bash
 npm init -y
-npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0-dev.12.tgz
+npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0.tgz
 npx --no-install dsh-app init enterprise my-service
 cd my-service
 npm install --ignore-scripts
@@ -67,7 +70,7 @@ npm install --ignore-scripts
 
 **开启问答与智能体**时，在服务端设置 `DSH_LIVE_MODEL=1` 并注入 `DEEPSEEK_API_KEY`，然后重启。模型调用可能产生费用，浏览器只需要会话令牌。
 
-**安装来源** · 官网 [dev.12 安装包](https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0-dev.12.tgz) 随 `main` 滚动更新，同一地址的内容可能变化。请保留原始安装包、[SHA256SUMS](https://yuhangwu97.github.io/dsh-app-sdk/downloads/SHA256SUMS)、生成目录中的 SDK 归档和锁文件。[GitHub dev.11](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11) 是固定版本，不含企业工作台。npm 官方仓库发布仍待授权。
+**安装来源** · 官网 [0.1.0 安装包](https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0.tgz) 随 `main` 滚动更新，同一地址的内容可能变化。请保留原始安装包、[SHA256SUMS](https://yuhangwu97.github.io/dsh-app-sdk/downloads/SHA256SUMS)、生成目录中的 SDK 归档和锁文件。[GitHub dev.11](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11) 是固定版本，不含企业工作台。npm 官方仓库发布仍待授权。
 
 [接入工单 API 与 DSH 插件](examples/templates/enterprise.md) · [独立安装与校验](docs/quickstart.zh-CN.md) · [其他应用模板](README.zh-CN.md#从一个业务场景开始)
 
@@ -121,7 +124,7 @@ console.log(result.text, result.executedTools)
 
 查看 `executedTools` 确认模型是否调用了 `calc`。接入企业服务时，宿主需根据已认证用户选择允许的插件。直接调用插件工具不会自动检查业务权限。[插件接入指南](docs/community.md#中文说明) · [OpenAI 兼容模型](docs/live-evaluation.md)
 
-> **主分支新增** · [`loadApprovedPlugins` 示例](examples/approved-plugins.mjs)按批准的包版本与完整工具清单加载插件。官网 dev.12 滚动构建包含该接口、多模块子路径和[运维探针](docs/observability.md)。固定版 dev.11 不含这些功能。
+> **主分支新增** · [`loadApprovedPlugins` 示例](examples/approved-plugins.mjs)按批准的包版本与完整工具清单加载插件。官网 0.1.0 滚动构建包含该接口、多模块子路径和[运维探针](docs/observability.md)。固定版 dev.11 不含这些功能。
 
 ## 四语言能力一览
 

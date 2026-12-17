@@ -2,10 +2,13 @@
 
 ## Choose a method
 
-Import the functions you need from `@yuhangwu97/dsh-app-sdk` with Node.js 24.9+. This reference covers the dev.12 rolling build. See [installation options](quickstart.md#choose-your-integration).
+Import the functions you need from `@yuhangwu97/dsh-app-sdk` with Node.js 24.9+. This reference covers the 0.1.0 rolling build. See [installation options](quickstart.md#choose-your-integration).
 
 | Goal | Call sequence | What to check |
 | --- | --- | --- |
+| Sign in via OIDC | [createEnterpriseSso](sso.md#createenterprisesso) → wrapConsole / wrapApp | Verify client, issuer and employee mapping, then revoke the session |
+| Integrate a backend service | [instance.manageApiKey](api-keys.md#instancemanageapikey) → [instance.runWithApiKey](api-keys.md#instancerunwithapikey) | Verify app scope and rejection after rotation |
+| Set up model access | [createModelGateway](model-gateway.md#createmodelgateway) → providers | Inspect response model, token usage and request ID |
 | Publish a tenant app | [createEnterpriseConsole](studio.md#createenterpriseconsole) → [runStudio](studio.md#runstudio) → [runPublished](studio.md#runpublished) | Inspect the tenant, release, output and approval ID |
 | Provision a tenant | [provisionEnterpriseTenant](onboarding.md#provisionenterprisetenant) → [createEnterpriseSessions](onboarding.md#createenterprisesessions) | Persist the admin and verify console and employee sessions separately |
 | Measure model usage | [StudioProvider](model-center.md#studioprovider) → [estimateTokenCost](model-center.md#estimatetokencost) | Inspect request, node, tokens and estimate |

@@ -1,9 +1,9 @@
 {
   "name": "@yuhangwu97/dsh-app-sdk",
-  "version": "0.1.0-dev.12",
+  "version": "0.1.0",
   "publishConfig": {
     "access": "public",
-    "tag": "next",
+    "tag": "latest",
     "registry": "https://registry.npmjs.org/"
   },
   "type": "module",
@@ -115,6 +115,7 @@
     "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
+    "jose": "6.3.1",
     "resolve.exports": "2.0.4",
     "semver": "7.8.6",
     "tar": "7.5.24",

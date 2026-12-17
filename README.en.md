@@ -38,6 +38,9 @@ Open `http://127.0.0.1:18874/#market`. Sign in as the 云帆科技 administrator
 | Prepare data and tools | [Import documents, preview chunks and inspect search](docs/library.md) · [Install, upgrade and lock plugins](docs/extensions.md) |
 | Reuse templates | [Private catalog, JSON exchange and distribution to selected tenants](docs/exchange.md) |
 | Distribute a release | [Employee pages, APIs, embeds, canaries and rollback](docs/publishing.md) |
+| Sign employees in | [OIDC login, client setup and revocation](docs/sso.md) |
+| Call an app from a service | [Issue, scope, rotate and revoke API keys](docs/api-keys.md) |
+| Enable model access | [DeepSeek and OpenAI-compatible routes, timeouts and token receipts](docs/model-gateway.md) |
 | Connect an organization | [PostgreSQL provisioning, SSO sessions and member directory](docs/onboarding.md) |
 | Diagnose and measure | [Trace failures and latency](docs/runs.md) · [Route models and review tokens and estimates](docs/model-center.md) |
 | Manage an enterprise | [Seat, app and budget limits, suspension and resumption](docs/publishing.md#tenant-quotas-and-suspension) |
@@ -56,7 +59,7 @@ Use **Node.js 24.9+** and Bash in an empty directory. Skip the first line in an 
 
 ```bash
 npm init -y
-npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0-dev.12.tgz
+npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0.tgz
 npx --no-install dsh-app init enterprise my-service
 cd my-service
 npm install --ignore-scripts
@@ -67,7 +70,7 @@ Open the [local workbench](http://127.0.0.1:8787/), enter the same `DSH_SESSION_
 
 **To enable Q&A and agent runs**, set `DSH_LIVE_MODEL=1` and supply `DEEPSEEK_API_KEY` on the server, then restart. Model calls may incur charges. The browser only needs the session token.
 
-**Installation source** · The [dev.12 archive](https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0-dev.12.tgz) is a rolling build of `main`. Its contents can change at the same URL. Keep the original download, the [SHA256SUMS](https://yuhangwu97.github.io/dsh-app-sdk/downloads/SHA256SUMS) file, the generated SDK archive and the lockfile. The fixed [GitHub dev.11 release](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11) predates the enterprise workbench. Publication to the npm registry is awaiting authorization.
+**Installation source** · The [0.1.0 archive](https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0.tgz) is a rolling build of `main`. Its contents can change at the same URL. Keep the original download, the [SHA256SUMS](https://yuhangwu97.github.io/dsh-app-sdk/downloads/SHA256SUMS) file, the generated SDK archive and the lockfile. The fixed [GitHub dev.11 release](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11) predates the enterprise workbench. Publication to the npm registry is awaiting authorization.
 
 [Connect a ticket API or DSH plugin](examples/templates/enterprise.md) · [Installation and verification](docs/quickstart.md) · [Other templates](examples/templates/README.md)
 
@@ -121,7 +124,7 @@ console.log(result.text, result.executedTools)
 
 Inspect `executedTools` to see whether the model called `calc`. In your service, select plugins based on the authenticated caller. Direct plugin calls skip business authorization. [Community plugins](docs/community.md) · [OpenAI-compatible models](docs/live-evaluation.md)
 
-> **New on main** · [`loadApprovedPlugins`](examples/approved-plugins.mjs) selects installed packages by approved version and complete tool inventory. The rolling dev.12 build includes this helper, layer-specific package exports and [operational probes](docs/observability.md). The fixed dev.11 archive predates these features.
+> **New on main** · [`loadApprovedPlugins`](examples/approved-plugins.mjs) selects installed packages by approved version and complete tool inventory. The rolling 0.1.0 build includes this helper, layer-specific package exports and [operational probes](docs/observability.md). The fixed dev.11 archive predates these features.
 
 <a id="four-language-parity"></a>
 

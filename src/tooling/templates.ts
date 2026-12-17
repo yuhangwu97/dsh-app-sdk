@@ -14,9 +14,9 @@ const enterpriseFiles = [
 ]
 const workbench = ['index.html', 'workbench.js', 'workbench.css', 'NOTICE.txt', 'workbench.jsx', 'workspace.jsx', 'theme.css', 'build.mjs', 'package.json']
 
-// A preview checkout may be ahead of the public release. Ship its compiled
+// A checkout may be ahead of the public registry. Ship its compiled
 // runtime with the scaffold, excluding customer data and unrelated examples.
-async function snapshotPreview(file: string) {
+async function snapshotRuntime(file: string) {
   const cwd = fileURLToPath(new URL('../../', import.meta.url))
   const dist = await readdir(resolve(cwd, 'dist'), { recursive: true, withFileTypes: true })
   const files = [
@@ -24,6 +24,9 @@ async function snapshotPreview(file: string) {
     'LICENSE',
     'apps/console/index.html',
     'apps/console/app.js',
+    'apps/console/keys.js',
+    'apps/console/keys.css',
+    'apps/console/sso.js',
     'apps/console/style.css',
     'apps/console/exchange.js',
     'apps/console/exchange.css',
@@ -79,7 +82,7 @@ export async function scaffoldApp(name: string, dir: string) {
   const { name: sdk, version } = JSON.parse(
     await readFile(new URL('../../package.json', import.meta.url), 'utf8'),
   )
-  const archive = version.includes('-dev.') ? 'dsh-app-sdk-' + version + '.tgz' : undefined
+  const archive = 'dsh-app-sdk-' + version + '.tgz'
   const pkg = {
     name: 'dsh-' + name,
     private: true,
@@ -94,7 +97,7 @@ export async function scaffoldApp(name: string, dir: string) {
       } : {}),
       ...(pilot ? { test: 'node app.mjs --test' } : {}),
     },
-    dependencies: { ...(name === 'enterprise' ? { pg: '8.23.1' } : {}), [sdk]: archive ? 'file:./' + archive : version },
+    dependencies: { ...(name === 'enterprise' ? { pg: '8.23.1' } : {}), [sdk]: 'file:./' + archive },
   }
   const files = [
     ['app.mjs', await readFile(source, 'utf8')],
@@ -152,7 +155,7 @@ export async function scaffoldApp(name: string, dir: string) {
   await mkdir(directory, { mode: 0o700 })
   try {
     if (name === 'enterprise') await mkdir(resolve(directory, 'web'), { mode: 0o700 })
-    if (archive) await snapshotPreview(resolve(directory, archive))
+    await snapshotRuntime(resolve(directory, archive))
     for (const [file, data] of files) {
       if (file.startsWith('.dsh/skills/'))
         await mkdir(dirname(resolve(directory, file)), { mode: 0o700, recursive: true })

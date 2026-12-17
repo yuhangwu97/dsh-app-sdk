@@ -4,7 +4,7 @@
 
 ## 复用已安装的 npm 插件
 
-准备 Node.js 24.9+ 和 dev.12 SDK。按[社区插件接入](community.zh-CN.md#复用项目中的-npm-插件)将指定版本的计算器和字数统计工具装进应用，并把[两个插件的清单](../examples/installed-plugins.json)保存为 `plugins.json`。已有清单时合并条目，不要覆盖业务配置。
+准备 Node.js 24.9+ 和 0.1.0 SDK。按[社区插件接入](community.zh-CN.md#复用项目中的-npm-插件)将指定版本的计算器和字数统计工具装进应用，并把[两个插件的清单](../examples/installed-plugins.json)保存为 `plugins.json`。已有清单时合并条目，不要覆盖业务配置。
 
 在清单所在目录运行以下命令。它只检查元数据和入口，不启动插件。
 

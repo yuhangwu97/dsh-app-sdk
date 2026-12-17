@@ -87,10 +87,10 @@ The following paths are alternatives to the ZIP. Already running the workbench? 
 
 ### TypeScript
 
-Install the rolling dev.12 package in an existing npm project. In a fresh directory run `npm init -y` first. Registry publication is pending. The [fixed dev.11 release](distribution.md) predates the enterprise template.
+Install the rolling 0.1.0 package in an existing npm project. In a fresh directory run `npm init -y` first. Registry publication is pending. The [fixed dev.11 release](distribution.md) predates the enterprise template.
 
 ```sh
-npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0-dev.12.tgz
+npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0.tgz
 ```
 
 For in-process search, save the following as `demo.mjs`. Running `node demo.mjs` should print the seven-day return policy. [Node.js API](node-api.md)
@@ -114,7 +114,7 @@ The site tracks `main`, so the bytes at a URL may change. Compare the [ZIP check
 
 ## Start from a template
 
-Once the parent project has the dev.12 SDK installed, use the CLI to create the same project as the ZIP. Choose a directory that does not yet exist.
+Once the parent project has the 0.1.0 SDK installed, use the CLI to create the same project as the ZIP. Choose a directory that does not yet exist.
 
 ```sh
 npx --no-install dsh-app init enterprise my-service

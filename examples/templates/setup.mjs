@@ -38,11 +38,21 @@ async function configure() {
     const local = mode === 'local'
     const origin = local ? 'http://127.0.0.1:' + port : validateOrigin(await ask('管理端 HTTPS 来源', ''))
     const publishOrigin = local ? 'http://127.0.0.1:' + appPort : validateOrigin(await ask('员工端 HTTPS 来源', ''))
-    if (origin === publishOrigin) throw Error('管理与员工端必须使用不同来源。')
+    if (origin === publishOrigin || (!local && new URL(origin).hostname === new URL(publishOrigin).hostname))
+      throw Error('本机使用不同端口，企业 SSO 请使用不同主机名。')
     mkdirSync(dir, { mode: 0o700 })
     save('postgres', hex())
     save('workflow', hex())
-    save('sessions.json', JSON.stringify(local ? { console: hex(), app: hex() } : {}, null, 2))
+    const production = {
+      sso: {
+        issuer: '', authorizationEndpoint: '', tokenEndpoint: '', jwksUri: '',
+        console: { clientId: '', clientSecret: '', users: { '': admin } },
+        app: { clientId: '', clientSecret: '', users: {} },
+        sessionSeconds: 900,
+      },
+      grants: {}, apiKeys: false, routes: [],
+    }
+    save('sessions.json', JSON.stringify(local ? { console: hex(), app: hex() } : production, null, 2), local ? 0o444 : 0o644)
     save('settings.json', JSON.stringify({ mode, tenant, admin, origin, publishOrigin }, null, 2))
     save('config.env', ['COMPOSE_PROJECT_NAME=dsh-' + hex().slice(0, 12), 'DSH_ADMIN_PORT=' + port,
       'DSH_APP_PORT=' + appPort].join('\n'), 0o600)
@@ -64,9 +74,11 @@ if (deploy) {
   if (config.mode === 'production') compose('run', '--rm', '--no-deps', '-T', 'studio', 'node', 'serve-studio.mjs', 'check')
   compose('up', '-d', '--wait', '--wait-timeout', '120', 'db')
   compose('run', '--rm', '--no-deps', '-T', 'bootstrap')
-  compose('up', '-d', '--wait', '--wait-timeout', '120', 'studio')
+  if (config.mode === 'production') compose('run', '--rm', '--no-deps', '-T', 'studio', 'node', 'serve-studio.mjs', 'directory')
+  // A changed bind-mounted secret does not change the image digest.
+  compose('up', '-d', '--no-deps', '--force-recreate', '--wait', '--wait-timeout', '120', 'studio')
 }
 console.log(config.mode, config.tenant, config.origin, config.publishOrigin)
 console.log(config.mode === 'local' ? '独立会话令牌保存在 .studio/sessions.json，仅限本机。' :
-  '请接入 studio-access.mjs 和两个独立的 HTTPS 反向代理。')
+  '生产模式需要两个独立 HTTPS 主机。请按部署指南配置 .studio/sessions.json 中的企业 SSO、授权与模型。')
 if (!deploy) console.log('已保留配置。运行 npm run deploy 启动服务。')

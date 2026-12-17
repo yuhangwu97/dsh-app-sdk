@@ -13,7 +13,7 @@ docker compose --env-file .studio/config.env ps
 ```
 
 1. 首次设置选择 `local`，填写租户 ID、管理员 ID 和两个不同的本机端口。直接回车使用默认值。无人值守可在首次执行前设置 `STUDIO_PORT`、`STUDIO_APP_PORT`。
-2. 等待 `studio` 和 `db` 健康。首次构建需下载镜像和 npm 依赖。预览版请保留项目里的 SDK 压缩包。若已有 `package-lock.json`，镜像构建会用 `npm ci`。
+2. 等待 `studio` 和 `db` 健康。首次构建需下载镜像和 npm 依赖。请保留项目里的 SDK 压缩包。若已有 `package-lock.json`，镜像构建会用 `npm ci`。
 3. 默认打开 `http://127.0.0.1:18874/#market`。用本机编辑器打开受保护的 `.studio/sessions.json`，将 `console` 值输入管理端。安装「会议纪要」，在画布发布后从发布中心打开员工页，使用 `app` 值运行。员工服务根地址不提供应用列表。
 4. 回到控制台刷新并打开[运行调试](runs.zh-CN.md)。本机账号 `employee` 可运行该企业所有已启用且已发布的应用，Agent 只回显输入。切勿将本机令牌、页面或端口提供给真实用户。
 
@@ -23,9 +23,16 @@ docker compose --env-file .studio/config.env ps
 
 在独立的新目录运行 `npm run setup`，选择 `production`，填写真实租户、已核验的首位管理员 ID、两个本机端口和两个不同的 HTTPS 来源。例如 `https://console.example.org` 和 `https://apps.example.org`，末尾不加斜线。项目只把端口绑定在 127.0.0.1，反向代理需要终止 TLS，保留原 Host、Origin 与 Authorization，限制请求速率和包体。数据库不发布到宿主端口。
 
+## 配置生产工作台
+
+1. 为管理和员工端配置不同的 HTTPS 主机名。代理保留 Host、Origin、Authorization 和 Cookie 请求头及 Set-Cookie 响应头。日志中排除回调查询参数和凭据。
+2. 按 [OIDC 登录指南](sso.zh-CN.md)填写受保护的 `.studio/sessions.json`。把 `sso.console.users` 中的空键换成首位管理员已核验的主体 ID。填写员工身份映射和应用授权，并在工作台组织目录中添加相应成员。
+3. 需要[后端调用应用](api-keys.zh-CN.md)时才将 `apiKeys` 设为 `true`。为获批应用填写[模型路由](model-gateway.zh-CN.md)。没有路由时，生产模式的 Agent 节点无法运行。
+4. 执行 `npm run deploy`，在「模型与成本」中选择企业模型。部署脚本会在切换前检查至少一位已映射用户是该租户的有效管理员。内置适配器使用静态映射，修改配置后须重新部署。会话保存在单进程内，进程重启后需要重新登录。
+
 ## access
 
-用企业实现替换 [studio-access.mjs](../examples/templates/studio-access.mjs)。生产模式启动前调用 `access({ tenant })`，默认实现会拒绝启动。以下片段中的会话库、当前成员查询、授权服务、审核后的插件和模型列表均由企业提供。也可用 [createEnterpriseSessions](onboarding.zh-CN.md#createenterprisesessions) 对接现有登录系统。
+已有集中会话服务时，可定制 [studio-access.mjs](../examples/templates/studio-access.mjs) 或使用 [createEnterpriseSessions](onboarding.zh-CN.md#createenterprisesessions)。启动时调用 `access({ tenant, admin, origin, publishOrigin, settings })`，其中 settings 来自挂载配置。以下替代示例需要企业提供会话库、当前成员查询、授权服务、审核后的插件和模型。
 
 ```js
 export function access({ tenant }) {

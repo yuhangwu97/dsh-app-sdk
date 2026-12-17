@@ -10,6 +10,7 @@ import { markdownKnowledge } from '../../knowledge/adapters/memory.js'
 import type { Passage } from '../../contracts/knowledge.js'
 import type { StudioProvider } from './cost.js'
 import type { StudioOptions } from './studio.js'
+import { keyPrefix } from './keys.js'
 import { demoExtensions } from './extensions.js'
 import { verifyEnterprise } from '../enterprise/verify.js'
 
@@ -61,6 +62,9 @@ const files = new Map([
   ['/costs.css', ['costs.css', 'text/css']],
   ['/exchange.js', ['exchange.js', 'text/javascript']],
   ['/exchange.css', ['exchange.css', 'text/css']],
+  ['/keys.js', ['keys.js', 'text/javascript']],
+  ['/keys.css', ['keys.css', 'text/css']],
+  ['/sso.js', ['sso.js', 'text/javascript']],
   ['/library.js', ['library.js', 'text/javascript']],
   ['/library.css', ['library.css', 'text/css']],
   ['/runs.js', ['runs.js', 'text/javascript']],
@@ -126,13 +130,14 @@ function handler(
       const run = req.url === '/api/studio/run' && req.method === 'POST'
       const inspect = req.url === '/api/library/inspect' && req.method === 'POST'
       const offers = req.url === '/api/templates/offers' && req.method === 'POST'
-      if (!write && !run && !inspect && !offers && !(req.url === '/api/state' && req.method === 'GET'))
+      const keys = req.url === '/api/keys' && req.method === 'POST'
+      if (!keys && !write && !run && !inspect && !offers && !(req.url === '/api/state' && req.method === 'GET'))
         return reply(404, { code: 'NOT_FOUND' })
       const authHeaders = req.headersDistinct.authorization
       const token = authHeaders?.length === 1
         ? authHeaders[0].match(/^Bearer ([a-zA-Z0-9._~+/-]{1,8192}=*)$/i)?.[1]
         : undefined
-      if (!token) return reply(401, { code: 'DENIED' })
+      if (!token || token.startsWith(keyPrefix)) return reply(401, { code: 'DENIED' })
       const deadline = AbortSignal.timeout(write ? 190000 : 15000)
       const controller = new AbortController()
       const signal = AbortSignal.any([deadline, controller.signal])
@@ -150,9 +155,9 @@ function handler(
       const binding = consoles.get(who.tenant)
       if (!binding) throw new AppError('DENIED')
       const { console: admin, name: tenantName } = binding
-      if (write || run || inspect || offers) {
+      if (write || run || inspect || offers || keys) {
         const expected = req.headersDistinct['x-console-tenant']
-        const required = tenantName !== undefined && !(demo && !publishOrigin && who.tenant === 'demo')
+        const required = keys || (tenantName !== undefined && !(demo && !publishOrigin && who.tenant === 'demo'))
         if (expected ? expected.length !== 1 || expected[0] !== who.tenant : required)
           throw new AppError('DENIED')
       }
@@ -160,6 +165,13 @@ function handler(
         const next = await auth()
         if (!next || next.tenant !== who.tenant || next.user !== who.user)
           throw new AppError('DENIED')
+      }
+      if (keys) {
+        const input = await body(req)
+        await guard()
+        const result = await admin.manageApiKey(who, input, guard)
+        await guard()
+        return reply(200, result)
       }
       if (offers) {
         const { version } = await body(req)
@@ -301,6 +313,7 @@ export async function startConsoleDemo(port = 0, studioOnly = false, appPort = 0
   const tenant = 'demo'
   const admin = createEnterpriseConsole({
     tenant,
+    apiKeys: studioOnly,
     store: memoryCheckpointStore(),
     providers: [demoProvider(false), demoProvider(true)],
     templateRecipients: ['north'],
@@ -375,6 +388,7 @@ export async function startConsoleDemo(port = 0, studioOnly = false, appPort = 0
   // the same user and application identifiers.
   const north = createEnterpriseConsole({
     tenant: 'north',
+    apiKeys: studioOnly,
     store: memoryCheckpointStore(),
     providers: [demoProvider(false), demoProvider(true)],
     templateRecipients: ['demo'],

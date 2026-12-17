@@ -26,10 +26,10 @@ const sourceVersion = 'v' + JSON.parse(source('package.json')).version
 // Registry availability is independent of the GitHub assets used by project downloads.
 const npm = JSON.parse(source('site/npm.json'))
 if (
-  typeof npm.version !== 'string' || !/^0\.1\.0-dev\.\d+$/.test(npm.version) ||
+  typeof npm.version !== 'string' || !/^\d+\.\d+\.\d+(?:-dev\.\d+)?$/.test(npm.version) ||
   typeof npm.sourceCommit !== 'string' || !/^[a-f0-9]{40}$/.test(npm.sourceCommit) ||
   typeof npm.published !== 'boolean'
-) throw Error('Expected an explicit npm preview version, source commit and publication status')
+) throw Error('Expected an explicit npm version, source commit and publication status')
 const base = '/dsh-app-sdk/'
 const origin = 'https://yuhangwu97.github.io'
 const github = 'https://github.com/yuhangwu97/dsh-app-sdk'

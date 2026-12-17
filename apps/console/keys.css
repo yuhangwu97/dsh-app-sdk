@@ -1,0 +1,32 @@
+.key-space {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+.key-tools, .key-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.key-tools { padding: 18px 22px; gap: 12px; flex-wrap: wrap; }
+.key-tools input { margin-left: auto; width: min(260px, 100%); }
+.key-message { margin: 0 22px 16px; color: #875212; }
+.key-id, .key-dialog input[readonly] { font-family: monospace; }
+button.key-danger { color: #aa352f; border-color: #efcac6; }
+button.key-danger:hover { background: #fff6f5; }
+.key-error { color: #aa352f; }
+.key-guide { padding: 20px 22px; }
+.key-guide p { margin: 8px 0 14px; color: var(--muted); }
+.key-guide pre {
+  white-space: pre-wrap;
+  margin: 0;
+  font: 13px/1.7 monospace;
+  color: var(--deep);
+  background: var(--bg);
+  border-radius: 10px;
+  padding: 14px 18px;
+}
+@media (max-width: 680px) {
+  .key-tools input { order: 3; width: 100%; }
+  .key-tools button { margin-left: auto; }
+}

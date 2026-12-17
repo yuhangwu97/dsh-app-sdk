@@ -4,11 +4,11 @@
 
 ## 1. 在独立目录安装 SDK
 
-使用 Node.js 24.9+ 和 npm。先在空目录里运行，已有项目跳过第一行。这是 dev.12 官网滚动包，部署时请[保留制品和版本记录](distribution.md#中文说明)。
+使用 Node.js 24.9+ 和 npm。先在空目录里运行，已有项目跳过第一行。这是 0.1.0 官网滚动包，部署时请[保留制品和版本记录](distribution.md#中文说明)。
 
 ```sh
 npm init -y
-npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0-dev.12.tgz
+npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0.tgz
 ```
 
 ## 2. 保存一份只读服务

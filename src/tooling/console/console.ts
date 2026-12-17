@@ -6,6 +6,8 @@ import type { CheckpointStore } from '../../contracts/storage.js'
 import type { GatewayEvent } from '../../contracts/gateway.js'
 import { parseEnterpriseReport } from '../enterprise/report.js'
 
+import { apiKeyAction, apiKeyId, apiKeyList, apiKeyStore, changeKey, readKey, revokeKey, type ConsoleApiKeyAction } from './keys.js'
+export type { ConsoleApiKeyAction } from './keys.js'
 import { extensionActions } from './extensions.js'
 import { beginRun, runHistory } from './runs.js'
 import { changeLibrary, inspectLibrary, libraryData, libraryIndex, removeDocument, saveDocument, type LibraryInspection } from './library.js'
@@ -84,6 +86,7 @@ const charge = z.strictObject({
 })
 const event = z.strictObject({
   actor: id,
+  keyId: apiKeyId.optional(), keyApp: id.optional(), keyUser: id.optional(),
   at: z.iso.datetime(),
   target: id,
   policy: policy.optional(),
@@ -96,7 +99,7 @@ const event = z.strictObject({
   recipient: id.optional(), enabled: z.boolean().optional(),
   action: z.enum([
     'saveDocument', 'removeDocument', 'saveTemplate', 'importTemplate', 'installTemplate', 'shareTemplate', 'removeTemplate',
-    'quota', 'pause', 'resume',
+    'quota', 'pause', 'resume', 'keyCreate', 'keyRotate', 'keyRevoke',
     'bootstrap', 'install', 'draft', 'publish', 'grant', 'revoke', 'unpublish', 'run',
     'pluginInstall', 'pluginUpgrade', 'pluginRemove', 'pluginLock',
     'provider', 'rollout', 'promote', 'cancelRollout', 'rollback',
@@ -129,6 +132,7 @@ const state = seed.extend({
   charges: z.array(charge).max(10000).refine(distinct),
   events: z.array(event).max(1000),
   runs: runHistory.default([]),
+  apiKeys: apiKeyStore.default([]),
   library: libraryData.default({ revision: 0, documents: [] }),
   templates: shelf.default([]),
   models: modelData.default({ changedAtVersion: 0, receipts: [] }),
@@ -138,7 +142,7 @@ const state = seed.extend({
 type Data = z.infer<typeof state>
 type Installation = Data['studio']['installed'][number]
 type Release = NonNullable<Installation['release']>
-type ReleaseEvent = Pick<z.infer<typeof event>, 'pluginVersion' | 'pluginPin' | 'locked' | 'revision' | 'sourceRevision' | 'percent' | 'recipient' | 'enabled'>
+type ReleaseEvent = Pick<z.infer<typeof event>, 'pluginVersion' | 'pluginPin' | 'locked' | 'revision' | 'sourceRevision' | 'percent' | 'recipient' | 'enabled' | 'keyId' | 'keyApp' | 'keyUser'>
 export type ConsolePolicy = z.infer<typeof policy>
 export type ConsoleSeed = z.input<typeof seed>
 export type ConsoleAction = z.input<typeof action>
@@ -210,7 +214,8 @@ function checkedReport(input: unknown) {
 }
 
 /** One store-bound tenant. Only the trusted backend may bootstrap or supply a principal. */
-export function createEnterpriseConsole(options: { tenant: string; store: CheckpointStore; studio?: StudioOptions; providers?: readonly StudioProvider[]; templateRecipients?: readonly string[] }) {
+export function createEnterpriseConsole(options: { tenant: string; store: CheckpointStore; studio?: StudioOptions; providers?: readonly StudioProvider[]; templateRecipients?: readonly string[]; apiKeys?: boolean }) {
+  const keysEnabled = options.apiKeys === true
   const tenant = valid(id, options.tenant)
   const targets = valid(recipients, options.templateRecipients ?? [])
   if (targets.includes(tenant)) throw new AppError('INVALID_INPUT')
@@ -245,7 +250,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       charges: [],
       events: [],
       library: { revision: 0, documents: [] },
-      templates: [], runs: [],
+      templates: [], runs: [], apiKeys: [],
       models: { provider: center.initial, changedAtVersion: 0, receipts: [] },
       studio: { grants: [], installed: [] },
       report: null,
@@ -280,6 +285,14 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     const p = identity(who)
     const { raw, data } = await load()
     fn(data, access(data, p))
+    // Disabling and later restoring a scope must never resurrect the old credential.
+    for (const entry of data.apiKeys) {
+      if (!entry.digest || (data.members.some(m => m.id === entry.user && m.active && m.role === 'member') &&
+          data.apps.some(app => app.id === entry.app && app.enabled) &&
+          data.studio.installed.some(item => item.id === entry.app && item.release))) continue
+      revokeKey(entry)
+      record(data, p.user, 'keyRevoke', entry.id, { keyApp: entry.app, keyUser: entry.user })
+    }
     enforceQuotas(data)
     data.version++
     totals(data)
@@ -327,12 +340,41 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       runs: role === 'admin' || role === 'auditor' ? data.runs : undefined,
       library: role === 'admin' ? data.library : undefined,
       templates: role === 'admin' ? data.templates : undefined,
+      apiKeys: keysEnabled && role === 'admin' ? apiKeyList(data.apiKeys) : undefined,
       templateRecipients: role === 'admin' ? [...targets] : undefined,
       models: center.view(data.models),
       studio: versionView(data, role === 'admin'),
       report: data.report === null ? null : checkedReport(data.report),
     }
   }
+  /** Only the successful CAS caller receives the secret. Never persist it in an event or snapshot. */
+  async function manageApiKey(who: Principal, input: ConsoleApiKeyAction, guard?: () => Promise<void>) {
+    if (!keysEnabled) deny()
+    const cmd = valid(apiKeyAction, input)
+    let receipt!: { id: string; secret?: string }
+    const version = await write(who, (data, user) => {
+      if (user.role !== 'admin') deny()
+      if (data.version !== cmd.version) conflict()
+      const { row, secret } = changeKey(tenant, data.apiKeys, cmd, target => {
+        requireApp(data, target.app)
+        if (access(data, { tenant, user: target.user }).role !== 'member') deny()
+        const item = data.studio.installed.find(i => i.id === target.app)
+        if (!item?.release || !studio.current(item, data.studio)) deny()
+      })
+      record(data, user.id, cmd.type, row.id, { keyApp: row.app, keyUser: row.user })
+      receipt = secret ? { id: row.id, secret } : { id: row.id }
+    }, guard)
+    await guard?.()
+    const { data } = await load()
+    if (access(data, who).role !== 'admin') deny()
+    if (receipt.secret) {
+      requireRunning(data)
+      const entry = data.apiKeys.find(k => k.id === receipt.id) ?? deny()
+      readKey(tenant, data.apiKeys, receipt.secret, entry.app)
+    }
+    return { ...receipt, version }
+  }
+
   async function apply(who: Principal, input: ConsoleAction, guard?: () => Promise<void>) {
     const cmd = valid(action, input)
     // Stage before CAS, then revalidate both membership and tenant version in write().
@@ -705,6 +747,46 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     authorize: (principal: Principal, app: string) => boolean | Promise<boolean>,
     signal: AbortSignal = AbortSignal.timeout(60000),
   ) {
+    return executePublished(who, input, authorize, signal)
+  }
+
+  /** Authenticate one server credential. Host entitlements remain mandatory at every step. */
+  async function runWithApiKey(
+    token: string,
+    input: StudioInvocation,
+    allow: (principal: Principal, app: string, signal: AbortSignal) => boolean | Promise<boolean>,
+    signal: AbortSignal = AbortSignal.timeout(60000),
+  ) {
+    if (!keysEnabled || typeof allow !== 'function') deny()
+    signal.throwIfAborted()
+    const request = valid(invocation, input)
+    const { data } = await load()
+    const key = readKey(tenant, data.apiKeys, token, request.id)
+    const p = identity({ tenant, user: key.user })
+    function checkKey(next: Data) {
+      if (readKey(tenant, next.apiKeys, token, request.id).user !== p.user ||
+          access(next, p).role !== 'member') deny()
+      requireApp(next, request.id)
+    }
+    checkKey(data)
+    const authorize = async () => {
+      if ((await allow(p, request.id, signal)) !== true) deny()
+      checkKey((await load()).data)
+      return true
+    }
+    const result = await executePublished(p, request, authorize, signal, { id: key.id, check: checkKey })
+    await authorize()
+    signal.throwIfAborted()
+    return result
+  }
+
+  async function executePublished(
+    who: Principal,
+    input: StudioInvocation,
+    authorize: (principal: Principal, app: string) => boolean | Promise<boolean>,
+    signal: AbortSignal,
+    credential?: { id: string; check: (data: Data) => void },
+  ) {
     const request = valid(invocation, input)
     const p = identity(who)
     const checkSession = async () => {
@@ -713,6 +795,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       signal.throwIfAborted()
     }
     function release(data: Data) {
+      credential?.check(data)
       requireApp(data, request.id)
       if (access(data, p).role === 'auditor') deny()
       const item = data.studio.installed.find(i => i.id === request.id)
@@ -762,7 +845,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
           })
           record(next, user.id, 'submit', request.requestId)
         }
-        record(next, user.id, 'run', request.id, { revision: active.revision })
+        record(next, user.id, 'run', request.id, { revision: active.revision, ...(credential && { keyId: credential.id }) })
       }, checkSession)
       // Intermediate values may contain raw personal data or privileged retrievals.
       return {
@@ -782,6 +865,6 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       throw error
     }
   }
-  return Object.freeze({ tenant, bootstrap, inspect, sharedTemplates, view, apply, submit, decision, grant, reserve, settle, runStudio, runPublished })
+  return Object.freeze({ tenant, bootstrap, inspect, sharedTemplates, view, apply, submit, decision, grant, reserve, settle, runStudio, runPublished, manageApiKey, runWithApiKey })
 }
 export type EnterpriseConsole = ReturnType<typeof createEnterpriseConsole>

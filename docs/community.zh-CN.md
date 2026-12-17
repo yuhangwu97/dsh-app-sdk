@@ -15,11 +15,11 @@
 | 插件只在 GitHub 发布 | [从 GitHub 安装](#从-github-安装) | 含完整提交号的 `plugins.json` |
 | 项目已有可用清单，只想授权部分插件 | [从共享清单中只加载已批准的包](#从共享清单中只加载已批准的包) | 清单、安装依据和服务端授权配置 |
 
-**先准备环境。** 下文使用 Node.js 24.9+、npm 和 Bash。已有 [dev.12 工作空间](quickstart.zh-CN.md)的开发者在安装过依赖的项目根目录操作即可。新项目在空目录执行以下两行。
+**先准备环境。** 下文使用 Node.js 24.9+、npm 和 Bash。已有 [0.1.0 工作空间](quickstart.zh-CN.md)的开发者在安装过依赖的项目根目录操作即可。新项目在空目录执行以下两行。
 
 ```bash
 npm init -y
-npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0-dev.12.tgz
+npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0.tgz
 ```
 
 官网安装包随 `main` 更新。团队部署请[保留原包并核对摘要与提交号](distribution.md#中文说明)。固定版 dev.11 缺少下文的 `loadApprovedPlugins` 和新版包解析逻辑。

@@ -16,6 +16,9 @@ concurrency:
 
 jobs:
   verify:
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
     env:
       NPM_ONLY: ${{ inputs.destination == 'check-npm' || inputs.destination == 'npm' }}
     runs-on: ubuntu-latest
@@ -29,15 +32,18 @@ jobs:
         with:
           node-version: 24
       - name: Verify release identity and SHA-256
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
           test "$GITHUB_REF_TYPE" = tag
           test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
-          test "$(git rev-parse "refs/tags/clients/go/$GITHUB_REF_NAME^{commit}")" = "$GITHUB_SHA"
+          echo "version=$(node -p 'require("./package.json").version')" >> "$GITHUB_OUTPUT"
+          echo "tag=$(node -p 'require("./package.json").publishConfig.tag')" >> "$GITHUB_OUTPUT"
           patterns=(-p SHA256SUMS -p '*.tgz')
           if [ "$NPM_ONLY" != true ]; then
+            test "$(git rev-parse "refs/tags/clients/go/$GITHUB_REF_NAME^{commit}")" = "$GITHUB_SHA"
             patterns+=(-p '*.whl' -p '*.tar.gz')
           fi
           gh release download "$GITHUB_REF_NAME" -D packages "${patterns[@]}"
@@ -50,7 +56,9 @@ jobs:
             flags+=(--npm-only)
           fi
           python3 scripts/check-release.py packages "${flags[@]}"
-          npm publish ./packages/*.tgz --ignore-scripts --access public --tag next --dry-run
+          npm publish ./packages/*.tgz --ignore-scripts --access public --tag "$NPM_TAG" --dry-run --registry=https://registry.npmjs.org/
+        env:
+          NPM_TAG: ${{ steps.release.outputs.tag }}
       - name: Validate Python distributions
         if: env.NPM_ONLY != 'true'
         run: |
@@ -83,7 +91,23 @@ jobs:
         with:
           name: verified
           path: packages
-      - run: npm publish ./packages/*.tgz --ignore-scripts --access public --tag next --provenance
+      - name: Publish the verified tarball and read back its integrity
+        env:
+          NPM_TAG: ${{ needs.verify.outputs.tag }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -eu
+          registry=https://registry.npmjs.org/
+          package=@yuhangwu97/dsh-app-sdk
+          expected="sha512-$(openssl dgst -sha512 -binary ./packages/*.tgz | openssl base64 -A)"
+          npm publish ./packages/*.tgz --ignore-scripts --access public --tag "$NPM_TAG" --registry="$registry" --provenance
+          for delay in 1 3 8 15 30; do
+            sleep "$delay"
+            if [ "$(npm view "$package@$VERSION" dist.integrity --registry="$registry" --prefer-online)" = "$expected" ] &&
+               [ "$(npm view "$package@$NPM_TAG" version --registry="$registry" --prefer-online)" = "$VERSION" ]; then exit 0; fi
+          done
+          echo "Check registry state and SHA-512 before retrying publication." >&2
+          exit 1
   pypi:
     if: inputs.destination == 'pypi' || inputs.destination == 'both'
     needs: verify

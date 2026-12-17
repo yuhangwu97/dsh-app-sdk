@@ -1,0 +1,152 @@
+import { z } from 'zod'
+import { AppError } from '../../contracts/errors.js'
+import type { ModelUsage } from '../../contracts/model.js'
+import { readResponse } from '../../runtime/response-json.js'
+import { registration, type StudioProvider } from './cost.js'
+
+type ReadKey = (signal: AbortSignal) => string | undefined | Promise<string | undefined>
+const secret = z.string().regex(/^[!-~]{1,4096}$/)
+const id = registration.shape.id
+const model = z.string().min(1).max(100).regex(/^[!-~]+$/)
+const fields = {
+  id, model, name: registration.shape.name, rates: registration.shape.rates.strict(),
+  apiKey: z.union([secret, z.custom<ReadKey>(value => typeof value === 'function')]),
+  apps: z.array(id).min(1).max(256).readonly().optional(),
+  responseModels: z.array(model).min(1).max(32).readonly().optional(),
+  timeoutMs: z.int().min(100).max(120000).default(30000),
+  maxOutputTokens: z.int().min(1).max(16000).default(2048),
+  maxConcurrent: z.int().min(1).max(256).default(4),
+}
+const route = z.discriminatedUnion('protocol', [
+  z.strictObject({ ...fields, protocol: z.literal('deepseek') }),
+  z.strictObject({
+    ...fields, protocol: z.literal('openai'),
+    baseURL: z.string().max(2048).refine(value => {
+      try {
+        const url = new URL(value)
+        return url.protocol === 'https:' && !url.username && !url.password &&
+          !/[?#\\\s]/.test(value) && /^https:\/\/[^/]+/.test(value)
+      } catch { return false }
+    }),
+    tokenField: z.enum(['max_completion_tokens', 'max_tokens']).default('max_completion_tokens'),
+  }),
+])
+const options = z.strictObject({ tenant: id, routes: z.array(route).min(1).max(32).readonly() })
+
+/** One trusted, server-only registration. Never derive a route from employee input. */
+export type ModelGatewayRoute = z.input<typeof route>
+export type ModelGatewayOptions = z.input<typeof options>
+type Route = z.output<typeof route>
+
+const count = z.int().nonnegative()
+const completion = z.object({
+  model,
+  choices: z.array(z.object({
+    finish_reason: z.string(),
+    message: z.object({
+      role: z.literal('assistant'),
+      content: z.string().max(16000).nullable(),
+      tool_calls: z.array(z.unknown()).max(0).nullish(),
+      function_call: z.null().optional(),
+    }),
+  })).length(1),
+  usage: z.object({
+    // A non-empty request and reply cannot have zero token usage. Cache hits may be zero.
+    prompt_tokens: count.positive(), completion_tokens: count.positive(), total_tokens: count.positive(),
+    prompt_cache_hit_tokens: count.optional(), prompt_cache_miss_tokens: count.optional(),
+    prompt_tokens_details: z.object({ cached_tokens: count.nullish() }).nullish(),
+  }).nullish(),
+})
+
+function parseCompletion(input: unknown, config: Route) {
+  const result = completion.safeParse(input)
+  if (!result.success) throw new AppError('INVALID_OUTPUT')
+  const { model, choices: [choice], usage } = result.data
+  if (!(config.responseModels ?? [config.model]).includes(model)) throw new AppError('INVALID_OUTPUT')
+  if (choice.finish_reason === 'length') throw new AppError('MODEL_LIMIT')
+  const text = choice.message.content
+  if (choice.finish_reason !== 'stop' || !text?.trim()) throw new AppError('INVALID_OUTPUT')
+  if (!usage) throw new AppError('MISSING_RECEIPT')
+  const { prompt_tokens: inputTokens, completion_tokens: outputTokens, total_tokens: totalTokens,
+    prompt_cache_hit_tokens: hits, prompt_cache_miss_tokens: misses } = usage
+  const cached = usage.prompt_tokens_details?.cached_tokens
+  const cacheReadTokens = hits ?? cached ?? null
+  if (inputTokens + outputTokens !== totalTokens || outputTokens > config.maxOutputTokens ||
+      (cacheReadTokens ?? 0) > inputTokens || (hits != null && cached != null && hits !== cached) ||
+      (misses != null && (cacheReadTokens == null || misses + cacheReadTokens !== inputTokens)))
+    throw new AppError('INVALID_OUTPUT')
+  return { text, usage: { inputTokens, outputTokens, totalTokens, cacheReadTokens } satisfies ModelUsage }
+}
+
+// Bound asynchronous host lookups too. A late key must never resume an expired request.
+async function lookup<T>(signal: AbortSignal, read: () => T | Promise<T>) {
+  signal.throwIfAborted()
+  let cancel!: () => void
+  const aborted = new Promise<never>((_, reject) => {
+    cancel = () => reject(new AppError('ABORTED'))
+    signal.addEventListener('abort', cancel, { once: true })
+  })
+  try { return await Promise.race([Promise.resolve().then(read), aborted]) }
+  finally { signal.removeEventListener('abort', cancel) }
+}
+
+function bind(tenant: string, config: Route): StudioProvider {
+  const { id, name, model, rates, apps, apiKey, maxConcurrent, maxOutputTokens, timeoutMs } = config
+  const endpoint = config.protocol === 'deepseek' ? 'https://api.deepseek.com/chat/completions'
+    : config.baseURL.replace(/\/+$/, '') + '/chat/completions'
+  const field = config.protocol === 'deepseek' ? 'max_tokens' : config.tokenField
+  let active = 0
+
+  const provider: StudioProvider = {
+    id, name, model, rates: Object.freeze(rates),
+    async execute({ principal, app, instruction, input, signal: caller, checkAccess }) {
+      if (principal.tenant !== tenant || (apps && !apps.includes(app))) throw new AppError('DENIED')
+      if (caller.aborted) throw new AppError('ABORTED')
+      if (active >= maxConcurrent) throw new AppError('TENANT_BUSY')
+      const signal = AbortSignal.any([caller, AbortSignal.timeout(timeoutMs)])
+      const verify = async () => {
+        try { await lookup(signal, checkAccess) }
+        catch { throw new AppError('DENIED') }
+        signal.throwIfAborted()
+      }
+      active++
+      try {
+        let key: string | undefined
+        try { key = typeof apiKey === 'string' ? apiKey : await lookup(signal, () => apiKey(signal)) }
+        catch { throw new AppError('NOT_CONFIGURED') }
+        if (!secret.safeParse(key).success) throw new AppError('NOT_CONFIGURED')
+        await verify()
+        const response = await fetch(endpoint, {
+          method: 'POST', redirect: 'error', signal,
+          headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' },
+          body: JSON.stringify({
+            model, stream: false, [field]: maxOutputTokens,
+            messages: [{ role: 'system', content: instruction }, { role: 'user', content: input }],
+          }),
+        })
+        if (response.status !== 200) {
+          await response.body?.cancel().catch(() => {})
+          throw new AppError(response.status === 429 ? 'MODEL_LIMIT' : 'MODEL_UNAVAILABLE')
+        }
+        const result = parseCompletion(await readResponse(response, 512 * 1024), config)
+        await verify()
+        return result
+      } catch (error) {
+        if (signal.aborted) throw new AppError('ABORTED')
+        // Do not surface upstream response bodies, URLs, key resolver errors or provider details.
+        throw new AppError(error instanceof AppError ? error.code : 'MODEL_UNAVAILABLE')
+      } finally { active-- }
+    },
+  }
+  return Object.freeze(provider)
+}
+
+/** Register these providers in the matching enterprise console at bootstrap and each restart. */
+export function createModelGateway(input: ModelGatewayOptions) {
+  const parsed = options.safeParse(input)
+  if (!parsed.success) throw new AppError('INVALID_INPUT')
+  const { tenant, routes } = parsed.data
+  if (new Set(routes.map(item => item.id)).size !== routes.length) throw new AppError('INVALID_INPUT')
+  const providers = Object.freeze(routes.map(item => bind(tenant, item)))
+  return Object.freeze({ tenant, providers })
+}

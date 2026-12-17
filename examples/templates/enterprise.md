@@ -16,9 +16,15 @@ One Node.js process serves the UI and API. Start with local document search. Mod
 
 For local Docker deployment, use `npm run deploy`. Run `npm run setup` first to choose production mode or change ports. Keep `.studio` private and use `npm run stop` to preserve the volume. [Production setup](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/studio-deploy/)
 
+## 企业生产接入 · Production setup
+
+在向导中选择 `production` 后，按[企业 SSO](https://yuhangwu97.github.io/dsh-app-sdk/docs/sso/) 填写 `.studio/sessions.json`，绑定首位管理员，配置员工和应用授权。业务系统需要调用应用时启用 [API Key](https://yuhangwu97.github.io/dsh-app-sdk/docs/api-keys/)。模型服务的凭据另行配置在 [模型网关](https://yuhangwu97.github.io/dsh-app-sdk/docs/model-gateway/) 的 `routes`。执行 `npm run deploy` 后在「模型与成本」选择模型。修改配置后重新部署，原浏览器会话失效。
+
+Configure [OIDC](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/sso/), employee grants, [application API keys](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/api-keys/) and [provider routes](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/model-gateway/) in the protected `.studio/sessions.json`. Deploy and select the tenant model. Redeployment replaces the service and ends browser sessions.
+
 ## 启动 · Start
 
-在生成目录使用 Node.js 24.9+。预览版请保留生成的 `dsh-app-sdk-*.tgz` 和安装后产生的 `package-lock.json`。使用密码管理器生成独立的 64 位十六进制随机令牌，保留它供页面登录。不要把模型密钥当作登录令牌。
+在生成目录使用 Node.js 24.9+。请保留生成的 `dsh-app-sdk-*.tgz` 和安装后产生的 `package-lock.json`。使用密码管理器生成独立的 64 位十六进制随机令牌，保留它供页面登录。不要把模型密钥当作登录令牌。
 
 Use Node.js 24.9+ in the generated directory. Keep the SDK archive and lockfile with the project. Generate a separate random 64-character hex token in a password manager. In Bash, paste it at the hidden prompt, then enter the same token in the workbench. Never enter the model key in the browser.
 
