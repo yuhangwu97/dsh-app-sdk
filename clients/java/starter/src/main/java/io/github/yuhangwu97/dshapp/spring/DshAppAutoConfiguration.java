@@ -14,6 +14,6 @@ public class DshAppAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     DshGateway dshGateway(DshAppProperties properties) {
-        return new DshGateway(properties.baseUrl(), properties.timeout());
+        return new DshGateway(properties.baseUrl(), properties.timeout(), properties.metricsToken());
     }
 }
