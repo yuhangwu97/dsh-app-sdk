@@ -13,6 +13,9 @@ git rev-parse HEAD > "$out/SOURCE_COMMIT"
 # dependencies, creating a token, or including anything from the caller's home.
 stage="$(mktemp -d)"
 trap 'rm -rf -- "$stage"' EXIT
+# Match the executable bit npm applies to its installed bin, so the ZIP and
+# an installed CLI produce the same runtime digest for the same SDK revision.
+chmod 755 dist/cli.js
 node dist/cli.js init enterprise "$stage/dsh-workspace"
 python3 - "$out" "$stage" <<'PY'
 from pathlib import Path

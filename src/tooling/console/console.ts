@@ -340,7 +340,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       runs: role === 'admin' || role === 'auditor' ? data.runs : undefined,
       library: role === 'admin' ? data.library : undefined,
       templates: role === 'admin' ? data.templates : undefined,
-      apiKeys: keysEnabled && role === 'admin' ? apiKeyList(data.apiKeys) : undefined,
+      ...(keysEnabled && role === 'admin' ? { apiKeys: apiKeyList(data.apiKeys) } : {}),
       templateRecipients: role === 'admin' ? [...targets] : undefined,
       models: center.view(data.models),
       studio: versionView(data, role === 'admin'),
