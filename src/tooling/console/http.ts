@@ -5,6 +5,10 @@ import { AppError } from '../../contracts/errors.js'
 import { identity, type Principal } from '../../contracts/principal.js'
 import { createEnterpriseConsole, type EnterpriseConsole } from './console.js'
 import { memoryCheckpointStore } from '../../orchestration/checkpoint.js'
+import { createPublishedAppHandler } from './published.js'
+import { markdownKnowledge } from '../../knowledge/adapters/memory.js'
+import type { Passage } from '../../contracts/knowledge.js'
+import type { StudioOptions } from './studio.js'
 import { verifyEnterprise } from '../enterprise/verify.js'
 
 export interface ConsoleHttpOptions {
@@ -13,6 +17,8 @@ export interface ConsoleHttpOptions {
   authenticate: (token: string, signal: AbortSignal) => Promise<Principal | null> | Principal | null
   /** Canonical HTTPS origin of the dedicated console, with no path or trailing slash. */
   origin: string
+  /** Optional dedicated service for employee app pages and API requests. */
+  publishOrigin?: string
 }
 
 export interface MultiTenantConsoleHttpOptions extends Omit<ConsoleHttpOptions, 'console'> {
@@ -41,6 +47,10 @@ const files = new Map([
   ['/', ['index.html', 'text/html']],
   ['/style.css', ['style.css', 'text/css']],
   ['/app.js', ['app.js', 'text/javascript']],
+  ['/releases.js', ['releases.js', 'text/javascript']],
+  ['/releases.css', ['releases.css', 'text/css']],
+  ['/tenancy.js', ['tenancy.js', 'text/javascript']],
+  ['/tenancy.css', ['tenancy.css', 'text/css']],
   ['/designer.js', ['designer.js', 'text/javascript']],
   ['/designer.css', ['designer.css', 'text/css']],
   ['/market.js', ['market.js', 'text/javascript']],
@@ -48,7 +58,7 @@ const files = new Map([
 ])
 
 function handler(
-  { authenticate, origin }: Omit<ConsoleHttpOptions, 'console'>,
+  { authenticate, origin, publishOrigin }: Omit<ConsoleHttpOptions, 'console'>,
   consoles: ReadonlyMap<string, { console: EnterpriseConsole; name?: string }>,
   demo = false,
 ): RequestListener {
@@ -61,6 +71,12 @@ function handler(
       (url.protocol !== 'https:' && !(url.protocol === 'http:' && url.hostname === '127.0.0.1'))
     )
       throw Error()
+    if (publishOrigin !== undefined) {
+      const apps = new URL(publishOrigin)
+      if (apps.origin !== publishOrigin || apps.origin === origin ||
+        (apps.protocol !== 'https:' && !(apps.protocol === 'http:' && apps.hostname === '127.0.0.1')))
+        throw Error()
+    }
     host = url.host
   } catch {
     throw new AppError('INVALID_INPUT')
@@ -69,7 +85,8 @@ function handler(
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+      "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'" +
+        (demo && publishOrigin ? '; frame-src ' + publishOrigin : ''),
     )
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('Referrer-Policy', 'no-referrer')
@@ -121,7 +138,7 @@ function handler(
       const { console: admin, name: tenantName } = binding
       if (write || run) {
         const expected = req.headersDistinct['x-console-tenant']
-        const required = tenantName !== undefined && !(demo && who.tenant === 'demo')
+        const required = tenantName !== undefined && !(demo && !publishOrigin && who.tenant === 'demo')
         if (expected ? expected.length !== 1 || expected[0] !== who.tenant : required)
           throw new AppError('DENIED')
       }
@@ -140,7 +157,7 @@ function handler(
       if (write) await admin.apply(who, await body(req), guard)
       const snapshot = await admin.view(who)
       await guard()
-      reply(200, tenantName === undefined ? snapshot : { ...snapshot, tenantName })
+      reply(200, { ...snapshot, tenantName, publishOrigin })
     } catch (error) {
       if (res.destroyed || res.headersSent) return
       const code = error instanceof AppError ? error.code : 'RUNTIME_FAILED'
@@ -202,19 +219,41 @@ export function createMultiTenantConsoleHandler(options: MultiTenantConsoleHttpO
   return multiTenantHandler(options, false)
 }
 
-export async function startConsoleDemo(port = 0, studioOnly = false) {
+function demoStudio(tenant: string, previewDocuments: Passage[]): StudioOptions {
+  const knowledge = markdownKnowledge()
+  for (const doc of previewDocuments)
+    knowledge.upsert({ tenant, id: doc.id, revision: doc.revision, markdown: doc.text })
+  return {
+    previewDocuments, knowledge,
+    agent: ({ instruction, input }) => '[本机演示 · 提示词回显，未调用模型] ' + instruction + '\n' + input,
+  }
+}
+
+async function listen(port: number) {
+  const server = createServer()
+  server.listen(port, '127.0.0.1')
+  await once(server, 'listening')
+  const address = server.address()
+  if (!address || typeof address === 'string') {
+    server.close()
+    throw new AppError('RUNTIME_FAILED')
+  }
+  return { server, origin: 'http://127.0.0.1:' + address.port }
+}
+
+export async function startConsoleDemo(port = 0, studioOnly = false, appPort = 0) {
+  if (!Number.isInteger(appPort) || appPort < 0 || appPort > 65535 || (appPort && appPort === port))
+    throw new AppError('INVALID_INPUT')
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new AppError('INVALID_INPUT')
   const tenant = 'demo'
   const admin = createEnterpriseConsole({
     tenant,
     store: memoryCheckpointStore(),
-    studio: {
-      previewDocuments: [
-        { id: 'expenses', text: '差旅报销需在返程后 30 天内提交发票。', revision: 'v1' },
-        { id: 'returns', text: '未拆封商品签收后 7 天内可申请退货，请提供订单号。', revision: 'v1' },
-        { id: 'leave', text: '申请休假请提前 3 个工作日向主管提交申请。', revision: 'v1' },
-      ],
-    },
+    studio: demoStudio(tenant, [
+      { id: 'expenses', text: '差旅报销需在返程后 30 天内提交发票。', revision: 'v1' },
+      { id: 'returns', text: '未拆封商品签收后 7 天内可申请退货，请提供订单号。', revision: 'v1' },
+      { id: 'leave', text: '申请休假请提前 3 个工作日向主管提交申请。', revision: 'v1' },
+    ]),
   })
   const who = (user: string) => ({ tenant, user })
   const yuan = 1_000_000
@@ -282,12 +321,10 @@ export async function startConsoleDemo(port = 0, studioOnly = false) {
   const north = createEnterpriseConsole({
     tenant: 'north',
     store: memoryCheckpointStore(),
-    studio: {
-      previewDocuments: [
-        { id: 'expenses', text: '北辰制造差旅报销需在返程后 15 天内提交发票。', revision: 'v1' },
-        { id: 'purchase', text: '备件采购需填写设备编号、零件规格和使用产线。', revision: 'v1' },
-      ],
-    },
+    studio: demoStudio('north', [
+      { id: 'expenses', text: '北辰制造差旅报销需在返程后 15 天内提交发票。', revision: 'v1' },
+      { id: 'purchase', text: '备件采购需填写设备编号、零件规格和使用产线。', revision: 'v1' },
+    ]),
   })
   await north.bootstrap({
     members: [
@@ -309,25 +346,34 @@ export async function startConsoleDemo(port = 0, studioOnly = false) {
   })
   for (const user of ['admin', 'reviewer', 'auditor'])
     sessions.set('demo-north-' + user, { tenant: 'north', user })
-  const server = createServer()
-  server.listen(port, '127.0.0.1')
-  await once(server, 'listening')
-  const address = server.address()
-  if (!address || typeof address === 'string') {
-    server.close()
-    throw new AppError('RUNTIME_FAILED')
-  }
-  const origin = 'http://127.0.0.1:' + address.port
-  server.on(
-    'request',
-    multiTenantHandler({
+  const { server, origin } = await listen(port)
+  let apps: Awaited<ReturnType<typeof listen>> | undefined
+  try {
+    const authenticate = (token: string) => sessions.get(token) ?? null
+    if (studioOnly) {
+      apps = await listen(appPort)
+      const appServer = apps.server
+      server.once('close', () => appServer.close())
+      const members = new Map([
+        ['demo-member', who('yan')],
+        ['demo-north-member', { tenant: 'north', user: 'yan' }],
+      ])
+      appServer.on('request', createPublishedAppHandler({
+        origin: apps.origin, tenants: [admin, north], demo: true, embedOrigins: [origin],
+        authenticate: token => members.get(token) ?? null,
+        allow: principal => principal.user === 'yan',
+      }))
+    }
+    server.on('request', multiTenantHandler({
       tenants: [
         { console: admin, name: '云帆科技' },
         { console: north, name: '北辰制造' },
       ],
-      origin,
-      authenticate: (token) => sessions.get(token) ?? null,
-    }, true),
-  )
-  return { server, origin }
+      origin, publishOrigin: apps?.origin, authenticate,
+    }, true))
+    return { server, origin, publishOrigin: apps?.origin }
+  } catch (error) {
+    server.close()
+    throw error
+  }
 }

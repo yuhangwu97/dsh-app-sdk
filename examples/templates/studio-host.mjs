@@ -1,7 +1,7 @@
 // Server integration for a generated enterprise project. Importing this file starts no listener.
 import {
   AppError, callPluginTool, createAgent, createEnterpriseConsole,
-  createMultiTenantConsoleHandler, loadDshPlugin,
+  createMultiTenantConsoleHandler, createPublishedAppHandler, loadDshPlugin,
 } from '@yuhangwu97/dsh-app-sdk'
 
 // Only enable this adapter after reviewing and installing the exact dependency in the host.
@@ -32,23 +32,31 @@ export function deepSeekStep(apiKey) {
 
 // tenants: [{ tenant, name, store, studio }]. Bootstrap each tenant once at provisioning time.
 // authenticate(token, signal) must look up the current session. allow must check the app entitlement.
-export function createStudioHost({ tenants, origin, authenticate, allow }) {
+export function createStudioHost({
+  tenants, origin, authenticate, allow, publishOrigin, authenticateApp, embedOrigins,
+}) {
   if (typeof allow !== 'function') throw new AppError('INVALID_INPUT')
   const slots = tenants.map(({ name, tenant, store, studio }) => ({
     name, console: createEnterpriseConsole({ tenant, store, studio }),
   }))
-  const handler = createMultiTenantConsoleHandler({ tenants: slots, origin, authenticate })
+  const handler = createMultiTenantConsoleHandler({ tenants: slots, origin, authenticate, publishOrigin })
+  // Require an explicit resolver for the employee-facing HTTP service.
+  const publishedHandler = publishOrigin ? createPublishedAppHandler({
+    origin: publishOrigin, tenants: slots.map(slot => slot.console),
+    authenticate: authenticateApp, allow, embedOrigins,
+  }) : undefined
+  const resolveApp = authenticateApp ?? authenticate
   const consoles = new Map(slots.map(slot => [slot.console.tenant, slot.console]))
 
   async function invoke(token, request, signal = AbortSignal.timeout(60000)) {
-    const who = await authenticate(token, signal)
+    const who = await resolveApp(token, signal)
     const admin = who && consoles.get(who.tenant)
     if (!admin) throw new AppError('DENIED')
     return admin.runPublished(who, request, async (principal, app) => {
-      const fresh = await authenticate(token, signal)
+      const fresh = await resolveApp(token, signal)
       return fresh?.tenant === principal.tenant && fresh?.user === principal.user
         && (await allow(principal, app, signal)) === true
     }, signal)
   }
-  return { handler, invoke }
+  return { handler, publishedHandler, invoke }
 }

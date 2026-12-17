@@ -35,8 +35,20 @@ const approval = submission.extend({
   status: z.enum(['pending', 'approved', 'rejected']),
   reviewer: id.optional(),
 })
+// maxBudget caps the sum of all assigned application budgets, in integer micro-units.
+const quotas = z.strictObject({
+  maxApps: z.int().min(0).max(500),
+  maxSeats: z.int().min(1).max(1000),
+  maxBudget: amount.nullable(),
+})
+const policy = quotas.extend({ paused: z.boolean() })
+const defaultPolicy = { maxApps: 500, maxSeats: 1000, maxBudget: null, paused: false }
 const action = z.discriminatedUnion('type', [
   install, flow, pluginGrant,
+  quotas.extend({ type: z.literal('quota'), version }),
+  z.strictObject({ type: z.literal('pause'), version }),
+  z.strictObject({ type: z.literal('resume'), version }),
+  z.strictObject({ type: z.literal('unpublish'), id, version }),
   member.extend({ version, type: z.literal('member') }),
   application.extend({ version, type: z.literal('app') }),
   z.strictObject({
@@ -58,7 +70,9 @@ const event = z.strictObject({
   actor: id,
   at: z.iso.datetime(),
   target: id,
+  policy: policy.optional(),
   action: z.enum([
+    'quota', 'pause', 'resume',
     'bootstrap', 'install', 'draft', 'publish', 'grant', 'revoke', 'unpublish', 'run',
     'member',
     'app',
@@ -72,6 +86,7 @@ const event = z.strictObject({
 })
 const distinct = (items: { id: string }[]) => new Set(items.map((x) => x.id)).size === items.length
 const seed = z.strictObject({
+  policy: policy.default(defaultPolicy),
   members: z
     .array(member)
     .max(1000)
@@ -82,6 +97,7 @@ const seed = z.strictObject({
 const state = seed.extend({
   tenant: id,
   version,
+  lastPause: amount.default(0),
   approvals: z.array(approval).max(5000).refine(distinct),
   charges: z.array(charge).max(10000).refine(distinct),
   events: z.array(event).max(1000),
@@ -89,6 +105,7 @@ const state = seed.extend({
   report: z.unknown(),
 })
 type Data = z.infer<typeof state>
+export type ConsolePolicy = z.infer<typeof policy>
 export type ConsoleSeed = z.input<typeof seed>
 export type ConsoleAction = z.input<typeof action>
 export type ConsoleSubmission = z.input<typeof submission>
@@ -104,6 +121,23 @@ function deny(): never {
 }
 function conflict(): never {
   throw new AppError('REVISION_CONFLICT')
+}
+function enforceQuotas(data: Data) {
+  const { maxApps, maxSeats, maxBudget } = data.policy
+  if (
+    data.apps.length > maxApps ||
+    data.members.filter(member => member.active).length > maxSeats ||
+    (maxBudget !== null && data.apps.reduce((sum, app) => sum + BigInt(app.budget), 0n) > BigInt(maxBudget))
+  ) throw new AppError('QUOTA_EXCEEDED')
+}
+function enforceBudget(data: Data, additional = 0) {
+  const cap = data.policy.maxBudget
+  if (cap === null) return
+  const committed = data.charges.reduce((sum, row) => sum + BigInt(row.billed ?? row.reserved), 0n)
+  if (committed + BigInt(additional) > BigInt(cap)) throw new AppError('QUOTA_EXCEEDED')
+}
+function requireRunning(data: Data) {
+  if (data.policy.paused) deny()
 }
 function totals(data: Data) {
   const apps = data.apps.map((app) => ({ ...app, held: 0, spent: 0 }))
@@ -145,7 +179,11 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     action: z.infer<typeof event>['action'],
     target: string,
   ) {
-    data.events.unshift({ actor, action, target, at: new Date().toISOString() })
+    const changed = action === 'quota' || action === 'pause' || action === 'resume'
+    data.events.unshift({
+      actor, action, target, at: new Date().toISOString(),
+      ...(changed ? { policy: { ...data.policy } } : {}),
+    })
     data.events.length = Math.min(1000, data.events.length)
   }
   async function bootstrap(initial: ConsoleSeed) {
@@ -153,12 +191,14 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       ...valid(seed, initial),
       tenant,
       version: 1,
+      lastPause: 0,
       approvals: [],
       charges: [],
       events: [],
       studio: { grants: [], installed: [] },
       report: null,
     }
+    enforceQuotas(data)
     record(data, 'system', 'bootstrap', tenant)
     if ((await store.compareAndSwap(key, null, JSON.stringify(data))) !== true) conflict()
   }
@@ -168,6 +208,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     try {
       const data = state.parse(JSON.parse(raw))
       if (data.tenant !== tenant) throw Error()
+      enforceQuotas(data)
       if (data.report !== null) data.report = parseEnterpriseReport(data.report)
       return { raw, data }
     } catch {
@@ -187,6 +228,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     const p = identity(who)
     const { raw, data } = await load()
     fn(data, access(data, p))
+    enforceQuotas(data)
     data.version++
     totals(data)
     const next = JSON.stringify(valid(state, data))
@@ -208,6 +250,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       approvals,
       members,
       events,
+      policy: data.policy,
       apps: totals(data),
       studio: studio.view(data.studio, data.apps),
       report: data.report === null ? null : checkedReport(data.report),
@@ -221,6 +264,30 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         if (user.role !== 'admin' && !(user.role === 'reviewer' && cmd.type === 'review')) deny()
         if (data.version !== cmd.version) conflict()
         switch (cmd.type) {
+          case 'quota': {
+            const { maxApps, maxSeats, maxBudget } = cmd
+            const previous = data.policy.maxBudget
+            data.policy = { maxApps, maxSeats, maxBudget, paused: data.policy.paused }
+            if (maxBudget !== null && (previous === null || maxBudget < previous)) enforceBudget(data)
+            record(data, user.id, 'quota', tenant)
+            break
+          }
+          case 'pause':
+          case 'resume': {
+            const paused = cmd.type === 'pause'
+            if (data.policy.paused === paused) conflict()
+            data.policy = { ...data.policy, paused }
+            if (paused) data.lastPause = data.version + 1
+            record(data, user.id, cmd.type, tenant)
+            break
+          }
+          case 'unpublish': {
+            const item = data.studio.installed.find(i => i.id === cmd.id)
+            if (!item?.release) conflict()
+            delete item.release
+            record(data, user.id, 'unpublish', item.id)
+            break
+          }
           case 'install': {
             const template = studio.catalog.find(t => t.id === cmd.template)
             if (!template) throw new AppError('INVALID_INPUT')
@@ -243,6 +310,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
             break
           }
           case 'grant': {
+            if (cmd.enabled) requireRunning(data)
             const plugin = studio.registry.get(cmd.id)
             if (!plugin?.available || plugin.pin !== cmd.pin) conflict()
             const previous = data.studio.grants.find(g => g.id === cmd.id)
@@ -285,7 +353,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
             if (!task || task.applicant === user.id) deny()
             if (task.status !== 'pending') conflict()
             if (cmd.decision === 'approve') {
-              if (!data.apps.some((a) => a.id === task.app && a.enabled)) deny()
+              requireApp(data, task.app)
               if (access(data, { tenant, user: task.applicant }).role === 'auditor') deny()
             }
             task.reviewer = user.id
@@ -302,6 +370,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     )
   }
   function requireApp(data: Data, app: string) {
+    requireRunning(data)
     if (!data.apps.some((a) => a.enabled && a.id === app)) deny()
   }
   async function submit(who: Principal, submissionData: ConsoleSubmission) {
@@ -355,6 +424,9 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       requireApp(data, app)
       if (user.role === 'auditor') deny()
       if (data.charges.some((c) => c.id === item.id)) conflict()
+      // A receipt may exceed the reservation. Keep the actual cost and enforce
+      // both limits when admitting new reservations, even across applications.
+      enforceBudget(data, units)
       const current = totals(data).find((a) => a.id === app)!
       if (units > current.budget - current.held - current.spent)
         throw new AppError('QUOTA_EXCEEDED')
@@ -386,6 +458,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     const check = async () => {
       await guard?.()
       const { data } = await load()
+      requireRunning(data)
       if (access(data, p).role !== 'admin' || !data.studio.installed.some(i => i.id === request.id)) deny()
       if (data.version !== request.version) conflict()
       studio.dependencies(request.steps, data.studio)
@@ -418,15 +491,19 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     await checkSession()
     const { data } = await load()
     const active = release(data)
-    const reviewing = active.steps.at(-1)?.kind === 'review'
+    const reviewing = active.steps.some(step => step.kind === 'review')
     if (reviewing && data.approvals.some(a => a.id === request.requestId)) conflict()
+    // A quick pause/resume during a slow model call still invalidates the interrupted run.
+    const ensureCurrent = (next: Data) => {
+      if (next.lastPause !== data.lastPause || release(next).revision !== active.revision) deny()
+    }
     const check = async () => {
       await checkSession()
-      if (release((await load()).data).revision !== active.revision) deny()
+      ensureCurrent((await load()).data)
     }
     const result = await studio.run(active.steps, request, p, check, signal, false)
     await write(p, (next, user) => {
-      if (release(next).revision !== active.revision) deny()
+      ensureCurrent(next)
       if (reviewing) {
         if (next.approvals.some(a => a.id === request.requestId)) conflict()
         next.approvals.unshift({
@@ -440,7 +517,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     // Intermediate values may contain raw personal data or privileged retrievals.
     return {
       output: result.output,
-      trace: result.trace.map(({ kind, label }) => ({ kind, label })),
+      trace: result.trace.map(({ id, kind, label }) => ({ id, kind, label })),
       revision: active.revision,
       approvalId: reviewing ? request.requestId : null,
     }

@@ -9,7 +9,10 @@ import { searchPlugins } from '../plugins/catalog.js'
 
 const key = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
 const pin = z.string().regex(/^[a-f0-9]{64}$/)
+const coordinate = z.int().min(0).max(4000)
 const fields = {
+  id: key.optional(), x: coordinate.optional(), y: coordinate.optional(),
+  next: z.array(key).max(4).optional(),
   label: z.string().trim().min(1).max(40).regex(/^[^\p{C}]+$/u),
   instruction: z.string().trim().max(600),
 }
@@ -18,10 +21,46 @@ const step = z.discriminatedUnion('kind', [
   z.strictObject({ ...fields, kind: z.literal('agent'), instruction: fields.instruction.min(1) }),
   z.strictObject({ ...fields, kind: z.literal('plugin'), plugin: key }),
   z.strictObject({ ...fields, kind: z.literal('review') }),
+  z.strictObject({ ...fields, kind: z.literal('branch'), instruction: fields.instruction.min(1) }),
 ])
-export const flowSteps = z.array(step).min(1).max(8)
-  .refine(items => items.every((item, i) => item.kind !== 'review' || i === items.length - 1))
 export type StudioStep = z.infer<typeof step>
+
+// Legacy drafts have no graph fields. Never treat a partially supplied graph as a linear flow.
+function plan(steps: StudioStep[]) {
+  const linear = steps.every(s => [s.id, s.next, s.x, s.y].every(v => v === undefined))
+  const nodes = steps.map((step, i) => ({
+    step, id: linear ? 'step-' + (i + 1) : step.id!,
+    next: linear ? (i + 1 < steps.length ? ['step-' + (i + 2)] : []) : step.next!,
+    parents: [] as string[],
+  }))
+  const index = new Map(nodes.map(n => [n.id, n]))
+  if (index.size !== nodes.length) return
+  for (const { step, id, next } of nodes) {
+    if (!linear && (!id || !next || step.x === undefined || step.y === undefined)) return
+    if (step.kind === 'branch' && next.length !== 2) return
+    if (step.kind === 'review' && next.length !== 0) return
+    if (new Set(next).size !== next.length) return
+    for (const target of next) {
+      const child = index.get(target)
+      if (!child) return
+      child.parents.push(id)
+    }
+  }
+  const exits = nodes.filter(n => !n.next.length)
+  if (exits.length !== 1 || nodes.filter(n => !n.parents.length).length !== 1) return
+  const done = new Set<string>()
+  const layers: (typeof nodes)[] = []
+  while (done.size < nodes.length) {
+    const ready = nodes.filter(n => !done.has(n.id) && n.parents.every(id => done.has(id)))
+    if (!ready.length) return
+    layers.push(ready)
+    for (const n of ready) done.add(n.id)
+  }
+  return { layers, exit: exits[0].id }
+}
+
+export const flowSteps = z.array(step).min(1).max(16)
+  .refine(items => items.length <= 16 && !!plan(items))
 const grants = z.array(z.strictObject({ id: key, pin })).max(100)
 export const studioData = z.strictObject({
   grants,
@@ -53,6 +92,7 @@ export interface StudioContext {
   principal: Principal
   app: string
   requestId: string
+  nodeId: string
   input: string
   instruction: string
   signal: AbortSignal
@@ -79,7 +119,19 @@ const agent = (label: string, instruction: string): StudioStep => ({ kind: 'agen
 const lookup: StudioStep = { kind: 'retrieve', label: '检索制度', instruction: '' }
 const review: StudioStep = { kind: 'review', label: '提交人工复核', instruction: '' }
 const redact: StudioStep = { kind: 'plugin', plugin: 'redact', label: '遮盖联系方式', instruction: '' }
-const catalog = [
+const catalog: { id: string; name: string; category: string; summary: string; steps: StudioStep[] }[] = [
+  { id: 'triage', name: '工单分流', category: '客户服务', summary: '识别退款诉求，分别起草退款或一般咨询回复，汇合后提交复核。', steps: [
+    { kind: 'branch', label: '是否涉及退款', instruction: '退款', id: 'route', x: 200, y: 50, next: ['refund', 'help'] },
+    { ...agent('退款处理', '列出退款核实步骤，不承诺结果。'), id: 'refund', x: 30, y: 220, next: ['check'] },
+    { ...agent('一般咨询', '整理咨询内容，提出下一步建议。'), id: 'help', x: 370, y: 220, next: ['check'] },
+    { ...review, id: 'check', x: 200, y: 390, next: [] },
+  ] },
+  { id: 'brief', name: '项目周报', category: '办公协作', summary: '并行整理项目进展和风险，汇总为一份周报。', steps: [
+    { ...agent('整理项目记录', '按日期梳理项目记录，保留原始事实。'), id: 'start', x: 200, y: 50, next: ['progress', 'risks'] },
+    { ...agent('提取进展', '提取已完成的里程碑。'), id: 'progress', x: 30, y: 220, next: ['merge'] },
+    { ...agent('提取风险', '列出阻塞项及需要协助的事项。'), id: 'risks', x: 370, y: 220, next: ['merge'] },
+    { ...agent('汇总周报', '将进展和风险合并为周报。'), id: 'merge', x: 200, y: 390, next: [] },
+  ] },
   { id: 'policy', name: '制度问答', category: '知识服务', summary: '检索员工手册，按条款回答并保留引用。', steps: [
     lookup, agent('生成答复', '仅根据检索结果回答，附上段落编号和版本。缺少依据时请转人工。')] },
   { id: 'support', name: '售后客服', category: '客户服务', summary: '核对售后规则，拟定回复后交由客服确认。', steps: [
@@ -162,46 +214,80 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
 
   async function run(steps: StudioStep[], request: StudioInvocation, principal: Principal,
     checkAccess: () => Promise<void>, signal: AbortSignal, previewOnly: boolean) {
-    const trace: { kind: StudioStep['kind']; label: string; output: string }[] = []
-    let chain = workflow<string>()
-    for (const step of steps) {
-      chain = chain.step(async value => {
+    const graph = plan(steps)
+    if (!graph) throw new AppError('INVALID_INPUT')
+    type Node = (typeof graph.layers)[number][number]
+    type Result = { output: string; next: string[] }
+    const trace: { id: string; kind: StudioStep['kind']; label: string; output: string }[] = []
+    const completed = new Map<string, Result>()
+    async function execute({ id, step, next }: Node, value: string, signal: AbortSignal): Promise<Result> {
+      if (value.length > 16000) throw new AppError('INVALID_OUTPUT')
+      const check = async () => {
+        signal.throwIfAborted()
         await checkAccess()
-        const ctx = { principal, app: request.id, requestId: request.requestId, input: value,
-          instruction: step.instruction, signal, checkAccess }
-        let output: string
-        switch (step.kind) {
-          case 'retrieve': {
-            const index = previewOnly ? local : knowledge
-            if (!index) throw new AppError('NOT_CONFIGURED')
-            const hits = await index.search(step.instruction || value, principal, 3)
-            if (!hits.length && !previewOnly) throw new AppError('INSUFFICIENT_EVIDENCE')
-            output = hits.length ? [value, ...hits.map(h => `[${h.id} · ${h.revision}] ${h.text}`)].join('\n')
-              : value + '\n（未命中预览资料）'
-            break
-          }
-          case 'agent':
-            if (!previewOnly && !agent) throw new AppError('NOT_CONFIGURED')
-            output = previewOnly ? `[提示词预览] ${step.instruction}\n${value}` : await agent!(ctx)
-            break
-          case 'plugin': {
-            const execute = executors.get(step.plugin)
-            if (!execute) deny()
-            output = previewOnly && !builtins.some(item => item.id === step.plugin)
-              ? `[仅预览，未调用 ${step.plugin}]\n${value}` : await execute(ctx)
-            break
-          }
-          case 'review':
-            output = [previewOnly ? '[预览，未提交审批]' : '[待人工复核]', step.instruction, value].filter(Boolean).join('\n')
+        signal.throwIfAborted()
+      }
+      await check()
+      const ctx = { principal, app: request.id, requestId: request.requestId, nodeId: id,
+        input: value, instruction: step.instruction, signal, checkAccess: check }
+      let output: string
+      switch (step.kind) {
+        case 'branch':
+          next = [next[value.includes(step.instruction) ? 0 : 1]]
+          output = value
+          break
+        case 'retrieve': {
+          const index = previewOnly ? local : knowledge
+          if (!index) throw new AppError('NOT_CONFIGURED')
+          const hits = await index.search(step.instruction || value, principal, 3)
+          if (!hits.length && !previewOnly) throw new AppError('INSUFFICIENT_EVIDENCE')
+          output = hits.length ? [value, ...hits.map(h => `[${h.id} · ${h.revision}] ${h.text}`)].join('\n')
+            : value + '\n（未命中预览资料）'
+          break
         }
-        if (typeof output !== 'string' || !output.trim() || output.length > 16000)
-          throw new AppError('INVALID_OUTPUT')
-        await checkAccess()
-        trace.push({ kind: step.kind, label: step.label, output })
-        return output
-      })
+        case 'agent':
+          if (!previewOnly && !agent) throw new AppError('NOT_CONFIGURED')
+          output = previewOnly ? `[提示词预览] ${step.instruction}\n${value}` : await agent!(ctx)
+          break
+        case 'plugin': {
+          const execute = executors.get(step.plugin)
+          if (!execute) deny()
+          output = previewOnly && !builtins.some(item => item.id === step.plugin)
+            ? `[仅预览，未调用 ${step.plugin}]\n${value}` : await execute(ctx)
+          break
+        }
+        case 'review':
+          output = [previewOnly ? '[预览，未提交审批]' : '[待人工复核]', step.instruction, value].filter(Boolean).join('\n')
+      }
+      if (typeof output !== 'string' || !output.trim() || output.length > 16000)
+        throw new AppError('INVALID_OUTPUT')
+      await check()
+      return { output, next }
     }
-    const output = await chain.run(request.input, principal, signal)
+    // A join only receives active edges. Stable parent order is independent of worker completion.
+    for (const layer of graph.layers) {
+      const jobs = new Map<Node, string>()
+      for (const node of layer) {
+        const inputs = node.parents.flatMap(id => {
+          const result = completed.get(id)
+          return result?.next.includes(node.id) ? [result.output] : []
+        })
+        if (!node.parents.length) inputs.push(request.input)
+        if (inputs.length) jobs.set(node, inputs.join('\n\n'))
+      }
+      if (!jobs.size) continue
+      const tasks = Object.fromEntries(Array.from(jobs, ([node, value]) => [
+        node.id, (_: string, ctx: { signal: AbortSignal }) => execute(node, value, ctx.signal),
+      ] as const))
+      const results = await workflow<string>().parallel(tasks, { concurrency: 4 }).run(request.input, principal, signal)
+      for (const { id, step } of jobs.keys()) {
+        const result = results[id]
+        completed.set(id, result)
+        trace.push({ id, kind: step.kind, label: step.label, output: result.output })
+      }
+    }
+    const output = completed.get(graph.exit)?.output
+    if (!output) throw new AppError('INVALID_OUTPUT')
     return { output, trace }
   }
   return { registry, catalog, dependencies, current, view, run }

@@ -7,6 +7,7 @@
 | 业务需求 | 调用顺序 | 怎样判断成功 |
 | --- | --- | --- |
 | 创建、预览和发布企业应用 | [createEnterpriseConsole](studio.zh-CN.md#createenterpriseconsole) → [runStudio](studio.zh-CN.md#runstudio) → [runPublished](studio.zh-CN.md#runpublished) | 对照租户、发布版本、执行结果和审批单号 |
+| 开放员工网页与运行接口 | [createMultiTenantConsoleHandler](studio.zh-CN.md#createmultitenantconsolehandler) → [createPublishedAppHandler](publishing.zh-CN.md#createpublishedapphandler) | 用成员会话核对 `requestId`、`revision` 和执行轨迹 |
 | 从手册找原文 | [markdownKnowledge](knowledge-api.zh-CN.md#markdownknowledge) → [upsert](knowledge-api.zh-CN.md#knowledgeupsert) → [search](knowledge-api.zh-CN.md#knowledgesearch) | 命中结果有段落 ID、版本和原文。无权限的段落不会出现在结果里 |
 | 基于原文回答 | [askKnowledge](knowledge-api.zh-CN.md#askknowledge) | 回答带引用，业务校验通过 |
 | 查询订单状态 | [tool](agent-api.zh-CN.md#tool) → [createAgent](agent-api.zh-CN.md#createagent) → [agent.run](agent-api.zh-CN.md#agentrun) | 检查业务工具回执，再核对订单系统 |

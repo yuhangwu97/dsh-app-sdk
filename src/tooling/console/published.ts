@@ -1,0 +1,159 @@
+import { readFile } from 'node:fs/promises'
+import type { IncomingMessage, RequestListener } from 'node:http'
+import { AppError, type Code } from '../../contracts/errors.js'
+import { identity, type Principal } from '../../contracts/principal.js'
+import type { EnterpriseConsole } from './console.js'
+import { invocation } from './studio.js'
+
+export interface PublishedAppHttpOptions {
+  tenants: readonly EnterpriseConsole[]
+  /** Canonical HTTPS origin of the end-user service. Keep it separate from the admin origin. */
+  origin: string
+  authenticate: (token: string, signal: AbortSignal) => Principal | null | Promise<Principal | null>
+  allow: (principal: Principal, app: string, signal: AbortSignal) => boolean | Promise<boolean>
+  /** Exact parent origins only. All embedding is disabled by default. */
+  embedOrigins?: readonly string[]
+  /** Loopback only. Display sample credentials for the local, synthetic tenants. */
+  demo?: boolean
+}
+
+function checkedOrigin(value: string) {
+  try {
+    const url = new URL(value)
+    if (
+      url.origin === value &&
+      (url.protocol === 'https:' || (url.protocol === 'http:' && url.hostname === '127.0.0.1')) &&
+      /^[a-zA-Z0-9.:[\]-]+$/.test(url.host)
+    ) return url
+  } catch {}
+  throw new AppError('INVALID_INPUT')
+}
+
+const runBody = invocation.omit({ id: true })
+const statuses = new Map<Code, number>([
+  ['INVALID_INPUT', 400], ['DENIED', 403], ['REVISION_CONFLICT', 409],
+  ['PLUGIN_CAPABILITY_MISSING', 409], ['PLUGIN_CONFLICT', 409], ['QUOTA_EXCEEDED', 409],
+  ['INSUFFICIENT_EVIDENCE', 422], ['TENANT_BUSY', 429], ['MODEL_LIMIT', 429],
+  ['MODEL_UNAVAILABLE', 502], ['TOOL_FAILED', 502], ['INVALID_OUTPUT', 502],
+  ['NOT_CONFIGURED', 503], ['RUNTIME_FAILED', 503], ['ABORTED', 504],
+])
+
+async function readInput(req: IncomingMessage) {
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    size += chunk.length
+    if (size > 65536) {
+      req.resume()
+      return null
+    }
+    chunks.push(chunk)
+  }
+  try {
+    const data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)))
+    return runBody.parse(data)
+  } catch {
+    throw new AppError('INVALID_INPUT')
+  }
+}
+
+/** Standalone application service. Public HTML contains no configuration or tenant metadata. */
+export function createPublishedAppHandler({
+  tenants, origin, authenticate, allow, embedOrigins = [], demo = false,
+}: PublishedAppHttpOptions): RequestListener {
+  const url = checkedOrigin(origin)
+  if (
+    typeof authenticate !== 'function' || typeof allow !== 'function' ||
+    !Array.isArray(tenants) || !tenants.length || !Array.isArray(embedOrigins) ||
+    typeof demo !== 'boolean' || (demo && url.hostname !== '127.0.0.1')
+  ) throw new AppError('INVALID_INPUT')
+  const registry = new Map<string, EnterpriseConsole>()
+  for (const admin of tenants) {
+    if (
+      typeof admin?.tenant !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(admin.tenant) ||
+      typeof admin.runPublished !== 'function' || registry.has(admin.tenant)
+    ) throw new AppError('INVALID_INPUT')
+    registry.set(admin.tenant, admin)
+  }
+  const parents = embedOrigins.map(item => checkedOrigin(item).origin).join(' ') || "'none'"
+  const files = new Map([
+    ['/published.js', ['published.js', 'text/javascript']],
+    ['/published.css', ['published.css', 'text/css']],
+  ])
+  return async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store')
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.setHeader('Referrer-Policy', 'no-referrer')
+    res.setHeader('Content-Security-Policy',
+      "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; " +
+      "base-uri 'none'; form-action 'none'; frame-ancestors " + parents)
+    const reply = (status: number, data: unknown) => {
+      res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
+      res.end(JSON.stringify(data))
+    }
+    const deadline = AbortSignal.timeout(60_000)
+    try {
+      if (req.headersDistinct.host?.length !== 1 || req.headers.host !== url.host)
+        return reply(403, { code: 'DENIED' })
+      const path = req.url ?? ''
+      // External embedding is restricted by frame-ancestors. Only the empty shell can be framed.
+      const page = /^\/apps\/[\w-]{1,64}(?:\?tenant=[\w-]{1,64})?$/.test(path)
+      const asset = page ? ['published.html', 'text/html'] : files.get(path)
+      if (!page) res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
+      if (req.method === 'GET' && asset) {
+        const body = await readFile(new URL('../../../apps/console/' + asset[0], import.meta.url))
+        res.writeHead(200, { 'Content-Type': asset[1] + '; charset=utf-8' })
+        return void res.end(body)
+      }
+      if (
+        (req.headersDistinct.origin && (req.headersDistinct.origin.length !== 1 || req.headers.origin !== origin)) ||
+        req.headers['sec-fetch-site'] === 'cross-site'
+      ) return reply(403, { code: 'DENIED' })
+      if (req.method === 'GET' && path === '/api/info') return reply(200, { demo })
+      const app = path.match(/^\/api\/apps\/([\w-]{1,64})\/run$/)?.[1]
+      if (!app || req.method !== 'POST') return reply(404, { code: 'NOT_FOUND' })
+
+      const headers = req.headersDistinct
+      const token = headers.authorization?.length === 1
+        ? headers.authorization[0].match(/^Bearer ([a-zA-Z0-9._~+/-]+={0,2})$/i)?.[1]
+        : undefined
+      if (!token || token.length > 8192) return reply(401, { code: 'DENIED' })
+      if (headers['content-type']?.length !== 1 || headers['content-encoding'] ||
+        headers['content-type'][0].split(';')[0].trim().toLowerCase() !== 'application/json')
+        return reply(415, { code: 'INVALID_INPUT' })
+      if (Number(req.headers['content-length']) > 65536)
+        return reply(413, { code: 'INVALID_INPUT' })
+      const input = await readInput(req)
+      if (!input) return reply(413, { code: 'INVALID_INPUT' })
+      const client = new AbortController()
+      res.on('close', () => client.abort())
+      const signal = AbortSignal.any([client.signal, deadline])
+      const resolve = async () => {
+        signal.throwIfAborted()
+        const value = await authenticate(token, signal)
+        signal.throwIfAborted()
+        return value && identity(value)
+      }
+      const who = await resolve()
+      if (!who) return reply(401, { code: 'DENIED' })
+      const admin = registry.get(who.tenant)
+      const expected = headers['x-console-tenant']
+      if (!admin || expected?.length !== 1 || expected[0] !== who.tenant)
+        return reply(403, { code: 'DENIED' })
+      const authorize = async () => {
+        const fresh = await resolve()
+        return fresh?.tenant === who.tenant && fresh.user === who.user &&
+          (await allow(who, app, signal)) === true
+      }
+      const result = await admin.runPublished(who, { id: app, ...input }, authorize, signal)
+      if (!(await authorize())) return reply(403, { code: 'DENIED' })
+      signal.throwIfAborted()
+      reply(200, { requestId: input.requestId, ...result })
+    } catch (error) {
+      if (res.destroyed || res.headersSent) return
+      const code = deadline.aborted ? 'ABORTED'
+        : error instanceof AppError && statuses.has(error.code) ? error.code : 'RUNTIME_FAILED'
+      reply(statuses.get(code) ?? 503, { code })
+    }
+  }
+}

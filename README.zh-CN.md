@@ -14,7 +14,26 @@
 
 ## 创建企业工作台
 
-**开发企业应用** · [应用市场与 Agent 编排](docs/studio.zh-CN.md)支持安装 6 个模板、试运行、发布和按企业授权插件。安装下方滚动包后，可运行 `npx --no-install dsh-app console --studio` 体验两家企业的独立配置。
+### 发布一个企业应用
+
+[下载企业工作空间 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip)，解压后在项目目录中使用 Node.js 24.9+ 运行以下命令。
+
+```sh
+npm install --ignore-scripts
+npm run studio -- --port 18874 --app-port 18875
+```
+
+打开 `http://127.0.0.1:18874/#market`，选择云帆科技管理员，安装「工单分流」。在画布里分别试运行「申请退款」和「查物流」，观察命中的路径。发布后，从「发布中心」打开员工页，使用演示成员提交工单。演示 Agent 回显提示词，不调用模型，数据随进程退出清空。
+
+| 任务 | 开发指南 |
+| --- | --- |
+| 编排应用 | [8 个模板、自由画布、条件分流和并行汇合](docs/studio.zh-CN.md) |
+| 交付给员工 | [独立网页、API 调用、企业门户嵌入](docs/publishing.zh-CN.md) |
+| 管理企业 | [席位、应用数、预算上限与暂停恢复](docs/publishing.zh-CN.md#管理企业配额与暂停) |
+
+![工单分流的条件路径和复核节点](docs/assets/studio-canvas.png)
+
+### 启动企业知识工作台
 
 用 `enterprise` 模板生成一个 Node.js 服务和基于 **DSH AppFrame 原生组件** 改造的工作台。默认只在本机检索手册，无需模型密钥。
 

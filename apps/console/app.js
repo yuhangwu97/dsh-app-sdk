@@ -1,4 +1,6 @@
 import { market, plugins } from './market.js'
+import { tenancy } from './tenancy.js'
+import { releases } from './releases.js'
 import { designer } from './designer.js'
 
 let selectedApp
@@ -11,6 +13,7 @@ let session = 0
 let demo = false
 const roles = { admin: '管理员', reviewer: '审批员', auditor: '审计员', member: '成员' }
 const actions = {
+  quota: '调整企业配额', pause: '暂停企业业务', resume: '恢复企业业务',
   install: '安装应用', draft: '保存草稿', publish: '发布编排', unpublish: '下线编排',
   grant: '批准插件', revoke: '撤销插件', run: '运行应用',
   member: '更新成员',
@@ -50,6 +53,7 @@ const statuses = {
   waiting: '待验',
 }
 const paths = {
+  releases: 'M4 13v7h16v-7M12 16V3m-6 6 6-6 6 6',
   market: 'M3 10v11h18V10M2 10l2-7h16l2 7a3 3 0 0 1-5 2 4 4 0 0 1-5 0 4 4 0 0 1-5 0 3 3 0 0 1-5-2M9 21v-6h6v6',
   designer: 'M3 3h6v6H3zM15 15h6v6h-6zM9 6h6a3 3 0 0 1 3 3v6M15 18H9a3 3 0 0 1-3-3V9',
   plugins: 'M7 3v5m10-5v5M5 8h14v3a7 7 0 0 1-14 0zM12 18v4',
@@ -147,9 +151,10 @@ const latest = () => [...state.events].sort((a, b) => Date.parse(b.at) - Date.pa
 const program = {
   overview: ['工作总览', overview],
   market: ['应用市场', studioPage(market, '选择模板安装到当前企业，再配置步骤与发布版本。')],
-  designer: ['Agent 编排', studioPage(designer, '按顺序连接检索、Agent、插件与人工复核。试运行不调用付费模型。')],
+  designer: ['Agent 编排', studioPage(designer, '拖动节点调整布局，用连线设置分支和并行路径。试运行不调用模型。')],
+  releases: ['发布中心', studioPage(releases, '查看已发布的应用，获取员工访问地址、API 和嵌入代码。')],
   plugins: ['插件管理中心', studioPage(plugins, '按版本和工具范围授权。接入新的执行器需要由服务端审查并注册。')],
-  tenants: ['企业与租户', tenants],
+  tenants: ['企业与租户', studioPage(tenancy, '管理当前企业的资源上限和运行状态。切换企业时需要重新验证身份。')],
   members: ['成员与权限', members],
   apps: ['应用与预算', applications],
   approvals: ['审批收件箱', approvals],
@@ -242,6 +247,7 @@ async function load(credential, payload) {
     render()
     if (!first) flash(payload?.type === 'install' ? '已安装应用，可进入 Agent 编排'
       : payload?.type === 'flow' ? (payload.publish ? '已发布新的流程版本' : '草稿已保存')
+      : payload?.type === 'unpublish' ? '已下线，草稿已保留'
       : payload ? '已保存更改' : '数据已刷新')
   } catch (e) {
     if (current !== session) return
@@ -252,9 +258,9 @@ async function load(credential, payload) {
     const message = conflict
       ? '数据已变更，请刷新后核对再操作。'
       : e.message === 'DENIED'
-        ? '当前账号没有操作权限。'
+        ? state?.policy.paused ? '当前企业已暂停业务，请核对权限或联系管理员。' : '当前账号没有操作权限。'
         : e.message === 'QUOTA_EXCEEDED'
-          ? '预算不能低于已用和预占之和。'
+          ? '请核对企业席位、应用数和总预算上限。应用预算不能低于已用和预占之和。'
           : e.message === 'INVALID_INPUT'
             ? '提交内容无效，请核对字段与业务约束。'
             : payload
@@ -281,7 +287,7 @@ function render(reset = false) {
   el('initial').textContent = Array.from(nameOf(state.actor))[0]
   el('role').textContent = roles[state.role]
   el('tenant').replaceChildren(icon('organization'), state.tenantName || state.tenant, icon('next'))
-  el('environment').textContent = demo ? '演示环境' : '企业控制台'
+  el('environment').textContent = state.policy.paused ? '业务已暂停' : demo ? '演示环境' : '企业控制台'
   const nav = el('nav')
   nav.replaceChildren()
   for (const [id, [label]] of Object.entries(program)) {
@@ -328,41 +334,18 @@ function studioPage(draw, description) {
     }
     main.append(heading(title, description), draw({
       state, run, flash, node, button, icon, money, admin, edit, field, idInput, textInput, toUnits,
+      badge, section, table, stat, switchTenant, demo,
       selected: selectedApp, select: id => { if (current === session) selectedApp = id },
       apply: data => current === session && load(token, { ...data, version }),
     }))
   }
 }
 
-function tenants(main, title) {
-  const { installed, grants } = state.studio
-  const enabled = new Set(state.apps.filter(a => a.enabled).map(a => a.id))
-  const switchTenant = () => {
-    if (pending) return
-    if (demo) el('demo-org').value = state.tenant === 'demo' ? 'north' : 'demo'
-    logout()
-    if (demo) el('demo-org').focus()
-    else el('token').focus()
-  }
-  main.append(
-    heading(title, '企业由登录会话确定。切换企业时会清空当前页面并重新验证身份。',
-      button('切换企业', switchTenant, 'primary', 'organization')),
-    div('panel tenant-card', div('tenant-name', icon('organization'),
-      div('', node('h2', '', state.tenantName || state.tenant), small('租户 ID · ' + state.tenant))),
-      div('person', span('avatar', Array.from(nameOf(state.actor))[0]),
-        div('', nameOf(state.actor), small(roles[state.role] + ' · ' + state.actor)))),
-    div('panel stats',
-      stat('members', 'members', '有效成员', state.members.filter(m => m.active).length, '查看成员与权限'),
-      stat('market', 'market', '市场应用', installed.length, '已安装到当前企业'),
-      stat('designer', 'designer', '在线编排', installed.filter(a => a.published && enabled.has(a.id)).length, '已发布且启用'),
-      stat('plugins', 'plugins', '授权插件', grants.length, '仅限本企业使用')),
-    section('企业应用', 'apps', table(['应用', '应用 ID', '访问', '编排状态', '预算上限'],
-      state.apps.map(a => {
-        const item = installed.find(i => i.id === a.id)
-        return [a.name, a.id, badge(a.enabled ? 'enabled' : 'disabled'),
-          !item ? '独立应用' : !item.published ? '草稿' : item.dirty ? '已发布 · 新草稿' : '已发布', money(a.budget)]
-      }))),
-  )
+function switchTenant() {
+  if (pending) return
+  if (demo) el('demo-org').value = state.tenant === 'demo' ? 'north' : 'demo'
+  logout()
+  el(demo ? 'demo-org' : 'token').focus()
 }
 
 function heading(title, description, action) {
@@ -875,7 +858,7 @@ function editApp(item) {
       const amount = toUnits(budget.value.trim())
       if (amount === null) throw Error('请输入有效金额，最多六位小数。')
       if (item && item.budget !== amount && amount < item.spent + item.held)
-        throw Error('预算不能低于已用和预占之和。')
+        throw Error('请核对企业席位、应用数和总预算上限。应用预算不能低于已用和预占之和。')
       return {
         type: 'app',
         id: id.value,

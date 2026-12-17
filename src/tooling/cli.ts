@@ -18,7 +18,7 @@ const json = flags.includes('--json')
 const markdown = flags.includes('--markdown')
 const args = flags.filter((f) => f !== '--json' && f !== '--markdown')
 const usage =
-  'dsh-app doctor | console --demo|--studio [--port n] | verify --production [--config private.json] [--allow-paid] [--allow-load] [--json] [--output new-directory] | verify --enterprise [--json] [--output new-directory] [--max-p95-ms n] | pilot [industry] [--json] | init [enterprise|general|knowledge|support|approval|pilot-<industry> <dir>] | plugins inspect <installed-package|local-path> [--options file.json] | plugins search [term] [--community|--local|--github] [--index file-or-url] [--limit n] [--offset n] [--json] | plugins search --dshworks [term] [--limit n] [--offset n] [--json] | plugins discover <index.json> <query> | plugins browse <output.html> [--community|--index index.json] [--report compatibility.json] | plugins create <id> | plugins install <id... | --manifest file> [--dry-run] | plugins install <package[@version]|github:owner/repo[/dir][#sha]> --dry-run|--trust [--index file-or-url] [--options file.json] | plugins batch <file.json> [--dry-run | --trust [--call]] [--concurrency 1-4] [--json] | plugins tools [--manifest file] | plugins call <tool> [json|--file args.json] [--manifest file] [--timeout ms] | plugins restore --dry-run|--trust | plugins list | plugins verify|report <manifest.json | --profile directory> [--json | --markdown]'
+  'dsh-app doctor | console --demo|--studio [--port n] [--app-port n] | verify --production [--config private.json] [--allow-paid] [--allow-load] [--json] [--output new-directory] | verify --enterprise [--json] [--output new-directory] [--max-p95-ms n] | pilot [industry] [--json] | init [enterprise|general|knowledge|support|approval|pilot-<industry> <dir>] | plugins inspect <installed-package|local-path> [--options file.json] | plugins search [term] [--community|--local|--github] [--index file-or-url] [--limit n] [--offset n] [--json] | plugins search --dshworks [term] [--limit n] [--offset n] [--json] | plugins discover <index.json> <query> | plugins browse <output.html> [--community|--index index.json] [--report compatibility.json] | plugins create <id> | plugins install <id... | --manifest file> [--dry-run] | plugins install <package[@version]|github:owner/repo[/dir][#sha]> --dry-run|--trust [--index file-or-url] [--options file.json] | plugins batch <file.json> [--dry-run | --trust [--call]] [--concurrency 1-4] [--json] | plugins tools [--manifest file] | plugins call <tool> [json|--file args.json] [--manifest file] [--timeout ms] | plugins restore --dry-run|--trust | plugins list | plugins verify|report <manifest.json | --profile directory> [--json | --markdown]'
 
 function versions() {
   const client = '@deepseek-ai/dsh-sdk-client/package.json'
@@ -203,14 +203,19 @@ async function main() {
   const isReport = checkArgs && args[0] === 'plugins' && args[1] === 'report'
   if (markdown && (json || !isReport)) throw new AppError('INVALID_INPUT', usage)
   if (!args.length || args[0] === '--help') return { usage }
-  if (
-    args[0] === 'console' &&
-    ['--demo', '--studio'].includes(args[1]) &&
-    (args.length === 2 || (args.length === 4 && args[2] === '--port' && /^\d+$/.test(args[3])))
-  ) {
+  if (args[0] === 'console' && ['--demo', '--studio'].includes(args[1])) {
+    const studio = args[1] === '--studio'
+    const ports = new Map<string, number>()
+    for (let i = 2; i < args.length; i += 2) {
+      const flag = args[i]
+      if ((flag !== '--port' && !(studio && flag === '--app-port')) ||
+        ports.has(flag) || !/^\d+$/.test(args[i + 1] ?? ''))
+        throw new AppError('INVALID_INPUT', usage)
+      ports.set(flag, Number(args[i + 1]))
+    }
     const { startConsoleDemo } = await import('./console/http.js')
-    const { origin } = await startConsoleDemo(Number(args[3] ?? 0), args[1] === '--studio')
-    return { demo: true, origin }
+    const { origin, publishOrigin } = await startConsoleDemo(ports.get('--port'), studio, ports.get('--app-port'))
+    return { demo: true, origin, publishOrigin }
   }
   if (args[0] === 'pilot' && args.length <= 2) {
     const { enterprisePilots, verifyPilot } = await import('./pilots.js')

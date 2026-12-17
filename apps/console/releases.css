@@ -1,0 +1,67 @@
+.rel-layout {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(255px, 30%) minmax(0, 1fr);
+  align-items: start;
+}
+.rel-aside, .rel-detail { padding: clamp(16px, 1.7vw, 25px) }
+.rel-row, .rel-actions, .rel-title, .rel-version, .rel-flow, .rel-launch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.rel-row { justify-content: space-between }
+.rel-title { min-width: 0 }
+.rel-title h2 { font-size: 20px; min-width: 0 }
+.rel-aside input { margin: 16px 0 10px; width: 100% }
+.rel-list { overflow-y: auto; max-height: 58vh }
+.rel-list .rel-item {
+  display: flex; align-items: center; gap: 8px; justify-content: space-between;
+  width: 100%; text-align: left; padding: 12px; min-height: 64px;
+  white-space: normal; border-color: transparent; margin: 3px 0;
+}
+.rel-item > div { min-width: 0; overflow-wrap: anywhere }
+.rel-list .rel-item[aria-pressed=true] { color: var(--green); border-color: #b2e4d5; background: #eff9f6 }
+.rel-item small { font-weight: normal; margin-top: 2px }
+.rel-detail > small { margin-top: 6px }
+.rel-actions .rel-withdraw { color: #a43720; border-color: #ebcfc5 }
+.rel-actions .rel-withdraw:hover { background: #ffefe9 }
+.rel-version, .rel-channels { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line) }
+.rel-flow { margin-top: 12px; gap: 7px }
+.rel-flow span {
+  font-size: 13px; padding: 5px 10px; background: #f3f7f6;
+  border: 1px solid #e2ece8; border-radius: 7px; min-width: 0;
+}
+.rel-launch {
+  border-radius: 8px; color: white; background: var(--green);
+  font-weight: 550; padding: 8px 14px; text-decoration: none;
+}
+.rel-launch:hover { background: #005642 }
+.rel-launch .icon { width: 16px; height: 16px }
+.rel-channels .rel-row + .rel-row { margin: 20px 0 12px }
+.rel-channels .mk-switch { flex-wrap: wrap }
+.rel-channels pre {
+  margin: 0; background: #0a342f; color: #d7f6ec; border-radius: 10px;
+  white-space: pre-wrap; overflow-wrap: anywhere; padding: 16px;
+}
+.rel-channels pre code {
+  color: inherit; background: none; padding: 0; font: 13px/1.65 ui-monospace, monospace;
+  white-space: inherit;
+}
+.rel-channels p { color: var(--muted); font-size: 13px; margin-top: 12px }
+.rel-note { background: #fff6e6; color: #80510f; padding: 14px; border-radius: 10px; margin: 16px 0 }
+.rel-note .link { margin-left: 10px }
+@media (max-width: 1050px) {
+  .rel-layout { grid-template-columns: minmax(0, 1fr) }
+  .rel-list { max-height: 206px }
+}
+@media (max-width: 480px) {
+  .rel-channels .mk-switch button { padding: 6px 8px }
+}
+
+.rel-embed:not(:empty) { margin-top: 14px }
+.rel-embed iframe {
+  display: block; margin-top: 12px; width: 100%; height: 760px;
+  border: 1px solid var(--line); border-radius: 12px;
+}

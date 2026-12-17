@@ -30,6 +30,7 @@ export {
 } from './enterprise/report.js'
 export * from './pilots.js'
 export * from './console/console.js'
+export { createPublishedAppHandler, type PublishedAppHttpOptions } from './console/published.js'
 export { createConsoleHandler, createMultiTenantConsoleHandler, type ConsoleHttpOptions, type MultiTenantConsoleHttpOptions } from './console/http.js'
 export * from './enterprise/production-access.js'
 export {

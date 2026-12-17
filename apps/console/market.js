@@ -1,6 +1,7 @@
 // Keep filters and all displayed tenant data scoped to the current render.
-const stepNames = { retrieve: '检索', agent: 'Agent', plugin: '插件', review: '复核' }
+const stepNames = { branch: '条件分支', retrieve: '检索', agent: 'Agent', plugin: '插件', review: '复核' }
 const appSymbols = {
+  triage: 'designer', brief: 'report',
   policy: 'report', support: 'members', expense: 'money',
   privacy: 'audit', summary: 'overview', handoff: 'approvals',
 }
@@ -212,6 +213,10 @@ function pluginCard(ctx, plugin, affected) {
     ? button(granted ? '撤销授权' : '批准授权', () => grant(ctx, plugin, !granted, affected),
         granted ? 'mk-revoke' : 'primary')
     : null
+  if (action && !granted && state.policy.paused) {
+    action.disabled = true
+    action.title = '企业暂停期间不能批准新授权'
+  }
   const tags = node('div', 'mk-tags',
     ...plugin.tools.map(name => node('code', '', name)))
   if (!plugin.tools.length) tags.append(node('small', '', '无可调用工具'))

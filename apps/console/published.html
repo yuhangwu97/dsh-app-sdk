@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>企业应用 · DSH App SDK</title>
+  <link href="/published.css" rel="stylesheet">
+  <script type="module" src="/published.js"></script>
+</head>
+<body>
+  <header>
+    <svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true">
+      <path d="M0 0H16L28 12V28H12L0 16H12L18 22H22V15L13 6H0Z" fill="#7df3c5"/>
+      <path d="M0 7H10L18 15H7L0 9Z" fill="#dcff9e"/>
+    </svg>
+    <strong>DSH App SDK</strong><span>企业应用</span>
+    <b id="demo" hidden>本机演示</b>
+  </header>
+  <main>
+    <h1 id="app"></h1>
+    <div class="workspace">
+      <form autocomplete="off" id="run">
+        <fieldset>
+          <legend>运行应用</legend>
+          <label for="tenant">企业 ID</label>
+          <input id="tenant" placeholder="请输入企业 ID" pattern="[a-zA-Z0-9_\-]{1,64}" maxlength="64" required>
+          <div class="row">
+            <label for="token">访问令牌</label>
+            <button type="button" id="example" hidden>使用演示成员</button>
+          </div>
+          <input type="password" id="token" autocomplete="off" spellcheck="false" maxlength="8192" required placeholder="由企业签发的会话令牌">
+          <div class="row">
+            <label for="input">输入内容</label>
+            <small id="length">0 / 2000</small>
+          </div>
+          <textarea id="input" rows="6" required maxlength="2000" placeholder="输入问题或待处理的文本"></textarea>
+          <button type="submit" id="submit">运行应用 →</button>
+          <small id="notice">调用当前发布版本。每次提交后清空令牌。</small>
+        </fieldset>
+      </form>
+      <section aria-labelledby="result">
+        <div class="row">
+          <h2 id="result">运行结果</h2>
+          <span id="status" role="status">等待输入</span>
+        </div>
+        <p id="output">提交后在这里查看输出和执行步骤。</p>
+        <ol id="trace"></ol>
+        <p id="review" hidden></p>
+        <small id="receipt"></small>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

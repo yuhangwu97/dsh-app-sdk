@@ -48,13 +48,13 @@ export function docsHome(c) {
     <section class="start-panel">
       <div>
         <span class="start-label">${icon('rocket')}${t('首次使用', 'QUICKSTART')} · Node.js 24.9+</span>
-        <h2>${t('运行企业工作空间', 'Run the enterprise workspace')}</h2>
-        <p>${t('在本机启动 DeepSeek Harness 工作空间，查到差旅报销期限，再换成自己的手册。无需模型密钥。', 'Start the DeepSeek Harness workspace locally, find an expense policy, then add your own handbook. No model key required.')}</p>
-        <div class="buttons"><a class="btn primary" href="${url('quickstart')}">${t('跟着教程启动', 'Start the tutorial')} ${icon('arrow')}</a>
+        <h2>${t('发布第一个企业应用', 'Publish your first app')}</h2>
+        <p>${t('在画布上把工单分给不同的 Agent，发布后用员工身份提交申请。无需模型密钥。', 'Route a ticket on the canvas, publish the workflow and submit it as an employee. No model key required.')}</p>
+        <div class="buttons"><a class="btn primary" href="${url('studio')}">${t('跟着教程启动', 'Start the tutorial')} ${icon('arrow')}</a>
         <a class="btn" href="${base}downloads/dsh-workspace.zip">${icon('download')} ${t('下载项目', 'Download')} ZIP</a></div>
-        <a class="customize" href="${url('studio')}">${t('应用市场、Agent 编排与多租户管理', 'App market, Agent studio and tenant management')} ${icon('next')}</a>
+        <a class="customize" href="${url('quickstart')}">${t('启动知识工作台，接入自己的手册', 'Run the workspace with your handbook')} ${icon('next')}</a>
       </div>
-      <a href="${url('workspace')}" class="start-image"><img src="${base}assets/enterprise-workbench.png" width="1440" height="900" alt="${t('查看工作空间定制指南', 'Open the workspace customization guide')}"></a>
+      <a href="${url('publishing')}" class="start-image"><img src="${base}assets/docs/studio-canvas.png" width="1440" height="1000" alt="${t('从自由画布到发布中心', 'From canvas to release center')}"></a>
     </section>
     <div class="doc-release">${icon('layers')}<span>${t('工作空间使用', 'Workspace on')} <strong>${sourceVersion}</strong> ${t('滚动包。GitHub 固定版', 'rolling build. The pinned GitHub release')} ${version} ${t('不含工作空间。', 'does not include the workspace.')}</span> <a href="${url('distribution')}">${t('版本与校验', 'Versions & checksums')}${icon('next')}</a></div>
     <h2>${t('按任务阅读', 'Choose a task')}</h2>
@@ -126,8 +126,8 @@ export const oldFragments = {
 
 // Method names are the reference pages' second-level headings. Reuse their URLs in both languages.
 export function methodIndex({ home, t, icon, source, lang, sourceVersion, esc }, slug) {
-  const studio = groups.flatMap(([, items]) => items).find(([id]) => id === 'studio')
-  const rows = [...apiPages.slice(1), studio].map(row => {
+  const studio = groups.flatMap(([, items]) => items).filter(([id]) => ['studio', 'publishing'].includes(id))
+  const rows = [...apiPages.slice(1), ...studio].map(row => {
     const [id, zh, en] = row
     const body = source(sourceFor(row, lang))
     const labels = id === 'api'

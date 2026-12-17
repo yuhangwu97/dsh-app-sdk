@@ -21,7 +21,26 @@ Import the SDK in **Node.js** or [call a shared gateway](#choose-your-client) fr
 
 ## Quickstart
 
-[Open the enterprise app studio](docs/studio.md) to install six templates, edit and publish Agent workflows and manage plugins across tenants. After installing the rolling build below, run `npx --no-install dsh-app console --studio`.
+### Publish a workflow
+
+Download the [enterprise workspace ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip), extract it and use Node.js 24.9+ in the project directory.
+
+```sh
+npm install --ignore-scripts
+npm run studio -- --port 18874 --app-port 18875
+```
+
+Open `http://127.0.0.1:18874/#market`. Sign in as the 云帆科技 administrator. Install 工单分流, compare the two routes in the [canvas](docs/studio.md) and publish. Open the employee page in the release center and try `申请退款`. The local Agent echoes prompts without a model call. Demo data resets on shutdown.
+
+| Task | Start here |
+| --- | --- |
+| Build an app | [Eight templates, freeform editing, conditions and parallel joins](docs/studio.md) |
+| Distribute a release | [Employee page, API and iframe](docs/publishing.md) |
+| Manage an enterprise | [Seat, app and budget limits, suspension and resumption](docs/publishing.md#tenant-quotas-and-suspension) |
+
+![Conditional ticket routing](docs/assets/studio-canvas.png)
+
+### Run the knowledge workbench
 
 The `enterprise` template creates a Node.js service and a workbench adapted from **native DSH AppFrame components**. Start with local handbook search. No model key is required.
 

@@ -1,0 +1,53 @@
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body {
+  margin: 0; background: #f3f7f6; color: #142f2c;
+  font: 14px/1.65 system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  overflow-wrap: anywhere;
+}
+header {
+  display: flex; align-items: center; gap: 10px;
+  background: #0a342f; padding: 16px max(5vw, (100vw - 1050px) / 2); color: white;
+}
+header strong { font-size: 17px; letter-spacing: -.4px }
+header span { border-left: 1px solid #ffffff40; padding-left: 12px; color: #cce4dc }
+header b { margin-left: auto; color: #a8ffd9; font-size: 12px }
+main { max-width: 1050px; width: 90%; margin: clamp(20px, 5vh, 60px) auto }
+h1 { font-size: clamp(24px, 4vw, 34px); margin: 0 0 20px; line-height: 1.3; letter-spacing: -1px }
+.workspace { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 20px }
+form, section {
+  background: white; padding: clamp(18px, 3vw, 32px); min-width: 0;
+  border: 1px solid #dce6e2; border-radius: 18px; box-shadow: 0 6px 22px #122c2806;
+}
+fieldset, legend { border: 0; min-width: 0; padding: 0; margin: 0 }
+legend, h2 { font-weight: 650; font-size: 18px; margin: 0 }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+fieldset > label, fieldset .row { display: flex; margin-top: 16px }
+label { font-weight: 550 }
+input, button, textarea {
+  display: block; width: 100%; padding: 10px 12px; margin-top: 6px;
+  font: inherit; color: inherit; background: white; border: 1px solid #cadad6; border-radius: 9px;
+}
+textarea { resize: vertical; min-height: 100px }
+:focus-visible { outline: 2px solid #1c896f; outline-offset: 2px }
+button { background: #006f58; color: white; cursor: pointer; font-weight: 600; border: 0; margin-top: 18px }
+button:hover { background: #005943 }
+button:disabled { cursor: wait; opacity: .6 }
+#example { font-size: 13px; color: #006f58; background: none; width: auto; padding: 0; margin: 0 }
+#example:hover { text-decoration: underline }
+small { display: block; color: #5d736e; font-size: 12px }
+#notice { margin-top: 12px }
+#status { font-size: 12px; color: #006f58; background: #e5f5ef; border-radius: 20px; padding: 4px 12px }
+#status.error { color: #a52913; background: #fff0eb }
+#output { margin: 20px 0; color: #556d67; background: #f4f8f7; padding: 18px; border-radius: 10px; white-space: pre-wrap }
+#output.ready { color: #142f2c; line-height: 1.85 }
+#trace { margin: 20px 0; padding-left: 22px }
+#trace li { padding: 6px; font-size: 13px; color: #536961 }
+#trace li::marker { color: #006f58; font-weight: 600 }
+#review { background: #fff6e5; color: #875307; border-radius: 8px; padding: 12px }
+@media (max-width: 720px) {
+  .workspace { grid-template-columns: 1fr; gap: 14px }
+  main { width: auto; margin: 18px 14px }
+  header { padding: 12px 14px }
+  input, textarea { font-size: 16px }
+}

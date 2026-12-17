@@ -1,5 +1,6 @@
 // Only the mounted editor owns unsaved inputs and trial results. Never persist them across tenants.
 const kinds = {
+  branch: ['条件分支', '输入文本包含关键词时走命中路径，否则走另一条路径。', 'M12 2 22 12 12 22 2 12Z M9 10l3 3 3-3'],
   retrieve: ['知识检索', '默认用上一步输出检索。填写固定检索词后将改用该词，最多取 3 条。', 'M4 4h11v5M4 4v16h8M7 8h4M7 12h2m9 6 3 3m-1-7a4 4 0 1 1-8 0 4 4 0 0 1 8 0'],
   agent: ['Agent', '把上一步输出和节点指令组合成提示词。', 'M10 4q0 8 8 8-8 0-8 8 0-8-8-8 8 0 8-8Zm9-2v6m-3-3h6m-3 11v5m-2.5-2.5h5'],
   plugin: ['调用插件', '使用上一步输出。试运行只执行内置插件，外部插件会显示占位说明。', 'M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0zM12 18v4'],
@@ -7,6 +8,8 @@ const kinds = {
 }
 
 const samples = {
+  triage: '收到货后想申请退款',
+  brief: '本周完成联调，等待上线审批。',
   policy: '差旅报销需要提交哪些材料？',
   support: '收货后几天内可以申请退货？',
   expense: '差旅报销的发票期限是多久？',
@@ -24,6 +27,70 @@ function symbol(path) {
   line.setAttribute('d', path)
   svg.append(line)
   return svg
+}
+
+// Coordinates are in world units. Zoom and pan belong to the mounted view only.
+const width = 218
+const height = 78
+const limit = 16
+const clamp = v => Math.max(0, Math.min(4000, Math.round(v)))
+const maxEdges = step => step.kind === 'review' ? 0 : step.kind === 'branch' ? 2 : 4
+const edgeName = (step, i) => step.kind === 'branch' ? ['命中', '否则'][i] :
+  step.next.length > 1 ? '并行 ' + (i + 1) : '下一步'
+const byId = (list, id) => list.find(s => s.id === id)
+const incoming = (list, target) => list.filter(s => s.next.includes(target.id))
+
+function arrange(list) {
+  // Longest path places a join below all of its inputs, including skipped branches.
+  const level = new Map()
+  for (let pass = 0; pass < list.length; pass++) {
+    for (const source of list) {
+      for (const target of source.next)
+        level.set(target, Math.max(level.get(target) ?? 0, (level.get(source.id) ?? 0) + 1))
+    }
+  }
+  const rows = new Map()
+  for (const step of list) {
+    const depth = level.get(step.id) ?? 0
+    if (!rows.has(depth)) rows.set(depth, [])
+    rows.get(depth).push(step)
+  }
+  const span = Math.max(...Array.from(rows.values(), row => row.length))
+  for (const [depth, row] of rows) {
+    row.forEach((step, i) => {
+      step.x = clamp(96 + ((span - row.length) / 2 + i) * 250)
+      step.y = clamp(80 + depth * 135)
+    })
+  }
+}
+
+function asGraph(source) {
+  const list = structuredClone(source)
+  if (list[0].id) return list
+  list.forEach((s, i) => {
+    s.id = 'n' + (i + 1)
+    s.next = list[i + 1] ? ['n' + (i + 2)] : []
+  })
+  arrange(list)
+  return list
+}
+
+function reachable(list, start, target) {
+  const seen = new Set()
+  const queue = [start]
+  for (const id of queue) {
+    if (id === target) return true
+    if (seen.has(id)) continue
+    seen.add(id)
+    queue.push(...byId(list, id).next)
+  }
+  return false
+}
+
+function svgNode(tag, attrs) {
+  const item = document.createElementNS('http://www.w3.org/2000/svg', tag)
+  for (const [key, value] of Object.entries(attrs)) item.setAttribute(key, value)
+  return item
 }
 
 export function designer({ state, apply, run, flash, node, button, icon, admin, selected, select }) {
@@ -61,10 +128,10 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
   trial.rows = 3
   trial.placeholder = '例如，差旅报销需要提交哪些材料？'
   trial.setAttribute('aria-label', '试运行输入')
-  trial.oninput = () => trace.replaceChildren()
+  trial.oninput = () => clearTrace()
   const sample = button('填入示例', () => {
     trial.value = samples[app.template] ?? samples.policy
-    trace.replaceChildren()
+    clearTrace()
     trial.focus()
   }, 'plain')
   const preview = button('试运行', simulate, 'compact')
@@ -92,6 +159,7 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
       hint('使用当前画布。Agent 仅生成提示词，人工复核不发起审批。'), trace))
   }
   const editor = node('fieldset', 'fd-editor panel', toolbar, div('fd-layout', board, rail))
+  if (state.policy?.paused) toolbar.after(div('fd-paused', '当前企业已暂停，可继续保存草稿，恢复后再试运行或发布。'))
   root.append(editor)
   picker.onchange = () => {
     if (dirty && !window.confirm('切换应用将放弃未保存的修改，是否继续？')) {
@@ -105,12 +173,15 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
     app = next
     select(next.id)
     picker.value = next.id
-    steps = structuredClone(app.steps)
+    steps = asGraph(app.steps)
+    history.length = 0
+    missingTrue.clear()
     active = 0
     dirty = false
     trial.value = ''
     trace.replaceChildren()
     refresh()
+    requestAnimationFrame(fit)
   }
 
   function publishedVersion() {
@@ -118,15 +189,21 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
     const release = node('details', 'fd-release',
       node('summary', '', '发布版本 v' + app.revision + (app.published ? '' : ' · 插件授权待核对')))
     const rows = node('ol')
-    for (const step of app.publishedSteps)
-      rows.append(node('li', '', step.label, hint([kinds[step.kind][0], step.plugin, step.instruction].filter(Boolean).join(' · '))))
+    const releaseSteps = asGraph(app.publishedSteps)
+    for (const step of releaseSteps) {
+      const outputs = step.next.map((id, i) => edgeName(step, i) + ' → ' + byId(releaseSteps, id).label)
+      rows.append(node('li', '', step.label, hint([kinds[step.kind][0], step.plugin, step.instruction, ...outputs].filter(Boolean).join(' · '))))
+    }
     release.append(rows)
     if (editable) release.append(button('将此版本载入画布', () => {
       if (dirty && !window.confirm('载入发布版将放弃未保存的修改，是否继续？')) return
-      steps = structuredClone(app.publishedSteps)
+      remember()
+      steps = asGraph(app.publishedSteps)
+      missingTrue.clear()
       active = 0
       changed()
       refresh()
+      fit()
       board.scrollIntoView({ block: 'nearest' })
     }, 'compact'))
     return release
@@ -140,13 +217,20 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
     status.className = 'badge ' + (dirty || !released ? 'waiting' : 'enabled')
     reset.disabled = !dirty
     save.disabled = !dirty
-    publish.disabled = !enabled || (!dirty && released)
+    undo.disabled = !history.length
+    preview.disabled = !!state.policy?.paused
+    publish.disabled = preview.disabled || !enabled || (!dirty && released)
+    problems.textContent = problem()[0] ?? ''
     publish.title = !enabled ? '先在应用与预算中启用应用' : '使用当前画布更新发布版本'
   }
 
+  function clearTrace() {
+    trace.replaceChildren()
+    for (const box of cards.children) box.classList.remove('fd-ran', 'fd-skipped')
+  }
   function changed() {
     dirty = true
-    trace.replaceChildren()
+    clearTrace()
     updateStatus()
   }
 
@@ -156,98 +240,410 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
     configure()
   }
 
+  const stage = div('fd-stage')
+  stage.setAttribute('aria-label', '流程画布，拖动空白处平移')
+  const wires = svgNode('svg', { class: 'fd-wires', 'aria-hidden': true })
+  const cards = div('fd-cards')
+  const space = div('fd-space', wires, cards)
+  const tools = div('fd-tools')
+  const palette = div('fd-palette')
+  const problems = hint('')
+  const count = hint('')
+  const scale = button('', fit, 'plain')
+  scale.title = '适应画布'
+  const mode = div('fd-mode')
+  const version = div('fd-version')
+  const undo = button('撤回', () => {
+    if (!history.length || locked) return
+    const last = history.pop()
+    steps = last.steps
+    active = last.active
+    missingTrue = last.missingTrue
+    changed()
+    refresh()
+    fit()
+  }, 'plain')
+  undo.title = '撤回上一次移动或结构调整'
+  const zoomOut = button('−', () => zoom(factor / 1.25), 'plain')
+  const zoomIn = button('＋', () => zoom(factor * 1.25), 'plain')
+  zoomOut.setAttribute('aria-label', '缩小')
+  zoomIn.setAttribute('aria-label', '放大')
+  const tidy = button('自动整理', () => {
+    remember()
+    arrange(steps)
+    changed()
+    refresh()
+    fit()
+  }, 'plain')
+  tools.append(zoomOut, scale, zoomIn, button('适应', fit, 'plain'))
+  if (editable) tools.append(undo, tidy)
+  stage.append(space)
+  const footer = div('fd-bar', count, tools)
+  board.append(palette, mode, stage, footer, problems, version)
+  // Cutting the first branch must not silently promote its fallback to the matching path.
+  let missingTrue = new Set()
+  const slotIndex = (step, i) => missingTrue.has(step.id) ? 1 - i : i
+  const history = []
+  let factor = 1, left = 0, top = 0, origin, gesture
+  const activeStep = () => steps[active]
+  const idx = step => steps.indexOf(step) + 1
+  const canLink = (from, to) => from.next.length < maxEdges(from) &&
+    !from.next.includes(to.id) && !reachable(steps, to.id, from.id)
+
+  function remember() {
+    if (history.length >= 30) history.shift()
+    history.push({ steps: structuredClone(steps), active, missingTrue: new Set(missingTrue) })
+    undo.disabled = false
+  }
+
+  function transform() {
+    space.style.transform = 'translate(' + left + 'px,' + top + 'px) scale(' + factor + ')'
+    stage.style.backgroundPosition = left + 'px ' + top + 'px'
+    stage.style.backgroundSize = 18 * Math.max(0.55, factor) + 'px ' + 18 * Math.max(0.55, factor) + 'px'
+    scale.textContent = Math.round(factor * 100) + '%'
+  }
+  function fit() {
+    if (!stage.clientWidth) return
+    const xs = steps.map(s => s.x), ys = steps.map(s => s.y)
+    const w = Math.max(...xs) + width - Math.min(...xs)
+    const h = Math.max(...ys) + height - Math.min(...ys)
+    factor = Math.max(.08, Math.min(1, (stage.clientWidth - 48) / w, (stage.clientHeight - 64) / h))
+    left = (stage.clientWidth - w * factor) / 2 - Math.min(...xs) * factor
+    top = (stage.clientHeight - h * factor) / 2 - Math.min(...ys) * factor
+    transform()
+  }
+  function zoom(value, x = stage.clientWidth / 2, y = stage.clientHeight / 2) {
+    const next = Math.max(.08, Math.min(2, value))
+    left = x - (x - left) * next / factor
+    top = y - (y - top) * next / factor
+    factor = next
+    transform()
+  }
+  stage.onwheel = e => {
+    if (!(e.ctrlKey || e.metaKey)) return
+    e.preventDefault()
+    const box = stage.getBoundingClientRect()
+    zoom(factor * (e.deltaY > 0 ? .9 : 1.1), e.clientX - box.left, e.clientY - box.top)
+  }
+
+  function position(box, step) {
+    box.style.left = step.x + 'px'
+    box.style.top = step.y + 'px'
+  }
+  function drawEdges() {
+    wires.replaceChildren()
+    for (const source of steps) {
+      source.next.forEach((id, i) => {
+        const target = byId(steps, id)
+        const x = source.x + width / 2, y = source.y + height
+        const u = target.x + width / 2, v = target.y
+        const dx = u - x, dy = v - y
+        let midX = (x + u) / 2
+        const midY = (y + v) / 2
+        let path
+        if (dy >= 36) {
+          path = 'M' + x + ' ' + y + ' C' + x + ' ' + midY + ' ' + u + ' ' + midY + ' ' + u + ' ' + (v - 6)
+        } else {
+          if (Math.abs(dx) < width + 30) midX = Math.max(x, u) + width / 2 + 32
+          path = 'M' + x + ' ' + y + ' q0 18 14 18 H' + midX + ' V' + (v - 18) + ' H' + u + ' V' + (v - 6)
+        }
+        const group = svgNode('g', { class: 'fd-edge' + (source === activeStep() ? ' fd-focus' : '') +
+          (source.kind === 'branch' && slotIndex(source, i) === 1 ? ' fd-false' : '') })
+        group.append(svgNode('path', { d: path }), svgNode('path', { d: 'M' + (u - 4) + ' ' + (v - 11) + ' l4 5 4-5' }))
+        if (source.next.length > 1 || source.kind === 'branch') {
+          const label = svgNode('text', { x: midX, y: midY + 4, 'text-anchor': 'middle' })
+          label.textContent = edgeName(source, slotIndex(source, i))
+          group.append(svgNode('rect', { x: midX - 25, y: midY - 11, width: 50, height: 22, rx: 6 }), label)
+        }
+        wires.append(group)
+      })
+    }
+  }
+
+  function linkMode(from) {
+    origin = from
+    for (const [i, box] of Array.from(cards.children).entries()) {
+      box.classList.toggle('fd-target', !!origin && canLink(origin, steps[i]))
+      box.classList.toggle('fd-source', origin === steps[i])
+    }
+    if (origin) {
+      const what = origin.kind === 'branch' ? edgeName(origin, slotIndex(origin, origin.next.length)) : '下一步'
+      mode.replaceChildren('选择「' + origin.label + '」的' + what + '目标', button('取消连线', () => linkMode(null), 'plain'))
+    } else {
+      mode.replaceChildren(hint(editable ? '拖动节点布局，点击底部端点后选择目标。拖动画布平移。' : '只读模式 · 选择节点查看配置，拖动画布平移。'))
+      if (editable && !allowed.length) mode.append(link('插件授权', 'plugins'))
+    }
+  }
+
+  function connect(source, target) {
+    if (locked || !editable) return
+    if (!canLink(source, target)) return flash('请避免重复连线、环路或超出分支上限。', true)
+    remember()
+    if (missingTrue.delete(source.id)) source.next.unshift(target.id)
+    else source.next.push(target.id)
+    active = steps.indexOf(source)
+    changed()
+    refresh()
+  }
+
   function choose(index) {
+    if (origin) {
+      if (origin === steps[index]) return linkMode(null)
+      return connect(origin, steps[index])
+    }
     active = index
-    for (const [i, card] of board.querySelectorAll('.fd-step').entries())
+    for (const [i, card] of cards.querySelectorAll('.fd-step').entries())
       card.setAttribute('aria-pressed', String(i === index))
+    drawEdges()
     configure()
     if (matchMedia('(max-width: 720px)').matches) inspector.scrollIntoView({ block: 'nearest' })
   }
 
-  function move(from, to) {
-    if (!editable || locked || from === to || !steps[from] || !steps[to]) return
-    if (steps[from].kind === 'review' || steps[to].kind === 'review')
-      return flash('人工复核必须保留在最后一步。', true)
-    const [step] = steps.splice(from, 1)
-    steps.splice(to, 0, step)
-    active = to
+  // Use pointer capture for both mouse and touch. The link port stays clickable for keyboard users.
+  stage.onpointerdown = e => {
+    if (e.button || !e.isPrimary || locked || e.target.closest('.fd-port')) return
+    const card = e.target.closest('.fd-step')
+    if (card && (origin || !editable)) return
+    const step = card && steps[Array.from(cards.children).indexOf(card.parentElement)]
+    gesture = { id: e.pointerId, card, step, x: e.clientX, y: e.clientY, left: step?.x ?? left, top: step?.y ?? top }
+    const capture = card || stage
+    capture.setPointerCapture(e.pointerId)
+  }
+  stage.onpointermove = e => {
+    if (e.pointerId !== gesture?.id || locked) return
+    const dx = e.clientX - gesture.x, dy = e.clientY - gesture.y
+    const { step, card } = gesture
+    if (!gesture.moved) {
+      if (Math.hypot(dx, dy) < 4) return
+      gesture.moved = true
+      if (step) {
+        remember()
+        changed()
+        card.parentElement.classList.add('fd-moving')
+      }
+    }
+    if (step) {
+      step.x = clamp(gesture.left + dx / factor)
+      step.y = clamp(gesture.top + dy / factor)
+      position(card.parentElement, step)
+      drawEdges()
+    } else {
+      left = gesture.left + dx
+      top = gesture.top + dy
+      transform()
+    }
+  }
+  stage.onlostpointercapture = e => {
+    if (e.pointerId !== gesture?.id) return
+    gesture.card?.parentElement.classList.remove('fd-moving')
+    gesture = null
+  }
+  stage.onkeydown = e => { if (e.key === 'Escape') linkMode(null) }
+
+  // Adding to a linear path preserves its successor. New split paths always join again.
+  function append(kind) {
+    if (!editable || locked) return
+    const target = kind === 'review' ? steps.find(s => !s.next.length) : activeStep()
+    if (!target) return
+    const before = target.kind === 'review' || target.kind === 'branch' || target.next.length > 1
+    const after = before ? [target.id] : target.next
+    const split = kind === 'parallel' || kind === 'branch'
+    if (kind === 'parallel' && before) return flash('请在普通节点下方添加并行路径。', true)
+    const extra = split ? 2 + Number(kind === 'branch') + Number(!after.length) : 1
+    if (steps.length + extra > limit) return flash('当前操作需要 ' + extra + ' 个空位。最多 16 个节点。', true)
+    remember()
+    let n = 0
+    const added = []
+    function make(type, label = kinds[type][0], instruction = '') {
+      let id
+      do { id = 'n' + ++n } while (byId(steps, id))
+      const step = { id, kind: type, label, instruction, next: [] }
+      if (type === 'plugin') step.plugin = allowed[0].id
+      added.push(step)
+      return step
+    }
+    const first = kind === 'parallel' ? null : make(kind)
+    if (split) {
+      const condition = kind === 'branch'
+      const a = make('agent', condition ? '命中处理' : '提取要点', '提取输入中的要点，不添加新信息。')
+      const b = make('agent', condition ? '其他情况' : '提取待办', '列出需要核实的事项。')
+      const join = after.length ? after : [make('agent', '汇总结果', '整理收到的结果。').id]
+      a.next = [...join]
+      b.next = [...join]
+      if (condition) {
+        first.instruction = '报销'
+        first.next = [a.id, b.id]
+      } else target.next = [a.id, b.id]
+    } else first.next = [...after]
+    if (first) {
+      if (before) {
+        for (const parent of incoming(steps, target))
+          parent.next = parent.next.map(id => id === target.id ? first.id : id)
+      } else target.next = [first.id]
+    }
+    steps.splice(steps.indexOf(target) + Number(!before), 0, ...added)
+    active = steps.indexOf(added[0])
+    // Keep horizontal adjustments when inserting a single node into a custom layout.
+    if (split) arrange(steps)
+    else {
+      const row = target.y + (before ? 0 : 135)
+      if (row > 4000 || steps.some(s => s.y > 3865 && s.y > row - 120)) arrange(steps)
+      else {
+        for (const s of steps) if (s.y > row - 120) s.y += 135
+        first.x = target.x
+        first.y = row
+      }
+    }
     changed()
     refresh()
+    fit()
+    const editor = inspector.querySelector(kind === 'agent' || kind === 'branch' ? 'textarea' : 'input')
+    editor.focus({ preventScroll: true })
+    editor.select()
+    if (matchMedia('(max-width: 720px)').matches) inspector.scrollIntoView({ block: 'nearest' })
+    if (split) flash('已插入示例路径，请核对条件和每个 Agent 的执行指令。')
   }
 
-  function append(kind) {
-    if (steps.length >= 8 || locked || !editable) return
-    const step = { kind, label: kinds[kind][0], instruction: '' }
-    if (kind === 'plugin') step.plugin = allowed[0].id
-    active = steps.length - (steps.at(-1).kind === 'review' ? 1 : 0)
-    steps.splice(active, 0, step)
+  function removeStep(step) {
+    remember()
+    for (const parent of incoming(steps, step)) {
+      const targets = [...new Set(parent.next.flatMap(id => id !== step.id ? [id] : step.next))]
+      if (targets.length > maxEdges(parent)) {
+        // Refuse to drop outgoing edges implicitly.
+        const prior = history.pop()
+        steps = prior.steps
+        missingTrue = prior.missingTrue
+        refresh()
+        return flash('删除后将超过上游节点的连线限制，请先断开多余连线。', true)
+      }
+      if (parent.kind === 'branch') {
+        if (!targets.length || targets.length === 2) missingTrue.delete(parent.id)
+        else if (parent.next[0] === step.id && !step.next.length) missingTrue.add(parent.id)
+      }
+      parent.next = targets
+    }
+    missingTrue.delete(step.id)
+    steps.splice(active, 1)
+    active = Math.min(active, steps.length - 1)
     changed()
     refresh()
-    inspector.querySelector(kind === 'agent' ? 'textarea' : 'input').focus()
   }
 
   function paint() {
-    const palette = div('fd-palette')
-    const count = hint(steps.length + ' / 8 个节点')
-    board.replaceChildren(div('fd-row', node('h2', '', '执行流程'), count))
+    const choices = { ...kinds, parallel: ['并行', '', 'M12 3v5M5 14v-4h14v4M5 14H2v6h6v-6H5m14 0h-3v6h6v-6h-3'] }
+    palette.replaceChildren()
     if (editable) {
-      for (const [kind, [title,, path]] of Object.entries(kinds)) {
+      for (const [kind, [title,, path]] of Object.entries(choices)) {
         const add = button(title, () => append(kind), 'fd-add fd-' + kind)
         add.prepend(symbol(path))
         add.setAttribute('aria-label', '添加' + title)
-        const reason = steps.length >= 8 ? '最多 8 个节点' :
+        const reason = steps.length >= limit ? '最多 16 个节点' :
           kind === 'plugin' && !allowed.length ? '请先授权可用插件' :
-          kind === 'review' && steps.at(-1).kind === 'review' ? '已添加人工复核' : ''
+          kind === 'review' && steps.some(s => s.kind === 'review') ? '已添加人工复核' : ''
         add.disabled = !!reason
-        add.title = reason || '添加' + title
+        add.title = reason || (['branch', 'parallel'].includes(kind) ? '插入两条示例路径，随后汇合' : '添加' + title)
         palette.append(add)
       }
-      board.append(palette, !allowed.length ? link('去插件中心授权', 'plugins') :
-        hint('点击上方按钮添加节点，拖动卡片调整顺序。'))
     }
-    const flow = div('fd-flow', node('span', 'fd-end', '输入'))
-    let origin = null
-    steps.forEach((step, index) => {
+    count.textContent = steps.length + ' / ' + limit + ' 节点'
+    cards.replaceChildren()
+    for (const [i, step] of steps.entries()) {
       const [title,, path] = kinds[step.kind]
-      const detail = hint(description(step))
-      const text = node('span', 'fd-text', node('strong', '', step.label || title), detail)
-      const card = button('', () => choose(index), 'fd-step fd-' + step.kind)
-      card.setAttribute('aria-pressed', String(active === index))
-      card.append(node('span', 'fd-glyph', symbol(path)), text,
-        node('span', 'fd-index', String(index + 1).padStart(2, '0')))
-      if (editable && step.kind !== 'review') {
-        card.draggable = true
-        card.ondragstart = e => {
-          origin = index
-          e.dataTransfer.effectAllowed = 'move'
-          e.dataTransfer.setData('text/plain', String(index + 1))
-        }
-        card.ondragend = () => {
-          origin = null
-          for (const target of flow.querySelectorAll('.fd-over')) target.classList.remove('fd-over')
-        }
-        card.ondragover = e => {
-          if (origin == null || origin === index) return
-          e.preventDefault()
-          card.classList.add('fd-over')
-        }
-        card.ondragleave = e => {
-          if (!card.contains(e.relatedTarget)) card.classList.remove('fd-over')
-        }
-        card.ondrop = e => {
-          e.preventDefault()
-          move(origin, index)
-        }
+      const text = node('span', 'fd-text', node('strong', '', step.label || title), hint(description(step)))
+      const card = button('', () => choose(i), 'fd-step fd-' + step.kind)
+      card.setAttribute('aria-pressed', String(active === i))
+      const box = div('fd-box', card)
+      position(box, step)
+      const index = node('span', 'fd-index', String(i + 1).padStart(2, '0'))
+      card.append(node('span', 'fd-glyph', symbol(path)), text, index)
+      if (!incoming(steps, step).length) box.append(node('span', 'fd-entry', '起点'))
+      else box.append(node('span', 'fd-in'))
+      if (!step.next.length) box.append(node('span', 'fd-exit', '终点'))
+      if (editable && step.next.length < maxEdges(step)) {
+        const port = button('+', () => {
+          if (origin === step) return linkMode(null)
+          linkMode(null)
+          active = i
+          configure()
+          drawEdges()
+          for (const [j, c] of cards.querySelectorAll('.fd-step').entries()) c.setAttribute('aria-pressed', String(j === i))
+          linkMode(step)
+        }, 'fd-port')
+        port.setAttribute('aria-label', '从节点 ' + (i + 1) + ' 连线')
+        port.title = '选择后点击目标节点'
+        box.append(port)
       }
-      flow.append(div('fd-connector'), card)
-    })
-    flow.append(div('fd-connector'), node('span', 'fd-end', '输出'))
-    board.append(flow)
-    const version = publishedVersion()
-    if (version) board.append(version)
+      cards.append(box)
+    }
+    drawEdges()
+    linkMode(null)
+    version.replaceChildren()
+    const release = publishedVersion()
+    if (release) version.append(release, link('发布中心', 'releases'))
+  }
+
+  function edges(step) {
+    const group = div('fd-edges')
+    if (incoming(steps, step).length > 1) group.append(hint('汇合时按节点编号合并实际执行的输入。'))
+    if (step.kind === 'review') return group
+    group.append(node('strong', '', step.kind === 'branch' ? '分支路径' : '输出连线'))
+    for (const [i, id] of step.next.entries()) {
+      const next = byId(steps, id)
+      const jump = button(idx(next) + ' · ' + next.label, () => {
+        linkMode(null)
+        choose(steps.indexOf(next))
+      }, 'plain')
+      const cut = button('断开', () => {
+        remember()
+        if (step.kind === 'branch') {
+          if (step.next.length === 2 && i === 0) missingTrue.add(step.id)
+          else missingTrue.delete(step.id)
+        }
+        step.next.splice(i, 1)
+        changed()
+        refresh()
+      }, 'plain fd-cut')
+      group.append(div('fd-edge-row', hint(edgeName(step, slotIndex(step, i))), jump, editable ? cut : null))
+    }
+    if (editable && step.kind === 'branch' && step.next.length === 2) {
+      group.append(button('交换命中与否则', () => {
+        remember()
+        step.next.reverse()
+        changed()
+        refresh()
+      }, 'compact'))
+    }
+    if (editable && step.next.length < maxEdges(step)) {
+      const target = node('select')
+      const slot = step.kind === 'branch' ? edgeName(step, slotIndex(step, step.next.length)) : step.next.length ? '并行' : '下一步'
+      target.setAttribute('aria-label', '添加' + slot + '连线')
+      target.add(new Option('＋ 连接' + slot + '节点', ''))
+      for (const option of steps) {
+        if (canLink(step, option)) target.add(new Option(idx(option) + ' · ' + option.label, option.id))
+      }
+      target.disabled = target.length < 2
+      target.onchange = () => { if (target.value) connect(step, byId(steps, target.value)) }
+      if (!target.disabled) group.append(target)
+    }
+    return group
+  }
+
+  function problem() {
+    const missing = steps.find(step => !step.label.trim() ||
+      (['agent', 'branch'].includes(step.kind) && !step.instruction.trim()) ||
+      (step.kind === 'plugin' && !allowed.some(p => p.id === step.plugin)))
+    if (missing) return ['请补全节点 ' + idx(missing) + ' 的名称、指令或授权插件。', missing]
+    const branch = steps.find(step => step.kind === 'branch' && step.next.length !== 2)
+    if (branch) return ['请连接节点 ' + idx(branch) + ' 的命中和否则两条路径。', branch]
+    if (steps.filter(s => !incoming(steps, s).length).length !== 1)
+      return ['需要唯一的起点，请连接孤立节点。']
+    if (steps.filter(s => !s.next.length).length !== 1)
+      return ['需要唯一的终点，请将分支汇合到同一节点。']
+    return []
   }
 
   function description(step) {
+    if (step.kind === 'branch') return '包含 “' + step.instruction.trim() + '”'
     if (step.kind === 'plugin') return allowed.find(p => p.id === step.plugin)?.name || '插件不可用'
     return step.instruction.trim() || kinds[step.kind][0]
   }
@@ -261,11 +657,12 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
     label.readOnly = !editable
     const instruction = node('textarea')
     instruction.maxLength = 600
-    instruction.rows = 4
+    instruction.rows = 2
     instruction.value = step.instruction
     instruction.readOnly = !editable
     instruction.placeholder = step.kind === 'agent' ? '说明要完成的任务、输出格式和约束' : '补充说明（可选）'
-    const labels = { retrieve: '固定检索词（可选）', agent: '执行指令（必填）', plugin: '插件指令（可选）', review: '复核说明（可选）' }
+    if (step.kind === 'branch') instruction.placeholder = '例如，退款'
+    const labels = { branch: '输入包含（必填）', retrieve: '固定检索词（可选）', agent: '执行指令（必填）', plugin: '插件指令（可选）', review: '复核说明（可选）' }
     if (step.kind === 'retrieve') instruction.placeholder = '留空时使用上一步输出'
     if (step.kind === 'plugin') instruction.placeholder = '仅当宿主插件支持指令时生效'
     const field = (name, control) => node('label', 'field', name, control)
@@ -278,7 +675,7 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
     label.oninput = () => { step.label = label.value; update() }
     instruction.oninput = () => { step.instruction = instruction.value; update() }
     inspector.replaceChildren(
-      div('fd-row', node('h2', '', '节点配置'), hint('第 ' + (active + 1) + ' 步 · ' + title)),
+      div('fd-row', node('h2', '', '节点配置'), hint('节点 ' + (active + 1) + ' · ' + title)),
       hint(note), field('节点名称', label),
     )
     if (step.kind === 'plugin') {
@@ -292,38 +689,27 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
       inspector.append(field('已授权插件', picker), link('管理插件', 'plugins'))
     }
     inspector.append(field(labels[step.kind], instruction))
+    inspector.append(edges(step))
     if (editable) {
-      const up = button('上移', () => move(active, active - 1))
-      const down = button('下移', () => move(active, active + 1))
-      up.disabled = !active || step.kind === 'review'
-      down.disabled = !steps[active + 1] || steps[active + 1].kind === 'review'
-      const remove = button('删除节点', () => {
-        steps.splice(active, 1)
-        active = Math.min(active, steps.length - 1)
-        changed()
-        refresh()
-      }, 'fd-remove')
+      const remove = button('删除节点', () => removeStep(step), 'fd-remove')
       remove.disabled = steps.length === 1
-      inspector.append(div('fd-actions', up, down, remove))
+      inspector.append(div('fd-actions', hint('ID · ' + step.id), remove))
       if (!state.apps.find(a => a.id === app.id)?.enabled)
         inspector.append(div('fd-note', '应用已停用。发布前请先在', link('应用与预算', 'apps'), '中启用。'))
     }
   }
 
   function valid() {
-    const index = steps.findIndex(step =>
-      !step.label.trim() || (step.kind === 'agent' && !step.instruction.trim()) ||
-      (step.kind === 'plugin' && !allowed.some(p => p.id === step.plugin)))
-    if (index < 0) return true
-    choose(index)
-    const step = steps[index]
-    const field = !step.label.trim() ? 'input' : step.kind === 'plugin' ? 'select' : 'textarea'
-    inspector.querySelector(field).focus()
-    flash('请补全第 ' + (index + 1) + ' 步的名称、指令或授权插件。', true)
+    const [message, step] = problem()
+    if (!message) return true
+    linkMode(null)
+    if (step) choose(steps.indexOf(step))
+    flash(message, true)
     return false
   }
   async function request(action) {
     if (!editable || locked || !valid()) return
+    linkMode(null)
     locked = editor.disabled = true
     try {
       await action()
@@ -343,13 +729,16 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
       return flash('请输入试运行内容。', true)
     }
     return request(async () => {
-      trace.replaceChildren(hint('正在处理…'))
+      clearTrace()
+      trace.append(hint('正在处理…'))
       try {
         const result = await run({ id: app.id, steps, input })
         if (!root.isConnected) return
-        trace.replaceChildren(node('strong', '', '最终输出'), node('p', '', result.output),
-          ...result.trace.map(({ label, kind, output }, i) =>
-            node('details', '', node('summary', '', (i + 1) + ' · ' + label + ' · ' + kinds[kind][0]), node('p', '', output))))
+        const ran = new Set(result.trace.map(step => step.id))
+        steps.forEach((s, i) => cards.children[i].classList.add(ran.has(s.id) ? 'fd-ran' : 'fd-skipped'))
+        trace.replaceChildren(node('strong', '', '最终输出 · 已执行 ' + ran.size + ' / ' + steps.length + ' 节点'), node('p', '', result.output),
+          ...result.trace.map(({ id, label, kind, output }, i) =>
+            node('details', '', node('summary', '', (i + 1) + ' · ' + label + ' · ' + kinds[kind][0] + ' · ' + id), node('p', '', output))))
         trace.scrollIntoView({ block: 'nearest' })
       } catch (error) {
         trace.replaceChildren()

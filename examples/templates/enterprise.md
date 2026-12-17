@@ -21,11 +21,17 @@ npm start
 
 Open [the local workbench](http://127.0.0.1:8787/) and search for **expenses** or **leave**. Expect the 30-day receipt deadline or the three-working-day leave rule. Replace `handbook.md` and restart to rebuild the in-memory index. Override `PORT` if necessary. Use the printed 127.0.0.1 origin.
 
-## 应用市场与 Agent 编排 · App studio
+## 发布一个应用 · Publish an app
 
-安装依赖后执行 `npm run studio -- --port 18874`，打开 `http://127.0.0.1:18874/#market`。这是独立的本机双租户演示，重启清空数据。接入实际会话、知识和模型时，请从 `studio-host.mjs` 开始，参阅[开发指南](https://yuhangwu97.github.io/dsh-app-sdk/docs/studio/)。
+安装依赖后执行 `npm run studio -- --port 18874 --app-port 18875`。管理端和员工应用使用不同来源，两个端口均只监听本机。
 
-After installing dependencies, run `npm run studio -- --port 18874` and open `http://127.0.0.1:18874/#market`. This separate two-tenant demo resets on restart. Adapt `studio-host.mjs` for [server integration](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/studio/).
+1. 打开 `http://127.0.0.1:18874/#market`，选择云帆科技管理员，安装「工单分流」。
+2. 在画布上试运行「申请退款」和「查物流」，核对分支后发布。通过「发布中心」打开应用。
+3. 点击「使用演示成员」，运行后在管理端刷新并查看审批收件箱。进入「企业与租户」调整配额或暂停业务。
+
+演示使用内存和提示词回显，无模型费用，重启清空。此演示与 `npm start` 启动的知识工作台独立。上线前根据[发布与租户指南](https://yuhangwu97.github.io/dsh-app-sdk/docs/publishing/)将 `studio-host.mjs` 的 `handler` 和 `publishedHandler` 分别挂载到管理与员工来源，并提供真实会话和持久化存储。
+
+After installing dependencies, run `npm run studio -- --port 18874 --app-port 18875`. Install 工单分流 in the console, preview `申请退款`, publish and open the employee app. The local demo echoes prompts and resets on restart. Use [the publication guide](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/publishing/) to mount both handlers in `studio-host.mjs` with trusted sessions and persistent storage.
 
 ## 使用工作台 · Using the workbench
 

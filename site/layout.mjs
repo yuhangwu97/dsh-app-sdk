@@ -300,7 +300,9 @@ export function landing(c) {
           ${guide('preview/#trial', '切换订单状态，查看执行记录', 'Try access denial and inspect the trace')}
           ${guide('docs/rag/', '接入 Dify 或 RAGFlow 知识库', 'Connect Dify or RAGFlow')}
           ${guide('docs/connectors/', '读取自己的业务数据', 'Read from your business APIs')}
-          ${guide('preview/workflow/', '编排并导出工作流', 'Design and export a workflow')}
+          ${guide('docs/studio/', '在自由画布编排分支与并行路径', 'Build conditional and parallel paths')}
+          ${guide('docs/publishing/', '发布员工应用、API 与嵌入网页', 'Publish employee apps, APIs and embeds')}
+          ${guide('preview/workflow/', '在线体验工作流导出', 'Try the workflow exporter')}
         </div>
       </div>
       ${demo(t)}

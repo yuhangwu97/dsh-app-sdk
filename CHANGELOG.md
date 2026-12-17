@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- [Freeform Agent canvas](docs/studio.md) with saved layouts, conditional routing, parallel joins and two new templates. Existing sequential flows remain supported.
+- [Employee pages and API](docs/publishing.md), an origin allowlist for embeds, a release center, and tenant controls for active seats, apps, budgets and suspension.
+
 - [Enterprise app studio](docs/studio.md) with a template market, visual workflow editor, tenant-scoped plugin approvals and server-side published execution. Start with `dsh-app console --studio`.
 
 - `init enterprise` creates a local workbench with a customizable DeepSeek Harness frontend, handbook search and optional live answers, agents and scoped tools.
