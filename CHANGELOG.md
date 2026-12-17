@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Bounded Agent loops, inline subflows and retrieval error routes with limited retries on busy reads.
+- Per-member canaries, promotion, cancellation and rollback from ten previous production snapshots.
+- [Enterprise provisioning](docs/onboarding.md), a minimal PostgreSQL console schema, session resolvers and a department directory.
+- [Model routing and usage](docs/model-center.md) with tenant-specific provider selection and per-step cost estimates.
 - [Freeform Agent canvas](docs/studio.md) with saved layouts, conditional routing, parallel joins and two new templates. Existing sequential flows remain supported.
 - [Employee pages and API](docs/publishing.md), an origin allowlist for embeds, a release center, and tenant controls for active seats, apps, budgets and suspension.
 

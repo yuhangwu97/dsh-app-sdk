@@ -1,0 +1,109 @@
+.directory {
+  display: grid;
+  grid-template-columns: clamp(214px, 22%, 280px) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.directory .section-title {
+  gap: 12px;
+}
+.directory-departments .section-title {
+  padding: 18px 16px 14px;
+}
+.directory-list {
+  display: grid;
+  gap: 4px;
+  padding: 0 9px 10px;
+  max-height: 54vh;
+  overflow-y: auto;
+}
+.directory-choice {
+  padding: 10px 8px;
+  justify-content: flex-start;
+  border: 0;
+  font-weight: 500;
+}
+.directory-choice span {
+  white-space: normal;
+  text-align: left;
+}
+.directory-choice small {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.directory-choice[aria-pressed='true'] {
+  color: var(--green);
+  background: var(--pale);
+  font-weight: 650;
+}
+.directory-choice[aria-pressed='true'] small {
+  color: inherit;
+}
+.directory-departments .link {
+  border-top: 1px solid var(--line);
+  padding: 15px 18px;
+  justify-content: space-between;
+}
+.directory-controls,
+.directory-pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 22px 18px;
+}
+.directory-controls input {
+  flex: 1;
+}
+.directory-pager {
+  border-top: 1px solid var(--line);
+  padding-block: 12px;
+}
+.directory-pager small {
+  margin-right: auto;
+}
+@media (max-width: 1080px) {
+  .directory {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .directory-departments {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+  .directory-departments .section-title {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+  .directory-departments .link {
+    grid-column: 2;
+    grid-row: 1;
+    border: 0;
+    padding: 12px;
+  }
+  .directory-list {
+    grid-column: 1 / -1;
+    display: flex;
+    overflow-x: auto;
+  }
+  .directory-choice {
+    flex: none;
+    padding-inline: 12px;
+    max-width: 90%;
+  }
+}
+@media (max-width: 720px) {
+  .directory-controls,
+  .directory-pager {
+    flex-wrap: wrap;
+    padding-inline: 16px;
+  }
+  .directory-controls input {
+    flex-basis: 100%;
+  }
+  .directory-controls select {
+    flex: 1;
+    padding-inline: 6px;
+  }
+}

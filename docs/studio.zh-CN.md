@@ -30,6 +30,13 @@ npx --no-install dsh-app console --studio --port 18874 --app-port 18875
 
 ![工单分流画布与分支条件](assets/studio-canvas.png)
 
+### 复用流程和设置异常路径
+
+1. 在同一企业安装「会议纪要」和「制度问答」。打开「制度问答」，选中「生成答复」，将「循环次数」设为 2 轮。可以指定结束词，如「已核对」。每轮都将上一轮输出交给同一条指令，正式运行可能产生多次模型费用。
+2. 选中「检索制度」，设置繁忙重试次数，点击「添加异常分支」。成功和异常各新增一个示例 Agent，随后汇合。检查汇合后的指令能否处理缺少依据的情况。断开并重连路径可改变汇合点。两条已有并行路径也可直接改为成功和异常。
+3. 选中一个普通节点，点击「子流程」。画布先复制第一个可用草稿，在「从已保存草稿替换副本」中改选「会议纪要」。展开副本核对节点与连线。只列出其他仅含检索、条件或 Agent 的已安装草稿，含插件、人工复核或子流程的应用不可复制。来源之后的编辑不会修改副本，更新时需重新复制并发布。
+4. 试运行并展开各步输出，查看选中的路径、子流程和循环轮次。预览只拼接提示词，所以指令本身包含结束词也会提前结束。灰度期间仍可保存草稿，须先到发布中心全量发布或撤回灰度，才能在画布直接发布。
+
 ## 选择应用模板
 
 | 模板 ID | 模板 | 主要步骤 |
@@ -107,11 +114,50 @@ await admin.apply(who, { type: 'flow', id, steps, publish: true, version })
 | `retrieve`、`agent`、`plugin` | 检索、生成、调用插件。检索默认以上一步输出为查询，指定指令则用固定查询，最多返回 3 条。插件节点还须提供 `plugin` ID |
 | `review` | 人工复核只能是唯一出口，`next` 为空 |
 
-每张图 1–16 个节点，单入口、单出口、全连通、无环。普通节点最多 4 条出线，多个目标并行处理，每次运行每层最多同时执行 4 个节点。汇合时按父节点在 `steps` 中的顺序用两个换行拼接，跳过未执行的路径。初始输入上限 2,000，合并输入及单步输出上限 16,000 个 UTF-16 单元。任一分支失败时取消本次后续处理。所有引用的插件都需提前授权。
+每张图 1–16 个节点，单入口、单出口、全连通、无环。普通节点最多 4 条出线，多个目标并行处理，每次运行每层最多同时执行 4 个节点。汇合时按父节点在 `steps` 中的顺序用两个换行拼接，跳过未执行的路径。初始输入上限 2,000，合并输入及单步输出上限 16,000 个 UTF-16 单元。未明确处理的错误会终止后续执行。所有引用的插件都需提前授权。
+
+### 循环、检索重试与子流程契约
+
+| 节点 | 可选配置和执行规则 |
+| --- | --- |
+| `agent` | `repeat` 为 1–4，默认 1。至少 2 轮时可指定 `until`，去除首尾空白后长 1–80。输出包含该文本时提前结束，区分大小写。每轮执行前复验权限，调用失败立即停止 |
+| `retrieve` | `retries` 为 0–2，默认 0。仅当 `knowledge.search` 抛出 `new AppError('TENANT_BUSY')` 时重试，分别等待 100 和 200 毫秒。无结果不重试 |
+| `retrieve` 的 `onError: true` | 要求两个不同目标，按 `next: [成功, 异常]` 排列。无命中或重试耗尽时仅传递 `[检索异常 · 未命中]` 或 `[检索异常 · 服务繁忙]`。关闭时正式执行无命中报 `INSUFFICIENT_EVIDENCE`，预览保留未命中提示 |
+| `subflow` | 必填 `instruction: ''` 和 `steps`。仅允许一层内联子图，可用旧式串行数组或完整图。沿用当前应用的身份、知识适配器和模型配置。子图占用一个工作槽，内部顺序调度 |
+
+展开上限为 32 步。计入两条路径、每轮 Agent、每次检索尝试、子流程容器及其内部步骤。禁止回连形成环路。授权失败、会话过期、取消、预算不足、审批失败、插件异常和缺少适配器都不能通过检索分支恢复。画布不会自动重试插件、模型或审批。
+
+将以下片段接在上面的 `expense.mjs` 末尾。两次预览的顶层路径分别应为 `lookup → answer → approval` 和 `lookup → missing → approval`。示例最后仅保存草稿，已发布版本保持不变。
+
+```js
+const draft = [
+  { id: 'lookup', x: 200, y: 20, kind: 'retrieve', label: '查找制度',
+    instruction: '', retries: 1, onError: true, next: ['answer', 'missing'] },
+  { id: 'answer', x: 20, y: 180, kind: 'subflow', label: '依据核对',
+    instruction: '', next: ['approval'], steps: [
+      { kind: 'agent', label: '整理依据', instruction: '仅按检索结果列出相关条款。' },
+      { kind: 'agent', label: '核对引用', instruction: '核对段落编号，完成时附上「已核对」。',
+        repeat: 2, until: '已核对' }
+    ] },
+  { id: 'missing', x: 380, y: 180, kind: 'agent', label: '转人工',
+    instruction: '提示暂时缺少依据，请人工核实。', next: ['approval'] },
+  { id: 'approval', x: 200, y: 340, kind: 'review', label: '提交复核',
+    instruction: '', next: [] }
+]
+const current = (await admin.view(who)).version
+for (const input of ['差旅报销', 'zzzzzzzz']) {
+  const result = await admin.runStudio(who, { id, steps: draft, input, version: current })
+  console.log(result.trace.map(step => step.id))
+  console.dir(result.trace.find(step => step.id === 'answer')?.children, { depth: null })
+}
+await admin.apply(who, { type: 'flow', id, steps: draft, version: current, publish: false })
+```
+
+预览的 `trace[].children` 展示实际执行的子步骤和多轮输出。正式执行的 `trace` 只返回顶层节点标识、类型和名称。宿主收到的 `nodeId` 用 `/` 分隔父子，用 `#` 标记多轮序号，如 `answer/step-2#1`。记录调用时需同时保留租户、应用、请求号和完整节点标识。
 
 ## createMultiTenantConsoleHandler
 
-生成的项目包含 [studio-host.mjs](../examples/templates/studio-host.mjs)。以下是服务端接线片段，`companies`、`resolveSession`、`canRunApp` 和租户专属的存储、知识访问策略与密钥由宿主提供。每个租户先按[控制台开户示例](console.md)初始化一次。只为获准调用模型的企业注入 `agent`。
+生成的项目包含 [studio-host.mjs](../examples/templates/studio-host.mjs)。以下是服务端接线片段，`companies`、`resolveSession`、`canRunApp` 和租户专属的存储、知识访问策略与密钥由宿主提供。每个租户先按[企业开户与登录指南](onboarding.zh-CN.md)初始化一次。下例只为获准企业配置文本回调 `agent`。需要切换供应商和核对用量时，按[模型路由与成本管理](model-center.zh-CN.md)注册 `providers`。
 
 ```js
 import { createStudioHost, deepSeekStep } from './studio-host.mjs'

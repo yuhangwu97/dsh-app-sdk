@@ -6,10 +6,12 @@ import type { CheckpointStore } from '../../contracts/storage.js'
 import type { GatewayEvent } from '../../contracts/gateway.js'
 import { parseEnterpriseReport } from '../enterprise/report.js'
 
+import { modelCenter, modelData, type StudioProvider } from './cost.js'
 import {
   studioRuntime, studioData, install, flow, grant as pluginGrant, preview, invocation,
   type StudioInvocation, type StudioOptions, type StudioPreview,
 } from './studio.js'
+export type { StudioProvider } from './cost.js'
 export type { StudioContext, StudioOptions, StudioPlugin, StudioStep, StudioPreview, StudioInvocation } from './studio.js'
 
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
@@ -43,12 +45,18 @@ const quotas = z.strictObject({
 })
 const policy = quotas.extend({ paused: z.boolean() })
 const defaultPolicy = { maxApps: 500, maxSeats: 1000, maxBudget: null, paused: false }
+const percent = z.int().min(1).max(99)
 const action = z.discriminatedUnion('type', [
   install, flow, pluginGrant,
+  z.strictObject({ type: z.literal('provider'), id, version }),
   quotas.extend({ type: z.literal('quota'), version }),
   z.strictObject({ type: z.literal('pause'), version }),
   z.strictObject({ type: z.literal('resume'), version }),
   z.strictObject({ type: z.literal('unpublish'), id, version }),
+  z.strictObject({ type: z.literal('rollout'), id, version, percent }),
+  z.strictObject({ type: z.literal('promote'), id, version }),
+  z.strictObject({ type: z.literal('cancelRollout'), id, version }),
+  z.strictObject({ type: z.literal('rollback'), id, version, revision: version }),
   member.extend({ version, type: z.literal('member') }),
   application.extend({ version, type: z.literal('app') }),
   z.strictObject({
@@ -71,9 +79,13 @@ const event = z.strictObject({
   at: z.iso.datetime(),
   target: id,
   policy: policy.optional(),
+  revision: version.optional(),
+  sourceRevision: version.optional(),
+  percent: percent.optional(),
   action: z.enum([
     'quota', 'pause', 'resume',
     'bootstrap', 'install', 'draft', 'publish', 'grant', 'revoke', 'unpublish', 'run',
+    'provider', 'rollout', 'promote', 'cancelRollout', 'rollback',
     'member',
     'app',
     'approve',
@@ -98,13 +110,18 @@ const state = seed.extend({
   tenant: id,
   version,
   lastPause: amount.default(0),
+  lastRestrictions: z.array(z.strictObject({ id, version })).max(1000).refine(distinct).optional(),
   approvals: z.array(approval).max(5000).refine(distinct),
   charges: z.array(charge).max(10000).refine(distinct),
   events: z.array(event).max(1000),
+  models: modelData.default({ changedAtVersion: 0, receipts: [] }),
   studio: studioData.default({ grants: [], installed: [] }),
   report: z.unknown(),
 })
 type Data = z.infer<typeof state>
+type Installation = Data['studio']['installed'][number]
+type Release = NonNullable<Installation['release']>
+type ReleaseEvent = Pick<z.infer<typeof event>, 'revision' | 'sourceRevision' | 'percent'>
 export type ConsolePolicy = z.infer<typeof policy>
 export type ConsoleSeed = z.input<typeof seed>
 export type ConsoleAction = z.input<typeof action>
@@ -121,6 +138,17 @@ function deny(): never {
 }
 function conflict(): never {
   throw new AppError('REVISION_CONFLICT')
+}
+// Only versions that reached full publication are valid rollback targets.
+function archive(item: Installation) {
+  if (!item.release) return
+  item.history = [item.release, ...(item.history ?? [])].slice(0, 10)
+  delete item.release
+  delete item.canary
+}
+function bucket(tenant: string, app: string, user: string) {
+  const hash = createHash('sha256').update(JSON.stringify([tenant, app, user])).digest('hex')
+  return Number.parseInt(hash.slice(0, 8), 16) % 100
 }
 function enforceQuotas(data: Data) {
   const { maxApps, maxSeats, maxBudget } = data.policy
@@ -165,8 +193,9 @@ function checkedReport(input: unknown) {
 }
 
 /** One store-bound tenant. Only the trusted backend may bootstrap or supply a principal. */
-export function createEnterpriseConsole(options: { tenant: string; store: CheckpointStore; studio?: StudioOptions }) {
+export function createEnterpriseConsole(options: { tenant: string; store: CheckpointStore; studio?: StudioOptions; providers?: readonly StudioProvider[] }) {
   const tenant = valid(id, options.tenant)
+  const center = modelCenter(options.providers)
   const studio = studioRuntime(tenant, options.studio)
   const store = options.store
   if (typeof store?.read !== 'function' || typeof store.compareAndSwap !== 'function')
@@ -178,10 +207,11 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     actor: string,
     action: z.infer<typeof event>['action'],
     target: string,
+    release?: ReleaseEvent,
   ) {
     const changed = action === 'quota' || action === 'pause' || action === 'resume'
     data.events.unshift({
-      actor, action, target, at: new Date().toISOString(),
+      actor, action, target, at: new Date().toISOString(), ...release,
       ...(changed ? { policy: { ...data.policy } } : {}),
     })
     data.events.length = Math.min(1000, data.events.length)
@@ -195,6 +225,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       approvals: [],
       charges: [],
       events: [],
+      models: { provider: center.initial, changedAtVersion: 0, receipts: [] },
       studio: { grants: [], installed: [] },
       report: null,
     }
@@ -236,6 +267,26 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     if ((await store.compareAndSwap(key, raw, next)) !== true) conflict()
     return data.version
   }
+  function current(data: Data, item: Installation, release: Release) {
+    return studio.current({ ...item, release }, data.studio)
+  }
+  function versionView(data: Data, admin: boolean) {
+    const snapshot = studio.view(data.studio, data.apps)
+    const installed = snapshot.installed.map((row, i) => {
+      const item = data.studio.installed[i]
+      const describe = (release: Release) => ({
+        revision: release.revision,
+        steps: release.steps,
+        current: current(data, item, release),
+      })
+      return {
+        ...row,
+        canary: item.canary && { ...describe(item.canary), percent: item.canary.percent },
+        history: admin ? (item.history ?? []).map(describe) : undefined,
+      }
+    })
+    return { ...snapshot, installed }
+  }
   async function view(who: Principal) {
     const p = identity(who)
     const { data } = await load()
@@ -252,7 +303,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       events,
       policy: data.policy,
       apps: totals(data),
-      studio: studio.view(data.studio, data.apps),
+      models: center.view(data.models),
+      studio: versionView(data, role === 'admin'),
       report: data.report === null ? null : checkedReport(data.report),
     }
   }
@@ -264,6 +316,11 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         if (user.role !== 'admin' && !(user.role === 'reviewer' && cmd.type === 'review')) deny()
         if (data.version !== cmd.version) conflict()
         switch (cmd.type) {
+          case 'provider':
+            requireRunning(data)
+            center.choose(data.models, cmd.id, data.version + 1)
+            record(data, user.id, 'provider', cmd.id)
+            break
           case 'quota': {
             const { maxApps, maxSeats, maxBudget } = cmd
             const previous = data.policy.maxBudget
@@ -284,8 +341,48 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
           case 'unpublish': {
             const item = data.studio.installed.find(i => i.id === cmd.id)
             if (!item?.release) conflict()
-            delete item.release
-            record(data, user.id, 'unpublish', item.id)
+            record(data, user.id, 'unpublish', item.id, { revision: item.release.revision })
+            archive(item)
+            break
+          }
+          case 'cancelRollout': {
+            const item = data.studio.installed.find(i => i.id === cmd.id)
+            if (!item?.canary) conflict()
+            record(data, user.id, cmd.type, item.id, { revision: item.canary.revision })
+            delete item.canary
+            break
+          }
+          case 'rollout':
+          case 'promote':
+          case 'rollback': {
+            requireApp(data, cmd.id)
+            const item = data.studio.installed.find(i => i.id === cmd.id)
+            if (!item?.release) conflict()
+            if (!studio.current(item, data.studio)) deny()
+            if (cmd.type === 'rollout') {
+              if (item.canary) {
+                if (!current(data, item, item.canary)) deny()
+                if (cmd.percent === item.canary.percent) conflict()
+                item.canary.percent = cmd.percent
+              } else {
+                if (JSON.stringify(item.steps) === JSON.stringify(item.release.steps)) conflict()
+                item.canary = {
+                  revision: data.version + 1, percent: cmd.percent, steps: item.steps,
+                  grants: studio.dependencies(item.steps, data.studio),
+                }
+              }
+              record(data, user.id, cmd.type, item.id, { revision: item.canary.revision, percent: cmd.percent })
+              break
+            }
+            if (cmd.type === 'rollback' && item.canary) conflict()
+            const source = cmd.type === 'promote' ? item.canary : item.history?.find(h => h.revision === cmd.revision)
+            if (!source) conflict()
+            if (!current(data, item, source)) deny()
+            archive(item)
+            // Promotion keeps the candidate's identity. A rollback always gets a fresh revision.
+            const revision = cmd.type === 'promote' ? source.revision : data.version + 1
+            item.release = { revision, steps: source.steps, grants: source.grants }
+            record(data, user.id, cmd.type, item.id, { revision, sourceRevision: source.revision })
             break
           }
           case 'install': {
@@ -304,9 +401,11 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
             item.steps = cmd.steps
             if (cmd.publish) {
               requireApp(data, item.id)
+              if (item.canary) conflict()
+              archive(item)
               item.release = { steps: cmd.steps, revision: data.version + 1, grants: pins }
-            }
-            record(data, user.id, cmd.publish ? 'publish' : 'draft', cmd.id)
+              record(data, user.id, 'publish', cmd.id, { revision: item.release.revision })
+            } else record(data, user.id, 'draft', cmd.id)
             break
           }
           case 'grant': {
@@ -321,8 +420,11 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
             // A new version or later re-grant must never silently restore a release.
             for (const item of data.studio.installed) {
               if (item.release?.grants.some(g => g.id === cmd.id)) {
-                delete item.release
-                record(data, user.id, 'unpublish', item.id)
+                record(data, user.id, 'unpublish', item.id, { revision: item.release.revision })
+                archive(item)
+              } else if (item.canary?.grants.some(g => g.id === cmd.id)) {
+                record(data, user.id, 'cancelRollout', item.id, { revision: item.canary.revision })
+                delete item.canary
               }
             }
             record(data, user.id, cmd.enabled ? 'grant' : 'revoke', cmd.id)
@@ -331,6 +433,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
           case 'member': {
             const { version, type, ...item } = cmd
             if (item.id === user.id && (!item.active || item.role !== 'admin')) deny()
+            if (!item.active || item.role === 'auditor')
+              replace(data.lastRestrictions ??= [], { id: item.id, version: data.version + 1 })
             replace(data.members, item)
             record(data, user.id, type, item.id)
             break
@@ -344,6 +448,10 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
               app.budget !== previous.budget
             )
               throw new AppError('QUOTA_EXCEEDED')
+            if (!app.enabled && previous?.enabled) {
+              const item = data.studio.installed.find(i => i.id === app.id)
+              if (item) item.lastDisabled = data.version + 1
+            }
             replace(data.apps, app)
             record(data, user.id, type, app.id)
             break
@@ -486,24 +594,35 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       if (access(data, p).role === 'auditor') deny()
       const item = data.studio.installed.find(i => i.id === request.id)
       if (!item?.release || !studio.current(item, data.studio)) deny()
+      const candidate = item.canary
+      if (candidate && bucket(tenant, item.id, p.user) < candidate.percent) {
+        if (!current(data, item, candidate)) deny()
+        return candidate
+      }
       return item.release
     }
     await checkSession()
     const { data } = await load()
     const active = release(data)
+    const meter = center.begin(data.models, active.revision)
     const reviewing = active.steps.some(step => step.kind === 'review')
     if (reviewing && data.approvals.some(a => a.id === request.requestId)) conflict()
-    // A quick pause/resume during a slow model call still invalidates the interrupted run.
+    // Brief revocations must still interrupt slow calls even if access was restored by the next check.
     const ensureCurrent = (next: Data) => {
-      if (next.lastPause !== data.lastPause || release(next).revision !== active.revision) deny()
+      if (next.models.changedAtVersion !== data.models.changedAtVersion) deny()
+      const item = next.studio.installed.find(i => i.id === request.id)
+      const restricted = next.lastRestrictions?.find(m => m.id === p.user)
+      if (next.lastPause !== data.lastPause || (item?.lastDisabled ?? 0) > data.version ||
+        (restricted?.version ?? 0) > data.version || release(next).revision !== active.revision) deny()
     }
     const check = async () => {
       await checkSession()
       ensureCurrent((await load()).data)
     }
-    const result = await studio.run(active.steps, request, p, check, signal, false)
+    const result = await studio.run(active.steps, request, p, check, signal, false, meter?.execute)
     await write(p, (next, user) => {
       ensureCurrent(next)
+      meter?.commit(next.models)
       if (reviewing) {
         if (next.approvals.some(a => a.id === request.requestId)) conflict()
         next.approvals.unshift({
@@ -512,7 +631,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         })
         record(next, user.id, 'submit', request.requestId)
       }
-      record(next, user.id, 'run', request.id)
+      record(next, user.id, 'run', request.id, { revision: active.revision })
     }, checkSession)
     // Intermediate values may contain raw personal data or privileged retrievals.
     return {

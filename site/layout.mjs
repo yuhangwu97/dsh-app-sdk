@@ -301,7 +301,9 @@ export function landing(c) {
           ${guide('docs/rag/', '接入 Dify 或 RAGFlow 知识库', 'Connect Dify or RAGFlow')}
           ${guide('docs/connectors/', '读取自己的业务数据', 'Read from your business APIs')}
           ${guide('docs/studio/', '在自由画布编排分支与并行路径', 'Build conditional and parallel paths')}
-          ${guide('docs/publishing/', '发布员工应用、API 与嵌入网页', 'Publish employee apps, APIs and embeds')}
+          ${guide('docs/publishing/', '灰度发布员工应用与版本回滚', 'Roll out and roll back employee apps')}
+          ${guide('docs/onboarding/', '企业开户与登录接入', 'Provision tenants and connect SSO')}
+          ${guide('docs/model-center/', '切换模型与核对 Token 用量', 'Choose a model and review token usage')}
           ${guide('preview/workflow/', '在线体验工作流导出', 'Try the workflow exporter')}
         </div>
       </div>

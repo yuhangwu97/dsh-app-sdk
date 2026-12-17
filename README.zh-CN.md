@@ -27,8 +27,10 @@ npm run studio -- --port 18874 --app-port 18875
 
 | 任务 | 开发指南 |
 | --- | --- |
-| 编排应用 | [8 个模板、自由画布、条件分流和并行汇合](docs/studio.zh-CN.md) |
-| 交付给员工 | [独立网页、API 调用、企业门户嵌入](docs/publishing.zh-CN.md) |
+| 编排应用 | [8 个模板、条件分流、并行汇合、循环与子流程](docs/studio.zh-CN.md) |
+| 交付给员工 | [员工网页、API、门户嵌入、灰度与回滚](docs/publishing.zh-CN.md) |
+| 接入企业登录 | [PostgreSQL 开户、SSO 会话校验与组织目录](docs/onboarding.zh-CN.md) |
+| 核对用量 | [切换模型供应商，按应用、请求和节点核对 Token 与预估费用](docs/model-center.zh-CN.md) |
 | 管理企业 | [席位、应用数、预算上限与暂停恢复](docs/publishing.zh-CN.md#管理企业配额与暂停) |
 
 ![工单分流的条件路径和复核节点](docs/assets/studio-canvas.png)

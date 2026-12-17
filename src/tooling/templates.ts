@@ -7,7 +7,7 @@ import { AppError } from '../contracts/errors.js'
 
 const templates = ['knowledge', 'general', 'support', 'approval', 'enterprise']
 const enterpriseFiles = [
-  'enterprise.md', 'business.mjs', 'handbook.md', 'studio-host.mjs',
+  'enterprise.md', 'business.mjs', 'handbook.md', 'studio-host.mjs', 'onboarding.mjs',
   '.dsh/skills/policy-review/SKILL.md', '.dsh/skills/case-handoff/SKILL.md',
   '.dsh/skills/review-plan/SKILL.md',
 ]
@@ -24,6 +24,10 @@ async function snapshotPreview(file: string) {
     'apps/console/index.html',
     'apps/console/app.js',
     'apps/console/style.css',
+    'apps/console/directory.js',
+    'apps/console/directory.css',
+    'apps/console/costs.js',
+    'apps/console/costs.css',
     'apps/console/market.js',
     'apps/console/market.css',
     'apps/console/designer.js',
@@ -149,7 +153,7 @@ export async function scaffoldApp(name: string, dir: string) {
   if (name === 'enterprise')
     return {
       directory,
-      next: 'In the new directory, run npm install --ignore-scripts, set DSH_SESSION_TOKEN and run npm start. See README.md.',
+      next: 'Run npm install --ignore-scripts, then npm run studio for the local app studio. For the knowledge workspace, set DSH_SESSION_TOKEN and run npm start. See README.md.',
     }
   return { directory }
 }

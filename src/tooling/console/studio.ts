@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { setTimeout as wait } from 'node:timers/promises'
 import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
 import type { Knowledge, Passage } from '../../contracts/knowledge.js'
@@ -16,12 +17,21 @@ const fields = {
   label: z.string().trim().min(1).max(40).regex(/^[^\p{C}]+$/u),
   instruction: z.string().trim().max(600),
 }
+// Inline snapshots share the caller's identity and budget. They cannot embed a
+// plugin, a review, a reference to another app, or another snapshot.
+const portable = [
+  z.strictObject({ ...fields, kind: z.literal('retrieve'),
+    retries: z.int().min(0).max(2).optional(), onError: z.boolean().optional() }),
+  z.strictObject({ ...fields, kind: z.literal('agent'), instruction: fields.instruction.min(1),
+    repeat: z.int().min(1).max(4).optional(), until: z.string().trim().min(1).max(80).optional() }),
+  z.strictObject({ ...fields, kind: z.literal('branch'), instruction: fields.instruction.min(1) }),
+] as const
 const step = z.discriminatedUnion('kind', [
-  z.strictObject({ ...fields, kind: z.literal('retrieve') }),
-  z.strictObject({ ...fields, kind: z.literal('agent'), instruction: fields.instruction.min(1) }),
+  ...portable,
   z.strictObject({ ...fields, kind: z.literal('plugin'), plugin: key }),
   z.strictObject({ ...fields, kind: z.literal('review') }),
-  z.strictObject({ ...fields, kind: z.literal('branch'), instruction: fields.instruction.min(1) }),
+  z.strictObject({ ...fields, kind: z.literal('subflow'), instruction: z.literal(''),
+    steps: z.array(z.discriminatedUnion('kind', portable)).min(1).max(16) }),
 ])
 export type StudioStep = z.infer<typeof step>
 
@@ -37,7 +47,8 @@ function plan(steps: StudioStep[]) {
   if (index.size !== nodes.length) return
   for (const { step, id, next } of nodes) {
     if (!linear && (!id || !next || step.x === undefined || step.y === undefined)) return
-    if (step.kind === 'branch' && next.length !== 2) return
+    if ((step.kind === 'branch' || (step.kind === 'retrieve' && step.onError)) && next.length !== 2) return
+    if (step.kind === 'agent' && step.until && (step.repeat ?? 1) < 2) return
     if (step.kind === 'review' && next.length !== 0) return
     if (new Set(next).size !== next.length) return
     for (const target of next) {
@@ -59,14 +70,30 @@ function plan(steps: StudioStep[]) {
   return { layers, exit: exits[0].id }
 }
 
+// Count both routes, all retries, the snapshot wrapper and every inner step.
+function maxExecutions(items: StudioStep[]): number {
+  if (items.length > 16 || !plan(items)) return Infinity
+  let total = 0
+  for (const item of items) {
+    if (item.kind === 'subflow') total += 1 + maxExecutions(item.steps)
+    else if (item.kind === 'agent') total += item.repeat ?? 1
+    else if (item.kind === 'retrieve') total += 1 + (item.retries ?? 0)
+    else total++
+  }
+  return total
+}
 export const flowSteps = z.array(step).min(1).max(16)
-  .refine(items => items.length <= 16 && !!plan(items))
+  .refine(items => maxExecutions(items) <= 32)
 const grants = z.array(z.strictObject({ id: key, pin })).max(100)
+const releaseSchema = z.strictObject({ revision: z.int().positive(), steps: flowSteps, grants })
 export const studioData = z.strictObject({
   grants,
   installed: z.array(z.strictObject({
     id: key, template: key, steps: flowSteps,
-    release: z.strictObject({ revision: z.int().positive(), steps: flowSteps, grants }).optional(),
+    release: releaseSchema.optional(),
+    history: z.array(releaseSchema).max(10).optional(),
+    canary: releaseSchema.extend({ percent: z.int().min(1).max(99) }).optional(),
+    lastDisabled: z.int().positive().optional(),
   })).max(500),
 })
 type StudioData = z.infer<typeof studioData>
@@ -87,6 +114,14 @@ export const preview = z.strictObject({ id: key, version, steps: flowSteps, inpu
 export const invocation = z.strictObject({ id: key, input, requestId: key })
 export type StudioPreview = z.input<typeof preview>
 export type StudioInvocation = z.input<typeof invocation>
+
+export interface StudioTraceEntry {
+  id: string
+  kind: StudioStep['kind']
+  label: string
+  output: string
+  children?: StudioTraceEntry[]
+}
 
 export interface StudioContext {
   principal: Principal
@@ -213,12 +248,14 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
   }
 
   async function run(steps: StudioStep[], request: StudioInvocation, principal: Principal,
-    checkAccess: () => Promise<void>, signal: AbortSignal, previewOnly: boolean) {
+    checkAccess: () => Promise<void>, signal: AbortSignal, previewOnly: boolean,
+    runAgent: StudioOptions['agent'] = agent, prefix = '',
+  ): Promise<{ output: string; trace: StudioTraceEntry[] }> {
     const graph = plan(steps)
     if (!graph) throw new AppError('INVALID_INPUT')
     type Node = (typeof graph.layers)[number][number]
-    type Result = { output: string; next: string[] }
-    const trace: { id: string; kind: StudioStep['kind']; label: string; output: string }[] = []
+    type Result = { output: string; next: string[]; children?: StudioTraceEntry[] }
+    const trace: StudioTraceEntry[] = []
     const completed = new Map<string, Result>()
     async function execute({ id, step, next }: Node, value: string, signal: AbortSignal): Promise<Result> {
       if (value.length > 16000) throw new AppError('INVALID_OUTPUT')
@@ -228,9 +265,10 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
         signal.throwIfAborted()
       }
       await check()
-      const ctx = { principal, app: request.id, requestId: request.requestId, nodeId: id,
+      const ctx = { principal, app: request.id, requestId: request.requestId, nodeId: prefix + id,
         input: value, instruction: step.instruction, signal, checkAccess: check }
-      let output: string
+      let output = value
+      let children: StudioTraceEntry[] | undefined
       switch (step.kind) {
         case 'branch':
           next = [next[value.includes(step.instruction) ? 0 : 1]]
@@ -239,16 +277,58 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
         case 'retrieve': {
           const index = previewOnly ? local : knowledge
           if (!index) throw new AppError('NOT_CONFIGURED')
-          const hits = await index.search(step.instruction || value, principal, 3)
-          if (!hits.length && !previewOnly) throw new AppError('INSUFFICIENT_EVIDENCE')
-          output = hits.length ? [value, ...hits.map(h => `[${h.id} · ${h.revision}] ${h.text}`)].join('\n')
-            : value + '\n（未命中预览资料）'
+          // Only retry the read itself. Session checks, quota enforcement and
+          // other errors must never be caught by the fallback path.
+          let hits: Passage[] = []
+          let busy = false
+          const retries = step.retries ?? 0
+          for (let attempt = 0; attempt <= retries; attempt++) {
+            if (attempt) {
+              await wait(100 * attempt, undefined, { signal })
+              await check()
+            }
+            try {
+              hits = await index.search(step.instruction || value, principal, 3)
+              break
+            } catch (error) {
+              if (!(error instanceof AppError && error.code === 'TENANT_BUSY')) throw error
+              if (attempt < retries) continue
+              if (!step.onError) throw error
+              busy = true
+            }
+          }
+          if (step.onError) next = [next[hits.length ? 0 : 1]]
+          if (hits.length) output = [value, ...hits.map(h => `[${h.id} · ${h.revision}] ${h.text}`)].join('\n')
+          else if (step.onError) output = busy ? '[检索异常 · 服务繁忙]' : '[检索异常 · 未命中]'
+          else if (previewOnly) output = value + '\n（未命中预览资料）'
+          else throw new AppError('INSUFFICIENT_EVIDENCE')
           break
         }
-        case 'agent':
-          if (!previewOnly && !agent) throw new AppError('NOT_CONFIGURED')
-          output = previewOnly ? `[提示词预览] ${step.instruction}\n${value}` : await agent!(ctx)
+        case 'agent': {
+          if (!previewOnly && !runAgent) throw new AppError('NOT_CONFIGURED')
+          const limit = step.repeat ?? 1
+          for (let i = 1; i <= limit; i++) {
+            if (i > 1) await check()
+            const nodeId = limit > 1 ? ctx.nodeId + '#' + i : ctx.nodeId
+            output = previewOnly ? `[提示词预览] ${step.instruction}\n${output}`
+              : await runAgent!({ ...ctx, input: output, nodeId })
+            if (typeof output !== 'string' || !output.trim() || output.length > 16000)
+              throw new AppError('INVALID_OUTPUT')
+            if (previewOnly && limit > 1) {
+              children ??= []
+              children.push({ id: nodeId, kind: 'agent', label: '第 ' + i + ' 轮', output })
+            }
+            if (step.until && output.includes(step.until)) break
+          }
           break
+        }
+        case 'subflow': {
+          const nested = await run(step.steps, { ...request, input: value }, principal, checkAccess,
+            signal, previewOnly, runAgent, ctx.nodeId + '/')
+          output = nested.output
+          if (previewOnly) children = nested.trace
+          break
+        }
         case 'plugin': {
           const execute = executors.get(step.plugin)
           if (!execute) deny()
@@ -262,7 +342,7 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
       if (typeof output !== 'string' || !output.trim() || output.length > 16000)
         throw new AppError('INVALID_OUTPUT')
       await check()
-      return { output, next }
+      return { output, next, children }
     }
     // A join only receives active edges. Stable parent order is independent of worker completion.
     for (const layer of graph.layers) {
@@ -279,11 +359,14 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
       const tasks = Object.fromEntries(Array.from(jobs, ([node, value]) => [
         node.id, (_: string, ctx: { signal: AbortSignal }) => execute(node, value, ctx.signal),
       ] as const))
-      const results = await workflow<string>().parallel(tasks, { concurrency: 4 }).run(request.input, principal, signal)
+      // An inner graph shares the worker slot of its wrapper.
+      const results = await workflow<string>().parallel(tasks, { concurrency: prefix ? 1 : 4 })
+        .run(request.input, principal, signal)
       for (const { id, step } of jobs.keys()) {
         const result = results[id]
         completed.set(id, result)
-        trace.push({ id, kind: step.kind, label: step.label, output: result.output })
+        trace.push({ id: prefix + id, kind: step.kind, label: step.label, output: result.output,
+          ...(result.children && { children: result.children }) })
       }
     }
     const output = completed.get(graph.exit)?.output

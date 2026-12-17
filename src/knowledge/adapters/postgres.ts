@@ -10,7 +10,7 @@ import {
 import { identity, type Principal } from '../../contracts/principal.js'
 import type { CheckpointStore, PostgresConnection, PostgresPool } from '../../contracts/storage.js'
 import { keywords, splitDocument } from '../chunking.js'
-export { postgresSchema, postgresKeywordIndex } from './postgres-schema.js'
+export { postgresSchema, postgresConsoleSchema, postgresKeywordIndex } from './postgres-schema.js'
 export type { PostgresPool } from '../../contracts/storage.js'
 
 export interface EmbeddingModel {

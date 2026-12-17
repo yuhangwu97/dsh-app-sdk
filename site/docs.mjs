@@ -30,10 +30,10 @@ export function docsHome(c) {
       '从一次计算器调用开始，再为业务应用限定插件版本和工具范围。',
       'Call a calculator, verify its output, then restrict approved tools and versions.',
       ['community', 'ecosystem', 'plugin-compatibility']],
-    ['shield', '准备上线', 'Prepare for launch',
-      '从一个只读试点开始，逐项核对隔离、监控和生产验收条件。',
-      'Run a read-only pilot, isolate workers and check production readiness.',
-      ['enterprise-guide', 'enterprise', 'production']],
+    ['shield', '上线企业应用', 'Launch an enterprise app',
+      '接入企业登录，按成员灰度发布，核对每个应用的模型用量。',
+      'Connect employee identities, roll out a release and review usage per app.',
+      ['onboarding', 'publishing', 'model-center']],
   ]
   const card = ([symbol, zh, en, intro, introEn, ids]) =>
     `<section class="route-card"><div class="route-title">${icon(symbol)}<h3>${t(zh, en)}</h3></div>
@@ -126,7 +126,7 @@ export const oldFragments = {
 
 // Method names are the reference pages' second-level headings. Reuse their URLs in both languages.
 export function methodIndex({ home, t, icon, source, lang, sourceVersion, esc }, slug) {
-  const studio = groups.flatMap(([, items]) => items).filter(([id]) => ['studio', 'publishing'].includes(id))
+  const studio = groups.flatMap(([, items]) => items).filter(([id]) => ['studio', 'publishing', 'onboarding', 'model-center'].includes(id))
   const rows = [...apiPages.slice(1), ...studio].map(row => {
     const [id, zh, en] = row
     const body = source(sourceFor(row, lang))

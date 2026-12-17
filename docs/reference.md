@@ -7,6 +7,8 @@ Import the functions you need from `@yuhangwu97/dsh-app-sdk` with Node.js 24.9+.
 | Goal | Call sequence | What to check |
 | --- | --- | --- |
 | Publish a tenant app | [createEnterpriseConsole](studio.md#createenterpriseconsole) → [runStudio](studio.md#runstudio) → [runPublished](studio.md#runpublished) | Inspect the tenant, release, output and approval ID |
+| Provision a tenant | [provisionEnterpriseTenant](onboarding.md#provisionenterprisetenant) → [createEnterpriseSessions](onboarding.md#createenterprisesessions) | Persist the admin and verify console and employee sessions separately |
+| Measure model usage | [StudioProvider](model-center.md#studioprovider) → [estimateTokenCost](model-center.md#estimatetokencost) | Inspect request, node, tokens and estimate |
 | Serve an employee app and API | [createMultiTenantConsoleHandler](studio.md#createmultitenantconsolehandler) → [createPublishedAppHandler](publishing.md#createpublishedapphandler) | Verify request ID, revision and execution trace with a member session |
 | Retrieve handbook passages | [markdownKnowledge](knowledge-api.md#markdownknowledge) → [upsert](knowledge-api.md#knowledgeupsert) → [search](knowledge-api.md#knowledgesearch) | Visible hits include ID, revision and text |
 | Answer from a source | [askKnowledge](knowledge-api.md#askknowledge) | Check citations and business rules |

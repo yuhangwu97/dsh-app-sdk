@@ -1,3 +1,5 @@
+import { costs } from './costs.js'
+import { directory } from './directory.js'
 import { market, plugins } from './market.js'
 import { tenancy } from './tenancy.js'
 import { releases } from './releases.js'
@@ -13,6 +15,7 @@ let session = 0
 let demo = false
 const roles = { admin: '管理员', reviewer: '审批员', auditor: '审计员', member: '成员' }
 const actions = {
+  provider: '切换模型', rollout: '设置灰度', promote: '全量发布', cancelRollout: '撤回灰度', rollback: '回滚版本',
   quota: '调整企业配额', pause: '暂停企业业务', resume: '恢复企业业务',
   install: '安装应用', draft: '保存草稿', publish: '发布编排', unpublish: '下线编排',
   grant: '批准插件', revoke: '撤销插件', run: '运行应用',
@@ -53,6 +56,8 @@ const statuses = {
   waiting: '待验',
 }
 const paths = {
+  directory: 'M9 3h6v6H9zM12 9v4H5v3m7-3h7v3M2 16h6v5H2zm14 0h6v5h-6z',
+  costs: 'M3 3v18h18M8 16v-5m5 5V6m5 10V9',
   releases: 'M4 13v7h16v-7M12 16V3m-6 6 6-6 6 6',
   market: 'M3 10v11h18V10M2 10l2-7h16l2 7a3 3 0 0 1-5 2 4 4 0 0 1-5 0 4 4 0 0 1-5 0 3 3 0 0 1-5-2M9 21v-6h6v6',
   designer: 'M3 3h6v6H3zM15 15h6v6h-6zM9 6h6a3 3 0 0 1 3 3v6M15 18H9a3 3 0 0 1-3-3V9',
@@ -152,10 +157,12 @@ const program = {
   overview: ['工作总览', overview],
   market: ['应用市场', studioPage(market, '选择模板安装到当前企业，再配置步骤与发布版本。')],
   designer: ['Agent 编排', studioPage(designer, '拖动节点调整布局，用连线设置分支和并行路径。试运行不调用模型。')],
-  releases: ['发布中心', studioPage(releases, '查看已发布的应用，获取员工访问地址、API 和嵌入代码。')],
+  releases: ['发布中心', studioPage(releases, '管理灰度、全量发布和版本回滚，获取员工访问地址、API 和嵌入代码。')],
   plugins: ['插件管理中心', studioPage(plugins, '按版本和工具范围授权。接入新的执行器需要由服务端审查并注册。')],
   tenants: ['企业与租户', studioPage(tenancy, '管理当前企业的资源上限和运行状态。切换企业时需要重新验证身份。')],
+  directory: ['组织目录', studioPage(directory, '按部门查看人员分布，管理企业成员与访问权限。')],
   members: ['成员与权限', members],
+  costs: ['模型与成本', studioPage(costs, '选择本企业的默认模型，核对员工应用的 Token 用量和预估费用。')],
   apps: ['应用与预算', applications],
   approvals: ['审批收件箱', approvals],
   audit: ['操作审计', audit],
@@ -248,6 +255,11 @@ async function load(credential, payload) {
     if (!first) flash(payload?.type === 'install' ? '已安装应用，可进入 Agent 编排'
       : payload?.type === 'flow' ? (payload.publish ? '已发布新的流程版本' : '草稿已保存')
       : payload?.type === 'unpublish' ? '已下线，草稿已保留'
+      : payload?.type === 'provider' ? '已切换企业默认模型'
+      : payload?.type === 'rollout' ? '灰度比例已更新'
+      : payload?.type === 'promote' ? '已全量发布'
+      : payload?.type === 'cancelRollout' ? '已撤回灰度'
+      : payload?.type === 'rollback' ? '已从历史快照发布新版本'
       : payload ? '已保存更改' : '数据已刷新')
   } catch (e) {
     if (current !== session) return
@@ -334,7 +346,7 @@ function studioPage(draw, description) {
     }
     main.append(heading(title, description), draw({
       state, run, flash, node, button, icon, money, admin, edit, field, idInput, textInput, toUnits,
-      badge, section, table, stat, switchTenant, demo,
+      badge, section, table, stat, switchTenant, demo, editMember, roles,
       selected: selectedApp, select: id => { if (current === session) selectedApp = id },
       apply: data => current === session && load(token, { ...data, version }),
     }))
@@ -667,7 +679,10 @@ function audit(main, title) {
         .map((e) => [
           stamp(e.at),
           identity(nameOf(e.actor), e.actor),
-          actions[e.action] ?? e.action,
+          div('title', actions[e.action] ?? e.action, e.revision ? small([
+            e.action === 'rollback' && e.sourceRevision && '从 v' + e.sourceRevision + ' 回滚至',
+            'v' + e.revision, e.percent && '· ' + e.percent + '%',
+          ].filter(Boolean).join(' ')) : null),
           node('code', '', e.target),
         ]),
     ),

@@ -14,12 +14,20 @@ export const groups = [
     [
       ['quickstart', '快速开始', 'Quickstart'],
       ['workspace', '定制企业工作空间', 'Customize the workspace'],
-      ['studio', '应用市场与 Agent 编排', 'App market and Agent studio'],
-      ['publishing', '应用发布与租户治理', 'Publish apps and manage tenants'],
       ['distribution', '安装与版本管理', 'Install & distribute'],
       ['architecture', 'SDK 分层与设计', 'Architecture'],
     ],
     'rocket',
+  ],
+  [
+    ['企业应用', 'Enterprise apps'],
+    [
+      ['studio', '应用市场与 Agent 编排', 'App market and Agent studio'],
+      ['publishing', '灰度发布与版本回滚', 'Rollouts and rollback'],
+      ['onboarding', '企业开户与组织接入', 'Enterprise onboarding'],
+      ['model-center', '模型路由与成本管理', 'Model routing and cost'],
+    ],
+    'user',
   ],
   [['API 参考', 'API reference'], apiPages, 'boxes'],
   [
@@ -159,7 +167,7 @@ export const articles = [
 ]
 const localizedDocs = new Set([
   ...apiPages.map(([id]) => id),
-  'quickstart', 'workspace', 'studio', 'publishing', 'service', 'node-api', 'enterprise-guide',
+  'quickstart', 'workspace', 'studio', 'publishing', 'onboarding', 'model-center', 'service', 'node-api', 'enterprise-guide',
   'community', 'workflow', 'checkpoint', 'plugin-compatibility', 'ecosystem',
 ])
 export function sourceFor([id, , , src], lang) {

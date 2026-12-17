@@ -34,8 +34,10 @@ Open `http://127.0.0.1:18874/#market`. Sign in as the 云帆科技 administrator
 
 | Task | Start here |
 | --- | --- |
-| Build an app | [Eight templates, freeform editing, conditions and parallel joins](docs/studio.md) |
-| Distribute a release | [Employee page, API and iframe](docs/publishing.md) |
+| Build an app | [Templates, conditions, joins, bounded loops and subflows](docs/studio.md) |
+| Distribute a release | [Employee pages, APIs, embeds, canaries and rollback](docs/publishing.md) |
+| Connect an organization | [PostgreSQL provisioning, SSO sessions and member directory](docs/onboarding.md) |
+| Inspect model usage | [Route providers and review per-step tokens and estimates](docs/model-center.md) |
 | Manage an enterprise | [Seat, app and budget limits, suspension and resumption](docs/publishing.md#tenant-quotas-and-suspension) |
 
 ![Conditional ticket routing](docs/assets/studio-canvas.png)

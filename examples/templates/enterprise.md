@@ -29,7 +29,14 @@ Open [the local workbench](http://127.0.0.1:8787/) and search for **expenses** o
 2. 在画布上试运行「申请退款」和「查物流」，核对分支后发布。通过「发布中心」打开应用。
 3. 点击「使用演示成员」，运行后在管理端刷新并查看审批收件箱。进入「企业与租户」调整配额或暂停业务。
 
+4. 修改 Agent 的循环次数，保存草稿，在发布中心设置灰度。全量发布后，可从历史快照回滚。
+5. 打开「模型与成本」，按应用查看本机模拟用量。切换到「本机简报」后，再从员工页运行并刷新。打开「组织目录」，按部门筛选成员。
+
+企业接入可从 [onboarding.mjs](onboarding.mjs) 开始。首次开户用 `onboard`，重启后用 `openEnterpriseHost` 复用 PostgreSQL 存储。按[开户指引](https://yuhangwu97.github.io/dsh-app-sdk/docs/onboarding/)提供已验证会话，再通过 [modelProvider](https://yuhangwu97.github.io/dsh-app-sdk/docs/model-center/) 注册受信模型。请在服务端保管凭据。
+
 演示使用内存和提示词回显，无模型费用，重启清空。此演示与 `npm start` 启动的知识工作台独立。上线前根据[发布与租户指南](https://yuhangwu97.github.io/dsh-app-sdk/docs/publishing/)将 `studio-host.mjs` 的 `handler` 和 `publishedHandler` 分别挂载到管理与员工来源，并提供真实会话和持久化存储。
+
+For production, start with [tenant provisioning](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/onboarding/) in `onboarding.mjs`. Configure [model providers](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/model-center/) in the server process. Save workflow changes as drafts to start a canary and use release history to roll back.
 
 After installing dependencies, run `npm run studio -- --port 18874 --app-port 18875`. Install 工单分流 in the console, preview `申请退款`, publish and open the employee app. The local demo echoes prompts and resets on restart. Use [the publication guide](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/publishing/) to mount both handlers in `studio-host.mjs` with trusted sessions and persistent storage.
 

@@ -8,6 +8,7 @@ import { memoryCheckpointStore } from '../../orchestration/checkpoint.js'
 import { createPublishedAppHandler } from './published.js'
 import { markdownKnowledge } from '../../knowledge/adapters/memory.js'
 import type { Passage } from '../../contracts/knowledge.js'
+import type { StudioProvider } from './cost.js'
 import type { StudioOptions } from './studio.js'
 import { verifyEnterprise } from '../enterprise/verify.js'
 
@@ -53,6 +54,10 @@ const files = new Map([
   ['/tenancy.css', ['tenancy.css', 'text/css']],
   ['/designer.js', ['designer.js', 'text/javascript']],
   ['/designer.css', ['designer.css', 'text/css']],
+  ['/directory.js', ['directory.js', 'text/javascript']],
+  ['/directory.css', ['directory.css', 'text/css']],
+  ['/costs.js', ['costs.js', 'text/javascript']],
+  ['/costs.css', ['costs.css', 'text/css']],
   ['/market.js', ['market.js', 'text/javascript']],
   ['/market.css', ['market.css', 'text/css']],
 ])
@@ -219,13 +224,28 @@ export function createMultiTenantConsoleHandler(options: MultiTenantConsoleHttpO
   return multiTenantHandler(options, false)
 }
 
+function demoProvider(compact: boolean): StudioProvider {
+  return {
+    id: compact ? 'compact' : 'echo', name: compact ? '本机简报' : '本机回显',
+    model: compact ? 'compact-demo' : 'echo-demo', demo: true,
+    rates: { inputPerMillion: compact ? 1 : 2, outputPerMillion: compact ? 3 : 6 },
+    execute({ instruction, input }) {
+      const text = compact
+        ? '[本机演示 · 截取前 80 字，未调用模型] ' + Array.from(input).slice(0, 80).join('')
+        : '[本机演示 · 提示词回显，未调用模型] ' + instruction + '\n' + input
+      const inputTokens = Array.from(instruction + input).length
+      const outputTokens = Array.from(text).length
+      return { text, usage: { inputTokens, outputTokens, totalTokens: inputTokens + outputTokens, cacheReadTokens: 0 } }
+    },
+  }
+}
+
 function demoStudio(tenant: string, previewDocuments: Passage[]): StudioOptions {
   const knowledge = markdownKnowledge()
   for (const doc of previewDocuments)
     knowledge.upsert({ tenant, id: doc.id, revision: doc.revision, markdown: doc.text })
   return {
     previewDocuments, knowledge,
-    agent: ({ instruction, input }) => '[本机演示 · 提示词回显，未调用模型] ' + instruction + '\n' + input,
   }
 }
 
@@ -249,6 +269,7 @@ export async function startConsoleDemo(port = 0, studioOnly = false, appPort = 0
   const admin = createEnterpriseConsole({
     tenant,
     store: memoryCheckpointStore(),
+    providers: [demoProvider(false), demoProvider(true)],
     studio: demoStudio(tenant, [
       { id: 'expenses', text: '差旅报销需在返程后 30 天内提交发票。', revision: 'v1' },
       { id: 'returns', text: '未拆封商品签收后 7 天内可申请退货，请提供订单号。', revision: 'v1' },
@@ -321,6 +342,7 @@ export async function startConsoleDemo(port = 0, studioOnly = false, appPort = 0
   const north = createEnterpriseConsole({
     tenant: 'north',
     store: memoryCheckpointStore(),
+    providers: [demoProvider(false), demoProvider(true)],
     studio: demoStudio('north', [
       { id: 'expenses', text: '北辰制造差旅报销需在返程后 15 天内提交发票。', revision: 'v1' },
       { id: 'purchase', text: '备件采购需填写设备编号、零件规格和使用产线。', revision: 'v1' },

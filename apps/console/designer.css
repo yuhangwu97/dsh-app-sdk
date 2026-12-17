@@ -76,6 +76,7 @@
 .fd-edge.fd-false { color: #b97529; stroke-dasharray: 6 5 }
 .fd-edge rect { fill: #fff; stroke-dasharray: none; stroke-width: 1; stroke-opacity: .5 }
 .fd-edge text { fill: currentColor; stroke: none; font-size: 12px; font-weight: 600 }
+.fd-subflow { --tone: #046b74; --wash: #dff5f5 }
 .fd-branch { --tone: #a65031; --wash: #ffede6 }
 .fd-parallel { --tone: #3162a8; --wash: #e8f2ff }
 .fd-retrieve { --tone: #126ba0; --wash: #e1f2ff }
@@ -144,6 +145,23 @@
 .fd-rail { border-left: 1px solid var(--line) }
 .fd-rail .field { margin: 10px 0; gap: 4px; font-size: 13px }
 .fd-rail .field input, .fd-rail .field select, .fd-rail .field textarea { padding: 7px 9px }
+.fd-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  margin: 12px 0;
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: #f5f8f7;
+  font-size: 13px;
+}
+.fd-options .field { margin: 0 }
+.fd-options select { width: 100% }
+.fd-options button { justify-self: start }
+.fd-options summary { color: var(--green); cursor: pointer }
+.fd-snapshot { margin: 6px 0; padding-left: 20px; overflow-wrap: anywhere }
+.fd-snapshot li { margin: 5px 0 }
+.fd-snapshot small { display: block }
 .fd-edges { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; margin-bottom: 10px; font-size: 13px }
 .fd-edges select { width: 100%; padding: 6px 8px; color: var(--green) }
 .fd-edge-row { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 6px; background: var(--bg) }
@@ -186,6 +204,7 @@
   margin: 6px 0 10px;
 }
 .fd-trace details { padding: 7px 0; border-top: 1px solid #d7e9e2 }
+.fd-trace details details { padding-left: 10px; border-left: 2px solid #c5dfd5 }
 .fd-trace summary { font-weight: 550; cursor: pointer }
 @media (max-width: 1070px) {
   .fd-toolbar, .fd-inspector, .fd-preview { padding: 15px }

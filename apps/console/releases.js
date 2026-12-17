@@ -36,7 +36,7 @@ export function releases(ctx) {
 
   function badge(app) {
     const label = !app.revision ? '草稿' : !app.published ? '待授权' :
-      paused ? '已暂停' : !apps.get(app.id)?.enabled ? '已停用' : '已发布'
+      paused ? '已暂停' : !apps.get(app.id)?.enabled ? '已停用' : app.canary ? '灰度 ' + app.canary.percent + '%' : '已发布'
     return node('span', 'badge ' + (live(app) ? 'enabled' : app.revision ? 'disabled' : 'waiting'), label)
   }
   function renderList() {
@@ -45,7 +45,6 @@ export function releases(ctx) {
     list.replaceChildren(...filtered.map(row => {
       const item = button('', () => {
         active = row
-        select(row.id)
         renderList()
         renderDetail()
       }, 'rel-item')
@@ -133,8 +132,110 @@ export function releases(ctx) {
     return div('rel-channels', div('rel-row', node('h2', '', '访问方式'), launch),
       div('rel-row', tabs, copy), code, hint, preview)
   }
+  function snapshot(steps, title) {
+    const labels = new Map(steps.map(s => [s.id, s.label]))
+    const details = node('details', 'rel-snapshot', node('summary', '', title + ' · ' + steps.length + ' 个节点'))
+    for (const step of steps) {
+      const outputs = step.next?.map(id => labels.get(id)).join(' / ')
+      const settings = [
+        step.plugin, step.repeat && '最多 ' + step.repeat + ' 轮', step.until && '结束条件「' + step.until + '」',
+        step.retries && '重试 ' + step.retries + ' 次', outputs && '→ ' + outputs,
+      ].filter(Boolean)
+      details.append(div('', node('strong', '', step.label), settings.length ? small(settings.join(' · ')) : null,
+        step.instruction ? node('p', '', step.instruction) : null,
+        step.steps ? snapshot(step.steps, '子流程') : null))
+    }
+    return details
+  }
+  function target(app, caption) {
+    return div('detail', node('strong', '', app.name + ' · ' + caption),
+      small('企业 ' + state.tenant + '　应用 ' + app.id))
+  }
+  function changeRollout(app) {
+    const candidate = app.canary
+    const action = candidate ? '调整比例' : '开始灰度'
+    const input = node('input')
+    input.type = 'number'
+    input.min = '1'
+    input.max = '99'
+    input.required = true
+    input.value = String(candidate?.percent ?? 10)
+    const current = candidate ? '灰度 v' + candidate.revision : '已保存草稿'
+    edit(action, [
+      target(app, '正式 v' + app.revision + ' → ' + current),
+      snapshot(candidate?.steps ?? app.steps, current),
+      ctx.field('灰度比例（1–99%）', input, '按企业、应用和成员 ID 固定分组。小团队的实际人数比例可能有偏差。'),
+      node('p', '', candidate ? '只调整流量，灰度版本内容不变。' : '将冻结当前已保存草稿。后续编辑不会改变灰度版本。'),
+    ], () => {
+      const percent = Number(input.value)
+      if (!Number.isInteger(percent) || percent < 1 || percent > 99) throw Error('请输入 1 到 99 的整数。')
+      if (candidate?.percent === percent) throw Error('灰度比例没有变化。')
+      return { type: 'rollout', id: app.id, percent }
+    }, action)
+  }
+  function traffic(app) {
+    const candidate = app.canary
+    if (!candidate) {
+      if (!admin() || !live(app)) return null
+      const start = button('开始灰度', () => changeRollout(app), 'compact')
+      const missing = app.steps.some(step => step.kind === 'plugin' && !state.studio.grants.includes(step.plugin))
+      start.disabled = !app.dirty || missing
+      return div('rel-row rel-stage', div('', node('strong', '', '灰度发布'),
+        small(missing ? '请先核对草稿中的插件授权。' :
+          app.dirty ? '用已保存的草稿向部分成员开放新版本。' : '先在编排页修改流程并保存草稿。')), start)
+    }
+    const meter = node('progress')
+    meter.max = 100
+    meter.value = candidate.percent
+    meter.setAttribute('aria-label', '灰度比例')
+    const panel = div('rel-stage',
+      div('rel-row', node('strong', '', '灰度 v' + candidate.revision + ' · ' + candidate.percent + '%'),
+        node('span', '', '正式 v' + app.revision + ' · ' + (100 - candidate.percent) + '%')),
+      meter, snapshot(candidate.steps, '查看灰度版本'))
+    if (!candidate.current) panel.append(div('rel-note', '灰度插件授权已失效，命中灰度的调用会被拒绝。请撤回灰度。'))
+    if (admin()) {
+      const actions = div('rel-actions')
+      if (live(app) && candidate.current) {
+        actions.append(button('调整比例', () => changeRollout(app), 'compact'),
+          button('全量发布', () => edit('全量发布', [
+            target(app, '灰度 v' + candidate.revision),
+            node('p', '', '所有获权成员将使用此灰度版本。旧正式版会进入历史，当前草稿保留。'),
+          ], () => ({ type: 'promote', id: app.id }), '确认全量发布'), 'compact'))
+      }
+      actions.append(button('撤回灰度', () => edit('撤回灰度', [
+        target(app, '灰度 v' + candidate.revision),
+        node('p', '', '移除灰度快照，保留正式版 v' + app.revision + ' 和当前草稿。已完成的外部操作不会撤销。'),
+      ], () => ({ type: 'cancelRollout', id: app.id }), '确认撤回'), 'compact rel-withdraw'))
+      panel.append(actions)
+    }
+    return panel
+  }
+  function historyPanel(app) {
+    const panel = div('rel-history',
+      div('rel-row', node('h2', '', '版本历史'), small('保留最近 10 个旧正式版')))
+    if (app.canary) panel.append(small('先全量发布或撤回灰度，再回滚正式版。'))
+    else if (!live(app)) panel.append(small('仅可回滚在线应用。'))
+    for (const entry of app.history) {
+      const event = state.events.find(e => e.target === app.id && e.revision === entry.revision &&
+        ['publish', 'promote', 'rollback'].includes(e.action))
+      const info = div('', snapshot(entry.steps, 'v' + entry.revision))
+      if (event) info.append(small(new Date(event.at).toLocaleString('zh-CN') + ' · ' + event.actor +
+        (event.action === 'rollback' ? ' · 从 v' + event.sourceRevision + ' 回滚' : '')))
+      if (!entry.current) info.append(small('原插件版本或授权不匹配，无法回滚。'))
+      const restore = button('回滚', () => edit('回滚发布版本', [
+        target(app, '正式 v' + app.revision + ' → 历史 v' + entry.revision),
+        snapshot(entry.steps, '目标版本'),
+        node('p', '', '重新核验插件授权后，以新版本号全量发布此快照。当前草稿保留，已完成的外部操作不会撤销。'),
+      ], () => ({ type: 'rollback', id: app.id, revision: entry.revision }), '确认回滚'), 'compact')
+      restore.setAttribute('aria-label', '回滚至 v' + entry.revision)
+      restore.disabled = !entry.current || !live(app) || !!app.canary
+      panel.append(div('rel-revision', info, restore))
+    }
+    return panel
+  }
   function renderDetail() {
     const app = active
+    select(app.id)
     const steps = app.publishedSteps || app.steps
     const editFlow = button(admin() ? '进入编排' : '查看编排', () => {
       select(app.id)
@@ -144,7 +245,7 @@ export function releases(ctx) {
     if (admin() && app.revision) {
       actions.append(button('下线', () => edit('下线应用版本', [
         div('detail', node('strong', '', app.name + ' · v' + app.revision), small('企业 · ' + (state.tenantName || state.tenant))),
-        node('p', '', '下线后独立网页、API 和嵌入页面都无法继续调用。当前草稿将保留，恢复服务需重新发布。'),
+        node('p', '', '下线会同时撤回灰度。独立网页、API 和嵌入页面都无法继续调用。当前草稿将保留，恢复服务需重新发布。'),
       ], () => ({ type: 'unpublish', id: app.id }), '确认下线'), 'compact rel-withdraw'))
     }
     const flow = div('rel-flow', ...steps.map(step => node('span', '', step.label)))
@@ -154,6 +255,9 @@ export function releases(ctx) {
       div('rel-version', node('strong', '', app.revision ? '发布版本 v' + app.revision : '草稿'),
         small(steps.length + ' 个节点' + (app.dirty ? ' · 有未发布的修改' : ''))),
       flow)
+    const stage = traffic(app)
+    if (stage) detail.append(stage)
+    if (app.history?.length) detail.append(historyPanel(app))
     if (live(app) && origin) detail.append(channels(app))
     else if (!app.revision) detail.append(div('rel-note', '在编排页核对节点并发布后，即可获取访问方式。'))
     else if (!app.published) detail.append(div('rel-note', '请复核插件授权并重新发布。', link('查看插件', '#plugins')))

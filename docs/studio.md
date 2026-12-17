@@ -32,6 +32,13 @@ Open `http://127.0.0.1:18874/#market`. Omit the port flags to get available port
 
 Other templates include expense review (`expense`), policy Q&A (`policy`), after-sales support (`support`), contact masking (`privacy`), meeting notes (`summary`) and ticket handoffs (`handoff`).
 
+### Reuse a draft and handle retrieval failures
+
+1. Install meeting notes (会议纪要) and policy Q&A (制度问答) in the same tenant. Open the policy draft, select 生成答复 and set 循环次数 to 2. Each iteration receives the previous output and uses the same instruction. Each live call may incur a charge.
+2. Select 检索制度, set a retry count and click 添加异常分支. The editor inserts two sample agents and rejoins their paths. Check that downstream steps can handle missing evidence. Disconnect and reconnect edges to move the join. Two existing parallel paths can also be converted into success and fallback routes.
+3. Select an ordinary node and click 子流程. The editor copies the first eligible saved draft. Under 从已保存草稿替换副本, choose 会议纪要. Expand the snapshot to inspect its steps and connections. Only other installed drafts containing exclusively retrieval, branch and Agent nodes qualify. Changes to the source require copying and publishing again.
+4. Expand preview entries to see the chosen route, nested steps and iterations. The preview assembles prompts, so a stop phrase in the instruction itself can end the preview loop early. During a canary rollout you can save drafts. Promote or cancel the rollout before publishing directly from the canvas.
+
 ## Manage plugins
 
 Approve `redact` in 插件管理中心. Install and publish `privacy`. Inspect the dependent apps before revoking access. Revocation drops affected releases and retains drafts. Re-approval requires explicit republication. The masking rules handle common email addresses and mainland Chinese mobile numbers only. The `text-stats` plugin retains the original input.
@@ -87,11 +94,50 @@ Use 1–16 nodes in a connected, acyclic graph with one entry and one exit. Each
 
 - Supply `kind`, `label` and `instruction`. A `branch` checks whether the input contains the nonempty instruction, case sensitively. The first target matches and the second is the alternative. Only the selected route runs.
 - A `retrieve` node uses its instruction or previous output as the query for up to three passages. An `agent` requires a nonempty instruction. A `plugin` requires a plugin ID in the `plugin` field. A `review` can only be the exit.
-- Ordinary nodes support up to four outgoing edges. Each layer runs up to four nodes concurrently. Joins concatenate active parents in `steps` order, separated by two newlines. Initial input allows 2,000 UTF-16 units, merged inputs and individual outputs 16,000. Failure stops downstream work. Approve all referenced plugins first.
+- Ordinary nodes support up to four outgoing edges. Each layer runs up to four nodes concurrently. Joins concatenate active parents in `steps` order, separated by two newlines. Initial input allows 2,000 UTF-16 units, merged inputs and individual outputs 16,000. Unhandled failures stop downstream work. Approve all referenced plugins first.
+
+### Iterations, retrieval retries and inline snapshots
+
+| Node | Contract |
+| --- | --- |
+| `agent` | `repeat` accepts 1–4 iterations, default 1. For two or more iterations, optional `until` accepts 1–80 trimmed UTF-16 units. Stop when the output contains this case-sensitive phrase. Access is rechecked before each call. Failures stop the loop. |
+| `retrieve` | `retries` accepts 0–2, default 0. Only `new AppError('TENANT_BUSY')` thrown by `knowledge.search` triggers retries, after 100 and 200 ms. Empty results are never retried. |
+| `retrieve` with `onError: true` | Requires two distinct targets in `next: [success, fallback]`. An empty result or exhausted busy retries sends only `[检索异常 · 未命中]` or `[检索异常 · 服务繁忙]` to the fallback. With fallback disabled, an empty live result raises `INSUFFICIENT_EVIDENCE`. Preview shows a notice. |
+| `subflow` | Requires `instruction: ''` and `steps`. Embed one level of sequential steps or a complete graph. It uses the calling app's identity, knowledge adapter and model configuration. Inner steps share one worker slot and are scheduled serially. |
+
+The maximum expanded count is 32. Count both routes, every iteration and retrieval attempt, each snapshot wrapper and all inner steps. Back edges are invalid. Authorization errors, expired sessions, cancellation, budget limits, approval errors, plugin failures and missing adapters cannot take the retrieval fallback. The studio never retries model calls, plugins or approvals.
+
+Append this fragment to `expense.mjs`. The two previews should follow `lookup → answer → approval` and `lookup → missing → approval`. The last command saves the draft and leaves the existing release intact.
+
+```js
+const draft = [
+  { id: 'lookup', x: 200, y: 20, kind: 'retrieve', label: '查找制度',
+    instruction: '', retries: 1, onError: true, next: ['answer', 'missing'] },
+  { id: 'answer', x: 20, y: 180, kind: 'subflow', label: '依据核对',
+    instruction: '', next: ['approval'], steps: [
+      { kind: 'agent', label: '整理依据', instruction: '仅按检索结果列出相关条款。' },
+      { kind: 'agent', label: '核对引用', instruction: '核对段落编号，完成时附上「已核对」。',
+        repeat: 2, until: '已核对' }
+    ] },
+  { id: 'missing', x: 380, y: 180, kind: 'agent', label: '转人工',
+    instruction: '提示暂时缺少依据，请人工核实。', next: ['approval'] },
+  { id: 'approval', x: 200, y: 340, kind: 'review', label: '提交复核',
+    instruction: '', next: [] }
+]
+const current = (await admin.view(who)).version
+for (const input of ['差旅报销', 'zzzzzzzz']) {
+  const result = await admin.runStudio(who, { id, steps: draft, input, version: current })
+  console.log(result.trace.map(step => step.id))
+  console.dir(result.trace.find(step => step.id === 'answer')?.children, { depth: null })
+}
+await admin.apply(who, { type: 'flow', id, steps: draft, version: current, publish: false })
+```
+
+Preview `trace[].children` contains executed inner steps and iteration outputs. Published traces expose only top-level IDs, kinds and labels. The host receives scoped `nodeId` values such as `answer/step-2#1`, using `/` for nesting and `#` for iterations. Retain the full node ID alongside the tenant, app and request ID when recording calls.
 
 ## createMultiTenantConsoleHandler
 
-The generated project includes [studio-host.mjs](../examples/templates/studio-host.mjs). Provision each company once using the [console guide](console.md). Supply a trusted tenant list, dedicated stores, user-filtered knowledge, session resolution and an application entitlement policy.
+The generated project includes [studio-host.mjs](../examples/templates/studio-host.mjs). Provision each company once using the [onboarding guide](onboarding.md). The example uses a text-only callback. For model selection and usage reporting, [register providers](model-center.md). Supply a trusted tenant list, dedicated stores, user-filtered knowledge, session resolution and an application entitlement policy.
 
 ```js
 import { createStudioHost, deepSeekStep } from './studio-host.mjs'

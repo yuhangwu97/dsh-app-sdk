@@ -30,14 +30,29 @@ export function deepSeekStep(apiKey) {
   }
 }
 
-// tenants: [{ tenant, name, store, studio }]. Bootstrap each tenant once at provisioning time.
+// Keep model (including credentials and upstream URL) inside the server closure.
+export function modelProvider({ id, name, model, rates }) {
+  if (!model?.name || !['deepseek', 'openai'].includes(model.protocol))
+    throw new AppError('INVALID_INPUT')
+  const config = { ...model }
+  return {
+    id, name, model: config.name, rates,
+    async execute({ instruction, input, principal, signal, checkAccess }) {
+      const agent = createAgent({ model: config, checkAccess })
+      const { text, usage } = await agent.run([instruction, input].join('\n\n'), principal, signal)
+      return { text, usage: usage ?? null }
+    },
+  }
+}
+
+// tenants: [{ tenant, name, store, studio, providers }]. Bootstrap each tenant once at provisioning time.
 // authenticate(token, signal) must look up the current session. allow must check the app entitlement.
 export function createStudioHost({
   tenants, origin, authenticate, allow, publishOrigin, authenticateApp, embedOrigins,
 }) {
   if (typeof allow !== 'function') throw new AppError('INVALID_INPUT')
-  const slots = tenants.map(({ name, tenant, store, studio }) => ({
-    name, console: createEnterpriseConsole({ tenant, store, studio }),
+  const slots = tenants.map(({ name, tenant, store, studio, providers }) => ({
+    name, console: createEnterpriseConsole({ tenant, store, studio, providers }),
   }))
   const handler = createMultiTenantConsoleHandler({ tenants: slots, origin, authenticate, publishOrigin })
   // Require an explicit resolver for the employee-facing HTTP service.

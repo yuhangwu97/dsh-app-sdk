@@ -1,5 +1,5 @@
 // Keep filters and all displayed tenant data scoped to the current render.
-const stepNames = { branch: '条件分支', retrieve: '检索', agent: 'Agent', plugin: '插件', review: '复核' }
+const stepNames = { branch: '条件分支', retrieve: '检索', agent: 'Agent', plugin: '插件', subflow: '子流程', review: '复核' }
 const appSymbols = {
   triage: 'designer', brief: 'report',
   policy: 'report', support: 'members', expense: 'money',
@@ -197,8 +197,8 @@ function grant(ctx, plugin, enabled, affected) {
       node('details', '', node('summary', '', '授权范围摘要'), node('code', '', plugin.pin))),
     node('p', '', enabled
       ? '请核对版本和工具范围。批准后，当前企业的应用可在编排中使用此插件。'
-      : '撤销后，引用此插件的已发布流程将下线，草稿保留。'),
-    node('div', 'detail', '涉及 ' + affected.length + ' 个应用，其中 ' + published.length + ' 个在线版本引用此插件。',
+      : '撤销后，正式版引用此插件的应用将下线。仅灰度版引用时只撤回灰度。草稿保留。'),
+    node('div', 'detail', '涉及 ' + affected.length + ' 个应用，其中 ' + published.length + ' 个应用的正式版或灰度版引用此插件。',
       ...affected.map(item => node('small', '', item.name + ' · ' + item.id + ' · ' + item.scope))),
   ], () => ({ type: 'grant', id: plugin.id, enabled, pin: plugin.pin }), '确认' + verb)
 }
@@ -245,9 +245,12 @@ export function plugins(ctx) {
     const ids = steps => new Set(steps.filter(step => step.kind === 'plugin').map(step => step.plugin))
     const draft = ids(app.steps)
     const release = ids(app.publishedSteps ?? [])
-    for (const id of new Set([...draft, ...release])) {
-      const published = app.published && release.has(id)
-      const scope = published ? '已发布' : draft.has(id) ? '草稿' : '未生效版本'
+    const canary = ids(app.canary?.steps ?? [])
+    for (const id of new Set([...draft, ...release, ...canary])) {
+      const stable = app.published && release.has(id)
+      const trial = app.canary?.current && canary.has(id)
+      const published = stable || Boolean(trial)
+      const scope = trial ? (stable ? '正式和灰度' : '灰度') : stable ? '已发布' : draft.has(id) ? '草稿' : '未生效版本'
       usage.get(id)?.push({ id: app.id, name: app.name, published, scope })
     }
   }

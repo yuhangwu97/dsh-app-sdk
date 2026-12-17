@@ -65,3 +65,27 @@
   display: block; margin-top: 12px; width: 100%; height: 760px;
   border: 1px solid var(--line); border-radius: 12px;
 }
+
+.rel-stage {
+  margin-top: 20px; padding: 16px; background: #f3f9f7;
+  border: 1px solid #d8eae3; border-radius: 12px;
+}
+.rel-stage strong { color: var(--green) }
+.rel-stage progress { margin: 10px 0; height: 9px }
+.rel-stage progress, .rel-stage progress::-webkit-progress-bar { background: #d2e2de }
+.rel-stage .rel-actions { margin-top: 12px }
+.rel-history { margin-top: 22px }
+.rel-history > .rel-row { margin-bottom: 10px }
+.rel-history > small { margin-bottom: 8px }
+.rel-revision {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line);
+}
+.rel-snapshot summary {
+  font-size: 13px; font-weight: 600; color: var(--green);
+  padding-block: 4px; cursor: pointer;
+}
+.rel-snapshot > div { border-left: 2px solid #b1d6ca; padding-left: 10px; margin: 8px 0 }
+.rel-snapshot p { font-size: 13px; white-space: pre-wrap }
+.rel-snapshot summary:hover { text-decoration: underline }
+.sheet .rel-snapshot { margin: 12px 0 }
