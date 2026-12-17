@@ -66,6 +66,8 @@ func main() {
 | `client.Search(ctx, query, limit)` | `[]Passage`, with `0` selecting the gateway's default limit |
 | `client.Ask(ctx, query, question)` | `Answer` with citations |
 | `client.Sync(ctx, request)` | `SyncReport` with counts and one result per document |
+| `client.Healthz(ctx)` / `client.Readyz(ctx)` | `nil` on 200, `*APIError` `UNHEALTHY` / `NOT_READY` on 503 |
+| `client.Metrics(ctx, token)` | Prometheus text. Pass `""` for an open endpoint. |
 
 Each call returns a result and an error. Append a single callback to request SSE. It receives only `processing` and `heartbeat` and should return promptly. Read the final return value for the answer. A stream error can have HTTP status 200. A missing terminal event returns `INCOMPLETE_STREAM`. Check downstream state before resubmitting an interrupted action.
 
@@ -94,6 +96,44 @@ Send 1–100 unique document IDs per batch. To apply changes, omit `DryRun`. Sav
 
 `dshapp.NewWorkflow` accepts named `Step[S]` values. Each step receives the same context and the previous step's state. A false `When` selects `Otherwise` or skips the step. `flow.Run(ctx, initial)` stops at the first error or cancellation. Use `errors.As` with `*dshapp.StepError` for the step name and with `*dshapp.APIError` for the gateway failure. Each run needs fresh mutable state. Steps run in your process without persistence, retries or rollback.
 
+Set `ReportPartial: true` to learn which documents were written before a write race. A 409 `REVISION_CONFLICT` then carries the committed prefix, checked against your batch. `Completed` is nil for a preflight conflict.
+
+```go
+_, err := client.Sync(ctx, dshapp.SyncRequest{Changes: changes, ReportPartial: true})
+if api, ok := dshapp.AsSyncConflict(err); ok && api.Completed != nil {
+    conflicted := changes[len(api.Completed)] // reconcile from here
+    _ = conflicted
+}
+```
+
+## Parallel reads
+
+`dshapp.NewParallel(concurrency, tasks...)` runs named `Task[S, R]` values on the same read-only input, at most `concurrency` at a time (`0` means 4, as in TypeScript). `Run` returns a `map[string]R`. On the first failure it cancels the context passed to active siblings, skips queued tasks, waits for started tasks and returns `*dshapp.TaskError`. Caller cancellation returns `ctx.Err()`. Use `dshapp.ParallelStep` to embed a group in a workflow.
+
+```go
+lookup, err := dshapp.NewParallel(2,
+    dshapp.Task[Order, int]{Name: "stock", Run: readStock},
+    dshapp.Task[Order, int]{Name: "days", Run: readShipping},
+)
+flow, err := dshapp.NewWorkflow(
+    dshapp.ParallelStep("lookup", lookup, func(o Order, r map[string]int) (Order, error) {
+        o.InStock, o.Days = o.Units <= r["stock"], r["days"]
+        return o, nil
+    }),
+)
+```
+
+## Operations and request IDs
+
+The gateway enables `/healthz`, `/readyz` and `/metrics` only when configured. Use `dshapp.WithRequestID(ctx, id)` to send `X-Request-Id`. IDs must match `^[a-zA-Z0-9._:/-]{1,128}$`. Otherwise the call fails locally with `INVALID_INPUT`. The gateway echoes the ID or generates a UUID. Read it from `APIError.RequestID`, from `client.LastRequestID()` or, for concurrent calls on one client, with `dshapp.WithResponseRequestID(ctx, &id)`.
+
+```go
+var id string
+ctx = dshapp.WithResponseRequestID(dshapp.WithRequestID(ctx, "order-A41"), &id)
+if err := client.Readyz(ctx); err != nil { log.Print(id, err) }
+text, err := client.Metrics(ctx, os.Getenv("DSH_METRICS_TOKEN"))
+```
+
 ## 中文说明
 
 [DSH App SDK](../../README.zh-CN.md) 是基于 DeepSeek Harness 的开源企业级 AI Agent 应用开发框架。Go 售后服务可以让 Agent 核算订单还剩几天可退。宿主将现有物流 API 封装为需授权的工具，供 Agent 查询签收时间，再用[经宿主审核的 DSH 计算器插件](../../docs/plugin-catalog.md#项目接入)计算剩余天数。
@@ -113,3 +153,11 @@ Go 1.22 及以上版本可用，仅依赖标准库。工作流在 Go 进程内�
 `client.Sync` 每批接收 1 至 100 个不同的文档 ID，租户、来源、读者和写入权限由网关决定。`DryRun: true` 只预演，不锁定版本。提交后保存 `Results[i].Revision`，修改或删除时传入 `ExpectedRevision`。删除使用 `Op: "remove"`，省略 Markdown。每篇文档单独提交，批次中断后应先核对实际写入结果。
 
 `dshapp.NewWorkflow` 按顺序组合具名的 `Step[S]`，每步接收相同的上下文和上一步返回的状态。`When` 为假时执行 `Otherwise`，缺省时跳过该步。`flow.Run(ctx, initial)` 遇错或取消会停止。可用 `errors.As` 读取 `*dshapp.StepError` 的步骤名和底层 `*dshapp.APIError`。每次运行应提供独立的可变状态。流程在 Go 进程内执行，无自动持久化、重试或回滚。
+
+设置 `ReportPartial: true` 后，写入期间的版本冲突返回 409 `REVISION_CONFLICT`，用 `dshapp.AsSyncConflict(err)` 读取 `Completed`（已提交的前缀，客户端会按批次校验）。`Completed` 为 nil 表示预检冲突，`changes[len(Completed)]` 为冲突的文档。
+
+### 并发读取与运维接口
+
+`dshapp.NewParallel(concurrency, tasks...)` 让具名 `Task[S, R]` 共享同一只读输入并发执行，`0` 表示默认 4 个。结果为 `map[string]R`。首个失败会取消其余任务的上下文、跳过排队任务、等待已启动任务结束，然后返回 `*dshapp.TaskError`。调用方取消时返回 `ctx.Err()`。`dshapp.ParallelStep` 可将并发组嵌入工作流。
+
+`client.Healthz`、`client.Readyz` 和 `client.Metrics(ctx, token)` 对应网关的 `GET /healthz`、`/readyz`、`/metrics`（需在网关端开启）。`dshapp.WithRequestID(ctx, id)` 发送 `X-Request-Id`，非法格式在本地返回 `INVALID_INPUT`。网关回传的编号可从 `APIError.RequestID`、`client.LastRequestID()` 或 `dshapp.WithResponseRequestID(ctx, &id)` 读取。

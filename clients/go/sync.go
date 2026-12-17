@@ -3,6 +3,7 @@ package dshapp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -19,8 +20,9 @@ type KnowledgeChange struct {
 }
 
 type SyncRequest struct {
-	Changes []KnowledgeChange `json:"changes"`
-	DryRun  bool              `json:"dryRun"`
+	Changes       []KnowledgeChange `json:"changes"`
+	DryRun        bool              `json:"dryRun"`
+	ReportPartial bool              `json:"reportPartial,omitempty"`
 }
 
 type SyncResult struct {
@@ -39,18 +41,32 @@ type SyncReport struct {
 	Results   []SyncResult `json:"results"`
 }
 
+// AsSyncConflict reports whether err wraps an APIError with code
+// REVISION_CONFLICT and returns it. When SyncRequest.ReportPartial is true,
+// api.Completed is nil for a preflight conflict and non-nil (possibly empty)
+// for a write-race conflict where Changes[len(api.Completed)] conflicted.
+func AsSyncConflict(err error) (*APIError, bool) {
+	var api *APIError
+	if errors.As(err, &api) && api.Code == "REVISION_CONFLICT" {
+		return api, true
+	}
+	return nil, false
+}
+
+type rawSyncResult struct {
+	ID       string          `json:"id"`
+	Status   string          `json:"status"`
+	Revision json.RawMessage `json:"revision"`
+}
+
 // Distinguish missing fields from legitimate false and zero values.
 type syncResponse struct {
-	DryRun    *bool `json:"dryRun"`
-	Created   *int  `json:"created"`
-	Updated   *int  `json:"updated"`
-	Unchanged *int  `json:"unchanged"`
-	Removed   *int  `json:"removed"`
-	Results   []struct {
-		ID       string          `json:"id"`
-		Status   string          `json:"status"`
-		Revision json.RawMessage `json:"revision"`
-	} `json:"results"`
+	DryRun    *bool           `json:"dryRun"`
+	Created   *int            `json:"created"`
+	Updated   *int            `json:"updated"`
+	Unchanged *int            `json:"unchanged"`
+	Removed   *int            `json:"removed"`
+	Results   []rawSyncResult `json:"results"`
 }
 
 // Sync sends a single batch. A dry run previews the change without writing.
@@ -63,9 +79,75 @@ func (c *Client) Sync(ctx context.Context, req SyncRequest, progress ...Progress
 	req.Changes = slices.Clone(req.Changes)
 	wire, err := call[syncResponse](ctx, c, "/v1/sync", req, progress)
 	if err != nil {
+		if api, ok := AsSyncConflict(err); ok && api.Completed != nil {
+			if !req.validCompleted(api.Completed) {
+				return SyncReport{}, &APIError{Status: api.Status, Code: "INVALID_RESPONSE", RequestID: api.RequestID}
+			}
+		}
 		return SyncReport{}, err
 	}
 	return req.report(wire)
+}
+
+func parseSyncResults(raw json.RawMessage) ([]SyncResult, bool) {
+	var rows []rawSyncResult
+	if json.Unmarshal(raw, &rows) != nil || rows == nil {
+		return nil, false
+	}
+	results := make([]SyncResult, len(rows))
+	for i, row := range rows {
+		if !syncText(row.ID) {
+			return nil, false
+		}
+		item := SyncResult{ID: row.ID, Status: row.Status}
+		switch row.Status {
+		case "created", "updated", "unchanged":
+			if json.Unmarshal(row.Revision, &item.Revision) != nil || !syncText(item.Revision) {
+				return nil, false
+			}
+		case "removed":
+			if row.Revision != nil {
+				return nil, false
+			}
+		default:
+			return nil, false
+		}
+		results[i] = item
+	}
+	return results, true
+}
+
+func (req SyncRequest) validCompleted(completed []SyncResult) bool {
+	if !req.ReportPartial || req.DryRun || len(completed) >= len(req.Changes) {
+		return false
+	}
+	for i, item := range completed {
+		change := req.Changes[i]
+		if item.ID != change.ID || (item.Status == "removed") != (change.Op == "remove") {
+			return false
+		}
+		switch item.Status {
+		case "created":
+			if change.ExpectedRevision != "" {
+				return false
+			}
+		case "updated":
+			if change.ExpectedRevision == "" || item.Revision == change.ExpectedRevision {
+				return false
+			}
+		case "unchanged":
+			if change.ExpectedRevision != "" && item.Revision != change.ExpectedRevision {
+				return false
+			}
+		case "removed":
+			if item.Revision != "" {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func syncText(s string) bool {
