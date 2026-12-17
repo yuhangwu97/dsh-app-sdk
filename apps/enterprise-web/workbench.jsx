@@ -210,7 +210,7 @@ function Frame({ sidebar, panel, children }) {
   const [layoutInfo, setLayoutInfo] = useState({
     viewportWidth: innerWidth,
     sidebar: 264,
-    rightbar: 332,
+    rightbar: 336,
     narrowExpanded: false,
   })
 
@@ -267,7 +267,7 @@ function Frame({ sidebar, panel, children }) {
 }
 
 /* ==========================================================================
-   Session Unlock Dialog
+   Hardware-Key-Grade Session Unlock Dialog
    ========================================================================== */
 
 function LoginDialog({ onConnect, onClose }) {
@@ -276,11 +276,19 @@ function LoginDialog({ onConnect, onClose }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [reveal, setReveal] = useState(false)
+  // Store only derived validation metadata — never hold raw token in React state.
+  const [tokenCheck, setTokenCheck] = useState({ length: 0, valid: false })
 
   useEffect(() => {
     fieldRef.current?.focus()
     return () => requestRef.current?.abort()
   }, [])
+
+  function handleInputChange(event) {
+    const trimmed = event.currentTarget.value.trim()
+    setTokenCheck({ length: trimmed.length, valid: TOKEN_PATTERN.test(trimmed) })
+    if (error) setError('')
+  }
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -289,9 +297,10 @@ function LoginDialog({ onConnect, onClose }) {
     const token = inputEl.value.trim()
     inputEl.value = ''
     setReveal(false)
+    setTokenCheck({ length: 0, valid: false })
 
     if (!TOKEN_PATTERN.test(token)) {
-      setError('令牌格式不符，请粘贴启动服务时设置的 DSH_SESSION_TOKEN（至少 32 位）。')
+      setError('令牌格式不符，请粘贴启动服务时设置的 DSH_SESSION_TOKEN（至少 32 位安全字符）。')
       fieldRef.current?.focus()
       return
     }
@@ -315,14 +324,31 @@ function LoginDialog({ onConnect, onClose }) {
   }
 
   return (
-    <Dialog title="连接企业工作台" icon="key" close={onClose}>
+    <Dialog title="零信任本地会话解锁" icon="shieldCheck" close={onClose}>
       <p className="wb-dialog-desc">
-        请输入启动本机服务时设置的 <span className="wb-mono">DSH_SESSION_TOKEN</span>，以解锁授权范围内的企业手册与能力。
+        请输入启动本机宿主网关时生成的 <span className="wb-mono">DSH_SESSION_TOKEN</span>，以在内存级隔离会话中解锁企业手册与受控能力。
       </p>
       <form className="wb-field" onSubmit={handleSubmit}>
-        <label className="wb-field-label" htmlFor="wb-session-token">
-          会话令牌
-        </label>
+        <div className="wb-field-label-row">
+          <label className="wb-field-label" htmlFor="wb-session-token">
+            会话令牌 (Bearer Token)
+          </label>
+          {tokenCheck.length > 0 ? (
+            tokenCheck.valid ? (
+              <span className="wb-format-badge wb-format-badge-ok">
+                <Icon name="check" />
+                <span>格式有效 · {tokenCheck.length} 位</span>
+              </span>
+            ) : (
+              <span className="wb-format-badge wb-format-badge-warn">
+                <span>{tokenCheck.length < 32 ? `至少 32 位（当前 ${tokenCheck.length}）` : '含非法字符'}</span>
+              </span>
+            )
+          ) : (
+            <span className="wb-format-badge">等待输入</span>
+          )}
+        </div>
+
         <div className="wb-password-wrap">
           <input
             ref={fieldRef}
@@ -335,6 +361,7 @@ function LoginDialog({ onConnect, onClose }) {
             spellCheck={false}
             maxLength={512}
             placeholder="粘贴 32 位以上随机 Bearer 令牌…"
+            onChange={handleInputChange}
             aria-invalid={Boolean(error)}
             aria-describedby={error ? 'wb-login-error' : 'wb-login-note'}
           />
@@ -356,8 +383,8 @@ function LoginDialog({ onConnect, onClose }) {
         )}
 
         <div id="wb-login-note" className="wb-security-note">
-          <Icon name="shield" />
-          <span>令牌仅驻留在当前页面内存中，绝不写入本地存储，刷新或锁定后立即清除。请勿在此输入模型 API 密钥。</span>
+          <Icon name="shieldCheck" />
+          <span>令牌仅驻留于当前页面内存，绝不写入本地存储或 Cookie，刷新或点击「锁定」后立即销毁。请勿输入上游模型 API 密钥。</span>
         </div>
 
         <footer className="wb-dialog-foot">
@@ -366,7 +393,7 @@ function LoginDialog({ onConnect, onClose }) {
           </button>
           <button type="submit" className="wb-btn wb-btn-primary" disabled={busy}>
             <Icon name={busy ? 'clock' : 'unlock'} />
-            <span>{busy ? '正在验证…' : '验证并连接'}</span>
+            <span>{busy ? '正在核验…' : '核验并解锁'}</span>
           </button>
         </footer>
       </form>
@@ -375,7 +402,7 @@ function LoginDialog({ onConnect, onClose }) {
 }
 
 /* ==========================================================================
-   Top Status Bar
+   Frosted Glass Top Status Bar
    ========================================================================== */
 
 function TopBar({
@@ -394,15 +421,17 @@ function TopBar({
   const toolCount = session?.tools.length ?? 0
 
   const healthLabel =
-    health === 'ok' ? '服务正常' : health === 'checking' ? '检测中' : '服务离线'
+    health === 'ok' ? '网关正常' : health === 'checking' ? '检测中' : '网关离线'
   const healthDot =
-    health === 'ok' ? 'wb-dot wb-dot-green' : health === 'checking' ? 'wb-dot wb-dot-pulse' : 'wb-dot wb-dot-red'
-  const healthPillClass =
     health === 'ok'
-      ? 'wb-status-pill wb-status-pill-compact-mobile'
+      ? 'wb-dot wb-dot-green'
       : health === 'checking'
-        ? 'wb-status-pill wb-status-pill-compact-mobile'
-        : 'wb-status-pill wb-status-pill-error wb-status-pill-compact-mobile'
+        ? 'wb-dot wb-dot-pulse-accent'
+        : 'wb-dot wb-dot-red'
+  const healthPillClass =
+    health === 'ok' || health === 'checking'
+      ? 'wb-status-pill wb-status-pill-compact-mobile'
+      : 'wb-status-pill wb-status-pill-error wb-status-pill-compact-mobile'
 
   return (
     <header className="wb-header">
@@ -484,11 +513,7 @@ function TopBar({
             <span className="wb-btn-label">锁定</span>
           </button>
         ) : (
-          <button
-            type="button"
-            className="wb-btn wb-btn-primary wb-btn-sm"
-            onClick={onLogin}
-          >
+          <button type="button" className="wb-btn wb-btn-primary wb-btn-sm" onClick={onLogin}>
             <Icon name="key" />
             <span>连接工作台</span>
           </button>
@@ -540,7 +565,7 @@ function Sidebar({
         {!rail && (
           <>
             <span className="wb-brand-badge">
-              <Mark />
+              <Mark tone="mono" />
             </span>
             <span className="wb-brand-text">
               <span className="wb-brand-name">DSH Workspace</span>
@@ -697,7 +722,7 @@ function Sidebar({
 }
 
 /* ==========================================================================
-   Elevated Prompt Composer
+   Floating Command Composer
    ========================================================================== */
 
 function Composer({
@@ -716,9 +741,9 @@ function Composer({
 
   const placeholder =
     mode === 'search'
-      ? '输入关键词检索企业手册原文（如：差旅报销、远程办公）…'
+      ? '输入关键词检索企业手册原文（如：差旅报销、远程办公、采购流程）…'
       : mode === 'ask'
-        ? '输入问题，基于授权手册生成带引用的回答…'
+        ? '输入问题，基于授权手册生成带可核验引用的回答…'
         : '输入业务任务，调用已授权工具执行并生成回执…'
 
   return (
@@ -796,7 +821,7 @@ function Composer({
 
       <div className="wb-composer-hint">
         <span className="wb-composer-hint-left">
-          <Icon name={mode === 'search' ? 'shield' : 'spark'} />
+          <Icon name={mode === 'search' ? 'shieldCheck' : 'spark'} />
           <span>
             {mode === 'search'
               ? '本地授权检索 · 不调用在线模型'
@@ -811,6 +836,8 @@ function Composer({
           <span>Shift+Enter 换行</span>
           <span>·</span>
           <span>/ 聚焦</span>
+          <span>·</span>
+          <span>⌘K 搜索</span>
         </span>
       </div>
     </>
@@ -949,7 +976,7 @@ function Workbench() {
     const threadId = activeThreadId ?? crypto.randomUUID()
     const turnId = crypto.randomUUID()
     const startedAt = performance.now()
-    const turn = { id: turnId, query, mode: selectedMode, time: Date.now() }
+    const turn = { id: turnId, query, mode: selectedMode, time: Date.now(), startedAt }
 
     setHistory(previous => {
       const existing = previous.find(t => t.id === threadId)
@@ -1039,10 +1066,12 @@ function Workbench() {
 
   const heroSubtitle =
     mode === 'search'
-      ? '在本地授权范围内检索企业手册原文，点击引用卡片即可在右侧检查器高亮核对。'
+      ? '基于本地授权范围秒级检索企业手册，点击编号证据源即可在右侧检查器高亮核对原文。'
       : mode === 'ask'
-        ? '基于授权手册片段生成结构化回答，每条结论均附带可追溯的章节引用与版本哈希。'
-        : '调用经审核的企业业务工具与插件，所有执行步骤与回执均在结果卡片中清晰展示。'
+        ? '基于授权手册片段生成结构化回答，每条结论均强制附带可追溯的章节引用与版本哈希。'
+        : '调用经审核的企业业务工具与插件，所有执行步骤与回执均在遥测栏中清晰呈现。'
+
+  const activeDetailId = openPanel && tab === '知识库' ? detail?.id ?? null : null
 
   return (
     <Frame
@@ -1086,6 +1115,7 @@ function Workbench() {
                   key={item.id}
                   item={item}
                   chapters={session?.chapters}
+                  activeDetailId={activeDetailId}
                   inspect={resolved => openInspector('知识库', resolved)}
                   onRetry={(q, m) => send(q, m)}
                 />
@@ -1097,11 +1127,13 @@ function Workbench() {
         <div className={hero.stack}>
           {!currentThread && (
             <div className="wb-hero">
-              <div className="wb-eyebrow">
-                <Icon name="spark" />
-                <span>DEEPSEEK HARNESS · ENTERPRISE</span>
+              <div className="wb-hero-pill">
+                <span className={healthStatus === 'ok' ? 'wb-dot wb-dot-pulse' : 'wb-dot wb-dot-amber'} />
+                <span>Zero-Trust Host Gateway</span>
+                <span className="wb-hero-pill-sep">·</span>
+                <span>内存级会话隔离</span>
               </div>
-              <h1 className={`${hero.headline} wb-hero-title`}>今天想检索或处理什么？</h1>
+              <h1 className={`${hero.headline} wb-hero-title`}>企业知识检索与受控智能体</h1>
               <p className="wb-hero-sub">{heroSubtitle}</p>
             </div>
           )}
@@ -1109,8 +1141,8 @@ function Workbench() {
           {!session && !currentThread && (
             <div className="wb-unlock-banner">
               <div className="wb-unlock-info">
-                <Icon name="shield" />
-                <span>连接本地会话令牌，解锁企业手册目录、检索与引用核对。</span>
+                <Icon name="shieldCheck" />
+                <span>输入本地会话令牌，解锁企业手册目录、检索与引用核对。</span>
               </div>
               <button type="button" className="wb-btn wb-btn-primary wb-btn-sm" onClick={() => setLoginOpen(true)}>
                 <Icon name="key" />

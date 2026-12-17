@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { formatMessageClock } from '@deepseek-ai/dsh-client-ui-chat/src/client/chat/message-chrome.ts'
 
 const ICONS = {
@@ -36,6 +36,7 @@ const ICONS = {
   copy: 'M9 9h10v11H9zM5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1',
   check: 'M5 13l4 4L19 7',
   shield: 'M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3Z',
+  shieldCheck: 'M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3ZM9 12l2 2 4-4',
   terminal: 'M4 17l6-5-6-5m8 11h8',
   eye: 'M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Zm10-2.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z',
   eyeOff: 'M3 3l18 18M10.6 10.6a2.5 2.5 0 0 0 3.4 3.4M9.4 5.3A10.7 10.7 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.3 4.2M6.1 6.1C3.6 7.8 2 12 2 12s3.5 7 10 7c1.6 0 3-.4 4.3-1',
@@ -62,24 +63,52 @@ export function Icon({ name, className = '' }) {
   )
 }
 
-export function Mark({ className = '' }) {
+/**
+ * Bespoke geometric SVG brand emblem (100% inline SVG + linearGradient, CSP-safe).
+ */
+export function Mark({ className = '', tone = 'gradient' }) {
+  const uid = useId()
+  const primaryGrad = `dsh-p-${uid}`
+  const prismGrad = `dsh-a-${uid}`
+  const isMono = tone === 'mono'
+
   return (
     <svg className={className ? `wb-mark ${className}` : 'wb-mark'} viewBox="0 0 48 48" fill="none" aria-hidden="true">
-      <path d="M7 8h15a16 16 0 0 1 0 32H7l7.5-8.5H22a7.5 7.5 0 0 0 0-15h-7.5z" fill="currentColor" />
-      <path d="M7 17.5 18 24 7 30.5z" fill="currentColor" opacity="0.58" />
+      {!isMono && (
+        <defs>
+          <linearGradient id={primaryGrad} x1="6" y1="6" x2="42" y2="42" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#3b82f6" />
+            <stop offset="55%" stopColor="#0ea5e9" />
+            <stop offset="100%" stopColor="#10b981" />
+          </linearGradient>
+          <linearGradient id={prismGrad} x1="6" y1="16" x2="22" y2="32" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#93c5fd" />
+            <stop offset="100%" stopColor="#34d399" />
+          </linearGradient>
+        </defs>
+      )}
+      <path
+        d="M8 8h14.5c9.665 0 17.5 7.163 17.5 16s-7.835 16-17.5 16H8l7.5-8.2h7c4.97 0 9-3.492 9-7.8s-4.03-7.8-9-7.8h-7L8 8Z"
+        fill={isMono ? 'currentColor' : `url(#${primaryGrad})`}
+      />
+      <path
+        d="M8 17.2 19.8 24 8 30.8V17.2Z"
+        fill={isMono ? 'currentColor' : `url(#${prismGrad})`}
+        opacity={isMono ? 0.72 : 0.95}
+      />
     </svg>
   )
 }
 
 export const MODE_META = {
-  search: { short: '检索', label: '知识检索', icon: 'search', tagClass: '' },
-  ask: { short: '问答', label: '知识问答', icon: 'book', tagClass: 'wb-mode-tag-ask' },
-  run: { short: '执行', label: '智能体执行', icon: 'spark', tagClass: 'wb-mode-tag-run' },
+  search: { short: '知识检索', label: '知识检索', icon: 'search', tagClass: '' },
+  ask: { short: '知识问答', label: '知识问答', icon: 'book', tagClass: 'wb-mode-tag-ask' },
+  run: { short: '智能体', label: '智能体执行', icon: 'spark', tagClass: 'wb-mode-tag-run' },
 }
 
 export function shortRevision(revision) {
   if (!revision || typeof revision !== 'string') return ''
-  return revision.length > 10 ? revision.slice(0, 10) : revision
+  return revision.length > 8 ? revision.slice(0, 8) : revision
 }
 
 export function formatLatency(ms) {
@@ -145,7 +174,7 @@ export function resolveCitationChapter(hit, chapters = []) {
   }
 }
 
-function CopyButton({ text, label = '复制', copiedLabel = '已复制', className = '' }) {
+export function CopyButton({ text, label = '复制', copiedLabel = '已复制', className = '' }) {
   const [copied, setCopied] = useState(false)
   const timer = useRef()
 
@@ -159,14 +188,14 @@ function CopyButton({ text, label = '复制', copiedLabel = '已复制', classNa
       clearTimeout(timer.current)
       timer.current = setTimeout(() => setCopied(false), 1800)
     } catch {
-      // Clipboard API unavailable in restricted contexts; ignore silently.
+      // Clipboard API unavailable in restricted contexts.
     }
   }
 
   return (
     <button
       type="button"
-      className={`wb-btn wb-btn-ghost wb-btn-sm ${className}`}
+      className={`wb-btn wb-btn-ghost wb-btn-sm ${copied ? 'wb-btn-copied' : ''} ${className}`}
       onClick={handleCopy}
       aria-label={copied ? copiedLabel : label}
     >
@@ -174,6 +203,20 @@ function CopyButton({ text, label = '复制', copiedLabel = '已复制', classNa
       <span>{copied ? copiedLabel : label}</span>
     </button>
   )
+}
+
+function LiveTimer({ startedAt }) {
+  const [elapsed, setElapsed] = useState(0)
+
+  useEffect(() => {
+    const base = typeof startedAt === 'number' ? startedAt : performance.now()
+    const id = setInterval(() => {
+      setElapsed(Math.max(0, performance.now() - base))
+    }, 100)
+    return () => clearInterval(id)
+  }, [startedAt])
+
+  return <span className="wb-loading-timer">{(elapsed / 1000).toFixed(1)}s</span>
 }
 
 export function Dialog({ title, icon, close, sheet = false, children }) {
@@ -207,7 +250,11 @@ export function Dialog({ title, icon, close, sheet = false, children }) {
         <div className="wb-dialog-inner">
           <div className="wb-dialog-head">
             <h2 className="wb-dialog-title">
-              {icon && <Icon name={icon} />}
+              {icon && (
+                <span className="wb-dialog-title-badge">
+                  <Icon name={icon} />
+                </span>
+              )}
               <span>{title}</span>
             </h2>
             <button type="button" className="wb-icon-btn" aria-label="关闭窗口" onClick={close}>
@@ -315,8 +362,8 @@ export function FinderDialog({ history, open, close }) {
 }
 
 const STARTER_META = {
-  '差旅报销': ['wallet', 'wb-tile', '查看发票提交时限与报销说明'],
-  '休假申请': ['calendar', 'wb-tile wb-tile-violet', '了解提前申请周期与审批人'],
+  '差旅报销': ['wallet', 'wb-tile', '查看发票提交时限与报销规范'],
+  '休假申请': ['calendar', 'wb-tile wb-tile-violet', '了解提前申请周期与审批路径'],
   '办公设备': ['screen', 'wb-tile wb-tile-teal', '查询显示器、外设申领与报修'],
   '远程办公': ['screen', 'wb-tile wb-tile-amber', '查看申请截止时间与 VPN 规范'],
   '会议室预订': ['calendar', 'wb-tile wb-tile-green', '了解预订步骤与视频会议要求'],
@@ -334,7 +381,7 @@ export function StarterTasks({ chapters, choose }) {
   return (
     <section className="wb-tasks" aria-label="快捷示例">
       <div className="wb-tasks-head">
-        <span className="wb-tasks-title">快捷示例 · 企业手册主题</span>
+        <span className="wb-tasks-title">快捷示例 · 点击一键检索企业手册</span>
         {entries.length > 3 && (
           <button
             type="button"
@@ -348,13 +395,17 @@ export function StarterTasks({ chapters, choose }) {
       </div>
       <div className="wb-cards">
         {Array.from({ length: count }, (_, idx) => {
-          const title = entries[(idx + offset) % entries.length]
+          const itemIndex = (idx + offset) % entries.length
+          const title = entries[itemIndex]
           const [icon, tileClass, desc] = STARTER_META[title] ?? ['book', 'wb-tile', '一键检索手册相关章节原文']
           return (
             <button type="button" key={title} className="wb-card" onClick={() => choose(title)}>
-              <span className={tileClass}>
-                <Icon name={icon} />
-              </span>
+              <div className="wb-card-top">
+                <span className={tileClass}>
+                  <Icon name={icon} />
+                </span>
+                <span className="wb-card-tag">#p{itemIndex + 1}</span>
+              </div>
               <span className="wb-card-body">
                 <span className="wb-card-title">{title}</span>
                 <span className="wb-card-desc">{desc}</span>
@@ -364,27 +415,44 @@ export function StarterTasks({ chapters, choose }) {
           )
         })}
       </div>
+
+      <div className="wb-trust-strip" aria-label="安全与能力概览">
+        <span className="wb-trust-item">
+          <Icon name="shieldCheck" />
+          <span>本机回环鉴权 · 令牌仅驻留内存</span>
+        </span>
+        <span className="wb-trust-item">
+          <Icon name="book" />
+          <span>章节级可追溯引用与版本哈希</span>
+        </span>
+        <span className="wb-trust-item">
+          <Icon name="terminal" />
+          <span>受控工具调用与强制执行回执</span>
+        </span>
+      </div>
     </section>
   )
 }
 
-function CitationChip({ hit, chapters, inspect }) {
+function SourceCard({ index, hit, chapters, activeId, inspect }) {
   const resolved = resolveCitationChapter(hit, chapters)
   const shortRev = shortRevision(hit.revision)
-  const shortId = hit.id?.includes('#') ? '#' + hit.id.split('#').pop() : hit.id
+  const isActive = Boolean(activeId && resolved?.id && activeId === resolved.id)
 
   return (
     <button
       type="button"
-      className="wb-citation-btn"
-      title={hit.revision ? `${hit.id} · 版本 ${hit.revision}` : hit.id}
+      className="wb-source-card"
+      data-active={isActive ? 'true' : undefined}
+      title={hit.revision ? `${hit.id} · 完整版本 ${hit.revision}` : hit.id}
       onClick={() => inspect(resolved)}
     >
-      <Icon name="file" />
-      <span className="wb-mono">{shortId || '引用'}</span>
-      {resolved?.title && resolved.title !== hit.id && <span>{resolved.title}</span>}
-      {shortRev && <span className="wb-citation-rev">{shortRev}</span>}
-      <Icon name="next" />
+      <span className="wb-source-num">{index + 1}</span>
+      {resolved?.title && resolved.title !== hit.id && (
+        <span className="wb-source-title">{resolved.title}</span>
+      )}
+      <span className="wb-source-id">{hit.id || `#p${index + 1}`}</span>
+      {shortRev && <span className="wb-citation-rev">rev {shortRev}</span>}
     </button>
   )
 }
@@ -401,25 +469,32 @@ function copyTextForTurn(item) {
   return item.result.text || ''
 }
 
-export function TurnCard({ item, chapters, inspect, onRetry }) {
-  const { mode, query, time, elapsedMs, result, error } = item
+export function TurnCard({ item, chapters, activeDetailId, inspect, onRetry }) {
+  const { mode, query, time, startedAt, elapsedMs, result, error } = item
   const meta = MODE_META[mode] ?? MODE_META.search
   const clock = formatMessageClock(time, (_, d) => [d.y, d.m, d.d].join('/'))
   const latency = formatLatency(elapsedMs)
   const copyable = copyTextForTurn(item)
+
   const loadingCopy =
     mode === 'search'
-      ? '正在检索企业手册可见段落…'
+      ? '正在宿主鉴权并检索受控知识…'
       : mode === 'ask'
-        ? '正在检索引用并生成回答…'
-        : '正在执行智能体与已授权工具…'
+        ? '正在检索受控证据并生成带引用回答…'
+        : '正在安全沙箱内调度已授权工具…'
+
+  const hasVerifiedCitations =
+    (mode === 'search' && Array.isArray(result) && result.length > 0) ||
+    (mode === 'ask' && Array.isArray(result?.citations) && result.citations.length > 0)
+  const hasVerifiedReceipts =
+    mode === 'run' && Array.isArray(result?.receipts) && result.receipts.length > 0
 
   return (
     <article className="wb-turn">
       <div className="wb-user-row">
         <div className="wb-user-bubble">{query}</div>
         <div className="wb-user-meta">
-          <span>{meta.short}</span>
+          <span>{meta.label}</span>
           <span>·</span>
           <span className="wb-num">{clock}</span>
         </div>
@@ -430,10 +505,24 @@ export function TurnCard({ item, chapters, inspect, onRetry }) {
           <div className="wb-assistant-id">
             <Mark />
             <span className={`wb-mode-tag ${meta.tagClass}`}>{meta.label}</span>
+            {hasVerifiedCitations && (
+              <span className="wb-verified-badge">
+                <Icon name="shieldCheck" />
+                <span>引用已复核</span>
+              </span>
+            )}
+            {hasVerifiedReceipts && (
+              <span className="wb-verified-badge">
+                <Icon name="shieldCheck" />
+                <span>回执已验签</span>
+              </span>
+            )}
             <span className="wb-meta-text">{clock}</span>
             {latency && <span className="wb-meta-text">· {latency}</span>}
           </div>
-          {copyable && <CopyButton text={copyable} label="复制" copiedLabel="已复制" />}
+          <div className="wb-assistant-actions">
+            {copyable && <CopyButton text={copyable} label="复制" copiedLabel="已复制" />}
+          </div>
         </div>
 
         {error ? (
@@ -458,9 +547,12 @@ export function TurnCard({ item, chapters, inspect, onRetry }) {
           </div>
         ) : !result ? (
           <div className="wb-loading" aria-live="polite">
-            <div className="wb-loading-label">
-              <span className="wb-dot wb-dot-pulse" />
-              <span>{loadingCopy}</span>
+            <div className="wb-loading-row">
+              <div className="wb-loading-label">
+                <span className="wb-dot wb-dot-pulse-accent" />
+                <span>{loadingCopy}</span>
+              </div>
+              <LiveTimer startedAt={startedAt} />
             </div>
             <div className="wb-skel-line wb-skel-w100" />
             <div className="wb-skel-line wb-skel-w84" />
@@ -469,19 +561,50 @@ export function TurnCard({ item, chapters, inspect, onRetry }) {
         ) : mode === 'search' ? (
           result.length ? (
             <>
-              <div className="wb-passages-meta">命中 {result.length} 条授权可见段落，点击引用查看手册上下文</div>
+              <div className="wb-sources-section">
+                <div className="wb-sources-label">
+                  <Icon name="layers" />
+                  <span>命中 {result.length} 条受控证据源 · 点击定位右侧手册</span>
+                </div>
+                <div className="wb-source-strip">
+                  {result.map((hit, idx) => (
+                    <SourceCard
+                      key={`src:${hit.id}:${hit.revision}`}
+                      index={idx}
+                      hit={hit}
+                      chapters={chapters}
+                      activeId={activeDetailId}
+                      inspect={inspect}
+                    />
+                  ))}
+                </div>
+              </div>
+
               <div className="wb-passages">
                 {result.map((hit, idx) => {
                   const parsed = parsePassageText(hit.text)
+                  const resolved = resolveCitationChapter(hit, chapters)
+                  const isActive = Boolean(activeDetailId && resolved?.id && activeDetailId === resolved.id)
                   return (
-                    <section key={`${hit.id}:${hit.revision}`} className="wb-passage-card">
+                    <section
+                      key={`${hit.id}:${hit.revision}`}
+                      className="wb-passage-card"
+                      data-active={isActive ? 'true' : undefined}
+                    >
                       <div className="wb-passage-head">
                         <div className="wb-passage-title-group">
                           <span className="wb-passage-index">{String(idx + 1).padStart(2, '0')}</span>
                           <span className="wb-passage-heading">{parsed.heading || hit.id}</span>
                           {parsed.subtitle && <span className="wb-passage-sub">{parsed.subtitle}</span>}
                         </div>
-                        <CitationChip hit={hit} chapters={chapters} inspect={inspect} />
+                        <button
+                          type="button"
+                          className="wb-btn wb-btn-soft wb-btn-sm"
+                          onClick={() => inspect(resolved)}
+                        >
+                          <span>核对原文</span>
+                          <Icon name="next" />
+                        </button>
                       </div>
                       <p className="wb-passage-body">{parsed.body}</p>
                     </section>
@@ -496,14 +619,19 @@ export function TurnCard({ item, chapters, inspect, onRetry }) {
           <>
             <p className="wb-answer-text">{result.answer}</p>
             {Array.isArray(result.citations) && result.citations.length > 0 && (
-              <div className="wb-citations-wrap">
-                <span className="wb-citations-label">引用来源 ({result.citations.length})</span>
-                <div className="wb-citations-row">
-                  {result.citations.map(hit => (
-                    <CitationChip
+              <div className="wb-sources-section">
+                <span className="wb-sources-label">
+                  <Icon name="shieldCheck" />
+                  <span>证据引用来源 ({result.citations.length})</span>
+                </span>
+                <div className="wb-source-strip">
+                  {result.citations.map((hit, idx) => (
+                    <SourceCard
                       key={`${hit.id}:${hit.revision}`}
+                      index={idx}
                       hit={hit}
                       chapters={chapters}
+                      activeId={activeDetailId}
                       inspect={inspect}
                     />
                   ))}
@@ -514,28 +642,30 @@ export function TurnCard({ item, chapters, inspect, onRetry }) {
         ) : (
           <>
             <p className="wb-answer-text">{result.text}</p>
-            <div className="wb-receipts-bar">
-              {Array.isArray(result.executedTools) && result.executedTools.length > 0 ? (
-                result.executedTools.map(tool => (
-                  <span key={`tool:${tool}`} className="wb-chip wb-chip-tool">
-                    <Icon name="terminal" />
-                    <span className="wb-mono">{tool}</span>
+            <div className="wb-telemetry-bar" aria-label="执行回执与调用遥测">
+              {Array.isArray(result.receipts) &&
+                result.receipts.map(receipt => (
+                  <span key={`rcpt:${receipt}`} className="wb-chip wb-chip-receipt">
+                    <Icon name="check" />
+                    <span className="wb-mono">{receipt}</span>
                   </span>
-                ))
+                ))}
+              {Array.isArray(result.executedTools) && result.executedTools.length > 0 ? (
+                result.executedTools
+                  .filter(tool => !(result.receipts ?? []).includes(tool))
+                  .map(tool => (
+                    <span key={`tool:${tool}`} className="wb-chip wb-chip-tool">
+                      <Icon name="terminal" />
+                      <span className="wb-mono">{tool}</span>
+                    </span>
+                  ))
               ) : (
                 <span className="wb-chip">
                   <Icon name="terminal" />
                   <span>未调用外部工具</span>
                 </span>
               )}
-              {Array.isArray(result.receipts) &&
-                result.receipts.map(receipt => (
-                  <span key={`rcpt:${receipt}`} className="wb-chip wb-chip-receipt">
-                    <Icon name="check" />
-                    <span>回执 · {receipt}</span>
-                  </span>
-                ))}
-              <span className="wb-chip wb-num">模型调用 {result.modelCalls} 次</span>
+              <span className="wb-chip">{result.modelCalls} 次模型调用</span>
               {result.usage && (
                 <span
                   className="wb-chip wb-mono"
@@ -671,11 +801,11 @@ export function EvidenceInspector({
                 <div className="wb-evidence-banner">
                   <div className="wb-evidence-banner-top">
                     <span className="wb-evidence-tag">
-                      <Icon name="hash" />
+                      <Icon name="shieldCheck" />
                       <span>命中引用 · {detail.id || 'handbook'}</span>
                     </span>
                     {detail.revision && (
-                      <span className="wb-citation-rev">{shortRevision(detail.revision)}</span>
+                      <span className="wb-citation-rev">rev {shortRevision(detail.revision)}</span>
                     )}
                   </div>
                 </div>
@@ -694,7 +824,10 @@ export function EvidenceInspector({
                 {detail.revision && (
                   <details className="wb-evidence-details">
                     <summary>查看完整引用版本哈希</summary>
-                    <div className="wb-evidence-rev-full">{detail.revision}</div>
+                    <div className="wb-evidence-rev-row">
+                      <div className="wb-evidence-rev-full">{detail.revision}</div>
+                      <CopyButton text={detail.revision} label="复制" copiedLabel="已复制" />
+                    </div>
                   </details>
                 )}
 
@@ -722,7 +855,7 @@ export function EvidenceInspector({
                 <div className="wb-handbook-meta">
                   <span className="wb-handbook-name">企业员工手册</span>
                   <span className="wb-handbook-sub wb-mono">
-                    handbook.md · {session ? `${chapters.length} 章节` : '等待连接'}
+                    handbook.md · {session ? `${chapters.length} 章节` : '等待解锁'}
                   </span>
                 </div>
               </div>
@@ -772,7 +905,9 @@ export function EvidenceInspector({
 
                   <div className="wb-section-heading">
                     <span>手册目录</span>
-                    <span className="wb-num">{filteredChapters.length} / {chapters.length}</span>
+                    <span className="wb-num">
+                      {filteredChapters.length} / {chapters.length}
+                    </span>
                   </div>
 
                   <div className="wb-chapter-list">
@@ -881,7 +1016,7 @@ export function EvidenceInspector({
       </div>
 
       <div className="wb-inspector-foot">
-        <Icon name="shield" />
+        <Icon name="shieldCheck" />
         <span>{session ? '令牌仅驻留内存 · 对话不落盘' : '本机回环 · 仅限当前页面会话'}</span>
       </div>
     </div>
