@@ -8,6 +8,18 @@ export const apiPages = [
   ['api', 'HTTP 接口与错误码', 'HTTP API & errors', 'docs/openapi.json'],
 ]
 
+export const studioPages = [
+  ['studio', '应用市场与 Agent 编排', 'App market and Agent studio'],
+  ['library', '企业知识库与检索调试', 'Enterprise knowledge library'],
+  ['extensions', '插件安装与版本锁定', 'Plugin installs and version locks'],
+  ['exchange', '私有市场与模板分发', 'Private market and template sharing'],
+  ['publishing', '灰度发布与版本回滚', 'Rollouts and rollback'],
+  ['runs', '多 Agent 协作与运行回放', 'Agent teams and run history'],
+  ['model-center', '模型路由与成本管理', 'Model routing and cost'],
+  ['onboarding', '企业开户与组织接入', 'Enterprise onboarding'],
+  ['studio-deploy', 'Docker 部署与生产配置', 'Docker and production setup'],
+]
+
 export const groups = [
   [
     ['入门与安装', 'Start here'],
@@ -19,16 +31,7 @@ export const groups = [
     ],
     'rocket',
   ],
-  [
-    ['企业应用', 'Enterprise apps'],
-    [
-      ['studio', '应用市场与 Agent 编排', 'App market and Agent studio'],
-      ['publishing', '灰度发布与版本回滚', 'Rollouts and rollback'],
-      ['onboarding', '企业开户与组织接入', 'Enterprise onboarding'],
-      ['model-center', '模型路由与成本管理', 'Model routing and cost'],
-    ],
-    'user',
-  ],
+  [['企业应用', 'Enterprise apps'], studioPages, 'user'],
   [['API 参考', 'API reference'], apiPages, 'boxes'],
   [
     ['开发与接入', 'Build an application'],
@@ -167,7 +170,8 @@ export const articles = [
 ]
 const localizedDocs = new Set([
   ...apiPages.map(([id]) => id),
-  'quickstart', 'workspace', 'studio', 'publishing', 'onboarding', 'model-center', 'service', 'node-api', 'enterprise-guide',
+  ...studioPages.map(([id]) => id),
+  'quickstart', 'workspace', 'service', 'node-api', 'enterprise-guide',
   'community', 'workflow', 'checkpoint', 'plugin-compatibility', 'ecosystem',
 ])
 export function sourceFor([id, , , src], lang) {

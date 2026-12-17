@@ -6,6 +6,9 @@ import type { Knowledge, Passage } from '../../contracts/knowledge.js'
 import type { Principal } from '../../contracts/principal.js'
 import { markdownKnowledge } from '../../knowledge/adapters/memory.js'
 import { workflow } from '../../orchestration/workflow.js'
+import type { RunLog } from './runs.js'
+import { extensionCenter, extensionData, type StudioExtension, type StudioPlugin, type StudioContext } from './extensions.js'
+export type { StudioPlugin, StudioContext } from './extensions.js'
 import { searchPlugins } from '../plugins/catalog.js'
 
 const key = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
@@ -20,14 +23,25 @@ const fields = {
 // Inline snapshots share the caller's identity and budget. They cannot embed a
 // plugin, a review, a reference to another app, or another snapshot.
 const portable = [
-  z.strictObject({ ...fields, kind: z.literal('retrieve'),
+  z.strictObject({ ...fields, kind: z.literal('retrieve'), source: z.literal('library').optional(),
     retries: z.int().min(0).max(2).optional(), onError: z.boolean().optional() }),
   z.strictObject({ ...fields, kind: z.literal('agent'), instruction: fields.instruction.min(1),
     repeat: z.int().min(1).max(4).optional(), until: z.string().trim().min(1).max(80).optional() }),
   z.strictObject({ ...fields, kind: z.literal('branch'), instruction: fields.instruction.min(1) }),
 ] as const
+const assignment = z.strictObject({
+  id: key,
+  role: fields.label,
+  task: fields.instruction.min(1),
+})
 const step = z.discriminatedUnion('kind', [
   ...portable,
+  z.strictObject({
+    ...fields, kind: z.literal('team'), instruction: fields.instruction.min(1),
+    members: z.array(assignment).min(2).max(4)
+      .refine(rows => new Set(rows.map(r => r.id)).size === rows.length)
+      .refine(rows => new Set(rows.map(r => r.role.toLowerCase())).size === rows.length),
+  }),
   z.strictObject({ ...fields, kind: z.literal('plugin'), plugin: key }),
   z.strictObject({ ...fields, kind: z.literal('review') }),
   z.strictObject({ ...fields, kind: z.literal('subflow'), instruction: z.literal(''),
@@ -76,6 +90,7 @@ function maxExecutions(items: StudioStep[]): number {
   let total = 0
   for (const item of items) {
     if (item.kind === 'subflow') total += 1 + maxExecutions(item.steps)
+    else if (item.kind === 'team') total += 1 + item.members.length
     else if (item.kind === 'agent') total += item.repeat ?? 1
     else if (item.kind === 'retrieve') total += 1 + (item.retries ?? 0)
     else total++
@@ -87,6 +102,7 @@ export const flowSteps = z.array(step).min(1).max(16)
 const grants = z.array(z.strictObject({ id: key, pin })).max(100)
 const releaseSchema = z.strictObject({ revision: z.int().positive(), steps: flowSteps, grants })
 export const studioData = z.strictObject({
+  extensions: extensionData.optional(),
   grants,
   installed: z.array(z.strictObject({
     id: key, template: key, steps: flowSteps,
@@ -123,27 +139,9 @@ export interface StudioTraceEntry {
   children?: StudioTraceEntry[]
 }
 
-export interface StudioContext {
-  principal: Principal
-  app: string
-  requestId: string
-  nodeId: string
-  input: string
-  instruction: string
-  signal: AbortSignal
-  checkAccess: () => Promise<void>
-}
-export interface StudioPlugin {
-  id: string
-  name: string
-  version: string
-  tools: readonly string[]
-  summary: string
-  /** A reviewed, host-bound operation. Never resolve module paths from a flow. */
-  execute: (context: StudioContext) => string | Promise<string>
-}
 export interface StudioOptions {
   plugins?: readonly StudioPlugin[]
+  extensions?: readonly StudioExtension[]
   /** Live adapters are only used by runPublished, never by the browser preview. */
   agent?: (context: StudioContext) => string | Promise<string>
   knowledge?: Knowledge
@@ -206,22 +204,26 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
     local.upsert({ tenant, id: doc.id, revision: doc.revision, markdown: doc.text })
   const registry = new Map(searchPlugins().map(item =>
     [item.id, describe({ ...item, name: item.package }, false)]))
-  const executors = new Map<string, StudioPlugin['execute']>()
+  const fixed = new Map<string, StudioPlugin['execute']>()
   for (const item of [...builtins, ...(options.plugins ?? [])]) {
-    if (!key.safeParse(item.id).success || executors.has(item.id) ||
+    if (!key.safeParse(item.id).success || fixed.has(item.id) ||
       !item.name?.trim() || !/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(item.version) ||
       !Array.isArray(item.tools) || !item.tools.length || item.tools.some(t => !key.safeParse(t).success) ||
       new Set(item.tools).size !== item.tools.length || typeof item.execute !== 'function')
       throw new AppError('INVALID_INPUT', 'Invalid studio plugin')
     registry.set(item.id, describe(item, true))
-    executors.set(item.id, item.execute)
+    fixed.set(item.id, item.execute)
+  }
+  const extensions = extensionCenter(options.extensions, fixed)
+  function resolve(id: string, data: StudioData) {
+    return extensions.describe(id, data) ?? registry.get(id)
   }
 
   function dependencies(steps: StudioStep[], data: StudioData) {
     const result = new Map<string, string>()
     for (const step of steps) {
       if (step.kind !== 'plugin') continue
-      const item = registry.get(step.plugin)
+      const item = resolve(step.plugin, data)
       if (!item?.available || !data.grants.some(g => g.id === item.id && g.pin === item.pin)) deny()
       result.set(item.id, item.pin)
     }
@@ -234,10 +236,14 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
     } catch { return false }
   }
   function view(data: StudioData, apps: { id: string; name: string }[]) {
+    const ids = new Set([...registry.keys(), ...extensions.ids, ...(data.extensions ?? []).map(row => row.id)])
     return {
       catalog: structuredClone(catalog),
-      plugins: structuredClone(Array.from(registry.values())),
-      grants: data.grants.filter(g => registry.get(g.id)?.pin === g.pin && registry.get(g.id)?.available).map(g => g.id),
+      plugins: structuredClone(Array.from(ids, id => resolve(id, data)!)),
+      grants: data.grants.filter(g => {
+        const entry = resolve(g.id, data)
+        return entry?.available && entry.pin === g.pin
+      }).map(g => g.id),
       installed: data.installed.map(item => ({
         id: item.id, template: item.template, name: apps.find(a => a.id === item.id)?.name ?? item.id,
         steps: item.steps, published: current(item, data),
@@ -247,131 +253,199 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
     }
   }
 
-  async function run(steps: StudioStep[], request: StudioInvocation, principal: Principal,
-    checkAccess: () => Promise<void>, signal: AbortSignal, previewOnly: boolean,
-    runAgent: StudioOptions['agent'] = agent, prefix = '',
-  ): Promise<{ output: string; trace: StudioTraceEntry[] }> {
-    const graph = plan(steps)
-    if (!graph) throw new AppError('INVALID_INPUT')
-    type Node = (typeof graph.layers)[number][number]
-    type Result = { output: string; next: string[]; children?: StudioTraceEntry[] }
-    const trace: StudioTraceEntry[] = []
-    const completed = new Map<string, Result>()
-    async function execute({ id, step, next }: Node, value: string, signal: AbortSignal): Promise<Result> {
-      if (value.length > 16000) throw new AppError('INVALID_OUTPUT')
-      const check = async () => {
-        signal.throwIfAborted()
-        await checkAccess()
-        signal.throwIfAborted()
-      }
-      await check()
-      const ctx = { principal, app: request.id, requestId: request.requestId, nodeId: prefix + id,
-        input: value, instruction: step.instruction, signal, checkAccess: check }
-      let output = value
-      let children: StudioTraceEntry[] | undefined
-      switch (step.kind) {
-        case 'branch':
-          next = [next[value.includes(step.instruction) ? 0 : 1]]
-          output = value
-          break
-        case 'retrieve': {
-          const index = previewOnly ? local : knowledge
-          if (!index) throw new AppError('NOT_CONFIGURED')
-          // Only retry the read itself. Session checks, quota enforcement and
-          // other errors must never be caught by the fallback path.
-          let hits: Passage[] = []
-          let busy = false
-          const retries = step.retries ?? 0
-          for (let attempt = 0; attempt <= retries; attempt++) {
-            if (attempt) {
-              await wait(100 * attempt, undefined, { signal })
-              await check()
-            }
-            try {
-              hits = await index.search(step.instruction || value, principal, 3)
-              break
-            } catch (error) {
-              if (!(error instanceof AppError && error.code === 'TENANT_BUSY')) throw error
-              if (attempt < retries) continue
-              if (!step.onError) throw error
-              busy = true
-            }
-          }
-          if (step.onError) next = [next[hits.length ? 0 : 1]]
-          if (hits.length) output = [value, ...hits.map(h => `[${h.id} · ${h.revision}] ${h.text}`)].join('\n')
-          else if (step.onError) output = busy ? '[检索异常 · 服务繁忙]' : '[检索异常 · 未命中]'
-          else if (previewOnly) output = value + '\n（未命中预览资料）'
-          else throw new AppError('INSUFFICIENT_EVIDENCE')
-          break
-        }
-        case 'agent': {
-          if (!previewOnly && !runAgent) throw new AppError('NOT_CONFIGURED')
-          const limit = step.repeat ?? 1
-          for (let i = 1; i <= limit; i++) {
-            if (i > 1) await check()
-            const nodeId = limit > 1 ? ctx.nodeId + '#' + i : ctx.nodeId
-            output = previewOnly ? `[提示词预览] ${step.instruction}\n${output}`
-              : await runAgent!({ ...ctx, input: output, nodeId })
-            if (typeof output !== 'string' || !output.trim() || output.length > 16000)
-              throw new AppError('INVALID_OUTPUT')
-            if (previewOnly && limit > 1) {
-              children ??= []
-              children.push({ id: nodeId, kind: 'agent', label: '第 ' + i + ' 轮', output })
-            }
-            if (step.until && output.includes(step.until)) break
-          }
-          break
-        }
-        case 'subflow': {
-          const nested = await run(step.steps, { ...request, input: value }, principal, checkAccess,
-            signal, previewOnly, runAgent, ctx.nodeId + '/')
-          output = nested.output
-          if (previewOnly) children = nested.trace
-          break
-        }
-        case 'plugin': {
-          const execute = executors.get(step.plugin)
-          if (!execute) deny()
-          output = previewOnly && !builtins.some(item => item.id === step.plugin)
-            ? `[仅预览，未调用 ${step.plugin}]\n${value}` : await execute(ctx)
-          break
-        }
-        case 'review':
-          output = [previewOnly ? '[预览，未提交审批]' : '[待人工复核]', step.instruction, value].filter(Boolean).join('\n')
-      }
-      if (typeof output !== 'string' || !output.trim() || output.length > 16000)
-        throw new AppError('INVALID_OUTPUT')
-      await check()
-      return { output, next, children }
+  // Snapshot executable identities per invocation. Concurrent requests must never
+  // share a mutable executor map when a tenant updates an installed release.
+  function bind(snapshot: StudioData) {
+    const executors = new Map(fixed)
+    for (const row of snapshot.extensions ?? []) {
+      const current = extensions.active(row)
+      if (current) executors.set(row.id, current.execute)
+      else executors.delete(row.id)
     }
-    // A join only receives active edges. Stable parent order is independent of worker completion.
-    for (const layer of graph.layers) {
-      const jobs = new Map<Node, string>()
-      for (const node of layer) {
-        const inputs = node.parents.flatMap(id => {
-          const result = completed.get(id)
-          return result?.next.includes(node.id) ? [result.output] : []
-        })
-        if (!node.parents.length) inputs.push(request.input)
-        if (inputs.length) jobs.set(node, inputs.join('\n\n'))
+
+    async function run(steps: StudioStep[], request: StudioInvocation, principal: Principal,
+      checkAccess: () => Promise<void>, signal: AbortSignal, previewOnly: boolean,
+      runAgent: StudioOptions['agent'] = agent,
+      runtime: { library?: Knowledge; log?: RunLog } = {}, prefix = '',
+    ): Promise<{ output: string; trace: StudioTraceEntry[] }> {
+      const graph = plan(steps)
+      if (!graph) throw new AppError('INVALID_INPUT')
+      type Node = (typeof graph.layers)[number][number]
+      type Result = { output: string; next: string[]; children?: StudioTraceEntry[] }
+      const trace: StudioTraceEntry[] = []
+      const completed = new Map<string, Result>()
+      async function measured<T>(id: string, kind: StudioStep['kind'], signal: AbortSignal, fn: () => Promise<T>) {
+        const finish = runtime.log?.enter(id, kind)
+        try {
+          const result = await fn()
+          finish?.()
+          return result
+        } catch (error) {
+          finish?.({ error, aborted: signal.aborted })
+          throw error
+        }
       }
-      if (!jobs.size) continue
-      const tasks = Object.fromEntries(Array.from(jobs, ([node, value]) => [
-        node.id, (_: string, ctx: { signal: AbortSignal }) => execute(node, value, ctx.signal),
-      ] as const))
-      // An inner graph shares the worker slot of its wrapper.
-      const results = await workflow<string>().parallel(tasks, { concurrency: prefix ? 1 : 4 })
-        .run(request.input, principal, signal)
-      for (const { id, step } of jobs.keys()) {
-        const result = results[id]
-        completed.set(id, result)
-        trace.push({ id: prefix + id, kind: step.kind, label: step.label, output: result.output,
-          ...(result.children && { children: result.children }) })
+      async function execute({ id, step, next }: Node, value: string, signal: AbortSignal,
+        teamConcurrency: number): Promise<Result> {
+        if (value.length > 16000) throw new AppError('INVALID_OUTPUT')
+        const check = async () => {
+          signal.throwIfAborted()
+          await checkAccess()
+          signal.throwIfAborted()
+        }
+        await check()
+        const ctx = { principal, app: request.id, requestId: request.requestId, nodeId: prefix + id,
+          input: value, instruction: step.instruction, signal, checkAccess: check }
+        let output = value
+        let children: StudioTraceEntry[] | undefined
+        switch (step.kind) {
+          case 'branch':
+            next = [next[value.includes(step.instruction) ? 0 : 1]]
+            output = value
+            break
+          case 'retrieve': {
+            const index = step.source === 'library' ? runtime.library : previewOnly ? local : knowledge
+            if (!index) throw new AppError('NOT_CONFIGURED')
+            // Only retry the read itself. Session checks, quota enforcement and
+            // other errors must never be caught by the fallback path.
+            let hits: Passage[] = []
+            let busy = false
+            const retries = step.retries ?? 0
+            for (let attempt = 0; attempt <= retries; attempt++) {
+              if (attempt) {
+                await wait(100 * attempt, undefined, { signal })
+                await check()
+              }
+              try {
+                hits = await index.search(step.instruction || value, principal, 3)
+                break
+              } catch (error) {
+                if (!(error instanceof AppError && error.code === 'TENANT_BUSY')) throw error
+                if (attempt < retries) continue
+                if (!step.onError) throw error
+                busy = true
+              }
+            }
+            if (step.onError) next = [next[hits.length ? 0 : 1]]
+            if (hits.length) output = [value, ...hits.map(h => `[${h.id} · ${h.revision}] ${h.text}`)].join('\n')
+            else if (step.onError) output = busy ? '[检索异常 · 服务繁忙]' : '[检索异常 · 未命中]'
+            else if (previewOnly) output = value + '\n（未命中预览资料）'
+            else throw new AppError('INSUFFICIENT_EVIDENCE')
+            break
+          }
+          case 'agent': {
+            if (!previewOnly && !runAgent) throw new AppError('NOT_CONFIGURED')
+            const limit = step.repeat ?? 1
+            for (let i = 1; i <= limit; i++) {
+              if (i > 1) await check()
+              const nodeId = limit > 1 ? ctx.nodeId + '#' + i : ctx.nodeId
+              const perform = async () => {
+                const text = previewOnly ? `[提示词预览] ${step.instruction}\n${output}`
+                  : await runAgent!({ ...ctx, input: output, nodeId })
+                if (typeof text !== 'string' || !text.trim() || text.length > 16000)
+                  throw new AppError('INVALID_OUTPUT')
+                return text
+              }
+              output = limit > 1 ? await measured(nodeId, 'agent', signal, perform) : await perform()
+              if (previewOnly && limit > 1) {
+                children ??= []
+                children.push({ id: nodeId, kind: 'agent', label: '第 ' + i + ' 轮', output })
+              }
+              if (step.until && output.includes(step.until)) break
+            }
+            break
+          }
+          case 'team': {
+            if (!previewOnly && !runAgent) throw new AppError('NOT_CONFIGURED')
+            // Peers see only the same upstream value, never unrelated branches or the original
+            // request before redaction. The coordinator sees the context and ordered reports.
+            const dispatch = (member: string, role: string, task: string, input: string, worker: AbortSignal) => {
+              const nodeId = ctx.nodeId + '/' + member
+              const instruction = '角色：' + role + '\n任务：' + task
+              const checkMember = async () => {
+                worker.throwIfAborted()
+                await check()
+                worker.throwIfAborted()
+              }
+              return measured(nodeId, 'agent', worker, async () => {
+                if (input.length > 16000) throw new AppError('INVALID_OUTPUT')
+                await checkMember()
+                const text = previewOnly ? '[角色预览] ' + instruction + '\n' + input
+                  : await runAgent!({ ...ctx, role, instruction, input, nodeId, signal: worker, checkAccess: checkMember })
+                if (typeof text !== 'string' || !text.trim() || text.length > 16000)
+                  throw new AppError('INVALID_OUTPUT')
+                await checkMember()
+                return text
+              })
+            }
+            const tasks = Object.fromEntries(step.members.map(({ id, role, task }) => [
+              id, (input: string, worker: { signal: AbortSignal }) => dispatch(id, role, task, input, worker.signal),
+            ] as const))
+            const reports = await workflow<string>().parallel(tasks, { concurrency: teamConcurrency })
+              .run(value, principal, signal)
+            const shared = JSON.stringify({ context: value, reports: step.members.map(({ id, role }) => ({
+              role, output: reports[id],
+            })) })
+            output = await dispatch('@lead', '协作汇总', step.instruction, shared, signal)
+            if (previewOnly) children = step.members.map(({ id, role }) => ({
+              kind: 'agent', id: ctx.nodeId + '/' + id, label: role, output: reports[id],
+            }))
+            break
+          }
+          case 'subflow': {
+            const nested = await run(step.steps, { ...request, input: value }, principal, checkAccess,
+              signal, previewOnly, runAgent, runtime, ctx.nodeId + '/')
+            output = nested.output
+            if (previewOnly) children = nested.trace
+            break
+          }
+          case 'plugin': {
+            const execute = executors.get(step.plugin)
+            if (!execute) deny()
+            output = previewOnly && !builtins.some(item => item.id === step.plugin)
+              ? `[仅预览，未调用 ${step.plugin}]\n${value}` : await execute(ctx)
+            break
+          }
+          case 'review':
+            output = [previewOnly ? '[预览，未提交审批]' : '[待人工复核]', step.instruction, value].filter(Boolean).join('\n')
+        }
+        if (typeof output !== 'string' || !output.trim() || output.length > 16000)
+          throw new AppError('INVALID_OUTPUT')
+        await check()
+        return { output, next, children }
       }
+      // A join only receives active edges. Stable parent order is independent of worker completion.
+      for (const layer of graph.layers) {
+        const jobs = new Map<Node, string>()
+        for (const node of layer) {
+          const inputs = node.parents.flatMap(id => {
+            const result = completed.get(id)
+            return result?.next.includes(node.id) ? [result.output] : []
+          })
+          if (!node.parents.length) inputs.push(request.input)
+          if (inputs.length) jobs.set(node, inputs.join('\n\n'))
+        }
+        if (!jobs.size) continue
+        const tasks = Object.fromEntries(Array.from(jobs, ([node, value]) => [
+          node.id, (_: string, ctx: { signal: AbortSignal }) =>
+            measured(prefix + node.id, node.step.kind, ctx.signal, () =>
+              execute(node, value, ctx.signal, jobs.size === 1 && !prefix ? 4 : 1)),
+        ] as const))
+        // An inner graph shares the worker slot of its wrapper.
+        const results = await workflow<string>().parallel(tasks, { concurrency: prefix ? 1 : 4 })
+          .run(request.input, principal, signal)
+        for (const { id, step } of jobs.keys()) {
+          const result = results[id]
+          completed.set(id, result)
+          trace.push({ id: prefix + id, kind: step.kind, label: step.label, output: result.output,
+            ...(result.children && { children: result.children }) })
+        }
+      }
+      const output = completed.get(graph.exit)?.output
+      if (!output) throw new AppError('INVALID_OUTPUT')
+      return { output, trace }
     }
-    const output = completed.get(graph.exit)?.output
-    if (!output) throw new AppError('INVALID_OUTPUT')
-    return { output, trace }
+    return { run }
   }
-  return { registry, catalog, dependencies, current, view, run }
+  return { resolve, extensions, catalog, dependencies, current, view, bind }
 }

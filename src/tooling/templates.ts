@@ -7,6 +7,7 @@ import { AppError } from '../contracts/errors.js'
 
 const templates = ['knowledge', 'general', 'support', 'approval', 'enterprise']
 const enterpriseFiles = [
+  'extensions.mjs', 'studio-access.mjs', 'setup.mjs', 'serve-studio.mjs', 'compose.yaml', 'Dockerfile', 'Dockerfile.dockerignore',
   'enterprise.md', 'business.mjs', 'handbook.md', 'studio-host.mjs', 'onboarding.mjs',
   '.dsh/skills/policy-review/SKILL.md', '.dsh/skills/case-handoff/SKILL.md',
   '.dsh/skills/review-plan/SKILL.md',
@@ -24,6 +25,12 @@ async function snapshotPreview(file: string) {
     'apps/console/index.html',
     'apps/console/app.js',
     'apps/console/style.css',
+    'apps/console/exchange.js',
+    'apps/console/exchange.css',
+    'apps/console/library.js',
+    'apps/console/library.css',
+    'apps/console/runs.js',
+    'apps/console/runs.css',
     'apps/console/directory.js',
     'apps/console/directory.css',
     'apps/console/costs.js',
@@ -79,15 +86,20 @@ export async function scaffoldApp(name: string, dir: string) {
     type: 'module',
     scripts: {
       start: 'node app.mjs',
-      ...(name === 'enterprise' ? { studio: 'dsh-app console --studio' } : {}),
+      ...(name === 'enterprise' ? {
+        studio: 'dsh-app console --studio',
+        setup: 'node setup.mjs',
+        deploy: 'node setup.mjs --deploy',
+        stop: 'docker compose --env-file .studio/config.env down',
+      } : {}),
       ...(pilot ? { test: 'node app.mjs --test' } : {}),
     },
-    dependencies: { [sdk]: archive ? 'file:./' + archive : version },
+    dependencies: { ...(name === 'enterprise' ? { pg: '8.23.1' } : {}), [sdk]: archive ? 'file:./' + archive : version },
   }
   const files = [
     ['app.mjs', await readFile(source, 'utf8')],
     ['package.json', JSON.stringify(pkg, null, 2) + '\n'],
-    ['.gitignore', 'node_modules/\n.env*\n'],
+    ['.gitignore', 'node_modules/\n.env*\n.studio/\n'],
   ]
   if (name === 'enterprise') {
     for (const file of enterpriseFiles) {

@@ -10,6 +10,7 @@ import { markdownKnowledge } from '../../knowledge/adapters/memory.js'
 import type { Passage } from '../../contracts/knowledge.js'
 import type { StudioProvider } from './cost.js'
 import type { StudioOptions } from './studio.js'
+import { demoExtensions } from './extensions.js'
 import { verifyEnterprise } from '../enterprise/verify.js'
 
 export interface ConsoleHttpOptions {
@@ -58,6 +59,12 @@ const files = new Map([
   ['/directory.css', ['directory.css', 'text/css']],
   ['/costs.js', ['costs.js', 'text/javascript']],
   ['/costs.css', ['costs.css', 'text/css']],
+  ['/exchange.js', ['exchange.js', 'text/javascript']],
+  ['/exchange.css', ['exchange.css', 'text/css']],
+  ['/library.js', ['library.js', 'text/javascript']],
+  ['/library.css', ['library.css', 'text/css']],
+  ['/runs.js', ['runs.js', 'text/javascript']],
+  ['/runs.css', ['runs.css', 'text/css']],
   ['/market.js', ['market.js', 'text/javascript']],
   ['/market.css', ['market.css', 'text/css']],
 ])
@@ -117,14 +124,16 @@ function handler(
       if (req.url === '/api/info' && req.method === 'GET') return reply(200, { demo })
       const write = req.url === '/api/action' && req.method === 'POST'
       const run = req.url === '/api/studio/run' && req.method === 'POST'
-      if (!write && !run && !(req.url === '/api/state' && req.method === 'GET'))
+      const inspect = req.url === '/api/library/inspect' && req.method === 'POST'
+      const offers = req.url === '/api/templates/offers' && req.method === 'POST'
+      if (!write && !run && !inspect && !offers && !(req.url === '/api/state' && req.method === 'GET'))
         return reply(404, { code: 'NOT_FOUND' })
       const authHeaders = req.headersDistinct.authorization
       const token = authHeaders?.length === 1
         ? authHeaders[0].match(/^Bearer ([a-zA-Z0-9._~+/-]{1,8192}=*)$/i)?.[1]
         : undefined
       if (!token) return reply(401, { code: 'DENIED' })
-      const deadline = AbortSignal.timeout(15000)
+      const deadline = AbortSignal.timeout(write ? 190000 : 15000)
       const controller = new AbortController()
       const signal = AbortSignal.any([deadline, controller.signal])
       res.on('close', () => controller.abort())
@@ -141,7 +150,7 @@ function handler(
       const binding = consoles.get(who.tenant)
       if (!binding) throw new AppError('DENIED')
       const { console: admin, name: tenantName } = binding
-      if (write || run) {
+      if (write || run || inspect || offers) {
         const expected = req.headersDistinct['x-console-tenant']
         const required = tenantName !== undefined && !(demo && !publishOrigin && who.tenant === 'demo')
         if (expected ? expected.length !== 1 || expected[0] !== who.tenant : required)
@@ -151,6 +160,29 @@ function handler(
         const next = await auth()
         if (!next || next.tenant !== who.tenant || next.user !== who.user)
           throw new AppError('DENIED')
+      }
+      if (offers) {
+        const { version } = await body(req)
+        const verify = async () => {
+          await guard()
+          const snapshot = await admin.view(who)
+          if (snapshot.role !== 'admin' || snapshot.policy.paused) throw new AppError('DENIED')
+          if (snapshot.version !== version) throw new AppError('REVISION_CONFLICT')
+        }
+        await verify()
+        const incoming = []
+        for (const [id, source] of consoles) {
+          if (id === who.tenant) continue
+          incoming.push(...await source.console.sharedTemplates(who.tenant))
+          if (incoming.length > 200) throw new AppError('QUOTA_EXCEEDED')
+        }
+        await verify()
+        return reply(200, { incoming })
+      }
+      if (inspect) {
+        const result = await admin.inspect(who, await body(req), guard)
+        await guard()
+        return reply(200, result)
       }
       if (run) {
         const input = await body(req)
@@ -178,6 +210,7 @@ function handler(
           return reply(400, { code })
         case 'TENANT_BUSY':
           return reply(429, { code })
+        case 'INSTALL_FAILED':
         case 'TOOL_FAILED':
         case 'MODEL_UNAVAILABLE':
         case 'INVALID_OUTPUT':
@@ -245,7 +278,7 @@ function demoStudio(tenant: string, previewDocuments: Passage[]): StudioOptions 
   for (const doc of previewDocuments)
     knowledge.upsert({ tenant, id: doc.id, revision: doc.revision, markdown: doc.text })
   return {
-    previewDocuments, knowledge,
+    previewDocuments, knowledge, extensions: demoExtensions(),
   }
 }
 
@@ -270,6 +303,7 @@ export async function startConsoleDemo(port = 0, studioOnly = false, appPort = 0
     tenant,
     store: memoryCheckpointStore(),
     providers: [demoProvider(false), demoProvider(true)],
+    templateRecipients: ['north'],
     studio: demoStudio(tenant, [
       { id: 'expenses', text: '差旅报销需在返程后 30 天内提交发票。', revision: 'v1' },
       { id: 'returns', text: '未拆封商品签收后 7 天内可申请退货，请提供订单号。', revision: 'v1' },
@@ -343,6 +377,7 @@ export async function startConsoleDemo(port = 0, studioOnly = false, appPort = 0
     tenant: 'north',
     store: memoryCheckpointStore(),
     providers: [demoProvider(false), demoProvider(true)],
+    templateRecipients: ['demo'],
     studio: demoStudio('north', [
       { id: 'expenses', text: '北辰制造差旅报销需在返程后 15 天内提交发票。', revision: 'v1' },
       { id: 'purchase', text: '备件采购需填写设备编号、零件规格和使用产线。', revision: 'v1' },

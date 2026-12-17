@@ -16,6 +16,18 @@
 | 调用已批准的 DSH 工具 | [loadApprovedPlugins](plugin-api.zh-CN.md#loadapprovedplugins) → [callPluginTool](plugin-api.zh-CN.md#callplugintool) | 清单、版本和工具名符合允许范围，调用结果通过业务校验 |
 | 给已有应用开放接口 | [createTenantGateway](gateway-api.zh-CN.md#createtenantgateway) → [createHttpHandler](gateway-api.zh-CN.md#createhttphandler) | 用两个不同权限的账号核对同一次查询，[完整服务示例](service.zh-CN.md) |
 
+## 企业控制台接口
+
+[部署向导](studio-deploy.zh-CN.md)可启动独立的管理端与员工应用。下表列出管理端入口。使用管理员 Bearer 会话，POST 请求以 JSON 提交，带当前控制台 `version` 和与会话一致的 `X-Console-Tenant` 请求头。遇到 409 时刷新快照并核对已有结果。
+
+| 任务 | SDK | 管理端 HTTP |
+| --- | --- | --- |
+| 插件安装、升级、锁定与卸载 | [StudioExtension](extensions.zh-CN.md#studioextension) → [instance.apply](extensions.zh-CN.md#instanceapply) | `POST /api/action`，选定目录中的 `pin`，安装后另行授权 |
+| 预览分段和检索 | [instance.inspect](library.zh-CN.md#instanceinspect) | `POST /api/library/inspect`，用 `preview` 预览或用 `search` 查已保存的资料 |
+| 多 Agent 分工 | [StudioStep](runs.zh-CN.md#studiostep) → [runStudio](studio.zh-CN.md#runstudio) | `POST /api/studio/run`，展开预览的 `trace[].children` |
+| 定位正式运行异常 | [instance.view](runs.zh-CN.md#instanceview) | `GET /api/state`，管理员和审计员可按请求号筛选 `runs` |
+| 分发私有模板 | [packStudioTemplate](exchange.zh-CN.md#packstudiotemplate) → [parseStudioTemplate](exchange.zh-CN.md#parsestudiotemplate) | `POST /api/templates/offers` 读取共享模板，`POST /api/action` 收录或安装 |
+
 ## 从本地调用开始
 
 把代码保存为 `lookup.mjs`，在装好 SDK 的目录执行 `node lookup.mjs`。这个示例不调用模型。实际应用中请从已验证的会话获取 `who`。
@@ -35,7 +47,7 @@ console.log(await kb.search('退货', who, 3))
 
 ## HTTP 和 SDK 的对应关系
 
-Go、Python、Java 和浏览器客户端通过业务后端调用网关。所有请求使用 POST，令牌放在 `Authorization: Bearer <session>` 中。表中只列出业务字段。HTTP 示例和错误码见[完整接口参考](https://yuhangwu97.github.io/dsh-app-sdk/docs/api/)。
+Go、Python、Java 和浏览器客户端通过业务后端调用网关。以下网关请求使用 POST，令牌放在 `Authorization: Bearer <session>` 中。表中只列出业务字段。HTTP 示例和错误码见[完整接口参考](https://yuhangwu97.github.io/dsh-app-sdk/docs/api/)。
 
 | HTTP | Node.js | 请求字段 | 用途 |
 | --- | --- | --- | --- |

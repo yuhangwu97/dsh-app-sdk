@@ -16,6 +16,18 @@ Import the functions you need from `@yuhangwu97/dsh-app-sdk` with Node.js 24.9+.
 | Call a reviewed DSH tool | [loadApprovedPlugins](plugin-api.md#loadapprovedplugins) → [callPluginTool](plugin-api.md#callplugintool) | Verify the manifest, versions, approved tools and business output |
 | Expose an API | [createTenantGateway](gateway-api.md#createtenantgateway) → [createHttpHandler](gateway-api.md#createhttphandler) | Compare the same request under two identities in the [service example](service.md) |
 
+## Enterprise console API
+
+Follow the [deployment guide](studio-deploy.md) for separate console and employee origins. These endpoints use the console origin and an administrator bearer session. Send JSON POST requests with the current console `version` and a matching `X-Console-Tenant` header. Refresh and reconcile stale state after a 409.
+
+| Task | SDK | Management HTTP |
+| --- | --- | --- |
+| Install, upgrade, lock or remove plugins | [StudioExtension](extensions.md#studioextension) → [instance.apply](extensions.md#instanceapply) | `POST /api/action` with a catalog `pin`. Grant access separately after installation |
+| Preview passages and inspect retrieval | [instance.inspect](library.md#instanceinspect) | `POST /api/library/inspect` with `preview` or `search` |
+| Assign roles | [StudioStep](runs.md#studiostep) → [runStudio](studio.md#runstudio) | `POST /api/studio/run`. Inspect `trace[].children` in the preview |
+| Diagnose published runs | [instance.view](runs.md#instanceview) | `GET /api/state`. Administrators and auditors can filter `runs` by request ID |
+| Distribute private templates | [packStudioTemplate](exchange.md#packstudiotemplate) → [parseStudioTemplate](exchange.md#parsestudiotemplate) | `POST /api/templates/offers` to list shared templates, then `POST /api/action` to import or install |
+
 ## Start with a local call
 
 Save as `lookup.mjs` and run `node lookup.mjs` after installing the SDK. No model is involved. Resolve who from a verified session in your application.

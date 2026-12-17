@@ -11,6 +11,8 @@ npm install --ignore-scripts
 npm run studio -- --port 18874 --app-port 18875
 ```
 
+To retain apps, documents and runs, use the [persistent deployment wizard](studio-deploy.md).
+
 In an existing Node.js project, install the rolling package directly.
 
 ```sh
@@ -25,8 +27,9 @@ Open `http://127.0.0.1:18874/#market`. Omit the port flags to get available port
 1. Choose 云帆科技 and the administrator role 管理员. Install 工单分流 with ID `triage` and open the editor. Each installation needs a unique ID within its tenant.
 2. Select the condition and preview `申请退款` to follow the refund path. Compare with `查询物流`. Both paths lead to manual review. Previews create no approval.
 3. Drag nodes to change their positions. Select the plus below a node and click a target to connect it. Disconnect or swap paths in the inspector. Pan the background, zoom, fit, undo or auto-arrange.
-4. Save a draft and reload. Publish and open the [release center](publishing.md) to run as an employee. New drafts leave the live revision unchanged. Restore the live graph to the canvas or export its JSON. Grants and plugin code are excluded.
+4. Save a draft and reload. Publish and open the [release center](publishing.md) to run as an employee. New drafts leave the live revision unchanged. Restore the live graph to the canvas or export its JSON. Grants and plugin code are excluded. Import the file into the [private catalog](exchange.md) or save a template directly from a saved draft.
 5. Install 项目周报 (`brief`) for a parallel example. Progress and risk extraction receive the same input. The summary combines their outputs in a stable order.
+6. Use 多 Agent to assign the same input to two to four roles, then define a coordinator task. Publish and run the app. Open [run history](runs.md) to inspect latency and status per role by request ID.
 
 ![Conditional routing on the canvas](assets/studio-canvas.png)
 
@@ -41,9 +44,11 @@ Other templates include expense review (`expense`), policy Q&A (`policy`), after
 
 ## Manage plugins
 
+The [trusted catalog](extensions.md) lets tenant administrators install, lock, upgrade and remove reviewed versions. Approve each version separately. Upgrading or removing a plugin revokes its previous grant. If only the canary depends on that plugin, only the canary is withdrawn.
+
 Approve `redact` in 插件管理中心. Install and publish `privacy`. Inspect the dependent apps before revoking access. Revocation drops affected releases and retains drafts. Re-approval requires explicit republication. The masking rules handle common email addresses and mainland Chinese mobile numbers only. The `text-stats` plugin retains the original input.
 
-Hosts review, install and register a community package before administrators can approve its use. After reviewing and installing `dsh-calc-tool@0.1.0`, use `studio.plugins = [await calculatorPlugin()]` from [studio-host.mjs](../examples/templates/studio-host.mjs), approve `calc` and add a plugin node. A published run can pass an expression like `1280 * 0.85` to [callPluginTool](plugin-api.md). The approval pin covers ID, name, version and tools. Verify package integrity separately.
+Hosts can also install and register a fixed version themselves. After reviewing and installing `dsh-calc-tool@0.1.0`, use `studio.plugins = [await calculatorPlugin()]` from [studio-host.mjs](../examples/templates/studio-host.mjs), approve `calc` and add a plugin node. A published run can pass an expression like `1280 * 0.85` to [callPluginTool](plugin-api.md). The approval pin covers ID, name, version and tools. Verify package integrity separately.
 
 Only administrators can install, preview, publish and change grants. Reviewers may approve others' requests. Auditors have read-only access. Members can run entitled apps via the backend and have no console access.
 
@@ -80,10 +85,11 @@ await admin.apply(who, { type: 'flow', id, steps, publish: true, version })
 | Method | Contract |
 | --- | --- |
 | `bootstrap(seed)` | Provision once with at least one active administrator. Repeated provisioning returns `REVISION_CONFLICT`. |
-| `view(who)` | Read `version` and `studio.catalog`, `installed`, `plugins`, `grants`. |
+| `view(who)` | Read `version` and `studio`. Administrators also see `library` and `templates`. Administrators and auditors receive `runs`. |
+| [inspect(who, input)](library.md#instanceinspect) | Administrators preview passages or search the tenant library using their own reader permissions. |
 | `apply(who, cmd)` | Return the next version. Budgets use integer millionths of one yuan. Set `publish: false` to save a draft. |
 | `apply(who, { type: 'grant', id, pin, enabled, version })` | Use the plugin's current pin. Set `enabled: false` to revoke. |
-| `runStudio(who, { id, steps, input, version })` | Return `output` and per-step outputs in `trace`. Only preview documents and built-ins run. No model, external plugin or approval submission. |
+| `runStudio(who, { id, steps, input, version })` | Return `output` and per-step outputs in `trace`. Retrieval uses preview documents or the selected tenant library. Only built-in plugins execute. No model, external plugin or approval submission. |
 | `runPublished(who, { id, input, requestId }, authorize, signal?)` | Server-side execution returns `revision`, `output`, a trace with step IDs, kinds and labels, and nullable `approvalId`. |
 
 ## runStudio
@@ -101,11 +107,13 @@ Use 1–16 nodes in a connected, acyclic graph with one entry and one exit. Each
 | Node | Contract |
 | --- | --- |
 | `agent` | `repeat` accepts 1–4 iterations, default 1. For two or more iterations, optional `until` accepts 1–80 trimmed UTF-16 units. Stop when the output contains this case-sensitive phrase. Access is rechecked before each call. Failures stop the loop. |
+| `team` | Top-level [role assignments](runs.md#studiostep) with `members` and a coordinator `instruction`. All roles inherit the caller’s permissions. |
+| `retrieve` source | Set `source: 'library'` to use the [tenant document library](library.md) exclusively. Omit it to use `previewDocuments` in preview and `studio.knowledge` in published runs. |
 | `retrieve` | `retries` accepts 0–2, default 0. Only `new AppError('TENANT_BUSY')` thrown by `knowledge.search` triggers retries, after 100 and 200 ms. Empty results are never retried. |
 | `retrieve` with `onError: true` | Requires two distinct targets in `next: [success, fallback]`. An empty result or exhausted busy retries sends only `[检索异常 · 未命中]` or `[检索异常 · 服务繁忙]` to the fallback. With fallback disabled, an empty live result raises `INSUFFICIENT_EVIDENCE`. Preview shows a notice. |
 | `subflow` | Requires `instruction: ''` and `steps`. Embed one level of sequential steps or a complete graph. It uses the calling app's identity, knowledge adapter and model configuration. Inner steps share one worker slot and are scheduled serially. |
 
-The maximum expanded count is 32. Count both routes, every iteration and retrieval attempt, each snapshot wrapper and all inner steps. Back edges are invalid. Authorization errors, expired sessions, cancellation, budget limits, approval errors, plugin failures and missing adapters cannot take the retrieval fallback. The studio never retries model calls, plugins or approvals.
+The maximum expanded count is 32. Count both routes, each team member and coordinator, every iteration and retrieval attempt, each snapshot wrapper and all inner steps. Back edges are invalid. Authorization errors, expired sessions, cancellation, budget limits, approval errors, plugin failures and missing adapters cannot take the retrieval fallback. The studio never retries model calls, plugins or approvals.
 
 Append this fragment to `expense.mjs`. The two previews should follow `lookup → answer → approval` and `lookup → missing → approval`. The last command saves the draft and leaves the existing release intact.
 
@@ -160,10 +168,10 @@ const host = createStudioHost({
 const result = await host.invoke(token, { id: 'expense', input, requestId }, signal)
 ```
 
-- `createMultiTenantConsoleHandler` routes by the verified session's tenant. Use Bearer authentication for `GET /api/state`, `POST /api/action` and preview-only `POST /api/studio/run`. POST requests must include JSON, the current version and `X-Console-Tenant`. On 403 review session and grants. On 409 reload and reconcile changes.
+- `createMultiTenantConsoleHandler` routes by the verified session's tenant. Use Bearer authentication for `GET /api/state`, `POST /api/action` and preview-only `POST /api/studio/run`. Use `POST /api/library/inspect` for passage previews and search, and `POST /api/templates/offers` for shared templates. POST requests must include JSON, the current version and `X-Console-Tenant`. On 403 review session and grants. On 409 reload and reconcile changes.
 
 ## runPublished
 
-- Every published step rechecks access, release and plugin grants. Callbacks receive `principal, app, requestId, nodeId, input, instruction, checkAccess, signal`. Recheck access before external operations and propagate cancellation. Missing live adapters return `NOT_CONFIGURED`.
+- Every published step rechecks access, release and plugin grants. Callbacks receive `principal, app, requestId, nodeId, input, instruction, checkAccess, signal`. Team dispatches also carry an optional `role` describing the assignment. Recheck access before external operations and propagate cancellation. Missing live adapters return `NOT_CONFIGURED`.
 - A final review creates a pending zero-amount approval. Store and display the draft securely by approval ID. Recheck the decision and authorization before business writes. No automatic payment or fulfillment occurs.
 - Integrate [reserve and settle](console.md) for paid calls. Implement host-side idempotency and reconciliation before retries. Use persistent tenant-bound storage and isolate plugin workers.

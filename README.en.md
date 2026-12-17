@@ -30,15 +30,19 @@ npm install --ignore-scripts
 npm run studio -- --port 18874 --app-port 18875
 ```
 
-Open `http://127.0.0.1:18874/#market`. Sign in as the 云帆科技 administrator. Install 工单分流, compare the two routes in the [canvas](docs/studio.md) and publish. Open the employee page in the release center and try `申请退款`. The local Agent echoes prompts without a model call. Demo data resets on shutdown.
+Open `http://127.0.0.1:18874/#market`. Sign in as the 云帆科技 administrator. Install 工单分流, compare the two routes in the [canvas](docs/studio.md) and publish. Open the employee page in the release center and try `申请退款`. Copy the request ID, refresh the console and replay the path in 运行调试. The demo simulates model calls and resets on shutdown.
 
 | Task | Start here |
 | --- | --- |
-| Build an app | [Templates, conditions, joins, bounded loops and subflows](docs/studio.md) |
+| Build an app | [Canvas, branches, loops and subflows](docs/studio.md) · [Agent assignments and coordination](docs/runs.md) |
+| Prepare data and tools | [Import documents, preview chunks and inspect search](docs/library.md) · [Install, upgrade and lock plugins](docs/extensions.md) |
+| Reuse templates | [Private catalog, JSON exchange and distribution to selected tenants](docs/exchange.md) |
 | Distribute a release | [Employee pages, APIs, embeds, canaries and rollback](docs/publishing.md) |
 | Connect an organization | [PostgreSQL provisioning, SSO sessions and member directory](docs/onboarding.md) |
-| Inspect model usage | [Route providers and review per-step tokens and estimates](docs/model-center.md) |
+| Diagnose and measure | [Trace failures and latency](docs/runs.md) · [Route models and review tokens and estimates](docs/model-center.md) |
 | Manage an enterprise | [Seat, app and budget limits, suspension and resumption](docs/publishing.md#tenant-quotas-and-suspension) |
+
+For persistent deployment, stop the demo first to free the default ports. Follow the [Docker guide](docs/studio-deploy.md) in the extracted directory. Configure with `npm run setup`, launch with `npm run deploy` and stop while retaining data with `npm run stop`.
 
 ![Conditional ticket routing](docs/assets/studio-canvas.png)
 

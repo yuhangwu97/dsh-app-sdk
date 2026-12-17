@@ -251,7 +251,7 @@ npm install --ignore-scripts
       <a class="btn" href="${downloads}SHA256SUMS">SHA-256</a><a class="btn" href="${downloads}SOURCE_COMMIT">Commit</a></nav>
       <div class="snippet"><div><span>Node.js 24.9+ · Bash</span><button class="copy" type="button">${icon('copy')}${t('复制', 'Copy')}</button></div><pre tabindex="0"><code>${commands}</code></pre></div>
       <p>${t('在空目录运行。提示时输入随机生成的 64 位十六进制令牌。打开终端显示的地址，用同一令牌连接后搜索“报销”。', 'Run in an empty directory. Enter a random 64-character hex token when prompted. Open the printed URL, connect with the same token and search for “expenses”.')}</p>
-      <nav class="jump"><a href="${home}docs/quickstart/">${t('接入指南', 'Quickstart')} ${icon('arrow')}</a><a href="${github}/tree/main/apps/enterprise-web">${t('前端源码', 'UI source')} ${icon('open')}</a><a href="#console">${t('固定版控制台', 'Pinned console')} ${icon('down')}</a></nav>
+      <nav class="jump"><a href="${home}docs/studio-deploy/">${t('Docker 部署', 'Docker setup')} ${icon('arrow')}</a><a href="${home}docs/quickstart/">${t('接入指南', 'Quickstart')} ${icon('arrow')}</a><a href="${github}/tree/main/apps/enterprise-web">${t('前端源码', 'UI source')} ${icon('open')}</a><a href="#console">${t('固定版控制台', 'Pinned console')} ${icon('down')}</a></nav>
     </div>
   </section>`
 }
@@ -288,6 +288,7 @@ export function landing(c) {
     <nav class="jump" aria-label="${t('插件开发', 'Plugin development')}">
       ${guide('docs/community/', '接入 npm 和 GitHub 包', 'Use npm and GitHub packages')}
       ${guide('preview/compatibility/', '检查插件兼容性', 'Check compatibility')}
+      ${guide('docs/extensions/', '安装、升级与锁定插件', 'Install, upgrade and pin plugins')}
       ${guide('docs/plugin-development/', '开发自己的插件', 'Build a plugin')}
     </nav>
   </section>
@@ -298,10 +299,13 @@ export function landing(c) {
         <p>${t('助手同时查退货政策和订单签收日期，算出剩余天数。这个示例在浏览器里使用合成数据，无需模型密钥。', 'The assistant checks a return policy and a delivery date in parallel, then calculates the days remaining. This browser demo uses synthetic data and needs no API key.')}</p>
         <div class="sdk-guides">
           ${guide('preview/#trial', '切换订单状态，查看执行记录', 'Try access denial and inspect the trace')}
+          ${guide('docs/library/', '导入企业文档并调试检索', 'Import documents and debug retrieval')}
           ${guide('docs/rag/', '接入 Dify 或 RAGFlow 知识库', 'Connect Dify or RAGFlow')}
           ${guide('docs/connectors/', '读取自己的业务数据', 'Read from your business APIs')}
           ${guide('docs/studio/', '在自由画布编排分支与并行路径', 'Build conditional and parallel paths')}
+          ${guide('docs/exchange/', '在私有市场分发应用模板', 'Share templates in a private market')}
           ${guide('docs/publishing/', '灰度发布员工应用与版本回滚', 'Roll out and roll back employee apps')}
+          ${guide('docs/runs/', '回放多 Agent 协作与失败节点', 'Trace Agent teams and inspect failures')}
           ${guide('docs/onboarding/', '企业开户与登录接入', 'Provision tenants and connect SSO')}
           ${guide('docs/model-center/', '切换模型与核对 Token 用量', 'Choose a model and review token usage')}
           ${guide('preview/workflow/', '在线体验工作流导出', 'Try the workflow exporter')}

@@ -30,15 +30,19 @@ npm install --ignore-scripts
 npm run studio -- --port 18874 --app-port 18875
 ```
 
-打开 `http://127.0.0.1:18874/#market`，选择云帆科技管理员，安装「工单分流」。在画布里分别试运行「申请退款」和「查物流」，观察命中的路径。发布后，从「发布中心」打开员工页，使用演示成员提交工单。演示 Agent 回显提示词，不调用模型，数据随进程退出清空。
+打开 `http://127.0.0.1:18874/#market`，选择云帆科技管理员，安装「工单分流」。在画布里分别试运行「申请退款」和「查物流」，观察命中的路径。发布后，从「发布中心」打开员工页，使用演示成员提交工单。记下请求号，刷新控制台，在「运行调试」中回放本次路径。演示在本机模拟推理，不调用外部模型，退出进程后清空数据。
 
 | 任务 | 开发指南 |
 | --- | --- |
-| 编排应用 | [8 个模板、条件分流、并行汇合、循环与子流程](docs/studio.zh-CN.md) |
+| 编排应用 | [自由画布、分支、循环与子流程](docs/studio.zh-CN.md) · [多 Agent 分工与汇总](docs/runs.zh-CN.md) |
+| 准备知识与工具 | [上传文档、预览分段、调试检索](docs/library.zh-CN.md) · [安装、升级和锁定插件](docs/extensions.zh-CN.md) |
+| 复用模板 | [私有市场、JSON 导入导出与跨企业分发](docs/exchange.zh-CN.md) |
 | 交付给员工 | [员工网页、API、门户嵌入、灰度与回滚](docs/publishing.zh-CN.md) |
 | 接入企业登录 | [PostgreSQL 开户、SSO 会话校验与组织目录](docs/onboarding.zh-CN.md) |
-| 核对用量 | [切换模型供应商，按应用、请求和节点核对 Token 与预估费用](docs/model-center.zh-CN.md) |
+| 排查与核算 | [定位失败节点与耗时](docs/runs.zh-CN.md) · [切换模型、核对 Token 与预估费用](docs/model-center.zh-CN.md) |
 | 管理企业 | [席位、应用数、预算上限与暂停恢复](docs/publishing.zh-CN.md#管理企业配额与暂停) |
+
+需要持久化部署时，先退出占用默认端口的演示进程。按 [Docker 部署指南](docs/studio-deploy.zh-CN.md)在解压目录执行 `npm run setup` 配置环境，用 `npm run deploy` 启动。`npm run stop` 停止服务并保留数据。
 
 ![工单分流的条件路径和复核节点](docs/assets/studio-canvas.png)
 

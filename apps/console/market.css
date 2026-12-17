@@ -151,3 +151,14 @@
   .mk-operation {grid-column: 2; text-align: left}
   .mk-operation:empty {display: none}
 }
+.mk-administration {display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; max-width:220px}
+.mk-release code {overflow-wrap:anywhere; white-space:normal}
+.mk-release summary {cursor:pointer; color:var(--green); font-size:13px}
+.mk-locked, .mk-upgrade {font-size:12px; font-weight:600; color:#416283}
+.mk-upgrade {color:var(--green)}
+@media (max-width:1040px) {
+  .mk-switch {max-width:100%; flex-wrap:wrap}
+}
+@media (max-width:720px) {
+  .mk-administration {justify-content:flex-start; max-width:none}
+}

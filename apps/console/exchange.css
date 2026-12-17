@@ -1,0 +1,18 @@
+.ex-toolbar,.ex-head,.ex-tabs,.ex-path,.ex-actions,.ex-icon{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.ex-toolbar{justify-content:space-between;margin-bottom:20px}
+.ex-toolbar input{max-width:260px;font-size:14px}
+.ex-tabs{gap:3px;border:1px solid var(--line);border-radius:10px;padding:3px;background:white}
+.ex-tabs button{border:none;padding:8px 12px;background:transparent;color:var(--muted)}
+.ex-tabs button[aria-pressed=true]{color:var(--green);background:var(--pale)}
+.ex-grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr));align-items:start}
+.ex-grid .empty{grid-column:1/-1;padding:64px 24px}
+.ex-icon{justify-content:center;width:42px;height:42px;border-radius:12px;background:#e3f4ee;color:var(--green)}
+.ex-card{padding:22px;display:grid;gap:16px;overflow-wrap:anywhere}
+.ex-head h2{margin:4px 0 0}
+.ex-card small{color:var(--muted);font-size:13px}
+.ex-path span{font-size:13px;padding:5px 8px;border-radius:6px;background:var(--bg);border:1px solid var(--line)}
+.ex-card summary{cursor:pointer;color:var(--green);font-size:14px}
+.ex-card code{display:block;margin-top:12px;font-size:12px;white-space:normal}
+.ex-card>.ex-actions:last-child{border-top:1px solid var(--line);padding-top:16px}
+.ex-code{font:12px/1.65 monospace;max-height:255px;white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere;background:#f1f6f5;border-radius:8px;padding:12px;text-align:left}
+@media(max-width:670px){.ex-toolbar input{max-width:none}.ex-card{padding:16px}.ex-tabs button{font-size:13px}}

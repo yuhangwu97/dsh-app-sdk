@@ -138,7 +138,9 @@ export function releases(ctx) {
     for (const step of steps) {
       const outputs = step.next?.map(id => labels.get(id)).join(' / ')
       const settings = [
-        step.plugin, step.repeat && '最多 ' + step.repeat + ' 轮', step.until && '结束条件「' + step.until + '」',
+        step.plugin, step.source === 'library' && '企业知识库',
+        ...((step.members ?? []).map(m => m.role + ' · ' + m.task)),
+        step.repeat && '最多 ' + step.repeat + ' 轮', step.until && '结束条件「' + step.until + '」',
         step.retries && '重试 ' + step.retries + ' 次', outputs && '→ ' + outputs,
       ].filter(Boolean)
       details.append(div('', node('strong', '', step.label), settings.length ? small(settings.join(' · ')) : null,

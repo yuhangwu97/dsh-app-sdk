@@ -1,3 +1,6 @@
+import { library } from './library.js'
+import { exchange } from './exchange.js'
+import { runs } from './runs.js'
 import { costs } from './costs.js'
 import { directory } from './directory.js'
 import { market, plugins } from './market.js'
@@ -15,6 +18,10 @@ let session = 0
 let demo = false
 const roles = { admin: '管理员', reviewer: '审批员', auditor: '审计员', member: '成员' }
 const actions = {
+  saveTemplate: '创建模板', importTemplate: '导入模板', installTemplate: '安装私有模板',
+  shareTemplate: '调整分发', removeTemplate: '移除模板',
+  saveDocument: '保存文档', removeDocument: '移除文档',
+  pluginInstall: '安装插件', pluginUpgrade: '升级插件', pluginRemove: '卸载插件', pluginLock: '修改版本锁',
   provider: '切换模型', rollout: '设置灰度', promote: '全量发布', cancelRollout: '撤回灰度', rollback: '回滚版本',
   quota: '调整企业配额', pause: '暂停企业业务', resume: '恢复企业业务',
   install: '安装应用', draft: '保存草稿', publish: '发布编排', unpublish: '下线编排',
@@ -56,6 +63,9 @@ const statuses = {
   waiting: '待验',
 }
 const paths = {
+  exchange: 'M3 7l9-5 9 5-9 5zM3 12l9 5 9-5M3 17l9 5 9-5',
+  runs: 'M2 12h5l3-9 4 18 3-9h5',
+  library: 'M3 4h6a3 3 0 0 1 3 3v14a4 4 0 0 0-4-3H3zM21 4h-6a3 3 0 0 0-3 3v14a4 4 0 0 1 4-3h5z',
   directory: 'M9 3h6v6H9zM12 9v4H5v3m7-3h7v3M2 16h6v5H2zm14 0h6v5h-6z',
   costs: 'M3 3v18h18M8 16v-5m5 5V6m5 10V9',
   releases: 'M4 13v7h16v-7M12 16V3m-6 6 6-6 6 6',
@@ -156,9 +166,12 @@ const latest = () => [...state.events].sort((a, b) => Date.parse(b.at) - Date.pa
 const program = {
   overview: ['工作总览', overview],
   market: ['应用市场', studioPage(market, '选择模板安装到当前企业，再配置步骤与发布版本。')],
+  exchange: ['私有市场', studioPage(exchange, '将已保存的编排制成独立模板，在企业内复用或分发给指定企业。')],
   designer: ['Agent 编排', studioPage(designer, '拖动节点调整布局，用连线设置分支和并行路径。试运行不调用模型。')],
   releases: ['发布中心', studioPage(releases, '管理灰度、全量发布和版本回滚，获取员工访问地址、API 和嵌入代码。')],
-  plugins: ['插件管理中心', studioPage(plugins, '按版本和工具范围授权。接入新的执行器需要由服务端审查并注册。')],
+  runs: ['运行调试', studioPage(runs, '查看员工应用的节点耗时与错误，按时间回放执行路径。')],
+  library: ['企业知识库', studioPage(library, '管理知识文档与可见成员，预览分段并调试检索结果。')],
+  plugins: ['插件管理中心', studioPage(plugins, '安装经过审核的插件，按版本和工具范围授权。')],
   tenants: ['企业与租户', studioPage(tenancy, '管理当前企业的资源上限和运行状态。切换企业时需要重新验证身份。')],
   directory: ['组织目录', studioPage(directory, '按部门查看人员分布，管理企业成员与访问权限。')],
   members: ['成员与权限', members],
@@ -221,7 +234,7 @@ async function request(credential, payload, path) {
     headers,
     method: payload ? 'POST' : 'GET',
     body: payload ? JSON.stringify(payload) : undefined,
-    signal: AbortSignal.timeout(20000),
+    signal: AbortSignal.timeout(['pluginInstall', 'pluginUpgrade'].includes(payload?.type) ? 200000 : 20000),
     cache: 'no-store',
     redirect: 'error',
     credentials: 'omit',
@@ -244,7 +257,7 @@ async function load(credential, payload) {
     if (current !== session) return
     if (!first && (result.tenant !== state.tenant || result.actor !== state.actor))
       return logout('会话身份已变化，请重新登录。')
-    if (payload?.type === 'install') selectedApp = payload.id
+    if (['install', 'installTemplate'].includes(payload?.type)) selectedApp = payload.id
     token = credential
     state = result
     el('token').value = ''
@@ -252,7 +265,7 @@ async function load(credential, payload) {
     editor.replaceChildren()
     if (payload) queries.delete(route())
     render()
-    if (!first) flash(payload?.type === 'install' ? '已安装应用，可进入 Agent 编排'
+    if (!first) flash(['install', 'installTemplate'].includes(payload?.type) ? '已安装应用，可进入 Agent 编排'
       : payload?.type === 'flow' ? (payload.publish ? '已发布新的流程版本' : '草稿已保存')
       : payload?.type === 'unpublish' ? '已下线，草稿已保留'
       : payload?.type === 'provider' ? '已切换企业默认模型'
@@ -269,6 +282,11 @@ async function load(credential, payload) {
     const conflict = e.message === 'REVISION_CONFLICT'
     const message = conflict
       ? '数据已变更，请刷新后核对再操作。'
+      : e.message === 'INSTALL_FAILED' ? '安装未完成，请核对服务端制品和依赖锁文件。'
+      : e.message === 'PLUGIN_CONFLICT' ? '当前版本已锁定或发生变化，请刷新确认后再操作。'
+      : e.message === 'QUOTA_EXCEEDED' && payload?.type === 'saveDocument' ? '超出知识库文档或分段容量，请拆分后再试。'
+      : e.message === 'QUOTA_EXCEEDED' && ['importTemplate', 'saveTemplate'].includes(payload?.type) ? '私有市场最多保存 40 份模板。'
+      : e.message === 'INVALID_INPUT' && payload?.type === 'importTemplate' ? '模板校验失败，请核对文件格式、编排和 SHA-256。'
       : e.message === 'DENIED'
         ? state?.policy.paused ? '当前企业已暂停业务，请核对权限或联系管理员。' : '当前账号没有操作权限。'
         : e.message === 'QUOTA_EXCEEDED'
@@ -328,10 +346,10 @@ function studioPage(draw, description) {
   return (main, title) => {
     const current = session
     const version = state.version
-    const run = async data => {
+    const query = path => async data => {
       if (pending || current !== session) throw Error('请等待当前操作完成。')
       try {
-        const result = await request(token, { ...data, version }, '/api/studio/run')
+        const result = await request(token, { ...data, version }, path)
         if (current !== session) throw Error('LOGIN')
         return result
       } catch (error) {
@@ -339,13 +357,15 @@ function studioPage(draw, description) {
         throw Error(({
           DENIED: '请检查当前角色和步骤所需的插件授权。',
           REVISION_CONFLICT: '应用配置已变更，请刷新后重试。',
-          INVALID_INPUT: '请核对输入、节点顺序和步骤配置。',
+          QUOTA_EXCEEDED: '超出文档、分段或分发容量，请拆分后再试。',
+          INVALID_INPUT: path === '/api/library/inspect' ? '请检查正文、段落长度和检索词。每段含标题最多 4000 字。' : '请核对输入、节点顺序和步骤配置。',
           INVALID_OUTPUT: '输出为空或过长，请缩短内容后重试。',
         })[error.message] || '试运行未完成，请检查网络或重新登录。')
       }
     }
     main.append(heading(title, description), draw({
-      state, run, flash, node, button, icon, money, admin, edit, field, idInput, textInput, toUnits,
+      run: query('/api/studio/run'), inspect: query('/api/library/inspect'), offers: query('/api/templates/offers'),
+      state, flash, node, button, icon, money, admin, edit, field, idInput, textInput, toUnits,
       badge, section, table, stat, switchTenant, demo, editMember, roles,
       selected: selectedApp, select: id => { if (current === session) selectedApp = id },
       apply: data => current === session && load(token, { ...data, version }),
@@ -682,7 +702,8 @@ function audit(main, title) {
           div('title', actions[e.action] ?? e.action, e.revision ? small([
             e.action === 'rollback' && e.sourceRevision && '从 v' + e.sourceRevision + ' 回滚至',
             'v' + e.revision, e.percent && '· ' + e.percent + '%',
-          ].filter(Boolean).join(' ')) : null),
+          ].filter(Boolean).join(' ')) : e.recipient ? small((e.enabled ? '分发至 ' : '撤回于 ') + e.recipient)
+            : e.pluginVersion ? small('v' + e.pluginVersion + (e.locked == null ? '' : e.locked ? ' · 已锁定' : ' · 已解锁')) : null),
           node('code', '', e.target),
         ]),
     ),

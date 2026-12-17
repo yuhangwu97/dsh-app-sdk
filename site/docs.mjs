@@ -1,4 +1,4 @@
-import { apiPages, groups, sourceFor } from './content.mjs'
+import { apiPages, groups, studioPages, sourceFor } from './content.mjs'
 
 export function docsNav({ home, t, icon }, pageId = '') {
   const active = id => id === pageId ? ' class="active" aria-current="page"' : ''
@@ -22,18 +22,18 @@ export function docsHome(c) {
   const links = groups.flatMap(([, rows]) => rows)
   const title = id => t(...links.find(([key]) => key === id).slice(1, 3))
   const paths = [
-    ['terminal', '接入已有系统', 'Integrate a service',
-      '用两个账号检索同一份资料，确认员工只能读到获准的段落。',
-      'Query the same policy as two employees and compare document access.',
-      ['service', 'enterprise-identity', 'rag']],
-    ['plug', '复用 DSH 插件', 'Reuse DSH plugins',
-      '从一次计算器调用开始，再为业务应用限定插件版本和工具范围。',
-      'Call a calculator, verify its output, then restrict approved tools and versions.',
-      ['community', 'ecosystem', 'plugin-compatibility']],
-    ['shield', '上线企业应用', 'Launch an enterprise app',
-      '接入企业登录，按成员灰度发布，核对每个应用的模型用量。',
-      'Connect employee identities, roll out a release and review usage per app.',
-      ['onboarding', 'publishing', 'model-center']],
+    ['book', '接入企业资料', 'Connect enterprise data',
+      '绑定员工身份，配置文档读者，核对员工能检索到的段落。',
+      'Bind employee identities, set document readers and verify access.',
+      ['onboarding', 'library', 'service']],
+    ['plug', '复用插件和模板', 'Reuse plugins and templates',
+      '接入 DSH 插件并锁定版本，再向指定企业分发应用草稿。',
+      'Connect DSH plugins, pin reviewed versions and share a draft.',
+      ['community', 'extensions', 'exchange']],
+    ['activity', '部署、发布与排障', 'Deploy and troubleshoot',
+      '部署工作台，小范围发布，按请求号定位失败节点。',
+      'Deploy the studio, stage a release and trace a failed request.',
+      ['studio-deploy', 'publishing', 'runs']],
   ]
   const card = ([symbol, zh, en, intro, introEn, ids]) =>
     `<section class="route-card"><div class="route-title">${icon(symbol)}<h3>${t(zh, en)}</h3></div>
@@ -126,16 +126,29 @@ export const oldFragments = {
 
 // Method names are the reference pages' second-level headings. Reuse their URLs in both languages.
 export function methodIndex({ home, t, icon, source, lang, sourceVersion, esc }, slug) {
-  const studio = groups.flatMap(([, items]) => items).filter(([id]) => ['studio', 'publishing', 'onboarding', 'model-center'].includes(id))
-  const rows = [...apiPages.slice(1), ...studio].map(row => {
+  const commands = {
+    library: ['instance.inspect', 'POST /api/library/inspect', 'saveDocument', 'removeDocument'],
+    extensions: ['instance.apply', 'pluginInstall', 'pluginUpgrade', 'pluginLock', 'pluginRemove', 'grant'],
+    exchange: ['instance.apply', 'saveTemplate', 'installTemplate', 'importTemplate', 'shareTemplate', 'removeTemplate'],
+    runs: ['instance.view', 'GET /api/state'],
+    publishing: [t('发布管理接口', 'Release management API'), 'POST /api/action', 'rollout', 'promote', 'cancelRollout', 'rollback'],
+  }
+  const rows = [...apiPages.slice(1), ...studioPages].map(row => {
     const [id, zh, en] = row
     const body = source(sourceFor(row, lang))
     const labels = id === 'api'
       ? Object.keys(JSON.parse(body).paths).map(path => 'POST ' + path)
       : [...body.matchAll(/^## ([\w.]+)$/gm)].map(match => match[1])
     const url = home + 'docs/' + id + '/'
-    const links = labels.map(label =>
-      `<a href="${url}#${encodeURIComponent(slug(label))}">${esc(label)}</a>`).join('')
+    const entries = labels.map(label => [label, label])
+    if (commands[id]) {
+      const [anchor, ...aliases] = commands[id]
+      for (const label of aliases) entries.push([label, anchor])
+    }
+    if (id === 'exchange') entries.push(['POST /api/templates/offers', 'instance.sharedTemplates'])
+    if (!entries.length) return ''
+    const links = entries.map(([label, anchor]) =>
+      `<a href="${url}#${encodeURIComponent(slug(anchor))}">${esc(label)}</a>`).join('')
     return `<section><a href="${url}">${t(zh,en)} ${icon('next')}</a><div>${links}</div></section>`
   }).join('')
   const hint = t('查找方法、类型或路径，例如 agent.run、/v1/search', 'Find a method, type or path, e.g. agent.run')

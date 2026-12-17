@@ -47,6 +47,10 @@ const providers = [
 
 `ctx` 包含 `principal`、`app`、`requestId`、`nodeId`、`instruction` 和 `input`。同一请求可能包含并行节点、循环和子流程。宿主可结合租户、成员、应用、请求号与节点路径生成幂等键，例如对子流程的 `reviewer/step-1#2` 保留完整路径。请勿将密钥或敏感信息放进标识符。
 
+### 核对多角色用量
+
+[团队节点](runs.zh-CN.md#studiocontext)把同一份输入交给 2 至 4 个角色，再单独调用一次汇总 Agent。例如，节点 `review` 配有 `facts` 和 `risk` 两个角色。正常完成后，同一请求号下应有 `review/facts`、`review/risk` 和 `review/@lead` 三条用量记录。「运行调试」还会显示父节点 `review` 的总耗时。父节点不增加模型费用。角色名 `ctx.role` 只用于描述任务，授权仍依赖调用者身份。
+
 ## instance.apply
 
 `instance` 是当前租户的控制台实例，`admin` 来自已验证的管理员会话。首次开户默认选中列表第一项并持久化 ID。已有企业首次添加供应商时需要管理员手动选择。

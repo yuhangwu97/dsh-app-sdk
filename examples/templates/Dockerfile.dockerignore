@@ -1,0 +1,9 @@
+**
+!package.json
+!package-lock.json
+!dsh-app-sdk-*.tgz
+!serve-studio.mjs
+!studio-host.mjs
+!extensions.mjs
+!studio-access.mjs
+!onboarding.mjs

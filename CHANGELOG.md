@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- [Versioned plugin management](docs/extensions.md) for reviewed releases, including installation, upgrades, locks and removal.
+- [Tenant document library](docs/library.md) with file import, passage previews, reader restrictions and search inspection.
+- [Agent teams and run history](docs/runs.md) with shared inputs, role assignments, coordinated output and read-only replay of step timings and error codes.
+- [Private templates](docs/exchange.md) with JSON import, checksums and sharing across designated tenants.
+- [Docker deployment](docs/studio-deploy.md) with a configuration wizard and commands to start and stop a persistent installation.
 - Bounded Agent loops, inline subflows and retrieval error routes with limited retries on busy reads.
 - Per-member canaries, promotion, cancellation and rollback from ten previous production snapshots.
 - [Enterprise provisioning](docs/onboarding.md), a minimal PostgreSQL console schema, session resolvers and a department directory.

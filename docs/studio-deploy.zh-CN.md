@@ -1,0 +1,69 @@
+# Docker 部署与生产配置
+
+[下载企业项目 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip)，解压后进入 `dsh-workspace`。需要 Node.js 24.9+、npm 和带 Compose v2 的 Docker。每套 Compose 部署绑定一家企业，包含 PostgreSQL、管理控制台和员工应用服务。多企业共享宿主请按[企业开户](onboarding.zh-CN.md)注册各自的连接池。
+
+## 在本机一键启动
+
+在新目录直接执行 `npm run deploy` 即可使用默认租户和端口。已有演示服务占用端口时，先停止演示或通过向导选择其他端口。
+
+```sh
+npm run setup
+npm run deploy
+docker compose --env-file .studio/config.env ps
+```
+
+1. 首次设置选择 `local`，填写租户 ID、管理员 ID 和两个不同的本机端口。直接回车使用默认值。无人值守可在首次执行前设置 `STUDIO_PORT`、`STUDIO_APP_PORT`。
+2. 等待 `studio` 和 `db` 健康。首次构建需下载镜像和 npm 依赖。预览版请保留项目里的 SDK 压缩包。若已有 `package-lock.json`，镜像构建会用 `npm ci`。
+3. 默认打开 `http://127.0.0.1:18874/#market`。用本机编辑器打开受保护的 `.studio/sessions.json`，将 `console` 值输入管理端。安装「会议纪要」，在画布发布后从发布中心打开员工页，使用 `app` 值运行。员工服务根地址不提供应用列表。
+4. 回到控制台刷新并打开[运行调试](runs.zh-CN.md)。本机账号 `employee` 可运行该企业所有已启用且已发布的应用，Agent 只回显输入。切勿将本机令牌、页面或端口提供给真实用户。
+
+本机配置不会预装业务知识或真实插件。可上传[知识文档](library.zh-CN.md)并将检索节点改为「企业知识库」。只需体验预置租户、插件和示例模型时，使用独立的 [npm run studio](studio.zh-CN.md) 内存演示。
+
+## 生产配置向导
+
+在独立的新目录运行 `npm run setup`，选择 `production`，填写真实租户、已核验的首位管理员 ID、两个本机端口和两个不同的 HTTPS 来源。例如 `https://console.example.org` 和 `https://apps.example.org`，末尾不加斜线。项目只把端口绑定在 127.0.0.1，反向代理需要终止 TLS，保留原 Host、Origin 与 Authorization，限制请求速率和包体。数据库不发布到宿主端口。
+
+## access
+
+用企业实现替换 [studio-access.mjs](../examples/templates/studio-access.mjs)。生产模式启动前调用 `access({ tenant })`，默认实现会拒绝启动。以下片段中的会话库、当前成员查询、授权服务、审核后的插件和模型列表均由企业提供。也可用 [createEnterpriseSessions](onboarding.zh-CN.md#createenterprisesessions) 对接现有登录系统。
+
+```js
+export function access({ tenant }) {
+  const resolve = purpose => async (token, signal) => {
+    const record = await sessions.lookup(token, signal)
+    if (!record || record.purpose !== purpose || record.tenant !== tenant ||
+        !Number.isSafeInteger(record.expiresAt) || record.expiresAt <= Date.now()) return null
+    const user = await directory.resolveCurrent(record, signal)
+    if (!user || user !== record.user || signal.aborted || record.expiresAt <= Date.now()) return null
+    return { tenant, user }
+  }
+  return {
+    authenticate: resolve('console'),
+    authenticateApp: resolve('app'),
+    allow: (who, app, signal) => grants.canRun(who, app, signal),
+    studio: { extensions: approvedExtensions },
+    providers: approvedModels,
+  }
+}
+```
+
+- 在创建 npm 锁文件前补齐宿主依赖。自定义源文件需显式加入 `Dockerfile.dockerignore` 的允许清单和 `Dockerfile` 的 COPY。凭据通过部署环境的密钥挂载传入，勿写入镜像、前端或版本库。
+- 生产模式只初始化管理员，员工需单独加入组织目录、完成身份绑定并授予应用权限。先确认管理端令牌和员工令牌不能相互替代，再开放外部流量。
+- [插件安装](extensions.zh-CN.md)需受控的可写制品缓存，默认镜像根目录只读。使用付费模型前先设置[费率、预算与账单核对](model-center.zh-CN.md)。多实例、备份、高可用和外部登录页面需由宿主配置。
+
+## 停止、恢复和排查
+
+```sh
+docker compose --env-file .studio/config.env logs --tail=60 studio
+npm run stop
+npm run deploy
+```
+
+`stop` 保留数据卷。再次部署会复用原项目名、凭据和数据库，先核对结构摘要、模式和租户，不覆盖已有管理员。初始化作业独立持有数据库管理凭据，常驻服务使用受限的 workflow 角色。请分别备份数据卷和受保护的 `.studio` 目录。不要执行 `down -v`、重生成密钥或直接切换已有实例的模式。更换目录部署时应先恢复原配置和对应卷。
+
+| 现象 | 先核对 |
+| --- | --- |
+| 生产接入检查失败 | `access` 的三个必需回调、依赖与挂载配置 |
+| 登录返回 401 或 403 | 使用的令牌用途、租户和成员状态、反向代理中的来源及 Host |
+| 初始化失败 | 数据卷、数据库凭据和 `.studio` 配置是否属于同一实例 |
+| 打开网页正常，运行返回 503 | 节点选择的知识源、供应商、插件版本及授权是否在当前宿主可用 |

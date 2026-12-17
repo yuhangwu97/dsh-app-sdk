@@ -2,6 +2,8 @@
 
 Connect existing company logins to the console and employee apps. This guide provisions tenant `east`, binds employee identities and restores the same applications after restart. For a local preview, follow [Studio](studio.md) and open `/#directory`. The demo keeps data in memory.
 
+See the [deployment wizard](studio-deploy.md) for a Docker installation from the scaffold. The following sections connect your existing backend to the database and identity system.
+
 ## 1. Prepare storage and the server project
 
 Run the following in a project with the [SDK installed](distribution.md). A current enterprise scaffold already includes [onboarding.mjs](../examples/templates/onboarding.mjs) and [studio-host.mjs](../examples/templates/studio-host.mjs).
@@ -120,7 +122,9 @@ Mount the Node.js request listeners on separate HTTPS origins, `handler` for the
 
 For custom hosts, call `createEnterpriseSessions({ tenants, readSession })` directly. Each entry is `{ tenant, consoleProviders, appProviders }`, with one or more [OrganizationProvider](organization.md) entries in each array. Use the returned `authenticate` for the console and `authenticateApp` as the employee handler’s `authenticate`. Each check calls `organizationLookup` to verify the current binding. Changed user IDs, wrong purposes, expired sessions and failed lookups return `null`. Handlers check current member status and permissions separately.
 
-For live calls, register each tenant’s `providers` as described in [Model routing](model-center.md).
+Register [model providers](model-center.md) and a [trusted plugin catalog](extensions.md) separately per tenant. Supply `providers` and `studio.extensions` at each startup, retaining reviewed versions still in use.
+
+Cross-tenant distribution defaults to off. To allow `east` to send templates to `west`, set `templateRecipients: ['west']` on the `east` tenant entry above. An administrator then shares individual templates in the [private catalog](exchange.md). Review [document readers](library.md), plugin grants and model budgets independently at the receiving tenant.
 
 ## 5. Verify the directory and recovery
 

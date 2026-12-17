@@ -3,6 +3,7 @@ const kinds = {
   branch: ['条件分支', '输入文本包含关键词时走命中路径，否则走另一条路径。', 'M12 2 22 12 12 22 2 12Z M9 10l3 3 3-3'],
   retrieve: ['知识检索', '默认用上一步输出检索。填写固定检索词后将改用该词，最多取 3 条。', 'M4 4h11v5M4 4v16h8M7 8h4M7 12h2m9 6 3 3m-1-7a4 4 0 1 1-8 0 4 4 0 0 1 8 0'],
   agent: ['Agent', '把上一步输出和节点指令组合成提示词。', 'M10 4q0 8 8 8-8 0-8 8 0-8-8-8 8 0 8-8Zm9-2v6m-3-3h6m-3 11v5m-2.5-2.5h5'],
+  team: ['多 Agent', '将同一份上游输入交给不同角色，各自独立处理，再由汇总 Agent 整理。所有角色沿用当前成员的权限。', 'M8 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-6 8a6 6 0 0 1 12 0m2-16a4 4 0 0 1 0 8m1 2a6 6 0 0 1 5 6'],
   subflow: ['子流程', '复制其他应用已保存的检索、条件或 Agent 步骤。副本只读，使用本应用的权限和预算，不随来源更新。', 'M2 3h14v4H2zM8 10h14v11H8zM4 7v9h4m4-2h6m-6 3h3'],
   plugin: ['调用插件', '使用上一步输出。试运行只执行内置插件，外部插件会显示占位说明。', 'M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0zM12 18v4'],
   review: ['人工复核', '将结果交给人工复核，只能放在流程末尾。', 'M12 2 4 6v5q0 7 8 11 8-4 8-11V6Zm-4 9 3 3 5-6'],
@@ -38,7 +39,7 @@ const clamp = v => Math.max(0, Math.min(4000, Math.round(v)))
 const routed = step => step.kind === 'branch' || (step.kind === 'retrieve' && step.onError)
 const maxEdges = step => step.kind === 'review' ? 0 : routed(step) ? 2 : 4
 const executionLimit = list => list.reduce((total, step) => total + (step.repeat ?? 1)
-  + (step.retries ?? 0) + (step.steps ? executionLimit(step.steps) : 0), 0)
+  + (step.members?.length ?? 0) + (step.retries ?? 0) + (step.steps ? executionLimit(step.steps) : 0), 0)
 const edgeName = (step, i) => step.kind === 'branch' ? ['命中', '否则'][i] :
   step.onError ? ['成功', '异常'][i] : step.next.length > 1 ? '并行 ' + (i + 1) : '下一步'
 const byId = (list, id) => list.find(s => s.id === id)
@@ -201,6 +202,8 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
       const outputs = step.next.map((id, i) => edgeName(step, i) + ' → ' + byId(list, id).label)
       const settings = [kinds[step.kind][0], step.plugin, step.instruction,
         step.repeat > 1 && '最多 ' + step.repeat + ' 轮', step.until && '包含「' + step.until + '」时结束',
+        step.source === 'library' && '企业知识库',
+        ...(step.members ?? []).map(m => m.id + ' · ' + m.role + ' · ' + m.task),
         step.retries && '重试 ' + step.retries + ' 次', ...outputs]
       rows.append(node('li', '', step.label, hint(settings.filter(Boolean).join(' · ')),
         step.steps ? snapshotRows(step.steps) : null))
@@ -480,6 +483,14 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
       do { id = 'n' + ++n } while (byId(steps, id))
       const step = { id, kind: type, label, instruction, next: [] }
       if (type === 'plugin') step.plugin = allowed[0].id
+      if (type === 'team') {
+        step.label = '多角色协作'
+        step.instruction = '核对各角色的结论，按事实、风险和行动项汇总，保留待确认事项。'
+        step.members = [
+          { id: 'facts', role: '事实核对员', task: '摘录已确认的事实，列出缺失的依据。' },
+          { id: 'risk', role: '风险分析师', task: '列出风险、影响范围与下一步建议。' },
+        ]
+      }
       if (type === 'subflow') copySteps(step, sources()[0])
       added.push(step)
       return step
@@ -660,9 +671,15 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
 
   function problem() {
     const missing = steps.find(step => !step.label.trim() ||
-      (['agent', 'branch'].includes(step.kind) && !step.instruction.trim()) ||
+      (['agent', 'branch', 'team'].includes(step.kind) && !step.instruction.trim()) ||
       (step.kind === 'plugin' && !allowed.some(p => p.id === step.plugin)))
     if (missing) return ['请补全节点 ' + idx(missing) + ' 的名称、指令或授权插件。', missing]
+    for (const step of steps) {
+      if (step.kind !== 'team') continue
+      const roles = new Set(step.members.map(m => m.role.trim().toLowerCase()))
+      if (roles.size !== step.members.length || roles.has('') || step.members.some(m => !m.task.trim()))
+        return ['请为节点 ' + idx(step) + ' 的每个 Agent 填写不同的角色名和完整任务。', step]
+    }
     const branch = steps.find(step => routed(step) && step.next.length !== 2)
     if (branch) return ['请连接节点 ' + idx(branch) + (branch.onError ? ' 的成功和异常两条路径。' : ' 的命中和否则两条路径。'), branch]
     if (executionLimit(steps) > 32) return ['展开后最多执行 32 步，请减少子流程、循环或重试次数。']
@@ -675,6 +692,8 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
 
   function description(step) {
     if (step.kind === 'branch') return '包含 “' + step.instruction.trim() + '”'
+    if (step.kind === 'team') return step.members.length + ' 人协作 · ' + step.members.map(m => m.role).join(' / ')
+    if (step.kind === 'retrieve' && step.source === 'library') return '企业知识库 · ' + (step.instruction.trim() || '上一步输出')
     if (step.kind === 'subflow') return step.steps.length + ' 个节点 · 只读副本'
     if (step.repeat > 1) return '最多 ' + step.repeat + ' 轮 · ' + step.instruction.trim()
     if (step.retries || step.onError) return [step.retries && '重试 ' + step.retries + ' 次', step.onError && '异常分支'].filter(Boolean).join(' · ')
@@ -710,6 +729,19 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
       } else if (n) step.retries = n
       else delete step.retries
     })
+    if (!agent) {
+      const source = node('select')
+      source.add(new Option('宿主默认', ''))
+      source.add(new Option('企业知识库', 'library'))
+      source.value = step.source ?? ''
+      source.disabled = !editable
+      source.onchange = () => changeSettings(() => {
+        if (source.value) step.source = source.value
+        else delete step.source
+      })
+      panel.append(node('label', 'field', '检索来源', source))
+      if (step.source === 'library') panel.append(hint('按当前用户权限检索企业资料。未命中时不会改用宿主默认来源。'))
+    }
     panel.append(node('label', 'field', agent ? '循环次数' : '检索繁忙时', choices))
     if (agent) {
       if (value > 1) {
@@ -765,6 +797,40 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
     return panel
   }
 
+  function assignments(step, update) {
+    const area = div('fd-team-roles')
+    const add = button('添加角色', () => changeSettings(() => {
+      let n = 1
+      while (step.members.some(m => m.id === 'role-' + n)) n++
+      step.members.push({ id: 'role-' + n, role: '', task: '' })
+    }), 'compact', 'plus')
+    add.disabled = step.members.length >= 4
+    area.append(div('fd-row', node('strong', '', '任务分派 · ' + step.members.length + ' / 4'), editable ? add : null))
+    for (const [i, member] of step.members.entries()) {
+      const role = node('input')
+      role.maxLength = 40
+      role.value = member.role
+      role.readOnly = !editable
+      role.placeholder = '例如，合规专员'
+      role.oninput = () => { member.role = role.value; update() }
+      const task = node('textarea')
+      task.maxLength = 600
+      task.rows = 2
+      task.value = member.task
+      task.readOnly = !editable
+      task.placeholder = '说明此角色需要完成的任务'
+      task.oninput = () => { member.task = task.value; update() }
+      const remove = button('移除', () => changeSettings(() => step.members.splice(i, 1)), 'plain fd-cut')
+      remove.setAttribute('aria-label', '移除角色 ' + (i + 1))
+      area.append(div('fd-options',
+        div('fd-row', node('code', '', member.id), editable && step.members.length > 2 ? remove : null),
+        node('label', 'field', '角色 ' + (i + 1), role),
+        node('label', 'field', '任务 ' + (i + 1), task)))
+    }
+    area.append(hint('每次完整运行调用 ' + step.members.length + ' 个角色和 1 个汇总 Agent，按实际用量计费。'))
+    return area
+  }
+
   function configure() {
     const step = steps[active]
     const [title, note] = kinds[step.kind]
@@ -779,7 +845,8 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
     instruction.readOnly = !editable
     instruction.placeholder = step.kind === 'agent' ? '说明要完成的任务、输出格式和约束' : '补充说明（可选）'
     if (step.kind === 'branch') instruction.placeholder = '例如，退款'
-    const labels = { branch: '输入包含（必填）', retrieve: '固定检索词（可选）', agent: '执行指令（必填）', plugin: '插件指令（可选）', review: '复核说明（可选）' }
+    if (step.kind === 'team') instruction.placeholder = '说明如何整合各角色的结论'
+    const labels = { team: '汇总指令（必填）', branch: '输入包含（必填）', retrieve: '固定检索词（可选）', agent: '执行指令（必填）', plugin: '插件指令（可选）', review: '复核说明（可选）' }
     if (step.kind === 'retrieve') instruction.placeholder = '留空时使用上一步输出'
     if (step.kind === 'plugin') instruction.placeholder = '仅当宿主插件支持指令时生效'
     const field = (name, control) => node('label', 'field', name, control)
@@ -805,6 +872,7 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
       picker.onchange = () => { step.plugin = picker.value; update() }
       inspector.append(field('已授权插件', picker), link('管理插件', 'plugins'))
     }
+    if (step.kind === 'team') inspector.append(assignments(step, update))
     if (step.kind === 'subflow') inspector.append(snapshotControls(step))
     else inspector.append(field(labels[step.kind], instruction))
     if (step.kind === 'retrieve' || step.kind === 'agent') inspector.append(iterationControls(step))

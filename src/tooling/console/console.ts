@@ -6,6 +6,13 @@ import type { CheckpointStore } from '../../contracts/storage.js'
 import type { GatewayEvent } from '../../contracts/gateway.js'
 import { parseEnterpriseReport } from '../enterprise/report.js'
 
+import { extensionActions } from './extensions.js'
+import { beginRun, runHistory } from './runs.js'
+import { changeLibrary, inspectLibrary, libraryData, libraryIndex, removeDocument, saveDocument, type LibraryInspection } from './library.js'
+import { packStudioTemplate, recipients, shelf, templateActions } from './exchange.js'
+export type { LibraryInspection } from './library.js'
+export type { StudioExtension } from './extensions.js'
+export { packStudioTemplate, parseStudioTemplate, type StudioTemplate } from './exchange.js'
 import { modelCenter, modelData, type StudioProvider } from './cost.js'
 import {
   studioRuntime, studioData, install, flow, grant as pluginGrant, preview, invocation,
@@ -47,7 +54,8 @@ const policy = quotas.extend({ paused: z.boolean() })
 const defaultPolicy = { maxApps: 500, maxSeats: 1000, maxBudget: null, paused: false }
 const percent = z.int().min(1).max(99)
 const action = z.discriminatedUnion('type', [
-  install, flow, pluginGrant,
+  ...templateActions, saveDocument, removeDocument,
+  install, flow, pluginGrant, ...extensionActions,
   z.strictObject({ type: z.literal('provider'), id, version }),
   quotas.extend({ type: z.literal('quota'), version }),
   z.strictObject({ type: z.literal('pause'), version }),
@@ -79,12 +87,18 @@ const event = z.strictObject({
   at: z.iso.datetime(),
   target: id,
   policy: policy.optional(),
+  pluginVersion: z.string().max(96).optional(),
+  pluginPin: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  locked: z.boolean().optional(),
   revision: version.optional(),
   sourceRevision: version.optional(),
   percent: percent.optional(),
+  recipient: id.optional(), enabled: z.boolean().optional(),
   action: z.enum([
+    'saveDocument', 'removeDocument', 'saveTemplate', 'importTemplate', 'installTemplate', 'shareTemplate', 'removeTemplate',
     'quota', 'pause', 'resume',
     'bootstrap', 'install', 'draft', 'publish', 'grant', 'revoke', 'unpublish', 'run',
+    'pluginInstall', 'pluginUpgrade', 'pluginRemove', 'pluginLock',
     'provider', 'rollout', 'promote', 'cancelRollout', 'rollback',
     'member',
     'app',
@@ -114,6 +128,9 @@ const state = seed.extend({
   approvals: z.array(approval).max(5000).refine(distinct),
   charges: z.array(charge).max(10000).refine(distinct),
   events: z.array(event).max(1000),
+  runs: runHistory.default([]),
+  library: libraryData.default({ revision: 0, documents: [] }),
+  templates: shelf.default([]),
   models: modelData.default({ changedAtVersion: 0, receipts: [] }),
   studio: studioData.default({ grants: [], installed: [] }),
   report: z.unknown(),
@@ -121,7 +138,7 @@ const state = seed.extend({
 type Data = z.infer<typeof state>
 type Installation = Data['studio']['installed'][number]
 type Release = NonNullable<Installation['release']>
-type ReleaseEvent = Pick<z.infer<typeof event>, 'revision' | 'sourceRevision' | 'percent'>
+type ReleaseEvent = Pick<z.infer<typeof event>, 'pluginVersion' | 'pluginPin' | 'locked' | 'revision' | 'sourceRevision' | 'percent' | 'recipient' | 'enabled'>
 export type ConsolePolicy = z.infer<typeof policy>
 export type ConsoleSeed = z.input<typeof seed>
 export type ConsoleAction = z.input<typeof action>
@@ -193,8 +210,10 @@ function checkedReport(input: unknown) {
 }
 
 /** One store-bound tenant. Only the trusted backend may bootstrap or supply a principal. */
-export function createEnterpriseConsole(options: { tenant: string; store: CheckpointStore; studio?: StudioOptions; providers?: readonly StudioProvider[] }) {
+export function createEnterpriseConsole(options: { tenant: string; store: CheckpointStore; studio?: StudioOptions; providers?: readonly StudioProvider[]; templateRecipients?: readonly string[] }) {
   const tenant = valid(id, options.tenant)
+  const targets = valid(recipients, options.templateRecipients ?? [])
+  if (targets.includes(tenant)) throw new AppError('INVALID_INPUT')
   const center = modelCenter(options.providers)
   const studio = studioRuntime(tenant, options.studio)
   const store = options.store
@@ -225,6 +244,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       approvals: [],
       charges: [],
       events: [],
+      library: { revision: 0, documents: [] },
+      templates: [], runs: [],
       models: { provider: center.initial, changedAtVersion: 0, receipts: [] },
       studio: { grants: [], installed: [] },
       report: null,
@@ -303,6 +324,10 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       events,
       policy: data.policy,
       apps: totals(data),
+      runs: role === 'admin' || role === 'auditor' ? data.runs : undefined,
+      library: role === 'admin' ? data.library : undefined,
+      templates: role === 'admin' ? data.templates : undefined,
+      templateRecipients: role === 'admin' ? [...targets] : undefined,
       models: center.view(data.models),
       studio: versionView(data, role === 'admin'),
       report: data.report === null ? null : checkedReport(data.report),
@@ -310,12 +335,70 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
   }
   async function apply(who: Principal, input: ConsoleAction, guard?: () => Promise<void>) {
     const cmd = valid(action, input)
+    // Stage before CAS, then revalidate both membership and tenant version in write().
+    // Failed or stale requests may only populate the host's immutable artifact cache.
+    if (cmd.type === 'pluginInstall' || cmd.type === 'pluginUpgrade') {
+      const { data } = await load()
+      if (access(data, who).role !== 'admin') deny()
+      if (data.version !== cmd.version) conflict()
+      requireRunning(data)
+      await guard?.()
+      await studio.extensions.prepare(data.studio, cmd)
+    }
     return write(
       who,
       (data, user) => {
         if (user.role !== 'admin' && !(user.role === 'reviewer' && cmd.type === 'review')) deny()
         if (data.version !== cmd.version) conflict()
         switch (cmd.type) {
+          case 'saveDocument':
+          case 'removeDocument':
+            if (cmd.type === 'saveDocument') requireRunning(data)
+            changeLibrary(data.library, cmd, data.members)
+            record(data, user.id, cmd.type, cmd.id)
+            break
+          case 'saveTemplate':
+          case 'importTemplate': {
+            requireRunning(data)
+            if (data.templates.some(t => t.id === cmd.id)) conflict()
+            if (data.templates.length >= 40) throw new AppError('QUOTA_EXCEEDED')
+            const packet = cmd.type === 'importTemplate' ? cmd.packet : packStudioTemplate({
+              name: cmd.name,
+              steps: data.studio.installed.find(item => item.id === cmd.app)?.steps ?? deny(),
+            })
+            data.templates.unshift({ id: cmd.id, at: new Date().toISOString(), packet, shared: [] })
+            record(data, user.id, cmd.type, cmd.id)
+            break
+          }
+          case 'shareTemplate': {
+            const template = data.templates.find(t => t.id === cmd.id) ?? conflict()
+            if (cmd.enabled) {
+              requireRunning(data)
+              if (!targets.includes(cmd.recipient)) deny()
+              if (template.shared.includes(cmd.recipient)) conflict()
+              template.shared.push(cmd.recipient)
+            } else {
+              if (!template.shared.includes(cmd.recipient)) conflict()
+              template.shared = template.shared.filter(t => t !== cmd.recipient)
+            }
+            record(data, user.id, cmd.type, cmd.id, { recipient: cmd.recipient, enabled: cmd.enabled })
+            break
+          }
+          case 'removeTemplate':
+            if (!data.templates.some(t => t.id === cmd.id)) conflict()
+            data.templates = data.templates.filter(t => t.id !== cmd.id)
+            record(data, user.id, cmd.type, cmd.id)
+            break
+          case 'installTemplate': {
+            requireRunning(data)
+            const source = data.templates.find(t => t.id === cmd.template) ?? conflict()
+            if (data.apps.some(a => a.id === cmd.id)) conflict()
+            data.apps.push({ id: cmd.id, name: cmd.name, enabled: true, budget: cmd.budget })
+            data.studio.installed.push({ id: cmd.id, template: 'private-' + source.packet.sha256.slice(0, 16),
+              steps: structuredClone(source.packet.template.steps) })
+            record(data, user.id, cmd.type, cmd.id)
+            break
+          }
           case 'provider':
             requireRunning(data)
             center.choose(data.models, cmd.id, data.version + 1)
@@ -408,15 +491,28 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
             } else record(data, user.id, 'draft', cmd.id)
             break
           }
+          case 'pluginLock':
+            record(data, user.id, cmd.type, cmd.id, {
+              pluginVersion: studio.extensions.change(data.studio, cmd), pluginPin: cmd.pin, locked: cmd.locked,
+            })
+            break
+          case 'pluginInstall':
+          case 'pluginUpgrade':
+          case 'pluginRemove':
           case 'grant': {
-            if (cmd.enabled) requireRunning(data)
-            const plugin = studio.registry.get(cmd.id)
-            if (!plugin?.available || plugin.pin !== cmd.pin) conflict()
-            const previous = data.studio.grants.find(g => g.id === cmd.id)
-            if (cmd.enabled && previous?.pin === plugin.pin) conflict()
-            if (!cmd.enabled && !previous) conflict()
+            const enabled = cmd.type === 'grant' && cmd.enabled
+            if (enabled || cmd.type === 'pluginInstall' || cmd.type === 'pluginUpgrade') requireRunning(data)
+            let pluginVersion: string
+            if (cmd.type === 'grant') {
+              const plugin = studio.resolve(cmd.id, data.studio)
+              if (!plugin?.available || plugin.pin !== cmd.pin) conflict()
+              const previous = data.studio.grants.find(g => g.id === cmd.id)
+              if (enabled && previous?.pin === plugin.pin) conflict()
+              if (!enabled && !previous) conflict()
+              pluginVersion = plugin.version
+            } else pluginVersion = studio.extensions.change(data.studio, cmd)
             data.studio.grants = data.studio.grants.filter(g => g.id !== cmd.id)
-            if (cmd.enabled) data.studio.grants.push({ id: cmd.id, pin: plugin.pin })
+            if (enabled) data.studio.grants.push({ id: cmd.id, pin: cmd.pin })
             // A new version or later re-grant must never silently restore a release.
             for (const item of data.studio.installed) {
               if (item.release?.grants.some(g => g.id === cmd.id)) {
@@ -427,7 +523,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
                 delete item.canary
               }
             }
-            record(data, user.id, cmd.enabled ? 'grant' : 'revoke', cmd.id)
+            const action = cmd.type === 'grant' ? (enabled ? 'grant' : 'revoke') : cmd.type
+            record(data, user.id, action, cmd.id, { pluginVersion, pluginPin: cmd.pin })
             break
           }
           case 'member': {
@@ -559,6 +656,29 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       conflict()
     return data.version
   }
+  /** Server-only projection. Neither the target nor the source can attach permissions. */
+  async function sharedTemplates(recipient: string) {
+    if (!targets.includes(recipient)) return []
+    const { data } = await load()
+    if (data.policy.paused) return []
+    return data.templates.filter(t => t.shared.includes(recipient))
+      .map(({ packet }) => ({ from: tenant, packet }))
+  }
+
+  async function inspect(who: Principal, input: LibraryInspection, guard?: () => Promise<void>) {
+    const p = identity(who)
+    const check = async () => {
+      await guard?.()
+      const { data } = await load()
+      requireRunning(data)
+      if (access(data, p).role !== 'admin') deny()
+      return data
+    }
+    const result = await inspectLibrary(await check(), p, input)
+    if ((await check()).version !== result.version) conflict()
+    return result
+  }
+
   /** Preview accepts only a tenant administrator's own draft. No model, external calls or writes. */
   async function runStudio(who: Principal, input: StudioPreview, guard?: () => Promise<void>) {
     const request = valid(preview, input)
@@ -570,9 +690,12 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       if (access(data, p).role !== 'admin' || !data.studio.installed.some(i => i.id === request.id)) deny()
       if (data.version !== request.version) conflict()
       studio.dependencies(request.steps, data.studio)
+      return data
     }
-    await check()
-    return studio.run(request.steps, { ...request, requestId: 'preview' }, p, check, AbortSignal.timeout(15000), true)
+    const data = await check()
+    return studio.bind(data.studio).run(request.steps, { ...request, requestId: 'preview' }, p,
+      async () => { await check() }, AbortSignal.timeout(15000), true, undefined,
+      { library: libraryIndex(tenant, data.library) })
   }
 
   /** Server-only entry. Revalidate the session, membership, publication and grants between nodes. */
@@ -604,11 +727,15 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     await checkSession()
     const { data } = await load()
     const active = release(data)
+    const usesLibrary = active.steps.some(step => step.kind === 'subflow'
+      ? step.steps.some(s => s.kind === 'retrieve' && s.source === 'library')
+      : step.kind === 'retrieve' && step.source === 'library')
     const meter = center.begin(data.models, active.revision)
     const reviewing = active.steps.some(step => step.kind === 'review')
     if (reviewing && data.approvals.some(a => a.id === request.requestId)) conflict()
     // Brief revocations must still interrupt slow calls even if access was restored by the next check.
     const ensureCurrent = (next: Data) => {
+      if (usesLibrary && next.library.revision !== data.library.revision) deny()
       if (next.models.changedAtVersion !== data.models.changedAtVersion) deny()
       const item = next.studio.installed.find(i => i.id === request.id)
       const restricted = next.lastRestrictions?.find(m => m.id === p.user)
@@ -619,28 +746,42 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       await checkSession()
       ensureCurrent((await load()).data)
     }
-    const result = await studio.run(active.steps, request, p, check, signal, false, meter?.execute)
-    await write(p, (next, user) => {
-      ensureCurrent(next)
-      meter?.commit(next.models)
-      if (reviewing) {
-        if (next.approvals.some(a => a.id === request.requestId)) conflict()
-        next.approvals.unshift({
-          id: request.requestId, app: request.id, applicant: p.user, amount: 0, status: 'pending',
-          summary: `应用 ${request.id} · 版本 ${active.revision} · 结果复核`,
-        })
-        record(next, user.id, 'submit', request.requestId)
+    const log = beginRun(request.id, active.revision, request.requestId)
+    try {
+      const result = await studio.bind(data.studio).run(active.steps, request, p, check, signal, false, meter?.execute,
+        { library: libraryIndex(tenant, data.library), log })
+      await write(p, (next, user) => {
+        ensureCurrent(next)
+        log.commit(next.runs)
+        meter?.commit(next.models)
+        if (reviewing) {
+          if (next.approvals.some(a => a.id === request.requestId)) conflict()
+          next.approvals.unshift({
+            id: request.requestId, app: request.id, applicant: p.user, amount: 0, status: 'pending',
+            summary: `应用 ${request.id} · 版本 ${active.revision} · 结果复核`,
+          })
+          record(next, user.id, 'submit', request.requestId)
+        }
+        record(next, user.id, 'run', request.id, { revision: active.revision })
+      }, checkSession)
+      // Intermediate values may contain raw personal data or privileged retrievals.
+      return {
+        output: result.output,
+        trace: result.trace.map(({ id, kind, label }) => ({ id, kind, label })),
+        revision: active.revision,
+        approvalId: reviewing ? request.requestId : null,
       }
-      record(next, user.id, 'run', request.id, { revision: active.revision })
-    }, checkSession)
-    // Intermediate values may contain raw personal data or privileged retrievals.
-    return {
-      output: result.output,
-      trace: result.trace.map(({ id, kind, label }) => ({ id, kind, label })),
-      revision: active.revision,
-      approvalId: reviewing ? request.requestId : null,
+    } catch (error) {
+      // Record a sanitized failure independently. Never re-run a provider or mask the original error.
+      try {
+        const { raw, data: after } = await load()
+        log.commit(after.runs, { error, aborted: signal.aborted })
+        after.version++
+        await store.compareAndSwap(key, raw, JSON.stringify(valid(state, after)))
+      } catch { /* Diagnostics may be unavailable during a storage outage. */ }
+      throw error
     }
   }
-  return Object.freeze({ tenant, bootstrap, view, apply, submit, decision, grant, reserve, settle, runStudio, runPublished })
+  return Object.freeze({ tenant, bootstrap, inspect, sharedTemplates, view, apply, submit, decision, grant, reserve, settle, runStudio, runPublished })
 }
 export type EnterpriseConsole = ReturnType<typeof createEnterpriseConsole>

@@ -1,0 +1,58 @@
+x-app: &app
+  image: ${COMPOSE_PROJECT_NAME:?}-studio:local
+  pull_policy: never
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:rw,nosuid,nodev,size=256m,mode=1777"]
+  pids_limit: 192
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    secrets: [postgres]
+    environment:
+      POSTGRES_DB: studio
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    volumes: ["data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "studio"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  bootstrap:
+    <<: *app
+    profiles: [provision]
+    secrets: [settings, postgres, workflow]
+    command: ["node", "serve-studio.mjs", "init"]
+
+  studio:
+    <<: *app
+    build: .
+    restart: unless-stopped
+    secrets: [settings, sessions, workflow]
+    ports:
+      - "127.0.0.1:${DSH_ADMIN_PORT:?}:8080"
+      - "127.0.0.1:${DSH_APP_PORT:?}:8081"
+    healthcheck:
+      test: ["CMD", "node", "serve-studio.mjs", "health"]
+      interval: 12s
+      timeout: 8s
+      retries: 6
+      start_period: 15s
+      start_interval: 2s
+
+volumes:
+  data: {}
+secrets:
+  settings: { file: .studio/settings.json }
+  sessions: { file: .studio/sessions.json }
+  postgres: { file: .studio/postgres }
+  workflow: { file: .studio/workflow }

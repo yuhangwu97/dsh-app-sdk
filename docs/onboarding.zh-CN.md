@@ -2,6 +2,8 @@
 
 已有企业登录系统时，把登录后的服务端会话接到控制台和员工应用。本文用租户 `east` 演示如何首次开户、按员工身份查权限、重启后恢复已发布应用。想先体验界面，可以按[应用市场与编排指南](studio.zh-CN.md)启动演示，打开 `/#directory`。演示数据只保留在内存中。
 
+如需从企业脚手架启动 Docker 环境，先看[部署向导](studio-deploy.zh-CN.md)。下文介绍在现有业务后端接入数据库和企业会话的方式。
+
 ## 1. 准备数据库和服务端项目
 
 在已[安装 SDK](distribution.md) 的项目中执行以下命令。已有新版企业脚手架可以直接使用其中的 [onboarding.mjs](../examples/templates/onboarding.mjs) 和 [studio-host.mjs](../examples/templates/studio-host.mjs)。
@@ -120,7 +122,9 @@ const { handler, publishedHandler, invoke } = openEnterpriseHost({
 
 已有自建服务可单独调用 `createEnterpriseSessions({ tenants, readSession })`。每项租户配置为 `{ tenant, consoleProviders, appProviders }`，两个数组分别接受一个或多个 [OrganizationProvider](organization.md)。将返回的 `authenticate` 交给管理处理器，将 `authenticateApp` 作为员工处理器的 `authenticate`。每次认证会通过 `organizationLookup` 核对当前绑定。成员 ID 发生变化、会话用途错误、过期或查询失败均返回 `null`。控制台和应用处理器再按当前成员状态和权限决定是否允许操作。
 
-接入真实模型时，按[模型与成本](model-center.zh-CN.md)设置每个租户的 `providers`。
+按企业分别配置[模型供应商](model-center.zh-CN.md)与[受信插件目录](extensions.zh-CN.md)。每次启动都应提供已注册的 `providers` 及 `studio.extensions`，并保留仍在使用的已审核版本。
+
+跨企业分发默认关闭。若允许 `east` 向 `west` 分发模板，可在上例 `east` 的租户条目中配置 `templateRecipients: ['west']`，再由管理员在[私有市场](exchange.zh-CN.md)逐份共享。接收方需独立核对[知识库读者](library.zh-CN.md)、插件授权与模型预算。
 
 ## 5. 在组织目录核对结果
 

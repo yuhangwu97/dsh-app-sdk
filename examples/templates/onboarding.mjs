@@ -6,9 +6,9 @@ import { createStudioHost } from './studio-host.mjs'
 
 // Run once after the operator approved the tenant and verified the initial administrator.
 // A duplicate request raises REVISION_CONFLICT. Never reset the tenant on a retry.
-export function onboard({ tenant, pool, administrator, policy, studio, providers }) {
+export function onboard({ tenant, pool, administrator, policy, studio, providers, templateRecipients }) {
   return provisionEnterpriseTenant({
-    tenant, pool, studio, providers,
+    tenant, pool, studio, providers, templateRecipients,
     seed: {
       policy, apps: [],
       members: [{ ...administrator, role: 'admin', active: true }],
@@ -40,8 +40,8 @@ export function openEnterpriseHost({
   })
   return createStudioHost({
     origin, publishOrigin, embedOrigins, allow, ...sessions,
-    tenants: tenants.map(({ tenant, pool, name, studio, providers }) => ({
-      tenant, name, studio, providers, store: postgresCheckpointStore({ tenant, pool }),
+    tenants: tenants.map(({ tenant, pool, name, studio, providers, templateRecipients }) => ({
+      tenant, name, studio, providers, templateRecipients, store: postgresCheckpointStore({ tenant, pool }),
     })),
   })
 }

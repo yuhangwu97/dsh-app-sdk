@@ -51,8 +51,8 @@ export function createStudioHost({
   tenants, origin, authenticate, allow, publishOrigin, authenticateApp, embedOrigins,
 }) {
   if (typeof allow !== 'function') throw new AppError('INVALID_INPUT')
-  const slots = tenants.map(({ name, tenant, store, studio, providers }) => ({
-    name, console: createEnterpriseConsole({ tenant, store, studio, providers }),
+  const slots = tenants.map(({ name, tenant, store, studio, providers, templateRecipients }) => ({
+    name, console: createEnterpriseConsole({ tenant, store, studio, providers, templateRecipients }),
   }))
   const handler = createMultiTenantConsoleHandler({ tenants: slots, origin, authenticate, publishOrigin })
   // Require an explicit resolver for the employee-facing HTTP service.

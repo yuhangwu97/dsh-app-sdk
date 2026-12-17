@@ -1,0 +1,64 @@
+# Docker deployment and production setup
+
+[Download the enterprise ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip), extract it and enter `dsh-workspace`. Use Node.js 24.9+, npm and Docker with Compose v2. Each stack serves one tenant with PostgreSQL, an admin console and a separate employee endpoint. For multiple organizations on the same host, use [enterprise onboarding](onboarding.md) with dedicated pools.
+
+## Start a local instance
+
+Run `npm run deploy` in a fresh directory to use all defaults. To customize the tenant and ports first, use the wizard.
+
+```sh
+npm run setup
+npm run deploy
+docker compose --env-file .studio/config.env ps
+```
+
+1. Choose `local`, enter a tenant ID, an administrator ID and two different ports. Press Enter for defaults. For unattended initialization set `STUDIO_PORT` and `STUDIO_APP_PORT` before the first deployment.
+2. Wait for healthy `studio` and `db` services. The first build needs network access for container images and npm packages. Keep the preview archive. An existing package lock selects `npm ci`.
+3. Open `http://127.0.0.1:18874/#market` by default. Read the `console` value in the private `.studio/sessions.json` file locally and use it to sign in. Install 会议纪要 and publish from the canvas. Follow the employee link in the release center and use the separate `app` value to run the application.
+4. Refresh the console and open [run history](runs.md). Local user `employee` may run all enabled, published apps in this tenant. The local Agent only echoes input. Never expose these credentials or endpoints to real users.
+
+This stack starts with an empty library. Upload [documents](library.md) and explicitly select the enterprise library in retrieval nodes. For sample tenants, plugins and model usage, the separate [studio demo](studio.md) uses memory.
+
+## Configure production
+
+In a new directory run `npm run setup` and choose `production`. Enter the verified tenant and first administrator IDs, local ports and two different HTTPS origins without trailing slashes, such as `https://console.example.org` and `https://apps.example.org`. Bindings use loopback only. Terminate TLS at a reverse proxy and preserve the original Host, Origin and Authorization headers. Apply rate and body limits. The database has no published host port.
+
+## access
+
+Replace the default [studio-access.mjs](../examples/templates/studio-access.mjs) implementation. Production deployment checks `access({ tenant })` before startup. The default throws. Supply your verified session store, live directory lookup, entitlements, reviewed plugins and models. You can also use [createEnterpriseSessions](onboarding.md#createenterprisesessions).
+
+```js
+export function access({ tenant }) {
+  const resolve = purpose => async (token, signal) => {
+    const record = await sessions.lookup(token, signal)
+    if (!record || record.purpose !== purpose || record.tenant !== tenant ||
+        !Number.isSafeInteger(record.expiresAt) || record.expiresAt <= Date.now()) return null
+    const user = await directory.resolveCurrent(record, signal)
+    if (!user || user !== record.user || signal.aborted || record.expiresAt <= Date.now()) return null
+    return { tenant, user }
+  }
+  return {
+    authenticate: resolve('console'),
+    authenticateApp: resolve('app'),
+    allow: (who, app, signal) => grants.canRun(who, app, signal),
+    studio: { extensions: approvedExtensions },
+    providers: approvedModels,
+  }
+}
+```
+
+- Add host dependencies before generating the lockfile. Explicitly include additional source files in the Dockerfile and its ignore allowlist. Mount credentials as secrets. Keep them out of the image, repository and frontend.
+- Production provisions only the first administrator. Add members, bind identities and grant app access. Verify that console and employee sessions cannot substitute for one another before routing traffic.
+- [Plugin installation](extensions.md) requires a protected writable cache. The root filesystem is read-only. For paid models configure [rates and budget reconciliation](model-center.md). The operator owns login pages, backups, replication and failover.
+
+## Stop, restore and troubleshoot
+
+```sh
+docker compose --env-file .studio/config.env logs --tail=60 studio
+npm run stop
+npm run deploy
+```
+
+Stopping retains the data volume. Redeploying reuses the original project name and database roles. The bootstrap job checks the schema digest, mode and tenant before reopening. Only the provisioning job receives database admin credentials. The application uses the workflow role. Back up both the data volume and the private `.studio` directory. Avoid `down -v`, regenerating credentials or changing mode in place. Restore the matching volume and configuration together.
+
+For startup failures check adapter exports, dependencies, mounted secrets and the configured database. For 401/403 check token purpose, tenant membership and proxy headers. For 503 during execution check retrieval sources, provider configuration and the installed plugin version.

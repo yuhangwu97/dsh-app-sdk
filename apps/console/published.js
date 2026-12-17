@@ -20,7 +20,7 @@ const messages = {
   QUOTA_EXCEEDED: '可用额度不足，请联系企业管理员。',
   TENANT_BUSY: '当前企业运行繁忙，请稍后再试。',
 }
-const kinds = { agent: 'Agent', plugin: '插件', retrieve: '检索', branch: '分支', subflow: '子流程', review: '人工复核' }
+const kinds = { agent: 'Agent', plugin: '插件', retrieve: '检索', branch: '分支', team: '多 Agent', subflow: '子流程', review: '人工复核' }
 
 byId('app').textContent = app
 document.title = app + ' · 企业应用'

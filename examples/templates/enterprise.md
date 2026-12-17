@@ -4,6 +4,18 @@
 
 One Node.js process serves the UI and API. Start with local document search. Model calls, DSH plugins and the ticket connector are opt-in.
 
+## 选择启动方式 · Choose a service
+
+| 命令 | 用途 | 存储 |
+| --- | --- | --- |
+| `npm run studio` | 体验预置企业、应用市场、插件和多 Agent · Explore the demo | 内存，重启清空 |
+| `npm run deploy` | 在本机启动 Docker 控制台与员工应用 · Deploy a local stack | PostgreSQL 数据卷 |
+| `npm start` | 运行下方手册工作台 · Run the handbook workspace | 本机手册文件 |
+
+在新目录可直接执行 `npm run deploy`。自定义端口、租户或接入生产会话时先执行 `npm run setup`。本机私有模式的管理与员工凭据分别保存在 `.studio/sessions.json` 的 `console` 和 `app` 字段，切勿公开。运行 `npm run stop` 停止服务并保留数据。管理控制台与内存演示共用默认端口，请先停止演示或在向导里修改端口。[部署指南](https://yuhangwu97.github.io/dsh-app-sdk/docs/studio-deploy/)
+
+For local Docker deployment, use `npm run deploy`. Run `npm run setup` first to choose production mode or change ports. Keep `.studio` private and use `npm run stop` to preserve the volume. [Production setup](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/studio-deploy/)
+
 ## 启动 · Start
 
 在生成目录使用 Node.js 24.9+。预览版请保留生成的 `dsh-app-sdk-*.tgz` 和安装后产生的 `package-lock.json`。使用密码管理器生成独立的 64 位十六进制随机令牌，保留它供页面登录。不要把模型密钥当作登录令牌。
@@ -31,6 +43,8 @@ Open [the local workbench](http://127.0.0.1:8787/) and search for **expenses** o
 
 4. 修改 Agent 的循环次数，保存草稿，在发布中心设置灰度。全量发布后，可从历史快照回滚。
 5. 打开「模型与成本」，按应用查看本机模拟用量。切换到「本机简报」后，再从员工页运行并刷新。打开「组织目录」，按部门筛选成员。
+
+[知识库](https://yuhangwu97.github.io/dsh-app-sdk/docs/library/) · [受信插件](https://yuhangwu97.github.io/dsh-app-sdk/docs/extensions/) · [私有模板分发](https://yuhangwu97.github.io/dsh-app-sdk/docs/exchange/) · [协作与回放](https://yuhangwu97.github.io/dsh-app-sdk/docs/runs/)
 
 企业接入可从 [onboarding.mjs](onboarding.mjs) 开始。首次开户用 `onboard`，重启后用 `openEnterpriseHost` 复用 PostgreSQL 存储。按[开户指引](https://yuhangwu97.github.io/dsh-app-sdk/docs/onboarding/)提供已验证会话，再通过 [modelProvider](https://yuhangwu97.github.io/dsh-app-sdk/docs/model-center/) 注册受信模型。请在服务端保管凭据。
 

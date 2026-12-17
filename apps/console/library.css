@@ -1,0 +1,48 @@
+.library {
+  display:grid;
+  grid-template-columns:minmax(0,1.25fr) minmax(330px,1fr);
+  align-items:start;
+  gap:20px;
+}
+.lib-panel { padding:22px; display:grid; gap:14px; grid-template-columns:minmax(0,1fr) }
+.lib-row, .lib-actions { display:flex; align-items:center; gap:10px }
+.lib-row { justify-content:space-between }
+.lib-row input { flex:1 }
+.lib-row > div { min-width:0 }
+.lib-panel code, .lib-passages code { display:block; font-size:12px; color:var(--green) }
+.lib-documents { max-height:62vh; overflow:auto }
+.lib-item { padding:14px 0; border-top:1px solid var(--line) }
+.lib-item:first-child { border-top:none }
+.lib-item small { margin-top:4px }
+.lib-actions { flex:none; gap:4px }
+.lib-actions .plain { color:#9d412f; font-size:13px }
+.lib-blank { padding:42px 14px; display:grid; justify-items:center; gap:8px; background:var(--bg); text-align:center; border-radius:12px; color:var(--muted) }
+.lib-blank .icon { width:30px; height:30px; color:var(--green) }
+.lib-guide { display:grid; gap:8px; padding:14px; font-size:13px; border-radius:10px; background:var(--pale) }
+.lib-debug { min-width:0; max-height:52vh; overflow:auto }
+.lib-passages { display:grid; gap:10px }
+.lib-passages article { padding:12px 14px; border-radius:10px; border:1px solid var(--line); background:#f8faf9; min-width:0 }
+.lib-passages p { margin:6px 0 0; font-size:13px; white-space:pre-wrap }
+dialog:has(.lib-editor) { width:min(700px,94vw) }
+.lib-editor .field { min-width:0; grid-template-columns:minmax(0,1fr) }
+.lib-editor .field input[type=file] { padding:7px; font-size:13px }
+.lib-editor textarea { font:inherit; min-height:150px; padding:10px 12px; resize:vertical; color:inherit; border:1px solid #cedbd7; border-radius:8px }
+.lib-editor textarea:focus-visible { outline:2px solid var(--green); outline-offset:1px }
+.lib-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:12px }
+.lib-pair .field { margin:0 }
+.lib-warning { color:#9d412f; font-size:13px }
+.lib-preview { max-height:240px; overflow:auto }
+.lib-preview .lib-passages { margin-top:6px }
+.lib-acl { display:grid; gap:8px }
+.lib-readers { display:grid; gap:4px; max-height:135px; overflow:auto; padding:8px; border-radius:8px; background:var(--bg) }
+.lib-readers label { display:flex; gap:6px; align-items:center; cursor:pointer; font-size:13px }
+.lib-readers input { flex:none }
+@media(max-width:1040px) {
+  .library { grid-template-columns:minmax(0,1fr) }
+  .lib-documents { max-height:44vh }
+}
+@media(max-width:540px) {
+  .lib-panel { padding:16px }
+  .lib-item { flex-wrap:wrap }
+  .lib-pair { grid-template-columns:minmax(0,1fr) }
+}

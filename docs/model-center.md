@@ -47,6 +47,10 @@ Register up to 32 providers per tenant. To use a custom inference service, imple
 
 The context carries `principal`, `app`, `requestId`, `nodeId`, `instruction` and `input`. One request can span parallel nodes, iterations and subflows. When constructing an idempotency key, include tenant, actor, app, request ID and the full node path, such as `reviewer/step-1#2`. Keep secrets and sensitive data out of identifiers.
 
+### Reconcile team usage
+
+A [team node](runs.md#studiocontext) sends the same input to two to four members and calls a coordinator once. A completed node named `review` with members `facts` and `risk` produces three usage records for the request, identified by `review/facts`, `review/risk` and `review/@lead`. Run history also shows a `review` parent span for elapsed time. That span has no additional model cost. Treat `ctx.role` as a task description. Authorize by caller identity.
+
 ## instance.apply
 
 Use a verified tenant administrator as `admin` and its console as `instance`. Provisioning persists the first registered ID. Existing tenants adding providers for the first time must select one.

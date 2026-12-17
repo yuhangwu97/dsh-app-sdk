@@ -239,3 +239,10 @@
 .fd-preview .fd-actions { gap: 3px }
 .fd-preview .fd-actions button { padding: 5px 8px }
 .fd-preview .plain { color: var(--green) }
+.fd-team { --tone:#235ca6; --wash:#e6efff }
+.fd-team-roles { margin:16px 0; font-size:13px }
+.fd-team-roles .fd-row { margin:0 }
+.fd-team-roles .fd-options { background:#f3f7fb; border-left:3px solid #8baed9 }
+.fd-team-roles .fd-options code { color:#23548b; word-break:break-all; white-space:normal }
+.fd-team-roles button.fd-cut { color:#a43730; padding:0 5px; font-size:12px }
+.fd-team-roles small { display:block; line-height:1.6 }
