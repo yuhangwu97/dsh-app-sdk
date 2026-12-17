@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { z } from 'zod'
 import { AppError } from '../contracts/errors.js'
 import {
   manifest,
@@ -14,13 +15,9 @@ import { resolveCommunityModule, storePath } from './community-module.js'
 
 export { manifest, validateEntries, type Entry }
 
-export async function resolvePlugins(
-  file: string,
-  entries: Entry[],
-  tool?: string,
-): Promise<Plugin[]> {
+function validateManifest(entries: Entry[]) {
   validateEntries(entries)
-  // Validate every pin before narrowing a direct call to its declaring package.
+  // Validate every pin before narrowing a manifest to a set of packages.
   for (const { community, package: pkg, version } of entries) {
     if (!community) continue
     if (community.startsWith('github:')) {
@@ -29,6 +26,18 @@ export async function resolvePlugins(
     } else if (community !== pkg + '@' + version)
       throw new AppError('INVALID_INPUT', 'Community pin mismatch')
   }
+}
+
+export async function resolvePlugins(
+  file: string,
+  entries: Entry[],
+  tool?: string,
+): Promise<Plugin[]> {
+  validateManifest(entries)
+  return resolveEntries(file, entries, tool)
+}
+
+async function resolveEntries(file: string, entries: Entry[], tool?: string): Promise<Plugin[]> {
   const fromProject = createRequire(file)
   const plugins: Plugin[] = []
   for (const row of entries) {
@@ -86,4 +95,52 @@ export async function readPluginManifest(file: string | URL) {
 export async function loadPlugins(file: string | URL): Promise<Plugin[]> {
   const { path, entries } = await readPluginManifest(file)
   return resolvePlugins(path, entries)
+}
+
+export interface ApprovedPluginOptions {
+  /** The host has reviewed the manifest, plugin code, configuration and dependencies. */
+  trust: true
+  /** Exact npm pins or GitHub commit selectors mapped to each plugin's full tool inventory. */
+  allow: Readonly<Record<string, readonly string[]>>
+}
+
+const approvals = z.strictObject({
+  trust: z.literal(true),
+  allow: z.record(z.string().min(1), manifest.element.shape.tools.min(1)),
+})
+
+/** Resolve only approved, already installed tool plugins. Never install, probe or run them here. */
+export async function loadApprovedPlugins(
+  file: string | URL,
+  options: ApprovedPluginOptions,
+): Promise<Plugin[]> {
+  // Copy host policy before file I/O. A partial grant must never widen to a whole DSH bundle.
+  const parsed = approvals.safeParse(options)
+  if (!parsed.success || !Object.keys(parsed.data.allow).length)
+    throw new AppError('INVALID_INPUT', 'Trust and at least one approved plugin are required')
+  const allowed = new Map<string, Set<string>>()
+  for (const [pin, tools] of Object.entries(parsed.data.allow)) {
+    const names = new Set(tools)
+    if (names.size !== tools.length) throw new AppError('INVALID_INPUT', 'Duplicate approved tool')
+    allowed.set(pin, names)
+  }
+  const { path, entries } = await readPluginManifest(file)
+  validateManifest(entries)
+  const selected: Entry[] = []
+  const matched = new Set<string>()
+  for (const row of entries) {
+    const pin = row.community ?? row.package + '@' + row.version
+    const names = allowed.get(pin)
+    if (!names) continue
+    if (matched.has(pin)) throw new AppError('PLUGIN_CONFLICT', 'Ambiguous approved pin')
+    if (row.tools.some((name) => !names.has(name)))
+      throw new AppError('UNEXPECTED_TOOL', 'Approve the full plugin inventory or omit the plugin')
+    if (row.tools.length !== names.size)
+      throw new AppError('PLUGIN_CAPABILITY_MISSING', 'Approved tool missing from manifest')
+    selected.push(row)
+    matched.add(pin)
+  }
+  if (matched.size !== allowed.size)
+    throw new AppError('PLUGIN_CAPABILITY_MISSING', 'Approved pin missing from manifest')
+  return resolveEntries(path, selected)
 }

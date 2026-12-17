@@ -60,6 +60,29 @@ export function assistant(model) {
 
 The SDK runs the plugin array you pass. Filter it against the caller's permissions first. A direct call validates the declared tool and JSON arguments, then returns its text receipt. It does not apply tenant authorization or business approval. Keep installation, arbitrary manifest paths and raw tool selection out of public request handlers.
 
+## Limit a shared manifest to approved plugins
+
+**Requires a build of `main`.** The dev.11 archive supports `loadPlugins` above. When several services share a reviewed manifest, use `loadApprovedPlugins` at startup to give each service only its approved packages. For example, an expense assistant can reuse the existing calculator without loading a separate document plugin.
+
+```js
+import { createAgent, loadApprovedPlugins } from '@yuhangwu97/dsh-app-sdk'
+
+const plugins = await loadApprovedPlugins('./plugins.json', {
+  trust: true,
+  allow: { 'dsh-calc-tool@0.1.0': ['calc'] },
+})
+
+export function expenseAssistant(model) {
+  return createAgent({ model, plugins })
+}
+```
+
+Use exact `package@version` keys or the full `github:owner/repo[/dir]#commit` selector from the manifest. Each list must match the plugin's entire declared tool set, in any order. Approving one of several tools rejects the package. Missing pins, missing tools, duplicate selections and empty grants fail closed. Context-only extensions require the separate `loadPlugins` path.
+
+The loader validates the shared manifest and resolves only selected packages already installed on this worker. It never downloads or starts a plugin. Calling `agent.ready()`, `agent.run()` or `callPluginTool` runs third-party code and checks actual registration. Review the whole package, its configuration, context hooks and dependencies before setting `trust: true`. Keep the manifest and policy under host control. The allowlist does not sandbox the plugin or authorize an end user.
+
+For a direct call without a model key, build `main`, review the pinned package and dependencies, and run the trusted installation step above with `node dist/cli.js` in place of `npx --no-install dsh-app`. From the same source root, run [the calculator example](../examples/approved-plugins.mjs) with `node examples/approved-plugins.mjs --trust`.
+
 ## Batch compatibility checks
 
 [Select plugins and download a project](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/compatibility/#batch). The download includes the current batch runner with the pinned preview runtime. The CLI and SDK entry points below require a build of `main`.
@@ -128,6 +151,14 @@ npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}'
 ```
 
 实测返回 `15 + 27 * sqrt(9) = 96`。复杂输入可以改用 `plugins call calc --file args.json`。工具列表和调用都支持 `--manifest 路径` 和 `--timeout 毫秒数`。命令行直接调用时只启动声明目标工具的插件。超时或回执丢失后，写操作可能已生效，请先核对业务状态。
+
+### 从共享清单中只加载已批准的包
+
+**此功能需要从 `main` 构建，dev.11 发布包仍使用 `loadPlugins`。** 多个服务共用一份受信清单时，可以按[上面的宿主示例](#limit-a-shared-manifest-to-approved-plugins)调用 `loadApprovedPlugins`。例如报销助手只批准 `dsh-calc-tool@0.1.0` 的 `calc`，同一清单中的其他插件无需安装到它的工作进程。
+
+- `allow` 的键为精确 npm 包版本，或清单中带完整提交号的 GitHub 来源。每个包必须列出它声明的全部工具，顺序不限。只批准多工具包中的一部分、缺少指定版本或工具、重复匹配、空授权都会失败。仅提供上下文的扩展请单独通过 `loadPlugins` 配置。
+- 加载阶段校验整份清单，只解析获准且已安装的包，不联网安装，也不执行插件。调用 `agent.ready()`、`agent.run()` 或 `callPluginTool` 时会运行第三方代码并核对实际注册情况。宿主需控制清单和策略，审查完整插件、配置、上下文钩子及依赖，独立落实用户鉴权和进程隔离。
+- 在源码根目录构建后，审查插件和依赖，再用 `node dist/cli.js plugins install dsh-calc-tool@0.1.0 --trust` 安装。随后运行 [`node examples/approved-plugins.mjs --trust`](../examples/approved-plugins.mjs) 可直接调用计算器，无需模型密钥。
 
 ### 批量检测插件兼容性
 

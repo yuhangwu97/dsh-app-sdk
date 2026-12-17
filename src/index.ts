@@ -23,7 +23,7 @@ export {
   type TenantOptions,
   type OperationTenantOptions,
 } from './gateway/tenant.js'
-export { loadPlugins } from './runtime/plugin-loader.js'
+export { loadPlugins, loadApprovedPlugins, type ApprovedPluginOptions } from './runtime/plugin-loader.js'
 export * from './orchestration/checkpoint.js'
 export * from './knowledge/adapters/postgres.js'
 export type { ModelUsage } from './contracts/model.js'

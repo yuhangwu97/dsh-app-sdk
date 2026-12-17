@@ -1,7 +1,7 @@
 export { tool } from './tool.js'
 export { createAgent, type AgentOptions, type Report } from './agent.js'
 export type { RuntimeOptions } from './runner.js'
-export { loadPlugins } from './plugin-loader.js'
+export { loadPlugins, loadApprovedPlugins, type ApprovedPluginOptions } from './plugin-loader.js'
 export * from './mcp.js'
 export * from './skills.js'
 export { loadDshPlugin, inspectDshPlugin, type DshPluginOptions } from './dsh-plugin.js'
