@@ -1,0 +1,659 @@
+"""Asynchronous Python client for the DSH App SDK HTTP gateway."""
+
+from __future__ import annotations
+
+import asyncio
+import contextvars
+import email
+import inspect
+import json
+import re
+import ssl
+from collections.abc import Sequence
+from http.client import HTTPMessage, IncompleteRead
+from time import monotonic
+from typing import Any, Callable, TypeVar
+
+from ._protocol import (
+    Answer,
+    AsyncStatusCallback,
+    ClientError,
+    KnowledgeChange,
+    Passage,
+    RunResult,
+    SyncReport,
+    _answer,
+    _changes,
+    _decode,
+    _endpoint,
+    _extract_request_id,
+    _failure,
+    _health_result,
+    _passages,
+    _resolve_callback,
+    _run_result,
+    _SyncContext,
+    _sync_report,
+    _validate_client_config,
+    _validate_metrics_token,
+    _validate_request_id,
+)
+
+__all__ = ["AsyncDshClient", "AsyncStatusCallback"]
+
+_Result = TypeVar("_Result")
+_MAX_HEADER_BYTES = 65_536
+_HEX_RE = re.compile(rb"^[0-9a-fA-F]+$")
+_STATUS_LINE_RE = re.compile(rb"^HTTP/1\.[01] ([0-9]{3})(?: .*)?$")
+
+
+async def _read_line_bounded(
+    reader: asyncio.StreamReader,
+    deadline: float,
+    status: int | None,
+    request_id: str | None,
+) -> bytes:
+    rem = deadline - monotonic()
+    if rem <= 0:
+        raise TimeoutError()
+    try:
+        return await asyncio.wait_for(reader.readline(), timeout=rem)
+    except asyncio.LimitOverrunError:
+        raise ClientError(status, "RESPONSE_TOO_LARGE", request_id=request_id) from None
+
+
+class _AsyncBodyReader:
+    """Incrementally decode chunked, Content-Length, or EOF-delimited HTTP/1.1 bodies."""
+
+    def __init__(
+        self,
+        reader: asyncio.StreamReader,
+        *,
+        chunked: bool,
+        length: int | None,
+        deadline: float,
+        status: int,
+        request_id: str | None,
+    ):
+        self._reader = reader
+        self._chunked = chunked
+        self._remaining = length
+        self._deadline = deadline
+        self._status = status
+        self._request_id = request_id
+        self._buf = bytearray()
+        self._eof = False
+        self._chunk_remaining = 0
+
+    def _timeout(self) -> float:
+        rem = self._deadline - monotonic()
+        if rem <= 0:
+            raise TimeoutError()
+        return rem
+
+    async def _fill(self) -> bool:
+        if self._eof:
+            return False
+        if self._chunked:
+            if self._chunk_remaining == 0:
+                line = await _read_line_bounded(
+                    self._reader, self._deadline, self._status, self._request_id
+                )
+                if not line or not line.endswith(b"\n"):
+                    raise IncompleteRead(b"")
+                size_bytes = line.rstrip(b"\r\n").split(b";", 1)[0].strip()
+                if not size_bytes or not _HEX_RE.fullmatch(size_bytes):
+                    raise ClientError(self._status, "INVALID_RESPONSE", request_id=self._request_id)
+                chunk_size = int(size_bytes, 16)
+                if chunk_size == 0:
+                    while True:
+                        trailer = await _read_line_bounded(
+                            self._reader, self._deadline, self._status, self._request_id
+                        )
+                        if not trailer:
+                            raise IncompleteRead(b"")
+                        if trailer in (b"\r\n", b"\n"):
+                            break
+                    self._eof = True
+                    return False
+                self._chunk_remaining = chunk_size
+            data = await asyncio.wait_for(
+                self._reader.read(min(self._chunk_remaining, 8192)),
+                timeout=self._timeout(),
+            )
+            if not data:
+                raise IncompleteRead(b"")
+            self._buf.extend(data)
+            self._chunk_remaining -= len(data)
+            if self._chunk_remaining == 0:
+                crlf = await _read_line_bounded(
+                    self._reader, self._deadline, self._status, self._request_id
+                )
+                if crlf not in (b"\r\n", b"\n"):
+                    raise ClientError(self._status, "INVALID_RESPONSE", request_id=self._request_id)
+            return True
+
+        if self._remaining is not None:
+            if self._remaining == 0:
+                self._eof = True
+                return False
+            data = await asyncio.wait_for(
+                self._reader.read(min(self._remaining, 8192)),
+                timeout=self._timeout(),
+            )
+            if not data:
+                raise IncompleteRead(b"")
+            self._buf.extend(data)
+            self._remaining -= len(data)
+            return True
+
+        data = await asyncio.wait_for(self._reader.read(8192), timeout=self._timeout())
+        if not data:
+            self._eof = True
+            return False
+        self._buf.extend(data)
+        return True
+
+    async def readline(self, limit: int) -> bytes:
+        while True:
+            nl = self._buf.find(b"\n", 0, limit)
+            if nl != -1:
+                end = nl + 1
+                line = bytes(self._buf[:end])
+                del self._buf[:end]
+                return line
+            if len(self._buf) >= limit:
+                line = bytes(self._buf[:limit])
+                del self._buf[:limit]
+                return line
+            if not await self._fill():
+                line = bytes(self._buf)
+                self._buf.clear()
+                return line
+
+    async def read_all(self, limit: int) -> bytes:
+        out = bytearray()
+        while True:
+            if self._buf:
+                out.extend(self._buf)
+                self._buf.clear()
+                if len(out) > limit:
+                    raise ClientError(
+                        self._status, "RESPONSE_TOO_LARGE", request_id=self._request_id
+                    )
+            if not await self._fill():
+                return bytes(out)
+
+
+async def _async_events(
+    body: _AsyncBodyReader,
+    callback: AsyncStatusCallback,
+    limit: int,
+    deadline: float,
+    request_id: str | None,
+    sync_context: _SyncContext | None,
+) -> Any:
+    event = b""
+    data = bytearray()
+    first = True
+    while True:
+        if monotonic() >= deadline:
+            raise ClientError(200, "TIMEOUT", request_id=request_id)
+        line = await body.readline(limit + 1)
+        if not line:
+            raise ClientError(200, "INCOMPLETE_STREAM", request_id=request_id)
+        limit -= len(line)
+        if limit < 0:
+            raise ClientError(200, "RESPONSE_TOO_LARGE", request_id=request_id)
+        if first:
+            line = line.removeprefix(b"\xef\xbb\xbf")
+            first = False
+        line = line.rstrip(b"\r\n")
+        if line:
+            key, _, value = line.partition(b":")
+            value = value.removeprefix(b" ")
+            if key == b"event":
+                event = value
+            elif key == b"data":
+                data.extend(value + b"\n")
+            continue
+        if data or event:
+            payload = _decode(data, 200, request_id=request_id)
+            if event == b"response":
+                return payload
+            if event == b"error":
+                raise _failure(200, payload, request_id=request_id, sync_context=sync_context)
+            if event == b"status" and payload == {"status": "processing"}:
+                res = callback("processing")
+                if inspect.isawaitable(res):
+                    await res
+            elif event == b"heartbeat" and payload == {}:
+                res = callback("heartbeat")
+                if inspect.isawaitable(res):
+                    await res
+            else:
+                raise ClientError(200, "INVALID_RESPONSE", request_id=request_id)
+        event = b""
+        data.clear()
+
+
+class AsyncDshClient:
+    """Async HTTP/SSE client using only the Python standard library. No redirects or retries."""
+
+    def __init__(
+        self,
+        base_url: str,
+        session: str,
+        *,
+        timeout: float = 65.0,
+        max_response_bytes: int = 4 * 1024 * 1024,
+    ):
+        self._host, self._port, self._prefix, self._secure = _endpoint(base_url, session)
+        _validate_client_config(timeout, max_response_bytes)
+        self._session = session
+        self._timeout = timeout
+        self._limit = max_response_bytes
+        self._closed = False
+        self._active_writers: set[asyncio.StreamWriter] = set()
+        self._last_request_id: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+            f"dsh_async_last_request_id_{id(self)}", default=None
+        )
+
+    @property
+    def last_request_id(self) -> str | None:
+        """The X-Request-Id returned by the most recent call in the current async context."""
+        return self._last_request_id.get()
+
+    async def __aenter__(self) -> AsyncDshClient:
+        if self._closed:
+            raise RuntimeError("Client is closed")
+        return self
+
+    async def __aexit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        await self.aclose()
+
+    async def aclose(self) -> None:
+        """Close any active connections and mark the client closed."""
+        self._closed = True
+        writers = list(self._active_writers)
+        self._active_writers.clear()
+        for writer in writers:
+            writer.close()
+        for writer in writers:
+            try:
+                await writer.wait_closed()
+            except BaseException:
+                pass
+
+    async def run(
+        self,
+        input: str,
+        *,
+        on_event: AsyncStatusCallback | None = None,
+        on_status: AsyncStatusCallback | None = None,
+        request_id: str | None = None,
+    ) -> RunResult:
+        cb = _resolve_callback(on_status, on_event)
+        return await self._post("run", {"input": input}, cb, _run_result, request_id=request_id)
+
+    async def chat(
+        self,
+        thread: str,
+        input: str,
+        *,
+        on_event: AsyncStatusCallback | None = None,
+        on_status: AsyncStatusCallback | None = None,
+        request_id: str | None = None,
+    ) -> RunResult:
+        cb = _resolve_callback(on_status, on_event)
+        return await self._post(
+            "chat", {"thread": thread, "input": input}, cb, _run_result, request_id=request_id
+        )
+
+    async def team(
+        self,
+        input: str,
+        *,
+        on_event: AsyncStatusCallback | None = None,
+        on_status: AsyncStatusCallback | None = None,
+        request_id: str | None = None,
+    ) -> RunResult:
+        cb = _resolve_callback(on_status, on_event)
+        return await self._post("team", {"input": input}, cb, _run_result, request_id=request_id)
+
+    async def search(
+        self,
+        query: str,
+        limit: int = 5,
+        *,
+        on_event: AsyncStatusCallback | None = None,
+        on_status: AsyncStatusCallback | None = None,
+        request_id: str | None = None,
+    ) -> list[Passage]:
+        cb = _resolve_callback(on_status, on_event)
+        if type(limit) is not int or not 1 <= limit <= 50:
+            raise ClientError(None, "INVALID_INPUT")
+        rows = await self._post(
+            "search", {"query": query, "limit": limit}, cb, _passages, request_id=request_id
+        )
+        if len(rows) > limit:
+            raise ClientError(200, "INVALID_RESPONSE", request_id=self.last_request_id)
+        return rows
+
+    async def ask(
+        self,
+        query: str,
+        question: str,
+        *,
+        on_event: AsyncStatusCallback | None = None,
+        on_status: AsyncStatusCallback | None = None,
+        request_id: str | None = None,
+    ) -> Answer:
+        cb = _resolve_callback(on_status, on_event)
+        return await self._post(
+            "ask", {"query": query, "question": question}, cb, _answer, request_id=request_id
+        )
+
+    async def sync(
+        self,
+        changes: Sequence[KnowledgeChange],
+        *,
+        dry_run: bool = False,
+        report_partial: bool = False,
+        on_event: AsyncStatusCallback | None = None,
+        on_status: AsyncStatusCallback | None = None,
+        request_id: str | None = None,
+    ) -> SyncReport:
+        """Preview or apply 1–100 changes. Writes are atomic per document."""
+        cb = _resolve_callback(on_status, on_event)
+        if type(dry_run) is not bool or type(report_partial) is not bool:
+            raise ClientError(None, "INVALID_INPUT")
+        batch = _changes(changes)
+        body: dict[str, Any] = {"changes": batch, "dryRun": dry_run}
+        if report_partial:
+            body["reportPartial"] = True
+        ctx = _SyncContext(batch, dry_run, report_partial)
+        return await self._post(
+            "sync",
+            body,
+            cb,
+            lambda data: _sync_report(data, batch, dry_run),
+            request_id=request_id,
+            sync_context=ctx,
+        )
+
+    async def healthz(self, *, request_id: str | None = None) -> bool:
+        """Query GET /healthz. Returns True on 200 ok, False on 503 unhealthy."""
+        status, data, req_id = await self._get_json("/healthz", request_id=request_id)
+        return _health_result(
+            status, data, expected_ok="ok", expected_fail="unhealthy", request_id=req_id
+        )
+
+    async def readyz(self, *, request_id: str | None = None) -> bool:
+        """Query GET /readyz. Returns True on 200 ready, False on 503 not_ready."""
+        status, data, req_id = await self._get_json("/readyz", request_id=request_id)
+        return _health_result(
+            status, data, expected_ok="ready", expected_fail="not_ready", request_id=req_id
+        )
+
+    async def metrics(
+        self,
+        token: str | None = None,
+        *,
+        request_id: str | None = None,
+    ) -> str:
+        """Query GET /metrics with an optional Bearer token and return Prometheus exposition text."""
+        checked_token = _validate_metrics_token(token)
+        checked_req_id = _validate_request_id(request_id)
+        headers: dict[str, str] = {"Accept": "text/plain; version=0.0.4, application/json"}
+        if checked_token is not None:
+            headers["Authorization"] = "Bearer " + checked_token
+        if checked_req_id is not None:
+            headers["X-Request-Id"] = checked_req_id
+        return await self._send(
+            "GET",
+            self._prefix + "/metrics",
+            headers,
+            payload=None,
+            mode="metrics",
+            callback=None,
+            sync_context=None,
+        )
+
+    async def _get_json(
+        self,
+        route: str,
+        *,
+        request_id: str | None,
+    ) -> tuple[int, Any, str | None]:
+        checked_req_id = _validate_request_id(request_id)
+        headers: dict[str, str] = {"Accept": "application/json"}
+        if checked_req_id is not None:
+            headers["X-Request-Id"] = checked_req_id
+        return await self._send(
+            "GET",
+            self._prefix + route,
+            headers,
+            payload=None,
+            mode="probe",
+            callback=None,
+            sync_context=None,
+        )
+
+    async def _post(
+        self,
+        path: str,
+        body: dict[str, Any],
+        callback: AsyncStatusCallback | None,
+        parse: Callable[[Any], _Result],
+        *,
+        request_id: str | None,
+        sync_context: _SyncContext | None = None,
+    ) -> _Result:
+        checked_req_id = _validate_request_id(request_id)
+        if path != "sync" and any(not isinstance(v, str) for k, v in body.items() if k != "limit"):
+            raise ClientError(None, "INVALID_INPUT")
+        headers: dict[str, str] = {
+            "Authorization": "Bearer " + self._session,
+            "Content-Type": "application/json",
+            "Accept": "text/event-stream" if callback is not None else "application/json",
+        }
+        if checked_req_id is not None:
+            headers["X-Request-Id"] = checked_req_id
+        try:
+            payload = json.dumps(body, ensure_ascii=False).encode("utf-8")
+        except UnicodeEncodeError:
+            raise ClientError(None, "INVALID_INPUT") from None
+        data = await self._send(
+            "POST",
+            self._prefix + "/v1/" + path,
+            headers,
+            payload=payload,
+            mode="post",
+            callback=callback,
+            sync_context=sync_context,
+        )
+        req_id = self.last_request_id
+        try:
+            return parse(data)
+        except ClientError as exc:
+            if exc.request_id is None and req_id is not None:
+                exc.request_id = req_id
+            raise
+        except (KeyError, TypeError):
+            raise ClientError(200, "INVALID_RESPONSE", request_id=req_id) from None
+
+    async def _send(
+        self,
+        method: str,
+        target: str,
+        headers: dict[str, str],
+        *,
+        payload: bytes | None,
+        mode: str,
+        callback: AsyncStatusCallback | None,
+        sync_context: _SyncContext | None,
+    ) -> Any:
+        if self._closed:
+            raise RuntimeError("Client is closed")
+        self._last_request_id.set(None)
+        deadline = monotonic() + self._timeout
+        status: int | None = None
+        response_request_id: str | None = None
+        writer: asyncio.StreamWriter | None = None
+        try:
+            rem = deadline - monotonic()
+            if rem <= 0:
+                raise TimeoutError()
+            ssl_ctx = ssl.create_default_context() if self._secure else None
+            server_hostname = self._host if self._secure else None
+            reader, writer = await asyncio.wait_for(
+                asyncio.open_connection(
+                    self._host, self._port, ssl=ssl_ctx, server_hostname=server_hostname
+                ),
+                timeout=rem,
+            )
+            self._active_writers.add(writer)
+
+            host_header = f"[{self._host}]" if ":" in self._host else self._host
+            default_port = 443 if self._secure else 80
+            if self._port != default_port:
+                host_header = f"{host_header}:{self._port}"
+            req_lines = [f"{method} {target} HTTP/1.1", f"Host: {host_header}", "Connection: close"]
+            for key, val in headers.items():
+                req_lines.append(f"{key}: {val}")
+            if payload is not None:
+                req_lines.append(f"Content-Length: {len(payload)}")
+            writer.write(("\r\n".join(req_lines) + "\r\n\r\n").encode("ascii"))
+            if payload:
+                writer.write(payload)
+            rem = deadline - monotonic()
+            if rem <= 0:
+                raise TimeoutError()
+            await asyncio.wait_for(writer.drain(), timeout=rem)
+
+            # Status line
+            status_line = await _read_line_bounded(reader, deadline, None, None)
+            if not status_line:
+                raise ClientError(None, "TRANSPORT_ERROR")
+            match = _STATUS_LINE_RE.match(status_line.rstrip(b"\r\n"))
+            if not match:
+                raise ClientError(None, "INVALID_RESPONSE")
+            status = int(match.group(1))
+            if not 100 <= status <= 599:
+                raise ClientError(None, "INVALID_RESPONSE")
+
+            # Headers
+            header_buf = bytearray()
+            while True:
+                hline = await _read_line_bounded(reader, deadline, status, None)
+                if not hline:
+                    raise IncompleteRead(b"")
+                if hline in (b"\r\n", b"\n"):
+                    break
+                header_buf.extend(hline)
+                if len(header_buf) > _MAX_HEADER_BYTES:
+                    raise ClientError(status, "RESPONSE_TOO_LARGE")
+            resp_headers: HTTPMessage = email.message_from_bytes(
+                bytes(header_buf), _class=HTTPMessage
+            )
+            response_request_id = _extract_request_id(resp_headers)
+            self._last_request_id.set(response_request_id)
+
+            if 300 <= status < 400:
+                raise ClientError(status, "REDIRECT_REFUSED", request_id=response_request_id)
+
+            kind = resp_headers.get_content_type()
+            te_values = resp_headers.get_all("Transfer-Encoding") or []
+            chunked = any("chunked" in v.lower() for v in te_values)
+            length: int | None = None
+            if not chunked:
+                cl_values = resp_headers.get_all("Content-Length") or []
+                if len(cl_values) > 1:
+                    raise ClientError(status, "INVALID_RESPONSE", request_id=response_request_id)
+                if len(cl_values) == 1:
+                    raw_cl = cl_values[0].strip()
+                    if not raw_cl.isdigit():
+                        raise ClientError(status, "INVALID_RESPONSE", request_id=response_request_id)
+                    length = int(raw_cl)
+                    if length > self._limit:
+                        raise ClientError(
+                            status, "RESPONSE_TOO_LARGE", request_id=response_request_id
+                        )
+
+            body = _AsyncBodyReader(
+                reader,
+                chunked=chunked,
+                length=length,
+                deadline=deadline,
+                status=status,
+                request_id=response_request_id,
+            )
+
+            if mode == "post":
+                if status == 200 and callback is not None and kind == "text/event-stream":
+                    result = await _async_events(
+                        body, callback, self._limit, deadline, response_request_id, sync_context
+                    )
+                elif kind == "application/json":
+                    raw = await body.read_all(self._limit)
+                    result = _decode(raw, status, request_id=response_request_id)
+                    if status != 200:
+                        raise _failure(
+                            status,
+                            result,
+                            request_id=response_request_id,
+                            sync_context=sync_context,
+                        )
+                    if callback is not None:
+                        raise ClientError(
+                            status, "INVALID_RESPONSE", request_id=response_request_id
+                        )
+                else:
+                    raise _failure(status, None, request_id=response_request_id)
+            elif mode == "probe":
+                if kind != "application/json":
+                    raise _failure(status, None, request_id=response_request_id)
+                raw = await body.read_all(self._limit)
+                parsed = _decode(raw, status, request_id=response_request_id)
+                result = (status, parsed, response_request_id)
+            else:  # metrics
+                if status == 200 and kind == "text/plain":
+                    raw = await body.read_all(self._limit)
+                    try:
+                        result = raw.decode("utf-8")
+                    except UnicodeDecodeError:
+                        raise ClientError(
+                            status, "INVALID_RESPONSE", request_id=response_request_id
+                        ) from None
+                elif kind == "application/json" and status != 200:
+                    raw = await body.read_all(self._limit)
+                    parsed = _decode(raw, status, request_id=response_request_id)
+                    raise _failure(status, parsed, request_id=response_request_id)
+                else:
+                    raise _failure(status, None, request_id=response_request_id)
+
+            if monotonic() >= deadline:
+                raise ClientError(status, "TIMEOUT", request_id=response_request_id)
+            return result
+        except asyncio.CancelledError:
+            raise
+        except ClientError as exc:
+            if exc.request_id is None and response_request_id is not None:
+                exc.request_id = response_request_id
+            raise
+        except (TimeoutError, asyncio.TimeoutError):
+            raise ClientError(status, "TIMEOUT", request_id=response_request_id) from None
+        except IncompleteRead:
+            code = "INCOMPLETE_STREAM" if callback is not None else "INVALID_RESPONSE"
+            raise ClientError(status, code, request_id=response_request_id) from None
+        except OSError:
+            raise ClientError(status, "TRANSPORT_ERROR", request_id=response_request_id) from None
+        finally:
+            if writer is not None:
+                self._active_writers.discard(writer)
+                writer.close()
+                try:
+                    await writer.wait_closed()
+                except BaseException:
+                    pass

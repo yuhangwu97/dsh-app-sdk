@@ -4,7 +4,7 @@
 
 [DSH App SDK](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/README.md) is an open-source framework for enterprise AI agent applications built on DeepSeek Harness. A Python job can sync an employee handbook and check that answers cite the latest revision. For questions about deadlines, the host can expose your leave API as an authorized tool and load a [reviewed DSH clock plugin](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/plugin-catalog.md) to supply the current time.
 
-The synchronous Python 3.10+ client uses only the standard library. Define workflows locally and call the Node.js gateway over HTTP with JSON responses or SSE progress. The gateway runs DSH and manages model credentials, tools, memory and tenant access.
+Both the synchronous `Client` and asynchronous `AsyncDshClient` target Python 3.10+ with **zero external runtime dependencies** (standard library only). Define sync or async local workflows and call the Node.js gateway over HTTP with JSON responses, SSE progress, operational probes, and `X-Request-Id` correlation. The gateway runs DSH and manages model credentials, tools, memory and tenant access.
 
 ## Try the support demo
 
@@ -23,39 +23,54 @@ Supply a gateway base URL without the `/v1` suffix and a raw session token witho
 
 ```python
 import os
-from dsh_app_sdk import Client, ClientError
+from dsh_app_sdk import Client, GatewayError
 
 client = Client(os.environ["DSH_APP_URL"], os.environ["DSH_APP_SESSION"])
 try:
-    result = client.ask("returns", "How long do I have?", on_status=print)
-except ClientError as exc:
-    print(exc.status, exc.code)
+    result = client.ask("returns", "How long do I have?", on_status=print, request_id="req-1")
+except GatewayError as exc:
+    print(exc.status, exc.code, exc.request_id)
 else:
-    print(result["answer"], result["citations"])
+    print(result["answer"], result["citations"], client.last_request_id)
+```
+
+For `asyncio` services, use `AsyncDshClient` as an async context manager. Both sync and async SSE callbacks are accepted via `on_event` (or `on_status`), and cancelling an awaiting task immediately closes the socket.
+
+```python
+from dsh_app_sdk import AsyncDshClient
+
+async with AsyncDshClient(url, session) as client:
+    ok = await client.readyz()
+    result = await client.run("Check order A41", on_event=on_progress, request_id="req-2")
+    metrics_text = await client.metrics(token=metrics_token)
 ```
 
 | Method | Return value |
 | --- | --- |
-| `client.run(input)` | `RunResult` with `text`, `receipts`, `executedTools`, `modelCalls` and `usage` |
-| `client.chat(thread, input)` | `RunResult` for the specified conversation |
-| `client.team(input)` | `RunResult` from the configured team |
-| `client.search(query, limit=5)` | `list[Passage]` containing `id`, `revision` and `text`. Limit is 1 to 50. |
-| `client.ask(query, question)` | `Answer` containing `answer` and `citations` with source IDs and revisions |
-| `client.sync(changes, dry_run=False)` | `SyncReport` with counts and one result per document |
+| `run(input)` | `RunResult` with `text`, `receipts`, `executedTools`, `modelCalls` and `usage` |
+| `chat(thread, input)` | `RunResult` for the specified conversation |
+| `team(input)` | `RunResult` from the configured team |
+| `search(query, limit=5)` | `list[Passage]` containing `id`, `revision` and `text`. Limit is 1 to 50. |
+| `ask(query, question)` | `Answer` containing `answer` and `citations` with source IDs and revisions |
+| `sync(changes, dry_run=False, report_partial=False)` | `SyncReport` with counts and one result per document |
+| `healthz()` / `readyz()` | `bool` (`True` on 200 `ok`/`ready`, `False` on 503 `unhealthy`/`not_ready`) |
+| `metrics(token=None)` | Prometheus exposition `str` from `GET /metrics` (optional Bearer token) |
 
 The result types are `TypedDict` definitions with the gateway's original JSON field names. Both `usage` and its `cacheReadTokens` count can be `None` when unavailable.
 
-Every method accepts an optional `on_status` callback. Passing it requests SSE. The callback runs synchronously and receives `"processing"` or `"heartbeat"`. Keep it short. The method returns the checked final result. An SSE error may have HTTP status 200. Before a response arrives, `ClientError.status` is `None`. A clean stream ending without a terminal event raises `INCOMPLETE_STREAM`. Check downstream state before resubmitting interrupted work.
+Every gateway method accepts an optional `request_id` (sent as `X-Request-Id`). The server-returned `X-Request-Id` is captured on `client.last_request_id` (thread-local on `Client`, task-local on `AsyncDshClient`) and on `GatewayError.request_id` (`GatewayError` is an alias for `ClientError`).
 
-The client uses direct HTTPS connections and accepts plain HTTP on loopback. It refuses redirects and never retries requests. Set `timeout` in seconds (default 65) and `max_response_bytes` (default 4 MiB) on the constructor. The socket timeout bounds blocking I/O. The client also checks elapsed time between SSE lines and before returning. The size limit covers the entire response including heartbeats. Avoid logging session tokens or sensitive output.
+Every POST method accepts an optional `on_status` / `on_event` callback to request SSE progress (`"processing"` or `"heartbeat"`). An SSE error may have HTTP status 200. Before a response arrives, `GatewayError.status` is `None`. A clean stream ending without a terminal event raises `INCOMPLETE_STREAM`. Check downstream state before resubmitting interrupted work.
 
-Run offline tests from the repository root.
+Both clients use direct HTTPS connections, accept plain HTTP only on loopback, refuse redirects, and never retry requests. Set `timeout` in seconds (default 65) and `max_response_bytes` (default 4 MiB) on the constructor. Avoid logging session tokens or sensitive output.
+
+Run offline tests from the repository root:
 
 ```sh
-PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=clients/python python3 -m unittest discover -s clients/python/tests -v
+cd clients/python && python3 -m unittest discover -s tests -v
 ```
 
-## Publish knowledge from a local workflow
+## Publish knowledge & parallel workflows
 
 Start the demo gateway with `npm run serve -- --editing`. From the repository root, use the same virtual environment to run the [publishing example](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/clients/python/examples/workflow.py).
 
@@ -63,40 +78,46 @@ Start the demo gateway with `npm run serve -- --editing`. From the repository ro
 DSH_APP_SESSION=demo-editor python3 clients/python/examples/workflow.py
 ```
 
-The example previews a synthetic note, publishes it via SSE, checks the indexed revision and repeats the workflow to verify that the write is skipped. It then removes the note by revision. Both public demo sessions are restricted to loopback.
-
 ```python
-from dsh_app_sdk import KnowledgeChange
+from dsh_app_sdk import KnowledgeChange, SyncConflictError
 
 changes: list[KnowledgeChange] = [
     {"op": "upsert", "id": "travel", "markdown": "Submit expenses within 30 days."},
 ]
-preview = client.sync(changes, dry_run=True)
-print(preview["created"], preview["unchanged"])
+try:
+    report = client.sync(changes, report_partial=True)
+except SyncConflictError as exc:
+    # Subclass of GatewayError / ClientError; exc.completed is a validated tuple of
+    # committed prefix SyncResult dicts (or None on preflight conflict).
+    print(exc.status, exc.code, exc.completed, exc.request_id)
 ```
 
-Send 1–100 unique document IDs per batch. Call `client.sync(changes)` to apply changes. Save the returned `report["results"][i]["revision"]` as `expectedRevision` for edits and removals. Use `"op": "remove"` without Markdown for deletion. The gateway must authorize writes and supplies tenant, source and reader permissions. A dry run reserves nothing. Writes are atomic per document. Reconcile interrupted batches before resubmitting.
+Send 1–100 unique document IDs per batch. Save `report["results"][i]["revision"]` as `expectedRevision` for edits and removals. Use `report_partial=True` to receive 409 `REVISION_CONFLICT` as `SyncConflictError` with validated `completed: tuple[SyncResult, ...] | None` receipts for reconciliation before retrying.
 
-`Workflow` accepts named `Step` instances. Each step receives the previous step's state. A false `when` selects `otherwise` or skips the step. Use `flow.run(initial, cancelled=event.is_set)` to check a `threading.Event` between callbacks. Cancellation raises `concurrent.futures.CancelledError` and cannot interrupt an active HTTP call. A failed step stops execution and raises `StepError` with `step` and `__cause__`. Use fresh mutable state per run. Steps run in your process without persistence, retries or rollback.
+`Workflow` accepts named `Step` instances and supports immutable chaining via `.step(...)`, `.branch(...)`, and `.parallel(tasks, concurrency=4)` (bounded `ThreadPoolExecutor` with cooperative `threading.Event` cancellation on first failure). For `asyncio` pipelines, use `AsyncWorkflow`:
+
+```python
+from dsh_app_sdk import AsyncWorkflow
+
+flow = (
+    AsyncWorkflow()
+    .step(normalize_query)
+    .branch(needs_docs, fetch_context)
+    .parallel({"policy": search_policy, "orders": lookup_orders}, concurrency=4)
+    .step(combine_results)
+)
+answer = await flow.run(initial)
+```
+
+`AsyncWorkflow.parallel(...)` bounds concurrency via `asyncio.Semaphore`, cancels sibling tasks and skips queued work on the first failure, waits for sibling cleanup, and raises `StepError` preserving the original `__cause__`.
 
 ## 中文说明
 
-[DSH App SDK](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/README.zh-CN.md) 是基于 DeepSeek Harness 的开源企业级 AI Agent 应用开发框架。Python 任务可以同步员工手册，并核对回答是否引用了最新版本。员工询问请假截止时间时，宿主可将现有请假 API 封装为需授权的工具，供 Agent 查询申请记录，再用[经宿主审核的 DSH 时钟插件](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/plugin-catalog.md#项目接入)获取当前时间。
+[DSH App SDK](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/README.zh-CN.md) 是基于 DeepSeek Harness 的开源企业级 AI Agent 应用开发框架。Python 3.10 及以上版本可用，同步客户端 `Client` 与异步客户端 `AsyncDshClient` 均**零外部运行时依赖**（仅依赖标准库）。工作流支持本地同步/异步编排，通过 HTTP 调用 Node.js 网关，支持 JSON 响应、SSE 进度、健康检查/指标探针与 `X-Request-Id` 链路关联。
 
-Python 3.10 及以上版本可用，同步客户端仅依赖标准库。工作流在本地编排，通过 HTTP 调用 Node.js 网关，可直接接收 JSON 结果或通过 SSE 获取进度。网关运行 DSH，管理模型凭据、业务工具、会话记忆和租户权限。
+在仓库根目录运行 `npm ci --ignore-scripts --no-audit --no-fund` 和 `npm run serve`，另开终端安装 `./clients/python` 并运行 `clients/python/examples/support.py`。默认连接 `http://127.0.0.1:8787` 与 `demo-session`（明文 HTTP 和公开演示令牌仅限回环地址）。客户端拒绝重定向，不自动重试。
 
-在仓库根目录运行 `npm ci --ignore-scripts --no-audit --no-fund` 和 `npm run serve`。另开终端，激活 Python 虚拟环境，运行上方的安装命令和 `examples/support.py` 示例。示例使用合成订单，检查订单查询、知识检索、带引用的回答、团队委派和两轮 SSE 对话，并验证新线程无法沿用前一线程的订单号。
-
-示例默认使用 `http://127.0.0.1:8787` 和 `demo-session`，可通过 `DSH_APP_URL` 与 `DSH_APP_SESSION` 覆盖。接入自己的服务时，调用 `Client(base_url, session)`，地址省略 `/v1`，会话令牌省略 `Bearer` 前缀。明文 HTTP 和公开演示令牌仅限回环地址。客户端拒绝重定向，不自动重试。
-
-上表中的六个方法返回带类型声明的字典或字典列表，字段与网关 JSON 一致。用量缺失时 `usage` 或 `cacheReadTokens` 为 `None`。传入 `on_status` 可启用 SSE，回调依次接收开始状态 `processing` 和可选心跳 `heartbeat`。回调应尽快返回，最终结果从方法返回值读取。
-
-捕获 `ClientError` 可检查 `status` 和 `code`。尚未收到响应时状态为 `None`。收到 HTTP 200 后仍可能出现流内错误。若缺少终态事件，客户端报告 `INCOMPLETE_STREAM`。超时或断连后先核对业务操作是否已执行，再决定是否重新提交。构造参数 `timeout` 默认 65 秒，限制套接字阻塞时间，并在读取事件行之间和返回前检查耗时。`max_response_bytes` 默认 4 MiB，包含全部心跳。日志中请勿写入凭据和敏感结果。
-
-### 定义工作流并写入知识库
-
-在仓库根目录用 `npm run serve -- --editing` 启动演示网关。另开终端激活虚拟环境，执行 `DSH_APP_SESSION=demo-editor python3 clients/python/examples/workflow.py`。示例预演并发布一篇测试文档，检索核对版本，再跑一次流程确认内容相同时跳过写入，最后按版本删除。
-
-`client.sync` 每批接收 1 至 100 个不同的文档 ID，租户、来源、读者和写入权限由网关决定。`dry_run=True` 只预演，不锁定版本。提交后保存 `report["results"][i]["revision"]`，修改或删除时传入 `expectedRevision`。删除使用 `"op": "remove"`，省略 Markdown。每篇文档单独提交，批次中断后应先核对实际写入结果。
-
-`Workflow` 按顺序组合具名的 `Step`，每步接收上一步返回的状态。`when` 为假时执行 `otherwise`，缺省时跳过该步。可向 `flow.run` 传入 `cancelled=event.is_set`，在回调之间检查取消并抛出 `concurrent.futures.CancelledError`，进行中的 HTTP 请求仍受超时控制。遇错时流程停止，通过 `StepError.step` 查看步骤名，`__cause__` 查看原始异常。每次运行应提供独立的可变状态。流程在 Python 进程内执行，无自动持久化、重试或回滚。
+- **同步与异步客户端**：`Client` 与 `async with AsyncDshClient(...) as client:` 均提供 `run`、`chat`、`team`、`search`、`ask`、`sync`、`healthz`、`readyz`、`metrics` 九个方法；`AsyncDshClient` 的 `on_event` / `on_status` 兼容同步与异步 SSE 回调，并在任务取消时立即关闭底层连接。
+- **探针与请求关联**：`healthz()` / `readyz()` 在 200 返回 `True`、503 返回 `False`；`metrics(token=None)` 请求 `GET /metrics` 并支持可选 Bearer 令牌。所有方法支持 `request_id` 参数发送 `X-Request-Id`，服务端回传值记录在 `client.last_request_id` 与 `GatewayError.request_id`（`GatewayError` 为 `ClientError` 别名）。
+- **知识同步部分回执**：`sync(..., report_partial=True)` 在版本冲突时抛出 `SyncConflictError`（`GatewayError` / `ClientError` 子类），通过 `completed`（`tuple[SyncResult, ...] | None`）暴露已提交前缀回执，便于对账后重试。
+- **并行工作流**：`Workflow` 支持 `.step(...)`、`.branch(...)` 及 `.parallel(tasks, concurrency=4)`（基于有界 `ThreadPoolExecutor` 与协作取消事件）；`AsyncWorkflow` 提供完整的异步 `.step` / `.branch` / `.parallel`（基于 `asyncio.Semaphore` 与任务组级联取消），遇错时停止后续任务、等待清理并以 `StepError` 保留原始 `__cause__`。
