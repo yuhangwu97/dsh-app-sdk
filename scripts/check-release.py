@@ -1,9 +1,9 @@
-"""Check public preview assets against the tagged source before registry promotion."""
+"""Check preview archives against the current checkout before distribution."""
+import argparse
 import hashlib
 import json
 from pathlib import Path
 import re
-import sys
 import tarfile
 import tomllib
 import zipfile
@@ -28,6 +28,18 @@ def verify_npm(archive, package):
                 expected['package/' + path.as_posix()] = path
     require({'package/dist/index.js', 'package/dist/index.d.ts', 'package/dist/cli.js'} <= expected.keys(),
             'Build the tagged SDK before checking the archive')
+    workbench = ('index.html', 'workbench.js', 'workbench.css', 'NOTICE.txt',
+                 'workbench.jsx', 'theme.css', 'build.mjs', 'package.json')
+    templates = ('enterprise.mjs', 'enterprise.md', 'business.mjs', 'handbook.md')
+    for directory, names in [('apps/enterprise-web', workbench), ('examples/templates', templates)]:
+        for name in names:
+            item = f'package/{directory}/{name}'
+            require(item in expected, 'Missing enterprise scaffold input: ' + item)
+    for specifier, entry in package['exports'].items():
+        for field in ('types', 'import'):
+            target = entry[field]
+            require(target.startswith('./dist/') and 'package/' + target[2:] in expected,
+                    f'Missing {field} for {specifier}: {target}')
     for member in archive:
         path = expected.pop(member.name, None)
         require(path is not None and member.isfile(), 'Unexpected or duplicate npm entry: ' + member.name)
@@ -35,11 +47,19 @@ def verify_npm(archive, package):
     require(not expected, 'Missing npm entries: ' + ', '.join(sorted(expected)))
 
 
-def main(folder):
+def main(folder, npm_only):
     package = json.loads(Path('package.json').read_text())
     version = package['version']
     require(re.fullmatch(r'0\.1\.0-dev\.\d+', version), 'Expected a 0.1.0 preview')
     require(package['name'] == '@yuhangwu97/dsh-app-sdk', 'Unexpected npm package')
+    lock = json.loads(Path('package-lock.json').read_text())
+    for manifest in (lock, lock['packages']['']):
+        require((manifest['name'], manifest['version']) == (package['name'], version),
+                'package-lock.json does not match the SDK')
+    publish = package.get('publishConfig', {})
+    require((publish.get('access'), publish.get('tag'), publish.get('registry')) ==
+            ('public', 'next', 'https://registry.npmjs.org/'), 'Expected a public preview on the npm next tag')
+    require(package.get('bin', {}).get('dsh-app') == 'dist/cli.js', 'Missing dsh-app executable')
     python = tomllib.loads(Path('clients/python/pyproject.toml').read_text())['project']
     py_version = version.replace('-dev.', '.dev')
     require((python['name'], python['version']) == ('dsh-app-sdk', py_version), 'Unexpected Python project')
@@ -53,17 +73,28 @@ def main(folder):
     npm = f'yuhangwu97-dsh-app-sdk-{version}.tgz'
     whl = f'dsh_app_sdk-{py_version}-py3-none-any.whl'
     src = f'dsh_app_sdk-{py_version}.tar.gz'
-    names = {npm, whl, src}
-    require({p.name for p in folder.iterdir() if p.name.endswith(('.tgz','.whl','.tar.gz'))} == names,
+    names = {npm} if npm_only else {npm, whl, src}
+    extensions = ('.tgz',) if npm_only else ('.tgz', '.whl', '.tar.gz')
+    require({p.name for p in folder.iterdir() if p.name.endswith(extensions)} == names,
             'Unexpected or missing archive')
-    checks = {name: digest for digest, name in
-              (line.split() for line in (folder/'SHA256SUMS').read_text().splitlines())}
+    checks = {}
+    for line in (folder / 'SHA256SUMS').read_text().splitlines():
+        if not line.strip():
+            continue
+        match = re.fullmatch(r'([0-9a-f]{64}) [ *](.+)', line)
+        require(match, 'Malformed SHA256SUMS entry')
+        digest, name = match.groups()
+        require(name not in checks, 'Duplicate SHA256SUMS entry: ' + name)
+        checks[name] = digest
     for name in names:
-        require(hashlib.sha256((folder/name).read_bytes()).hexdigest() == checks[name],
-                'Hash mismatch in ' + name)
+        require(hashlib.sha256((folder / name).read_bytes()).hexdigest() == checks.get(name),
+                'Missing or incorrect hash for ' + name)
     require(not package.get('private'), 'Expected a public npm package')
     with tarfile.open(folder/npm) as archive:
         verify_npm(archive, package)
+    if npm_only:
+        print(f'Verified {npm}: source, exports, CLI, versions and SHA-256')
+        return
     with zipfile.ZipFile(folder/whl) as archive:
         info = archive.read(f'dsh_app_sdk-{py_version}.dist-info/METADATA')
         modules = Path('clients/python/dsh_app_sdk')
@@ -82,4 +113,9 @@ def main(folder):
 
 
 if __name__ == '__main__':
-    main(Path(sys.argv[1]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('directory', type=Path)
+    parser.add_argument('--npm-only', action='store_true',
+                        help='Verify the npm tarball without requiring Python archives')
+    args = parser.parse_args()
+    main(args.directory, args.npm_only)

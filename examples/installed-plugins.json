@@ -1,0 +1,14 @@
+[
+  {
+    "id": "dsh-calc-tool",
+    "package": "dsh-calc-tool",
+    "version": "0.1.0",
+    "tools": ["calc"]
+  },
+  {
+    "id": "text-count",
+    "package": "dsh-text-count",
+    "version": "1.0.1",
+    "tools": ["count_text"]
+  }
+]

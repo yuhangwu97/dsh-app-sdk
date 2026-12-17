@@ -9,13 +9,18 @@ on:
       - 'docs/**'
       - 'clients/*/README.md'
       - 'src/**'
-      - 'examples/*plugins.json'
-      - 'examples/plugin-batch.json'
+      - 'examples/**'
+      - 'apps/console/**'
+      - 'apps/enterprise-web/**'
+      - 'clients/python/pyproject.toml'
+      - 'clients/java/**/pom.xml'
+      - 'scripts/check-rag.mjs'
+      - 'scripts/check-release.py'
+      - 'README*.md'
       - 'deploy/**'
       - 'package*.json'
       - 'tsconfig.json'
       - 'LICENSE'
-      - 'examples/templates/**'
   pull_request:
     paths:
       - '.github/workflows/pages.yml'
@@ -23,13 +28,18 @@ on:
       - 'docs/**'
       - 'clients/*/README.md'
       - 'src/**'
-      - 'examples/*plugins.json'
-      - 'examples/plugin-batch.json'
+      - 'examples/**'
+      - 'apps/console/**'
+      - 'apps/enterprise-web/**'
+      - 'clients/python/pyproject.toml'
+      - 'clients/java/**/pom.xml'
+      - 'scripts/check-rag.mjs'
+      - 'scripts/check-release.py'
+      - 'README*.md'
       - 'deploy/**'
       - 'package*.json'
       - 'tsconfig.json'
       - 'LICENSE'
-      - 'examples/templates/**'
   workflow_dispatch:
 
 permissions:
@@ -38,7 +48,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,6 +60,11 @@ jobs:
         run: npm ci --prefix site --ignore-scripts --no-audit --no-fund
       - name: Build documentation and verify preview checksums
         run: npm run build --prefix site
+      - name: Build and verify the SDK snapshot for the Pages download
+        run: |
+          set -eu
+          npm ci --ignore-scripts --no-audit --no-fund
+          sh site/package-sdk.sh
       - name: Check links, search results and workflow scenarios
         env:
           DSH_FLOW_REQUIRE_CLIENTS: '1'

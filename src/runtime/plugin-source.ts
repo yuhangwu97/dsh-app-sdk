@@ -31,7 +31,12 @@ const metadata = z.object({
   name: fields.package,
   exports: z.unknown().optional(),
   version: fields.version,
-  dsh: z.object({ bundle: z.object({ patch: z.string().min(1) }).optional() }).optional(),
+  dsh: z.object({
+    bundle: z.object({
+      patch: z.union([z.string().min(1), z.tuple([z.string().min(1)])]),
+      platforms: z.unknown().optional(),
+    }).optional(),
+  }).optional(),
 })
 // Reproduce only the ordinary self-insert shape. Never silently drop extra
 // mounts, mutations, scope changes or disabled flags from a Cordis patch.
@@ -71,7 +76,8 @@ export async function resolveSource(source: string | URL, options: DshPluginOpti
     if (pkg && (isBuiltin(pkg) || pkg.startsWith('-'))) throw new AppError('INVALID_INPUT')
     const target = pkg ? findPackageJSON(pkg, from) : local(source)
     if (!target) throw Error()
-    const path = await realpath(target)
+    // Resolve workspace links at the package root, never at a remapped metadata export.
+    const path = await realpath(pkg ? dirname(target) : target)
     const directory = (await stat(path)).isDirectory()
     let id: string
     let entry: string
@@ -79,14 +85,27 @@ export async function resolveSource(source: string | URL, options: DshPluginOpti
     let name: string | null = null
     let config = options.config
     if (pkg || directory) {
-      const dir = directory ? path : dirname(path)
-      const info = metadata.parse(JSON.parse(await readFile(join(dir, 'package.json'), 'utf8')))
+      const dir = path
+      const file = await inPackage(dir, join(dir, 'package.json'))
+      const raw = JSON.parse(await readFile(file, 'utf8'))
+      const info = metadata.parse(raw)
       if (pkg && info.name !== pkg) throw Error()
+      if (options.version && options.version !== info.version)
+        throw new AppError('PLUGIN_CAPABILITY_MISSING', 'Expected ' + info.name + '@' + options.version)
+      const { assertBundlePlatform, evaluatePluginCompatibility } =
+        await import('@deepseek-ai/dsh-app-boot')
+      if (evaluatePluginCompatibility(raw))
+        throw new AppError(
+          'PLUGIN_CAPABILITY_MISSING',
+          info.name + ' is incompatible with this DSH runtime',
+        )
+      assertBundlePlatform(info.dsh?.bundle?.platforms, process.platform)
       name = info.name
       version = info.version
       id = name.replace(/^@/, '').replace(/[/.]/g, '-')
-      const bundlePath = info.dsh?.bundle?.patch
-      if (bundlePath) {
+      const declared = info.dsh?.bundle?.patch
+      if (declared) {
+        const bundlePath = typeof declared === 'string' ? declared : declared[0]
         const patch = await inPackage(dir, resolve(dir, bundlePath))
         if ((await stat(patch)).size > 65536) throw new AppError('INVALID_INPUT')
         const data = bundle.safeParse(
@@ -101,21 +120,27 @@ export async function resolveSource(source: string | URL, options: DshPluginOpti
         id = mount.id
         if (mount.config) config = { ...mount.config, ...config }
       }
-      const req = createRequire(pkg ? from : join(dir, 'package.json'))
-      const exported =
-        info.exports !== undefined
-          ? resolveExports(info as Parameters<typeof resolveExports>[0], '.')?.[0]
-          : undefined
+      const req = createRequire(pkg ? from : file)
+      let exported: string | undefined
+      if (info.exports != null) {
+        try {
+          exported = resolveExports(info as Parameters<typeof resolveExports>[0], '.')?.[0]
+        } catch {
+          // Keep existing require-only packages working. Do not bypass an
+          // exports map via an absolute directory lookup or a private main.
+          if (!pkg) throw Error()
+        }
+        if (exported && !exported.startsWith('./')) throw Error()
+      }
       entry = await inPackage(dir, exported ? resolve(dir, exported) : req.resolve(pkg ?? dir))
     } else {
       if (!(await stat(path)).isFile()) throw Error()
+      if (options.version) throw new AppError('PLUGIN_CAPABILITY_MISSING', 'Check plugin version')
       id = basename(path, extname(path)).replace(/\./g, '-')
       entry = path
     }
     if (!/\.[cm]?js$/i.test(entry))
       throw new AppError('INVALID_INPUT', 'Expected a compiled JavaScript plugin')
-    if (options.version && options.version !== version)
-      throw new AppError('PLUGIN_CAPABILITY_MISSING', 'Check plugin version')
     id = options.id ?? id
     if (!fields.id.safeParse(id).success || ['business-tools', 'app-llm-pi-ai'].includes(id))
       throw new AppError('INVALID_INPUT', 'Set a valid plugin ID')

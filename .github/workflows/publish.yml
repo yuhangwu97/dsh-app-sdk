@@ -4,10 +4,10 @@ on:
     inputs:
       destination:
         type: choice
-        description: Select a release tag above. Check verifies the archives without publishing.
+        description: Select a release tag. Use check-npm for the npm archive or check for npm and Python.
         required: true
         default: check
-        options: [check, npm, pypi, both]
+        options: [check, check-npm, npm, pypi, both]
 permissions:
   contents: read
 concurrency:
@@ -16,6 +16,8 @@ concurrency:
 
 jobs:
   verify:
+    env:
+      NPM_ONLY: ${{ inputs.destination == 'check-npm' || inputs.destination == 'npm' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -34,15 +36,24 @@ jobs:
           test "$GITHUB_REF_TYPE" = tag
           test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
           test "$(git rev-parse "refs/tags/clients/go/$GITHUB_REF_NAME^{commit}")" = "$GITHUB_SHA"
-          gh release download "$GITHUB_REF_NAME" -D packages -p SHA256SUMS -p '*.whl' -p '*.tar.gz' -p '*.tgz'
+          patterns=(-p SHA256SUMS -p '*.tgz')
+          if [ "$NPM_ONLY" != true ]; then
+            patterns+=(-p '*.whl' -p '*.tar.gz')
+          fi
+          gh release download "$GITHUB_REF_NAME" -D packages "${patterns[@]}"
       - name: Rebuild and compare the packaged SDK
         run: |
           npm ci --ignore-scripts --no-fund --no-audit
           npm run build
-          python3 scripts/check-release.py packages
-      - name: Validate npm and Python distributions
-        run: |
+          flags=()
+          if [ "$NPM_ONLY" = true ]; then
+            flags+=(--npm-only)
+          fi
+          python3 scripts/check-release.py packages "${flags[@]}"
           npm publish ./packages/*.tgz --ignore-scripts --access public --tag next --dry-run
+      - name: Validate Python distributions
+        if: env.NPM_ONLY != 'true'
+        run: |
           python3 -m venv .verify
           source .verify/bin/activate
           python3 -m pip install 'twine>=6,<7'

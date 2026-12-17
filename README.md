@@ -18,16 +18,32 @@
 
 ## 快速开始
 
-用 **Node.js 24.9+** 和 npm，在空目录运行。已有 npm 项目可以只执行第二行来安装 SDK。当前安装源是 [GitHub 预览版 dev.11](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11)，npm 公共包尚未发布。[校验文件与安装说明](docs/distribution.md#中文说明)
+用 `enterprise` 模板生成一个 Node.js 服务和基于 **DSH AppFrame 原生组件** 改造的工作台。默认只在本机检索手册，无需模型密钥。
 
-```sh
+准备 **Node.js 24.9+** 和 Bash。在空目录运行以下命令，已有 npm 项目可跳过第一行。用密码管理器生成独立的 64 位随机十六进制令牌，出现提示时粘贴并按回车，终端不会回显。
+
+```bash
 npm init -y
-npm install --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz
-npx --no-install dsh-app init support service-desk
-cd service-desk
+npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0-dev.12.tgz
+npx --no-install dsh-app init enterprise my-service
+cd my-service
 npm install --ignore-scripts
-npm start -- A41
+(read -rs -p "Local workbench token: " token && DSH_SESSION_TOKEN="$token" npm start)
 ```
+
+打开 [本机工作台](http://127.0.0.1:8787/)，输入同一个 `DSH_SESSION_TOKEN`，搜索“报销”。应看到“返程后 30 天内提交发票”。编辑 `handbook.md` 并重启即可换成自己的资料。
+
+**开启问答与智能体**时，在服务端设置 `DSH_LIVE_MODEL=1` 并注入 `DEEPSEEK_API_KEY`，然后重启。模型调用可能产生费用，浏览器只需要会话令牌。
+
+**安装来源** · 官网 [dev.12 安装包](https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0-dev.12.tgz) 随 `main` 滚动更新，同一地址的内容可能变化。请保留原始安装包、[SHA256SUMS](https://yuhangwu97.github.io/dsh-app-sdk/downloads/SHA256SUMS)、生成目录中的 SDK 归档和锁文件。[GitHub dev.11](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11) 是固定版本，不含企业工作台。npm 官方仓库发布仍待授权。
+
+[接入工单 API 与 DSH 插件](examples/templates/enterprise.md) · [独立安装与校验](docs/quickstart.zh-CN.md) · [其他应用模板](README.zh-CN.md#从一个业务场景开始)
+
+![企业知识工作台](https://yuhangwu97.github.io/dsh-app-sdk/assets/enterprise-workbench.png)
+
+### 试用订单工具
+
+在已安装 SDK 的目录运行 `npx --no-install dsh-app init support service-desk`，进入 `service-desk` 并执行 `npm install --ignore-scripts`，再运行 `npm start -- A41`。也可在单独项目中使用[固定版 dev.11 安装包](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz)。
 
 **订单 A41 还剩 4 天可退。** 输出中的 `remaining` 为 `4`，`receipts` 包含 `return_window`。换成 `npm start -- B12` 看已过期的订单。DSH 和订单工具在本机执行。请保持 `USE_DEEPSEEK` 未设置，使用示例订单和脚本模型，无需 API 密钥。
 
@@ -35,7 +51,7 @@ npm start -- A41
 
 ## 复用 DSH 开源包
 
-兼容的 DSH 插件可以直接加载。以社区计算器为例，可继续使用上面的示例项目，先预览版本。
+兼容的 DSH 插件可以直接加载。以社区计算器为例，在未注入会话令牌和模型密钥的独立环境中，进入示例项目并预览版本。
 
 ```sh
 npx --no-install dsh-app plugins install dsh-calc-tool@0.1.0 --dry-run
@@ -73,7 +89,7 @@ console.log(result.text, result.executedTools)
 
 查看 `executedTools` 确认模型是否调用了 `calc`。接入企业服务时，宿主需根据已认证用户选择允许的插件。直接调用插件工具不会自动检查业务权限。[插件接入指南](docs/community.md#中文说明) · [OpenAI 兼容模型](docs/live-evaluation.md)
 
-> **主分支新增** · [`loadApprovedPlugins` 示例](examples/approved-plugins.mjs)按批准的包版本与完整工具清单加载插件。该接口、多模块子路径和[运维探针](docs/observability.md)需要从 `main` 构建，均未包含在上面的 dev.11 安装包中。
+> **主分支新增** · [`loadApprovedPlugins` 示例](examples/approved-plugins.mjs)按批准的包版本与完整工具清单加载插件。官网 dev.12 滚动构建包含该接口、多模块子路径和[运维探针](docs/observability.md)。固定版 dev.11 不含这些功能。
 
 ## 四语言能力一览
 

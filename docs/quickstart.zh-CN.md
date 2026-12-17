@@ -2,9 +2,46 @@
 
 [中文首页](../README.zh-CN.md) · [English](quickstart.md) · [安装包](distribution.md)
 
+## 创建企业工作台
+
+用 `enterprise` 模板生成一个 Node.js 服务和基于 **DSH AppFrame 原生组件** 改造的工作台。默认只在本机检索手册，无需模型密钥。
+
+准备 **Node.js 24.9+** 和 Bash。在空目录运行以下命令，已有 npm 项目可跳过第一行。用密码管理器生成独立的 64 位随机十六进制令牌，出现提示时粘贴并按回车，终端不会回显。
+
+```bash
+npm init -y
+npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0-dev.12.tgz
+npx --no-install dsh-app init enterprise my-service
+cd my-service
+npm install --ignore-scripts
+(read -rs -p "Local workbench token: " token && DSH_SESSION_TOKEN="$token" npm start)
+```
+
+打开 [本机工作台](http://127.0.0.1:8787/)，输入同一个 `DSH_SESSION_TOKEN`，搜索“报销”。应看到“返程后 30 天内提交发票”。编辑 `handbook.md` 并重启即可换成自己的资料。
+
+**开启问答与智能体**时，在服务端设置 `DSH_LIVE_MODEL=1` 并注入 `DEEPSEEK_API_KEY`，然后重启。模型调用可能产生费用，浏览器只需要会话令牌。
+
+[工作台启动、授权与接口说明](../examples/templates/enterprise.md) · [企业接入与验收](enterprise-guide.zh-CN.md)
+
+### 校验并保留安装包
+
+**安装来源** · 官网 [dev.12 安装包](https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0-dev.12.tgz) 随 `main` 滚动更新，同一地址的内容可能变化。请保留原始安装包、[SHA256SUMS](https://yuhangwu97.github.io/dsh-app-sdk/downloads/SHA256SUMS)、生成目录中的 SDK 归档和锁文件。[GitHub dev.11](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11) 是固定版本，不含企业工作台。npm 官方仓库发布仍待授权。
+
+需要先校验时，请将官网安装包和校验清单下载到同一目录。用下方命令替代上方的在线安装，校验通过后才会安装。安装成功后从 `npx --no-install dsh-app init enterprise my-service` 继续。
+
+```bash
+shasum -a 256 -c SHA256SUMS && npm install --ignore-scripts ./yuhangwu97-dsh-app-sdk-0.1.0-dev.12.tgz
+```
+
+### 接入自己的服务
+
+- `app.mjs` 默认只绑定 `127.0.0.1`，令牌映射到单个本机操作者。接入其他用户前，替换会话验证、租户与操作权限，并同步资料读者范围。
+- `business.mjs` 提供只读工单 API 和 DSH 插件接入点，两个示例默认关闭。先核对授权对象、工具清单和允许传给模型的字段。
+- 从源码开发时，在 `main` 仓库根目录依次运行 `npm ci --ignore-scripts`、`npm run build` 和 `node dist/cli.js init enterprise my-service`，从上方 `cd my-service` 继续。
+
 ## 从应用模板开始
 
-**[GitHub dev.11 预览版](distribution.md#中文说明)** 已提供下载，npm 待发布。使用 Node.js 24.9+ 在业务项目中运行以下命令，无需模型密钥。
+以下四种命令行模板也支持 [GitHub 固定版 dev.11](distribution.md#中文说明)。在独立的 npm 项目运行以下命令，无需模型密钥。已安装官网滚动版时，跳过第一行。
 
 ```sh
 npm install --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz

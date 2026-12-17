@@ -4,7 +4,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY tsconfig.json ./
 COPY src/ src/
-RUN npm run build
+RUN npm run build:core
 # Keep pg (a host dependency) and its locked transitive dependencies in the
 # private worker. The public SDK still does not require a database driver.
 RUN node -e 'const p=require("./package.json");p.dependencies.pg=p.devDependencies.pg;delete p.devDependencies.pg;require("fs").writeFileSync("package.json",JSON.stringify(p))' \

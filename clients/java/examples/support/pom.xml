@@ -12,7 +12,7 @@
     <dependency>
       <groupId>io.github.yuhangwu97</groupId>
       <artifactId>dsh-app-spring-boot-starter</artifactId>
-      <version>0.1.0-dev.11</version>
+      <version>0.1.0-dev.12</version>
     </dependency>
   </dependencies>
   <build>

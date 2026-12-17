@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `init enterprise` creates a local workbench with a customizable DeepSeek Harness frontend, handbook search and optional live answers, agents and scoped tools.
+- Installed DSH packages with restricted manifest exports can be resolved from their reviewed ESM entry. See [the example manifest](examples/installed-plugins.json).
+- npm-only archive checks and a downloadable main build with checksums and a source revision.
+
 - [Approved plugins](docs/community.md#limit-a-shared-manifest-to-approved-plugins) — `loadApprovedPlugins` selects installed tool plugins from a reviewed manifest by exact npm version or GitHub commit and complete tool list. Available from the root and runtime exports on `main`.
 - **Automated CI Layer & Acyclicity Gate:** Added zero-dependency architecture verification guard [`scripts/check-layers.mjs`](scripts/check-layers.mjs) (`npm run check:layers`) with unit tests ([`test/layers.test.mjs`](test/layers.test.mjs)) and wired it into [`.github/workflows/sdk.yml`](.github/workflows/sdk.yml), enforcing strict 5-layer boundaries, entrypoint isolation, and zero runtime or type-only circular dependencies across all 89 `src/` modules.
 - **Open-Source Governance & Architecture Docs:** Added [`SECURITY.md`](SECURITY.md) (threat model, SDK-enforced boundaries vs deployment responsibilities, private disclosure SLA), [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md), [`CHANGELOG.md`](CHANGELOG.md), bilingual Architecture & ADRs ([`docs/architecture.md`](docs/architecture.md)), and structured GitHub Issue/PR templates under `.github/`.

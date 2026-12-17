@@ -1,0 +1,61 @@
+# 企业知识工作台 · Enterprise workbench
+
+一个 Node.js 进程同时提供网页、企业知识检索和可选的 DeepSeek Harness Agent。默认仅在本机检索 `handbook.md`，不调用付费模型，不加载插件，不写入业务系统。
+
+One Node.js process serves the UI and API. Start with local document search. Model calls, DSH plugins and the ticket connector are opt-in.
+
+## 启动 · Start
+
+在生成目录使用 Node.js 24.9+。预览版请保留生成的 `dsh-app-sdk-*.tgz` 和安装后产生的 `package-lock.json`。使用密码管理器生成独立的 64 位十六进制随机令牌，保留它供页面登录。不要把模型密钥当作登录令牌。
+
+Use Node.js 24.9+ in the generated directory. Keep the SDK archive and lockfile with the project. Generate a separate random 64-character hex token in a password manager. In Bash, paste it at the hidden prompt, then enter the same token in the workbench. Never enter the model key in the browser.
+
+```bash
+npm install --ignore-scripts
+read -rs -p "Local workbench token: " DSH_SESSION_TOKEN
+export DSH_SESSION_TOKEN
+npm start
+```
+
+打开 `http://127.0.0.1:8787/`，输入同一个令牌，搜索 **报销** 或 **休假**。应看到 30 天内提交发票或提前 3 个工作日申请的示例条款。替换 `handbook.md` 后重启服务。端口占用时设置 `PORT` 并使用终端打印的地址。
+
+Open [the local workbench](http://127.0.0.1:8787/) and search for **expenses** or **leave**. Expect the 30-day receipt deadline or the three-working-day leave rule. Replace `handbook.md` and restart to rebuild the in-memory index. Override `PORT` if necessary. Use the printed 127.0.0.1 origin.
+
+## 改造工作台 · Customize the UI
+
+生成目录中的 `web/` 包含已编译页面和可编辑源码。修改 `web/workbench.jsx` 中的品牌、快捷问题与结果组件，调整 `web/theme.css` 中的颜色和排版。只在开发时安装前端依赖，构建后重启 Node.js 服务。
+
+The bundled UI uses the [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) AppFrame, responsive sidebar, conversation layout and message clock. It uses the SDK HTTP gateway for search, answers and agent calls. No desktop shell or filesystem access is exposed. Rebuild from the project root after editing the JSX or theme, then restart the server.
+
+```bash
+npm install --prefix web --ignore-scripts
+npm run build --prefix web
+```
+
+`web/NOTICE.txt` 保留上游许可。对话只在当前页面保留，断开连接后清空。每次请求独立发送，历史不会自动交给模型。Keep the notices when redistributing. Disconnect clears this tab’s history. Requests do not include previous turns.
+
+## 服务接入 · API
+
+| Route | Request | Result |
+| --- | --- | --- |
+| GET `/session` | Bearer token | Enabled modes for this local session |
+| GET `/healthz`, `/readyz` | No credentials | Process health and local startup only |
+| POST `/v1/search` | `{"query":"报销","limit":5}` | Visible passages with IDs and revisions |
+| POST `/v1/ask` | `{"query":"expenses","question":"When are receipts due?"}` | Live answer with citations |
+| POST `/v1/run` | `{"input":"Check ticket A41"}` | Live agent response, executed tools and usage |
+
+业务请求使用 `Content-Type: application/json` 和 `Authorization: Bearer <DSH_SESSION_TOKEN>`。缺少凭据返回 401，错误凭据或未授权操作返回 403。仅登录令牌传给客户端。不要在 URL、日志或源码中保存凭据。
+
+All POST requests require JSON and an authenticated Bearer session. Missing credentials return 401, invalid credentials and disabled operations return 403. The client never needs provider or service keys. Keep credentials out of URLs, logs and source control.
+
+## 选择要接入的能力 · Optional integrations
+
+1. **在线模型 · Live model** — 仅在获准发送问题、命中文档和工具输出后，从服务端注入 `DEEPSEEK_API_KEY` 并设置 `DSH_LIVE_MODEL=1`。重启后开启 `ask` 和 `run`，可能产生费用。Only enable these settings when permitted to send data to DeepSeek and incur charges. Startup probes do not verify provider access.
+2. **只读业务 API · Ticket lookup** — 在线模式下在服务端配置 `DSH_ENABLE_TICKETS=1`、`DSH_TICKET_API`（HTTPS 根地址）、只读 `DSH_TICKET_TOKEN` 和一个获准的 `DSH_TICKET_ID`。修改 `business.mjs` 对接自己的路径、授权函数与字段。The sample allows a single ID. The service must return HTTP 200 and JSON such as `{"id":"A41","status":"open"}` from `GET /tickets/A41`. The connector checks the ID and exposes only `status` (open, pending or closed). The upstream service must enforce access as well.
+3. **DSH 插件 · Plugins** — 在独立、无密钥的安装环境中先运行 `npx --no-install dsh-app plugins install dsh-calc-tool@0.1.0 --dry-run`。审核源码、配置和依赖后，使用受限工作进程将 `--dry-run` 换成 `--trust` 安装。将插件与清单置于生成项目目录，复核 `plugins.json`，在线模式下设置 `DSH_TRUST_CALC=1`。安装和运行可能执行第三方代码。Review code and dependencies before installation, which can execute third-party code. Restrict file and network access. Change the exact pin and entire tool list in `business.mjs` for other reviewed packages.
+
+## 上线前 · Before deployment
+
+此项目的单个本地令牌只映射一个操作者。接入真实用户前，替换 `app.mjs` 中的会话验证、租户和操作权限，重新核定资料读者及工单授权，配置 TLS、限流、预算和审计。不要直接将本机端口暴露到公网。
+
+The local token identifies a single operator. Replace authentication with a revocable session validator, configure per-tenant policies, enforce document and ticket grants, and provision TLS, rate limits, budgets and audit storage. Keep the loopback service private. Only index.html, workbench.js, workbench.css and NOTICE.txt are served.

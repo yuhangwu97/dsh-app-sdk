@@ -4,6 +4,8 @@
 
 Run these commands from an npm project with the SDK installed. The SDK asks DSH for the tools and input schemas each plugin actually registers. A compatible plugin needs no SDK adapter, hardcoded tool names or hand-written manifest. Direct calls use a local scripted model and require no model API key.
 
+**Already installed the plugin with npm?** With a build of `main`, [reuse the application lockfile](plugin-compatibility.md#reuse-installed-npm-plugins) and declare the exact package and tool inventory in [plugins.json](../examples/installed-plugins.json). Omit `community` to resolve from the application's dependencies. The commands below use a separate store.
+
 ## Try a calculation
 
 ```sh
@@ -134,6 +136,8 @@ A bare npm name resolves through the market. An exact npm pin goes directly to t
 - To repeat the four real examples from a source checkout, review [the pins and inputs](../examples/community.mjs), run `npm ci --ignore-scripts`, `npm run build`, then `node examples/community.mjs --trust`. This installs the four packages, deletes the example's private install directory, restores the manifest, checks the tool list and calls each plugin. No customer data or hosted model is needed.
 
 ## 中文说明
+
+**项目已经用 npm 安装了插件？** 使用 `main` 构建的 SDK 时，可以[复用已有依赖和锁文件](plugin-compatibility.md#reuse-installed-npm-plugins)。参考[清单示例](../examples/installed-plugins.json)填写精确版本和全部工具名，省略 `community` 字段。即使包没有导出 `./package.json`，也可以通过 `plugins list --json` 检查本地解析。该命令不会执行插件。带 `community` 的清单项始终从隔离目录加载，缺包时不会回退到应用依赖。
 
 在[已安装 SDK 的项目](distribution.md#中文说明)中运行。先搜索，再预演。预演只解析安装目标，不写入文件，也不能判断插件能否运行。
 

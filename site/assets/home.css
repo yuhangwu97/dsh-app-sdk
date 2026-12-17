@@ -192,7 +192,21 @@
   font-weight: 580;
 }
 .sdk-guides .ic, .sdk-guides a:hover { color: var(--accent); }
-.sdk-home #install { padding-bottom: 0; }
+.sdk-home #console { padding-bottom: 0; }
+.sdk-workbench { border-bottom: 1px solid var(--line); }
+.sdk-workbench img {
+  display: block;
+  margin-top: 24px;
+  width: 100%;
+  height: auto;
+  border-radius: 14px;
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 12px 38px #1026530c;
+}
+.sdk-workbench .downloads { margin: 0; }
+.sdk-workbench .snippet { margin-block: 16px; }
+.sdk-workbench pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.sdk-workbench .jump { margin-bottom: 0; }
 .sdk-install {
   display: grid;
   grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);

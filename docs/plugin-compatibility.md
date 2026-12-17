@@ -4,6 +4,31 @@ Run a standalone check for every entry in a manifest, then check the whole set i
 
 For package installation and native profile reuse, see [the plugin catalog](plugin-catalog.md).
 
+## Reuse installed npm plugins
+
+With the SDK built from this checkout and installed in your project, you can keep plugins in your application lockfile. For example, [dsh-calc-tool](https://registry.npmjs.org/dsh-calc-tool/0.1.0) and [dsh-text-count](https://registry.npmjs.org/dsh-text-count/1.0.1) export their ESM entries without exporting `./package.json`. The SDK reads the package root relative to the manifest, checks its name, exact version, DSH requirements and bundle platform, then resolves the JavaScript entry. It prefers the import condition for packages with separate ESM and CommonJS entries.
+
+In a fresh project with the SDK installed, review the packages and [example manifest](../examples/installed-plugins.json) first. Skip the install if both versions are already present. Merge entries into any existing manifest and keep each tool name unique.
+
+```sh
+npm install --save-exact --ignore-scripts dsh-calc-tool@0.1.0 dsh-text-count@1.0.1
+cp -n node_modules/@yuhangwu97/dsh-app-sdk/examples/installed-plugins.json plugins.json
+npx --no-install dsh-app plugins list --json
+```
+
+`resolved: true` means the local metadata and entry resolved. Listing never starts a plugin. Use [an explicit package and tool allowlist](community.md#limit-a-shared-manifest-to-approved-plugins) to select reviewed packages at startup. Calling `agent.ready()` runs plugin code and checks the registered tools.
+
+After reviewing the code, you can call each tool with synthetic input in an isolated worker. These calls execute third-party JavaScript. Give the worker no secrets or access to private files. In particular, `count_text` can also accept a filesystem path. Do not expose it to arbitrary model input without a filesystem sandbox.
+
+```sh
+npx --no-install dsh-app plugins call calc '{"expression":"1280 * 0.85"}' --manifest plugins.json
+npx --no-install dsh-app plugins call count_text '{"text":"企业应用 DeepSeek Harness"}' --manifest plugins.json
+```
+
+For these pins, the expected results are `1088` and `wordCount=6` (four Chinese characters and two English words).
+
+Leave `community` unset for application dependencies. An entry with a `community` selector uses the isolated store only. Application dependencies can declare a single Cordis patch (a path or a one-item array) inserting just the package itself. Manifest config overrides patch defaults by key. For bundles with multiple patches, mounts or service changes, use [the isolated installer](community.md) without configuration overrides or [the native client](dsh.md).
+
 ## Run the sample
 
 From the source checkout, install the locked dependencies and build once. The included probes use synthetic inputs and a local scripted model.
@@ -37,7 +62,7 @@ Use a trusted deployment file. Do not accept manifest paths or plugin configurat
 
 ## Add your plugin
 
-1. Install an exact version of a trusted plugin and copy [the sample manifest](../examples/plugins.json) into your project. Package resolution starts at the manifest's directory. The package must expose an entry point and its `package.json` to Node.js.
+1. Install an exact version of a trusted plugin and copy [the sample manifest](../examples/plugins.json) into your project. Package resolution starts at the manifest's directory. The package must expose a compiled JavaScript entry. Its metadata, patch and entry must stay within the package directory.
 2. Set a unique `id`, the package name and its exact installed version. The SDK reserves `business-tools` and `app-llm-pi-ai`. List all tool names. A context-only plugin uses an empty tool list and a distinctive `contextIncludes` marker.
 3. For an active check, supply a `probe` containing a declared `tool`, synthetic `args` and exact `expectedText`. The runner matches the actual tool result by call ID. Each entry supports one probe. A declared tool without a probe is checked for registration only.
 4. Run the report with the plugins you expect to use together. A standalone pass followed by a combined failure indicates that the requested set needs investigation. The combined check uses the entire manifest in order. It does not try every subset.

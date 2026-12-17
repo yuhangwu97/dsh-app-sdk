@@ -2,9 +2,46 @@
 
 [Overview](../README.en.md) · [中文指南](quickstart.zh-CN.md) · [Downloads](distribution.md)
 
+## Create an enterprise workbench
+
+The `enterprise` template creates a Node.js service and a workbench adapted from **native DSH AppFrame components**. Start with local handbook search. No model key is required.
+
+Use **Node.js 24.9+** and Bash in an empty directory. Skip the first line in an existing npm project. Generate a separate random token of 64 hex characters in a password manager. Paste it at the hidden prompt and press Enter.
+
+```bash
+npm init -y
+npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0-dev.12.tgz
+npx --no-install dsh-app init enterprise my-service
+cd my-service
+npm install --ignore-scripts
+(read -rs -p "Local workbench token: " token && DSH_SESSION_TOKEN="$token" npm start)
+```
+
+Open the [local workbench](http://127.0.0.1:8787/), enter the same `DSH_SESSION_TOKEN` and search for **expenses**. You should see “Submit receipts within 30 days of returning.” Edit `handbook.md` and restart to index your own content.
+
+**To enable Q&A and agent runs**, set `DSH_LIVE_MODEL=1` and supply `DEEPSEEK_API_KEY` on the server, then restart. Model calls may incur charges. The browser only needs the session token.
+
+[Workbench setup, authorization and API](../examples/templates/enterprise.md) · [Enterprise pilot guide](enterprise-guide.md)
+
+### Verify and retain the archive
+
+**Installation source** · The [dev.12 archive](https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0-dev.12.tgz) is a rolling build of `main`. Its contents can change at the same URL. Keep the original download, the [SHA256SUMS](https://yuhangwu97.github.io/dsh-app-sdk/downloads/SHA256SUMS) file, the generated SDK archive and the lockfile. The fixed [GitHub dev.11 release](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11) predates the enterprise workbench. Publication to the npm registry is awaiting authorization.
+
+Download the archive and checksum file into the same directory. Replace the online install with the command below. Installation runs only if the digest matches. Once installed, continue with `npx --no-install dsh-app init enterprise my-service`.
+
+```bash
+shasum -a 256 -c SHA256SUMS && npm install --ignore-scripts ./yuhangwu97-dsh-app-sdk-0.1.0-dev.12.tgz
+```
+
+### Connect your own service
+
+- `app.mjs` binds to `127.0.0.1` and maps the session token to one local operator. Before adding users, replace the session validator, tenant and operation grants, and document reader assignments.
+- `business.mjs` includes opt-in examples for a read-only ticket API and a DSH plugin. Review the record grants, tool list and fields sent to the model.
+- To develop from source, run `npm ci --ignore-scripts`, `npm run build` and `node dist/cli.js init enterprise my-service` in a checkout of `main`. Continue from `cd my-service` above.
+
 ## Start from a template
 
-Use the [GitHub dev.11 archive](distribution.md) with Node.js 24.9+. npm publication is pending. No model key is required.
+The four CLI templates below also work with the [fixed GitHub dev.11 release](distribution.md). Use a separate npm project. No model key is required. If you already have the rolling build installed, skip the first line.
 
 ```sh
 npm install --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz

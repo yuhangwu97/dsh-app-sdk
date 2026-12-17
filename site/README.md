@@ -4,11 +4,13 @@
 
 ## 本地构建
 
-在仓库根目录使用 Node.js 24.9+。站点有独立的锁文件，不需要安装整个 DSH 运行时。
+在仓库根目录使用 Node.js 24.9+。站点有独立的锁文件。只构建文档时可以省略根依赖和打包。需要完整预览下载和检查站内链接时，准备 Python 3.11+ 和 shasum，并从干净的已提交版本运行以下步骤。
 
 ```sh
+npm ci --ignore-scripts
 npm ci --prefix site --ignore-scripts
 npm run build --prefix site
+sh site/package-sdk.sh
 npm run check --prefix site
 ```
 
@@ -21,6 +23,7 @@ npm run check --prefix site
   trap 'rm -rf -- "$preview_root"' EXIT
   export SITE_OUT="$preview_root/dsh-app-sdk"
   npm run build --prefix site
+  sh site/package-sdk.sh
   npm run check --prefix site
   python3 -m http.server 8080 --bind 127.0.0.1 --directory "$preview_root"
 )
@@ -30,6 +33,7 @@ npm run check --prefix site
 
 ## 内容和版本
 
+- 首页企业工作台使用根包版本，安装包、SHA256SUMS 和 SOURCE_COMMIT 由 `package-sdk.sh` 生成到站点的 `downloads/`。这是 main 滚动快照，和下面的固定预览版分别维护。
 - `npm.json` 单独记录 Node.js 候选包版本、已验证的源码提交和 npm 上架状态。`published: false` 且候选版本与 `preview.json` 一致时，中英文首页与预览页提供 GitHub 的 TGZ 下载、SHA256SUMS 和本地安装命令。若 GitHub 预览版尚未跟进，页面提供固定提交的构建命令。仅在从 npm 回读精确版本和 `next` 标签、核对包完整性并完成干净安装验证后，将 `published` 改为 `true`，同步更新安装文档并重新构建。GitHub 下载与在线生成项目仍使用 `preview.json`。
 - `content.mjs` 管理导航顺序、中文和英文标题。首页的 `plugin-finder.mjs` 使用发布回执生成示例，访客搜索时再读取与项目生成器共用的 `plugin-pins.json`。参考页复用 `docs/`、客户端 README 和 OpenAPI 文档。部分技术参考保留原文的双语编排。
 - `articles/` 每个主题使用 `name.md` 和 `name.en.md`。标题由模板生成。文章里的文件链接相对源文档书写，构建器会转换成站内链接或 GitHub 源码链接。

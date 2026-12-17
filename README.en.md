@@ -18,16 +18,32 @@ Import the SDK in **Node.js** or [call a shared gateway](#choose-your-client) fr
 
 ## Quickstart
 
-Use **Node.js 24.9+** and npm in an empty directory. For an existing npm project, run just the install command on line two. The [dev.11 preview](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11) ships on GitHub. Publication to the npm registry is pending. [Checksums and installation](docs/distribution.md)
+The `enterprise` template creates a Node.js service and a workbench adapted from **native DSH AppFrame components**. Start with local handbook search. No model key is required.
 
-```sh
+Use **Node.js 24.9+** and Bash in an empty directory. Skip the first line in an existing npm project. Generate a separate random token of 64 hex characters in a password manager. Paste it at the hidden prompt and press Enter.
+
+```bash
 npm init -y
-npm install --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz
-npx --no-install dsh-app init support service-desk
-cd service-desk
+npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0-dev.12.tgz
+npx --no-install dsh-app init enterprise my-service
+cd my-service
 npm install --ignore-scripts
-npm start -- A41
+(read -rs -p "Local workbench token: " token && DSH_SESSION_TOKEN="$token" npm start)
 ```
+
+Open the [local workbench](http://127.0.0.1:8787/), enter the same `DSH_SESSION_TOKEN` and search for **expenses**. You should see “Submit receipts within 30 days of returning.” Edit `handbook.md` and restart to index your own content.
+
+**To enable Q&A and agent runs**, set `DSH_LIVE_MODEL=1` and supply `DEEPSEEK_API_KEY` on the server, then restart. Model calls may incur charges. The browser only needs the session token.
+
+**Installation source** · The [dev.12 archive](https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0-dev.12.tgz) is a rolling build of `main`. Its contents can change at the same URL. Keep the original download, the [SHA256SUMS](https://yuhangwu97.github.io/dsh-app-sdk/downloads/SHA256SUMS) file, the generated SDK archive and the lockfile. The fixed [GitHub dev.11 release](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11) predates the enterprise workbench. Publication to the npm registry is awaiting authorization.
+
+[Connect a ticket API or DSH plugin](examples/templates/enterprise.md) · [Installation and verification](docs/quickstart.md) · [Other templates](examples/templates/README.md)
+
+![Enterprise knowledge workbench](https://yuhangwu97.github.io/dsh-app-sdk/assets/enterprise-workbench.png)
+
+### Try the order tool
+
+Run `npx --no-install dsh-app init support service-desk` where the SDK is installed. In `service-desk`, run `npm install --ignore-scripts` followed by `npm start -- A41`. This example also works in a separate project with the [fixed dev.11 archive](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz).
 
 **Order A41 has four days left.** Look for `"remaining": 4` and `return_window` in `receipts`. Try `npm start -- B12` for an expired return. Leave `USE_DEEPSEEK` unset to run DSH and the order tool locally with sample orders and a scripted model. No API key is required.
 
@@ -35,7 +51,7 @@ Open the generated [`app.mjs`](examples/templates/support.mjs) to replace the sa
 
 ## Reuse DSH packages
 
-Compatible DSH plugins work without a custom adapter. From the sample project above, preview the exact version of a community calculator.
+Compatible DSH plugins work without a custom adapter. Preview a specific version of a community calculator in an isolated copy of the sample project without session tokens or model credentials.
 
 ```sh
 npx --no-install dsh-app plugins install dsh-calc-tool@0.1.0 --dry-run
@@ -73,7 +89,7 @@ console.log(result.text, result.executedTools)
 
 Inspect `executedTools` to see whether the model called `calc`. In your service, select plugins based on the authenticated caller. Direct plugin calls skip business authorization. [Community plugins](docs/community.md) · [OpenAI-compatible models](docs/live-evaluation.md)
 
-> **New on main** · [`loadApprovedPlugins`](examples/approved-plugins.mjs) selects installed packages by approved version and complete tool inventory. This helper, layer-specific package exports and [operational probes](docs/observability.md) require a build of `main`. The dev.11 archive above predates these features.
+> **New on main** · [`loadApprovedPlugins`](examples/approved-plugins.mjs) selects installed packages by approved version and complete tool inventory. The rolling dev.12 build includes this helper, layer-specific package exports and [operational probes](docs/observability.md). The fixed dev.11 archive predates these features.
 
 <a id="four-language-parity"></a>
 

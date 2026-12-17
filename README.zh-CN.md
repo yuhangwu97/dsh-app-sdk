@@ -6,20 +6,42 @@
 
 | 我已经有… | 从这里开始 |
 | --- | --- |
-| 一个 Node.js 项目 | [安装 SDK 并运行第一个订单工具](README.md#快速开始) |
+| 一个 Node.js 项目 | [创建企业工作台](#创建企业工作台) |
 | 已装好的 DSH 包、社区插件或内部扩展 | [选择加载方式](#复用-deepseek-harness-插件) |
 | 一个 Go、Python 或 Java 服务 | [选择网关客户端](#选择服务端接入方式) |
 | 企业知识库、MCP 服务和业务 API | [接入已有企业资产](#接入已有企业资产) |
 | 一个准备上线的应用 | [检查数据隔离、回执与恢复](#验证与部署边界) |
 
-**版本选择** · 下面的安装命令使用 [GitHub dev.11 预览包](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11)。从 `main` 构建才能使用 `loadApprovedPlugins`、分层子路径、运维探针和新版客户端扩展。记录部署版本时保留具体提交或制品校验值。
+## 创建企业工作台
+
+用 `enterprise` 模板生成一个 Node.js 服务和基于 **DSH AppFrame 原生组件** 改造的工作台。默认只在本机检索手册，无需模型密钥。
+
+准备 **Node.js 24.9+** 和 Bash。在空目录运行以下命令，已有 npm 项目可跳过第一行。用密码管理器生成独立的 64 位随机十六进制令牌，出现提示时粘贴并按回车，终端不会回显。
+
+```bash
+npm init -y
+npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0-dev.12.tgz
+npx --no-install dsh-app init enterprise my-service
+cd my-service
+npm install --ignore-scripts
+(read -rs -p "Local workbench token: " token && DSH_SESSION_TOKEN="$token" npm start)
+```
+
+打开 [本机工作台](http://127.0.0.1:8787/)，输入同一个 `DSH_SESSION_TOKEN`，搜索“报销”。应看到“返程后 30 天内提交发票”。编辑 `handbook.md` 并重启即可换成自己的资料。
+
+**开启问答与智能体**时，在服务端设置 `DSH_LIVE_MODEL=1` 并注入 `DEEPSEEK_API_KEY`，然后重启。模型调用可能产生费用，浏览器只需要会话令牌。
+
+**安装来源** · 官网 [dev.12 安装包](https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0-dev.12.tgz) 随 `main` 滚动更新，同一地址的内容可能变化。请保留原始安装包、[SHA256SUMS](https://yuhangwu97.github.io/dsh-app-sdk/downloads/SHA256SUMS)、生成目录中的 SDK 归档和锁文件。[GitHub dev.11](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11) 是固定版本，不含企业工作台。npm 官方仓库发布仍待授权。
+
+在 [`app.mjs`](examples/templates/enterprise.mjs) 中接入业务登录会话、租户与权限，在 [`business.mjs`](examples/templates/business.mjs) 中配置只读工单工具和经审核的插件。默认令牌只对应一个本机操作者。接入真实用户前请先替换示例身份与授权规则。[接口与环境变量](examples/templates/enterprise.md)
 
 ## 从一个业务场景开始
 
-在安装了 **0.1.0-dev.11** 的项目中选择任意模板创建独立应用。模板默认使用本地数据。复制项目时，保留生成目录中的 SDK 归档文件。
+在安装了官网滚动版 SDK 的目录中选择模板，目标目录需尚未创建。生成后进入项目目录执行 `npm install --ignore-scripts` 再启动。固定版 dev.11 也可生成下表中除 `enterprise` 以外的四个应用。
 
 | 应用模板 | 创建命令 | 改造入口 |
 | --- | --- | --- |
+| **企业工作台** | `npx --no-install dsh-app init enterprise my-service` | 替换资料、接入用户会话、只读业务工具和 DSH 插件 |
 | **通用 Agent** | `npx --no-install dsh-app init general my-agent` | 选择插件、Skill 和模型，保留自己的业务入口 |
 | **企业知识助手** | `npx --no-install dsh-app init knowledge handbook` | 替换为企业 Markdown 手册，核对答案与引用版本 |
 | **智能客服** | `npx --no-install dsh-app init support service-desk` | 将订单工具接入已有 API，由宿主业务代码判定资格 |
@@ -68,7 +90,7 @@ npm start -- 差旅报销
 
 企业服务验证登录身份，Node.js 宿主管理模型密钥、插件清单与知识来源。网关客户端传递业务会话，由宿主检查租户和操作权限。DSH 子进程通过回环代理调用宿主工具，默认禁用内置 Shell 和文件系统工具。第三方插件仍有所在进程的操作系统权限。
 
-下表描述 [`main` 代码中的客户端](docs/client-compatibility.md)。使用预览包时请查阅对应标签的 [Go](https://github.com/yuhangwu97/dsh-app-sdk/blob/v0.1.0-dev.11/clients/go/README.md)、[Python](https://github.com/yuhangwu97/dsh-app-sdk/blob/v0.1.0-dev.11/clients/python/README.md) 和 [Java](https://github.com/yuhangwu97/dsh-app-sdk/blob/v0.1.0-dev.11/clients/java/README.md) 说明。
+下表描述 [`main` 代码中的客户端](docs/client-compatibility.md)。使用固定版 dev.11 时请查阅对应标签的 [Go](https://github.com/yuhangwu97/dsh-app-sdk/blob/v0.1.0-dev.11/clients/go/README.md)、[Python](https://github.com/yuhangwu97/dsh-app-sdk/blob/v0.1.0-dev.11/clients/python/README.md) 和 [Java](https://github.com/yuhangwu97/dsh-app-sdk/blob/v0.1.0-dev.11/clients/java/README.md) 说明。
 
 | 技术栈 | 网关 6 接口与异步 | SSE 进度流 | 并发工作流 | 409 部分同步回执 | 健康 / 指标 / 追踪 | 接入文档与示例 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -104,7 +126,7 @@ npm start -- 差旅报销
   </picture>
 </a>
 
-**[GitHub 预览版 v0.1.0-dev.11](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11)** · [Node.js 安装包](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz) · [SHA-256](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/SHA256SUMS) · npm 待发布。
+**[GitHub 预览版 v0.1.0-dev.11](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11)** · [Node.js 安装包](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz) · [SHA-256](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/SHA256SUMS)。
 
 使用 **Node.js 24.9+**，从固定版本的源码运行完整售后示例并启动本机控制台。
 
@@ -139,7 +161,7 @@ npx --no-install dsh-app init pilot-finance ./expense-pilot
 
 ## 5 层严格单向架构与子路径导出
 
-以下路径适用于从 `main` 构建的 SDK。预览包 dev.11 仅提供根入口、`/testing` 和 `/native`。分层结构与依赖方向见[架构图](docs/assets/layers-architecture.svg)。
+以下路径适用于官网 dev.12 滚动版或从 `main` 构建的 SDK。预览包 dev.11 仅提供根入口、`/testing` 和 `/native`。分层结构与依赖方向见[架构图](docs/assets/layers-architecture.svg)。
 
 | 子路径导出 | 层级 | 典型内容 |
 | --- | --- | --- |

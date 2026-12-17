@@ -1,6 +1,6 @@
 {
   "name": "@yuhangwu97/dsh-app-sdk",
-  "version": "0.1.0-dev.11",
+  "version": "0.1.0-dev.12",
   "publishConfig": {
     "access": "public",
     "tag": "next",
@@ -14,6 +14,14 @@
   "files": [
     "dist",
     "apps/console",
+    "apps/enterprise-web/index.html",
+    "apps/enterprise-web/NOTICE.txt",
+    "apps/enterprise-web/workbench.jsx",
+    "apps/enterprise-web/theme.css",
+    "apps/enterprise-web/build.mjs",
+    "apps/enterprise-web/package.json",
+    "apps/enterprise-web/workbench.js",
+    "apps/enterprise-web/workbench.css",
     "examples",
     "docs",
     "site/assets/sdk-banner.svg",
@@ -72,7 +80,9 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "npm run build:core && npm run build:web",
+    "build:core": "tsc -p tsconfig.json",
+    "build:web": "node apps/enterprise-web/build.mjs",
     "check:layers": "node scripts/check-layers.mjs",
     "test": "npm run build && node --test --test-concurrency=2 test/*.test.mjs",
     "demo:support": "npm run build && node examples/service-team.mjs",
@@ -111,15 +121,21 @@
     "zod": "4.6.6"
   },
   "devDependencies": {
+    "@deepseek-ai/dsh-client-ui-chat": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-conversation": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-layout": "0.2.2-rc.5",
     "@modelcontextprotocol/client": "2.2.0",
     "@modelcontextprotocol/server": "2.2.0",
     "@types/node": "24.10.1",
     "@types/pg": "8.23.1",
     "dsh-message-datetime": "0.1.3",
     "dsh-plugin-calculator": "0.2.1",
+    "esbuild": "0.28.2",
     "fflate": "0.8.4",
     "pdfjs-dist": "6.5.438",
     "pg": "8.23.1",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
     "saxes": "6.0.0",
     "typescript": "5.9.3"
   },

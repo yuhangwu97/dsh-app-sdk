@@ -1,7 +1,6 @@
 import { readFile } from 'node:fs/promises'
-import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
 import { AppError } from '../contracts/errors.js'
 import {
@@ -12,6 +11,7 @@ import {
   type Plugin,
 } from '../contracts/plugin.js'
 import { resolveCommunityModule, storePath } from './community-module.js'
+import { resolveSource } from './plugin-source.js'
 
 export { manifest, validateEntries, type Entry }
 
@@ -38,7 +38,6 @@ export async function resolvePlugins(
 }
 
 async function resolveEntries(file: string, entries: Entry[], tool?: string): Promise<Plugin[]> {
-  const fromProject = createRequire(file)
   const plugins: Plugin[] = []
   for (const row of entries) {
     if (tool !== undefined && !row.tools.includes(tool)) continue
@@ -46,22 +45,16 @@ async function resolveEntries(file: string, entries: Entry[], tool?: string): Pr
       plugins.push(await resolveCommunityModule(storePath(dirname(file), row.community), row))
       continue
     }
-    const { package: pkg, version, probe, community, ...p } = row
-    try {
-      // Read metadata as data, even when a package remaps its package.json export.
-      const metadata = JSON.parse(
-        await readFile(fromProject.resolve(pkg + '/package.json'), 'utf8'),
-      )
-      if (metadata.name !== pkg || metadata.version !== version)
-        throw new AppError('PLUGIN_CAPABILITY_MISSING', p.id + ' · expected ' + pkg + '@' + version)
-      plugins.push({ ...p, entry: pathToFileURL(fromProject.resolve(pkg)).href })
-    } catch (error) {
-      if (error instanceof AppError) throw error
-      throw new AppError(
-        'PLUGIN_CAPABILITY_MISSING',
-        p.id + ' · check package entry and package.json exports',
-      )
-    }
+    // Reuse the native package resolver. Installed plugins may hide or remap
+    // ./package.json, or expose only an ESM entry through conditional exports.
+    const { plugin } = await resolveSource(row.package, {
+      from: file,
+      id: row.id,
+      version: row.version,
+      config: row.config,
+      contextIncludes: row.contextIncludes,
+    })
+    plugins.push({ ...plugin, tools: row.tools })
   }
   return plugins
 }

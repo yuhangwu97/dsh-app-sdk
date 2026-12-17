@@ -5,7 +5,9 @@ import { create as tar } from 'tar'
 import { enterprisePilots, pilotFixture } from './pilots.js'
 import { AppError } from '../contracts/errors.js'
 
-const templates = ['knowledge', 'general', 'support', 'approval']
+const templates = ['knowledge', 'general', 'support', 'approval', 'enterprise']
+const enterpriseFiles = ['enterprise.md', 'business.mjs', 'handbook.md']
+const workbench = ['index.html', 'workbench.js', 'workbench.css', 'NOTICE.txt', 'workbench.jsx', 'theme.css', 'build.mjs', 'package.json']
 
 // A preview checkout may be ahead of the public release. Ship its compiled
 // runtime with the scaffold, excluding customer data and unrelated examples.
@@ -18,9 +20,12 @@ async function snapshotPreview(file: string) {
     'apps/console/index.html',
     'apps/console/app.js',
     'apps/console/style.css',
+    ...workbench.map((name) => 'apps/enterprise-web/' + name),
+    ...enterpriseFiles.map((name) => 'examples/templates/' + name),
     'examples/course.mjs',
     'examples/plugins.json',
     'examples/community-plugins.json',
+    'examples/installed-plugins.json',
     'examples/dsh-plugins.json',
     'examples/templates/README.md',
     'examples/templates/pilot.mjs',
@@ -61,7 +66,16 @@ export async function scaffoldApp(name: string, dir: string) {
     ['package.json', JSON.stringify(pkg, null, 2) + '\n'],
     ['.gitignore', 'node_modules/\n.env*\n'],
   ]
-  if (pilot) {
+  if (name === 'enterprise') {
+    for (const file of enterpriseFiles) {
+      const target = file === 'enterprise.md' ? 'README.md' : file
+      files.push([target, await readFile(new URL(file, source), 'utf8')])
+    }
+    for (const file of workbench) {
+      const asset = new URL('../../apps/enterprise-web/' + file, source)
+      files.push(['web/' + file, await readFile(asset, 'utf8')])
+    }
+  } else if (pilot) {
     files.push(
       [
         'fixture.json',
@@ -102,6 +116,7 @@ export async function scaffoldApp(name: string, dir: string) {
   } else files.push(['README.md', await readFile(new URL('./README.md', source), 'utf8')])
   await mkdir(directory, { mode: 0o700 })
   try {
+    if (name === 'enterprise') await mkdir(resolve(directory, 'web'), { mode: 0o700 })
     if (archive) await snapshotPreview(resolve(directory, archive))
     for (const [file, data] of files)
       await writeFile(resolve(directory, file), data, { flag: 'wx' })
@@ -109,5 +124,10 @@ export async function scaffoldApp(name: string, dir: string) {
     await rm(directory, { recursive: true, force: true })
     throw error
   }
+  if (name === 'enterprise')
+    return {
+      directory,
+      next: 'In the new directory, run npm install --ignore-scripts, set DSH_SESSION_TOKEN and run npm start. See README.md.',
+    }
   return { directory }
 }

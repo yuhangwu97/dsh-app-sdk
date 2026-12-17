@@ -6,12 +6,13 @@ In a generated directory, install the pinned SDK with `npm install --ignore-scri
 
 | Template | Command | Behavior |
 | --- | --- | --- |
+| enterprise | `npm start` with `DSH_SESSION_TOKEN` | Local workbench and knowledge API. See the generated README for optional DeepSeek, business API and DSH plugins. 本机工作台与知识 API，模型和插件按需启用。 |
 | general | `npm start` | Check capabilities with no model key. 启动 DSH 并列出当前插件、工具和技能。 |
 | knowledge | `npm start -- 差旅报销` | Quote the best passage with its version. Set HANDBOOK to a local Markdown path to change the source. 替换 Markdown 手册后可以查询自己的资料。 |
 | support | `npm start -- A41` or `npm start -- B12` | Look up an order, check eligibility and draft a reply. 订单分别在退货期内和期外。 |
 | approval | `npm start`, `npm start -- approve`, `npm start -- reject` | Finance may approve up to CNY 1,000 and reject any amount. 超过 1,000 元的申请仅可驳回，只有批准后才会记账。 |
 
-Each start creates a fresh demo with synthetic users. No real money moves. Replace demo sessions with host authentication and memory stores with persistent, tenant-bound adapters before deployment. Keep approval decisions with authorized reviewers.
+The sample templates use synthetic users. The enterprise workbench requires a private local session token. No real money moves. Replace demo sessions with host authentication and memory stores with persistent, tenant-bound adapters before deployment. Keep approval decisions with authorized reviewers.
 
 Knowledge and support use a scripted model by default. Only set USE_DEEPSEEK=1 with a server-side DEEPSEEK_API_KEY if you have approval to send the input and selected passages or tool results to the provider. Online runs may incur charges.
 
