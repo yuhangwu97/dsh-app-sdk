@@ -8,10 +8,41 @@ const input = byId('input')
 const output = byId('output')
 const status = byId('status')
 const receipt = byId('receipt')
+function showReceipt(requestId, revision) {
+  const id = document.createElement('code')
+  id.textContent = requestId
+  receipt.replaceChildren((revision ? '版本 v' + revision + ' · ' : '') + '请求号 ', id)
+}
 const trace = byId('trace')
 const review = byId('review')
 const controls = document.querySelector('fieldset')
 const example = byId('example')
+const mode = byId('mode')
+const original = byId('request-id')
+const modes = {
+  '': ['运行应用 →', '断点需由企业启用。普通运行不会保存进度。'],
+  start: ['保存断点并运行 →', '加密保存中间结果。请保留请求号和原始输入，以便在 24 小时内恢复。'],
+  pause: ['执行首层并暂停 →', '首层完成后保存断点。只有一层的应用会直接完成。'],
+  status: ['查询进度', '请使用原凭据、原请求号与相同输入。查询不会执行节点。'],
+  resume: ['继续执行 →', '将复用已保存的模型和插件结果，重新检查资料。后续步骤可能产生费用。'],
+}
+function setMode(value) {
+  mode.value = value
+  const existing = value === 'status' || value === 'resume'
+  byId('original').hidden = original.disabled = !existing
+  original.required = existing
+  byId('submit').textContent = modes[value][0]
+  byId('mode-hint').textContent = modes[value][1]
+}
+mode.onchange = () => setMode(mode.value)
+setMode('')
+const states = {
+  paused: ['已暂停', '首层已完成。保留原输入和请求号，使用原凭据继续执行。'],
+  ready: ['可恢复', '上次保存的步骤可复用。如原运行仍在进行，请等待它结束。'],
+  unknown: ['等待核对', '步骤仍在执行或结果未知。请稍后查询，持续未确认时请联系管理员核对，勿重新提交。'],
+  complete: ['已完成', '原运行已提交。本次查询不返回原输出，请按请求号核对业务结果。'],
+  expired: ['断点已过期', '该断点无法继续。请先联系管理员核对已执行的外部操作。'],
+}
 const messages = {
   INVALID_INPUT: '请检查输入内容和企业 ID。',
   DENIED: '请确认账号可访问该企业和应用，且企业、应用和发布版本均可用。',
@@ -40,7 +71,8 @@ function reset() {
   receipt.textContent = review.textContent = ''
   review.hidden = true
   trace.replaceChildren()
-  token.value = input.value = ''
+  token.value = input.value = original.value = ''
+  setMode('')
   byId('length').textContent = '0 / 2000'
 }
 const demoUsers = new Map([['demo', 'demo-member'], ['north', 'demo-north-member']])
@@ -76,15 +108,17 @@ byId('run').onsubmit = async event => {
   if (!input.value.trim()) return input.focus()
   const session = ssoToken() || token.value.trim()
   if (!session) return token.focus()
-  const requestId = crypto.randomUUID()
+  const checkpoint = mode.value
+  const requestId = checkpoint === 'status' || checkpoint === 'resume' ? original.value : crypto.randomUUID()
+  if (checkpoint) original.value = requestId
   token.value = ''
   controls.disabled = true
   status.className = output.className = ''
-  status.textContent = '运行中'
-  output.textContent = '正在执行当前发布版本…'
+  status.textContent = checkpoint === 'status' ? '查询中' : '运行中'
+  output.textContent = checkpoint === 'status' ? '正在读取断点…' : '正在执行当前发布版本…'
   review.hidden = true
   trace.replaceChildren()
-  receipt.textContent = '请求号 ' + requestId
+  showReceipt(requestId)
   try {
     const response = await fetch('/api/apps/' + app + '/run', {
       method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
@@ -93,17 +127,38 @@ byId('run').onsubmit = async event => {
         Authorization: 'Bearer ' + session, 'X-Console-Tenant': tenant.value,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ input: input.value, requestId }),
+      body: JSON.stringify({ input: input.value, requestId, ...(checkpoint && { checkpoint }) }),
     })
     const result = await response.json()
     if (!response.ok) {
       status.className = 'error'
       status.textContent = '未完成'
+      if (checkpoint) setMode('status')
       output.textContent = response.status === 401 ? (ssoToken() ? '会话已过期，请刷新并重新登录。' : '令牌无效或已过期，请重新获取令牌。')
-        : messages[result.code] || '未取得执行结果，请先按请求号核实业务状态。'
+        : checkpoint && result.code === 'INSUFFICIENT_EVIDENCE'
+          ? '没有检索到可用资料。请用原输入查询断点，再联系管理员核对资料及阅读权限。'
+          : messages[result.code] || '未取得执行结果，请先按请求号核实业务状态。'
       return
     }
     if (result.requestId !== requestId) throw Error()
+    const progress = result.checkpoint
+    if (progress && (checkpoint === 'status' || progress.status !== 'complete')) {
+      const [label, hint] = states[progress.status]
+      const resumable = progress.status === 'paused' || progress.status === 'ready'
+      status.textContent = label
+      const expires = resumable ? ' · 有效至 ' + new Date(progress.expiresAt).toLocaleString('zh-CN') : ''
+      output.textContent = hint + '\n已保存 ' + progress.completed.length + ' 步' + expires +
+        (progress.pending ? '\n待确认步骤 ' + progress.pending : '')
+      trace.replaceChildren(...progress.completed.map(id => {
+        const li = document.createElement('li')
+        li.textContent = id + ' · 已完成'
+        return li
+      }))
+      showReceipt(requestId, result.revision)
+      setMode(resumable ? 'resume' : 'status')
+      return
+    }
+    if (checkpoint) setMode('status')
     status.textContent = result.approvalId ? '待复核' : '已完成'
     output.className = 'ready'
     output.textContent = result.output
@@ -116,10 +171,11 @@ byId('run').onsubmit = async event => {
       review.textContent = '当前输出为草稿，等待人工复核。审批单号 ' + result.approvalId
       review.hidden = false
     }
-    receipt.textContent = '版本 v' + result.revision + ' · 请求号 ' + requestId
+    showReceipt(requestId, result.revision)
   } catch {
     status.className = 'error'
     status.textContent = '结果未知'
+    if (checkpoint) setMode('status')
     output.textContent = '连接中断或响应超时，请先按请求号核实原记录，再决定是否重试。'
   } finally {
     controls.disabled = false

@@ -1,0 +1,19 @@
+.schedule-space { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.schedule-tools, .schedule-actions { display: flex; gap: 8px; align-items: center; }
+.schedule-tools { padding: 18px 22px; flex-wrap: wrap; gap: 12px; }
+.schedule-tools input { margin-left: auto; width: min(250px, 100%); }
+.schedule-tools button[hidden] { display: none; }
+.schedule-help { color: var(--muted); margin: 0 22px 16px; font-size: 13px; }
+.schedule-space td .link { text-align: left; max-width: 20em; white-space: normal; overflow-wrap: anywhere; }
+.schedule-space code { font-size: 12px; }
+.schedule-dialog { width: min(490px, 94vw); }
+.schedule-dialog .detail { margin-top: 18px; overflow-wrap: anywhere; }
+.schedule-dialog textarea { resize: vertical; width: 100%; font-weight: 400; }
+.schedule-dialog pre { white-space: pre-wrap; margin: 0; max-height: 25vh; overflow: auto; }
+.schedule-dialog p { margin: 14px 0 0; }
+button.schedule-danger, .schedule-error { color: #aa352f; }
+button.schedule-danger:hover { background: #fff6f5; border-color: #efcac6; }
+@media (max-width: 680px) {
+  .schedule-tools input { width: 100%; order: 3; }
+  .schedule-tools button:first-of-type { margin-left: auto; }
+}

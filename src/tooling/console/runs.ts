@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { progressSchema } from './recovery.js'
 import { AppError } from '../../contracts/errors.js'
 
 // Never persist exceptions, plugin-provided messages, model text or caller input.
@@ -19,15 +20,19 @@ const node = z.strictObject({
   id: z.string().regex(/^[a-zA-Z0-9_@/#-]{1,160}$/),
   kind: z.enum(['agent', 'team', 'branch', 'plugin', 'review', 'retrieve', 'subflow']),
   offsetMs: ms,
+  reused: z.literal(true).optional(),
   ...outcome,
 })
 const capacity = 100
 export const runHistory = z.array(z.strictObject({
   app: key, requestId: key, revision: z.int().positive(), at: z.iso.datetime(),
   ...outcome,
+  status: z.enum(['ok', 'failed', 'paused']),
+  checkpoint: progressSchema.optional(),
   // A repeated step may emit both a wrapper and individual iterations.
   nodes: z.array(node).max(64),
 })).max(capacity)
+type Progress = z.infer<typeof progressSchema>
 type Failure = { error: unknown; aborted: boolean }
 type Row = z.infer<typeof node>
 type History = z.infer<typeof runHistory>
@@ -46,16 +51,22 @@ export function beginRun(app: string, revision: number, requestId: string) {
   const at = new Date().toISOString()
   const start = performance.now()
   const nodes: Row[] = []
-  function enter(id: string, kind: Row['kind']) {
+  function enter(id: string, kind: Row['kind'], reused = false) {
     const now = performance.now()
     const offsetMs = Math.round(now - start)
     const row: Row = { id, kind, offsetMs, status: 'ok', durationMs: 0 }
+    if (reused) row.reused = true
     nodes.push(row)
     return (failure?: Failure) => Object.assign(row, result(now, failure))
   }
-  function commit(history: History, failure?: Failure) {
-    history.unshift({ app, revision, requestId, at, ...result(start, failure), nodes })
+  function append(history: History, checkpoint?: Progress, failure?: Failure, paused = false) {
+    history.unshift({ app, revision, requestId, at, ...result(start, failure), nodes,
+      ...(paused && { status: 'paused' as const }), ...(checkpoint && { checkpoint }) })
     if (history.length > capacity) history.length = capacity
   }
-  return { enter, commit }
+  return {
+    enter,
+    commit: (history: History, failure?: Failure, checkpoint?: Progress) => append(history, checkpoint, failure),
+    pause: (history: History, checkpoint: Progress) => append(history, checkpoint, undefined, true),
+  }
 }

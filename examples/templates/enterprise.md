@@ -22,6 +22,12 @@ For local Docker deployment, use `npm run deploy`. Run `npm run setup` first to 
 
 Configure [OIDC](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/sso/), employee grants, [application API keys](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/api-keys/) and [provider routes](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/model-gateway/) in the protected `.studio/sessions.json`. Deploy and select the tenant model. Redeployment replaces the service and ends browser sessions.
 
+## 知识与自动化 · Retrieval and automation
+
+本机发布 ID 为 `summary` 的「会议纪要」。在员工页选「首层后暂停」，用原请求号、输入和凭据恢复。管理员创建定时任务，立即运行后到 Webhook 集成刷新回执。内存演示成员为 `yan`，本机 Docker 为 `employee`。生产部署按[配置指南](https://yuhangwu97.github.io/dsh-app-sdk/docs/studio-deploy/)设置 `vectors`、`recovery`、`schedules` 和 `webhooks`。
+
+Use the [library](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/vectors/) to compare retrieval modes. Publish `summary`, [resume an employee run](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/recovery/), then [schedule it](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/schedules/) and match its request ID to a [signed receipt](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/webhooks/). Local notifications stay in-process. If embedding the host yourself, call `const stop = host.startWorkers()` and await `stop()` before shutdown.
+
 ## 启动 · Start
 
 在生成目录使用 Node.js 24.9+。请保留生成的 `dsh-app-sdk-*.tgz` 和安装后产生的 `package-lock.json`。使用密码管理器生成独立的 64 位十六进制随机令牌，保留它供页面登录。不要把模型密钥当作登录令牌。

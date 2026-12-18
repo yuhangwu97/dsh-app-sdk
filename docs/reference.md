@@ -12,6 +12,11 @@ Import the functions you need from `@yuhangwu97/dsh-app-sdk` with Node.js 24.9+.
 | Publish a tenant app | [createEnterpriseConsole](studio.md#createenterpriseconsole) → [runStudio](studio.md#runstudio) → [runPublished](studio.md#runpublished) | Inspect the tenant, release, output and approval ID |
 | Provision a tenant | [provisionEnterpriseTenant](onboarding.md#provisionenterprisetenant) → [createEnterpriseSessions](onboarding.md#createenterprisesessions) | Persist the admin and verify console and employee sessions separately |
 | Measure model usage | [StudioProvider](model-center.md#studioprovider) → [estimateTokenCost](model-center.md#estimatetokencost) | Inspect request, node, tokens and estimate |
+| Compare retrieval modes | [createLibraryVectors](vectors.md#createlibraryvectors) → [instance.inspect](library.md#instanceinspect) | Inspect passage revisions, matches, similarity and rank |
+| Resume an app | [runPublished](recovery.md#runpublished) | Employee `POST /api/apps/:id/run` takes the original request ID, input and `checkpoint` |
+| Run on a schedule | [createStudioScheduler](schedules.md#createstudioscheduler) → [scheduler.tick](schedules.md#schedulertick) | Match job, run and delivery request IDs |
+| Trigger a published app | [signStudioWebhook](webhooks.md#signstudiowebhook) → [console.receiveWebhook](webhooks.md#consolereceivewebhook) | Employee `POST /api/webhooks/:tenant/:source` uses HMAC only and returns a request ID and revision |
+| Notify another service | [console.flushWebhooks](webhooks.md#consoleflushwebhooks) → [verifyStudioWebhook](webhooks.md#verifystudiowebhook) | Deduplicate by event ID and reconcile receipts |
 | Serve an employee app and API | [createMultiTenantConsoleHandler](studio.md#createmultitenantconsolehandler) → [createPublishedAppHandler](publishing.md#createpublishedapphandler) | Verify request ID, revision and execution trace with a member session |
 | Retrieve handbook passages | [markdownKnowledge](knowledge-api.md#markdownknowledge) → [upsert](knowledge-api.md#knowledgeupsert) → [search](knowledge-api.md#knowledgesearch) | Visible hits include ID, revision and text |
 | Answer from a source | [askKnowledge](knowledge-api.md#askknowledge) | Check citations and business rules |
@@ -26,6 +31,8 @@ Follow the [deployment guide](studio-deploy.md) for separate console and employe
 | Task | SDK | Management HTTP |
 | --- | --- | --- |
 | Install, upgrade, lock or remove plugins | [StudioExtension](extensions.md#studioextension) → [instance.apply](extensions.md#instanceapply) | `POST /api/action` with a catalog `pin`. Grant access separately after installation |
+| Manage jobs | [scheduler.manage](schedules.md#schedulermanage) | `POST /api/schedules` also requires `scheduleVersion` |
+| Manage webhooks | [instance.apply](webhooks.md#consoleflushwebhooks) | `POST /api/action` accepts webhookToggle, webhookTest or webhookRetry |
 | Preview passages and inspect retrieval | [instance.inspect](library.md#instanceinspect) | `POST /api/library/inspect` with `preview` or `search` |
 | Assign roles | [StudioStep](runs.md#studiostep) → [runStudio](studio.md#runstudio) | `POST /api/studio/run`. Inspect `trace[].children` in the preview |
 | Diagnose published runs | [instance.view](runs.md#instanceview) | `GET /api/state`. Administrators and auditors can filter `runs` by request ID |

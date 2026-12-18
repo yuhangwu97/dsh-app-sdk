@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- [Library retrieval](docs/vectors.md) with keyword, vector and hybrid ranking, per-reader filtering and optional remote embeddings.
+- [Published workflow checkpoints](docs/recovery.md) with encrypted intermediate results, explicit resume and an unresolved-call lock.
+- [Scheduled applications](docs/schedules.md) with per-tenant interval and daily jobs, authorization checks and execution receipts.
+- [Signed webhooks](docs/webhooks.md) for inbound app triggers and outbound status notifications with bounded retries.
+
 - [Enterprise SSO](docs/sso.md) with separate OIDC clients for administrators and employees.
 - [Application API keys](docs/api-keys.md) with tenant, app and member scopes, rotation, revocation and audit records.
 - [Model gateway](docs/model-gateway.md) for DeepSeek and OpenAI-compatible providers, including app restrictions, concurrency, timeouts and usage receipts.

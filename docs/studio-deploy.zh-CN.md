@@ -30,6 +30,19 @@ docker compose --env-file .studio/config.env ps
 3. 需要[后端调用应用](api-keys.zh-CN.md)时才将 `apiKeys` 设为 `true`。为获批应用填写[模型路由](model-gateway.zh-CN.md)。没有路由时，生产模式的 Agent 节点无法运行。
 4. 执行 `npm run deploy`，在「模型与成本」中选择企业模型。部署脚本会在切换前检查至少一位已映射用户是该租户的有效管理员。内置适配器使用静态映射，修改配置后须重新部署。会话保存在单进程内，进程重启后需要重新登录。
 
+## 配置知识库与自动化
+
+在生产 `.studio/sessions.json` 顶层按需加入以下字段，保留原有 SSO、授权与模型配置。保存后重新部署。管理页面按已配置的能力显示菜单。
+
+| 字段 | 配置与核验 |
+| --- | --- |
+| [vectors](vectors.zh-CN.md) | `{"provider":"local","mode":"hybrid"}` 在本机使用词项哈希。语义模型需指定受信地址、密钥、模型及维度，评估资料出域和独立费用 |
+| [recovery](recovery.zh-CN.md) | 用 `openssl rand -hex 32` 生成独立密钥，保存为 64 位小写十六进制字符串。密钥跨副本保持一致，恢复仍要求原会话或原 API Key |
+| [schedules](schedules.zh-CN.md) | 设为 `true` 后，管理员可选择获授权的普通成员运行已发布应用。部署后核对下一次触发时间 |
+| [webhooks](webhooks.zh-CN.md) | 按指南填写 `sources` 和 `targets`。反向代理须保留签名头和原始正文，将 `/api/webhooks/` 转到员工服务 |
+
+部署脚本在两个服务监听成功后启动后台任务，收到 SIGTERM 时停止。若自行集成 `createStudioHost`，在租户参数中传 `vectors`、`studio.recovery`、`schedules` 和 `webhooks`，调用 `const stop = host.startWorkers()`，关闭数据库前 `await stop()`。禁用配置前先暂停任务和端点，核对在途请求。已有数据使用原检查点存储，升级前备份，避免新旧版本交替写入。
+
 ## access
 
 已有集中会话服务时，可定制 [studio-access.mjs](../examples/templates/studio-access.mjs) 或使用 [createEnterpriseSessions](onboarding.zh-CN.md#createenterprisesessions)。启动时调用 `access({ tenant, admin, origin, publishOrigin, settings })`，其中 settings 来自挂载配置。以下替代示例需要企业提供会话库、当前成员查询、授权服务、审核后的插件和模型。

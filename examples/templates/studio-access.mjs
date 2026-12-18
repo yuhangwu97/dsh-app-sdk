@@ -18,8 +18,11 @@ function client(settings, origin) {
 }
 
 export function access({ tenant, origin, publishOrigin, settings }) {
-  const { sso: identity, grants, routes = [], apiKeys = false, ...unknown } = settings ?? {}
+  const { sso: identity, grants, routes = [], apiKeys = false,
+    schedules = false, recovery, vectors, webhooks, ...unknown } = settings ?? {}
   if (Object.keys(unknown).length || !Array.isArray(routes) || typeof apiKeys !== 'boolean') invalid()
+  if (typeof schedules !== 'boolean' || (recovery !== undefined &&
+      (typeof recovery !== 'string' || !/^[a-f0-9]{64}$/.test(recovery)))) invalid()
   const { console: consoleClient, app: appClient, ...config } = identity ?? {}
   const sso = createEnterpriseSso({
     ...config, tenant, console: client(consoleClient, origin), app: client(appClient, publishOrigin),
@@ -32,6 +35,7 @@ export function access({ tenant, origin, publishOrigin, settings }) {
     allowed.set(user, new Set(apps))
   }
   return {
+    vectors, webhooks, schedules, studio: { recovery },
     consoleUsers: [...new Set(Object.values(consoleClient.users))],
     sso, authenticate: sso.authenticate, authenticateApp: sso.authenticateApp, apiKeys,
     allow: (who, app, signal) => !signal.aborted && who.tenant === tenant && allowed.get(who.user)?.has(app) === true,

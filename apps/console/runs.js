@@ -16,7 +16,7 @@ const guidance = {
   REVISION_CONFLICT: '核对最新的配置、审批单与原请求状态。请勿盲目重发。',
 }
 
-export function runs({ state, node, button, select }) {
+export function runs({ state, node, button, select, requestedRun }) {
   const box = (cls, ...children) => node('div', cls, ...children)
   const small = text => node('small', '', text)
   const empty = text => box('panel run-empty', text)
@@ -26,27 +26,32 @@ export function runs({ state, node, button, select }) {
   const apps = new Map(state.apps.map(a => [a.id, a.name]))
   const title = item => (apps.get(item.app) ?? item.app) + ' · v' + item.revision
   const stamp = item => new Date(item.at).toLocaleString('zh-CN', { hour12: false })
-  const badge = item => node('span', 'run-result ' + item.status, item.code ?? '成功')
+  const badge = item => node('span', 'run-result ' + item.status, item.code ?? (item.status === 'paused' ? '已暂停' : item.reused ? '已复用' : '成功'))
   const query = node('input')
   query.placeholder = '搜索应用、请求号、节点 ID 或错误码'
   query.type = 'search'
+  query.value = requestedRun?.requestId ?? ''
   query.setAttribute('aria-label', query.placeholder)
   const status = node('select')
   status.setAttribute('aria-label', '执行状态')
   status.add(new Option('全部状态', ''))
   status.add(new Option('执行成功', 'ok'))
   status.add(new Option('执行失败', 'failed'))
+  status.add(new Option('断点暂停', 'paused'))
+  status.add(new Option('含断点记录', 'checkpoint'))
   const list = box('run-list')
   const detail = box('panel run-detail')
   const found = small('')
   const root = box('run-center',
     box('panel run-filter', query, status, found),
     box('run-split', list, detail))
-  query.oninput = status.onchange = render
+  query.oninput = () => { requestedRun = undefined; render() }
+  status.onchange = render
 
   function render() {
     const term = query.value.trim().toLowerCase()
-    const matches = rows.filter(row => (!status.value || row.status === status.value) &&
+    const matches = rows.filter(row => (!requestedRun || (row.requestId === requestedRun.requestId && row.app === requestedRun.app)) &&
+      (status.value === 'checkpoint' ? row.checkpoint : !status.value || row.status === status.value) &&
       [row.app, title(row), row.requestId, row.code, ...row.nodes.flatMap(n => [n.id, n.code])]
         .join(' ').toLowerCase().includes(term))
     found.textContent = '匹配 ' + matches.length + ' / ' + rows.length + ' 次 · 最近 100 次'
@@ -75,6 +80,18 @@ export function runs({ state, node, button, select }) {
         node('code', '', item.requestId),
         box('run-row', small(stamp(item) + ' · ' + item.durationMs + ' ms · ' + item.nodes.length + ' 条记录'), badge(item))),
     )
+    if (item.checkpoint) {
+      const { status, completed, pending } = item.checkpoint
+      const hint = {
+        complete: '已提交，勿重复运行。',
+        paused: '已暂停，原调用者可从员工页恢复。',
+        ready: '可由原调用者先查询进度，再决定是否恢复。',
+        expired: '已过期，请核对业务结果。',
+        unknown: '待核对 ' + pending + ' 的执行结果，禁止直接重试。',
+      }
+      detail.append(box('run-checkpoint', node('strong', '', '断点 · 已完成 ' + completed.length + ' 步'),
+        node('span', '', hint[status]), small('此处为当次状态。按同一请求号查询后续记录。')))
+    }
     if (item.code) detail.append(box('run-alert', guidance[item.code] ?? '请按请求号核对宿主服务日志，确认下游调用状态。'))
     if (!item.nodes.length) {
       detail.append(box('run-empty', '未进入流程节点。'))
@@ -106,7 +123,7 @@ export function runs({ state, node, button, select }) {
       const marker = button('', () => seek(i), 'run-marker ' + step.status)
       marker.append(node('span', 'run-seq', String(i + 1).padStart(2, '0')),
         box('run-label', node('strong', '', kinds[step.kind]), node('code', '', step.id)),
-        box('run-bar', bar), box('run-time', step.durationMs + ' ms', step.code ? small(step.code) : null))
+        box('run-bar', bar), box('run-time', step.durationMs + ' ms', step.code ? small(step.code) : step.reused ? small('已复用') : null))
       timeline.append(marker)
     }
     detail.append(playback, timeline)

@@ -2,6 +2,8 @@
 
 Assign the same project update to a fact checker and a risk analyst. A coordinator combines their reports. Once published, the console can inspect the path and latency of a specific employee request without invoking models, plugins or approvals again.
 
+To continue after failure, enable [workflow checkpoints](recovery.md) before the first call. Filter by 含断点记录 to inspect multiple attempts under one request ID. The original caller checks live progress and confirms continuation on the employee page.
+
 ## Follow a request
 
 1. Follow the [studio guide](studio.md) to start the workspace. As an administrator, install 会议纪要 and open the editor. Select the final Agent and click 多 Agent.
@@ -72,7 +74,8 @@ if (row) {
 | --- | --- |
 | `app`, `revision`, `requestId` | App ID, the release actually used and the request key. During a canary, check the served revision separately from the latest draft |
 | `at`, `durationMs` | Start time and elapsed milliseconds up to record creation, excluding the client network round trip |
-| `status`, `code` | `ok` or `failed`. Failures carry an allowlisted code. Unknown exceptions become `RUNTIME_FAILED` |
-| `nodes` | Entered nodes in start order with `id`, `kind`, `offsetMs`, `durationMs`, `status` and optional `code`. Repeated and nested work has its own spans. Untaken branches are omitted |
+| `status`, `code` | `ok`, `failed` or `paused`. Failures carry an allowlisted code. Unknown exceptions become `RUNTIME_FAILED` |
+| `checkpoint` | Optional snapshot of this attempt with status, completed paths, expiry and an optional pending path. Later attempts leave older records unchanged |
+| `nodes` | Entered nodes in start order with `id`, `kind`, `offsetMs`, `durationMs`, `status` and optional `code`. Repeated and nested work has its own spans. Untaken branches are omitted. On resume, `reused: true` identifies a saved model or plugin result. Its duration includes current validation and excludes the original call |
 
 The console keeps the last 100 published executions per tenant. Records exclude request bodies, retrieved passages, prompts, raw exceptions and responses. Requests rejected before execution do not create records. Successful records share the run commit. A failed run gets a separate best-effort write which can be lost to contention or a storage outage. If the nodes succeeded but the run failed, inspect final authorization and state persistence. Use separate systems for production auditing, long-term retention, billing and reconciliation.

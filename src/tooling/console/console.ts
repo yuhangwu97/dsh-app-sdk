@@ -9,6 +9,10 @@ import { parseEnterpriseReport } from '../enterprise/report.js'
 import { apiKeyAction, apiKeyId, apiKeyList, apiKeyStore, changeKey, readKey, revokeKey, type ConsoleApiKeyAction } from './keys.js'
 export type { ConsoleApiKeyAction } from './keys.js'
 import { extensionActions } from './extensions.js'
+import { createLibraryVectors, type LibraryVectorOptions } from './vectors.js'
+export { createLibraryVectors, type LibraryVectorOptions } from './vectors.js'
+import { webhookActions, webhookCenter, webhookData, type StudioWebhookHeaders, type StudioWebhooks } from './webhooks.js'
+import { recoveryCenter } from './recovery.js'
 import { beginRun, runHistory } from './runs.js'
 import { changeLibrary, inspectLibrary, libraryData, libraryIndex, removeDocument, saveDocument, type LibraryInspection } from './library.js'
 import { packStudioTemplate, recipients, shelf, templateActions } from './exchange.js'
@@ -56,7 +60,7 @@ const policy = quotas.extend({ paused: z.boolean() })
 const defaultPolicy = { maxApps: 500, maxSeats: 1000, maxBudget: null, paused: false }
 const percent = z.int().min(1).max(99)
 const action = z.discriminatedUnion('type', [
-  ...templateActions, saveDocument, removeDocument,
+  ...webhookActions, ...templateActions, saveDocument, removeDocument,
   install, flow, pluginGrant, ...extensionActions,
   z.strictObject({ type: z.literal('provider'), id, version }),
   quotas.extend({ type: z.literal('quota'), version }),
@@ -99,7 +103,7 @@ const event = z.strictObject({
   recipient: id.optional(), enabled: z.boolean().optional(),
   action: z.enum([
     'saveDocument', 'removeDocument', 'saveTemplate', 'importTemplate', 'installTemplate', 'shareTemplate', 'removeTemplate',
-    'quota', 'pause', 'resume', 'keyCreate', 'keyRotate', 'keyRevoke',
+    'webhookToggle', 'webhookTest', 'webhookRetry', 'quota', 'pause', 'resume', 'keyCreate', 'keyRotate', 'keyRevoke',
     'bootstrap', 'install', 'draft', 'publish', 'grant', 'revoke', 'unpublish', 'run',
     'pluginInstall', 'pluginUpgrade', 'pluginRemove', 'pluginLock',
     'provider', 'rollout', 'promote', 'cancelRollout', 'rollback',
@@ -131,6 +135,7 @@ const state = seed.extend({
   approvals: z.array(approval).max(5000).refine(distinct),
   charges: z.array(charge).max(10000).refine(distinct),
   events: z.array(event).max(1000),
+  webhooks: webhookData.default({ disabled: [], queue: [], evicted: 0 }),
   runs: runHistory.default([]),
   apiKeys: apiKeyStore.default([]),
   library: libraryData.default({ revision: 0, documents: [] }),
@@ -214,7 +219,7 @@ function checkedReport(input: unknown) {
 }
 
 /** One store-bound tenant. Only the trusted backend may bootstrap or supply a principal. */
-export function createEnterpriseConsole(options: { tenant: string; store: CheckpointStore; studio?: StudioOptions; providers?: readonly StudioProvider[]; templateRecipients?: readonly string[]; apiKeys?: boolean }) {
+export function createEnterpriseConsole(options: { tenant: string; store: CheckpointStore; studio?: StudioOptions; providers?: readonly StudioProvider[]; templateRecipients?: readonly string[]; apiKeys?: boolean; vectors?: LibraryVectorOptions; webhooks?: StudioWebhooks; localWebhookReceiver?: boolean }) {
   const keysEnabled = options.apiKeys === true
   const tenant = valid(id, options.tenant)
   const targets = valid(recipients, options.templateRecipients ?? [])
@@ -222,6 +227,9 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
   const center = modelCenter(options.providers)
   const studio = studioRuntime(tenant, options.studio)
   const store = options.store
+  const vectors = createLibraryVectors(options.vectors)
+  const hooks = webhookCenter(tenant, store, options.webhooks, options.localWebhookReceiver)
+  const recovery = recoveryCenter(store, options.studio?.recovery)
   if (typeof store?.read !== 'function' || typeof store.compareAndSwap !== 'function')
     throw new AppError('INVALID_INPUT')
   if (store.tenant !== undefined && store.tenant !== tenant) deny()
@@ -250,6 +258,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       charges: [],
       events: [],
       library: { revision: 0, documents: [] },
+      webhooks: { disabled: [], queue: [], evicted: 0 },
       templates: [], runs: [], apiKeys: [],
       models: { provider: center.initial, changedAtVersion: 0, receipts: [] },
       studio: { grants: [], installed: [] },
@@ -281,6 +290,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     who: Principal,
     fn: (data: Data, user: ConsoleMember) => void,
     guard?: () => Promise<void>,
+    checkpoint?: { claimCommit(): Promise<void>; cancelCommit(): Promise<void> },
   ) {
     const p = identity(who)
     const { raw, data } = await load()
@@ -297,8 +307,17 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     data.version++
     totals(data)
     const next = JSON.stringify(valid(state, data))
-    await guard?.()
-    if ((await store.compareAndSwap(key, raw, next)) !== true) conflict()
+    if (checkpoint) await checkpoint.claimCommit()
+    try { await guard?.() }
+    catch (error) {
+      await checkpoint?.cancelCommit()
+      throw error
+    }
+    // Only a definite rejection can release the claim. A thrown storage
+    // error may mean a committed write whose acknowledgement was lost.
+    const committed = await store.compareAndSwap(key, raw, next)
+    if (committed === false) await checkpoint?.cancelCommit()
+    if (committed !== true) conflict()
     return data.version
   }
   function current(data: Data, item: Installation, release: Release) {
@@ -338,7 +357,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       policy: data.policy,
       apps: totals(data),
       runs: role === 'admin' || role === 'auditor' ? data.runs : undefined,
-      library: role === 'admin' ? data.library : undefined,
+      library: role === 'admin' ? { ...data.library, vectors: vectors.info } : undefined,
+      ...(hooks.enabled && role === 'admin' ? { webhooks: await hooks.view(data.webhooks) } : {}),
       templates: role === 'admin' ? data.templates : undefined,
       ...(keysEnabled && role === 'admin' ? { apiKeys: apiKeyList(data.apiKeys) } : {}),
       templateRecipients: role === 'admin' ? [...targets] : undefined,
@@ -377,6 +397,11 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
 
   async function apply(who: Principal, input: ConsoleAction, guard?: () => Promise<void>) {
     const cmd = valid(action, input)
+    let failed: string | undefined
+    if (cmd.type === 'webhookRetry') {
+      if (access((await load()).data, who).role !== 'admin') deny()
+      failed = await hooks.failed(cmd.id)
+    }
     // Stage before CAS, then revalidate both membership and tenant version in write().
     // Failed or stale requests may only populate the host's immutable artifact cache.
     if (cmd.type === 'pluginInstall' || cmd.type === 'pluginUpgrade') {
@@ -393,6 +418,13 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         if (user.role !== 'admin' && !(user.role === 'reviewer' && cmd.type === 'review')) deny()
         if (data.version !== cmd.version) conflict()
         switch (cmd.type) {
+          case 'webhookToggle':
+          case 'webhookRetry':
+          case 'webhookTest':
+            if (cmd.type !== 'webhookToggle' || cmd.enabled) requireRunning(data)
+            hooks.change(data.webhooks, cmd, failed)
+            record(data, user.id, cmd.type, cmd.id, cmd.type === 'webhookToggle' ? { enabled: cmd.enabled } : {})
+            break
           case 'saveDocument':
           case 'removeDocument':
             if (cmd.type === 'saveDocument') requireRunning(data)
@@ -707,7 +739,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       .map(({ packet }) => ({ from: tenant, packet }))
   }
 
-  async function inspect(who: Principal, input: LibraryInspection, guard?: () => Promise<void>) {
+  async function inspect(who: Principal, input: LibraryInspection, guard?: () => Promise<void>, signal?: AbortSignal) {
     const p = identity(who)
     const check = async () => {
       await guard?.()
@@ -716,7 +748,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       if (access(data, p).role !== 'admin') deny()
       return data
     }
-    const result = await inspectLibrary(await check(), p, input)
+    const result = await inspectLibrary(await check(), p, input, vectors, check, signal)
     if ((await check()).version !== result.version) conflict()
     return result
   }
@@ -746,8 +778,9 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     input: StudioInvocation,
     authorize: (principal: Principal, app: string) => boolean | Promise<boolean>,
     signal: AbortSignal = AbortSignal.timeout(60000),
+    sessionFingerprint?: string,
   ) {
-    return executePublished(who, input, authorize, signal)
+    return executePublished(who, input, authorize, signal, undefined, sessionFingerprint)
   }
 
   /** Authenticate one server credential. Host entitlements remain mandatory at every step. */
@@ -774,7 +807,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       checkKey((await load()).data)
       return true
     }
-    const result = await executePublished(p, request, authorize, signal, { id: key.id, check: checkKey })
+    const result = await executePublished(p, request, authorize, signal, { id: key.id, digest: key.digest!, check: checkKey })
     await authorize()
     signal.throwIfAborted()
     return result
@@ -785,7 +818,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     input: StudioInvocation,
     authorize: (principal: Principal, app: string) => boolean | Promise<boolean>,
     signal: AbortSignal,
-    credential?: { id: string; check: (data: Data) => void },
+    credential?: { id: string; digest: string; check: (data: Data) => void },
+    sessionFingerprint?: string,
   ) {
     const request = valid(invocation, input)
     const p = identity(who)
@@ -815,7 +849,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       : step.kind === 'retrieve' && step.source === 'library')
     const meter = center.begin(data.models, active.revision)
     const reviewing = active.steps.some(step => step.kind === 'review')
-    if (reviewing && data.approvals.some(a => a.id === request.requestId)) conflict()
+    if (request.checkpoint !== 'status' && reviewing && data.approvals.some(a => a.id === request.requestId)) conflict()
     // Brief revocations must still interrupt slow calls even if access was restored by the next check.
     const ensureCurrent = (next: Data) => {
       if (usesLibrary && next.library.revision !== data.library.revision) deny()
@@ -829,13 +863,36 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       await checkSession()
       ensureCurrent((await load()).data)
     }
+    const checkpoint = await recovery(request, p, {
+      caller: credential ? ['key', credential.id, credential.digest] : ['session', sessionFingerprint],
+      active, member: access(data, p), lastPause: data.lastPause,
+      restriction: data.lastRestrictions?.find(m => m.id === p.user)?.version,
+      disabled: data.studio.installed.find(item => item.id === request.id)?.lastDisabled,
+      library: usesLibrary ? [data.library.revision, vectors.info] : undefined,
+      provider: meter?.provider, modelVersion: data.models.changedAtVersion,
+    }, meter?.records)
+    if (checkpoint && request.checkpoint === 'status') {
+      await check()
+      return { output: '', trace: [], revision: active.revision, approvalId: null, checkpoint: checkpoint.progress() }
+    }
     const log = beginRun(request.id, active.revision, request.requestId)
     try {
       const result = await studio.bind(data.studio).run(active.steps, request, p, check, signal, false, meter?.execute,
-        { library: libraryIndex(tenant, data.library), log })
+        { library: libraryIndex(tenant, data.library, vectors, check, signal), log, checkpoint })
+      if (checkpoint && result.paused) {
+        await check()
+        await checkpoint.pause()
+        const progress = checkpoint.progress()
+        await write(p, next => {
+          ensureCurrent(next)
+          log.pause(next.runs, progress)
+        }, checkSession)
+        return { output: '', trace: [], revision: active.revision, approvalId: null, checkpoint: progress }
+      }
       await write(p, (next, user) => {
         ensureCurrent(next)
-        log.commit(next.runs)
+        log.commit(next.runs, undefined, checkpoint?.progress('complete'))
+        hooks.enqueue(next, next.runs[0])
         meter?.commit(next.models)
         if (reviewing) {
           if (next.approvals.some(a => a.id === request.requestId)) conflict()
@@ -846,25 +903,69 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
           record(next, user.id, 'submit', request.requestId)
         }
         record(next, user.id, 'run', request.id, { revision: active.revision, ...(credential && { keyId: credential.id }) })
-      }, checkSession)
+      }, checkSession, checkpoint)
+      // Once the tenant commit succeeds never fall through to failure diagnostics.
+      // A lost final acknowledgement leaves the commit claim locked for reconciliation.
+      if (checkpoint) await checkpoint.complete().catch(() => {})
       // Intermediate values may contain raw personal data or privileged retrievals.
       return {
         output: result.output,
         trace: result.trace.map(({ id, kind, label }) => ({ id, kind, label })),
         revision: active.revision,
         approvalId: reviewing ? request.requestId : null,
+        ...(checkpoint && { checkpoint: checkpoint.progress('complete') }),
       }
     } catch (error) {
       // Record a sanitized failure independently. Never re-run a provider or mask the original error.
       try {
         const { raw, data: after } = await load()
-        log.commit(after.runs, { error, aborted: signal.aborted })
+        log.commit(after.runs, { error, aborted: signal.aborted }, checkpoint?.progress())
+        hooks.enqueue(after, after.runs[0])
         after.version++
         await store.compareAndSwap(key, raw, JSON.stringify(valid(state, after)))
       } catch { /* Diagnostics may be unavailable during a storage outage. */ }
       throw error
     }
   }
-  return Object.freeze({ tenant, bootstrap, inspect, sharedTemplates, view, apply, submit, decision, grant, reserve, settle, runStudio, runPublished, manageApiKey, runWithApiKey })
+  async function receiveWebhook(source: string, headers: StudioWebhookHeaders, body: string,
+    allow: (p: Principal, app: string, signal: AbortSignal) => boolean | Promise<boolean>,
+    signal: AbortSignal = AbortSignal.timeout(60000)) {
+    signal.throwIfAborted()
+    if (typeof body !== 'string' || Buffer.byteLength(body) > 65536) throw new AppError('INVALID_INPUT')
+    const { app, user, requestId } = await hooks.accept(source, headers, body)
+    let input: string
+    try { input = invocation.pick({ input: true }).parse(JSON.parse(body)).input }
+    catch { throw new AppError('INVALID_INPUT') }
+    const p = identity({ tenant, user })
+    const authorize = async () => {
+      const { data } = await load()
+      requireApp(data, app)
+      if (data.webhooks.disabled.includes(source) || access(data, p).role !== 'member') deny()
+      return (await allow(p, app, signal)) === true
+    }
+    const { revision } = await runPublished(p, { id: app, input, requestId }, authorize, signal)
+    if (!await authorize()) deny()
+    return { requestId, revision }
+  }
+  const flushWebhooks = (signal?: AbortSignal) => hooks.flush(load, signal)
+  function startWebhooks(onError?: (error: AppError) => void) {
+    const controller = new AbortController()
+    let active: Promise<void> | undefined
+    const poll = () => {
+      if (active || controller.signal.aborted) return
+      active = flushWebhooks(controller.signal).then(() => {}).catch(() => {
+        if (!controller.signal.aborted) onError?.(new AppError('RUNTIME_FAILED'))
+      }).finally(() => { active = undefined })
+    }
+    const timer = setInterval(poll, 2000)
+    timer.unref()
+    poll()
+    return async () => {
+      clearInterval(timer)
+      controller.abort()
+      await active
+    }
+  }
+  return Object.freeze({ tenant, startWebhooks, receiveWebhook, flushWebhooks, bootstrap, inspect, sharedTemplates, view, apply, submit, decision, grant, reserve, settle, runStudio, runPublished, manageApiKey, runWithApiKey })
 }
 export type EnterpriseConsole = ReturnType<typeof createEnterpriseConsole>

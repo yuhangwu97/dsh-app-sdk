@@ -978,3 +978,17 @@ dialog::backdrop,
 .tenant-card {justify-content:space-between;flex-wrap:wrap;padding:24px;margin-bottom:20px}
 .tenant-name>.icon {padding:12px;width:52px;height:52px;background:var(--pale);color:var(--green);border-radius:14px}
 @media(max-width:480px){#environment {display:none}}
+
+button.run-link {
+  padding: 0;
+  color: var(--green);
+  border: none;
+  background: transparent;
+  font: 12px/1.6 ui-monospace, monospace;
+  text-align: left;
+  max-width: 28ch;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

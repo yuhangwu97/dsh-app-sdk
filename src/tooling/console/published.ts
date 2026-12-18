@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { IncomingMessage, RequestListener } from 'node:http'
 import { AppError, type Code } from '../../contracts/errors.js'
@@ -39,7 +40,7 @@ const statuses = new Map<Code, number>([
   ['NOT_CONFIGURED', 503], ['RUNTIME_FAILED', 503], ['ABORTED', 504],
 ])
 
-async function readInput(req: IncomingMessage) {
+async function readRaw(req: IncomingMessage) {
   const chunks: Buffer[] = []
   let size = 0
   for await (const chunk of req.iterator({ destroyOnReturn: false })) {
@@ -51,7 +52,14 @@ async function readInput(req: IncomingMessage) {
     chunks.push(chunk)
   }
   try {
-    const data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)))
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(Buffer.concat(chunks))
+  } catch { throw new AppError('INVALID_INPUT') }
+}
+async function readInput(req: IncomingMessage) {
+  const raw = await readRaw(req)
+  if (raw === null) return null
+  try {
+    const data = JSON.parse(raw)
     return runBody.parse(data)
   } catch {
     throw new AppError('INVALID_INPUT')
@@ -112,6 +120,23 @@ export function createPublishedAppHandler({
         req.headers['sec-fetch-site'] === 'cross-site'
       ) return reply(403, { code: 'DENIED' })
       if (req.method === 'GET' && path === '/api/info') return reply(200, { demo })
+      const hook = path.match(/^\/api\/webhooks\/([\w-]{1,64})\/([\w-]{1,64})$/)
+      if (req.method === 'POST' && hook) {
+        const h = req.headersDistinct
+        const admin = registry.get(hook[1])
+        if (!admin || h.authorization || h['x-dsh-event']?.length !== 1 ||
+            h['x-dsh-time']?.length !== 1 || h['x-dsh-signature']?.length !== 1)
+          return reply(403, { code: 'DENIED' })
+        if (h['content-type']?.length !== 1 || h['content-encoding'] ||
+            h['content-type'][0].split(';')[0].trim().toLowerCase() !== 'application/json')
+          return reply(415, { code: 'INVALID_INPUT' })
+        const raw = await readRaw(req)
+        if (raw === null) return reply(413, { code: 'INVALID_INPUT' })
+        return reply(200, await admin.receiveWebhook(hook[2], {
+          'x-dsh-event': h['x-dsh-event'][0], 'x-dsh-time': h['x-dsh-time'][0],
+          'x-dsh-signature': h['x-dsh-signature'][0],
+        }, raw, allow, deadline))
+      }
       const app = path.match(/^\/api\/apps\/([\w-]{1,64})\/run$/)?.[1]
       if (!app || req.method !== 'POST') return reply(404, { code: 'NOT_FOUND' })
 
@@ -155,7 +180,8 @@ export function createPublishedAppHandler({
         return fresh?.tenant === who.tenant && fresh.user === who.user &&
           (await allow(who, app, signal)) === true
       }
-      const result = await admin.runPublished(who, { id: app, ...input }, authorize, signal)
+      const result = await admin.runPublished(who, { id: app, ...input }, authorize, signal,
+        input.checkpoint ? createHash('sha256').update(token).digest('hex') : undefined)
       if (!(await authorize())) return reply(403, { code: 'DENIED' })
       signal.throwIfAborted()
       reply(200, { requestId: input.requestId, ...result })

@@ -7,7 +7,7 @@ Use a tenant's console store for short handbooks, FAQs and operating procedures.
 1. Start the [app studio](studio.md). As an administrator, open 企业知识库 and click 新增文档.
 2. Choose a UTF-8 `.md`, `.markdown` or `.txt` file, or paste the sample below. Use Travel as the display title and `travel` as the document ID.
 3. Click 预览分段. Both passages include the Travel heading. New documents initially select only the administrator. Add the demo employee under 允许检索, or choose 企业全员 for material everyone in the tenant may read.
-4. Save the document and search for `expense` under 检索调试. Look for `travel#p1`, its revision and text. Debug search reads saved data without invoking a model or changing state.
+4. Save the document and search for `expense` under 检索调试. Look for `travel#p1`, its revision and text. Keyword search uses only saved text. Compare it with [vector and hybrid retrieval](vectors.md) to see scores and tune the server configuration.
 5. Install 制度问答, select the 检索制度 step and set 检索来源 to 企业知识库. A blank instruction uses the preceding input. Preview `expense` and [publish the app](publishing.md). Open the employee page as an authorized reader and submit the same query.
 6. Change 30 days to 20 days. Subsequent calls see the new revision. Removing a reader or document makes that document ineligible for the reader's next search. Paused tenants can remove material but cannot save or inspect it.
 
@@ -44,9 +44,9 @@ console.log(hits.passages.map(({ id, revision }) => ({ id, revision })))
 
 | Operation | Console API | Input or result |
 | --- | --- | --- |
-| Read documents | `GET /api/state` | Only admin snapshots include `library.revision` and `library.documents` |
+| Read documents | `GET /api/state` | Only admin snapshots include `library.revision`, `library.documents` and `library.vectors` |
 | Preview text | `POST /api/library/inspect` | `{ type: 'preview', version, markdown }` returns temporary passages with IDs starting with `preview#p` |
-| Search | `POST /api/library/inspect` | `{ type: 'search', version, query }` accepts 1–600 characters with at least one searchable word, Han character or number |
+| Search | `POST /api/library/inspect` | `{ type: 'search', version, query, mode? }` accepts 1–600 characters with at least one searchable word, Han character or number. Explicit `keyword`, `vector` or `hybrid` modes add `mode` and `scores` to the response |
 | Create or replace | `POST /api/action` | `{ type: 'saveDocument', version, id, expectedRevision, title, markdown, readers }` |
 | Remove | `POST /api/action` | `{ type: 'removeDocument', version, id, expectedRevision }` requires the current document revision |
 
@@ -78,4 +78,4 @@ Store up to 32 documents per tenant, 256 KiB of UTF-8 body text in total and 32 
 
 The [Markdown search](knowledge-api.md) parser uses blank lines, headings and fenced code blocks. Include body text below headings. Each document may contain up to 128 passages of 4,000 UTF-16 code units each, including headings. Expanded passages must fit within 64 KiB in total. Break long paragraphs at blank lines or split the source into multiple documents.
 
-The local demo discards state on shutdown. Configure [persistent tenant storage](onboarding.md) for production and protect console checkpoints and backups. Use [host knowledge adapters](rag.md) for larger collections, vector indexes or external synchronization.
+The local demo discards state on shutdown. Configure [persistent tenant storage](onboarding.md) for production and protect console checkpoints and backups. Use [host knowledge adapters](rag.md) for larger collections, persistent vector indexes or external synchronization.

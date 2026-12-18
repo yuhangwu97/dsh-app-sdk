@@ -30,6 +30,19 @@ In a new directory run `npm run setup` and choose `production`. Enter the verifi
 3. Set `apiKeys` to `true` only for [backend integrations](api-keys.md). Add [model routes](model-gateway.md) for authorized applications. With no routes configured, production Agent steps cannot run.
 4. Run `npm run deploy`. Select the tenant model under 模型与成本. Restart after editing the mounted configuration. Deployment checks for at least one mapped active administrator before replacing the service. The built-in adapter uses static mappings and single-process sessions. Replacing the process clears the sessions.
 
+## Configure retrieval and automation
+
+Add any of the following top-level fields to the protected production `.studio/sessions.json`. Keep SSO, grants and routes intact, then redeploy.
+
+| Field | Configuration and verification |
+| --- | --- |
+| [vectors](vectors.md) | Use `{"provider":"local","mode":"hybrid"}` for term hashing. Remote semantic models need a trusted URL, credentials, model and dimensions. Review data transfers and separate charges |
+| [recovery](recovery.md) | Store a unique 64-character lowercase hex key from `openssl rand -hex 32`. Share it across replicas. Resuming still requires the original session or API key |
+| [schedules](schedules.md) | Set to `true`. Schedule a published app with an authorized member and verify the next run time |
+| [webhooks](webhooks.md) | Configure `sources` and `targets`. Forward `/api/webhooks/` to the employee origin with the signature headers and exact original request body |
+
+The deployment starts workers when both listeners are ready and stops them on SIGTERM. Custom `createStudioHost` callers supply `vectors`, `studio.recovery`, `schedules` and `webhooks` per tenant. Call `const stop = host.startWorkers()` and `await stop()` before closing the database. Pause jobs and endpoints and reconcile in-flight work before removing configuration. Back up the checkpoint store before upgrading. Avoid mixing old and new writers.
+
 ## access
 
 For an existing session service, customize [studio-access.mjs](../examples/templates/studio-access.mjs) or use [createEnterpriseSessions](onboarding.md#createenterprisesessions). Startup calls `access({ tenant, admin, origin, publishOrigin, settings })` with the mounted configuration. The following alternative requires your session store, live directory, entitlements and approved providers.

@@ -7,7 +7,7 @@
 .lib-panel { padding:22px; display:grid; gap:14px; grid-template-columns:minmax(0,1fr) }
 .lib-row, .lib-actions { display:flex; align-items:center; gap:10px }
 .lib-row { justify-content:space-between }
-.lib-row input { flex:1 }
+.lib-row input { flex:1; min-width:0 }
 .lib-row > div { min-width:0 }
 .lib-panel code, .lib-passages code { display:block; font-size:12px; color:var(--green) }
 .lib-documents { max-height:62vh; overflow:auto }
@@ -46,3 +46,11 @@ dialog:has(.lib-editor) { width:min(700px,94vw) }
   .lib-item { flex-wrap:wrap }
   .lib-pair { grid-template-columns:minmax(0,1fr) }
 }
+.lib-modes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); background:var(--bg); padding:4px; border-radius:10px; gap:4px }
+.lib-modes button { background:transparent; border-color:transparent; justify-content:center }
+.lib-modes button:hover { background:var(--pale) }
+.lib-modes button[aria-pressed=true] { color:white; background:var(--green); font-weight:600 }
+.lib-about { display:grid; gap:6px; overflow-wrap:anywhere }
+.lib-scores { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; font-size:12px; font-variant-numeric:tabular-nums }
+.lib-scores span { padding:2px 6px; border-radius:5px; background:var(--pale); color:var(--green) }
+.lib-scores span:first-child { background:var(--green); color:white }

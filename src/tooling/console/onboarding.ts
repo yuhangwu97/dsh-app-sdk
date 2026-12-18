@@ -4,6 +4,8 @@ import type { Principal } from '../../contracts/principal.js'
 import type { PostgresPool } from '../../contracts/storage.js'
 import { organizationLookup, type OrganizationProvider } from '../../governance/organization.js'
 import { postgresCheckpointStore } from '../../knowledge/adapters/postgres.js'
+import type { StudioWebhooks } from './webhooks.js'
+import type { LibraryVectorOptions } from './vectors.js'
 import type { StudioProvider } from './cost.js'
 import {
   createEnterpriseConsole,
@@ -19,17 +21,19 @@ export interface EnterpriseProvisionOptions {
   seed: ConsoleSeed
   studio?: StudioOptions
   providers?: readonly StudioProvider[]
+  vectors?: LibraryVectorOptions
+  webhooks?: StudioWebhooks
   apiKeys?: boolean
   templateRecipients?: readonly string[]
 }
 
 /** One trusted provisioning job per tenant. A concurrent or repeated insert fails with REVISION_CONFLICT. */
 export async function provisionEnterpriseTenant({
-  tenant, pool, seed, studio, providers, apiKeys, templateRecipients,
+  tenant, pool, seed, studio, providers, vectors, webhooks, apiKeys, templateRecipients,
 }: EnterpriseProvisionOptions): Promise<EnterpriseConsole> {
   if (typeof pool?.connect !== 'function') throw new AppError('INVALID_INPUT')
   const store = postgresCheckpointStore({ tenant, pool })
-  const instance = createEnterpriseConsole({ tenant, store, studio, providers, apiKeys, templateRecipients })
+  const instance = createEnterpriseConsole({ tenant, store, studio, providers, vectors, webhooks, apiKeys, templateRecipients })
   await instance.bootstrap(seed)
   return instance
 }

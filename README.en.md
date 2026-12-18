@@ -32,6 +32,18 @@ npm run studio -- --port 18874 --app-port 18875
 
 Open `http://127.0.0.1:18874/#market`. Sign in as the 云帆科技 administrator. Install 工单分流, compare the two routes in the [canvas](docs/studio.md) and publish. Open the employee page in the release center and try `申请退款`. Copy the request ID, refresh the console and replay the path in 运行调试. The demo simulates model calls and resets on shutdown.
 
+### Automate a published app
+
+Install 会议纪要 with app ID `summary`, publish it and use the demo member `yan`.
+
+1. Save a policy in the [library](docs/vectors.md) and grant both the administrator and employee access. Compare keyword, vector and hybrid results. Add a library retrieval node to the canvas to use those documents in an app.
+2. Choose 首层后暂停 on the employee page. Keep the input, credential and request ID, inspect progress, then [resume the workflow](docs/recovery.md). Check which nodes were reused in run history.
+3. [Schedule the app](docs/schedules.md), run it once and copy the request ID. Refresh [Webhook deliveries](docs/webhooks.md), match the 204 receipt and pause the schedule.
+
+The local demo hashes terms and verifies webhook signatures in-process. See the [deployment guide](docs/studio-deploy.md) for remote embeddings, incoming triggers and external notifications.
+
+### Find a guide
+
 | Task | Start here |
 | --- | --- |
 | Build an app | [Canvas, branches, loops and subflows](docs/studio.md) · [Agent assignments and coordination](docs/runs.md) |

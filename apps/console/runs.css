@@ -39,3 +39,7 @@
   .run-bar { grid-column:2/4; grid-row:2 }
   .run-head, .run-playback { padding:14px }
 }
+
+.run-result.paused { color:#80500d; background:#fff3d9 }
+.run-checkpoint { display:grid; gap:4px; padding:12px 22px; background:var(--pale); font-size:13px; overflow-wrap:anywhere }
+.run-checkpoint strong { color:var(--green); font-weight:600 }

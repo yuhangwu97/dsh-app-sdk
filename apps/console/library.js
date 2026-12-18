@@ -5,12 +5,19 @@ export function library({ state, admin, node, button, icon, edit, field, textInp
   const box = (cls, ...children) => node('div', cls, ...children)
   const hint = text => node('small', '', text)
   if (!admin() || !state.library) return box('panel empty', '请使用本企业管理员账号管理知识库。')
-  const { documents } = state.library
+  const { documents, vectors } = state.library
   const paused = state.policy.paused
   const total = documents.reduce((sum, d) => sum + bytes(d.markdown), 0)
-  const passageList = passages => box('lib-passages', ...passages.map(p =>
-    node('article', '', node('code', '', p.id + (p.revision === 'preview' ? '' : ' · v' + p.revision)),
-      node('p', '', p.text))))
+  const passageList = (passages, scores, mode) => box('lib-passages', ...passages.map((p, i) => {
+    const row = scores?.[i]
+    return node('article', '', node('code', '', p.id + (p.revision === 'preview' ? '' : ' · v' + p.revision)),
+      row && box('lib-scores',
+        node('span', '', '#' + (i + 1)),
+        node('span', '', '匹配 ' + row.matches + ' 词'),
+        row.similarity !== null ? node('span', '', '余弦 ' + row.similarity.toFixed(3)) : null,
+        mode === 'hybrid' ? node('span', '', 'RRF ' + row.score.toFixed(4)) : null),
+      node('p', '', p.text))
+  }))
 
   function openDocument(doc) {
     const id = idInput(doc)
@@ -191,25 +198,59 @@ export function library({ state, admin, node, button, icon, edit, field, textInp
   lookup.disabled = paused || !documents.length
   const results = box('lib-debug')
   results.setAttribute('aria-live', 'polite')
-  const explanation = paused ? '企业暂停期间仅可移除文档。' : '输入关键词，查看前 3 条命中及来源版本。'
-  const reset = () => results.replaceChildren(box('lib-blank', icon('library'), explanation))
-  reset()
+  const labels = { keyword: '关键词', vector: '向量', hybrid: '混合' }
+  const remote = vectors.provider === 'openai'
+  let mode = remote ? 'keyword' : vectors.mode
+  let change = 0
+  const modes = box('lib-modes')
+  modes.setAttribute('role', 'group')
+  modes.setAttribute('aria-label', '调试检索方式')
+  const about = box('lib-about')
+  const explanation = paused ? '企业暂停期间仅可移除文档。'
+    : !documents.length ? '保存首篇文档后即可检索。' : '按本人读者权限检索已保存版本，最多显示 3 段。'
+  const reset = () => {
+    change++
+    results.replaceChildren(box('lib-blank', icon('library'), explanation))
+  }
+  function choose(next) {
+    mode = next
+    for (const b of modes.children) b.setAttribute('aria-pressed', String(b.value === mode))
+    about.replaceChildren(hint({
+      keyword: '按匹配词数排序。适合条款编号、产品名等明确用词。',
+      vector: '按余弦相似度排序，仅显示达到阈值的段落。',
+      hybrid: '分别按关键词和向量排序，再用倒数排名融合（RRF）合并结果。',
+    }[mode]))
+    if (mode !== 'keyword') {
+      about.append(node('code', '', vectors.model + ' · ' + vectors.dimensions + ' 维 · 阈值 ' + vectors.minSimilarity),
+        remote ? node('small', 'lib-warning', '查询及未缓存的可读段落将发送至外部向量服务，可能产生费用。')
+          : hint('本地词项哈希可离线运行，主要反映用词重合程度，无法理解同义改写。'))
+    }
+    reset()
+  }
+  for (const [key, name] of Object.entries(labels)) {
+    const selector = button(name, () => { if (mode !== key) choose(key) }, 'compact')
+    selector.value = key
+    modes.append(selector)
+  }
+  choose(mode)
   const form = node('form', 'lib-row', query, lookup)
   query.oninput = reset
   form.onsubmit = async event => {
     event.preventDefault()
     if (lookup.disabled || !query.value.trim()) return
+    if (remote && mode !== 'keyword' &&
+        !window.confirm('将查询及未缓存的可读段落发送至已配置的向量服务，可能产生费用。继续检索？')) return
     lookup.disabled = true
-    const value = query.value
+    const stamp = change
     results.replaceChildren(hint('检索中…'))
     try {
-      const { passages } = await inspect({ type: 'search', query: value })
-      if (query.value !== value) return
+      const { passages, scores } = await inspect({ type: 'search', query: query.value, mode })
+      if (change !== stamp) return
       results.replaceChildren(passages.length
-        ? passageList(passages)
-        : box('lib-blank', '未命中可读段落', hint('请检查关键词、正文和读者范围。')))
+        ? passageList(passages, scores, mode)
+        : box('lib-blank', '未命中可读段落', hint('请检查读者范围，或更换检索方式与查询词。')))
     } catch (err) {
-      if (query.value === value) results.replaceChildren(node('p', 'lib-warning', err.message))
+      if (change === stamp) results.replaceChildren(node('p', 'lib-warning', err.message))
     } finally { lookup.disabled = false }
   }
   const link = node('a', 'link', '进入 Agent 编排', icon('next'))
@@ -220,6 +261,10 @@ export function library({ state, admin, node, button, icon, edit, field, textInp
       search, list),
     node('section', 'panel lib-panel',
       box('lib-row', node('h2', '', '检索调试'), node('code', '', state.actor)),
-      hint('按当前管理员的读者范围检索已保存版本，不调用模型。'), form, results,
-      box('lib-guide', '在画布的检索节点中选择「企业知识库」，保存并发布后供获准成员使用。', link)))
+      modes, about, form, results,
+      box('lib-guide', node('strong', '', '正式应用 · ' + labels[vectors.mode] + '检索'),
+        '在检索节点选择「企业知识库」。画布预览使用关键词，正式应用按服务端设置检索。调试不会更改配置。',
+        remote && vectors.mode !== 'keyword'
+          ? node('small', 'lib-warning', '已发布应用将调用外部向量服务。请先确认数据授权与费用。') : null,
+        link)))
 }

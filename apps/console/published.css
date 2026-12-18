@@ -51,3 +51,13 @@ small { display: block; color: #5d736e; font-size: 12px }
   header { padding: 12px 14px }
   input, textarea { font-size: 16px }
 }
+
+.checkpoint { margin-top: 16px; padding: 12px 14px; background: #f4f8f7; border-radius: 10px }
+.checkpoint .row { margin: 0; flex-wrap: wrap }
+.checkpoint select {
+  font: inherit; color: #075949; background: white; max-width: 100%;
+  border: 1px solid #cadad6; border-radius: 8px; padding: 6px 10px;
+}
+#mode-hint, #original { margin-top: 10px }
+#request-id { font: 13px/1.6 ui-monospace, monospace }
+#receipt code { user-select: all }

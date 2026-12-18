@@ -35,6 +35,23 @@
             <small id="length">0 / 2000</small>
           </div>
           <textarea id="input" rows="6" required maxlength="2000" placeholder="输入问题或待处理的文本"></textarea>
+          <div class="checkpoint">
+            <div class="row">
+              <label for="mode">执行方式</label>
+              <select id="mode" aria-describedby="mode-hint">
+                <option value="">普通运行</option>
+                <option value="start">保存断点并运行</option>
+                <option value="pause">首层后暂停</option>
+                <option value="status">查询断点</option>
+                <option value="resume">从断点恢复</option>
+              </select>
+            </div>
+            <div id="original" hidden>
+              <label for="request-id">原请求号</label>
+              <input id="request-id" maxlength="64" spellcheck="false" pattern="[a-zA-Z0-9_\-]{1,64}" placeholder="粘贴原请求号">
+            </div>
+            <small id="mode-hint">断点需由企业启用。普通运行不会保存进度。</small>
+          </div>
           <button type="submit" id="submit">运行应用 →</button>
           <small id="notice">调用当前发布版本。每次提交后清空令牌。</small>
         </fieldset>

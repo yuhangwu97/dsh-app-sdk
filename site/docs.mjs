@@ -22,18 +22,30 @@ export function docsHome(c) {
   const links = groups.flatMap(([, rows]) => rows)
   const title = id => t(...links.find(([key]) => key === id).slice(1, 3))
   const paths = [
-    ['book', '接入企业系统', 'Connect enterprise systems',
+    ['book', '接入企业知识库', 'Search company documents',
+      '导入手册，比较关键词、向量和混合排名，检查读者权限。',
+      'Import a handbook, compare rankings and check reader access.',
+      ['library', 'vectors', 'rag']],
+    ['workflow', '发布员工应用', 'Publish an employee app',
+      '在画布编排流程，分发模板，再向一部分员工开放新版本。',
+      'Design a flow, share a template and stage a release.',
+      ['studio', 'exchange', 'publishing']],
+    ['activity', '自动执行与恢复', 'Automate and resume',
+      '按时间或外部事件触发应用，查询进度并恢复暂停的流程。',
+      'Trigger by time or event, inspect progress and resume a paused run.',
+      ['schedules', 'webhooks', 'recovery']],
+    ['shield', '接入企业系统', 'Connect enterprise systems',
       '员工用企业账号登录，业务后端用应用密钥，模型凭据由网关保管。',
       'Sign employees in, authorize backend calls and configure model access.',
       ['sso', 'api-keys', 'model-gateway']],
-    ['plug', '复用插件和模板', 'Reuse plugins and templates',
-      '接入 DSH 插件并锁定版本，再向指定企业分发应用草稿。',
-      'Connect DSH plugins, pin reviewed versions and share a draft.',
-      ['community', 'extensions', 'exchange']],
-    ['activity', '部署、发布与排障', 'Deploy and troubleshoot',
-      '部署工作台，小范围发布，按请求号定位失败节点。',
-      'Deploy the studio, stage a release and trace a failed request.',
-      ['studio-deploy', 'publishing', 'runs']],
+    ['plug', '复用和开发插件', 'Build and reuse plugins',
+      '接入 DSH 社区插件、锁定版本，或将自己的服务封装成工具。',
+      'Connect DSH plugins, pin versions or build a tool for your service.',
+      ['community', 'extensions', 'plugin-development']],
+    ['layers', '部署与排障', 'Deploy and troubleshoot',
+      '部署工作台，核对模型用量，按请求号定位失败节点。',
+      'Deploy the studio, check model usage and trace a failed request.',
+      ['studio-deploy', 'model-center', 'runs']],
   ]
   const card = ([symbol, zh, en, intro, introEn, ids]) =>
     `<section class="route-card"><div class="route-title">${icon(symbol)}<h3>${t(zh, en)}</h3></div>
@@ -130,6 +142,10 @@ export function methodIndex({ home, t, icon, source, lang, sourceVersion, esc },
     sso: ['createEnterpriseSso', 'wrapConsole', 'wrapApp', 'revokeUser', 'GET /sso/login', 'GET /sso/callback', 'POST /sso/logout'],
     'api-keys': ['instance.manageApiKey', 'POST /api/keys', 'keyCreate', 'keyRotate', 'keyRevoke'],
     library: ['instance.inspect', 'POST /api/library/inspect', 'saveDocument', 'removeDocument'],
+    vectors: ['LibraryVectorOptions', 'vectors.mode', 'minSimilarity'],
+    recovery: ['runPublished', "checkpoint: 'start'", "checkpoint: 'pause'", "checkpoint: 'resume'", "checkpoint: 'status'"],
+    schedules: ['scheduler.manage', 'POST /api/schedules', 'scheduleCreate', 'schedulePause', 'scheduleResume', 'scheduleRemove', 'scheduleRun', 'scheduleResolve'],
+    webhooks: ['console.receiveWebhook', 'POST /api/webhooks/:tenant/:source'],
     extensions: ['instance.apply', 'pluginInstall', 'pluginUpgrade', 'pluginLock', 'pluginRemove', 'grant'],
     exchange: ['instance.apply', 'saveTemplate', 'installTemplate', 'importTemplate', 'shareTemplate', 'removeTemplate'],
     runs: ['instance.view', 'GET /api/state'],
@@ -148,6 +164,7 @@ export function methodIndex({ home, t, icon, source, lang, sourceVersion, esc },
       for (const label of aliases) entries.push([label, anchor])
     }
     if (id === 'api-keys') entries.push(['POST /api/apps/:id/run', 'instance.runWithApiKey'])
+    if (id === 'webhooks') entries.push(['webhookTest', 'console.flushWebhooks'], ['webhookRetry', 'console.flushWebhooks'], ['webhookToggle', 'console.flushWebhooks'])
     if (id === 'exchange') entries.push(['POST /api/templates/offers', 'instance.sharedTemplates'])
     if (!entries.length) return ''
     const links = entries.map(([label, anchor]) =>

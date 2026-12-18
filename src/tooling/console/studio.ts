@@ -6,6 +6,9 @@ import type { Knowledge, Passage } from '../../contracts/knowledge.js'
 import type { Principal } from '../../contracts/principal.js'
 import { markdownKnowledge } from '../../knowledge/adapters/memory.js'
 import { workflow } from '../../orchestration/workflow.js'
+import { input, type StudioInvocation, type RecoveryKey } from './invocation.js'
+export { invocation, type StudioInvocation } from './invocation.js'
+import type { Recovery } from './recovery.js'
 import type { RunLog } from './runs.js'
 import { extensionCenter, extensionData, type StudioExtension, type StudioPlugin, type StudioContext } from './extensions.js'
 export type { StudioPlugin, StudioContext } from './extensions.js'
@@ -125,11 +128,8 @@ export const flow = z.strictObject({
 export const grant = z.strictObject({
   type: z.literal('grant'), version, id: key, pin, enabled: z.boolean(),
 })
-const input = z.string().trim().min(1).max(2000)
 export const preview = z.strictObject({ id: key, version, steps: flowSteps, input })
-export const invocation = z.strictObject({ id: key, input, requestId: key })
 export type StudioPreview = z.input<typeof preview>
-export type StudioInvocation = z.input<typeof invocation>
 
 export interface StudioTraceEntry {
   id: string
@@ -140,6 +140,8 @@ export interface StudioTraceEntry {
 }
 
 export interface StudioOptions {
+  /** 32-byte lower-case hex key shared across workers. true creates a process-local demo key. */
+  recovery?: RecoveryKey
   plugins?: readonly StudioPlugin[]
   extensions?: readonly StudioExtension[]
   /** Live adapters are only used by runPublished, never by the browser preview. */
@@ -266,16 +268,19 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
     async function run(steps: StudioStep[], request: StudioInvocation, principal: Principal,
       checkAccess: () => Promise<void>, signal: AbortSignal, previewOnly: boolean,
       runAgent: StudioOptions['agent'] = agent,
-      runtime: { library?: Knowledge; log?: RunLog } = {}, prefix = '',
-    ): Promise<{ output: string; trace: StudioTraceEntry[] }> {
+      runtime: { library?: Knowledge; log?: RunLog; checkpoint?: Recovery } = {}, prefix = '',
+    ): Promise<{ output: string; trace: StudioTraceEntry[]; paused?: boolean }> {
       const graph = plan(steps)
       if (!graph) throw new AppError('INVALID_INPUT')
       type Node = (typeof graph.layers)[number][number]
       type Result = { output: string; next: string[]; children?: StudioTraceEntry[] }
       const trace: StudioTraceEntry[] = []
       const completed = new Map<string, Result>()
+      const checkpoint = runtime.checkpoint
+      const effect = (id: string, value: string, fn: () => Promise<string>, check: () => Promise<void>) =>
+        checkpoint ? checkpoint.effect(id, value, fn, check) : fn()
       async function measured<T>(id: string, kind: StudioStep['kind'], signal: AbortSignal, fn: () => Promise<T>) {
-        const finish = runtime.log?.enter(id, kind)
+        const finish = runtime.log?.enter(id, kind, checkpoint?.hasOutput(id))
         try {
           const result = await fn()
           finish?.()
@@ -346,7 +351,8 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
                   throw new AppError('INVALID_OUTPUT')
                 return text
               }
-              output = limit > 1 ? await measured(nodeId, 'agent', signal, perform) : await perform()
+              const invoke = () => effect(nodeId, output, perform, check)
+              output = limit > 1 ? await measured(nodeId, 'agent', signal, invoke) : await invoke()
               if (previewOnly && limit > 1) {
                 children ??= []
                 children.push({ id: nodeId, kind: 'agent', label: '第 ' + i + ' 轮', output })
@@ -371,7 +377,8 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
                 if (input.length > 16000) throw new AppError('INVALID_OUTPUT')
                 await checkMember()
                 const text = previewOnly ? '[角色预览] ' + instruction + '\n' + input
-                  : await runAgent!({ ...ctx, role, instruction, input, nodeId, signal: worker, checkAccess: checkMember })
+                  : await effect(nodeId, input, async () =>
+                    runAgent!({ ...ctx, role, instruction, input, nodeId, signal: worker, checkAccess: checkMember }), checkMember)
                 if (typeof text !== 'string' || !text.trim() || text.length > 16000)
                   throw new AppError('INVALID_OUTPUT')
                 await checkMember()
@@ -403,7 +410,7 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
             const execute = executors.get(step.plugin)
             if (!execute) deny()
             output = previewOnly && !builtins.some(item => item.id === step.plugin)
-              ? `[仅预览，未调用 ${step.plugin}]\n${value}` : await execute(ctx)
+              ? `[仅预览，未调用 ${step.plugin}]\n${value}` : await effect(ctx.nodeId, value, async () => execute(ctx), check)
             break
           }
           case 'review':
@@ -412,6 +419,8 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
         if (typeof output !== 'string' || !output.trim() || output.length > 16000)
           throw new AppError('INVALID_OUTPUT')
         await check()
+        if (checkpoint && step.kind !== 'plugin' && step.kind !== 'agent')
+          await checkpoint.verify(ctx.nodeId, [output, next])
         return { output, next, children }
       }
       // A join only receives active edges. Stable parent order is independent of worker completion.
@@ -429,10 +438,11 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
         const tasks = Object.fromEntries(Array.from(jobs, ([node, value]) => [
           node.id, (_: string, ctx: { signal: AbortSignal }) =>
             measured(prefix + node.id, node.step.kind, ctx.signal, () =>
-              execute(node, value, ctx.signal, jobs.size === 1 && !prefix ? 4 : 1)),
+              execute(node, value, ctx.signal, jobs.size === 1 && !prefix && !checkpoint ? 4 : 1)),
         ] as const))
         // An inner graph shares the worker slot of its wrapper.
-        const results = await workflow<string>().parallel(tasks, { concurrency: prefix ? 1 : 4 })
+        // Checkpointed effects need a single writer, including nested teams.
+        const results = await workflow<string>().parallel(tasks, { concurrency: prefix || checkpoint ? 1 : 4 })
           .run(request.input, principal, signal)
         for (const { id, step } of jobs.keys()) {
           const result = results[id]
@@ -440,6 +450,8 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
           trace.push({ id: prefix + id, kind: step.kind, label: step.label, output: result.output,
             ...(result.children && { children: result.children }) })
         }
+        if (checkpoint && !prefix && request.checkpoint === 'pause' && !completed.has(graph.exit))
+          return { output: '', trace, paused: true }
       }
       const output = completed.get(graph.exit)?.output
       if (!output) throw new AppError('INVALID_OUTPUT')

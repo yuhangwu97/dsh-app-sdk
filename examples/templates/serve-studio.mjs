@@ -1,9 +1,9 @@
 import { createServer, get } from 'node:http'
 import { once } from 'node:events'
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { Pool } from 'pg'
-import { createEnterpriseConsole, postgresCheckpointStore, postgresConsoleSchema } from '@yuhangwu97/dsh-app-sdk'
+import { createEnterpriseConsole, memoryCheckpointStore, postgresCheckpointStore, postgresConsoleSchema } from '@yuhangwu97/dsh-app-sdk'
 import { createStudioHost } from './studio-host.mjs'
 
 const secret = async key => (await readFile('/run/secrets/' + key, 'utf8')).trim()
@@ -80,11 +80,14 @@ async function authorization() {
   if (![keys.console, keys.app].every(k => /^[a-f0-9]{64}$/.test(k)) || keys.console === keys.app)
     throw Error('Invalid local credentials')
   return {
-    apiKeys: true,
+    apiKeys: true, schedules: true, vectors: { provider: 'local', mode: 'hybrid' },
+    localWebhookReceiver: true,
+    webhooks: { targets: [{ id: 'summary-notify', name: '会议纪要回执', app: 'summary',
+      url: 'https://local.invalid/', secret: randomBytes(32).toString('hex') }] },
     authenticate: token => token === keys.console ? { tenant, user: admin } : null,
     authenticateApp: token => token === keys.app ? { tenant, user: 'employee' } : null,
     allow: who => who.tenant === tenant && who.user === 'employee',
-    studio: { agent: ({ instruction, input }) => '[本机回显，未调用模型] ' + instruction + '\n' + input },
+    studio: { recovery: keys.recovery ?? true, agent: ({ instruction, input }) => '[本机回显，未调用模型] ' + instruction + '\n' + input },
   }
 }
 // Check the proposed directory against the current database before replacing a running service.
@@ -119,25 +122,34 @@ async function health(port, url) {
     }).on('error', reject)
   })
 }
+function host(store, access) {
+  const { sso, authenticate, authenticateApp, allow, studio, providers, apiKeys,
+    vectors, webhooks, schedules, localWebhookReceiver } = access
+  return createStudioHost({
+    origin, publishOrigin, sso, authenticate, authenticateApp, allow,
+    tenants: [{ name: tenant, tenant, store, studio, providers, apiKeys,
+      vectors, webhooks, schedules, localWebhookReceiver }],
+  })
+}
 async function serve() {
-  const { sso, authenticate, authenticateApp, allow, studio, providers, apiKeys } = await authorization()
+  const access = await authorization()
   const client = await pool('workflow')
   const store = postgresCheckpointStore({ tenant, pool: client })
-  const { handler, publishedHandler } = createStudioHost({
-    origin, publishOrigin, sso, authenticate, authenticateApp, allow,
-    tenants: [{ name: tenant, tenant, store, studio, providers, apiKeys }],
-  })
+  const { handler, publishedHandler, startWorkers } = host(store, access)
   const servers = [createServer(handler), createServer(publishedHandler)]
   await Promise.all(servers.map((server, i) => once(server.listen(8080 + i, '0.0.0.0'), 'listening')))
+  const stop = startWorkers()
   console.log('Studio ready', origin, publishOrigin)
   process.once('SIGTERM', async () => {
+    await stop()
     await Promise.all(servers.map(server => new Promise(resolve => server.close(resolve))))
     await client.end()
   })
 }
 try {
   if (process.argv[2] === 'init') await initialize()
-  else if (process.argv[2] === 'check') await authorization()
+  // Validate host wiring before replacing the live service. No workers or listeners.
+  else if (process.argv[2] === 'check') host(memoryCheckpointStore(), await authorization())
   else if (process.argv[2] === 'directory') await checkDirectory()
   else if (process.argv[2] === 'health') await Promise.all([health(8080, origin), health(8081, publishOrigin)])
   else await serve()

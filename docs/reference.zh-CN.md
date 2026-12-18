@@ -6,6 +6,11 @@
 
 | 业务需求 | 调用顺序 | 怎样判断成功 |
 | --- | --- | --- |
+| 比较知识命中 | [createLibraryVectors](vectors.zh-CN.md#createlibraryvectors) → [instance.inspect](library.zh-CN.md#instanceinspect) | 查段落版本、匹配数、相似度与排名 |
+| 恢复工作流 | [runPublished](recovery.zh-CN.md#runpublished) | 员工端 `POST /api/apps/:id/run` 带原请求号、输入和 `checkpoint` |
+| 定时执行 | [createStudioScheduler](schedules.zh-CN.md#createstudioscheduler) → [scheduler.tick](schedules.zh-CN.md#schedulertick) | 用请求号关联任务、节点和通知 |
+| 接收签名事件 | [signStudioWebhook](webhooks.zh-CN.md#signstudiowebhook) → [console.receiveWebhook](webhooks.zh-CN.md#consolereceivewebhook) | 员工端 `POST /api/webhooks/:tenant/:source` 仅使用 HMAC，返回请求号和版本 |
+| 发送运行通知 | [console.flushWebhooks](webhooks.zh-CN.md#consoleflushwebhooks) → [verifyStudioWebhook](webhooks.zh-CN.md#verifystudiowebhook) | 按事件 ID 去重并核对回执 |
 | 企业账号登录 | [createEnterpriseSso](sso.zh-CN.md#createenterprisesso) → wrapConsole / wrapApp | 核对签发方、客户端和成员映射，再用 revokeUser 撤销会话 |
 | 业务后端调用 | [instance.manageApiKey](api-keys.zh-CN.md#instancemanageapikey) → [instance.runWithApiKey](api-keys.zh-CN.md#instancerunwithapikey) | 核对应用范围，轮换后旧密钥失效 |
 | 注册模型路由 | [createModelGateway](model-gateway.zh-CN.md#createmodelgateway) → providers | 按请求号核对模型身份、用量和费用估算 |
@@ -26,6 +31,8 @@
 | 任务 | SDK | 管理端 HTTP |
 | --- | --- | --- |
 | 插件安装、升级、锁定与卸载 | [StudioExtension](extensions.zh-CN.md#studioextension) → [instance.apply](extensions.zh-CN.md#instanceapply) | `POST /api/action`，选定目录中的 `pin`，安装后另行授权 |
+| 创建或暂停任务 | [scheduler.manage](schedules.zh-CN.md#schedulermanage) | `POST /api/schedules` 另带 `scheduleVersion` |
+| 管理 Webhook | [instance.apply](webhooks.zh-CN.md#consoleflushwebhooks) | `POST /api/action` 接受 webhookToggle、webhookTest 或 webhookRetry |
 | 预览分段和检索 | [instance.inspect](library.zh-CN.md#instanceinspect) | `POST /api/library/inspect`，用 `preview` 预览或用 `search` 查已保存的资料 |
 | 多 Agent 分工 | [StudioStep](runs.zh-CN.md#studiostep) → [runStudio](studio.zh-CN.md#runstudio) | `POST /api/studio/run`，展开预览的 `trace[].children` |
 | 定位正式运行异常 | [instance.view](runs.zh-CN.md#instanceview) | `GET /api/state`，管理员和审计员可按请求号筛选 `runs` |

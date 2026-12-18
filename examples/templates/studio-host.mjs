@@ -1,7 +1,8 @@
+import { createHash } from 'node:crypto'
 // Server integration for a generated enterprise project. Importing this file starts no listener.
 import {
   AppError, callPluginTool, createAgent, createEnterpriseConsole,
-  createMultiTenantConsoleHandler, createPublishedAppHandler, loadDshPlugin,
+  createStudioScheduler, createMultiTenantConsoleHandler, createPublishedAppHandler, loadDshPlugin,
 } from '@yuhangwu97/dsh-app-sdk'
 
 // Only enable this adapter after reviewing and installing the exact dependency in the host.
@@ -51,9 +52,27 @@ export function createStudioHost({
   tenants, origin, sso, authenticate = sso?.authenticate, allow, publishOrigin, authenticateApp = sso?.authenticateApp, embedOrigins,
 }) {
   if (typeof allow !== 'function') throw new AppError('INVALID_INPUT')
-  const slots = tenants.map(({ name, tenant, store, studio, providers, apiKeys, templateRecipients }) => ({
-    name, console: createEnterpriseConsole({ tenant, store, studio, providers, apiKeys, templateRecipients }),
-  }))
+  const slots = tenants.map(({ name, tenant, store, studio, providers, apiKeys, templateRecipients,
+    vectors, webhooks, schedules, localWebhookReceiver }) => {
+    const instance = createEnterpriseConsole({ tenant, store, studio, providers, apiKeys,
+      templateRecipients, vectors, webhooks, localWebhookReceiver })
+    const onError = error => console.error('Studio worker', tenant, error.code)
+    const scheduler = schedules === true ? createStudioScheduler({ console: instance, store, allow, onError }) : undefined
+    return { name, console: instance, scheduler, notify: !!webhooks?.targets?.length, onError }
+  })
+  let running = false
+  function startWorkers() {
+    if (running) throw new AppError('REVISION_CONFLICT')
+    running = true
+    const stops = slots.flatMap(slot => [
+      slot.scheduler?.start(),
+      slot.notify && slot.console.startWebhooks(slot.onError),
+    ]).filter(Boolean)
+    return async () => {
+      await Promise.all(stops.map(stop => stop()))
+      running = false
+    }
+  }
   const handler = createMultiTenantConsoleHandler({ tenants: slots, origin, authenticate, publishOrigin })
   // Require an explicit resolver for the employee-facing HTTP service.
   const publishedHandler = publishOrigin ? createPublishedAppHandler({
@@ -76,9 +95,10 @@ export function createStudioHost({
       const fresh = await resolveApp(token, signal)
       return fresh?.tenant === principal.tenant && fresh?.user === principal.user
         && (await allow(principal, app, signal)) === true
-    }, signal)
+    }, signal, createHash('sha256').update(token).digest('hex'))
   }
   return {
+    startWorkers,
     handler: sso ? sso.wrapConsole(handler) : handler,
     publishedHandler: sso && publishedHandler ? sso.wrapApp(publishedHandler) : publishedHandler,
     invoke,

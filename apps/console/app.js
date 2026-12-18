@@ -1,3 +1,5 @@
+import { schedules } from './schedules.js'
+import { webhooks } from './webhooks.js'
 import { keys } from './keys.js'
 import { mountSso, signOutSso, ssoToken } from './sso.js'
 import { library } from './library.js'
@@ -11,6 +13,7 @@ import { releases } from './releases.js'
 import { designer } from './designer.js'
 
 let selectedApp
+let requestedRun
 // All API data is rendered as text. Tokens and tenant state live in this module only.
 const el = (id) => document.getElementById(id)
 const editor = el('editor')
@@ -20,6 +23,7 @@ let session = 0
 let demo = false
 const roles = { admin: '管理员', reviewer: '审批员', auditor: '审计员', member: '成员' }
 const actions = {
+  webhookToggle: '调整 Webhook', webhookRetry: '补投通知', webhookTest: '发送测试事件',
   keyCreate: '签发 API Key', keyRotate: '轮换 API Key', keyRevoke: '撤销 API Key',
   saveTemplate: '创建模板', importTemplate: '导入模板', installTemplate: '安装私有模板',
   shareTemplate: '调整分发', removeTemplate: '移除模板',
@@ -66,6 +70,8 @@ const statuses = {
   waiting: '待验',
 }
 const paths = {
+  schedules: 'M12 6v6l4 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
+  webhooks: 'M10 8a4 4 0 1 1 6 0M7 13a4 4 0 1 0 4 5h6m-4-8 4 7m-1 3a4 4 0 1 0 2-7M7 17l5-9',
   keys: 'M14 13a6 6 0 1 0-3-3L3 18v3h4v-3h3v-2l4-3ZM16 7h.01',
   exchange: 'M3 7l9-5 9 5-9 5zM3 12l9 5 9-5M3 17l9 5 9-5',
   runs: 'M2 12h5l3-9 4 18 3-9h5',
@@ -176,6 +182,8 @@ const program = {
   runs: ['运行调试', studioPage(runs, '查看员工应用的节点耗时与错误，按时间回放执行路径。')],
   library: ['企业知识库', studioPage(library, '管理知识文档与可见成员，预览分段并调试检索结果。')],
   plugins: ['插件管理中心', studioPage(plugins, '安装经过审核的插件，按版本和工具范围授权。')],
+  schedules: ['定时任务', studioPage(schedules, '按时间运行已发布的应用，检查执行成员、下次触发时间和运行结果。')],
+  webhooks: ['Webhook 集成', studioPage(webhooks, '管理签名触发器与运行通知，核对投递结果并补投失败事件。')],
   tenants: ['企业与租户', studioPage(tenancy, '管理当前企业的资源上限和运行状态。切换企业时需要重新验证身份。')],
   directory: ['组织目录', studioPage(directory, '按部门查看人员分布，管理企业成员与访问权限。')],
   members: ['成员与权限', members],
@@ -188,6 +196,7 @@ const program = {
 }
 function route() {
   const key = location.hash.slice(1)
+  if (['schedules', 'webhooks'].includes(key) && !state?.[key]) return 'overview'
   if (key === 'keys' && !state?.apiKeys) return 'overview'
   return Object.hasOwn(program, key) ? key : 'overview'
 }
@@ -215,6 +224,7 @@ function busy(value) {
 function logout(message = '') {
   session++
   selectedApp = undefined
+  requestedRun = undefined
   queries.clear()
   token = state = undefined
   editor.close()
@@ -240,7 +250,8 @@ async function request(credential, payload, path) {
     headers,
     method: payload ? 'POST' : 'GET',
     body: payload ? JSON.stringify(payload) : undefined,
-    signal: AbortSignal.timeout(['pluginInstall', 'pluginUpgrade'].includes(payload?.type) ? 200000 : 20000),
+    signal: AbortSignal.timeout(['pluginInstall', 'pluginUpgrade'].includes(payload?.type) ? 200000 :
+      ['/api/library/inspect', '/api/schedules'].includes(path) ? 70000 : 20000),
     cache: 'no-store',
     redirect: 'error',
     credentials: 'same-origin',
@@ -327,6 +338,8 @@ function render(reset = false) {
   const nav = el('nav')
   nav.replaceChildren()
   for (const [id, [label]] of Object.entries(program)) {
+    if (['schedules', 'webhooks'].includes(id) && !state[id]) continue
+    if (id === (state.schedules ? 'schedules' : 'webhooks')) nav.append(span('group-name', '自动化'))
     if (id === 'keys' && !state.apiKeys) continue
     if (id === 'tenants') nav.append(span('group-name', '企业管理'))
     if (id === 'audit') nav.append(span('group-name', '安全与合规'))
@@ -343,6 +356,7 @@ function render(reset = false) {
   const main = el('main')
   main.replaceChildren()
   draw(main, title)
+  requestedRun = undefined
   if (reset) {
     window.scrollTo(0, 0)
     main.focus({ preventScroll: true })
@@ -361,6 +375,12 @@ function studioPage(draw, description) {
         return result
       } catch (error) {
         if (error.message === 'LOGIN' && current === session) logout('登录已失效，请重新登录。')
+        if (path === '/api/schedules') throw Error(({
+          DENIED: '请核对管理员、执行成员和应用权限。',
+          INVALID_INPUT: '请核对任务名、输入和触发时间。',
+          REVISION_CONFLICT: '任务已更新，请刷新并核对最近一次执行。',
+          QUOTA_EXCEEDED: '最多保留 64 个定时任务。',
+        })[error.message] || '请刷新并核对任务结果，避免重复执行。')
         if (path === '/api/keys') throw Error(({
           DENIED: '请核对管理员权限、成员状态和应用授权。',
           INVALID_INPUT: '请检查密钥名称、有效期和授权范围。',
@@ -372,15 +392,31 @@ function studioPage(draw, description) {
           REVISION_CONFLICT: '应用配置已变更，请刷新后重试。',
           QUOTA_EXCEEDED: '超出文档、分段或分发容量，请拆分后再试。',
           INVALID_INPUT: path === '/api/library/inspect' ? '请检查正文、段落长度和检索词。每段含标题最多 4000 字。' : '请核对输入、节点顺序和步骤配置。',
-          INVALID_OUTPUT: '输出为空或过长，请缩短内容后重试。',
+          MODEL_UNAVAILABLE: '向量服务暂时不可用，请核对服务地址与凭据。',
+          MODEL_LIMIT: '向量服务正在限流，请稍后重试。',
+          NOT_CONFIGURED: '请先配置所选服务。',
+          ABORTED: '请求已超时，请缩小检索范围。',
+          INVALID_OUTPUT: path === '/api/library/inspect' ? '向量结果无效，请核对模型和维度。' : '输出为空或过长，请缩短内容后重试。',
         })[error.message] || '试运行未完成，请检查网络或重新登录。')
       }
     }
     main.append(heading(title, description), draw({
-      manageKey: query('/api/keys'), refresh: () => current === session && load(token),
+      manageSchedule: query('/api/schedules'), manageKey: query('/api/keys'), refresh: () => current === session && load(token),
       run: query('/api/studio/run'), inspect: query('/api/library/inspect'), offers: query('/api/templates/offers'),
       state, flash, node, button, icon, money, admin, edit, field, idInput, textInput, toUnits,
       badge, section, table, stat, switchTenant, demo, editMember, roles,
+      requestedRun,
+      runLink: (app, requestId) => {
+        if (!state.runs?.some(row => row.app === app && row.requestId === requestId))
+          return node('code', '', requestId)
+        const link = button(requestId, () => {
+          if (current !== session) return
+          requestedRun = { app, requestId }
+          location.hash = 'runs'
+        }, 'run-link')
+        link.title = '查看运行记录'
+        return link
+      },
       selected: selectedApp, select: id => { if (current === session) selectedApp = id },
       apply: data => current === session && load(token, { ...data, version }),
     }))

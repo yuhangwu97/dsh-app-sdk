@@ -302,22 +302,48 @@ export function landing(c) {
         <div class="sdk-guides">
           ${guide('preview/#trial', '切换订单状态，查看执行记录', 'Try access denial and inspect the trace')}
           ${guide('docs/library/', '导入企业文档并调试检索', 'Import documents and debug retrieval')}
+          ${guide('docs/vectors/', '比较关键词、向量和混合检索', 'Compare keyword, vector and hybrid search')}
           ${guide('docs/rag/', '接入 Dify 或 RAGFlow 知识库', 'Connect Dify or RAGFlow')}
           ${guide('docs/connectors/', '读取自己的业务数据', 'Read from your business APIs')}
-          ${guide('docs/studio/', '在自由画布编排分支与并行路径', 'Build conditional and parallel paths')}
-          ${guide('docs/exchange/', '在私有市场分发应用模板', 'Share templates in a private market')}
-          ${guide('docs/publishing/', '灰度发布员工应用与版本回滚', 'Roll out and roll back employee apps')}
-          ${guide('docs/runs/', '回放多 Agent 协作与失败节点', 'Trace Agent teams and inspect failures')}
-          ${guide('docs/onboarding/', '企业开户与成员目录', 'Provision tenants and members')}
-          ${guide('docs/sso/', '通过企业账号登录（OIDC）', 'Sign in with enterprise SSO')}
-          ${guide('docs/api-keys/', '签发和轮换应用 API Key', 'Issue and rotate API keys')}
-          ${guide('docs/model-gateway/', '接入 DeepSeek 或兼容模型', 'Connect a model gateway')}
-          ${guide('docs/model-center/', '切换模型与核对 Token 用量', 'Choose a model and review token usage')}
-          ${guide('preview/workflow/', '在线体验工作流导出', 'Try the workflow exporter')}
         </div>
       </div>
       ${demo(t)}
     </div>
+  </section>
+  <section class="wrap compact sdk-section" id="automation" aria-labelledby="automation-title">
+    <div class="sdk-heading">
+      <h2 id="automation-title">${t('让应用按计划或业务事件运行', 'Run apps on a schedule or an event')}</h2>
+      <a class="more" href="${home}docs/">${t('浏览开发文档', 'Browse the guides')} ${icon('arrow')}</a>
+    </div>
+    <div class="sdk-start">
+      <div>
+        <h3>${t('编排并发布流程', 'Design and publish a workflow')}</h3>
+        <p>${t('把业务查询、知识检索与人工审核放进同一张画布。先向少量员工发布，确认结果后再扩大范围。', 'Connect business queries, document retrieval and approvals on the canvas. Start with a small group before expanding access.')}</p>
+        <nav class="sdk-guides">
+          ${guide('docs/studio/', '在自由画布编排分支与并行路径', 'Build conditional and parallel paths')}
+          ${guide('preview/workflow/', '在线体验工作流导出', 'Try the workflow exporter')}
+          ${guide('docs/exchange/', '在私有市场分发应用模板', 'Share templates in a private market')}
+          ${guide('docs/publishing/', '灰度发布员工应用与版本回滚', 'Roll out and roll back employee apps')}
+        </nav>
+      </div>
+      <div>
+        <h3>${t('触发应用并跟踪进度', 'Trigger apps and track progress')}</h3>
+        <p>${t('定时生成日报，或让工单系统用签名请求触发应用。流程暂停后，核对已完成的节点再继续。', 'Schedule a daily report or trigger an app with a signed ticket event. Review completed steps before resuming a paused run.')}</p>
+        <nav class="sdk-guides">
+          ${guide('docs/schedules/', '创建定时任务并指定执行成员', 'Schedule a run as a member')}
+          ${guide('docs/webhooks/', '验证入站 Webhook 并投递运行通知', 'Verify webhooks and send run events')}
+          ${guide('docs/recovery/', '查看工作流断点并恢复执行', 'Inspect checkpoints and resume a run')}
+          ${guide('docs/runs/', '回放多 Agent 协作与失败节点', 'Trace agent teams and inspect failures')}
+        </nav>
+      </div>
+    </div>
+    <nav class="jump" aria-label="${t('企业接入与治理', 'Enterprise setup and governance')}">
+      ${guide('docs/onboarding/', '企业开户与成员目录', 'Tenants and members')}
+      ${guide('docs/sso/', '企业单点登录', 'Enterprise SSO')}
+      ${guide('docs/api-keys/', '应用 API Key', 'Application API keys')}
+      ${guide('docs/model-gateway/', '企业模型网关', 'Model gateway')}
+      ${guide('docs/model-center/', '模型路由与成本', 'Model routing and costs')}
+    </nav>
   </section>
   <section class="wrap compact sdk-section" id="console">
     <div class="downloads sdk-install">${sdkInstall(c)}</div>

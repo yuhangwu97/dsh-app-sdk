@@ -1,0 +1,7 @@
+.hook-space { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr) }
+.hook-heading, .hook-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+.hook-heading { justify-content: space-between; padding: 18px 20px }
+.hook-heading h2 { margin: 0; font-size: 16px }
+.hook-space small, .hook-note { display: block; font-size: 12px; color: #596979; line-height: 1.65 }
+.hook-space td small { margin-top: 4px; max-width: 230px; white-space: normal; overflow-wrap: anywhere; font-variant-numeric: tabular-nums }
+.hook-note { padding: 14px 20px; background: #f4f8fb; border-radius: 0 0 12px 12px }

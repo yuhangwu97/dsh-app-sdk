@@ -7,7 +7,7 @@
 1. 按[应用市场与画布指南](studio.zh-CN.md)启动工作台，以管理员身份进入「企业知识库」，点击「新增文档」。
 2. 选择一个 UTF-8 编码的 `.md`、`.markdown` 或 `.txt` 文件，也可以直接粘贴下方正文。将文档名称填为「差旅管理」，ID 填为 `travel`。
 3. 点击「预览分段」。下方示例应得到两个段落，都带「差旅管理」标题。新文档默认仅勾选当前管理员。要让演示成员查询，请在「允许检索」里同时勾选该成员，或在内容适合全员时选择「企业全员」。
-4. 保存后在「检索调试」输入「报销申请」。第一条结果应显示 `travel#p1`、版本和对应正文。调试只查已保存版本，不会调用模型或写入控制台。
+4. 保存后在「检索调试」输入「报销申请」。第一条结果应显示 `travel#p1`、版本和对应正文。关键词模式仅检索已保存的正文。可切换到[向量与混合检索](vectors.zh-CN.md)，对照排名和得分，调整服务端配置。
 5. 安装「制度问答」，在「检索制度」节点把「检索来源」从「宿主默认」改为「企业知识库」。检索指令留空时使用上一步输入。试运行「报销申请」，保存并[发布到员工页](publishing.zh-CN.md)。用获权员工身份提交同一问题，核对来源编号。
 6. 编辑文档，将 30 天调整为 20 天并保存。下次调用会读取新版本。移除文档或取消成员的读者权限后，该成员无法再命中此文档。企业暂停时仍可移除资料，但不能新增、编辑或调试。
 
@@ -44,9 +44,9 @@ console.log(hits.passages.map(({ id, revision }) => ({ id, revision })))
 
 | 操作 | 管理端接口 | 参数 |
 | --- | --- | --- |
-| 读取文档 | `GET /api/state` | 仅管理员快照包含 `library.revision` 和 `library.documents` |
+| 读取文档 | `GET /api/state` | 仅管理员快照包含 `library.revision`、`library.documents` 和 `library.vectors` |
 | 预览正文 | `POST /api/library/inspect` | `{ type: 'preview', version, markdown }`，只解析当前输入，编号以 `preview#p` 开头 |
-| 调试检索 | `POST /api/library/inspect` | `{ type: 'search', version, query }`，检索词 1–600 字，至少含可检索的字母、汉字或数字 |
+| 调试检索 | `POST /api/library/inspect` | `{ type: 'search', version, query, mode? }`，检索词 1–600 字，至少含可检索的字母、汉字或数字。显式指定 `keyword`、`vector` 或 `hybrid` 后，响应增加 `mode` 和 `scores` |
 | 新增或替换 | `POST /api/action` | `{ type: 'saveDocument', version, id, expectedRevision, title, markdown, readers }` |
 | 移除 | `POST /api/action` | `{ type: 'removeDocument', version, id, expectedRevision }`，必须提供当前文档版本 |
 
@@ -78,4 +78,4 @@ if (doc) {
 
 分段沿用 [Markdown 检索](knowledge-api.zh-CN.md) 的空行、标题与围栏代码块规则。仅有标题、没有正文时无法保存。每篇最多 128 段，每段含标题最多 4000 个 UTF-16 代码单元，所有展开段落合计最多 64 KiB。正文过长时请用空行分段或拆成多份文档。
 
-演示进程退出会清空资料。生产环境请配置[租户隔离的持久化存储](onboarding.zh-CN.md)，妥善保护检查点及备份。大型文档集合、向量索引和外部同步可通过[宿主知识源](rag.md)接入。
+演示进程退出会清空资料。生产环境请配置[租户隔离的持久化存储](onboarding.zh-CN.md)，妥善保护检查点及备份。大型文档集合、持久化向量索引和外部同步可通过[宿主知识源](rag.md)接入。

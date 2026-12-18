@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
 import type { ModelUsage } from '../../contracts/model.js'
 import { estimateTokenCost, type TokenRates } from '../../governance/cost.js'
-import type { StudioContext } from './studio.js'
+import type { StudioContext } from './extensions.js'
 
 type ProviderResult = { text: string; usage: ModelUsage | null }
 /** Server-side model registration. Rates are CNY per million tokens. */
@@ -28,7 +28,7 @@ export const registration = z.object({
 const usage = z.object({
   inputTokens: count, outputTokens: count, totalTokens: count, cacheReadTokens: count.nullable(),
 })
-const receipt = z.strictObject({
+export const receipt = z.strictObject({
   at: z.iso.datetime(), app: key, revision: z.int().positive(), requestId: key,
   nodeId: z.string().min(1).max(160), provider: key, model: label, demo: z.boolean(),
   usage: usage.nullable(), estimate: price.nullable(),
@@ -82,7 +82,7 @@ export function modelCenter(providers: readonly StudioProvider[] = []) {
     function commit(next: ModelData) {
       next.receipts = [...records.reverse(), ...next.receipts].slice(0, 500)
     }
-    return { execute, commit }
+    return { execute, commit, records, provider: selected ? selected.info : null }
   }
   return { view, choose, begin, initial: directory.keys().next().value }
 }

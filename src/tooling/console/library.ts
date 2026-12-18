@@ -1,9 +1,9 @@
 import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
 import type { Knowledge, Passage } from '../../contracts/knowledge.js'
-import type { Principal } from '../../contracts/principal.js'
-import { markdownKnowledge } from '../../knowledge/adapters/memory.js'
-import { scanMarkdown } from '../../knowledge/chunking.js'
+import { identity, type Principal } from '../../contracts/principal.js'
+import { createLibraryVectors, retrievalMode } from './vectors.js'
+import { scanMarkdown, splitDocument } from '../../knowledge/chunking.js'
 
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
 const version = z.int().positive()
@@ -28,7 +28,7 @@ export const removeDocument = z.strictObject({
 })
 const inspection = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('preview'), version, markdown }),
-  z.strictObject({ type: z.literal('search'), version, query: z.string().trim().min(1).max(600) }),
+  z.strictObject({ type: z.literal('search'), version, mode: retrievalMode.optional(), query: z.string().trim().min(1).max(600) }),
 ])
 export type LibraryInspection = z.input<typeof inspection>
 type Library = z.infer<typeof libraryData>
@@ -68,38 +68,42 @@ export function changeLibrary(
   library.documents = rest
 }
 
-/** Per-invocation read-only adapter, scoped to an already authorized tenant snapshot. */
-export function libraryIndex(tenant: string, library: Library): Knowledge {
-  let index: Knowledge | undefined
+// Resolve the current ACL before scoring or sending any text to an embedding provider.
+function readable(tenant: string, library: Library, who: Principal) {
+  const reader = identity(who)
+  if (reader.tenant !== tenant) throw new AppError('DENIED')
+  return library.documents.flatMap(doc => doc.readers && !doc.readers.includes(reader.user) ? [] :
+    splitDocument({ tenant, id: doc.id, revision: String(doc.revision), markdown: doc.markdown }))
+}
+
+/** Preview has no provider. Published steps receive the tenant's configured vector adapter. */
+export function libraryIndex(tenant: string, library: Library, vectors = createLibraryVectors(),
+  check: () => Promise<unknown> = async () => {}, signal?: AbortSignal): Knowledge {
   return {
-    async search(query, who, limit) {
-      if (who.tenant !== tenant) throw new AppError('DENIED')
-      if (!index) {
-        const source = markdownKnowledge()
-        for (const doc of library.documents) {
-          source.upsert({
-            tenant, id: doc.id, revision: String(doc.revision),
-            markdown: doc.markdown, readers: doc.readers ?? undefined,
-          })
-        }
-        index = source
-      }
-      return index.search(query, who, limit)
+    async search(query, who, limit = 5) {
+      const ranked = await vectors.rank(tenant, readable(tenant, library, who), query, limit, vectors.info.mode, check, signal)
+      return ranked.map(({ id, revision, text }) => ({ id, revision, text }))
     },
   }
 }
 
-/** No impersonation, external search, model calls or writes. */
+/** Preview and unspecified search modes never call an external service. */
 export async function inspectLibrary(
   data: { tenant: string; version: number; library: Library }, who: Principal, input: LibraryInspection,
+  vectors: ReturnType<typeof createLibraryVectors>, check: () => Promise<{ version: number }>, signal?: AbortSignal,
 ) {
   if (data.tenant !== who.tenant) throw new AppError('DENIED')
   const result = inspection.safeParse(input)
   if (!result.success) throw new AppError('INVALID_INPUT')
   const cmd = result.data
   if (cmd.version !== data.version) throw new AppError('REVISION_CONFLICT')
-  const passages = cmd.type === 'preview'
-    ? segments(cmd.markdown)
-    : await libraryIndex(data.tenant, data.library).search(cmd.query, who, 3)
-  return { version: data.version, passages }
+  if (cmd.type === 'preview') return { version: data.version, passages: segments(cmd.markdown) }
+  const mode = cmd.mode ?? 'keyword'
+  const guard = async () => {
+    if ((await check()).version !== cmd.version) throw new AppError('REVISION_CONFLICT')
+  }
+  const ranked = await vectors.rank(data.tenant, readable(data.tenant, data.library, who), cmd.query, 3, mode, guard, signal)
+  const passages = ranked.map(({ id, revision, text }) => ({ id, revision, text }))
+  const scores = ranked.map(({ id, matches, similarity, score }) => ({ id, matches, similarity, score }))
+  return { version: data.version, passages, ...(cmd.mode && { mode, scores }) }
 }

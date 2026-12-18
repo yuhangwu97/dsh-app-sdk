@@ -8,13 +8,20 @@ export const apiPages = [
   ['api', 'HTTP 接口与错误码', 'HTTP API & errors', 'docs/openapi.json'],
 ]
 
-export const studioPages = [
+const appPages = [
   ['studio', '应用市场与 Agent 编排', 'App market and Agent studio'],
   ['library', '企业知识库与检索调试', 'Enterprise knowledge library'],
+  ['vectors', '向量与混合检索', 'Vector and hybrid retrieval'],
   ['extensions', '插件安装与版本锁定', 'Plugin installs and version locks'],
   ['exchange', '私有市场与模板分发', 'Private market and template sharing'],
   ['publishing', '灰度发布与版本回滚', 'Rollouts and rollback'],
   ['runs', '多 Agent 协作与运行回放', 'Agent teams and run history'],
+  ['recovery', '工作流断点恢复', 'Workflow recovery'],
+  ['schedules', '应用定时任务', 'Scheduled applications'],
+  ['webhooks', 'Webhook 集成', 'Signed webhooks'],
+]
+
+const adminPages = [
   ['sso', '企业单点登录（OIDC）', 'Enterprise SSO with OIDC'],
   ['api-keys', '应用 API Key 管理', 'Application API keys'],
   ['model-gateway', '企业模型网关', 'Enterprise model gateway'],
@@ -22,6 +29,8 @@ export const studioPages = [
   ['onboarding', '企业开户与组织接入', 'Enterprise onboarding'],
   ['studio-deploy', 'Docker 部署与生产配置', 'Docker and production setup'],
 ]
+
+export const studioPages = [...appPages, ...adminPages]
 
 export const groups = [
   [
@@ -34,7 +43,8 @@ export const groups = [
     ],
     'rocket',
   ],
-  [['企业应用', 'Enterprise apps'], studioPages, 'user'],
+  [['企业应用', 'Enterprise apps'], appPages, 'user'],
+  [['企业管理与部署', 'Administration & deployment'], adminPages, 'lock'],
   [['API 参考', 'API reference'], apiPages, 'boxes'],
   [
     ['开发与接入', 'Build an application'],
