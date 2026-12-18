@@ -8,6 +8,9 @@ const rootDir = new URL('..', import.meta.url).pathname
 
 const EXPECTED_SUBPATHS = [
   '.',
+  './app',
+  './client',
+  './vercel',
   './testing',
   './native',
   './contracts',
@@ -37,6 +40,9 @@ test('package.json exports map declares all modular subpaths with matching built
 test('every modular subpath loads cleanly and shares exact module identity with root entrypoint', async () => {
   const root = await import('@yuhangwu97/dsh-app-sdk')
   const [
+    app,
+    client,
+    vercel,
     contracts,
     runtime,
     orchestration,
@@ -49,6 +55,9 @@ test('every modular subpath loads cleanly and shares exact module identity with 
     testing,
     native,
   ] = await Promise.all([
+    import('@yuhangwu97/dsh-app-sdk/app'),
+    import('@yuhangwu97/dsh-app-sdk/client'),
+    import('@yuhangwu97/dsh-app-sdk/vercel'),
     import('@yuhangwu97/dsh-app-sdk/contracts'),
     import('@yuhangwu97/dsh-app-sdk/runtime'),
     import('@yuhangwu97/dsh-app-sdk/orchestration'),
@@ -61,6 +70,11 @@ test('every modular subpath loads cleanly and shares exact module identity with 
     import('@yuhangwu97/dsh-app-sdk/testing'),
     import('@yuhangwu97/dsh-app-sdk/native'),
   ])
+
+  assert.equal(typeof app.createApp, 'function')
+  assert.equal(typeof client.createClient, 'function')
+  assert.equal(typeof client.ClientError, 'function')
+  assert.equal(typeof vercel.createDshTransport, 'function')
 
   // Verify identity with root exports
   assert.equal(contracts.AppError, root.AppError)

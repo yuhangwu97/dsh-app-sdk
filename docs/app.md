@@ -2,7 +2,7 @@
 
 [中文接入步骤](#中文接入步骤) · [Gateway protocol](http.md) · [Versions](client-compatibility.md) · [Approvals](durable.md)
 
-**Source checkout, unreleased.** The npm and Go v0.1.0 artifacts predate these entrypoints. Use Node.js 24.9+ in the repository root. Build locally before running the examples or generating a standalone starter.
+**Available in `@yuhangwu97/dsh-app-sdk@0.2.0`+ and Go `clients/go/v0.2.0`+.** Use Node.js 24.9+. To try the offline browser demo from a repository checkout, build locally first:
 
 ```sh
 npm ci --ignore-scripts
@@ -10,7 +10,7 @@ npm run build
 node examples/templates/web.mjs
 ```
 
-Open the printed loopback URL. This offline example serves one synthetic course policy and a browser client. No provider credentials, account or database are required. The session and model are demo-only. For an editable starter, run `node dist/cli.js init web my-app`, then `cd my-app`, `npm install --ignore-scripts` and `npm start`. Keep the included archive. For another project, install a local archive made with `npm pack --ignore-scripts` after the build. Installing the published 0.1.0 package will not enable the new imports.
+Open the printed loopback URL. This offline example serves one synthetic course policy and a browser client. No provider credentials, account or database are required. The session and model are demo-only. For an editable starter from `@yuhangwu97/dsh-app-sdk@0.2.0`, run `npx --no-install dsh-app init web my-app` (or `node dist/cli.js init web my-app` in a source checkout), then `cd my-app`, `npm install --ignore-scripts` and `npm start`. Keep the included archive.
 
 ## One service, one operation
 
@@ -79,7 +79,7 @@ The optional adapter is structurally compatible with `ChatTransport<UIMessage>` 
 
 ## 中文接入步骤
 
-**当前主干新增入口尚未发布。** 使用上方源码构建步骤。已有服务只需在后端声明一次应用，浏览器调用一次。按项目现状选择下面的例子。
+**适用于 `@yuhangwu97/dsh-app-sdk@0.2.0`+（含源码构建）。** 已有服务只需在后端声明一次应用，浏览器调用一次。按项目现状选择下面的例子。
 
 | 我想做什么 | 从仓库根目录运行 | 要替换的依赖 |
 | --- | --- | --- |

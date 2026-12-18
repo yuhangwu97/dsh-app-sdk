@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.1.0"><img src="https://img.shields.io/badge/npm-v0.1.0-0ea5e9?style=flat-square" alt="npm v0.1.0"></a>
+  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk"><img src="https://img.shields.io/badge/npm-v0.2.0-0ea5e9?style=flat-square" alt="npm v0.2.0"></a>
   <a href="#三语言能力一览"><img src="https://img.shields.io/badge/SDK-TS%20%C2%B7%20Go%20%C2%B7%20Python-10b981?style=flat-square" alt="TS · Go · Python"></a>
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/preview/"><img src="https://img.shields.io/badge/Playground-Live%20Demo-6366f1?style=flat-square" alt="Live Playground"></a>
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/articles/"><img src="https://img.shields.io/badge/Articles-9%20Deep--Dives-f59e0b?style=flat-square" alt="9 Engineering Articles"></a>
@@ -15,25 +15,13 @@
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/"><strong>官网</strong></a> ·
   <a href="#系统架构">架构总览</a> ·
   <a href="#快速开始">快速开始</a> ·
+  <a href="docs/app.md">业务接入（/app）</a> ·
   <a href="#三语言能力一览">三语言 SDK</a> ·
   <a href="#技术深度文章">技术文章</a> ·
-  <a href="https://yuhangwu97.github.io/dsh-app-sdk/docs/reference/">接口参考</a> ·
-  <a href="https://yuhangwu97.github.io/dsh-app-sdk/preview/plugins/">插件目录</a>
+  <a href="https://yuhangwu97.github.io/dsh-app-sdk/docs/reference/">接口参考</a>
 </p>
 
-**DSH App SDK** 是基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的开源企业级 AI Agent SDK：**TypeScript / Node.js、Go、Python** 三大语言均支持**进程内直调**与**零信任多租户 HTTP/SSE 网关**双模式接入。业务系统始终掌控用户身份、数据权限、模型密钥与人工审批；配套的[应用工坊与知识工作台](#可选配套应用)仅为可选前端，不依赖即可独立使用全部 SDK 能力。
-
-### 已有业务系统，主干只需一个应用入口
-
-把已有的会话校验函数、服务端模型配置和按读者授权的知识源交给 SDK。应用创建一次，可在进程中直接调用，也可挂载 `app.handler` 提供 HTTP 服务。
-
-```ts
-import { createApp } from '@yuhangwu97/dsh-app-sdk/app'
-const app = createApp({ mode: 'ask', tenant, authenticate, model, knowledge })
-const { text, citations } = await app.run(session, question)
-```
-
-[运行离线网页示例、对接 useChat 或接入业务审批](docs/app.md)。新增的 `/app`、`/client`、`/vercel`、Go/Python 进程内能力和单问题快捷方法需要从主干构建。[已发布的 v0.1.0](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.1.0) 仍可使用原有网关客户端。
+**DSH App SDK** 是基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的开源企业级 AI Agent SDK：**TypeScript / Node.js、Go、Python** 三大语言均支持**进程内直调**与**零信任多租户 HTTP/SSE 网关**双模式接入，并提供面向业务后端的 `/app` 极简单入口与面向浏览器的 `/client` · `/vercel`（`useChat`）零依赖流式接入。业务系统始终掌控用户身份、数据权限、模型密钥与人工审批；配套的[应用工坊与知识工作台](#可选配套应用)仅为可选前端，不依赖即可独立使用全部 SDK 能力。
 
 <a id="系统架构"></a><a id="architecture"></a>
 
@@ -56,6 +44,55 @@ const { text, citations } = await app.run(session, question)
 ```sh
 npm install @yuhangwu97/dsh-app-sdk
 ```
+
+### 1. 已有业务系统：一个应用入口（`/app`）
+
+把现有的会话校验、模型配置与受权知识源交给 `createApp()`，覆盖 `run` / `lookup` / `ask` / `chat` 四种高频模式；定义一次即可进程内直调，也可直接挂载 `app.handler` 对外暴露唯一 `/v1/*` 路径（其余路径默认 `404`，完整用法见 [业务接入指南](docs/app.md)）：
+
+```ts
+import { createServer } from 'node:http'
+import { createApp } from '@yuhangwu97/dsh-app-sdk/app'
+
+const app = createApp({ mode: 'ask', tenant, authenticate, model, knowledge })
+
+// 进程内直接调用
+const { text, citations } = await app.run(session, '退货申请何时截止？')
+
+// 或挂载为仅暴露 POST /v1/ask 的 HTTP/SSE 服务（共享配额、并发上限与审计）
+createServer(app.handler).listen(8787, '127.0.0.1')
+```
+
+<details>
+<summary><strong>浏览器流式接入（<code>/client</code>）与 Vercel AI SDK <code>useChat</code>（<code>/vercel</code>）</strong></summary>
+
+零 React / `ai` 依赖，仅携带业务会话 Bearer Token（拒收 Cookie 与重定向），仅推送进度 `status` 与最终复核通过的 `result`：
+
+```ts
+// 原生 Fetch / SSE 客户端（4 MiB 上限 · 90s 读超时 · 带 code / requestId 的 ClientError）
+import { createClient } from '@yuhangwu97/dsh-app-sdk/client'
+
+const handbook = createClient({ mode: 'ask', baseURL: '/ai', token: getSessionToken })
+for await (const event of handbook.stream(question, { signal })) {
+  if (event.type === 'status') showProgress()
+  else showAnswer(event.result.text, event.result.citations)
+}
+```
+
+```tsx
+// 对接 Vercel AI SDK useChat（结构兼容 ai@7.1.14 ChatTransport<UIMessage>）
+import { useChat } from '@ai-sdk/react'
+import { createDshTransport } from '@yuhangwu97/dsh-app-sdk/vercel'
+
+const transport = createDshTransport({ mode: 'ask', baseURL: '/ai', token: getSessionToken })
+export const useHandbook = () => useChat({ transport })
+```
+
+> 立即离线运行浏览器带引用问答：`node examples/templates/web.mjs` · 详见[浏览器与 UI 传输文档](docs/app.md#browser-and-ui-transport)
+
+</details>
+
+<details>
+<summary><strong>底层工具编排：<code>tool()</code> + <code>createAgent()</code>（TypeScript 离线可跑通）</strong></summary>
 
 用 `tool()` 声明带 Zod 契约与宿主授权校验的业务工具并交给 `createAgent()` 执行；默认 `scripted()` 离线零密钥跑通，注入 `DEEPSEEK_API_KEY`（或任意 OpenAI 兼容模型）即切换真实推理：
 
@@ -83,6 +120,8 @@ const agent = createAgent({
 const res = await agent.run('订单 A41 还能退货吗？', { tenant: 'shop', user: 'lin' })
 console.log(res.text, res.receipts) // 订单 A41 还剩 4 天可退。 ['lookup_order']
 ```
+
+</details>
 
 <details>
 <summary><strong>Go 1.22+ 进程内直调（纯标准库，零外部依赖 / 零 Node.js）</strong></summary>
@@ -138,10 +177,14 @@ print(res.text, res.receipts)  # 订单 A41 还剩 4 天可退。 ['lookup_order
 
 </details>
 
-**3 行 CLI 脚手架与社区插件复用**（安装第三方插件前请先审核[源码与依赖](https://www.npmjs.com/package/dsh-calc-tool/v/0.1.0)，完整模板见[独立快速开始](docs/quickstart.zh-CN.md)）：
+### 2. CLI 脚手架与社区插件复用
+
+所有脚手架模板均支持离线零密钥启动（安装第三方插件前请先审核[源码与依赖](https://www.npmjs.com/package/dsh-calc-tool/v/0.1.0)，完整模板见[独立快速开始](docs/quickstart.zh-CN.md)）：
 
 ```sh
-npx --no-install dsh-app init support service-desk                                # 生成智能客服模板（离线运行）
+npx --no-install dsh-app init web my-web                                          # 浏览器流式引用问答（/app + /client）
+npx --no-install dsh-app init returns my-returns                                  # 人工审批 + 丢响应回执对账
+npx --no-install dsh-app init support service-desk                                # 业务查单客服模板（lookup 模式）
 npx --no-install dsh-app plugins install dsh-calc-tool@0.1.0 --trust              # 隔离环境信任安装 DSH 插件
 npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}'   # => 96
 ```
@@ -150,16 +193,17 @@ npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}' 
 
 ## 三语言 SDK（进程内直调 · 统一网关双模式）
 
-**TypeScript、Go、Python** 三大语言均支持两种一等接入模式（完整矩阵见[客户端兼容性](docs/client-compatibility.md)）：
+**TypeScript、Go、Python** 三大语言均支持两种一等接入模式，并提供面向前端的 `/client` 与 `/vercel` 传输层（完整矩阵见[客户端兼容性](docs/client-compatibility.md)）：
 
-- **进程内模式（In-Process Mode，零 Node.js 依赖）：** Go（1.22+）与 Python（3.10+）均为纯标准库零外部依赖实现，直接在业务进程内运行受权业务工具、原生工具调用 Agent、租户/ACL 知识库与引用复核、持久化审批与回执对账工作流，并可选通过本机回环桥（Go `StartDSHBridge` / Python `DSHBridgeServer`）隔离运行 DSH 子进程插件。
-- **HTTP 网关模式（HTTP Gateway Mode）：** 由 Node.js 宿主统一保管模型密钥与租户授权，三语言对等覆盖 `run` / `chat` / `team` / `search` / `ask` / `sync` 六大操作、SSE 进度流、并发工作流、409 部分同步回执与运维探针。
+- **进程内模式（In-Process Mode，零 Node.js 依赖）：** Go（1.22+）与 Python（3.10+）均为纯标准库零外部依赖实现，直接在业务进程内运行受权业务工具、原生工具调用 Agent（含完成原因拦截校验）、租户/ACL 知识库与引用复核、持久化审批与回执对账工作流，并可选通过本机回环桥（Go `StartDSHBridge` / Python `DSHBridgeServer`）隔离运行 DSH 子进程插件。
+- **HTTP 网关模式（HTTP Gateway Mode）：** 由 Node.js 宿主（`createApp` 或多租户 `createHttpHandler`）统一保管模型密钥与租户授权，三语言对等覆盖 `run` / `chat` / `team` / `search` / `ask` / `sync` 六大操作、SSE 进度流、并发工作流、409 部分同步回执与运维探针。
 
-| 语言 / 运行时 | 进程内模式（零网关 / 零外部依赖） | HTTP 网关模式 | 文档与示例 |
+| 语言 / 运行时 | 进程内模式（零网关 / 零外部依赖） | HTTP 网关 / 传输模式 | 文档与示例 |
 | --- | --- | --- | --- |
-| **TypeScript / Node.js 24.9+** | `tool` · `createAgent` · `askKnowledge` · `dag()` · `durableWorkflow` · 回环 DSH 桥 | 多租户 HTTP/SSE 宿主 · 6 大接口 · `/healthz` `/readyz` `/metrics` · OTel | [Node.js 指南](docs/node-api.zh-CN.md) · [客服示例](examples/templates/support.mjs) |
-| **Go 1.22+** | `NewTool` · `NewAgent` · `AskKnowledge` · `NewDurableWorkflow` · `StartDSHBridge` | 标准库 `Client` · 6 大接口 · `Workflow` / `Parallel` · SSE · `AsSyncConflict` | [Go SDK](clients/go/README.md) · [进程内示例](clients/go/examples/inprocess/main.go) · [网关示例](clients/go/examples/workflow/main.go) |
-| **Python 3.10+** | `tool` · `create_agent` · `ask_knowledge` · `durable_workflow` · `DSHBridgeServer`（同步/异步） | 同步 `Client` / `asyncio` `AsyncDshClient` · 6 大接口 · `AsyncWorkflow` · `SyncConflictError` | [Python SDK](clients/python/README.md) · [进程内示例](clients/python/examples/inprocess.py) · [网关示例](clients/python/examples/workflow.py) |
+| **TypeScript / Node.js 24.9+** | `createApp` (`/app`) · `tool` · `createAgent` · `askKnowledge` · `dag()` · `durableWorkflow` · 回环 DSH 桥 | 单入口 `app.handler` · 多租户 HTTP/SSE 宿主 · 6 大接口 · `/healthz` `/readyz` `/metrics` · OTel | [业务接入指南](docs/app.md) · [Node.js 指南](docs/node-api.zh-CN.md) · [审批对账示例](examples/templates/returns.mjs) |
+| **浏览器 / React UI** | 不适用（零模型密钥前端） | `/client`（`createClient` Fetch/SSE）· `/vercel`（`createDshTransport` 对接 `useChat`） | [浏览器与 Vercel 接入](docs/app.md#browser-and-ui-transport) · [离线网页示例](examples/templates/web.html) |
+| **Go 1.22+** | `NewTool` · `NewAgent` · `AskKnowledge` · `NewDurableWorkflow` · `StartDSHBridge` | 标准库 `Client` · `AskQuestion` · 6 大接口 · `Workflow` / `Parallel` · SSE · `AsSyncConflict` | [Go SDK](clients/go/README.md) · [进程内示例](clients/go/examples/inprocess/main.go) · [单问题问答](clients/go/examples/ask/main.go) |
+| **Python 3.10+** | `tool` · `create_agent` · `ask_knowledge` · `durable_workflow` · `DSHBridgeServer`（同步/异步） | `Client` / `AsyncDshClient` · `ask_question` · 6 大接口 · `AsyncWorkflow` · `SyncConflictError` | [Python SDK](clients/python/README.md) · [进程内示例](clients/python/examples/inprocess.py) · [单问题问答](clients/python/examples/ask.py) |
 | **其他语言（HTTP）** | 不适用（仅网关契约） | [OpenAPI 3.1](docs/openapi.json) REST / SSE · `reportPartial` · `/healthz` `/readyz` `/metrics` | [HTTP 协议](docs/http.md#中文说明) · [兼容矩阵](docs/client-compatibility.md) |
 
 > 进程内模式下三语言均原生支持 CAS 检查点与 `reconcileOnError` 回执对账持久化审批流；接入共享 HTTP 网关时，跨服务共享的 PostgreSQL 持久化审批与模型密钥集中在 Node.js 宿主托管，知识写入（`sync`）默认关闭且需显式授权。
@@ -204,4 +248,4 @@ SDK 本身零前端依赖；若团队需要现成的低代码管理台或可二�
 
 ---
 
-[中文开发指南](README.zh-CN.md) · [架构设计](docs/architecture.md) · [原生 DSH 客户端](docs/dsh.md#native-client) · [开发插件](docs/plugin-development.md) · [DSH 生态方案](https://yuhangwu97.github.io/dsh-app-sdk/docs/ecosystem/) · [贡献指南](CONTRIBUTING.md) · [变更日志](CHANGELOG.md) · [反馈问题](https://github.com/yuhangwu97/dsh-app-sdk/issues)
+[业务接入指南](docs/app.md) · [中文开发指南](README.zh-CN.md) · [架构设计](docs/architecture.md) · [原生 DSH 客户端](docs/dsh.md#native-client) · [开发插件](docs/plugin-development.md) · [DSH 生态方案](https://yuhangwu97.github.io/dsh-app-sdk/docs/ecosystem/) · [贡献指南](CONTRIBUTING.md) · [变更日志](CHANGELOG.md) · [反馈问题](https://github.com/yuhangwu97/dsh-app-sdk/issues)

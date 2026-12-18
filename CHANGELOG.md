@@ -6,11 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+---
+
+## [0.2.0] - 2026-12-18
+
 ### Added
 
-- [One-operation apps](docs/app.md) via `/app`, the Fetch/SSE client via `/client`, and the optional UI transport via `/vercel`. Existing v1 requests, replies and package entrypoints remain available.
+- [One-operation apps](docs/app.md) via `@yuhangwu97/dsh-app-sdk/app` (`createApp`), zero-dependency Fetch/SSE browser client via `@yuhangwu97/dsh-app-sdk/client` (`createClient`, `ClientError`), and optional Vercel AI SDK `useChat` transport via `@yuhangwu97/dsh-app-sdk/vercel` (`createDshTransport`). Existing v1 requests, replies and package entrypoints remain available.
+- Full pure-stdlib **in-process SDKs** for **Go 1.22+** (`NewTool`, `NewAgent`, `MarkdownKnowledge`, `AskKnowledge`, `NewDurableWorkflow`, `StartDSHBridge`) and **Python 3.10+** (`tool`, `create_agent`, `markdown_knowledge`, `ask_knowledge`, `durable_workflow`, `DSHBridgeServer`, sync & `asyncio`), 100% backwards-compatible with existing HTTP gateway clients.
 - CLI starters `init web` and `init returns` demonstrate cited browser answers and lost-response reconciliation. Knowledge and support starters now share the app facade.
 - Go `AskQuestion` and synchronous/asynchronous Python `ask_question` delegate to the existing gateway operation.
+- Expanded the docs site `/articles/` section from 3 to 9 bilingual code-backed engineering deep-dives.
 
 ### Fixed
 

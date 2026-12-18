@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.1.0"><img src="https://img.shields.io/badge/npm-v0.1.0-0ea5e9?style=flat-square" alt="npm v0.1.0"></a>
+  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk"><img src="https://img.shields.io/badge/npm-v0.2.0-0ea5e9?style=flat-square" alt="npm v0.2.0"></a>
   <a href="#three-language-sdk"><img src="https://img.shields.io/badge/SDK-TS%20%C2%B7%20Go%20%C2%B7%20Python-10b981?style=flat-square" alt="TS · Go · Python"></a>
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/preview/"><img src="https://img.shields.io/badge/Playground-Live%20Demo-6366f1?style=flat-square" alt="Live Playground"></a>
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/articles/"><img src="https://img.shields.io/badge/Articles-9%20Deep--Dives-f59e0b?style=flat-square" alt="9 Engineering Deep-Dives"></a>
@@ -15,25 +15,13 @@
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/"><strong>Website</strong></a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#quickstart">Quickstart</a> ·
+  <a href="docs/app.md">App Guide (/app)</a> ·
   <a href="#three-language-sdk">3-Language SDK</a> ·
   <a href="#engineering-deep-dives">Articles</a> ·
-  <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/docs/reference/">API Reference</a> ·
-  <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/preview/plugins/">Plugins</a>
+  <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/docs/reference/">API Reference</a>
 </p>
 
-**DSH App SDK** is an open-source enterprise AI Agent SDK built on [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness): run **in-process** or through one zero-trust multi-tenant HTTP/SSE gateway across **TypeScript / Node.js, Go, and Python**. Your application retains full control of identity, data access, model keys, and human approvals; the bundled [App Studio and Knowledge Workbench](#optional-companion-apps) are optional frontends and never required to use the SDK.
-
-### One application, one call · main only
-
-With an existing session resolver, server model and permission-aware knowledge source, define the app once. Reuse `app.handler` for HTTP or call it directly.
-
-```ts
-import { createApp } from '@yuhangwu97/dsh-app-sdk/app'
-const app = createApp({ mode: 'ask', tenant, authenticate, model, knowledge })
-const { text, citations } = await app.run(session, question)
-```
-
-[Run the offline browser example, integrate useChat or add an approval](docs/app.md). The new `/app`, `/client`, `/vercel` exports, Go/Python in-process APIs and single-question helpers require a source build. [Released v0.1.0](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.1.0) still supports the original gateway clients.
+**DSH App SDK** is an open-source enterprise AI Agent SDK built on [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness): run **in-process** or through one zero-trust multi-tenant HTTP/SSE gateway across **TypeScript / Node.js, Go, and Python**, with a single-entrypoint `/app` facade for business servers plus zero-dependency `/client` and `/vercel` (`useChat`) browser transports. Your application retains full control of identity, data access, model keys, and human approvals; the bundled [App Studio and Knowledge Workbench](#optional-companion-apps) are optional frontends and never required to use the SDK.
 
 <a id="architecture"></a>
 
@@ -56,6 +44,55 @@ Install the core SDK (Node.js 24.9+; checksum-pinned offline tarballs in [distri
 ```sh
 npm install @yuhangwu97/dsh-app-sdk
 ```
+
+### 1. Business Services: One Scoped Entrypoint (`/app`)
+
+Pass your existing session authenticator, server model, and permission-aware knowledge source to `createApp()` across four scoped modes (`run`, `lookup`, `ask`, `chat`). Define once to call in-process or mount `app.handler` on its sole `/v1/*` route (all other routes return `404`; see [App Guide](docs/app.md)):
+
+```ts
+import { createServer } from 'node:http'
+import { createApp } from '@yuhangwu97/dsh-app-sdk/app'
+
+const app = createApp({ mode: 'ask', tenant, authenticate, model, knowledge })
+
+// Call directly in-process
+const { text, citations } = await app.run(session, 'When does the return window close?')
+
+// Or expose POST /v1/ask over HTTP/SSE (sharing concurrency, quota, and audit)
+createServer(app.handler).listen(8787, '127.0.0.1')
+```
+
+<details>
+<summary><strong>Browser Fetch/SSE (<code>/client</code>) &amp; Vercel AI SDK <code>useChat</code> (<code>/vercel</code>)</strong></summary>
+
+Zero React or `ai` runtime dependencies; sends only a business bearer token (no cookies, no redirects) and streams verified progress `status` plus the final checked `result`:
+
+```ts
+// Native Fetch/SSE client (4 MiB limit · 90s read timeout · typed ClientError)
+import { createClient } from '@yuhangwu97/dsh-app-sdk/client'
+
+const handbook = createClient({ mode: 'ask', baseURL: '/ai', token: getSessionToken })
+for await (const event of handbook.stream(question, { signal })) {
+  if (event.type === 'status') showProgress()
+  else showAnswer(event.result.text, event.result.citations)
+}
+```
+
+```tsx
+// Vercel AI SDK useChat transport (structurally compatible with ai@7.1.14 ChatTransport<UIMessage>)
+import { useChat } from '@ai-sdk/react'
+import { createDshTransport } from '@yuhangwu97/dsh-app-sdk/vercel'
+
+const transport = createDshTransport({ mode: 'ask', baseURL: '/ai', token: getSessionToken })
+export const useHandbook = () => useChat({ transport })
+```
+
+> Try the offline browser demo immediately: `node examples/templates/web.mjs` · [Browser &amp; UI transport docs](docs/app.md#browser-and-ui-transport)
+
+</details>
+
+<details>
+<summary><strong>Lower-Level Custom Tools: <code>tool()</code> + <code>createAgent()</code> (TypeScript offline)</strong></summary>
 
 Declare a host-authorized business tool with Zod schemas via `tool()` and run it inside `createAgent()` — offline with `scripted()` by default, or live by setting `DEEPSEEK_API_KEY` (and any OpenAI-compatible model):
 
@@ -83,6 +120,8 @@ const agent = createAgent({
 const res = await agent.run('Can I still return order A41?', { tenant: 'shop', user: 'lin' })
 console.log(res.text, res.receipts) // Order A41 has 4 return days left. ['lookup_order']
 ```
+
+</details>
 
 <details>
 <summary><strong>Go 1.22+ In-Process (pure stdlib, zero external deps / zero Node.js)</strong></summary>
@@ -138,10 +177,14 @@ print(res.text, res.receipts)  # Order A41 has 4 return days left. ['lookup_orde
 
 </details>
 
-**3-Line CLI Starters & Community Plugins** (review [package source & dependencies](https://www.npmjs.com/package/dsh-calc-tool/v/0.1.0) before running `--trust` in an isolated environment; more starters in [quickstart guide](docs/quickstart.md)):
+### 2. CLI Starters & Community Plugins
+
+Every starter runs offline without API keys (review [package source & dependencies](https://www.npmjs.com/package/dsh-calc-tool/v/0.1.0) before running `--trust` in an isolated environment; more starters in [quickstart guide](docs/quickstart.md)):
 
 ```sh
-npx --no-install dsh-app init support service-desk                                # Scaffold offline support agent
+npx --no-install dsh-app init web my-web                                          # Cited browser Q&A (/app + /client)
+npx --no-install dsh-app init returns my-returns                                  # Human approval + lost-reply receipt reconciliation
+npx --no-install dsh-app init support service-desk                                # Scoped order lookup starter
 npx --no-install dsh-app plugins install dsh-calc-tool@0.1.0 --trust              # Install an audited DSH plugin
 npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}'   # => 96
 ```
@@ -150,16 +193,17 @@ npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}' 
 
 ## 3-Language SDK (In-Process & Gateway)
 
-**TypeScript, Go, and Python** all support two first-class operating modes ([compatibility matrix](docs/client-compatibility.md)):
+**TypeScript, Go, and Python** all support two first-class operating modes alongside zero-dependency `/client` and `/vercel` browser transports ([compatibility matrix](docs/client-compatibility.md)):
 
-- **In-Process Mode (zero Node.js, pure stdlib in Go & Python):** Run host-authorized business tools, native tool-calling agents, tenant/ACL knowledge with TOCTOU citation reloads, durable approval workflows with receipt reconciliation, and an optional ephemeral loopback DSH subprocess bridge (`StartDSHBridge` in Go; `DSHBridgeServer` in Python) directly inside your service.
-- **HTTP Gateway Mode:** Centralize model keys, DB pools, and tenant grants inside one Node.js host across all 6 gateway operations (`run`, `chat`, `team`, `search`, `ask`, `sync`), SSE progress streaming, concurrent workflows, 409 partial sync receipts, and health/metrics probes.
+- **In-Process Mode (zero Node.js, pure stdlib in Go & Python):** Run host-authorized business tools, native tool-calling agents (with completion-reason guardrails), tenant/ACL knowledge with TOCTOU citation reloads, durable approval workflows with receipt reconciliation, and an optional ephemeral loopback DSH subprocess bridge (`StartDSHBridge` in Go; `DSHBridgeServer` in Python) directly inside your service.
+- **HTTP Gateway Mode:** Centralize model keys, DB pools, and tenant grants inside one Node.js host (`createApp` or multi-tenant `createHttpHandler`) across all 6 gateway operations (`run`, `chat`, `team`, `search`, `ask`, `sync`), SSE progress streaming, concurrent workflows, 409 partial sync receipts, and health/metrics probes.
 
-| Stack / Runtime | In-Process Mode (zero gateway / zero ext. deps) | HTTP Gateway Mode | Docs & Examples |
+| Stack / Runtime | In-Process Mode (zero gateway / zero ext. deps) | HTTP Gateway / Transport Mode | Docs & Examples |
 | --- | --- | --- | --- |
-| **TypeScript / Node.js 24.9+** | `tool` · `createAgent` · `askKnowledge` · `dag()` · `durableWorkflow` · loopback DSH bridge | Multi-tenant HTTP/SSE host · 6 ops · `/healthz` `/readyz` `/metrics` · OTel | [Node.js guide](docs/node-api.md) · [Support starter](examples/templates/support.mjs) |
-| **Go 1.22+** | `NewTool` · `NewAgent` · `AskKnowledge` · `NewDurableWorkflow` · `StartDSHBridge` | Stdlib `Client` · 6 ops · `Workflow` / `Parallel` · SSE · `AsSyncConflict` | [Go SDK](clients/go/README.md) · [In-process example](clients/go/examples/inprocess/main.go) · [Gateway example](clients/go/examples/workflow/main.go) |
-| **Python 3.10+** | `tool` · `create_agent` · `ask_knowledge` · `durable_workflow` · `DSHBridgeServer` (sync & `asyncio`) | Sync `Client` / `asyncio` `AsyncDshClient` · 6 ops · `AsyncWorkflow` · `SyncConflictError` | [Python SDK](clients/python/README.md) · [In-process example](clients/python/examples/inprocess.py) · [Gateway example](clients/python/examples/workflow.py) |
+| **TypeScript / Node.js 24.9+** | `createApp` (`/app`) · `tool` · `createAgent` · `askKnowledge` · `dag()` · `durableWorkflow` · loopback DSH bridge | Scoped `app.handler` · Multi-tenant HTTP/SSE host · 6 ops · `/healthz` `/readyz` `/metrics` · OTel | [App guide](docs/app.md) · [Node.js guide](docs/node-api.md) · [Approval reconciliation](examples/templates/returns.mjs) |
+| **Browser / React UI** | N/A (zero model keys in UI) | `/client` (`createClient` Fetch/SSE) · `/vercel` (`createDshTransport` for `useChat`) | [Browser & Vercel docs](docs/app.md#browser-and-ui-transport) · [Offline web demo](examples/templates/web.html) |
+| **Go 1.22+** | `NewTool` · `NewAgent` · `AskKnowledge` · `NewDurableWorkflow` · `StartDSHBridge` | Stdlib `Client` · `AskQuestion` · 6 ops · `Workflow` / `Parallel` · SSE · `AsSyncConflict` | [Go SDK](clients/go/README.md) · [In-process example](clients/go/examples/inprocess/main.go) · [Single-question ask](clients/go/examples/ask/main.go) |
+| **Python 3.10+** | `tool` · `create_agent` · `ask_knowledge` · `durable_workflow` · `DSHBridgeServer` (sync & `asyncio`) | `Client` / `AsyncDshClient` · `ask_question` · 6 ops · `AsyncWorkflow` · `SyncConflictError` | [Python SDK](clients/python/README.md) · [In-process example](clients/python/examples/inprocess.py) · [Single-question ask](clients/python/examples/ask.py) |
 | **Other languages (HTTP)** | N/A (gateway wire spec) | [OpenAPI 3.1](docs/openapi.json) REST / SSE · `reportPartial` · `/healthz` `/readyz` `/metrics` | [HTTP contract](docs/http.md) · [Client matrix](docs/client-compatibility.md) |
 
 > In-process mode gives all three languages native CAS durable approval workflows with `reconcileOnError` receipt reconciliation; in shared gateway mode, cross-service PostgreSQL checkpoints and model credentials stay on the Node.js host, and knowledge writes (`sync`) are off by default until explicitly authorized.
@@ -204,4 +248,4 @@ The SDK requires zero frontend components. If your team also wants a visual admi
 
 ---
 
-[Enterprise guide](docs/enterprise-guide.md) · [Architecture](docs/architecture.md) · [Native DSH client](docs/dsh.md#native-client) · [Build a plugin](docs/plugin-development.md) · [DSH ecosystem patterns](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/ecosystem/) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Issues](https://github.com/yuhangwu97/dsh-app-sdk/issues)
+[App guide](docs/app.md) · [Enterprise guide](docs/enterprise-guide.md) · [Architecture](docs/architecture.md) · [Native DSH client](docs/dsh.md#native-client) · [Build a plugin](docs/plugin-development.md) · [DSH ecosystem patterns](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/ecosystem/) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Issues](https://github.com/yuhangwu97/dsh-app-sdk/issues)
