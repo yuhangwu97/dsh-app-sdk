@@ -1,8 +1,20 @@
 # Integration quickstart
 
-For a new application on main, try the [offline composed application](composed-app.md).
+## Run the order assistant from source
 
-**Already have an application?** [Start with createApp and the browser client](app.md) from a source build. The released v0.1.0 workflow is below.
+Use Node.js 24.9+ in a checkout of `main`. The example uses synthetic data and a local scripted response. It needs no model key, database or Docker.
+
+```sh
+npm ci --ignore-scripts
+npm run build
+node examples/composed.mjs --structured
+```
+
+The example returns `{ eligible: true, daysLeft: 4 }` and a citation to `returns#p1`. Replace `--structured` with `--browser` to see the same order through the local HTTP/SSE client.
+
+To use this build in another service, run `npm pack --ignore-scripts` at the SDK root and install the resulting archive from the service with `npm install /absolute/path/to/package.tgz`. Record the Git commit since a source build can share a version number with a release.
+
+Start with [composition](composed-app.en.md), then choose a method from the [five common tasks](reference.md#typescript-application-methods). For a single operation, keep the [explicit mode](app.md). The workbench and pinned packages below have their own versions.
 
 **First visit?** Start a local workbench, find the expense deadline and replace the sample handbook. No model key, database or Docker required. Already have a Node.js project? [Choose your integration](#choose-your-integration).
 

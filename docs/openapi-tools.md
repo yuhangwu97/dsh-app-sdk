@@ -1,12 +1,22 @@
 # 从 OpenAPI 生成业务工具
 
-服务启动时用 `openapi()` 生成一组 `BusinessTool`。默认只生成只读 GET，可交给 `createApp` 或 `createAgent`。受审 POST 需要组合式应用的 `approvals`。只需要查询单个字符串 ID 且要求响应 ID 完全匹配时，原有的 [openApiGetTool](connectors.md) 仍然适用。
+服务启动时用主干源码提供的 `openapi()` 生成一组 `BusinessTool`。先按[组合式应用](composed-app.md)构建。默认只生成只读 GET，可交给 `createApp` 或 `createAgent`。受审批的 POST 需要组合式应用的 `approvals`。只需要查询单个字符串 ID 且要求响应 ID 完全匹配时，原有的 [openApiGetTool](connectors.md) 仍然适用。
 
 ## 离线示例
 
 在仓库根目录完成构建后运行 `node examples/openapi-tools.mjs`。[示例](../examples/openapi-tools.mjs)启动临时回环服务，演示路径参数、查询参数、本地引用、两项操作和数组字段过滤。无需模型密钥。输出仅含订单的 id、status 和政策的 title。
 
-## 接入现有服务
+## openapi
+
+`await openapi(options)` 按 `include` 顺序返回工具数组。下表列出选择入口时要核对的条件。
+
+| 业务接口 | 选择 | 关键约束 |
+| --- | --- | --- |
+| 查询订单、列出政策 | `openapi` 生成 GET | 必填 `spec`、`baseURL`、`tenant`、`include`、`fields`、`authorize` |
+| 提交退款申请 | `openapi` 生成 POST | 额外配置同名 `writes` 策略和应用的 `approvals`，下游支持幂等与按键查回执 |
+| 嵌套请求体、动态写入路径或复杂响应 | 手写 [tool](tool-approval.md#tool) | 由宿主定义输入、响应契约、授权及执行逻辑 |
+
+### 接入现有服务
 
 下面的 `authenticate`、`model`、`orders` 和 `vault` 由宿主提供。假设订单详情接口是 `GET /orders/{id}`，政策列表是 `GET /policies`。
 
@@ -35,16 +45,16 @@ const answer = await app.run(session, '我的订单 A41 发货了吗？')
 ```
 
 - `spec` 接收已解析的对象或本机 JSON 文件路径，相对路径基于进程工作目录。只加载经审查的文档，操作摘要或描述将提供给模型。生成时不请求远端服务，忽略文档中的 `servers`。
-- `include` 必填，按给出的顺序返回工具。操作 ID 必须以英文字母开头，仅允许字母、数字和下划线，最长 64 个字符。选中的 ID 不存在、重复、缺少字段白名单或授权配置与方法不匹配时，整次生成失败。仅选择确实无副作用的 GET。
+- `include` 必填，按给出的顺序返回工具。每次可选 1 到 128 项。操作 ID 必须以英文字母开头，仅允许字母、数字和下划线，最长 64 个字符。选中的 ID 不存在、重复、缺少字段白名单或授权配置与方法不匹配时，整次生成失败。仅选择确实无副作用的 GET。
 - `authorize` 在发请求前和返回数据前分别校验租户内的权限。只有明确返回 `true` 才能通过。按操作和具体参数判断，业务服务也须按当前用户过滤结果，核对请求资源与响应的对应关系。通用生成器无法推断行归属或 ID 映射。
-- `headers` 只在宿主中执行，建议使用绑定用户和操作的短期只读凭据。模型不能设置请求头或服务地址。要求 HTTPS，本机回环可用 HTTP。拒绝跟随重定向。默认超时 5 秒，可用 `timeoutMs` 设置 1 至 60000 毫秒。
-- `fields` 逐操作列出允许返回的字段，未列出的字段会被移除。支持 HTTP 200（POST 还可返回 201）、`application/json`、不超过 256 KiB 的对象或对象数组。每行须含所有选定字段，字段值仅允许字符串、数值、布尔或 null。工具输出最多 64000 字节。需要嵌套投影或复杂业务校验时请使用自定义 `tool`。
+- `headers` 只在宿主中执行，建议使用绑定用户和操作的短期凭据，GET 只授予读权限。模型不能设置请求头或服务地址。要求 HTTPS，本机回环可用 HTTP。拒绝跟随重定向。默认超时 5 秒，可用 `timeoutMs` 设置 1 至 60000 毫秒。
+- `fields` 逐操作列出 1 到 64 个不重复的允许返回字段，未列出的字段会被移除。支持 HTTP 200（POST 还可返回 201）、`application/json`、不超过 256 KiB 的对象或对象数组。每行须含所有选定字段，字段值仅允许字符串、数值、布尔或 null。工具输出最多 64000 字节。需要嵌套投影或复杂业务校验时请使用自定义 `tool`。
 
 ## GET 参数范围
 
-支持 OpenAPI 3.0.x 和 3.1.x 的 GET 子集。路径级与操作级参数一起生效，参数名不能重复。路径占位符独占一段并须标明 `required: true`。路径段限字母、数字、下划线、点和短横线，首字符限字母、数字或下划线。查询参数按 form 编码。
+支持 OpenAPI 3.0.x 和 3.1.x 的 GET 子集。路径级与操作级参数一起生效，参数名不能重复。路径占位符独占一段并须标明 `required: true`。路径中的固定段和替换后的参数值最长 128 个字符，首字符允许英文字母、数字、下划线和短横线，后续字符还允许点。路径参数用 `simple`，查询参数用 `form`。
 
-支持 string、integer、number、boolean 标量，以及字符串枚举、长度和数值上下界。允许单层本地 `#/components/parameters/名称` 和 `#/components/schemas/名称` 引用。GET 不支持远程引用、请求体、header/cookie 参数、组合 Schema、数组参数或任意正则约束。响应仅按宿主字段白名单投影，不解析文档中声明的响应 Schema。
+支持 `string`、`integer`、`number`、`boolean` 标量，以及字符串枚举、长度和数值上下界。输入字符串最多 4096 个字符，不能含控制字符。允许单层本地 `#/components/parameters/名称` 和 `#/components/schemas/名称` 引用。GET 不支持远程引用、请求体、header/cookie 参数、组合 Schema、数组参数或任意正则约束。响应仅按宿主字段白名单投影，不解析文档中声明的响应 Schema。
 
 ## 需要审批的 POST
 
@@ -56,7 +66,7 @@ node examples/openapi-approval.mjs reject
 node examples/openapi-approval.mjs lost-reply
 ```
 
-在原配置上显式添加 `writes`。下面假设宿主已有订单权限、短期凭据、回执服务和持久化检查点存储。
+单独配置 POST 时，在操作白名单之外显式添加 `writes`。下面假设宿主已有订单权限、短期凭据、回执服务和持久化检查点存储。
 
 ```ts
 const tools = await openapi({
@@ -84,6 +94,7 @@ if (proposal.status === 'pending_approval') {
   // 实际应用中应展示经核实的摘要，由另一位有权审批人明确选择。
   const state = await app.resume(reviewerSession, proposal.runId, { decision })
   if (state.status === 'running') {
+    // 原 HTTP 调用已停止后，由同一审批人核对回执。
     await app.resume(reviewerSession, proposal.runId, { decision: 'reconcile' })
   }
 }
@@ -92,4 +103,11 @@ if (proposal.status === 'pending_approval') {
 - POST 必须同时列入 `include` 与 `writes`。两个 `authorize` 均需返回 `true`，还须由同租户的另一位获权用户审批。两级授权与审批人资格会反复复核。直接调用工具无法发起写请求。
 - 仅支持固定路径，不接收路径或查询参数。请求体须声明 `required: true`，仅接收 `application/json` 的单层对象。只将 schema 已列明的标量属性作为工具参数，按原名组成请求体。对象或属性的 schema 可单层引用本地 `#/components/schemas/名称`。不支持其他写入方法。
 - 请求会携带审批原单绑定的 `Idempotency-Key`。后端必须在事务中核对身份、版本及业务条件，写入结果并保存同键回执。超时、响应丢失、非 200/201 或响应结构无效均不能证明写入失败。保持原单，使用 `reconcile` 查询，不能重发。
-- `readReceipt` 仅按原单查询。返回 `{ status: 'completed', output }`、`{ status: 'failed' }` 或 `null`。只有确认终态失败时才用 failed，无法确定时用 null。HTTP 写入和回执查询分别受 `timeoutMs` 限制。直接响应和成功回执都按 `fields` 校验，`app.resume` 只返回状态和原单 ID。生产存储、审批摘要和权限要求见[工具级审批](tool-approval.md)。
+- `readReceipt` 仅按原单查询。返回 `{ status: 'completed', output }`、`{ status: 'failed' }` 或 `null`。只有确认终态失败时才用 `failed`，无法确定时用 `null`。HTTP 写入和回执查询分别受 `timeoutMs` 限制。直接响应和成功回执都按 `fields` 校验，`app.resume` 只返回状态和原单 ID。生产存储、审批摘要和权限要求见[工具级审批](tool-approval.md)。
+
+## 接入排障
+
+- 创建工具时报 `INVALID_INPUT`，先从 `include` 逐项核对操作 ID、参数约束和 `fields`。本地文件应为 JSON，YAML 需先由宿主解析成对象。不能直接传入远端规范 URL。
+- 读取时收到 `DENIED`，检查租户、两次权限复核、请求头和资源归属。目标服务的 HTTP 401、403、404 会统一映射为该错误。
+- 读取时收到 `INVALID_OUTPUT`，检查响应的 Content-Type、大小及每行的必需字段。GET 在 HTTP 状态非 200 时不会进入字段投影。
+- 写入时出现异常，保留 `runId`，按[审批恢复流程](tool-approval.md#appresume)核对实际结果。审批通过只代表获准执行，不能据此认定写入已完成。

@@ -15,7 +15,8 @@
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/"><strong>官网</strong></a> ·
   <a href="#系统架构">架构总览</a> ·
   <a href="#快速开始">快速开始</a> ·
-  <a href="docs/app.md">业务接入（/app）</a> ·
+  <a href="docs/app.md">单操作接入</a> ·
+  <a href="docs/reference.zh-CN.md#typescript-应用开发速查">应用开发速查</a> ·
   <a href="#三语言能力一览">三语言 SDK</a> ·
   <a href="#技术深度文章">技术文章</a> ·
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/docs/reference/">接口参考</a>

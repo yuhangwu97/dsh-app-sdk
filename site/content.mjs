@@ -8,6 +8,14 @@ export const apiPages = [
   ['api', 'HTTP 接口与错误码', 'HTTP API & errors', 'docs/openapi.json'],
 ]
 
+// These guides originally shipped in Chinese. Keep their existing GitHub links stable.
+export const applicationPages = [
+  ['composed-app', '组合应用与结构化输出', 'Composition & structured output'],
+  ['openapi-tools', '从 OpenAPI 生成工具', 'Generate tools from OpenAPI'],
+  ['runtime-events', '流式响应与事件', 'Streaming & events'],
+  ['tool-approval', '工具审批与回执恢复', 'Tool approval & reconciliation'],
+]
+
 const appPages = [
   ['studio', '应用市场与 Agent 编排', 'App market and Agent studio'],
   ['flow-controls', '工作流控制与复核', 'Workflow controls and review'],
@@ -51,6 +59,7 @@ export const groups = [
     ],
     'rocket',
   ],
+  [['应用 SDK', 'Application SDK'], applicationPages, 'order'],
   [['企业应用', 'Enterprise apps'], appPages, 'user'],
   [['自动化与运行监控', 'Automation & monitoring'], automationPages, 'activity'],
   [['企业管理与部署', 'Administration & deployment'], adminPages, 'lock'],
@@ -71,6 +80,7 @@ export const groups = [
   [
     ['网关与客户端', 'Gateway & clients'],
     [
+      ['app', '单操作应用与客户端', 'Single-operation apps & clients'],
       ['http', 'HTTP 与流式响应', 'HTTP & streaming'],
       ['go', 'Go', 'Go', 'clients/go/README.md'],
       ['python', 'Python', 'Python', 'clients/python/README.md'],
@@ -278,6 +288,8 @@ const localizedDocs = new Set([
 ])
 export function sourceFor([id, , , src], lang) {
   if (src) return src
+  if (applicationPages.some(([key]) => key === id))
+    return 'docs/' + id + (lang === 'en' ? '.en' : '') + '.md'
   return 'docs/' + id + (lang === 'zh' && localizedDocs.has(id) ? '.zh-CN' : '') + '.md'
 }
 

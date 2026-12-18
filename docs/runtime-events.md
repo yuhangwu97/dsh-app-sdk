@@ -1,17 +1,20 @@
 # 流式事件与文本预览
 
-普通应用使用 [应用入口](app.md) 的 `app.stream()`。每次只发起一个请求，页面可以根据 `tool.start` 显示进度，用 `text.delta` 追加文本，再用 `run.finish` 返回的结果覆盖预览并展示引用。遇到 `run.error` 或断线时丢弃未确认的预览。收到 `approval.required` 时展示待审批记录，等待有权限的审核人处理。
+[组合式应用](composed-app.md)的服务端使用 `app.stream`，浏览器使用 `createClient({ mode: 'app', ... })` 返回的 `client.stream`。两端使用同一组应用事件。若只需要最终结果，直接调用一次 `run` 即可。
 
-## 从组合应用开始
+## app.stream
 
-构建主干源码后，在仓库根目录执行以下任一命令。示例默认使用离线脚本。若已获准向模型发送示例中的公开提示词并接受调用费用，可在服务端配置 `DEEPSEEK_API_KEY` 后加上 `USE_DEEPSEEK=1`。
+### 从组合应用开始
+
+构建主干源码后，在仓库根目录执行以下任一命令。示例默认使用离线脚本。如需在前两个命令中使用真实模型，请先确认示例提示词可外发并接受调用费用，再在服务端配置 `DEEPSEEK_API_KEY` 和 `USE_DEEPSEEK=1`。第三个命令始终离线。
 
 ```sh
 node examples/stream.mjs
 node examples/stream.mjs --text
+node examples/composed.mjs --browser
 ```
 
-[完整示例](../examples/stream.mjs) 使用同一个应用。按需选用 `stream` 或只返回文本的 `streamText`，避免对同一问题重复请求。使用审批工具的应用须选用 `stream` 来处理审批事件。
+前两个命令展示[公开文本流](../examples/stream.mjs)，第三个命令运行[带知识与工具的浏览器客户端](../examples/composed.mjs)。服务端第三个参数与 [app.run](composed-app.md#apprun) 相同。
 
 ```ts
 import { createApp } from '@yuhangwu97/dsh-app-sdk/app'
@@ -24,9 +27,41 @@ for await (const event of app.stream(session, question, { signal })) {
 }
 ```
 
+### 应用事件字段
+
+| `event.type` | 其他字段 | 消费方式 |
+| --- | --- | --- |
+| `run.start` | 无 | 开始显示处理进度。此时尚不能推断鉴权成功 |
+| `knowledge.search` | 无 | 表示开始检索，不代表已有匹配资料 |
+| `tool.start`、`tool.result` | `name` | 分别表示准备调用业务工具和工具成功返回。不会携带参数或原始结果 |
+| `text.delta` | `text` | 将可见文本追加到当前消息。默认在复核通过后一次交付 |
+| `citation` | `citation.id`、`citation.revision` | 每条来源一个事件。按读者权限取原文 |
+| `usage` | `modelCalls`、`usage` | 用量可能为 `null`，表示没有完整统计 |
+| `run.finish` | `result` | 成功终态。用 `result.text` 替换预览，避免重复追加 |
+| `approval.required` | `result.runId`、`result.approval` | 待审批终态。交给[宿主审批流程](tool-approval.md#appresume)，无需等待 `run.finish` |
+| `run.error` | `code`，浏览器可能还有 `status`、`requestId` | 失败终态。丢弃未确认的文本，保留脱敏诊断信息 |
+
+### HTTP 与取消
+
+[POST /v1/app](composed.openapi.json) 默认返回 JSON。发送 `Accept: text/event-stream` 请求 SSE。网络帧中的 `status` 对应 `run.start`，`progress` 传递检索、工具和公开文本进度，`heartbeat` 由客户端处理。客户端读完 `response` 和整个消息流后，才根据结果补齐未预览的文本、引用、用量与终态，或交付待审批记录。
+
+HTTP 200 后仍可能收到 `error` 帧。连接建立前也可能失败，此时客户端可能直接收到 `run.error`。缺少完整终帧时按结果未知处理。客户端限制响应为 4 MiB，等待响应头和相邻读取的超时均为 90 秒。传入 `signal` 可限制总时长。用户主动取消时可能看到浏览器的 `CLIENT_ABORTED` 或服务端的 `ABORTED`。断线或取消都不会撤销已发出的业务写入。
+
+## app.streamText
+
+服务端只消费文本时使用。发生错误会抛出 `AppError`。配置了 `approvals` 的应用必须使用完整事件流，以免漏掉待审批单号。
+
+```ts
+for await (const text of app.streamText(session, question, { signal })) {
+  process.stdout.write(text)
+}
+```
+
 ## 哪些内容可以提前展示
 
-默认等到模型结果和宿主校验都完成后再交付文本。只有可公开、允许用户立即看到未校验内容的普通生成任务，才适合由服务端显式开启实时文本。需要依赖知识证据、会话记忆、审批、工具、Skills、插件、结构化输出或人工复核时，请保留默认行为。
+默认等到模型结果和宿主校验都完成后再交付文本。只有可公开、允许用户立即看到未校验内容的普通生成任务，才适合由服务端显式开启实时文本。组合应用配置 `knowledge`、`memory`、`approvals` 或非空的工具、Skills、插件列表时，同时开启 `publicText: true` 会在创建时触发 `INVALID_INPUT`。`generate` 始终等待结构校验。
+
+## 底层 Agent 回调
 
 底层 `createAgent` 也支持受信任的 `onEvent` 回调。以下例子在服务端使用已有的模型配置和已核验的身份，只处理一次公开请求。复用同一 Agent 时它的回调会收到该实例上所有请求的事件，不能把用户专属的响应流绑定到共享实例上。
 
@@ -50,13 +85,7 @@ try {
 }
 ```
 
-| 底层事件 | 可见字段 | 时机 |
-| --- | --- | --- |
-| `text.delta` | `text` | 公开文本模式下，收到完整的可见文本增量后 |
-| `tool.start` | `name` | 宿主校验会话、定位工具之后，调用工具之前。工具仍可能拒绝执行 |
-| `tool.result` | `name` | 工具成功返回且宿主复核通过后。待审批的操作不会发出成功事件 |
-
-回调返回 Promise 时，运行时等待消费完成再继续。回调失败会终止本轮，取消信号或超时可以中断等待。已经送出的内容无法收回，已经发出的业务写入也不会自动撤销。若状态未知，先按原请求查回执。
+底层回调只接收 `text.delta`、`tool.start`、`tool.result`。工具开始后仍可能被拒绝，待审批的操作不会发出工具成功事件。回调返回 Promise 时，运行时等待消费完成再继续。回调失败会终止本轮，取消信号或超时可以中断等待。已经送出的内容无法收回，已经发出的业务写入也不会自动撤销。若状态未知，先按原请求查回执。
 
 ## 数据边界
 

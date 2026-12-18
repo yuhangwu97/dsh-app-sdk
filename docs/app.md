@@ -1,6 +1,8 @@
 # Build one application · 一个入口接入业务
 
-**主干新增，需从源码构建** · [省略 mode 组合知识、记忆和工具](composed-app.md)，支持结构化输出、统一流式事件和工具审批。以下内容继续适用于四种显式模式。
+For multiple capabilities in one request, see [composed applications on main](composed-app.en.md). This page covers the four explicit modes.
+
+需要同时使用知识库、会话和工具时，请看[组合应用指南](composed-app.md)和[五项常见任务](reference.zh-CN.md#typescript-应用开发速查)。本页介绍四种显式模式。
 
 [中文接入步骤](#中文接入步骤) · [Gateway protocol](http.md) · [Versions](client-compatibility.md) · [Approvals](durable.md)
 

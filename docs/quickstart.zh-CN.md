@@ -1,8 +1,20 @@
 # 企业接入快速开始
 
-主干新接入可先运行[组合式订单助手](composed-app.md)，一次接入知识库、工具、记忆和结构化结果。
+## 从源码运行订单助手
 
-已有业务系统可先看[主干 createApp 与网页客户端](app.md)，以下保留 v0.1.0 接入方式。
+使用 Node.js 24.9+，在仓库 `main` 的根目录执行。示例使用合成订单和离线模型，无需模型密钥、数据库或 Docker。
+
+```sh
+npm ci --ignore-scripts
+npm run build
+node examples/composed.mjs --structured
+```
+
+运行后会看到 `{ eligible: true, daysLeft: 4 }` 和退货政策引用 `returns#p1`。把 `--structured` 换成 `--browser`，可以从本机 HTTP/SSE 客户端看到检索、工具执行和最终答案。
+
+要在自己的服务里使用同一份 SDK，可以在构建后的仓库根目录执行 `npm pack --ignore-scripts`，再从业务项目运行 `npm install /绝对路径/生成的文件.tgz`。以构建所用的 Git 提交区分主干包和同版本号的发行包。
+
+按[五项常见任务](reference.zh-CN.md#typescript-应用开发速查)选择调用方式，或直接阅读[组合应用指南](composed-app.md)。只做一件事可以沿用[显式模式](app.md)。以下工作台和安装包按各自标注的版本使用。
 
 **第一次使用？** 先用 ZIP 在本机启动工作台，查到差旅报销期限，再换成自己的手册。全程无需模型密钥、数据库或 Docker。已有 Node.js 项目可直接看[选择接入方式](#选择接入方式)。
 

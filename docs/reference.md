@@ -1,6 +1,18 @@
 # API overview
 
-[Explicit modes and the Vercel adapter](app.md) keep the original gateway protocol. [Composed applications on main](composed-app.md) use a dedicated [POST /v1/app](composed.openapi.json) and support typed generation, streaming and approved tools.
+## TypeScript application methods
+
+[Build main from source](quickstart.md#run-the-order-assistant-from-source) to use these five capabilities. Create one server-side application and select one execution method per request. Existing [explicit modes](app.md) keep their routes and results.
+
+| Task | Entry points | What to expect |
+| --- | --- | --- |
+| Check an order against a policy | [createApp](composed-app.en.md#createapp) → [app.run](composed-app.en.md#apprun) | Omit `mode` to combine knowledge, memory and tools. Pass `thread` when using memory. |
+| Fill a form with typed data | [app.generate](composed-app.en.md#appgenerate) | Supply a server-side Zod schema and consume validated `data`. Check `status` first if approvals are enabled. |
+| Turn business APIs into tools | [openapi](openapi-tools.en.md#openapi) | Allowlist operations and response fields. POST requires separate authorization and approval. |
+| Show progress, citations and answers | [createClient](composed-app.en.md#createclient) and [app.stream](runtime-events.en.md#appstream) | Use `client.stream` in the browser or `app.stream` on the server. Use [app.streamText](runtime-events.en.md#appstreamtext) for server-side text only. |
+| Ask a second user to review a refund | [tool](tool-approval.en.md#tool) → [app.resume](tool-approval.en.md#appresume) | Save the original `runId` for approval, rejection or reconciliation. Never resend an interrupted write. |
+
+The [POST /v1/app contract](composed.openapi.json) accepts input, a thread and an optional search query. The Bearer session supplies identity. Typed generation and approval decisions stay on the server.
 
 ## Choose a method
 

@@ -456,6 +456,7 @@ export function landing(c) {
         <p>${t('TypeScript、Go 和 Python 均支持进程内直调，也可通过 HTTP/SSE 接入同一个零信任多租户网关。', 'Run in-process from TypeScript, Go or Python—or connect all three to the shared zero-trust HTTP/SSE gateway.')}</p>
         <nav class="jump">
           ${guide('docs/quickstart/', '快速开始', 'Quickstart')}
+          ${guide('docs/composed-app/', '组合应用示例 · 主干', 'Compose an app · main')}
           ${guide('preview/templates/', '下载应用模板', 'Application templates')}
           ${guide('preview/#downloads', '其他语言安装包', 'Client downloads')}
         </nav>

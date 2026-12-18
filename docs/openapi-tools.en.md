@@ -1,0 +1,96 @@
+# Generate business tools from OpenAPI
+
+Select operations from a reviewed OpenAPI 3.0.x or 3.1.x document at server startup. The generator returns `BusinessTool[]` in the order of `include`. GET tools work with `createApp` or `createAgent`. POST tools require explicit write policies and a [composed application](composed-app.en.md) with approvals.
+
+Build `main` with Node.js 24.9+ using the [source build instructions](composed-app.en.md). The [read example](../examples/openapi-tools.mjs) and [refund example](../examples/openapi-approval.mjs) start temporary loopback services and need no provider key.
+
+```sh
+node examples/openapi-tools.mjs
+node examples/openapi-approval.mjs
+node examples/openapi-approval.mjs reject
+node examples/openapi-approval.mjs lost-reply
+```
+
+## openapi
+
+Assume `GET /orders/{id}` and `GET /policies` expose the operation IDs below. The host supplies the model, authentication, permissions and token service.
+
+```ts
+import { createApp, openapi } from '@yuhangwu97/dsh-app-sdk/app'
+
+const tenant = 'shop'
+const tools = await openapi({
+  spec: './order-api.json',
+  baseURL: 'https://orders.example.com/v1',
+  tenant,
+  include: ['getOrder', 'listPolicies'],
+  fields: { getOrder: ['id', 'status'], listPolicies: ['title'] },
+  authorize(who, op, args) {
+    if (op === 'listPolicies') return orders.canListPolicies(who)
+    return op === 'getOrder' && typeof args.id === 'string' && orders.canRead(who, args.id)
+  },
+  async headers(who, op, signal) {
+    return { Authorization: 'Bearer ' + await vault.readToken(who, op, signal) }
+  },
+})
+
+const app = createApp({ mode: 'run', tenant, authenticate, model, tools })
+const reply = await app.run(session, 'Has order A41 shipped?')
+```
+
+| Setting | Contract |
+| --- | --- |
+| `spec` | A parsed object or local JSON path relative to the working directory. The generator ignores `servers` and makes no discovery requests. Review the operation descriptions because the model sees them. |
+| `include` | List 1–128 distinct operation IDs. Start each with an ASCII letter and use letters, digits and underscores, up to 64 characters. Missing, duplicate or unsupported selections fail the whole configuration. |
+| `authorize` | Grant only on an explicit `true`. The SDK checks access before sending the request and again before releasing data. Scope permissions to the operation and arguments. |
+| `baseURL` and `headers` | Use HTTPS except on loopback. The host supplies credentials scoped to the user and operation. Redirects are refused. |
+| `timeoutMs` | Defaults to 5,000 ms. Valid range is 1–60,000 ms. |
+| `fields` | Provide 1–64 distinct fields for each selected operation. Every returned row must contain those fields. The SDK removes other fields. |
+
+The downstream service must enforce row access and verify resource identity. The original [openApiGetTool](connectors.md) remains available for a single string ID with an exact response ID check.
+
+## Supported GET operations
+
+Choose genuinely read-only operations. Path-level and operation-level parameters are combined. Names must be unique. Each path placeholder occupies an entire segment and requires `required: true`. Path segments accept 1–128 ASCII letters, digits, underscores, hyphens and dots, with no leading dot. Query parameters use form encoding.
+
+Supported inputs are strings, integers, numbers and booleans. String enums, length limits and numeric bounds are supported. A parameter or schema can use one local reference under `#/components/parameters/` or `#/components/schemas/`. The generator excludes external references, GET bodies, header and cookie parameters, array inputs, composite schemas and arbitrary regex constraints.
+
+Responses must use `application/json`, fit within 256 KiB and contain an object or an array of objects. GET requires HTTP 200. POST accepts 200 or 201. Selected field values may be strings, numbers, booleans or null. The SDK filters by `fields` and limits the encoded tool output to 64,000 bytes. It does not validate the full response schema in the OpenAPI document. Use a custom tool for nested results or additional business checks.
+
+## Require approval for POST
+
+Select the same operation in `include` and `writes`. Supply a second authorization check, a review summary, reviewer permissions and a receipt reader. This example assumes the host supplies an order service, credential provider and durable checkpoint store.
+
+```ts
+const refundTools = await openapi({
+  spec: './refunds.json', baseURL, tenant,
+  include: ['createRefund'],
+  fields: { createRefund: ['reference'] },
+  authorize: (who, op) => permissions.canUse(who, op),
+  headers: (who, op, signal) => vault.businessHeaders(who, op, signal),
+  writes: {
+    createRefund: {
+      authorize: (owner, args) => orders.canRequestRefund(owner, args.order),
+      message: args => 'Refund order ' + args.order + ' at revision ' + args.revision,
+      reviewer: (who, args, review) => orders.canReview(who, args.order, review.owner),
+      readReceipt: ({ principal, idempotencyKey, signal }) =>
+        orders.lookupReceipt(principal, idempotencyKey, signal),
+    },
+  },
+})
+
+const refunds = createApp({
+  tenant, authenticate, model, tools: refundTools,
+  approvals: { name: 'refunds', version: '1', store },
+})
+const proposal = await refunds.run(session, 'Request a refund for order A41')
+if (proposal.status === 'pending_approval') {
+  await showReviewRequest(proposal.runId, proposal.approval)
+}
+```
+
+Only fixed POST paths without path or query parameters are supported. Declare a required `application/json` body with a flat object schema and scalar properties. Its property names become tool arguments. The object and its properties can each use a single local schema reference. Other write methods are unsupported.
+
+Both authorization checks must pass and another authorized user in the same tenant must approve the saved arguments. Direct invocation cannot submit the POST. The SDK sets `Idempotency-Key` for the original request. Verify the business conditions, commit the write and save its receipt atomically on the receiving service.
+
+A timeout, an unexpected status or a malformed reply can leave the outcome uncertain. Keep the original run ID and follow [tool approval and reconciliation](tool-approval.en.md). The HTTP write and the receipt lookup each have their own timeout. The same field rules apply to successful receipts and direct responses.

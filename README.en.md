@@ -15,7 +15,8 @@
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/"><strong>Website</strong></a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#quickstart">Quickstart</a> ·
-  <a href="docs/app.md">App Guide (/app)</a> ·
+  <a href="docs/app.md">Single-operation apps</a> ·
+  <a href="docs/reference.md#typescript-application-methods">Application methods</a> ·
   <a href="#three-language-sdk">3-Language SDK</a> ·
   <a href="#engineering-deep-dives">Articles</a> ·
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/docs/reference/">API Reference</a>
@@ -191,7 +192,7 @@ const { data, citations } = await assistant.generate({
 })
 ```
 
-Run [the offline example](examples/composed.mjs) after building from source. Use `--structured` for typed output or `--browser` for the [HTTP/SSE contract](docs/composed.openapi.json). Create a browser client with `mode: 'app'`. [OpenAPI tools](docs/openapi-tools.md) require an allowlist and field projection. Writes additionally require [approval and receipt recovery](docs/tool-approval.md). [Live text previews](docs/runtime-events.md) are opt-in for public plain text only.
+Follow the [composition guide](docs/composed-app.en.md) or run [the offline example](examples/composed.mjs) after building from source. Use `--structured` for typed output or `--browser` for the [HTTP/SSE contract](docs/composed.openapi.json). Create a browser client with `mode: 'app'`. [OpenAPI tools](docs/openapi-tools.en.md) require an allowlist and field projection. Writes additionally require [approval and receipt recovery](docs/tool-approval.en.md). [Live text previews](docs/runtime-events.en.md) are opt-in for public plain text only.
 
 ### 2. CLI Starters & Community Plugins
 
