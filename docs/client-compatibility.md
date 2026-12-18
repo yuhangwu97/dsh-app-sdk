@@ -4,7 +4,7 @@
 
 ## Choose a runtime
 
-This page describes **main source**. Use the same checkout for the application and clients below. The `/v1` path identifies the HTTP contract. It does not indicate that a 1.0 package has shipped.
+The examples target the **v0.4.0 source tag**. Use the same checkout for the application and clients below. The `/v1` path identifies the HTTP contract. It does not indicate that a 1.0 package has shipped.
 
 | Client | Minimum runtime | JSON for one composed turn | SSE for one composed turn |
 | --- | --- | --- | --- |
@@ -58,7 +58,7 @@ The original six operations keep their existing response types and progress call
 
 ## 中文说明
 
-**版本选择**。本页按主干源码说明，示例服务与客户端请固定到同一次提交。`/v1` 是 HTTP 路径版本，包版本和发布状态按各自的[分发记录](distribution.md)核对。v0.1.0 的六项网关操作继续使用原有方法、结果和进度回调。组合入口需要支持 `/v1/app` 的服务端与客户端。
+**版本选择**。本页按 `v0.4.0` 源码说明，示例服务与客户端请固定到同一次提交。`/v1` 是 HTTP 路径版本，包版本和发布状态按各自的[分发记录](distribution.md)核对。v0.1.0 的六项网关操作继续使用原有方法、结果和进度回调。组合入口需要支持 `/v1/app` 的服务端与客户端。
 
 **本机体验**。按[上方命令](#verify-a-checkout)启动服务，另开终端选择 Go、Python 同步或 Python 异步示例。每次仅发送一次请求，默认显示事件，加 `--json` 直接获取结果。示例使用本机回环服务和脚本模型，预期得到七天退货政策。审批、工具和引用需要另行配置。
 

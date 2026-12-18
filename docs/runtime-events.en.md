@@ -1,6 +1,6 @@
 # Stream application events and text
 
-Build [the current main branch](composed-app.en.md) with Node.js 24.9+ and run the [offline example](../examples/stream.mjs). Use one method per request. Each call starts a separate run.
+Build [the v0.4.0 source](composed-app.en.md) with Node.js 24.9+ and run the [offline example](../examples/stream.mjs). Use one method per request. Each call starts a separate run.
 
 ```sh
 node examples/stream.mjs

@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk"><img src="https://img.shields.io/badge/npm-v0.3.0-0ea5e9?style=flat-square" alt="npm v0.3.0"></a>
+  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.4.0"><img src="https://img.shields.io/badge/npm-v0.4.0-0ea5e9?style=flat-square" alt="npm v0.4.0"></a>
   <a href="#three-language-sdk"><img src="https://img.shields.io/badge/SDK-TS%20%C2%B7%20Go%20%C2%B7%20Python-10b981?style=flat-square" alt="TS · Go · Python"></a>
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/preview/"><img src="https://img.shields.io/badge/Playground-Live%20Demo-6366f1?style=flat-square" alt="Live Playground"></a>
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/articles/"><img src="https://img.shields.io/badge/Articles-9%20Deep--Dives-f59e0b?style=flat-square" alt="9 Engineering Deep-Dives"></a>
@@ -27,13 +27,17 @@
 
 **DSH App SDK** is an open-source **enterprise AI Agent application SDK** built on [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness). It brings model execution, knowledge retrieval, conversation memory, business API tools, workflow orchestration, browser streaming, and production observability together under one cohesive, strongly typed API.
 
-### Why Choose DSH App SDK?
+### What's new in [v0.4.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.4.0)
 
-Instead of wiring raw LLM calls and half a dozen disconnected libraries together, you get a production-ready foundation out of the box:
+Reuse Skills, installed plugins and MCP tools with [`loadExtensions`](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/app-extensions/). Add [React or Vue chat](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/chat-ui/) and inspect a turn in the [local debugger](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/dev-tools/). Set [context limits and compare evaluations](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/app-production/) before enabling [background scheduling](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/app-worker/).
+
+Existing `createApp` modes and HTTP v1 calls still work. The scheduler is opt-in. For a first run without model keys, follow the [quickstart](#quickstart).
+
+### Why Choose DSH App SDK?
 
 - **One composable API, multiple delivery paths**: Define `createApp()` once to combine knowledge, memory, tools, Skills, and plugins—and get in-process calls, Zod-typed `app.generate()` structured output, real-time `app.stream()` events, and a ready-to-mount HTTP/SSE handler from the same instance.
 - **Connect your existing stack with minimal glue**: Generate business tools directly from OpenAPI 3.0/3.1 specs; query inline Markdown, PostgreSQL `pgvector` hybrid search, or existing Dify / RAGFlow bases; reuse **MCP**, **Agent Skills**, **DSH plugins**, and any DeepSeek / OpenAI-compatible / vLLM / Ollama model; plug into browsers with zero-dep `/client` or Vercel AI SDK `useChat` (`/vercel`).
-- **True polyglot parity & offline testability**: **TypeScript, Go 1.22+, and Python 3.10+** all support both **in-process execution** and the **shared HTTP/SSE gateway** (pure stdlib, zero external deps in Go & Python). A deterministic `scripted()` engine lets you run full end-to-end tests in CI with zero API keys.
+- **Multiple languages and offline development**: **TypeScript, Go 1.22+, and Python 3.10+** all support both **in-process execution** and the **shared HTTP/SSE gateway** (pure stdlib, zero external deps in Go & Python). A deterministic `scripted()` engine lets you run full end-to-end tests in CI with zero API keys.
 - **Production orchestration & engineering reliability**: Ships with `workflow()`, parallel/branching `dag()`, multi-agent `createAgentTeam()`, resumable human approvals with receipt reconciliation, plus multi-tenant isolation, host-owned credentials, quotas, cost tracking, audit trails, and OpenTelemetry / Prometheus observability.
 - **SDK-first, zero UI lock-in**: Zero frontend dependencies to embed in any backend service; the bundled App Studio and Knowledge Workbench are purely optional companions.
 
@@ -64,7 +68,7 @@ Instead of wiring raw LLM calls and half a dozen disconnected libraries together
 - **Core Layer (Trusted Host Runtime & Multi-Tenant Gateway)**: Owns OIDC/TOCTOU enforcement, quotas, budgets, HMAC audit, `createApp` / tool approvals / DAG orchestration, and isolates a zero-credential DSH subprocess over an ephemeral `127.0.0.1` proxy.
 - **Asset Layer (Enterprise Ecosystem)**: Connects PostgreSQL `FORCE RLS` + `pgvector`, Dify / RAGFlow, DeepSeek / OpenAI-compatible / vLLM / Ollama models, OpenAPI services, MCP, Agent Skills, and DSH plugins.
 
-> Explore [Architecture & 5 ADRs](docs/architecture.md) for the [Security Boundary diagram](docs/assets/security-boundary.svg), [5-Layer Dependency Graph](docs/assets/layers-architecture.svg), and the CI-enforced `npm run check:layers` gate (130 files, 0 violations).
+> Explore [Architecture & 5 ADRs](docs/architecture.md) for the [Security Boundary diagram](docs/assets/security-boundary.svg), [5-Layer Dependency Graph](docs/assets/layers-architecture.svg), and the CI-enforced `npm run check:layers` gate.
 
 ---
 
@@ -75,8 +79,11 @@ Instead of wiring raw LLM calls and half a dozen disconnected libraries together
 Requires **Node.js 24.9+** (offline tarballs & SHA-256 in [distribution guide](docs/distribution.md), modular subpaths in [architecture](docs/architecture.md)):
 
 ```sh
-npm install @yuhangwu97/dsh-app-sdk
+npm install --save-exact @yuhangwu97/dsh-app-sdk@0.4.0
+npx --no-install dsh-app dev
 ```
+
+Open the printed loopback URL, run the built-in order demo and inspect the retrieval, tool call and citations. The demo uses a scripted model. Press Ctrl+C to stop. The integration sketch below assumes your own authentication, session, model and order tool.
 
 ### 1. Composed App: Knowledge + Memory + Tools + Typed Output (`/app`)
 
@@ -254,7 +261,7 @@ npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}' 
 
 ### 3. Integrate and inspect an application
 
-These additions require a checkout of main. After installing dependencies, run `npm run dev` and open the printed URL for the [offline debugger](docs/dev-tools.en.md).
+Use the npm package to [debug your own app](docs/dev-tools.en.md) with `npx --no-install dsh-app dev ./debug.mjs`. Export `{ app, session }` as the default from a trusted local module. For the repository examples, check out [v0.4.0](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.4.0) and run `npm ci --ignore-scripts` followed by `npm run build`.
 
 | Goal | Entry point | Example |
 | --- | --- | --- |
@@ -265,6 +272,8 @@ These additions require a checkout of main. After installing dependencies, run `
 | Run durable work | [createAppTasks + scheduler](docs/app-worker.en.md) with leases and receipt recovery | [Worker example](examples/app-worker.mjs) |
 | Measure a deployment | [Load sampling](docs/app-load.en.md) and [live model validation](docs/app-live.en.md) | [Latency](docs/app-load-results.json) · [Model outcomes](docs/app-live-results.json) |
 
+For restart recovery, use a shared persistent store and deduplicate deliveries by `deliveryId`. If a write outcome is unknown, look up the original receipt. Automatic execution retries require an explicitly read-only workload. The linked reports cover local load runs and a local Qwen model. Measure your own deployment before setting capacity limits.
+
 ---
 
 <a id="three-language-sdk"></a><a id="choose-your-client"></a>
@@ -273,12 +282,12 @@ These additions require a checkout of main. After installing dependencies, run `
 
 **TypeScript, Go, and Python** all support both **in-process execution** and the **multi-tenant HTTP/SSE gateway**, alongside zero-dependency browser transports and OpenAPI 3.1 contracts ([compatibility matrix](docs/client-compatibility.md)):
 
-| Stack / Runtime | In-Process Mode (zero gateway / zero ext. deps) | HTTP Gateway / Transport Mode | Docs & Examples |
+| Stack / Runtime | In-Process Mode | HTTP Gateway / Transport Mode | Docs & Examples |
 | --- | --- | --- | --- |
 | **TypeScript / Node.js 24.9+** | `createApp` (composed & scoped) · `generate` · `stream` · `openapi` · `tool({ approval })` · `askKnowledge` · `dag()` · `durableWorkflow` | `POST /v1/app` · Multi-tenant `/v1/*` HTTP/SSE host · `/healthz` `/readyz` `/metrics` · OTel | [Composed apps](docs/composed-app.en.md) · [OpenAPI tools](docs/openapi-tools.en.md) · [Node.js guide](docs/node-api.md) |
-| **Browser / React UI** | N/A (zero model keys in UI) | `/client` (`createClient` Fetch/SSE + `ClientError`) · `/vercel` (`createDshTransport` for `useChat`) | [Browser & Vercel docs](docs/app.md#browser-and-ui-transport) · [Offline web demo](examples/templates/web.html) |
-| **Go 1.22+** | `NewTool` · `NewAgent` · `AskKnowledge` · `NewDurableWorkflow` · `StartDSHBridge` | Stdlib `Client` · `AskQuestion` · 6 ops · `Workflow` / `Parallel` · SSE · `AsSyncConflict` | [Go SDK](clients/go/README.md) · [In-process example](clients/go/examples/inprocess/main.go) · [Single-question ask](clients/go/examples/ask/main.go) |
-| **Python 3.10+** | `tool` · `create_agent` · `ask_knowledge` · `durable_workflow` · `DSHBridgeServer` (sync & `asyncio`) | `Client` / `AsyncDshClient` · `ask_question` · 6 ops · `AsyncWorkflow` · `SyncConflictError` | [Python SDK](clients/python/README.md) · [In-process example](clients/python/examples/inprocess.py) · [Single-question ask](clients/python/examples/ask.py) |
+| **Browser / React / Vue** | N/A (zero model keys in UI) | `/client` (`createClient` Fetch/SSE + `ClientError`) · [`createReactChat` / `createVueChat`](docs/chat-ui.en.md) · `/vercel` (`createDshTransport` for `useChat`) | [Browser & Vercel docs](docs/app.md#browser-and-ui-transport) · [Offline web demo](examples/templates/web.html) |
+| **Go 1.22+** | `NewTool` · `NewAgent` · `AskKnowledge` · `NewDurableWorkflow` · `StartDSHBridge` | Stdlib `Client` · `RunApp` · `AskQuestion` · 6 ops · `Workflow` / `Parallel` · SSE · `AsSyncConflict` | [Go SDK](clients/go/README.md) · [In-process example](clients/go/examples/inprocess/main.go) · [Single-question ask](clients/go/examples/ask/main.go) |
+| **Python 3.10+** | `tool` · `create_agent` · `ask_knowledge` · `durable_workflow` · `DSHBridgeServer` (sync & `asyncio`) | `Client` / `AsyncDshClient` · `run_app` · `ask_question` · 6 ops · `AsyncWorkflow` · `SyncConflictError` | [Python SDK](clients/python/README.md) · [In-process example](clients/python/examples/inprocess.py) · [Single-question ask](clients/python/examples/ask.py) |
 | **Other languages (HTTP)** | N/A (gateway wire spec) | [OpenAPI 3.1](docs/openapi.json) · [Composed app contract](docs/composed.openapi.json) · `reportPartial` | [HTTP contract](docs/http.md) · [Client matrix](docs/client-compatibility.md) |
 
 ---

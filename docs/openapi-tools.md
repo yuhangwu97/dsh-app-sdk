@@ -1,6 +1,6 @@
 # 从 OpenAPI 生成业务工具
 
-服务启动时用主干源码提供的 `openapi()` 生成一组 `BusinessTool`。先按[组合式应用](composed-app.md)构建。默认只生成只读 GET，可交给 `createApp` 或 `createAgent`。受审批的 POST 需要组合式应用的 `approvals`。只需要查询单个字符串 ID 且要求响应 ID 完全匹配时，原有的 [openApiGetTool](connectors.md) 仍然适用。
+服务启动时用 `openapi()` 生成一组 `BusinessTool`。示例构建步骤见[组合式应用](composed-app.md)。默认只生成只读 GET，可交给 `createApp` 或 `createAgent`。受审批的 POST 需要组合式应用的 `approvals`。只需要查询单个字符串 ID 且要求响应 ID 完全匹配时，原有的 [openApiGetTool](connectors.md) 仍然适用。
 
 ## 离线示例
 

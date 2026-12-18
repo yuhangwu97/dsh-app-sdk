@@ -22,11 +22,16 @@ export function docsHome(c) {
   const links = groups.flatMap(([, rows]) => rows)
   const title = id => t(...links.find(([key]) => key === id).slice(1, 3))
   const tasks = [
+    ['dev-tools', 'dsh-app-dev', '本地调试', 'Debug locally'],
     ['composed-app', 'createapp', '组合知识、记忆与工具', 'Compose an app'],
     ['composed-app', 'appgenerate', '获取结构化输出', 'Generate typed data'],
     ['openapi-tools', 'openapi', '接入 OpenAPI', 'Connect OpenAPI'],
     ['runtime-events', 'appstream', '接收流式事件', 'Stream events'],
     ['tool-approval', 'appresume', '审批与恢复', 'Review and resume'],
+    ['app-extensions', 'loadextensions', '加载 DSH 扩展', 'Load DSH extensions'],
+    ['chat-ui', 'dshchat', '嵌入 React / Vue', 'Embed React / Vue'],
+    ['app-worker', 'createapptasks', '调度与恢复长任务', 'Schedule and recover tasks'],
+    ['app-production', 'evaluateapp', '对比评测', 'Compare evaluations'],
   ]
   const paths = [
     ['book', '接入企业知识库', 'Search company documents',
@@ -71,13 +76,13 @@ export function docsHome(c) {
         <p>${t('在画布上把工单分给不同的 Agent，发布后用员工身份提交申请。无需模型密钥。', 'Route a ticket on the canvas, publish the workflow and submit it as an employee. No model key required.')}</p>
         <div class="buttons"><a class="btn primary" href="${url('studio')}">${t('跟着教程启动', 'Start the tutorial')} ${icon('arrow')}</a>
         <a class="btn" href="${base}downloads/dsh-workspace.zip">${icon('download')} ${t('下载项目', 'Download')} ZIP</a></div>
-        <a class="customize" href="${url('quickstart')}">${t('启动知识工作台，接入自己的手册', 'Run the workspace with your handbook')} ${icon('next')}</a>
+        <a class="customize" href="${url('quickstart')}">${t('安装 npm 包，运行本地订单助手', 'Install with npm and run the order assistant')} ${icon('next')}</a>
       </div>
       <a href="${url('publishing')}" class="start-image"><img src="${base}assets/docs/studio-canvas.png" width="1440" height="1000" alt="${t('从自由画布到发布中心', 'From canvas to release center')}"></a>
     </section>
-    <div class="doc-release">${icon('layers')}<span>${t('核心 SDK', 'Core SDK')} <strong>@yuhangwu97/dsh-app-sdk@${npm.version}</strong> ${t('已正式发布至 npm（含企业工作台）；浏览器模板与离线归档使用', 'is live on npm (including the enterprise workbench); browser templates and offline archives use')} ${version}${t('。', '.')}</span> <a href="${url('distribution')}">${t('版本与校验', 'Versions & checksums')}${icon('next')}</a></div>
+    <div class="doc-release">${icon('layers')}<span>${t('核心 SDK', 'Core SDK')} <strong>@yuhangwu97/dsh-app-sdk@${npm.version}</strong> ${t('已发布至 npm。浏览器生成的模板仍使用', 'is live on npm. Browser-generated templates still use')} ${version}${t('。', '.')}</span> <a href="${url('distribution')}">${t('版本与校验', 'Versions & checksums')}${icon('next')}</a></div>
     <section class="doc-languages">
-      <h2>${t('用 TypeScript 构建应用 · 主干源码', 'Build with TypeScript · main branch')}</h2>
+      <h2>${t('用 TypeScript 构建应用', 'Build with TypeScript')} · ${c.sourceVersion}</h2>
       <nav>${tasks.map(([id, anchor, zh, en]) => `<a href="${url(id)}#${anchor}">${t(zh, en)} ${icon('arrow')}</a>`).join('')}</nav>
     </section>
     <h2>${t('按任务阅读', 'Choose a task')}</h2>
@@ -148,7 +153,7 @@ export const oldFragments = {
 }
 
 // Method names are the reference pages' second-level headings. Reuse their URLs in both languages.
-export function methodIndex({ home, t, icon, source, lang, esc }, slug) {
+export function methodIndex({ home, t, icon, source, lang, esc, sourceVersion }, slug) {
   const commands = {
     'chat-ui': ['DshChat', 'createReactChat', 'createVueChat'],
     'dev-tools': ['dsh-app dev', 'dsh-app dev'],
@@ -193,7 +198,7 @@ export function methodIndex({ home, t, icon, source, lang, esc }, slug) {
   const hint = t('查找方法、类型或路径，例如 agent.run、/v1/search', 'Find a method, type or path, e.g. agent.run')
   return `<section class="method-index">
     <div><label for="method-filter">${icon('search')}<input type="search" id="method-filter" aria-label="${hint}" placeholder="${hint}"></label>
-    <small>${t('主干源码', 'main branch')}</small></div>
+    <small>${sourceVersion}</small></div>
     ${rows}
     <p role="status" hidden>${t('没有匹配项。试试 search、plugin 或工具。', 'No matches. Try search, plugin or tools.')}</p>
   </section>`

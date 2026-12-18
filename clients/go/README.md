@@ -7,12 +7,20 @@
 1. **In-Process Mode (Zero Node.js required)** — run host-authorized business tools (`NewTool`), native in-process agents (`NewAgent` with `DeepSeekModel`, `OpenAIModel`, or offline `ScriptedModel`), tenant/ACL Markdown knowledge & cited Q&A (`TextKnowledge`, `MarkdownKnowledge`, `AskKnowledge`), durable approval workflows with receipt reconciliation (`NewDurableWorkflow`), and an optional ephemeral loopback DSH subprocess bridge (`StartDSHBridge` / `RunWithDSHBridge`) directly inside your Go service.
 2. **HTTP Gateway Mode** — connect to the Node.js gateway over HTTP (`dshapp.New`) with JSON or SSE progress, local `Workflow` / `Parallel` orchestration, batch `Sync`, and `/healthz`, `/readyz`, `/metrics` probes.
 
+## Install v0.4.0
+
+Install the module from the `clients/go/v0.4.0` tag in your Go project.
+
+```sh
+go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.4.0
+```
+
 | Version | Capabilities | Required services | Examples |
 | --- | --- | --- | --- |
 | [v0.1.0](https://github.com/yuhangwu97/dsh-app-sdk/tree/clients/go/v0.1.0/clients/go) | HTTP/SSE client, local workflow orchestration and gateway knowledge sync | Running DSH gateway for remote calls | [Support and publishing examples at the release tag](https://github.com/yuhangwu97/dsh-app-sdk/tree/clients/go/v0.1.0/clients/go/examples) |
-| `main` source | Adds `RunApp`, `AskQuestion`, in-process tools, Agent, knowledge, durable workflows and the optional DSH bridge | Running gateway for HTTP calls. Scripted local agents run offline. Direct model adapters require a model endpoint. The bridge requires a local DSH subprocess. | [Gateway Q&A](examples/ask/main.go), [offline Agent](examples/inprocess/main.go) |
+| [v0.4.0](https://github.com/yuhangwu97/dsh-app-sdk/tree/clients/go/v0.4.0/clients/go) | Includes `RunApp`, `AskQuestion`, in-process tools, Agent, knowledge, durable workflows and the optional DSH bridge | Running gateway for HTTP calls. Scripted local agents run offline. Direct model adapters require a model endpoint. The bridge requires a local DSH subprocess. | [Gateway Q&A](examples/ask/main.go), [offline Agent](examples/inprocess/main.go) |
 
-## Mode 1: In-Process Agent SDK (main source)
+## Mode 1: In-Process Agent SDK
 
 Run the self-contained offline example from `clients/go` with no gateway, no Node.js, and no API keys:
 
@@ -82,7 +90,9 @@ When a Go application also wants to run a local DSH plugin subprocess under the 
 
 ## Mode 2: HTTP Gateway Client
 
-### Composed applications (main source)
+### Composed applications
+
+Connect to a host that exposes `POST /v1/app`. Pass the base URL without `/v1` and a raw session token. The original six gateway operations remain available on their own routes.
 
 Use `client.RunApp(ctx, dshapp.AppRequest{Input: question})` for JSON. Append a single `func(event dshapp.AppEvent)` to request SSE. Check the returned error first. On success, `result.Status` selects either `completed` (read `result.Text` and `result.Citations`) or `pending_approval` (pass `result.RunID` to the host review flow).
 
@@ -102,11 +112,7 @@ The example uses `DSH_APP_URL` (default `http://127.0.0.1:8787`) and `DSH_APP_SE
 
 ### Use in an existing Go module
 
-```sh
-go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0
-```
-
-The stable module tag is `clients/go/v0.1.0`. Pass a gateway base URL and a raw session handle issued by the host application. The gateway manages model credentials, knowledge sources and tool access.
+Pass a gateway base URL and a raw session handle issued by the host application. The gateway manages model credentials, knowledge sources and tool access.
 
 ```go
 package main
@@ -142,21 +148,22 @@ func main() {
 
 | Call | Result |
 | --- | --- |
+| `client.RunApp(ctx, dshapp.AppRequest{Input: question})` | `AppOutcome` with status `completed` or `pending_approval` |
 | `client.Run(ctx, input)` | `RunResult` |
 | `client.Chat(ctx, thread, input)` | `RunResult` |
 | `client.Team(ctx, input)` | `RunResult` |
 | `client.Search(ctx, query, limit)` | `[]Passage`, with `0` selecting the gateway's default limit |
 | `client.Ask(ctx, query, question)` | `Answer` with citations |
-| `client.AskQuestion(ctx, question)` (`main`) | `Answer` with citations, using the question as the query |
+| `client.AskQuestion(ctx, question)` | `Answer` with citations, using the question as the query |
 | `client.Sync(ctx, request)` | `SyncReport` with counts and one result per document |
 | `client.Healthz(ctx)` / `client.Readyz(ctx)` | `nil` on 200, `*APIError` `UNHEALTHY` / `NOT_READY` on 503 |
 | `client.Metrics(ctx, token)` | Prometheus text. Pass `""` for an open endpoint. |
 
 Each call returns a result and an error. Append a single callback to request SSE. For the six original operations it receives only `processing` and `heartbeat` and should return promptly. Read the final return value for the answer. A stream error can have HTTP status 200. A missing terminal event returns `INCOMPLETE_STREAM`. Check downstream state before resubmitting an interrupted action.
 
-### Minimal knowledge Q&A from main
+### Minimal knowledge Q&A
 
-Set `DSH_APP_URL` and `DSH_APP_SESSION` for a running gateway with access to your returns policy. From `clients/go` on `main`, run the [Q&A example](examples/ask/main.go).
+Set `DSH_APP_URL` and `DSH_APP_SESSION` for a running gateway with access to your returns policy. From `clients/go` on `v0.4.0`, run the [Q&A example](examples/ask/main.go).
 
 ```sh
 go run ./examples/ask
@@ -236,9 +243,15 @@ text, err := client.Metrics(ctx, os.Getenv("DSH_METRICS_TOKEN"))
 1. **进程内原生模式（零 Node.js 依赖）**：直接在 Go 进程内运行宿主授权业务工具（`NewTool`）、原生工具调用 Agent（`NewAgent`，支持 `DeepSeekModel`、`OpenAIModel` 和离线 `ScriptedModel`）、租户/ACL 隔离的 Markdown 知识库与带引用问答（`TextKnowledge`、`MarkdownKnowledge`、`AskKnowledge`）、持久化审批与回执对账工作流（`NewDurableWorkflow`），以及可选的本机回环 DSH 子进程桥接（`StartDSHBridge` / `RunWithDSHBridge`）。
 2. **HTTP 网关模式**：通过 `dshapp.New` 调用 Node.js 网关（支持 JSON / SSE 进度、`Workflow` / `Parallel` 编排、批量 `Sync` 同步及 `/healthz`、`/readyz`、`/metrics` 运维接口）。
 
-### 模式一：进程内原生 Agent SDK（main 源码）
+在 Go 项目中安装模块，对应仓库标签 `clients/go/v0.4.0`。
 
-进程内工具、Agent、本地知识库、持久化工作流和可选 DSH 桥接适用于 `main` 源码。离线脚本模型无需外部服务，直连模型需配置模型端点，桥接需本地 DSH 子进程。
+```sh
+go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.4.0
+```
+
+### 模式一：进程内原生 Agent SDK
+
+进程内工具、Agent、本地知识库、持久化工作流和可选 DSH 桥接适用于 `v0.4.0` 源码。离线脚本模型无需外部服务，直连模型需配置模型端点，桥接需本地 DSH 子进程。
 
 在 `clients/go` 目录下无需启动网关或配置密钥即可直接运行离线示例：
 
@@ -257,13 +270,13 @@ go run ./examples/inprocess
 
 ### 模式二：HTTP 网关客户端
 
-主干的 [RunApp 示例](examples/composed/main.go)连接单独挂载的 `/v1/app`。未传回调时获取 JSON，传入 `func(event dshapp.AppEvent)` 时接收 SSE。先检查返回的错误，再按 `result.Status` 区分完成和待审批。详见[跨语言调用说明](../../docs/client-compatibility.md#中文说明)。
+[组合应用示例](examples/composed/main.go)连接单独挂载的 `POST /v1/app`。调用 `client.RunApp(ctx, dshapp.AppRequest{Input: question})` 获取 JSON，末尾传入 `func(event dshapp.AppEvent)` 启用 SSE。先检查返回的错误，再按 `result.Status` 区分完成和待审批。收到 `pending_approval` 时将 `result.RunID` 交给宿主审批。详见[跨语言调用说明](../../docs/client-compatibility.md#中文说明)。
 
 在仓库根目录执行 `npm ci --ignore-scripts --no-audit --no-fund` 和 `npm run serve`。另开一个终端进入 `clients/go`，执行 `go test ./...` 和 `go run ./examples/support`。示例默认连接 `http://127.0.0.1:8787`，仅在本机回环地址使用默认凭据 `demo-session`。可通过 `DSH_APP_URL` 和 `DSH_APP_SESSION` 覆盖。示例会检查订单工具、检索、引用、团队委派、两轮对话和缺少证据时的错误。
 
-接入自己的 Go 项目时，可安装稳定版 `v0.1.0`。用 `dshapp.New` 传入网关地址和原始会话令牌，省略 `Bearer` 前缀。网关 POST 方法接受上下文，末尾可选一个回调启用 SSE。原有六项操作的回调仅收到 `processing` 和 `heartbeat`，最终结果由方法返回。事件流即使返回 HTTP 200，仍需检查 `error`。如连接提前中断，先核对实际业务状态。
+用 `dshapp.New` 传入不含 `/v1` 的网关地址和原始会话令牌，省略 `Bearer` 前缀。网关 POST 方法接受上下文，末尾可选一个回调启用 SSE。原有六项操作的回调仅收到 `processing` 和 `heartbeat`，最终结果由方法返回。事件流即使返回 HTTP 200，仍需检查 `error`。如连接提前中断，先核对实际业务状态。
 
-稳定版使用 `Ask(ctx, query, question)` 获取答案和引用。主干新增 `AskQuestion(ctx, question)`，用问题正文检索。设置 `DSH_APP_URL` 和 `DSH_APP_SESSION` 后，可在主干的 `clients/go` 运行 `go run ./examples/ask`。
+使用 `Ask(ctx, query, question)` 获取答案和引用。也可用 `AskQuestion(ctx, question)` 直接按问题正文检索。设置 `DSH_APP_URL` 和 `DSH_APP_SESSION` 后，可在 `v0.4.0` 的 `clients/go` 运行 `go run ./examples/ask`。
 
 客户端只接受 HTTPS 或本机回环 HTTP，拒绝重定向。公开凭据 `demo-session` 和 `demo-editor` 仅限本机回环地址。单次请求默认超时 90 秒，响应上限 4 MiB，不自动重试。可用 `context` 提前取消。
 

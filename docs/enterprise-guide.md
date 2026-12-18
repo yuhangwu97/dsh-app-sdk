@@ -1,6 +1,6 @@
 # Enterprise integration and acceptance
 
-[Main branch checks](verification.md) · [Organization policy](organization.md) · [Audit journal](audit.md) · [Pilots](pilots.md) · [Knowledge governance](governance.md) · [Budget](budget.md)
+[Enterprise checks](verification.md) · [Organization policy](organization.md) · [Audit journal](audit.md) · [Pilots](pilots.md) · [Knowledge governance](governance.md) · [Budget](budget.md)
 
 Start with a read-only question. An employee spends 350 yuan on a hotel room in Hangzhou. The nightly limit is 400 yuan. **Can the assistant find the policy that applies to this employee, answer 350 yuan and show finance how to verify it?**
 
@@ -8,12 +8,12 @@ Check the answer with synthetic data first. Then connect your directory and know
 
 ## Check one invoice
 
-The older dev.10 preview ignores `validateAnswer`. These commands pin the [v0.1.0 release tag](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0) (also live on [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.1.0)). Use Node.js 24.9+ in a fresh directory. After installation the example runs offline without a model key.
+The older dev.10 preview ignores `validateAnswer`. These commands pin the [v0.4.0 release tag](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.4.0) (see also [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.4.0)). Use Node.js 24.9+ in a fresh directory. After installation the example runs offline without a model key.
 
 ```sh
 git clone https://github.com/yuhangwu97/dsh-app-sdk.git expense-pilot
 cd expense-pilot
-git switch --detach v0.1.0
+git switch --detach v0.4.0
 npm ci --ignore-scripts
 npm run build
 node examples/expense-policy.mjs

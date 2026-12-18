@@ -1,6 +1,6 @@
 # Agent and business tool API
 
-Use this reference with the 0.1.0 Node.js SDK. Follow the [Node.js guide](node-api.md) to install it. The example below looks up one order and shows where to check identity, tool execution and token usage. For HTTP clients, see the [gateway protocol](http.md).
+Use this reference with the 0.4.0 Node.js SDK. Follow the [Node.js guide](node-api.md) to install it. The example below looks up one order and shows where to check identity, tool execution and token usage. For HTTP clients, see the [gateway protocol](http.md).
 
 ## createAgent
 

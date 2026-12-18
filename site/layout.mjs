@@ -345,7 +345,7 @@ npm install --ignore-scripts
       <p>${t('解压并安装依赖后，运行', 'After installing dependencies, run')} <code>npm run studio</code> ${t('体验', 'to explore the')} <a href="${home}docs/studio/">${t('应用市场、Agent 编排与多租户管理', 'app market, Agent editor and tenant settings')}</a>${t('。', '.')}</p>
     </div>
     <div class="downloads">
-      <p><strong>v${npm.version} · npm</strong> · ${t('核心 SDK 已正式发布至 npm，下方另提供离线 TGZ 归档与校验值。', 'Published on npm. Offline TGZ archive and checksums are also available below.')}</p>
+      <p><strong>v${npm.version} · npm</strong> · ${t('下方 TGZ 是 main 滚动构建，按提交号和 SHA-256 核对。', 'The TGZ below is a rolling build of main. Check the commit and SHA-256.')}</p>
       <nav><a class="btn" href="${downloads + file}">${icon('download')}${t('下载 SDK', 'Get SDK')} · TGZ</a>
       <a class="btn" href="${downloads}SHA256SUMS">SHA-256</a><a class="btn" href="${downloads}SOURCE_COMMIT">Commit</a></nav>
       <div class="snippet"><div><span>Node.js 24.9+ · Bash</span><button class="copy" type="button">${icon('copy')}${t('复制', 'Copy')}</button></div><pre tabindex="0"><code>${commands}</code></pre></div>
@@ -456,14 +456,17 @@ export function landing(c) {
         <p>${t('TypeScript、Go 和 Python 均支持进程内直调，也可通过 HTTP/SSE 接入同一个零信任多租户网关。', 'Run in-process from TypeScript, Go or Python—or connect all three to the shared zero-trust HTTP/SSE gateway.')}</p>
         <nav class="jump">
           ${guide('docs/quickstart/', '快速开始', 'Quickstart')}
-          ${guide('docs/composed-app/', '组合应用示例 · 主干', 'Compose an app · main')}
+          ${guide('docs/composed-app/', '组合应用示例', 'Compose an app')}
+          ${guide('docs/dev-tools/', '本地调试器', 'Local debugger')}
+          ${guide('docs/chat-ui/', 'React 与 Vue 组件', 'React and Vue chat')}
+          ${guide('docs/app-worker/', '长任务自动恢复', 'Recover background tasks')}
           ${guide('preview/templates/', '下载应用模板', 'Application templates')}
           ${guide('preview/#downloads', '其他语言安装包', 'Client downloads')}
         </nav>
       </div>
       <div>
         <h3>${t('接入企业环境', 'Connect your business systems')}</h3>
-        <p>${t(`核心 SDK（v${npm.version}）已发布至 npm；模板中心固定使用 GitHub 预览版归档，部署前请核对版本。`, `Core SDK (v${npm.version}) is live on npm; browser templates use the pinned GitHub preview archive. Check your version before rollout.`)}</p>
+        <p>${t(`核心 SDK（v${npm.version}）已发布至 npm。模板中心固定使用 GitHub 预览版归档，部署前请核对版本。`, `Core SDK (v${npm.version}) is live on npm. Browser templates use the pinned GitHub preview archive. Check your version before rollout.`)}</p>
         <nav class="jump">
           ${guide('docs/enterprise-guide/', '接入指南', 'Integration guide')}
           ${guide('preview/pilots/', '行业试点', 'Industry pilots')}
@@ -698,20 +701,20 @@ print(run.output, run.citations, run.trace)`
       cmd: `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v${npm.version}`,
       links: [
         [home + 'docs/go/', t('Go 接入文档', 'Go SDK guide'), 'arrow'],
-        [github + '/releases/tag/clients/go/v' + npm.version, 'clients/go/v' + npm.version, 'open'],
+        [github + '/tree/clients/go/v' + npm.version + '/clients/go', 'clients/go/v' + npm.version, 'open'],
       ],
     },
     {
       id: 'py',
       label: 'Python 3.10+',
-      runtime: 'Wheel · In-Process + Gateway',
+      runtime: 'Python · In-Process + Gateway',
       desc: t(
-        '下载固定版 Python Wheel 离线安装包（PyPI 尚未上架），支持进程内直调与同步/异步 HTTP 网关双模式；安装前可核对 SHA256SUMS。',
-        'Install from the pinned release wheel archive (PyPI pending) for both in-process local execution and sync/async HTTP gateway access after verifying SHA256SUMS.',
+        '从发行标签安装 Python 客户端，支持进程内直调和同步、异步 HTTP/SSE。下方历史预览版 Wheel 不含组合应用接口。',
+        'Install from the release tag for in-process execution and sync or async HTTP/SSE. The archived preview wheel below predates the composed client.',
       ),
-      cmd: `curl -LO ${download}${whlName}\npip install ./${whlName}`,
+      cmd: `python3 -m pip install "dsh-app-sdk @ git+${github}.git@v${npm.version}#subdirectory=clients/python"`,
       links: [
-        [download + whlName, t('下载 WHL', 'Download WHL'), 'download'],
+        [github + '/tree/v' + npm.version + '/clients/python', 'GitHub v' + npm.version, 'open'],
         [home + 'docs/python/', t('Python 接入文档', 'Python guide'), 'arrow'],
       ],
     },
@@ -1037,7 +1040,7 @@ print(run.output, run.citations, run.trace)`
       <div>
         <span class="eyebrow">INSTALL &amp; VERIFIED RELEASES</span>
         <h2 id="pg-downloads-title">${t('三语言 SDK 安装与校验归档', '3-Language SDK Install & Verified Archives')}</h2>
-        <p>${t(`TypeScript、Go、Python 三语言均支持进程内执行与多租户网关；核心 Node.js SDK 已正式上架 npm（v${npm.version}），Go 模块已发布 tag，下方同时保留带 SHA-256 校验值的固定版归档。`, `TypeScript, Go, and Python all support in-process execution and the multi-tenant gateway; core Node.js SDK is live on npm (v${npm.version}) with a tagged Go module, and pinned archives with SHA-256 checksums are provided below for Python and offline installs.`)}</p>
+        <p>${t(`Node.js 从 npm 安装 v${npm.version}，Go 使用子模块标签，Python 从 GitHub 源码安装。三种语言均可接入多租户网关。`, `Install Node.js SDK v${npm.version} from npm, Go from the module tag and Python from GitHub source. All three support the multi-tenant gateway.`)}</p>
       </div>
       <a class="more" href="${home}docs/distribution/">${t('各语言安装与校验说明', 'Full installation guide')} ${icon('arrow')}</a>
     </div>

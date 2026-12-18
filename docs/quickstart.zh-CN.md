@@ -1,8 +1,29 @@
 # 企业接入快速开始
 
+## 用 npm 体验 v0.4.0
+
+准备 Node.js 24.9+，在已有 npm 项目中执行以下命令。在空目录试用时先运行 `npm init -y`。
+
+```sh
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.4.0
+npx --no-install dsh-app dev
+```
+
+打开终端打印的本机地址，点击「运行应用」，查看订单 A41 的工具调用、退货政策引用和回答。默认使用合成数据和脚本模型，无需密钥。按 Ctrl+C 退出。[调试自己的应用](dev-tools.md)时，传入本机可信模块即可。
+
+| 接下来做什么 | 使用的入口 |
+| --- | --- |
+| 让助手查订单、读政策、返回结构化字段 | [createApp 和 app.generate](composed-app.md)，按需加上 [OpenAPI 工具](openapi-tools.md)与[写入审批](tool-approval.md) |
+| 复用已有扩展 | [loadExtensions](app-extensions.md) 一次加载 Skill、已审核插件和业务工具 |
+| 放进现有网页 | [React 与 Vue 组件](chat-ui.md) 复用同一个 [HTTP/SSE 客户端](composed-app.md#createclient) |
+| 在后台运行并处理进程中断 | 给 [createAppTasks](app-worker.md) 配置 `scheduler`，持久化任务，按原单核对交付回执 |
+| 判断能否上线 | 比较[上下文预算与评测结果](app-production.md)，分开核对[压测数据](app-load.md)和[真实模型回答](app-live.md) |
+
+已有 `mode` 应用和手动领取任务可继续使用原接口。Go 与 Python 接入同一个 [HTTP v1 契约](client-compatibility.md#中文说明)。各语言安装方式见[分发说明](distribution.md#中文说明)。
+
 ## 从源码运行订单助手
 
-使用 Node.js 24.9+，在仓库 `main` 的根目录执行。示例使用合成订单和离线模型，无需模型密钥、数据库或 Docker。
+使用 Node.js 24.9+，在 [v0.4.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.4.0)根目录执行。示例使用合成订单和离线模型，无需模型密钥、数据库或 Docker。
 
 ```sh
 npm ci --ignore-scripts
@@ -14,9 +35,9 @@ node examples/composed.mjs --structured
 
 要在自己的服务里使用同一份 SDK，可以在构建后的仓库根目录执行 `npm pack --ignore-scripts`，再从业务项目运行 `npm install /绝对路径/生成的文件.tgz`。以构建所用的 Git 提交区分主干包和同版本号的发行包。
 
-按[五项常见任务](reference.zh-CN.md#typescript-应用开发速查)选择调用方式，或直接阅读[组合应用指南](composed-app.md)。只做一件事可以沿用[显式模式](app.md)。以下工作台和安装包按各自标注的版本使用。
+按[应用开发速查](reference.zh-CN.md#typescript-应用开发速查)选择调用方式，或直接阅读[组合应用指南](composed-app.md)。只做一件事可以沿用[显式模式](app.md)。以下工作台和安装包按各自标注的版本使用。
 
-**第一次使用？** 先用 ZIP 在本机启动工作台，查到差旅报销期限，再换成自己的手册。全程无需模型密钥、数据库或 Docker。已有 Node.js 项目可直接看[选择接入方式](#选择接入方式)。
+**想体验企业工作台？** 用 ZIP 在本机启动工作台，查到差旅报销期限，再换成自己的手册。全程无需模型密钥、数据库或 Docker。已有 Node.js 项目可直接看[选择接入方式](#选择接入方式)。
 
 ## 创建企业工作台
 
@@ -103,10 +124,10 @@ npm install --ignore-scripts
 
 ### TypeScript 直接调用
 
-在已有 npm 项目根目录直接从 [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.1.0) 安装 `@yuhangwu97/dsh-app-sdk@0.1.0`（含企业工作台模板）。也可在新目录先运行 `npm init -y`。离线归档与校验清单见[分发说明](distribution.md#中文说明)。
+在已有 npm 项目根目录直接从 [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.4.0) 安装 `@yuhangwu97/dsh-app-sdk@0.4.0`（含企业工作台模板）。也可在新目录先运行 `npm init -y`。离线归档与校验清单见[分发说明](distribution.md#中文说明)。
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.1.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.4.0
 ```
 
 只需要检索能力时，将下方代码保存为 `demo.mjs`，运行 `node demo.mjs`。终端应打印 7 天退货条款。[Node.js 接口指南](node-api.zh-CN.md)
@@ -130,7 +151,7 @@ console.log(hits[0].text)
 
 ## 从应用模板开始
 
-已在父项目安装 0.1.0 SDK 后，可用 CLI 创建与 ZIP 相同的工作台。目标目录必须尚不存在。
+已在父项目安装 0.4.0 SDK 后，可用 CLI 创建与 ZIP 相同的工作台。目标目录必须尚不存在。
 
 ```sh
 npx --no-install dsh-app init enterprise my-service

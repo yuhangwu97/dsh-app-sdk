@@ -6,7 +6,18 @@
 
 [自动调度与恢复](docs/app-worker.md) · [压测记录](docs/app-load.md) · [真实模型验证](docs/app-live.md)
 
-v0.2.0 的[单操作应用](docs/app.md)支持知识问答、获权查询、多轮对话和普通任务。v0.3.0 引入组合应用、OpenAPI 工具、统一事件和工具审批。使用扩展加载、聊天组件、调试器、长任务、评测和新多语言客户端时，请从同一次主干提交构建。
+v0.2.0 的[单操作应用](docs/app.md)支持知识问答、获权查询、多轮对话和普通任务。v0.3.0 引入组合应用、OpenAPI 工具、统一事件和工具审批。[v0.4.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.4.0) 保留这些接口，新增统一扩展加载、React 和 Vue 聊天组件、本地调试器、上下文预算、长任务调度和评测。Go 与 Python 使用同一版源码中的客户端连接 `POST /v1/app`。
+
+在已有 Node.js 24.9+ 项目中安装 SDK，启动离线调试器。
+
+```sh
+npm install --save-exact @yuhangwu97/dsh-app-sdk@0.4.0
+npx --no-install dsh-app dev
+```
+
+打开终端打印的本机地址，点击「运行应用」，查看订单查询的工具事件、引用和模拟用量。内置示例使用脚本模型，无需密钥。接入自己的应用时，参考[本地调试器指南](https://yuhangwu97.github.io/dsh-app-sdk/docs/dev-tools/)。
+
+需要自动领取任务时，在 `createAppTasks` 中显式配置 `scheduler`。跨进程恢复依赖共享持久化存储与宿主的幂等交付。写入结果未知时查原单，只有确认无副作用的只读执行才可开启自动重试。[本机负载记录](docs/app-load.md)和[本机 Qwen 验证](docs/app-live.md)供制定部署验证方案时参考。
 
 [项目首页](README.md) · [English](README.en.md) · [官网](https://yuhangwu97.github.io/dsh-app-sdk/) · [接口与方法](docs/reference.zh-CN.md) · [安装与校验](docs/distribution.md#中文说明) · [架构设计](docs/architecture.md) · [安全模型](SECURITY.md)
 
@@ -75,13 +86,13 @@ npm run studio -- --port 18874 --app-port 18875
 
 用 `enterprise` 模板生成一个 Node.js 服务和基于 **DSH AppFrame 原生组件** 改造的工作台。默认只在本机检索手册，无需模型密钥。
 
-**[直接下载工作空间 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip)** · [SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip.sha256)。解压后按项目中的 README 启动，已包含可编辑的 React 前端、Node.js 网关和 SDK 归档。也可用下面的命令生成同一个项目。
+**[直接下载工作空间 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip)** · [SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip.sha256)。解压后按项目中的 README 启动，已包含可编辑的 React 前端、Node.js 网关和 SDK 归档。也可用下面的命令从 npm 版本生成工作台。
 
 准备 **Node.js 24.9+** 和 Bash。在空目录运行以下命令，已有 npm 项目可跳过第一行。用密码管理器生成独立的 64 位随机十六进制令牌，出现提示时粘贴并按回车，终端不会回显。
 
 ```bash
 npm init -y
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.1.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.4.0
 npx --no-install dsh-app init enterprise my-service
 cd my-service
 npm install --ignore-scripts
@@ -92,13 +103,13 @@ npm install --ignore-scripts
 
 **开启问答与智能体**时，在服务端设置 `DSH_LIVE_MODEL=1` 并注入 `DEEPSEEK_API_KEY`，然后重启。模型调用可能产生费用，浏览器只需要会话令牌。
 
-**安装来源** · `@yuhangwu97/dsh-app-sdk@0.1.0` 已正式发布到 [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.1.0)（`dist-tags.latest = 0.1.0`），对应 [GitHub Release v0.1.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0)（提交 `c08d1f89`），已包含企业工作台与全部 5 层子路径导出。离线归档与 SHA-256 校验清单见[分发说明](docs/distribution.md#中文说明)。
+**安装来源** · 上面使用 [npm v0.4.0](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.4.0) 生成工作台。官网工作空间 ZIP 随站点源码构建，具体提交见 [SOURCE_COMMIT](https://yuhangwu97.github.io/dsh-app-sdk/downloads/SOURCE_COMMIT)。历史 [v0.1.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0) 已包含企业工作台与全部 5 层子路径导出。离线归档与 SHA-256 校验清单见[分发说明](docs/distribution.md#中文说明)。
 
 在 [`app.mjs`](examples/templates/enterprise.mjs) 中接入业务登录会话、租户与权限，在 [`business.mjs`](examples/templates/business.mjs) 中配置只读工单工具和经审核的插件。默认令牌只对应一个本机操作者。接入真实用户前请先替换示例身份与授权规则。[接口与环境变量](examples/templates/enterprise.md)
 
 ## 从一个业务场景开始
 
-在安装了 `@yuhangwu97/dsh-app-sdk@0.1.0` 的目录中选择模板，目标目录需尚未创建。生成后进入项目目录执行 `npm install --ignore-scripts` 再启动。
+在安装了 `@yuhangwu97/dsh-app-sdk@0.4.0` 的目录中选择模板，目标目录需尚未创建。生成后进入项目目录执行 `npm install --ignore-scripts` 再启动。
 
 | 应用模板 | 创建命令 | 改造入口 |
 | --- | --- | --- |
@@ -120,13 +131,13 @@ npm start -- 差旅报销
 
 ## 复用 DeepSeek Harness 插件
 
-先确认插件形态，再决定如何引入。兼容的工具可以直接交给 `createAgent({ model, plugins })`。插件只负责提供能力，调用者身份和可用范围由宿主确定。
+组合应用可通过 [`loadExtensions`](docs/app-extensions.md) 一次声明 Skill、已安装的插件和工具。兼容的工具可以直接交给 `createAgent({ model, plugins })`。插件只负责提供能力，调用者身份和可用范围由宿主确定。
 
 | 已有资源 | 推荐入口 | 交付时保留 |
 | --- | --- | --- |
 | npm 社区插件或 GitHub 已构建插件 | [搜索、预览、审核、安装](docs/community.md#中文说明) | 固定 npm 版本或 Git 提交号，复核生成的 `plugins.json` |
 | 已安装的 DSH 包、本地目录或已编译 JS | [`loadDshPlugin` 与官方待办工具](docs/dsh.md#中文说明) | 包来源、配置和预期工具名 |
-| 多个服务共用的插件清单 | [`loadApprovedPlugins`（main）](docs/community.md#limit-a-shared-manifest-to-approved-plugins) | 每个服务批准的包版本和各包的完整工具列表 |
+| 多个服务共用的插件清单 | [`loadApprovedPlugins`](docs/community.md#limit-a-shared-manifest-to-approved-plugins) | 每个服务批准的包版本和各包的完整工具列表 |
 | 依赖自定义服务、补丁或多挂载的原生 DSH 工程 | [原生客户端](docs/dsh.md#native-client) | 原有配置及独立的访问控制，原生入口不提供网关授权 |
 
 安装、检查和运行插件都可能执行第三方代码。先审核源码、配置及依赖，在独立环境限制文件与网络权限。复用团队清单时，先执行 `npx --no-install dsh-app plugins restore --dry-run`，审核通过后再执行 `npx --no-install dsh-app plugins restore --trust`。锁定顶层版本不会冻结全部间接依赖。
@@ -151,13 +162,13 @@ npm start -- 差旅报销
 
 **TypeScript、Go、Python** 均支持**进程内直接调用**与**多租户 HTTP/SSE 网关**双模式。在网关模式下，企业服务验证登录身份，Node.js 宿主管理模型密钥、插件清单与知识来源，调用方仅传递业务会话，由宿主检查租户和操作权限。DSH 子进程通过回环代理调用宿主工具，默认禁用内置 Shell 和文件系统工具。第三方插件仍有所在进程的操作系统权限。
 
-下表对应[主干能力](docs/client-compatibility.md)。Go 和 Python 进程内 API 以及单问题快捷方法需要当前源码，已发布的 v0.1.0 提供原有 HTTP/SSE 客户端。
+下表对应 [v0.4.0 客户端](docs/client-compatibility.md#中文说明)。组合应用的 HTTP v1 契约支持 JSON 和 SSE。结构化生成和审批恢复由宿主提供，原网关的六个操作继续可用。
 
-| 技术栈 | 进程内直调（零外部依赖） | 网关 6 接口与 SSE | 并发与持久化工作流 | 409 部分同步回执 | 健康 / 指标 / 追踪 | 接入文档与示例 |
+| 技术栈 | 进程内直调 | 组合应用与网关 | 并发与持久化工作流 | 409 部分同步回执 | 健康 / 指标 / 追踪 | 接入文档与示例 |
 | --- | --- | --- | --- | --- | --- | --- |
-| **TypeScript / Node.js** | `tool` / `createAgent` / `askKnowledge` / `durableWorkflow` / DSH 桥 | HTTP 宿主 + 原生 SSE | `dag()` + `durableWorkflow()` | `reportPartial` | `/healthz` `/readyz` `/metrics` + OTel | [Node.js SDK](docs/node-api.zh-CN.md) · [插件调用示例](README.md#10-秒看懂代码) |
-| **Go (1.22+)** | `NewTool` / `NewAgent` / `AskKnowledge` / `NewDurableWorkflow` / `StartDSHBridge` | `Run/Chat/Team/Search/Ask/Sync` + 回调 SSE | `Workflow` + `Parallel` + `NewDurableWorkflow` | `ReportPartial` + `AsSyncConflict` | `Healthz/Readyz/Metrics` + `WithRequestID` | [Go SDK](clients/go/README.md) · [进程内示例](clients/go/examples/inprocess/main.go) · [网关示例](clients/go/examples/workflow/main.go) |
-| **Python (3.10+)** | `tool` / `create_agent` / `ask_knowledge` / `durable_workflow` / `DSHBridgeServer` | 同步 `Client` / `AsyncDshClient` (`asyncio`) + SSE | `Workflow` / `AsyncWorkflow` + `durable_workflow` | `report_partial` + `SyncConflictError` | `healthz/readyz/metrics` + `request_id` | [Python SDK](clients/python/README.md) · [进程内示例](clients/python/examples/inprocess.py) · [网关示例](clients/python/examples/workflow.py) |
+| **TypeScript / Node.js** | `tool` / `createAgent` / `askKnowledge` / `durableWorkflow` / DSH 桥 | `app.handler` + 原生 SSE | `dag()` + `durableWorkflow()` | `reportPartial` | `/healthz` `/readyz` `/metrics` + OTel | [Node.js SDK](docs/node-api.zh-CN.md) · [插件调用示例](README.md#10-秒看懂代码) |
+| **Go (1.22+)** | `NewTool` / `NewAgent` / `AskKnowledge` / `NewDurableWorkflow` / `StartDSHBridge` | `RunApp` + 原六个操作 + 回调 SSE | `Workflow` + `Parallel` + `NewDurableWorkflow` | `ReportPartial` + `AsSyncConflict` | `Healthz/Readyz/Metrics` + `WithRequestID` | [Go SDK](clients/go/README.md) · [进程内示例](clients/go/examples/inprocess/main.go) · [网关示例](clients/go/examples/workflow/main.go) |
+| **Python (3.10+)** | `tool` / `create_agent` / `ask_knowledge` / `durable_workflow` / `DSHBridgeServer` | `run_app`（`Client` / `AsyncDshClient`）+ SSE | `Workflow` / `AsyncWorkflow` + `durable_workflow` | `report_partial` + `SyncConflictError` | `healthz/readyz/metrics` + `request_id` | [Python SDK](clients/python/README.md) · [进程内示例](clients/python/examples/inprocess.py) · [网关示例](clients/python/examples/workflow.py) |
 | **其他语言（HTTP）** | 不适用 | [OpenAPI 3.1](docs/openapi.json) + `Accept: text/event-stream` | 宿主另行提供审批 API | `reportPartial: true` | `GET /healthz` `/readyz` `/metrics` | [接口约定](docs/http.md#中文说明) · [兼容矩阵](docs/client-compatibility.md) |
 
 > 进程内模式下，TypeScript、Go 与 Python 均原生支持带 CAS 检查点与 `reconcileOnError` 回执对账的持久化审批流；接入共享 HTTP 网关时，跨服务共享的 PostgreSQL 检查点与模型凭据由 Node.js 宿主侧[持久化工作流](docs/durable.md)托管。SSE 传输状态、心跳及最终结果或错误；知识写入（`sync`）默认关闭，开启后仍由服务端强制绑定租户、来源与读者范围。
@@ -170,7 +181,7 @@ npm start -- 差旅报销
 | 企业 API、MCP Server | [业务工具](docs/node-api.zh-CN.md) · [MCP](docs/mcp.md#中文说明) | 显式声明对模型可见的工具，调用前校验业务权限并裁剪敏感输出 |
 | 团队操作规范 | [Agent Skills](docs/skills.md#中文说明) | 先列出名称与简介，仅加载宿主选中的技能正文，技能不改变调用权限 |
 | DSH 插件、原生工程 | [通用加载与原生入口](docs/dsh.md#中文说明) | 校验工具清单与版本锁定，复杂配置可交给上游原生客户端 |
-| 运维监控与追踪（main） | [可观测性与探针](docs/observability.md) | 可选健康检查、OpenTelemetry 和 Prometheus。业务服务需关联 HTTP 请求编号与内部审计编号 |
+| 运维监控与追踪 | [可观测性与探针](docs/observability.md) | 可选健康检查、OpenTelemetry 和 Prometheus。业务服务需关联 HTTP 请求编号与内部审计编号 |
 | 上线前检索题单 | [知识库验收台](apps/knowledge-check/README.md) · [离线 HTML](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/knowledge-check.html) | 用统一题单核对未命中、误召回与越权结果 |
 
 [端到端接入示例](docs/integrations.md#中文说明) 串联了 Dify 退货政策查询、Skill 指导下的 MCP 签收天数查询与 DSH 计算器插件，并覆盖无权读取与查询中途撤权测试。现有记录主要使用本地协议样例。请在[目标数据集](docs/rag.md)核对允许读取和拒绝读取的资料。
@@ -186,22 +197,22 @@ npm start -- 差旅报销
   </picture>
 </a>
 
-**[npm 正式版 @yuhangwu97/dsh-app-sdk@0.1.0](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.1.0)** · **[GitHub Release v0.1.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0)** · [离线归档与校验](docs/distribution.md#中文说明)。
+**[npm 正式版 @yuhangwu97/dsh-app-sdk@0.4.0](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.4.0)** · **[GitHub Release v0.4.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.4.0)** · [离线归档与校验](docs/distribution.md#中文说明)。
 
-使用 **Node.js 24.9+**，从 `v0.1.0` 源码运行完整售后示例并启动本机控制台：
+使用 **Node.js 24.9+**，从 `v0.4.0` 源码运行完整售后示例并启动本机控制台：
 
 ```sh
-git clone --branch v0.1.0 --depth 1 https://github.com/yuhangwu97/dsh-app-sdk.git
+git clone --branch v0.4.0 --depth 1 https://github.com/yuhangwu97/dsh-app-sdk.git
 cd dsh-app-sdk
 npm ci --ignore-scripts
 npm run demo:support
 node dist/cli.js console --demo
 ```
 
-已有业务项目可以直接从 npm 安装 [SDK 0.1.0](docs/distribution.md#中文说明) 启动控制台：
+已有业务项目可以直接从 npm 安装 [SDK 0.4.0](docs/distribution.md#中文说明) 启动控制台：
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.1.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.4.0
 npx --no-install dsh-app doctor
 npx --no-install dsh-app console --demo
 ```
@@ -221,20 +232,22 @@ npx --no-install dsh-app init pilot-finance ./expense-pilot
 
 ## 5 层严格单向架构与子路径导出
 
-以下子路径导出随 `@yuhangwu97/dsh-app-sdk@0.1.0` 提供（早期历史预览包 `0.1.0-dev.11` 仅含根入口、`/testing` 和 `/native`）。分层结构与依赖方向见[架构图](docs/assets/layers-architecture.svg)。
+以下子路径导出随 `@yuhangwu97/dsh-app-sdk@0.4.0` 提供（早期历史预览包 `0.1.0-dev.11` 仅含根入口、`/testing` 和 `/native`）。分层结构与依赖方向见[架构图](docs/assets/layers-architecture.svg)。
 
 | 子路径导出 | 层级 | 典型内容 |
 | --- | --- | --- |
 | `@yuhangwu97/dsh-app-sdk` | 根入口 | 完整常用 API（`createAgent`、`tool`、`dag`、`durableWorkflow`、`createTenantGateway` 等） |
+| `@yuhangwu97/dsh-app-sdk/app` | 应用入口 | `createApp`、`loadExtensions`、`createAppTasks`、`evaluateApp` 与 `compareAppEvaluations` |
+| `@yuhangwu97/dsh-app-sdk/client` · `/vercel` | 前端入口 | `createClient`、`createReactChat`、`createVueChat` / `createDshTransport` |
 | `@yuhangwu97/dsh-app-sdk/contracts` | L0 | 共享类型、错误码、身份/会话契约 |
 | `@yuhangwu97/dsh-app-sdk/runtime` | L1 | Agent、业务工具、MCP、Skills、插件加载 |
 | `@yuhangwu97/dsh-app-sdk/orchestration` | L2 | `dag()`、`workflow()`、`durableWorkflow()`、专家团队 |
 | `@yuhangwu97/dsh-app-sdk/knowledge` | L2 | 检索、Dify / RAGFlow、增量同步、评测与引用校验 |
-| `@yuhangwu97/dsh-app-sdk/connectors` | L2 | OpenAPI GET、飞书文档、Gitea 工单、PostgreSQL 视图 |
+| `@yuhangwu97/dsh-app-sdk/connectors` | L2 | OpenAPI GET 与受审 POST、飞书文档、Gitea 工单、PostgreSQL 视图 |
 | `@yuhangwu97/dsh-app-sdk/postgres` | L2 | PostgreSQL `FORCE RLS` 存储适配器 |
 | `@yuhangwu97/dsh-app-sdk/governance` | L3 | 组织权限、预算配额、审计日志、OpenTelemetry / Prometheus |
 | `@yuhangwu97/dsh-app-sdk/gateway` | L3 | 多租户网关、HTTP 处理器、`/healthz` `/readyz` `/metrics` |
-| `@yuhangwu97/dsh-app-sdk/tooling` | L4 | 验证工具、诊断与控制台辅助 |
+| `@yuhangwu97/dsh-app-sdk/tooling` | L4 | `startAppDebugger`、验证工具、诊断与控制台辅助 |
 | `@yuhangwu97/dsh-app-sdk/testing` · `/native` | 专用入口 | 离线 `scripted()` 脚本模型与测试桩 / 上游原生 DSH 入口 |
 
 详见 [架构规范与 ADR](docs/architecture.md) · [可观测性与健康探针](docs/observability.md) · [贡献指南](CONTRIBUTING.md)。

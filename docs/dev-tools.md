@@ -2,11 +2,11 @@
 
 ## dsh-app dev
 
-在源码仓库根目录使用 Node.js 24.9+。第一次运行先执行 `npm ci --ignore-scripts`。
+在已有 npm 项目中使用 Node.js 24.9+。
 
 ```sh
-npm run build:core
-node dist/cli.js dev
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.4.0
+npx --no-install dsh-app dev
 ```
 
 打开终端输出的 `origin`，点击「运行应用」。默认使用固定的订单 A41、退货条款和脚本模型，无需模型密钥。修改问题仍演示相同的业务步骤。可选 `--port 4320` 指定端口，默认使用随机端口。Ctrl+C 退出。
@@ -17,10 +17,10 @@ node dist/cli.js dev
 
 ## startAppDebugger
 
-要调试自己的应用，在本机可信的 ESM 文件中默认导出 `{ app, session }`，按需增加 `thread` 和 `query`。开启记忆必须设置线程。完整文件见 [debug.mjs](../examples/debug.mjs)。
+要调试自己的应用，在本机可信的 ESM 文件中默认导出 `{ app, session }`，按需增加 `thread` 和 `query`。开启记忆必须设置线程。可以将[示例模块](../examples/debug.mjs)保存为项目根目录的 `debug.mjs`。
 
 ```sh
-node dist/cli.js dev ./examples/debug.mjs --port 4320
+npx --no-install dsh-app dev ./debug.mjs --port 4320
 ```
 
 也可以在服务启动脚本中调用以下方法，结束时执行 `await inspector.close()`。

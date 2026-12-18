@@ -1,5 +1,7 @@
 name: Publish SDK packages
 on:
+  push:
+    tags: ['v0.4.0']
   workflow_dispatch:
     inputs:
       destination:
@@ -15,12 +17,49 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  github_release:
+    if: github.event_name == 'push' && github.event.created && github.repository == 'yuhangwu97/dsh-app-sdk' && github.ref == 'refs/tags/v0.4.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - name: Package the reviewed main revision
+        run: |
+          set -eu
+          test "$(git rev-parse origin/main)" = "$GITHUB_SHA"
+          test "$(git rev-parse "refs/tags/clients/go/$GITHUB_REF_NAME^{commit}")" = "$GITHUB_SHA"
+          test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+          git for-each-ref --format='%(contents)' "$GITHUB_REF" > notes.md
+          test -s notes.md
+          npm ci --ignore-scripts --no-fund --no-audit
+          npm run build
+          mkdir packages
+          npm pack --ignore-scripts --silent --pack-destination packages
+          (cd packages && sha256sum *.tgz > SHA256SUMS)
+          python3 scripts/check-release.py packages --npm-only
+      - name: Attach the verified archive and SHA-256 to the existing tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --latest \
+            --title "DSH App SDK $GITHUB_REF_NAME" --notes-file notes.md \
+            packages/*.tgz packages/SHA256SUMS
   verify:
+    needs: github_release
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.github_release.result == 'success') }}
     outputs:
       tag: ${{ steps.release.outputs.tag }}
       version: ${{ steps.release.outputs.version }}
     env:
-      NPM_ONLY: ${{ inputs.destination == 'check-npm' || inputs.destination == 'npm' }}
+      NPM_ONLY: ${{ github.event_name == 'push' || inputs.destination == 'check-npm' || inputs.destination == 'npm' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -74,7 +113,7 @@ jobs:
           path: packages/
           retention-days: 1
   npm:
-    if: inputs.destination == 'npm' || inputs.destination == 'both'
+    if: ${{ !cancelled() && needs.verify.result == 'success' && (github.event_name == 'push' || inputs.destination == 'npm' || inputs.destination == 'both') }}
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -109,7 +148,7 @@ jobs:
           echo "Check registry state and SHA-512 before retrying publication." >&2
           exit 1
   pypi:
-    if: inputs.destination == 'pypi' || inputs.destination == 'both'
+    if: ${{ !cancelled() && needs.verify.result == 'success' && (inputs.destination == 'pypi' || inputs.destination == 'both') }}
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -1,8 +1,10 @@
 # React and Vue chat components
 
-Use a [browser client](composed-app.en.md#createclient) with a ready-made view or build your own. The factories accept your framework instance. The HTTP client works without either framework. Build from main for these APIs.
+Use a [browser client](composed-app.en.md#createclient) with a ready-made view or build your own. The factories accept your framework instance. The HTTP client works without either framework. The factories are available from [SDK v0.4.0](quickstart.md).
 
 ## Local demo
+
+From the root of a v0.4.0 checkout, run the following commands.
 
 ```sh
 npm ci --ignore-scripts

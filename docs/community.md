@@ -6,7 +6,7 @@
 
 Run these commands from an npm project with the SDK installed. The SDK asks DSH for the tools and input schemas each plugin actually registers. A compatible plugin needs no SDK adapter, hardcoded tool names or hand-written manifest. Direct calls use a local scripted model and require no model API key.
 
-**Already installed the plugin with npm?** With a build of `main`, [reuse the application lockfile](plugin-compatibility.md#reuse-installed-npm-plugins) and declare the exact package and tool inventory in [plugins.json](../examples/installed-plugins.json). Omit `community` to resolve from the application's dependencies. The commands below use a separate store.
+**Already installed the plugin with npm?** With [SDK v0.4.0](distribution.md), [reuse the application lockfile](plugin-compatibility.md#reuse-installed-npm-plugins) and declare the exact package and tool inventory in [plugins.json](../examples/installed-plugins.json). Omit `community` to resolve from the application's dependencies. The commands below use a separate store.
 
 ## Try a calculation
 
@@ -66,7 +66,7 @@ The SDK runs the plugin array you pass. Filter it against the caller's permissio
 
 ## Limit a shared manifest to approved plugins
 
-**Available in `@yuhangwu97/dsh-app-sdk@0.1.0` and `main`.** (Older `dev.11` archives support `loadPlugins` above.) When several services share a reviewed manifest, use `loadApprovedPlugins` at startup to give each service only its approved packages. For example, an expense assistant can reuse the existing calculator without loading a separate document plugin.
+**Available since `@yuhangwu97/dsh-app-sdk@0.1.0`.** (Older `dev.11` archives support `loadPlugins` above.) When several services share a reviewed manifest, use `loadApprovedPlugins` at startup to give each service only its approved packages. For example, an expense assistant can reuse the existing calculator without loading a separate document plugin.
 
 ```js
 import { createAgent, loadApprovedPlugins } from '@yuhangwu97/dsh-app-sdk'

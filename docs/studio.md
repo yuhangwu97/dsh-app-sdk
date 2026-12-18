@@ -1,6 +1,6 @@
 # App market and Agent studio
 
-Start from nine general templates, connect nodes on a freeform canvas and [publish to an employee page, API or portal](publishing.md). The console ships in `@yuhangwu97/dsh-app-sdk@0.1.0` and runs on your machine. The site hosts documentation and downloads only.
+Start from nine general templates, connect nodes on a freeform canvas and [publish to an employee page, API or portal](publishing.md). The console ships in `@yuhangwu97/dsh-app-sdk@0.4.0` and runs on your machine. The site hosts documentation and downloads only.
 
 ## Run locally
 
@@ -16,7 +16,7 @@ To retain apps, documents and runs, use the [persistent deployment wizard](studi
 In an existing Node.js project, install `@yuhangwu97/dsh-app-sdk` directly from npm.
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.1.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.4.0
 npx --no-install dsh-app console --studio --port 18874 --app-port 18875
 ```
 

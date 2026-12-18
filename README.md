@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk"><img src="https://img.shields.io/badge/npm-v0.3.0-0ea5e9?style=flat-square" alt="npm v0.3.0"></a>
+  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.4.0"><img src="https://img.shields.io/badge/npm-v0.4.0-0ea5e9?style=flat-square" alt="npm v0.4.0"></a>
   <a href="#三语言能力一览"><img src="https://img.shields.io/badge/SDK-TS%20%C2%B7%20Go%20%C2%B7%20Python-10b981?style=flat-square" alt="TS · Go · Python"></a>
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/preview/"><img src="https://img.shields.io/badge/Playground-Live%20Demo-6366f1?style=flat-square" alt="Live Playground"></a>
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/articles/"><img src="https://img.shields.io/badge/Articles-9%20Deep--Dives-f59e0b?style=flat-square" alt="9 Engineering Articles"></a>
@@ -27,15 +27,19 @@
 
 **DSH App SDK** 是基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 构建的开源**企业级 AI Agent 应用开发框架（SDK）**。它把大模型调用、知识检索、多轮记忆、业务 API 工具、工作流编排、前端流式传输和生产可观测收拢进一套轻量、类型安全的开发接口里，帮你直接把 AI 能力嵌入现有业务系统。
 
-### 为什么选择 DSH App SDK？
+### [v0.4.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.4.0) 新增能力
 
-相比直接裸调模型 API 或拼装多个零散框架，它为生产级 AI 应用提供了一体化底座：
+用 [`loadExtensions`](https://yuhangwu97.github.io/dsh-app-sdk/docs/app-extensions/) 一次接入 Skill、已安装的插件和 MCP 工具，在 [React 或 Vue](https://yuhangwu97.github.io/dsh-app-sdk/docs/chat-ui/) 挂载聊天组件，用[本地调试器](https://yuhangwu97.github.io/dsh-app-sdk/docs/dev-tools/) 查看每一步的事件和用量。上线前可以[限制上下文、对比评测结果](https://yuhangwu97.github.io/dsh-app-sdk/docs/app-production/)，按需开启[长任务自动调度与恢复](https://yuhangwu97.github.io/dsh-app-sdk/docs/app-worker/)。
+
+原有 `createApp` 模式与 HTTP v1 调用保持兼容。自动调度默认关闭。想先看效果，按[快速开始](#快速开始)运行离线示例，无需模型密钥。
+
+### 为什么选择 DSH App SDK？
 
 - **极简组合，写一次多端复用**：一个 `createApp()` 即可按需组合知识库、会话记忆、业务工具、Skills 与插件；同一实例同时支持进程内直调、`app.generate()` Zod 强类型结构化输出、`app.stream()` 细粒度事件流，以及开箱挂载 HTTP/SSE 服务。
 - **零胶水对接现有企业生态**：支持从 OpenAPI 3.0/3.1 一键生成业务工具；内置 Markdown / PostgreSQL `pgvector` 混合检索并直连 Dify / RAGFlow；原生复用 **MCP**、**Agent Skills**、**DSH 社区插件**与任意 DeepSeek / OpenAI 兼容 / vLLM / Ollama 模型，前端提供零依赖 `/client` 与 Vercel AI SDK `useChat`（`/vercel`）。
-- **真·多语言一等支持 & 离线可测**：**TypeScript、Go 1.22+、Python 3.10+** 均同时支持**进程内直调**与**统一网关**双模式（Go 与 Python 零外部依赖）；内置确定性 `scripted()` 离线引擎，不花 Token 即可在本地和 CI 跑通端到端回归测试。
-- **面向生产的编排与工程可靠性**：原生内置 `workflow()`、`dag()` 并行分支、多 Agent `team()`、可断点续跑的持久化审批与回执对账，以及多租户隔离、宿主密钥边界、配额成本核算、审计与 OpenTelemetry / Prometheus 可观测性。
-- **SDK 优先，绝不绑架技术栈**：零前端依赖即可独立嵌入任何后端服务；配套的低代码应用工坊（Studio）与员工知识工作台（Workbench）完全可选。
+- **多语言接入与离线开发**：**TypeScript、Go 1.22+、Python 3.10+** 均同时支持**进程内直调**与**统一网关**双模式（Go 与 Python 零外部依赖）；内置确定性 `scripted()` 离线引擎，不花 Token 即可在本地和 CI 跑通端到端回归测试。
+- **面向生产的编排与工程可靠性**：原生内置 `workflow()`、`dag()` 并行分支、多 Agent `createAgentTeam()`、可断点续跑的持久化审批与回执对账，以及多租户隔离、宿主密钥边界、配额成本核算、审计与 OpenTelemetry / Prometheus 可观测性。
+- **按需接入前端**：零前端依赖即可独立嵌入任何后端服务；配套的低代码应用工坊（Studio）与员工知识工作台（Workbench）完全可选。
 
 ---
 
@@ -50,7 +54,7 @@
 | **3. 人工审批与持久化回执对账** | • **工具级人工审批**：在 `tool({ approval, readReceipt })` 或 `openapi({ writes })` 声明审批门禁后，模型发起写操作自动中断生成并返回 `runId`，由同租户另一获权审批人通过 `app.resume()` 决定 `approve` / `reject` / `reconcile`<br>• **防重复写入的持久化编排**：基于原子 CAS 检查点（支持内存与 PostgreSQL）与确定性 `Idempotency-Key`，下游超时或丢响应时通过 `readReceipt` 核对权威回执，绝不盲目重发<br>• **多步工作流与多 Agent**：内置 `workflow()`、`dag()` 并行/条件分支、`createAgentTeam()` 与 `durableWorkflow()` | [`@yuhangwu97/dsh-app-sdk/orchestration`](docs/tool-approval.md)<br>[工具级审批](docs/tool-approval.md) · [持久化工作流](docs/durable.md) |
 | **4. 企业知识库与多租户隔离** | • **数据库级行级隔离**：PostgreSQL `FORCE RLS` 按 `read` / `ingest` / `workflow` 分权强制租户隔离，支持汉字二元分词 + `pgvector` RRF 混合检索与断点续传增量同步<br>• **开箱即用与外部 RAG**：支持内联 Markdown 内存检索，也可直接挂载 Dify / RAGFlow 现有知识库<br>• **强制引用与全量复核**：带引用问答在输出前全量复核模型见过的全部段落权限与版本，权限撤销或证据不足自动拒答（`INSUFFICIENT_EVIDENCE`） | [`@yuhangwu97/dsh-app-sdk/knowledge`](docs/rag.md)<br>[PostgreSQL 适配器](docs/postgres.md#接入指南) · [增量同步](docs/sync.md) |
 | **5. 零信任安全、治理与可观测** | • **零信任隔离边界**：真实 LLM API Key 与业务凭据仅留在宿主；通过 `127.0.0.1` 临时回环代理隔离零凭据 DSH 子进程<br>• **企业级治理**：无缓存 RFC 7662 OIDC 自省、多租户并发限流与配额、部门/应用/员工预算控制、防篡改 HMAC 审计日志<br>• **零依赖生产可观测**：原生提供 `/healthz` `/readyz` `/metrics`、OpenTelemetry Trace 导出、Prometheus 指标与六项生产验收套件 | [`@yuhangwu97/dsh-app-sdk/governance`](docs/observability.md)<br>[安全模型](SECURITY.md) · [可观测性](docs/observability.md) · [审计日志](docs/audit.md) |
-| **6. 多语言、前端传输与生态复用** | • **浏览器与 Vercel AI SDK**：零依赖 `/client`（Fetch/SSE + `ClientError`）与 `/vercel`（`createDshTransport` 结构兼容 `ai@7` `useChat`，零 React/`ai` 依赖）<br>• **Go & Python 全能力对等**：Go 1.22+ 与 Python 3.10+ 均为纯标准库零外部依赖，均同时支持**进程内直调**（含完成原因拦截与本地 DSH 回环桥）与**多租户网关客户端**<br>• **全生态插件复用**：原生接入 MCP、Agent Skills、DSH 社区插件（含隔离信任安装与批量兼容性验收）及任意 OpenAI 兼容 / DeepSeek / vLLM / Ollama 模型 | [`/client` · `/vercel`](docs/app.md#browser-and-ui-transport) · [Go](clients/go/README.md) · [Python](clients/python/README.md)<br>[MCP](docs/mcp.md) · [Skills](docs/skills.md) · [DSH 插件](docs/community.md#中文说明) |
+| **6. 多语言、前端传输与生态复用** | • **浏览器与 Vercel AI SDK**：零依赖 `/client`（Fetch/SSE + `ClientError`）与 `/vercel`（`createDshTransport` 结构兼容 `ai@7` `useChat`，零 React/`ai` 依赖）<br>• **Go 和 Python 标准库客户端**：Go 1.22+ 与 Python 3.10+ 均为纯标准库零外部依赖，均同时支持**进程内直调**（含完成原因拦截与本地 DSH 回环桥）与**多租户网关客户端**<br>• **全生态插件复用**：原生接入 MCP、Agent Skills、DSH 社区插件（含隔离信任安装与批量兼容性验收）及任意 OpenAI 兼容 / DeepSeek / vLLM / Ollama 模型 | [`/client` · `/vercel`](docs/app.md#browser-and-ui-transport) · [Go](clients/go/README.md) · [Python](clients/python/README.md)<br>[MCP](docs/mcp.md) · [Skills](docs/skills.md) · [DSH 插件](docs/community.md#中文说明) |
 
 ---
 
@@ -64,7 +68,7 @@
 - **核心层（受信任宿主运行时与多租户网关）**：集中托管 OIDC/TOCTOU 鉴权、配额预算与 HMAC 审计，运行 `createApp` / 组合式应用 / 工具级审批 / DAG 编排，并通过 `127.0.0.1` 临时回环代理隔离零凭据 DSH 子进程。
 - **资产层（企业现有生态）**：统一接入 PostgreSQL `FORCE RLS` + `pgvector`、Dify / RAGFlow 知识库，DeepSeek / OpenAI 兼容 / vLLM / Ollama 模型，以及 OpenAPI 业务服务、MCP、Skills 与 DSH 插件。
 
-> 深入阅读[架构设计与 5 项 ADR](docs/architecture.md)（含[零信任安全边界图](docs/assets/security-boundary.svg)、[5 层严格单向依赖图](docs/assets/layers-architecture.svg)与 CI 门禁 `npm run check:layers`：130 文件 0 违规）。
+> 深入阅读[架构设计与 5 项 ADR](docs/architecture.md)（含[零信任安全边界图](docs/assets/security-boundary.svg)、[5 层严格单向依赖图](docs/assets/layers-architecture.svg)与 CI 门禁 `npm run check:layers`）。
 
 ---
 
@@ -75,8 +79,11 @@
 环境要求 **Node.js 24.9+**（离线归档与 SHA-256 见[分发说明](docs/distribution.md#中文说明)，按层子路径导入见[架构设计](docs/architecture.md)）：
 
 ```sh
-npm install @yuhangwu97/dsh-app-sdk
+npm install --save-exact @yuhangwu97/dsh-app-sdk@0.4.0
+npx --no-install dsh-app dev
 ```
+
+打开终端输出的本机地址，点击「运行应用」，查看订单示例的检索、工具调用和引用。示例使用脚本模型，按 Ctrl+C 退出。下面的集成代码需要宿主提供鉴权函数、会话、模型和查单工具。
 
 ### 1. 组合式应用：知识 + 记忆 + 业务工具 + 结构化输出（`/app`）
 
@@ -254,7 +261,7 @@ npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}' 
 
 ### 3. 从业务接入到本地调试
 
-以下功能需要使用最新主干源码。在仓库根目录安装依赖后执行 `npm run dev`，打开终端给出的地址即可查看一次完整的离线运行。使用自己的应用时，参考[本地调试器](docs/dev-tools.md)。
+安装 npm 包后，在可信的本地模块中默认导出 `{ app, session }`，执行 `npx --no-install dsh-app dev ./debug.mjs` 即可[调试自己的应用](docs/dev-tools.md)。运行仓库示例时，在 [v0.4.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.4.0) 根目录依次执行 `npm ci --ignore-scripts` 和 `npm run build`。
 
 | 目标 | 最短接入方式 | 示例 |
 | --- | --- | --- |
@@ -265,6 +272,8 @@ npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}' 
 | 后台执行和故障恢复 | [createAppTasks + scheduler](docs/app-worker.md) 按租约领取，结果未知时查原单 | [双进程恢复示例](examples/app-worker.mjs) |
 | 评估上线能力 | [持续压测](docs/app-load.md) 和 [真实模型验证](docs/app-live.md) | [吞吐与延迟](docs/app-load-results.json) · [模型结果](docs/app-live-results.json) |
 
+跨进程恢复要用共享持久化存储，宿主按 `deliveryId` 去重交付。写入结果未知时先查原单，只有显式声明只读的任务才允许自动重试执行。表中报告记录本机压测和本机 Qwen 模型验证，生产容量需在目标部署单独测量。
+
 ---
 
 <a id="三语言能力一览"></a><a id="three-language-sdk"></a>
@@ -273,12 +282,12 @@ npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}' 
 
 **TypeScript、Go、Python** 均同时支持**进程内直调**与**多租户 HTTP/SSE 网关**双模式，并配合零依赖前端传输层与 OpenAPI 3.1 契约（完整矩阵见[客户端兼容性](docs/client-compatibility.md)）：
 
-| 语言 / 运行时 | 进程内模式（零网关 / 零外部依赖） | HTTP 网关 / 传输模式 | 文档与示例 |
+| 语言 / 运行时 | 进程内模式 | HTTP 网关 / 传输模式 | 文档与示例 |
 | --- | --- | --- | --- |
 | **TypeScript / Node.js 24.9+** | `createApp`（组合 / 单操作）· `generate` · `stream` · `openapi` · `tool({ approval })` · `askKnowledge` · `dag()` · `durableWorkflow` | `POST /v1/app` · 多租户 `/v1/*` HTTP/SSE 宿主 · `/healthz` `/readyz` `/metrics` · OTel | [组合式应用](docs/composed-app.md) · [OpenAPI 工具](docs/openapi-tools.md) · [Node.js 指南](docs/node-api.zh-CN.md) |
-| **浏览器 / React UI** | 不适用（零模型密钥前端） | `/client`（`createClient` 事件流与 `ClientError`）· `/vercel`（`createDshTransport` 对接 `useChat`） | [浏览器与 Vercel 接入](docs/app.md#browser-and-ui-transport) · [网页模板](examples/templates/web.html) |
-| **Go 1.22+** | `NewTool` · `NewAgent` · `AskKnowledge` · `NewDurableWorkflow` · `StartDSHBridge` | 标准库 `Client` · `AskQuestion` · 6 大接口 · `Workflow` / `Parallel` · SSE · `AsSyncConflict` | [Go SDK](clients/go/README.md) · [进程内示例](clients/go/examples/inprocess/main.go) · [单问题问答](clients/go/examples/ask/main.go) |
-| **Python 3.10+** | `tool` · `create_agent` · `ask_knowledge` · `durable_workflow` · `DSHBridgeServer`（同步/异步） | `Client` / `AsyncDshClient` · `ask_question` · 6 大接口 · `AsyncWorkflow` · `SyncConflictError` | [Python SDK](clients/python/README.md) · [进程内示例](clients/python/examples/inprocess.py) · [单问题问答](clients/python/examples/ask.py) |
+| **浏览器 / React / Vue** | 不适用（零模型密钥前端） | `/client`（`createClient` 事件流与 `ClientError`）· [`createReactChat` / `createVueChat`](docs/chat-ui.md) · `/vercel`（`createDshTransport` 对接 `useChat`） | [浏览器与 Vercel 接入](docs/app.md#browser-and-ui-transport) · [网页模板](examples/templates/web.html) |
+| **Go 1.22+** | `NewTool` · `NewAgent` · `AskKnowledge` · `NewDurableWorkflow` · `StartDSHBridge` | 标准库 `Client` · `RunApp` · `AskQuestion` · 6 大接口 · `Workflow` / `Parallel` · SSE · `AsSyncConflict` | [Go SDK](clients/go/README.md) · [进程内示例](clients/go/examples/inprocess/main.go) · [单问题问答](clients/go/examples/ask/main.go) |
+| **Python 3.10+** | `tool` · `create_agent` · `ask_knowledge` · `durable_workflow` · `DSHBridgeServer`（同步/异步） | `Client` / `AsyncDshClient` · `run_app` · `ask_question` · 6 大接口 · `AsyncWorkflow` · `SyncConflictError` | [Python SDK](clients/python/README.md) · [进程内示例](clients/python/examples/inprocess.py) · [单问题问答](clients/python/examples/ask.py) |
 | **其他语言（HTTP）** | 不适用（网关契约） | [OpenAPI 3.1](docs/openapi.json) · [组合应用契约](docs/composed.openapi.json) · `reportPartial` | [HTTP 协议](docs/http.md#中文说明) · [兼容矩阵](docs/client-compatibility.md) |
 
 ---

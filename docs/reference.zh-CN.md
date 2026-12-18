@@ -2,7 +2,7 @@
 
 ## TypeScript 应用开发速查
 
-以下组合应用能力需要[从主干构建](quickstart.zh-CN.md#从源码运行订单助手)。先在服务端创建一次应用，每个请求选择一种执行方式。已使用 `mode` 的项目可以继续用[单操作入口](app.md)。
+[安装 SDK v0.4.0](quickstart.zh-CN.md) 后即可使用以下入口。先在服务端创建一次应用，每个请求选择一种执行方式。已使用 `mode` 的项目可以继续用[单操作入口](app.md)。
 
 | 我要做什么 | 调用入口 | 结果和约束 |
 | --- | --- | --- |
@@ -13,7 +13,7 @@
 | 让另一位有权用户批准退款 | [tool](tool-approval.md#tool) → [app.resume](tool-approval.md#appresume) | 保存 `runId`，按原单批准、拒绝或核对回执。网络中断后不要重复提交 |
 | 一次加载扩展 | [loadExtensions](app-extensions.md#loadextensions) | 在启动时加载已审核插件、Skill 和业务工具，MCP 连接由宿主管理 |
 | 嵌入 React 或 Vue 页面 | [DshChat](chat-ui.md#dshchat) 或 [useDshChat](chat-ui.md#usedshchat) | 通过框架工厂接入同一个客户端 |
-| 查看本地运行过程 | [npm run dev](dev-tools.md) | 先运行离线示例，再显式传入可信应用模块 |
+| 查看本地运行过程 | [dsh-app dev](dev-tools.md) | 先运行离线示例，再显式传入可信应用模块 |
 | 控制成本和执行长任务 | [context、createAppTasks](app-production.md) | 设定上下文预算，用任务号领取、查询和取消 |
 | 比较两个版本 | [evaluateApp](app-production.md#evaluateapp) | 对照相同样本集的通过率、P95、用量和退步样本 |
 | 从 Go 或 Python 调用 | [RunApp、run_app](client-compatibility.md#中文说明) | 同一条 HTTP 路由支持 JSON 和 SSE |
@@ -24,7 +24,7 @@
 
 ## 应该调用哪个方法
 
-使用 Node.js 24.9+ 时，从 `@yuhangwu97/dsh-app-sdk` 导入所需方法。以下参考对应 `@yuhangwu97/dsh-app-sdk@0.1.0`，[安装说明](node-api.zh-CN.md#将包引入现有应用)包含 npm 安装与离线归档方式。
+使用 Node.js 24.9+ 时，从 `@yuhangwu97/dsh-app-sdk` 导入所需方法。以下参考对应 `@yuhangwu97/dsh-app-sdk@0.4.0`，[安装说明](node-api.zh-CN.md#将包引入现有应用)包含 npm 安装与离线归档方式。
 
 | 业务需求 | 调用顺序 | 怎样判断成功 |
 | --- | --- | --- |

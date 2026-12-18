@@ -2,7 +2,7 @@
 
 Select operations from a reviewed OpenAPI 3.0.x or 3.1.x document at server startup. The generator returns `BusinessTool[]` in the order of `include`. GET tools work with `createApp` or `createAgent`. POST tools require explicit write policies and a [composed application](composed-app.en.md) with approvals.
 
-Build `main` with Node.js 24.9+ using the [source build instructions](composed-app.en.md). The [read example](../examples/openapi-tools.mjs) and [refund example](../examples/openapi-approval.mjs) start temporary loopback services and need no provider key.
+Build the `v0.4.0` checkout with Node.js 24.9+ using the [source build instructions](composed-app.en.md). The [read example](../examples/openapi-tools.mjs) and [refund example](../examples/openapi-approval.mjs) start temporary loopback services and need no provider key.
 
 ```sh
 node examples/openapi-tools.mjs

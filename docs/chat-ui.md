@@ -1,6 +1,6 @@
 # React 与 Vue 聊天组件
 
-已有 [createClient](composed-app.md#createclient) 的页面可以直接挂载 `DshChat`，或用 `useDshChat` 自建消息列表和输入框。两个入口都从 `@yuhangwu97/dsh-app-sdk/client` 导入，传入宿主使用的框架。单独使用 HTTP 客户端无需安装 React 或 Vue。以下示例使用主干源码，v0.3.0 包不含这些入口。
+已有 [createClient](composed-app.md#createclient) 的页面可以直接挂载 `DshChat`，或用 `useDshChat` 自建消息列表和输入框。两个入口都从 `@yuhangwu97/dsh-app-sdk/client` 导入，传入宿主使用的框架。单独使用 HTTP 客户端无需安装 React 或 Vue。框架工厂从 [SDK v0.4.0](quickstart.zh-CN.md) 开始提供。
 
 ## 本地体验
 

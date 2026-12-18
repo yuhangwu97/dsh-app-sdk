@@ -1,22 +1,22 @@
 # Enterprise console · 企业管理控制台
 
-[0.1.0 自由画布](studio.zh-CN.md) · [应用发布和企业配额](publishing.zh-CN.md) · [Enterprise app studio](studio.md) · [Publishing and tenant policy](publishing.md)
+[自由画布](studio.zh-CN.md) · [应用发布和企业配额](publishing.zh-CN.md) · [Enterprise app studio](studio.md) · [Publishing and tenant policy](publishing.md)
 
 用管理控制台核对成员角色、应用预算、审批和操作记录。先用 Node.js 24.9+ 在本机试用，示例只监听回环地址，退出后清空数据。请勿通过代理公开演示环境。实际部署需使用独立来源、服务端会话和租户专属存储。
 
 [生产验收](production.md) · [授权策略](organization.md) · [PostgreSQL 测试](../test/integration/console-postgres.test.mjs) · [HTTP 测试](../test/console-http.test.mjs)
 
-Use Node.js 24.9+ and [`@yuhangwu97/dsh-app-sdk@0.1.0`](distribution.md). The demo binds to loopback and stores synthetic data in memory. It includes administrator, reviewer and read-only auditor sessions. Never publish the demo through a proxy. For an actual deployment, use a dedicated origin, a server-side session resolver and a tenant-bound store. The static documentation site has no connection to your console.
+Use Node.js 24.9+ and [`@yuhangwu97/dsh-app-sdk@0.4.0`](distribution.md). The demo binds to loopback and stores synthetic data in memory. It includes administrator, reviewer and read-only auditor sessions. Never publish the demo through a proxy. For an actual deployment, use a dedicated origin, a server-side session resolver and a tenant-bound store. The static documentation site has no connection to your console.
 
 ## 本地体验
 
-先按[安装指南](distribution.md#中文说明)从 npm 安装 `@yuhangwu97/dsh-app-sdk@0.1.0`，在业务项目目录执行以下命令。浏览器打开终端输出的地址。端口被占用时省略 `--port 18773` 即可自动分配。
+先按[安装指南](distribution.md#中文说明)从 npm 安装 `@yuhangwu97/dsh-app-sdk@0.4.0`，在业务项目目录执行以下命令。浏览器打开终端输出的地址。端口被占用时省略 `--port 18773` 即可自动分配。
 
 ```sh
 npx --no-install dsh-app console --demo --port 18773
 ```
 
-也可以在 `v0.1.0` 源码根目录直接构建并启动。两种方式任选其一。
+也可以在 `v0.4.0` 源码根目录直接构建并启动。两种方式任选其一。
 
 ```sh
 npm ci --ignore-scripts

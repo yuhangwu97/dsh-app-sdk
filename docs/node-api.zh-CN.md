@@ -1,6 +1,6 @@
 # Node.js 接入指南
 
-主干功能请看[五项常见任务](reference.zh-CN.md#typescript-应用开发速查)和[订单助手示例](composed-app.md)。下文固定版本的安装说明用于原有接口。
+组合式应用请看[应用开发速查](reference.zh-CN.md#typescript-应用开发速查)和[订单助手示例](composed-app.md)。下文演示直接使用 Agent 和业务工具。
 
 在已有 Node.js 服务中嵌入 SDK，先用本地数据跑通订单查询，再接入有读者权限的退货政策。两个示例均可独立运行，无需模型密钥。想直接运行带界面的应用，请看[快速开始](quickstart.zh-CN.md)。
 
@@ -8,10 +8,10 @@
 
 使用 **Node.js 24.9+** 和 npm。运行 Agent 时，宿主需要允许启动 DSH 子进程、写临时目录以及监听本机回环端口。下文都在安装 SDK 的项目根目录操作。
 
-在已有项目中运行以下命令直接从 [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.1.0) 安装。在空目录试用时，先执行 `npm init -y`。
+在已有项目中运行以下命令直接从 [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.4.0) 安装。在空目录试用时，先执行 `npm init -y`。
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.1.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.4.0
 ```
 
 如需离线归档与 SHA-256 校验，请查看[安装与分发说明](distribution.md#中文说明)，并保留 `package-lock.json`。下面使用 ESM，文件扩展名为 `.mjs`。TypeScript 项目可直接使用包内的类型声明。

@@ -2,11 +2,11 @@
 
 ## dsh-app dev
 
-Use Node.js 24.9+ from the repository root. Install dependencies with `npm ci --ignore-scripts` first.
+Use Node.js 24.9+ in an npm project.
 
 ```sh
-npm run build:core
-node dist/cli.js dev
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.4.0
+npx --no-install dsh-app dev
 ```
 
 Open the printed `origin` and click **运行应用**. The offline demo always uses order A41, a seven-day policy and a scripted model. No model credentials are needed. Choose a port with `--port 4320` or let the OS pick one. Use Ctrl+C to exit.
@@ -17,7 +17,7 @@ The timeline shows elapsed milliseconds for [app.stream](runtime-events.en.md#ap
 
 ## startAppDebugger
 
-Provide a trusted local ESM module with a default export of `{ app, session }`. Include `thread` for memory, and optionally `query` for knowledge. Try the [local module](../examples/debug.mjs) with `node dist/cli.js dev ./examples/debug.mjs --port 4320`.
+Provide a trusted local ESM module with a default export of `{ app, session }`. Include `thread` for memory, and optionally `query` for knowledge. Save the [example module](../examples/debug.mjs) as `debug.mjs` in your project root and run `npx --no-install dsh-app dev ./debug.mjs --port 4320`.
 
 For programmatic use, start the inspector in your server process and call `await inspector.close()` when done.
 

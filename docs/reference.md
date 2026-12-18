@@ -2,7 +2,7 @@
 
 ## TypeScript application methods
 
-[Build main from source](quickstart.md#run-the-order-assistant-from-source) to use these application features. Create one server-side application and select one execution method per request. Existing [explicit modes](app.md) keep their routes and results.
+[Install SDK v0.4.0](quickstart.md) to use these application features. Create one server-side application and select one execution method per request. Existing [explicit modes](app.md) keep their routes and results.
 
 | Task | Entry points | What to expect |
 | --- | --- | --- |
@@ -13,7 +13,7 @@
 | Ask a second user to review a refund | [tool](tool-approval.en.md#tool) → [app.resume](tool-approval.en.md#appresume) | Save the original `runId` for approval, rejection or reconciliation. Never resend an interrupted write. |
 | Load reviewed extensions | [loadExtensions](app-extensions.en.md#loadextensions) | Resolve Skills, plugins and business tools at startup |
 | Embed React or Vue | [DshChat](chat-ui.en.md#dshchat) or [useDshChat](chat-ui.en.md#usedshchat) | Connect one browser client |
-| Inspect a local run | [npm run dev](dev-tools.en.md) | Start offline or select a local module |
+| Inspect a local run | [dsh-app dev](dev-tools.en.md) | Start offline or select a local module |
 | Limit context and queue work | [context, createAppTasks](app-production.en.md) | Budget history and claim tasks by ID |
 | Compare versions | [evaluateApp](app-production.en.md#evaluateapp) | Check pass rate, p95 latency, usage and regressions |
 | Call from Go or Python | [RunApp, run_app](client-compatibility.md) | Use JSON or SSE on the same route |
@@ -24,7 +24,7 @@ The [POST /v1/app contract](composed.openapi.json) accepts input, a thread and a
 
 ## Choose a method
 
-Import the functions you need from `@yuhangwu97/dsh-app-sdk` with Node.js 24.9+. This reference covers `@yuhangwu97/dsh-app-sdk@0.1.0`. See [installation options](quickstart.md#choose-your-integration).
+Import the functions you need from `@yuhangwu97/dsh-app-sdk` with Node.js 24.9+. This reference covers `@yuhangwu97/dsh-app-sdk@0.4.0`. See [installation options](quickstart.md#choose-your-integration).
 
 | Goal | Call sequence | What to check |
 | --- | --- | --- |

@@ -1,8 +1,29 @@
 # Integration quickstart
 
+## Try v0.4.0 with npm
+
+Use Node.js 24.9+ in an existing npm project. In an empty directory, run `npm init -y` first.
+
+```sh
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.4.0
+npx --no-install dsh-app dev
+```
+
+Open the printed loopback URL and click **运行应用** to inspect the tool call, policy citation and reply for order A41. The demo uses synthetic data and a scripted model without a key. Press Ctrl+C to stop. To [inspect your own app](dev-tools.en.md), pass a trusted local module.
+
+| Next step | Where to start |
+| --- | --- |
+| Look up an order, cite a policy and return typed fields | [createApp and app.generate](composed-app.en.md), with optional [OpenAPI tools](openapi-tools.en.md) and [write approval](tool-approval.en.md) |
+| Reuse extensions | [loadExtensions](app-extensions.en.md) loads Skills, reviewed plugins and business tools at startup |
+| Embed chat in an existing page | [React and Vue components](chat-ui.en.md) share the [HTTP/SSE client](composed-app.en.md#createclient) |
+| Run work in the background and recover after restart | Configure `scheduler` on [createAppTasks](app-worker.en.md), persist jobs and reconcile delivery receipts |
+| Assess readiness | Compare [context budgets and evaluations](app-production.en.md), then review [load measurements](app-load.en.md) and [live model answers](app-live.en.md) separately |
+
+Existing `mode` applications and manually claimed tasks keep their APIs. Go and Python clients share the [HTTP v1 contract](client-compatibility.md). See [distribution](distribution.md) for installation by language.
+
 ## Run the order assistant from source
 
-Use Node.js 24.9+ in a checkout of `main`. The example uses synthetic data and a local scripted response. It needs no model key, database or Docker.
+Use Node.js 24.9+ in a [v0.4.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.4.0). The example uses synthetic data and a local scripted response. It needs no model key, database or Docker.
 
 ```sh
 npm ci --ignore-scripts
@@ -14,9 +35,9 @@ The example returns `{ eligible: true, daysLeft: 4 }` and a citation to `returns
 
 To use this build in another service, run `npm pack --ignore-scripts` at the SDK root and install the resulting archive from the service with `npm install /absolute/path/to/package.tgz`. Record the Git commit since a source build can share a version number with a release.
 
-Start with [composition](composed-app.en.md), then choose a method from the [five common tasks](reference.md#typescript-application-methods). For a single operation, keep the [explicit mode](app.md). The workbench and pinned packages below have their own versions.
+Start with [composition](composed-app.en.md), then choose a method from the [application methods](reference.md#typescript-application-methods). For a single operation, keep the [explicit mode](app.md). The workbench and pinned packages below have their own versions.
 
-**First visit?** Start a local workbench, find the expense deadline and replace the sample handbook. No model key, database or Docker required. Already have a Node.js project? [Choose your integration](#choose-your-integration).
+**Prefer a workbench?** Start a local workbench, find the expense deadline and replace the sample handbook. No model key, database or Docker required. Already have a Node.js project? [Choose your integration](#choose-your-integration).
 
 ## Create an enterprise workbench
 
@@ -103,10 +124,10 @@ The following paths are alternatives to the ZIP. Already running the workbench? 
 
 ### TypeScript
 
-Install `@yuhangwu97/dsh-app-sdk@0.1.0` directly from [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.1.0) in an existing npm project. In a fresh directory run `npm init -y` first. Offline archives and checksums are listed in [distribution](distribution.md).
+Install `@yuhangwu97/dsh-app-sdk@0.4.0` directly from [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.4.0) in an existing npm project. In a fresh directory run `npm init -y` first. Offline archives and checksums are listed in [distribution](distribution.md).
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.1.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.4.0
 ```
 
 For in-process search, save the following as `demo.mjs`. Running `node demo.mjs` should print the seven-day return policy. [Node.js API](node-api.md)
@@ -130,7 +151,7 @@ If you download the workspace ZIP or an offline TGZ instead of installing from n
 
 ## Start from a template
 
-Once the parent project has the 0.1.0 SDK installed, use the CLI to create the same project as the ZIP. Choose a directory that does not yet exist.
+Once the parent project has the 0.4.0 SDK installed, use the CLI to create the same project as the ZIP. Choose a directory that does not yet exist.
 
 ```sh
 npx --no-install dsh-app init enterprise my-service

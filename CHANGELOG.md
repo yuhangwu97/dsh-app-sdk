@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-18
+
+**Upgrade** with `npm install --save-exact @yuhangwu97/dsh-app-sdk@0.4.0` on Node.js 24.9+. Explicit application modes, the composed HTTP v1 contract and manual task processing remain available. Scheduling is opt-in. For persistent recovery, configure shared storage and an idempotent delivery handler.
+
+**升级说明**　原有 `createApp` 调用、手动任务和 HTTP v1 客户端可继续使用。通过 [扩展加载](docs/app-extensions.md) 接入工具，在 [本地调试器](docs/dev-tools.md) 检查执行过程，使用 [React 或 Vue](docs/chat-ui.md) 对接页面。启用 [自动调度](docs/app-worker.md) 前请配置幂等交付和回执核对。参见 [压测采样](docs/app-load.md) 与 [真实模型联调](docs/app-live.md) 的适用范围。
+
 ### Added
 
 - [Optional automatic task scheduling](docs/app-worker.en.md) with atomic claims, lease renewal, bounded read-only retries, receipt reconciliation and graceful shutdown. Manual tasks keep their existing contract.
@@ -171,9 +177,12 @@ Published [`@yuhangwu97/dsh-app-sdk@0.1.0`](https://www.npmjs.com/package/@yuhan
 
 ### Added
 
-- Multi-language workflow support across TypeScript/Node.js, Go, Python, and Java 17 / Spring Boot (later removed in `[Unreleased]`), plus starter enterprise application templates ([`clients/go/README.md`](clients/go/README.md), [`clients/python/README.md`](clients/python/README.md)).
+- Multi-language workflow support across TypeScript/Node.js, Go, Python, and Java 17 / Spring Boot (removed in [0.2.0]), plus starter enterprise application templates ([`clients/go/README.md`](clients/go/README.md), [`clients/python/README.md`](clients/python/README.md)).
 
-[Unreleased]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.1.0-dev.11...v0.1.0
 [0.1.0-dev.11]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.1.0-dev.10...v0.1.0-dev.11
 [0.1.0-dev.10]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.1.0-dev.9...v0.1.0-dev.10
