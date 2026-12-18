@@ -25,16 +25,17 @@
 
 ## What Is DSH App SDK?
 
-**DSH App SDK** is an open-source **enterprise AI Agent SDK** built on [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness). It connects LLMs to your existing business APIs, private knowledge bases, multi-tenant authorization rules, and human approval gates with minimal boilerplate.
+**DSH App SDK** is an open-source **enterprise AI Agent application SDK** built on [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness). It brings model execution, knowledge retrieval, conversation memory, business API tools, workflow orchestration, browser streaming, and production observability together under one cohesive, strongly typed API.
 
-### Why Use It Instead of Raw LLM Calls or Generic Agent Frameworks?
+### Why Choose DSH App SDK?
 
-Production enterprise agents fail on **security and reliability**, not prompt syntax:
+Instead of wiring raw LLM calls and half a dozen disconnected libraries together, you get a production-ready foundation out of the box:
 
-- **Zero credential leakage**: LLM API keys, database pools, and user sessions stay strictly inside your trusted host process; the isolated DSH subprocess runs without credentials and disables built-in shell/FS tools by default.
-- **Mid-flight revocation defense (TOCTOU)**: Caller identity, tenant grants, and document reader scopes are re-checked at admission, before model calls, around every tool invocation, and during citation reload.
-- **No blind retries on side effects**: High-risk writes (refunds, ledger mutations) declare **tool-level human approval**, deterministic `Idempotency-Key`s, and **authoritative receipt reconciliation**—so timeouts or lost replies check the downstream ledger instead of double-executing.
-- **SDK-first, zero UI lock-in**: Core **TypeScript, Go, and Python SDKs** each support both **in-process execution** and a shared **multi-tenant HTTP/SSE gateway**; the bundled App Studio and Knowledge Workbench are purely optional companions.
+- **One composable API, multiple delivery paths**: Define `createApp()` once to combine knowledge, memory, tools, Skills, and plugins—and get in-process calls, Zod-typed `app.generate()` structured output, real-time `app.stream()` events, and a ready-to-mount HTTP/SSE handler from the same instance.
+- **Connect your existing stack with minimal glue**: Generate business tools directly from OpenAPI 3.0/3.1 specs; query inline Markdown, PostgreSQL `pgvector` hybrid search, or existing Dify / RAGFlow bases; reuse **MCP**, **Agent Skills**, **DSH plugins**, and any DeepSeek / OpenAI-compatible / vLLM / Ollama model; plug into browsers with zero-dep `/client` or Vercel AI SDK `useChat` (`/vercel`).
+- **True polyglot parity & offline testability**: **TypeScript, Go 1.22+, and Python 3.10+** all support both **in-process execution** and the **shared HTTP/SSE gateway** (pure stdlib, zero external deps in Go & Python). A deterministic `scripted()` engine lets you run full end-to-end tests in CI with zero API keys.
+- **Production orchestration & engineering reliability**: Ships with `workflow()`, parallel/branching `dag()`, multi-agent `createAgentTeam()`, resumable human approvals with receipt reconciliation, plus multi-tenant isolation, host-owned credentials, quotas, cost tracking, audit trails, and OpenTelemetry / Prometheus observability.
+- **SDK-first, zero UI lock-in**: Zero frontend dependencies to embed in any backend service; the bundled App Studio and Knowledge Workbench are purely optional companions.
 
 ---
 

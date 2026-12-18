@@ -25,16 +25,17 @@
 
 ## 这是什么？
 
-**DSH App SDK** 是基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 构建的开源**企业级 AI Agent 开发框架（SDK）**。它帮助你用极少代码，将大模型安全地接入现有企业系统——包括业务 API、私有知识库、多租户权限体系与人工审批流程。
+**DSH App SDK** 是基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 构建的开源**企业级 AI Agent 应用开发框架（SDK）**。它把大模型调用、知识检索、多轮记忆、业务 API 工具、工作流编排、前端流式传输和生产可观测收拢进一套轻量、类型安全的开发接口里，帮你直接把 AI 能力嵌入现有业务系统。
 
-### 为什么需要它？（与普通 Agent 框架的区别）
+### 为什么选择 DSH App SDK？
 
-企业落地 AI Agent 往往卡在「**安全与可控**」，而不是调不通模型接口：
+相比直接裸调模型 API 或拼装多个零散框架，它为生产级 AI 应用提供了一体化底座：
 
-- **密钥与权限不外泄**：模型密钥、数据库连接池与用户会话始终留在你的业务宿主进程内；DSH 子进程默认零凭据运行并禁用内置 Shell / 文件系统工具。
-- **权限中途撤回也能拦住**：在请求准入、模型调用、工具执行、引用重载四个节点实时复核身份与读者权限（防 TOCTOU 越权）。
-- **有副作用的写入绝不盲目重试**：退款、调账等写操作内置**工具级人工审批**、确定性幂等键与**权威回执对账**，网络超时或丢响应时先查原单再决定，避免重复扣款或重复写入。
-- **开箱即用，不绑定前端**：以 **TypeScript / Go / Python SDK** 为核心（三语言均支持进程内直调与统一 HTTP 网关），零前端依赖即可独立嵌入任意后端服务；配套的低代码应用工坊与知识工作台仅为可选组件。
+- **极简组合，写一次多端复用**：一个 `createApp()` 即可按需组合知识库、会话记忆、业务工具、Skills 与插件；同一实例同时支持进程内直调、`app.generate()` Zod 强类型结构化输出、`app.stream()` 细粒度事件流，以及开箱挂载 HTTP/SSE 服务。
+- **零胶水对接现有企业生态**：支持从 OpenAPI 3.0/3.1 一键生成业务工具；内置 Markdown / PostgreSQL `pgvector` 混合检索并直连 Dify / RAGFlow；原生复用 **MCP**、**Agent Skills**、**DSH 社区插件**与任意 DeepSeek / OpenAI 兼容 / vLLM / Ollama 模型，前端提供零依赖 `/client` 与 Vercel AI SDK `useChat`（`/vercel`）。
+- **真·多语言一等支持 & 离线可测**：**TypeScript、Go 1.22+、Python 3.10+** 均同时支持**进程内直调**与**统一网关**双模式（Go 与 Python 零外部依赖）；内置确定性 `scripted()` 离线引擎，不花 Token 即可在本地和 CI 跑通端到端回归测试。
+- **面向生产的编排与工程可靠性**：原生内置 `workflow()`、`dag()` 并行分支、多 Agent `team()`、可断点续跑的持久化审批与回执对账，以及多租户隔离、宿主密钥边界、配额成本核算、审计与 OpenTelemetry / Prometheus 可观测性。
+- **SDK 优先，绝不绑架技术栈**：零前端依赖即可独立嵌入任何后端服务；配套的低代码应用工坊（Studio）与员工知识工作台（Workbench）完全可选。
 
 ---
 
