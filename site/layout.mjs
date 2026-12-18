@@ -233,9 +233,25 @@ function architectureShowcase({ t, base, home }) {
   const guide = (path, zh, en) => `<a href="${home + path}">${t(zh, en)} ${icon('arrow')}</a>`
   const views = [
     {
+      id: 'arch-overview',
+      iconName: 'boxes',
+      tab: t('系统总览', 'Overview'),
+      file: t('overview-architecture.svg', 'overview-architecture-en.svg'),
+      width: 1200,
+      height: 660,
+      alt: t(
+        'DSH App SDK 系统架构总览：多语言 SDK、受信任宿主运行时与企业资产层',
+        'DSH App SDK system architecture overview across client SDKs, trusted host runtime, and enterprise assets',
+      ),
+      meta: t(
+        '多语言 SDK · 受信任宿主网关 · 隔离子进程桥接 · RAG / 模型 / MCP / 插件生态',
+        'Multi-language SDKs · Trusted host gateway · Isolated child bridge · RAG / Models / MCP / Plugins',
+      ),
+    },
+    {
       id: 'arch-security',
       iconName: 'shield',
-      tab: t('零信任安全边界与多语言网关', 'Zero-Trust Boundary & Multi-Language Gateway'),
+      tab: t('安全边界', 'Security Boundary'),
       file: 'security-boundary.svg',
       width: 1200,
       height: 560,
@@ -251,7 +267,7 @@ function architectureShowcase({ t, base, home }) {
     {
       id: 'arch-layers',
       iconName: 'layers',
-      tab: t('5 层严格单向架构（0 循环依赖）', 'Strict 5-Layer Architecture (0 Cycles)'),
+      tab: t('5 层依赖', '5-Layer Dependencies'),
       file: 'layers-architecture.svg',
       width: 1200,
       height: 724,
@@ -285,9 +301,9 @@ function architectureShowcase({ t, base, home }) {
     <div class="wrap compact sdk-section">
       <div class="sdk-heading">
         <div>
-          <span class="arch-kicker">ARCHITECTURE · ZERO-TRUST &amp; 5-LAYER CI GATE</span>
-          <h2 id="arch-title">${t('零信任安全边界与 5 层严格单向架构', 'Zero-trust boundary & 5-layer architecture')}</h2>
-          <p>${t('模型密钥、数据库凭据与 TOCTOU 授权校验始终留在受信任宿主进程；119 个源码模块按 5 层单向依赖切分，CI 强校验 0 循环依赖。', 'Model keys, database credentials, and mid-flight TOCTOU checks stay strictly inside the trusted host; 119 source modules follow a CI-enforced 5-layer graph with zero cycles.')}</p>
+          <span class="arch-kicker">ARCHITECTURE · OVERVIEW, ZERO-TRUST &amp; 5-LAYER CI GATE</span>
+          <h2 id="arch-title">${t('系统架构总览、零信任边界与 5 层依赖', 'System overview, zero-trust boundary & 5-layer graph')}</h2>
+          <p>${t('从多语言 SDK 到受信任宿主网关与企业资产层一目了然；模型密钥、数据库凭据与 TOCTOU 授权校验始终留在宿主进程，119 个模块严格遵循 5 层单向依赖（0 循环依赖）。', 'See the full architecture from multi-language SDKs to the trusted host gateway and enterprise assets; model keys, database credentials, and mid-flight TOCTOU checks stay strictly inside the host across 119 modules with zero cycles.')}</p>
         </div>
         <a class="more" href="${home}docs/architecture/">${t('查看架构设计与 ADR', 'Architecture & ADRs')} ${icon('arrow')}</a>
       </div>

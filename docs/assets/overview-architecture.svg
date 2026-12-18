@@ -1,0 +1,297 @@
+<svg width="1200" height="660" viewBox="0 0 1200 660" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="ov-title ov-desc">
+  <title id="ov-title">DSH App SDK — 系统架构总览</title>
+  <desc id="ov-desc">DSH App SDK 全景系统架构图：顶层为业务应用与多语言 SDK（TypeScript、Go、Python、Java 17、OpenAPI 3.1）及可选配套 UI（Studio 与 Workbench）；中间核心层为受信任宿主运行时与多租户网关，包含零信任网关与治理、Agent 与编排引擎、以及硬进程边界后的隔离子进程桥接；底层连接知识与检索（PostgreSQL FORCE RLS + pgvector、Dify、RAGFlow）、模型推理（DeepSeek、OpenAI 兼容 / vLLM / Ollama、离线 Scripted）与工具生态（MCP v1/v2、Agent Skills、DSH 插件、企业连接器）。</desc>
+  <defs>
+    <linearGradient id="ovBg" x1="0" y1="0" x2="1200" y2="660" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#060d15"/>
+      <stop offset="100%" stop-color="#0b1521"/>
+    </linearGradient>
+    <radialGradient id="ovGlowMint" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(520 355) scale(440 210)">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#060d15" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="ovGlowCyan" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(240 120) scale(340 160)">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#060d15" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="ovGlowAmber" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1000 370) scale(240 180)">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.1"/>
+      <stop offset="100%" stop-color="#060d15" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="ovGrid" width="26" height="26" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#64748b" opacity="0.16"/>
+    </pattern>
+    <marker id="arrCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M2 1 L8 5 L2 9" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrMint" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M2 1 L8 5 L2 9" fill="none" stroke="#34d399" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M2 1 L8 5 L2 9" fill="none" stroke="#fbbf24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrViolet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M2 1 L8 5 L2 9" fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrSlate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M2 1 L8 5 L2 9" fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <clipPath id="ovClip">
+      <rect width="1200" height="660" rx="16"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#ovClip)" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+    <rect width="1200" height="660" fill="url(#ovBg)"/>
+    <rect width="1200" height="660" fill="url(#ovGlowMint)"/>
+    <rect width="1200" height="660" fill="url(#ovGlowCyan)"/>
+    <rect width="1200" height="660" fill="url(#ovGlowAmber)"/>
+    <rect width="1200" height="660" fill="url(#ovGrid)"/>
+
+    <!-- ==================== HEADER ==================== -->
+    <text x="32" y="34" fill="#5eead4" font-size="11" font-weight="700" letter-spacing="1.8">SYSTEM ARCHITECTURE OVERVIEW · 企业级 AI AGENT 运行时全景</text>
+    <text x="32" y="64" fill="#f8fafc" font-size="23.5" font-weight="750" letter-spacing="-0.3">DSH App SDK 系统架构总览</text>
+
+    <g font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="600">
+      <rect x="760" y="30" width="184" height="30" rx="8" fill="#082420" stroke="#34d399" stroke-opacity="0.5"/>
+      <circle cx="777" cy="45" r="4" fill="#34d399"/>
+      <text x="790" y="49" fill="#a7f3d0">零密钥入子进程 · TOCTOU</text>
+
+      <rect x="956" y="30" width="212" height="30" rx="8" fill="#0b1f2e" stroke="#38bdf8" stroke-opacity="0.48"/>
+      <circle cx="973" cy="45" r="4" fill="#38bdf8"/>
+      <text x="986" y="49" fill="#bae6fd">4 语言对等 · 5 层 0 循环依赖</text>
+    </g>
+
+    <!-- ==================== LAYER 1: CLIENT SDKS & APPS ==================== -->
+    <g>
+      <rect x="32" y="84" width="876" height="114" rx="14" fill="#0a1726" stroke="#38bdf8" stroke-opacity="0.48" stroke-width="1.2"/>
+      <rect x="46" y="96" width="70" height="22" rx="6" fill="#0c2e48" stroke="#38bdf8" stroke-opacity="0.4"/>
+      <text x="81" y="111" fill="#7dd3fc" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.5" font-weight="700" text-anchor="middle">LAYER 1</text>
+      <text x="128" y="112" fill="#f1f5f9" font-size="14.5" font-weight="700">业务应用与多语言 SDK</text>
+      <text x="292" y="112" fill="#94a3b8" font-size="11.5">仅持业务会话令牌 · 零模型密钥 · 6 大网关能力全语言对等</text>
+
+      <!-- 4 Primary Language Cards + OpenAPI -->
+      <rect x="46" y="128" width="168" height="58" rx="9" fill="#0f2338" stroke="#254a73"/>
+      <circle cx="62" cy="148" r="4.5" fill="#3b82f6"/>
+      <text x="74" y="152" fill="#f8fafc" font-size="13" font-weight="700">TypeScript</text>
+      <text x="60" y="172" fill="#93c5fd" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10">Embedded · Node 24+</text>
+
+      <rect x="224" y="128" width="170" height="58" rx="9" fill="#0f2338" stroke="#254a73"/>
+      <circle cx="240" cy="148" r="4.5" fill="#22d3ee"/>
+      <text x="252" y="152" fill="#f8fafc" font-size="13" font-weight="700">Go 1.22+</text>
+      <text x="238" y="172" fill="#67e8f9" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10">Stdlib · Parallel · SSE</text>
+
+      <rect x="404" y="128" width="166" height="58" rx="9" fill="#0f2338" stroke="#254a73"/>
+      <circle cx="420" cy="148" r="4.5" fill="#facc15"/>
+      <text x="432" y="152" fill="#f8fafc" font-size="13" font-weight="700">Python 3.10+</text>
+      <text x="418" y="172" fill="#fde047" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10">Sync &amp; Async Client</text>
+
+      <rect x="580" y="128" width="172" height="58" rx="9" fill="#0f2338" stroke="#254a73"/>
+      <circle cx="596" cy="148" r="4.5" fill="#fb923c"/>
+      <text x="608" y="152" fill="#f8fafc" font-size="13" font-weight="700">Java 17</text>
+      <text x="594" y="172" fill="#fdba74" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10">Spring Boot Starter</text>
+
+      <rect x="762" y="128" width="132" height="58" rx="9" fill="#0c1c2e" stroke="#38bdf8" stroke-opacity="0.35" stroke-dasharray="4 3"/>
+      <circle cx="778" cy="148" r="4.5" fill="#94a3b8"/>
+      <text x="790" y="152" fill="#e2e8f0" font-size="12.5" font-weight="700">OpenAPI 3.1</text>
+      <text x="776" y="172" fill="#94a3b8" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10">HTTP / SSE 契约</text>
+
+      <!-- Optional Companion UIs Box (Dashed Right Badge) -->
+      <rect x="922" y="84" width="246" height="114" rx="14" fill="#0b1422" stroke="#64748b" stroke-opacity="0.65" stroke-width="1.3" stroke-dasharray="6 4"/>
+      <rect x="936" y="96" width="84" height="22" rx="6" fill="#172336" stroke="#64748b" stroke-opacity="0.45"/>
+      <text x="978" y="111" fill="#cbd5e1" font-size="10.5" font-weight="700" text-anchor="middle">可选配套 UI</text>
+      <text x="1030" y="111" fill="#94a3b8" font-size="11">非 SDK 必需</text>
+
+      <rect x="936" y="127" width="218" height="26" rx="6" fill="#111d30" stroke="#475569" stroke-opacity="0.5"/>
+      <circle cx="950" cy="140" r="3.5" fill="#818cf8"/>
+      <text x="961" y="144" fill="#e2e8f0" font-size="11.5" font-weight="600">Studio · 企业应用工坊</text>
+
+      <rect x="936" y="159" width="218" height="26" rx="6" fill="#111d30" stroke="#475569" stroke-opacity="0.5"/>
+      <circle cx="950" cy="172" r="3.5" fill="#38bdf8"/>
+      <text x="961" y="176" fill="#e2e8f0" font-size="11.5" font-weight="600">Workbench · 知识工作台</text>
+    </g>
+
+    <!-- ==================== CONNECTORS: LAYER 1 -> LAYER 2 ==================== -->
+    <g>
+      <line x1="134" y1="198" x2="134" y2="230" stroke="#34d399" stroke-width="2" marker-end="url(#arrMint)"/>
+      <rect x="146" y="205" width="138" height="20" rx="5" fill="#082420" stroke="#34d399" stroke-opacity="0.4"/>
+      <text x="215" y="219" fill="#a7f3d0" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10" font-weight="600" text-anchor="middle">进程内直调 (Embedded)</text>
+
+      <line x1="484" y1="198" x2="484" y2="230" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrCyan)"/>
+      <rect x="496" y="205" width="246" height="20" rx="5" fill="#0c283d" stroke="#38bdf8" stroke-opacity="0.42"/>
+      <text x="619" y="219" fill="#bae6fd" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10" font-weight="600" text-anchor="middle">HTTP / SSE (/v1/*) · Bearer Session</text>
+
+      <line x1="1045" y1="198" x2="1045" y2="230" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arrSlate)"/>
+      <rect x="926" y="205" width="108" height="20" rx="5" fill="#131e30" stroke="#64748b" stroke-opacity="0.45"/>
+      <text x="980" y="219" fill="#cbd5e1" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10" font-weight="600" text-anchor="middle">REST / SSE 控制面</text>
+    </g>
+
+    <!-- ==================== LAYER 2: TRUSTED HOST RUNTIME (PRODUCT HEART) ==================== -->
+    <g>
+      <rect x="32" y="234" width="1136" height="240" rx="16" fill="#071a18" stroke="#34d399" stroke-opacity="0.65" stroke-width="1.6"/>
+      <rect x="48" y="246" width="70" height="24" rx="6" fill="#064e3b" stroke="#34d399" stroke-opacity="0.5"/>
+      <text x="83" y="262" fill="#6ee7b7" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.5" font-weight="800" text-anchor="middle">LAYER 2</text>
+      <text x="130" y="263" fill="#ecfdf5" font-size="15.5" font-weight="750">DSH App SDK · 受信任宿主运行时与多租户网关</text>
+
+      <rect x="908" y="246" width="244" height="24" rx="6" fill="#092e28" stroke="#2dd4bf" stroke-opacity="0.4"/>
+      <text x="1030" y="262" fill="#99f6e4" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.5" font-weight="700" text-anchor="middle">TRUSTED HOST · 独占密钥与授权边界</text>
+
+      <!-- Pillar 1: Zero-Trust Gateway & Governance -->
+      <g>
+        <rect x="48" y="282" width="336" height="176" rx="12" fill="#0a2422" stroke="#2dd4bf" stroke-opacity="0.45" stroke-width="1.2"/>
+        <circle cx="67" cy="304" r="5" fill="#2dd4bf"/>
+        <text x="80" y="309" fill="#f0fdfa" font-size="14" font-weight="700">1. 零信任网关与治理</text>
+
+        <rect x="62" y="324" width="308" height="36" rx="8" fill="#0d2f2c" stroke="#2dd4bf" stroke-opacity="0.25"/>
+        <text x="76" y="346" fill="#ccfbf1" font-size="12" font-weight="600">Auth / OIDC / 全链路 TOCTOU 复核</text>
+
+        <rect x="62" y="368" width="308" height="36" rx="8" fill="#0d2f2c" stroke="#2dd4bf" stroke-opacity="0.25"/>
+        <text x="76" y="390" fill="#ccfbf1" font-size="12" font-weight="600">租户配额 · 成本预算 · 并发限流</text>
+
+        <rect x="62" y="412" width="308" height="36" rx="8" fill="#0d2f2c" stroke="#2dd4bf" stroke-opacity="0.25"/>
+        <text x="76" y="434" fill="#ccfbf1" font-size="12" font-weight="600">HMAC 审计链 · OTel / Metrics 探针</text>
+      </g>
+
+      <!-- Connector Pillar 1 -> Pillar 2 -->
+      <line x1="386" y1="370" x2="408" y2="370" stroke="#34d399" stroke-width="2" marker-end="url(#arrMint)"/>
+
+      <!-- Pillar 2: Agent & Orchestration Engine -->
+      <g>
+        <rect x="410" y="282" width="346" height="176" rx="12" fill="#0a2520" stroke="#34d399" stroke-opacity="0.5" stroke-width="1.2"/>
+        <circle cx="429" cy="304" r="5" fill="#34d399"/>
+        <text x="442" y="309" fill="#ecfdf5" font-size="14" font-weight="700">2. Agent 与编排引擎</text>
+
+        <rect x="424" y="322" width="318" height="28" rx="7" fill="#0e3028" stroke="#34d399" stroke-opacity="0.24"/>
+        <text x="436" y="340" fill="#d1fae5" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.5" font-weight="600">createAgent · AgentTeam</text>
+        <text x="730" y="340" fill="#6ee7b7" font-size="10.5" text-anchor="end">多智能体协作</text>
+
+        <rect x="424" y="356" width="318" height="28" rx="7" fill="#0e3028" stroke="#34d399" stroke-opacity="0.24"/>
+        <text x="436" y="374" fill="#d1fae5" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.5" font-weight="600">DAG &amp; Workflow</text>
+        <text x="730" y="374" fill="#6ee7b7" font-size="10.5" text-anchor="end">并行编排 / 取消</text>
+
+        <rect x="424" y="390" width="318" height="28" rx="7" fill="#0e3028" stroke="#34d399" stroke-opacity="0.24"/>
+        <text x="436" y="408" fill="#d1fae5" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.5" font-weight="600">Durable Approvals</text>
+        <text x="730" y="408" fill="#6ee7b7" font-size="10.5" text-anchor="end">持久化审批 + 回执</text>
+
+        <rect x="424" y="424" width="318" height="28" rx="7" fill="#0e3028" stroke="#34d399" stroke-opacity="0.24"/>
+        <text x="436" y="442" fill="#d1fae5" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.5" font-weight="600">Conversation Memory</text>
+        <text x="730" y="442" fill="#6ee7b7" font-size="10.5" text-anchor="end">版本记忆 / 引用校验</text>
+      </g>
+
+      <!-- Hard Process Boundary between Pillar 2 & Pillar 3 -->
+      <g>
+        <line x1="786" y1="282" x2="786" y2="458" stroke="#f59e0b" stroke-opacity="0.78" stroke-width="2" stroke-dasharray="5 4"/>
+        <rect x="760" y="302" width="52" height="18" rx="4" fill="#1e1910" stroke="#fbbf24" stroke-opacity="0.5"/>
+        <text x="786" y="314" fill="#fde68a" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9" font-weight="700" text-anchor="middle">UUID</text>
+        <line x1="758" y1="330" x2="812" y2="330" stroke="#fbbf24" stroke-width="2" marker-end="url(#arrAmber)"/>
+
+        <rect x="758" y="359" width="56" height="22" rx="5" fill="#3b1d07" stroke="#f59e0b" stroke-opacity="0.8"/>
+        <text x="786" y="374" fill="#fde68a" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9" font-weight="800" text-anchor="middle">进程隔离</text>
+
+        <line x1="814" y1="410" x2="760" y2="410" stroke="#34d399" stroke-width="2" marker-end="url(#arrMint)"/>
+        <rect x="759" y="418" width="54" height="18" rx="4" fill="#0b241d" stroke="#34d399" stroke-opacity="0.5"/>
+        <text x="786" y="430" fill="#a7f3d0" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9" font-weight="700" text-anchor="middle">/invoke</text>
+      </g>
+
+      <!-- Pillar 3: Isolated Subprocess Bridge -->
+      <g>
+        <rect x="816" y="282" width="336" height="176" rx="12" fill="#1b150c" stroke="#f59e0b" stroke-opacity="0.58" stroke-width="1.2"/>
+        <circle cx="835" cy="304" r="5" fill="#fbbf24"/>
+        <text x="848" y="309" fill="#fef3c7" font-size="14" font-weight="700">3. 隔离子进程桥接</text>
+
+        <rect x="830" y="322" width="308" height="28" rx="7" fill="#0f2332" stroke="#38bdf8" stroke-opacity="0.35"/>
+        <text x="842" y="340" fill="#bae6fd" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.2" font-weight="600">127.0.0.1 Ephemeral Proxy</text>
+        <text x="1126" y="340" fill="#7dd3fc" font-size="10.5" text-anchor="end">单次回环代理</text>
+
+        <rect x="830" y="356" width="308" height="28" rx="7" fill="#0d2621" stroke="#34d399" stroke-opacity="0.35"/>
+        <text x="842" y="374" fill="#a7f3d0" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.2" font-weight="600">tool() Zod Strict Boundary</text>
+        <text x="1126" y="374" fill="#6ee7b7" font-size="10.5" text-anchor="end">契约与脱敏</text>
+
+        <rect x="830" y="390" width="308" height="28" rx="7" fill="#251d10" stroke="#fbbf24" stroke-opacity="0.35"/>
+        <text x="842" y="408" fill="#fde68a" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.2" font-weight="600">Zero-Credential DSH Child</text>
+        <text x="1126" y="408" fill="#fcd34d" font-size="10.5" text-anchor="end">零凭据子进程</text>
+
+        <rect x="830" y="424" width="308" height="28" rx="7" fill="#2c1318" stroke="#f87171" stroke-opacity="0.5"/>
+        <text x="842" y="442" fill="#fecaca" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.2" font-weight="700">✕ Shell / FS Disabled</text>
+        <text x="1126" y="442" fill="#fca5a5" font-size="10.5" text-anchor="end">默认禁用内置工具</text>
+      </g>
+    </g>
+
+    <!-- ==================== CONNECTORS: LAYER 2 -> LAYER 3 ==================== -->
+    <g font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10" font-weight="600">
+      <line x1="215" y1="474" x2="215" y2="508" stroke="#34d399" stroke-width="2" marker-end="url(#arrMint)"/>
+      <rect x="227" y="481" width="130" height="20" rx="5" fill="#082420" stroke="#34d399" stroke-opacity="0.4"/>
+      <text x="292" y="495" fill="#a7f3d0" text-anchor="middle">RLS / 读者权限过滤</text>
+
+      <line x1="600" y1="474" x2="600" y2="508" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrCyan)"/>
+      <rect x="612" y="481" width="138" height="20" rx="5" fill="#0c283d" stroke="#38bdf8" stroke-opacity="0.42"/>
+      <text x="681" y="495" fill="#bae6fd" text-anchor="middle">宿主侧注入真实密钥</text>
+
+      <line x1="985" y1="474" x2="985" y2="508" stroke="#a78bfa" stroke-width="2" marker-end="url(#arrViolet)"/>
+      <rect x="832" y="481" width="142" height="20" rx="5" fill="#1b1633" stroke="#a78bfa" stroke-opacity="0.45"/>
+      <text x="903" y="495" fill="#ddd6fe" text-anchor="middle">工具清单与权限校验</text>
+    </g>
+
+    <!-- ==================== LAYER 3: ENTERPRISE ASSETS & ECOSYSTEM ==================== -->
+    <g>
+      <!-- Card 1: Knowledge & Retrieval (RAG) -->
+      <rect x="32" y="512" width="366" height="126" rx="14" fill="#081c1a" stroke="#34d399" stroke-opacity="0.48" stroke-width="1.2"/>
+      <rect x="46" y="524" width="102" height="21" rx="5" fill="#064e3b" stroke="#34d399" stroke-opacity="0.4"/>
+      <text x="97" y="538" fill="#6ee7b7" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9.8" font-weight="700" text-anchor="middle">LAYER 3 · RAG</text>
+      <text x="158" y="540" fill="#f0fdfa" font-size="14.5" font-weight="700">知识与检索 (RAG)</text>
+
+      <g font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.2" fill="#d1fae5">
+        <rect x="46" y="558" width="224" height="30" rx="7" fill="#0d2b26" stroke="#34d399" stroke-opacity="0.28"/>
+        <text x="158" y="577" text-anchor="middle">PostgreSQL FORCE RLS + pgvector</text>
+
+        <rect x="276" y="558" width="108" height="30" rx="7" fill="#0d2b26" stroke="#34d399" stroke-opacity="0.28"/>
+        <text x="330" y="577" text-anchor="middle">Dify · RAGFlow</text>
+
+        <rect x="46" y="595" width="174" height="30" rx="7" fill="#0d2b26" stroke="#34d399" stroke-opacity="0.28"/>
+        <text x="133" y="614" text-anchor="middle">Markdown / PDF / Office</text>
+
+        <rect x="226" y="595" width="158" height="30" rx="7" fill="#0d2b26" stroke="#34d399" stroke-opacity="0.28"/>
+        <text x="305" y="614" font-family="'PingFang SC', 'Microsoft YaHei', Inter, sans-serif" font-size="11" text-anchor="middle">引用重载 · 增量同步</text>
+      </g>
+
+      <!-- Card 2: Model Inference (Models) -->
+      <rect x="417" y="512" width="366" height="126" rx="14" fill="#091928" stroke="#38bdf8" stroke-opacity="0.48" stroke-width="1.2"/>
+      <rect x="431" y="524" width="116" height="21" rx="5" fill="#0c2e48" stroke="#38bdf8" stroke-opacity="0.4"/>
+      <text x="489" y="538" fill="#7dd3fc" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9.8" font-weight="700" text-anchor="middle">LAYER 3 · MODELS</text>
+      <text x="557" y="540" fill="#f0f9ff" font-size="14.5" font-weight="700">模型推理 (Models)</text>
+
+      <g font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.8" fill="#e0f2fe">
+        <rect x="431" y="558" width="164" height="30" rx="7" fill="#0f283e" stroke="#38bdf8" stroke-opacity="0.28"/>
+        <text x="513" y="577" text-anchor="middle">DeepSeek Official</text>
+
+        <rect x="601" y="558" width="168" height="30" rx="7" fill="#0f283e" stroke="#38bdf8" stroke-opacity="0.28"/>
+        <text x="685" y="577" text-anchor="middle">Scripted Offline</text>
+
+        <rect x="431" y="595" width="338" height="30" rx="7" fill="#0f283e" stroke="#38bdf8" stroke-opacity="0.28"/>
+        <text x="600" y="614" text-anchor="middle">OpenAI-Compatible · vLLM · Ollama</text>
+      </g>
+
+      <!-- Card 3: Tools & Ecosystem (Tools) -->
+      <rect x="802" y="512" width="366" height="126" rx="14" fill="#121428" stroke="#a78bfa" stroke-opacity="0.48" stroke-width="1.2"/>
+      <rect x="816" y="524" width="112" height="21" rx="5" fill="#2e1065" stroke="#a78bfa" stroke-opacity="0.4"/>
+      <text x="872" y="538" fill="#ddd6fe" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9.8" font-weight="700" text-anchor="middle">LAYER 3 · TOOLS</text>
+      <text x="938" y="540" fill="#f5f3ff" font-size="14.5" font-weight="700">工具与生态 (Tools)</text>
+
+      <g font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.5" fill="#ede9fe">
+        <rect x="816" y="558" width="150" height="30" rx="7" fill="#1d193a" stroke="#a78bfa" stroke-opacity="0.28"/>
+        <text x="891" y="577" text-anchor="middle">MCP v1 / v2</text>
+
+        <rect x="972" y="558" width="182" height="30" rx="7" fill="#1d193a" stroke="#a78bfa" stroke-opacity="0.28"/>
+        <text x="1063" y="577" text-anchor="middle">Agent Skills</text>
+
+        <rect x="816" y="595" width="194" height="30" rx="7" fill="#1d193a" stroke="#a78bfa" stroke-opacity="0.28"/>
+        <text x="913" y="614" text-anchor="middle">DSH Plugins (npm / GitHub)</text>
+
+        <rect x="1016" y="595" width="138" height="30" rx="7" fill="#1d193a" stroke="#a78bfa" stroke-opacity="0.28"/>
+        <text x="1085" y="614" font-family="'PingFang SC', 'Microsoft YaHei', Inter, sans-serif" font-size="11" text-anchor="middle">企业连接器</text>
+      </g>
+    </g>
+  </g>
+
+  <rect x="0.75" y="0.75" width="1198.5" height="658.5" rx="15.5" stroke="#1e3a4c" stroke-width="1.5"/>
+</svg>

@@ -10,6 +10,8 @@ DSH App SDK organizes its entire TypeScript codebase into **five strict unidirec
 
 Dependencies flow strictly downward (higher layers may depend on lower layers, never upward). The three `L2` domain pillars (`orchestration`, `knowledge`, `connectors`) are mutually isolated from one another, and within `L3`, `gateway` depends one-way on `governance` (`governance` never imports `gateway`).
 
+![DSH App SDK — System Architecture Overview](assets/overview-architecture.svg)
+
 ![DSH App SDK — Zero-Trust Host Security Boundary & Multi-Language Gateway](assets/security-boundary.svg)
 
 ![DSH App SDK — 5-Layer Strict Unidirectional Architecture](assets/layers-architecture.svg)
