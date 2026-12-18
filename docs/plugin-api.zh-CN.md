@@ -2,7 +2,7 @@
 
 想直接调用已有工具？先用 [loadApprovedPlugins](#loadapprovedplugins) 筛出获准的包，再把结果传给 [callPluginTool](#callplugintool)。想找新插件？从 [searchPluginDirectory](#searchplugindirectory) 开始，审查并固定来源后再安装。
 
-下文使用 Node.js 24.9+ 和 SDK 0.4.0。按[社区插件指南](community.zh-CN.md)准备两个 npm 依赖和 `plugins.json`，在同目录的 `.mjs` 文件开头导入 SDK。各段示例共用这行导入，`approved` 来自第二节。
+下文使用 Node.js 24.9+ 和 SDK 0.5.0。按[社区插件指南](community.zh-CN.md)准备两个 npm 依赖和 `plugins.json`，在同目录的 `.mjs` 文件开头导入 SDK。各段示例共用这行导入，`approved` 来自第二节。
 
 ```js
 import * as sdk from '@yuhangwu97/dsh-app-sdk'

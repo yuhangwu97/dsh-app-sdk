@@ -1,6 +1,6 @@
 # 从预设创建应用
 
-在 Node.js 24.9+ 运行当前 `main` 源码。预设尚未包含在 npm v0.4.0。示例使用合成订单和脚本模型，无需密钥。
+预设随 [SDK v0.5.0](quickstart.zh-CN.md) 提供。在 [v0.5.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.5.0) 根目录使用 Node.js 24.9+ 执行以下命令。示例使用合成订单和脚本模型，无需密钥。
 
 ```sh
 npm ci --ignore-scripts

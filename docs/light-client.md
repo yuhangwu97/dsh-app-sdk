@@ -2,33 +2,17 @@
 
 已有 DSH App SDK 网关的项目可以只安装 `@yuhangwu97/dsh-app-client`。它和完整 SDK 的 `/client`、`/vercel` 共用源码，包含 ESM 和类型声明，运行时依赖数为零。只在需要聊天界面时由应用提供 React 或 Vue。创建应用、模型调用、业务授权和工具执行仍由服务端负责。
 
+## 使用 npm 安装
+
+在前端项目安装 [v0.5.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.5.0)。使用[任务恢复](task-client.md)或[业务卡片](chat-ui.md#业务卡片)时，请在 v0.5.0 服务端启用对应能力。
+
+```sh
+npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.5.0/yuhangwu97-dsh-app-client-0.5.0.tgz
+```
+
+上面的命令直接安装 GitHub Release 的固定版本。若 `npm view @yuhangwu97/dsh-app-client@0.5.0 version` 已返回 `0.5.0`，也可以用包名安装 `npm install --save-exact @yuhangwu97/dsh-app-client@0.5.0`。
+
 ## createClient
-
-只接前端时，可将官网[滚动安装包](https://yuhangwu97.github.io/dsh-app-sdk/downloads/client/dsh-app-client.tgz)和 [SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/client/SHA256SUMS) 保存到空目录，记录[构建提交](https://yuhangwu97.github.io/dsh-app-sdk/downloads/SOURCE_COMMIT)。本包包含[任务恢复](task-client.md)与[业务卡片](chat-ui.md#业务卡片)，需匹配服务端。
-
-```sh
-shasum -a 256 -c SHA256SUMS
-npm install --ignore-scripts ./dsh-app-client.tgz
-```
-
-## 从源码打包
-
-独立客户端目前按源码分发。使用包含 `clients/browser` 的主干提交，在仓库根目录用 Node.js 24.9+ 构建。已有构建依赖时可跳过第一条命令。
-
-```sh
-npm ci --ignore-scripts
-npm run pack:client
-```
-
-第二条命令调用独立包的 `prepack` 编译入口，打包时需允许该脚本运行。根目录生成 `yuhangwu97-dsh-app-client-0.4.0.tgz`。文件名中的版本是本地归档版本，未单独发布到 npm。分发时记录源码提交和归档校验值。前端项目只需要这个归档。
-
-## 接入已有网关
-
-把 TGZ 复制到前端项目根目录后安装。
-
-```sh
-npm install --ignore-scripts ./yuhangwu97-dsh-app-client-0.4.0.tgz
-```
 
 假设业务网关通过同源 `/ai` 转发，宿主的 `getSessionToken` 返回当前会话令牌，不含 `Bearer ` 前缀。模型密钥只留在服务端。
 
@@ -62,6 +46,29 @@ for await (const state of client.tasks.watch(taskId, { signal })) {
 
 需要展示业务卡片时，在创建组合客户端时指定 `cards: true`。服务端必须显式配置返回字段。只用本地已注册的组件呈现已校验的数据。
 
+## 离线安装
+
+从 [GitHub Release v0.5.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.5.0) 下载客户端 TGZ 和同一版本的 `SHA256SUMS`，在文件所在目录执行以下命令。
+
+```sh
+archive=yuhangwu97-dsh-app-client-0.5.0.tgz
+grep -F "  $archive" SHA256SUMS | shasum -a 256 -c - &&
+  npm install --offline --ignore-scripts --no-fund --no-audit "./$archive"
+```
+
+官网[滚动安装包](https://yuhangwu97.github.io/dsh-app-sdk/downloads/client/dsh-app-client.tgz)随主干更新，使用独立的 [SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/client/SHA256SUMS) 和[构建提交](https://yuhangwu97.github.io/dsh-app-sdk/downloads/SOURCE_COMMIT)。
+
+## 从源码打包
+
+在 [v0.5.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.5.0) 根目录用 Node.js 24.9+ 构建。已有构建依赖时可跳过第一条命令。
+
+```sh
+npm ci --ignore-scripts
+npm run pack:client
+```
+
+第二条命令调用独立包的 `prepack` 编译入口，打包时需允许该脚本运行。根目录生成 `yuhangwu97-dsh-app-client-0.5.0.tgz`。分发时记录源码提交和归档校验值。前端项目只需要这个归档。
+
 ## 本地体验
 
 在已打包的仓库根目录运行以下命令，启动[离线订单服务](../examples/app-server.mjs)。
@@ -75,10 +82,10 @@ node examples/app-server.mjs
 
 ```sh
 demo="$(mktemp -d)"
-cp examples/light-client.mjs yuhangwu97-dsh-app-client-0.4.0.tgz "$demo/"
+cp examples/light-client.mjs yuhangwu97-dsh-app-client-0.5.0.tgz "$demo/"
 cd "$demo"
 npm init -y
-npm install --offline --ignore-scripts --no-audit --no-fund ./yuhangwu97-dsh-app-client-0.4.0.tgz
+npm install --offline --ignore-scripts --no-audit --no-fund ./yuhangwu97-dsh-app-client-0.5.0.tgz
 node light-client.mjs
 node light-client.mjs --json
 ```

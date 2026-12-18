@@ -1,10 +1,10 @@
 # 接口与方法总览
 
-**main 源码新增**　[应用预设](app-presets.md) · [独立轻量客户端](light-client.md) · [OpenAPI 接入向导](openapi-tools.md#openapi-接入向导) · [前端任务恢复](task-client.md) · [业务卡片](chat-ui.md#业务卡片)。请使用同一提交构建前后端。
+**v0.5.0 新增**　[应用预设](app-presets.md) · [独立轻量客户端](light-client.md) · [OpenAPI 接入向导](openapi-tools.md#openapi-接入向导) · [前端任务恢复](task-client.md) · [业务卡片](chat-ui.md#业务卡片)。前后端使用同版 npm 包。
 
 ## TypeScript 应用开发速查
 
-[安装 SDK v0.4.0](quickstart.zh-CN.md) 后即可使用以下入口。先在服务端创建一次应用，每个请求选择一种执行方式。已使用 `mode` 的项目可以继续用[单操作入口](app.md)。
+[安装 SDK v0.5.0](quickstart.zh-CN.md) 后即可使用以下入口。先在服务端创建一次应用，每个请求选择一种执行方式。已使用 `mode` 的项目可以继续用[单操作入口](app.md)。
 
 | 我要做什么 | 调用入口 | 结果和约束 |
 | --- | --- | --- |
@@ -26,7 +26,7 @@
 
 ## 应该调用哪个方法
 
-使用 Node.js 24.9+ 时，从 `@yuhangwu97/dsh-app-sdk` 导入所需方法。以下参考对应 `@yuhangwu97/dsh-app-sdk@0.4.0`，[安装说明](node-api.zh-CN.md#将包引入现有应用)包含 npm 安装与离线归档方式。
+使用 Node.js 24.9+ 时，从 `@yuhangwu97/dsh-app-sdk` 导入所需方法。以下参考对应 `@yuhangwu97/dsh-app-sdk@0.5.0`，[安装说明](node-api.zh-CN.md#将包引入现有应用)包含 npm 安装与离线归档方式。
 
 | 业务需求 | 调用顺序 | 怎样判断成功 |
 | --- | --- | --- |

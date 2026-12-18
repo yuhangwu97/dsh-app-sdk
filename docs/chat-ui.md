@@ -1,12 +1,12 @@
 # React 与 Vue 聊天组件
 
-当前 main 支持[前端任务恢复和取消](task-client.md)，刷新页面后可用任务号继续查看进度和结果。
+v0.5.0 支持[前端任务恢复和取消](task-client.md)，刷新页面后可用任务号继续查看进度和结果。
 
-已有 [createClient](composed-app.md#createclient) 的页面可以直接挂载 `DshChat`，或用 `useDshChat` 自建消息列表和输入框。两个入口都从 `@yuhangwu97/dsh-app-sdk/client` 导入，传入宿主使用的框架。单独使用 HTTP 客户端无需安装 React 或 Vue。框架工厂从 [SDK v0.4.0](quickstart.zh-CN.md) 开始提供。
+已有 [createClient](composed-app.md#createclient) 的页面可以直接挂载 `DshChat`，或用 `useDshChat` 自建消息列表和输入框。从 `@yuhangwu97/dsh-app-sdk/client` 或[独立客户端](light-client.md)导入框架工厂，传入宿主使用的框架。单独使用 HTTP 客户端无需安装 React 或 Vue。框架工厂从 [SDK v0.4.0](quickstart.zh-CN.md) 开始提供。
 
 ## 本地体验
 
-在当前 `main` 源码根目录用 Node.js 24.9+ 执行以下命令。已有依赖时可以跳过第一步。
+在 [v0.5.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.5.0) 根目录用 Node.js 24.9+ 执行以下命令。已有依赖时可以跳过第一步。
 
 ```sh
 npm ci --ignore-scripts
@@ -99,7 +99,7 @@ const { DshChat, useDshChat } = createVueChat(Vue)
 
 ## 业务卡片
 
-卡片功能需使用当前 `main` 源码构建服务端与客户端。已发布的 v0.4.0 仍可显示文本和引用。按本页的本地体验启动服务，点击订单查询，展开「查看计算依据」。React 和 Vue 使用[同一个订单组件](../examples/chat-ui/order-card.mjs)，展示工具确认的签收天数和退货期限。申请退款时只有审批提示。
+使用卡片时，服务端与客户端均使用 v0.5.0。v0.4.0 客户端仍可显示文本和引用。按本页的本地体验启动服务，点击订单查询，展开「查看计算依据」。React 和 Vue 使用[同一个订单组件](../examples/chat-ui/order-card.mjs)，展示工具确认的签收天数和退货期限。申请退款时只有审批提示。
 
 **服务端决定可以公开的字段。** 在[组合应用](composed-app.md)中按工具名声明白名单。下面的 `getOrder` 是已做授权、返回 `{ id, elapsed, period }` 的查询工具。宿主提供会话配置和 `canReadOrder`，返回前按当前用户和订单再次检查展示权限。
 

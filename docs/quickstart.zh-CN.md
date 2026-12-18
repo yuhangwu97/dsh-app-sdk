@@ -1,13 +1,15 @@
 # 企业接入快速开始
 
-**main 源码新增**　[应用预设](app-presets.md) · [独立轻量客户端](light-client.md) · [OpenAPI 接入向导](openapi-tools.md#openapi-接入向导) · [前端任务恢复](task-client.md) · [业务卡片](chat-ui.md#业务卡片)。请使用同一提交构建前后端。
+**v0.5.0 新增**　[应用预设](app-presets.md) · [独立轻量客户端](light-client.md) · [OpenAPI 接入向导](openapi-tools.md#openapi-接入向导) · [前端任务恢复](task-client.md) · [业务卡片](chat-ui.md#业务卡片)。前后端使用同版 npm 包。
 
-## 用 npm 体验 v0.4.0
+## 用 npm 体验 v0.5.0
+
+只需连接已有网关时，在前端项目执行 `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.5.0/yuhangwu97-dsh-app-client-0.5.0.tgz`，然后按[独立客户端示例](light-client.md)调用。下面演示在服务端安装完整 SDK。
 
 准备 Node.js 24.9+，在已有 npm 项目中执行以下命令。在空目录试用时先运行 `npm init -y`。
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.4.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.5.0
 npx --no-install dsh-app dev
 ```
 
@@ -25,7 +27,7 @@ npx --no-install dsh-app dev
 
 ## 从源码运行订单助手
 
-使用 Node.js 24.9+，在 [v0.4.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.4.0)根目录执行。示例使用合成订单和离线模型，无需模型密钥、数据库或 Docker。
+使用 Node.js 24.9+，在 [v0.5.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.5.0)根目录执行。示例使用合成订单和离线模型，无需模型密钥、数据库或 Docker。
 
 ```sh
 npm ci --ignore-scripts
@@ -126,10 +128,10 @@ npm install --ignore-scripts
 
 ### TypeScript 直接调用
 
-在已有 npm 项目根目录直接从 [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.4.0) 安装 `@yuhangwu97/dsh-app-sdk@0.4.0`（含企业工作台模板）。也可在新目录先运行 `npm init -y`。离线归档与校验清单见[分发说明](distribution.md#中文说明)。
+在已有 npm 项目根目录直接从 [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.5.0) 安装 `@yuhangwu97/dsh-app-sdk@0.5.0`（含企业工作台模板）。也可在新目录先运行 `npm init -y`。离线归档与校验清单见[分发说明](distribution.md#中文说明)。
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.4.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.5.0
 ```
 
 只需要检索能力时，将下方代码保存为 `demo.mjs`，运行 `node demo.mjs`。终端应打印 7 天退货条款。[Node.js 接口指南](node-api.zh-CN.md)
@@ -153,7 +155,7 @@ console.log(hits[0].text)
 
 ## 从应用模板开始
 
-已在父项目安装 0.4.0 SDK 后，可用 CLI 创建与 ZIP 相同的工作台。目标目录必须尚不存在。
+已在父项目安装 0.5.0 SDK 后，可用 CLI 创建与 ZIP 相同的工作台。目标目录必须尚不存在。
 
 ```sh
 npx --no-install dsh-app init enterprise my-service

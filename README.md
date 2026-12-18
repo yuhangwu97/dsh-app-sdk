@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.4.0"><img src="https://img.shields.io/badge/npm-v0.4.0-0ea5e9?style=flat-square" alt="npm v0.4.0"></a>
+  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.5.0"><img src="https://img.shields.io/badge/npm-v0.5.0-0ea5e9?style=flat-square" alt="npm v0.5.0"></a>
   <a href="#三语言能力一览"><img src="https://img.shields.io/badge/SDK-TS%20%C2%B7%20Go%20%C2%B7%20Python-10b981?style=flat-square" alt="TS · Go · Python"></a>
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/preview/"><img src="https://img.shields.io/badge/Playground-Live%20Demo-6366f1?style=flat-square" alt="Live Playground"></a>
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/articles/"><img src="https://img.shields.io/badge/Articles-9%20Deep--Dives-f59e0b?style=flat-square" alt="9 Engineering Articles"></a>
@@ -27,19 +27,29 @@
 
 **DSH App SDK** 是基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 构建的开源**企业级 AI Agent 应用开发框架（SDK）**。它把大模型调用、知识检索、多轮记忆、业务 API 工具、工作流编排、前端流式传输和生产可观测收拢进一套轻量、类型安全的开发接口里，帮你直接把 AI 能力嵌入现有业务系统。
 
-### 从 main 试用五项新能力
+### [v0.5.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.5.0) 的五项新能力
 
-npm v0.4.0 继续提供原接口。下列功能请用 [main 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/main)或官网滚动包，前后端使用同一提交。
+服务端安装 [完整 SDK](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.5.0)。已有网关的前端项目只需 [独立客户端](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.5.0)。已使用 `@yuhangwu97/dsh-app-sdk/client` 的项目可以保留原导入。
+
+```sh
+# Node.js 24.9+ 服务端
+npm install --save-exact @yuhangwu97/dsh-app-sdk@0.5.0
+```
+
+```sh
+# 独立前端项目
+npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.5.0/yuhangwu97-dsh-app-client-0.5.0.tgz
+```
 
 | 接入目标 | 最短路径 |
 | --- | --- |
-| 已有网关，只装前端 | [下载独立客户端](https://yuhangwu97.github.io/dsh-app-sdk/docs/light-client/)，零运行时依赖，保留 `/client` 与 `/vercel` |
-| 让助手读政策 | [应用预设](docs/app-presets.md)支持本地 Markdown、指定 Skill 和可选会话记忆 |
+| 已有网关，只装前端 | [接入独立客户端](https://yuhangwu97.github.io/dsh-app-sdk/docs/light-client/)，零运行时依赖，保留 `/client` 与 `/vercel` |
+| 让助手读政策 | [七种应用预设](docs/app-presets.md)支持本地 Markdown、指定 Skill 和可选会话记忆 |
 | 连接订单 API | [OpenAPI 向导](docs/openapi-tools.md#openapi-接入向导)生成只读工具、字段映射和类型声明 |
 | 刷新后继续查看任务 | [任务客户端](docs/task-client.md)按原号恢复，React 与 Vue 可使用 `useDshTask` |
 | 将工具结果放到页面 | [业务卡片](docs/chat-ui.md#业务卡片)用本地组件渲染服务端授权字段 |
 
-在仓库根目录使用 Node.js 24.9+。下面的示例使用本地合成数据，不需要模型密钥。
+在 [v0.5.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.5.0) 根目录使用 Node.js 24.9+。下面的示例使用本地合成数据，不需要模型密钥。
 
 ```sh
 npm ci --ignore-scripts
@@ -49,11 +59,13 @@ node dist/cli.js add openapi examples/openapi-wizard/orders.json --list
 node examples/task-ui/server.mjs
 ```
 
-### [v0.4.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.4.0) 新增能力
+### 从 v0.4.0 升级
+
+原有同步 `createApp` 调用和 HTTP v1 接口保持不变，只有指定 `preset` 时才需要 `await`。使用前端任务恢复和业务卡片时，请在服务端和前端使用 v0.5.0 并显式启用相应功能。[Go 模块沿用 v0.4.0，Python 从 v0.5.0 源码安装](docs/distribution.md#中文说明)。
 
 用 [`loadExtensions`](https://yuhangwu97.github.io/dsh-app-sdk/docs/app-extensions/) 一次接入 Skill、已安装的插件和 MCP 工具，在 [React 或 Vue](https://yuhangwu97.github.io/dsh-app-sdk/docs/chat-ui/) 挂载聊天组件，用[本地调试器](https://yuhangwu97.github.io/dsh-app-sdk/docs/dev-tools/) 查看每一步的事件和用量。上线前可以[限制上下文、对比评测结果](https://yuhangwu97.github.io/dsh-app-sdk/docs/app-production/)，按需开启[长任务自动调度与恢复](https://yuhangwu97.github.io/dsh-app-sdk/docs/app-worker/)。
 
-原有 `createApp` 模式与 HTTP v1 调用保持兼容。自动调度默认关闭。想先看效果，按[快速开始](#快速开始)运行离线示例，无需模型密钥。
+自动调度默认关闭。想先看效果，按[快速开始](#快速开始)运行离线示例，无需模型密钥。
 
 ### 为什么选择 DSH App SDK？
 
@@ -101,7 +113,7 @@ node examples/task-ui/server.mjs
 环境要求 **Node.js 24.9+**（离线归档与 SHA-256 见[分发说明](docs/distribution.md#中文说明)，按层子路径导入见[架构设计](docs/architecture.md)）：
 
 ```sh
-npm install --save-exact @yuhangwu97/dsh-app-sdk@0.4.0
+npm install --save-exact @yuhangwu97/dsh-app-sdk@0.5.0
 npx --no-install dsh-app dev
 ```
 
@@ -283,7 +295,7 @@ npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}' 
 
 ### 3. 从业务接入到本地调试
 
-安装 npm 包后，在可信的本地模块中默认导出 `{ app, session }`，执行 `npx --no-install dsh-app dev ./debug.mjs` 即可[调试自己的应用](docs/dev-tools.md)。运行仓库示例时，在 [v0.4.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.4.0) 根目录依次执行 `npm ci --ignore-scripts` 和 `npm run build`。
+安装 npm 包后，在可信的本地模块中默认导出 `{ app, session }`，执行 `npx --no-install dsh-app dev ./debug.mjs` 即可[调试自己的应用](docs/dev-tools.md)。运行仓库示例时，在 [v0.5.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.5.0) 根目录依次执行 `npm ci --ignore-scripts` 和 `npm run build`。
 
 | 目标 | 最短接入方式 | 示例 |
 | --- | --- | --- |

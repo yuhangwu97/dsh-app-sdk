@@ -6,14 +6,20 @@
 
 [自动调度与恢复](docs/app-worker.md) · [压测记录](docs/app-load.md) · [真实模型验证](docs/app-live.md)
 
-当前 main 新增 [独立客户端](docs/light-client.md)、[应用预设](docs/app-presets.md)、[OpenAPI 接入向导](docs/openapi-tools.md#openapi-接入向导)、[前端任务恢复](docs/task-client.md)和[业务卡片](docs/chat-ui.md#业务卡片)。试用这些功能请从同一提交构建前后端，见[源码示例](README.md#从-main-试用五项新能力)。
+v0.5.0 新增 [独立客户端](docs/light-client.md)、[应用预设](docs/app-presets.md)、[OpenAPI 接入向导](docs/openapi-tools.md#openapi-接入向导)、[前端任务恢复](docs/task-client.md)和[业务卡片](docs/chat-ui.md#业务卡片)。前后端均使用 v0.5.0，见[源码示例](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.5.0/examples)。
 
-v0.2.0 的[单操作应用](docs/app.md)支持知识问答、获权查询、多轮对话和普通任务。v0.3.0 引入组合应用、OpenAPI 工具、统一事件和工具审批。[v0.4.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.4.0) 保留这些接口，新增统一扩展加载、React 和 Vue 聊天组件、本地调试器、上下文预算、长任务调度和评测。Go 与 Python 使用同一版源码中的客户端连接 `POST /v1/app`。
+v0.2.0 的[单操作应用](docs/app.md)支持知识问答、获权查询、多轮对话和普通任务。v0.3.0 引入组合应用、OpenAPI 工具、统一事件和工具审批。[v0.4.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.4.0) 保留这些接口，新增统一扩展加载、React 和 Vue 聊天组件、本地调试器、上下文预算、长任务调度和评测。Go 模块沿用 v0.4.0，Python 从 v0.5.0 源码安装。两者均可连接 `POST /v1/app`。
+
+已有网关的前端应用只需安装 [独立客户端](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.5.0)。已使用完整 SDK 的项目可以保留原导入。
+
+```sh
+npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.5.0/yuhangwu97-dsh-app-client-0.5.0.tgz
+```
 
 在已有 Node.js 24.9+ 项目中安装 SDK，启动离线调试器。
 
 ```sh
-npm install --save-exact @yuhangwu97/dsh-app-sdk@0.4.0
+npm install --save-exact @yuhangwu97/dsh-app-sdk@0.5.0
 npx --no-install dsh-app dev
 ```
 
@@ -94,7 +100,7 @@ npm run studio -- --port 18874 --app-port 18875
 
 ```bash
 npm init -y
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.4.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.5.0
 npx --no-install dsh-app init enterprise my-service
 cd my-service
 npm install --ignore-scripts
@@ -105,13 +111,13 @@ npm install --ignore-scripts
 
 **开启问答与智能体**时，在服务端设置 `DSH_LIVE_MODEL=1` 并注入 `DEEPSEEK_API_KEY`，然后重启。模型调用可能产生费用，浏览器只需要会话令牌。
 
-**安装来源** · 上面使用 [npm v0.4.0](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.4.0) 生成工作台。官网工作空间 ZIP 随站点源码构建，具体提交见 [SOURCE_COMMIT](https://yuhangwu97.github.io/dsh-app-sdk/downloads/SOURCE_COMMIT)。历史 [v0.1.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0) 已包含企业工作台与全部 5 层子路径导出。离线归档与 SHA-256 校验清单见[分发说明](docs/distribution.md#中文说明)。
+**安装来源** · 上面使用 [npm v0.5.0](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.5.0) 生成工作台。官网工作空间 ZIP 随站点源码构建，具体提交见 [SOURCE_COMMIT](https://yuhangwu97.github.io/dsh-app-sdk/downloads/SOURCE_COMMIT)。历史 [v0.1.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0) 已包含企业工作台与全部 5 层子路径导出。离线归档与 SHA-256 校验清单见[分发说明](docs/distribution.md#中文说明)。
 
 在 [`app.mjs`](examples/templates/enterprise.mjs) 中接入业务登录会话、租户与权限，在 [`business.mjs`](examples/templates/business.mjs) 中配置只读工单工具和经审核的插件。默认令牌只对应一个本机操作者。接入真实用户前请先替换示例身份与授权规则。[接口与环境变量](examples/templates/enterprise.md)
 
 ## 从一个业务场景开始
 
-在安装了 `@yuhangwu97/dsh-app-sdk@0.4.0` 的目录中选择模板，目标目录需尚未创建。生成后进入项目目录执行 `npm install --ignore-scripts` 再启动。
+在安装了 `@yuhangwu97/dsh-app-sdk@0.5.0` 的目录中选择模板，目标目录需尚未创建。生成后进入项目目录执行 `npm install --ignore-scripts` 再启动。
 
 | 应用模板 | 创建命令 | 改造入口 |
 | --- | --- | --- |
@@ -164,7 +170,7 @@ npm start -- 差旅报销
 
 **TypeScript、Go、Python** 均支持**进程内直接调用**与**多租户 HTTP/SSE 网关**双模式。在网关模式下，企业服务验证登录身份，Node.js 宿主管理模型密钥、插件清单与知识来源，调用方仅传递业务会话，由宿主检查租户和操作权限。DSH 子进程通过回环代理调用宿主工具，默认禁用内置 Shell 和文件系统工具。第三方插件仍有所在进程的操作系统权限。
 
-下表对应 [v0.4.0 客户端](docs/client-compatibility.md#中文说明)。组合应用的 HTTP v1 契约支持 JSON 和 SSE。结构化生成和审批恢复由宿主提供，原网关的六个操作继续可用。
+下表对应 [TypeScript 和 Python 源码 v0.5.0 与 Go 模块 v0.4.0](docs/client-compatibility.md#中文说明)。组合应用的 HTTP v1 契约支持 JSON 和 SSE。结构化生成和审批恢复由宿主提供，原网关的六个操作继续可用。
 
 | 技术栈 | 进程内直调 | 组合应用与网关 | 并发与持久化工作流 | 409 部分同步回执 | 健康 / 指标 / 追踪 | 接入文档与示例 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -199,22 +205,22 @@ npm start -- 差旅报销
   </picture>
 </a>
 
-**[npm 正式版 @yuhangwu97/dsh-app-sdk@0.4.0](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.4.0)** · **[GitHub Release v0.4.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.4.0)** · [离线归档与校验](docs/distribution.md#中文说明)。
+**[npm 正式版 @yuhangwu97/dsh-app-sdk@0.5.0](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.5.0)** · **[GitHub Release v0.5.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.5.0)** · [离线归档与校验](docs/distribution.md#中文说明)。
 
-使用 **Node.js 24.9+**，从 `v0.4.0` 源码运行完整售后示例并启动本机控制台：
+使用 **Node.js 24.9+**，从 `v0.5.0` 源码运行完整售后示例并启动本机控制台：
 
 ```sh
-git clone --branch v0.4.0 --depth 1 https://github.com/yuhangwu97/dsh-app-sdk.git
+git clone --branch v0.5.0 --depth 1 https://github.com/yuhangwu97/dsh-app-sdk.git
 cd dsh-app-sdk
 npm ci --ignore-scripts
 npm run demo:support
 node dist/cli.js console --demo
 ```
 
-已有业务项目可以直接从 npm 安装 [SDK 0.4.0](docs/distribution.md#中文说明) 启动控制台：
+已有业务项目可以直接从 npm 安装 [SDK 0.5.0](docs/distribution.md#中文说明) 启动控制台：
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.4.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.5.0
 npx --no-install dsh-app doctor
 npx --no-install dsh-app console --demo
 ```
@@ -234,7 +240,7 @@ npx --no-install dsh-app init pilot-finance ./expense-pilot
 
 ## 5 层严格单向架构与子路径导出
 
-以下子路径导出随 `@yuhangwu97/dsh-app-sdk@0.4.0` 提供（早期历史预览包 `0.1.0-dev.11` 仅含根入口、`/testing` 和 `/native`）。分层结构与依赖方向见[架构图](docs/assets/layers-architecture.svg)。
+以下子路径导出随 `@yuhangwu97/dsh-app-sdk@0.5.0` 提供（早期历史预览包 `0.1.0-dev.11` 仅含根入口、`/testing` 和 `/native`）。分层结构与依赖方向见[架构图](docs/assets/layers-architecture.svg)。
 
 | 子路径导出 | 层级 | 典型内容 |
 | --- | --- | --- |

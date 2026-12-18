@@ -6,17 +6,17 @@
 
 [生产验收](production.md) · [授权策略](organization.md) · [PostgreSQL 测试](../test/integration/console-postgres.test.mjs) · [HTTP 测试](../test/console-http.test.mjs)
 
-Use Node.js 24.9+ and [`@yuhangwu97/dsh-app-sdk@0.4.0`](distribution.md). The demo binds to loopback and stores synthetic data in memory. It includes administrator, reviewer and read-only auditor sessions. Never publish the demo through a proxy. For an actual deployment, use a dedicated origin, a server-side session resolver and a tenant-bound store. The static documentation site has no connection to your console.
+Use Node.js 24.9+ and [`@yuhangwu97/dsh-app-sdk@0.5.0`](distribution.md). The demo binds to loopback and stores synthetic data in memory. It includes administrator, reviewer and read-only auditor sessions. Never publish the demo through a proxy. For an actual deployment, use a dedicated origin, a server-side session resolver and a tenant-bound store. The static documentation site has no connection to your console.
 
 ## 本地体验
 
-先按[安装指南](distribution.md#中文说明)从 npm 安装 `@yuhangwu97/dsh-app-sdk@0.4.0`，在业务项目目录执行以下命令。浏览器打开终端输出的地址。端口被占用时省略 `--port 18773` 即可自动分配。
+先按[安装指南](distribution.md#中文说明)从 npm 安装 `@yuhangwu97/dsh-app-sdk@0.5.0`，在业务项目目录执行以下命令。浏览器打开终端输出的地址。端口被占用时省略 `--port 18773` 即可自动分配。
 
 ```sh
 npx --no-install dsh-app console --demo --port 18773
 ```
 
-也可以在 `v0.4.0` 源码根目录直接构建并启动。两种方式任选其一。
+也可以在 `v0.5.0` 源码根目录直接构建并启动。两种方式任选其一。
 
 ```sh
 npm ci --ignore-scripts

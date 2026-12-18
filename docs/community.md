@@ -6,7 +6,7 @@
 
 Run these commands from an npm project with the SDK installed. The SDK asks DSH for the tools and input schemas each plugin actually registers. A compatible plugin needs no SDK adapter, hardcoded tool names or hand-written manifest. Direct calls use a local scripted model and require no model API key.
 
-**Already installed the plugin with npm?** With [SDK v0.4.0](distribution.md), [reuse the application lockfile](plugin-compatibility.md#reuse-installed-npm-plugins) and declare the exact package and tool inventory in [plugins.json](../examples/installed-plugins.json). Omit `community` to resolve from the application's dependencies. The commands below use a separate store.
+**Already installed the plugin with npm?** With [SDK v0.5.0](distribution.md), [reuse the application lockfile](plugin-compatibility.md#reuse-installed-npm-plugins) and declare the exact package and tool inventory in [plugins.json](../examples/installed-plugins.json). Omit `community` to resolve from the application's dependencies. The commands below use a separate store.
 
 ## Try a calculation
 

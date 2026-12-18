@@ -1,13 +1,15 @@
 # Integration quickstart
 
-**New on main** · [Presets](app-presets.en.md) · [Standalone client](light-client.en.md) · [OpenAPI wizard](openapi-tools.en.md) · [Task recovery](task-client.en.md) · [Business cards](chat-ui.en.md#business-cards). Use matching server and client builds.
+**New in v0.5.0** · [Presets](app-presets.en.md) · [Standalone client](light-client.en.md) · [OpenAPI wizard](openapi-tools.en.md) · [Task recovery](task-client.en.md) · [Business cards](chat-ui.en.md#business-cards). Use matching npm versions on server and client.
 
-## Try v0.4.0 with npm
+## Try v0.5.0 with npm
+
+To connect to an existing gateway, run `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.5.0/yuhangwu97-dsh-app-client-0.5.0.tgz` in the frontend project and follow the [client guide](light-client.en.md). The commands below install the full SDK on the server.
 
 Use Node.js 24.9+ in an existing npm project. In an empty directory, run `npm init -y` first.
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.4.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.5.0
 npx --no-install dsh-app dev
 ```
 
@@ -25,7 +27,7 @@ Existing `mode` applications and manually claimed tasks keep their APIs. Go and 
 
 ## Run the order assistant from source
 
-Use Node.js 24.9+ in a [v0.4.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.4.0). The example uses synthetic data and a local scripted response. It needs no model key, database or Docker.
+Use Node.js 24.9+ in a [v0.5.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.5.0). The example uses synthetic data and a local scripted response. It needs no model key, database or Docker.
 
 ```sh
 npm ci --ignore-scripts
@@ -126,10 +128,10 @@ The following paths are alternatives to the ZIP. Already running the workbench? 
 
 ### TypeScript
 
-Install `@yuhangwu97/dsh-app-sdk@0.4.0` directly from [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.4.0) in an existing npm project. In a fresh directory run `npm init -y` first. Offline archives and checksums are listed in [distribution](distribution.md).
+Install `@yuhangwu97/dsh-app-sdk@0.5.0` directly from [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.5.0) in an existing npm project. In a fresh directory run `npm init -y` first. Offline archives and checksums are listed in [distribution](distribution.md).
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.4.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.5.0
 ```
 
 For in-process search, save the following as `demo.mjs`. Running `node demo.mjs` should print the seven-day return policy. [Node.js API](node-api.md)
@@ -153,7 +155,7 @@ If you download the workspace ZIP or an offline TGZ instead of installing from n
 
 ## Start from a template
 
-Once the parent project has the 0.4.0 SDK installed, use the CLI to create the same project as the ZIP. Choose a directory that does not yet exist.
+Once the parent project has the 0.5.0 SDK installed, use the CLI to create the same project as the ZIP. Choose a directory that does not yet exist.
 
 ```sh
 npx --no-install dsh-app init enterprise my-service

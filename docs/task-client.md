@@ -1,6 +1,6 @@
 # 页面刷新后继续查看后台任务
 
-使用当前 `main` 源码，npm v0.4.0 只有后台任务接口。在 Node.js 24.9+ 仓库根目录启动[本地服务](../examples/task-ui/server.mjs)。
+服务端安装 [SDK v0.5.0](quickstart.zh-CN.md)，前端可使用同版的[独立客户端](light-client.md)或完整 SDK 的 `/client` 入口。用 Node.js 24.9+ 在 [v0.5.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.5.0) 根目录启动[本地服务](../examples/task-ui/server.mjs)。
 
 ```sh
 npm ci --ignore-scripts

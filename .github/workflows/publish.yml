@@ -1,10 +1,12 @@
 name: Publish SDK packages
 on:
+  push:
+    tags: ['v0.5.0']
   workflow_dispatch:
     inputs:
       destination:
         type: choice
-        description: Select a release tag. Use check-npm for the npm archive or check for npm and Python.
+        description: Select a release tag. Use check-npm for both npm archives or check for npm and Python.
         required: true
         default: check
         options: [check, check-npm, npm, pypi, both]
@@ -15,12 +17,54 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  github_release:
+    if: github.event_name == 'push' && github.event.created && github.repository == 'yuhangwu97/dsh-app-sdk' && github.ref == 'refs/tags/v0.5.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Build the SDK and standalone browser client from the tagged main revision
+        run: |
+          set -eu
+          test "$(git rev-parse origin/main)" = "$GITHUB_SHA"
+          test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+          npm ci --ignore-scripts --no-fund --no-audit
+          npm run build
+          mkdir packages
+          npm pack --ignore-scripts --silent --pack-destination packages
+          npm run pack:client -- --pack-destination packages
+          (cd packages && sha256sum *.tgz > SHA256SUMS)
+          python3 scripts/check-release.py packages --npm-only
+      - name: Create the release with both verified tarballs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          ref="repos/$GITHUB_REPOSITORY/git"
+          tag=$(gh api "$ref/ref/tags/$GITHUB_REF_NAME" --jq '.object.sha')
+          gh api "$ref/tags/$tag" > tag.json
+          test "$(jq -r .object.sha tag.json)" = "$GITHUB_SHA"
+          jq -r .message tag.json > notes.md
+          grep -q 'dsh-app-client' notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --latest \
+            --title "DSH App SDK & Browser Client $GITHUB_REF_NAME" --notes-file notes.md \
+            packages/*.tgz packages/SHA256SUMS
   verify:
+    needs: github_release
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.github_release.result == 'success') }}
     outputs:
       tag: ${{ steps.release.outputs.tag }}
       version: ${{ steps.release.outputs.version }}
     env:
-      NPM_ONLY: ${{ inputs.destination == 'check-npm' || inputs.destination == 'npm' }}
+      NPM_ONLY: ${{ github.event_name == 'push' || inputs.destination == 'check-npm' || inputs.destination == 'npm' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -51,12 +95,15 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-fund --no-audit
           npm run build
+          npm run build --prefix clients/browser
           flags=()
           if [ "$NPM_ONLY" = true ]; then
             flags+=(--npm-only)
           fi
           python3 scripts/check-release.py packages "${flags[@]}"
-          npm publish ./packages/*.tgz --ignore-scripts --access public --tag "$NPM_TAG" --dry-run --registry=https://registry.npmjs.org/
+          for archive in ./packages/*.tgz; do
+            npm publish "$archive" --ignore-scripts --access public --tag "$NPM_TAG" --dry-run --registry=https://registry.npmjs.org/
+          done
         env:
           NPM_TAG: ${{ steps.release.outputs.tag }}
       - name: Validate Python distributions
@@ -74,7 +121,7 @@ jobs:
           path: packages/
           retention-days: 1
   npm:
-    if: inputs.destination == 'npm' || inputs.destination == 'both'
+    if: github.event_name == 'push' || inputs.destination == 'npm' || inputs.destination == 'both'
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -99,8 +146,9 @@ jobs:
           set -eu
           registry=https://registry.npmjs.org/
           package=@yuhangwu97/dsh-app-sdk
-          expected="sha512-$(openssl dgst -sha512 -binary ./packages/*.tgz | openssl base64 -A)"
-          npm publish ./packages/*.tgz --ignore-scripts --access public --tag "$NPM_TAG" --registry="$registry" --provenance
+          archive="./packages/yuhangwu97-dsh-app-sdk-$VERSION.tgz"
+          expected="sha512-$(openssl dgst -sha512 -binary "$archive" | openssl base64 -A)"
+          npm publish "$archive" --ignore-scripts --access public --tag "$NPM_TAG" --registry="$registry" --provenance
           # The registry can take several minutes to expose a successful upload.
           # Retry only the reads. Never repeat the publish operation here.
           for delay in 3 10 20 30 60 60 60 60 60 60 60; do

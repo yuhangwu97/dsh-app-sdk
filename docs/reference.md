@@ -1,10 +1,10 @@
 # API overview
 
-**New on main** · [Presets](app-presets.en.md) · [Standalone client](light-client.en.md) · [OpenAPI wizard](openapi-tools.en.md) · [Task recovery](task-client.en.md) · [Business cards](chat-ui.en.md#business-cards). Use matching server and client builds.
+**New in v0.5.0** · [Presets](app-presets.en.md) · [Standalone client](light-client.en.md) · [OpenAPI wizard](openapi-tools.en.md) · [Task recovery](task-client.en.md) · [Business cards](chat-ui.en.md#business-cards). Use matching npm versions on server and client.
 
 ## TypeScript application methods
 
-[Install SDK v0.4.0](quickstart.md) to use these application features. Create one server-side application and select one execution method per request. Existing [explicit modes](app.md) keep their routes and results.
+[Install SDK v0.5.0](quickstart.md) to use these application features. Create one server-side application and select one execution method per request. Existing [explicit modes](app.md) keep their routes and results.
 
 | Task | Entry points | What to expect |
 | --- | --- | --- |
@@ -26,7 +26,7 @@ The [POST /v1/app contract](composed.openapi.json) accepts input, a thread and a
 
 ## Choose a method
 
-Import the functions you need from `@yuhangwu97/dsh-app-sdk` with Node.js 24.9+. This reference covers `@yuhangwu97/dsh-app-sdk@0.4.0`. See [installation options](quickstart.md#choose-your-integration).
+Import the functions you need from `@yuhangwu97/dsh-app-sdk` with Node.js 24.9+. This reference covers `@yuhangwu97/dsh-app-sdk@0.5.0`. See [installation options](quickstart.md#choose-your-integration).
 
 | Goal | Call sequence | What to check |
 | --- | --- | --- |

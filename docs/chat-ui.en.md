@@ -1,12 +1,12 @@
 # React and Vue chat components
 
-On main, use [createTaskClient and useDshTask](task-client.en.md) to restore tasks after a page reload or cancel them explicitly.
+In v0.5.0, use [createTaskClient and useDshTask](task-client.en.md) to restore tasks after a page reload or cancel them explicitly.
 
 Use a [browser client](composed-app.en.md#createclient) with a ready-made view or build your own. The factories accept your framework instance. The HTTP client works without either framework. The factories are available from [SDK v0.4.0](quickstart.md).
 
 ## Local demo
 
-From the root of a current main checkout, run the following commands.
+Run the following commands at the root of a [v0.5.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.5.0).
 
 ```sh
 npm ci --ignore-scripts
@@ -66,7 +66,7 @@ For custom controls call `useDshChat({ client, thread })` inside React or Vue se
 
 ## Business cards
 
-Build both ends from the current `main` checkout for cards. The published v0.4.0 client can still show text and citations. In the local demo, choose the order lookup and expand **查看计算依据**. Both [React](../examples/chat-ui/react.mjs) and [Vue](../examples/chat-ui/vue.mjs) render the [same order card](../examples/chat-ui/order-card.mjs) from the actual tool result. A refund request shows only the pending approval.
+For cards, use v0.5.0 on both ends. Import the factories from the [standalone client](light-client.en.md) or the full SDK’s `/client` entry. The v0.4.0 client can still show text and citations. In the local demo, choose the order lookup and expand **查看计算依据**. Both [React](../examples/chat-ui/react.mjs) and [Vue](../examples/chat-ui/vue.mjs) render the [same order card](../examples/chat-ui/order-card.mjs) from the actual tool result. A refund request shows only the pending approval.
 
 **Select public fields on the server.** In this [composed app](composed-app.en.md), the authorized `getOrder` tool returns `{ id, elapsed, period }`. The host supplies the application config and checks display access again using the current principal and order.
 

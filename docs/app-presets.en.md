@@ -1,6 +1,6 @@
 # Build an app from a preset
 
-Use a current main checkout with Node.js 24.9+. The npm v0.4.0 package predates presets. The offline example uses synthetic orders and a scripted model.
+Presets ship with [SDK v0.5.0](quickstart.md). Run the commands below in a [v0.5.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.5.0) with Node.js 24.9+. The offline example uses synthetic orders and a scripted model.
 
 ```sh
 npm ci --ignore-scripts

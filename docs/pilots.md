@@ -1,10 +1,10 @@
 # Industry pilots · 行业试点
 
-从九个只读示例中选一个，替换成自己的业务数据。安装 [`@yuhangwu97/dsh-app-sdk@0.4.0`](distribution.md#中文说明) 后，运行 `npx --no-install dsh-app pilot --json` 可先查看合成记录的结果。试用不需要模型密钥。
+从九个只读示例中选一个，替换成自己的业务数据。安装 [`@yuhangwu97/dsh-app-sdk@0.5.0`](distribution.md#中文说明) 后，运行 `npx --no-install dsh-app pilot --json` 可先查看合成记录的结果。试用不需要模型密钥。
 
 [Runnable example](../examples/pilots.mjs) · [Business tests](../test/pilots.test.mjs) · [组织权限](organization.md) · [企业连接器](connectors.md)
 
-Run all nine read-only rules on synthetic records or select one ID. No network service, model token or live customer data is required after installation. With [`@yuhangwu97/dsh-app-sdk@0.4.0`](distribution.md) installed, run `npx --no-install dsh-app pilot --json`. To include the tests, run the commands below from a `v0.4.0` source checkout.
+Run all nine read-only rules on synthetic records or select one ID. No network service, model token or live customer data is required after installation. With [`@yuhangwu97/dsh-app-sdk@0.5.0`](distribution.md) installed, run `npx --no-install dsh-app pilot --json`. To include the tests, run the commands below from a `v0.5.0` source checkout.
 
 ```sh
 npm ci --ignore-scripts
@@ -30,7 +30,7 @@ node --test test/pilots.test.mjs
 
 ## Scaffold a local project · 生成可编辑项目
 
-以下示例在已构建的源码目录运行。安装 `@yuhangwu97/dsh-app-sdk@0.4.0` 后，将 `node dist/cli.js` 换成 `npx --no-install dsh-app`。
+以下示例在已构建的源码目录运行。安装 `@yuhangwu97/dsh-app-sdk@0.5.0` 后，将 `node dist/cli.js` 换成 `npx --no-install dsh-app`。
 
 ```sh
 node dist/cli.js pilot finance --json

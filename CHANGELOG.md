@@ -6,11 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-19
+
+**Upgrade** the Node.js server with `npm install --save-exact @yuhangwu97/dsh-app-sdk@0.5.0`. Frontends can install `@yuhangwu97/dsh-app-client@0.5.0` independently. Existing synchronous `createApp` calls, HTTP v1 and SDK subpath imports remain compatible. Go keeps its v0.4.0 module tag. Python is available from v0.5.0 source with no PyPI release.
+
+**升级说明**　服务端和前端分别安装对应的 v0.5.0 包。已有项目可继续使用原导入。只有配置[应用预设](docs/app-presets.md)时才需等待 `createApp` 返回。前端可选用[独立轻量客户端](docs/light-client.md)，按需接入[任务恢复](docs/task-client.md)和[业务卡片](docs/chat-ui.md#业务卡片)。[OpenAPI 向导](docs/openapi-tools.md#openapi-接入向导)只生成只读 GET 工具。
+
 ### Added
 
-- [Opt-in application presets](docs/app-presets.en.md) that resolve to the existing composed app and worker configuration.
-- [Standalone client archive](docs/light-client.en.md), [recoverable task views](docs/task-client.en.md) and [authorized React and Vue business cards](docs/chat-ui.en.md#business-cards).
-- [OpenAPI onboarding wizard](docs/openapi-tools.en.md) with editable GET projections and TypeScript declarations.
+- [Standalone client](docs/light-client.en.md) with zero runtime dependencies, JSON and SSE support, and the shared `/client` and `/vercel` entry points.
+- [Seven app presets](docs/app-presets.en.md) with optional local Markdown, selected Skills and memory.
+- [OpenAPI wizard](docs/openapi-tools.en.md) to generate read-only GET tools, field projections and TypeScript declarations.
+- [Task recovery](docs/task-client.en.md) with `useDshTask` for React and Vue. Resume by task ID after reload, read the authorized result or cancel.
+- [React and Vue business cards](docs/chat-ui.en.md#business-cards) rendered by local components using fields approved by the host.
 
 ## [0.4.0] - 2026-12-18
 
@@ -185,7 +193,8 @@ Published [`@yuhangwu97/dsh-app-sdk@0.1.0`](https://www.npmjs.com/package/@yuhan
 
 - Multi-language workflow support across TypeScript/Node.js, Go, Python, and Java 17 / Spring Boot (removed in [0.2.0]), plus starter enterprise application templates ([`clients/go/README.md`](clients/go/README.md), [`clients/python/README.md`](clients/python/README.md)).
 
-[Unreleased]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.1.0...v0.2.0

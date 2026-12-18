@@ -34,7 +34,7 @@ npm run check --prefix site
 ## 内容和版本
 
 - 首页企业工作台使用根包版本，安装包、SHA256SUMS 和 SOURCE_COMMIT 由 `package-sdk.sh` 生成到站点的 `downloads/`。这是 main 滚动快照，和下面的固定预览版分别维护。
-- `npm.json` 单独记录 Node.js 发布版本、已验证的源码提交和 npm 上架状态（当前 `0.1.0` 已发布至 `latest`，`published: true`）。`published: false` 时，中英文首页与预览页自动回退为 GitHub TGZ 下载或固定提交源码构建命令。GitHub 离线预览资产与在线生成项目仍使用 `preview.json`。
+- `npm.json` 记录核心 SDK 的 `version`、已核验的发行提交 `sourceCommit` 与 npm 上架状态 `published`。独立浏览器包也在 npm 验证通过后，填入 `clientVersion`，首页、文档和演练场才显示对应的安装入口。未上架时省略该字段。Python 使用核心 SDK 标签下的源码，Go 子模块标签在 `layout.mjs` 中独立固定。离线预览资产与浏览器生成的项目仍使用 `preview.json`。
 - `content.mjs` 管理导航顺序、中文和英文标题。首页的 `plugin-finder.mjs` 使用发布回执生成示例，访客搜索时再读取与项目生成器共用的 `plugin-pins.json`。参考页复用 `docs/`、客户端 README 和 OpenAPI 文档。部分技术参考保留原文的双语编排。
 - 应用 SDK 的专题在 `content.mjs` 的 `applicationPages` 中登记，中文使用 `docs/<id>.md`，英文使用 `docs/<id>.en.md`。两种语言都用独立的二级标题标注方法名，例如 `## app.generate`，供方法索引和站内搜索生成直达链接。文档首页的任务入口由 `docs.mjs` 管理。`composed.openapi.json` 与它引用的 `openapi.json` 发布在同一目录。
 - `articles/` 每个主题使用 `name.md` 和 `name.en.md`。标题由模板生成。文章里的文件链接相对源文档书写，构建器会转换成站内链接或 GitHub 源码链接。

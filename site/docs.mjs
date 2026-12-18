@@ -23,8 +23,10 @@ export function docsHome(c) {
   const title = id => t(...links.find(([key]) => key === id).slice(1, 3))
   const tasks = [
     ['app-presets', 'createapp', '选择应用预设', 'Choose a preset'],
-    ['light-client', 'createclient', '下载轻量客户端', 'Get the lightweight client'],
+    ['light-client', '', '安装轻量客户端', 'Install the browser client'],
+    ['openapi-tools', t('openapi-接入向导', 'openapi-setup-wizard'), '运行 OpenAPI 向导', 'Run the OpenAPI wizard'],
     ['task-client', 'usedshtask', '刷新后继续查看任务', 'Restore a task after reload'],
+    ['chat-ui', t('业务卡片', 'business-cards'), '展示业务卡片', 'Render business cards'],
     ['dev-tools', 'dsh-app-dev', '本地调试', 'Debug locally'],
     ['composed-app', 'createapp', '组合知识、记忆与工具', 'Compose an app'],
     ['composed-app', 'appgenerate', '获取结构化输出', 'Generate typed data'],
@@ -85,9 +87,12 @@ export function docsHome(c) {
     </section>
     <div class="doc-release">${icon('layers')}<span>${t('核心 SDK', 'Core SDK')} <strong>@yuhangwu97/dsh-app-sdk@${npm.version}</strong> ${t('已发布至 npm。浏览器生成的模板仍使用', 'is live on npm. Browser-generated templates still use')} ${version}${t('。', '.')}</span> <a href="${url('distribution')}">${t('版本与校验', 'Versions & checksums')}${icon('next')}</a></div>
     <section class="doc-languages">
-      <h2>${t('用 TypeScript 构建应用', 'Build with TypeScript')} · main</h2>
-      <p>${t('预设、独立客户端、OpenAPI 向导、任务恢复和业务卡片请使用 main 源码或官网滚动包。', 'For presets, the standalone client, OpenAPI wizard, task recovery and business cards, use the main branch or a rolling download.')}</p>
-      <nav>${tasks.map(([id, anchor, zh, en]) => `<a href="${url(id)}#${anchor}">${t(zh, en)} ${icon('arrow')}</a>`).join('')}</nav>
+      <h2>${t('用 TypeScript 构建应用', 'Build with TypeScript')}</h2>
+      <p>${npm.clientVersion
+        ? t(`已有网关的前端项目只需安装 @yuhangwu97/dsh-app-client@${npm.clientVersion}。开发服务端应用请使用核心 SDK。`,
+            `For an existing gateway, install just @yuhangwu97/dsh-app-client@${npm.clientVersion} in your frontend. Use the core SDK to build the server.`)
+        : t('请按各指南标注的版本选择 npm 包、源码或官网滚动包。', 'Check the guide for the supported npm version, source or rolling download.')}</p>
+      <nav>${tasks.map(([id, anchor, zh, en]) => `<a href="${url(id)}${anchor ? '#' + encodeURIComponent(anchor) : ''}">${t(zh, en)} ${icon('arrow')}</a>`).join('')}</nav>
     </section>
     <h2>${t('按任务阅读', 'Choose a task')}</h2>
     <div class="task-routes">${paths.map(card).join('')}</div>

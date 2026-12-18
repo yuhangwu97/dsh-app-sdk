@@ -8,10 +8,10 @@
 
 使用 **Node.js 24.9+** 和 npm。运行 Agent 时，宿主需要允许启动 DSH 子进程、写临时目录以及监听本机回环端口。下文都在安装 SDK 的项目根目录操作。
 
-在已有项目中运行以下命令直接从 [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.4.0) 安装。在空目录试用时，先执行 `npm init -y`。
+在已有项目中运行以下命令直接从 [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.5.0) 安装。在空目录试用时，先执行 `npm init -y`。
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.4.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.5.0
 ```
 
 如需离线归档与 SHA-256 校验，请查看[安装与分发说明](distribution.md#中文说明)，并保留 `package-lock.json`。下面使用 ESM，文件扩展名为 `.mjs`。TypeScript 项目可直接使用包内的类型声明。

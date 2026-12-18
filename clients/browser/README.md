@@ -2,7 +2,13 @@
 
 A standalone ESM client for an existing DSH App SDK gateway. The package contains the same Fetch, JSON and SSE client as `@yuhangwu97/dsh-app-sdk/client`. It has no runtime dependencies. The application supplies React or Vue only if it needs the corresponding chat view.
 
-Build from the [SDK repository](https://github.com/yuhangwu97/dsh-app-sdk) with Node.js 24.9+ and `npm ci --ignore-scripts` followed by `npm run pack:client`. Copy the resulting `.tgz` into your application and install it with `npm install --ignore-scripts ./yuhangwu97-dsh-app-client-0.4.0.tgz`. The version identifies the local archive. No registry release is required.
+Install the client in your frontend project. Keep an existing `@yuhangwu97/dsh-app-sdk/client` import if you already depend on the full SDK.
+
+```sh
+npm install --save-exact @yuhangwu97/dsh-app-client@0.5.0
+```
+
+Use the [v0.5.0 gateway](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.5.0) for task recovery and business cards. To install offline, use the client TGZ and SHA256SUMS from the same [GitHub Release](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.5.0).
 
 ```ts
 import { createClient } from '@yuhangwu97/dsh-app-client'
@@ -16,4 +22,4 @@ Mount the gateway under `/ai` and supply `getSessionToken` in your host. It retu
 
 `/client` aliases the root entry. Use `@yuhangwu97/dsh-app-client/vercel` for the `chat` and `ask` transport. The build uses TypeScript 5.9.3. Include DOM types in TypeScript consumers.
 
-[中文接入](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/light-client.md) · [English guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/light-client.en.md)
+[中文接入](https://github.com/yuhangwu97/dsh-app-sdk/blob/v0.5.0/docs/light-client.md) · [English guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/v0.5.0/docs/light-client.en.md)

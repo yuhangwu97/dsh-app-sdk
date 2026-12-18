@@ -2,7 +2,7 @@
 
 A [composed application](composed-app.en.md) can save a proposed tool call and pause before writing. A second authorized user reviews the saved arguments. Resuming executes the approved action without calling the model again or appending the write result to conversation memory.
 
-Build the `v0.4.0` checkout with Node.js 24.9+ as described in the [application guide](composed-app.en.md). The [refund example](../examples/tool-approval.mjs) uses synthetic sessions and in-memory storage. Run each scenario separately.
+Build the `v0.5.0` checkout with Node.js 24.9+ as described in the [application guide](composed-app.en.md). The [refund example](../examples/tool-approval.mjs) uses synthetic sessions and in-memory storage. Run each scenario separately.
 
 ```sh
 node examples/tool-approval.mjs approve

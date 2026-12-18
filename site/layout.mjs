@@ -168,6 +168,11 @@ export function readingList(c) {
   return `<main class="wrap compact" id="main"><div class="intro"><span class="eyebrow">ENGINEERING / DSH · ${count} ${t('篇深潜', 'DEEP DIVES')}</span><h1>${t('技术文章', 'Engineering notes')}</h1><p>${t('沿着具体工程问题读源码：覆盖零信任运行时、TOCTOU 撤权、PostgreSQL FORCE RLS、持久化对账、5 层架构治理与多语言可观测性。', 'Explore the source code behind concrete engineering problems: zero-trust runtime, TOCTOU revocation, PostgreSQL FORCE RLS, durable receipts, 5-layer governance and polyglot observability.')}</p></div><div class="article-grid">${articles.map((a, i) => articleCard(c, a, i)).join('')}</div></main>`
 }
 
+// The Go submodule has its own tag. Python uses source from the core SDK tag.
+const goVersion = '0.4.0'
+const browserPackage = '@yuhangwu97/dsh-app-client'
+const browserUrl = version => `https://www.npmjs.com/package/${browserPackage}/v/${version}`
+const browserInstall = version => `npm install --save-exact --ignore-scripts ${browserPackage}@${version}`
 const archiveName = (version) => 'yuhangwu97-dsh-app-sdk-' + version + '.tgz'
 
 export function sdkInstall({ t, home, github, version, npm }) {
@@ -375,6 +380,24 @@ export function landing(c) {
     </div>
   </section>
   ${languageBar(c)}
+  ${npm.clientVersion ? `<section class="wrap compact sdk-section sdk-split sdk-workbench" id="browser">
+    <div>
+      <h2>${t('用七种预设快速搭建应用', 'Start with one of seven app presets')}</h2>
+      <p>${t('以客服助手为例，选择预设，连接订单系统，再将查询进度和授权结果显示在页面上。', 'Build a support assistant, connect your order API, then show task progress and authorized results on the page.')}</p>
+      <nav class="jump" aria-label="${t('应用开发指南', 'Application guides')}">
+        ${guide('docs/app-presets/', '应用预设', 'App presets')}
+        ${guide('docs/openapi-tools/', 'OpenAPI 接入向导', 'OpenAPI wizard')}
+        ${guide('docs/task-client/', '刷新后恢复任务', 'Resume tasks on reload')}
+        ${guide('docs/chat-ui/', 'React / Vue 业务卡片', 'React / Vue cards')}
+      </nav>
+    </div>
+    <div class="downloads">
+      <h2>${t('已有网关？只装轻量客户端', 'Have a gateway? Install just the client')}</h2>
+      <p>${t('浏览器端支持 JSON、SSE 和任务恢复，运行时依赖为零。', 'Use JSON, SSE and task recovery in the browser with zero runtime dependencies.')}</p>
+      <div class="snippet"><div><span>npm · v${npm.clientVersion}</span><button class="copy" type="button">${icon('copy')}${t('复制', 'Copy')}</button></div><pre tabindex="0"><code>${browserInstall(npm.clientVersion)}</code></pre></div>
+      <nav class="jump">${guide('docs/light-client/', '轻量客户端指南', 'Browser client guide')}<a href="${browserUrl(npm.clientVersion)}">npm ${icon('open')}</a></nav>
+    </div>
+  </section>` : ''}
   ${architectureShowcase(c)}
   ${enterpriseInstall(c)}
   <section class="wrap compact sdk-section" id="plugins" aria-labelledby="plugins-title">
@@ -691,6 +714,17 @@ print(run.output, run.citations, run.trace)`
         [liveTagUrl, 'GitHub v' + npm.version, 'open'],
       ],
     },
+    ...(npm.clientVersion ? [{
+      id: 'browser',
+      label: t('浏览器', 'Browser'),
+      runtime: 'ESM · npm',
+      desc: t('已有网关时，前端只需安装零运行时依赖的轻量客户端。', 'Connect to an existing gateway with a standalone client that has no runtime dependencies.'),
+      cmd: browserInstall(npm.clientVersion),
+      links: [
+        [home + 'docs/light-client/', t('轻量客户端指南', 'Browser client guide'), 'arrow'],
+        [browserUrl(npm.clientVersion), 'npm v' + npm.clientVersion, 'open'],
+      ],
+    }] : []),
     {
       id: 'go',
       label: 'Go 1.22+',
@@ -699,10 +733,10 @@ print(run.output, run.citations, run.trace)`
         '通过官方 Go 模块支持进程内本地执行与 HTTP/SSE 网关双模式，内置强类型 Principal、并发工作流与重试语义。',
         'Install the official Go SDK for both in-process local execution and the trusted HTTP/SSE gateway, with typed principals and SSE streaming.',
       ),
-      cmd: `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v${npm.version}`,
+      cmd: `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v${goVersion}`,
       links: [
         [home + 'docs/go/', t('Go 接入文档', 'Go SDK guide'), 'arrow'],
-        [github + '/tree/clients/go/v' + npm.version + '/clients/go', 'clients/go/v' + npm.version, 'open'],
+        [github + '/tree/clients/go/v' + goVersion + '/clients/go', 'clients/go/v' + goVersion, 'open'],
       ],
     },
     {
@@ -1041,7 +1075,7 @@ print(run.output, run.citations, run.trace)`
       <div>
         <span class="eyebrow">INSTALL &amp; VERIFIED RELEASES</span>
         <h2 id="pg-downloads-title">${t('三语言 SDK 安装与校验归档', '3-Language SDK Install & Verified Archives')}</h2>
-        <p>${t(`Node.js 从 npm 安装 v${npm.version}，Go 使用子模块标签，Python 从 GitHub 源码安装。三种语言均可接入多租户网关。`, `Install Node.js SDK v${npm.version} from npm, Go from the module tag and Python from GitHub source. All three support the multi-tenant gateway.`)}</p>
+        <p>${t(`Node.js 从 npm 安装 v${npm.version}，Go 使用子模块标签 v${goVersion}，Python 从 GitHub 源码安装。三种语言均可接入多租户网关。`, `Install Node.js SDK v${npm.version} from npm, Go from module tag v${goVersion} and Python from GitHub source. All three support the multi-tenant gateway.`)}</p>
       </div>
       <a class="more" href="${home}docs/distribution/">${t('各语言安装与校验说明', 'Full installation guide')} ${icon('arrow')}</a>
     </div>
@@ -1089,7 +1123,7 @@ print(run.output, run.citations, run.trace)`
         ${[
           ['Node.js · TGZ', download + archiveName(suffix)],
           ['Python · WHL', download + whlName],
-          ['Go · v' + npm.version, home + 'docs/go/'],
+          ['Go · v' + goVersion, home + 'docs/go/'],
           ['SHA256SUMS', download + 'SHA256SUMS'],
         ]
           .map(

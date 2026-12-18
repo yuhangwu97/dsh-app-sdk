@@ -1,6 +1,6 @@
 # Automatic task scheduling and recovery
 
-On main, use [createTaskClient and useDshTask](task-client.en.md) to restore tasks after a page reload or cancel them explicitly.
+In v0.5.0, use [createTaskClient and useDshTask](task-client.en.md) to restore tasks after a page reload or cancel them explicitly.
 
 ## createAppTasks
 

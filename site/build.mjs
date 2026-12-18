@@ -28,6 +28,7 @@ const npm = JSON.parse(source('site/npm.json'))
 if (
   typeof npm.version !== 'string' || !/^\d+\.\d+\.\d+(?:-dev\.\d+)?$/.test(npm.version) ||
   typeof npm.sourceCommit !== 'string' || !/^[a-f0-9]{40}$/.test(npm.sourceCommit) ||
+  (npm.clientVersion !== undefined && (typeof npm.clientVersion !== 'string' || !/^\d+\.\d+\.\d+$/.test(npm.clientVersion))) ||
   typeof npm.published !== 'boolean'
 ) throw Error('Expected an explicit npm version, source commit and publication status')
 const base = '/dsh-app-sdk/'
@@ -227,7 +228,8 @@ for (const lang of ['zh', 'en']) {
       : config.version === npm.version
         ? t('从 GitHub 下载 TGZ，npm 待发布', 'Download the GitHub TGZ, npm publication pending')
         : t('npm 待发布，使用源码构建', 'npm publication pending, build from source')) +
-      ' @yuhangwu97/dsh-app-sdk console GitHub Releases ' + version,
+      ' @yuhangwu97/dsh-app-sdk console GitHub Releases ' + version +
+      (npm.clientVersion ? ' @yuhangwu97/dsh-app-client@' + npm.clientVersion : ''),
   )
   const starter = t('生成插件示例项目', 'Build a plugin starter')
   const intro = t(

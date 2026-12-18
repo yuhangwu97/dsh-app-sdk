@@ -5,7 +5,7 @@
 Use Node.js 24.9+ in an npm project.
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.4.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.5.0
 npx --no-install dsh-app dev
 ```
 

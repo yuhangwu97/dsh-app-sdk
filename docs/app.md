@@ -1,6 +1,6 @@
 # Build one application · 一个入口接入业务
 
-For multiple capabilities in one request, see [composed applications on main](composed-app.en.md). This page covers the four explicit modes.
+For multiple capabilities in one request, see [composed applications](composed-app.en.md). This page covers the four explicit modes.
 
 需要同时使用知识库、会话和工具时，请看[组合应用指南](composed-app.md)和[五项常见任务](reference.zh-CN.md#typescript-应用开发速查)。本页介绍四种显式模式。
 
@@ -14,7 +14,7 @@ npm run build
 node examples/templates/web.mjs
 ```
 
-Open the printed loopback URL. This offline example serves one synthetic course policy and a browser client. No provider credentials, account or database are required. The session and model are demo-only. For an editable starter from `@yuhangwu97/dsh-app-sdk@0.4.0`, run `npx --no-install dsh-app init web my-app` (or `node dist/cli.js init web my-app` in a source checkout), then `cd my-app`, `npm install --ignore-scripts` and `npm start`. Keep the included archive.
+Open the printed loopback URL. This offline example serves one synthetic course policy and a browser client. No provider credentials, account or database are required. The session and model are demo-only. For an editable starter from `@yuhangwu97/dsh-app-sdk@0.5.0`, run `npx --no-install dsh-app init web my-app` (or `node dist/cli.js init web my-app` in a source checkout), then `cd my-app`, `npm install --ignore-scripts` and `npm start`. Keep the included archive.
 
 ## One service, one operation
 
