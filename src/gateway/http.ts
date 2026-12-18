@@ -1,3 +1,5 @@
+import { once } from 'node:events'
+import type { AppOptions, AppOutcome, ProgressEvent } from './app-events.js'
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, RequestListener } from 'node:http'
 import { z } from 'zod'
@@ -71,6 +73,14 @@ const request = z.discriminatedUnion('path', [
   }),
   z.object({ path: z.literal('/v1/ask'), body: z.strictObject({ query: text, question: text }) }),
 ])
+const application = z.object({
+  path: z.literal('/v1/app'),
+  body: z.strictObject({ input: text, query: text.optional(), thread: text.max(256).optional() }),
+})
+type Application = (
+  session: string, input: string, options: AppOptions,
+  emit?: (event: ProgressEvent) => Promise<void>,
+) => Promise<AppOutcome>
 const paths = new Set<string>(request.options.map((route) => route.shape.path.value))
 
 // Project only public fields, including nested citations and usage.
@@ -276,7 +286,8 @@ async function readRequest(
   } catch {
     throw new AppError('INVALID_INPUT')
   }
-  const result = request.safeParse({ path: req.url, body })
+  const schema = req.url === '/v1/app' ? application : request
+  const result = schema.safeParse({ path: req.url, body })
   if (!result.success) throw new AppError('INVALID_INPUT')
   return { token, input: result.data }
 }
@@ -312,10 +323,15 @@ export function createAppHttpHandler(
   return createListener(gateway, { timeoutMs }, new Set([path]))
 }
 
+export function composedHttpHandler(gateway: Gateway, run: Application, timeoutMs?: number) {
+  return createListener(gateway, { timeoutMs }, new Set(['/v1/app']), run)
+}
+
 function createListener(
   gateway: Gateway,
   options: HttpOptions,
   allowedPaths: ReadonlySet<string>,
+  run?: Application,
 ): RequestListener {
   const parsed = settings.safeParse(options)
   if (!parsed.success) throw new AppError('INVALID_INPUT', 'HTTP limits')
@@ -383,6 +399,16 @@ function createListener(
         heartbeat = setInterval(() => {
           if (!res.writableNeedDrain) res.write(event('heartbeat', {}))
         }, heartbeatMs)
+      }
+      if (input.path === '/v1/app') {
+        if (!run) throw new AppError('NOT_CONFIGURED')
+        const { input: prompt, ...options } = input.body
+        const emit = async (part: ProgressEvent) => {
+          signal.throwIfAborted()
+          if (!res.write(event('progress', part))) await once(res, 'drain', { signal })
+        }
+        const body = await run(token, prompt, { ...options, signal }, heartbeat ? emit : undefined)
+        return { kind: 'json' as const, status: 200, body }
       }
       const data = await dispatch(gateway, token, input, signal)
       return { kind: 'json' as const, status: 200, body: data }

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { AppError } from '../contracts/errors.js'
 import { identity, type Context, type Principal } from '../contracts/principal.js'
@@ -194,14 +195,58 @@ function assertStrictKeysInNode(value: unknown, node: CompiledParamNode, toolNam
   }
 }
 
-export function tool<I extends z.ZodObject, O extends z.ZodType>(spec: {
+type Description<I extends z.ZodObject, O extends z.ZodType> = {
   name: string
   description: string
   input: I
   output: O
   authorize: (principal: Principal, data: z.output<I>) => MaybePromise<boolean>
+}
+type ApprovalContext = Context & {
+  runId: string
+  idempotencyKey: string
+  checkAccess(): Promise<void>
+}
+type Review = { owner: Principal; runId: string; decision: 'approve' | 'reject' }
+type Write<I extends z.ZodObject, O extends z.ZodType> = Description<I, O> & {
+  approval: {
+    required: true
+    message: string | ((data: z.output<I>) => string)
+    reviewer: (who: Principal, data: z.output<I>, review: Review) => MaybePromise<boolean>
+  }
+  execute: (data: z.output<I>, context: ApprovalContext) => MaybePromise<z.input<O>>
+  readReceipt: (context: ApprovalContext) => MaybePromise<
+    { status: 'completed'; output: z.input<O> } | { status: 'failed' } | null
+  >
+}
+type Direct<I extends z.ZodObject, O extends z.ZodType> = Description<I, O> & {
+  approval?: never
+  readReceipt?: never
   execute: (data: z.output<I>, context: Context) => MaybePromise<z.input<O>>
-}): BusinessTool {
+}
+
+// Keep write handlers out of enumerable tool descriptors and model-visible schemas.
+// Agent snapshots copy the invoke function, preserving its identity.
+type Policy = {
+  name: string
+  check(owner: Principal, input: unknown): Promise<void>
+  message(input: unknown): string
+  reviewer(who: Principal, input: unknown, review: Review): MaybePromise<boolean>
+  execute(input: unknown, context: ApprovalContext): Promise<true>
+  readReceipt(context: ApprovalContext): Promise<
+    { status: 'completed'; output: true } | { status: 'failed' } | null
+  >
+}
+const policies = new WeakMap<BusinessTool['invoke'], Policy>()
+export function approvalPolicy(tool: BusinessTool) {
+  return policies.get(tool.invoke)
+}
+
+export function tool<I extends z.ZodObject, O extends z.ZodType>(spec: Write<I, O>): BusinessTool
+export function tool<I extends z.ZodObject, O extends z.ZodType>(spec: Direct<I, O>): BusinessTool
+export function tool<I extends z.ZodObject, O extends z.ZodType>(
+  spec: Direct<I, O> | Write<I, O>,
+): BusinessTool {
   if (!/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(spec.name))
     throw new AppError('INVALID_INPUT', 'tool name')
   let schema: Record<string, unknown>
@@ -212,28 +257,70 @@ export function tool<I extends z.ZodObject, O extends z.ZodType>(spec: {
   }
   // The DSH tool schema is a bounded JSON Schema subset. Keep full validation in the host.
   const parameters = compilePropertyMap(schema, '', 0, { totalKeys: 0, seen: new Set() })
+  const { name, description, input, output, authorize } = spec
+  const parse = (args: unknown) => {
+    assertStrictKeysInMap(args, parameters, name)
+    const parsed = input.strict().safeParse(args)
+    if (!parsed.success) throw new AppError('INVALID_INPUT', name)
+    return parsed.data as z.output<I>
+  }
+  const encode = (value: unknown) => {
+    const result = output.safeParse(value)
+    if (!result.success) throw new AppError('INVALID_OUTPUT', name)
+    const json = JSON.stringify(result.data)
+    if (!json || Buffer.byteLength(json) > 64000) throw new AppError('INVALID_OUTPUT', name)
+    return json
+  }
+  if (spec.approval !== undefined) {
+    if (spec.approval?.required !== true || typeof spec.approval.reviewer !== 'function' ||
+        typeof spec.readReceipt !== 'function' || typeof spec.execute !== 'function' ||
+        typeof authorize !== 'function' ||
+        !(typeof spec.approval.message === 'function' ||
+          (typeof spec.approval.message === 'string' && spec.approval.message.trim())))
+      throw new AppError('INVALID_INPUT', 'approval')
+    const { execute, readReceipt, approval: { message, reviewer } } = spec
+    const invoke = async () => { throw new AppError('NOT_CONFIGURED', 'approval') }
+    const snapshot = (args: unknown) => {
+      // A schema must never transform the approved snapshot at dispatch time.
+      const data = parse(structuredClone(args))
+      if (!isDeepStrictEqual(data, args)) throw new AppError('INVALID_INPUT', name)
+      return data
+    }
+    policies.set(invoke, {
+      name,
+      async check(owner, args) {
+        if ((await authorize(owner, snapshot(args))) !== true) throw new AppError('DENIED', name)
+      },
+      message: args => typeof message === 'function' ? message(snapshot(args)) : message,
+      reviewer: (who, args, review) => reviewer(who, snapshot(args), review),
+      async execute(args, context) {
+        await context.checkAccess()
+        encode(await execute(snapshot(args), context))
+        return true
+      },
+      async readReceipt(context) {
+        const receipt = await readReceipt(context)
+        if (receipt === null || receipt.status === 'failed') return receipt
+        if (receipt.status !== 'completed') throw new AppError('INVALID_OUTPUT', name)
+        encode(receipt.output)
+        return { status: 'completed', output: true }
+      },
+    })
+    return { name, description, parameters, requiresApproval: true, invoke }
+  }
+  if (spec.readReceipt !== undefined) throw new AppError('INVALID_INPUT', 'approval')
   return {
-    name: spec.name,
-    description: spec.description,
-    parameters,
+    name, description, parameters,
     async invoke(args, context) {
       context.signal.throwIfAborted()
-      assertStrictKeysInMap(args, parameters, spec.name)
-      const parsed = spec.input.strict().safeParse(args)
-      if (!parsed.success) throw new AppError('INVALID_INPUT', spec.name)
+      const data = parse(args)
       const principal = identity(context.principal)
-      if ((await spec.authorize(principal, parsed.data as z.output<I>)) !== true)
-        throw new AppError('DENIED', spec.name)
+      if ((await spec.authorize(principal, data)) !== true) throw new AppError('DENIED', name)
       await context.checkAccess?.()
       context.signal.throwIfAborted()
-      const result = spec.output.safeParse(
-        await spec.execute(parsed.data as z.output<I>, { ...context, principal }),
-      )
+      const result = await spec.execute(data, { ...context, principal })
       context.signal.throwIfAborted()
-      if (!result.success) throw new AppError('INVALID_OUTPUT', spec.name)
-      const json = JSON.stringify(result.data)
-      if (!json || Buffer.byteLength(json) > 64000) throw new AppError('INVALID_OUTPUT', spec.name)
-      return json
+      return encode(result)
     },
   }
 }

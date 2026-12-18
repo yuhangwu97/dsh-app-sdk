@@ -6,6 +6,6 @@ export {
 } from './base.js'
 export { feishuDocumentTool } from './feishu.js'
 export { giteaIssueTool, type GiteaIssueOptions } from './gitea.js'
-export { openApiGetTool, type OpenApiGetOptions } from './openapi.js'
+export { openApiGetTool, openapi, type OpenApiGetOptions, type OpenApiOptions, type OpenApiWrite } from './openapi.js'
 export { postgresLookupTool, type PostgresLookupOptions } from './postgres-view.js'
 export { dingtalkUserTool, wecomDepartmentTool } from './directory.js'

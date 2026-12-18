@@ -1,8 +1,11 @@
 import type { AppMode, AppArgs, AppResult, AskResult, RunResult } from '../contracts/app.js'
+import { finalEvents, type AppEvent, type AppOptions, type AppOutcome, type ProgressEvent } from './app-events.js'
 
+export type { AppEvent, AppOutcome, CompletedRun, AppOptions } from './app-events.js'
 export type { AppMode, AppResult, AskResult, RunResult } from '../contracts/app.js'
 
-export interface ClientConfig<M extends AppMode = AppMode> {
+type ClientMode = AppMode | 'app'
+export interface ClientConfig<M extends ClientMode = AppMode> {
   mode: M
   baseURL: string
   token: () => string | Promise<string>
@@ -23,13 +26,18 @@ export type ClientEvent<M extends AppMode> =
   | { type: 'status'; status: 'processing' }
   | { type: 'result'; result: AppResult<M> }
 
-type RequestOptions = { signal?: AbortSignal; thread?: string; query?: string }
+type RequestOptions = AppOptions
 export type Client<M extends AppMode> = {
   run(input: string, ...args: AppArgs<M>): Promise<AppResult<M>>
   stream(input: string, ...args: AppArgs<M>): AsyncIterableIterator<ClientEvent<M>>
 }
 
-const paths = { ask: '/v1/ask', chat: '/v1/chat', run: '/v1/run', lookup: '/v1/run' } as const
+export interface ComposedClient {
+  run(input: string, options?: RequestOptions): Promise<AppOutcome>
+  stream(input: string, options?: RequestOptions): AsyncGenerator<AppEvent>
+}
+
+const paths = { app: '/v1/app', ask: '/v1/ask', chat: '/v1/chat', run: '/v1/run', lookup: '/v1/run' } as const
 const bearerPattern = /^[a-zA-Z0-9._~+/-]+=*$/
 const requestIdPattern = /^[a-zA-Z0-9._:/-]{1,128}$/
 const toolPattern = /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/
@@ -46,7 +54,7 @@ const idleTimeoutMs = 90_000
 
 type Failure = (code: string) => ClientError
 
-function endpoint(baseURL: string, mode: AppMode) {
+function endpoint(baseURL: string, mode: ClientMode) {
   const invalid = () => new ClientError('INVALID_INPUT')
   if (
     typeof baseURL !== 'string' ||
@@ -82,9 +90,16 @@ function isCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 }
 
-function requestBody(mode: AppMode, input: string, options?: RequestOptions) {
+function requestBody(mode: ClientMode, input: string, options?: RequestOptions) {
   const invalid = () => new ClientError('INVALID_INPUT')
   if (!isText(input) || (options !== undefined && !isObject(options))) throw invalid()
+  if (mode === 'app') {
+    const { thread, query } = options ?? {}
+    if (Object.keys(options ?? {}).some(key => !['signal', 'query', 'thread'].includes(key)) ||
+        (query !== undefined && !isText(query)) ||
+        (thread !== undefined && (!isText(thread) || thread.length > 256))) throw invalid()
+    return { input, thread, query }
+  }
   const modeKey = mode === 'chat' ? 'thread' : mode === 'ask' ? 'query' : undefined
   if (options && Object.keys(options).some((key) => key !== 'signal' && key !== modeKey))
     throw invalid()
@@ -135,21 +150,36 @@ function gatewayError(value: unknown, fail: Failure) {
   return fail(typeof code === 'string' && publicCodes.has(code) ? code : 'INVALID_RESPONSE')
 }
 
-function projectResult<M extends AppMode>(mode: M, value: unknown, fail: Failure): AppResult<M>
-function projectResult(mode: AppMode, value: unknown, fail: Failure): AskResult | RunResult {
+function projectResult(mode: ClientMode, value: unknown, fail: Failure): AskResult | RunResult | AppOutcome {
   const invalid = () => fail('INVALID_RESPONSE')
   if (!isObject(value) || Object.hasOwn(value, 'error') ||
       Object.hasOwn(value, mode === 'ask' ? 'text' : 'answer')) throw invalid()
+  if (mode === 'app') {
+    const { status, runId, approval, citations } = value
+    if (status === 'pending_approval' && isText(runId) && isObject(approval) &&
+        isText(approval.tool) && toolPattern.test(approval.tool) && isText(approval.message)) {
+      return { status, runId, approval: { tool: approval.tool, message: approval.message } }
+    }
+    if (status !== 'completed' || !Array.isArray(citations)) throw invalid()
+    return { ...projectRun(value, fail), status, citations: projectCitations(citations, fail) }
+  }
   if (mode === 'ask') {
     if (!isText(value.answer) || !Array.isArray(value.citations) || !value.citations.length)
       throw invalid()
-    const citations = value.citations.map((citation: unknown) => {
-      if (!isObject(citation) || !isText(citation.id) || !isText(citation.revision)) throw invalid()
-      return { id: citation.id, revision: citation.revision }
-    })
-    return { text: value.answer, citations }
+    return { text: value.answer, citations: projectCitations(value.citations, fail) }
   }
+  return projectRun(value, fail)
+}
 
+function projectCitations(rows: unknown[], fail: Failure) {
+  return rows.map(row => {
+    if (!isObject(row) || !isText(row.id) || !isText(row.revision)) throw fail('INVALID_RESPONSE')
+    return { id: row.id, revision: row.revision }
+  })
+}
+
+function projectRun(value: Record<string, unknown>, fail: Failure): RunResult {
+  const invalid = () => fail('INVALID_RESPONSE')
   const { text, receipts, modelCalls, usage } = value
   if (!isText(text) || !Array.isArray(receipts) || !isCount(modelCalls) || modelCalls < 1)
     throw invalid()
@@ -237,12 +267,23 @@ async function readJSON(response: Response, fail: Failure, signal?: AbortSignal)
   return parseJSON(chunks.join(''), fail)
 }
 
-async function* readEvents<M extends AppMode>(
-  mode: M,
+function progress(value: unknown, fail: Failure): ProgressEvent {
+  if (isObject(value)) {
+    const { type, text, name } = value
+    if (type === 'knowledge.search') return { type }
+    if (type === 'text.delta' && typeof text === 'string' && text) return { type, text }
+    if ((type === 'tool.start' || type === 'tool.result') && isText(name) && toolPattern.test(name))
+      return { type, name }
+  }
+  throw fail('INVALID_RESPONSE')
+}
+
+async function* readEvents(
+  mode: ClientMode,
   response: Response,
   fail: Failure,
   signal?: AbortSignal,
-): AsyncGenerator<ClientEvent<M>, void> {
+): AsyncGenerator<ClientEvent<AppMode> | AppEvent, void> {
   if (contentType(response) !== 'text/event-stream') {
     void response.body?.cancel().catch(() => {})
     throw fail('INVALID_RESPONSE')
@@ -254,7 +295,8 @@ async function* readEvents<M extends AppMode>(
   let event: string | undefined
   let data: string[] = []
   let processing = false
-  let result: AppResult<M> | undefined
+  let result: ReturnType<typeof projectResult> | undefined
+  let preview = ''
 
   for await (const chunk of readBody(response, fail, signal, 'INCOMPLETE_STREAM')) {
     let offset = 0
@@ -297,13 +339,18 @@ async function* readEvents<M extends AppMode>(
 
       if (name === 'status' && !processing && isObject(payload) && payload.status === 'processing') {
         processing = true
-        yield { type: 'status', status: 'processing' }
+        if (mode === 'app') yield { type: 'run.start' }
+        else yield { type: 'status', status: 'processing' }
       } else if (!processing) {
         throw fail('INVALID_RESPONSE')
       } else if (name === 'heartbeat' && isObject(payload) && !Object.keys(payload).length) {
         continue
       } else if (name === 'error') {
         throw gatewayError(payload, fail)
+      } else if (name === 'progress' && mode === 'app') {
+        const part = progress(payload, fail)
+        if (part.type === 'text.delta') preview += part.text
+        yield part
       } else if (name === 'response') {
         result = projectResult(mode, payload, fail)
       } else {
@@ -317,11 +364,19 @@ async function* readEvents<M extends AppMode>(
   if (result === undefined) throw fail('INCOMPLETE_STREAM')
   // The gateway closes after the terminal frame. Validate the tail before exposing success.
   if (line || event !== undefined || data.length) throw fail('INVALID_RESPONSE')
-  yield { type: 'result', result }
+  if ('status' in result) {
+    if (preview && (result.status !== 'completed' || result.text !== preview)) throw fail('INVALID_RESPONSE')
+    yield* finalEvents(result, Boolean(preview))
+  } else yield { type: 'result', result }
 }
 
 /** Create a browser client for one gateway operation. */
-export function createClient<M extends AppMode>(config: ClientConfig<M>): Client<M> {
+export function createClient(config: ClientConfig<'app'>): ComposedClient
+export function createClient<M extends AppMode>(config: ClientConfig<M>): Client<M>
+export function createClient(config: ClientConfig<ClientMode>): {
+  run(input: string, options?: RequestOptions): Promise<AppResult<AppMode> | AppOutcome>
+  stream(input: string, options?: RequestOptions): AsyncIterableIterator<ClientEvent<AppMode> | AppEvent>
+} {
   if (!config || typeof config.mode !== 'string' || !Object.hasOwn(paths, config.mode) || typeof config.token !== 'function')
     throw new ClientError('INVALID_INPUT')
   const { mode, token } = config
@@ -383,15 +438,20 @@ export function createClient<M extends AppMode>(config: ClientConfig<M>): Client
   }
 
   return {
-    async run(input, ...[options]) {
+    async run(input: string, options?: RequestOptions) {
       const { response, fail, signal } = await send(input, options, 'application/json')
       const value = await readJSON(response, fail, signal)
       checkAbort(signal, fail)
       return projectResult(mode, value, fail)
     },
-    async *stream(input, ...[options]) {
-      const { response, fail, signal } = await send(input, options, 'text/event-stream')
-      yield* readEvents(mode, response, fail, signal)
+    async *stream(input: string, options?: RequestOptions) {
+      try {
+        const { response, fail, signal } = await send(input, options, 'text/event-stream')
+        yield* readEvents(mode, response, fail, signal)
+      } catch (error) {
+        if (mode !== 'app' || !(error instanceof ClientError)) throw error
+        yield { type: 'run.error' as const, code: error.code, status: error.status, requestId: error.requestId }
+      }
     },
   }
 }

@@ -1,5 +1,7 @@
 # Serve a tenant gateway over HTTP
 
+For applications created without a mode, see the separate [POST /v1/app contract](composed.openapi.json) and [browser example](../examples/composed.mjs). The tenant gateway below keeps its original routes.
+
 [中文说明](#中文说明) · [Offline server](../examples/server.mjs) · [HTTP tests](../test/http.test.mjs)
 
 [OpenAPI 3.1](openapi.json) · [Go SDK](../clients/go/README.md) · [Python SDK](../clients/python/README.md)

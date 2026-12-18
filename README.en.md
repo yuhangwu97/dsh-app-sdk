@@ -177,6 +177,22 @@ print(res.text, res.receipts)  # Order A41 has 4 return days left. ['lookup_orde
 
 </details>
 
+### Compose an application on main
+
+Omit `mode` to combine retrieval, conversation memory and tools. Existing explicit modes keep their original routes and responses.
+
+```ts
+import { createApp, z } from '@yuhangwu97/dsh-app-sdk/app'
+
+const assistant = createApp({ tenant, authenticate, model, knowledge, memory, tools })
+const { data, citations } = await assistant.generate({
+  session, thread, input: 'Can I return order A41?',
+  output: z.strictObject({ eligible: z.boolean(), daysLeft: z.int().nonnegative() }),
+})
+```
+
+Run [the offline example](examples/composed.mjs) after building from source. Use `--structured` for typed output or `--browser` for the [HTTP/SSE contract](docs/composed.openapi.json). Create a browser client with `mode: 'app'`. [OpenAPI tools](docs/openapi-tools.md) require an allowlist and field projection. Writes additionally require [approval and receipt recovery](docs/tool-approval.md). [Live text previews](docs/runtime-events.md) are opt-in for public plain text only.
+
 ### 2. CLI Starters & Community Plugins
 
 Every starter runs offline without API keys (review [package source & dependencies](https://www.npmjs.com/package/dsh-calc-tool/v/0.1.0) before running `--trust` in an isolated environment; more starters in [quickstart guide](docs/quickstart.md)):

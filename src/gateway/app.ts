@@ -3,7 +3,9 @@ import type { RequestListener } from 'node:http'
 import { z } from 'zod'
 import { readConnector, type ReadConnectorOptions } from '../connectors/base.js'
 import { AppError } from '../contracts/errors.js'
-import type { Knowledge } from '../contracts/knowledge.js'
+import { documentSchema, type Knowledge } from '../contracts/knowledge.js'
+import type { Plugin } from '../contracts/plugin.js'
+import type { CheckpointStore } from '../contracts/storage.js'
 import type { Model, Script } from '../contracts/model.js'
 import type { BusinessTool } from '../contracts/tool.js'
 import { openAudit } from '../governance/audit.js'
@@ -11,16 +13,9 @@ import type { ConversationMemory } from '../governance/memory.js'
 import type { AgentOptions } from '../runtime/agent.js'
 import { modelTarget } from '../runtime/model.js'
 import { isSkill, type Skill } from '../runtime/skills.js'
+import { compose, type Common, type ComposedApp, type ComposedConfig } from './composed.js'
 import { createAppHttpHandler } from './http.js'
-import {
-  createTenantGateway,
-  type TenantConfig,
-  type TenantOptions,
-} from './tenant.js'
-
-type Common = Pick<TenantOptions<string>, 'authenticate'> &
-  Pick<TenantConfig, 'tenant' | 'authorizeOperation' | 'quota' | 'audit' | 'maxConcurrent'> &
-  Pick<AgentOptions, 'maxModelCalls' | 'maxTokens' | 'timeoutMs'> & { model: Model }
+import { createTenantGateway, type TenantConfig } from './tenant.js'
 
 type ModeConfig = {
   run: Pick<AgentOptions, 'tools' | 'requiredTools' | 'skills'>
@@ -115,6 +110,34 @@ const configs = {
   }),
 }
 
+const composed = z.strictObject({
+  ...common,
+  name: nonBlank.optional(),
+  instructions: nonBlank.optional(),
+  tools: z.array(z.union([
+    configs.run.shape.tools.unwrap().element,
+    configs.run.shape.tools.unwrap(),
+  ])).optional(),
+  requiredTools: configs.run.shape.requiredTools,
+  skills: configs.run.shape.skills,
+  plugins: z.array(z.custom<Plugin>(p =>
+    isRecord(p) && nonBlank.safeParse(p.id).success && nonBlank.safeParse(p.entry).success &&
+    Array.isArray(p.tools) && p.tools.every(t => nonBlank.safeParse(t).success),
+  )).optional(),
+  knowledge: z.union([
+    configs.ask.shape.knowledge,
+    z.array(documentSchema.omit({ tenant: true })).min(1),
+  ]).optional(),
+  validateAnswer: configs.ask.shape.validateAnswer,
+  memory: configs.chat.shape.memory.optional(),
+  retain: configs.chat.shape.retain,
+  approvals: z.strictObject({
+    name: nonBlank, version: nonBlank,
+    store: resource<CheckpointStore>('read', 'compareAndSwap'),
+  }).optional(),
+  publicText: z.boolean().optional(),
+})
+
 const models = {
   script: z.strictObject({ script: callback<Script>() }),
   deepseek: z.strictObject({
@@ -176,11 +199,22 @@ function parseModel(value: unknown): Model {
 }
 
 /** Define one tenant-scoped application and its sole HTTP operation. */
+export function createApp(config: ComposedConfig & { mode?: never; approvals?: never }): ComposedApp<never>
+export function createApp(config: ComposedConfig & { mode?: never }): ComposedApp
 export function createApp<C extends AppConfig>(
   config: C & Record<Exclude<keyof C, keyof AppConfig>, never>,
 ): App<C['mode']>
-export function createApp(config: unknown): App<AppMode> {
+export function createApp(config: unknown): App<AppMode> | ComposedApp {
   if (!isRecord(config)) invalid('config')
+  if (!Object.hasOwn(config, 'mode')) {
+    const parsed = parseFields(composed, config, 'config')
+    try {
+      return compose({ ...parsed, model: parseModel(parsed.model) })
+    } catch (error) {
+      if (error instanceof AppError) throw error
+      invalid('config')
+    }
+  }
   const selected = appMode.safeParse(config.mode)
   if (!selected.success) invalid('config.mode')
   const parsed = parseFields(configs[selected.data], config, 'config')

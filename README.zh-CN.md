@@ -1,6 +1,8 @@
 # DSH App SDK 中文开发指南
 
-主干可从[一个应用入口](docs/app.md)开始，支持知识问答、获权查询、多轮对话和普通任务。新子路径尚未发布至 npm。
+[组合式应用与结构化输出](docs/composed-app.md) · [OpenAPI 工具](docs/openapi-tools.md) · [统一事件](docs/runtime-events.md) · [工具审批](docs/tool-approval.md)
+
+v0.2.0 的[单操作应用](docs/app.md)支持知识问答、获权查询、多轮对话和普通任务。使用上面的组合能力需要从主干构建。
 
 [项目首页](README.md) · [English](README.en.md) · [官网](https://yuhangwu97.github.io/dsh-app-sdk/) · [接口与方法](docs/reference.zh-CN.md) · [安装与校验](docs/distribution.md#中文说明) · [架构设计](docs/architecture.md) · [安全模型](SECURITY.md)
 

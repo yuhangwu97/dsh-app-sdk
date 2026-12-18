@@ -1,6 +1,6 @@
 # API overview
 
-[Main only · createApp, createClient and createDshTransport](app.md) share the existing v1 HTTP contract.
+[Explicit modes and the Vercel adapter](app.md) keep the original gateway protocol. [Composed applications on main](composed-app.md) use a dedicated [POST /v1/app](composed.openapi.json) and support typed generation, streaming and approved tools.
 
 ## Choose a method
 

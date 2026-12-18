@@ -16,6 +16,7 @@ import type { BusinessTool } from '../contracts/tool.js'
 import type { Model } from '../contracts/model.js'
 import type { Plugin } from '../contracts/plugin.js'
 import type { RunStatus } from '../contracts/trace.js'
+import { eventWriter, publicTextStream, type RuntimeEventSink } from './events.js'
 import { frames } from './script-frames.js'
 import { modelTarget, openAiAdapter } from './model.js'
 import type { traceRun } from './trace.js'
@@ -28,6 +29,10 @@ export interface RuntimeOptions {
   model: Model
   maxModelCalls: number
   checkAccess?: () => Promise<void>
+  /** Trusted observer. Keep request-specific consumers on a request-scoped agent. */
+  onEvent?: RuntimeEventSink
+  /** Opt into unverified text on public, tool-free prompts only. */
+  publicText?: boolean
   maxTokens?: number
 }
 
@@ -175,6 +180,16 @@ export async function runOnce(
   const done = new AbortController()
   const deadline = AbortSignal.timeout(opts.timeoutMs)
   const signal = AbortSignal.any([context.signal, deadline, done.signal])
+  const emit = !probe && opts.onEvent ? eventWriter(opts.onEvent, signal) : undefined
+  const canPreview = emit && opts.publicText === true && !opts.plugins.length && !opts.tools.length
+  let preview = ''
+  async function deliver(text: string) {
+    signal.throwIfAborted()
+    if (preview.length + text.length > 4 * 1024 * 1024) throw new AppError('INVALID_OUTPUT')
+    await opts.checkAccess?.()
+    await emit!({ type: 'text.delta', text })
+    preview += text
+  }
   const allowedTools = new Set([
     ...opts.tools.map((t) => t.name),
     ...opts.plugins.flatMap((p) => p.tools),
@@ -200,6 +215,8 @@ export async function runOnce(
           checkToolInventory(allowedTools, names, modelCalls === 0 && !opts.plugins.length)
         }
         signal.throwIfAborted()
+        // A retry cannot retract a prefix that has already reached the caller.
+        if (preview) throw new AppError('INVALID_OUTPUT')
         if (++modelCalls > opts.maxModelCalls) throw new AppError('MODEL_LIMIT')
         if (target && !('script' in model)) {
           if (payload.model !== target.name) throw new AppError('DENIED')
@@ -230,20 +247,19 @@ export async function runOnce(
             await upstream.body?.cancel()
             throw new AppError('MODEL_UNAVAILABLE', 'HTTP ' + upstream.status)
           }
-          res.writeHead(200, {
-            'content-type': upstream.headers.get('content-type') ?? 'text/event-stream',
-          })
-          await pipeline(
-            Readable.fromWeb(upstream.body as WebReadableStream),
-            res,
-            { signal },
-          )
+          const contentType = upstream.headers.get('content-type') ?? 'text/event-stream'
+          res.writeHead(200, { 'content-type': contentType })
+          const body = Readable.fromWeb(upstream.body as WebReadableStream)
+          if (canPreview && contentType.split(';')[0].trim().toLowerCase() === 'text/event-stream') {
+            await pipeline(body, publicTextStream(target.openAI, deliver), res, { signal })
+          } else await pipeline(body, res, { signal })
           finish?.('succeeded')
           return
         }
         if (!script) throw new AppError('NOT_CONFIGURED')
         finish = trace?.begin()
         const reply = script(payload, step)
+        if (canPreview && typeof reply === 'string' && reply) await deliver(reply)
         res.writeHead(200, { 'content-type': 'text/event-stream' }).end(frames(reply, step++))
         finish?.('succeeded')
         return
@@ -256,11 +272,17 @@ export async function runOnce(
       if (!tool || failure) throw new AppError('DENIED')
       await opts.checkAccess?.()
       signal.throwIfAborted()
+      if (emit) {
+        await emit({ type: 'tool.start', name: tool.name })
+        await opts.checkAccess?.()
+        signal.throwIfAborted()
+      }
       finish = trace?.begin(tool.name)
       const text = await tool.invoke(args, { ...context, signal, checkAccess: opts.checkAccess })
       signal.throwIfAborted()
       await opts.checkAccess?.()
       signal.throwIfAborted()
+      await emit?.({ type: 'tool.result', name: tool.name })
       finish?.('succeeded')
       receipts.push(tool.name)
       res.writeHead(200, { 'content-type': 'application/json' }).end(text)
@@ -320,6 +342,7 @@ export async function runOnce(
         throw new AppError('TOOL_FAILED')
       if (result.finishReason !== 'completed' || !result.finalResponse.trim())
         throw new AppError('RUNTIME_FAILED')
+      if (preview && preview !== result.finalResponse) throw new AppError('INVALID_OUTPUT')
       // Publish correlated tool names, never the arguments, prompts or raw return values.
       const calls = new Map<string, string>()
       const executedTools: string[] = []

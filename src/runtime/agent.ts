@@ -75,6 +75,8 @@ export function scopedAgent(
     plugins: structuredClone(config.plugins ?? []),
     tools: (config.tools ?? []).map((t) => ({ ...t, parameters: structuredClone(t.parameters) })),
     checkAccess: config.checkAccess,
+    onEvent: config.onEvent,
+    publicText: config.publicText === true && !scope && !instructions,
     maxModelCalls: config.maxModelCalls ?? 8,
     maxTokens: config.maxTokens,
     timeoutMs: config.timeoutMs ?? 60_000,

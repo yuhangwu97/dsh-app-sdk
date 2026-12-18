@@ -1,6 +1,6 @@
 # 接口与方法总览
 
-[主干新增入口 createApp、createClient 和 createDshTransport](app.md) 复用 v1 HTTP 契约。
+[四种显式模式和 Vercel 适配](app.md) 复用原网关协议。主干的[组合式应用](composed-app.md) 使用独立的 [POST /v1/app](composed.openapi.json)，支持结构化输出、流式事件和工具审批。
 
 ## 应该调用哪个方法
 

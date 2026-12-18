@@ -177,6 +177,22 @@ print(res.text, res.receipts)  # 订单 A41 还剩 4 天可退。 ['lookup_order
 
 </details>
 
+### 组合知识库、记忆和工具
+
+从主干构建后，省略 `mode` 即可按需组合能力。已有四种模式的调用和返回值保持不变。
+
+```ts
+import { createApp, z } from '@yuhangwu97/dsh-app-sdk/app'
+
+const assistant = createApp({ tenant, authenticate, model, knowledge, memory, tools })
+const { data, citations } = await assistant.generate({
+  session, thread, input: '订单 A41 还能退货吗？',
+  output: z.strictObject({ eligible: z.boolean(), daysLeft: z.int().nonnegative() }),
+})
+```
+
+[完整离线示例](examples/composed.mjs) · [组合应用与结构化输出](docs/composed-app.md) · [OpenAPI 生成工具](docs/openapi-tools.md) · [流式事件](docs/runtime-events.md) · [工具审批与恢复](docs/tool-approval.md)
+
 ### 2. CLI 脚手架与社区插件复用
 
 所有脚手架模板均支持离线零密钥启动（安装第三方插件前请先审核[源码与依赖](https://www.npmjs.com/package/dsh-calc-tool/v/0.1.0)，完整模板见[独立快速开始](docs/quickstart.zh-CN.md)）：

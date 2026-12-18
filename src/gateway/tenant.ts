@@ -68,6 +68,13 @@ export interface OperationTenantOptions<Session> {
 export function createTenantGateway<Session>(
   options: TenantOptions<Session> | OperationTenantOptions<Session>,
 ) {
+  return scopedTenantGateway(options).gateway
+}
+
+/** Private application integration. No scope hooks are exposed by createTenantGateway. */
+export function scopedTenantGateway<Session>(
+  options: TenantOptions<Session> | OperationTenantOptions<Session>,
+) {
   const authenticate = 'authenticate' in options ? options.authenticate : undefined
   const forOperation =
     'authenticateForOperation' in options ? options.authenticateForOperation : undefined
@@ -178,6 +185,7 @@ export function createTenantGateway<Session>(
         cite?: (rows: { id: string; revision: string }[]) => void
       },
     ) => Promise<R>,
+    runtime?: Pick<AgentOptions, 'tools' | 'onEvent' | 'publicText'>,
   ) {
     signal?.throwIfAborted()
     const principal = await resolve(session, operation, signal)
@@ -229,11 +237,13 @@ export function createTenantGateway<Session>(
         await policy.quota.consume(principal)
         await checkSession()
       }
+      let verifyMemory: (() => Promise<void>) | undefined
       let verifyContext: (() => Promise<void>) | undefined
       const checkAccess = async () => {
         await checkSession()
-        if (verifyContext) {
-          await verifyContext()
+        if (verifyMemory || verifyContext) {
+          await verifyMemory?.()
+          await verifyContext?.()
           await checkSession()
         }
       }
@@ -273,6 +283,8 @@ export function createTenantGateway<Session>(
         scopedAgent(
           {
             ...policy.agent,
+            ...runtime,
+            publicText: operation === 'run' && (runtime?.publicText ?? policy.agent.publicText),
             checkAccess,
             onTrace: captureTrace(policy.agent.onTrace, audit?.trace, policy.agent.model),
           },
@@ -291,7 +303,7 @@ export function createTenantGateway<Session>(
             verifyTeam = verify
           },
           watch(verify) {
-            verifyContext = verify
+            verifyMemory = verify
           },
         },
       )
@@ -334,7 +346,7 @@ export function createTenantGateway<Session>(
     }
   }
 
-  return {
+  const gateway = {
     run(session: Session, input: string, signal?: AbortSignal) {
       return withScope('run', session, signal, (principal, agent) =>
         agent.run(input, principal, signal),
@@ -427,4 +439,5 @@ export function createTenantGateway<Session>(
       )
     },
   }
+  return { gateway, withScope }
 }

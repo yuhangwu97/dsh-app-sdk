@@ -1,5 +1,7 @@
 # Build one application · 一个入口接入业务
 
+**主干新增，需从源码构建** · [省略 mode 组合知识、记忆和工具](composed-app.md)，支持结构化输出、统一流式事件和工具审批。以下内容继续适用于四种显式模式。
+
 [中文接入步骤](#中文接入步骤) · [Gateway protocol](http.md) · [Versions](client-compatibility.md) · [Approvals](durable.md)
 
 **Available in `@yuhangwu97/dsh-app-sdk@0.2.0`+ and Go `clients/go/v0.2.0`+.** Use Node.js 24.9+. To try the offline browser demo from a repository checkout, build locally first:
@@ -84,7 +86,7 @@ The optional adapter is structurally compatible with `ChatTransport<UIMessage>` 
 | 我想做什么 | 从仓库根目录运行 | 要替换的依赖 |
 | --- | --- | --- |
 | 浏览器看答案与引用 | `node examples/templates/web.mjs` | [页面](../examples/templates/web.html)和[服务端](../examples/templates/web.mjs)使用合成数据，仅限回环地址 |
-| 对自己的 Markdown 提问 | `HANDBOOK=./handbook.md node examples/templates/knowledge.mjs 退课` | [知识源](../examples/templates/knowledge.mjs)、读者和业务会话 |
+| 对自己的 Markdown 提问 | `HANDBOOK=./examples/templates/handbook.md node examples/templates/knowledge.mjs 差旅报销` | [知识源](../examples/templates/knowledge.mjs)、读者和业务会话 |
 | 查本人订单 | `node examples/templates/support.mjs A41` | [订单查询与许可](../examples/templates/support.mjs) |
 | 人工审批，丢失响应后查原单 | `node examples/templates/returns.mjs lost-reply` | [持久存储、审批和回执](../examples/templates/returns.mjs) |
 

@@ -1,0 +1,99 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "DSH composed application",
+    "version": "main",
+    "description": "Only a createApp instance without mode mounts this route. Generate and resume are trusted host methods."
+  },
+  "security": [{"bearerSession": []}],
+  "paths": {
+    "/v1/app": {
+      "post": {
+        "operationId": "runApp",
+        "summary": "Run the configured application once",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["input"],
+                "properties": {
+                  "input": {"type":"string","pattern":"\\S"},
+                  "thread": {"type":"string","pattern":"\\S","maxLength":256,"description":"Required with memory, forbidden otherwise."},
+                  "query": {"type":"string","pattern":"\\S","description":"Optional with knowledge, forbidden otherwise."}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Completed output or pending approval. A stream can still fail after HTTP 200.",
+            "content": {
+              "application/json": {
+                "schema": {"oneOf":[{"$ref":"#/components/schemas/Completed"},{"$ref":"#/components/schemas/Pending"}]}
+              },
+              "text/event-stream": {
+                "schema": {"type":"string"},
+                "description": "status frame, optional heartbeat and progress frames, then response or error. A progress payload is knowledge.search, tool.start or tool.result with name, or text.delta with text. response holds the same payload as JSON. Never resend an interrupted write.",
+                "example": "event: status\ndata: {\"status\":\"processing\"}\n\nevent: progress\ndata: {\"type\":\"text.delta\",\"text\":\"Hello\"}\n\nevent: response\ndata: {\"status\":\"completed\",\"text\":\"Hello\",\"receipts\":[],\"citations\":[],\"modelCalls\":1,\"usage\":null}\n\n"
+              }
+            }
+          },
+          "default": {
+            "description": "Gateway error before the stream opens",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {"error":{"type":"object","required":["code"],"properties":{"code":{"type":"string"}}}}
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerSession": {"type":"http","scheme":"bearer"}
+    },
+    "schemas": {
+      "Completed": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["status","text","receipts","citations","modelCalls","usage"],
+        "properties": {
+          "status": {"const":"completed"},
+          "text": {"type":"string","pattern":"\\S"},
+          "receipts": {"$ref":"./openapi.json#/components/schemas/ToolNames"},
+          "citations": {"type":"array","items":{"$ref":"./openapi.json#/components/schemas/Citation"}},
+          "modelCalls": {"type":"integer","minimum":1},
+          "usage": {"oneOf":[{"$ref":"./openapi.json#/components/schemas/Usage"},{"type":"null"}]}
+        }
+      },
+      "Pending": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["status","runId","approval"],
+        "properties": {
+          "status": {"const":"pending_approval"},
+          "runId": {"type":"string","format":"uuid"},
+          "approval": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["tool","message"],
+            "properties": {
+              "tool": {"type":"string","pattern":"^[a-zA-Z][a-zA-Z0-9_]{0,63}$"},
+              "message": {"type":"string","pattern":"\\S","maxLength":2048}
+            }
+          }
+        }
+      }
+    }
+  }
+}
