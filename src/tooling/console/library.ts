@@ -1,8 +1,9 @@
+import { Worker } from 'node:worker_threads'
 import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
 import type { Knowledge, Passage } from '../../contracts/knowledge.js'
 import { identity, type Principal } from '../../contracts/principal.js'
-import { createLibraryVectors, retrievalMode } from './vectors.js'
+import { createLibraryVectors, retrievalMode, type RankedPassage } from './vectors.js'
 import { scanMarkdown, splitDocument } from '../../knowledge/chunking.js'
 
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
@@ -26,11 +27,27 @@ export const saveDocument = z.strictObject({
 export const removeDocument = z.strictObject({
   id, type: z.literal('removeDocument'), expectedRevision: version, version,
 })
+const maxFile = 2 * 1024 * 1024
+const compare = z.strictObject({ id, expectedRevision: version }).optional()
 const inspection = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('preview'), version, markdown }),
-  z.strictObject({ type: z.literal('search'), version, mode: retrievalMode.optional(), query: z.string().trim().min(1).max(600) }),
+  z.strictObject({ type: z.literal('preview'), version, markdown, compare }),
+  z.strictObject({
+    type: z.literal('extract'), version, compare,
+    filename: z.string().max(255).regex(/^[^/\\\p{C}]+\.(pdf|docx|xlsx)$/iu),
+    base64: z.string().min(4).max(4 * Math.ceil(maxFile / 3)),
+  }),
+  z.strictObject({ type: z.literal('search'), version, mode: retrievalMode.optional(),
+    query: z.string().trim().min(1).max(600), rerank: z.boolean().optional() }),
 ])
 export type LibraryInspection = z.input<typeof inspection>
+export interface LibraryInspectionResult {
+  version: number
+  passages: Passage[]
+  markdown?: string
+  delta?: { unchanged: number; added: number; removed: number }
+  mode?: z.infer<typeof retrievalMode>
+  scores?: Omit<RankedPassage, 'text' | 'revision'>[]
+}
 type Library = z.infer<typeof libraryData>
 type Command = z.infer<typeof saveDocument> | z.infer<typeof removeDocument>
 
@@ -47,6 +64,60 @@ function segments(markdown: string) {
   return passages
 }
 
+// Share a bounded number of parser slots across tenants in this process.
+const parsing = new Set<string>()
+async function extract(tenant: string, filename: string, base64: string, caller?: AbortSignal) {
+  const data = Buffer.from(base64, 'base64')
+  if (!data.length || data.length > maxFile || data.toString('base64') !== base64)
+    throw new AppError('INVALID_INPUT')
+  if (parsing.has(tenant) || parsing.size >= 2) throw new AppError('TENANT_BUSY')
+  if (caller?.aborted) throw new AppError('ABORTED')
+  const deadline = AbortSignal.timeout(30000)
+  const signal = caller ? AbortSignal.any([caller, deadline]) : deadline
+  const worker = new Worker(new URL('./imports.js', import.meta.url), {
+    workerData: { filename, data }, execArgv: [], env: {},
+    resourceLimits: { maxOldGenerationSizeMb: 128 },
+  })
+  parsing.add(tenant)
+  try {
+    const value = await new Promise<string>((resolve, reject) => {
+      const fail = () => reject(new AppError('INVALID_INPUT'))
+      worker.once('message', message => {
+        if (message?.code === 'NOT_CONFIGURED') reject(new AppError('NOT_CONFIGURED'))
+        else if (typeof message?.markdown === 'string') resolve(message.markdown)
+        else fail()
+      })
+      worker.once('error', fail)
+      worker.once('exit', fail)
+      signal.addEventListener('abort', () => reject(new AppError('ABORTED')), { once: true })
+    })
+    if (Buffer.byteLength(value) > 32768) throw new AppError('QUOTA_EXCEEDED')
+    if (!markdown.safeParse(value).success) throw new AppError('INVALID_INPUT')
+    return value
+  } finally {
+    try { await worker.terminate() } finally { parsing.delete(tenant) }
+  }
+}
+
+// Count exact expanded passages, including headings. Reordering preserves a
+// match. Duplicates consume previous occurrences at most once.
+function changes(doc: Library['documents'][number], next: Passage[]) {
+  const counts = new Map<string, number>()
+  scanMarkdown(doc.markdown, text => counts.set(text, (counts.get(text) ?? 0) + 1))
+  let unchanged = 0
+  for (const { text } of next) {
+    const matches = counts.get(text) ?? 0
+    if (matches) {
+      counts.set(text, matches - 1)
+      unchanged++
+    }
+  }
+  return { unchanged, added: next.length - unchanged, removed: doc.chunks - unchanged }
+}
+
+const normalized = (text: string) => text.normalize('NFKC').trim().toLowerCase()
+const scope = (readers: string[] | null) => readers === null ? null : [...readers].sort().join(',')
+
 // Called inside the console's administrator-only compare-and-swap transaction.
 export function changeLibrary(
   library: Library, cmd: Command, members: readonly { id: string; active: boolean }[],
@@ -59,6 +130,10 @@ export function changeLibrary(
     const { id, title, markdown, readers } = cmd
     const active = new Set(members.filter(m => m.active).map(m => m.id))
     if (readers?.some(reader => !active.has(reader))) throw new AppError('INVALID_INPUT')
+    if ((!previous || normalized(previous.title) !== normalized(title)) &&
+        rest.some(doc => normalized(doc.title) === normalized(title))) throw new AppError('REVISION_CONFLICT')
+    if (previous && previous.markdown === markdown && previous.title === title &&
+        scope(previous.readers) === scope(readers)) return
     const bytes = rest.reduce((n, doc) => n + Buffer.byteLength(doc.markdown), Buffer.byteLength(markdown))
     if (rest.length >= 32 || bytes > 256 * 1024) throw new AppError('QUOTA_EXCEEDED')
     const chunks = segments(markdown).length
@@ -91,19 +166,28 @@ export function libraryIndex(tenant: string, library: Library, vectors = createL
 export async function inspectLibrary(
   data: { tenant: string; version: number; library: Library }, who: Principal, input: LibraryInspection,
   vectors: ReturnType<typeof createLibraryVectors>, check: () => Promise<{ version: number }>, signal?: AbortSignal,
-) {
+): Promise<LibraryInspectionResult> {
   if (data.tenant !== who.tenant) throw new AppError('DENIED')
   const result = inspection.safeParse(input)
   if (!result.success) throw new AppError('INVALID_INPUT')
   const cmd = result.data
   if (cmd.version !== data.version) throw new AppError('REVISION_CONFLICT')
-  if (cmd.type === 'preview') return { version: data.version, passages: segments(cmd.markdown) }
+  if (cmd.type !== 'search') {
+    const doc = cmd.compare && data.library.documents.find(d => d.id === cmd.compare?.id)
+    if (cmd.compare && doc?.revision !== cmd.compare.expectedRevision) throw new AppError('REVISION_CONFLICT')
+    const text = cmd.type === 'preview' ? cmd.markdown :
+      await extract(data.tenant, cmd.filename, cmd.base64, signal)
+    const passages = segments(text)
+    return { version: data.version, passages, ...(doc && { delta: changes(doc, passages) }),
+      ...(cmd.type === 'extract' && { markdown: text }) }
+  }
   const mode = cmd.mode ?? 'keyword'
   const guard = async () => {
     if ((await check()).version !== cmd.version) throw new AppError('REVISION_CONFLICT')
   }
-  const ranked = await vectors.rank(data.tenant, readable(data.tenant, data.library, who), cmd.query, 3, mode, guard, signal)
+  const ranked = await vectors.rank(data.tenant, readable(data.tenant, data.library, who),
+    cmd.query, 3, mode, guard, signal, cmd.rerank ?? false)
   const passages = ranked.map(({ id, revision, text }) => ({ id, revision, text }))
-  const scores = ranked.map(({ id, matches, similarity, score }) => ({ id, matches, similarity, score }))
-  return { version: data.version, passages, ...(cmd.mode && { mode, scores }) }
+  const scores = ranked.map(({ text, revision, ...score }) => score)
+  return { version: data.version, passages, ...((cmd.mode || cmd.rerank) && { mode, scores }) }
 }

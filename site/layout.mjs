@@ -291,6 +291,7 @@ export function landing(c) {
       ${guide('docs/community/', '接入 npm 和 GitHub 包', 'Use npm and GitHub packages')}
       ${guide('preview/compatibility/', '检查插件兼容性', 'Check compatibility')}
       ${guide('docs/extensions/', '安装、升级与锁定插件', 'Install, upgrade and pin plugins')}
+      ${guide('docs/connector-market/', '企业连接器市场', 'Enterprise connector market')}
       ${guide('docs/plugin-development/', '开发自己的插件', 'Build a plugin')}
     </nav>
   </section>
@@ -301,8 +302,9 @@ export function landing(c) {
         <p>${t('助手同时查退货政策和订单签收日期，算出剩余天数。这个示例在浏览器里使用合成数据，无需模型密钥。', 'The assistant checks a return policy and a delivery date in parallel, then calculates the days remaining. This browser demo uses synthetic data and needs no API key.')}</p>
         <div class="sdk-guides">
           ${guide('preview/#trial', '切换订单状态，查看执行记录', 'Try access denial and inspect the trace')}
-          ${guide('docs/library/', '导入企业文档并调试检索', 'Import documents and debug retrieval')}
-          ${guide('docs/vectors/', '比较关键词、向量和混合检索', 'Compare keyword, vector and hybrid search')}
+          ${guide('docs/library/', '设置企业知识库与读者权限', 'Configure library access')}
+          ${guide('docs/library-import/', '导入 PDF、Word、Excel 并核对变更', 'Import PDF, Word and Excel files and review changes')}
+          ${guide('docs/vectors/', '比较向量检索、混合检索与重排序', 'Compare vector search, hybrid search and reranking')}
           ${guide('docs/rag/', '接入 Dify 或 RAGFlow 知识库', 'Connect Dify or RAGFlow')}
           ${guide('docs/connectors/', '读取自己的业务数据', 'Read from your business APIs')}
         </div>
@@ -312,28 +314,31 @@ export function landing(c) {
   </section>
   <section class="wrap compact sdk-section" id="automation" aria-labelledby="automation-title">
     <div class="sdk-heading">
-      <h2 id="automation-title">${t('让应用按计划或业务事件运行', 'Run apps on a schedule or an event')}</h2>
+      <h2 id="automation-title">${t('编排应用，跟踪每次运行', 'Build apps and track each run')}</h2>
       <a class="more" href="${home}docs/">${t('浏览开发文档', 'Browse the guides')} ${icon('arrow')}</a>
     </div>
     <div class="sdk-start">
       <div>
         <h3>${t('编排并发布流程', 'Design and publish a workflow')}</h3>
-        <p>${t('把业务查询、知识检索与人工审核放进同一张画布。先向少量员工发布，确认结果后再扩大范围。', 'Connect business queries, document retrieval and approvals on the canvas. Start with a small group before expanding access.')}</p>
+        <p>${t('将工单信息传给下游节点，让异常路径进入人工复核。先向少量员工发布，确认结果后再扩大范围。', 'Map ticket details to later steps and route exceptions for review. Start with a small group before expanding access.')}</p>
         <nav class="sdk-guides">
           ${guide('docs/studio/', '在自由画布编排分支与并行路径', 'Build conditional and parallel paths')}
+          ${guide('docs/flow-controls/', '设置输入映射、条件和异常处理', 'Map inputs, define conditions and handle errors')}
           ${guide('preview/workflow/', '在线体验工作流导出', 'Try the workflow exporter')}
           ${guide('docs/exchange/', '在私有市场分发应用模板', 'Share templates in a private market')}
           ${guide('docs/publishing/', '灰度发布员工应用与版本回滚', 'Roll out and roll back employee apps')}
+          ${guide('docs/runs/', '回放多 Agent 协作与失败节点', 'Trace agent teams and inspect failures')}
         </nav>
       </div>
       <div>
         <h3>${t('触发应用并跟踪进度', 'Trigger apps and track progress')}</h3>
-        <p>${t('定时生成日报，或让工单系统用签名请求触发应用。流程暂停后，核对已完成的节点再继续。', 'Schedule a daily report or trigger an app with a signed ticket event. Review completed steps before resuming a paused run.')}</p>
+        <p>${t('定时生成日报，或让工单系统用签名请求触发应用。查看队列和运行指标，核对失败原因后处理任务。', 'Schedule a daily report or trigger an app with a signed ticket event. Review the queue and run metrics to investigate failures.')}</p>
         <nav class="sdk-guides">
           ${guide('docs/schedules/', '创建定时任务并指定执行成员', 'Schedule a run as a member')}
           ${guide('docs/webhooks/', '验证入站 Webhook 并投递运行通知', 'Verify webhooks and send run events')}
+          ${guide('docs/queue/', '提交队列任务并核查死信', 'Enqueue jobs and investigate dead letters')}
           ${guide('docs/recovery/', '查看工作流断点并恢复执行', 'Inspect checkpoints and resume a run')}
-          ${guide('docs/runs/', '回放多 Agent 协作与失败节点', 'Trace agent teams and inspect failures')}
+          ${guide('docs/operations/', '在可观测性中心查看运行指标', 'Monitor runs in the operations dashboard')}
         </nav>
       </div>
     </div>

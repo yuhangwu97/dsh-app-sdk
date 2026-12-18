@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import { createServer, type RequestListener, type IncomingMessage } from 'node:http'
 import { randomBytes } from 'node:crypto'
+import { createStudioQueue, type StudioQueue } from './queue.js'
+import { studioMetrics } from './operations.js'
 import { createStudioScheduler, type StudioScheduler } from './schedules.js'
 import { once } from 'node:events'
 import { AppError } from '../../contracts/errors.js'
@@ -19,6 +21,7 @@ import { verifyEnterprise } from '../enterprise/verify.js'
 export interface ConsoleHttpOptions {
   console: EnterpriseConsole
   scheduler?: StudioScheduler
+  queue?: StudioQueue
   /** Resolve an existing server-managed session, including expiration and offboarding. */
   authenticate: (token: string, signal: AbortSignal) => Promise<Principal | null> | Principal | null
   /** Canonical HTTPS origin of the dedicated console, with no path or trailing slash. */
@@ -27,19 +30,19 @@ export interface ConsoleHttpOptions {
   publishOrigin?: string
 }
 
-export interface MultiTenantConsoleHttpOptions extends Omit<ConsoleHttpOptions, 'console' | 'scheduler'> {
+export interface MultiTenantConsoleHttpOptions extends Omit<ConsoleHttpOptions, 'console' | 'scheduler' | 'queue'> {
   /** Each console owns its tenant ID, storage boundary and permission checks. */
-  tenants: readonly { console: EnterpriseConsole; scheduler?: StudioScheduler; name: string }[]
+  tenants: readonly { console: EnterpriseConsole; scheduler?: StudioScheduler; queue?: StudioQueue; name: string }[]
 }
 
-async function body(req: IncomingMessage) {
+async function body(req: IncomingMessage, limit = 65536) {
   if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json')
     throw new AppError('INVALID_INPUT')
   const chunks: Buffer[] = []
   let length = 0
   for await (const chunk of req) {
     length += chunk.length
-    if (length > 65536) throw new AppError('INVALID_INPUT')
+    if (length > limit) throw new AppError('INVALID_INPUT')
     chunks.push(chunk)
   }
   try {
@@ -69,6 +72,12 @@ const files = new Map([
   ['/webhooks.css', ['webhooks.css', 'text/css']],
   ['/schedules.js', ['schedules.js', 'text/javascript']],
   ['/schedules.css', ['schedules.css', 'text/css']],
+  ['/queue.js', ['queue.js', 'text/javascript']],
+  ['/queue.css', ['queue.css', 'text/css']],
+  ['/operations.js', ['operations.js', 'text/javascript']],
+  ['/operations.css', ['operations.css', 'text/css']],
+  ['/connectors.js', ['connectors.js', 'text/javascript']],
+  ['/connectors.css', ['connectors.css', 'text/css']],
   ['/keys.js', ['keys.js', 'text/javascript']],
   ['/keys.css', ['keys.css', 'text/css']],
   ['/sso.js', ['sso.js', 'text/javascript']],
@@ -82,7 +91,7 @@ const files = new Map([
 
 function handler(
   { authenticate, origin, publishOrigin }: Omit<ConsoleHttpOptions, 'console'>,
-  consoles: ReadonlyMap<string, { console: EnterpriseConsole; scheduler?: StudioScheduler; name?: string }>,
+  consoles: ReadonlyMap<string, { console: EnterpriseConsole; scheduler?: StudioScheduler; queue?: StudioQueue; name?: string }>,
   demo = false,
 ): RequestListener {
   if (typeof authenticate !== 'function') throw new AppError('INVALID_INPUT')
@@ -139,14 +148,17 @@ function handler(
       const offers = req.url === '/api/templates/offers' && req.method === 'POST'
       const keys = req.url === '/api/keys' && req.method === 'POST'
       const schedule = req.url === '/api/schedules' && req.method === 'POST'
-      if (!schedule && !keys && !write && !run && !inspect && !offers && !(req.url === '/api/state' && req.method === 'GET'))
+      const fileImport = req.url === '/api/library/import' && req.method === 'POST'
+      const queue = req.url === '/api/queue' && req.method === 'POST'
+      const metrics = req.url === '/api/observability' && req.method === 'POST'
+      if (!metrics && !queue && !fileImport && !schedule && !keys && !write && !run && !inspect && !offers && !(req.url === '/api/state' && req.method === 'GET'))
         return reply(404, { code: 'NOT_FOUND' })
       const authHeaders = req.headersDistinct.authorization
       const token = authHeaders?.length === 1
         ? authHeaders[0].match(/^Bearer ([a-zA-Z0-9._~+/-]{1,8192}=*)$/i)?.[1]
         : undefined
       if (!token || token.startsWith(keyPrefix)) return reply(401, { code: 'DENIED' })
-      const deadline = AbortSignal.timeout(write ? 190000 : schedule || inspect ? 65000 : 15000)
+      const deadline = AbortSignal.timeout(write ? 190000 : schedule || inspect || fileImport ? 65000 : 15000)
       const controller = new AbortController()
       const signal = AbortSignal.any([deadline, controller.signal])
       res.on('close', () => controller.abort())
@@ -163,9 +175,9 @@ function handler(
       const binding = consoles.get(who.tenant)
       if (!binding) throw new AppError('DENIED')
       const { console: admin, name: tenantName } = binding
-      if (write || run || inspect || offers || keys || schedule) {
+      if (write || run || metrics || queue || fileImport || inspect || offers || keys || schedule) {
         const expected = req.headersDistinct['x-console-tenant']
-        const required = schedule || keys || (tenantName !== undefined && !(demo && !publishOrigin && who.tenant === 'demo'))
+        const required = fileImport || metrics || queue || schedule || keys || (tenantName !== undefined && !(demo && !publishOrigin && who.tenant === 'demo'))
         if (expected ? expected.length !== 1 || expected[0] !== who.tenant : required)
           throw new AppError('DENIED')
       }
@@ -173,6 +185,12 @@ function handler(
         const next = await auth()
         if (!next || next.tenant !== who.tenant || next.user !== who.user)
           throw new AppError('DENIED')
+      }
+      if (queue) {
+        if (!binding.queue) throw new AppError('DENIED')
+        const result = await binding.queue.manage(who, await body(req), guard, signal)
+        await guard()
+        return reply(200, result)
       }
       if (schedule) {
         if (!binding.scheduler) throw new AppError('DENIED')
@@ -205,8 +223,15 @@ function handler(
         await verify()
         return reply(200, { incoming })
       }
-      if (inspect) {
-        const result = await admin.inspect(who, await body(req), guard, signal)
+      if (inspect || fileImport) {
+        if (fileImport) {
+          const snapshot = await admin.view(who)
+          if (snapshot.role !== 'admin' || snapshot.policy.paused) throw new AppError('DENIED')
+          await guard()
+        }
+        const input = await body(req, fileImport ? 3 * 1024 * 1024 : 65536)
+        if (fileImport !== (input?.type === 'extract')) throw new AppError('INVALID_INPUT')
+        const result = await admin.inspect(who, input, guard, signal)
         await guard()
         return reply(200, result)
       }
@@ -218,11 +243,15 @@ function handler(
         return reply(200, result)
       }
       if (write) await admin.apply(who, await body(req), guard)
+      const query = metrics ? await body(req) : undefined
       const snapshot = await admin.view(who)
+      const tasks = binding.queue && snapshot.role === 'admin'
+        ? { queue: await binding.queue.view(who) } : {}
       const jobs = binding.scheduler && snapshot.role === 'admin'
         ? { schedules: await binding.scheduler.view(who, snapshot) } : {}
       await guard()
-      reply(200, { ...snapshot, ...jobs, tenantName, publishOrigin })
+      if (metrics) return reply(200, studioMetrics(snapshot, query, { ...tasks, ...jobs }))
+      reply(200, { ...snapshot, ...tasks, ...jobs, tenantName, publishOrigin })
     } catch (error) {
       if (res.destroyed || res.headersSent) return
       const code = error instanceof AppError ? error.code : 'RUNTIME_FAILED'
@@ -257,27 +286,28 @@ function handler(
 
 /** Serve on a dedicated origin. No built-in identities or default tenant are configured. */
 export function createConsoleHandler(options: ConsoleHttpOptions): RequestListener {
+  if (options.queue && options.queue.tenant !== options.console.tenant) throw new AppError('INVALID_INPUT')
   if (options.scheduler && options.scheduler.tenant !== options.console.tenant) throw new AppError('INVALID_INPUT')
-  return handler(options, new Map([[options.console.tenant, { console: options.console, scheduler: options.scheduler }]]))
+  return handler(options, new Map([[options.console.tenant, { console: options.console, scheduler: options.scheduler, queue: options.queue }]]))
 }
 
 function multiTenantHandler(options: MultiTenantConsoleHttpOptions, demo: boolean) {
   if (!Array.isArray(options.tenants) || !options.tenants.length)
     throw new AppError('INVALID_INPUT')
-  const consoles = new Map<string, { console: EnterpriseConsole; scheduler?: StudioScheduler; name: string }>()
+  const consoles = new Map<string, { console: EnterpriseConsole; scheduler?: StudioScheduler; queue?: StudioQueue; name: string }>()
   for (const entry of options.tenants) {
     const tenant = entry?.console?.tenant
     if (
       typeof tenant !== 'string' ||
       !/^[a-zA-Z0-9_-]{1,64}$/.test(tenant) ||
-      consoles.has(tenant) || (entry.scheduler && entry.scheduler.tenant !== tenant) ||
+      (entry.queue && entry.queue.tenant !== tenant) || consoles.has(tenant) || (entry.scheduler && entry.scheduler.tenant !== tenant) ||
       typeof entry.name !== 'string' ||
       !entry.name.trim() ||
       entry.name.length > 100 ||
       /\p{C}/u.test(entry.name)
     )
       throw new AppError('INVALID_INPUT')
-    consoles.set(tenant, { console: entry.console, scheduler: entry.scheduler, name: entry.name.trim() })
+    consoles.set(tenant, { console: entry.console, scheduler: entry.scheduler, queue: entry.queue, name: entry.name.trim() })
   }
   return handler(options, consoles, demo)
 }
@@ -331,7 +361,7 @@ export async function startConsoleDemo(port = 0, studioOnly = false, appPort = 0
   const tenant = 'demo'
   const automation = () => studioOnly ? {
     vectors: { provider: 'local', mode: 'hybrid' } as const,
-    localWebhookReceiver: true,
+    demoConnectors: true, localWebhookReceiver: true,
     webhooks: { targets: [{ id: 'summary-notify', name: '会议纪要回执', app: 'summary',
       url: 'https://local.invalid/', secret: randomBytes(32).toString('hex') }] },
   } : {}
@@ -465,15 +495,18 @@ export async function startConsoleDemo(port = 0, studioOnly = false, appPort = 0
       if (!studioOnly) return
       const scheduler = createStudioScheduler({ console: instance, store: memoryCheckpointStore(),
         allow: principal => principal.user === 'yan' })
+      const queue = createStudioQueue({ console: instance, store: memoryCheckpointStore(),
+        config: { key: randomBytes(32).toString('hex') }, allow: principal => principal.user === 'yan' })
+      const stopQueue = queue.start()
       const stop = scheduler.start()
       const closeHooks = instance.startWebhooks()
-      server.once('close', () => { void stop(); void closeHooks() })
-      return scheduler
+      server.once('close', () => { void stopQueue(); void stop(); void closeHooks() })
+      return { scheduler, queue }
     }
     server.on('request', multiTenantHandler({
       tenants: [
-        { console: admin, scheduler: workers(admin), name: '云帆科技' },
-        { console: north, scheduler: workers(north), name: '北辰制造' },
+        { console: admin, ...workers(admin), name: '云帆科技' },
+        { console: north, ...workers(north), name: '北辰制造' },
       ],
       origin, publishOrigin: apps?.origin, authenticate,
     }, true))

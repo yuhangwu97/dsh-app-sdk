@@ -1,6 +1,6 @@
 # App market and Agent studio
 
-Start from eight templates, connect nodes on a freeform canvas and [publish to an employee page, API or portal](publishing.md). The console ships in the 0.1.0 rolling build and runs on your machine. The site hosts documentation and downloads only.
+Start from nine general templates, connect nodes on a freeform canvas and [publish to an employee page, API or portal](publishing.md). The console ships in the 0.1.0 rolling build and runs on your machine. The site hosts documentation and downloads only.
 
 ## Run locally
 
@@ -33,13 +33,17 @@ Open `http://127.0.0.1:18874/#market`. Omit the port flags to get available port
 
 ![Conditional routing on the canvas](assets/studio-canvas.png)
 
+The local connector demo adds 单据状态查询 (`connector-lookup`). Grant access to the local demo connector and submit `A41` on the published employee page.
+
+Install 申请金额分流 (`intake`) and compare `{"amount":1800}` with `{}`. See [mapping, conditions and review](flow-controls.md).
+
 Other templates include expense review (`expense`), policy Q&A (`policy`), after-sales support (`support`), contact masking (`privacy`), meeting notes (`summary`) and ticket handoffs (`handoff`).
 
 ### Reuse a draft and handle retrieval failures
 
 1. Install meeting notes (会议纪要) and policy Q&A (制度问答) in the same tenant. Open the policy draft, select 生成答复 and set 循环次数 to 2. Each iteration receives the previous output and uses the same instruction. Each live call may incur a charge.
 2. Select 检索制度, set a retry count and click 添加异常分支. The editor inserts two sample agents and rejoins their paths. Check that downstream steps can handle missing evidence. Disconnect and reconnect edges to move the join. Two existing parallel paths can also be converted into success and fallback routes.
-3. Select an ordinary node and click 子流程. The editor copies the first eligible saved draft. Under 从已保存草稿替换副本, choose 会议纪要. Expand the snapshot to inspect its steps and connections. Only other installed drafts containing exclusively retrieval, branch and Agent nodes qualify. Changes to the source require copying and publishing again.
+3. Select an ordinary node and click 子流程. The editor copies the first eligible saved draft. Under 从已保存草稿替换副本, choose 会议纪要. Expand the snapshot to inspect its steps and connections. Only other installed drafts containing exclusively retrieval, mapping, branch and Agent nodes qualify. Changes to the source require copying and publishing again.
 4. Expand preview entries to see the chosen route, nested steps and iterations. The preview assembles prompts, so a stop phrase in the instruction itself can end the preview loop early. During a canary rollout you can save drafts. Promote or cancel the rollout before publishing directly from the canvas.
 
 ## Manage plugins
@@ -48,7 +52,7 @@ The [trusted catalog](extensions.md) lets tenant administrators install, lock, u
 
 Approve `redact` in 插件管理中心. Install and publish `privacy`. Inspect the dependent apps before revoking access. Revocation drops affected releases and retains drafts. Re-approval requires explicit republication. The masking rules handle common email addresses and mainland Chinese mobile numbers only. The `text-stats` plugin retains the original input.
 
-Hosts can also install and register a fixed version themselves. After reviewing and installing `dsh-calc-tool@0.1.0`, use `studio.plugins = [await calculatorPlugin()]` from [studio-host.mjs](../examples/templates/studio-host.mjs), approve `calc` and add a plugin node. A published run can pass an expression like `1280 * 0.85` to [callPluginTool](plugin-api.md). The approval pin covers ID, name, version and tools. Verify package integrity separately.
+Hosts can also install and register a fixed version themselves. After reviewing and installing `dsh-calc-tool@0.1.0`, use `studio.plugins = [await calculatorPlugin()]` from [studio-host.mjs](../examples/templates/studio-host.mjs), approve `calc` and add a plugin node. A published run can pass an expression like `1280 * 0.85` to [callPluginTool](plugin-api.md). The approval pin covers ID, name, version, tools and the enabled `refreshOnResume` flag. Verify package integrity separately.
 
 Only administrators can install, preview, publish and change grants. Reviewers may approve others' requests. Auditors have read-only access. Members can run entitled apps via the backend and have no console access.
 
@@ -98,8 +102,8 @@ Install `expense` in both companies and preview `差旅报销`. The same documen
 
 Use 1–16 nodes in a connected, acyclic graph with one entry and one exit. Each node has a unique `id`, integer `x` and `y` between 0 and 4000, and target IDs in `next`. Omitting all four fields on every step preserves legacy sequential execution.
 
-- Supply `kind`, `label` and `instruction`. A `branch` checks whether the input contains the nonempty instruction, case sensitively. The first target matches and the second is the alternative. Only the selected route runs.
-- A `retrieve` node uses its instruction or previous output as the query for up to three passages. An `agent` requires a nonempty instruction. A `plugin` requires a plugin ID in the `plugin` field. A `review` can only be the exit.
+- Supply `kind`, `label` and `instruction`. A [map](flow-controls.md#studiostep) builds text from the current input and direct parents. A `branch` evaluates a [condition group](flow-controls.md#conditions) or checks for a case-sensitive match of the nonempty instruction. The first target matches and the second is the alternative. Only the selected route runs.
+- A `retrieve` node uses its instruction or previous output as the query for up to three passages. An `agent` requires a nonempty instruction. A `plugin` requires a plugin ID in the `plugin` field. A `review` can only be the exit. It can be configured for [fallback routes only](flow-controls.md#onlyonerror).
 - Ordinary nodes support up to four outgoing edges. Each layer runs up to four nodes concurrently. Joins concatenate active parents in `steps` order, separated by two newlines. Initial input allows 2,000 UTF-16 units, merged inputs and individual outputs 16,000. Unhandled failures stop downstream work. Approve all referenced plugins first.
 
 ### Iterations, retrieval retries and inline snapshots

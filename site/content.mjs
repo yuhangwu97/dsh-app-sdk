@@ -10,15 +10,23 @@ export const apiPages = [
 
 const appPages = [
   ['studio', '应用市场与 Agent 编排', 'App market and Agent studio'],
+  ['flow-controls', '工作流控制与复核', 'Workflow controls and review'],
   ['library', '企业知识库与检索调试', 'Enterprise knowledge library'],
+  ['library-import', '文件导入与增量更新', 'File import and incremental updates'],
   ['vectors', '向量与混合检索', 'Vector and hybrid retrieval'],
+  ['connector-market', '企业连接器市场', 'Enterprise connector market'],
   ['extensions', '插件安装与版本锁定', 'Plugin installs and version locks'],
   ['exchange', '私有市场与模板分发', 'Private market and template sharing'],
   ['publishing', '灰度发布与版本回滚', 'Rollouts and rollback'],
-  ['runs', '多 Agent 协作与运行回放', 'Agent teams and run history'],
-  ['recovery', '工作流断点恢复', 'Workflow recovery'],
+]
+
+const automationPages = [
   ['schedules', '应用定时任务', 'Scheduled applications'],
   ['webhooks', 'Webhook 集成', 'Signed webhooks'],
+  ['queue', '任务队列与死信处理', 'Task queue and dead letters'],
+  ['recovery', '工作流断点恢复', 'Workflow recovery'],
+  ['operations', '可观测性中心', 'Operations dashboard'],
+  ['runs', '多 Agent 协作与运行回放', 'Agent teams and run history'],
 ]
 
 const adminPages = [
@@ -30,7 +38,7 @@ const adminPages = [
   ['studio-deploy', 'Docker 部署与生产配置', 'Docker and production setup'],
 ]
 
-export const studioPages = [...appPages, ...adminPages]
+export const studioPages = [...appPages, ...automationPages, ...adminPages]
 
 export const groups = [
   [
@@ -44,6 +52,7 @@ export const groups = [
     'rocket',
   ],
   [['企业应用', 'Enterprise apps'], appPages, 'user'],
+  [['自动化与运行监控', 'Automation & monitoring'], automationPages, 'activity'],
   [['企业管理与部署', 'Administration & deployment'], adminPages, 'lock'],
   [['API 参考', 'API reference'], apiPages, 'boxes'],
   [

@@ -38,14 +38,22 @@ for (const mode of ['keyword', 'vector', 'hybrid']) {
 
 | 入口 | 行为 |
 | --- | --- |
-| 管理端 `POST /api/library/inspect` 或 `instance.inspect` | 显式传 `mode` 返回 `{version, passages, mode, scores}`，省略则按关键词检索并保留原来的 `{version, passages}` |
+| 管理端 `POST /api/library/inspect` 或 `instance.inspect` | 显式传 `mode` 或 `rerank: true` 返回 `{version, passages, mode, scores}`，省略则按关键词检索并保留原来的 `{version, passages}` |
 | 画布试运行、分段预览 | 企业库节点固定按关键词检索。分段预览只解析正文 |
 | 已发布应用 | `retrieve` 节点设置 `source: 'library'` 时按服务端 `vectors.mode` 执行。省略来源则使用 `studio.knowledge` |
 | 管理员 `GET /api/state` | `library.vectors` 显示服务类型、模型名、维度、阈值和正式模式。凭据和地址留在服务端 |
 
-`scores` 和 `passages` 顺序相同。每条记录的 `id` 对应段落编号，`matches` 是命中的不同查询词数。向量模式仍显示词数作对照，但只按余弦相似度 `similarity` 排序。纯关键词模式下相似度为 `null`。
+`scores` 和 `passages` 顺序相同。每条记录的 `id` 对应段落编号，`matches` 是命中的不同查询词数。向量模式仍显示词数作对照，初排仅使用余弦相似度 `similarity` 排序。纯关键词模式下相似度为 `null`。
 
 混合模式分别取命中至少一词和相似度达到 `minSimilarity` 的段落。每路从第 1 名开始，每段的 `score` 为各入选排名的 `1 / (60 + 名次)` 之和。该分数用于本次排序，不代表答案置信度。调参时先用一组有标准来源的问题核对前三名，再决定是否提高阈值。混合模式下词项命中可以独立入选。
+
+## 本地重排序
+
+在「检索调试」勾选「本地重排序」或向 `instance.inspect` 提交 `{ type: 'search', version, query: '报销申请', mode: 'hybrid', rerank: true }`。比较 `scores[].originalRank` 与结果位置。它只对可读且已满足初排条件的前 20 个候选重排，不会召回阈值外的新段落。
+
+`rerankScore` 由三项相加得到。初始排名从 1 开始，贡献 `0.45 / (1 + (初排位次 - 1) / 5)`。命中词占不同查询词的比例乘以 0.35。段落包含完整检索短语时另加 0.2。短语比较统一 NFKC、大小写与空白。分数只用于相对排序。重排在本地计算，不额外调用模型。
+
+调试选项只影响该次检索。正式应用可设置 `vectors: { provider: 'local', mode: 'hybrid', rerank: true }`。画布仍按关键词试运行。若要使用自建精排模型，请在宿主知识源上配置 [rerankKnowledge](retrieval.md)。
 
 ## LibraryVectorOptions
 
@@ -53,8 +61,9 @@ for (const mode of ['keyword', 'vector', 'hybrid']) {
 
 | 字段 | 取值 |
 | --- | --- |
-| `provider` | `local` 或 `openai`。本地只接受 `provider`、`mode` 和 `minSimilarity` |
+| `provider` | `local` 或 `openai`。本地只接受 `provider`、`mode`、`rerank` 和 `minSimilarity` |
 | `mode` | `keyword`（默认）、`vector` 或 `hybrid` |
+| `rerank` | 正式应用是否启用本地重排序，默认 `false` |
 | `minSimilarity` | −1 至 1。本地默认 0.2，远程默认 0.35 |
 | `baseURL` | 远程必填。可信的 HTTPS 服务根地址，可含版本路径，禁止附带用户名、密码、查询参数和片段 |
 | `apiKey`、`model` | 远程必填。服务端 Bearer 凭据和准确模型标识，分别为 1–4096 和 1–128 个可见 ASCII 字符，不含空格 |
@@ -97,5 +106,5 @@ const host = createEnterpriseConsole({ tenant, store, studio: { knowledge } })
 
 - 开启远程服务前，确认允许传出查询和可读段落，设置供应商配额。向量调用可能单独计费，未计入对话模型网关账单。即使正式模式为关键词，管理员显式选择向量或混合调试也能触发远程请求。
 - 企业库先按租户和当前读者过滤。可读段落按每批最多 32 段编码，随后单独编码查询。无可读段落时不外呼。外呼前后复核授权，文档变更后无法通过旧缓存继续检索。已发送的文本无法撤回。
-- 每个实例最多缓存 4096 个段落向量，按租户、段落、版本及正文摘要复用。查询不缓存。[断点恢复](recovery.zh-CN.md)重验检索时可能再次发生向量调用。旧向量可能留到被淘汰或进程退出。重启、扩容和并发冷启动会增加调用量，大库请使用持久化索引。
+- 每个实例最多缓存 4096 个段落向量，按租户、文档 ID 和段落全文摘要复用。[更新文档](library-import.zh-CN.md)后相同的段落无需重复编码，引用始终使用当前版本与位置。查询不缓存。[断点恢复](recovery.zh-CN.md)重验检索时可能再次发生向量调用。旧向量可能留到被淘汰或进程退出。重启、扩容和并发冷启动会增加调用量，大库请使用持久化索引。
 - `INVALID_INPUT` 时检查配置和查询。`MODEL_LIMIT` 表示供应商返回 429，`MODEL_UNAVAILABLE` 时排查地址、凭据和服务可用性，`INVALID_OUTPUT` 时检查响应契约及大小，`ABORTED` 时检查取消和超时。向量服务异常不会自动重试或退回关键词。

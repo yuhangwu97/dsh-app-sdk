@@ -28,6 +28,12 @@ async function snapshotRuntime(file: string) {
     'apps/console/schedules.css',
     'apps/console/webhooks.js',
     'apps/console/webhooks.css',
+    'apps/console/connectors.js',
+    'apps/console/connectors.css',
+    'apps/console/queue.js',
+    'apps/console/queue.css',
+    'apps/console/operations.js',
+    'apps/console/operations.css',
     'apps/console/keys.js',
     'apps/console/keys.css',
     'apps/console/sso.js',
@@ -101,7 +107,7 @@ export async function scaffoldApp(name: string, dir: string) {
       } : {}),
       ...(pilot ? { test: 'node app.mjs --test' } : {}),
     },
-    dependencies: { ...(name === 'enterprise' ? { pg: '8.23.1' } : {}), [sdk]: 'file:./' + archive },
+    dependencies: { ...(name === 'enterprise' ? { pg: '8.23.1', 'pdfjs-dist': '6.5.438', fflate: '0.8.4', saxes: '6.0.0' } : {}), [sdk]: 'file:./' + archive },
   }
   const files = [
     ['app.mjs', await readFile(source, 'utf8')],

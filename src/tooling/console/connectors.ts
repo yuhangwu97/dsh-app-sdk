@@ -1,0 +1,162 @@
+import { createHash } from 'node:crypto'
+import { z } from 'zod'
+import { AppError } from '../../contracts/errors.js'
+import type { BusinessTool } from '../../contracts/tool.js'
+import type { PostgresPool } from '../../contracts/storage.js'
+import {
+  dingtalkUserTool, feishuDocumentTool, giteaIssueTool, openApiGetTool, postgresLookupTool,
+  readConnector, wecomDepartmentTool, type ConnectorPolicy, type HttpConnectorPolicy,
+} from '../../connectors/index.js'
+import { idInput } from '../../connectors/base.js'
+import type { StudioPlugin } from './extensions.js'
+
+const key = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
+const distinct = (ids: string[]) => new Set(ids).size === ids.length
+const fields = z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,62}$/))
+  .min(1).max(16).refine(distinct)
+  .refine(names => !names.some(k => ['__proto__', 'prototype', 'constructor', 'tenant_id', 'reader_id'].includes(k)))
+const apps = z.array(key).min(1).max(100).refine(distinct)
+const common = {
+  id: z.string().regex(/^[a-z][a-z0-9_]{0,47}$/).refine(v => v !== 'demo'),
+  name: z.string().trim().min(1).max(60).regex(/^[^\p{C}]+$/u),
+  revision: key, apps, timeoutMs: z.int().min(1).max(60000).optional(),
+}
+const baseURL = z.string().url().max(2048).regex(/^https:\/\/[^\\\s@?#]+$/)
+const network = <T extends z.ZodRawShape>(access: T) => z.discriminatedUnion('kind', [
+  z.strictObject({ ...common, ...access, kind: z.literal('feishu') }),
+  z.strictObject({ ...common, ...access, kind: z.literal('dingtalk') }),
+  z.strictObject({ ...common, ...access, kind: z.literal('wecom') }),
+  z.strictObject({ ...common, ...access, kind: z.literal('gitea'), baseURL, owner: idInput, repo: idInput }),
+  z.strictObject({ ...common, ...access, kind: z.literal('http'), baseURL, path: z.string().min(1).max(512), fields }),
+])
+const auth = {
+  token: z.string().regex(/^[!-~]{1,8192}$/),
+  grants: z.array(z.strictObject({ user: key, ids: z.array(idInput).min(1).max(1000).refine(distinct) }))
+    .min(1).max(1000).refine(rows => distinct(rows.map(row => row.user))),
+}
+const settings = z.array(network(auth)).max(48)
+const service = {
+  token: z.custom<HttpConnectorPolicy['token']>(fn => typeof fn === 'function'),
+  authorize: z.custom<ConnectorPolicy['authorize']>(fn => typeof fn === 'function'),
+}
+const database = z.strictObject({
+  ...common, kind: z.literal('postgres'), authorize: service.authorize,
+  reader: z.custom<PostgresPool>(value => !!value && typeof (value as PostgresPool).connect === 'function'),
+  schema: key, view: key, fields,
+})
+const binding = z.union([database, network(service)])
+export type StudioConnectorBinding = z.input<typeof binding>
+type Kind = StudioConnectorBinding['kind'] | 'demo'
+const directory: Record<Kind, { title: string; category: string; summary: string; input: string; output: string[] }> = {
+  demo: { title: '本机单据查询', category: '本机体验', summary: '在本机读取一条示例单据，体验授权、编排和撤权。', input: 'A41', output: ['id', 'category', 'status'] },
+  feishu: { title: '飞书文档', category: '办公协作', summary: '读取新版文档标题与修订号，不返回正文。', input: '27 位文档 ID', output: ['id', 'title', 'revision'] },
+  dingtalk: { title: '钉钉成员', category: '组织目录', summary: '按成员 ID 读取显示名称，不返回手机号、邮箱或角色。', input: '企业 userId', output: ['id', 'name'] },
+  wecom: { title: '企业微信部门', category: '组织目录', summary: '读取部门名称与上级部门编号，不返回成员名单。', input: '正整数部门 ID', output: ['id', 'name', 'parentId'] },
+  gitea: { title: 'Gitea 工单', category: '办公协作', summary: '读取固定仓库的工单标题及状态，排除合并请求与正文。', input: '工单编号', output: ['number', 'title', 'state'] },
+  http: { title: 'HTTP 查询', category: '业务数据', summary: '调用获批的单记录 HTTPS GET，核对响应 ID 并筛选字段。', input: '记录 ID', output: [] },
+  postgres: { title: 'PostgreSQL 视图', category: '业务数据', summary: '在只读事务中同时匹配企业、读者和记录编号。', input: '记录 ID', output: [] },
+}
+function invalid(): never { throw new AppError('INVALID_INPUT', 'Connector configuration') }
+
+/** Convert a private JSON configuration to fixed resource grants. Dynamic credentials use SDK callbacks. */
+export function parseStudioConnectorSettings(input: unknown): StudioConnectorBinding[] {
+  const result = settings.safeParse(input)
+  if (!result.success) invalid()
+  return result.data.map(entry => {
+    const { token, grants, ...config } = entry
+    const allowed = new Map(grants.map(row => [row.user, new Set(row.ids)]))
+    return { ...config, token: () => token, authorize: (who, id) => allowed.get(who.user)?.has(id) === true }
+  })
+}
+
+function lookup(tenant: string, entry: StudioConnectorBinding): BusinessTool {
+  const policy = {
+    name: 'lookup_' + entry.id, description: directory[entry.kind].summary,
+    tenant, timeoutMs: entry.timeoutMs, authorize: entry.authorize,
+  }
+  const output = (fields: string[]) => z.object(Object.fromEntries(fields.map(field =>
+    [field, z.union([z.string().max(2048), z.number(), z.boolean(), z.null()])])))
+  switch (entry.kind) {
+    case 'postgres': return postgresLookupTool({
+      ...policy, reader: entry.reader, schema: entry.schema, view: entry.view, output: output(entry.fields),
+    })
+    case 'feishu': return feishuDocumentTool({ ...policy, token: entry.token })
+    case 'dingtalk': return dingtalkUserTool({ ...policy, token: entry.token })
+    case 'wecom': return wecomDepartmentTool({ ...policy, token: entry.token })
+    case 'gitea': return giteaIssueTool({
+      ...policy, token: entry.token, baseURL: entry.baseURL, owner: entry.owner, repo: entry.repo,
+    })
+    case 'http': {
+      // Reuse the exact route, ID and output checks of the SDK's constrained OpenAPI profile.
+      const get = { operationId: policy.name, parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }] }
+      return openApiGetTool({
+        ...policy, token: entry.token, baseURL: entry.baseURL, path: entry.path, operationId: get.operationId,
+        document: { openapi: '3.1.0', paths: { [entry.path]: { get } } }, output: output(entry.fields),
+      })
+    }
+  }
+}
+
+export interface StudioConnectorListing {
+  kind: Kind
+  title: string
+  category: string
+  summary: string
+  input: string
+  output: string[]
+  binding?: { name: string; plugin: string; revision: string; apps: string[] }
+}
+
+/** Only the catalog is browser-safe. Pass the plugins directly into this tenant's Studio runtime. */
+export function createStudioConnectors({ tenant, bindings = [], demo = false }: {
+  tenant: string
+  bindings?: readonly StudioConnectorBinding[]
+  demo?: boolean
+}) {
+  const parsed = z.array(binding).max(48).safeParse(bindings)
+  if (!key.safeParse(tenant).success || !parsed.success || !distinct(parsed.data.map(row => row.id)) ||
+      typeof demo !== 'boolean' || (demo && parsed.data.length)) invalid()
+  const plugins: StudioPlugin[] = []
+  const catalog: StudioConnectorListing[] = []
+  function add(kind: Kind, id: string, name: string, revision: string, apps: string[],
+    output: string[], target: string[], tool: BusinessTool) {
+    const plugin = 'connector-' + id
+    const descriptor = directory[kind]
+    const allowed = new Set(apps)
+    // Bind approval to the reviewed target, fields and allowed apps. Credentials never enter the digest.
+    const scope = [tenant, kind, revision, target, output, [...apps].sort()]
+    const digest = createHash('sha256').update(JSON.stringify(scope)).digest('hex')
+    plugins.push({
+      id: plugin, name, version: '1.0.0-' + digest.slice(0, 24), tools: [tool.name],
+      summary: descriptor.summary, refreshOnResume: true,
+      async execute({ principal, app, input, signal, checkAccess }) {
+        if (principal.tenant !== tenant || (kind !== 'demo' && !allowed.has(app))) throw new AppError('DENIED')
+        const value = await tool.invoke({ id: input.trim() }, { principal, signal, checkAccess })
+        if (value.length > 16000) throw new AppError('INVALID_OUTPUT')
+        return value
+      },
+    })
+    catalog.push({ ...descriptor, kind, output: [...output], binding: { name, plugin, revision, apps: [...apps] } })
+  }
+  if (demo) {
+    const local = readConnector({
+      tenant, name: 'lookup_demo', description: directory.demo.summary,
+      authorize: (_, id) => id === 'A41',
+      output: z.object({ id: idInput, category: z.string(), status: z.string() }),
+      read: id => ({ id, category: '差旅报销', status: '已提交' }),
+    })
+    add('demo', 'demo', directory.demo.title, '1', [], directory.demo.output, [], local)
+  }
+  for (const entry of parsed.data) {
+    const target = entry.kind === 'http' ? [entry.baseURL, entry.path]
+      : entry.kind === 'postgres' ? [entry.schema, entry.view]
+      : entry.kind === 'gitea' ? [entry.baseURL, entry.owner, entry.repo] : []
+    add(entry.kind, entry.id, entry.name, entry.revision, entry.apps,
+      'fields' in entry ? entry.fields : directory[entry.kind].output, target, lookup(tenant, entry))
+  }
+  for (const kind of Object.keys(directory) as Kind[]) {
+    if (kind !== 'demo' && !catalog.some(row => row.kind === kind))
+      catalog.push({ ...directory[kind], kind, output: [...directory[kind].output] })
+  }
+  return { catalog, plugins }
+}

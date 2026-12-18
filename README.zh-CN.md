@@ -35,6 +35,14 @@ npm run studio -- --port 18874 --app-port 18875
 
 本地向量使用词项哈希，Webhook 在进程内验签。接入外部语义模型、签名触发器与通知目标前，请按[部署指南](docs/studio-deploy.zh-CN.md)配置企业服务。
 
+### 从一笔报销申请查到执行结果
+
+1. 在应用市场安装「申请金额分流」，保留 ID `intake`。[在画布检查条件和异常分支](docs/flow-controls.zh-CN.md)，发布后进入[任务队列](docs/queue.zh-CN.md)。
+2. 选择成员 `yan`，用不同任务 ID 分别提交 `{"amount":1800}`、`{}`、`{"amount":"待确认"}`，观察大额分支、人工复核和死信。打开[可观测性中心](docs/operations.zh-CN.md)，按应用筛选，点击失败请求号定位节点。
+3. 需要给员工提供制度和单据查询时，可[导入 PDF、DOCX、XLSX 并查看分段变化](docs/library-import.zh-CN.md)，或在[连接器市场](docs/connector-market.zh-CN.md)批准「本机单据查询」，发布「单据状态查询」后输入 `A41`。
+
+上述演示无需模型密钥。生产队列依赖共享存储、稳定密钥和业务幂等。结果未知的任务需先核对原流水。
+
 ### 按任务查找文档
 
 | 任务 | 开发指南 |

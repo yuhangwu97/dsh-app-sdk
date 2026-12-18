@@ -1,6 +1,6 @@
 // Production, one tenant per deployment. Secrets are mounted at runtime only.
 // For a live directory, replace client.resolveUser and allow with current host lookups.
-import { AppError, createEnterpriseSso, createModelGateway } from '@yuhangwu97/dsh-app-sdk'
+import { AppError, createEnterpriseSso, createModelGateway, parseStudioConnectorSettings } from '@yuhangwu97/dsh-app-sdk'
 
 function invalid() { throw new AppError('INVALID_INPUT') }
 function entries(value) {
@@ -19,10 +19,11 @@ function client(settings, origin) {
 
 export function access({ tenant, origin, publishOrigin, settings }) {
   const { sso: identity, grants, routes = [], apiKeys = false,
-    schedules = false, recovery, vectors, webhooks, ...unknown } = settings ?? {}
+    schedules = false, queue, connectors = [], recovery, vectors, webhooks, ...unknown } = settings ?? {}
   if (Object.keys(unknown).length || !Array.isArray(routes) || typeof apiKeys !== 'boolean') invalid()
   if (typeof schedules !== 'boolean' || (recovery !== undefined &&
       (typeof recovery !== 'string' || !/^[a-f0-9]{64}$/.test(recovery)))) invalid()
+  if (queue !== undefined && (!queue || !recovery || queue.key === recovery)) invalid()
   const { console: consoleClient, app: appClient, ...config } = identity ?? {}
   const sso = createEnterpriseSso({
     ...config, tenant, console: client(consoleClient, origin), app: client(appClient, publishOrigin),
@@ -35,7 +36,7 @@ export function access({ tenant, origin, publishOrigin, settings }) {
     allowed.set(user, new Set(apps))
   }
   return {
-    vectors, webhooks, schedules, studio: { recovery },
+    vectors, webhooks, schedules, queue, connectors: parseStudioConnectorSettings(connectors), studio: { recovery },
     consoleUsers: [...new Set(Object.values(consoleClient.users))],
     sso, authenticate: sso.authenticate, authenticateApp: sso.authenticateApp, apiKeys,
     allow: (who, app, signal) => !signal.aborted && who.tenant === tenant && allowed.get(who.user)?.has(app) === true,

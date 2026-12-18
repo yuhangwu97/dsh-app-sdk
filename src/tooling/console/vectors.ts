@@ -8,11 +8,12 @@ import { readResponse } from '../../runtime/response-json.js'
 export const retrievalMode = z.enum(['keyword', 'vector', 'hybrid'])
 type Mode = z.infer<typeof retrievalMode>
 const mode = retrievalMode.default('keyword')
+const rerank = z.boolean().default(false)
 const similarity = z.number().min(-1).max(1)
 const options = z.discriminatedUnion('provider', [
-  z.strictObject({ provider: z.literal('local'), mode, minSimilarity: similarity.default(0.2) }),
+  z.strictObject({ provider: z.literal('local'), mode, rerank, minSimilarity: similarity.default(0.2) }),
   z.strictObject({
-    provider: z.literal('openai'), mode, minSimilarity: similarity.default(0.35),
+    provider: z.literal('openai'), mode, rerank, minSimilarity: similarity.default(0.35),
     baseURL: z.string().max(2048).refine(value => {
       const url = URL.parse(value)
       return url?.protocol === 'https:' && !url.username && !url.password &&
@@ -28,6 +29,10 @@ export type LibraryVectorOptions = z.input<typeof options>
 type Remote = Extract<z.output<typeof options>, { provider: 'openai' }>
 type Guard = () => Promise<unknown>
 type Vector = Float32Array
+export type RankedPassage = {
+  id: string; revision: string; text: string; matches: number; similarity: number | null; score: number
+  originalRank?: number; rerankScore?: number
+}
 const digest = (value: string) => createHash('sha256').update(value).digest('hex')
 
 function unit(values: number[]) {
@@ -95,7 +100,8 @@ export function createLibraryVectors(input: LibraryVectorOptions = { provider: '
   const model = config.provider === 'openai' ? config.model : 'term-hash-v1'
   const dimensions = config.provider === 'openai' ? config.dimensions : 1024
   const { minSimilarity } = config
-  const info = Object.freeze({ provider: config.provider, model, dimensions, minSimilarity, mode: config.mode })
+  const info = Object.freeze({ provider: config.provider, model, dimensions, minSimilarity, mode: config.mode,
+    ...(config.rerank && { rerank: true }) })
   const timeoutMs = config.provider === 'openai' ? config.timeoutMs : 10000
   const space = config.provider === 'openai' ? digest(config.baseURL + '\n' + model + '\n' + dimensions) : model
   const embed = (texts: string[], signal: AbortSignal) => config.provider === 'openai'
@@ -113,9 +119,9 @@ export function createLibraryVectors(input: LibraryVectorOptions = { provider: '
   // At most one library's worth of vectors. No document text, user queries or ACLs are cached.
   const cache = new Map<string, Vector>()
   async function rank(tenant: string, chunks: Chunk[], query: string, limit: number,
-    mode: Mode, check: Guard, caller?: AbortSignal) {
+    mode: Mode, check: Guard, caller?: AbortSignal, rerank = config.rerank): Promise<RankedPassage[]> {
     if (caller?.aborted) throw new AppError('ABORTED')
-    if (!retrievalMode.safeParse(mode).success || typeof query !== 'string' ||
+    if (typeof rerank !== 'boolean' || !retrievalMode.safeParse(mode).success || typeof query !== 'string' ||
         !Number.isInteger(limit) || limit < 1 || limit > 50 || chunks.length > 4096)
       throw new AppError('INVALID_INPUT')
     const terms = keywords(query)
@@ -133,18 +139,25 @@ export function createLibraryVectors(input: LibraryVectorOptions = { provider: '
       return { id, revision, text, matches, similarity: null as number | null, score: 0 }
     })
     if (mode !== 'keyword') {
-      const ids = scores.map(p => digest([tenant, p.id, p.revision, p.text].join('\0')))
-      const vectors = ids.map(id => cache.get(id))
-      const missing = ids.flatMap((_, i) => vectors[i] ? [] : [i])
-      // Keep a bounded batch size and recheck the live grant before each external request.
+      // Position and revision are citation metadata. Identical content in the
+      // same tenant and document reuses its vector even when paragraphs move.
+      const ids = scores.map(p => digest(JSON.stringify([tenant, p.id.split('#')[0], p.text])))
+      const resolved = new Map<string, Vector>()
+      const pending = new Map<string, string>()
+      ids.forEach((id, i) => {
+        const cached = cache.get(id)
+        if (cached) resolved.set(id, cached)
+        else pending.set(id, scores[i].text)
+      })
+      const missing = [...pending.keys()]
       for (let offset = 0; offset < missing.length; offset += 32) {
         if (config.provider === 'openai') await verify()
-        const indices = missing.slice(offset, offset + 32)
-        const batch = await embed(indices.map(i => scores[i].text), signal)
+        const group = missing.slice(offset, offset + 32)
+        const batch = await embed(group.map(id => pending.get(id)!), signal)
         if (config.provider === 'openai') await verify()
-        indices.forEach((i, k) => {
-          vectors[i] = batch[k]
-          cache.set(ids[i], batch[k])
+        group.forEach((id, k) => {
+          resolved.set(id, batch[k])
+          cache.set(id, batch[k])
           if (cache.size > 4096) cache.delete(cache.keys().next().value!)
         })
       }
@@ -152,7 +165,7 @@ export function createLibraryVectors(input: LibraryVectorOptions = { provider: '
       const [target] = await embed([query], signal)
       // A punctuation-only passage can have a zero local vector. Its cosine is undefined.
       if (target.some(Boolean)) scores.forEach((p, i) => {
-        const vector = vectors[i]!
+        const vector = resolved.get(ids[i])!
         if (vector.some(Boolean)) p.similarity = cosine(target, vector)
       })
     }
@@ -163,7 +176,17 @@ export function createLibraryVectors(input: LibraryVectorOptions = { provider: '
         .forEach((p, i) => { p.score += 1 / (61 + i) })
     if (mode !== 'vector') merge('matches', 1)
     if (mode !== 'keyword') merge('similarity', minSimilarity)
-    return scores.filter(p => p.score > 0).sort((a, b) => b.score - a.score).slice(0, limit)
+    const ranked = scores.filter(p => p.score > 0).sort((a, b) => b.score - a.score)
+    if (!rerank) return ranked.slice(0, limit)
+    // Local reranking only changes order inside the authorized recall set.
+    // Preserve enough of the original ranking to keep semantic-only hits.
+    const normalize = (s: string) => s.normalize('NFKC').toLowerCase().trim().replace(/\s+/g, ' ')
+    const phrase = normalize(query)
+    return ranked.slice(0, Math.max(20, limit)).map((row, index) => {
+      const exact = normalize(row.text).includes(phrase)
+      const rerankScore = 0.45 / (1 + index / 5) + 0.35 * (row.matches / terms.size) + (exact ? 0.2 : 0)
+      return { ...row, originalRank: index + 1, rerankScore }
+    }).sort((a, b) => b.rerankScore - a.rerankScore).slice(0, limit)
   }
   return Object.freeze({ info, embedding: Object.freeze(embedding), rank })
 }

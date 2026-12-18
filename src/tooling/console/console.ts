@@ -8,6 +8,7 @@ import { parseEnterpriseReport } from '../enterprise/report.js'
 
 import { apiKeyAction, apiKeyId, apiKeyList, apiKeyStore, changeKey, readKey, revokeKey, type ConsoleApiKeyAction } from './keys.js'
 export type { ConsoleApiKeyAction } from './keys.js'
+import { createStudioConnectors, type StudioConnectorBinding } from './connectors.js'
 import { extensionActions } from './extensions.js'
 import { createLibraryVectors, type LibraryVectorOptions } from './vectors.js'
 export { createLibraryVectors, type LibraryVectorOptions } from './vectors.js'
@@ -16,7 +17,7 @@ import { recoveryCenter } from './recovery.js'
 import { beginRun, runHistory } from './runs.js'
 import { changeLibrary, inspectLibrary, libraryData, libraryIndex, removeDocument, saveDocument, type LibraryInspection } from './library.js'
 import { packStudioTemplate, recipients, shelf, templateActions } from './exchange.js'
-export type { LibraryInspection } from './library.js'
+export type { LibraryInspection, LibraryInspectionResult } from './library.js'
 export type { StudioExtension } from './extensions.js'
 export { packStudioTemplate, parseStudioTemplate, type StudioTemplate } from './exchange.js'
 import { modelCenter, modelData, type StudioProvider } from './cost.js'
@@ -159,6 +160,9 @@ function valid<T>(schema: z.ZodType<T>, input: unknown): T {
   if (!parsed.success) throw new AppError('INVALID_INPUT')
   return parsed.data
 }
+class CommitUncertain extends AppError {
+  constructor() { super('RUNTIME_FAILED') }
+}
 function deny(): never {
   throw new AppError('DENIED')
 }
@@ -219,13 +223,14 @@ function checkedReport(input: unknown) {
 }
 
 /** One store-bound tenant. Only the trusted backend may bootstrap or supply a principal. */
-export function createEnterpriseConsole(options: { tenant: string; store: CheckpointStore; studio?: StudioOptions; providers?: readonly StudioProvider[]; templateRecipients?: readonly string[]; apiKeys?: boolean; vectors?: LibraryVectorOptions; webhooks?: StudioWebhooks; localWebhookReceiver?: boolean }) {
+export function createEnterpriseConsole(options: { tenant: string; store: CheckpointStore; studio?: StudioOptions; providers?: readonly StudioProvider[]; templateRecipients?: readonly string[]; apiKeys?: boolean; vectors?: LibraryVectorOptions; webhooks?: StudioWebhooks; localWebhookReceiver?: boolean; connectors?: readonly StudioConnectorBinding[]; demoConnectors?: boolean }) {
   const keysEnabled = options.apiKeys === true
   const tenant = valid(id, options.tenant)
   const targets = valid(recipients, options.templateRecipients ?? [])
   if (targets.includes(tenant)) throw new AppError('INVALID_INPUT')
   const center = modelCenter(options.providers)
-  const studio = studioRuntime(tenant, options.studio)
+  const connectors = createStudioConnectors({ tenant, bindings: options.connectors, demo: options.demoConnectors })
+  const studio = studioRuntime(tenant, { ...options.studio, plugins: [...(options.studio?.plugins ?? []), ...connectors.plugins] })
   const store = options.store
   const vectors = createLibraryVectors(options.vectors)
   const hooks = webhookCenter(tenant, store, options.webhooks, options.localWebhookReceiver)
@@ -315,7 +320,9 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     }
     // Only a definite rejection can release the claim. A thrown storage
     // error may mean a committed write whose acknowledgement was lost.
-    const committed = await store.compareAndSwap(key, raw, next)
+    let committed
+    try { committed = await store.compareAndSwap(key, raw, next) }
+    catch { throw new CommitUncertain() }
     if (committed === false) await checkpoint?.cancelCommit()
     if (committed !== true) conflict()
     return data.version
@@ -357,6 +364,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       policy: data.policy,
       apps: totals(data),
       runs: role === 'admin' || role === 'auditor' ? data.runs : undefined,
+      ...(role === 'admin' ? { connectors: connectors.catalog } : {}),
       library: role === 'admin' ? { ...data.library, vectors: vectors.info } : undefined,
       ...(hooks.enabled && role === 'admin' ? { webhooks: await hooks.view(data.webhooks) } : {}),
       templates: role === 'admin' ? data.templates : undefined,
@@ -604,7 +612,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
           case 'member': {
             const { version, type, ...item } = cmd
             if (item.id === user.id && (!item.active || item.role !== 'admin')) deny()
-            if (!item.active || item.role === 'auditor')
+            const previous = data.members.find(row => row.id === item.id)
+            if (!item.active || item.role === 'auditor' || (previous && previous.role !== item.role))
               replace(data.lastRestrictions ??= [], { id: item.id, version: data.version + 1 })
             replace(data.members, item)
             record(data, user.id, type, item.id)
@@ -813,6 +822,32 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     return result
   }
 
+  function publishedRelease(data: Data, p: Principal, app: string) {
+    requireApp(data, app)
+    if (access(data, p).role === 'auditor') deny()
+    const item = data.studio.installed.find(i => i.id === app)
+    if (!item?.release || !studio.current(item, data.studio)) deny()
+    const candidate = item.canary
+    if (candidate && bucket(tenant, item.id, p.user) < candidate.percent) {
+      if (!current(data, item, candidate)) deny()
+      return candidate
+    }
+    return item.release
+  }
+
+  /** Capture the effective release, including the member's canary bucket, before enqueue. */
+  async function queueScope(owner: Principal, member: Principal, app: string) {
+    const { data } = await load()
+    if (access(data, owner).role !== 'admin' || access(data, member).role !== 'member') deny()
+    const release = publishedRelease(data, member, app)
+    const item = data.studio.installed.find(i => i.id === app)!
+    const fingerprint = createHash('sha256').update(JSON.stringify([
+      tenant, owner.user, member.user, app, release, item.lastDisabled, data.lastPause,
+      data.lastRestrictions?.filter(row => row.id === owner.user || row.id === member.user),
+    ])).digest('hex')
+    return { revision: release.revision, fingerprint }
+  }
+
   async function executePublished(
     who: Principal,
     input: StudioInvocation,
@@ -830,16 +865,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     }
     function release(data: Data) {
       credential?.check(data)
-      requireApp(data, request.id)
-      if (access(data, p).role === 'auditor') deny()
-      const item = data.studio.installed.find(i => i.id === request.id)
-      if (!item?.release || !studio.current(item, data.studio)) deny()
-      const candidate = item.canary
-      if (candidate && bucket(tenant, item.id, p.user) < candidate.percent) {
-        if (!current(data, item, candidate)) deny()
-        return candidate
-      }
-      return item.release
+      return publishedRelease(data, p, request.id)
     }
     await checkSession()
     const { data } = await load()
@@ -894,7 +920,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         log.commit(next.runs, undefined, checkpoint?.progress('complete'))
         hooks.enqueue(next, next.runs[0])
         meter?.commit(next.models)
-        if (reviewing) {
+        if (result.reviewing) {
           if (next.approvals.some(a => a.id === request.requestId)) conflict()
           next.approvals.unshift({
             id: request.requestId, app: request.id, applicant: p.user, amount: 0, status: 'pending',
@@ -912,10 +938,13 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         output: result.output,
         trace: result.trace.map(({ id, kind, label }) => ({ id, kind, label })),
         revision: active.revision,
-        approvalId: reviewing ? request.requestId : null,
+        approvalId: result.reviewing ? request.requestId : null,
         ...(checkpoint && { checkpoint: checkpoint.progress('complete') }),
       }
     } catch (error) {
+      // A lost CAS acknowledgement can mean the success receipt and notification
+      // already exist. Never enqueue a contradictory failure in this case.
+      if (error instanceof CommitUncertain) throw error
       // Record a sanitized failure independently. Never re-run a provider or mask the original error.
       try {
         const { raw, data: after } = await load()
@@ -966,6 +995,6 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       await active
     }
   }
-  return Object.freeze({ tenant, startWebhooks, receiveWebhook, flushWebhooks, bootstrap, inspect, sharedTemplates, view, apply, submit, decision, grant, reserve, settle, runStudio, runPublished, manageApiKey, runWithApiKey })
+  return Object.freeze({ tenant, queueScope, recoveryEnabled: !!options.studio?.recovery, startWebhooks, receiveWebhook, flushWebhooks, bootstrap, inspect, sharedTemplates, view, apply, submit, decision, grant, reserve, settle, runStudio, runPublished, manageApiKey, runWithApiKey })
 }
 export type EnterpriseConsole = ReturnType<typeof createEnterpriseConsole>

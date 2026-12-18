@@ -99,8 +99,8 @@
   border: 1px solid #c6dad4;
   border-radius: 12px;
   box-shadow: 0 4px 9px #143d330b;
-  padding: 12px;
-  gap: 9px;
+  padding: 10px;
+  gap: 6px;
   text-align: left;
 }
 .fd-step[aria-pressed=true], .fd-source .fd-step {
@@ -131,7 +131,15 @@
 .fd-ran .fd-index::before { content: '✓'; color: var(--green); font-size: 16px; font-weight: 700 }
 .fd-text { flex: 1; min-width: 0 }
 .fd-text strong, .fd-text small { display: block; overflow: hidden; text-overflow: ellipsis }
+.fd-text strong { font-size: 13px }
 .fd-text small { margin-top: 2px }
+@media (min-width: 981px) and (max-height: 820px) {
+  .fd-toolbar { padding: 10px 14px; gap: 6px }
+  .fd-toolbar button { padding-inline: 9px }
+  .fd-palette { padding-top: 8px }
+  .fd-bar { padding-block: 6px }
+  .fd-stage { height: clamp(310px, calc(100vh - 355px), 430px) }
+}
 .fd-index { color: var(--muted); font: 12px monospace }
 .fd-glyph {
   display: grid;
@@ -246,3 +254,10 @@
 .fd-team-roles .fd-options code { color:#23548b; word-break:break-all; white-space:normal }
 .fd-team-roles button.fd-cut { color:#a43730; padding:0 5px; font-size:12px }
 .fd-team-roles small { display:block; line-height:1.6 }
+.fd-map { --tone: #08756a; --wash: #dff5ef }
+.fd-rule { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-top: 8px; border-top: 1px solid #d6e4df }
+.fd-rule .fd-row { margin: 0 }
+.fd-rule .fd-cut { color: #a43730; font-size: 12px; padding: 1px 4px }
+.fd-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px }
+.fd-pair .field, .fd-rule input { min-width: 0 }
+.fd-mapping button.compact { max-width: 100%; font-size: 12px; padding: 5px 7px; white-space: normal; overflow-wrap: anywhere }

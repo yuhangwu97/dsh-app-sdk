@@ -22,6 +22,12 @@ For local Docker deployment, use `npm run deploy`. Run `npm run setup` first to 
 
 Configure [OIDC](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/sso/), employee grants, [application API keys](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/api-keys/) and [provider routes](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/model-gateway/) in the protected `.studio/sessions.json`. Deploy and select the tenant model. Redeployment replaces the service and ends browser sessions.
 
+## 异步处理申请 · Async requests
+
+在 `npm run studio` 中发布「申请金额分流」为 `intake`。管理员从[任务队列](https://yuhangwu97.github.io/dsh-app-sdk/docs/queue/)为 `yan` 提交 `{"amount":1800}`，按请求号到[可观测性中心](https://yuhangwu97.github.io/dsh-app-sdk/docs/operations/)查看结果。接入真实制度和单据请参阅[文档导入](https://yuhangwu97.github.io/dsh-app-sdk/docs/library-import/)与[企业连接器](https://yuhangwu97.github.io/dsh-app-sdk/docs/connector-market/)。
+
+Publish [amount routing](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/flow-controls/) as `intake` in Studio. Submit a [queued job](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/queue/) for `yan` with `{"amount":1800}`. Locate the request in the [observability center](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/operations/). Production workers need a shared workflow store and separate `queue.key` and `recovery` secrets.
+
 ## 知识与自动化 · Retrieval and automation
 
 本机发布 ID 为 `summary` 的「会议纪要」。在员工页选「首层后暂停」，用原请求号、输入和凭据恢复。管理员创建定时任务，立即运行后到 Webhook 集成刷新回执。内存演示成员为 `yan`，本机 Docker 为 `employee`。生产部署按[配置指南](https://yuhangwu97.github.io/dsh-app-sdk/docs/studio-deploy/)设置 `vectors`、`recovery`、`schedules` 和 `webhooks`。

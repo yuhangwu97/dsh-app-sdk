@@ -1,3 +1,6 @@
+import { operations } from './operations.js'
+import { queue } from './queue.js'
+import { connectors } from './connectors.js'
 import { schedules } from './schedules.js'
 import { webhooks } from './webhooks.js'
 import { keys } from './keys.js'
@@ -70,6 +73,9 @@ const statuses = {
   waiting: '待验',
 }
 const paths = {
+  queue: 'M3 4h18v4H3zM3 11h18v4H3zM3 18h18v3H3zM6 6h1m-1 7h1',
+  operations: 'M3 3v18h18M8 16v-4m5 4V5m5 11V9',
+  connectors: 'M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0zM12 18v4',
   schedules: 'M12 6v6l4 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
   webhooks: 'M10 8a4 4 0 1 1 6 0M7 13a4 4 0 1 0 4 5h6m-4-8 4 7m-1 3a4 4 0 1 0 2-7M7 17l5-9',
   keys: 'M14 13a6 6 0 1 0-3-3L3 18v3h4v-3h3v-2l4-3ZM16 7h.01',
@@ -179,9 +185,12 @@ const program = {
   exchange: ['私有市场', studioPage(exchange, '将已保存的编排制成独立模板，在企业内复用或分发给指定企业。')],
   designer: ['Agent 编排', studioPage(designer, '拖动节点调整布局，用连线设置分支和并行路径。试运行不调用模型。')],
   releases: ['发布中心', studioPage(releases, '管理灰度、全量发布和版本回滚，获取员工访问地址、API 和嵌入代码。')],
+  operations: ['可观测性中心', studioPage(operations, '按应用和时间范围核对成功率、耗时与模型用量，点击请求号查看执行路径。')],
   runs: ['运行调试', studioPage(runs, '查看员工应用的节点耗时与错误，按时间回放执行路径。')],
   library: ['企业知识库', studioPage(library, '管理知识文档与可见成员，预览分段并调试检索结果。')],
+  connectors: ['连接器市场', studioPage(connectors, '按业务系统查找连接器，在企业服务端绑定凭据后按需授权给应用。')],
   plugins: ['插件管理中心', studioPage(plugins, '安装经过审核的插件，按版本和工具范围授权。')],
+  queue: ['任务队列', studioPage(queue, '提交异步任务，跟踪重试与死信。结果未知的任务需要先核查业务回执。')],
   schedules: ['定时任务', studioPage(schedules, '按时间运行已发布的应用，检查执行成员、下次触发时间和运行结果。')],
   webhooks: ['Webhook 集成', studioPage(webhooks, '管理签名触发器与运行通知，核对投递结果并补投失败事件。')],
   tenants: ['企业与租户', studioPage(tenancy, '管理当前企业的资源上限和运行状态。切换企业时需要重新验证身份。')],
@@ -196,7 +205,8 @@ const program = {
 }
 function route() {
   const key = location.hash.slice(1)
-  if (['schedules', 'webhooks'].includes(key) && !state?.[key]) return 'overview'
+  if (key === 'operations' && !state?.runs) return 'overview'
+  if (['schedules', 'webhooks', 'queue', 'connectors'].includes(key) && !state?.[key]) return 'overview'
   if (key === 'keys' && !state?.apiKeys) return 'overview'
   return Object.hasOwn(program, key) ? key : 'overview'
 }
@@ -251,7 +261,7 @@ async function request(credential, payload, path) {
     method: payload ? 'POST' : 'GET',
     body: payload ? JSON.stringify(payload) : undefined,
     signal: AbortSignal.timeout(['pluginInstall', 'pluginUpgrade'].includes(payload?.type) ? 200000 :
-      ['/api/library/inspect', '/api/schedules'].includes(path) ? 70000 : 20000),
+      ['/api/library/inspect', '/api/library/import', '/api/schedules'].includes(path) ? 70000 : 20000),
     cache: 'no-store',
     redirect: 'error',
     credentials: 'same-origin',
@@ -338,8 +348,9 @@ function render(reset = false) {
   const nav = el('nav')
   nav.replaceChildren()
   for (const [id, [label]] of Object.entries(program)) {
-    if (['schedules', 'webhooks'].includes(id) && !state[id]) continue
-    if (id === (state.schedules ? 'schedules' : 'webhooks')) nav.append(span('group-name', '自动化'))
+    if (id === 'operations' && !state.runs) continue
+    if (['schedules', 'webhooks', 'queue', 'connectors'].includes(id) && !state[id]) continue
+    if (id === (state.queue ? 'queue' : state.schedules ? 'schedules' : 'webhooks')) nav.append(span('group-name', '自动化'))
     if (id === 'keys' && !state.apiKeys) continue
     if (id === 'tenants') nav.append(span('group-name', '企业管理'))
     if (id === 'audit') nav.append(span('group-name', '安全与合规'))
@@ -375,6 +386,20 @@ function studioPage(draw, description) {
         return result
       } catch (error) {
         if (error.message === 'LOGIN' && current === session) logout('登录已失效，请重新登录。')
+        if (path === '/api/queue') throw Error(({
+          DENIED: '请核对任务负责人、执行成员及应用版本与授权。',
+          INVALID_INPUT: '请检查任务 ID、输入和延迟时间。',
+          REVISION_CONFLICT: '队列已更新或同一任务 ID 已用于其他输入。请刷新核对。',
+          QUOTA_EXCEEDED: '队列容量已满。请处理死信或等待在途任务完成。',
+        })[error.message] || '任务状态未知，请按原任务 ID 核查，避免重复提交。')
+        if (path === '/api/library/import') throw Error(({
+          INVALID_INPUT: '文件无法解析，请检查格式、加密状态和可提取的文字。',
+          QUOTA_EXCEEDED: '文件、正文或段落超过容量限制，请拆分文档。',
+          NOT_CONFIGURED: '文件解析组件未安装，请联系服务管理员。',
+          TENANT_BUSY: '解析服务正在处理其他文件，请稍后重试。',
+          REVISION_CONFLICT: '知识库已更新，请刷新后重新导入。',
+          DENIED: '请检查管理员权限和租户状态。',
+        })[error.message] || '未能解析文件，请检查内容和服务状态。')
         if (path === '/api/schedules') throw Error(({
           DENIED: '请核对管理员、执行成员和应用权限。',
           INVALID_INPUT: '请核对任务名、输入和触发时间。',
@@ -401,6 +426,7 @@ function studioPage(draw, description) {
       }
     }
     main.append(heading(title, description), draw({
+      parseFile: query('/api/library/import'), observe: query('/api/observability'), manageQueue: query('/api/queue'),
       manageSchedule: query('/api/schedules'), manageKey: query('/api/keys'), refresh: () => current === session && load(token),
       run: query('/api/studio/run'), inspect: query('/api/library/inspect'), offers: query('/api/templates/offers'),
       state, flash, node, button, icon, money, admin, edit, field, idInput, textInput, toUnits,

@@ -1,0 +1,34 @@
+.cx-tools,.cx-tabs,.cx-filters,.cx-summary,.cx-header,.cx-actions{display:flex;align-items:center;gap:8px}
+.cx-tools,.cx-summary,.cx-actions{flex-wrap:wrap}
+.cx-tools,.cx-summary{justify-content:space-between}
+.cx-tabs{gap:3px;flex-wrap:wrap;padding:4px;background:#e7efec;border-radius:10px}
+.cx-tabs button{border:0;font-size:13px;background:transparent;padding:7px 11px;color:#506963}
+.cx-tabs button[aria-pressed=true]{background:white;color:var(--green);box-shadow:0 1px 4px #12342f17}
+.cx-filters input,.cx-filters select{font-size:13px;padding:9px 12px}
+.cx-filters input{width:clamp(188px,18vw,272px)}
+.cx-summary{margin:15px 0 10px}
+.cx-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,284px),1fr));gap:16px}
+.cx-card{display:flex;flex-direction:column;gap:14px;padding:20px}
+.cx-header{gap:12px}
+.cx-name{flex:1;min-width:0}
+.cx-name h2{line-height:1.35;font-size:16px;margin-bottom:4px}
+.cx-mark{display:grid;place-items:center;width:42px;height:42px;flex:none;color:#14604b;background:#e2f4ea;font-size:15px;font-weight:700;border-radius:12px}
+.cx-feishu,.cx-wecom{background:#eaf0ff;color:#355cc7;font-size:19px}
+.cx-dingtalk{background:#def4ff;color:#0368a3;font-size:19px}
+.cx-http{background:#f6ecff;color:#7643a6}
+.cx-postgres{background:#e2f2fa;color:#2b5782}
+.cx-card p{font-size:13px;line-height:1.8;color:#47615c}
+.cx-meta{margin-top:auto;background:#f6f9f8;padding:10px 12px;border-radius:9px}
+.cx-meta small{line-height:1.75;color:#536c66}
+.cx-actions{padding-top:14px;border-top:1px solid var(--line)}
+.cx-actions button{font-size:13px;padding:6px 10px}
+.cx-actions .cx-revoke{color:#97352f;border-color:#efd0cc}
+.cx-actions a{margin-left:auto;font-size:13px;font-weight:600;color:var(--green)}
+.cx-dialog{width:min(92vw,540px)}
+.cx-dialog pre{border:1px solid var(--line);padding:14px;background:#f6f9f8;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:9px;font-size:12px}
+.cx-dialog .sheet{max-height:82vh;overflow:auto}
+@media (max-width:620px){
+  .cx-filters{width:100%}
+  .cx-filters input{flex:1;min-width:0}
+  .cx-tabs button{padding-inline:9px}
+}

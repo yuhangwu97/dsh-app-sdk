@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 // Server integration for a generated enterprise project. Importing this file starts no listener.
 import {
   AppError, callPluginTool, createAgent, createEnterpriseConsole,
-  createStudioScheduler, createMultiTenantConsoleHandler, createPublishedAppHandler, loadDshPlugin,
+  createStudioQueue, createStudioScheduler, createMultiTenantConsoleHandler, createPublishedAppHandler, loadDshPlugin,
 } from '@yuhangwu97/dsh-app-sdk'
 
 // Only enable this adapter after reviewing and installing the exact dependency in the host.
@@ -53,12 +53,13 @@ export function createStudioHost({
 }) {
   if (typeof allow !== 'function') throw new AppError('INVALID_INPUT')
   const slots = tenants.map(({ name, tenant, store, studio, providers, apiKeys, templateRecipients,
-    vectors, webhooks, schedules, localWebhookReceiver }) => {
+    vectors, webhooks, schedules, queue: config, connectors, demoConnectors, localWebhookReceiver }) => {
     const instance = createEnterpriseConsole({ tenant, store, studio, providers, apiKeys,
-      templateRecipients, vectors, webhooks, localWebhookReceiver })
+      templateRecipients, vectors, webhooks, connectors, demoConnectors, localWebhookReceiver })
     const onError = error => console.error('Studio worker', tenant, error.code)
     const scheduler = schedules === true ? createStudioScheduler({ console: instance, store, allow, onError }) : undefined
-    return { name, console: instance, scheduler, notify: !!webhooks?.targets?.length, onError }
+    const queue = config === undefined ? undefined : createStudioQueue({ console: instance, store, config, allow, onError })
+    return { name, console: instance, scheduler, queue, notify: !!webhooks?.targets?.length, onError }
   })
   let running = false
   function startWorkers() {
@@ -66,6 +67,7 @@ export function createStudioHost({
     running = true
     const stops = slots.flatMap(slot => [
       slot.scheduler?.start(),
+      slot.queue?.start(),
       slot.notify && slot.console.startWebhooks(slot.onError),
     ]).filter(Boolean)
     return async () => {
@@ -99,6 +101,7 @@ export function createStudioHost({
   }
   return {
     startWorkers,
+    queueFor: tenant => slots.find(slot => slot.console.tenant === tenant)?.queue,
     handler: sso ? sso.wrapConsole(handler) : handler,
     publishedHandler: sso && publishedHandler ? sso.wrapApp(publishedHandler) : publishedHandler,
     invoke,

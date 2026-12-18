@@ -1,8 +1,10 @@
 const kinds = {
-  agent: 'Agent', team: '多 Agent', subflow: '子流程', review: '人工复核',
+  map: '变量映射', agent: 'Agent', team: '多 Agent', subflow: '子流程', review: '人工复核',
   plugin: '插件', retrieve: '知识检索', branch: '条件分支',
 }
+const routes = { matched: '命中', otherwise: '否则', success: '成功路径', fallback: '异常路径', submitted: '进入复核', skipped: '无需复核' }
 const guidance = {
+  INVALID_INPUT: '检查输入结构、映射字段和条件值。数值比较不接受空值或含单位的字符串。',
   DENIED: '核对成员、企业状态、应用版本、模型路由范围和插件授权。执行期间的撤权也会中止任务。',
   INSUFFICIENT_EVIDENCE: '检查检索来源、资料版本和当前成员的阅读权限。可在画布中配置无命中路径。',
   NOT_CONFIGURED: '核对所选模型、企业知识库与宿主适配器的注册情况。',
@@ -123,7 +125,7 @@ export function runs({ state, node, button, select, requestedRun }) {
       const marker = button('', () => seek(i), 'run-marker ' + step.status)
       marker.append(node('span', 'run-seq', String(i + 1).padStart(2, '0')),
         box('run-label', node('strong', '', kinds[step.kind]), node('code', '', step.id)),
-        box('run-bar', bar), box('run-time', step.durationMs + ' ms', step.code ? small(step.code) : step.reused ? small('已复用') : null))
+        box('run-bar', bar), box('run-time', step.durationMs + ' ms', step.code ? small(step.code) : step.reused ? small('已复用') : step.route ? small(routes[step.route]) : null))
       timeline.append(marker)
     }
     detail.append(playback, timeline)
@@ -139,6 +141,7 @@ export function runs({ state, node, button, select, requestedRun }) {
       current.replaceChildren(
         box('run-row', node('strong', '', (index + 1) + ' / ' + item.nodes.length + ' · ' + kinds[step.kind]), badge(step)),
         node('code', '', step.id), small('开始 +' + step.offsetMs + ' ms · 耗时 ' + step.durationMs + ' ms'))
+      if (step.route) current.append(small('路径 · ' + routes[step.route]))
       if (step.code && step.code !== item.code && guidance[step.code]) current.append(small(guidance[step.code]))
     }
     seek(failed >= 0 ? failed : 0)

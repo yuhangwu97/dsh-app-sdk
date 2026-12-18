@@ -9,7 +9,8 @@ import { workflow } from '../../orchestration/workflow.js'
 import { input, type StudioInvocation, type RecoveryKey } from './invocation.js'
 export { invocation, type StudioInvocation } from './invocation.js'
 import type { Recovery } from './recovery.js'
-import type { RunLog } from './runs.js'
+import { conditions, matches, mapInput, validMapping, validPath } from './expressions.js'
+import type { RunLog, StudioRoute } from './runs.js'
 import { extensionCenter, extensionData, type StudioExtension, type StudioPlugin, type StudioContext } from './extensions.js'
 export type { StudioPlugin, StudioContext } from './extensions.js'
 import { searchPlugins } from '../plugins/catalog.js'
@@ -30,7 +31,8 @@ const portable = [
     retries: z.int().min(0).max(2).optional(), onError: z.boolean().optional() }),
   z.strictObject({ ...fields, kind: z.literal('agent'), instruction: fields.instruction.min(1),
     repeat: z.int().min(1).max(4).optional(), until: z.string().trim().min(1).max(80).optional() }),
-  z.strictObject({ ...fields, kind: z.literal('branch'), instruction: fields.instruction.min(1) }),
+  z.strictObject({ ...fields, kind: z.literal('branch'), conditions: conditions.optional() }),
+  z.strictObject({ ...fields, kind: z.literal('map'), instruction: fields.instruction.min(1), onError: z.boolean().optional() }),
 ] as const
 const assignment = z.strictObject({
   id: key,
@@ -46,11 +48,16 @@ const step = z.discriminatedUnion('kind', [
       .refine(rows => new Set(rows.map(r => r.role.toLowerCase())).size === rows.length),
   }),
   z.strictObject({ ...fields, kind: z.literal('plugin'), plugin: key }),
-  z.strictObject({ ...fields, kind: z.literal('review') }),
+  z.strictObject({ ...fields, kind: z.literal('review'), onlyOnError: z.boolean().optional() }),
   z.strictObject({ ...fields, kind: z.literal('subflow'), instruction: z.literal(''),
     steps: z.array(z.discriminatedUnion('kind', portable)).min(1).max(16) }),
 ])
 export type StudioStep = z.infer<typeof step>
+
+function canRecover(step: StudioStep): boolean {
+  return step.kind === 'subflow' ? step.steps.some(canRecover)
+    : (step.kind === 'retrieve' || step.kind === 'map') && step.onError === true
+}
 
 // Legacy drafts have no graph fields. Never treat a partially supplied graph as a linear flow.
 function plan(steps: StudioStep[]) {
@@ -64,7 +71,7 @@ function plan(steps: StudioStep[]) {
   if (index.size !== nodes.length) return
   for (const { step, id, next } of nodes) {
     if (!linear && (!id || !next || step.x === undefined || step.y === undefined)) return
-    if ((step.kind === 'branch' || (step.kind === 'retrieve' && step.onError)) && next.length !== 2) return
+    if ((step.kind === 'branch' || ((step.kind === 'retrieve' || step.kind === 'map') && step.onError)) && next.length !== 2) return
     if (step.kind === 'agent' && step.until && (step.repeat ?? 1) < 2) return
     if (step.kind === 'review' && next.length !== 0) return
     if (new Set(next).size !== next.length) return
@@ -73,6 +80,15 @@ function plan(steps: StudioStep[]) {
       if (!child) return
       child.parents.push(id)
     }
+  }
+  for (const { step, parents } of nodes) {
+    // Legacy linear flows have no stable edge IDs for a named reference.
+    const available = linear ? [] : parents
+    if (step.kind === 'map' && !validMapping(step.instruction, available)) return
+    if (step.kind === 'branch' && (step.conditions
+      ? step.instruction !== '' || !step.conditions.rules.every(rule => validPath(rule.field, available))
+      : !step.instruction)) return
+    if (step.kind === 'review' && step.onlyOnError && !steps.some(canRecover)) return
   }
   const exits = nodes.filter(n => !n.next.length)
   if (exits.length !== 1 || nodes.filter(n => !n.parents.length).length !== 1) return
@@ -137,6 +153,7 @@ export interface StudioTraceEntry {
   label: string
   output: string
   children?: StudioTraceEntry[]
+  route?: StudioRoute
 }
 
 export interface StudioOptions {
@@ -154,7 +171,7 @@ const agent = (label: string, instruction: string): StudioStep => ({ kind: 'agen
 const lookup: StudioStep = { kind: 'retrieve', label: '检索制度', instruction: '' }
 const review: StudioStep = { kind: 'review', label: '提交人工复核', instruction: '' }
 const redact: StudioStep = { kind: 'plugin', plugin: 'redact', label: '遮盖联系方式', instruction: '' }
-const catalog: { id: string; name: string; category: string; summary: string; steps: StudioStep[] }[] = [
+const templates: { id: string; name: string; category: string; summary: string; steps: StudioStep[] }[] = [
   { id: 'triage', name: '工单分流', category: '客户服务', summary: '识别退款诉求，分别起草退款或一般咨询回复，汇合后提交复核。', steps: [
     { kind: 'branch', label: '是否涉及退款', instruction: '退款', id: 'route', x: 200, y: 50, next: ['refund', 'help'] },
     { ...agent('退款处理', '列出退款核实步骤，不承诺结果。'), id: 'refund', x: 30, y: 220, next: ['check'] },
@@ -177,6 +194,19 @@ const catalog: { id: string; name: string; category: string; summary: string; st
   { id: 'summary', name: '会议纪要', category: '办公协作', summary: '从会议记录提取决议、责任人和待办事项。', steps: [
     agent('提取决议', '从会议记录中提取已确认的决议、责任人和时间。'),
     agent('整理待办', '按责任人分组整理成简洁纪要，未明确的信息标注为待确认。')] },
+  { id: 'intake', name: '申请金额分流', category: '财务协作', summary: '从 JSON 提取金额，按阈值分流。金额缺失时交人工复核，不执行支付。', steps: [
+    { kind: 'map', id: 'extract', label: '读取申请金额', instruction: '{{input.amount}}', onError: true,
+      x: 418, y: 50, next: ['threshold', 'check'] },
+    { kind: 'branch', id: 'threshold', label: '金额是否达到 1000', instruction: '',
+      conditions: { mode: 'all', rules: [{ field: 'input', op: 'gte', value: '1000' }] },
+      x: 125, y: 190, next: ['high', 'regular'] },
+    { kind: 'map', id: 'high', label: '大额申请', instruction: '金额 {{input}} 元，请准备大额申请材料。',
+      x: 0, y: 330, next: ['check'] },
+    { kind: 'map', id: 'regular', label: '常规申请', instruction: '金额 {{input}} 元，请准备常规申请材料。',
+      x: 250, y: 330, next: ['check'] },
+    { ...review, kind: 'review', onlyOnError: true, instruction: '请核对申请金额和数据格式。',
+      id: 'check', x: 418, y: 470, next: [] },
+  ] },
   { id: 'handoff', name: '工单交接', category: '客户服务', summary: '遮盖常见联系方式，汇总已知事实和待核对问题。', steps: [
     redact, agent('编写交接单', '区分已核实记录与用户陈述，整理交接事项，不补写个人信息。'), review] },
 ]
@@ -190,11 +220,11 @@ const builtins: StudioPlugin[] = [
     summary: '统计字符和非空行，保留原文供后续节点使用。',
     execute: ({ input }) => `共 ${Array.from(input).length} 字符，${input.split(/\r?\n/).filter(s => s.trim()).length} 个非空行\n${input}` },
 ]
-type Manifest = Pick<StudioPlugin, 'id' | 'name' | 'version' | 'summary' | 'tools'>
+type Manifest = Pick<StudioPlugin, 'id' | 'name' | 'version' | 'summary' | 'tools' | 'refreshOnResume'>
 function describe(item: Manifest, available: boolean) {
   const { id, name, version, summary } = item
   const tools = [...item.tools]
-  const digest = createHash('sha256').update(JSON.stringify([id, name, version, tools])).digest('hex')
+  const digest = createHash('sha256').update(JSON.stringify([id, name, version, tools, ...(item.refreshOnResume ? ['refresh'] : [])])).digest('hex')
   return { id, name, version, summary, tools, pin: digest, available }
 }
 function deny(): never { throw new AppError('DENIED') }
@@ -206,6 +236,7 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
     local.upsert({ tenant, id: doc.id, revision: doc.revision, markdown: doc.text })
   const registry = new Map(searchPlugins().map(item =>
     [item.id, describe({ ...item, name: item.package }, false)]))
+  const fixedReads = new Set<string>()
   const fixed = new Map<string, StudioPlugin['execute']>()
   for (const item of [...builtins, ...(options.plugins ?? [])]) {
     if (!key.safeParse(item.id).success || fixed.has(item.id) ||
@@ -213,9 +244,16 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
       !Array.isArray(item.tools) || !item.tools.length || item.tools.some(t => !key.safeParse(t).success) ||
       new Set(item.tools).size !== item.tools.length || typeof item.execute !== 'function')
       throw new AppError('INVALID_INPUT', 'Invalid studio plugin')
+    if (item.refreshOnResume !== undefined && typeof item.refreshOnResume !== 'boolean') throw new AppError('INVALID_INPUT')
+    if (item.refreshOnResume === true) fixedReads.add(item.id)
     registry.set(item.id, describe(item, true))
     fixed.set(item.id, item.execute)
   }
+  const catalog = [...templates]
+  if (fixedReads.has('connector-demo')) catalog.push({
+    id: 'connector-lookup', name: '单据状态查询', category: '财务协作', summary: '输入 A41，查询本机示例报销单，无需模型。',
+    steps: [{ kind: 'plugin', plugin: 'connector-demo', label: '查询单据', instruction: '' }],
+  })
   const extensions = extensionCenter(options.extensions, fixed)
   function resolve(id: string, data: StudioData) {
     return extensions.describe(id, data) ?? registry.get(id)
@@ -259,21 +297,26 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
   // share a mutable executor map when a tenant updates an installed release.
   function bind(snapshot: StudioData) {
     const executors = new Map(fixed)
+    const liveReads = new Set(fixedReads)
     for (const row of snapshot.extensions ?? []) {
       const current = extensions.active(row)
-      if (current) executors.set(row.id, current.execute)
-      else executors.delete(row.id)
+      if (current) {
+        executors.set(row.id, current.execute)
+        if (current.offer.refreshOnResume) liveReads.add(row.id)
+      } else executors.delete(row.id)
     }
 
     async function run(steps: StudioStep[], request: StudioInvocation, principal: Principal,
       checkAccess: () => Promise<void>, signal: AbortSignal, previewOnly: boolean,
       runAgent: StudioOptions['agent'] = agent,
       runtime: { library?: Knowledge; log?: RunLog; checkpoint?: Recovery } = {}, prefix = '',
-    ): Promise<{ output: string; trace: StudioTraceEntry[]; paused?: boolean }> {
+    ): Promise<{ output: string; trace: StudioTraceEntry[]; paused?: boolean; reviewing?: boolean; fallback?: boolean }> {
       const graph = plan(steps)
       if (!graph) throw new AppError('INVALID_INPUT')
       type Node = (typeof graph.layers)[number][number]
-      type Result = { output: string; next: string[]; children?: StudioTraceEntry[] }
+      type Result = { output: string; next: string[]; children?: StudioTraceEntry[]; route?: StudioRoute }
+      let fallback = false
+      let reviewing = false
       const trace: StudioTraceEntry[] = []
       const completed = new Map<string, Result>()
       const checkpoint = runtime.checkpoint
@@ -301,13 +344,30 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
         await check()
         const ctx = { principal, app: request.id, requestId: request.requestId, nodeId: prefix + id,
           input: value, instruction: step.instruction, signal, checkAccess: check }
+        const parent = (source: string) => {
+          const result = completed.get(source)
+          return result?.next.includes(id) ? result.output : undefined
+        }
+        let route: StudioRoute | undefined
         let output = value
         let children: StudioTraceEntry[] | undefined
         switch (step.kind) {
-          case 'branch':
-            next = [next[value.includes(step.instruction) ? 0 : 1]]
-            output = value
+          case 'map': {
+            const mapped = mapInput(step.instruction, value, parent)
+            if (mapped === undefined && !step.onError) throw new AppError('INVALID_INPUT')
+            output = mapped ?? '[映射异常 · 缺少有效字段]'
+            if (step.onError) {
+              route = mapped === undefined ? 'fallback' : 'success'
+              next = [next[mapped === undefined ? 1 : 0]]
+            }
             break
+          }
+          case 'branch': {
+            const matched = step.conditions ? matches(step.conditions, value, parent) : value.includes(step.instruction)
+            route = matched ? 'matched' : 'otherwise'
+            next = [next[matched ? 0 : 1]]
+            break
+          }
           case 'retrieve': {
             const index = step.source === 'library' ? runtime.library : previewOnly ? local : knowledge
             if (!index) throw new AppError('NOT_CONFIGURED')
@@ -331,7 +391,10 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
                 busy = true
               }
             }
-            if (step.onError) next = [next[hits.length ? 0 : 1]]
+            if (step.onError) {
+              route = hits.length ? 'success' : 'fallback'
+              next = [next[hits.length ? 0 : 1]]
+            }
             if (hits.length) output = [value, ...hits.map(h => `[${h.id} · ${h.revision}] ${h.text}`)].join('\n')
             else if (step.onError) output = busy ? '[检索异常 · 服务繁忙]' : '[检索异常 · 未命中]'
             else if (previewOnly) output = value + '\n（未命中预览资料）'
@@ -402,6 +465,7 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
           case 'subflow': {
             const nested = await run(step.steps, { ...request, input: value }, principal, checkAccess,
               signal, previewOnly, runAgent, runtime, ctx.nodeId + '/')
+            if (nested.fallback) fallback = true
             output = nested.output
             if (previewOnly) children = nested.trace
             break
@@ -410,18 +474,25 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
             const execute = executors.get(step.plugin)
             if (!execute) deny()
             output = previewOnly && !builtins.some(item => item.id === step.plugin)
-              ? `[仅预览，未调用 ${step.plugin}]\n${value}` : await effect(ctx.nodeId, value, async () => execute(ctx), check)
+              ? `[仅预览，未调用 ${step.plugin}]\n${value}`
+              : liveReads.has(step.plugin) ? await execute(ctx)
+              : await effect(ctx.nodeId, value, async () => execute(ctx), check)
             break
           }
           case 'review':
+            reviewing = !step.onlyOnError || fallback
+            route = reviewing ? 'submitted' : 'skipped'
+            if (!reviewing) break
             output = [previewOnly ? '[预览，未提交审批]' : '[待人工复核]', step.instruction, value].filter(Boolean).join('\n')
         }
         if (typeof output !== 'string' || !output.trim() || output.length > 16000)
           throw new AppError('INVALID_OUTPUT')
         await check()
-        if (checkpoint && step.kind !== 'plugin' && step.kind !== 'agent')
+        if (checkpoint && step.kind !== 'agent' && (step.kind !== 'plugin' || liveReads.has(step.plugin)))
           await checkpoint.verify(ctx.nodeId, [output, next])
-        return { output, next, children }
+        if (route === 'fallback') fallback = true
+        if (route) runtime.log?.route(ctx.nodeId, route)
+        return { output, next, children, route }
       }
       // A join only receives active edges. Stable parent order is independent of worker completion.
       for (const layer of graph.layers) {
@@ -448,6 +519,7 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
           const result = results[id]
           completed.set(id, result)
           trace.push({ id: prefix + id, kind: step.kind, label: step.label, output: result.output,
+            ...(result.route && { route: result.route }),
             ...(result.children && { children: result.children }) })
         }
         if (checkpoint && !prefix && request.checkpoint === 'pause' && !completed.has(graph.exit))
@@ -455,7 +527,7 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
       }
       const output = completed.get(graph.exit)?.output
       if (!output) throw new AppError('INVALID_OUTPUT')
-      return { output, trace }
+      return { output, trace, ...(reviewing ? { reviewing: true } : {}), ...(fallback ? { fallback: true } : {}) }
     }
     return { run }
   }

@@ -6,6 +6,11 @@
 
 | 业务需求 | 调用顺序 | 怎样判断成功 |
 | --- | --- | --- |
+| 导入和更新制度 | [instance.inspect](library-import.zh-CN.md#instanceinspect) → [instance.apply](library-import.zh-CN.md#instanceapply) | 先核对正文与段落差异，保存时带读者和原版本 |
+| 设计异常分支 | [StudioStep](flow-controls.zh-CN.md#studiostep) → [conditions](flow-controls.zh-CN.md#conditions) → [onlyOnError](flow-controls.zh-CN.md#onlyonerror) | 检查实际选中的路径和复核单号 |
+| 接入企业数据 | [parseStudioConnectorSettings](connector-market.zh-CN.md#parsestudioconnectorsettings) → [createStudioConnectors](connector-market.zh-CN.md#createstudioconnectors) | 审批后仅允许读取授权记录和字段 |
+| 分析运行质量 | [studioMetrics](operations.zh-CN.md#studiometrics) | 按应用查 P95、错误、Token 与缺失样本 |
+| 异步执行 | [createStudioQueue](queue.zh-CN.md#createstudioqueue) → [queue.manage](queue.zh-CN.md#queuemanage) → [queue.view](queue.zh-CN.md#queueview) | [queue.start](queue.zh-CN.md#queuestart) 轮询或 [queue.tick](queue.zh-CN.md#queuetick) 单批领取，按请求号核对断点 |
 | 比较知识命中 | [createLibraryVectors](vectors.zh-CN.md#createlibraryvectors) → [instance.inspect](library.zh-CN.md#instanceinspect) | 查段落版本、匹配数、相似度与排名 |
 | 恢复工作流 | [runPublished](recovery.zh-CN.md#runpublished) | 员工端 `POST /api/apps/:id/run` 带原请求号、输入和 `checkpoint` |
 | 定时执行 | [createStudioScheduler](schedules.zh-CN.md#createstudioscheduler) → [scheduler.tick](schedules.zh-CN.md#schedulertick) | 用请求号关联任务、节点和通知 |

@@ -17,6 +17,8 @@ export interface StudioContext {
   checkAccess: () => Promise<void>
 }
 export interface StudioPlugin {
+  /** Re-read authorized data during checkpoint recovery. Read-only operations only. */
+  refreshOnResume?: boolean
   id: string
   name: string
   version: string
@@ -46,7 +48,7 @@ const metadata = z.object({
   id, name: label, summary: z.string().trim().min(1).max(600),
   version: z.string().max(96).refine(value => semver.valid(value) === value),
   tools: z.array(id).min(1).max(64).refine(tools => new Set(tools).size === tools.length),
-  integrity: pin,
+  integrity: pin, refreshOnResume: z.boolean().optional(),
 })
 const installed = metadata.extend({ pin, locked: z.boolean() }).strict()
 export const extensionData = z.array(installed).max(100)
@@ -76,7 +78,8 @@ export function extensionCenter(options: readonly StudioExtension[] = [], fixed:
     const versions = catalog.get(id) ?? []
     if (versions.some(v => v.offer.name !== name || semver.compare(v.offer.version, version) === 0))
       conflict()
-    const pin = createHash('sha256').update(JSON.stringify([id, name, version, tools, integrity])).digest('hex')
+    const pin = createHash('sha256').update(JSON.stringify([id, name, version, tools, integrity,
+      ...(parsed.data.refreshOnResume ? ['refresh'] : [])])).digest('hex')
     const offer = { ...parsed.data, pin }
     versions.push({ offer, execute: item.execute.bind(item), prepare: item.prepare?.bind(item) })
     catalog.set(id, versions.sort((a, b) => semver.compare(b.offer.version, a.offer.version)))

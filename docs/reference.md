@@ -6,6 +6,11 @@ Import the functions you need from `@yuhangwu97/dsh-app-sdk` with Node.js 24.9+.
 
 | Goal | Call sequence | What to check |
 | --- | --- | --- |
+| Update a policy | [instance.inspect](library-import.md#instanceinspect) → [instance.apply](library-import.md#instanceapply) | Review extracted passages and changes before saving with readers and expected revision |
+| Route exceptions | [StudioStep](flow-controls.md#studiostep) → [conditions](flow-controls.md#conditions) → [onlyOnError](flow-controls.md#onlyonerror) | Inspect the selected route and approval ID |
+| Connect records | [parseStudioConnectorSettings](connector-market.md#parsestudioconnectorsettings) → [createStudioConnectors](connector-market.md#createstudioconnectors) | Check projected fields and record access after approval |
+| Inspect operations | [studioMetrics](operations.md#studiometrics) | Filter latency, errors, token totals and missing data by app |
+| Run async work | [createStudioQueue](queue.md#createstudioqueue) → [queue.manage](queue.md#queuemanage) → [queue.view](queue.md#queueview) | Poll with [queue.start](queue.md#queuestart) or claim once with [queue.tick](queue.md#queuetick), then reconcile by request ID |
 | Sign in via OIDC | [createEnterpriseSso](sso.md#createenterprisesso) → wrapConsole / wrapApp | Verify client, issuer and employee mapping, then revoke the session |
 | Integrate a backend service | [instance.manageApiKey](api-keys.md#instancemanageapikey) → [instance.runWithApiKey](api-keys.md#instancerunwithapikey) | Verify app scope and rejection after rotation |
 | Set up model access | [createModelGateway](model-gateway.md#createmodelgateway) → providers | Inspect response model, token usage and request ID |

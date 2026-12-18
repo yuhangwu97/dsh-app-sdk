@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- [Document import](docs/library-import.md) for PDF, DOCX and XLSX, passage diffs, incremental embedding reuse and optional local reranking.
+- [Workflow controls](docs/flow-controls.md) for field mapping, grouped conditions, fallback routes and human review.
+- [Connector marketplace](docs/connector-market.md) with six read-only adapters and tenant approval and revocation.
+- [Observability center](docs/operations.md) with app filters, latency percentiles, request traces and usage coverage.
+- [Durable task queue](docs/queue.md) with leased claims, checkpoint reconciliation, bounded retries and dead-letter handling.
+
 - [Library retrieval](docs/vectors.md) with keyword, vector and hybrid ranking, per-reader filtering and optional remote embeddings.
 - [Published workflow checkpoints](docs/recovery.md) with encrypted intermediate results, explicit resume and an unresolved-call lock.
 - [Scheduled applications](docs/schedules.md) with per-tenant interval and daily jobs, authorization checks and execution receipts.

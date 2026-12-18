@@ -76,6 +76,7 @@ if (row) {
 | `at`, `durationMs` | Start time and elapsed milliseconds up to record creation, excluding the client network round trip |
 | `status`, `code` | `ok`, `failed` or `paused`. Failures carry an allowlisted code. Unknown exceptions become `RUNTIME_FAILED` |
 | `checkpoint` | Optional snapshot of this attempt with status, completed paths, expiry and an optional pending path. Later attempts leave older records unchanged |
+| `nodes[].route` | Optional [route decision](flow-controls.md#onlyonerror) for conditions, fallbacks and review. Confirm actual submission using the returned `approvalId` and approval records |
 | `nodes` | Entered nodes in start order with `id`, `kind`, `offsetMs`, `durationMs`, `status` and optional `code`. Repeated and nested work has its own spans. Untaken branches are omitted. On resume, `reused: true` identifies a saved model or plugin result. Its duration includes current validation and excludes the original call |
 
 The console keeps the last 100 published executions per tenant. Records exclude request bodies, retrieved passages, prompts, raw exceptions and responses. Requests rejected before execution do not create records. Successful records share the run commit. A failed run gets a separate best-effort write which can be lost to contention or a storage outage. If the nodes succeeded but the run failed, inspect final authorization and state persistence. Use separate systems for production auditing, long-term retention, billing and reconciliation.

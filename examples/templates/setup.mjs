@@ -50,9 +50,9 @@ async function configure() {
         app: { clientId: '', clientSecret: '', users: {} },
         sessionSeconds: 900,
       },
-      grants: {}, apiKeys: false, routes: [], schedules: false, webhooks: { sources: [], targets: [] },
+      grants: {}, apiKeys: false, routes: [], connectors: [], schedules: false, webhooks: { sources: [], targets: [] },
     }
-    save('sessions.json', JSON.stringify(local ? { console: hex(), app: hex(), recovery: hex() } : production, null, 2), local ? 0o444 : 0o644)
+    save('sessions.json', JSON.stringify(local ? { console: hex(), app: hex(), recovery: hex(), queueKey: hex() } : production, null, 2), local ? 0o444 : 0o644)
     save('settings.json', JSON.stringify({ mode, tenant, admin, origin, publishOrigin }, null, 2))
     save('config.env', ['COMPOSE_PROJECT_NAME=dsh-' + hex().slice(0, 12), 'DSH_ADMIN_PORT=' + port,
       'DSH_APP_PORT=' + appPort].join('\n'), 0o600)

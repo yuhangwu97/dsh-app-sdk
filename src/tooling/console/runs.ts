@@ -16,9 +16,12 @@ const outcome = {
   status: z.enum(['ok', 'failed']),
   code: code.optional(),
 }
+const route = z.enum(['matched', 'otherwise', 'success', 'fallback', 'submitted', 'skipped'])
+export type StudioRoute = z.infer<typeof route>
 const node = z.strictObject({
+  route: route.optional(),
   id: z.string().regex(/^[a-zA-Z0-9_@/#-]{1,160}$/),
-  kind: z.enum(['agent', 'team', 'branch', 'plugin', 'review', 'retrieve', 'subflow']),
+  kind: z.enum(['map', 'agent', 'team', 'branch', 'plugin', 'review', 'retrieve', 'subflow']),
   offsetMs: ms,
   reused: z.literal(true).optional(),
   ...outcome,
@@ -66,6 +69,10 @@ export function beginRun(app: string, revision: number, requestId: string) {
   }
   return {
     enter,
+    route: (id: string, value: StudioRoute) => {
+      const row = nodes.findLast(step => step.id === id)
+      if (row) row.route = value
+    },
     commit: (history: History, failure?: Failure, checkpoint?: Progress) => append(history, checkpoint, failure),
     pause: (history: History, checkpoint: Progress) => append(history, checkpoint, undefined, true),
   }

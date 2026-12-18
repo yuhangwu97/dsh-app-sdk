@@ -57,7 +57,7 @@ const messages = {
   MISSING_RECEIPT: '模型缺少用量回执，可能已计费。请先按请求号核对，勿重复提交。',
   ABORTED: '调用超时或中止，已发出的请求仍可能计费。请先按请求号核对。',
 }
-const kinds = { agent: 'Agent', plugin: '插件', retrieve: '检索', branch: '分支', team: '多 Agent', subflow: '子流程', review: '人工复核' }
+const kinds = { map: '变量映射', agent: 'Agent', plugin: '插件', retrieve: '检索', branch: '分支', team: '多 Agent', subflow: '子流程', review: '人工复核' }
 
 byId('app').textContent = app
 document.title = app + ' · 企业应用'

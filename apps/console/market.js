@@ -1,7 +1,7 @@
 // Keep filters and all displayed tenant data scoped to the current render.
-const stepNames = { team: '多 Agent', branch: '条件分支', retrieve: '检索', agent: 'Agent', plugin: '插件', subflow: '子流程', review: '复核' }
+const stepNames = { map: '变量映射', team: '多 Agent', branch: '条件分支', retrieve: '检索', agent: 'Agent', plugin: '插件', subflow: '子流程', review: '复核' }
 const appSymbols = {
-  triage: 'designer', brief: 'report',
+  'connector-lookup': 'report', intake: 'money', triage: 'designer', brief: 'report',
   policy: 'report', support: 'members', expense: 'money',
   privacy: 'audit', summary: 'overview', handoff: 'approvals',
 }
@@ -129,7 +129,9 @@ function appCard(ctx, template, instance) {
   for (const step of steps) {
     timeline.append(node('li', '',
       node('strong', '', step.label),
-      node('small', '', stepNames[step.kind] + (step.plugin ? ' · ' + step.plugin : '')),
+      node('small', '', stepNames[step.kind] + (step.plugin ? ' · ' + step.plugin : '') +
+        (step.conditions ? ' · ' + step.conditions.rules.length + ' 个条件' : '') +
+        (step.onError ? ' · 含异常分支' : step.onlyOnError ? ' · 仅异常路径复核' : '')),
       step.instruction ? node('p', '', step.instruction) : null))
   }
   const deps = requiredPlugins(studio, steps)

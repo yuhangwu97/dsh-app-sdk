@@ -36,12 +36,14 @@ Add any of the following top-level fields to the protected production `.studio/s
 
 | Field | Configuration and verification |
 | --- | --- |
+| [queue](queue.md) | Generate `queue.key` and `recovery` independently with `openssl rand -hex 32`. Workers share a tenant’s PostgreSQL workflow store. Check [backlog and dead letters](operations.md) after launch |
+| [connectors](connector-market.md) | Configure server-side bindings and scope in an array, then approve them in the marketplace. PostgreSQL views require an injected read-only pool |
 | [vectors](vectors.md) | Use `{"provider":"local","mode":"hybrid"}` for term hashing. Remote semantic models need a trusted URL, credentials, model and dimensions. Review data transfers and separate charges |
 | [recovery](recovery.md) | Store a unique 64-character lowercase hex key from `openssl rand -hex 32`. Share it across replicas. Resuming still requires the original session or API key |
 | [schedules](schedules.md) | Set to `true`. Schedule a published app with an authorized member and verify the next run time |
 | [webhooks](webhooks.md) | Configure `sources` and `targets`. Forward `/api/webhooks/` to the employee origin with the signature headers and exact original request body |
 
-The deployment starts workers when both listeners are ready and stops them on SIGTERM. Custom `createStudioHost` callers supply `vectors`, `studio.recovery`, `schedules` and `webhooks` per tenant. Call `const stop = host.startWorkers()` and `await stop()` before closing the database. Pause jobs and endpoints and reconcile in-flight work before removing configuration. Back up the checkpoint store before upgrading. Avoid mixing old and new writers.
+The deployment starts workers when both listeners are ready and stops them on SIGTERM. Custom `createStudioHost` callers supply `vectors`, `queue`, `connectors`, `studio.recovery`, `schedules` and `webhooks` per tenant. Call `const stop = host.startWorkers()` and `await stop()` before closing the database. Pause jobs and endpoints and reconcile in-flight work before removing configuration. Back up the checkpoint store before upgrading. Avoid mixing old and new writers.
 
 ## access
 

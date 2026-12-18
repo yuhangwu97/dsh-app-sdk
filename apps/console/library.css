@@ -54,3 +54,9 @@ dialog:has(.lib-editor) { width:min(700px,94vw) }
 .lib-scores { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; font-size:12px; font-variant-numeric:tabular-nums }
 .lib-scores span { padding:2px 6px; border-radius:5px; background:var(--pale); color:var(--green) }
 .lib-scores span:first-child { background:var(--green); color:white }
+.lib-summary, .lib-order { display:flex; align-items:center; gap:10px; font-size:13px; flex-wrap:wrap }
+.lib-summary { justify-content:space-between; color:var(--green); margin-bottom:5px }
+.lib-order { flex-wrap:nowrap; padding:10px 12px; background:var(--bg); border-radius:10px; cursor:pointer }
+.lib-order input { flex:none; width:16px; height:16px; accent-color:var(--green) }
+.lib-order small { display:block; margin-top:4px }
+.lib-editor .lib-preview, .lib-item strong, .lib-item code { overflow-wrap:anywhere }

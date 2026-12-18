@@ -42,6 +42,14 @@ Install 会议纪要 with app ID `summary`, publish it and use the demo member `
 
 The local demo hashes terms and verifies webhook signatures in-process. See the [deployment guide](docs/studio-deploy.md) for remote embeddings, incoming triggers and external notifications.
 
+### Trace an expense request
+
+1. Install 申请金额分流 with ID `intake`. [Review the conditions and fallback route](docs/flow-controls.md), publish, then open the [task queue](docs/queue.md).
+2. Submit `{"amount":1800}`, `{}` and `{"amount":"pending"}` as separate jobs for `yan` to see the high-value route, human review and dead letter. Filter the [observability center](docs/operations.md) by app and open the failed request ID to find the node.
+3. To support policy and claim lookups, [import PDF, DOCX or XLSX and compare passages](docs/library-import.md), or approve 本机单据查询 in the [connector marketplace](docs/connector-market.md), publish 单据状态查询 and enter `A41`.
+
+These examples need no model key. Production workers require shared storage, stable keys and idempotent business tools. Reconcile unknown outcomes before retrying.
+
 ### Find a guide
 
 | Task | Start here |

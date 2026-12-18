@@ -81,7 +81,8 @@ async function authorization() {
     throw Error('Invalid local credentials')
   return {
     apiKeys: true, schedules: true, vectors: { provider: 'local', mode: 'hybrid' },
-    localWebhookReceiver: true,
+    demoConnectors: true, localWebhookReceiver: true,
+    queue: keys.queueKey && keys.recovery ? { key: keys.queueKey } : undefined,
     webhooks: { targets: [{ id: 'summary-notify', name: '会议纪要回执', app: 'summary',
       url: 'https://local.invalid/', secret: randomBytes(32).toString('hex') }] },
     authenticate: token => token === keys.console ? { tenant, user: admin } : null,
@@ -124,11 +125,11 @@ async function health(port, url) {
 }
 function host(store, access) {
   const { sso, authenticate, authenticateApp, allow, studio, providers, apiKeys,
-    vectors, webhooks, schedules, localWebhookReceiver } = access
+    vectors, webhooks, schedules, queue, connectors, demoConnectors, localWebhookReceiver } = access
   return createStudioHost({
     origin, publishOrigin, sso, authenticate, authenticateApp, allow,
     tenants: [{ name: tenant, tenant, store, studio, providers, apiKeys,
-      vectors, webhooks, schedules, localWebhookReceiver }],
+      vectors, webhooks, schedules, queue, connectors, demoConnectors, localWebhookReceiver }],
   })
 }
 async function serve() {

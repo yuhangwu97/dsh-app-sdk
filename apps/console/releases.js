@@ -138,7 +138,9 @@ export function releases(ctx) {
     for (const step of steps) {
       const outputs = step.next?.map(id => labels.get(id)).join(' / ')
       const settings = [
-        step.plugin, step.source === 'library' && '企业知识库',
+        step.plugin, step.source === 'library' && '企业知识库', step.kind === 'map' && '变量映射',
+        step.onlyOnError && '仅异常路径复核', step.onError && '成功 / 异常',
+        step.conditions?.rules.map(r => [r.field, r.op, r.value].join(' ').trim()).join(step.conditions.mode === 'all' ? ' 且 ' : ' 或 '),
         ...((step.members ?? []).map(m => m.role + ' · ' + m.task)),
         step.repeat && '最多 ' + step.repeat + ' 轮', step.until && '结束条件「' + step.until + '」',
         step.retries && '重试 ' + step.retries + ' 次', outputs && '→ ' + outputs,
