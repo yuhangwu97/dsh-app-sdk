@@ -1,6 +1,6 @@
 # 组合式应用 · Composed applications
 
-主干源码功能，适用于 TypeScript / Node.js 24.9+。从仓库根目录执行 `npm ci --ignore-scripts` 和 `npm run build`。v0.2.0 提供四种显式模式，本页的组合能力需要使用更新的主干源码。
+适用于 TypeScript / Node.js 24.9+（`@yuhangwu97/dsh-app-sdk@0.3.0`+ 内置支持）。从仓库源码运行时，先在根目录执行 `npm ci --ignore-scripts` 和 `npm run build`。
 
 For a single operation keep [the original mode](app.md). To combine capabilities omit `mode` and use one server-owned application. The same instance supports direct calls and a [dedicated HTTP/SSE route](composed.openapi.json). [Offline example](../examples/composed.mjs) · [Generated tools](openapi-tools.md) · [Streaming](runtime-events.md) · [Approvals](tool-approval.md)
 

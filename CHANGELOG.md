@@ -6,12 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+---
+
+## [0.3.0] - 2026-12-18
+
 ### Added
 
 - [Composed applications](docs/composed-app.md) with optional inline Markdown, memory, tools, Skills and plugins. Omit `mode` to use `run`, Zod-typed `generate`, `stream`, `streamText` and server-side `resume`. Explicit modes are unchanged.
 - [OpenAPI 3.0/3.1 tools](docs/openapi-tools.md) for selected GET operations and explicitly approved JSON POSTs, including field projection and host authorization.
 - [Tool approvals](docs/tool-approval.md) with durable decisions, idempotency keys and receipt reconciliation.
 - A dedicated [composed HTTP/SSE route](docs/composed.openapi.json), browser client mode `app`, [unified events and opt-in public text previews](docs/runtime-events.md).
+
+### Fixed
+
+- Re-exported `createApp` and composed app types from `@yuhangwu97/dsh-app-sdk/gateway` so all root exports remain reachable from modular layer subpaths.
 
 ---
 

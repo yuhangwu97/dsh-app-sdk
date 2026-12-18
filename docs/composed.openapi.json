@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "DSH composed application",
-    "version": "main",
+    "version": "0.3.0",
     "description": "Only a createApp instance without mode mounts this route. Generate and resume are trusted host methods."
   },
   "security": [{"bearerSession": []}],

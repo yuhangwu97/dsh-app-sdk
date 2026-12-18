@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "DSH App SDK tenant gateway",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "description": "Use exact paths without query strings. Send one Bearer session and an uncompressed UTF-8 JSON body. The default body limit is 65536 bytes. Responses default to JSON. Send Accept: text/event-stream with a nonzero quality to request SSE. Before the stream opens, failures return an HTTP error status and JSON, even for SSE clients. Once HTTP 200 is sent, a gateway failure ends the stream with an error event. Never treat HTTP 200 alone as completion."
   },
   "servers": [{"url":"/"}],
