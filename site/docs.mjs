@@ -89,8 +89,8 @@ export function docsHome(c) {
     <section class="doc-languages">
       <h2>${t('用 TypeScript 构建应用', 'Build with TypeScript')}</h2>
       <p>${npm.clientVersion
-        ? t(`已有网关的前端项目只需安装 @yuhangwu97/dsh-app-client@${npm.clientVersion}。开发服务端应用请使用核心 SDK。`,
-            `For an existing gateway, install just @yuhangwu97/dsh-app-client@${npm.clientVersion} in your frontend. Use the core SDK to build the server.`)
+        ? t(`已有网关的前端项目只需从 ${npm.clientPublished ? 'npm' : 'GitHub Release'} 安装 @yuhangwu97/dsh-app-client@${npm.clientVersion}。开发服务端应用请使用核心 SDK。`,
+            `For an existing gateway, install just @yuhangwu97/dsh-app-client@${npm.clientVersion} from ${npm.clientPublished ? 'npm' : 'GitHub Releases'}. Use the core SDK to build the server.`)
         : t('请按各指南标注的版本选择 npm 包、源码或官网滚动包。', 'Check the guide for the supported npm version, source or rolling download.')}</p>
       <nav>${tasks.map(([id, anchor, zh, en]) => `<a href="${url(id)}${anchor ? '#' + encodeURIComponent(anchor) : ''}">${t(zh, en)} ${icon('arrow')}</a>`).join('')}</nav>
     </section>

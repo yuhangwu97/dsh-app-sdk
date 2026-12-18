@@ -29,6 +29,7 @@ if (
   typeof npm.version !== 'string' || !/^\d+\.\d+\.\d+(?:-dev\.\d+)?$/.test(npm.version) ||
   typeof npm.sourceCommit !== 'string' || !/^[a-f0-9]{40}$/.test(npm.sourceCommit) ||
   (npm.clientVersion !== undefined && (typeof npm.clientVersion !== 'string' || !/^\d+\.\d+\.\d+$/.test(npm.clientVersion))) ||
+  (npm.clientPublished !== undefined && (typeof npm.clientPublished !== 'boolean' || !npm.clientVersion)) ||
   typeof npm.published !== 'boolean'
 ) throw Error('Expected an explicit npm version, source commit and publication status')
 const base = '/dsh-app-sdk/'

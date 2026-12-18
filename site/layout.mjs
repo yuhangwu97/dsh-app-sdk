@@ -171,8 +171,14 @@ export function readingList(c) {
 // The Go submodule has its own tag. Python uses source from the core SDK tag.
 const goVersion = '0.4.0'
 const browserPackage = '@yuhangwu97/dsh-app-client'
-const browserUrl = version => `https://www.npmjs.com/package/${browserPackage}/v/${version}`
-const browserInstall = version => `npm install --save-exact --ignore-scripts ${browserPackage}@${version}`
+function browserDistribution({ github, npm }) {
+  const version = npm.clientVersion
+  const registry = npm.clientPublished
+  const source = registry ? 'npm' : 'GitHub Release'
+  const url = registry ? `https://www.npmjs.com/package/${browserPackage}/v/${version}` : `${github}/releases/tag/v${version}`
+  const target = registry ? `${browserPackage}@${version}` : `${github}/releases/download/v${version}/yuhangwu97-dsh-app-client-${version}.tgz`
+  return { source, url, install: 'npm install --save-exact --ignore-scripts ' + target }
+}
 const archiveName = (version) => 'yuhangwu97-dsh-app-sdk-' + version + '.tgz'
 
 export function sdkInstall({ t, home, github, version, npm }) {
@@ -362,6 +368,7 @@ npm install --ignore-scripts
 }
 
 export function landing(c) {
+  const browser = browserDistribution(c)
   const { t, home, base, github, npm } = c
   const guide = (path, zh, en) => `<a href="${home + path}">${t(zh, en)} ${icon('arrow')}</a>`
   return `<main id="main" class="sdk-home">
@@ -394,8 +401,8 @@ export function landing(c) {
     <div class="downloads">
       <h2>${t('已有网关？只装轻量客户端', 'Have a gateway? Install just the client')}</h2>
       <p>${t('浏览器端支持 JSON、SSE 和任务恢复，运行时依赖为零。', 'Use JSON, SSE and task recovery in the browser with zero runtime dependencies.')}</p>
-      <div class="snippet"><div><span>npm · v${npm.clientVersion}</span><button class="copy" type="button">${icon('copy')}${t('复制', 'Copy')}</button></div><pre tabindex="0"><code>${browserInstall(npm.clientVersion)}</code></pre></div>
-      <nav class="jump">${guide('docs/light-client/', '轻量客户端指南', 'Browser client guide')}<a href="${browserUrl(npm.clientVersion)}">npm ${icon('open')}</a></nav>
+      <div class="snippet"><div><span>${browser.source} · v${npm.clientVersion}</span><button class="copy" type="button">${icon('copy')}${t('复制', 'Copy')}</button></div><pre tabindex="0"><code>${browser.install}</code></pre></div>
+      <nav class="jump">${guide('docs/light-client/', '轻量客户端指南', 'Browser client guide')}<a href="${browser.url}">${browser.source} ${icon('open')}</a></nav>
     </div>
   </section>` : ''}
   ${architectureShowcase(c)}
@@ -509,6 +516,7 @@ export function preview(c) {
   const { t, base, home, version, release, receipts, esc, github, download, npm, highlight } = c
   const suffix = version.slice(1)
   const whlName = 'dsh_app_sdk-' + suffix.replace('-dev.', '.dev') + '-py3-none-any.whl'
+  const browser = browserDistribution(c)
   const liveTagUrl = github + '/releases/tag/v' + npm.version
 
   const presets = [
@@ -717,12 +725,12 @@ print(run.output, run.citations, run.trace)`
     ...(npm.clientVersion ? [{
       id: 'browser',
       label: t('浏览器', 'Browser'),
-      runtime: 'ESM · npm',
+      runtime: 'ESM · ' + browser.source,
       desc: t('已有网关时，前端只需安装零运行时依赖的轻量客户端。', 'Connect to an existing gateway with a standalone client that has no runtime dependencies.'),
-      cmd: browserInstall(npm.clientVersion),
+      cmd: browser.install,
       links: [
         [home + 'docs/light-client/', t('轻量客户端指南', 'Browser client guide'), 'arrow'],
-        [browserUrl(npm.clientVersion), 'npm v' + npm.clientVersion, 'open'],
+        [browser.url, browser.source + ' v' + npm.clientVersion, 'open'],
       ],
     }] : []),
     {
