@@ -5,3 +5,4 @@ export { loadPlugins, loadApprovedPlugins, type ApprovedPluginOptions } from './
 export * from './mcp.js'
 export * from './skills.js'
 export { loadDshPlugin, inspectDshPlugin, type DshPluginOptions } from './dsh-plugin.js'
+export * from './extensions.js'

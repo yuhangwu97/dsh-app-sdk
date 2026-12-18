@@ -10,7 +10,7 @@
 | Version | Capabilities | Required services | Examples |
 | --- | --- | --- | --- |
 | [v0.1.0](https://github.com/yuhangwu97/dsh-app-sdk/tree/clients/go/v0.1.0/clients/go) | HTTP/SSE client, local workflow orchestration and gateway knowledge sync | Running DSH gateway for remote calls | [Support and publishing examples at the release tag](https://github.com/yuhangwu97/dsh-app-sdk/tree/clients/go/v0.1.0/clients/go/examples) |
-| `main` source | Adds `AskQuestion`, in-process tools, Agent, knowledge, durable workflows and the optional DSH bridge | Running gateway for HTTP calls. Scripted local agents run offline. Direct model adapters require a model endpoint. The bridge requires a local DSH subprocess. | [Gateway Q&A](examples/ask/main.go), [offline Agent](examples/inprocess/main.go) |
+| `main` source | Adds `RunApp`, `AskQuestion`, in-process tools, Agent, knowledge, durable workflows and the optional DSH bridge | Running gateway for HTTP calls. Scripted local agents run offline. Direct model adapters require a model endpoint. The bridge requires a local DSH subprocess. | [Gateway Q&A](examples/ask/main.go), [offline Agent](examples/inprocess/main.go) |
 
 ## Mode 1: In-Process Agent SDK (main source)
 
@@ -82,6 +82,12 @@ When a Go application also wants to run a local DSH plugin subprocess under the 
 
 ## Mode 2: HTTP Gateway Client
 
+### Composed applications (main source)
+
+Use `client.RunApp(ctx, dshapp.AppRequest{Input: question})` for JSON. Append a single `func(event dshapp.AppEvent)` to request SSE. Check the returned error first. On success, `result.Status` selects either `completed` (read `result.Text` and `result.Citations`) or `pending_approval` (pass `result.RunID` to the host review flow).
+
+Start [the local example server](../../examples/app-server.mjs) from the built repository root with `node examples/app-server.mjs`. From `clients/go`, run [the example](examples/composed/main.go) with `go run ./examples/composed` for SSE or add `--json` for a single JSON request. See [client compatibility](../../docs/client-compatibility.md).
+
 ### Try the support demo
 
 From the repository root, install the server dependencies with `npm ci --ignore-scripts --no-audit --no-fund` and run `npm run serve`. In a second terminal at the repository root, run the following.
@@ -146,7 +152,7 @@ func main() {
 | `client.Healthz(ctx)` / `client.Readyz(ctx)` | `nil` on 200, `*APIError` `UNHEALTHY` / `NOT_READY` on 503 |
 | `client.Metrics(ctx, token)` | Prometheus text. Pass `""` for an open endpoint. |
 
-Each call returns a result and an error. Append a single callback to request SSE. It receives only `processing` and `heartbeat` and should return promptly. Read the final return value for the answer. A stream error can have HTTP status 200. A missing terminal event returns `INCOMPLETE_STREAM`. Check downstream state before resubmitting an interrupted action.
+Each call returns a result and an error. Append a single callback to request SSE. For the six original operations it receives only `processing` and `heartbeat` and should return promptly. Read the final return value for the answer. A stream error can have HTTP status 200. A missing terminal event returns `INCOMPLETE_STREAM`. Check downstream state before resubmitting an interrupted action.
 
 ### Minimal knowledge Q&A from main
 
@@ -251,9 +257,11 @@ go run ./examples/inprocess
 
 ### 模式二：HTTP 网关客户端
 
+主干的 [RunApp 示例](examples/composed/main.go)连接单独挂载的 `/v1/app`。未传回调时获取 JSON，传入 `func(event dshapp.AppEvent)` 时接收 SSE。先检查返回的错误，再按 `result.Status` 区分完成和待审批。详见[跨语言调用说明](../../docs/client-compatibility.md#中文说明)。
+
 在仓库根目录执行 `npm ci --ignore-scripts --no-audit --no-fund` 和 `npm run serve`。另开一个终端进入 `clients/go`，执行 `go test ./...` 和 `go run ./examples/support`。示例默认连接 `http://127.0.0.1:8787`，仅在本机回环地址使用默认凭据 `demo-session`。可通过 `DSH_APP_URL` 和 `DSH_APP_SESSION` 覆盖。示例会检查订单工具、检索、引用、团队委派、两轮对话和缺少证据时的错误。
 
-接入自己的 Go 项目时，可安装稳定版 `v0.1.0`。用 `dshapp.New` 传入网关地址和原始会话令牌，省略 `Bearer` 前缀。网关 POST 方法接受上下文，末尾可选一个回调启用 SSE。回调仅收到 `processing` 和 `heartbeat`，最终结果由方法返回。事件流即使返回 HTTP 200，仍需检查 `error`。如连接提前中断，先核对实际业务状态。
+接入自己的 Go 项目时，可安装稳定版 `v0.1.0`。用 `dshapp.New` 传入网关地址和原始会话令牌，省略 `Bearer` 前缀。网关 POST 方法接受上下文，末尾可选一个回调启用 SSE。原有六项操作的回调仅收到 `processing` 和 `heartbeat`，最终结果由方法返回。事件流即使返回 HTTP 200，仍需检查 `error`。如连接提前中断，先核对实际业务状态。
 
 稳定版使用 `Ask(ctx, query, question)` 获取答案和引用。主干新增 `AskQuestion(ctx, question)`，用问题正文检索。设置 `DSH_APP_URL` 和 `DSH_APP_SESSION` 后，可在主干的 `clients/go` 运行 `go run ./examples/ask`。
 

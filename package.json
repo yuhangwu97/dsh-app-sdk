@@ -102,6 +102,7 @@
     "demo": "npm run build && node examples/support.mjs && node examples/course.mjs && node examples/knowledge.mjs && node examples/workflow.mjs && node examples/tenant.mjs && node examples/checkpoint.mjs && node examples/documents.mjs && node examples/memory.mjs && node examples/dag.mjs && node examples/service-team.mjs && node examples/sync.mjs && node examples/durable.mjs && node examples/retrieval.mjs && node examples/policy-review.mjs",
     "prepack": "npm run build",
     "test:pack": "node scripts/smoke.mjs",
+    "dev": "npm run build:core && node dist/cli.js dev",
     "doctor": "npm run build && node dist/cli.js doctor",
     "plugins:verify": "npm run build && node dist/cli.js plugins verify examples/plugins.json",
     "test:official": "npm run build && node --env-file-if-exists=.env.local examples/live.mjs --official",
@@ -142,6 +143,7 @@
     "@modelcontextprotocol/server": "2.2.0",
     "@types/node": "24.10.1",
     "@types/pg": "8.23.1",
+    "@types/react": "18.3.33",
     "dsh-message-datetime": "0.1.3",
     "dsh-plugin-calculator": "0.2.1",
     "esbuild": "0.28.2",
@@ -151,7 +153,8 @@
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "saxes": "6.0.0",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "vue": "3.5.48"
   },
   "license": "MIT",
   "repository": {

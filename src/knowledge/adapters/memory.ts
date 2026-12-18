@@ -84,18 +84,27 @@ export function markdownKnowledge(): MarkdownKnowledge {
         throw new AppError('INVALID_INPUT', 'Expected searchable terms and a limit of 1–50')
       }
       const matches: { chunk: Chunk; score: number }[] = []
-      for (const doc of tenants.get(tenant)?.values() ?? []) {
+      scan: for (const doc of tenants.get(tenant)?.values() ?? []) {
         if (doc.readers && !doc.readers.has(user)) continue
         for (const chunk of doc.chunks) {
           let score = 0
           for (const term of terms) if (chunk.terms.has(term)) score++
-          if (score) matches.push({ chunk, score })
+          // Keep at most limit candidates. Insert after ties to preserve document order.
+          if (!score || (matches.length === limit && score <= matches[limit - 1].score)) continue
+          let lo = 0
+          let hi = matches.length
+          while (lo < hi) {
+            const mid = (lo + hi) >>> 1
+            if (matches[mid].score >= score) lo = mid + 1
+            else hi = mid
+          }
+          if (matches.length === limit) matches.pop()
+          matches.splice(lo, 0, { chunk, score })
+          // No later chunk can outrank a full set of exact term matches.
+          if (matches.length === limit && matches[limit - 1].score === terms.size) break scan
         }
       }
-      return matches
-        .sort((a, b) => b.score - a.score)
-        .slice(0, limit)
-        .map(({ chunk: { id, revision, text } }) => ({ id, revision, text }))
+      return matches.map(({ chunk: { id, revision, text } }) => ({ id, revision, text }))
     },
   }
   async function reload(ids: readonly string[], who: Principal) {

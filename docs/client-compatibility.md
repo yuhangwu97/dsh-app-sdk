@@ -1,48 +1,71 @@
 # Client compatibility · 客户端兼容性
 
-[HTTP contract](http.md) · [Observability](observability.md) · [Source and releases](distribution.md) · [中文说明](#中文说明)
+[中文说明](#中文说明) · [Composed OpenAPI](composed.openapi.json) · [Original gateway](http.md) · [Source and releases](distribution.md)
 
 ## Choose a runtime
 
-This table describes **main**. The [v0.1.0 release](distribution.md) includes the original gateway clients. Go/Python in-process APIs and the single-question helpers require current source. The [application facade and browser transport](app.md) are also unreleased.
+This page describes **main source**. Use the same checkout for the application and clients below. The `/v1` path identifies the HTTP contract. It does not indicate that a 1.0 package has shipped.
 
-| Source | Minimum runtime | In-process runtime (zero ext. deps) | HTTP gateway operations & SSE | Partial sync 409 receipts | Workflow & durable approvals | Health, metrics & `X-Request-Id` |
-| --- | --- | --- | --- | --- | --- | --- |
-| [Node.js / TypeScript SDK](node-api.md) | Node.js 24.9 | `tool`, `createAgent`, `textKnowledge` / `markdownKnowledge` / `askKnowledge`, `durableWorkflow`, loopback DSH bridge | Hosts all 6 gateway ops (`run`, `chat`, `team`, `search`, `ask`, `sync`) + SSE (`status`, `heartbeat`, `response`, `error`) | `reportPartial: true` returns `error.completed` | Local `dag()`, agents, and restart-safe `durableWorkflow()` with external store | Serves `/healthz`, `/readyz`, `/metrics`, OpenTelemetry, Prometheus, `X-Request-Id` |
-| [Go SDK](../clients/go/README.md) | Go 1.22 | Pure stdlib: `NewTool`, `NewAgent` (`DeepSeekModel` / `OpenAIModel` / `ScriptedModel`), `TextKnowledge` / `MarkdownKnowledge` / `AskKnowledge`, `NewDurableWorkflow`, `StartDSHBridge` / `RunWithDSHBridge` | All 6 gateway ops (`Run`, `Chat`, `Team`, `Search`, `Ask`, `Sync`) + optional SSE callback (`status`, `heartbeat`, post-200 `error`) | `SyncRequest.ReportPartial` + 409 `APIError.Completed` receipts (`AsSyncConflict`) | Stateless `Workflow` / `Parallel` / `ParallelStep` + in-process `NewDurableWorkflow` (`CheckpointStore`, CAS, `ReconcileOnError`, `ReadReceipt`) | `Healthz`, `Readyz`, `Metrics`, `WithRequestID(ctx, id)` |
-| [Python SDK](../clients/python/README.md) | Python 3.10 | Pure stdlib (sync & `asyncio`): `tool`, `create_agent` (`DeepSeekModel` / `OpenAIModel` / `ScriptedModel`), `text_knowledge` / `markdown_knowledge` / `ask_knowledge` / `aask_knowledge`, `durable_workflow`, `DSHBridgeServer` | Sync `Client` & `asyncio` `AsyncDshClient`, all 6 ops + sync/async `on_event` / `on_status` SSE callback | `report_partial=True` + `SyncConflictError(GatewayError)` with `completed` receipts | Sync `Workflow` & `AsyncWorkflow` (`step`, `branch`, `parallel`) + in-process `durable_workflow` (sync & `a*` async, CAS, `reconcile_on_error`, `read_receipt`) | `healthz`, `readyz`, `metrics`, `request_id` header & error propagation |
+| Client | Minimum runtime | JSON for one composed turn | SSE for one composed turn |
+| --- | --- | --- | --- |
+| [TypeScript](composed-app.en.md) | Node.js 24.9 for the host, Fetch and Streams for the browser | `createClient({mode: 'app', baseURL, token}).run(input)` | `for await (const event of client.stream(input))` |
+| [Go](../clients/go/README.md) | Go 1.22 | `client.RunApp(ctx, dshapp.AppRequest{Input: input})` | Add one `func(dshapp.AppEvent)` argument |
+| [Python](../clients/python/README.md) | Python 3.10 | `client.run_app(question)` | `client.run_app(question, on_event=handler)` |
+| Python asyncio | Python 3.10 | `await client.run_app(question)` | `await client.run_app(question, on_event=handler)` awaits async handlers in order |
 
-- **In-process Mode (zero Node.js)**: TypeScript, Go (1.22+ pure stdlib), and Python (3.10+ pure stdlib, sync + `asyncio`) all run host-authorized business tools, native tool-calling agents, tenant/ACL knowledge with TOCTOU citation reloads, and CAS durable approval workflows directly inside the host process—plus an optional ephemeral loopback DSH subprocess bridge (`StartDSHBridge` in Go; `DSHBridgeServer` in Python) when integrating local DSH plugins under the same zero-credential child boundary.
-- **HTTP Gateway Mode (all six operations)**: `run`, `chat`, `team`, `search`, `ask`, and `sync`. Centralize model credentials, DB pools, and tenant grants inside one Node.js gateway when multiple polyglot services share one policy boundary. Knowledge writes (`sync`) are disabled by default on the server and must be explicitly enabled and authorized before use.
-- **SSE progress across all three languages**: TypeScript hosts the SSE stream, and Go and Python (both sync and `asyncio`) stream `status` and `heartbeat` events incrementally while checking the final `response` or post-200 `error` frame.
-- **Conflict receipts (`reportPartial`) across all three languages**: Every client can opt into [conflict receipts](sync.md#conflict-receipts) (`reportPartial: true`) so an HTTP 409 `REVISION_CONFLICT` returns the list of operations that already succeeded (`completed`). Always reconcile partial receipts before resubmitting interrupted batches.
-- **Operational probes & request tracing across all three languages**: Every client exposes `healthz`, `readyz`, and `metrics` (with optional Bearer token support for `/metrics`) plus `X-Request-Id` correlation matching [docs/observability.md](observability.md).
-- **In-process durable approvals vs. shared gateway approvals**: In in-process mode, TypeScript (`durableWorkflow`), Go (`NewDurableWorkflow`), and Python (`durable_workflow`) all provide CAS checkpoints, SHA-256 plan digests, deterministic idempotency keys, historical approval rechecks, and `reconcileOnError` / `readReceipt` reconciliation. In shared gateway mode, the six HTTP routes do not expose restart-safe approval recovery directly; cross-service durable approvals remain on the Node.js host's [durable workflow API](durable.md) while Go/Python clients use stateless `Workflow` / `Parallel` graphs. Visual workflow exports for Go and Python start a local Node.js process, while ordinary HTTP clients only need network access to the gateway.
-- **Versioning & distribution**: `@yuhangwu97/dsh-app-sdk@0.1.0` is live on [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.1.0) (`latest`) with GitHub Release [`v0.1.0`](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0), and Go is tagged at `clients/go/v0.1.0`. Python (`0.1.0`) remains available via GitHub Releases archives or source builds (not yet published to PyPI).
+The [application host](composed-app.md) mounts `POST /v1/app` when it calls `createApp` without a mode. Supply the trusted base URL without `/v1` and a raw session token. The browser client calls its token provider on every request. Go and Python clients keep one session per instance. Create a new instance when switching sessions.
 
 ## Verify a checkout
 
-Use a clean checkout and the toolchains above, running from the repository root:
+From the repository root, start the [loopback example server](../examples/app-server.mjs). It uses a scripted model and a synthetic `demo` session.
 
 ```sh
-npm ci --ignore-scripts --no-audit --no-fund
+npm ci --ignore-scripts
 npm run build
-node --test test/client-versions.test.mjs test/openapi.test.mjs
-npm run test:clients
-cd clients/go && go test -race -v ./... && go run ./examples/inprocess
-cd clients/python && python3 -m unittest discover -s tests -v && PYTHONPATH=. python3 examples/inprocess.py
+node examples/app-server.mjs
 ```
 
-The Node tests check source metadata and HTTP examples. `npm run test:clients` runs the Go and Python suites and starts a loopback gateway for their support and publishing examples. These checks use synthetic records, scripted model responses, and real DSH tool execution with zero hosted inference requests.
+In another terminal at the root, choose one command per turn. The [Go example](../clients/go/examples/composed/main.go) and [Python example](../clients/python/examples/composed.py) connect to `http://127.0.0.1:4319`, send only `input` and default to SSE. Add `--json` to any command for JSON. Stop the server with Ctrl+C when done.
+
+```sh
+(cd clients/go && go run ./examples/composed)
+PYTHONPATH=clients/python python3 clients/python/examples/composed.py
+PYTHONPATH=clients/python python3 clients/python/examples/composed.py --async
+```
+
+Expect `run.start`, one or more `text.delta` events, `usage`, then `run.finish` with a seven-day return policy. This example does not exercise tools, citations or approvals.
+
+## Compatibility policy for the v1 contract
+
+The [composed OpenAPI document](composed.openapi.json) records the HTTP version in `info.x-dsh-contract-version` independently of the SDK version. Its `x-sse-events` maps wire event names to their JSON data schemas. The current handler reports `X-DSH-App-Version: 1`. Existing clients can omit the request header. Sending a different major to this handler returns HTTP 400 and `INVALID_INPUT` before starting a run. Earlier handlers may omit or ignore this header. Check a deployment before relying on it.
+
+- Keep the method, path, bearer session, request fields, response discriminants and [event meanings](runtime-events.md) stable for existing callers. Add optional capabilities through explicit opt-in. Incompatible field changes, required inputs or new mandatory frames need a versioned route or negotiated contract. Keep the previous route during migration. Pin a tag or commit per SDK and check the server route before upgrading callers.
+- A call sends nonblank `input`. Send `thread` only with memory and always supply it there (up to 256 UTF-16 code units). A distinct `query` is optional with knowledge. Go omits empty optional strings. Python omits `None`. The host validates the configured capabilities. Keep model choice, tool registration, structured `generate` and approval `resume` on the trusted host.
+- A `completed` result includes `text`, `receipts`, `citations`, `modelCalls` and nullable `usage`. A `pending_approval` result carries a UUID `runId` and `approval.tool` / `approval.message`. Pass that ID to the host review flow. No final answer is available yet.
+- SSE starts with `status`, can carry `heartbeat` and `progress`, then ends in `response` or `error`. Clients hide heartbeats and project public fields. They check EOF and any preview against the completed text before emitting citations, usage and `run.finish` or delivering `approval.required`. Treat previews as provisional. Discard them on `run.error`. Do not retry an interrupted write or fall back to another operation. Check the original receipt first.
+- The browser stream reports failures through `run.error`. Go and Python also return an error or raise `ClientError`, even for HTTP 200. Context cancellation in Go and task cancellation in Python retain native semantics. Keep callbacks short and treat their arguments as read-only. The default response limit is 4 MiB. Go uses a 90-second HTTP timeout, Python defaults to 65 seconds, and the browser allows 90 seconds between reads. Transport-specific error codes can differ.
+
+## Other entry points
+
+| Capability | Node.js host | Go | Python |
+| --- | --- | --- | --- |
+| Six [original operations](openapi.json) | `run`, `chat`, `team`, `search`, `ask`, `sync` on the configured gateway | `Run`, `Chat`, `Team`, `Search`, `Ask`, `Sync` | `Client` and `AsyncDshClient` expose all six |
+| [Partial sync receipts](sync.md#conflict-receipts) | Opt in with `reportPartial` | `SyncRequest.ReportPartial`, `APIError.Completed` | `report_partial=True`, `SyncConflictError.completed` |
+| [Probes and tracing](observability.md) | Optional health, readiness and metrics routes, `X-Request-Id` | `Healthz`, `Readyz`, `Metrics`, `WithRequestID` | `healthz`, `readyz`, `metrics`, `request_id` |
+| Local orchestration | `createAgent`, `dag`, `durableWorkflow` | `NewAgent`, `Workflow`, `Parallel`, `NewDurableWorkflow` | `create_agent`, `Workflow`, `AsyncWorkflow`, `durable_workflow` |
+
+The original six operations keep their existing response types and progress callbacks. Their listeners do not automatically mount `/v1/app`. The composed listener does not implicitly enable sync, probes or other gateway routes. Go and Python also have standard-library in-process tools, knowledge and durable workflows. Those APIs are independent of the Node.js composed host. Local DSH bridges require a DSH subprocess.
 
 ## 中文说明
 
-上表对应主干。v0.1.0 提供原有网关客户端。Go/Python 进程内能力、单问题快捷方法和[三个新子路径](app.md)需要从主干构建。
+**版本选择**。本页按主干源码说明，示例服务与客户端请固定到同一次提交。`/v1` 是 HTTP 路径版本，包版本和发布状态按各自的[分发记录](distribution.md)核对。v0.1.0 的六项网关操作继续使用原有方法、结果和进度回调。组合入口需要支持 `/v1/app` 的服务端与客户端。
 
-- **进程内原生模式（零 Node.js、纯标准库）**：Go（`NewTool` / `NewAgent` / `AskKnowledge` / `NewDurableWorkflow` / `StartDSHBridge`）与 Python（`tool` / `create_agent` / `ask_knowledge` / `durable_workflow` / `DSHBridgeServer`，完整同步与 `asyncio` 支持）均无外部运行时依赖，可直接在业务进程内运行受权工具、知识检索引用复核、CAS 持久化审批流及可选本机回环 DSH 桥接。
-- **HTTP 网关模式与六大接口**：三语言均完整覆盖网关 `run`、`chat`、`team`、`search`、`ask`、`sync` 六大操作；Python 同时提供同步 `Client` 与基于标准库 `asyncio` 的零依赖 `AsyncDshClient`。
-- **全语言 SSE 实时进度流**：Go 与 Python（同步/异步回调）均支持增量接收 `status` / `heartbeat` 进度事件，并在 HTTP 200 后正确识别并抛出流内 `error` 帧。
-- **全语言并发与持久化工作流**：进程内模式下三语言均原生提供 CAS 检查点、SHA-256 计划摘要、历史审批复核与 `reconcileOnError` 回执对账；共享网关模式下，Go（`Workflow` / `Parallel`）与 Python（`Workflow` / `AsyncWorkflow`）在调用方进程执行无状态步骤与受控并发，跨服务共享审批流仍由宿主侧 [持久化工作流](durable.md) 托管。
-- **全语言 409 部分同步回执**：知识写入默认关闭；启用后，三语言客户端均支持开启 `reportPartial` 选项，在 HTTP 409 `REVISION_CONFLICT` 冲突时直接获取已成功写入的 `completed` 回执列表，避免盲目重试导致重复写入。
-- **全语言运维探针与请求追踪**：三语言均内置 `/healthz`、`/readyz`、`/metrics`（支持可选 Bearer 令牌）与 `X-Request-Id` 关联头传递（详见 [可观测性文档](observability.md)）。
-- **部署与验证说明**：可视化工作流导出的 Go / Python 快捷包会拉起本地 Node.js 进程，而普通 HTTP 客户端仅需网络连通网关。按文首命令可分别运行 Node 协议校验、Go（`go test -race`）与 Python（`unittest`）测试套件及端到端示例；测试均使用脚本模型，不触发外部付费推理，也未验证 PyPI 上架状态。
+**本机体验**。按[上方命令](#verify-a-checkout)启动服务，另开终端选择 Go、Python 同步或 Python 异步示例。每次仅发送一次请求，默认显示事件，加 `--json` 直接获取结果。示例使用本机回环服务和脚本模型，预期得到七天退货政策。审批、工具和引用需要另行配置。
+
+**协议版本**。组合应用的 [OpenAPI 文件](composed.openapi.json) 用 `info.x-dsh-contract-version` 独立标记 HTTP 契约版本，`x-sse-events` 列出 SSE 各帧的数据结构。当前服务端回传 `X-DSH-App-Version: 1`。旧客户端无需发送该头。指定其他主版本会在运行前收到 HTTP 400 和 `INVALID_INPUT`。较早的服务端可能忽略此头，升级时应先核对服务端。
+
+**兼容原则**。保留现有请求字段、返回状态和事件语义。新增能力由调用方显式选择。需要新增必填字段、变更原字段含义或引入旧客户端无法解析的帧时，应使用新路径或协商版本，并在迁移期保留原路由。升级前先核对服务端挂载方式。原有六项接口与组合应用分别挂载，客户端不会自动切换路由或重发请求。
+
+**调用范围**。服务端省略 `mode` 创建[组合应用](composed-app.md)。调用方传入业务会话和非空 `input`。启用记忆时必须传 `thread`，长度上限为 256 个 UTF-16 代码单元。仅启用知识检索时可指定 `query`。模型、工具、结构化生成和审批恢复由可信宿主管理。Go 和 Python 的进程内 Agent、知识和持久化工作流可独立使用，调用组合应用仍需可访问对应的 HTTP 服务。
+
+**终态处理**。Go 用 `result.Status`，Python 用 `result["status"]` 区分结果。`completed` 可读取正文、引用、工具回执和用量，`pending_approval` 只交付申请单号及审批提示。将 `runId` 带到[宿主审批流程](tool-approval.md)。传回调时接收[应用事件](runtime-events.md)，异步回调按顺序等待。收到 `run.finish` 后用最终正文替换预览。收到 `approval.required` 后本轮已结束。HTTP 200 后仍可能收到 `run.error`，Go 调用方还须检查返回的错误，Python 调用方须处理 `ClientError`。失败时丢弃预览，写入结果未知时先查原单。

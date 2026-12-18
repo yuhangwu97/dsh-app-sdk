@@ -2,7 +2,7 @@
 
 ## TypeScript application methods
 
-[Build main from source](quickstart.md#run-the-order-assistant-from-source) to use these five capabilities. Create one server-side application and select one execution method per request. Existing [explicit modes](app.md) keep their routes and results.
+[Build main from source](quickstart.md#run-the-order-assistant-from-source) to use these application features. Create one server-side application and select one execution method per request. Existing [explicit modes](app.md) keep their routes and results.
 
 | Task | Entry points | What to expect |
 | --- | --- | --- |
@@ -11,6 +11,12 @@
 | Turn business APIs into tools | [openapi](openapi-tools.en.md#openapi) | Allowlist operations and response fields. POST requires separate authorization and approval. |
 | Show progress, citations and answers | [createClient](composed-app.en.md#createclient) and [app.stream](runtime-events.en.md#appstream) | Use `client.stream` in the browser or `app.stream` on the server. Use [app.streamText](runtime-events.en.md#appstreamtext) for server-side text only. |
 | Ask a second user to review a refund | [tool](tool-approval.en.md#tool) → [app.resume](tool-approval.en.md#appresume) | Save the original `runId` for approval, rejection or reconciliation. Never resend an interrupted write. |
+| Load reviewed extensions | [loadExtensions](app-extensions.en.md#loadextensions) | Resolve Skills, plugins and business tools at startup |
+| Embed React or Vue | [DshChat](chat-ui.en.md#dshchat) or [useDshChat](chat-ui.en.md#usedshchat) | Connect one browser client |
+| Inspect a local run | [npm run dev](dev-tools.en.md) | Start offline or select a local module |
+| Limit context and queue work | [context, createAppTasks](app-production.en.md) | Budget history and claim tasks by ID |
+| Compare versions | [evaluateApp](app-production.en.md#evaluateapp) | Check pass rate, p95 latency, usage and regressions |
+| Call from Go or Python | [RunApp, run_app](client-compatibility.md) | Use JSON or SSE on the same route |
 
 The [POST /v1/app contract](composed.openapi.json) accepts input, a thread and an optional search query. The Bearer session supplies identity. Typed generation and approval decisions stay on the server.
 

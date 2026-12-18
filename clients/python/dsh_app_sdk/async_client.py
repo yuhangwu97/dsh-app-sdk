@@ -14,6 +14,16 @@ from http.client import HTTPMessage, IncompleteRead
 from time import monotonic
 from typing import Any, Callable, TypeVar
 
+from ._composed import (
+    AppEvent,
+    AppOutcome,
+    AsyncAppEventCallback,
+    _AppStream,
+    _app_body,
+    _app_outcome,
+    _error_event,
+    _final_events,
+)
 from ._protocol import (
     Answer,
     AsyncStatusCallback,
@@ -171,6 +181,13 @@ class _AsyncBodyReader:
                 self._buf.clear()
                 return line
 
+    async def read_chunk(self) -> bytes:
+        if not self._buf and not await self._fill():
+            return b""
+        chunk = bytes(self._buf)
+        self._buf.clear()
+        return chunk
+
     async def read_all(self, limit: int) -> bytes:
         out = bytearray()
         while True:
@@ -237,6 +254,12 @@ async def _async_events(
         data.clear()
 
 
+async def _notify_app(stream: _AppStream, event: AppEvent) -> None:
+    sent = stream.emit(event)
+    if inspect.isawaitable(sent):
+        await sent
+
+
 class AsyncDshClient:
     """Async HTTP/SSE client using only the Python standard library. No redirects or retries."""
 
@@ -284,6 +307,31 @@ class AsyncDshClient:
                 await writer.wait_closed()
             except BaseException:
                 pass
+
+    async def run_app(
+        self,
+        input: str,
+        *,
+        thread: str | None = None,
+        query: str | None = None,
+        on_event: AsyncAppEventCallback | None = None,
+        request_id: str | None = None,
+    ) -> AppOutcome:
+        """Call /v1/app once, awaiting any SSE callback in delivery order."""
+        stream = _AppStream(on_event, self._limit) if on_event is not None else None
+        try:
+            result = await self._post(
+                "app", _app_body(input, thread, query), stream, _app_outcome,
+                request_id=request_id,
+            )
+        except ClientError as exc:
+            if stream is not None:
+                await _notify_app(stream, _error_event(exc))
+            raise
+        if stream is not None:
+            for event in _final_events(result, bool(stream.preview)):
+                await _notify_app(stream, event)
+        return result
 
     async def run(
         self,
@@ -462,7 +510,7 @@ class AsyncDshClient:
         self,
         path: str,
         body: dict[str, Any],
-        callback: AsyncStatusCallback | None,
+        callback: AsyncStatusCallback | _AppStream | None,
         parse: Callable[[Any], _Result],
         *,
         request_id: str | None,
@@ -509,7 +557,7 @@ class AsyncDshClient:
         *,
         payload: bytes | None,
         mode: str,
-        callback: AsyncStatusCallback | None,
+        callback: AsyncStatusCallback | _AppStream | None,
         sync_context: _SyncContext | None,
     ) -> Any:
         if self._closed:
@@ -610,9 +658,15 @@ class AsyncDshClient:
 
             if mode == "post":
                 if status == 200 and callback is not None and kind == "text/event-stream":
-                    result = await _async_events(
-                        body, callback, self._limit, deadline, response_request_id, sync_context
-                    )
+                    if isinstance(callback, _AppStream):
+                        while chunk := await body.read_chunk():
+                            for event in callback.feed(chunk):
+                                await _notify_app(callback, event)
+                        result = callback.finish()
+                    else:
+                        result = await _async_events(
+                            body, callback, self._limit, deadline, response_request_id, sync_context
+                        )
                 elif kind == "application/json":
                     raw = await body.read_all(self._limit)
                     result = _decode(raw, status, request_id=response_request_id)

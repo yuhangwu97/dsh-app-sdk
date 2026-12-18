@@ -1,0 +1,40 @@
+# 一次加载 DSH 扩展
+
+## loadExtensions
+
+在服务启动时集中声明 Skill、已审核插件和业务工具。把返回的 `skills`、`plugins` 和 `tools` 一次展开给 [createApp](composed-app.md#createapp)。已有项目可继续分别传这三个字段。两种写法混用时，后写的同名字段会覆盖前面的数组。
+
+```ts
+import { createApp, loadExtensions } from '@yuhangwu97/dsh-app-sdk/app'
+
+const extensions = await loadExtensions({
+  skills: [new URL('./skills/returns/SKILL.md', import.meta.url)],
+  plugins: [{
+    source: 'dsh-plugin-calculator', version: '0.2.1', from: import.meta.url, trust: true,
+    tools: ['basic_arithmetic', 'scientific_calculation', 'unit_conversion', 'evaluate_expression'],
+  }],
+  tools: [lookupOrder],
+})
+const app = createApp({ tenant, authenticate, model, ...extensions })
+```
+
+宿主提供 `tenant`、`authenticate`、`model` 和 `lookupOrder`。只需填写用到的扩展项。推荐把只读订单查询封装为 `mcpTool` 或 `tool`。复用现有业务接口时，把 [openapi](openapi-tools.md) 返回的工具数组直接放入 `tools`。需要审批的写操作仍须在应用配置 [approvals](tool-approval.md)。
+
+| 配置 | 启动时检查 |
+| --- | --- |
+| `skills` | 最多 8 个本地文件，沿用 `loadSkill` 校验，名称唯一。Skill 中的说明不会授予工具权限 |
+| `plugins` | 已安装的包或本地包目录，需要 `trust: true`、精确版本和完整工具清单。仅注入上下文的包传 `tools: []` 和 `contextIncludes` |
+| `manifests` | 每项传 `{ file, trust: true, allow }`，以固定来源和完整工具列表匹配清单。未获批的包不加载 |
+| `tools` | 接收业务工具和工具数组。所有来源共用工具名空间，禁止重名。MCP 连接、鉴权与关闭由宿主负责 |
+
+加载器不会扫描市场或自动安装。它在运行前拒绝重复插件 ID 和工具名。原生插件会执行第三方代码，必须先审查包、依赖和配置。不要从用户请求读取路径、插件来源、信任标志或授权清单。插件实际注册的能力由运行时核验。需要工具级审批的动作应封装为宿主管理的业务工具，原生插件不会自动获得该保护。
+
+## 离线示例
+
+在仓库根目录安装开发依赖并构建后，检查 [插件清单](../examples/plugins.json)、计算器包及其依赖。确认信任后执行下列命令。
+
+```sh
+node examples/app-extensions.mjs --trust
+```
+
+[完整示例](../examples/app-extensions.mjs) 使用 `manifests` 只允许计算器，保留退货 Skill，借助本地 MCP 替身查订单，并由脚本模型调用计算器。输出包含剩余 4 天、政策第 7 版和 `lookup_order` 回执。生产环境应给写入工具配置独立审批与回执查询。

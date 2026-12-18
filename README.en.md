@@ -252,6 +252,17 @@ npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}' 
 
 > Offline repository demos: `node examples/composed.mjs --structured`, `node examples/composed.mjs --browser`, `node examples/openapi-approval.mjs lost-reply`, `node examples/tool-approval.mjs lost-reply`, `node examples/stream.mjs`.
 
+### 3. Integrate and inspect an application
+
+These additions require a checkout of main. After installing dependencies, run `npm run dev` and open the printed URL for the [offline debugger](docs/dev-tools.en.md).
+
+| Goal | Entry point | Example |
+| --- | --- | --- |
+| Reuse DSH extensions | Spread [loadExtensions](docs/app-extensions.en.md) into `createApp` | [Returns Skill, MCP and plugin](examples/app-extensions.mjs) |
+| Embed chat | [React and Vue](docs/chat-ui.en.md) with `DshChat` or `useDshChat` | [Two pages, one server](examples/chat-ui/server.mjs) |
+| Control history, delegate tasks and compare versions | [context, createAppTasks and evaluateApp](docs/app-production.en.md) | [Offline walkthrough](examples/app-production.mjs) |
+| Connect other services | [TypeScript, Go and Python over HTTP v1](docs/client-compatibility.md) | [Shared example server](examples/app-server.mjs) |
+
 ---
 
 <a id="three-language-sdk"></a><a id="choose-your-client"></a>

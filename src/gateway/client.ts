@@ -1,6 +1,11 @@
-import type { AppMode, AppArgs, AppResult, AskResult, RunResult } from '../contracts/app.js'
+import type { AppMode, AppResult, AskResult, RunResult } from '../contracts/app.js'
 import { finalEvents, type AppEvent, type AppOptions, type AppOutcome, type ProgressEvent } from './app-events.js'
+import { ClientError, type Client, type ClientEvent, type ComposedClient } from './chat-client.js'
 
+export { ClientError, type Client, type ClientEvent, type ComposedClient } from './chat-client.js'
+export { createReactChat } from './react.js'
+export { createVueChat } from './vue.js'
+export type { ChatOptions, ChatProps, ChatMessage, ChatState, Chat } from './chat.js'
 export type { AppEvent, AppOutcome, CompletedRun, AppOptions } from './app-events.js'
 export type { AppMode, AppResult, AskResult, RunResult } from '../contracts/app.js'
 
@@ -11,32 +16,7 @@ export interface ClientConfig<M extends ClientMode = AppMode> {
   token: () => string | Promise<string>
 }
 
-export class ClientError extends Error {
-  constructor(
-    readonly code: string,
-    readonly status?: number,
-    readonly requestId?: string,
-  ) {
-    super(code)
-    this.name = 'ClientError'
-  }
-}
-
-export type ClientEvent<M extends AppMode> =
-  | { type: 'status'; status: 'processing' }
-  | { type: 'result'; result: AppResult<M> }
-
 type RequestOptions = AppOptions
-export type Client<M extends AppMode> = {
-  run(input: string, ...args: AppArgs<M>): Promise<AppResult<M>>
-  stream(input: string, ...args: AppArgs<M>): AsyncIterableIterator<ClientEvent<M>>
-}
-
-export interface ComposedClient {
-  run(input: string, options?: RequestOptions): Promise<AppOutcome>
-  stream(input: string, options?: RequestOptions): AsyncGenerator<AppEvent>
-}
-
 const paths = { app: '/v1/app', ask: '/v1/ask', chat: '/v1/chat', run: '/v1/run', lookup: '/v1/run' } as const
 const bearerPattern = /^[a-zA-Z0-9._~+/-]+=*$/
 const requestIdPattern = /^[a-zA-Z0-9._:/-]{1,128}$/
@@ -156,8 +136,9 @@ function projectResult(mode: ClientMode, value: unknown, fail: Failure): AskResu
       Object.hasOwn(value, mode === 'ask' ? 'text' : 'answer')) throw invalid()
   if (mode === 'app') {
     const { status, runId, approval, citations } = value
-    if (status === 'pending_approval' && isText(runId) && isObject(approval) &&
-        isText(approval.tool) && toolPattern.test(approval.tool) && isText(approval.message)) {
+    if (status === 'pending_approval' && isText(runId) &&
+        /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(runId) && isObject(approval) &&
+        isText(approval.tool) && toolPattern.test(approval.tool) && isText(approval.message) && approval.message.length <= 2048) {
       return { status, runId, approval: { tool: approval.tool, message: approval.message } }
     }
     if (status !== 'completed' || !Array.isArray(citations)) throw invalid()

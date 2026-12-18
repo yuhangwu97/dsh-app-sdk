@@ -1,0 +1,30 @@
+import { chatController, type Chat, type ChatOptions, type ChatProps } from './chat.js'
+import { renderChat, type ElementFactory } from './chat-view.js'
+
+// A structural interface keeps the standalone HTTP client free of framework dependencies.
+interface ReactRuntime<Node> {
+  createElement: ElementFactory<Node>
+  useMemo<T>(create: () => T, deps: readonly unknown[]): T
+  useSyncExternalStore<T>(subscribe: (notify: () => void) => () => void, read: () => T, server: () => T): T
+  useRef<T>(initial: T | null): { readonly current: T | null }
+  useEffect(effect: () => void, deps: readonly unknown[]): void
+}
+
+/** Call once with React 18+ outside render. Keep client identity stable for one conversation. */
+export function createReactChat<Node>(React: ReactRuntime<Node>) {
+  function useDshChat({ client, thread, query }: ChatOptions): Chat {
+    const store = React.useMemo(() => chatController({ client, thread, query }), [client, thread, query])
+    const state = React.useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
+    return { ...state, ...store.actions }
+  }
+
+  function DshChat(props: ChatProps) {
+    const chat = useDshChat(props)
+    const log = React.useRef<HTMLElement>(null)
+    React.useEffect(() => {
+      if (log.current) log.current.scrollTop = log.current.scrollHeight
+    }, [chat.messages])
+    return renderChat(React.createElement, props, chat, log, 'onChange')
+  }
+  return { useDshChat, DshChat }
+}

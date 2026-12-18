@@ -9,6 +9,20 @@ from http.client import HTTPConnection, HTTPException, HTTPResponse, HTTPSConnec
 from time import monotonic
 from typing import Any, Callable, TypeVar
 
+from ._composed import (
+    AppApproval,
+    AppEvent,
+    AppEventCallback,
+    AppOutcome,
+    AsyncAppEventCallback,
+    CompletedRun,
+    PendingApproval,
+    _AppStream,
+    _app_body,
+    _app_outcome,
+    _error_event,
+    _final_events,
+)
 from ._protocol import (
     Answer,
     AsyncStatusCallback,
@@ -102,6 +116,13 @@ __all__ = [
     "ClientError",
     "GatewayError",
     "SyncConflictError",
+    "AppApproval",
+    "AppEvent",
+    "AppEventCallback",
+    "AppOutcome",
+    "AsyncAppEventCallback",
+    "CompletedRun",
+    "PendingApproval",
     "RunResult",
     "Usage",
     "Passage",
@@ -240,6 +261,31 @@ class Client:
     def last_request_id(self) -> str | None:
         """The X-Request-Id returned by the most recent call on the current thread."""
         return getattr(self._local, "last_request_id", None)
+
+    def run_app(
+        self,
+        input: str,
+        *,
+        thread: str | None = None,
+        query: str | None = None,
+        on_event: AppEventCallback | None = None,
+        request_id: str | None = None,
+    ) -> AppOutcome:
+        """Call /v1/app once. An event callback selects SSE and receives terminal events."""
+        stream = _AppStream(on_event, self._limit) if on_event is not None else None
+        try:
+            result = self._post(
+                "app", _app_body(input, thread, query), stream, _app_outcome,
+                request_id=request_id,
+            )
+        except ClientError as exc:
+            if stream is not None:
+                stream.emit(_error_event(exc))
+            raise
+        if stream is not None:
+            for event in _final_events(result, bool(stream.preview)):
+                stream.emit(event)
+        return result
 
     def run(
         self,
@@ -448,13 +494,13 @@ class Client:
         self,
         path: str,
         body: dict[str, Any],
-        callback: StatusCallback | None,
+        callback: StatusCallback | _AppStream | None,
         parse: Callable[[Any], _Result],
         *,
         request_id: str | None = None,
         sync_context: _SyncContext | None = None,
     ) -> _Result:
-        if callback is not None and not callable(callback):
+        if callback is not None and not isinstance(callback, _AppStream) and not callable(callback):
             raise ValueError("Expected a status callback")
         checked_req_id = _validate_request_id(request_id)
         if path != "sync" and any(not isinstance(v, str) for k, v in body.items() if k != "limit"):
@@ -489,9 +535,19 @@ class Client:
                 if response.length is not None and response.length > self._limit:
                     raise ClientError(status, "RESPONSE_TOO_LARGE", request_id=response_request_id)
                 if status == 200 and callback is not None and kind == "text/event-stream":
-                    data = _events(
-                        response, callback, self._limit, deadline, response_request_id, sync_context
-                    )
+                    if isinstance(callback, _AppStream):
+                        while chunk := response.read1(8192):
+                            if monotonic() >= deadline:
+                                raise ClientError(200, "TIMEOUT")
+                            for event in callback.feed(chunk):
+                                callback.emit(event)
+                        if response.length:
+                            raise ClientError(200, "INCOMPLETE_STREAM")
+                        data = callback.finish()
+                    else:
+                        data = _events(
+                            response, callback, self._limit, deadline, response_request_id, sync_context
+                        )
                 elif kind == "application/json":
                     length = response.length
                     raw = response.read(self._limit + 1)

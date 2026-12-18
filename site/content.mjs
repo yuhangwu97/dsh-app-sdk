@@ -14,6 +14,10 @@ export const applicationPages = [
   ['openapi-tools', '从 OpenAPI 生成工具', 'Generate tools from OpenAPI'],
   ['runtime-events', '流式响应与事件', 'Streaming & events'],
   ['tool-approval', '工具审批与回执恢复', 'Tool approval & reconciliation'],
+  ['app-extensions', '统一加载 DSH 扩展', 'Load DSH extensions'],
+  ['chat-ui', 'React 与 Vue 聊天组件', 'React and Vue chat'],
+  ['dev-tools', '本地调试器', 'Local debugger'],
+  ['app-production', '上下文、长任务与评测', 'Context, tasks and evaluations'],
 ]
 
 const appPages = [

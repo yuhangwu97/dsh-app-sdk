@@ -252,6 +252,17 @@ npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}' 
 
 > 仓库内可直接离线运行的进阶示例：`node examples/composed.mjs --structured`、`node examples/composed.mjs --browser`、`node examples/openapi-approval.mjs lost-reply`、`node examples/tool-approval.mjs lost-reply`、`node examples/stream.mjs`。
 
+### 3. 从业务接入到本地调试
+
+以下功能需要使用最新主干源码。在仓库根目录安装依赖后执行 `npm run dev`，打开终端给出的地址即可查看一次完整的离线运行。使用自己的应用时，参考[本地调试器](docs/dev-tools.md)。
+
+| 目标 | 最短接入方式 | 示例 |
+| --- | --- | --- |
+| 复用 DSH 扩展 | [loadExtensions](docs/app-extensions.md) 一次声明 Skill、插件和工具，展开给 `createApp` | [退货 Skill 与 MCP 订单查询](examples/app-extensions.mjs) |
+| 嵌入对话 | [/client](docs/chat-ui.md) 传入 React 或 Vue，使用 `DshChat` 或 `useDshChat` | [两套页面共用同一服务](examples/chat-ui/server.mjs) |
+| 控制上下文、移交长任务、比较评测结果 | [context、createAppTasks、evaluateApp](docs/app-production.md) | [离线任务和版本比较](examples/app-production.mjs) |
+| 接入已有后端 | [TypeScript、Go 和 Python 共用 HTTP v1 契约](docs/client-compatibility.md#中文说明) | [跨语言示例服务](examples/app-server.mjs) |
+
 ---
 
 <a id="三语言能力一览"></a><a id="three-language-sdk"></a>

@@ -347,6 +347,7 @@ function createListener(
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('Vary', 'Accept, Authorization')
     res.setHeader('X-Request-Id', requestId)
+    if (run && req.url === '/v1/app') res.setHeader('X-DSH-App-Version', '1')
     const controller = new AbortController()
     const { signal } = controller
     const disconnect = () => controller.abort()
@@ -390,6 +391,9 @@ function createListener(
 
       const { token, input } = await readRequest(req, maxBodyBytes, signal, allowedPaths)
       signal.throwIfAborted()
+      const requested = req.headers['x-dsh-app-version']
+      if (input.path === '/v1/app' && requested !== undefined && requested !== '1')
+        throw new HttpError(400, 'INVALID_INPUT')
       if (wantsEvents(req.headers.accept)) {
         res.writeHead(200, {
           'Content-Type': 'text/event-stream; charset=utf-8',

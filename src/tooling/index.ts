@@ -50,3 +50,4 @@ export {
 export * from './enterprise/production-model.js'
 export * from './enterprise/production-billing.js'
 export * from './enterprise/production.js'
+export { startAppDebugger, type DebugTarget } from './debug.js'

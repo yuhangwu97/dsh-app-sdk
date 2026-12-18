@@ -2,7 +2,7 @@
 
 ## TypeScript 应用开发速查
 
-以下五项需要[从主干构建](quickstart.zh-CN.md#从源码运行订单助手)。先在服务端创建一次应用，每个请求选择一种执行方式。已使用 `mode` 的项目可以继续用[单操作入口](app.md)。
+以下组合应用能力需要[从主干构建](quickstart.zh-CN.md#从源码运行订单助手)。先在服务端创建一次应用，每个请求选择一种执行方式。已使用 `mode` 的项目可以继续用[单操作入口](app.md)。
 
 | 我要做什么 | 调用入口 | 结果和约束 |
 | --- | --- | --- |
@@ -11,6 +11,12 @@
 | 复用已有 OpenAPI 接口 | [openapi](openapi-tools.md#openapi) | 按操作 ID 和字段白名单生成工具，POST 另需写入授权与审批 |
 | 在网页上展示进度、引用和答案 | [createClient](composed-app.md#createclient) 和 [app.stream](runtime-events.md#appstream) | 浏览器使用 `client.stream`，服务端使用 `app.stream`。只取文本可用 [app.streamText](runtime-events.md#appstreamtext) |
 | 让另一位有权用户批准退款 | [tool](tool-approval.md#tool) → [app.resume](tool-approval.md#appresume) | 保存 `runId`，按原单批准、拒绝或核对回执。网络中断后不要重复提交 |
+| 一次加载扩展 | [loadExtensions](app-extensions.md#loadextensions) | 在启动时加载已审核插件、Skill 和业务工具，MCP 连接由宿主管理 |
+| 嵌入 React 或 Vue 页面 | [DshChat](chat-ui.md#dshchat) 或 [useDshChat](chat-ui.md#usedshchat) | 通过框架工厂接入同一个客户端 |
+| 查看本地运行过程 | [npm run dev](dev-tools.md) | 先运行离线示例，再显式传入可信应用模块 |
+| 控制成本和执行长任务 | [context、createAppTasks](app-production.md) | 设定上下文预算，用任务号领取、查询和取消 |
+| 比较两个版本 | [evaluateApp](app-production.md#evaluateapp) | 对照相同样本集的通过率、P95、用量和退步样本 |
+| 从 Go 或 Python 调用 | [RunApp、run_app](client-compatibility.md#中文说明) | 同一条 HTTP 路由支持 JSON 和 SSE |
 
 组合应用的 [POST /v1/app](composed.openapi.json) 只接受问题、会话线程和可选检索词，身份由 Bearer 会话解析。结构化生成与审批恢复由宿主后端发起。
 

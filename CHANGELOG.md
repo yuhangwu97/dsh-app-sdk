@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- [Extension loading](docs/app-extensions.en.md) for reviewed DSH packages, manifests, Skills and host tools.
+- [React and Vue chat views and hooks](docs/chat-ui.en.md) on the existing client entry, plus a [loopback debugger](docs/dev-tools.en.md) via `dsh-app dev`.
+- [Per-turn context budgets, claimable tasks and evaluation comparisons](docs/app-production.en.md). In-memory Markdown ranking retains only the requested number of candidates.
+- [Go and Python composed clients](docs/client-compatibility.md) with JSON and SSE, including Python asyncio. The composed handler advertises HTTP contract major 1 independently of package releases.
+
+### Fixed
+
+- The web starter serves the browser client’s local module dependencies.
+
 ---
 
 ## [0.3.0] - 2026-12-18

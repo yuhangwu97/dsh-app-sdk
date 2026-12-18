@@ -10,7 +10,7 @@
 | Version | Capabilities | Required services | Examples |
 | --- | --- | --- | --- |
 | [v0.1.0](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.1.0/clients/python) | Sync and async HTTP/SSE clients, local workflow orchestration and gateway knowledge sync | Running DSH gateway for remote calls | [Support and publishing examples at the release tag](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.1.0/clients/python/examples) |
-| `main` source | Adds `ask_question`, in-process tools, Agent, knowledge, durable workflows and the optional DSH bridge | Running gateway for HTTP calls. Scripted local agents run offline. Direct model adapters require a model endpoint. The bridge requires a local DSH subprocess. | [Gateway Q&A](examples/ask.py), [offline Agent](examples/inprocess.py) |
+| `main` source | Adds `run_app`, `ask_question`, in-process tools, Agent, knowledge, durable workflows and the optional DSH bridge | Running gateway for HTTP calls. Scripted local agents run offline. Direct model adapters require a model endpoint. The bridge requires a local DSH subprocess. | [Gateway Q&A](examples/ask.py), [offline Agent](examples/inprocess.py) |
 
 ## Mode 1: In-Process Agent SDK (main source)
 
@@ -135,6 +135,14 @@ Every `durable_workflow` method also has an `asyncio` counterpart (`astart`, `ar
 
 ## Mode 2: HTTP Gateway Client & Local Workflows
 
+### Composed applications (main source)
+
+Both `Client.run_app(question)` and `await AsyncDshClient.run_app(question)` use JSON. Pass `on_event=handler` to request SSE. The async client awaits async handlers in order. Handle `ClientError` even after HTTP 200. Check `result["status"]` before reading `text` for a completed run or `runId` for pending approval.
+
+Start `node examples/app-server.mjs` from the built repository root. In another terminal at the root, run [the example](examples/composed.py) with `PYTHONPATH=clients/python python3 clients/python/examples/composed.py`. Add `--async` for asyncio or `--json` to skip streaming. See [client compatibility](../../docs/client-compatibility.md).
+
+### Original gateway operations
+
 Install the stable Python client from the release tag.
 
 ```sh
@@ -183,7 +191,7 @@ async with AsyncDshClient(url, session) as client:
 | `healthz()` / `readyz()` | `bool` (`True` on 200 `ok`/`ready`, `False` on 503 `unhealthy`/`not_ready`) |
 | `metrics(token=None)` | Prometheus exposition `str` from `GET /metrics` (optional Bearer token) |
 
-Every POST method accepts `on_status` / `on_event` for SSE progress (`"processing"` or `"heartbeat"`) and `request_id` for `X-Request-Id` correlation. Both clients refuse redirects, limit plain HTTP and demo tokens to loopback, and never retry requests.
+Each of the six original POST methods accepts `on_status` / `on_event` for SSE progress (`"processing"` or `"heartbeat"`) and `request_id` for `X-Request-Id` correlation. Both clients refuse redirects, limit plain HTTP and demo tokens to loopback, and never retry requests.
 
 ### Minimal knowledge Q&A from main
 
@@ -256,6 +264,8 @@ python3 clients/python/examples/inprocess.py
 - **进程内持久化审批与回执对账（`durable.py`）**：线程安全 `MemoryCheckpointStore`（CAS）与 `durable_workflow`（`.step`、`.approval`、`.start`、`.review`、`.resume`、`.retry`、`.reconcile`、`.status`、`.result` 及完整 `a*` 异步方法），内置 SHA-256 `plan` 摘要、确定性 `idempotency_key`、错误留存 `reconcile_on_error` + `read_receipt` 对账，以及恢复时的历史审批复核。
 
 ### 模式二：HTTP 网关客户端与本地并行工作流
+
+主干的同步与异步客户端均提供 [run_app 示例](examples/composed.py)。默认请求 JSON，传入 `on_event` 时接收组合应用事件。收到 `pending_approval` 后将 `runId` 交给宿主审批流程。详见[跨语言调用说明](../../docs/client-compatibility.md#中文说明)。
 
 在仓库根目录启动 Node.js 网关（`npm ci --ignore-scripts --no-audit --no-fund && npm run serve`）后，可运行 `python3 clients/python/examples/support.py` 或 `DSH_APP_SESSION=demo-editor python3 clients/python/examples/workflow.py`：
 

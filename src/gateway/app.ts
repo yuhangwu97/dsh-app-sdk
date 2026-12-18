@@ -1,3 +1,4 @@
+import { appContextSchema } from './production-context.js'
 import type { AppArgs, AppMode, AppResult } from '../contracts/app.js'
 import type { RequestListener } from 'node:http'
 import { z } from 'zod'
@@ -111,6 +112,7 @@ const configs = {
 }
 
 const composed = z.strictObject({
+  context: appContextSchema.optional(),
   ...common,
   name: nonBlank.optional(),
   instructions: nonBlank.optional(),

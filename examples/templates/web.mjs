@@ -13,17 +13,26 @@ const app = createApp({
   model: { script: () => JSON.stringify({ answer: policy, citations: [1] }) },
 })
 
-// Serve only the browser-safe module and this example. A bundler can import /client directly.
+// Serve only the browser client and its explicit, browser-safe module graph.
 const html = await readFile(new URL('web.html', import.meta.url))
-const client = await readFile(new URL(import.meta.resolve('@yuhangwu97/dsh-app-sdk/client')))
+const entry = new URL(import.meta.resolve('@yuhangwu97/dsh-app-sdk/client'))
+const client = await readFile(entry, 'utf8')
+const modules = new Map([['/client.js', client]])
+// Published single-file clients have no sibling imports.
+const siblings = ['app-events', 'chat-client', 'react', 'vue', 'chat', 'chat-view']
+for (const name of siblings) {
+  const file = name + '.js'
+  if ([...modules.values()].some(source => source.includes('./' + file)))
+    modules.set('/' + file, await readFile(new URL(file, entry), 'utf8'))
+}
 const server = createServer((req, res) => {
   const host = '127.0.0.1:' + server.address().port
   if (req.headers.host !== host || (req.headers.origin && req.headers.origin !== 'http://' + host))
     return res.writeHead(403).end()
   if (req.method === 'GET' && req.url === '/')
     return res.writeHead(200, { 'Content-Type': 'text/html;charset=utf-8' }).end(html)
-  if (req.method === 'GET' && req.url === '/client.js')
-    return res.writeHead(200, { 'Content-Type': 'text/javascript;charset=utf-8' }).end(client)
+  if (req.method === 'GET' && modules.has(req.url))
+    return res.writeHead(200, { 'Content-Type': 'text/javascript;charset=utf-8' }).end(modules.get(req.url))
   return app.handler(req, res)
 })
 server.listen(0, '127.0.0.1', () => console.log('http://127.0.0.1:' + server.address().port))

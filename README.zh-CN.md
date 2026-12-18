@@ -2,7 +2,9 @@
 
 [组合式应用与结构化输出](docs/composed-app.md) · [OpenAPI 工具](docs/openapi-tools.md) · [统一事件](docs/runtime-events.md) · [工具审批](docs/tool-approval.md)
 
-v0.2.0 的[单操作应用](docs/app.md)支持知识问答、获权查询、多轮对话和普通任务。使用上面的组合能力需要从主干构建。
+[统一加载扩展](docs/app-extensions.md) · [React 与 Vue](docs/chat-ui.md) · [本地调试器](docs/dev-tools.md) · [上下文、长任务与评测](docs/app-production.md) · [多语言契约](docs/client-compatibility.md#中文说明)
+
+v0.2.0 的[单操作应用](docs/app.md)支持知识问答、获权查询、多轮对话和普通任务。v0.3.0 引入组合应用、OpenAPI 工具、统一事件和工具审批。使用扩展加载、聊天组件、调试器、长任务、评测和新多语言客户端时，请从同一次主干提交构建。
 
 [项目首页](README.md) · [English](README.en.md) · [官网](https://yuhangwu97.github.io/dsh-app-sdk/) · [接口与方法](docs/reference.zh-CN.md) · [安装与校验](docs/distribution.md#中文说明) · [架构设计](docs/architecture.md) · [安全模型](SECURITY.md)
 

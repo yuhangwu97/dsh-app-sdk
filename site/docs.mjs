@@ -150,6 +150,9 @@ export const oldFragments = {
 // Method names are the reference pages' second-level headings. Reuse their URLs in both languages.
 export function methodIndex({ home, t, icon, source, lang, esc }, slug) {
   const commands = {
+    'chat-ui': ['DshChat', 'createReactChat', 'createVueChat'],
+    'dev-tools': ['dsh-app dev', 'dsh-app dev'],
+    'app-production': ['evaluateApp', 'compareAppEvaluations'],
     sso: ['createEnterpriseSso', 'wrapConsole', 'wrapApp', 'revokeUser', 'GET /sso/login', 'GET /sso/callback', 'POST /sso/logout'],
     'api-keys': ['instance.manageApiKey', 'POST /api/keys', 'keyCreate', 'keyRotate', 'keyRevoke'],
     library: ['instance.inspect', 'POST /api/library/inspect', 'saveDocument', 'removeDocument'],

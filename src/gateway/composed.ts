@@ -4,7 +4,7 @@ import { AppError, type Code } from '../contracts/errors.js'
 import type { Knowledge, MarkdownDocument } from '../contracts/knowledge.js'
 import type { Model } from '../contracts/model.js'
 import type { BusinessTool } from '../contracts/tool.js'
-import { memoryPrompt } from '../governance/memory.js'
+import { createAppContext, type AppContextOptions } from './production-context.js'
 import { markdownKnowledge } from '../knowledge/adapters/memory.js'
 import { answerWithContext } from '../knowledge/answer.js'
 import {
@@ -25,6 +25,7 @@ export type Common = Pick<TenantOptions<string>, 'authenticate'> &
 export type ComposedConfig = Common &
   Pick<TenantConfig, 'memory' | 'retain' | 'validateAnswer'> &
   Pick<AgentOptions, 'requiredTools' | 'skills' | 'plugins'> & {
+    context?: AppContextOptions
     name?: string
     instructions?: string
     knowledge?: Knowledge | readonly Omit<MarkdownDocument, 'tenant'>[]
@@ -69,6 +70,7 @@ export function compose(config: ComposedConfig): ComposedApp {
     publicText, timeoutMs, model, maxTokens, maxModelCalls, skills, plugins, requiredTools,
     quota, audit, authorizeOperation, maxConcurrent,
   } = config
+  const context = createAppContext(config.context)
   const prefix = [config.name && 'Application: ' + config.name, instructions].filter(Boolean).join('\n')
   const knowledge = knowledgeSource(tenant, config.knowledge)
   const tools = config.tools?.flat() ?? []
@@ -105,6 +107,7 @@ export function compose(config: ComposedConfig): ComposedApp {
     if (!parsed.success) invalid('options')
     const { thread, signal, query } = parsed.data
     if (Boolean(thread) !== Boolean(memory) || (query !== undefined && !knowledge)) invalid('thread or query')
+    context.check(input, query ?? (knowledge ? input : undefined))
     const scope = reviews?.scope(agent.requiredTools)
     return guarded(signal, () => withScope('run', session, signal, async (who, runtime, source, access) => {
       let prompt = input
@@ -114,7 +117,7 @@ export function compose(config: ComposedConfig): ComposedApp {
         const snapshot = await memory.read(who, thread)
         let version = snapshot.version
         access.watch(() => memory.assertCurrent(who, thread, version))
-        prompt = memoryPrompt(snapshot, input)
+        prompt = context.prompt(snapshot, input)
         if (retain) save = async text => {
           const turn = await retain(Object.freeze({ thread, input, text }), who)
           if (turn !== null) {

@@ -15,3 +15,4 @@ export { oauthIntrospection, type IntrospectionOptions } from './introspection.j
 export { createApp, type App, type AppConfig } from './app.js'
 export type { ComposedApp, ComposedConfig } from './composed.js'
 export type { AppEvent, AppOptions, AppOutcome, CompletedRun } from './app-events.js'
+export * from './production.js'

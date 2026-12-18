@@ -372,8 +372,27 @@ func (c *Client) AskQuestion(ctx context.Context, question string, progress ...P
 const maxResponse = 4 << 20
 
 func call[T any](ctx context.Context, c *Client, path string, body any, progress []ProgressFunc) (T, error) {
+	var zero T
+	if len(progress) > 1 || (len(progress) == 1 && progress[0] == nil) {
+		return zero, &APIError{Code: "INVALID_INPUT"}
+	}
+	var stream streamReader
+	if len(progress) == 1 {
+		stream = func(reader *io.LimitedReader, id string) ([]byte, error) {
+			return readEvents(ctx, reader, id, progress[0])
+		}
+	}
+	return post(ctx, c, path, body, stream, func(data []byte, result *T) bool {
+		return json.Unmarshal(data, result) == nil && valid(*result)
+	})
+}
+
+type streamReader func(*io.LimitedReader, string) ([]byte, error)
+
+// Both gateway protocols share transport limits, cancellation and request IDs.
+func post[T any](ctx context.Context, c *Client, path string, body any, stream streamReader, decode func([]byte, *T) bool) (T, error) {
 	var zero, result T
-	if c == nil || c.http == nil || len(progress) > 1 || (len(progress) == 1 && progress[0] == nil) {
+	if c == nil || c.http == nil {
 		return zero, &APIError{Code: "INVALID_INPUT"}
 	}
 	data, err := json.Marshal(body)
@@ -390,7 +409,7 @@ func call[T any](ctx context.Context, c *Client, path string, body any, progress
 	req.Header.Set("Authorization", "Bearer "+c.session)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
-	if len(progress) == 1 {
+	if stream != nil {
 		req.Header.Set("Accept", "text/event-stream")
 	}
 	if err := applyRequestID(ctx, req); err != nil {
@@ -417,8 +436,8 @@ func call[T any](ctx context.Context, c *Client, path string, body any, progress
 	}
 	reader := &io.LimitedReader{R: res.Body, N: maxResponse + 1}
 	switch {
-	case status == 200 && contentType == "text/event-stream" && len(progress) == 1:
-		data, err = readEvents(ctx, reader, reqID, progress[0])
+	case status == 200 && contentType == "text/event-stream" && stream != nil:
+		data, err = stream(reader, reqID)
 		if err != nil {
 			return zero, err
 		}
@@ -431,9 +450,12 @@ func call[T any](ctx context.Context, c *Client, path string, body any, progress
 			return zero, &APIError{Status: status, Code: "RESPONSE_TOO_LARGE", RequestID: reqID}
 		}
 		if status != 200 {
+			if path == "/v1/app" {
+				return zero, appFailure(status, reqID, data)
+			}
 			return zero, apiError(status, reqID, data)
 		}
-		if len(progress) != 0 {
+		if stream != nil {
 			return zero, invalid
 		}
 	default:
@@ -442,7 +464,7 @@ func call[T any](ctx context.Context, c *Client, path string, body any, progress
 	if err := ctx.Err(); err != nil {
 		return zero, err
 	}
-	if !utf8.Valid(data) || json.Unmarshal(data, &result) != nil || !valid(result) {
+	if !utf8.Valid(data) || !decode(data, &result) {
 		return zero, invalid
 	}
 	return result, nil
