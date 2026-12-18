@@ -448,9 +448,39 @@ func doModelJSONPost(ctx context.Context, customClient *http.Client, endpoint st
 	return body, nil
 }
 
+// Some existing gateways omit this field entirely. Preserve those wire contracts,
+// but never accept an explicitly incomplete response or invoke its tools.
+func checkModelStopReason(raw json.RawMessage, hasToolCalls bool) error {
+	if raw == nil {
+		return nil
+	}
+	var reason string
+	if json.Unmarshal(raw, &reason) != nil || reason == "" {
+		return &AppError{Code: ErrInvalidOutput, Detail: "invalid model stop reason"}
+	}
+	switch reason {
+	case "end_turn", "stop_sequence", "stop":
+		if !hasToolCalls {
+			return nil
+		}
+	case "tool_use", "tool_calls":
+		if hasToolCalls {
+			return nil
+		}
+	case "max_tokens", "length", "model_context_window_exceeded":
+		return &AppError{Code: ErrInvalidOutput, Detail: "model response truncated"}
+	case "content_filter", "refusal":
+		return &AppError{Code: ErrInvalidOutput, Detail: "model response refused or filtered"}
+	default:
+		return &AppError{Code: ErrInvalidOutput, Detail: "unexpected model stop reason"}
+	}
+	return &AppError{Code: ErrInvalidOutput, Detail: "model stop reason does not match tool calls"}
+}
+
 func parseAnthropicResponse(body []byte) (ModelResponse, error) {
 	var parsed struct {
-		Content []struct {
+		StopReason json.RawMessage `json:"stop_reason"`
+		Content    []struct {
 			Type  string         `json:"type"`
 			Text  string         `json:"text"`
 			ID    string         `json:"id"`
@@ -495,6 +525,9 @@ func parseAnthropicResponse(body []byte) (ModelResponse, error) {
 		}
 	}
 
+	if err := checkModelStopReason(parsed.StopReason, len(calls) > 0); err != nil {
+		return ModelResponse{}, err
+	}
 	var usage *Usage
 	if u := parsed.Usage; u != nil {
 		inputTokens := u.InputTokens
@@ -524,8 +557,10 @@ func parseAnthropicResponse(body []byte) (ModelResponse, error) {
 func parseOpenAIResponse(body []byte) (ModelResponse, error) {
 	var parsed struct {
 		Choices []struct {
-			Message struct {
+			FinishReason json.RawMessage `json:"finish_reason"`
+			Message      struct {
 				Content   *string `json:"content"`
+				Refusal   string  `json:"refusal"`
 				ToolCalls []struct {
 					ID       string `json:"id"`
 					Type     string `json:"type"`
@@ -548,7 +583,14 @@ func parseOpenAIResponse(body []byte) (ModelResponse, error) {
 	if err := json.Unmarshal(body, &parsed); err != nil || len(parsed.Choices) == 0 {
 		return ModelResponse{}, &AppError{Code: ErrInvalidOutput, Detail: "openai response"}
 	}
-	msg := parsed.Choices[0].Message
+	choice := parsed.Choices[0]
+	msg := choice.Message
+	if msg.Refusal != "" {
+		return ModelResponse{}, &AppError{Code: ErrInvalidOutput, Detail: "model response refused or filtered"}
+	}
+	if err := checkModelStopReason(choice.FinishReason, len(msg.ToolCalls) > 0); err != nil {
+		return ModelResponse{}, err
+	}
 	text := ""
 	if msg.Content != nil {
 		text = *msg.Content
@@ -902,10 +944,10 @@ func (a *Agent) Run(ctx context.Context, input string, principal Principal) (Age
 			MaxTokens: a.maxTokens,
 		}
 		resp, err := a.model.Generate(runCtx, req)
+		if aborted := checkContextAborted(runCtx); aborted != nil {
+			return AgentResult{}, aborted
+		}
 		if err != nil {
-			if runCtx.Err() != nil {
-				return AgentResult{}, &AppError{Code: ErrAborted}
-			}
 			if appErr, ok := AsAppError(err); ok {
 				return AgentResult{}, appErr
 			}

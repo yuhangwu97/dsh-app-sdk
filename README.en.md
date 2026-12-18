@@ -23,6 +23,18 @@
 
 **DSH App SDK** is an open-source enterprise AI Agent SDK built on [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness): run **in-process** or through one zero-trust multi-tenant HTTP/SSE gateway across **TypeScript / Node.js, Go, and Python**. Your application retains full control of identity, data access, model keys, and human approvals; the bundled [App Studio and Knowledge Workbench](#optional-companion-apps) are optional frontends and never required to use the SDK.
 
+### One application, one call · main only
+
+With an existing session resolver, server model and permission-aware knowledge source, define the app once. Reuse `app.handler` for HTTP or call it directly.
+
+```ts
+import { createApp } from '@yuhangwu97/dsh-app-sdk/app'
+const app = createApp({ mode: 'ask', tenant, authenticate, model, knowledge })
+const { text, citations } = await app.run(session, question)
+```
+
+[Run the offline browser example, integrate useChat or add an approval](docs/app.md). The new `/app`, `/client`, `/vercel` exports, Go/Python in-process APIs and single-question helpers require a source build. [Released v0.1.0](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.1.0) still supports the original gateway clients.
+
 <a id="architecture"></a>
 
 ## Architecture Overview

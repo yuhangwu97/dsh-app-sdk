@@ -46,12 +46,35 @@ class ToolCall:
 
 @dataclass(frozen=True)
 class ModelResponse:
-    """Normalized turn output from an in-process model."""
+    """Turn output from an in-process model, with the provider's stop reason."""
 
     text: str = ""
     tool_calls: tuple[ToolCall, ...] = ()
     usage: Usage | None = None
     stop_reason: str = "end_turn"
+
+
+def _check_model_stop_reason(
+    reason: object, has_tool_calls: bool, *, provider_response: bool = False
+) -> None:
+    if reason is None or reason == "":
+        if provider_response:
+            raise AppError("INVALID_OUTPUT", "missing model stop reason")
+        return
+    if reason in ("end_turn", "stop_sequence", "stop"):
+        # Legacy custom ModelResponse instances default to end_turn even with calls.
+        if not has_tool_calls or (reason == "end_turn" and not provider_response):
+            return
+    elif reason in ("tool_use", "tool_calls"):
+        if has_tool_calls:
+            return
+    elif reason in ("max_tokens", "length", "model_context_window_exceeded"):
+        raise AppError("INVALID_OUTPUT", "model response truncated")
+    elif reason in ("content_filter", "refusal"):
+        raise AppError("INVALID_OUTPUT", "model response refused or filtered")
+    else:
+        raise AppError("INVALID_OUTPUT", "unexpected model stop reason")
+    raise AppError("INVALID_OUTPUT", "model stop reason does not match tool calls")
 
 
 @dataclass(frozen=True)
@@ -320,6 +343,8 @@ class DeepSeekModel:
                         arguments=raw_input,
                     )
                 )
+        stop_reason = data.get("stop_reason", "tool_use" if tool_calls else "end_turn")
+        _check_model_stop_reason(stop_reason, bool(tool_calls), provider_response=True)
         usage: Usage | None = None
         raw_usage = data.get("usage")
         if isinstance(raw_usage, dict):
@@ -333,12 +358,11 @@ class DeepSeekModel:
                     "totalTokens": inp + out,
                     "cacheReadTokens": cache,
                 }
-        stop_reason = data.get("stop_reason")
         return ModelResponse(
             text="".join(texts),
             tool_calls=tuple(tool_calls),
             usage=usage,
-            stop_reason=stop_reason if isinstance(stop_reason, str) else "end_turn",
+            stop_reason=stop_reason,
         )
 
     def complete(
@@ -499,10 +523,15 @@ class OpenAIModel:
         message = choice.get("message")
         if not isinstance(message, dict):
             raise AppError("INVALID_OUTPUT", "Malformed OpenAI message")
+        refusal = message.get("refusal")
+        if refusal is not None and refusal != "":
+            raise AppError("INVALID_OUTPUT", "model response refused or filtered")
         content = message.get("content")
         text = content if isinstance(content, str) else ""
         tool_calls: list[ToolCall] = []
         raw_tcs = message.get("tool_calls")
+        finish_reason = choice.get("finish_reason", "tool_calls" if raw_tcs else "stop")
+        _check_model_stop_reason(finish_reason, bool(raw_tcs), provider_response=True)
         if raw_tcs is not None:
             if not isinstance(raw_tcs, list):
                 raise AppError("INVALID_OUTPUT", "Malformed OpenAI tool_calls")
@@ -552,12 +581,11 @@ class OpenAIModel:
                     "totalTokens": total if total is not None else inp + out,
                     "cacheReadTokens": cache,
                 }
-        finish_reason = choice.get("finish_reason")
         return ModelResponse(
             text=text,
             tool_calls=tuple(tool_calls),
             usage=usage,
-            stop_reason=finish_reason if isinstance(finish_reason, str) else "stop",
+            stop_reason=finish_reason,
         )
 
     def complete(
@@ -894,13 +922,20 @@ class Agent:
                 raise AppError("ABORTED")
             step_index = model_calls
             model_calls += 1
-            response = self._model.complete(
-                messages,
-                self._tools,
-                step=step_index,
-                timeout=remaining,
-            )
+            try:
+                response = self._model.complete(
+                    messages,
+                    self._tools,
+                    step=step_index,
+                    timeout=remaining,
+                )
+            except Exception as exc:
+                check_aborted()
+                if isinstance(exc, AppError):
+                    raise
+                raise AppError("MODEL_UNAVAILABLE") from None
             check_aborted()
+            _check_model_stop_reason(getattr(response, "stop_reason", None), bool(response.tool_calls))
             total_usage = _merge_usage(total_usage, response.usage)
             if response.tool_calls:
                 messages.append(
@@ -1009,22 +1044,29 @@ class Agent:
                 raise AppError("ABORTED")
             step_index = model_calls
             model_calls += 1
-            if callable(acomplete):
-                response = await acomplete(
-                    messages,
-                    self._tools,
-                    step=step_index,
-                    timeout=remaining,
-                )
-            else:
-                response = await asyncio.to_thread(
-                    self._model.complete,
-                    messages,
-                    self._tools,
-                    step=step_index,
-                    timeout=remaining,
-                )
+            try:
+                if callable(acomplete):
+                    response = await acomplete(
+                        messages,
+                        self._tools,
+                        step=step_index,
+                        timeout=remaining,
+                    )
+                else:
+                    response = await asyncio.to_thread(
+                        self._model.complete,
+                        messages,
+                        self._tools,
+                        step=step_index,
+                        timeout=remaining,
+                    )
+            except Exception as exc:
+                check_aborted()
+                if isinstance(exc, AppError):
+                    raise
+                raise AppError("MODEL_UNAVAILABLE") from None
             check_aborted()
+            _check_model_stop_reason(getattr(response, "stop_reason", None), bool(response.tool_calls))
             total_usage = _merge_usage(total_usage, response.usage)
             if response.tool_calls:
                 messages.append(

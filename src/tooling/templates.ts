@@ -5,7 +5,7 @@ import { create as tar } from 'tar'
 import { enterprisePilots, pilotFixture } from './pilots.js'
 import { AppError } from '../contracts/errors.js'
 
-const templates = ['knowledge', 'general', 'support', 'approval', 'enterprise']
+const templates = ['knowledge', 'general', 'support', 'approval', 'returns', 'web', 'enterprise']
 const enterpriseFiles = [
   'extensions.mjs', 'studio-access.mjs', 'setup.mjs', 'serve-studio.mjs', 'compose.yaml', 'Dockerfile', 'Dockerfile.dockerignore',
   'enterprise.md', 'business.mjs', 'handbook.md', 'studio-host.mjs', 'onboarding.mjs',
@@ -68,6 +68,7 @@ async function snapshotRuntime(file: string) {
     'examples/dsh-plugins.json',
     'examples/templates/README.md',
     'examples/templates/pilot.mjs',
+    'examples/templates/web.html',
     ...templates.map((name) => 'examples/templates/' + name + '.mjs'),
     ...dist
       .filter((entry) => entry.isFile())
@@ -114,6 +115,7 @@ export async function scaffoldApp(name: string, dir: string) {
     ['package.json', JSON.stringify(pkg, null, 2) + '\n'],
     ['.gitignore', 'node_modules/\n.env*\n.studio/\n'],
   ]
+  if (name === 'web') files.push(['web.html', await readFile(new URL('web.html', source), 'utf8')])
   if (name === 'enterprise') {
     for (const file of enterpriseFiles) {
       const target = file === 'enterprise.md' ? 'README.md' : file

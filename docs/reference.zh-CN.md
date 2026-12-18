@@ -1,5 +1,7 @@
 # 接口与方法总览
 
+[主干新增入口 createApp、createClient 和 createDshTransport](app.md) 复用 v1 HTTP 契约。
+
 ## 应该调用哪个方法
 
 使用 Node.js 24.9+ 时，从 `@yuhangwu97/dsh-app-sdk` 导入所需方法。以下参考对应 `@yuhangwu97/dsh-app-sdk@0.1.0`，[安装说明](node-api.zh-CN.md#将包引入现有应用)包含 npm 安装与离线归档方式。

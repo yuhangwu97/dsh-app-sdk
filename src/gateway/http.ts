@@ -241,8 +241,13 @@ async function runHealthProbe(
   }
 }
 
-async function readRequest(req: IncomingMessage, max: number, signal: AbortSignal) {
-  if (!paths.has(req.url ?? '')) throw new HttpError(404, 'NOT_FOUND')
+async function readRequest(
+  req: IncomingMessage,
+  max: number,
+  signal: AbortSignal,
+  allowedPaths: ReadonlySet<string>,
+) {
+  if (!allowedPaths.has(req.url ?? '')) throw new HttpError(404, 'NOT_FOUND')
   if (req.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', undefined, 'POST')
   const headers = req.headersDistinct
   const token = extractBearerToken(req)
@@ -295,6 +300,23 @@ function event(name: string, data: unknown) {
 
 /** Node HTTP listener. The gateway owns authentication and all resource permissions. */
 export function createHttpHandler(gateway: Gateway, options: HttpOptions = {}): RequestListener {
+  return createListener(gateway, options, paths)
+}
+
+/** Internal listener for a single app operation. */
+export function createAppHttpHandler(
+  gateway: Gateway,
+  path: '/v1/run' | '/v1/ask' | '/v1/chat',
+  timeoutMs?: number,
+): RequestListener {
+  return createListener(gateway, { timeoutMs }, new Set([path]))
+}
+
+function createListener(
+  gateway: Gateway,
+  options: HttpOptions,
+  allowedPaths: ReadonlySet<string>,
+): RequestListener {
   const parsed = settings.safeParse(options)
   if (!parsed.success) throw new AppError('INVALID_INPUT', 'HTTP limits')
   const { maxBodyBytes, timeoutMs, heartbeatMs, healthChecks, metrics, metricsToken } = parsed.data
@@ -350,7 +372,7 @@ export function createHttpHandler(gateway: Gateway, options: HttpOptions = {}): 
         return { kind: 'metrics' as const, status: 200, body: text }
       }
 
-      const { token, input } = await readRequest(req, maxBodyBytes, signal)
+      const { token, input } = await readRequest(req, maxBodyBytes, signal, allowedPaths)
       signal.throwIfAborted()
       if (wantsEvents(req.headers.accept)) {
         res.writeHead(200, {

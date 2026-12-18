@@ -1,4 +1,4 @@
-import { createAgent, tool, z } from '@yuhangwu97/dsh-app-sdk'
+import { createApp, z } from '@yuhangwu97/dsh-app-sdk/app'
 import { scripted } from '@yuhangwu97/dsh-app-sdk/testing'
 
 // Replace the fixtures with your session and order service. Keep the decision in host code.
@@ -10,14 +10,13 @@ const orders = [
 const order = orders.find((row) => row.id === (process.argv[2] || 'A41'))
 if (!order || order.owner !== customer.user) throw Error('Order unavailable')
 const remaining = Math.max(0, 7 - order.elapsed)
-const lookup = tool({
+const lookup = {
   name: 'return_window',
   description: 'Find the remaining return window for an order.',
-  input: z.object({ id: z.string() }),
   output: z.object({ days: z.int().nonnegative() }),
-  authorize: (who, { id }) => who.tenant === 'shop' && who.user === order.owner && id === order.id,
-  execute: () => ({ days: remaining }),
-})
+  authorize: (who, id) => who.tenant === 'shop' && who.user === order.owner && id === order.id,
+  read: () => ({ days: remaining }),
+}
 const live = process.env.USE_DEEPSEEK === '1'
 const model = live
   ? { apiKey: process.env.DEEPSEEK_API_KEY }
@@ -29,16 +28,18 @@ const model = live
           : '退货期已过，请联系客服核对特殊情况。',
       ),
     }
-const agent = createAgent({
+const app = createApp({
+  mode: 'lookup',
+  tenant: customer.tenant,
+  authenticate: (session) => session === 'shop-demo' ? customer : null,
   model,
-  tools: [lookup],
-  requiredTools: [lookup.name],
+  lookup,
   maxModelCalls: 3,
   maxTokens: 512,
 })
-const result = await agent.run(
+const result = await app.run(
+  'shop-demo',
   '请用工具查询订单 ' + order.id + ' 的退货剩余天数，起草客服回复。',
-  customer,
 )
 console.log(
   JSON.stringify({

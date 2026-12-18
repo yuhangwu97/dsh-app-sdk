@@ -23,6 +23,18 @@
 
 **DSH App SDK** 是基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的开源企业级 AI Agent SDK：**TypeScript / Node.js、Go、Python** 三大语言均支持**进程内直调**与**零信任多租户 HTTP/SSE 网关**双模式接入。业务系统始终掌控用户身份、数据权限、模型密钥与人工审批；配套的[应用工坊与知识工作台](#可选配套应用)仅为可选前端，不依赖即可独立使用全部 SDK 能力。
 
+### 已有业务系统，主干只需一个应用入口
+
+把已有的会话校验函数、服务端模型配置和按读者授权的知识源交给 SDK。应用创建一次，可在进程中直接调用，也可挂载 `app.handler` 提供 HTTP 服务。
+
+```ts
+import { createApp } from '@yuhangwu97/dsh-app-sdk/app'
+const app = createApp({ mode: 'ask', tenant, authenticate, model, knowledge })
+const { text, citations } = await app.run(session, question)
+```
+
+[运行离线网页示例、对接 useChat 或接入业务审批](docs/app.md)。新增的 `/app`、`/client`、`/vercel`、Go/Python 进程内能力和单问题快捷方法需要从主干构建。[已发布的 v0.1.0](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.1.0) 仍可使用原有网关客户端。
+
 <a id="系统架构"></a><a id="architecture"></a>
 
 ## 架构总览

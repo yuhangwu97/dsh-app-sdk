@@ -1,5 +1,7 @@
 # Integration quickstart
 
+**Already have an application?** [Start with createApp and the browser client](app.md) from a source build. The released v0.1.0 workflow is below.
+
 **First visit?** Start a local workbench, find the expense deadline and replace the sample handbook. No model key, database or Docker required. Already have a Node.js project? [Choose your integration](#choose-your-integration).
 
 ## Create an enterprise workbench

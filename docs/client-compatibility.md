@@ -4,7 +4,7 @@
 
 ## Choose a runtime
 
-This matrix covers the 3-language SDK parity target for [v0.1.0](distribution.md) (`@yuhangwu97/dsh-app-sdk@0.1.0` on npm and `clients/go/v0.1.0` for Go; Python remains available via GitHub Releases archives or source builds). **TypeScript, Go, and Python** all support both **in-process direct execution** and the shared **multi-tenant HTTP/SSE gateway**. Keep client and gateway revisions aligned in your deployment record. In gateway mode, the Node.js host always controls tenant grants, model credentials, evidence validation, and write access.
+This table describes **main**. The [v0.1.0 release](distribution.md) includes the original gateway clients. Go/Python in-process APIs and the single-question helpers require current source. The [application facade and browser transport](app.md) are also unreleased.
 
 | Source | Minimum runtime | In-process runtime (zero ext. deps) | HTTP gateway operations & SSE | Partial sync 409 receipts | Workflow & durable approvals | Health, metrics & `X-Request-Id` |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -37,7 +37,7 @@ The Node tests check source metadata and HTTP examples. `npm run test:clients` r
 
 ## 中文说明
 
-上表对应三语言（TypeScript / Go / Python）全量对等能力矩阵（基于 `0.1.0` 协议；Node.js 核心包 `@yuhangwu97/dsh-app-sdk@0.1.0` 已发布至 npm，Go 子模块已发布标签 `clients/go/v0.1.0`，Python 通过 GitHub Releases 离线归档或源码构建安装）。**TypeScript、Go 与 Python 均支持进程内直接执行与多租户 HTTP/SSE 网关双模式**；网关模式下由 Node.js 宿主统一把控租户权限、模型密钥、答案校验与写入开关：
+上表对应主干。v0.1.0 提供原有网关客户端。Go/Python 进程内能力、单问题快捷方法和[三个新子路径](app.md)需要从主干构建。
 
 - **进程内原生模式（零 Node.js、纯标准库）**：Go（`NewTool` / `NewAgent` / `AskKnowledge` / `NewDurableWorkflow` / `StartDSHBridge`）与 Python（`tool` / `create_agent` / `ask_knowledge` / `durable_workflow` / `DSHBridgeServer`，完整同步与 `asyncio` 支持）均无外部运行时依赖，可直接在业务进程内运行受权工具、知识检索引用复核、CAS 持久化审批流及可选本机回环 DSH 桥接。
 - **HTTP 网关模式与六大接口**：三语言均完整覆盖网关 `run`、`chat`、`team`、`search`、`ask`、`sync` 六大操作；Python 同时提供同步 `Client` 与基于标准库 `asyncio` 的零依赖 `AsyncDshClient`。

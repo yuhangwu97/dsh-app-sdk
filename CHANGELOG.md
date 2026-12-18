@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- [One-operation apps](docs/app.md) via `/app`, the Fetch/SSE client via `/client`, and the optional UI transport via `/vercel`. Existing v1 requests, replies and package entrypoints remain available.
+- CLI starters `init web` and `init returns` demonstrate cited browser answers and lost-response reconciliation. Knowledge and support starters now share the app facade.
+- Go `AskQuestion` and synchronous/asynchronous Python `ask_question` delegate to the existing gateway operation.
+
+### Fixed
+
+- In-process Go and Python adapters reject explicit truncated, filtered and inconsistent model completions before dispatching tools. Older providers omitting completion reasons remain compatible.
+
 ### Changed
 
 - Focused the multi-language SDK lineup on **TypeScript, Go, and Python** (plus OpenAPI 3.1 HTTP), with all three languages supporting both in-process execution and the multi-tenant HTTP/SSE gateway.

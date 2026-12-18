@@ -1,12 +1,14 @@
 # Start your application · 应用模板
 
-In a generated directory, install dependencies with `npm install --ignore-scripts` (or install directly from npm with `npm install @yuhangwu97/dsh-app-sdk`) and run `npm start`. Use the matching command for the template you generated. The scripts run offline by default. Use a supported Node.js version (24.9+).
+In a generated directory, install dependencies with `npm install --ignore-scripts` and run `npm start`. Use the matching command for the template you generated. The scripts run offline by default. Use a supported Node.js version (24.9+).
 
-在新生成的目录执行 `npm install --ignore-scripts`（或直接从 npm 安装 `npm install @yuhangwu97/dsh-app-sdk`）并运行 `npm start`。根据创建的模板选择下列命令。默认离线运行，Node.js 需为 24.9 或更高版本。
+在新生成的目录执行 `npm install --ignore-scripts`并运行 `npm start`。根据创建的模板选择下列命令。默认离线运行，Node.js 需为 24.9 或更高版本。
 
 | Template | Command | Behavior |
 | --- | --- | --- |
 | enterprise | `npm start` with `DSH_SESSION_TOKEN` | Local workbench and knowledge API. See the generated README for optional DeepSeek, business API and DSH plugins. 本机工作台与知识 API，模型和插件按需启用。 |
+| web | `npm start` | Open the printed local URL for offline cited Q&A. 本地浏览器问答、引用与取消。 |
+| returns | `npm start -- lost-reply` | Reconcile a lost response by receipt. 也可传 pending、approve 或 reject。 |
 | general | `npm start` | Check capabilities with no model key. 启动 DSH 并列出当前插件、工具和技能。 |
 | knowledge | `npm start -- 差旅报销` | Quote the best passage with its version. Set HANDBOOK to a local Markdown path to change the source. 替换 Markdown 手册后可以查询自己的资料。 |
 | support | `npm start -- A41` or `npm start -- B12` | Look up an order, check eligibility and draft a reply. 订单分别在退货期内和期外。 |
@@ -34,6 +36,6 @@ Set `DSH_SKILL` to one reviewed SKILL.md file or its directory. For official Dee
 
 `DSH_SKILL` 指向可信 SKILL.md 或所在目录。官方 DeepSeek 模式要移除 `DSH_APP_BASE_URL`，设置 `USE_DEEPSEEK=1` 和服务端 `DEEPSEEK_API_KEY`。兼容服务使用独立的 `DSH_APP_API_KEY`。提问、技能正文和工具结果可能发给模型，在线调用可能产生费用。
 
-Install or upgrade `@yuhangwu97/dsh-app-sdk` directly from npm (`npm install @yuhangwu97/dsh-app-sdk`). For offline or air-gapped environments, generated projects also include a local `dsh-app-sdk-*.tgz` runtime archive — verify its SHA-256 checksum and keep it with the project if installing from the local tarball.
+Keep the included SDK archive. It matches this generated project. The released npm 0.1.0 predates the app and browser subpaths used here.
 
-可直接通过 npm 安装或升级 SDK（`npm install @yuhangwu97/dsh-app-sdk`）。在离线或内网环境下，生成的项目仍会附带本地 `dsh-app-sdk-*.tgz` 运行包；如需使用本地离线包，请核对 SHA-256 校验值并随项目保留。
+请保留脚手架内置的 SDK 压缩包。已发布的 npm 0.1.0 不含这里使用的应用和浏览器入口。

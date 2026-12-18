@@ -354,6 +354,24 @@ class AsyncDshClient:
             "ask", {"query": query, "question": question}, cb, _answer, request_id=request_id
         )
 
+    async def ask_question(
+        self,
+        question: str,
+        *,
+        query: str | None = None,
+        on_event: AsyncStatusCallback | None = None,
+        on_status: AsyncStatusCallback | None = None,
+        request_id: str | None = None,
+    ) -> Answer:
+        """Ask a question, using it as the search query by default."""
+        return await self.ask(
+            question if query is None else query,
+            question,
+            on_event=on_event,
+            on_status=on_status,
+            request_id=request_id,
+        )
+
     async def sync(
         self,
         changes: Sequence[KnowledgeChange],

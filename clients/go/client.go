@@ -364,6 +364,11 @@ func (c *Client) Ask(ctx context.Context, query, question string, progress ...Pr
 	return call[Answer](ctx, c, "/v1/ask", map[string]string{"query": query, "question": question}, progress)
 }
 
+// AskQuestion uses question as both the search query and the question.
+func (c *Client) AskQuestion(ctx context.Context, question string, progress ...ProgressFunc) (Answer, error) {
+	return c.Ask(ctx, question, question, progress...)
+}
+
 const maxResponse = 4 << 20
 
 func call[T any](ctx context.Context, c *Client, path string, body any, progress []ProgressFunc) (T, error) {

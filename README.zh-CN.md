@@ -1,5 +1,7 @@
 # DSH App SDK 中文开发指南
 
+主干可从[一个应用入口](docs/app.md)开始，支持知识问答、获权查询、多轮对话和普通任务。新子路径尚未发布至 npm。
+
 [项目首页](README.md) · [English](README.en.md) · [官网](https://yuhangwu97.github.io/dsh-app-sdk/) · [接口与方法](docs/reference.zh-CN.md) · [安装与校验](docs/distribution.md#中文说明) · [架构设计](docs/architecture.md) · [安全模型](SECURITY.md)
 
 按项目现状选择入口。
@@ -142,7 +144,7 @@ npm start -- 差旅报销
 
 **TypeScript、Go、Python** 均支持**进程内直接调用**与**多租户 HTTP/SSE 网关**双模式。在网关模式下，企业服务验证登录身份，Node.js 宿主管理模型密钥、插件清单与知识来源，调用方仅传递业务会话，由宿主检查租户和操作权限。DSH 子进程通过回环代理调用宿主工具，默认禁用内置 Shell 和文件系统工具。第三方插件仍有所在进程的操作系统权限。
 
-下表描述 [0.1.0 三语言 SDK 能力矩阵](docs/client-compatibility.md)。Go 模块可通过 `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0` 安装；Python 包当前通过 GitHub Releases 离线归档或源码构建安装（尚未发布至 PyPI）。
+下表对应[主干能力](docs/client-compatibility.md)。Go 和 Python 进程内 API 以及单问题快捷方法需要当前源码，已发布的 v0.1.0 提供原有 HTTP/SSE 客户端。
 
 | 技术栈 | 进程内直调（零外部依赖） | 网关 6 接口与 SSE | 并发与持久化工作流 | 409 部分同步回执 | 健康 / 指标 / 追踪 | 接入文档与示例 |
 | --- | --- | --- | --- | --- | --- | --- |

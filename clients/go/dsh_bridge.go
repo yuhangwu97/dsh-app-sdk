@@ -952,7 +952,9 @@ func formatOpenAIJSON(resp ModelResponse, index int) map[string]any {
 		"role":    "assistant",
 		"content": resp.Text,
 	}
+	finishReason := "stop"
 	if len(resp.ToolCalls) > 0 {
+		finishReason = "tool_calls"
 		tcs := make([]map[string]any, len(resp.ToolCalls))
 		for i, tc := range resp.ToolCalls {
 			id := tc.ID
@@ -987,7 +989,7 @@ func formatOpenAIJSON(resp ModelResponse, index int) map[string]any {
 			{
 				"index":         0,
 				"message":       msg,
-				"finish_reason": "stop",
+				"finish_reason": finishReason,
 			},
 		},
 		"usage": map[string]any{

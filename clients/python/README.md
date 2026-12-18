@@ -7,9 +7,12 @@
 1. **In-Process Mode (zero Node.js, sync & `asyncio` + optional local DSH bridge)**: define strictly validated business tools, run a pure-Python tool-calling agent loop (`DeepSeekModel`, `OpenAIModel`, `ScriptedModel`), search tenant/ACL-scoped Markdown knowledge with Han bigram tokenization and TOCTOU-verified citations, and execute durable approval workflows with CAS checkpoints and receipt reconciliation—all directly in Python, plus an optional loopback `DSHBridgeServer` for isolated local DSH plugin subprocesses.
 2. **HTTP Gateway Mode**: connect synchronously (`Client`) or asynchronously (`AsyncDshClient`) to a running Node.js gateway over HTTPS/SSE with operational probes, partial-conflict knowledge sync, and `X-Request-Id` correlation.
 
----
+| Version | Capabilities | Required services | Examples |
+| --- | --- | --- | --- |
+| [v0.1.0](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.1.0/clients/python) | Sync and async HTTP/SSE clients, local workflow orchestration and gateway knowledge sync | Running DSH gateway for remote calls | [Support and publishing examples at the release tag](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.1.0/clients/python/examples) |
+| `main` source | Adds `ask_question`, in-process tools, Agent, knowledge, durable workflows and the optional DSH bridge | Running gateway for HTTP calls. Scripted local agents run offline. Direct model adapters require a model endpoint. The bridge requires a local DSH subprocess. | [Gateway Q&A](examples/ask.py), [offline Agent](examples/inprocess.py) |
 
-## Mode 1: In-Process Agent SDK (zero Node.js)
+## Mode 1: In-Process Agent SDK (main source)
 
 Run the offline end-to-end example with zero external services:
 
@@ -63,6 +66,7 @@ print(result.text, result.receipts, result.model_calls, result.usage)
 - `tool(...)` compiles a bounded JSON Schema subset (max depth 4, max 32 keys/object, max 64 total keys, closed objects), supports both sync and `async` `authorize` / `execute`, runs TOCTOU `check_access` before and after execution, caps output at 64 KB, and never leaks internal exception details.
 - `OpenAIModel` enforces HTTPS and a server-side API key outside loopback (`127.0.0.1`, `::1`, `localhost`).
 - `ScriptedModel` enables deterministic offline CI and unit testing.
+- Built-in adapters validate explicit completion reasons. For older gateways that omit this field, the existing text or tool-call behavior is preserved. Truncated, refused, filtered, null or unrecognized completions raise `AppError("INVALID_OUTPUT")` before the Agent accepts text or invokes tools from that turn. Existing custom models can keep their default completion behavior.
 
 ### Optional local DSH loopback bridge (`DSHBridgeServer`)
 
@@ -131,6 +135,12 @@ Every `durable_workflow` method also has an `asyncio` counterpart (`astart`, `ar
 
 ## Mode 2: HTTP Gateway Client & Local Workflows
 
+Install the stable Python client from the release tag.
+
+```sh
+python3 -m pip install 'dsh-app-sdk @ git+https://github.com/yuhangwu97/dsh-app-sdk.git@v0.1.0#subdirectory=clients/python'
+```
+
 Start the Node.js gateway from the repository root (`npm ci --ignore-scripts --no-audit --no-fund && npm run serve`), then run:
 
 ```sh
@@ -168,11 +178,29 @@ async with AsyncDshClient(url, session) as client:
 | `team(input)` | `RunResult` from the configured team |
 | `search(query, limit=5)` | `list[Passage]` containing `id`, `revision` and `text`. Limit is 1 to 50. |
 | `ask(query, question)` | `Answer` containing `answer` and `citations` with source IDs and revisions |
+| `ask_question(question, *, query=None)` (`main`) | `Answer`, using the question as the query by default |
 | `sync(changes, dry_run=False, report_partial=False)` | `SyncReport` with counts and one result per document |
 | `healthz()` / `readyz()` | `bool` (`True` on 200 `ok`/`ready`, `False` on 503 `unhealthy`/`not_ready`) |
 | `metrics(token=None)` | Prometheus exposition `str` from `GET /metrics` (optional Bearer token) |
 
 Every POST method accepts `on_status` / `on_event` for SSE progress (`"processing"` or `"heartbeat"`) and `request_id` for `X-Request-Id` correlation. Both clients refuse redirects, limit plain HTTP and demo tokens to loopback, and never retry requests.
+
+### Minimal knowledge Q&A from main
+
+Set `DSH_APP_URL` and `DSH_APP_SESSION` for a running gateway with access to your returns policy. From a `main` checkout, install the source as shown above for the in-process example, then run the [Q&A example](examples/ask.py).
+
+```sh
+python3 clients/python/examples/ask.py
+```
+
+In an async service, use the same method inside an async context manager.
+
+```python
+async with AsyncDshClient(url, session) as client:
+    answer = await client.ask_question("How long do I have to return an order?")
+```
+
+Pass `query=` for a distinct search query. Both wrappers forward the existing SSE callbacks and request ID to `ask`. Use `ask(query, question)` with v0.1.0.
 
 ### Publish knowledge & parallel workflows
 
@@ -209,7 +237,9 @@ cd clients/python && python3 -m unittest discover -s tests -v
 
 [DSH App SDK](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/README.zh-CN.md) 是基于 DeepSeek Harness 的开源企业级 AI Agent 应用开发框架。Python SDK 面向 **Python 3.10+**，保持**零外部运行时依赖**（纯标准库），同时支持**进程内模式（In-Process Mode）**与**HTTP 网关模式（HTTP Gateway Mode）**：
 
-### 模式一：纯 Python 进程内 Agent SDK（零 Node.js，同步与 `asyncio` + 可选本地 DSH 回环桥）
+### 模式一：纯 Python 进程内 Agent SDK（main 源码）
+
+进程内工具、Agent、本地知识库、持久化工作流和可选 DSH 桥接适用于 `main` 源码。离线脚本模型无需外部服务，直连模型需配置模型端点，桥接需本地 DSH 子进程。
 
 直接运行离线完整示例（无需启动网关）：
 
@@ -220,6 +250,7 @@ python3 clients/python/examples/inprocess.py
 
 - **身份与受权业务工具（`runtime.py`）**：`Principal(tenant, user)` 与 `identity()` 拒绝空身份（`AppError("DENIED")`）；`tool(...)` 支持同步与异步 `authorize` / `execute`，严格校验有界 JSON Schema（最大深度 4、单对象最多 32 键、总计最多 64 键、禁止开放对象），执行前后双向 TOCTOU `check_access` 复核，输出上限 64 KB，零异常细节泄露。
 - **进程内模型与 Agent 运行时（`agent.py`）**：内置 `DeepSeekModel`、`OpenAIModel`（非回环地址强制 HTTPS 与服务端密钥）与 `ScriptedModel`（离线确定性测试）。`create_agent(...)` 提供同步 `agent.run(...)` 与异步 `await agent.arun(...)`，在纯 Python 进程内执行工具调用循环、白名单校验、`required_tools` 回执校验、`max_model_calls` 上限与超时/取消控制。
+- **模型完成原因**。旧网关完全省略完成原因字段时沿用原有逻辑。内置模型遇到截断、过滤、拒答、显式空值或未知的完成原因时抛出 `AppError("INVALID_OUTPUT")`，本轮文本与工具调用均被丢弃。既有自定义模型可沿用原先的默认行为。
 - **可选本地 DSH 回环桥接（`DSHBridgeServer`）**：绑定临时 `127.0.0.1:0` 端口与单次运行 UUID Bearer 令牌，暴露 `/invoke`（直接派发至 Python 进程内 `tool.invoke`）及模型代理（真实 API Key 永不离开 Python 进程），与 TypeScript 保持一致的宿主-子进程隔离契约。
 - **进程内知识库与带引用问答（`knowledge.py`）**：`text_knowledge` 与 `markdown_knowledge`（租户 + 读者 ACL、乐观 `expected_revision` 冲突检测、与 TypeScript `keywords()` 一致的汉字二元切词 + 词元分词）；`ask_knowledge` / `aask_knowledge` 强制 JSON 引用校验并在生成与自定义校验器后执行 TOCTOU `reload()` / `assert_sources()` 复核。
 - **进程内持久化审批与回执对账（`durable.py`）**：线程安全 `MemoryCheckpointStore`（CAS）与 `durable_workflow`（`.step`、`.approval`、`.start`、`.review`、`.resume`、`.retry`、`.reconcile`、`.status`、`.result` 及完整 `a*` 异步方法），内置 SHA-256 `plan` 摘要、确定性 `idempotency_key`、错误留存 `reconcile_on_error` + `read_receipt` 对账，以及恢复时的历史审批复核。
@@ -228,5 +259,5 @@ python3 clients/python/examples/inprocess.py
 
 在仓库根目录启动 Node.js 网关（`npm ci --ignore-scripts --no-audit --no-fund && npm run serve`）后，可运行 `python3 clients/python/examples/support.py` 或 `DSH_APP_SESSION=demo-editor python3 clients/python/examples/workflow.py`：
 
-- **同步与异步网关客户端**：`Client` 与 `async with AsyncDshClient(...) as client:` 提供 `run`、`chat`、`team`、`search`、`ask`、`sync`、`healthz`、`readyz`、`metrics` 九个方法，支持 SSE 回调、`X-Request-Id` 关联、`SyncConflictError` 部分回执，拒绝重定向且非回环禁止明文 HTTP。
+- **同步与异步网关客户端**。稳定版 `v0.1.0` 提供 `run`、`chat`、`team`、`search`、`ask`、`sync`、`healthz`、`readyz`、`metrics`，支持 SSE 回调、`X-Request-Id` 关联、`SyncConflictError` 部分回执，拒绝重定向且非回环禁止明文 HTTP。主干的同步 `Client` 与异步 `AsyncDshClient` 都新增 `ask_question(question, *, query=None)`。设置 `DSH_APP_URL` 和 `DSH_APP_SESSION` 后，可用主干源码运行 `python3 clients/python/examples/ask.py`。
 - **本地并行工作流**：`Workflow` 与 `AsyncWorkflow` 支持不可变链式 `.step(...)`、`.branch(...)`、`.parallel(tasks, concurrency=4)`，遇错级联取消并发出保留 `__cause__` 的 `StepError`。

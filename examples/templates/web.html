@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>课程手册问答 · DSH App SDK</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; background: #f5f7fa; color: #162b40; font: 16px/1.65 system-ui,sans-serif }
+  main { width: min(680px, 92%); margin: 12vh auto }
+  h1 { font-size: 30px; margin: .4em 0 }
+  small { color: #11635c; font-weight: 600; letter-spacing: .06em }
+  p { color: #526479; margin: 0 0 20px }
+  form { display: flex; gap: 10px }
+  input, button { border-radius: 8px; padding: 12px 16px; font: inherit }
+  input { flex: 1; min-width: 0; border: 1px solid #aebfcf }
+  button { background: #09675e; color: white; border: 0; cursor: pointer }
+  output { display: block; margin-top: 24px; white-space: pre-wrap; overflow-wrap: anywhere }
+  output:not(:empty) { background: white; border-left: 3px solid #09675e; padding: 20px }
+</style>
+<main>
+  <small>DSH APP SDK · 离线示例</small>
+  <h1>课程手册问答</h1>
+  <p>本地资料仅含一条退课规定。命中时，脚本模型会返回原文和引用。</p>
+  <form>
+    <input aria-label="问题" required value="退课申请要提前多久提交？">
+    <button>提问</button>
+  </form>
+  <output aria-live="polite"></output>
+</main>
+<script type="module">
+  import { createClient } from './client.js'
+
+  const app = createClient({ mode: 'ask', baseURL: location.origin, token: () => 'local-demo' })
+  const form = document.querySelector('form')
+  const button = document.querySelector('button')
+  const output = document.querySelector('output')
+  let active
+  form.onsubmit = async event => {
+    event.preventDefault()
+    if (active) return active.abort()
+    active = new AbortController()
+    button.textContent = '取消'
+    output.textContent = '正在查询…'
+    try {
+      const question = form.querySelector('input').value
+      for await (const event of app.stream(question, { signal: active.signal })) {
+        if (event.type !== 'result') continue
+        const { text, citations } = event.result
+        output.textContent = text + '\n来源　' + citations.map(c => c.id + ' · v' + c.revision).join('、')
+      }
+    } catch (error) {
+      output.textContent = active.signal.aborted ? '已取消查询'
+        : error.code === 'INSUFFICIENT_EVIDENCE' ? '未找到相关依据，请尝试询问退课规定。'
+        : '查询失败　' + (error.code || '网络异常')
+    } finally {
+      active = undefined
+      button.textContent = '提问'
+    }
+  }
+</script>
+</html>

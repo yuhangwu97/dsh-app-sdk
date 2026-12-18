@@ -310,6 +310,24 @@ class Client:
             "ask", {"query": query, "question": question}, cb, _answer, request_id=request_id
         )
 
+    def ask_question(
+        self,
+        question: str,
+        *,
+        query: str | None = None,
+        on_status: StatusCallback | None = None,
+        on_event: StatusCallback | None = None,
+        request_id: str | None = None,
+    ) -> Answer:
+        """Ask a question, using it as the search query by default."""
+        return self.ask(
+            question if query is None else query,
+            question,
+            on_status=on_status,
+            on_event=on_event,
+            request_id=request_id,
+        )
+
     def sync(
         self,
         changes: Sequence[KnowledgeChange],

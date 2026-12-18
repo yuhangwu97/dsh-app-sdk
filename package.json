@@ -35,6 +35,18 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./app": {
+      "types": "./dist/gateway/app-entry.d.ts",
+      "import": "./dist/gateway/app-entry.js"
+    },
+    "./client": {
+      "types": "./dist/gateway/client.d.ts",
+      "import": "./dist/gateway/client.js"
+    },
+    "./vercel": {
+      "types": "./dist/gateway/vercel.d.ts",
+      "import": "./dist/gateway/vercel.js"
+    },
     "./testing": {
       "types": "./dist/testing.d.ts",
       "import": "./dist/testing.js"
