@@ -29,6 +29,7 @@ const icons = {
   activity: 'M3 12h4l2.5-7 5 14 2.5-7h4',
   boxes: 'M12 2 4 6v6l8 4 8-4V6l-8-4ZM4 12l8 4 8-4M12 16v6M4 12v6l8 4 8-4v-6',
   rocket: 'M14 4c3 0 6 1 6 1s1 3 1 6c0 4-3.5 7-7 8l-3-3c1-3.5 4-7 8-7ZM9 15l-4 4m2-7-3 1 2 2m7 5 1-3-2-2',
+  refresh: 'M3 12a9 9 0 0 1 15.5-6.3L21 8m0-5v5h-5M21 12a9 9 0 0 1-15.5 6.3L3 16m0 5v-5h5',
 }
 
 export const icon = (name) =>
@@ -78,6 +79,7 @@ export function renderShell({
 <script>try{const s=localStorage.getItem('dsh-app-theme');document.documentElement.dataset.theme=s||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
 <link rel="stylesheet" href="${base}assets/site.css">
 ${path === '' ? '<link rel="stylesheet" href="' + base + 'assets/home.css">' : ''}
+${path === 'preview/' ? '<link rel="stylesheet" href="' + base + 'assets/preview.css">' : ''}
 ${path.startsWith('docs/') ? '<link rel="stylesheet" href="' + base + 'assets/docs.css">' : ''}
 <script type="module" src="${base}assets/site.js"></script></head>
 <body>
@@ -457,127 +459,654 @@ export function landing(c) {
 }
 
 export function preview(c) {
-  const { t, base, home, version, release, receipts, esc, github, download } = c
-  const assets = ['standard', 'expired', 'retry', 'denied']
-  const cases = t(
-    ['正常退货', '超过期限', '临时繁忙', '无权访问'],
-    ['Eligible', 'Expired', 'Retry', 'No access'],
-  )
-  const options = [
+  const { t, base, home, version, release, receipts, esc, github, download, npm, highlight } = c
+  const suffix = version.slice(1)
+  const whlName = 'dsh_app_sdk-' + suffix.replace('-dev.', '.dev') + '-py3-none-any.whl'
+  const javaZip = 'dsh-app-java-' + suffix + '.zip'
+  const liveTagUrl = github + '/releases/tag/v' + npm.version
+
+  const presets = [
+    {
+      id: 'standard',
+      pill: 'PASS',
+      kind: 'pass',
+      title: t('A41 正常可退', 'A41 Eligible'),
+      desc: t('lin · 签收 3 天 / 7 天政策 → 剩余 4 天', 'lin · 3d delivered / 7d window → 4d left'),
+    },
+    {
+      id: 'expired',
+      pill: 'RULE',
+      kind: 'rule',
+      title: t('B12 超期拒退', 'B12 Window Closed'),
+      desc: t('lin · 签收 9 天 / 7 天政策 → 业务规则拦截', 'lin · 9d delivered / 7d window → rule closed'),
+    },
+    {
+      id: 'retry',
+      pill: 'RETRY',
+      kind: 'retry',
+      title: t('繁忙自动重试', 'Transient Retry'),
+      desc: t('policy 遇 TENANT_BUSY → 仅重试幂等只读 2×', 'policy hits TENANT_BUSY → idempotent read retries 2×'),
+    },
+    {
+      id: 'denied',
+      pill: 'DENIED',
+      kind: 'denied',
+      title: t('越权访问拦截', 'Access Denied'),
+      desc: t('other 查 A41 → delivery 拒退并取消并发分支', 'other queries A41 → DENIED cancels sibling & skips draft'),
+    },
+  ]
+
+  const initialTs = `import { dag, textKnowledge } from '@yuhangwu97/dsh-app-sdk'
+
+const principal = { tenant: 'shop', user: 'lin' }
+const flow = dag({ concurrency: 2 })
+  .node('policy', [], async ({ principal, signal }) => {
+    const [p] = await knowledge.search('returns', principal, 1)
+    if (p?.revision !== '1') throw new AppError('INSUFFICIENT_EVIDENCE')
+    return { source: p.id, days: 7 }
+  }, { retry: { idempotentRead: true, on: ['TENANT_BUSY'], maxAttempts: 2 } })
+  .node('delivery', [], ({ principal }) => lookupOrder(principal, 'A41'))
+  .node('draft', ['policy', 'delivery'], ({ deps }) => ({
+    remaining: Math.max(0, deps.policy.days - deps.delivery),
+    source: deps.policy.source,
+  }))
+
+const { results, trace } = await flow.run(null, principal)`
+
+  const initialGo = `package main
+
+import (
+  "context"
+  dsh "github.com/yuhangwu97/dsh-app-sdk/clients/go"
+)
+
+func main() {
+  client := dsh.NewClient(dsh.Config{BaseURL: "http://127.0.0.1:4010", Token: token})
+  res, err := client.RunWorkflow(context.Background(), dsh.WorkflowRequest{
+    Workflow:  "support-returns",
+    Principal: dsh.Principal{Tenant: "shop", User: "lin"},
+    Input:     map[string]any{"order": "A41", "fault": "none"},
+  })
+  // Host enforces identity(), Authorize() and returns trace + citations
+  _, _ = res, err
+}`
+
+  const initialPy = `from dsh_app_sdk import DshClient, Principal
+
+client = DshClient(base_url="http://127.0.0.1:4010", token=token)
+run = client.run_workflow(
+    workflow="support-returns",
+    principal=Principal(tenant="shop", user="lin"),
+    payload={"order": "A41", "fault": "none"},
+)
+# Inspect structured DAG trace, citation revision and receipt
+print(run.output, run.citations, run.trace)`
+
+  const initialJava = `import io.github.yuhangwu97.dsh.DshClient;
+import io.github.yuhangwu97.dsh.Principal;
+import java.util.Map;
+
+var client = DshClient.create("http://127.0.0.1:4010", token);
+var result = client.runWorkflow(
+    "support-returns",
+    new Principal("shop", "lin"),
+    Map.of("order", "A41", "fault", "none")
+);
+// Typed trace, revision-verified citations & boundary receipts
+System.out.println(result.trace());`
+
+  const codeTabs = [
+    ['ts', 'TypeScript', 'typescript', 'Node.js 24.9+ · ESM', initialTs],
+    ['go', 'Go', 'go', 'Go 1.22+ · clients/go', initialGo],
+    ['py', 'Python', 'python', 'Python 3.10+ · HTTP Gateway', initialPy],
+    ['java', 'Java 17', 'java', 'Java 17+ · Typed Client', initialJava],
+  ]
+
+  const coreLabs = [
     [
-      'check',
-      'acceptance',
-      '企业验收中心',
-      'Enterprise checks',
-      '打开本地报告，筛选失败项与上线前的待验项。',
-      'Open a local report and filter failures or missing target checks.',
-    ],
-    [
-      'order',
-      'pilots',
-      '行业试点与连接器',
-      'Industry pilots and connectors',
-      '从九个行业示例中选一个，用自己的业务数据源替换合成记录。',
-      'Start with one of nine scenarios and connect your records.',
-    ],
-    [
-      'book',
-      'quality',
-      '知识验收实验室',
-      'Knowledge test lab',
-      '导入测试集，切换身份和日期，找出越权或过期的结果。',
-      'Import fixtures, switch readers and dates, and catch unauthorized results.',
+      'workflow',
+      'workflow',
+      'DAG → 4 Langs',
+      '可视化工作流编排',
+      'Visual Workflow Builder',
+      '在画布上连接并行节点与重试策略，实时试跑并一键导出 TypeScript、Go、Python 或 Java 17 项目。',
+      'Connect parallel nodes and retry policies, dry-run in-browser, and export runnable Go, Python, Java or Node.js projects.',
     ],
     [
       'source',
       'connect',
-      '多语言插件示例',
-      'Plugin starters',
-      '选择插件和语言，下载 Go、Python、Java 或 Node.js 项目。',
-      'Pick a plugin and download a Go, Python, Java or Node.js starter.',
+      'Plugin Starters',
+      '多语言插件示例生成器',
+      'Multi-Language Plugin Starters',
+      '选择兼容的 npm / GitHub DSH 插件与目标语言，自动生成带兼容性校验脚本的可运行脚手架。',
+      'Pick a compatible npm or GitHub DSH plugin and download a Go, Python, Java or Node.js starter with automated checks.',
     ],
     [
-      'workflow',
-      'workflow',
-      '可视化工作流',
-      'Workflow builder',
-      '连接节点并试跑，导出 Go、Python、Java 或 Node.js 项目。',
-      'Build and test a graph. Export Go, Python, Java or Node.js projects.',
+      'book',
+      'quality',
+      'ACL & Freshness',
+      '知识检索验收实验室',
+      'Knowledge Retrieval Lab',
+      '导入评测集，切换读者身份、租户和生效日期，定位漏检、过期政策版本与越权召回风险。',
+      'Import evaluation fixtures, switch principals and dates, and catch stale policy revisions or cross-tenant leaks.',
     ],
     [
       'boxes',
       'templates',
-      '企业应用模板',
-      'Enterprise templates',
-      '改写知识助手、智能客服或审批助手的示例数据，下载可运行项目。',
-      'Customize and download a knowledge, customer service or approval assistant.',
+      '3 Enterprise Apps',
+      '企业应用模板中心',
+      'Enterprise App Templates',
+      '直接改写知识助手、智能客服或审批助手的业务规则与数据，下载完整可运行的项目包。',
+      'Customize sample records and policies for knowledge, customer service or approval assistants and export a ready project.',
     ],
+  ]
+
+  const opsLabs = [
     [
       'plug',
       'plugins',
-      '插件市场',
-      'Plugin directory',
-      '按来源、关键词和分类筛选保留的社区目录快照。',
-      'Filter the archived community snapshot by source, keyword or category.',
+      'Directory',
+      '插件市场目录',
+      'Plugin Directory',
+      '按来源、关键词和分类检索已验证的社区插件目录快照。',
+      'Browse and filter the archived community plugin directory by source, keyword or category.',
+      true,
     ],
     [
       'shield',
       'compatibility',
+      'Batch Verify',
       '插件兼容性认证',
-      'Plugin compatibility',
-      '选择多个插件，批量验证安装和调用，从报告筛出失败项。',
-      'Batch check plugins, inspect calls and filter failures in local reports.',
+      'Plugin Compatibility',
+      '批量核验插件安装、工具发现与真实调用，筛查失败报告。',
+      'Batch-check plugin installs, tool discovery and calls, and filter failures in local reports.',
+      false,
     ],
     [
-      'book',
+      'check',
+      'acceptance',
+      'Release Gate',
+      '企业验收中心',
+      'Enterprise Acceptance',
+      '载入本地验收报告，区分合成校验项与上线前目标环境必验项。',
+      'Inspect local verification reports and separate synthetic checks from target-environment gates.',
+      false,
+    ],
+    [
+      'order',
+      'pilots',
+      '9 Verticals',
+      '行业试点与连接器',
+      'Industry Pilots & Connectors',
+      '从九个行业场景起步，用飞书、Gitea、OpenAPI 或 PostgreSQL 替换合成数据。',
+      'Start from nine industry pilots and swap synthetic fixtures with Feishu, Gitea, OpenAPI or PostgreSQL.',
+      false,
+    ],
+    [
+      'layers',
+      'deploy',
+      'Docker Compose',
+      '企业私有化部署',
+      'Private Deployment',
+      '下载 Docker Compose 私有部署包，验收双租户隔离、授权与持久化。',
+      'Download the Docker Compose deployment kit and verify dual-tenant isolation, grants and persistence.',
+      false,
+    ],
+    [
+      'activity',
       'knowledge',
+      'ZH Workbench',
       '知识库验收台',
-      'Knowledge check',
-      '切换客户和员工身份，检查召回、漏检和越权结果。',
-      'Test retrieval and access across customer and staff identities. Chinese UI.',
+      'Knowledge Check',
+      '切换客户与内部员工身份，直观核对召回命中、漏检与越权边界。',
+      'Switch customer and staff identities to audit recall, misses and access boundaries (Chinese UI).',
+      true,
     ],
   ]
-  const suffix = version.slice(1)
-  return `<main class="wrap compact preview" id="main">
-  <div class="intro"><a class="tag" href="${release}"><i></i><span>GitHub ${version}</span>${icon('open')}</a>
-  <h1>${t('开发预览', 'Developer preview')}</h1>
-  <p>${t('在浏览器里编排工作流、选用社区插件，或从一个可运行的业务模板开始。无需账号和模型密钥。', 'Build a workflow, explore plugins or start from a runnable application. No account or model key required.')}</p>
-  <nav class="jump"><a href="${home}docs/enterprise-guide/">${t('企业接入与验收', 'Enterprise pilot guide')} ${icon('arrow')}</a><a href="${home}preview/deploy/">${t('企业私有化部署', 'Private deployment')} ${icon('arrow')}</a><a href="#trial">${t('试跑售后流程', 'Try a workflow')} ${icon('down')}</a><a href="#downloads">${t('下载 SDK', 'Download SDK')} ${icon('download')}</a></nav></div>
-  <section class="labs">${options.map(([image, key, zh, en, cz, ce]) => `<a href="${['plugins', 'knowledge'].includes(key) ? base : home}preview/${key}/"><span class="icon-well sm">${icon(image)}</span><h2>${t(zh, en)} ${icon('arrow')}</h2><p>${t(cz, ce)}</p></a>`).join('')}</section>
-  <div class="tryout" id="trial"><div><h2>${t('试跑售后工作流', 'Run a support workflow')}</h2>
-  <p>${t('浏览器实际执行 SDK 的 dag() 和文本检索。使用合成订单和固定规则，不连接模型、生产接口或第三方插件。', 'The SDK’s dag() and text retrieval run in your browser against synthetic orders and fixed rules. No model, production API or plugin runs here.')}</p>
-  <fieldset id="cases"><legend>${t('切换场景即可运行', 'Choose a scenario to run')}</legend>
-  ${cases.map((label, i) => `<button type="button" data-case="${assets[i]}" aria-pressed="${i === 0}">${label}</button>`).join('')}</fieldset>
-  <p id="explain"></p><a class="more" href="${home}articles/workflows/">${t('理解并行、重试与恢复', 'Learn about retries and recovery')} ${icon('arrow')}</a></div>
-  ${demo(t, true)}</div>
-  <section class="trace"><div class="section-title"><h3>${t('执行记录', 'Execution trace')}</h3><a href="${github}/blob/main/site/demo.ts">${t('示例源码', 'View example')} ${icon('open')}</a></div>
-  <div class="table-scroll"><table><thead><tr>${t(
-    ['节点', '状态', '尝试次数', '耗时'],
-    ['Step', 'Status', 'Attempts', 'Elapsed'],
-  )
-    .map((label) => '<th>' + label + '</th>')
-    .join('')}</tr></thead>
-  <tbody id="trace"></tbody></table></div></section>
-  <section class="evidence"><div class="section-title"><h2>${t('社区插件历史回执', 'Community plugin history')}</h2><a href="${base}assets/community-checks.json">JSON ${icon('open')}</a></div>
-  <p>${c.communityDate} · ${receipts.calls.length} ${t('次历史调用，展开可查看固定来源、参数和原始返回值。', 'recorded calls. Expand each entry for the source, inputs and original output.')}
-  <a href="${base}preview/plugins/offline.html">${t('离线目录', 'The offline directory')}</a>${t('保留当时的社区快照。本次另行验证了固定版本的插件，见', ' preserves a community snapshot. See the separate pinned plugin checks for')} <a href="${home}preview/compatibility/#release">SDK ${version} ${t('兼容性报告', 'compatibility')} ${icon('arrow')}</a></p>
-  ${receipts.calls.map((call) => `<details><summary><code>${esc(call.tool)}</code> <span>${esc(call.selector.split('#')[0])}</span></summary><pre>${esc(call.selector)}<br>${esc(JSON.stringify(call.args))}<br>${esc(call.text)}</pre><a class="more" href="${home}preview/connect/#${encodeURIComponent(call.selector)}">${t('生成示例项目', 'Get starter project')} ${icon('arrow')}</a></details>`).join('')}
-  <a class="more" href="${home}articles/plugins/">${t('复现一次真实插件调用', 'Reproduce a plugin call')} ${icon('arrow')}</a></section>
-  <section class="downloads install-card" id="downloads">${sdkInstall(c)}</section>
-  <section class="downloads install-card"><h2>GitHub Releases · ${version}</h2>
-  <p>${t('以下下载文件和在线生成项目的 SDK 均固定在', 'The archives below and the SDK in browser-generated projects are pinned to')} ${version}${t('。Python 和 Java 可使用下方归档，PyPI 与 Maven Central 尚未上架。', '. Use the archives for Python and Java. Publication on PyPI and Maven Central is pending.')}</p>
-  <p>${t('官方 DeepSeek 端点和生产级多租户隔离仍需实测。', 'Hosted DeepSeek evaluation and production tenant isolation still require verification.')} <a href="${home}docs/production/">${t('六项生产验收', 'Production checks')}</a></p>
-  <nav>${[
-    ['Node.js · TGZ', download + archiveName(suffix)],
-    ['Python · WHL', download + 'dsh_app_sdk-' + suffix.replace('-dev.', '.dev') + '-py3-none-any.whl'],
-    ['Java · ZIP', download + 'dsh-app-java-' + suffix + '.zip'],
-    ['Go · ' + version, home + 'docs/go/'],
-    ['SHA256SUMS', download + 'SHA256SUMS'],
+
+  const wire = `<svg class="pg-wire" viewBox="0 0 400 28" preserveAspectRatio="none" aria-hidden="true"><path d="M200 0V6Q200 14 190 14H110Q100 14 100 22V28M200 6Q200 14 210 14H290Q300 14 300 22V28"/><circle cx="200" cy="6" r="2.8"/></svg>`
+  const wireFlip = `<svg class="pg-wire flip" viewBox="0 0 400 28" preserveAspectRatio="none" aria-hidden="true"><path d="M200 0V6Q200 14 190 14H110Q100 14 100 22V28M200 6Q200 14 210 14H290Q300 14 300 22V28"/><circle cx="200" cy="6" r="2.8"/></svg>`
+
+  const langInstallTabs = [
+    {
+      id: 'ts',
+      label: 'TypeScript',
+      runtime: 'Node.js 24.9+ · npm',
+      desc: t(
+        '直接安装已发布到 npm 的核心 SDK，零原生依赖，支持子路径按层导入。',
+        'Install the published core SDK directly from npm with modular subpath exports.',
+      ),
+      cmd: `npm install --save-exact @yuhangwu97/dsh-app-sdk@${npm.version}\nnpx --no-install dsh-app console --demo`,
+      links: [
+        [home + 'docs/quickstart/', t('快速开始指南', 'Quickstart guide'), 'arrow'],
+        [liveTagUrl, 'GitHub v' + npm.version, 'open'],
+      ],
+    },
+    {
+      id: 'go',
+      label: 'Go 1.22+',
+      runtime: 'Go Module · clients/go/v' + npm.version,
+      desc: t(
+        '通过官方 Go 模块接入宿主 HTTP 网关，内置强类型 Principal、SSE 流与重试语义。',
+        'Install the official Go client module to call the trusted Node.js gateway with typed principals and SSE streaming.',
+      ),
+      cmd: `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v${npm.version}`,
+      links: [
+        [home + 'docs/go/', t('Go 接入文档', 'Go SDK guide'), 'arrow'],
+        [github + '/releases/tag/clients/go/v' + npm.version, 'clients/go/v' + npm.version, 'open'],
+      ],
+    },
+    {
+      id: 'py',
+      label: 'Python 3.10+',
+      runtime: 'Wheel · ' + version,
+      desc: t(
+        '下载固定版 Python Wheel 离线安装包（PyPI 尚未上架），安装前可核对 SHA256SUMS。',
+        'Install from the pinned release wheel archive (PyPI publication pending) after verifying SHA256SUMS.',
+      ),
+      cmd: `curl -LO ${download}${whlName}\npip install ./${whlName}`,
+      links: [
+        [download + whlName, t('下载 WHL', 'Download WHL'), 'download'],
+        [home + 'docs/python/', t('Python 接入文档', 'Python guide'), 'arrow'],
+      ],
+    },
+    {
+      id: 'java',
+      label: 'Java 17',
+      runtime: 'Archive · ' + version,
+      desc: t(
+        '下载固定版 Java 17 客户端归档（Maven Central 尚未上架），内置同步/流式网关调用示例。',
+        'Download the pinned Java 17 client archive (Maven Central pending) with typed gateway examples.',
+      ),
+      cmd: `curl -LO ${download}${javaZip}\nunzip ${javaZip} -d ./dsh-app-java`,
+      links: [
+        [download + javaZip, t('下载 ZIP', 'Download ZIP'), 'download'],
+        [home + 'docs/java/', t('Java 接入文档', 'Java guide'), 'arrow'],
+      ],
+    },
   ]
-    .map(
-      ([label, url]) =>
-        `<a class="btn" href="${url}">${label} ${icon(url.startsWith(download) ? 'download' : 'arrow')}</a>`,
-    )
-    .join('')}</nav>
-  <a class="more" href="${home}docs/distribution/">${t('各语言安装方法', 'Installation instructions')} ${icon('arrow')}</a></section></main>`
+
+  return `<main class="wrap preview-page" id="main">
+  <section class="pg-hero" aria-labelledby="pg-hero-title">
+    <div class="pg-hero-copy">
+      <div class="pg-badges">
+        <a class="pg-badge pg-badge-live" href="${liveTagUrl}"><i></i><span>@yuhangwu97/dsh-app-sdk@${npm.version} · npm LIVE</span>${icon('open')}</a>
+        <a class="pg-badge" href="${release}"><span>${t('预览资产', 'Preview assets')} ${version}</span>${icon('open')}</a>
+        <span class="pg-badge">${icon('shield')}<span>${t('零 API Key · 浏览器真实执行', '0 API Keys · Real Browser DAG')}</span></span>
+      </div>
+      <h1 id="pg-hero-title">${t('SDK 交互式演练场', 'Interactive SDK Playground')}</h1>
+      <p>${t('在浏览器里真实执行 SDK 的 dag() 并发编排、知识版本检索与越权中断机制，同步预览四语言代码与安全边界核验。', 'Execute the real dag() engine, revision-checked knowledge retrieval, and mid-flight access denial right in your browser—with synced 4-language code and live security boundary receipts.')}</p>
+    </div>
+    <nav class="pg-jump" aria-label="${t('演练场快捷跳转', 'Playground quick links')}">
+      <a href="#labs">${icon('boxes')}${t('开发实验室', 'Labs Hub')}</a>
+      <a href="#receipts">${icon('plug')}${t('插件回执', 'Plugin Receipts')}</a>
+      <a href="#downloads">${icon('download')}${t('多语言安装', '4-Lang Install')}</a>
+      <a href="${home}docs/enterprise-guide/">${icon('shield')}${t('企业接入与验收', 'Enterprise Guide')}</a>
+    </nav>
+  </section>
+
+  <section class="pg-shell" id="trial" aria-label="${t('交互式 SDK 演练场', 'Interactive SDK Playground')}">
+    <div class="pg-topbar">
+      <div class="pg-topbar-left">
+        <div class="window-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+        <span class="pg-title-chip">${icon('workflow')} <span>${t('售后退货工作流 · Live Runtime', 'Support Return Workflow · Live Runtime')}</span></span>
+        <span class="pg-live-pill"><i></i><span>LIVE · REAL dag()</span></span>
+      </div>
+      <div class="pg-topbar-right">
+        <span id="pg-status" class="pg-status-readout pg-nums" role="status">${t('就绪 · 合成订单', 'Ready · synthetic orders')}</span>
+        <button type="button" id="pg-reset" class="pg-btn-ghost">${icon('refresh')}<span>${t('重置', 'Reset')}</span></button>
+        <button type="button" id="pg-run" class="pg-btn-run">${icon('play')}<span>${t('运行工作流', 'Run Workflow')}</span></button>
+      </div>
+    </div>
+
+    <div class="pg-split">
+      <div class="pg-pane-left">
+        <div>
+          <div class="pg-block-head">
+            <span class="pg-block-label">${t('01 / 选择预设场景', '01 / Scenario Presets')}</span>
+            <span class="pg-block-hint">${t('点击即刻在浏览器执行', 'Click to execute live')}</span>
+          </div>
+          <div class="pg-presets" role="group" aria-label="${t('预设场景', 'Scenario presets')}">
+            ${presets
+              .map(
+                (p, i) => `<button type="button" class="pg-preset" data-pg-scenario="${p.id}" aria-pressed="${i === 0}">
+                  <span class="pg-preset-top"><strong>${p.title}</strong><span class="pg-pill" data-kind="${p.kind}">${p.pill}</span></span>
+                  <small>${p.desc}</small>
+                </button>`,
+              )
+              .join('')}
+          </div>
+        </div>
+
+        <div>
+          <div class="pg-block-head">
+            <span class="pg-block-label">${t('02 / 交互式上下文控制', '02 / Context & Fault Controls')}</span>
+            <span class="pg-block-hint">${t('实时联动代码与执行图', 'Syncs live with code & DAG')}</span>
+          </div>
+          <div class="pg-controls">
+            <div class="pg-control-group">
+              <label>${t('调用身份 Principal', 'Principal')}</label>
+              <div class="pg-seg" role="group" aria-label="${t('选择身份', 'Select principal')}">
+                <button type="button" data-pg-user="lin" aria-pressed="true">lin</button>
+                <button type="button" data-pg-user="other" aria-pressed="false">other</button>
+                <button type="button" data-pg-user="invalid" aria-pressed="false">${t('无效', 'empty')}</button>
+              </div>
+            </div>
+            <div class="pg-control-group">
+              <label>${t('订单对象 Order', 'Order')}</label>
+              <div class="pg-seg" role="group" aria-label="${t('选择订单', 'Select order')}">
+                <button type="button" data-pg-order="A41" aria-pressed="true">A41 · 3d</button>
+                <button type="button" data-pg-order="B12" aria-pressed="false">B12 · 9d</button>
+              </div>
+            </div>
+            <div class="pg-control-group">
+              <label>${t('故障注入 Fault', 'Fault')}</label>
+              <div class="pg-seg" role="group" aria-label="${t('选择故障模式', 'Select fault mode')}">
+                <button type="button" data-pg-fault="none" aria-pressed="true">${t('正常', 'None')}</button>
+                <button type="button" data-pg-fault="busy" aria-pressed="false">BUSY 2×</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="pg-codebox" data-tabs>
+          <div class="pg-code-head">
+            <div role="tablist" aria-label="${t('四语言 SDK 代码视图', '4-language SDK code view')}">
+              ${codeTabs
+                .map(
+                  ([id, label], i) =>
+                    `<button type="button" role="tab" id="pg-code-tab-${id}" aria-controls="pg-code-panel-${id}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}">${label}</button>`,
+                )
+                .join('')}
+            </div>
+            <a class="pg-code-src" href="${github}/blob/main/site/demo.ts">site/demo.ts ${icon('open')}</a>
+          </div>
+          ${codeTabs
+            .map(
+              ([id, , lang, runtime, code], i) => `<section class="snippet" role="tabpanel" id="pg-code-panel-${id}" aria-labelledby="pg-code-tab-${id}"${i ? ' hidden' : ''}>
+                <div><span>${runtime}</span><button type="button" class="copy" aria-live="polite">${icon('copy')}${t('复制', 'Copy')}</button></div>
+                <pre tabindex="0"><code id="pg-code-${id}">${highlight(code, lang)}</code></pre>
+              </section>`,
+            )
+            .join('')}
+        </div>
+      </div>
+
+      <div class="pg-pane-right">
+        <div class="pg-dag-stage">
+          <div class="pg-prompt-row">
+            <div class="pg-prompt-pill">${icon('user')}<span id="pg-prompt">${t('订单 A41 还能退货吗？', 'Can I still return order A41?')}</span></div>
+            <span id="pg-principal" class="pg-principal-chip">tenant: shop · user: lin</span>
+          </div>
+          ${wire}
+          <div class="pg-dag-parallel">
+            <article class="pg-node" data-pg-node="policy" data-status="succeeded">
+              <div class="pg-node-head">
+                <span class="pg-node-title">${icon('book')}<span>policy · ${t('政策检索', 'Policy')}</span></span>
+                <span class="pg-node-badges">
+                  <span class="pg-node-attempt pg-nums" data-pg-attempt="policy" hidden>1×</span>
+                  <span class="pg-node-state" data-pg-state="policy">SUCCEEDED</span>
+                </span>
+              </div>
+              <strong class="pg-node-value" data-pg-val="policy">${t('签收后 7 天内可退', '7-day return window')}</strong>
+              <div class="pg-bar"><i data-pg-bar="policy" style="width: 58%"></i></div>
+              <div class="pg-node-foot">
+                <span>knowledge.search</span>
+                <span class="pg-nums" data-pg-ms="policy">150 ms</span>
+              </div>
+            </article>
+
+            <article class="pg-node" data-pg-node="delivery" data-status="succeeded">
+              <div class="pg-node-head">
+                <span class="pg-node-title">${icon('order')}<span>delivery · ${t('订单查询', 'Order')}</span></span>
+                <span class="pg-node-badges">
+                  <span class="pg-node-attempt pg-nums" data-pg-attempt="delivery" hidden>1×</span>
+                  <span class="pg-node-state" data-pg-state="delivery">SUCCEEDED</span>
+                </span>
+              </div>
+              <strong class="pg-node-value" data-pg-val="delivery">${t('已签收 3 天', 'Delivered 3 days ago')}</strong>
+              <div class="pg-bar"><i data-pg-bar="delivery" style="width: 100%"></i></div>
+              <div class="pg-node-foot">
+                <span>orders.lookup</span>
+                <span class="pg-nums" data-pg-ms="delivery">260 ms</span>
+              </div>
+            </article>
+          </div>
+          ${wireFlip}
+          <article class="pg-node pg-node-draft" data-pg-node="draft" data-status="succeeded">
+            <div class="pg-node-head">
+              <span class="pg-node-title">${icon('workflow')}<span>draft · ${t('规则计算与回复', 'Rule Calc & Draft')}</span></span>
+              <span class="pg-node-badges">
+                <span class="pg-node-attempt pg-nums" data-pg-attempt="draft" hidden>1×</span>
+                <span class="pg-node-state" data-pg-state="draft">SUCCEEDED</span>
+              </span>
+            </div>
+            <strong class="pg-node-value" data-pg-val="draft">${t('还可在 4 天内申请退货', '4 days left to request a return')}</strong>
+            <div class="pg-bar"><i data-pg-bar="draft" style="width: 12%"></i></div>
+            <div class="pg-node-foot">
+              <span>rules.evaluateReturnWindow</span>
+              <span class="pg-nums" data-pg-ms="draft">1 ms</span>
+            </div>
+          </article>
+        </div>
+
+        <div class="pg-inspector" data-tabs>
+          <div class="pg-inspector-tabs" role="tablist" aria-label="${t('运行结果检查器', 'Execution output inspector')}">
+            <button type="button" role="tab" id="pg-out-tab-result" aria-controls="pg-out-panel-result" aria-selected="true" tabindex="0">${icon('check')}<span>${t('结果与引用', 'Result & Citations')}</span></button>
+            <button type="button" role="tab" id="pg-out-tab-trace" aria-controls="pg-out-panel-trace" aria-selected="false" tabindex="-1">${icon('activity')}<span>${t('回执与 Trace', 'Trace & Receipts')}</span></button>
+            <button type="button" role="tab" id="pg-out-tab-security" aria-controls="pg-out-panel-security" aria-selected="false" tabindex="-1">${icon('shield')}<span>${t('安全边界核验', 'Security Boundaries')}</span></button>
+          </div>
+
+          <section class="pg-inspector-panel" role="tabpanel" id="pg-out-panel-result" aria-labelledby="pg-out-tab-result">
+            <div id="pg-verdict" class="pg-verdict" data-tone="ok">
+              <span class="pg-verdict-icon" aria-hidden="true">${icon('check')}</span>
+              <div class="pg-verdict-body">
+                <strong id="pg-verdict-title">${t('订单 A41 符合退货条件，剩余 4 天可申请', 'Order A41 is eligible · 4 days remaining')}</strong>
+                <p id="pg-verdict-desc">${t('本人订单 A41 已签收 3 天，政策允许签收后 7 天内退货。两个只读分支并行完成，草稿已附带政策版本引用。', 'Order A41 arrived 3 days ago within the 7-day policy window. Both read nodes ran in parallel and the draft cites the verified policy revision.')}</p>
+              </div>
+            </div>
+
+            <div class="pg-citation-card">
+              <div class="pg-citation-head">
+                <button type="button" id="pg-cite-btn" class="pg-cite-btn" aria-pressed="true">${icon('book')}<span>returns#p1 · rev 1</span></button>
+                <span id="pg-cite-meta" class="pg-cite-meta pg-nums">${t('规则：7 天 − 3 天 = 剩余 4 天', 'Rule: 7d − 3d = 4d remaining')}</span>
+              </div>
+              <blockquote id="pg-cite-quote" class="pg-cite-quote" data-highlighted="true">“Returns are accepted within 7 days of delivery.”</blockquote>
+            </div>
+
+            <div class="pg-panel-foot">
+              <span>${t('浏览器真实运行 src/orchestration/dag.ts 与内存知识适配器', 'Powered by src/orchestration/dag.ts + textKnowledge()')}</span>
+              <a href="${home}articles/workflows/">${t('理解并行、重试与恢复', 'Retries & cancellation deep dive')} ${icon('arrow')}</a>
+            </div>
+          </section>
+
+          <section class="pg-inspector-panel" role="tabpanel" id="pg-out-panel-trace" aria-labelledby="pg-out-tab-trace" hidden>
+            <div class="pg-trace-wrap">
+              <table class="pg-trace-table">
+                <thead>
+                  <tr>${t(['节点', '状态', '尝试次数', '耗时'], ['Step', 'Status', 'Attempts', 'Duration']).map((h) => `<th>${h}</th>`).join('')}</tr>
+                </thead>
+                <tbody id="pg-trace-body"></tbody>
+              </table>
+            </div>
+            <div class="snippet pg-receipt-json">
+              <div><span>Structured Receipt · JSON</span><button type="button" class="copy" aria-live="polite">${icon('copy')}${t('复制', 'Copy')}</button></div>
+              <pre tabindex="0"><code id="pg-receipt-code">{}</code></pre>
+            </div>
+          </section>
+
+          <section class="pg-inspector-panel" role="tabpanel" id="pg-out-panel-security" aria-labelledby="pg-out-tab-security" hidden>
+            <div id="pg-sec-list" class="pg-sec-list"></div>
+            <div class="pg-panel-foot">
+              <span>${t('每步执行均遵循零信任宿主隔离与 Zod 严格校验契约', 'Every step enforces zero-trust host isolation and strict Zod schemas')}</span>
+              <a href="${home}docs/isolation-check/">${t('查看隔离测试报告', 'Isolation verification')} ${icon('arrow')}</a>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="pg-section" id="labs" aria-labelledby="pg-labs-title">
+    <div class="pg-sec-head">
+      <div>
+        <span class="eyebrow">INTERACTIVE LABS HUB</span>
+        <h2 id="pg-labs-title">${t('交互式开发实验室与企业工具箱', 'Interactive Developer Labs & Enterprise Suite')}</h2>
+        <p>${t('全部在浏览器本地运行：从 DAG 可视化导出与多语言脚手架，到知识库权限验收与私有化 Docker 部署包。', 'Every tool runs locally in your browser—from visual DAG builders and 4-language starters to retrieval ACL labs and private Docker deployment kits.')}</p>
+      </div>
+      <a class="more" href="${home}docs/enterprise-guide/">${t('企业接入与验收指南', 'Enterprise integration guide')} ${icon('arrow')}</a>
+    </div>
+
+    <div class="pg-tier-label">${t('TIER 1 · 核心开发实验室', 'TIER 1 · Core Developer Labs')}</div>
+    <div class="pg-tier-core">
+      ${coreLabs
+        .map(
+          ([img, key, badge, zh, en, cz, ce]) => `<a class="pg-lab-card" href="${home}preview/${key}/">
+            <div class="pg-lab-top">
+              <span class="icon-well">${icon(img)}</span>
+              <span class="pg-lab-tag">${badge}</span>
+            </div>
+            <h3><span>${t(zh, en)}</span>${icon('arrow')}</h3>
+            <p>${t(cz, ce)}</p>
+          </a>`,
+        )
+        .join('')}
+    </div>
+
+    <div class="pg-tier-label">${t('TIER 2 · 企业运维与生态工具', 'TIER 2 · Enterprise & Ecosystem Tools')}</div>
+    <div class="pg-tier-ops">
+      ${opsLabs
+        .map(
+          ([img, key, badge, zh, en, cz, ce, useBase]) => `<a class="pg-lab-card pg-lab-compact" href="${useBase ? base : home}preview/${key}/">
+            <div class="pg-lab-top">
+              <span class="icon-well sm">${icon(img)}</span>
+              <span class="pg-lab-tag">${badge}</span>
+            </div>
+            <h3><span>${t(zh, en)}</span>${icon('arrow')}</h3>
+            <p>${t(cz, ce)}</p>
+          </a>`,
+        )
+        .join('')}
+    </div>
+  </section>
+
+  <section class="pg-section" id="receipts" aria-labelledby="pg-receipts-title">
+    <div class="pg-sec-head">
+      <div>
+        <span class="eyebrow">VERIFIED PLUGIN TELEMETRY</span>
+        <h2 id="pg-receipts-title">${t('社区插件历史实测回执', 'Verified Community Plugin Receipts')}</h2>
+        <p>${t('展开任意卡片即可核对固定来源选择器、实测输入参数、原始返回值，并一键跳转到多语言脚手架生成器。', 'Expand any telemetry card to inspect the pinned selector, exact arguments, and captured output—or jump directly into a runnable starter project.')}</p>
+      </div>
+      <a class="more" href="${base}assets/community-checks.json">${t('原始 JSON 数据', 'Raw JSON')} ${icon('open')}</a>
+    </div>
+
+    <div class="pg-receipt-meta-bar">
+      <span class="pg-badge pg-badge-live"><i></i><span>${c.communityDate} · ${receipts.calls.length} ${t('次验证调用', 'verified calls')}</span></span>
+      <span><a href="${base}preview/plugins/offline.html">${t('离线插件目录快照', 'Offline plugin directory snapshot')}</a> · <a href="${home}preview/compatibility/#release">SDK ${version} ${t('兼容性报告', 'compatibility report')}</a></span>
+    </div>
+
+    <div class="pg-receipts-grid">
+      ${receipts.calls
+        .map(
+          (call) => `<details class="pg-receipt">
+            <summary>
+              <span class="pg-receipt-chev" aria-hidden="true">${icon('down')}</span>
+              <code class="pg-receipt-tool">${esc(call.tool)}</code>
+              <span class="pg-receipt-pkg">${esc(call.selector.split('#')[0])}</span>
+              <span class="pg-receipt-verified">${icon('check')} VERIFIED</span>
+            </summary>
+            <div class="pg-receipt-body">
+              <div class="pg-receipt-kv">
+                <div class="pg-receipt-cell">
+                  <small>${t('固定选择器 Pinned Selector', 'Pinned Selector')}</small>
+                  <pre>${esc(call.selector)}</pre>
+                </div>
+                <div class="pg-receipt-cell">
+                  <small>${t('调用参数 Arguments', 'Arguments')}</small>
+                  <pre>${esc(JSON.stringify(call.args, null, 2))}</pre>
+                </div>
+                <div class="pg-receipt-cell full">
+                  <small>${t('原始返回 Captured Output', 'Captured Output')}</small>
+                  <pre>${esc(call.text)}</pre>
+                </div>
+              </div>
+              <div class="pg-receipt-actions">
+                <a class="more" href="${home}preview/connect/#${encodeURIComponent(call.selector)}">${t('生成该插件示例项目', 'Generate starter project')} ${icon('arrow')}</a>
+              </div>
+            </div>
+          </details>`,
+        )
+        .join('')}
+    </div>
+    <p style="margin-top: 16px;"><a class="more" href="${home}articles/plugins/">${t('复现一次真实插件调用', 'Reproduce a real plugin call')} ${icon('arrow')}</a></p>
+  </section>
+
+  <section class="pg-section" id="downloads" aria-labelledby="pg-downloads-title">
+    <div class="pg-sec-head">
+      <div>
+        <span class="eyebrow">INSTALL &amp; VERIFIED RELEASES</span>
+        <h2 id="pg-downloads-title">${t('四语言 SDK 安装与校验归档', '4-Language SDK Install & Verified Archives')}</h2>
+        <p>${t('核心 Node.js SDK 已正式上架 npm（v0.1.0），Go 模块已发布 tag；下方同时保留带 SHA-256 校验值的固定版归档用于离线与多语言集成。', 'The core Node.js SDK is live on npm (v0.1.0) with a tagged Go module; pinned archives with SHA-256 checksums are provided below for Python, Java 17 and offline installs.')}</p>
+      </div>
+      <a class="more" href="${home}docs/distribution/">${t('各语言安装与校验说明', 'Full installation guide')} ${icon('arrow')}</a>
+    </div>
+
+    <div class="pg-downloads-grid">
+      <div class="downloads install-card pg-install-panel">${sdkInstall(c)}</div>
+
+      <div class="pg-lang-install" data-tabs>
+        <div class="pg-lang-head">
+          <h3>${t('按语言快速安装', 'Quick Install by Runtime')}</h3>
+          <span class="pg-lab-tag">TS · Go · Py · Java 17</span>
+        </div>
+        <div class="pg-lang-tabs" role="tablist" aria-label="${t('选择编程语言', 'Select programming language')}">
+          ${langInstallTabs
+            .map(
+              (item, i) =>
+                `<button type="button" role="tab" id="pg-dl-tab-${item.id}" aria-controls="pg-dl-panel-${item.id}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}">${item.label}</button>`,
+            )
+            .join('')}
+        </div>
+        ${langInstallTabs
+          .map(
+            (item, i) => `<div class="pg-lang-panel" role="tabpanel" id="pg-dl-panel-${item.id}" aria-labelledby="pg-dl-tab-${item.id}"${i ? ' hidden' : ''}>
+              <p>${item.desc}</p>
+              <div class="snippet">
+                <div><span>${item.runtime}</span><button type="button" class="copy" aria-live="polite">${icon('copy')}${t('复制', 'Copy')}</button></div>
+                <pre tabindex="0"><code>${esc(item.cmd)}</code></pre>
+              </div>
+              <div class="pg-lang-links">
+                ${item.links.map(([href, label, ic]) => `<a class="more" href="${href}">${label} ${icon(ic)}</a>`).join('')}
+              </div>
+            </div>`,
+          )
+          .join('')}
+      </div>
+    </div>
+
+    <div class="pg-archives-card">
+      <div class="pg-archives-top">
+        <h3>GitHub Releases · ${version} (${t('固定预览资产与离线归档', 'Pinned Preview Archives & Checksums')})</h3>
+        <a class="more" href="${liveTagUrl}">${t('查看 v' + npm.version + ' 正式发行版', 'View v' + npm.version + ' Release')} ${icon('open')}</a>
+      </div>
+      <p>${t('在线生成项目与 Python / Java 离线安装包当前固定在', 'Browser-generated projects and offline Python/Java archives are pinned to')} <code>${version}</code>${t('。官方 DeepSeek 端点与生产级多租户隔离部署前仍需完成实测：', '. Complete target-environment verification before production rollout:')} <a href="${home}docs/production/">${t('六项生产验收', 'Production checks')}</a></p>
+      <nav class="pg-archives-nav" aria-label="${t('下载发行归档', 'Release downloads')}">
+        ${[
+          ['Node.js · TGZ', download + archiveName(suffix)],
+          ['Python · WHL', download + whlName],
+          ['Java 17 · ZIP', download + javaZip],
+          ['Go · v' + npm.version, home + 'docs/go/'],
+          ['SHA256SUMS', download + 'SHA256SUMS'],
+        ]
+          .map(
+            ([label, url]) =>
+              `<a class="btn" href="${url}">${label} ${icon(url.startsWith(download) ? 'download' : 'arrow')}</a>`,
+          )
+          .join('')}
+      </nav>
+    </div>
+  </section>
+
+  <script type="module" src="${base}assets/preview.js"></script>
+</main>`
 }
