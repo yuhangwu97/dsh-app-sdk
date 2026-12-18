@@ -1,5 +1,7 @@
 # Node.js integration guide
 
+For the main branch, start with [application methods](reference.md#typescript-application-methods) or [the order assistant](composed-app.en.md). The pinned installation below covers the earlier API.
+
 [Quickstart](../README.en.md) · [中文指南](node-api.zh-CN.md)
 
 [Integration example](integrations.md) · [Dify and RAGFlow](rag.md) · [Skills](skills.md) · [MCP](mcp.md) · [DSH plugins and native client](dsh.md)

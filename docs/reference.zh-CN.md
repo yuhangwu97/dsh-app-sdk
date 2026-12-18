@@ -1,6 +1,18 @@
 # 接口与方法总览
 
-[四种显式模式和 Vercel 适配](app.md) 复用原网关协议。主干的[组合式应用](composed-app.md) 使用独立的 [POST /v1/app](composed.openapi.json)，支持结构化输出、流式事件和工具审批。
+## TypeScript 应用开发速查
+
+以下五项需要[从主干构建](quickstart.zh-CN.md#从源码运行订单助手)。先在服务端创建一次应用，每个请求选择一种执行方式。已使用 `mode` 的项目可以继续用[单操作入口](app.md)。
+
+| 我要做什么 | 调用入口 | 结果和约束 |
+| --- | --- | --- |
+| 一边查订单，一边引用退货政策 | [createApp](composed-app.md#createapp) → [app.run](composed-app.md#apprun) | 省略 `mode`，组合知识、记忆和工具。启用记忆时传 `thread` |
+| 把结果交给表单或业务代码 | [app.generate](composed-app.md#appgenerate) | 传入服务端 Zod 契约，经校验后使用 `data`。有审批时先判断 `status` |
+| 复用已有 OpenAPI 接口 | [openapi](openapi-tools.md#openapi) | 按操作 ID 和字段白名单生成工具，POST 另需写入授权与审批 |
+| 在网页上展示进度、引用和答案 | [createClient](composed-app.md#createclient) 和 [app.stream](runtime-events.md#appstream) | 浏览器使用 `client.stream`，服务端使用 `app.stream`。只取文本可用 [app.streamText](runtime-events.md#appstreamtext) |
+| 让另一位有权用户批准退款 | [tool](tool-approval.md#tool) → [app.resume](tool-approval.md#appresume) | 保存 `runId`，按原单批准、拒绝或核对回执。网络中断后不要重复提交 |
+
+组合应用的 [POST /v1/app](composed.openapi.json) 只接受问题、会话线程和可选检索词，身份由 Bearer 会话解析。结构化生成与审批恢复由宿主后端发起。
 
 ## 应该调用哪个方法
 

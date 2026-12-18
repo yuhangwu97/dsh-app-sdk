@@ -70,7 +70,8 @@ for (const [name, file] of Object.entries(resources)) {
 }
 cpSync(join(repo, 'site/assets'), join(out, 'assets'), { recursive: true })
 cpSync(join(repo, 'docs/assets'), join(out, 'assets/docs'), { recursive: true })
-copyFileSync(join(repo, 'docs/openapi.json'), join(out, 'openapi.json'))
+const specs = ['openapi.json', 'composed.openapi.json']
+for (const file of specs) copyFileSync(join(repo, 'docs', file), join(out, file))
 await buildDemo(join(out, 'assets/demo.js'))
 await buildQuality(out)
 await buildAcceptance(out)
@@ -113,7 +114,7 @@ function renderer(file, home, t, aliases) {
     const [name, anchor] = raw.split('#')
     const disk = posix.normalize(posix.join(posix.dirname(file), decodeURIComponent(name)))
     const hash = anchor ? '#' + anchor : ''
-    if (disk === 'docs/openapi.json') return base + 'openapi.json'
+    if (specs.some(file => disk === 'docs/' + file)) return base + disk.slice('docs/'.length)
     if (disk.startsWith('docs/assets/')) return base + 'assets/docs/' + disk.slice('docs/assets/'.length)
     const match = routes.get(disk)
     if (match) {
