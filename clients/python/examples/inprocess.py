@@ -20,12 +20,12 @@ from dsh_app_sdk import (
 
 
 def main() -> None:
-    alice = Principal(tenant="acme", user="alice")
-    approver = Principal(tenant="acme", user="manager-bob")
+    lin = Principal(tenant="shop", user="lin")
+    approver = Principal(tenant="shop", user="mgr-1")
 
     # 1. Authorized in-process business tool (strict input/output schemas + tenant check)
     orders = {
-        ("acme", "A41"): {"order_id": "A41", "status": "shipped", "days_since_delivery": 5},
+        ("shop", "A41"): {"order_id": "A41", "status": "shipped", "days_since_delivery": 5},
     }
 
     lookup_order = tool(
@@ -47,7 +47,7 @@ def main() -> None:
             "required": ["order_id", "status", "days_since_delivery"],
             "additionalProperties": False,
         },
-        authorize=lambda who, data: who.tenant == "acme" and data["order_id"].startswith("A"),
+        authorize=lambda who, data: who.tenant == "shop" and data["order_id"].startswith("A"),
         execute=lambda data, ctx: orders[(ctx.principal.tenant, data["order_id"])],
     )
 
@@ -66,7 +66,7 @@ def main() -> None:
         required_tools=["lookup_order"],
         skills=[support_skill],
     )
-    run_result = agent.run("Check order A41", alice)
+    run_result = agent.run("Check order A41", lin)
     print("[agent]", run_result.text)
     print("[agent receipts]", run_result.receipts, "model_calls:", run_result.model_calls)
 
@@ -74,10 +74,10 @@ def main() -> None:
     kb = markdown_knowledge()
     kb.upsert(
         {
-            "tenant": "acme",
+            "tenant": "shop",
             "id": "returns-policy",
             "revision": "rev-1",
-            "readers": ["alice", "manager-bob"],
+            "readers": ["lin", "mgr-1"],
             "markdown": "# Return Policy\n\nItems may be returned within 30 days of delivery. 退货期限为签收后30天。",
         }
     )
@@ -94,13 +94,13 @@ def main() -> None:
         knowledge=kb,
         query="退货期限",
         question="How long do I have to return an item?",
-        principal=alice,
+        principal=lin,
         validate_answer=lambda candidate: "30 days" in candidate.answer,
     )
     print("[knowledge]", answer["answer"], answer["citations"])
 
     # 4. In-process durable workflow with human approval gate & receipt reconciliation
-    store = MemoryCheckpointStore(tenant="acme")
+    store = MemoryCheckpointStore(tenant="shop")
     refund_receipts: dict[str, dict[str, object]] = {}
     attempts = {"charge": 0}
 
@@ -124,7 +124,7 @@ def main() -> None:
             name="order-refund",
             version="1",
             store=store,
-            authorize=lambda access: access["owner"].tenant == "acme",
+            authorize=lambda access: access["owner"].tenant == "shop",
         )
         .step(
             "prepare",
@@ -133,7 +133,7 @@ def main() -> None:
         .approval(
             "manager_signoff",
             lambda state, review: (
-                review["reviewer"].user == "manager-bob" and state["amount"] <= 500
+                review["reviewer"].user == "mgr-1" and state["amount"] <= 500
             ),
         )
         .step(
@@ -144,21 +144,21 @@ def main() -> None:
         )
     )
 
-    p1 = flow.start("run-41", {"order_id": "A41", "amount": 99}, alice)
+    p1 = flow.start("run-41", {"order_id": "A41", "amount": 99}, lin)
     assert p1.status == "pending" and p1.step == "manager_signoff"
 
     # Approve -> execute_refund hits simulated error and stays running awaiting reconciliation.
     p2 = flow.review(
         "run-41",
-        alice,
+        lin,
         Review(step="manager_signoff", reviewer=approver, decision="approve"),
     )
     assert p2.status == "running" and p2.step == "execute_refund"
 
     # Reconcile authoritative receipt without blindly retrying side effects!
-    p3 = flow.reconcile("run-41", alice, {"step": "execute_refund", "attempt": 1})
+    p3 = flow.reconcile("run-41", lin, {"step": "execute_refund", "attempt": 1})
     assert p3.status == "completed"
-    final_output = flow.result("run-41", alice)
+    final_output = flow.result("run-41", lin)
     print("[durable]", p3, final_output)
 
     # Verify cross-tenant isolation

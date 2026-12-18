@@ -18,8 +18,8 @@ import (
 
 func main() {
 	ctx := context.Background()
-	customer := dshapp.Principal{Tenant: "acme", User: "alice"}
-	manager := dshapp.Principal{Tenant: "acme", User: "mgr-1"}
+	customer := dshapp.Principal{Tenant: "shop", User: "lin"}
+	manager := dshapp.Principal{Tenant: "shop", User: "mgr-1"}
 
 	// 1. Define a host-owned, schema-validated, authorized business tool.
 	lookupOrder, err := dshapp.NewTool(dshapp.ToolSpec{
@@ -34,7 +34,7 @@ func main() {
 			"additionalProperties": false,
 		},
 		Authorize: func(_ context.Context, p dshapp.Principal, args map[string]any) (bool, error) {
-			return p.Tenant == "acme" && p.User == "alice" && args["orderId"] == "A41", nil
+			return p.Tenant == "shop" && p.User == "lin" && args["orderId"] == "A41", nil
 		},
 		Execute: func(_ context.Context, tc dshapp.ToolContext, args map[string]any) (any, error) {
 			return map[string]any{
@@ -79,7 +79,7 @@ func main() {
 	// 3. Index Markdown policy in-process and answer with verified citations + TOCTOU recheck.
 	kb := dshapp.NewMarkdownKnowledge()
 	if err := kb.Upsert(dshapp.MarkdownDocument{
-		Tenant:   "acme",
+		Tenant:   "shop",
 		ID:       "returns-policy",
 		Revision: "rev-1",
 		Markdown: "# 售后政策\n## 退货期限\n未拆封商品支持签收后30天内申请退货退款。",
@@ -108,13 +108,13 @@ func main() {
 	fmt.Printf("[Knowledge] %s (citations=%+v)\n", answer.Answer, answer.Citations)
 
 	// 4. Run an in-process DurableWorkflow with an approval gate and deterministic idempotency key.
-	store := dshapp.NewMemoryCheckpointStore("acme")
+	store := dshapp.NewMemoryCheckpointStore("shop")
 	baseFlow, err := dshapp.NewDurableWorkflow(dshapp.DurableOptions{
 		Name:    "refund-approval",
 		Version: "v1",
 		Store:   store,
 		Authorize: func(_ context.Context, access dshapp.DurableAccess) (bool, error) {
-			return access.Owner.Tenant == "acme", nil
+			return access.Owner.Tenant == "shop", nil
 		},
 	})
 	if err != nil {

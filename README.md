@@ -6,6 +6,7 @@
   <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.1.0"><img src="https://img.shields.io/badge/npm-v0.1.0-0ea5e9?style=flat-square" alt="npm v0.1.0"></a>
   <a href="#三语言能力一览"><img src="https://img.shields.io/badge/SDK-TS%20%C2%B7%20Go%20%C2%B7%20Python-10b981?style=flat-square" alt="TS · Go · Python"></a>
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/preview/"><img src="https://img.shields.io/badge/Playground-Live%20Demo-6366f1?style=flat-square" alt="Live Playground"></a>
+  <a href="https://yuhangwu97.github.io/dsh-app-sdk/articles/"><img src="https://img.shields.io/badge/Articles-9%20Deep--Dives-f59e0b?style=flat-square" alt="9 Engineering Articles"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-64748b?style=flat-square" alt="MIT License"></a>
 </p>
 
@@ -15,9 +16,9 @@
   <a href="#系统架构">架构总览</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="#三语言能力一览">三语言 SDK</a> ·
+  <a href="#技术深度文章">技术文章</a> ·
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/docs/reference/">接口参考</a> ·
-  <a href="https://yuhangwu97.github.io/dsh-app-sdk/preview/plugins/">插件目录</a> ·
-  <a href="README.zh-CN.md">中文开发指南</a>
+  <a href="https://yuhangwu97.github.io/dsh-app-sdk/preview/plugins/">插件目录</a>
 </p>
 
 **DSH App SDK** 是基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的开源企业级 AI Agent SDK：**TypeScript / Node.js、Go、Python** 三大语言均支持**进程内直调**与**零信任多租户 HTTP/SSE 网关**双模式接入。业务系统始终掌控用户身份、数据权限、模型密钥与人工审批；配套的[应用工坊与知识工作台](#可选配套应用)仅为可选前端，不依赖即可独立使用全部 SDK 能力。
@@ -71,6 +72,60 @@ const res = await agent.run('订单 A41 还能退货吗？', { tenant: 'shop', u
 console.log(res.text, res.receipts) // 订单 A41 还剩 4 天可退。 ['lookup_order']
 ```
 
+<details>
+<summary><strong>Go 1.22+ 进程内直调（纯标准库，零外部依赖 / 零 Node.js）</strong></summary>
+
+```go
+lookupOrder, _ := dshapp.NewTool(dshapp.ToolSpec{
+	Name:        "lookup_order",
+	Description: "查询当前登录用户的订单退货剩余天数",
+	Parameters:  map[string]any{"type": "object", "properties": map[string]any{"id": map[string]any{"type": "string"}}, "required": []string{"id"}, "additionalProperties": false},
+	Authorize:   func(_ context.Context, p dshapp.Principal, args map[string]any) (bool, error) { return p.Tenant == "shop" && p.User == "lin" && args["id"] == "A41", nil },
+	Execute:     func(_ context.Context, _ dshapp.ToolContext, _ map[string]any) (any, error) { return map[string]any{"days": 4}, nil },
+})
+
+agent, _ := dshapp.NewAgent(dshapp.AgentConfig{
+	Tools:         []*dshapp.Tool{lookupOrder},
+	RequiredTools: []string{"lookup_order"},
+	Model:         dshapp.ScriptedModel(dshapp.ScriptToolCall("lookup_order", map[string]any{"id": "A41"}), dshapp.ScriptText("订单 A41 还剩 4 天可退。")),
+})
+
+res, _ := agent.Run(ctx, "订单 A41 还能退货吗？", dshapp.Principal{Tenant: "shop", User: "lin"})
+fmt.Println(res.Text, res.Receipts) // 订单 A41 还剩 4 天可退。 [lookup_order]
+```
+
+> 完整离线示例（含 `MarkdownKnowledge`、`AskKnowledge` 与 `NewDurableWorkflow`）：[`clients/go/examples/inprocess/main.go`](clients/go/examples/inprocess/main.go) · [Go SDK 文档](clients/go/README.md)
+
+</details>
+
+<details>
+<summary><strong>Python 3.10+ 进程内直调（纯标准库，零外部依赖，支持同步 & <code>asyncio</code>）</strong></summary>
+
+```python
+from dsh_app_sdk import Principal, ScriptedModel, create_agent, tool
+
+lookup_order = tool(
+    name="lookup_order",
+    description="查询当前登录用户的订单退货剩余天数",
+    input_schema={"type": "object", "properties": {"id": {"type": "string", "minLength": 1}}, "required": ["id"], "additionalProperties": False},
+    authorize=lambda who, args: who.tenant == "shop" and who.user == "lin" and args["id"] == "A41",
+    execute=lambda args, _ctx: {"days": 4 if args["id"] == "A41" else 0},
+)
+
+agent = create_agent(
+    tools=[lookup_order],
+    required_tools=["lookup_order"],
+    model=ScriptedModel({"tool": "lookup_order", "args": {"id": "A41"}}, "订单 A41 还剩 4 天可退。"),
+)
+
+res = agent.run("订单 A41 还能退货吗？", Principal(tenant="shop", user="lin"))
+print(res.text, res.receipts)  # 订单 A41 还剩 4 天可退。 ['lookup_order']
+```
+
+> 完整离线示例（含 `markdown_knowledge`、`ask_knowledge` 与 `durable_workflow`）：[`clients/python/examples/inprocess.py`](clients/python/examples/inprocess.py) · [Python SDK 文档](clients/python/README.md)
+
+</details>
+
 **3 行 CLI 脚手架与社区插件复用**（安装第三方插件前请先审核[源码与依赖](https://www.npmjs.com/package/dsh-calc-tool/v/0.1.0)，完整模板见[独立快速开始](docs/quickstart.zh-CN.md)）：
 
 ```sh
@@ -106,6 +161,21 @@ npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}' 
 - **PostgreSQL `FORCE RLS`**：数据库引擎层按 `read` / `ingest` / `workflow` 分权强制行级租户隔离，支持幂等增量同步与断点恢复（[PostgreSQL 适配器](docs/postgres.md#接入指南) · [增量同步](docs/sync.md)）。
 - **回执对账的持久化审批**：原子 CAS 状态转移支持重启续跑，下游超时通过权威回执对账杜绝重复扣款或重复写入（[持久化审批](docs/durable.md#reconcile-an-uncertain-step) · [审计日志](docs/audit.md)）。
 - **全生态复用与生产可观测**：开箱对接 Dify / RAGFlow、[MCP](docs/mcp.md)、[Agent Skills](docs/skills.md)、[DSH 插件](docs/community.md#中文说明)（[`loadApprovedPlugins`](examples/approved-plugins.mjs)）及 `/healthz` `/readyz` `/metrics` / OpenTelemetry 与[六项生产验收](docs/production.md)（[可观测性](docs/observability.md)）。
+
+<a id="技术深度文章"></a><a id="engineering-deep-dives"></a>
+
+## 技术深度文章
+
+官网已上线 **9 篇源码级中英双语工程实践**（[浏览全部 9 篇文章 →](https://yuhangwu97.github.io/dsh-app-sdk/articles/)），覆盖核心架构与生产实战细节：
+
+| 主题 | 精选深度文章 | 核心议题 |
+| --- | --- | --- |
+| **运行时安全** | [零信任 Agent 运行时：宿主-子进程回环桥接与工具清单防注入](https://yuhangwu97.github.io/dsh-app-sdk/articles/zero-trust-runtime/) | 隔离临时目录、双 UUID 回环桥、`checkToolInventory` 校验、有界嵌套 Schema |
+| **访问控制** | [防中途撤权（TOCTOU）：从 OAuth 自省到检索重排后的多点复核](https://yuhangwu97.github.io/dsh-app-sdk/articles/toctou-revocation/) | 无缓存 RFC 7662 自省、多点 `checkSession`/`checkAccess`、引用全量重载 |
+| **存储与隔离** | [PostgreSQL FORCE RLS 与混合检索：数据库层多租户隔离实战](https://yuhangwu97.github.io/dsh-app-sdk/articles/postgres-rls/) | `FORCE RLS` 分权角色、汉字二元分词、`pgvector` RRF 混合检索与规模边界 |
+| **持久化与对账** | [拒绝盲目重试：持久化审批流与下游回执对账设计](https://yuhangwu97.github.io/dsh-app-sdk/articles/durable-receipts/) | SHA-256 计划摘要、CAS 认领、确定性幂等键、`reconcileOnError` 回执对账 |
+| **架构治理** | [如何治理 100+ 文件的 TypeScript SDK：5 层单向架构与零依赖 CI 门禁](https://yuhangwu97.github.io/dsh-app-sdk/articles/five-layer-architecture/) | 拆解 9 文件运行时循环依赖的 5 种模式、`check:layers` 锁死 119 文件 0 违规 |
+| **多语言与可观测** | [进程内直调与统一网关并进：TypeScript / Go / Python 对等契约与零依赖 OTel](https://yuhangwu97.github.io/dsh-app-sdk/articles/multi-language-observability/) | Go/Python 零依赖进程内运行时、统一网关 SSE/409 回执、无 PII OTel/Prometheus |
 
 <a id="可选配套应用"></a>
 
