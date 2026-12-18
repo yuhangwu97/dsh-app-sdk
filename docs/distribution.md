@@ -23,7 +23,7 @@ Continue with the [enterprise workbench guide](../examples/templates/enterprise.
 
 ## Offline archives and main snapshot
 
-For a fixed release, download the Node.js archive and checksum manifest from the same GitHub tag. Both the SDK and [client TGZ](light-client.en.md#install-offline) are listed in that manifest. The [Pages downloads](https://yuhangwu97.github.io/dsh-app-sdk/#install) are rolling builds of `main` with their own `SHA256SUMS` and `SOURCE_COMMIT`. Even if the filenames match, keep the two sets separate.
+For a fixed release, download the Node.js archive and checksum manifest from the same GitHub tag. Both the SDK and [client TGZ](light-client.en.md) are listed in that manifest. The [Pages downloads](https://yuhangwu97.github.io/dsh-app-sdk/#install) are rolling builds of `main` with their own `SHA256SUMS` and `SOURCE_COMMIT`. Even if the filenames match, keep the two sets separate.
 
 ```sh
 set -eu
