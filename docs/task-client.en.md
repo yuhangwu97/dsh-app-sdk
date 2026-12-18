@@ -1,0 +1,65 @@
+# Resume a task after a page reload
+
+Use a main checkout with Node.js 24.9+. The npm v0.4.0 task API runs on the server only. Start the [offline example](../examples/task-ui/server.mjs) from the repository root.
+
+```sh
+npm ci --ignore-scripts
+npm run build:core
+node examples/task-ui/server.mjs
+```
+
+Open the printed URL. Click **开始查询** and reload the page. The task ID stays in the URL fragment. The page reads the same task until the policy arrives. Try cancelling a second task. This in-memory fixture resets on process exit. For recovery across restarts see [durable scheduling](app-worker.en.md).
+
+## tasks.handler
+
+Mount [POST /v1/tasks](composed.openapi.json) explicitly. Supply the composed app config, store, scheduler and receipt service.
+
+```ts
+import { createServer } from 'node:http'
+import { createAppTasks } from '@yuhangwu97/dsh-app-sdk/app'
+
+const tasks = createAppTasks(config, {
+  name: 'orders', version: '1', store, scheduler,
+  readResult: ({ owner, deliveryId }, signal) =>
+    receipts.readAuthorizedText(owner, deliveryId, signal),
+})
+createServer(tasks.handler).listen(4320, '127.0.0.1')
+```
+
+- The bearer session determines user and tenant. Only `start`, `status`, `cancel` and `result` are public actions. Worker claims and approvals remain host operations.
+- Commit the result and receipt together under `deliveryId` in `scheduler.deliver`. On every read, authorize the underlying records and citations again. Return only public `{ text }` or `null` to deny access. Task rows never store answers. Reading an incomplete result returns `REVISION_CONFLICT`. A missing reader returns `NOT_CONFIGURED`.
+- Status includes a task ID, phase and optional attempt number. For `recovery: 'review'`, wait for receipt reconciliation. For `pending_approval`, hand off the run ID to the separate approval flow. Close workers with `await tasks.close()`.
+
+## createTaskClient
+
+```ts
+import { createTaskClient } from '@yuhangwu97/dsh-app-sdk/client'
+
+const tasks = createTaskClient({ baseURL: '/ai', token: getSessionToken })
+const taskId = crypto.randomUUID() // Save it for this user before submission.
+await tasks.start({ taskId, input: 'Check the policy for order A41' })
+```
+
+After reload, reuse the ID with the same authenticated identity. Clients in app mode also expose `client.tasks`.
+
+```ts
+const task = tasks.open(taskId)
+for await (const state of task.watch({ signal })) {
+  if (state.status === 'completed') console.log((await task.result({ signal })).text)
+}
+```
+
+Polling defaults to once per second. Set `intervalMs` between 250 and 60000. Only changes are emitted. Only status reads retry on network errors, timeouts or a busy tenant, with up to four backoff retries. Aborting a local subscription leaves the task running. Call `await task.cancel()` explicitly and inspect the returned status. This cannot undo external writes.
+
+## useDshTask
+
+Both chat factories expose this hook. Call it inside a component. Unmounting stops local polling. Clear saved IDs and recreate the client when switching users. Pass a reactive options object or getters for changing task IDs in Vue.
+
+```ts
+const { useDshTask } = createReactChat(React)
+function useOrderTask(taskId: string) {
+  return useDshTask({ tasks, taskId, readResult: true })
+}
+```
+
+Render `view.state`, `view.error` and `view.text`. Call `view.reconnect()` to subscribe again. See the [React page](../examples/task-ui/page.mjs).

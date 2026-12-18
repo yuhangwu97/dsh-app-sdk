@@ -4,16 +4,14 @@ import { AppError } from '../contracts/errors.js'
 import { identity, type Principal } from '../contracts/principal.js'
 import type { CheckpointStore } from '../contracts/storage.js'
 import type { BusinessTool } from '../contracts/tool.js'
+import type { PendingApproval } from '../contracts/client-events.js'
 import { approvalPolicy } from '../runtime/tool.js'
 import { durableWorkflow } from './durable.js'
 
+export type { PendingApproval } from '../contracts/client-events.js'
+
 export type ToolApprovalOptions = { name: string; version: string; store: CheckpointStore }
 export type ToolReview = { decision: 'approve' | 'reject' | 'reconcile'; signal?: AbortSignal }
-export type PendingApproval = {
-  status: 'pending_approval'
-  runId: string
-  approval: { tool: string; message: string }
-}
 export type ToolApprovalResult = {
   runId: string
   status: 'completed' | 'running' | 'failed' | 'rejected'

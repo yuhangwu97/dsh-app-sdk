@@ -1,12 +1,14 @@
 import type { AppMode, AppResult, AskResult, RunResult } from '../contracts/app.js'
-import { finalEvents, type AppEvent, type AppOptions, type AppOutcome, type ProgressEvent } from './app-events.js'
+import { finalEvents, projectCard, type AppEvent, type AppOptions, type AppOutcome, type ProgressEvent } from './app-events.js'
 import { ClientError, type Client, type ClientEvent, type ComposedClient } from './chat-client.js'
+import { taskMethods } from './task-client.js'
 
+export type { TaskClient, TaskSnapshot, TaskSubmission, TaskWatchOptions, TaskViewOptions, TaskView } from './task-client.js'
 export { ClientError, type Client, type ClientEvent, type ComposedClient } from './chat-client.js'
 export { createReactChat } from './react.js'
 export { createVueChat } from './vue.js'
 export type { ChatOptions, ChatProps, ChatMessage, ChatState, Chat } from './chat.js'
-export type { AppEvent, AppOutcome, CompletedRun, AppOptions } from './app-events.js'
+export type { ChatCard, AppEvent, AppOutcome, CompletedRun, AppOptions } from './app-events.js'
 export type { AppMode, AppResult, AskResult, RunResult } from '../contracts/app.js'
 
 type ClientMode = AppMode | 'app'
@@ -14,6 +16,8 @@ export interface ClientConfig<M extends ClientMode = AppMode> {
   mode: M
   baseURL: string
   token: () => string | Promise<string>
+  /** Opt into authorized business cards on the composed endpoint. */
+  cards?: boolean
 }
 
 type RequestOptions = AppOptions
@@ -34,7 +38,7 @@ const idleTimeoutMs = 90_000
 
 type Failure = (code: string) => ClientError
 
-function endpoint(baseURL: string, mode: ClientMode) {
+function endpoint(baseURL: string, mode: ClientMode | 'tasks') {
   const invalid = () => new ClientError('INVALID_INPUT')
   if (
     typeof baseURL !== 'string' ||
@@ -54,7 +58,7 @@ function endpoint(baseURL: string, mode: ClientMode) {
   const local = ['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname)
   if ((url.protocol !== 'https:' && !(local && url.protocol === 'http:')) || url.username || url.password)
     throw invalid()
-  url.pathname = url.pathname.replace(/\/+$/, '') + paths[mode]
+  url.pathname = url.pathname.replace(/\/+$/, '') + (mode === 'tasks' ? '/v1/tasks' : paths[mode])
   return url.href
 }
 
@@ -130,7 +134,7 @@ function gatewayError(value: unknown, fail: Failure) {
   return fail(typeof code === 'string' && publicCodes.has(code) ? code : 'INVALID_RESPONSE')
 }
 
-function projectResult(mode: ClientMode, value: unknown, fail: Failure): AskResult | RunResult | AppOutcome {
+function projectResult(mode: ClientMode, value: unknown, fail: Failure, cardsEnabled = false): AskResult | RunResult | AppOutcome {
   const invalid = () => fail('INVALID_RESPONSE')
   if (!isObject(value) || Object.hasOwn(value, 'error') ||
       Object.hasOwn(value, mode === 'ask' ? 'text' : 'answer')) throw invalid()
@@ -142,7 +146,15 @@ function projectResult(mode: ClientMode, value: unknown, fail: Failure): AskResu
       return { status, runId, approval: { tool: approval.tool, message: approval.message } }
     }
     if (status !== 'completed' || !Array.isArray(citations)) throw invalid()
-    return { ...projectRun(value, fail), status, citations: projectCitations(citations, fail) }
+    const run = projectRun(value, fail)
+    const cards = []
+    if (cardsEnabled && Array.isArray(value.cards) && value.cards.length <= 8) {
+      for (const row of value.cards) {
+        const card = isObject(row) && projectCard(row.tool, row.data)
+        if (card && run.receipts.includes(card.tool)) cards.push(card)
+      }
+    }
+    return { ...run, status, citations: projectCitations(citations, fail), ...(cards.length ? { cards } : {}) }
   }
   if (mode === 'ask') {
     if (!isText(value.answer) || !Array.isArray(value.citations) || !value.citations.length)
@@ -261,6 +273,7 @@ function progress(value: unknown, fail: Failure): ProgressEvent {
 
 async function* readEvents(
   mode: ClientMode,
+  cardsEnabled: boolean,
   response: Response,
   fail: Failure,
   signal?: AbortSignal,
@@ -333,7 +346,7 @@ async function* readEvents(
         if (part.type === 'text.delta') preview += part.text
         yield part
       } else if (name === 'response') {
-        result = projectResult(mode, payload, fail)
+        result = projectResult(mode, payload, fail, cardsEnabled)
       } else {
         throw fail('INVALID_RESPONSE')
       }
@@ -351,21 +364,8 @@ async function* readEvents(
   } else yield { type: 'result', result }
 }
 
-/** Create a browser client for one gateway operation. */
-export function createClient(config: ClientConfig<'app'>): ComposedClient
-export function createClient<M extends AppMode>(config: ClientConfig<M>): Client<M>
-export function createClient(config: ClientConfig<ClientMode>): {
-  run(input: string, options?: RequestOptions): Promise<AppResult<AppMode> | AppOutcome>
-  stream(input: string, options?: RequestOptions): AsyncIterableIterator<ClientEvent<AppMode> | AppEvent>
-} {
-  if (!config || typeof config.mode !== 'string' || !Object.hasOwn(paths, config.mode) || typeof config.token !== 'function')
-    throw new ClientError('INVALID_INPUT')
-  const { mode, token } = config
-  const url = endpoint(config.baseURL, mode)
-
-  async function send(input: string, options: RequestOptions | undefined, accept: string) {
-    const body = requestBody(mode, input, options)
-    const signal = options?.signal
+function transport(url: string, token: ClientConfig['token'], cardsEnabled = false) {
+  return async (body: unknown, accept: string, signal?: AbortSignal) => {
     if (signal !== undefined && (!signal || typeof signal.aborted !== 'boolean' ||
         typeof signal.addEventListener !== 'function' || typeof signal.removeEventListener !== 'function'))
       throw new ClientError('INVALID_INPUT')
@@ -392,6 +392,7 @@ export function createClient(config: ClientConfig<ClientMode>): {
         method: 'POST',
         headers: {
           Accept: accept,
+          ...(cardsEnabled ? { 'X-DSH-App-Cards': '1' } : {}),
           'Content-Type': 'application/json',
           Authorization: `Bearer ${session}`,
         },
@@ -417,18 +418,50 @@ export function createClient(config: ClientConfig<ClientMode>): {
     if (!response.ok) throw gatewayError(await readJSON(response, fail, signal), fail)
     return { response, fail, signal }
   }
+}
+
+export function createTaskClient(config: Pick<ClientConfig, 'baseURL' | 'token'>) {
+  if (typeof config?.token !== 'function') throw new ClientError('INVALID_INPUT')
+  const post = transport(endpoint(config.baseURL, 'tasks'), config.token)
+  return taskMethods(async (body, signal) => {
+    const { response, fail } = await post(body, 'application/json', signal)
+    const data = await readJSON(response, fail, signal)
+    checkAbort(signal, fail)
+    return data
+  })
+}
+
+/** Create a browser client for one gateway operation. */
+export function createClient(config: ClientConfig<'app'>): ComposedClient & { tasks: ReturnType<typeof createTaskClient> }
+export function createClient<M extends AppMode>(config: ClientConfig<M>): Client<M>
+export function createClient(config: ClientConfig<ClientMode>): {
+  tasks?: ReturnType<typeof createTaskClient>
+  run(input: string, options?: RequestOptions): Promise<AppResult<AppMode> | AppOutcome>
+  stream(input: string, options?: RequestOptions): AsyncIterableIterator<ClientEvent<AppMode> | AppEvent>
+} {
+  if (!config || typeof config.mode !== 'string' || !Object.hasOwn(paths, config.mode) || typeof config.token !== 'function')
+    throw new ClientError('INVALID_INPUT')
+  const { mode, token } = config
+  const url = endpoint(config.baseURL, mode)
+  const cardsEnabled = mode === 'app' && config.cards === true
+
+  const post = transport(url, token, cardsEnabled)
+  function send(input: string, options: RequestOptions | undefined, accept: string) {
+    return post(requestBody(mode, input, options), accept, options?.signal)
+  }
 
   return {
+    ...(mode === 'app' && { tasks: createTaskClient(config) }),
     async run(input: string, options?: RequestOptions) {
       const { response, fail, signal } = await send(input, options, 'application/json')
       const value = await readJSON(response, fail, signal)
       checkAbort(signal, fail)
-      return projectResult(mode, value, fail)
+      return projectResult(mode, value, fail, cardsEnabled)
     },
     async *stream(input: string, options?: RequestOptions) {
       try {
         const { response, fail, signal } = await send(input, options, 'text/event-stream')
-        yield* readEvents(mode, response, fail, signal)
+        yield* readEvents(mode, cardsEnabled, response, fail, signal)
       } catch (error) {
         if (mode !== 'app' || !(error instanceof ClientError)) throw error
         yield { type: 'run.error' as const, code: error.code, status: error.status, requestId: error.requestId }

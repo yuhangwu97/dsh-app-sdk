@@ -4,10 +4,46 @@
     "title": "DSH composed application",
     "version": "0.4.0",
     "x-dsh-contract-version": "1.0.0",
-    "description": "The x-dsh-contract-version field identifies the HTTP contract independently of package versions. Only a createApp instance without mode mounts this route. Generate and resume are trusted host methods."
+    "description": "The x-dsh-contract-version field identifies the HTTP contract independently of package versions. A createApp instance without mode serves /v1/app. Mount createAppTasks().handler separately for /v1/tasks. Generate and resume are trusted host methods."
   },
   "security": [{"bearerSession": []}],
   "paths": {
+    "/v1/tasks": {
+      "post": {
+        "operationId": "appTask",
+        "summary": "Start, read, cancel or read a completed result using the original task ID",
+        "description": "Opt-in handler. Always scoped to the authenticated user. Poll status to reconnect. A result needs an authorized readResult callback. Never resubmit to reconnect.",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{
+            "type":"object","additionalProperties":false,"required":["action","taskId"],
+            "properties":{
+              "action":{"enum":["start","status","cancel","result"]},
+              "taskId":{"type":"string","maxLength":256,"pattern":"\\S"},
+              "request":{"type":"object","additionalProperties":false,"required":["input"],"properties":{
+                "input":{"type":"string","maxLength":65536,"pattern":"\\S"},
+                "thread":{"type":"string","maxLength":256,"pattern":"\\S"},
+                "query":{"type":"string","maxLength":65536,"pattern":"\\S"}
+              }}
+            },
+            "if":{"properties":{"action":{"const":"start"}}},
+            "then":{"required":["request"]},"else":{"not":{"required":["request"]}}
+          }}}
+        },
+        "responses":{
+          "200":{"description":"Current status. Only result returns a projected answer.","content":{"application/json":{"schema":{
+            "type":"object","additionalProperties":false,"required":["taskId","status"],"properties":{
+              "taskId":{"type":"string"},
+              "status":{"enum":["queued","running","completed","cancelled","pending_approval","failed"]},
+              "attempt":{"type":"integer","minimum":0},"recovery":{"const":"review"},
+              "runId":{"type":"string"},
+              "result":{"type":"object","additionalProperties":false,"required":["text"],"properties":{"text":{"type":"string"}}}
+            }
+          }}}},
+          "default":{"description":"Request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GatewayError"}}}}
+        }
+      }
+    },
     "/v1/app": {
       "post": {
         "operationId": "runApp",
@@ -15,6 +51,10 @@
         "parameters": [{
           "in": "header", "name": "X-DSH-App-Version", "required": false,
           "description": "Optional major version. Omit for v1. Unsupported majors fail before execution.",
+          "schema": {"type":"string","const":"1"}
+        }, {
+          "in": "header", "name": "X-DSH-App-Cards", "required": false,
+          "description": "Opt into host-approved, field-limited projections from completed tool calls. Does not grant access.",
           "schema": {"type":"string","const":"1"}
         }],
         "requestBody": {
@@ -91,6 +131,17 @@
            "properties":{"type":{"const":"text.delta"},"text":{"type":"string","minLength":1}}}
         ]
       },
+      "ChatCard": {
+        "type": "object", "additionalProperties": false, "required": ["tool","data"],
+        "properties": {
+          "tool": {"type":"string","pattern":"^[a-zA-Z][a-zA-Z0-9_]{0,63}$"},
+          "data": {
+            "type":"object", "minProperties":1, "maxProperties":16,
+            "propertyNames":{"pattern":"^[a-zA-Z][a-zA-Z0-9_]{0,63}$","not":{"enum":["constructor","prototype","toJSON"]}},
+            "additionalProperties":{"type":["string","number","boolean","null"],"maxLength":1024}
+          }
+        }
+      },
       "Completed": {
         "type": "object",
         "additionalProperties": false,
@@ -98,6 +149,7 @@
         "properties": {
           "status": {"const":"completed"},
           "text": {"type":"string","pattern":"\\S"},
+          "cards": {"type":"array","maxItems":8,"items":{"$ref":"#/components/schemas/ChatCard"}},
           "receipts": {"$ref":"./openapi.json#/components/schemas/ToolNames"},
           "citations": {"type":"array","items":{"$ref":"./openapi.json#/components/schemas/Citation"}},
           "modelCalls": {"type":"integer","minimum":1},

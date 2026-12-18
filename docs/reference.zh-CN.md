@@ -1,5 +1,7 @@
 # 接口与方法总览
 
+**main 源码新增**　[应用预设](app-presets.md) · [独立轻量客户端](light-client.md) · [OpenAPI 接入向导](openapi-tools.md#openapi-接入向导) · [前端任务恢复](task-client.md) · [业务卡片](chat-ui.md#业务卡片)。请使用同一提交构建前后端。
+
 ## TypeScript 应用开发速查
 
 [安装 SDK v0.4.0](quickstart.zh-CN.md) 后即可使用以下入口。先在服务端创建一次应用，每个请求选择一种执行方式。已使用 `mode` 的项目可以继续用[单操作入口](app.md)。

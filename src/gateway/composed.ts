@@ -13,6 +13,7 @@ import {
 } from '../orchestration/tool-approval.js'
 import { snapshotAgent, type AgentOptions } from '../runtime/agent.js'
 import type { AppEvent, AppOptions, AppOutcome, CompletedRun, ProgressEvent } from './app-events.js'
+import { cardCollector, type CardPolicies } from './cards.js'
 import { composedHttpHandler } from './http.js'
 import { streamRun } from './stream.js'
 import { outputFormat, parseOutput } from './structured.js'
@@ -31,6 +32,7 @@ export type ComposedConfig = Common &
     knowledge?: Knowledge | readonly Omit<MarkdownDocument, 'tenant'>[]
     tools?: readonly (BusinessTool | readonly BusinessTool[])[]
     approvals?: ToolApprovalOptions
+    cards?: CardPolicies
     publicText?: boolean
   }
 
@@ -83,6 +85,7 @@ export function compose(config: ComposedConfig): ComposedApp {
   if (publicText && (knowledge || memory || approvals || tools.length || skills?.length || plugins?.length))
     invalid('config.publicText')
   const agent = snapshotAgent({ model, tools, requiredTools, skills, plugins, timeoutMs, maxTokens, maxModelCalls })
+  const collect = config.cards && cardCollector(config.cards, agent.tools ?? [])
   const reviews = approvals && createToolApprovals({ ...approvals, tools: agent.tools ?? [] })
   const { gateway, withScope } = scopedTenantGateway<string>({
     authenticate,
@@ -99,7 +102,7 @@ export function compose(config: ComposedConfig): ComposedApp {
 
   async function execute<T>(
     session: string, input: string, options: AppOptions = {}, emit: Emit | undefined,
-    parse: (text: string) => Promise<T>, schema?: string,
+    parse: (text: string) => Promise<T>, schema?: string, withCards = true,
   ): Promise<(CompletedRun & { data: T }) | PendingApproval> {
     if (!text.safeParse(session).success || !text.safeParse(input).success || input.trimStart().startsWith('/'))
       invalid('session or input')
@@ -109,6 +112,8 @@ export function compose(config: ComposedConfig): ComposedApp {
     if (Boolean(thread) !== Boolean(memory) || (query !== undefined && !knowledge)) invalid('thread or query')
     context.check(input, query ?? (knowledge ? input : undefined))
     const scope = reviews?.scope(agent.requiredTools)
+    const collector = withCards && collect ? collect(scope?.tools ?? agent.tools ?? []) : undefined
+    const activeTools = collector?.tools ?? scope?.tools
     return guarded(signal, () => withScope('run', session, signal, async (who, runtime, source, access) => {
       let prompt = input
       let save: ((result: string) => Promise<void>) | undefined
@@ -156,15 +161,22 @@ export function compose(config: ComposedConfig): ComposedApp {
       await save?.(answer)
       await access.checkAccess()
       const { receipts, modelCalls, usage } = run
-      return { status: 'completed' as const, text: answer, citations, receipts, modelCalls, usage, data }
+      const cards = await collector?.publish(who, receipts)
+      if (collector) await access.checkAccess()
+      return {
+        status: 'completed' as const, text: answer, citations, receipts, modelCalls, usage, data,
+        ...(cards?.length ? { cards } : {}),
+      }
     }, {
-      ...(scope ? { tools: scope.tools } : {}),
+      ...(activeTools ? { tools: activeTools } : {}),
       onEvent: emit, publicText: Boolean(emit && publicText && !schema),
     }))
   }
 
-  async function run(session: string, input: string, options?: AppOptions, emit?: Emit): Promise<AppOutcome> {
-    const result = await execute(session, input, options, emit, async () => undefined)
+  async function run(
+    session: string, input: string, options?: AppOptions, emit?: Emit, withCards = true,
+  ): Promise<AppOutcome> {
+    const result = await execute(session, input, options, emit, async () => undefined, undefined, withCards)
     if (result.status === 'pending_approval') return result
     const { data: _, ...completed } = result
     return completed

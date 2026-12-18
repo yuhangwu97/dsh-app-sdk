@@ -10,10 +10,10 @@ const order = {
 }
 const getOrder = tool({
   ...order, name: 'getOrder', description: '查询订单签收天数',
-  output: z.object({ elapsed: z.int() }),
-  async execute(_, { signal }) {
+  output: z.object({ id: z.string(), elapsed: z.int(), period: z.int() }),
+  async execute({ id }, { signal }) {
     await delay(1600, undefined, { signal }) // Make the stop control easy to try.
-    return { elapsed: 3 }
+    return { id, elapsed: 3, period: 7 }
   },
 })
 const refund = tool({
@@ -34,6 +34,9 @@ const app = createApp({
   memory: createMemory(),
   retain: () => ({ user: '咨询过订单 A41 的退货期限' }),
   tools: [getOrder, refund],
+  cards: {
+    getOrder: { fields: ['id', 'elapsed', 'period'], authorize: order.authorize },
+  },
   approvals: { name: 'orders', version: '1', store: memoryCheckpointStore() },
   model: {
     script({ messages }, index) {
@@ -70,6 +73,15 @@ function page(name) {
   a[aria-current]{background:#d7ece4;color:#005a4d;font-weight:600}
   #app{--dsh-chat-height:min(680px,calc(100dvh - 176px));box-shadow:0 15px 50px #2544400a;border-radius:20px}
   p{font-size:13px;color:#516865;text-align:center}
+  [data-order]{width:min(100%,360px);margin:6px 0;padding:16px 18px;background:#f8fbfa;border:1px solid #cddeda;border-radius:14px}
+  [data-order] header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  [data-order] header small{color:#006958;background:#ddf3e9;padding:3px 10px;border-radius:20px}
+  [data-order] b{color:#006958;font-size:28px;font-variant-numeric:tabular-nums}
+  [data-days]{display:flex;gap:4px;margin:4px 0 12px}
+  [data-days] i{height:6px;background:#118068;border-radius:3px;flex:1}
+  [data-days] i[data-past]{background:#cddeda}
+  [data-order] details{font-size:13px;color:#516865}
+  [data-order] summary{cursor:pointer;color:#006958;padding:3px 0}
 </style>
 <main>
   <nav><strong>DSH · 离线示例</strong><span>

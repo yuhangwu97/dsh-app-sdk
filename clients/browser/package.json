@@ -1,0 +1,33 @@
+{
+  "name": "@yuhangwu97/dsh-app-client",
+  "version": "0.4.0",
+  "description": "Dependency-free Fetch and SSE client for DSH App SDK gateways with React, Vue and Vercel AI SDK adapters.",
+  "type": "module",
+  "sideEffects": false,
+  "files": ["dist"],
+  "types": "./dist/gateway/client.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/gateway/client.d.ts",
+      "import": "./dist/gateway/client.js"
+    },
+    "./client": {
+      "types": "./dist/gateway/client.d.ts",
+      "import": "./dist/gateway/client.js"
+    },
+    "./vercel": {
+      "types": "./dist/gateway/vercel.d.ts",
+      "import": "./dist/gateway/vercel.js"
+    }
+  },
+  "scripts": {
+    "build": "node --input-type=module -e \"import { rmSync } from 'node:fs'; rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.json",
+    "prepack": "npm run build"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yuhangwu97/dsh-app-sdk.git",
+    "directory": "clients/browser"
+  }
+}

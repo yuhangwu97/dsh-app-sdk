@@ -105,6 +105,8 @@ export interface OpenApiOptions {
   include: readonly string[]
   /** Additional mandatory policy for each selected POST. Never executed without approval. */
   writes?: Readonly<Record<string, OpenApiWrite>>
+  /** GET only. Traverse own object properties before filtering rows. */
+  responsePath?: Readonly<Record<string, readonly string[]>>
   /** Only these required scalar fields may be disclosed for each row of a reply. */
   fields: Readonly<Record<string, readonly string[]>>
   authorize: (who: Principal, operationId: string, args: Arguments) => MaybePromise<boolean>
@@ -274,6 +276,7 @@ function compileOperation(
   op: Record<string, unknown>,
   components: Record<string, unknown>,
   write?: OpenApiWrite,
+  responsePath: readonly string[] = [],
 ): BusinessTool {
   const { tenant, authorize, headers, timeoutMs = 5000 } = options
   const params = compileInputs(path, item.parameters ?? [], op.parameters ?? [], components)
@@ -322,9 +325,14 @@ function compileOperation(
       await response.body?.cancel()
       throw new AppError([401, 403, 404].includes(response.status) ? 'DENIED' : 'TOOL_FAILED')
     }
-    const result = await readResponse(response, 256 * 1024)
+    let result = await readResponse(response, 256 * 1024)
     if (!(await granted(principal, args))) throw new AppError('DENIED')
     await checkAccess?.()
+    for (const key of responsePath) {
+      if (!result || typeof result !== 'object' || Array.isArray(result) || !Object.hasOwn(result, key))
+        throw new AppError('INVALID_OUTPUT')
+      result = (result as Record<string, unknown>)[key]
+    }
     return result
   }
 
@@ -363,12 +371,15 @@ function compileOperation(
   }
 }
 
+const specification = z.object({
+  openapi: z.string().regex(/^3\.[01]\.\d+$/),
+  paths: z.record(z.string(), record),
+  components: record.default({}),
+})
+const methods = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'trace']
+
 function generateTools(document: unknown, options: OpenApiOptions): BusinessTool[] {
-  const spec = z.object({
-    openapi: z.string().regex(/^3\.[01]\.\d+$/),
-    paths: z.record(z.string(), record),
-    components: record.default({}),
-  }).parse(document)
+  const spec = specification.parse(document)
   const { tenant, authorize, headers, timeoutMs = 5000 } = options
   const base = endpoint(options.baseURL)
   const include = z.array(operationName).min(1).max(128).parse(options.include)
@@ -380,9 +391,13 @@ function generateTools(document: unknown, options: OpenApiOptions): BusinessTool
   const writes = options.writes === undefined ? {} : options.writes
   if (!writes || typeof writes !== 'object' || Array.isArray(writes) ||
       Object.keys(writes).some(key => !allowed.has(key))) invalid()
+  const responsePath = z.record(operationName, z.array(name).min(1).max(8))
+    .optional().parse(options.responsePath)
+  if (responsePath && Object.keys(responsePath).some(id => !allowed.has(id) || Object.hasOwn(writes, id)))
+    invalid()
   const tools = new Map<string, BusinessTool>()
   for (const [path, item] of Object.entries(spec.paths)) {
-    for (const method of ['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'trace']) {
+    for (const method of methods) {
       if (!Object.hasOwn(item, method)) continue
       const op = record.parse(item[method])
       const id = op.operationId
@@ -394,7 +409,8 @@ function generateTools(document: unknown, options: OpenApiOptions): BusinessTool
       if (isWrite) {
         if (method !== 'post' || !write) invalid()
       } else if (method !== 'get' || 'requestBody' in op) invalid()
-      tools.set(id, compileOperation(options, base, path, id, item, op, spec.components, write))
+      const projection = responsePath && Object.hasOwn(responsePath, id) ? responsePath[id] : undefined
+      tools.set(id, compileOperation(options, base, path, id, item, op, spec.components, write, projection))
     }
   }
   return include.map((id) => tools.get(id) ?? invalid())
@@ -410,4 +426,72 @@ export async function openapi(options: OpenApiOptions): Promise<BusinessTool[]> 
   } catch {
     throw new AppError('INVALID_INPUT', 'OpenAPI document or operation configuration')
   }
+}
+
+function responseColumns(op: Record<string, unknown>, components: Record<string, unknown>) {
+  const response = z.object({
+    '200': z.object({ content: z.object({ 'application/json': z.object({ schema: z.unknown() }) }) }),
+  }).parse(op.responses)
+  const schema = (node: unknown) => resolveLocal(node, components, 'schemas')
+  let row = schema(response['200'].content['application/json'].schema)
+  const responsePath: string[] = []
+  // Only infer conventional envelopes. Hosts can configure other paths manually.
+  for (const key of ['data', 'items']) {
+    if (row.type !== 'object') break
+    const properties = record.parse(row.properties)
+    if (!Object.hasOwn(properties, key)) continue
+    const child = schema(properties[key])
+    if (child.type !== 'array' && child.type !== 'object') continue
+    row = child
+    responsePath.push(key)
+  }
+  if (row.type === 'array') row = schema(row.items)
+  if (row.type !== 'object') invalid()
+  const fields = Object.entries(record.parse(row.properties))
+    .filter(([key, value]) => {
+      const { type } = schema(value)
+      return name.safeParse(key).success && typeof type === 'string' &&
+        ['string', 'integer', 'number', 'boolean'].includes(type)
+    })
+    .map(([key]) => key)
+  if (!fields.length) invalid()
+  return { responsePath, fields }
+}
+
+/** CLI discovery only. Reuse the runtime compiler, never invoke a generated tool. */
+export function inspectOpenApi(document: unknown) {
+  const spec = specification.parse(document)
+  const seen = new Set<string>()
+  const duplicates = new Set<string>()
+  const operations = Object.entries(spec.paths).flatMap(([path, item]) => methods
+    .filter(method => Object.hasOwn(item, method))
+    .map(method => {
+      const op = record.parse(item[method])
+      const id = operationName.safeParse(op.operationId).data
+      if (id && seen.has(id)) duplicates.add(id)
+      if (id) seen.add(id)
+      return { method, path, item, op, id }
+    }))
+  return operations.map(({ method, path, item, op, id }) => {
+    const info = { method: method.toUpperCase(), path, id }
+    if (!id) return { ...info, reason: 'Missing or invalid operationId' }
+    if (duplicates.has(id)) return { ...info, reason: 'Duplicate operationId' }
+    if (method === 'post') return { ...info, reason: 'Configure writes, approval and receipt lookup manually' }
+    if (method !== 'get') return { ...info, reason: 'Only read-only GET operations can be generated' }
+    if ('$ref' in item || '$ref' in op || 'requestBody' in op)
+      return { ...info, reason: 'GET body or path/operation reference is unsupported' }
+    const baseURL = 'https://example.invalid'
+    try {
+      compileOperation({
+        baseURL, tenant: 'preview', spec, include: [id], fields: { [id]: ['id'] }, authorize: () => false,
+      }, baseURL, path, id, item, op, spec.components)
+    } catch {
+      return { ...info, reason: 'Unsupported path, parameters or tool description' }
+    }
+    try {
+      return { ...info, id, ...responseColumns(op, spec.components) }
+    } catch {
+      return { ...info, reason: 'Expected a 200 application/json row schema with scalar properties' }
+    }
+  })
 }

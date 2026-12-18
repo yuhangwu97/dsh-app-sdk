@@ -1,9 +1,35 @@
 import type { AskResult, RunResult } from '../contracts/app.js'
-import type { PendingApproval } from '../orchestration/tool-approval.js'
-import type { RuntimeEvent } from '../runtime/events.js'
+import type { PendingApproval, RuntimeEvent } from '../contracts/client-events.js'
 
 export type AppOptions = { signal?: AbortSignal; thread?: string; query?: string }
-export type CompletedRun = { status: 'completed' } & RunResult & Pick<AskResult, 'citations'>
+export interface ChatCard {
+  readonly tool: string
+  readonly data: Readonly<Record<string, string | number | boolean | null>>
+}
+
+export function cardKey(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(value) &&
+    value !== 'constructor' && value !== 'prototype' && value !== 'toJSON'
+}
+
+// Copy a bounded set of scalar values. Neither side spreads arbitrary tool data into UI props.
+export function projectCard(tool: unknown, value: unknown, fields?: readonly string[]): ChatCard | undefined {
+  if (!cardKey(tool) || !value || typeof value !== 'object' || Array.isArray(value)) return
+  const keys = fields ?? Object.keys(value)
+  if (!keys.length || keys.length > 16) return
+  const data: Record<string, string | number | boolean | null> = {}
+  for (const key of keys) {
+    if (!cardKey(key) || !Object.hasOwn(value, key)) return
+    const field = (value as Record<string, unknown>)[key]
+    if (field === null || typeof field === 'boolean' ||
+        (typeof field === 'string' && field.length <= 1024) ||
+        (typeof field === 'number' && Number.isFinite(field))) data[key] = field
+    else return
+  }
+  return Object.freeze({ tool, data: Object.freeze(data) })
+}
+
+export type CompletedRun = { status: 'completed'; cards?: readonly ChatCard[] } & RunResult & Pick<AskResult, 'citations'>
 export type AppOutcome = CompletedRun | PendingApproval
 export type ProgressEvent = RuntimeEvent | { type: 'knowledge.search' }
 export type AppEvent =

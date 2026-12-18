@@ -2,7 +2,7 @@ import { createClient } from '@yuhangwu97/dsh-app-sdk/client'
 
 // Synthetic bearer accepted only by this loopback example.
 export const props = {
-  client: createClient({ mode: 'app', baseURL: '/', token: () => 'offline-demo' }),
+  client: createClient({ mode: 'app', cards: true, baseURL: '/', token: () => 'offline-demo' }),
   thread: crypto.randomUUID(),
   query: '退货期限',
   title: '订单助手',

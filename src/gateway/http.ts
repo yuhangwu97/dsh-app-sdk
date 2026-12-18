@@ -80,6 +80,7 @@ const application = z.object({
 type Application = (
   session: string, input: string, options: AppOptions,
   emit?: (event: ProgressEvent) => Promise<void>,
+  withCards?: boolean,
 ) => Promise<AppOutcome>
 const paths = new Set<string>(request.options.map((route) => route.shape.path.value))
 
@@ -189,6 +190,7 @@ const statusByCode = new Map<Code, number>([
   ['INVALID_INPUT', 400],
   ['DENIED', 403],
   ['MEMORY_CONFLICT', 409],
+  ['REVISION_CONFLICT', 409],
   ['INSUFFICIENT_EVIDENCE', 422],
   ['TENANT_BUSY', 429],
   ['QUOTA_EXCEEDED', 429],
@@ -251,7 +253,7 @@ async function runHealthProbe(
   }
 }
 
-async function readRequest(
+async function readBody(
   req: IncomingMessage,
   max: number,
   signal: AbortSignal,
@@ -286,6 +288,11 @@ async function readRequest(
   } catch {
     throw new AppError('INVALID_INPUT')
   }
+  return { token, body }
+}
+
+async function readRequest(req: IncomingMessage, max: number, signal: AbortSignal, allowedPaths: ReadonlySet<string>) {
+  const { token, body } = await readBody(req, max, signal, allowedPaths)
   const schema = req.url === '/v1/app' ? application : request
   const result = schema.safeParse({ path: req.url, body })
   if (!result.success) throw new AppError('INVALID_INPUT')
@@ -327,11 +334,19 @@ export function composedHttpHandler(gateway: Gateway, run: Application, timeoutM
   return createListener(gateway, { timeoutMs }, new Set(['/v1/app']), run)
 }
 
+type TaskAction = (session: string, body: unknown, signal: AbortSignal) => Promise<unknown>
+
+/** Mounted explicitly by the host. This route never exposes worker resume or approvals. */
+export function taskHttpHandler(action: TaskAction): RequestListener {
+  return createListener(undefined, { maxBodyBytes: 70_000 }, new Set(['/v1/tasks']), undefined, action)
+}
+
 function createListener(
-  gateway: Gateway,
+  gateway: Gateway | undefined,
   options: HttpOptions,
   allowedPaths: ReadonlySet<string>,
   run?: Application,
+  task?: TaskAction,
 ): RequestListener {
   const parsed = settings.safeParse(options)
   if (!parsed.success) throw new AppError('INVALID_INPUT', 'HTTP limits')
@@ -347,7 +362,10 @@ function createListener(
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('Vary', 'Accept, Authorization')
     res.setHeader('X-Request-Id', requestId)
-    if (run && req.url === '/v1/app') res.setHeader('X-DSH-App-Version', '1')
+    if (run && req.url === '/v1/app') {
+      res.setHeader('X-DSH-App-Version', '1')
+      res.setHeader('Vary', 'Accept, Authorization, X-DSH-App-Cards')
+    }
     const controller = new AbortController()
     const { signal } = controller
     const disconnect = () => controller.abort()
@@ -389,6 +407,12 @@ function createListener(
         return { kind: 'metrics' as const, status: 200, body: text }
       }
 
+      if (task) {
+        const { token, body } = await readBody(req, maxBodyBytes, signal, allowedPaths)
+        signal.throwIfAborted()
+        return { kind: 'json' as const, status: 200, body: await task(token, body, signal) }
+      }
+      if (!gateway) throw new AppError('NOT_CONFIGURED')
       const { token, input } = await readRequest(req, maxBodyBytes, signal, allowedPaths)
       signal.throwIfAborted()
       const requested = req.headers['x-dsh-app-version']
@@ -411,7 +435,8 @@ function createListener(
           signal.throwIfAborted()
           if (!res.write(event('progress', part))) await once(res, 'drain', { signal })
         }
-        const body = await run(token, prompt, { ...options, signal }, heartbeat ? emit : undefined)
+        const withCards = req.headers['x-dsh-app-cards'] === '1'
+        const body = await run(token, prompt, { ...options, signal }, heartbeat ? emit : undefined, withCards)
         return { kind: 'json' as const, status: 200, body }
       }
       const data = await dispatch(gateway, token, input, signal)

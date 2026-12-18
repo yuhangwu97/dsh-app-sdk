@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "allowJs": false,
+    "outDir": "./dist",
+    "types": [],
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "skipLibCheck": false
+  },
+  "include": ["../../src/gateway/client.ts", "../../src/gateway/vercel.ts"]
+}

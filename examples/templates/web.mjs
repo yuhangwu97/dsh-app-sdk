@@ -19,7 +19,7 @@ const entry = new URL(import.meta.resolve('@yuhangwu97/dsh-app-sdk/client'))
 const client = await readFile(entry, 'utf8')
 const modules = new Map([['/client.js', client]])
 // Published single-file clients have no sibling imports.
-const siblings = ['app-events', 'chat-client', 'react', 'vue', 'chat', 'chat-view']
+const siblings = ['app-events', 'chat-client', 'react', 'vue', 'chat', 'chat-view', 'task-client']
 for (const name of siblings) {
   const file = name + '.js'
   if ([...modules.values()].some(source => source.includes('./' + file)))

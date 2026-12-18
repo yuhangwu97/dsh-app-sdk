@@ -27,6 +27,28 @@
 
 **DSH App SDK** 是基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 构建的开源**企业级 AI Agent 应用开发框架（SDK）**。它把大模型调用、知识检索、多轮记忆、业务 API 工具、工作流编排、前端流式传输和生产可观测收拢进一套轻量、类型安全的开发接口里，帮你直接把 AI 能力嵌入现有业务系统。
 
+### 从 main 试用五项新能力
+
+npm v0.4.0 继续提供原接口。下列功能请用 [main 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/main)或官网滚动包，前后端使用同一提交。
+
+| 接入目标 | 最短路径 |
+| --- | --- |
+| 已有网关，只装前端 | [下载独立客户端](https://yuhangwu97.github.io/dsh-app-sdk/docs/light-client/)，零运行时依赖，保留 `/client` 与 `/vercel` |
+| 让助手读政策 | [应用预设](docs/app-presets.md)支持本地 Markdown、指定 Skill 和可选会话记忆 |
+| 连接订单 API | [OpenAPI 向导](docs/openapi-tools.md#openapi-接入向导)生成只读工具、字段映射和类型声明 |
+| 刷新后继续查看任务 | [任务客户端](docs/task-client.md)按原号恢复，React 与 Vue 可使用 `useDshTask` |
+| 将工具结果放到页面 | [业务卡片](docs/chat-ui.md#业务卡片)用本地组件渲染服务端授权字段 |
+
+在仓库根目录使用 Node.js 24.9+。下面的示例使用本地合成数据，不需要模型密钥。
+
+```sh
+npm ci --ignore-scripts
+npm run build:core
+node examples/presets/orders.mjs
+node dist/cli.js add openapi examples/openapi-wizard/orders.json --list
+node examples/task-ui/server.mjs
+```
+
 ### [v0.4.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.4.0) 新增能力
 
 用 [`loadExtensions`](https://yuhangwu97.github.io/dsh-app-sdk/docs/app-extensions/) 一次接入 Skill、已安装的插件和 MCP 工具，在 [React 或 Vue](https://yuhangwu97.github.io/dsh-app-sdk/docs/chat-ui/) 挂载聊天组件，用[本地调试器](https://yuhangwu97.github.io/dsh-app-sdk/docs/dev-tools/) 查看每一步的事件和用量。上线前可以[限制上下文、对比评测结果](https://yuhangwu97.github.io/dsh-app-sdk/docs/app-production/)，按需开启[长任务自动调度与恢复](https://yuhangwu97.github.io/dsh-app-sdk/docs/app-worker/)。

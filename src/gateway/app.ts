@@ -1,6 +1,8 @@
 import { appContextSchema } from './production-context.js'
 import type { AppArgs, AppMode, AppResult } from '../contracts/app.js'
-import type { RequestListener } from 'node:http'
+import { createServer, type RequestListener, type Server } from 'node:http'
+import { once } from 'node:events'
+import { resolvePreset, type PresetConfig } from './presets.js'
 import { z } from 'zod'
 import { readConnector, type ReadConnectorOptions } from '../connectors/base.js'
 import { AppError } from '../contracts/errors.js'
@@ -137,6 +139,10 @@ const composed = z.strictObject({
     name: nonBlank, version: nonBlank,
     store: resource<CheckpointStore>('read', 'compareAndSwap'),
   }).optional(),
+  cards: z.record(toolName, z.strictObject({
+    fields: z.array(toolName).min(1).max(16),
+    authorize: callback<NonNullable<ComposedConfig['cards']>[string]['authorize']>(),
+  })).optional(),
   publicText: z.boolean().optional(),
 })
 
@@ -200,14 +206,32 @@ function parseModel(value: unknown): Model {
   return model
 }
 
+export type PresetApp = ComposedApp & { listen(port?: number): Promise<Server> }
+
+async function fromPreset(input: PresetConfig): Promise<PresetApp> {
+  const app = createApp(await resolvePreset(input))
+  return {
+    ...app,
+    async listen(port = 0) {
+      if (!Number.isInteger(port) || port < 0 || port > 65535) invalid('port')
+      const server = createServer(app.handler)
+      server.listen(port, '127.0.0.1')
+      await once(server, 'listening')
+      return server
+    },
+  }
+}
+
 /** Define one tenant-scoped application and its sole HTTP operation. */
-export function createApp(config: ComposedConfig & { mode?: never; approvals?: never }): ComposedApp<never>
-export function createApp(config: ComposedConfig & { mode?: never }): ComposedApp
+export function createApp(config: PresetConfig): Promise<PresetApp>
+export function createApp(config: ComposedConfig & { mode?: never; preset?: never; approvals?: never }): ComposedApp<never>
+export function createApp(config: ComposedConfig & { mode?: never; preset?: never }): ComposedApp
 export function createApp<C extends AppConfig>(
   config: C & Record<Exclude<keyof C, keyof AppConfig>, never>,
 ): App<C['mode']>
-export function createApp(config: unknown): App<AppMode> | ComposedApp {
+export function createApp(config: unknown): App<AppMode> | ComposedApp | Promise<PresetApp> {
   if (!isRecord(config)) invalid('config')
+  if (Object.hasOwn(config, 'preset') && !Object.hasOwn(config, 'mode')) return fromPreset(config as PresetConfig)
   if (!Object.hasOwn(config, 'mode')) {
     const parsed = parseFields(composed, config, 'config')
     try {

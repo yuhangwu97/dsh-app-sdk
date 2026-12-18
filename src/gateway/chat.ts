@@ -1,5 +1,5 @@
 import type { AppMode, AskResult, RunResult } from '../contracts/app.js'
-import type { AppOutcome } from './app-events.js'
+import type { AppOutcome, ChatCard } from './app-events.js'
 import { ClientError, type Client, type ComposedClient } from './chat-client.js'
 
 export interface ChatOptions {
@@ -14,12 +14,14 @@ export interface ChatProps extends ChatOptions {
   placeholder?: string
   suggestions?: readonly string[]
   nonce?: string
+  /** Local functional components keyed by an exact business tool name. */
+  components?: Readonly<Record<string, (card: ChatCard) => unknown>>
 }
 
 type Progress = 'processing' | 'knowledge.search' | 'tool.start' | 'tool.result' | 'text.delta'
 type Reply =
   | { status: 'streaming'; text: string; progress: Progress; tool?: string }
-  | { status: 'completed'; text: string; citations: AskResult['citations']; result: AskResult | RunResult | Extract<AppOutcome, { status: 'completed' }> }
+  | { status: 'completed'; text: string; cards?: readonly ChatCard[]; citations: AskResult['citations']; result: AskResult | RunResult | Extract<AppOutcome, { status: 'completed' }> }
   | { status: 'pending_approval'; text: string; result: Extract<AppOutcome, { status: 'pending_approval' }> }
   | { status: 'error'; text: ''; code: string; requestId?: string }
   | { status: 'stopped'; text: '' }
@@ -92,6 +94,7 @@ export function chatController({ client, thread, query }: ChatOptions) {
             return reply({
               status: 'completed', text: result.text, result,
               citations: 'citations' in result ? result.citations : [],
+              ...('cards' in result && result.cards?.length ? { cards: result.cards } : {}),
             })
           }
           case 'approval.required':

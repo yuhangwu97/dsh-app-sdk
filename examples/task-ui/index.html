@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DSH · 订单任务</title>
+<style>
+body{margin:0;padding:10vh 16px;color:#163936;background:#f1f6f4;font:16px/1.65 system-ui,sans-serif}
+main{max-width:540px;margin:auto}
+article{padding:clamp(16px,5vw,32px);border-radius:18px;background:white;border:1px solid #dae6df}
+small{color:#526e67;overflow-wrap:anywhere}
+strong{color:#087562}
+h1{margin:.25em 0 .75em;font-size:26px}
+p{margin:.75em 0}
+button{color:white;background:#006353;padding:10px 16px;border:none;border-radius:10px;cursor:pointer;font:inherit;margin:5px 10px 0 0}
+button:disabled{opacity:.6;cursor:wait}
+a{color:#006353}
+</style>
+<main>
+  <strong>DSH · 本地任务示例</strong>
+  <h1>订单 A41 适用哪条退货政策？</h1>
+  <article id="task" aria-live="polite"></article>
+  <p><small>合成订单 · 查询约需 8 秒。刷新可继续查看，关闭服务后记录清空。</small></p>
+</main>
+<script type="module" src="/page.js"></script>
+</html>

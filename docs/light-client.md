@@ -1,0 +1,86 @@
+# 独立轻量客户端
+
+已有 DSH App SDK 网关的项目可以只安装 `@yuhangwu97/dsh-app-client`。它和完整 SDK 的 `/client`、`/vercel` 共用源码，包含 ESM 和类型声明，运行时依赖数为零。只在需要聊天界面时由应用提供 React 或 Vue。创建应用、模型调用、业务授权和工具执行仍由服务端负责。
+
+## createClient
+
+只接前端时，可将官网[滚动安装包](https://yuhangwu97.github.io/dsh-app-sdk/downloads/client/dsh-app-client.tgz)和 [SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/client/SHA256SUMS) 保存到空目录，记录[构建提交](https://yuhangwu97.github.io/dsh-app-sdk/downloads/SOURCE_COMMIT)。本包包含[任务恢复](task-client.md)与[业务卡片](chat-ui.md#业务卡片)，需匹配服务端。
+
+```sh
+shasum -a 256 -c SHA256SUMS
+npm install --ignore-scripts ./dsh-app-client.tgz
+```
+
+## 从源码打包
+
+独立客户端目前按源码分发。使用包含 `clients/browser` 的主干提交，在仓库根目录用 Node.js 24.9+ 构建。已有构建依赖时可跳过第一条命令。
+
+```sh
+npm ci --ignore-scripts
+npm run pack:client
+```
+
+第二条命令调用独立包的 `prepack` 编译入口，打包时需允许该脚本运行。根目录生成 `yuhangwu97-dsh-app-client-0.4.0.tgz`。文件名中的版本是本地归档版本，未单独发布到 npm。分发时记录源码提交和归档校验值。前端项目只需要这个归档。
+
+## 接入已有网关
+
+把 TGZ 复制到前端项目根目录后安装。
+
+```sh
+npm install --ignore-scripts ./yuhangwu97-dsh-app-client-0.4.0.tgz
+```
+
+假设业务网关通过同源 `/ai` 转发，宿主的 `getSessionToken` 返回当前会话令牌，不含 `Bearer ` 前缀。模型密钥只留在服务端。
+
+```ts
+import { createClient } from '@yuhangwu97/dsh-app-client'
+
+const client = createClient({ mode: 'app', baseURL: '/ai', token: getSessionToken })
+const result = await client.run('签收后几天可以申请退货？')
+if (result.status === 'completed') console.log(result.text)
+else console.log(result.runId)
+```
+
+浏览器需要 Fetch、Streams 和 `AbortSignal.any`。在 Node.js 中传入完整的 HTTPS 基地址，本机回环可用 HTTP。基地址不用附加 `/v1/app`。仓库使用 TypeScript 5.9.3 编译，消费端需要 DOM 类型。服务端开启记忆时，为每次调用传入 `{ thread }`。
+
+| 已有导入 | 独立包入口 | 适用场景 |
+| --- | --- | --- |
+| `@yuhangwu97/dsh-app-sdk/client` | `@yuhangwu97/dsh-app-client` 或其 `/client` | [JSON 和 SSE](client-compatibility.md)、[React 与 Vue](chat-ui.md) |
+| `@yuhangwu97/dsh-app-sdk/vercel` | `@yuhangwu97/dsh-app-client/vercel` | `createDshTransport` 支持 `chat`、`ask` |
+
+已有项目可继续沿用完整 SDK。迁移时在同一个应用内统一导入来源，避免混用两个包的 `ClientError` 做 `instanceof` 判断。
+
+## 接续任务和呈现卡片
+
+当网关启用任务路由后，使用当前会话恢复已有任务。宿主提供原任务号 `taskId` 和用于停止观察的 `signal`。刷新后继续按原号读取，不要重新提交写入。
+
+```ts
+for await (const state of client.tasks.watch(taskId, { signal })) {
+  console.log(state.status)
+}
+```
+
+需要展示业务卡片时，在创建组合客户端时指定 `cards: true`。服务端必须显式配置返回字段。只用本地已注册的组件呈现已校验的数据。
+
+## 本地体验
+
+在已打包的仓库根目录运行以下命令，启动[离线订单服务](../examples/app-server.mjs)。
+
+```sh
+npm run build:core
+node examples/app-server.mjs
+```
+
+另开终端，从同一仓库根目录把[客户端示例](../examples/light-client.mjs)和 TGZ 复制到一个空目录。以下两条调用各发起一轮合成会话。
+
+```sh
+demo="$(mktemp -d)"
+cp examples/light-client.mjs yuhangwu97-dsh-app-client-0.4.0.tgz "$demo/"
+cd "$demo"
+npm init -y
+npm install --offline --ignore-scripts --no-audit --no-fund ./yuhangwu97-dsh-app-client-0.4.0.tgz
+node light-client.mjs
+node light-client.mjs --json
+```
+
+SSE 输出以 `run.start` 开始，在 `run.finish` 显示七天退货政策。JSON 返回 `completed`。示例只连接本机 4319 端口，使用合成会话 `demo`。结束后在服务端终端按 Ctrl+C。

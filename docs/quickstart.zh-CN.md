@@ -1,5 +1,7 @@
 # 企业接入快速开始
 
+**main 源码新增**　[应用预设](app-presets.md) · [独立轻量客户端](light-client.md) · [OpenAPI 接入向导](openapi-tools.md#openapi-接入向导) · [前端任务恢复](task-client.md) · [业务卡片](chat-ui.md#业务卡片)。请使用同一提交构建前后端。
+
 ## 用 npm 体验 v0.4.0
 
 准备 Node.js 24.9+，在已有 npm 项目中执行以下命令。在空目录试用时先运行 `npm init -y`。

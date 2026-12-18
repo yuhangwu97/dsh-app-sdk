@@ -4,6 +4,7 @@ import { AppError } from '../contracts/errors.js'
 import { identity, type Principal } from '../contracts/principal.js'
 import type { CheckpointStore } from '../contracts/storage.js'
 import type { TenantQuota } from '../governance/quota.js'
+import { taskHttpHandler } from './http.js'
 import { createApp } from './app.js'
 import type { AppOutcome } from './app-events.js'
 import type { ComposedConfig } from './composed.js'
@@ -20,6 +21,9 @@ export interface AppTaskOptions {
   store: CheckpointStore
   /** Optional separate admission budget for new queue entries. */
   submissionQuota?: TenantQuota
+  /** Authorize the original resources and project a safe answer on each result read. */
+  readResult?: (ref: Pick<AppTaskRef, 'owner' | 'taskId' | 'deliveryId'>, signal: AbortSignal) =>
+    Promise<{ text: string } | null> | { text: string } | null
 }
 
 const id = z.string().max(256).regex(/\S/)
@@ -29,6 +33,11 @@ const request = z.strictObject({
   thread: id.optional(),
   query: text.optional(),
 }).refine(v => Buffer.byteLength(JSON.stringify(v)) <= 65_536)
+
+const taskAction = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('start'), taskId: id, request }),
+  z.strictObject({ action: z.enum(['status', 'cancel', 'result']), taskId: id }),
+])
 
 export type AppTaskRequest = z.infer<typeof request>
 
@@ -93,9 +102,10 @@ function decode(raw: string, scope: string, version: string) {
 
 /** One authenticated application per worker. Manual by default, with optional durable scheduling. */
 export function createAppTasks(config: ComposedConfig, options: AppTaskOptions) {
-  const { name, version, store, submissionQuota } = options
+  const { name, version, store, submissionQuota, readResult } = options
   const { tenant, authenticate, authorizeOperation, memory, knowledge } = config
-  if (!id.safeParse(name).success || !id.safeParse(version).success || 'mode' in config ||
+  if ((readResult !== undefined && typeof readResult !== 'function') || !id.safeParse(name).success || !id.safeParse(version).success ||
+      'mode' in config || 'preset' in config ||
       typeof authenticate !== 'function' || typeof store?.read !== 'function' ||
       typeof store.compareAndSwap !== 'function' ||
       (store.tenant !== undefined && store.tenant !== tenant) ||
@@ -308,7 +318,7 @@ export function createAppTasks(config: ComposedConfig, options: AppTaskOptions) 
 
   const pump = policy && taskPump(store, policy, group, dispatch)
   let closed = false
-  return {
+  const api = {
     /** Stop taking work and wait for current dispatches to settle. */
     async close() {
       closed = true
@@ -406,4 +416,26 @@ export function createAppTasks(config: ComposedConfig, options: AppTaskOptions) 
       return { ...await view(terminal), result }
     },
   }
+
+  const handler = taskHttpHandler(async (session, body, signal) => {
+    const parsed = taskAction.safeParse(body)
+    if (!parsed.success) invalid()
+    const { taskId, action } = parsed.data
+    if (parsed.data.action === 'start') return api.start(session, taskId, parsed.data.request)
+    if (action === 'status') return api.status(session, taskId)
+    if (action === 'cancel') return api.cancel(session, taskId)
+    const { owner, scope, load, view, check } = await bind(session, taskId)
+    const state = await view((await load()).row)
+    if (state.status !== 'completed') throw new AppError('REVISION_CONFLICT')
+    if (!readResult) throw new AppError('NOT_CONFIGURED')
+    signal.throwIfAborted()
+    const result = await host(async () => readResult({ owner, taskId, deliveryId: scope }, signal))
+    if (!result) denied()
+    const answer = text.safeParse(result.text)
+    if (!answer.success) throw new AppError('INVALID_OUTPUT')
+    await check()
+    return { ...state, result: { text: answer.data } }
+  })
+
+  return { ...api, handler }
 }

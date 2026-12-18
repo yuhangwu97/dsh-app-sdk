@@ -1,3 +1,4 @@
+import { taskController, type TaskViewOptions } from './task-client.js'
 import { chatController, type Chat, type ChatOptions, type ChatProps } from './chat.js'
 import { renderChat, type ElementFactory } from './chat-view.js'
 
@@ -26,5 +27,11 @@ export function createReactChat<Node>(React: ReactRuntime<Node>) {
     }, [chat.messages])
     return renderChat(React.createElement, props, chat, log, 'onChange')
   }
-  return { useDshChat, DshChat }
+  function useDshTask(options: TaskViewOptions) {
+    const { tasks, taskId, intervalMs, readResult } = options
+    const store = React.useMemo(() => taskController({ tasks, taskId, intervalMs, readResult }),
+      [tasks, taskId, intervalMs, readResult])
+    return React.useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
+  }
+  return { useDshChat, DshChat, useDshTask }
 }

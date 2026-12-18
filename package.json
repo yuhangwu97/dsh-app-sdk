@@ -93,6 +93,7 @@
     }
   },
   "scripts": {
+    "pack:client": "npm pack ./clients/browser",
     "build": "npm run build:core && npm run build:web",
     "build:core": "tsc -p tsconfig.json",
     "build:web": "node apps/enterprise-web/build.mjs",

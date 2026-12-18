@@ -2,6 +2,36 @@
 
 服务启动时用 `openapi()` 生成一组 `BusinessTool`。示例构建步骤见[组合式应用](composed-app.md)。默认只生成只读 GET，可交给 `createApp` 或 `createAgent`。受审批的 POST 需要组合式应用的 `approvals`。只需要查询单个字符串 ID 且要求响应 ID 完全匹配时，原有的 [openApiGetTool](connectors.md) 仍然适用。
 
+## OpenAPI 接入向导
+
+从当前 `main` 源码构建后，先在仓库根目录查看[订单规范](../examples/openapi-wizard/orders.json)的可选操作，再生成并运行[本地示例](../examples/openapi-wizard/demo.mjs)。向导和嵌套路径是 v0.4.0 之后的新增能力。示例使用 Node.js 24.9+，无需模型密钥。
+
+```sh
+npm ci --ignore-scripts
+npm run build:core
+node dist/cli.js add openapi examples/openapi-wizard/orders.json --list
+node dist/cli.js add openapi examples/openapi-wizard/orders.json --select listOrders:id,status --output orders-local
+node examples/openapi-wizard/demo.mjs
+```
+
+本机服务返回 `data.items`。生成的工具只返回 `[{"id":"A41","status":"shipped"}]`，不会把 `internalNote` 交给模型。示例的 `createOrder` 会列出手动审批要求，向导只生成 GET。
+
+在安装了该源码包的项目中运行 `npx --no-install dsh-app add openapi ./orders.json`，按提示输入 `listOrders:id,status getOrder:id,status`。请先确认所选操作确实只读。
+
+- 用 `--list` 查看方法、路径、候选字段和不支持原因。非交互输入或传入 `--json` 时，未指定 `--select` 只列清单。向导读取最多 16 MiB 的本地 JSON 文件，不请求业务接口。
+- 脚本调用可重复使用 `--select 操作ID:字段1,字段2`。向导从 HTTP 200 的 `application/json` 响应 Schema 识别对象或对象数组，也识别 `data`、`items`、`data.items` 包装。缺少 Schema 时请按下文手动指定 `fields`。
+- 默认新建 `src/integrations/orders/tools.mjs`和同目录的 TypeScript 声明 `tools.d.mts`（目录名取自文件名）。声明中的 `OperationId` 仅包含所选操作。用 `--output` 指定其他新目录，不覆盖已有目录。模块读取相对路径下的原 JSON 并核对 SHA-256，部署时保留两者相对位置。规范改变后请检查接口、字段、模型可见的描述与权限，生成到新目录再合并修改。
+
+宿主提供可信的服务地址、授权和凭据。省略 `authorize` 时默认拒绝所有调用。下面使用默认输出目录。
+
+```ts
+import { createTools } from './src/integrations/orders/tools.mjs'
+import { createApp } from '@yuhangwu97/dsh-app-sdk/app'
+
+const tools = await createTools({ tenant, baseURL, authorize, headers })
+const app = createApp({ tenant, authenticate, model, tools })
+```
+
 ## 离线示例
 
 在仓库根目录完成构建后运行 `node examples/openapi-tools.mjs`。[示例](../examples/openapi-tools.mjs)启动临时回环服务，演示路径参数、查询参数、本地引用、两项操作和数组字段过滤。无需模型密钥。输出仅含订单的 id、status 和政策的 title。
@@ -14,7 +44,7 @@
 | --- | --- | --- |
 | 查询订单、列出政策 | `openapi` 生成 GET | 必填 `spec`、`baseURL`、`tenant`、`include`、`fields`、`authorize` |
 | 提交退款申请 | `openapi` 生成 POST | 额外配置同名 `writes` 策略和应用的 `approvals`，下游支持幂等与按键查回执 |
-| 嵌套请求体、动态写入路径或复杂响应 | 手写 [tool](tool-approval.md#tool) | 由宿主定义输入、响应契约、授权及执行逻辑 |
+| 嵌套请求体、动态写入路径或复杂业务校验 | 手写 [tool](tool-approval.md#tool) | 由宿主定义输入、响应契约、授权及执行逻辑 |
 
 ### 接入现有服务
 
@@ -48,13 +78,14 @@ const answer = await app.run(session, '我的订单 A41 发货了吗？')
 - `include` 必填，按给出的顺序返回工具。每次可选 1 到 128 项。操作 ID 必须以英文字母开头，仅允许字母、数字和下划线，最长 64 个字符。选中的 ID 不存在、重复、缺少字段白名单或授权配置与方法不匹配时，整次生成失败。仅选择确实无副作用的 GET。
 - `authorize` 在发请求前和返回数据前分别校验租户内的权限。只有明确返回 `true` 才能通过。按操作和具体参数判断，业务服务也须按当前用户过滤结果，核对请求资源与响应的对应关系。通用生成器无法推断行归属或 ID 映射。
 - `headers` 只在宿主中执行，建议使用绑定用户和操作的短期凭据，GET 只授予读权限。模型不能设置请求头或服务地址。要求 HTTPS，本机回环可用 HTTP。拒绝跟随重定向。默认超时 5 秒，可用 `timeoutMs` 设置 1 至 60000 毫秒。
-- `fields` 逐操作列出 1 到 64 个不重复的允许返回字段，未列出的字段会被移除。支持 HTTP 200（POST 还可返回 201）、`application/json`、不超过 256 KiB 的对象或对象数组。每行须含所有选定字段，字段值仅允许字符串、数值、布尔或 null。工具输出最多 64000 字节。需要嵌套投影或复杂业务校验时请使用自定义 `tool`。
+- `fields` 逐操作列出 1 到 64 个不重复的允许返回字段，未列出的字段会被移除。支持 HTTP 200（POST 还可返回 201）、`application/json`、不超过 256 KiB 的对象或对象数组。每行须含所有选定字段，字段值仅允许字符串、数值、布尔或 null。工具输出最多 64000 字节。需要复杂业务校验时请使用自定义 `tool`。
+- 可选的 `responsePath: { listOrders: ['data', 'items'] }` 仅用于 GET。工具先逐层读取对象自身属性，再按 `fields` 逐行过滤。每条路径含 1–8 个属性名，不能使用数组下标。路径缺失返回 `INVALID_OUTPUT`。包装层的业务状态码不会自动判断。
 
 ## GET 参数范围
 
 支持 OpenAPI 3.0.x 和 3.1.x 的 GET 子集。路径级与操作级参数一起生效，参数名不能重复。路径占位符独占一段并须标明 `required: true`。路径中的固定段和替换后的参数值最长 128 个字符，首字符允许英文字母、数字、下划线和短横线，后续字符还允许点。路径参数用 `simple`，查询参数用 `form`。
 
-支持 `string`、`integer`、`number`、`boolean` 标量，以及字符串枚举、长度和数值上下界。输入字符串最多 4096 个字符，不能含控制字符。允许单层本地 `#/components/parameters/名称` 和 `#/components/schemas/名称` 引用。GET 不支持远程引用、请求体、header/cookie 参数、组合 Schema、数组参数或任意正则约束。响应仅按宿主字段白名单投影，不解析文档中声明的响应 Schema。
+支持 `string`、`integer`、`number`、`boolean` 标量，以及字符串枚举、长度和数值上下界。输入字符串最多 4096 个字符，不能含控制字符。允许单层本地 `#/components/parameters/名称` 和 `#/components/schemas/名称` 引用。GET 不支持远程引用、请求体、header/cookie 参数、组合 Schema、数组参数或任意正则约束。运行时按宿主路径与字段白名单投影，不按完整响应 Schema 校验。
 
 ## 需要审批的 POST
 

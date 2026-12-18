@@ -6,6 +6,8 @@
 
 [自动调度与恢复](docs/app-worker.md) · [压测记录](docs/app-load.md) · [真实模型验证](docs/app-live.md)
 
+当前 main 新增 [独立客户端](docs/light-client.md)、[应用预设](docs/app-presets.md)、[OpenAPI 接入向导](docs/openapi-tools.md#openapi-接入向导)、[前端任务恢复](docs/task-client.md)和[业务卡片](docs/chat-ui.md#业务卡片)。试用这些功能请从同一提交构建前后端，见[源码示例](README.md#从-main-试用五项新能力)。
+
 v0.2.0 的[单操作应用](docs/app.md)支持知识问答、获权查询、多轮对话和普通任务。v0.3.0 引入组合应用、OpenAPI 工具、统一事件和工具审批。[v0.4.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.4.0) 保留这些接口，新增统一扩展加载、React 和 Vue 聊天组件、本地调试器、上下文预算、长任务调度和评测。Go 与 Python 使用同一版源码中的客户端连接 `POST /v1/app`。
 
 在已有 Node.js 24.9+ 项目中安装 SDK，启动离线调试器。

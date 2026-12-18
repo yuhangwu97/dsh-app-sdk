@@ -1,10 +1,12 @@
 # React 与 Vue 聊天组件
 
+当前 main 支持[前端任务恢复和取消](task-client.md)，刷新页面后可用任务号继续查看进度和结果。
+
 已有 [createClient](composed-app.md#createclient) 的页面可以直接挂载 `DshChat`，或用 `useDshChat` 自建消息列表和输入框。两个入口都从 `@yuhangwu97/dsh-app-sdk/client` 导入，传入宿主使用的框架。单独使用 HTTP 客户端无需安装 React 或 Vue。框架工厂从 [SDK v0.4.0](quickstart.zh-CN.md) 开始提供。
 
 ## 本地体验
 
-在仓库根目录用 Node.js 24.9+ 执行以下命令。已有依赖时可以跳过第一步。
+在当前 `main` 源码根目录用 Node.js 24.9+ 执行以下命令。已有依赖时可以跳过第一步。
 
 ```sh
 npm ci --ignore-scripts
@@ -94,3 +96,42 @@ const { DshChat, useDshChat } = createVueChat(Vue)
 `client`、`thread` 或 `query` 变化会切换到空白对话并停止旧请求，卸载也会取消接收。登录身份或租户切换时更换客户端实例，或使用独立的组件 `key` 重新挂载。仅更换令牌回调的返回值不会清除本地消息。浏览器只传当前问题和允许的选项，服务端决定保存哪些历史、授予哪些权限。不要把模型密钥、审批凭据或原始工具数据带到前端。
 
 组合模式可在配置知识源时传入固定检索词 `query`。已有单操作客户端也可以接入，`chat` 必传 `thread`，`ask` 可传 `query`，`run`、`lookup` 均省略这两个字段。单操作接口只提供处理状态和最终结果，详细契约见[应用事件](runtime-events.md)。
+
+## 业务卡片
+
+卡片功能需使用当前 `main` 源码构建服务端与客户端。已发布的 v0.4.0 仍可显示文本和引用。按本页的本地体验启动服务，点击订单查询，展开「查看计算依据」。React 和 Vue 使用[同一个订单组件](../examples/chat-ui/order-card.mjs)，展示工具确认的签收天数和退货期限。申请退款时只有审批提示。
+
+**服务端决定可以公开的字段。** 在[组合应用](composed-app.md)中按工具名声明白名单。下面的 `getOrder` 是已做授权、返回 `{ id, elapsed, period }` 的查询工具。宿主提供会话配置和 `canReadOrder`，返回前按当前用户和订单再次检查展示权限。
+
+```ts
+const app = createApp({
+  ...config, tools: [getOrder],
+  cards: {
+    getOrder: {
+      fields: ['id', 'elapsed', 'period'],
+      authorize: (who, data) => typeof data.id === 'string' && canReadOrder(who, data.id),
+    },
+  },
+})
+```
+
+**客户端注册本地函数组件。** 用上文创建的 `DshChat`，并让组合客户端请求卡片。轻量版客户端也支持同一写法。
+
+```tsx
+import { createClient, type ChatCard } from '@yuhangwu97/dsh-app-sdk/client'
+
+const client = createClient({ mode: 'app', baseURL: '/ai', token: getSessionToken, cards: true })
+const OrderCard = ({ data }: ChatCard) =>
+  typeof data.id === 'string' ? <strong>订单 {data.id}</strong> : null
+
+function Orders() {
+  return <DshChat client={client} components={{ getOrder: OrderCard }} />
+}
+```
+
+Vue 3 将 `OrderCard` 改为 `({ data }: ChatCard) => typeof data.id === 'string' ? Vue.h('strong', '订单 ' + data.id) : null`，在模板中传入 `:components="{ getOrder: OrderCard }"`。若启用记忆，同时传入 `thread`。自建视图可以在已完成的助手消息中读取 `message.cards`。
+
+- 只允许注册已配置且无需审批的业务工具。工具输出必须是 JSON 对象。每张卡片选择 1 至 16 个不同的顶层字段，值限字符串（至多 1024 个 UTF-16 码元）、有限数字、布尔值或 `null`。名称以英文字母开头，仅含字母、数字、下划线，最多 64 字符，保留 `constructor`、`prototype`、`toJSON`。
+- 每轮最多收集前 8 张有效候选卡片。需有当轮工具回执且 `authorize` 明确返回 `true` 才能展示。字段缺失、格式不符、权限回调拒绝或抛错时省略对应卡片。未注册本地组件时只显示原文本和引用。组件自身仍需核对字段类型。不要将数据拼成 HTML 或展开为 DOM 属性。
+- 进程内 `app.run`、`app.generate` 与 `run.finish` 可返回 `cards`。HTTP 仅当请求包含 `X-DSH-App-Cards: 1` 时启用，`cards: true` 会自动设置它。JSON 和 SSE 最终结果共用[协议](composed.openapi.json)，进度事件不传卡片。该请求头不能替代鉴权。
+- 卡片只控制展示字段。仍须在工具中限制模型可读的数据，并为每项实际操作单独鉴权。金额、期限等业务规则由宿主核算。

@@ -27,6 +27,28 @@
 
 **DSH App SDK** is an open-source **enterprise AI Agent application SDK** built on [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness). It brings model execution, knowledge retrieval, conversation memory, business API tools, workflow orchestration, browser streaming, and production observability together under one cohesive, strongly typed API.
 
+### Try five features on main
+
+The published npm v0.4.0 API remains available. Use [main](https://github.com/yuhangwu97/dsh-app-sdk/tree/main) or the rolling downloads for these additions. Match the server and client revisions.
+
+| Goal | Starting point |
+| --- | --- |
+| Connect a frontend to a gateway | [Standalone client](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/light-client/) with zero runtime dependencies and shared `/client` and `/vercel` entry points |
+| Answer from a policy directory | [Presets](docs/app-presets.en.md) with Markdown, selected Skills and optional memory |
+| Connect an order API | [OpenAPI wizard](docs/openapi-tools.en.md) for read-only tools, field projections and type declarations |
+| Restore a task after reload | [Task client](docs/task-client.en.md) with `useDshTask` for React and Vue |
+| Render a tool result | [Business cards](docs/chat-ui.en.md#business-cards) with host-authorized fields and local components |
+
+Run these offline examples from the repository root with Node.js 24.9+.
+
+```sh
+npm ci --ignore-scripts
+npm run build:core
+node examples/presets/orders.mjs
+node dist/cli.js add openapi examples/openapi-wizard/orders.json --list
+node examples/task-ui/server.mjs
+```
+
 ### What's new in [v0.4.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.4.0)
 
 Reuse Skills, installed plugins and MCP tools with [`loadExtensions`](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/app-extensions/). Add [React or Vue chat](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/chat-ui/) and inspect a turn in the [local debugger](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/dev-tools/). Set [context limits and compare evaluations](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/app-production/) before enabling [background scheduling](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/app-worker/).

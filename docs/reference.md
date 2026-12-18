@@ -1,5 +1,7 @@
 # API overview
 
+**New on main** · [Presets](app-presets.en.md) · [Standalone client](light-client.en.md) · [OpenAPI wizard](openapi-tools.en.md) · [Task recovery](task-client.en.md) · [Business cards](chat-ui.en.md#business-cards). Use matching server and client builds.
+
 ## TypeScript application methods
 
 [Install SDK v0.4.0](quickstart.md) to use these application features. Create one server-side application and select one execution method per request. Existing [explicit modes](app.md) keep their routes and results.

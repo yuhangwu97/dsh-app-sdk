@@ -22,6 +22,9 @@ export function docsHome(c) {
   const links = groups.flatMap(([, rows]) => rows)
   const title = id => t(...links.find(([key]) => key === id).slice(1, 3))
   const tasks = [
+    ['app-presets', 'createapp', '选择应用预设', 'Choose a preset'],
+    ['light-client', 'createclient', '下载轻量客户端', 'Get the lightweight client'],
+    ['task-client', 'usedshtask', '刷新后继续查看任务', 'Restore a task after reload'],
     ['dev-tools', 'dsh-app-dev', '本地调试', 'Debug locally'],
     ['composed-app', 'createapp', '组合知识、记忆与工具', 'Compose an app'],
     ['composed-app', 'appgenerate', '获取结构化输出', 'Generate typed data'],
@@ -82,7 +85,8 @@ export function docsHome(c) {
     </section>
     <div class="doc-release">${icon('layers')}<span>${t('核心 SDK', 'Core SDK')} <strong>@yuhangwu97/dsh-app-sdk@${npm.version}</strong> ${t('已发布至 npm。浏览器生成的模板仍使用', 'is live on npm. Browser-generated templates still use')} ${version}${t('。', '.')}</span> <a href="${url('distribution')}">${t('版本与校验', 'Versions & checksums')}${icon('next')}</a></div>
     <section class="doc-languages">
-      <h2>${t('用 TypeScript 构建应用', 'Build with TypeScript')} · ${c.sourceVersion}</h2>
+      <h2>${t('用 TypeScript 构建应用', 'Build with TypeScript')} · main</h2>
+      <p>${t('预设、独立客户端、OpenAPI 向导、任务恢复和业务卡片请使用 main 源码或官网滚动包。', 'For presets, the standalone client, OpenAPI wizard, task recovery and business cards, use the main branch or a rolling download.')}</p>
       <nav>${tasks.map(([id, anchor, zh, en]) => `<a href="${url(id)}#${anchor}">${t(zh, en)} ${icon('arrow')}</a>`).join('')}</nav>
     </section>
     <h2>${t('按任务阅读', 'Choose a task')}</h2>
@@ -153,7 +157,7 @@ export const oldFragments = {
 }
 
 // Method names are the reference pages' second-level headings. Reuse their URLs in both languages.
-export function methodIndex({ home, t, icon, source, lang, esc, sourceVersion }, slug) {
+export function methodIndex({ home, t, icon, source, lang, esc }, slug) {
   const commands = {
     'chat-ui': ['DshChat', 'createReactChat', 'createVueChat'],
     'dev-tools': ['dsh-app dev', 'dsh-app dev'],
@@ -198,7 +202,7 @@ export function methodIndex({ home, t, icon, source, lang, esc, sourceVersion },
   const hint = t('查找方法、类型或路径，例如 agent.run、/v1/search', 'Find a method, type or path, e.g. agent.run')
   return `<section class="method-index">
     <div><label for="method-filter">${icon('search')}<input type="search" id="method-filter" aria-label="${hint}" placeholder="${hint}"></label>
-    <small>${sourceVersion}</small></div>
+    <small>main</small></div>
     ${rows}
     <p role="status" hidden>${t('没有匹配项。试试 search、plugin 或工具。', 'No matches. Try search, plugin or tools.')}</p>
   </section>`

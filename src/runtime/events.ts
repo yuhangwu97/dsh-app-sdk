@@ -1,8 +1,7 @@
 import { AppError } from '../contracts/errors.js'
+import type { RuntimeEvent } from '../contracts/client-events.js'
 
-export type RuntimeEvent =
-  | { type: 'text.delta'; text: string }
-  | { type: 'tool.start' | 'tool.result'; name: string }
+export type { RuntimeEvent } from '../contracts/client-events.js'
 
 export type RuntimeEventSink = (event: RuntimeEvent) => void | Promise<void>
 

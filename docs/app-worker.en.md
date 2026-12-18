@@ -1,5 +1,7 @@
 # Automatic task scheduling and recovery
 
+On main, use [createTaskClient and useDshTask](task-client.en.md) to restore tasks after a page reload or cancel them explicitly.
+
 ## createAppTasks
 
 Configure one scheduler per worker process. It discovers scheduled work on startup. [Manual tasks](app-production.en.md#createapptasks) keep their existing behavior and are never claimed by the scanner.

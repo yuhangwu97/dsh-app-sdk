@@ -11,6 +11,36 @@ node examples/openapi-approval.mjs reject
 node examples/openapi-approval.mjs lost-reply
 ```
 
+## OpenAPI setup wizard
+
+The wizard and nested GET projection are available in `main` after v0.4.0. Use Node.js 24.9+ in the checkout root. Inspect the [order API](../examples/openapi-wizard/orders.json), generate a module and run the [loopback example](../examples/openapi-wizard/demo.mjs) without a model key.
+
+```sh
+npm ci --ignore-scripts
+npm run build:core
+node dist/cli.js add openapi examples/openapi-wizard/orders.json --list
+node dist/cli.js add openapi examples/openapi-wizard/orders.json --select listOrders:id,status --output orders-local
+node examples/openapi-wizard/demo.mjs
+```
+
+The server returns `data.items`. The tool returns only `[{"id":"A41","status":"shipped"}]`, excluding `internalNote`. The wizard lists the approval requirements for `createOrder` and generates only GET operations.
+
+In a project with this source package installed, run `npx --no-install dsh-app add openapi ./orders.json` and enter `listOrders:id,status getOrder:id,status` when prompted. Confirm that all selected operations are read-only.
+
+- Use `--list` to see methods, paths, candidate fields and reasons for unsupported operations. With non-interactive input or `--json`, omitting `--select` only lists operations. The wizard reads local JSON up to 16 MiB without contacting the service.
+- Repeat `--select operationId:field1,field2` for scripted generation. A 200 `application/json` response schema can describe a row or an array of rows at the root, under `data`, `items` or `data.items`. For missing schemas, configure `fields` manually below.
+- The default file is `src/integrations/orders/tools.mjs` for `orders.json`. The adjacent TypeScript declaration `tools.d.mts` exposes the chosen operations as an `OperationId` union. Set `--output` to choose another new directory. Existing directories are never overwritten. Deploy the original JSON at the same relative location. The module verifies its SHA-256 digest. After a change, review paths, fields, model-visible descriptions and permissions before regenerating into a new directory and merging edits.
+
+Supply a trusted base URL, permissions and credentials on the server. Omitting `authorize` denies every call. This snippet uses the default directory.
+
+```ts
+import { createTools } from './src/integrations/orders/tools.mjs'
+import { createApp } from '@yuhangwu97/dsh-app-sdk/app'
+
+const tools = await createTools({ tenant, baseURL, authorize, headers })
+const app = createApp({ tenant, authenticate, model, tools })
+```
+
 ## openapi
 
 Assume `GET /orders/{id}` and `GET /policies` expose the operation IDs below. The host supplies the model, authentication, permissions and token service.
@@ -46,6 +76,7 @@ const reply = await app.run(session, 'Has order A41 shipped?')
 | `baseURL` and `headers` | Use HTTPS except on loopback. The host supplies credentials scoped to the user and operation. Redirects are refused. |
 | `timeoutMs` | Defaults to 5,000 ms. Valid range is 1–60,000 ms. |
 | `fields` | Provide 1–64 distinct fields for each selected operation. Every returned row must contain those fields. The SDK removes other fields. |
+| `responsePath` | For GET, set `responsePath: { listOrders: ['data', 'items'] }` to traverse 1–8 own object properties before filtering each row. Missing paths fail with `INVALID_OUTPUT`. Array indexes are unsupported. |
 
 The downstream service must enforce row access and verify resource identity. The original [openApiGetTool](connectors.md) remains available for a single string ID with an exact response ID check.
 
@@ -55,7 +86,7 @@ Choose genuinely read-only operations. Path-level and operation-level parameters
 
 Supported inputs are strings, integers, numbers and booleans. String enums, length limits and numeric bounds are supported. A parameter or schema can use one local reference under `#/components/parameters/` or `#/components/schemas/`. The generator excludes external references, GET bodies, header and cookie parameters, array inputs, composite schemas and arbitrary regex constraints.
 
-Responses must use `application/json`, fit within 256 KiB and contain an object or an array of objects. GET requires HTTP 200. POST accepts 200 or 201. Selected field values may be strings, numbers, booleans or null. The SDK filters by `fields` and limits the encoded tool output to 64,000 bytes. It does not validate the full response schema in the OpenAPI document. Use a custom tool for nested results or additional business checks.
+Responses must use `application/json`, fit within 256 KiB and contain an object or an array of objects. GET requires HTTP 200. POST accepts 200 or 201. Selected field values may be strings, numbers, booleans or null. The SDK filters by `fields` and limits the encoded tool output to 64,000 bytes. It does not validate the full response schema in the OpenAPI document. Use a custom tool to check envelope status codes or enforce additional business rules.
 
 ## Require approval for POST
 

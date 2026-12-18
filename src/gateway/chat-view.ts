@@ -1,3 +1,4 @@
+import type { ChatCard } from './app-events.js'
 import type { Chat, ChatMessage, ChatProps } from './chat.js'
 
 export type ElementFactory<Node> = (
@@ -46,13 +47,21 @@ const progress = {
   'text.delta': '正在生成预览…',
 }
 
-function message<Node>(h: ElementFactory<Node>, item: ChatMessage) {
+function message<Node>(h: ElementFactory<Node>, item: ChatMessage, components: ChatProps['components']) {
   const attrs = { key: item.id, 'data-message': item.role }
   if (item.role === 'user') return h('div', attrs, h('div', {}, item.text))
   const parts = [h('small', {}, '助手')]
   switch (item.status) {
     case 'completed':
       parts.push(h('div', {}, item.text))
+      if (components) item.cards?.forEach(({ tool, data }, i) => {
+        if (!Object.hasOwn(components, tool)) return
+        const component = components[tool]
+        if (typeof component !== 'function') return
+        // Let the framework mount a local component (including hooks). Never treat a server string as a tag.
+        const mount = h as unknown as (type: typeof component, props: ChatCard & { key: string }) => Node
+        parts.push(mount(component, { key: 'card-' + i, tool, data }))
+      })
       item.citations.forEach(({ id, revision }, i) => {
         parts.push(h('small', { key: i, 'data-citation': '' }, `来源 · ${id} · 版本 ${revision}`))
       })
@@ -83,7 +92,7 @@ export function renderChat<Node>(
 ) {
   const title = props.title ?? '对话助手'
   const content = chat.messages.length
-    ? chat.messages.map(item => message(h, item))
+    ? chat.messages.map(item => message(h, item, props.components))
     : [h('div', { 'data-empty': '' },
         h('strong', {}, props.welcome ?? '今天有什么可以帮你？'),
         ...(props.suggestions ?? []).map((text, i) =>

@@ -1,5 +1,7 @@
 # Integration quickstart
 
+**New on main** · [Presets](app-presets.en.md) · [Standalone client](light-client.en.md) · [OpenAPI wizard](openapi-tools.en.md) · [Task recovery](task-client.en.md) · [Business cards](chat-ui.en.md#business-cards). Use matching server and client builds.
+
 ## Try v0.4.0 with npm
 
 Use Node.js 24.9+ in an existing npm project. In an empty directory, run `npm init -y` first.

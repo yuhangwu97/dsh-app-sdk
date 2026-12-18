@@ -10,6 +10,8 @@ export const apiPages = [
 
 // These guides originally shipped in Chinese. Keep their existing GitHub links stable.
 export const applicationPages = [
+  ['app-presets', '从应用预设开始', 'Start with a preset'],
+  ['light-client', '独立轻量客户端', 'Standalone browser client'],
   ['composed-app', '组合应用与结构化输出', 'Composition & structured output'],
   ['openapi-tools', '从 OpenAPI 生成工具', 'Generate tools from OpenAPI'],
   ['runtime-events', '流式响应与事件', 'Streaming & events'],
@@ -18,6 +20,7 @@ export const applicationPages = [
   ['chat-ui', 'React 与 Vue 聊天组件', 'React and Vue chat'],
   ['dev-tools', '本地调试器', 'Local debugger'],
   ['app-production', '上下文、长任务与评测', 'Context, tasks and evaluations'],
+  ['task-client', '前端任务恢复与取消', 'Resume tasks from the browser'],
   ['app-worker', '自动调度与异常恢复', 'Scheduling and recovery'],
   ['app-load', '组合应用压测', 'Application load measurements'],
   ['app-live', '真实模型验证', 'Live model validation'],

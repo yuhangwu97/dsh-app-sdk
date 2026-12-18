@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- [Opt-in application presets](docs/app-presets.en.md) that resolve to the existing composed app and worker configuration.
+- [Standalone client archive](docs/light-client.en.md), [recoverable task views](docs/task-client.en.md) and [authorized React and Vue business cards](docs/chat-ui.en.md#business-cards).
+- [OpenAPI onboarding wizard](docs/openapi-tools.en.md) with editable GET projections and TypeScript declarations.
+
 ## [0.4.0] - 2026-12-18
 
 **Upgrade** with `npm install --save-exact @yuhangwu97/dsh-app-sdk@0.4.0` on Node.js 24.9+. Explicit application modes, the composed HTTP v1 contract and manual task processing remain available. Scheduling is opt-in. For persistent recovery, configure shared storage and an idempotent delivery handler.
