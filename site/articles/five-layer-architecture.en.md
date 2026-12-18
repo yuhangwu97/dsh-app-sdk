@@ -1,0 +1,168 @@
+When a TypeScript SDK grows from a single `createAgent` wrapper to 119 modules spanning child-process bridges, RAG pipelines, PostgreSQL row-level security, enterprise connectors, multi-tenant gateways, and CLI tooling, a flat `src/` folder almost inevitably turns into a web of circular imports. The TypeScript compiler allows import cycles by default, so the debt stays invisible until bundlers break, runtime initialization fails in surprising order, or a security review cannot prove that low-level code never pulls in HTTP handlers or test helpers.
+
+This note documents how `dsh-app-sdk` reorganized all 119 source files into five strict unidirectional layers and locked **0 cycles and 0 layer violations** in CI using a zero-dependency static guard. See the full [architecture and decision records](../../docs/architecture.md) for the broader system design.
+
+## Three real dependency smells that grew in a flat `src/`
+
+Before the refactor, the codebase was not merely untidy—three concrete structural inversions had already taken root:
+
+1. **A 9-file runtime strongly connected component (SCC):** Plugin resolution, runtime probing, and agent execution formed one tangled cycle (`agent -> runtime -> dsh-plugin -> plugins -> community-module -> ...`). `inspectDshPlugin` had to launch a minimal child process to discover a plugin's tool inventory, probing went through `agent`, and manifest/community loaders imported path-resolution helpers back from `dsh-plugin`.
+2. **Mutual coupling between `audit` and `tenant`:** The audit journal imported `GatewayEvent` and `GatewayOperation` from `tenant.ts`, while `tenant.ts` imported `createAuditJournal` and its write hook from `audit.ts`. Even switching one direction to `import type` still left a cycle in the type graph.
+3. **Production code importing `src/testing.ts`:** Runtime execution code imported the `Script` model type and SSE frame generator `frames()` directly from the root `testing.ts` entrypoint. A test-only surface had leaked into the production build graph, violating the invariant that root entrypoints are outbound-only.
+
+Code-review conventions alone cannot hold these boundaries. Under deadline pressure, a single convenient relative import silently welds a broken cycle shut again.
+
+## Five unidirectional layers and four root entrypoints
+
+We partitioned `src/` into **five layers (8 top-level directories) plus 4 root entrypoints**. Dependencies flow strictly downward, no internal module may import any root entrypoint, and loose unclassified files under `src/` are rejected outright.
+
+```text
+Root Entrypoints (never imported internally): src/index.ts | src/testing.ts | src/native.ts | src/cli.ts
+  └──▶ L4  src/tooling/**       (48 files: CLI, admin console, pilots, prod verifiers, plugins)
+  └──▶ L3b src/gateway/**       ( 4 files: tenant gateway, HTTP/SSE handler, OAuth introspection)
+         └──▶ L3a src/governance/** (10 files: audit, quota, cost, budget, memory, org, OTel)
+                ├──▶ L2a src/orchestration/** ( 6 files: DAG / approvals / durable workflows)
+                ├──▶ L2b src/knowledge/**     (13 files: retrieval / Q&A / sync / adapters)
+                └──▶ L2c src/connectors/**    ( 7 files: OpenAPI / Feishu / Gitea / PG view)
+                       │  (zero cross-pillar imports across L2)
+                       ▼
+                     L1  src/runtime/**       (17 files: DSH child bridge, Zod tools, model, plugins)
+                       ▼
+                     L0  src/contracts/**     (10 files: pure types, AppError, principal, interfaces)
+```
+
+Every one of the 119 modules belongs to an explicit zone (`4 + 10 + 17 + 6 + 13 + 7 + 10 + 4 + 48 = 119`):
+
+| Layer / Zone | Directory / Files | Count | Permitted internal targets |
+| --- | --- | ---: | --- |
+| Root entrypoints | `src/index.ts`, `testing.ts`, `native.ts`, `cli.ts` | 4 | `index` -> L0–L4; `testing` -> L0–L1; `cli` -> L4; `native` -> external only |
+| L0 `contracts` | [`src/contracts/`](../../src/contracts/index.ts) | 10 | `contracts` only |
+| L1 `runtime` | `src/runtime/**` | 17 | `contracts`, `runtime` |
+| L2a `orchestration` | `src/orchestration/**` | 6 | `contracts`, `runtime`, `orchestration` |
+| L2b `knowledge` | `src/knowledge/**` (incl. `adapters/`) | 13 | `contracts`, `runtime`, `knowledge` |
+| L2c `connectors` | `src/connectors/**` | 7 | `contracts`, `runtime`, `connectors` |
+| L3a `governance` | `src/governance/**` | 10 | L0–L2, `governance` (never `gateway`) |
+| L3b `gateway` | `src/gateway/**` | 4 | L0–L2, `governance`, `gateway` |
+| L4 `tooling` | `src/tooling/**` | 48 | All production layers L0–L4 |
+
+Beyond the inter-layer matrix, the guard enforces two **intra-layer isolation rules**:
+
+1. **`runner-isolation`:** [`src/runtime/runner.ts`](../../src/runtime/runner.ts) must never import `dsh-plugin.ts`, `agent.ts`, or `plugin-loader.ts`, keeping the low-level child-process bridge isolated from plugin resolution.
+2. **`knowledge-sync-no-adapters`:** [`src/knowledge/sync.ts`](../../src/knowledge/sync.ts), `ingestion.ts`, and `sync-batch.ts` must never import `knowledge/adapters/**`, keeping incremental sync and batch recovery storage-agnostic.
+
+## Five surgical patterns that broke every cycle
+
+Eliminating every cycle did not require a rewrite. Five small, repeatable patterns severed every upward or lateral edge cleanly.
+
+### 1. Lift shared contracts into L0 and detach `testing.ts`
+
+We consolidated `AppError`, `Principal`, `Model`/`Script`, `Passage`/`Knowledge`, and `GatewayOperation`/`GatewayEvent` into [`src/contracts/index.ts`](../../src/contracts/index.ts) and [`src/contracts/gateway.ts`](../../src/contracts/gateway.ts). [`src/governance/audit.ts`](../../src/governance/audit.ts) now imports its event shapes strictly from L0 instead of reaching sideways into `gateway/tenant.ts`.
+
+Likewise, moving the scripted SSE frame builder into [`src/runtime/script-frames.ts`](../../src/runtime/script-frames.ts) reduced [`src/testing.ts`](../../src/testing.ts) to an 8-line outbound entrypoint that only re-exports downward from L0 and L1. Production code no longer references `testing.ts` anywhere.
+
+### 2. Extract `probe.ts` and `plugin-source.ts` to shatter the 9-file SCC
+
+The old plugin module mixed two responsibilities: static package/manifest resolution and launching a child process to inspect registered tools. Splitting static resolution into [`src/runtime/plugin-source.ts`](../../src/runtime/plugin-source.ts) (`resolveSource`, `loadDshPlugin`) and probing into a 25-line [`src/runtime/probe.ts`](../../src/runtime/probe.ts) calling `runOnce` directly broke the entire 9-file SCC:
+
+```ts
+// src/runtime/probe.ts — depends only on contracts + runner.ts, never agent.ts
+export async function probeRuntime(opts: RuntimeOptions, signal: AbortSignal) {
+  let observed: string[] | undefined
+  let messages = ''
+  const script: Script = (request) => {
+    observed = (request.tools ?? []).map((t) => t.name).sort()
+    messages = JSON.stringify(request.messages)
+    return 'ok'
+  }
+  await runOnce(
+    { ...opts, model: { script } },
+    'Check capability inventory.',
+    { principal: { tenant: 'probe', user: 'probe' }, signal },
+    true,
+  )
+  if (!observed) throw new AppError('RUNTIME_FAILED', 'No model request observed')
+  return { observed, messages }
+}
+```
+
+Both `agent.ts` and `dsh-plugin.ts` now point downward to `probe.ts`; `plugin-loader.ts` and `community-module.ts` point downward to `plugin-source.ts`; and `runner.ts` sits cleanly underneath. Not a single public API signature changed.
+
+### 3. Private `WeakMap` sync registration for storage decoupling and ACL safety
+
+[`src/knowledge/sync.ts`](../../src/knowledge/sync.ts) needs each document's stored `revision`, ACL `readers`, and embedding model dimensions—without importing `memory.ts` or `postgres.ts`, and without attaching internal metadata as enumerable properties on a public `Knowledge` instance where reader code or `{ ...index }` spreads could leak ACLs.
+
+A module-private `WeakMap` in L0 [`src/contracts/knowledge.ts`](../../src/contracts/knowledge.ts) solves both constraints at once:
+
+```ts
+// src/contracts/knowledge.ts
+const syncMetadata = new WeakMap<Knowledge, SyncMetadataReader>()
+
+export function registerSyncMetadata(index: Knowledge, reader: SyncMetadataReader): void {
+  syncMetadata.set(index, reader)
+}
+
+export function getSyncMetadata(index: Knowledge): SyncMetadataReader | undefined {
+  return syncMetadata.get(index)
+}
+```
+
+[`memory.ts`](../../src/knowledge/adapters/memory.ts) and `postgres.ts` register their metadata reader during construction, while `sync.ts` looks it up via `getSyncMetadata(index)`. Entries are garbage-collected with the index, `knowledge-sync-no-adapters` stays intact, and reader-facing surfaces never expose arbitrary document ACLs.
+
+### 4. Isolate L2 pillars and enforce one-way `gateway -> governance`
+
+`orchestration`, `knowledge`, and `connectors` share L0/L1 contracts and runtime primitives, yet never import each other. Cross-pillar composition happens strictly in L3 [`src/gateway/tenant.ts`](../../src/gateway/tenant.ts) or the host application. Within L3, [`src/governance/audit.ts`](../../src/governance/audit.ts) exposes its internal write hook via `Symbol('gateway audit')` (`openAudit`), keeping `gateway -> governance` strictly one-way.
+
+### 5. Mirror the layers in modular `package.json` subpath exports
+
+Once internal edges are acyclic, [`package.json`](../../package.json) can expose 12 clean subpath exports so downstream services import only the slice they need without dragging CLI or admin-console code into their dependency graph:
+
+```json
+{
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./contracts": { "types": "./dist/contracts/index.d.ts", "import": "./dist/contracts/index.js" },
+    "./runtime": { "types": "./dist/runtime/index.d.ts", "import": "./dist/runtime/index.js" },
+    "./orchestration": { "types": "./dist/orchestration/index.d.ts", "import": "./dist/orchestration/index.js" },
+    "./knowledge": { "types": "./dist/knowledge/index.d.ts", "import": "./dist/knowledge/index.js" },
+    "./connectors": { "types": "./dist/connectors/index.d.ts", "import": "./dist/connectors/index.js" },
+    "./governance": { "types": "./dist/governance/index.d.ts", "import": "./dist/governance/index.js" },
+    "./gateway": { "types": "./dist/gateway/index.d.ts", "import": "./dist/gateway/index.js" },
+    "./postgres": { "types": "./dist/knowledge/adapters/postgres.d.ts", "import": "./dist/knowledge/adapters/postgres.js" },
+    "./tooling": { "types": "./dist/tooling/index.d.ts", "import": "./dist/tooling/index.js" }
+  }
+}
+```
+
+## Inside the zero-dependency CI gate (`scripts/check-layers.mjs`)
+
+Rather than pulling in a large AST linter stack, we wrote [`scripts/check-layers.mjs`](../../scripts/check-layers.mjs) in pure Node.js 24 ESM with zero external packages. It executes in sub-second time before `npm test` on every pull request in [`.github/workflows/sdk.yml`](../../.github/workflows/sdk.yml).
+
+The analyzer runs four stages:
+
+1. **Custom JS/TS tokenizer (`tokenize`):** Strips line/block comments, strings, and nested `${...}` template literals, and uses previous-token heuristics to distinguish regex literals from division so commented or stringified `import(...)` snippets never trigger false positives.
+2. **Import classification (`parseImports`):** Extracts static `import`, `export ... from`, dynamic `import()`, and TypeScript type queries (`import type`, inline `{ type A }`, `import('...').Type`, `typeof import(...)`), while still recognizing runtime defaults like `import type from './mod.js'`.
+3. **NodeNext resolution and zone checks:** Maps `.js` specifiers back to `.ts`/`.js`/`.mts`/`.mjs` sources, catches unresolved or escaping relative paths, and flags any unclassified file outside the declared layers or 4 root entrypoints.
+4. **Tarjan SCC + canonical elementary cycles (`findCycles`):** Runs Tarjan's strongly connected components and Johnson-style canonical DFS over runtime edges (static + dynamic) first, then over all edges (including `import type`) with deduplication. Reports separate `runtimeCycles` and `typeCycles`, annotating every hop with its exact edge kinds (`runtime`, `dynamic`, `type`).
+
+The guard itself is verified by [`test/layers.test.mjs`](../../test/layers.test.mjs), which spins up isolated temp-directory fixtures for lexer edge cases, self-loops, dynamic cycles, type-only cycles, upward/cross-pillar violations, entrypoint leaks, intra-layer rules, and CLI exit codes / `--json` output. Run both locally from the repo root:
+
+```sh
+npm run check:layers
+node --test test/layers.test.mjs
+```
+
+A clean tree reports exact graph counts:
+
+```text
+PASS: Architecture layering check passed (119 files, 580 internal imports, 0 violations).
+```
+
+## Honest trade-offs
+
+Enforcing strict mechanical layering comes with three real costs:
+
+- **Slight upfront friction:** You cannot take shortcuts across L2 pillars or import a helper from a higher layer. Placing shared interfaces in `L0: src/contracts/` takes a few extra minutes during feature work, though it avoids multi-day untangling later.
+- **Scope of a custom lexer:** `scripts/check-layers.mjs` targets standard TypeScript/ESM relative imports with literal specifiers. It does not evaluate dynamic `import(variable)` expressions or CommonJS `require()`. We trade dynamic indirection for zero supply-chain dependencies and sub-second CI execution.
+- **Barrel discipline:** Exposing `./runtime`, `./gateway`, and `./postgres` means internal file shuffles must keep each layer's `index.ts` barrel stable for subpath consumers.
+
+For an enterprise SDK that isolates model credentials, enforces multi-point TOCTOU authorization, and manages durable approvals, turning architecture rules into a fast, zero-dep CI gate is worth every bit of discipline: lower layers can never silently drag in gateway or CLI code, and every security audit stays bounded by layer.
