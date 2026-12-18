@@ -1,0 +1,131 @@
+{
+  "environment": {
+    "scope": "local-loopback",
+    "node": "24.22.3",
+    "model": "mlx-community/Qwen3-1.7B-4bit",
+    "revision": "3b1b1768f8f8cf8351c712464f906e86c2b8269e",
+    "mlx": "0.32.5",
+    "mlx-lm": "0.32.2",
+    "transformers": "5.8.1",
+    "temperature": 0,
+    "enableThinking": false
+  },
+  "initialPrompt": {
+    "scenario": "composed-order",
+    "checkedAt": "2026-12-18T14:28:49.073Z",
+    "provider": "compatible",
+    "budget": {
+      "maxModelCalls": 2,
+      "maxTokens": 512,
+      "timeoutMs": 90000
+    },
+    "started": true,
+    "passed": false,
+    "modelCalls": null,
+    "usage": null,
+    "code": "INSUFFICIENT_EVIDENCE",
+    "durationMs": 2650
+  },
+  "explicitJsonShape": [
+    {
+      "scenario": "composed-order",
+      "checkedAt": "2026-12-18T14:29:15.444Z",
+      "provider": "compatible",
+      "budget": {
+        "maxModelCalls": 2,
+        "maxTokens": 512,
+        "timeoutMs": 90000
+      },
+      "started": true,
+      "passed": true,
+      "modelCalls": 2,
+      "usage": {
+        "inputTokens": 1047,
+        "outputTokens": 53,
+        "totalTokens": 1100,
+        "cacheReadTokens": 830
+      },
+      "evidence": {
+        "tracking": true,
+        "returnDays": true,
+        "receipt": true,
+        "citation": true
+      },
+      "durationMs": 1094
+    },
+    {
+      "scenario": "composed-order",
+      "checkedAt": "2026-12-18T14:29:29.025Z",
+      "provider": "compatible",
+      "budget": {
+        "maxModelCalls": 2,
+        "maxTokens": 512,
+        "timeoutMs": 90000
+      },
+      "started": true,
+      "passed": true,
+      "modelCalls": 2,
+      "usage": {
+        "inputTokens": 1047,
+        "outputTokens": 53,
+        "totalTokens": 1100,
+        "cacheReadTokens": 911
+      },
+      "evidence": {
+        "tracking": true,
+        "returnDays": true,
+        "receipt": true,
+        "citation": true
+      },
+      "durationMs": 1084
+    },
+    {
+      "scenario": "composed-order",
+      "checkedAt": "2026-12-18T14:29:30.202Z",
+      "provider": "compatible",
+      "budget": {
+        "maxModelCalls": 2,
+        "maxTokens": 512,
+        "timeoutMs": 90000
+      },
+      "started": true,
+      "passed": true,
+      "modelCalls": 2,
+      "usage": {
+        "inputTokens": 1049,
+        "outputTokens": 53,
+        "totalTokens": 1102,
+        "cacheReadTokens": 912
+      },
+      "evidence": {
+        "tracking": true,
+        "returnDays": true,
+        "receipt": true,
+        "citation": true
+      },
+      "durationMs": 1037
+    }
+  ],
+  "workerObservations": [
+    {
+      "task": "live43",
+      "runtimeStatus": "completed",
+      "modelCalls": 1,
+      "totalTokens": 116,
+      "calculation": "7 - 3",
+      "expectedDays": 4,
+      "modelDays": 1,
+      "correct": false
+    },
+    {
+      "task": "live46",
+      "runtimeStatus": "completed",
+      "modelCalls": 1,
+      "totalTokens": 127,
+      "calculation": "7 - 3",
+      "calculatedBy": "host",
+      "days": 4,
+      "modelRole": "wording only"
+    }
+  ]
+}

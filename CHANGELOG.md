@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- [Optional automatic task scheduling](docs/app-worker.en.md) with atomic claims, lease renewal, bounded read-only retries, receipt reconciliation and graceful shutdown. Manual tasks keep their existing contract.
+- [Bounded gateway load sampling](docs/app-load.en.md) and [live model validation](docs/app-live.en.md) with sanitized local evidence.
 - [Extension loading](docs/app-extensions.en.md) for reviewed DSH packages, manifests, Skills and host tools.
 - [React and Vue chat views and hooks](docs/chat-ui.en.md) on the existing client entry, plus a [loopback debugger](docs/dev-tools.en.md) via `dsh-app dev`.
 - [Per-turn context budgets, claimable tasks and evaluation comparisons](docs/app-production.en.md). In-memory Markdown ranking retains only the requested number of candidates.

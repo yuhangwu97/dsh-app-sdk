@@ -262,6 +262,8 @@ These additions require a checkout of main. After installing dependencies, run `
 | Embed chat | [React and Vue](docs/chat-ui.en.md) with `DshChat` or `useDshChat` | [Two pages, one server](examples/chat-ui/server.mjs) |
 | Control history, delegate tasks and compare versions | [context, createAppTasks and evaluateApp](docs/app-production.en.md) | [Offline walkthrough](examples/app-production.mjs) |
 | Connect other services | [TypeScript, Go and Python over HTTP v1](docs/client-compatibility.md) | [Shared example server](examples/app-server.mjs) |
+| Run durable work | [createAppTasks + scheduler](docs/app-worker.en.md) with leases and receipt recovery | [Worker example](examples/app-worker.mjs) |
+| Measure a deployment | [Load sampling](docs/app-load.en.md) and [live model validation](docs/app-live.en.md) | [Latency](docs/app-load-results.json) · [Model outcomes](docs/app-live-results.json) |
 
 ---
 

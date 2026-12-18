@@ -18,6 +18,9 @@ export const applicationPages = [
   ['chat-ui', 'React 与 Vue 聊天组件', 'React and Vue chat'],
   ['dev-tools', '本地调试器', 'Local debugger'],
   ['app-production', '上下文、长任务与评测', 'Context, tasks and evaluations'],
+  ['app-worker', '自动调度与异常恢复', 'Scheduling and recovery'],
+  ['app-load', '组合应用压测', 'Application load measurements'],
+  ['app-live', '真实模型验证', 'Live model validation'],
 ]
 
 const appPages = [

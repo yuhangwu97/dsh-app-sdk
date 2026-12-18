@@ -39,7 +39,11 @@ await app.run(session, question, { thread })
 
 ## createAppTasks
 
-适合把一次较慢的 `app.run` 从 HTTP 请求移到工作进程。宿主调度任务并保存业务单号，SDK 负责单次领取、鉴权与状态。服务端不开放新的公共 HTTP 路由。
+后台常驻服务推荐使用[自动调度与异常恢复](app-worker.md)。传入 `scheduler` 后由 SDK 扫描、续租、交付和核对回执。部署前参考[组合应用压测](app-load.md)和[真实模型验证](app-live.md)。
+
+### 手动领取
+
+以下用法适用于已有外部队列的宿主。省略 `scheduler` 时由宿主调度，SDK 负责单次领取、鉴权与状态。服务端不开放新的公共 HTTP 路由。
 
 ```ts
 import { createAppTasks } from '@yuhangwu97/dsh-app-sdk/app'
@@ -59,11 +63,11 @@ if (receipt.result?.status === 'completed') await deliver(receipt.result)
 - `await tasks.cancel(session, taskId)` 可将等待或执行中的任务标为 `cancelled`。同一实例发送中断信号，其他实例在下次鉴权检查时发现取消。取消会阻止任务交付后续结果，已提交的外部动作和已创建的审批单仍须单独核对。已完成、失败和待审批记录只读回状态。
 - 每次操作检查当前会话、租户、本人身份与 `run` 授权。执行期间由组合应用重复验权。禁止把会话令牌写入队列。可在第二个参数配置 `submissionQuota` 限制新任务入队，执行额度由 `config.quota` 单独检查。独立计数须使用不同存储分区，并发首次提交可能各计一次入队额度。
 
-### 存储与故障边界
+### 手动模式的存储与故障边界
 
 `memoryCheckpointStore()` 仅适用于同一进程。重启或多实例使用[租户绑定的 PostgreSQL 存储](postgres.md)或实现原子 CAS 的 `CheckpointStore`。排队中的请求以 JSON 原文保存，宿主负责加密、最小访问、备份和保留期限。领取或取消时移除请求正文，保留范围摘要、版本、请求指纹、状态与可能的审批单号。工作进程独占结果，宿主需要异步交付时自行保存到受控业务系统，并在展示前复验对象权限。
 
-未领取的任务可以重启后继续领取。进程在领取后崩溃或最终写入结果未知时，原单可能停在 `running`。先查下游回执，再人工处置。SDK 不自动重放，未提供分布式事务、任务扫描或超时抢占。保留原单防止重号，删除记录会使同号可再次执行。多步骤重试与原单对账见 [durableWorkflow 示例](../examples/durable.mjs)。
+未领取的任务可以重启后继续领取。进程在领取后崩溃或最终写入结果未知时，原单可能停在 `running`。先查下游回执，再人工处置。手动模式不扫描任务或自动重放。保留原单防止重号，删除记录会使同号可再次执行。多步骤重试与原单对账见 [durableWorkflow 示例](../examples/durable.mjs)。
 
 ## evaluateApp
 

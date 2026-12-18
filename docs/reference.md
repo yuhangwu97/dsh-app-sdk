@@ -17,6 +17,8 @@
 | Limit context and queue work | [context, createAppTasks](app-production.en.md) | Budget history and claim tasks by ID |
 | Compare versions | [evaluateApp](app-production.en.md#evaluateapp) | Check pass rate, p95 latency, usage and regressions |
 | Call from Go or Python | [RunApp, run_app](client-compatibility.md) | Use JSON or SSE on the same route |
+| Schedule and recover jobs | [createAppTasks](app-worker.en.md#createapptasks) | Enable leases and reconciliation with `scheduler`. Drain with `tasks.close()` |
+| Measure throughput and quality | [Load sampling](app-load.en.md) and [live model](app-live.en.md) | Compare latency, typed output and citations separately |
 
 The [POST /v1/app contract](composed.openapi.json) accepts input, a thread and an optional search query. The Bearer session supplies identity. Typed generation and approval decisions stay on the server.
 

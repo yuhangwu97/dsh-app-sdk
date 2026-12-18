@@ -262,6 +262,8 @@ npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}' 
 | 嵌入对话 | [/client](docs/chat-ui.md) 传入 React 或 Vue，使用 `DshChat` 或 `useDshChat` | [两套页面共用同一服务](examples/chat-ui/server.mjs) |
 | 控制上下文、移交长任务、比较评测结果 | [context、createAppTasks、evaluateApp](docs/app-production.md) | [离线任务和版本比较](examples/app-production.mjs) |
 | 接入已有后端 | [TypeScript、Go 和 Python 共用 HTTP v1 契约](docs/client-compatibility.md#中文说明) | [跨语言示例服务](examples/app-server.mjs) |
+| 后台执行和故障恢复 | [createAppTasks + scheduler](docs/app-worker.md) 按租约领取，结果未知时查原单 | [双进程恢复示例](examples/app-worker.mjs) |
+| 评估上线能力 | [持续压测](docs/app-load.md) 和 [真实模型验证](docs/app-live.md) | [吞吐与延迟](docs/app-load-results.json) · [模型结果](docs/app-live-results.json) |
 
 ---
 

@@ -32,6 +32,12 @@ In-memory Markdown search retains at most the requested number of candidates aft
 
 ## createAppTasks
 
+For a long-running service, enable [automatic scheduling and recovery](app-worker.en.md) with `scheduler`. See [load measurements](app-load.en.md) and [real model validation](app-live.en.md).
+
+### Manual claims
+
+Omit `scheduler` when your host already schedules work.
+
 ```ts
 import { createAppTasks } from '@yuhangwu97/dsh-app-sdk/app'
 
@@ -45,7 +51,7 @@ if (receipt.result?.status === 'completed') await deliver(receipt.result)
 - The host schedules work and reauthenticates the owner. Never queue session tokens. A new task stores up to 65,536 bytes of JSON input. The same tenant, application, user and ID return existing status for the same request. Different inputs conflict. Keep the original version to finish old work.
 - Only one worker can atomically claim a queued request. It removes the request and receives the result. Other workers see status. Deliver results through a controlled application store after checking access. A pending run ID goes to [host review](tool-approval.en.md). The task retains the handoff status.
 - `tasks.cancel(session, taskId)` cancels queued or running work. Other processes notice at the next access check. Reconcile any writes or pending approvals. Use optional `submissionQuota` with separate storage for admission. Concurrent submissions can each consume a slot.
-- Use [tenant-bound PostgreSQL](postgres.md) or another atomic checkpoint store across processes. Protect queued plaintext, fingerprints and metadata. Only unclaimed jobs are resumable after restart. A lost claim or crash can leave a job running. Reconcile downstream receipts before manual intervention. There is no scanner, automatic replay or distributed transaction.
+- Use [tenant-bound PostgreSQL](postgres.md) or another atomic checkpoint store across processes. Protect queued plaintext, fingerprints and metadata. Only unclaimed jobs are resumable after restart. A lost claim or crash can leave a job running. Reconcile downstream receipts before manual intervention. Manual mode does not scan or automatically replay work.
 
 ## evaluateApp
 

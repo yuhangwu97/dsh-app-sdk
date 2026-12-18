@@ -17,6 +17,8 @@
 | 控制成本和执行长任务 | [context、createAppTasks](app-production.md) | 设定上下文预算，用任务号领取、查询和取消 |
 | 比较两个版本 | [evaluateApp](app-production.md#evaluateapp) | 对照相同样本集的通过率、P95、用量和退步样本 |
 | 从 Go 或 Python 调用 | [RunApp、run_app](client-compatibility.md#中文说明) | 同一条 HTTP 路由支持 JSON 和 SSE |
+| 后台自动领取并恢复 | [createAppTasks](app-worker.md#createapptasks) | `scheduler` 开启续租、受控重试和回执核对，关闭进程时调用 `tasks.close()` |
+| 核实性能和回答质量 | [压测](app-load.md) 与 [真实模型](app-live.md) | 分开核对吞吐、延迟、结构化结果与引用 |
 
 组合应用的 [POST /v1/app](composed.openapi.json) 只接受问题、会话线程和可选检索词，身份由 Bearer 会话解析。结构化生成与审批恢复由宿主后端发起。
 

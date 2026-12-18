@@ -10,6 +10,12 @@ export type { CheckpointStore } from '../contracts/storage.js'
 export function memoryCheckpointStore(): CheckpointStore {
   const rows = new Map<string, string>()
   return {
+    async scanTasks(after, limit, group) {
+      const marker = '"group":"' + group + '"'
+      return [...rows.keys()].filter(key =>
+        key.startsWith('app-task.v1.') && key > after && rows.get(key)!.includes(marker))
+        .sort().slice(0, limit).map(key => ({ key, value: rows.get(key)! }))
+    },
     async read(key) {
       return rows.get(key) ?? null
     },

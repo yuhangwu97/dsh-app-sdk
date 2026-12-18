@@ -152,6 +152,7 @@ export function methodIndex({ home, t, icon, source, lang, esc }, slug) {
   const commands = {
     'chat-ui': ['DshChat', 'createReactChat', 'createVueChat'],
     'dev-tools': ['dsh-app dev', 'dsh-app dev'],
+    'app-worker': ['createAppTasks', 'tasks.start', 'tasks.status', 'tasks.cancel', 'tasks.resume', 'tasks.close'],
     'app-production': ['evaluateApp', 'compareAppEvaluations'],
     sso: ['createEnterpriseSso', 'wrapConsole', 'wrapApp', 'revokeUser', 'GET /sso/login', 'GET /sso/callback', 'POST /sso/logout'],
     'api-keys': ['instance.manageApiKey', 'POST /api/keys', 'keyCreate', 'keyRotate', 'keyRevoke'],

@@ -1,0 +1,176 @@
+{
+  "scope": "local-loopback",
+  "baseRevision": "fe40000d892aea3443726c5d63cccc08fc7207e4",
+  "platform": "darwin",
+  "arch": "arm64",
+  "logicalCPUs": 14,
+  "reports": [
+    {
+      "target": "local-loopback-scripted",
+      "node": "v24.22.3",
+      "startedAt": "2026-12-18T14:24:50.829Z",
+      "wallSeconds": 300.1,
+      "reason": "duration",
+      "plan": {
+        "seconds": 300,
+        "rps": 4,
+        "concurrency": 3,
+        "timeoutMs": 10000,
+        "transport": "mixed"
+      },
+      "planned": 1200,
+      "started": 1200,
+      "completed": 1200,
+      "failures": 0,
+      "peakConcurrency": 3,
+      "skippedBusy": 0,
+      "skippedLate": 0,
+      "unscheduled": 0,
+      "completedPerSecond": 4,
+      "errors": {},
+      "latencyMs": {
+        "all": {
+          "count": 1200,
+          "p50": 366.51,
+          "p95": 394.8,
+          "p99": 455.09,
+          "max": 634.3
+        },
+        "json": {
+          "count": 600,
+          "p50": 366.53,
+          "p95": 392.83,
+          "p99": 433.43,
+          "max": 609.02
+        },
+        "sse": {
+          "count": 600,
+          "p50": 366.39,
+          "p95": 397.86,
+          "p99": 490.91,
+          "max": 634.3
+        },
+        "firstText": {
+          "count": 600,
+          "p50": 343.13,
+          "p95": 371.36,
+          "p99": 465.84,
+          "max": 610.31
+        }
+      }
+    },
+    {
+      "target": "local-loopback-scripted",
+      "node": "v24.22.3",
+      "startedAt": "2026-12-18T14:29:51.054Z",
+      "wallSeconds": 15.28,
+      "reason": "duration",
+      "plan": {
+        "seconds": 15,
+        "rps": 12,
+        "concurrency": 3,
+        "timeoutMs": 10000,
+        "transport": "mixed"
+      },
+      "planned": 180,
+      "started": 105,
+      "completed": 105,
+      "failures": 0,
+      "peakConcurrency": 3,
+      "skippedBusy": 75,
+      "skippedLate": 0,
+      "unscheduled": 0,
+      "completedPerSecond": 6.87,
+      "errors": {},
+      "latencyMs": {
+        "all": {
+          "count": 105,
+          "p50": 362.42,
+          "p95": 412.38,
+          "p99": 839.27,
+          "max": 849.69
+        },
+        "json": {
+          "count": 53,
+          "p50": 364.28,
+          "p95": 472.78,
+          "p99": 849.69,
+          "max": 849.69
+        },
+        "sse": {
+          "count": 52,
+          "p50": 360.28,
+          "p95": 397.28,
+          "p99": 764.04,
+          "max": 764.04
+        },
+        "firstText": {
+          "count": 52,
+          "p50": 336.71,
+          "p95": 371.64,
+          "p99": 741.37,
+          "max": 741.37
+        }
+      }
+    },
+    {
+      "target": "local-loopback-model",
+      "limits": {
+        "maxModelCalls": 1,
+        "maxTokens": 64
+      },
+      "node": "v24.22.3",
+      "startedAt": "2026-12-18T14:30:28.687Z",
+      "wallSeconds": 12,
+      "reason": "duration",
+      "plan": {
+        "seconds": 12,
+        "rps": 1,
+        "concurrency": 2,
+        "timeoutMs": 10000,
+        "transport": "mixed"
+      },
+      "planned": 12,
+      "started": 12,
+      "completed": 12,
+      "failures": 0,
+      "peakConcurrency": 1,
+      "skippedBusy": 0,
+      "skippedLate": 0,
+      "unscheduled": 0,
+      "completedPerSecond": 1,
+      "errors": {},
+      "latencyMs": {
+        "all": {
+          "count": 12,
+          "p50": 557.06,
+          "p95": 642.03,
+          "p99": 642.03,
+          "max": 642.03
+        },
+        "json": {
+          "count": 6,
+          "p50": 553.56,
+          "p95": 642.03,
+          "p99": 642.03,
+          "max": 642.03
+        },
+        "sse": {
+          "count": 6,
+          "p50": 558.49,
+          "p95": 582.43,
+          "p99": 582.43,
+          "max": 582.43
+        },
+        "firstText": {
+          "count": 6,
+          "p50": 490.85,
+          "p95": 515.96,
+          "p99": 515.96,
+          "max": 515.96
+        }
+      },
+      "model": "MLX Qwen3-1.7B-4bit"
+    }
+  ]
+}
