@@ -1,19 +1,30 @@
 # Install the SDK · 安装与发布
 
-[GitHub dev.11 files](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11) · [中文说明](#中文说明)
+[npm `@yuhangwu97/dsh-app-sdk@0.1.0`](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.1.0) · [GitHub Release v0.1.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0) · [中文说明](#中文说明)
 
-## Enterprise SDK from the main snapshot
+## Install from npm · v0.1.0 (Recommended)
 
-The Pages build provides a snapshot of `main` with the enterprise template. It uses Node.js 24.9+ and npm. The URL can serve a newer build of the same version after another deployment. For a repeatable install, keep the archive, SHA256SUMS, SOURCE_COMMIT and lockfile together. This download is independent of npm registry publication and the GitHub release below.
-
-To install the 0.1.0 candidate directly in an npm project after the Pages deployment, use the following commands.
+`@yuhangwu97/dsh-app-sdk@0.1.0` is live on [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.1.0) (`dist-tags.latest = 0.1.0`), corresponding to [GitHub Release v0.1.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0) (commit `c08d1f89`). It requires Node.js 24.9+ and includes the enterprise workbench template, app studio, and all 5-layer subpath exports.
 
 ```sh
-npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0.tgz
+npm install @yuhangwu97/dsh-app-sdk
+# Or pin the exact release without running lifecycle scripts:
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.1.0
+npx --no-install dsh-app doctor
+npx --no-install dsh-app console --demo
+```
+
+To scaffold the enterprise workbench directly from the npm package:
+
+```sh
 npx --no-install dsh-app init enterprise my-service
 ```
 
-For a reviewed install, use a fresh directory and compare SOURCE_COMMIT with your approved Git revision. The checksum detects mismatched downloads. Keep an independently approved hash when verifying provenance.
+Continue with the [enterprise workbench guide](../examples/templates/enterprise.md).
+
+## Offline archives and main snapshot
+
+For air-gapped or pre-reviewed installs, the Pages build also publishes a tarball snapshot of `main` with SHA-256 checksums and `SOURCE_COMMIT`. Keep the archive, `SHA256SUMS`, `SOURCE_COMMIT`, and `package-lock.json` together for reproducibility.
 
 ```sh
 set -eu
@@ -26,37 +37,31 @@ shasum -a 256 "$archive" | cmp - SHA256SUMS
 cat SOURCE_COMMIT
 ```
 
-After approving the revision and digest, install the local archive in the same shell.
+After approving the revision and digest, install the local archive in the same shell:
 
 ```sh
 npm install --ignore-scripts "./$archive"
 npx --no-install dsh-app init enterprise my-service
 ```
 
-Continue with the [enterprise workbench guide](../examples/templates/enterprise.md). If the deployed snapshot changes, [build from a reviewed checkout](#enterprise-template-from-source) to reproduce the required version.
+If you need an exact source build, [build from a reviewed checkout](#enterprise-template-from-source).
 
 ## GitHub preview · 0.1.0-dev.11
 
-**npm publication is pending.** Install the versioned archive directly from GitHub with Node.js 24.9+. No npm account is needed. Use the printed loopback address for the [enterprise console](console.md). Stop the demo with Ctrl+C.
+Historical preview release `v0.1.0-dev.11` remains available on [GitHub Releases](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11) for pinned browser templates and offline archives. For new Node.js projects, install `@yuhangwu97/dsh-app-sdk@0.1.0` from npm above.
 
-```sh
-npm install --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz
-npx --no-install dsh-app doctor
-npx --no-install dsh-app console --demo
-```
-
-To verify the archive before installing, download the [TGZ](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz) and [SHA256SUMS](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/SHA256SUMS) into the same directory. On macOS or Linux with shasum, run the following commands.
+To verify the `v0.1.0-dev.11` archive before installing offline, download the [TGZ](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz) and [SHA256SUMS](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/SHA256SUMS) into the same directory:
 
 ```sh
 grep '  yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz$' SHA256SUMS | shasum -a 256 -c -
 npm install --ignore-scripts ./yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz
 ```
 
-Each generated application includes a runtime archive. Keep that file with the project. For a source build, check out the release tag and run `npm ci --ignore-scripts` followed by `npm pack`.
+Each generated application includes a runtime archive. Keep that file with the project. For a source build, check out the release tag (`v0.1.0`) and run `npm ci --ignore-scripts` followed by `npm pack`.
 
 ## Enterprise template from source
 
-The dev.11 archive predates the enterprise template. Use an approved checkout of `main` for the 0.1.0 candidate. From its root, build an installable package for a new sibling directory named `dsh-enterprise`. Keep the archive with your lockfile and record the source commit from `git rev-parse HEAD`.
+To build an installable package from an approved Git checkout (such as tag `v0.1.0`), run the following from the repository root into a new sibling directory named `dsh-enterprise`. Keep the archive with your lockfile and record the source commit from `git rev-parse HEAD`.
 
 ```sh
 npm ci --ignore-scripts
@@ -74,16 +79,16 @@ Continue in `my-service` with the [workbench guide](../examples/templates/enterp
 
 ## Other clients
 
-Install the Python wheel in a virtual environment and use the Go command in a module.
+The Go module is tagged at `clients/go/v0.1.0`. Python and Java 17 clients are distributed via GitHub Releases archives or source builds (not yet published to PyPI or Maven Central).
 
 ```sh
+go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0
 python3 -m pip install https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/dsh_app_sdk-0.1.0.dev11-py3-none-any.whl
-go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0-dev.11
 ```
 
-Unpack the [Java 17 archive](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/dsh-app-java-0.1.0-dev.11.zip) into a fresh directory. Pass the unpacked Maven repository path to Maven with `-Dmaven.repo.local=/absolute/path` when building the [example](../clients/java/README.md). Third-party dependencies still come from your configured repositories.
+For the latest `v0.1.0` Python and Java 17 clients, build from the `v0.1.0` source checkout (`pip install ./clients/python` or `mvn -f clients/java/pom.xml install`), or unpack the pinned [Java 17 preview archive](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/dsh-app-java-0.1.0-dev.11.zip) into a fresh directory and pass `-Dmaven.repo.local=/absolute/path` when building the [example](../clients/java/README.md). Third-party dependencies still come from your configured repositories.
 
-The [release](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11) also includes the [offline knowledge kit](../apps/knowledge-check/README.md), a plugin directory snapshot, the catalog compatibility report and the community test record from 2026-12-13.
+The [v0.1.0-dev.11 preview release](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11) also includes the [offline knowledge kit](../apps/knowledge-check/README.md), a plugin directory snapshot, the catalog compatibility report and the community test record from 2026-12-13.
 
 ## Verify the consumer before tagging
 
@@ -132,27 +137,28 @@ echo "sha512-$(openssl dgst -sha512 -binary "$packages/$archive" | openssl base6
 
 ## 中文说明
 
-**企业工作台**使用带 `enterprise` 模板的 0.1.0 候选包。官网发布后，可用 Node.js 24.9+ 在项目里安装 [main 快照](#enterprise-sdk-from-the-main-snapshot)。快照随官网更新，同一版本号下的内容可能变化。企业内部使用前请核对 SHA256SUMS、SOURCE_COMMIT 和独立审定的摘要，保存归档及锁文件。
+**`@yuhangwu97/dsh-app-sdk@0.1.0` 已正式发布到 [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.1.0)（`latest` 标签）**，对应 [GitHub Release v0.1.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0)（提交 `c08d1f89`），已包含企业工作台模板、应用工坊与全部 5 层子路径导出。在 Node.js 24.9+ 的业务项目中可直接安装并启动演示：
 
 ```sh
-npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0.tgz
-npx --no-install dsh-app init enterprise my-service
-```
-
-进入 `my-service` 后按[工作台说明](../examples/templates/enterprise.md)启动。快照版本变化时，可按[从源码生成企业项目](#enterprise-template-from-source)的说明从指定提交重新打包。
-
-**[GitHub 预览版 dev.11](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11) 已发布，npm 仍待发布。** 在 Node.js 24.9+ 的业务项目中，执行以下命令安装并启动本地演示。无需 npm 登录。
-
-```sh
-npm install --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz
+npm install @yuhangwu97/dsh-app-sdk
+# 或锁定精确版本且禁用安装脚本：
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.1.0
 npx --no-install dsh-app console --demo
 ```
 
-如需先验包，请将 [TGZ](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz) 和 [SHA256SUMS](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/SHA256SUMS) 放入同一目录，执行 [dev.11 章节](#github-preview--010-dev11)中的校验命令。Python 和 Go 的安装命令见上文。Java 17 用户可下载 [Maven 仓库压缩包](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/dsh-app-java-0.1.0-dev.11.zip)。
+创建企业工作台：
 
-dev.11 未包含企业工作台。操作授权、答案校验、部分同步回执和工作流对账均需 dev.11 或更新版本。预览版 CLI 创建的应用会附带本次构建的运行包，复制或提交应用时请保留它。
+```sh
+npx --no-install dsh-app init enterprise my-service
+```
 
-**GitHub dev.11 文件**单独提供 [知识库验收台](../apps/knowledge-check/README.md)的离线页面、命令行工具和合成样例。Python 使用虚拟环境，Go 在已有模块中执行。Java 可按[源码说明](../clients/java/README.md)安装，或将发布页的 Java 压缩包解压到新的目录，把目录绝对路径传给 Maven 的 `-Dmaven.repo.local` 参数。第三方依赖仍从 Maven 仓库解析。
+进入 `my-service` 后按[工作台说明](../examples/templates/enterprise.md)启动。离线部署或需要源码复现时，可下载带校验值的归档或按[从源码生成企业项目](#enterprise-template-from-source)从 `v0.1.0` 标签本地打包。
+
+**多语言客户端分发状态：**
+
+- **Go**：已发布子模块标签 `clients/go/v0.1.0`，可执行 `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0`。
+- **Python / Java 17**：尚未发布至 PyPI / Maven Central，目前通过 GitHub Releases 离线归档或从 `v0.1.0` 源码构建安装（如 `pip install ./clients/python` 或 `mvn -f clients/java/pom.xml install`）。
+- **历史预览归档 `v0.1.0-dev.11`**：[GitHub 预览版 dev.11](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11) 仍保留用于在线模板及离线校验资产（含 [TGZ](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz)、[SHA256SUMS](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/SHA256SUMS)、[Python Wheel](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/dsh_app_sdk-0.1.0.dev11-py3-none-any.whl)、[Java Maven 仓库压缩包](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/dsh-app-java-0.1.0-dev.11.zip) 及 [知识库验收台](../apps/knowledge-check/README.md)离线页面）。校验命令见 [dev.11 章节](#github-preview--010-dev11)。
 
 在干净源码目录依次执行 `npm ci --ignore-scripts`、`npm test` 和 `npm run test:pack`。最后一项安装实际打包的 SDK，运行包内示例，编译 TypeScript 使用方。预览版会另行比对模板运行包与编译产物。依赖安装可能访问 npm。将 `SDK_PACK_DIR` 指向已有输出目录，可保存通过验证的同一份压缩包。发布前的 `check-release.py` 会逐文件核对 npm 包，包含示例、插件清单与 OpenAPI。
 

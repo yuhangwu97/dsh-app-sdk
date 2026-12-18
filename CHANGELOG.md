@@ -2,9 +2,15 @@
 
 All notable changes to **DSH App SDK** (`@yuhangwu97/dsh-app-sdk`) are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses preview version tags (`v0.1.0-dev.*`) ahead of its first stable release.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to Semantic Versioning starting with [`v0.1.0`](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0).
 
 ## [Unreleased]
+
+---
+
+## [0.1.0] - 2026-12-18
+
+Published [`@yuhangwu97/dsh-app-sdk@0.1.0`](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.1.0) (`dist-tags.latest = 0.1.0`) on npm, GitHub Release [`v0.1.0`](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0) (commit `c08d1f89`), and Go module tag `clients/go/v0.1.0`. Python and Java 17 clients remain available via GitHub Releases archives or source builds.
 
 ### Added
 
@@ -45,8 +51,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - [Approved plugins](docs/community.md#limit-a-shared-manifest-to-approved-plugins) — `loadApprovedPlugins` selects installed tool plugins from a reviewed manifest by exact npm version or GitHub commit and complete tool list. Available from the root and runtime exports on `main`.
 - **Automated CI Layer & Acyclicity Gate:** Added zero-dependency architecture verification guard [`scripts/check-layers.mjs`](scripts/check-layers.mjs) (`npm run check:layers`) with unit tests ([`test/layers.test.mjs`](test/layers.test.mjs)) and wired it into [`.github/workflows/sdk.yml`](.github/workflows/sdk.yml), enforcing strict 5-layer boundaries, entrypoint isolation, and zero runtime or type-only circular dependencies across all 89 `src/` modules.
 - **Open-Source Governance & Architecture Docs:** Added [`SECURITY.md`](SECURITY.md) (threat model, SDK-enforced boundaries vs deployment responsibilities, private disclosure SLA), [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md), [`CHANGELOG.md`](CHANGELOG.md), bilingual Architecture & ADRs ([`docs/architecture.md`](docs/architecture.md)), and structured GitHub Issue/PR templates under `.github/`.
-- **Modular Subpath Exports (in progress for next preview):** Planned layer-aligned `package.json` subpath exports (`./contracts`, `./runtime`, `./orchestration`, `./knowledge`, `./connectors`, `./governance`, `./gateway`, `./postgres`, `./tooling`) alongside backwards-compatible `.`, `./testing`, and `./native` entrypoints, plus configurable OpenAI-compatible model context/token limits.
-- **Production Observability & Operational Probes (in progress for next preview):** Planned opt-in `/healthz`, `/readyz`, and `/metrics` endpoints, `X-Request-Id` correlation headers, and zero-dependency OpenTelemetry OTLP/JSON trace sink and Prometheus metrics collector.
+- **Modular Subpath Exports:** Shipped layer-aligned `package.json` subpath exports (`./contracts`, `./runtime`, `./orchestration`, `./knowledge`, `./connectors`, `./governance`, `./gateway`, `./postgres`, `./tooling`) alongside backwards-compatible `.`, `./testing`, and `./native` entrypoints, plus configurable OpenAI-compatible model context/token limits.
+- **Production Observability & Operational Probes:** Shipped opt-in `/healthz`, `/readyz`, and `/metrics` endpoints, `X-Request-Id` correlation headers, and zero-dependency OpenTelemetry OTLP/JSON trace sink and Prometheus metrics collector.
 - The bilingual homepage now searches the pinned DSH plugin catalog and opens the selected source and language in the starter generator. The README walks through a local order lookup and a community calculator.
 
 ### Changed
@@ -115,7 +121,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Multi-language workflow support across TypeScript/Node.js, Go, Python, and Java 17 / Spring Boot, plus starter enterprise application templates ([`clients/go/README.md`](clients/go/README.md), [`clients/python/README.md`](clients/python/README.md), [`clients/java/README.md`](clients/java/README.md)).
 
-[Unreleased]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.1.0-dev.11...HEAD
+[Unreleased]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.1.0-dev.11...v0.1.0
 [0.1.0-dev.11]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.1.0-dev.10...v0.1.0-dev.11
 [0.1.0-dev.10]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.1.0-dev.9...v0.1.0-dev.10
 [0.1.0-dev.9]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.1.0-dev.8...v0.1.0-dev.9

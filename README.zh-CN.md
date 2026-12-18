@@ -23,7 +23,7 @@ npm install --ignore-scripts
 npm run studio -- --port 18874 --app-port 18875
 ```
 
-打开 `http://127.0.0.1:18874/#market`，选择云帆科技管理员，安装「工单分流」。在画布里分别试运行「申请退款」和「查物流」，观察命中的路径。发布后，从「发布中心」打开员工页，使用演示成员提交工单。记下请求号，刷新控制台，在「运行调试」中回放本次路径。演示在本机模拟推理，不调用外部模型，退出进程后清空数据。
+打开 `http://127.0.0.1:18874/#market`，选择示例租户 A 管理员，安装「工单分流」。在画布里分别试运行「申请退款」和「查物流」，观察命中的路径。发布后，从「发布中心」打开员工页，使用演示成员提交工单。记下请求号，刷新控制台，在「运行调试」中回放本次路径。演示在本机模拟推理，不调用外部模型，退出进程后清空数据。
 
 ### 让应用自动运行
 
@@ -72,7 +72,7 @@ npm run studio -- --port 18874 --app-port 18875
 
 ```bash
 npm init -y
-npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0.tgz
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.1.0
 npx --no-install dsh-app init enterprise my-service
 cd my-service
 npm install --ignore-scripts
@@ -83,13 +83,13 @@ npm install --ignore-scripts
 
 **开启问答与智能体**时，在服务端设置 `DSH_LIVE_MODEL=1` 并注入 `DEEPSEEK_API_KEY`，然后重启。模型调用可能产生费用，浏览器只需要会话令牌。
 
-**安装来源** · 官网 [0.1.0 安装包](https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0.tgz) 随 `main` 滚动更新，同一地址的内容可能变化。请保留原始安装包、[SHA256SUMS](https://yuhangwu97.github.io/dsh-app-sdk/downloads/SHA256SUMS)、生成目录中的 SDK 归档和锁文件。[GitHub dev.11](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11) 是固定版本，不含企业工作台。npm 官方仓库发布仍待授权。
+**安装来源** · `@yuhangwu97/dsh-app-sdk@0.1.0` 已正式发布到 [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.1.0)（`dist-tags.latest = 0.1.0`），对应 [GitHub Release v0.1.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0)（提交 `c08d1f89`），已包含企业工作台与全部 5 层子路径导出。离线归档与 SHA-256 校验清单见[分发说明](docs/distribution.md#中文说明)。
 
 在 [`app.mjs`](examples/templates/enterprise.mjs) 中接入业务登录会话、租户与权限，在 [`business.mjs`](examples/templates/business.mjs) 中配置只读工单工具和经审核的插件。默认令牌只对应一个本机操作者。接入真实用户前请先替换示例身份与授权规则。[接口与环境变量](examples/templates/enterprise.md)
 
 ## 从一个业务场景开始
 
-在安装了官网滚动版 SDK 的目录中选择模板，目标目录需尚未创建。生成后进入项目目录执行 `npm install --ignore-scripts` 再启动。固定版 dev.11 也可生成下表中除 `enterprise` 以外的四个应用。
+在安装了 `@yuhangwu97/dsh-app-sdk@0.1.0` 的目录中选择模板，目标目录需尚未创建。生成后进入项目目录执行 `npm install --ignore-scripts` 再启动。
 
 | 应用模板 | 创建命令 | 改造入口 |
 | --- | --- | --- |
@@ -142,7 +142,7 @@ npm start -- 差旅报销
 
 企业服务验证登录身份，Node.js 宿主管理模型密钥、插件清单与知识来源。网关客户端传递业务会话，由宿主检查租户和操作权限。DSH 子进程通过回环代理调用宿主工具，默认禁用内置 Shell 和文件系统工具。第三方插件仍有所在进程的操作系统权限。
 
-下表描述 [`main` 代码中的客户端](docs/client-compatibility.md)。使用固定版 dev.11 时请查阅对应标签的 [Go](https://github.com/yuhangwu97/dsh-app-sdk/blob/v0.1.0-dev.11/clients/go/README.md)、[Python](https://github.com/yuhangwu97/dsh-app-sdk/blob/v0.1.0-dev.11/clients/python/README.md) 和 [Java](https://github.com/yuhangwu97/dsh-app-sdk/blob/v0.1.0-dev.11/clients/java/README.md) 说明。
+下表描述 [0.1.0 多语言客户端能力矩阵](docs/client-compatibility.md)。Go 模块可通过 `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0` 安装；Python 与 Java 客户端当前通过 GitHub Releases 离线归档或源码构建安装（尚未发布至 PyPI / Maven Central）。
 
 | 技术栈 | 网关 6 接口与异步 | SSE 进度流 | 并发工作流 | 409 部分同步回执 | 健康 / 指标 / 追踪 | 接入文档与示例 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -178,22 +178,22 @@ npm start -- 差旅报销
   </picture>
 </a>
 
-**[GitHub 预览版 v0.1.0-dev.11](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11)** · [Node.js 安装包](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz) · [SHA-256](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/SHA256SUMS)。
+**[npm 正式版 @yuhangwu97/dsh-app-sdk@0.1.0](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.1.0)** · **[GitHub Release v0.1.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0)** · [离线归档与校验](docs/distribution.md#中文说明)。
 
-使用 **Node.js 24.9+**，从固定版本的源码运行完整售后示例并启动本机控制台。
+使用 **Node.js 24.9+**，从 `v0.1.0` 源码运行完整售后示例并启动本机控制台：
 
 ```sh
-git clone --branch v0.1.0-dev.11 --depth 1 https://github.com/yuhangwu97/dsh-app-sdk.git
+git clone --branch v0.1.0 --depth 1 https://github.com/yuhangwu97/dsh-app-sdk.git
 cd dsh-app-sdk
 npm ci --ignore-scripts
 npm run demo:support
 node dist/cli.js console --demo
 ```
 
-已有业务项目也可以直接安装 [GitHub 预览包](docs/distribution.md#中文说明)启动控制台。
+已有业务项目可以直接从 npm 安装 [SDK 0.1.0](docs/distribution.md#中文说明) 启动控制台：
 
 ```sh
-npm install --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.1.0
 npx --no-install dsh-app doctor
 npx --no-install dsh-app console --demo
 ```
@@ -213,7 +213,7 @@ npx --no-install dsh-app init pilot-finance ./expense-pilot
 
 ## 5 层严格单向架构与子路径导出
 
-以下路径适用于官网 0.1.0 滚动版或从 `main` 构建的 SDK。预览包 dev.11 仅提供根入口、`/testing` 和 `/native`。分层结构与依赖方向见[架构图](docs/assets/layers-architecture.svg)。
+以下子路径导出随 `@yuhangwu97/dsh-app-sdk@0.1.0` 提供（早期历史预览包 `0.1.0-dev.11` 仅含根入口、`/testing` 和 `/native`）。分层结构与依赖方向见[架构图](docs/assets/layers-architecture.svg)。
 
 | 子路径导出 | 层级 | 典型内容 |
 | --- | --- | --- |

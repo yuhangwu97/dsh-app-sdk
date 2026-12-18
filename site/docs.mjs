@@ -17,7 +17,7 @@ export function docsNav({ home, t, icon }, pageId = '') {
 }
 
 export function docsHome(c) {
-  const { home, base, t, icon, sourceVersion, version } = c
+  const { home, base, t, icon, version, npm } = c
   const url = id => home + 'docs/' + id + '/'
   const links = groups.flatMap(([, rows]) => rows)
   const title = id => t(...links.find(([key]) => key === id).slice(1, 3))
@@ -68,7 +68,7 @@ export function docsHome(c) {
       </div>
       <a href="${url('publishing')}" class="start-image"><img src="${base}assets/docs/studio-canvas.png" width="1440" height="1000" alt="${t('从自由画布到发布中心', 'From canvas to release center')}"></a>
     </section>
-    <div class="doc-release">${icon('layers')}<span>${t('工作空间使用', 'Workspace on')} <strong>${sourceVersion}</strong> ${t('滚动包。GitHub 固定版', 'rolling build. The pinned GitHub release')} ${version} ${t('不含工作空间。', 'does not include the workspace.')}</span> <a href="${url('distribution')}">${t('版本与校验', 'Versions & checksums')}${icon('next')}</a></div>
+    <div class="doc-release">${icon('layers')}<span>${t('核心 SDK', 'Core SDK')} <strong>@yuhangwu97/dsh-app-sdk@${npm.version}</strong> ${t('已正式发布至 npm（含企业工作台）；浏览器模板与离线归档使用', 'is live on npm (including the enterprise workbench); browser templates and offline archives use')} ${version}${t('。', '.')}</span> <a href="${url('distribution')}">${t('版本与校验', 'Versions & checksums')}${icon('next')}</a></div>
     <h2>${t('按任务阅读', 'Choose a task')}</h2>
     <div class="task-routes">${paths.map(card).join('')}</div>
     <div class="doc-languages"><h2>${t('开发参考', 'Developer reference')}</h2>

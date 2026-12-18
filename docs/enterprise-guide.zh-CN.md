@@ -8,12 +8,12 @@
 
 ## 先跑通一张发票
 
-旧版 dev.10 会忽略 `validateAnswer`。下面固定使用 [dev.11 发布标签](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.1.0-dev.11)。在新目录使用 Node.js 24.9+，安装依赖后可离线运行，无需模型密钥。
+旧版 dev.10 会忽略 `validateAnswer`。下面固定使用 [v0.1.0 正式发布标签](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0)（同版本已发布至 [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.1.0)）。在新目录使用 Node.js 24.9+，安装依赖后可离线运行，无需模型密钥。
 
 ```sh
 git clone https://github.com/yuhangwu97/dsh-app-sdk.git expense-pilot
 cd expense-pilot
-git switch --detach v0.1.0-dev.11
+git switch --detach v0.1.0
 npm ci --ignore-scripts
 npm run build
 node examples/expense-policy.mjs

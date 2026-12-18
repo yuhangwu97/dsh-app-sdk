@@ -321,11 +321,11 @@ function architectureShowcase({ t, base, home }) {
   </section>`
 }
 
-function enterpriseInstall({ t, base, home, sourceVersion, github }) {
+function enterpriseInstall({ t, base, home, sourceVersion, github, npm }) {
   const file = archiveName(sourceVersion.slice(1))
   const downloads = base + 'downloads/'
   const commands = `npm init -y
-npm install --ignore-scripts https://yuhangwu97.github.io${downloads}${file}
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@${npm.version}
 npx --no-install dsh-app init enterprise my-service
 cd my-service
 npm install --ignore-scripts
@@ -342,7 +342,7 @@ npm install --ignore-scripts
       <p>${t('解压并安装依赖后，运行', 'After installing dependencies, run')} <code>npm run studio</code> ${t('体验', 'to explore the')} <a href="${home}docs/studio/">${t('应用市场、Agent 编排与多租户管理', 'app market, Agent editor and tenant settings')}</a>${t('。', '.')}</p>
     </div>
     <div class="downloads">
-      <p><strong>${sourceVersion} · main</strong> · ${t('官网滚动构建，内容可能更新。请留存安装包和校验值。', 'Rolling snapshot. Save the archive and checksum for reproducibility.')}</p>
+      <p><strong>v${npm.version} · npm</strong> · ${t('核心 SDK 已正式发布至 npm，下方另提供离线 TGZ 归档与校验值。', 'Published on npm. Offline TGZ archive and checksums are also available below.')}</p>
       <nav><a class="btn" href="${downloads + file}">${icon('download')}${t('下载 SDK', 'Get SDK')} · TGZ</a>
       <a class="btn" href="${downloads}SHA256SUMS">SHA-256</a><a class="btn" href="${downloads}SOURCE_COMMIT">Commit</a></nav>
       <div class="snippet"><div><span>Node.js 24.9+ · Bash</span><button class="copy" type="button">${icon('copy')}${t('复制', 'Copy')}</button></div><pre tabindex="0"><code>${commands}</code></pre></div>
@@ -353,13 +353,13 @@ npm install --ignore-scripts
 }
 
 export function landing(c) {
-  const { t, home, base, version, release } = c
+  const { t, home, base, github, npm } = c
   const guide = (path, zh, en) => `<a href="${home + path}">${t(zh, en)} ${icon('arrow')}</a>`
   return `<main id="main" class="sdk-home">
   <section class="sdk-intro" aria-labelledby="home-title">
     <div class="wrap compact sdk-split">
       <div class="sdk-copy">
-        <a class="sdk-release" href="${release}">${icon('boxes')} ${version} · ${t('开源预览版', 'Open-source preview')} ${icon('next')}</a>
+        <a class="sdk-release" href="${github}/releases/tag/v${npm.version}">${icon('boxes')} v${npm.version} · ${t('已发布至 npm', 'Live on npm')} ${icon('next')}</a>
         <h1 id="home-title">${t('把 <em>AI Agent</em><br>接入现有业务', 'Build <em>AI agents</em><br>for your stack')}</h1>
         <p>${t('基于 DeepSeek Harness 的开源 SDK。让智能体调用你的业务 API、检索企业知识库，直接复用 DSH 社区插件。', 'An open-source SDK built on DeepSeek Harness. Connect agents to your APIs and knowledge bases, and reuse DSH community plugins.')}</p>
         <div class="buttons">
@@ -459,7 +459,7 @@ export function landing(c) {
       </div>
       <div>
         <h3>${t('接入企业环境', 'Connect your business systems')}</h3>
-        <p>${t('模板中心固定使用 GitHub 预览版。企业工作台与文档跟随 main 更新，部署前请核对版本。', 'Templates use the pinned GitHub preview. The workbench and docs follow main. Check your version and deployment environment before rollout.')}</p>
+        <p>${t(`核心 SDK（v${npm.version}）已发布至 npm；模板中心固定使用 GitHub 预览版归档，部署前请核对版本。`, `Core SDK (v${npm.version}) is live on npm; browser templates use the pinned GitHub preview archive. Check your version before rollout.`)}</p>
         <nav class="jump">
           ${guide('docs/enterprise-guide/', '接入指南', 'Integration guide')}
           ${guide('preview/pilots/', '行业试点', 'Industry pilots')}

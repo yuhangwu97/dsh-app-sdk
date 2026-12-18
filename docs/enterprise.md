@@ -87,7 +87,7 @@ export function handbookGateway(authenticate, permissions) {
   return createTenantGateway({
     authenticate,
     tenants: [{
-      tenant: 'acme',
+      tenant: 'demo',
       agent: {},
       knowledge: markdownKnowledge(),
       ingestion: {

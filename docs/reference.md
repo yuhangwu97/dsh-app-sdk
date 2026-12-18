@@ -2,7 +2,7 @@
 
 ## Choose a method
 
-Import the functions you need from `@yuhangwu97/dsh-app-sdk` with Node.js 24.9+. This reference covers the 0.1.0 rolling build. See [installation options](quickstart.md#choose-your-integration).
+Import the functions you need from `@yuhangwu97/dsh-app-sdk` with Node.js 24.9+. This reference covers `@yuhangwu97/dsh-app-sdk@0.1.0`. See [installation options](quickstart.md#choose-your-integration).
 
 | Goal | Call sequence | What to check |
 | --- | --- | --- |

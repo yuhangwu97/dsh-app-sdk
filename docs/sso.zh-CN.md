@@ -74,7 +74,7 @@ const sso = createEnterpriseSso({
   app: client(publishOrigin, 'apps', process.env.APP_CLIENT_SECRET),
 })
 const { handler, publishedHandler } = createStudioHost({
-  origin, publishOrigin, sso, tenants: [{ tenant, name: '华东公司', store }],
+  origin, publishOrigin, sso, tenants: [{ tenant, name: '华东租户', store }],
   allow: (who, app, signal) => grants.canRun(who, app, signal),
 })
 ```

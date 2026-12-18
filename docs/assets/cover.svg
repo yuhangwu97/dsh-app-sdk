@@ -137,7 +137,7 @@
         <path d="M0 0H16L28 12V28H12L0 16H12L18 22H22V15L13 6H0Z"/>
         <path d="M0 7H10L18 15H7L0 9Z" fill="#d9f99d"/>
       </g>
-      <text x="44" y="21.5" fill="#99f6e4" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" letter-spacing="1.5">BUILT ON DEEPSEEK HARNESS · v0.1.0-dev.11</text>
+      <text x="44" y="21.5" fill="#99f6e4" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" letter-spacing="1.5">BUILT ON DEEPSEEK HARNESS · v0.1.0</text>
     </g>
 
     <!-- Main Typography -->

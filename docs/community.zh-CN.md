@@ -19,10 +19,10 @@
 
 ```bash
 npm init -y
-npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0.tgz
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.1.0
 ```
 
-官网安装包随 `main` 更新。团队部署请[保留原包并核对摘要与提交号](distribution.md#中文说明)。固定版 dev.11 缺少下文的 `loadApprovedPlugins` 和新版包解析逻辑。
+如需离线归档与校验清单，请查看[安装与分发说明](distribution.md#中文说明)（早期历史预览包 `0.1.0-dev.11` 缺少下文的 `loadApprovedPlugins` 和新版包解析逻辑）。
 
 ## 复用项目中的 npm 插件
 

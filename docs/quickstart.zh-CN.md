@@ -87,10 +87,10 @@ npm install --ignore-scripts
 
 ### TypeScript 直接调用
 
-在已有 npm 项目根目录安装官网 0.1.0 滚动包。也可在新目录先运行 `npm init -y`。npm 官方仓库发布仍待授权，[GitHub 固定版 dev.11](distribution.md#中文说明) 不含企业工作台。
+在已有 npm 项目根目录直接从 [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.1.0) 安装 `@yuhangwu97/dsh-app-sdk@0.1.0`（含企业工作台模板）。也可在新目录先运行 `npm init -y`。离线归档与校验清单见[分发说明](distribution.md#中文说明)。
 
 ```sh
-npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0.tgz
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.1.0
 ```
 
 只需要检索能力时，将下方代码保存为 `demo.mjs`，运行 `node demo.mjs`。终端应打印 7 天退货条款。[Node.js 接口指南](node-api.zh-CN.md)
@@ -110,7 +110,7 @@ console.log(hits[0].text)
 
 ### 校验并保留安装包
 
-官网包随 `main` 更新，同一地址的内容可能变化。安装前可核对 [ZIP 校验值](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip.sha256) 或 [TGZ 校验清单](https://yuhangwu97.github.io/dsh-app-sdk/downloads/SHA256SUMS)。留存原始下载、[源码提交号](https://yuhangwu97.github.io/dsh-app-sdk/downloads/SOURCE_COMMIT) 和安装生成的 `package-lock.json`。详见[版本管理](distribution.md)。
+如使用工作空间 ZIP 或离线 TGZ 归档而非直接从 npm 安装，安装前可核对 [ZIP 校验值](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip.sha256) 或 [TGZ 校验清单](https://yuhangwu97.github.io/dsh-app-sdk/downloads/SHA256SUMS)，留存原始下载、[源码提交号](https://yuhangwu97.github.io/dsh-app-sdk/downloads/SOURCE_COMMIT) 和安装生成的 `package-lock.json`。详见[版本管理](distribution.md#中文说明)。
 
 ## 从应用模板开始
 

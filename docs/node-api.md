@@ -6,10 +6,10 @@
 
 ## Use it in an existing service
 
-The dev.11 preview is pending publication to npm. Use the [versioned GitHub archive](distribution.md) directly in your Node.js project.
+Install `@yuhangwu97/dsh-app-sdk@0.1.0` directly from [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.1.0) in your Node.js 24.9+ project (offline archives and SHA-256 checksums are in [distribution](distribution.md)).
 
 ```sh
-npm install --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.1.0
 npx --no-install dsh-app doctor
 npx --no-install dsh-app init
 node dsh-example.mjs

@@ -87,10 +87,10 @@ The following paths are alternatives to the ZIP. Already running the workbench? 
 
 ### TypeScript
 
-Install the rolling 0.1.0 package in an existing npm project. In a fresh directory run `npm init -y` first. Registry publication is pending. The [fixed dev.11 release](distribution.md) predates the enterprise template.
+Install `@yuhangwu97/dsh-app-sdk@0.1.0` directly from [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.1.0) in an existing npm project. In a fresh directory run `npm init -y` first. Offline archives and checksums are listed in [distribution](distribution.md).
 
 ```sh
-npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0.tgz
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.1.0
 ```
 
 For in-process search, save the following as `demo.mjs`. Running `node demo.mjs` should print the seven-day return policy. [Node.js API](node-api.md)
@@ -110,7 +110,7 @@ console.log(hits[0].text)
 
 ### Verify and retain the archive
 
-The site tracks `main`, so the bytes at a URL may change. Compare the [ZIP checksum](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip.sha256) or [TGZ checksum](https://yuhangwu97.github.io/dsh-app-sdk/downloads/SHA256SUMS) before installation. Keep the original download, [source commit](https://yuhangwu97.github.io/dsh-app-sdk/downloads/SOURCE_COMMIT) and generated `package-lock.json`. See [version management](distribution.md).
+If you download the workspace ZIP or an offline TGZ instead of installing from npm, compare the [ZIP checksum](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip.sha256) or [TGZ checksum](https://yuhangwu97.github.io/dsh-app-sdk/downloads/SHA256SUMS) before installation and keep the original download, [source commit](https://yuhangwu97.github.io/dsh-app-sdk/downloads/SOURCE_COMMIT) and generated `package-lock.json`. See [version management](distribution.md).
 
 ## Start from a template
 

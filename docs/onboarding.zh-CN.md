@@ -106,7 +106,7 @@ const { handler, publishedHandler, invoke } = openEnterpriseHost({
   origin: 'https://console.example.org',
   publishOrigin: 'https://apps.example.org',
   tenants: [{
-    tenant: 'east', name: '华东公司', pool: eastPool,
+    tenant: 'east', name: '华东租户', pool: eastPool,
     issuer: 'https://id.example.org',
     consoleClientId: 'east-console', appClientId: 'east-apps',
   }],

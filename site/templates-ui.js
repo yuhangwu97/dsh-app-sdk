@@ -48,7 +48,7 @@ async function preview(id, form) {
   if (id === 'knowledge') {
     const markdown = data.get('markdown').trim()
     const query = data.get('query').trim()
-    const who = { tenant: 'acme', user: 'staff' }
+    const who = { tenant: 'demo', user: 'staff' }
     const knowledge = markdownKnowledge()
     let hit
     try {
