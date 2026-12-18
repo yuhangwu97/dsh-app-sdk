@@ -7,6 +7,7 @@
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/"><strong>官网</strong></a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="#四语言能力一览">四语言 SDK</a> ·
+  <a href="#系统架构">系统架构</a> ·
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/docs/reference/">接口与方法</a> ·
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/preview/plugins/">插件目录</a> ·
   <a href="README.zh-CN.md">中文开发指南</a> ·
@@ -71,6 +72,25 @@ Node.js 宿主集中保管模型密钥并强制校验租户权限；**TypeScript
 | **其他语言（HTTP）** | [OpenAPI 3.1](docs/openapi.json) 全接口 | `Accept: text/event-stream` | 宿主侧另行编排审批 API | `reportPartial: true` | `GET /healthz` `/readyz` `/metrics` | [HTTP 协议](docs/http.md#中文说明) · [兼容矩阵](docs/client-compatibility.md) |
 
 > Go / Python / Java 的本地工作流在调用方进程执行；跨进程重启可恢复的人工审批由 Node.js 宿主侧[持久化工作流](docs/durable.md)托管。知识写入（`sync`）默认关闭，需显式授权开启。
+
+<a id="系统架构"></a>
+<a id="architecture"></a>
+
+## 系统架构
+
+**零信任宿主安全边界与四语言多租户网关**（模型密钥、数据库凭据与 TOCTOU 授权校验始终留在受信任宿主，DSH 隔离子进程默认禁用内置 Shell / FS 工具）：
+
+<p align="center">
+  <a href="docs/architecture.md"><img src="docs/assets/security-boundary.svg" width="100%" alt="DSH App SDK — 零信任宿主安全边界、隔离子进程运行时与四语言多租户网关"></a>
+</p>
+
+**5 层严格单向依赖架构（CI 强校验：`119` 模块 · `580` 内部导入 · `0` 循环依赖）**，支持按层子路径按需导入：
+
+<p align="center">
+  <a href="docs/architecture.md"><img src="docs/assets/layers-architecture.svg" width="100%" alt="DSH App SDK — 5 层严格单向架构（119 模块 · 580 内部导入 · 0 循环依赖）"></a>
+</p>
+
+> 完整分层规则与 5 项架构决策记录（ADR-001 ~ ADR-005）见 [架构设计文档](docs/architecture.md)，本地复验可运行 `npm run check:layers`。
 
 <a id="核心优势"></a>
 <a id="核心架构边界"></a>

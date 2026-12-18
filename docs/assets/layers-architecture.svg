@@ -1,6 +1,6 @@
 <svg width="1200" height="724" viewBox="0 0 1200 724" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="layers-title layers-desc">
   <title id="layers-title">DSH App SDK — 5-Layer Strict Unidirectional Architecture</title>
-  <desc id="layers-desc">Automated dependency graph enforced by scripts/check-layers.mjs: 4 root entrypoints and 5 strict layers (L4 tooling, L3 gateway/governance, L2 orchestration/knowledge/connectors, L1 runtime, L0 contracts) totaling 97 modules, 441 internal imports, and 0 cycles.</desc>
+  <desc id="layers-desc">Automated dependency graph enforced by scripts/check-layers.mjs: 4 root entrypoints and 5 strict layers (L4 tooling, L3 gateway/governance, L2 orchestration/knowledge/connectors, L1 runtime, L0 contracts) totaling 119 modules, 580 internal imports, and 0 cycles.</desc>
   <defs>
     <linearGradient id="bgL" x1="0" y1="0" x2="1200" y2="724" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#060d15"/>
@@ -42,7 +42,7 @@
       <text x="661" y="56" fill="#a7f3d0">npm run check:layers</text>
 
       <rect x="856" y="36" width="304" height="32" rx="8" fill="#0b1f2e" stroke="#38bdf8" stroke-opacity="0.45"/>
-      <text x="1008" y="56" fill="#bae6fd" text-anchor="middle">97 modules · 441 edges · 0 cycles</text>
+      <text x="1008" y="56" fill="#bae6fd" text-anchor="middle">119 modules · 580 edges · 0 cycles</text>
     </g>
 
     <!-- Left Dependency Direction Rail -->
@@ -91,7 +91,7 @@
       <text x="40" y="41" fill="#7dd3fc" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="16" font-weight="800" text-anchor="middle">L4</text>
 
       <text x="82" y="33" fill="#f1f5f9" font-family="Inter, sans-serif" font-size="15.5" font-weight="700">Tooling &amp; Operations</text>
-      <text x="82" y="52" fill="#7dd3fc" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.5">src/tooling/** · 27 files</text>
+      <text x="82" y="52" fill="#7dd3fc" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.5">src/tooling/** · 48 files</text>
 
       <!-- Chips Row -->
       <g font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.5" fill="#e0f2fe">
@@ -216,7 +216,7 @@
       <rect x="742" y="14" width="52" height="28" rx="6" fill="#064e3b" stroke="#34d399" stroke-opacity="0.5"/>
       <text x="768" y="32" fill="#6ee7b7" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12.5" font-weight="800" text-anchor="middle">L2c</text>
       <text x="804" y="28" fill="#f1f5f9" font-family="Inter, sans-serif" font-size="14.5" font-weight="700">Enterprise Connectors</text>
-      <text x="804" y="45" fill="#6ee7b7" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.8">src/connectors/** · 6 files</text>
+      <text x="804" y="45" fill="#6ee7b7" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.8">src/connectors/** · 7 files</text>
       <g font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.8" fill="#d1fae5">
         <rect x="742" y="56" width="84" height="22" rx="5" fill="#0c2e25"/>
         <text x="784" y="71" text-anchor="middle">feishu.ts</text>

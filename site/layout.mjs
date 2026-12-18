@@ -227,6 +227,82 @@ function languageBar({ home, t }) {
   </nav>`
 }
 
+function architectureShowcase({ t, base, home }) {
+  const guide = (path, zh, en) => `<a href="${home + path}">${t(zh, en)} ${icon('arrow')}</a>`
+  const views = [
+    {
+      id: 'arch-security',
+      iconName: 'shield',
+      tab: t('零信任安全边界与多语言网关', 'Zero-Trust Boundary & Multi-Language Gateway'),
+      file: 'security-boundary.svg',
+      width: 1200,
+      height: 560,
+      alt: t(
+        'DSH App SDK 零信任宿主安全边界、隔离子进程运行时与四语言多租户网关架构图',
+        'DSH App SDK zero-trust host security boundary, isolated child runtime, and multi-language gateway diagram',
+      ),
+      meta: t(
+        '子进程 0 密钥 · 禁用内置 Shell/FS · 每步 TOCTOU 重验 · PostgreSQL FORCE RLS',
+        '0 keys in child · Built-in shell/FS disabled · Mid-flight TOCTOU · PostgreSQL FORCE RLS',
+      ),
+    },
+    {
+      id: 'arch-layers',
+      iconName: 'layers',
+      tab: t('5 层严格单向架构（0 循环依赖）', 'Strict 5-Layer Architecture (0 Cycles)'),
+      file: 'layers-architecture.svg',
+      width: 1200,
+      height: 724,
+      alt: t(
+        'DSH App SDK 5 层严格单向依赖架构图（119 模块 · 580 内部导入 · 0 循环依赖）',
+        'DSH App SDK strict 5-layer unidirectional architecture diagram (119 modules, 580 internal imports, 0 cycles)',
+      ),
+      meta: t(
+        'npm run check:layers · 119 个模块 · 580 条内部导入 · 0 循环依赖 · 按层子路径导出',
+        'npm run check:layers · 119 modules · 580 internal imports · 0 cycles · modular subpath exports',
+      ),
+    },
+  ]
+  const tabs = views.map(
+    ({ id, iconName, tab }, i) =>
+      `<button type="button" role="tab" id="tab-${id}" aria-controls="panel-${id}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}">${icon(iconName)}<span>${tab}</span></button>`,
+  )
+  const panels = views.map(
+    ({ id, file, width, height, alt, meta }, i) =>
+      `<div role="tabpanel" id="panel-${id}" aria-labelledby="tab-${id}"${i ? ' hidden' : ''}>
+        <div class="arch-frame">
+          <a href="${base}assets/docs/${file}"><img loading="lazy" src="${base}assets/docs/${file}" width="${width}" height="${height}" alt="${alt}"></a>
+        </div>
+        <div class="arch-meta">
+          <span>${meta}</span>
+          <a href="${base}assets/docs/${file}">${t('查看高清原图', 'Full-size SVG')} ${icon('open')}</a>
+        </div>
+      </div>`,
+  )
+  return `<section class="sdk-arch" id="architecture" aria-labelledby="arch-title">
+    <div class="wrap compact sdk-section">
+      <div class="sdk-heading">
+        <div>
+          <span class="arch-kicker">ARCHITECTURE · ZERO-TRUST &amp; 5-LAYER CI GATE</span>
+          <h2 id="arch-title">${t('零信任安全边界与 5 层严格单向架构', 'Zero-trust boundary & 5-layer architecture')}</h2>
+          <p>${t('模型密钥、数据库凭据与 TOCTOU 授权校验始终留在受信任宿主进程；119 个源码模块按 5 层单向依赖切分，CI 强校验 0 循环依赖。', 'Model keys, database credentials, and mid-flight TOCTOU checks stay strictly inside the trusted host; 119 source modules follow a CI-enforced 5-layer graph with zero cycles.')}</p>
+        </div>
+        <a class="more" href="${home}docs/architecture/">${t('查看架构设计与 ADR', 'Architecture & ADRs')} ${icon('arrow')}</a>
+      </div>
+      <div class="arch-stage" data-tabs>
+        <div role="tablist" aria-label="${t('架构视图切换', 'Architecture diagrams')}">${tabs.join('')}</div>
+        ${panels.join('')}
+      </div>
+      <nav class="jump" aria-label="${t('架构与安全文档', 'Architecture and security guides')}">
+        ${guide('docs/architecture/', '架构设计与 5 项 ADR', 'Architecture & 5 ADRs')}
+        ${guide('docs/isolation-check/', '凭据与进程隔离测试', 'Credential & worker isolation')}
+        ${guide('docs/tenant-gateway/', '多租户网关与 TOCTOU', 'Tenant gateway & TOCTOU')}
+        ${guide('docs/postgres/', 'PostgreSQL FORCE RLS', 'PostgreSQL FORCE RLS')}
+      </nav>
+    </div>
+  </section>`
+}
+
 function enterpriseInstall({ t, base, home, sourceVersion, github }) {
   const file = archiveName(sourceVersion.slice(1))
   const downloads = base + 'downloads/'
@@ -277,6 +353,7 @@ export function landing(c) {
     </div>
   </section>
   ${languageBar(c)}
+  ${architectureShowcase(c)}
   ${enterpriseInstall(c)}
   <section class="wrap compact sdk-section" id="plugins" aria-labelledby="plugins-title">
     <div class="sdk-heading">

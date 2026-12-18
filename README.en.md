@@ -7,6 +7,7 @@
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/"><strong>Website</strong></a> ·
   <a href="#quickstart">Quickstart</a> ·
   <a href="#four-language-parity">4-Language SDK</a> ·
+  <a href="#architecture">Architecture</a> ·
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/docs/reference/">API reference</a> ·
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/preview/plugins/">Plugin directory</a> ·
   <a href="docs/enterprise-guide.md">Enterprise guide</a> ·
@@ -72,6 +73,24 @@ The Node.js host holds model keys and enforces tenant grants. **TypeScript, Go, 
 | **Other languages (HTTP)** | Full [OpenAPI 3.1](docs/openapi.json) contract | `Accept: text/event-stream` | Host-side durable approval API | `reportPartial: true` | `GET /healthz` `/readyz` `/metrics` | [HTTP contract](docs/http.md) · [Client matrix](docs/client-compatibility.md) |
 
 > Go, Python, and Java workflows run inside the caller process; restart-safe human approvals live on the Node.js host via [durable workflows](docs/durable.md). Knowledge writes (`sync`) are off by default and explicitly gated.
+
+<a id="architecture"></a>
+
+## Architecture
+
+**Zero-Trust Host Security Boundary & 4-Language Gateway** — model keys, DB credentials, and mid-flight TOCTOU authorization stay strictly inside the trusted host while the isolated DSH child disables built-in shell/FS tools by default:
+
+<p align="center">
+  <a href="docs/architecture.md"><img src="docs/assets/security-boundary.svg" width="100%" alt="DSH App SDK — Zero-Trust Host Security Boundary, Isolated Child Runtime, and Multi-Language Gateway"></a>
+</p>
+
+**Strict 5-Layer Unidirectional Architecture (`119` modules · `580` internal imports · `0` cycles)** — enforced mechanically in CI and exposed as clean subpath exports:
+
+<p align="center">
+  <a href="docs/architecture.md"><img src="docs/assets/layers-architecture.svg" width="100%" alt="DSH App SDK — Strict 5-Layer Unidirectional Architecture (119 modules, 580 internal imports, 0 cycles)"></a>
+</p>
+
+> See [Architecture & ADRs](docs/architecture.md) for the complete source map and ADR-001 through ADR-005, or verify locally with `npm run check:layers`.
 
 <a id="core-advantages"></a>
 <a id="core-security-boundary"></a>

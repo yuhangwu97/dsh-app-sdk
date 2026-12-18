@@ -10,6 +10,10 @@ DSH App SDK organizes its entire TypeScript codebase into **five strict unidirec
 
 Dependencies flow strictly downward (higher layers may depend on lower layers, never upward). The three `L2` domain pillars (`orchestration`, `knowledge`, `connectors`) are mutually isolated from one another, and within `L3`, `gateway` depends one-way on `governance` (`governance` never imports `gateway`).
 
+![DSH App SDK — Zero-Trust Host Security Boundary & Multi-Language Gateway](assets/security-boundary.svg)
+
+![DSH App SDK — 5-Layer Strict Unidirectional Architecture](assets/layers-architecture.svg)
+
 ```mermaid
 flowchart TD
     subgraph Entrypoints["Root Entrypoints (src/*.ts — never imported internally)"]
@@ -87,9 +91,9 @@ In addition to inter-layer boundaries, [`scripts/check-layers.mjs`](../scripts/c
 
 ---
 
-## 2. Exact Source Directory Map (97 Modules)
+## 2. Exact Source Directory Map (119 Modules)
 
-Verified against `node scripts/check-layers.mjs --json` (`97` files, `441` internal edges, `0` cycles, `0` violations):
+Verified against `node scripts/check-layers.mjs --json` (`119` files, `580` internal edges, `0` cycles, `0` violations):
 
 | Layer / Zone | Directory / Files | Count | Responsibilities |
 | --- | --- | ---: | --- |
@@ -98,10 +102,10 @@ Verified against `node scripts/check-layers.mjs --json` (`97` files, `441` inter
 | **L1: `runtime`** | [`src/runtime/`](../src/runtime/index.ts): `agent.ts`, `bridge.js`, `community-module.ts`, `dsh-plugin.ts`, `index.ts`, `mcp.ts`, `model.ts`, `plugin-loader.ts`, `plugin-source.ts`, `probe.ts`, `response-json.ts`, `runner.ts`, `script-frames.ts`, `skills.ts`, `tool.ts`, `trace.ts`, `usage.ts` | 17 | DeepSeek Harness child-process execution, loopback credential bridge, strict Zod `tool()` wrapper, model transport, MCP/Skills/DSH plugin loading, traces, token usage, and `./runtime` barrel. |
 | **L2a: `orchestration`** | [`src/orchestration/`](../src/orchestration/index.ts): `checkpoint.ts`, `dag.ts`, `durable.ts`, `index.ts`, `team.ts`, `workflow.ts` | 6 | Sequential workflows, bounded parallel DAGs, multi-agent team delegation, single-step approval checkpoints, durable receipt-reconciled workflows, and `./orchestration` barrel. |
 | **L2b: `knowledge`** | [`src/knowledge/`](../src/knowledge/index.ts): `answer.ts`, `chunking.ts`, `document-office.ts`, `documents.ts`, `index.ts`, `ingestion.ts`, `retrieval.ts`, `sync-batch.ts`, `sync.ts`<br>Adapters (`src/knowledge/adapters/`): `memory.ts`, `postgres-schema.ts`, `postgres.ts`, `rag.ts` | 13 | Markdown/Office document parsing, chunking, retrieval, citation-checked Q&A (`askKnowledge`), idempotent sync & batch persistence, `./knowledge` & `./postgres` barrels, plus memory, PostgreSQL/pgvector, and Dify/RAGFlow adapters. |
-| **L2c: `connectors`** | [`src/connectors/`](../src/connectors/index.ts): `base.ts`, `feishu.ts`, `gitea.ts`, `index.ts`, `openapi.ts`, `postgres-view.ts` | 6 | Read-only enterprise system connectors with scoped access checks for OpenAPI specs, Feishu, Gitea, and PostgreSQL views. |
+| **L2c: `connectors`** | [`src/connectors/`](../src/connectors/index.ts): `base.ts`, `directory.ts`, `feishu.ts`, `gitea.ts`, `index.ts`, `openapi.ts`, `postgres-view.ts` | 7 | Read-only enterprise system connectors and connector directory with scoped access checks for OpenAPI specs, Feishu, Gitea, and PostgreSQL views. |
 | **L3a: `governance`** | [`src/governance/`](../src/governance/index.ts): `audit.ts`, `budget.ts`, `cost.ts`, `governance.ts`, `index.ts`, `memory.ts`, `organization.ts`, `otel.ts`, `quota.ts`, `usage-monitor.ts` | 10 | Append-only audit journal, tenant quotas, cost estimation, spend budgets, usage threshold monitoring, organization grant policies, knowledge governance, versioned conversation memory, OpenTelemetry/Prometheus observability (`otel.ts`), and `./governance` barrel. |
 | **L3b: `gateway`** | [`src/gateway/`](../src/gateway/index.ts): `http.ts`, `index.ts`, `introspection.ts`, `tenant.ts` | 4 | Multi-tenant runtime boundary (`createTenantGateway`), strict HTTP/SSE gateway (`createHttpHandler`) with `/healthz`, `/readyz`, `/metrics` serving Go/Python/Java clients, OAuth2 token introspection, and `./gateway` barrel. |
-| **L4: `tooling`** | [`src/tooling/`](../src/tooling/index.ts): `cli.ts`, `index.ts`, `pilots.ts`, `templates.ts`<br>`console/` (2): `console.ts`, `http.ts`<br>`enterprise/` (7): `production-access.ts`, `production-billing.ts`, `production-model.ts`, `production-reliability.ts`, `production.ts`, `report.ts`, `verify.ts`<br>`plugins/` (14): `batch.ts`, `call.ts`, `catalog.ts`, `cli.ts`, `community-install.ts`, `community-search.ts`, `directory.ts`, `github-search.ts`, `github-source.ts`, `install.ts`, `market-page.ts`, `market-view.ts`, `market.ts`, `scaffold.ts` | 27 | `dsh-app` CLI, loopback tenant admin console, 9 industry pilot runners, starter project scaffolding, enterprise & six-target production verifiers, DSH plugin marketplace/installer, and `./tooling` barrel. |
+| **L4: `tooling`** | [`src/tooling/`](../src/tooling/index.ts): `cli.ts`, `index.ts`, `pilots.ts`, `templates.ts`<br>`console/` (23): `connectors.ts`, `console.ts`, `cost.ts`, `exchange.ts`, `expressions.ts`, `extensions.ts`, `http.ts`, `imports.ts`, `invocation.ts`, `keys.ts`, `library.ts`, `model-gateway.ts`, `onboarding.ts`, `operations.ts`, `published.ts`, `queue.ts`, `recovery.ts`, `runs.ts`, `schedules.ts`, `sso.ts`, `studio.ts`, `vectors.ts`, `webhooks.ts`<br>`enterprise/` (7): `production-access.ts`, `production-billing.ts`, `production-model.ts`, `production-reliability.ts`, `production.ts`, `report.ts`, `verify.ts`<br>`plugins/` (14): `batch.ts`, `call.ts`, `catalog.ts`, `cli.ts`, `community-install.ts`, `community-search.ts`, `directory.ts`, `github-search.ts`, `github-source.ts`, `install.ts`, `market-page.ts`, `market-view.ts`, `market.ts`, `scaffold.ts` | 48 | `dsh-app` CLI, loopback tenant admin console & Studio backend, 9 industry pilot runners, starter project scaffolding, enterprise & six-target production verifiers, DSH plugin marketplace/installer, and `./tooling` barrel. |
 
 ---
 
@@ -213,14 +217,14 @@ Enforce the 5-layer dependency matrix mechanically with a zero-dependency static
 
 ## 中文架构概览
 
-DSH App SDK 将全部 97 个源码模块划分为 **5 层严格单向依赖架构**（`L0`–`L4`）与 **4 个根入口文件**，并通过零依赖静态守卫 [`scripts/check-layers.mjs`](../scripts/check-layers.mjs)（`npm run check:layers`）在 CI 中强制保障 **0 跨层违规、0 运行时循环依赖、0 类型循环依赖**：
+DSH App SDK 将全部 119 个源码模块划分为 **5 层严格单向依赖架构**（`L0`–`L4`）与 **4 个根入口文件**，并通过零依赖静态守卫 [`scripts/check-layers.mjs`](../scripts/check-layers.mjs)（`npm run check:layers`）在 CI 中强制保障 **580 条内部导入、0 跨层违规、0 运行时循环依赖、0 类型循环依赖**：
 
 1. **五层分层契约：**
-   - **L0 `src/contracts/**`（9 文件）：** 纯类型契约、`AppError` 固定错误码、主体身份与存储/网关接口，仅依赖自身。
-   - **L1 `src/runtime/**`（16 文件）：** DSH 子进程运行器、本地回环凭据桥接、严格 Zod `tool()` 边界、模型适配、MCP/Skills/插件加载与 trace/usage 统计。
-   - **L2 并行领域支柱（互不交叉导入）：** `orchestration`（5 文件：工作流/DAG/Team/审批/持久化流程）、`knowledge`（12 文件：文档解析、检索、引用校验问答、批次同步及 Memory/PostgreSQL/RAG 适配器）、`connectors`（6 文件：OpenAPI/飞书/Gitea/PostgreSQL 视图只读连接器）。
-   - **L3 治理与网关边界：** `governance`（8 文件：审计、配额、成本、预算、组织授权、会话记忆；**严禁**导入 `gateway`）与 `gateway`（3 文件：多租户网关、HTTP/SSE 网关、OAuth 自省；单向依赖 `governance`）。
-   - **L4 `src/tooling/**`（26 文件）：** `dsh-app` CLI、租户管理控制台、9 个行业试点、脚手架模板、企业与六项生产验收器以及插件市场管理。
+   - **L0 `src/contracts/**`（10 文件）：** 纯类型契约、`AppError` 固定错误码、主体身份与存储/网关接口，仅依赖自身。
+   - **L1 `src/runtime/**`（17 文件）：** DSH 子进程运行器、本地回环凭据桥接、严格 Zod `tool()` 边界、模型适配、MCP/Skills/插件加载与 trace/usage 统计。
+   - **L2 并行领域支柱（互不交叉导入）：** `orchestration`（6 文件：工作流/DAG/Team/审批/持久化流程）、`knowledge`（13 文件：文档解析、检索、引用校验问答、批次同步及 Memory/PostgreSQL/RAG 适配器）、`connectors`（7 文件：连接器目录与 OpenAPI/飞书/Gitea/PostgreSQL 视图只读连接器）。
+   - **L3 治理与网关边界：** `governance`（10 文件：审计、配额、成本、预算、组织授权、会话记忆、OTel/Prometheus 可观测性；**严禁**导入 `gateway`）与 `gateway`（4 文件：多租户网关、HTTP/SSE 网关、OAuth 自省；单向依赖 `governance`）。
+   - **L4 `src/tooling/**`（48 文件）：** `dsh-app` CLI、租户管理控制台与 Studio 后端、9 个行业试点、脚手架模板、企业与六项生产验收器以及插件市场管理。
    - **4 个根入口：** `src/index.ts`、`src/testing.ts`、`src/native.ts`、`src/cli.ts`（禁止被任何内部模块反向导入）。
 2. **五大核心工程决策（ADR）：**
    - **ADR-001 宿主-子进程回环桥接：** 真实模型 API Key、数据库连接池、会话与业务工具执行留在宿主进程；子进程仅持单次随机回环令牌，且自动禁用 DSH 内置 shell/文件系统工具并校验首轮工具清单。
