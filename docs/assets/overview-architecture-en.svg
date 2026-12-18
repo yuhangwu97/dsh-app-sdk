@@ -1,6 +1,6 @@
 <svg width="1280" height="680" viewBox="0 0 1280 680" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title-en desc-en">
   <title id="title-en">DSH App SDK Architecture Overview</title>
-  <desc id="desc-en">Three-band architecture diagram of DSH App SDK: Business Apps and multi-language SDKs (TypeScript, Go 1.22+, Python, Java 17, OpenAPI 3.1) plus optional UIs connect into a Trusted Host Boundary housing the Security and Governance Gateway and Agent Orchestration Engine, separated by a hard process isolation wall from a zero-credential DSH subprocess; all outbound access to Knowledge and Retrieval, Model Providers, and Tools and Plugins flows strictly through the trusted host.</desc>
+  <desc id="desc-en">Three-band architecture diagram of DSH App SDK: Business Apps and 3-language SDKs (TypeScript, Go 1.22+, Python 3.10+ — all supporting in-process execution and HTTP/SSE gateway — plus OpenAPI 3.1) and optional UIs connect into a Trusted Host Boundary housing the Security and Governance Gateway and Agent Orchestration Engine, separated by a hard process isolation wall from a zero-credential DSH subprocess; all outbound access to Knowledge and Retrieval, Model Providers, and Tools and Plugins flows strictly through the trusted host.</desc>
 
   <defs>
     <!-- Canvas background gradient -->
@@ -78,7 +78,7 @@
 
       <!-- Title & concise subtitle -->
       <text x="86" y="42" fill="#0F172A" font-size="20" font-weight="700" letter-spacing="-0.4">DSH App SDK Architecture Overview</text>
-      <text x="86" y="61" fill="#64748B" font-size="12.5" font-weight="400">Trusted host owns keys &amp; permissions · 4-language SDKs · Isolated subprocess execution</text>
+      <text x="86" y="61" fill="#64748B" font-size="12.5" font-weight="400">Trusted host owns keys &amp; permissions · TS / Go / Python in-process &amp; gateway · Isolated subprocess</text>
 
       <!-- Minimal top-right legend (aligned cleanly to x=1240) -->
       <g font-size="11.5" font-weight="500" fill="#475569">
@@ -100,45 +100,37 @@
       <path d="M64 104 L60.5 108 L64 112 M70 104 L73.5 108 L70 112 M68 103 L66 113" stroke="#2563EB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
       <text x="86" y="112.5" fill="#0F172A" font-size="13.5" font-weight="600">Clients &amp; Apps<tspan fill="#94A3B8" font-weight="400">  ·  </tspan><tspan fill="#64748B" font-size="11.5" font-weight="400">Business session tokens only, zero model keys</tspan></text>
 
-      <!-- 4 Language SDK Nodes + OpenAPI -->
+      <!-- 3 Language SDK Nodes (In-Process + Gateway) + OpenAPI -->
       <!-- TypeScript -->
       <g>
-        <rect x="56" y="128" width="174" height="48" rx="9" fill="#F8FAFF" stroke="#BFDBFE" stroke-width="1"/>
+        <rect x="56" y="128" width="220" height="48" rx="9" fill="#F8FAFF" stroke="#BFDBFE" stroke-width="1"/>
         <circle cx="72" cy="145" r="4" fill="#2563EB"/>
         <text x="83" y="149" fill="#0F172A" font-size="13" font-weight="600">TypeScript</text>
-        <text x="83" y="166" fill="#2563EB" font-size="11" font-weight="500">In-Process Embed</text>
+        <text x="83" y="166" fill="#2563EB" font-size="11" font-weight="500">In-Process · HTTP Gateway</text>
       </g>
 
       <!-- Go 1.22+ -->
       <g>
-        <rect x="242" y="128" width="174" height="48" rx="9" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
-        <circle cx="258" cy="145" r="4" fill="#0891B2"/>
-        <text x="269" y="149" fill="#0F172A" font-size="13" font-weight="600">Go 1.22+</text>
-        <text x="269" y="166" fill="#64748B" font-size="11">Stdlib Client</text>
+        <rect x="290" y="128" width="220" height="48" rx="9" fill="#F8FAFF" stroke="#BFDBFE" stroke-width="1"/>
+        <circle cx="306" cy="145" r="4" fill="#0891B2"/>
+        <text x="317" y="149" fill="#0F172A" font-size="13" font-weight="600">Go 1.22+</text>
+        <text x="317" y="166" fill="#0891B2" font-size="11" font-weight="500">In-Process · HTTP Gateway</text>
       </g>
 
-      <!-- Python -->
+      <!-- Python 3.10+ -->
       <g>
-        <rect x="428" y="128" width="174" height="48" rx="9" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
-        <circle cx="444" cy="145" r="4" fill="#EAB308"/>
-        <text x="455" y="149" fill="#0F172A" font-size="13" font-weight="600">Python</text>
-        <text x="455" y="166" fill="#64748B" font-size="11">Sync &amp; Async</text>
-      </g>
-
-      <!-- Java 17 -->
-      <g>
-        <rect x="614" y="128" width="174" height="48" rx="9" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
-        <circle cx="630" cy="145" r="4" fill="#EA580C"/>
-        <text x="641" y="149" fill="#0F172A" font-size="13" font-weight="600">Java 17</text>
-        <text x="641" y="166" fill="#64748B" font-size="11">Spring Boot</text>
+        <rect x="524" y="128" width="220" height="48" rx="9" fill="#F8FAFF" stroke="#BFDBFE" stroke-width="1"/>
+        <circle cx="540" cy="145" r="4" fill="#CA8A04"/>
+        <text x="551" y="149" fill="#0F172A" font-size="13" font-weight="600">Python 3.10+</text>
+        <text x="551" y="166" fill="#A16207" font-size="11" font-weight="500">In-Process · Sync &amp; Async</text>
       </g>
 
       <!-- OpenAPI 3.1 -->
       <g>
-        <rect x="800" y="128" width="144" height="48" rx="9" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1" stroke-dasharray="4 3"/>
-        <circle cx="816" cy="145" r="4" fill="#64748B"/>
-        <text x="827" y="149" fill="#334155" font-size="12.5" font-weight="600">OpenAPI 3.1</text>
-        <text x="827" y="166" fill="#64748B" font-size="11" font-family="'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, monospace">HTTP · SSE</text>
+        <rect x="758" y="128" width="186" height="48" rx="9" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1" stroke-dasharray="4 3"/>
+        <circle cx="774" cy="145" r="4" fill="#64748B"/>
+        <text x="785" y="149" fill="#334155" font-size="12.5" font-weight="600">OpenAPI 3.1</text>
+        <text x="785" y="166" fill="#64748B" font-size="11" font-family="'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, monospace">HTTP · SSE</text>
       </g>
 
       <!-- Right Optional Card: Companion UIs -->
@@ -163,17 +155,17 @@
 
     <!-- ==================== FLOW ZONE 1 -> 2 (52px tall) ==================== -->
     <g>
-      <!-- Arrow 1: TypeScript In-Process Direct Call -->
-      <circle cx="143" cy="190" r="2.8" fill="#2563EB"/>
-      <line x1="143" y1="190" x2="143" y2="238" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
-      <rect x="83" y="203" width="120" height="22" rx="11" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1" filter="url(#pillShadow)"/>
-      <text x="143" y="218" fill="#1D4ED8" font-size="11" font-weight="600" text-anchor="middle">In-Process Call</text>
+      <!-- Arrow 1: TS / Go / Python In-Process Direct Call -->
+      <circle cx="240" cy="190" r="2.8" fill="#2563EB"/>
+      <line x1="240" y1="190" x2="240" y2="238" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+      <rect x="130" y="203" width="220" height="22" rx="11" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1" filter="url(#pillShadow)"/>
+      <text x="240" y="218" fill="#1D4ED8" font-size="11" font-weight="600" text-anchor="middle">In-Process · TS / Go / Python</text>
 
       <!-- Arrow 2: Multi-language HTTP / SSE Session -->
-      <circle cx="515" cy="190" r="2.8" fill="#2563EB"/>
-      <line x1="515" y1="190" x2="515" y2="238" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
-      <rect x="435" y="203" width="160" height="22" rx="11" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1" filter="url(#pillShadow)"/>
-      <text x="515" y="218" fill="#1D4ED8" font-size="11" font-weight="600" text-anchor="middle">HTTP · SSE Session</text>
+      <circle cx="580" cy="190" r="2.8" fill="#2563EB"/>
+      <line x1="580" y1="190" x2="580" y2="238" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+      <rect x="488" y="203" width="184" height="22" rx="11" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1" filter="url(#pillShadow)"/>
+      <text x="580" y="218" fill="#1D4ED8" font-size="11" font-weight="600" text-anchor="middle">HTTP · SSE Multi-Tenant</text>
 
       <!-- Arrow 3: Optional Companion UIs routed into Trusted Host -->
       <circle cx="1110" cy="190" r="2.6" fill="#94A3B8"/>

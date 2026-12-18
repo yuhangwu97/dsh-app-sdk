@@ -130,7 +130,7 @@ npm install --ignore-scripts
 
 ### Go 和 Python 调用网关
 
-本地工作台默认开放 `POST /v1/search`。请求体用 `{"query":"报销"}`，请求头带 `Content-Type: application/json` 和 `Authorization: Bearer <本机会话令牌>`。返回数组中的 `text`、`id`、`revision` 对应页面原文、来源和版本。选择 [Go](../clients/go/README.md)、[Python](../clients/python/README.md)、[Java / Spring Boot](../clients/java/README.md) 或 [HTTP](http.md#中文说明) 继续接入。
+本地工作台默认开放 `POST /v1/search`。请求体用 `{"query":"报销"}`，请求头带 `Content-Type: application/json` 和 `Authorization: Bearer <本机会话令牌>`。返回数组中的 `text`、`id`、`revision` 对应页面原文、来源和版本。选择 [Go](../clients/go/README.md)（进程内直调或网关）、[Python](../clients/python/README.md)（进程内直调或网关）或 [HTTP](http.md#中文说明) 继续接入。
 
 ### 让业务服务写入知识库
 

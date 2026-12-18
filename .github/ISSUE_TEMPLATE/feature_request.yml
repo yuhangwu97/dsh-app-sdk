@@ -17,7 +17,7 @@ body:
         - "L3: governance"
         - "L3: gateway"
         - "L4: tooling (CLI / console / templates / checks)"
-        - "Multi-language clients (Go / Python / Java)"
+        - "Multi-language SDKs (Go / Python)"
         - "Documentation / GitHub Pages"
         - "Cross-cutting / Unsure"
     validations:

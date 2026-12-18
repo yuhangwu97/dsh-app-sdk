@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.1.0"><img src="https://img.shields.io/badge/npm-v0.1.0-0ea5e9?style=flat-square" alt="npm v0.1.0"></a>
-  <a href="#four-language-parity"><img src="https://img.shields.io/badge/SDK-TS%20%C2%B7%20Go%20%C2%B7%20Python%20%C2%B7%20Java%2017-10b981?style=flat-square" alt="TS · Go · Python · Java 17"></a>
+  <a href="#three-language-sdk"><img src="https://img.shields.io/badge/SDK-TS%20%C2%B7%20Go%20%C2%B7%20Python-10b981?style=flat-square" alt="TS · Go · Python"></a>
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/preview/"><img src="https://img.shields.io/badge/Playground-Live%20Demo-6366f1?style=flat-square" alt="Live Playground"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-64748b?style=flat-square" alt="MIT License"></a>
 </p>
@@ -14,13 +14,13 @@
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/"><strong>Website</strong></a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#quickstart">Quickstart</a> ·
-  <a href="#four-language-parity">4-Language SDK</a> ·
+  <a href="#three-language-sdk">3-Language SDK</a> ·
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/docs/reference/">API Reference</a> ·
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/preview/plugins/">Plugins</a> ·
   <a href="docs/enterprise-guide.md">Enterprise Guide</a>
 </p>
 
-**DSH App SDK** is an open-source enterprise AI Agent SDK built on [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness): embed directly in **TypeScript / Node.js**, or call one zero-trust multi-tenant gateway from **Go, Python, and Java 17**. Your application retains full control of identity, data access, model keys, and human approvals; the bundled [App Studio and Knowledge Workbench](#optional-companion-apps) are optional frontends and never required to use the SDK.
+**DSH App SDK** is an open-source enterprise AI Agent SDK built on [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness): run **in-process** or through one zero-trust multi-tenant HTTP/SSE gateway across **TypeScript / Node.js, Go, and Python**. Your application retains full control of identity, data access, model keys, and human approvals; the bundled [App Studio and Knowledge Workbench](#optional-companion-apps) are optional frontends and never required to use the SDK.
 
 <a id="architecture"></a>
 
@@ -28,7 +28,7 @@
 
 <p align="center"><a href="docs/architecture.md"><img src="docs/assets/overview-architecture-en.svg" width="100%" alt="DSH App SDK — System Architecture Overview across Client SDKs, Trusted Host Runtime, and Enterprise Assets"></a></p>
 
-- **Client Layer (Multi-Language SDKs & Optional UIs)**: Embed directly in TypeScript or call `/v1/*` HTTP/SSE from Go, Python, Java 17, or OpenAPI 3.1 with business session tokens only (zero model keys in callers).
+- **Client Layer (3-Language SDKs & Optional UIs)**: Run directly in-process in TypeScript, Go, or Python—or call `/v1/*` HTTP/SSE from Go, Python, TypeScript, or OpenAPI 3.1 with business session tokens only (zero model keys in callers).
 - **Core Layer (Trusted Host Runtime & Multi-Tenant Gateway)**: Owns OIDC/TOCTOU enforcement, quotas, HMAC audit, `createAgent` / DAG / durable approvals, and isolates a zero-credential DSH subprocess over an ephemeral `127.0.0.1` proxy (built-in shell/FS disabled by default).
 - **Asset Layer (Enterprise Ecosystem)**: Connects PostgreSQL `FORCE RLS` + `pgvector`, Dify / RAGFlow, DeepSeek / OpenAI-compatible / vLLM / Ollama models, plus MCP v1/v2, Agent Skills, DSH plugins, and read-only enterprise connectors.
 
@@ -79,18 +79,17 @@ npx --no-install dsh-app plugins install dsh-calc-tool@0.1.0 --trust            
 npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}'   # => 96
 ```
 
-<a id="four-language-parity"></a><a id="choose-your-client"></a>
+<a id="three-language-sdk"></a><a id="choose-your-client"></a>
 
-## Multi-Language SDKs
+## 3-Language SDK (In-Process & Gateway)
 
-The Node.js host holds model keys and enforces tenant grants. **TypeScript, Go, Python, and Java 17** share full parity across all 6 gateway operations (`run`, `chat`, `team`, `search`, `ask`, `sync`), SSE progress streaming, concurrent workflows, 409 partial sync receipts, and health/metrics probes ([compatibility matrix](docs/client-compatibility.md)):
+**TypeScript, Go, and Python** all support both **in-process direct execution** and the shared **multi-tenant HTTP/SSE gateway**. In gateway mode, the Node.js host holds model keys and enforces tenant grants across all 6 gateway operations (`run`, `chat`, `team`, `search`, `ask`, `sync`), SSE progress streaming, concurrent workflows, 409 partial sync receipts, and health/metrics probes ([compatibility matrix](docs/client-compatibility.md)):
 
 | Stack / Runtime | Client & Transport | Key Capabilities | Docs & Examples |
 | --- | --- | --- | --- |
 | **TypeScript / Node.js 24.9+** | In-process SDK + HTTP gateway host | `createAgent` · `dag()` · `durableWorkflow()` · Native SSE · OTel | [Node.js guide](docs/node-api.md) · [Support starter](examples/templates/support.mjs) |
-| **Go 1.22+** | Stdlib client `clients/go` | All 6 gateway ops · `Workflow` / `Parallel` · SSE · 409 receipts | [Go SDK](clients/go/README.md) · [Workflow example](clients/go/examples/workflow/main.go) |
-| **Python 3.10+** | Sync `Client` + `asyncio` `AsyncDshClient` | All 6 gateway ops · Sync/Async `Workflow` · SSE · `SyncConflictError` | [Python SDK](clients/python/README.md) · [Workflow example](clients/python/examples/workflow.py) |
-| **Java 17 / Spring Boot** | `DshClient` / `DshGateway` + Starter | All 6 gateway ops · `DshWorkflow` · `GatewayEvent` SSE · Probes | [Java SDK](clients/java/README.md) · [Spring example](clients/java/examples/support) |
+| **Go 1.22+** | In-process SDK + stdlib gateway client `clients/go` | Direct in-process runner · All 6 gateway ops · `Workflow` / `Parallel` · SSE · 409 receipts | [Go SDK](clients/go/README.md) · [Workflow example](clients/go/examples/workflow/main.go) |
+| **Python 3.10+** | In-process SDK + sync `Client` / `asyncio` `AsyncDshClient` | Direct in-process runner · All 6 gateway ops · Sync/Async `Workflow` · SSE · `SyncConflictError` | [Python SDK](clients/python/README.md) · [Workflow example](clients/python/examples/workflow.py) |
 | **Other languages (HTTP)** | [OpenAPI 3.1](docs/openapi.json) contract | Full REST / SSE gateway · `reportPartial` · `/healthz` `/readyz` `/metrics` | [HTTP contract](docs/http.md) · [Client matrix](docs/client-compatibility.md) |
 
 > Restart-safe human approvals live on the Node.js host via [durable workflows](docs/durable.md). Knowledge writes (`sync`) are off by default and explicitly gated.

@@ -110,7 +110,7 @@ for (const prefix of ['', 'en/']) {
     assert(read(prefix + 'preview/' + route + 'index.html').includes(communityDate))
   }
   for (const name of [tgz, 'dsh_app_sdk-' + preview.version.replace('-dev.', '.dev') + '-py3-none-any.whl',
-    'dsh-app-java-' + preview.version + '.zip', 'SHA256SUMS']) {
+    'SHA256SUMS']) {
     assert(downloads.includes('href="' + download + name + '"'), 'Missing download ' + name)
   }
   for(const feature of ['pilots','acceptance','quality']) {

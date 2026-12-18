@@ -8,7 +8,7 @@
 | --- | --- |
 | 一个 Node.js 项目 | [创建企业工作台](#创建企业工作台) |
 | 已装好的 DSH 包、社区插件或内部扩展 | [选择加载方式](#复用-deepseek-harness-插件) |
-| 一个 Go、Python 或 Java 服务 | [选择网关客户端](#选择服务端接入方式) |
+| 一个 Go 或 Python 服务 | [选择进程内或网关接入](#选择服务端接入方式) |
 | 企业知识库、MCP 服务和业务 API | [接入已有企业资产](#接入已有企业资产) |
 | 一个准备上线的应用 | [检查数据隔离、回执与恢复](#验证与部署边界) |
 
@@ -132,27 +132,26 @@ npm start -- 差旅报销
 
 [社区接入指南](docs/community.md#中文说明) · [下载离线市场](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/plugin-directory.html) · [2026-12-13 社区调用记录](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/community-checks.json) · [内置插件报告](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/compatibility.json) · [开发插件](docs/plugin-development.md#中文说明)
 
-<a id="零信任运行时与四语言对等接入"></a>
+<a id="零信任运行时与三语言对等接入"></a>
 
 ## 选择服务端接入方式
 
 <p align="center">
-  <img src="docs/assets/security-boundary.svg" width="100%" alt="DSH App SDK 宿主安全边界、隔离子进程运行时与多语言网关">
+  <img src="docs/assets/security-boundary.svg" width="100%" alt="DSH App SDK 宿主安全边界、隔离子进程运行时与三语言网关">
 </p>
 
-企业服务验证登录身份，Node.js 宿主管理模型密钥、插件清单与知识来源。网关客户端传递业务会话，由宿主检查租户和操作权限。DSH 子进程通过回环代理调用宿主工具，默认禁用内置 Shell 和文件系统工具。第三方插件仍有所在进程的操作系统权限。
+**TypeScript、Go、Python** 均支持**进程内直接调用**与**多租户 HTTP/SSE 网关**双模式。在网关模式下，企业服务验证登录身份，Node.js 宿主管理模型密钥、插件清单与知识来源，调用方仅传递业务会话，由宿主检查租户和操作权限。DSH 子进程通过回环代理调用宿主工具，默认禁用内置 Shell 和文件系统工具。第三方插件仍有所在进程的操作系统权限。
 
-下表描述 [0.1.0 多语言客户端能力矩阵](docs/client-compatibility.md)。Go 模块可通过 `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0` 安装；Python 与 Java 客户端当前通过 GitHub Releases 离线归档或源码构建安装（尚未发布至 PyPI / Maven Central）。
+下表描述 [0.1.0 三语言 SDK 能力矩阵](docs/client-compatibility.md)。Go 模块可通过 `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0` 安装；Python 包当前通过 GitHub Releases 离线归档或源码构建安装（尚未发布至 PyPI）。
 
-| 技术栈 | 网关 6 接口与异步 | SSE 进度流 | 并发工作流 | 409 部分同步回执 | 健康 / 指标 / 追踪 | 接入文档与示例 |
+| 技术栈 | 进程内直调与网关 6 接口 | SSE 进度流 | 并发工作流 | 409 部分同步回执 | 健康 / 指标 / 追踪 | 接入文档与示例 |
 | --- | --- | --- | --- | --- | --- | --- |
 | **TypeScript / Node.js** | 进程内直调 + HTTP 宿主 | 原生 SSE 发射 | `dag()` + `durableWorkflow()` | `reportPartial` | `/healthz` `/readyz` `/metrics` + OTel | [Node.js SDK](docs/node-api.zh-CN.md) · [插件调用示例](README.md#10-秒看懂代码) |
-| **Go (1.22+)** | `Run/Chat/Team/Search/Ask/Sync` | 回调流式 | `Workflow` + `Parallel` / `ParallelStep` | `ReportPartial` + `AsSyncConflict` | `Healthz/Readyz/Metrics` + `WithRequestID` | [Go SDK](clients/go/README.md) · [工作流示例](clients/go/examples/workflow/main.go) |
-| **Python (3.10+)** | 同步 `Client` + `AsyncDshClient` (`asyncio`) | 同步/异步回调 | `Workflow` & `AsyncWorkflow` (`step/branch/parallel`) | `report_partial` + `SyncConflictError` | `healthz/readyz/metrics` + `request_id` | [Python SDK](clients/python/README.md) · [工作流示例](clients/python/examples/workflow.py) |
-| **Java 17 / Spring Boot** | `DshClient` / `DshGateway` + Spring Boot Starter | `GatewayEvent` 回调流式 | `DshWorkflow` (`step/branch/parallel`) | `reportPartial` + `DshException.completed()` | `healthz/readyz/metrics` + `X-Request-Id` | [Java SDK](clients/java/README.md) · [Spring 示例](clients/java/examples/support) |
+| **Go (1.22+)** | 进程内直调 + 网关 `Run/Chat/Team/Search/Ask/Sync` | 回调流式 | `Workflow` + `Parallel` / `ParallelStep` | `ReportPartial` + `AsSyncConflict` | `Healthz/Readyz/Metrics` + `WithRequestID` | [Go SDK](clients/go/README.md) · [工作流示例](clients/go/examples/workflow/main.go) |
+| **Python (3.10+)** | 进程内直调 + 同步 `Client` / `AsyncDshClient` (`asyncio`) | 同步/异步回调 | `Workflow` & `AsyncWorkflow` (`step/branch/parallel`) | `report_partial` + `SyncConflictError` | `healthz/readyz/metrics` + `request_id` | [Python SDK](clients/python/README.md) · [工作流示例](clients/python/examples/workflow.py) |
 | **其他语言（HTTP）** | [OpenAPI 3.1](docs/openapi.json) 全接口 | `Accept: text/event-stream` | 宿主另行提供审批 API | `reportPartial: true` | `GET /healthz` `/readyz` `/metrics` | [接口约定](docs/http.md#中文说明) · [兼容矩阵](docs/client-compatibility.md) |
 
-> SSE 传输状态、心跳及最终结果或错误。Go、Python、Java 的本地工作流（`Step` / `Branch` / `Parallel`）在调用方进程执行，跨进程重启可恢复的人工审批流由 Node.js 宿主侧 [持久化工作流](docs/durable.md) 托管。知识写入（`sync`）默认关闭，开启后仍由服务端强制绑定租户、来源与读者范围。
+> SSE 传输状态、心跳及最终结果或错误。Go 和 Python 的本地工作流（`Step` / `Branch` / `Parallel`）在调用方进程执行，跨进程重启可恢复的人工审批流由 Node.js 宿主侧 [持久化工作流](docs/durable.md) 托管。知识写入（`sync`）默认关闭，开启后仍由服务端强制绑定租户、来源与读者范围。
 
 ## 接入已有企业资产
 

@@ -73,4 +73,4 @@ curl -i http://127.0.0.1:8790/v1/search \
 | `authorizeOperation` | 保留只读操作，按具体需要单独授权问答、工具或同步 | 用只读身份访问已配置但未授权的操作，应被拒绝 |
 | `createServer` | 将处理器挂到现有服务，保留完整的 `/v1/…` 路径和原始请求流 | 反向代理同时验证普通 JSON、超时、断连与[事件流](http.md) |
 
-Go、Python、Java 服务可复用这一个 Node.js 网关，分别查看 [Go](../clients/go/README.md)、[Python](../clients/python/README.md)、[Java](../clients/java/README.md) 的请求写法。开始接触真实用户数据前，按[部署与隔离](enterprise.md)配置 HTTPS、限流、日志脱敏和进程隔离。
+Go 与 Python 服务可复用这一个 Node.js 网关（也支持进程内直调），分别查看 [Go](../clients/go/README.md)、[Python](../clients/python/README.md) 的接入写法。开始接触真实用户数据前，按[部署与隔离](enterprise.md)配置 HTTPS、限流、日志脱敏和进程隔离。

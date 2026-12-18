@@ -62,7 +62,7 @@ Expect revision r1 of returns. Changing the user to kai produces an empty array.
 
 ## HTTP and SDK mapping
 
-Go, Python, Java and browser clients can call the gateway through the application backend. Use POST with `Authorization: Bearer <session>`. See the [HTTP reference](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/api/) for examples and errors.
+Go, Python and browser clients can call the gateway through the application backend (Go and Python also support direct in-process execution). Use POST with `Authorization: Bearer <session>`. See the [HTTP reference](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/api/) for examples and errors.
 
 | HTTP | Node.js | Body fields | Purpose |
 | --- | --- | --- | --- |

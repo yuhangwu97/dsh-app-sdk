@@ -54,7 +54,7 @@ export async function connectReturns(host) {
 
 The search term is fixed to `returns`. It omits the order number. The model sees the order ID, authorized passages and selected tool outputs. Treat the reply as a draft. Have business code check the exact order, window and final eligibility before authorizing any refund. A receipt proves that a named tool ran. It cannot establish the correctness of an answer.
 
-For another application, construct a tenant with `knowledge: ragflowKnowledge(options)`, `difyKnowledge(options)`, `markdownKnowledge()` or your own [Knowledge](../src/contracts/knowledge.ts) implementation. Go, Python and Java clients can keep the same gateway contract. The remote retrieval adapters are read-only. Use the original platform to ingest documents.
+For another application, construct a tenant with `knowledge: ragflowKnowledge(options)`, `difyKnowledge(options)`, `markdownKnowledge()` or your own [Knowledge](../src/contracts/knowledge.ts) implementation. Go and Python clients can keep the same gateway contract. The remote retrieval adapters are read-only. Use the original platform to ingest documents.
 
 ## Design references
 
@@ -70,4 +70,4 @@ The SDK follows [Agent Skills](https://agentskills.io/specification). Its separa
 
 运行上方测试可复现正常查询、拒绝访问和查询中途撤权。组合测试使用真实 DSH、MCP 官方内存传输、计算器、脚本模型和本地 Dify 模拟接口。RAGFlow 单独执行 HTTP 协议回归。[真实知识库验收](rag.md#check-a-deployment--实例验收)使用企业自己的服务地址和预期文档。
 
-其他业务可在 `createTenantGateway` 中配置 `knowledge: ragflowKnowledge(options)`，或实现同一 `Knowledge` 接口。Go、Python、Java 继续调用原有网关。Dify 与 RAGFlow 接入只读，文档更新仍由各自平台管理。技能按需加载和工具权限分离参考了 [Codex CLI 的开源设计](#design-references)。
+其他业务可在 `createTenantGateway` 中配置 `knowledge: ragflowKnowledge(options)`，或实现同一 `Knowledge` 接口。Go 与 Python 继续调用原有网关。Dify 与 RAGFlow 接入只读，文档更新仍由各自平台管理。技能按需加载和工具权限分离参考了 [Codex CLI 的开源设计](#design-references)。

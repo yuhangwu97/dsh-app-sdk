@@ -524,7 +524,7 @@
   box-shadow: var(--shadow-sm);
 }
 
-/* Synced 4-Language Code Viewer */
+/* Synced 3-Language Code Viewer */
 .pg-codebox {
   border-radius: 14px;
   border: 1px solid #223552;
@@ -1503,7 +1503,7 @@
   margin: 0;
 }
 
-/* ===== Upgraded 4-Language Install & Downloads ===== */
+/* ===== Upgraded 3-Language Install & Downloads ===== */
 .pg-downloads-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);

@@ -62,7 +62,7 @@ console.log(await kb.search('退货', who, 3))
 
 ## HTTP 和 SDK 的对应关系
 
-Go、Python、Java 和浏览器客户端通过业务后端调用网关。以下网关请求使用 POST，令牌放在 `Authorization: Bearer <session>` 中。表中只列出业务字段。HTTP 示例和错误码见[完整接口参考](https://yuhangwu97.github.io/dsh-app-sdk/docs/api/)。
+Go、Python（亦支持进程内直调）和浏览器客户端可通过业务后端调用网关。以下网关请求使用 POST，令牌放在 `Authorization: Bearer <session>` 中。表中只列出业务字段。HTTP 示例和错误码见[完整接口参考](https://yuhangwu97.github.io/dsh-app-sdk/docs/api/)。
 
 | HTTP | Node.js | 请求字段 | 用途 |
 | --- | --- | --- | --- |

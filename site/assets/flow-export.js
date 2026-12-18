@@ -91,43 +91,6 @@ if __name__ == "__main__":
     sys.stdout.buffer.write((json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode())
 `
 
-const java = String.raw`import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
-
-// JDK 17+. The return value is UTF-8 JSON containing results and trace.
-public final class Main {
-    public static String runWorkflow(Path project, String input) throws Exception {
-        ProcessBuilder command = new ProcessBuilder("node", "app.mjs");
-        if (input != null) command.command().add("--stdin");
-        Process worker = command.directory(project.toFile())
-                .redirectError(ProcessBuilder.Redirect.INHERIT).start();
-        var timer = Executors.newSingleThreadScheduledExecutor();
-        try {
-            timer.schedule(() -> worker.destroyForcibly(), 90, TimeUnit.SECONDS);
-            try (var stdin = worker.getOutputStream()) {
-                if (input != null) stdin.write(input.getBytes(StandardCharsets.UTF_8));
-            }
-            byte[] result = worker.getInputStream().readAllBytes();
-            if (worker.waitFor() != 0) throw new IOException("Workflow failed");
-            return new String(result, StandardCharsets.UTF_8);
-        } finally {
-            timer.shutdownNow();
-            if (worker.isAlive()) worker.destroyForcibly();
-        }
-    }
-
-    public static void main(String[] args) throws Exception {
-        if (args.length > 1) throw new IllegalArgumentException("Usage: java Main.java [input]");
-        String result = runWorkflow(Path.of("."), args.length == 1 ? args[0] : null);
-        System.out.write(result.getBytes(StandardCharsets.UTF_8));
-        System.out.flush();
-    }
-}
-`
-
 export const targets = {
   node: { label: 'Node.js', file: 'app.mjs', command: 'node app.mjs', requires: 'Node.js 24.9+' },
   go: {
@@ -143,13 +106,6 @@ export const targets = {
     command: 'python3 main.py',
     requires: 'Python 3.10+ · Node.js 24.9+',
     code: python,
-  },
-  java: {
-    label: 'Java',
-    file: 'Main.java',
-    command: 'java Main.java',
-    requires: 'JDK 17+ · Node.js 24.9+',
-    code: java,
   },
 }
 
@@ -188,7 +144,7 @@ export function workflowProject(graph, target, exportCode, t) {
     'workflow.json': JSON.stringify(graph, null, 2) + '\n',
     ...(target === 'go' ? { 'go.mod': 'module example.com/dsh-workflow\n\ngo 1.20\n' } : {}),
     'README.md': readme,
-    '.gitignore': 'node_modules/\n.env*\n*.class\n__pycache__/\n',
+    '.gitignore': 'node_modules/\n.env*\n__pycache__/\n',
   }
   return {
     files,

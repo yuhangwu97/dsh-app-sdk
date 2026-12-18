@@ -13,7 +13,7 @@ All contributors are expected to follow our [Code of Conduct](CODE_OF_CONDUCT.md
 - Optional, for extended integration suites:
   - **PostgreSQL 16+ with `pgvector`** (for `npm run test:postgres`)
   - **Docker Engine** with Linux containers (for `npm run test:isolation`)
-  - **Go, Python 3, or Java 17 / Maven** (for `clients/` SDK changes and `npm run test:clients`)
+  - **Go or Python 3** (for `clients/` SDK changes and `npm run test:clients`)
 
 ## Quick Start
 

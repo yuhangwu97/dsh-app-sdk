@@ -44,7 +44,7 @@ export function buildPrivateKit({ source, put }) {
     'deploy/tenant/private.mjs',
     ...['plugins', 'dsh-plugins', 'community-plugins'].map((name) => 'examples/' + name + '.json'),
     ...['enterprise', 'http', 'sync', 'durable', 'postgres'].map((name) => 'docs/' + name + '.md'),
-    ...['go', 'python', 'java'].map((name) => 'clients/' + name + '/README.md'),
+    ...['go', 'python'].map((name) => 'clients/' + name + '/README.md'),
   ]
   const srcRoot = fileURLToPath(new URL('../src/', import.meta.url))
   for (const f of readdirSync(srcRoot, { recursive: true, withFileTypes: true })) {

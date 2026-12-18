@@ -50,7 +50,7 @@ export function docsHome(c) {
   const card = ([symbol, zh, en, intro, introEn, ids]) =>
     `<section class="route-card"><div class="route-title">${icon(symbol)}<h3>${t(zh, en)}</h3></div>
     <p>${t(intro, introEn)}</p><ol>${ids.map((id,i) => `<li><a href="${url(id)}"><span>0${i + 1}</span>${title(id)}${icon('next')}</a></li>`).join('')}</ol></section>`
-  const languages = [['reference',t('SDK 方法速查','SDK methods')],['node-api','TypeScript'],['go','Go'],['python','Python'],['java','Java'],['http','HTTP / SSE'],['api','HTTP API']]
+  const languages = [['reference',t('SDK 方法速查','SDK methods')],['node-api','TypeScript'],['go','Go'],['python','Python'],['http','HTTP / SSE'],['api','HTTP API']]
   return `<main class="docs wrap docs-home" id="main">
   ${docsNav(c)}
   <div class="docs-content">

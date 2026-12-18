@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Focused the multi-language SDK lineup on **TypeScript, Go, and Python** (plus OpenAPI 3.1 HTTP), with all three languages supporting both in-process execution and the multi-tenant HTTP/SSE gateway.
+
+### Removed
+
+- Removed Java 17 / Spring Boot client (`clients/java`), starter (`site/starters/Main.java`), Maven release checks, and Java documentation/site pages.
+
 ---
 
 ## [0.1.0] - 2026-12-18
@@ -119,7 +127,7 @@ Published [`@yuhangwu97/dsh-app-sdk@0.1.0`](https://www.npmjs.com/package/@yuhan
 
 ### Added
 
-- Multi-language workflow support across TypeScript/Node.js, Go, Python, and Java 17 / Spring Boot, plus starter enterprise application templates ([`clients/go/README.md`](clients/go/README.md), [`clients/python/README.md`](clients/python/README.md), [`clients/java/README.md`](clients/java/README.md)).
+- Multi-language workflow support across TypeScript/Node.js, Go, Python, and Java 17 / Spring Boot (later removed in `[Unreleased]`), plus starter enterprise application templates ([`clients/go/README.md`](clients/go/README.md), [`clients/python/README.md`](clients/python/README.md)).
 
 [Unreleased]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.1.0-dev.11...v0.1.0

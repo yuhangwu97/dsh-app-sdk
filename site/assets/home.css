@@ -363,7 +363,7 @@
   .sdk-editor .snippet > div { gap: 6px; padding: 10px 14px; }
   .sdk-editor button.copy { padding: 4px; }
   .sdk-languages .wrap { flex-wrap: wrap; gap: 18px 0; }
-  .sdk-languages a { width: 33%; }
+  .sdk-languages a { width: 50%; }
   .sdk-languages strong { font-size: 16px; }
   .sdk-languages span { font-size: 12px; }
   .arch-stage [role="tablist"] { display: grid; grid-template-columns: 1fr; }

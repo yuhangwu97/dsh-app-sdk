@@ -1,6 +1,6 @@
 <svg width="1280" height="680" viewBox="0 0 1280 680" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title-zh desc-zh">
   <title id="title-zh">DSH App SDK 系统架构总览</title>
-  <desc id="desc-zh">DSH App SDK 三层架构总览：业务应用接入层支持 TypeScript、Go、Python、Java 17 与 OpenAPI 3.1 及可选配套前端；受信任宿主边界内集中管理安全与治理网关、Agent 与编排引擎，并通过进程隔离墙与零凭据回环桥接隔离 DSH 子进程；底层统一对接知识与检索、模型服务与工具插件生态。</desc>
+  <desc id="desc-zh">DSH App SDK 三层架构总览：业务应用接入层支持 TypeScript、Go 1.22+、Python 3.10+（均支持进程内直调与 HTTP/SSE 网关）及 OpenAPI 3.1 与可选配套前端；受信任宿主边界内集中管理安全与治理网关、Agent 与编排引擎，并通过进程隔离墙与零凭据回环桥接隔离 DSH 子进程；底层统一对接知识与检索、模型服务与工具插件生态。</desc>
 
   <defs>
     <!-- Canvas background gradient -->
@@ -78,7 +78,7 @@
 
       <!-- Title & concise subtitle -->
       <text x="86" y="42" fill="#0F172A" font-size="20" font-weight="700" letter-spacing="-0.3">DSH App SDK 系统架构总览</text>
-      <text x="86" y="61" fill="#64748B" font-size="12.5" font-weight="400">受信任宿主掌控密钥与权限 · 四语言接入 · 隔离子进程执行</text>
+      <text x="86" y="61" fill="#64748B" font-size="12.5" font-weight="400">受信任宿主掌控密钥与权限 · TS / Go / Python 进程内与网关双模式 · 隔离子进程执行</text>
 
       <!-- Minimal top-right legend (aligned cleanly to x=1240) -->
       <g font-size="11.5" font-weight="500" fill="#475569">
@@ -100,45 +100,37 @@
       <path d="M64 104 L60.5 108 L64 112 M70 104 L73.5 108 L70 112 M68 103 L66 113" stroke="#2563EB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
       <text x="86" y="112.5" fill="#0F172A" font-size="13.5" font-weight="600">业务应用接入<tspan fill="#94A3B8" font-weight="400">  ·  </tspan><tspan fill="#64748B" font-size="11.5" font-weight="400">调用方仅持业务会话，零模型密钥</tspan></text>
 
-      <!-- 4 Language SDK Nodes + OpenAPI -->
+      <!-- 3 Language SDK Nodes (In-Process + Gateway) + OpenAPI -->
       <!-- TypeScript -->
       <g>
-        <rect x="56" y="128" width="174" height="48" rx="9" fill="#F8FAFF" stroke="#BFDBFE" stroke-width="1"/>
+        <rect x="56" y="128" width="220" height="48" rx="9" fill="#F8FAFF" stroke="#BFDBFE" stroke-width="1"/>
         <circle cx="72" cy="145" r="4" fill="#2563EB"/>
         <text x="83" y="149" fill="#0F172A" font-size="13" font-weight="600">TypeScript</text>
-        <text x="83" y="166" fill="#2563EB" font-size="11" font-weight="500">进程内嵌入</text>
+        <text x="83" y="166" fill="#2563EB" font-size="11" font-weight="500">进程内直调 · HTTP 网关</text>
       </g>
 
       <!-- Go 1.22+ -->
       <g>
-        <rect x="242" y="128" width="174" height="48" rx="9" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
-        <circle cx="258" cy="145" r="4" fill="#0891B2"/>
-        <text x="269" y="149" fill="#0F172A" font-size="13" font-weight="600">Go 1.22+</text>
-        <text x="269" y="166" fill="#64748B" font-size="11">标准库客户端</text>
+        <rect x="290" y="128" width="220" height="48" rx="9" fill="#F8FAFF" stroke="#BFDBFE" stroke-width="1"/>
+        <circle cx="306" cy="145" r="4" fill="#0891B2"/>
+        <text x="317" y="149" fill="#0F172A" font-size="13" font-weight="600">Go 1.22+</text>
+        <text x="317" y="166" fill="#0891B2" font-size="11" font-weight="500">进程内直调 · HTTP 网关</text>
       </g>
 
-      <!-- Python -->
+      <!-- Python 3.10+ -->
       <g>
-        <rect x="428" y="128" width="174" height="48" rx="9" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
-        <circle cx="444" cy="145" r="4" fill="#EAB308"/>
-        <text x="455" y="149" fill="#0F172A" font-size="13" font-weight="600">Python</text>
-        <text x="455" y="166" fill="#64748B" font-size="11">同步 / 异步</text>
-      </g>
-
-      <!-- Java 17 -->
-      <g>
-        <rect x="614" y="128" width="174" height="48" rx="9" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
-        <circle cx="630" cy="145" r="4" fill="#EA580C"/>
-        <text x="641" y="149" fill="#0F172A" font-size="13" font-weight="600">Java 17</text>
-        <text x="641" y="166" fill="#64748B" font-size="11">Spring Boot</text>
+        <rect x="524" y="128" width="220" height="48" rx="9" fill="#F8FAFF" stroke="#BFDBFE" stroke-width="1"/>
+        <circle cx="540" cy="145" r="4" fill="#CA8A04"/>
+        <text x="551" y="149" fill="#0F172A" font-size="13" font-weight="600">Python 3.10+</text>
+        <text x="551" y="166" fill="#A16207" font-size="11" font-weight="500">进程内直调 · 同步 / 异步网关</text>
       </g>
 
       <!-- OpenAPI 3.1 -->
       <g>
-        <rect x="800" y="128" width="144" height="48" rx="9" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1" stroke-dasharray="4 3"/>
-        <circle cx="816" cy="145" r="4" fill="#64748B"/>
-        <text x="827" y="149" fill="#334155" font-size="12.5" font-weight="600">OpenAPI 3.1</text>
-        <text x="827" y="166" fill="#64748B" font-size="11" font-family="'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, monospace">HTTP · SSE</text>
+        <rect x="758" y="128" width="186" height="48" rx="9" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1" stroke-dasharray="4 3"/>
+        <circle cx="774" cy="145" r="4" fill="#64748B"/>
+        <text x="785" y="149" fill="#334155" font-size="12.5" font-weight="600">OpenAPI 3.1</text>
+        <text x="785" y="166" fill="#64748B" font-size="11" font-family="'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, monospace">HTTP · SSE</text>
       </g>
 
       <!-- Right Optional Card: Companion UIs -->
@@ -163,17 +155,17 @@
 
     <!-- ==================== FLOW ZONE 1 -> 2 (52px tall) ==================== -->
     <g>
-      <!-- Arrow 1: TypeScript In-Process Direct Call -->
-      <circle cx="143" cy="190" r="2.8" fill="#2563EB"/>
-      <line x1="143" y1="190" x2="143" y2="238" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
-      <rect x="91" y="203" width="104" height="22" rx="11" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1" filter="url(#pillShadow)"/>
-      <text x="143" y="218" fill="#1D4ED8" font-size="11" font-weight="600" text-anchor="middle">进程内直调</text>
+      <!-- Arrow 1: TS / Go / Python In-Process Direct Call -->
+      <circle cx="240" cy="190" r="2.8" fill="#2563EB"/>
+      <line x1="240" y1="190" x2="240" y2="238" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+      <rect x="130" y="203" width="220" height="22" rx="11" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1" filter="url(#pillShadow)"/>
+      <text x="240" y="218" fill="#1D4ED8" font-size="11" font-weight="600" text-anchor="middle">进程内直调 · TS / Go / Python</text>
 
       <!-- Arrow 2: Multi-language HTTP / SSE Session -->
-      <circle cx="515" cy="190" r="2.8" fill="#2563EB"/>
-      <line x1="515" y1="190" x2="515" y2="238" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
-      <rect x="435" y="203" width="160" height="22" rx="11" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1" filter="url(#pillShadow)"/>
-      <text x="515" y="218" fill="#1D4ED8" font-size="11" font-weight="600" text-anchor="middle">HTTP · SSE 业务会话</text>
+      <circle cx="580" cy="190" r="2.8" fill="#2563EB"/>
+      <line x1="580" y1="190" x2="580" y2="238" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+      <rect x="488" y="203" width="184" height="22" rx="11" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1" filter="url(#pillShadow)"/>
+      <text x="580" y="218" fill="#1D4ED8" font-size="11" font-weight="600" text-anchor="middle">HTTP · SSE 多租户网关</text>
 
       <!-- Arrow 3: Optional Companion UIs routed into Trusted Host (never directly to subprocess) -->
       <circle cx="1110" cy="190" r="2.6" fill="#94A3B8"/>

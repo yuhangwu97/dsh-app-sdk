@@ -1,6 +1,6 @@
 <svg width="1200" height="560" viewBox="0 0 1200 560" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="sec-title sec-desc">
   <title id="sec-title">DSH App SDK — Zero-Trust Host vs Isolated Child Runtime &amp; Multi-Language Gateway</title>
-  <desc id="sec-desc">Architecture of DSH App SDK showing multi-language callers (TypeScript, Go, Python, Java 17) authenticating with business sessions into the Trusted Host Process, which enforces TOCTOU re-authorization, Zod tool boundaries, PostgreSQL FORCE RLS, and credential-holding loopback proxies across a hard process boundary to an isolated DeepSeek Harness child with shell and filesystem built-ins disabled.</desc>
+  <desc id="sec-desc">Architecture of DSH App SDK showing 3-language SDK callers (TypeScript, Go, Python — supporting both in-process execution and HTTP/SSE gateway — plus OpenAPI 3.1) authenticating with business sessions into the Trusted Host Process, which enforces TOCTOU re-authorization, Zod tool boundaries, PostgreSQL FORCE RLS, and credential-holding loopback proxies across a hard process boundary to an isolated DeepSeek Harness child with shell and filesystem built-ins disabled.</desc>
   <defs>
     <linearGradient id="bgS" x1="0" y1="0" x2="1200" y2="560" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#060d15"/>
@@ -58,27 +58,27 @@
       <rect x="14" y="14" width="220" height="28" rx="7" fill="#0c2e48"/>
       <text x="124" y="32" fill="#7dd3fc" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11" font-weight="700" text-anchor="middle">BUSINESS APPLICATIONS</text>
 
-      <!-- 4 Client Cards -->
+      <!-- 3 SDKs (In-Process + Gateway) + OpenAPI -->
       <g font-family="Inter, -apple-system, sans-serif">
         <rect x="14" y="56" width="220" height="58" rx="9" fill="#0f2338" stroke="#1e3a5f"/>
         <circle cx="32" cy="77" r="5" fill="#3b82f6"/>
         <text x="46" y="81" fill="#f1f5f9" font-size="13.5" font-weight="700">TypeScript / Node.js</text>
-        <text x="46" y="100" fill="#94a3b8" font-size="11">Embedded SDK or HTTP client</text>
+        <text x="46" y="100" fill="#94a3b8" font-size="11">In-process SDK or HTTP/SSE</text>
 
         <rect x="14" y="124" width="220" height="58" rx="9" fill="#0f2338" stroke="#1e3a5f"/>
         <circle cx="32" cy="145" r="5" fill="#22d3ee"/>
-        <text x="46" y="149" fill="#f1f5f9" font-size="13.5" font-weight="700">Go Services</text>
-        <text x="46" y="168" fill="#94a3b8" font-size="11">Typed flows · context cancel · SSE</text>
+        <text x="46" y="149" fill="#f1f5f9" font-size="13.5" font-weight="700">Go 1.22+ Services</text>
+        <text x="46" y="168" fill="#94a3b8" font-size="11">In-process runner · HTTP/SSE</text>
 
         <rect x="14" y="192" width="220" height="58" rx="9" fill="#0f2338" stroke="#1e3a5f"/>
         <circle cx="32" cy="213" r="5" fill="#facc15"/>
-        <text x="46" y="217" fill="#f1f5f9" font-size="13.5" font-weight="700">Python Services</text>
-        <text x="46" y="236" fill="#94a3b8" font-size="11">RAG sync · retrieval · SSE stream</text>
+        <text x="46" y="217" fill="#f1f5f9" font-size="13.5" font-weight="700">Python 3.10+ Services</text>
+        <text x="46" y="236" fill="#94a3b8" font-size="11">In-process runner · Sync &amp; Async</text>
 
         <rect x="14" y="260" width="220" height="58" rx="9" fill="#0f2338" stroke="#1e3a5f"/>
-        <circle cx="32" cy="281" r="5" fill="#fb923c"/>
-        <text x="46" y="285" fill="#f1f5f9" font-size="13.5" font-weight="700">Java 17 / Spring Boot</text>
-        <text x="46" y="304" fill="#94a3b8" font-size="11">Spring Starter · OpenAPI 3.1</text>
+        <circle cx="32" cy="281" r="5" fill="#34d399"/>
+        <text x="46" y="285" fill="#f1f5f9" font-size="13.5" font-weight="700">OpenAPI 3.1 / HTTP</text>
+        <text x="46" y="304" fill="#94a3b8" font-size="11">Typed /v1/* · Any language</text>
       </g>
 
       <!-- Caller Footer -->

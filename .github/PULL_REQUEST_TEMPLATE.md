@@ -9,7 +9,7 @@
 - [ ] `L2: src/orchestration/**` / `src/knowledge/**` / `src/connectors/**`
 - [ ] `L3: src/governance/**` / `src/gateway/**`
 - [ ] `L4: src/tooling/**`
-- [ ] Multi-language clients (`clients/go`, `clients/python`, `clients/java`)
+- [ ] Multi-language SDKs (`clients/go`, `clients/python`)
 - [ ] Docs / GitHub Pages / Templates / Governance
 
 ## Verification

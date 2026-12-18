@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.1.0"><img src="https://img.shields.io/badge/npm-v0.1.0-0ea5e9?style=flat-square" alt="npm v0.1.0"></a>
-  <a href="#四语言能力一览"><img src="https://img.shields.io/badge/SDK-TS%20%C2%B7%20Go%20%C2%B7%20Python%20%C2%B7%20Java%2017-10b981?style=flat-square" alt="TS · Go · Python · Java 17"></a>
+  <a href="#三语言能力一览"><img src="https://img.shields.io/badge/SDK-TS%20%C2%B7%20Go%20%C2%B7%20Python-10b981?style=flat-square" alt="TS · Go · Python"></a>
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/preview/"><img src="https://img.shields.io/badge/Playground-Live%20Demo-6366f1?style=flat-square" alt="Live Playground"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-64748b?style=flat-square" alt="MIT License"></a>
 </p>
@@ -14,13 +14,13 @@
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/"><strong>官网</strong></a> ·
   <a href="#系统架构">架构总览</a> ·
   <a href="#快速开始">快速开始</a> ·
-  <a href="#四语言能力一览">四语言 SDK</a> ·
+  <a href="#三语言能力一览">三语言 SDK</a> ·
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/docs/reference/">接口参考</a> ·
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/preview/plugins/">插件目录</a> ·
   <a href="README.zh-CN.md">中文开发指南</a>
 </p>
 
-**DSH App SDK** 是基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的开源企业级 AI Agent SDK：在 **TypeScript / Node.js** 服务中直接嵌入，或让 **Go、Python、Java 17** 服务通过同一个零信任多租户网关调用。业务系统始终掌控用户身份、数据权限、模型密钥与人工审批；配套的[应用工坊与知识工作台](#可选配套应用)仅为可选前端，不依赖即可独立使用全部 SDK 能力。
+**DSH App SDK** 是基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的开源企业级 AI Agent SDK：**TypeScript / Node.js、Go、Python** 三大语言均支持**进程内直调**与**零信任多租户 HTTP/SSE 网关**双模式接入。业务系统始终掌控用户身份、数据权限、模型密钥与人工审批；配套的[应用工坊与知识工作台](#可选配套应用)仅为可选前端，不依赖即可独立使用全部 SDK 能力。
 
 <a id="系统架构"></a><a id="architecture"></a>
 
@@ -28,7 +28,7 @@
 
 <p align="center"><a href="docs/architecture.md"><img src="docs/assets/overview-architecture.svg" width="100%" alt="DSH App SDK 系统架构总览：多语言 SDK、受信任宿主运行时与企业资产层"></a></p>
 
-- **接入层（多语言 SDK & 可选 UI）**：TypeScript 进程内直调，Go / Python / Java 17 及 OpenAPI 3.1 通过 `/v1/*` HTTP/SSE 接入，调用方仅持业务会话、零模型密钥。
+- **接入层（三语言 SDK & 可选 UI）**：TypeScript、Go、Python 均支持进程内直调，也可与 OpenAPI 3.1 客户端一起通过 `/v1/*` HTTP/SSE 接入同一多租户网关；调用方仅持业务会话、零模型密钥。
 - **核心层（受信任宿主运行时与多租户网关）**：集中托管 OIDC/TOCTOU 鉴权、配额审计、`createAgent` / DAG / 持久化审批，并通过 `127.0.0.1` 单次回环代理隔离零凭据 DSH 子进程（默认禁用内置 Shell / FS）。
 - **资产层（企业现有生态）**：统一接入 PostgreSQL `FORCE RLS` + `pgvector`、Dify / RAGFlow 知识库，DeepSeek / OpenAI 兼容 / vLLM / Ollama 模型，以及 MCP、Skills、DSH 插件与企业连接器。
 
@@ -79,18 +79,17 @@ npx --no-install dsh-app plugins install dsh-calc-tool@0.1.0 --trust            
 npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}'   # => 96
 ```
 
-<a id="四语言能力一览"></a><a id="four-language-parity"></a>
+<a id="三语言能力一览"></a><a id="three-language-sdk"></a>
 
-## 四语言 SDK
+## 三语言 SDK
 
-Node.js 宿主统一保管模型密钥与租户授权；**TypeScript、Go、Python、Java 17** 对等覆盖 `run` / `chat` / `team` / `search` / `ask` / `sync` 六大网关操作、SSE 进度流、并发工作流、409 部分同步回执与运维探针（完整矩阵见[客户端兼容性](docs/client-compatibility.md)）：
+**TypeScript、Go、Python** 三大语言均支持**进程内直接调用**与**多租户 HTTP/SSE 网关**双模式；在网关模式下由 Node.js 宿主统一保管模型密钥与租户授权，三语言对等覆盖 `run` / `chat` / `team` / `search` / `ask` / `sync` 六大操作、SSE 进度流、并发工作流、409 部分同步回执与运维探针（完整矩阵见[客户端兼容性](docs/client-compatibility.md)）：
 
 | 语言 / 运行时 | 接入方式与客户端 | 核心能力 | 文档与示例 |
 | --- | --- | --- | --- |
 | **TypeScript / Node.js 24.9+** | 进程内直调 + 多租户 HTTP 网关 | `createAgent` · `dag()` · `durableWorkflow()` · 原生 SSE · OTel | [Node.js 指南](docs/node-api.zh-CN.md) · [客服示例](examples/templates/support.mjs) |
-| **Go 1.22+** | 标准库客户端 `clients/go` | 6 大网关接口 · `Workflow` / `Parallel` · SSE · 409 回执 | [Go SDK](clients/go/README.md) · [工作流示例](clients/go/examples/workflow/main.go) |
-| **Python 3.10+** | 同步 `Client` + `asyncio` `AsyncDshClient` | 6 大网关接口 · 同步/异步 `Workflow` · SSE · `SyncConflictError` | [Python SDK](clients/python/README.md) · [工作流示例](clients/python/examples/workflow.py) |
-| **Java 17 / Spring Boot** | `DshClient` / `DshGateway` + Starter | 6 大网关接口 · `DshWorkflow` · `GatewayEvent` SSE · 探针 | [Java SDK](clients/java/README.md) · [Spring 示例](clients/java/examples/support) |
+| **Go 1.22+** | 进程内直调 + 标准库网关客户端 `clients/go` | 本地直调运行时 · 6 大网关接口 · `Workflow` / `Parallel` · SSE · 409 回执 | [Go SDK](clients/go/README.md) · [工作流示例](clients/go/examples/workflow/main.go) |
+| **Python 3.10+** | 进程内直调 + 同步 `Client` / `asyncio` `AsyncDshClient` | 本地直调运行时 · 6 大网关接口 · 同步/异步 `Workflow` · SSE · `SyncConflictError` | [Python SDK](clients/python/README.md) · [工作流示例](clients/python/examples/workflow.py) |
 | **其他语言（HTTP）** | [OpenAPI 3.1](docs/openapi.json) 契约 | 全网关 REST / SSE · `reportPartial` · `/healthz` `/readyz` `/metrics` | [HTTP 协议](docs/http.md#中文说明) · [兼容矩阵](docs/client-compatibility.md) |
 
 > 跨进程重启可恢复的人工审批由 Node.js 宿主侧[持久化工作流](docs/durable.md)托管；知识写入（`sync`）默认关闭，需显式授权开启。

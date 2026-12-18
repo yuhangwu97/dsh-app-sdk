@@ -79,14 +79,14 @@ Continue in `my-service` with the [workbench guide](../examples/templates/enterp
 
 ## Other clients
 
-The Go module is tagged at `clients/go/v0.1.0`. Python and Java 17 clients are distributed via GitHub Releases archives or source builds (not yet published to PyPI or Maven Central).
+The Go module is tagged at `clients/go/v0.1.0`. The Python SDK is distributed via GitHub Releases archives or source builds (not yet published to PyPI). Both Go and Python support in-process local execution and the multi-tenant HTTP/SSE gateway.
 
 ```sh
 go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0
 python3 -m pip install https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/dsh_app_sdk-0.1.0.dev11-py3-none-any.whl
 ```
 
-For the latest `v0.1.0` Python and Java 17 clients, build from the `v0.1.0` source checkout (`pip install ./clients/python` or `mvn -f clients/java/pom.xml install`), or unpack the pinned [Java 17 preview archive](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/dsh-app-java-0.1.0-dev.11.zip) into a fresh directory and pass `-Dmaven.repo.local=/absolute/path` when building the [example](../clients/java/README.md). Third-party dependencies still come from your configured repositories.
+For the latest `v0.1.0` Python SDK, install directly from the `v0.1.0` source checkout (`pip install ./clients/python`).
 
 The [v0.1.0-dev.11 preview release](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11) also includes the [offline knowledge kit](../apps/knowledge-check/README.md), a plugin directory snapshot, the catalog compatibility report and the community test record from 2026-12-13.
 
@@ -96,8 +96,8 @@ Run `npm ci --ignore-scripts`, `npm test` and `npm run test:pack` from a clean c
 
 ## Registry promotion for maintainers
 
-1. Keep the npm manifest, lock, OpenAPI and Maven versions in sync. Map `0.1.0-dev.N` to Python `0.1.0.devN`. Use `v0.1.0` for the stable npm release. Combined releases also require a matching `clients/go/v<version>` tag. Never move published tags.
-2. For npm alone, follow [Prepare an npm-only release](#prepare-an-npm-only-release). For a combined release, run tests and package from a clean checkout. Use the tested npm tarball above, `python3 -m build clients/python`, and `mvn -f clients/java/pom.xml install`. Generate SHA256SUMS over the release assets. Build the Node.js SDK in this checkout before checking all npm payload files, including bundled examples and OpenAPI, in the directory with `python3 scripts/check-release.py <directory>` (Python 3.11+). Upload the reviewed files to the tagged GitHub preview.
+1. Keep the npm manifest, lock, and OpenAPI versions in sync. Map `0.1.0-dev.N` to Python `0.1.0.devN`. Use `v0.1.0` for the stable npm release. Combined releases also require a matching `clients/go/v<version>` tag. Never move published tags.
+2. For npm alone, follow [Prepare an npm-only release](#prepare-an-npm-only-release). For a combined release, run tests and package from a clean checkout. Use the tested npm tarball above and `python3 -m build clients/python`. Generate SHA256SUMS over the release assets. Build the Node.js SDK in this checkout before checking all npm payload files, including bundled examples and OpenAPI, in the directory with `python3 scripts/check-release.py <directory>` (Python 3.11+). Upload the reviewed files to the tagged GitHub preview.
 3. Choose [Publish SDK packages](../.github/workflows/publish.yml) on the verified release tag. The default `check` verifies npm and Python archives. Use `check-npm` to verify just the npm archive on tags containing this workflow update. Both modes check the release tag, rebuild the SDK, compare the package contents and preview npm publication without publishing.
 4. For a first upload, verify the npm identity with `npm whoami --registry=https://registry.npmjs.org/` and confirm permission to publish to the `@yuhangwu97` scope. Publish only the reviewed tarball using the commands below. Configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) in the package settings for later releases. Use GitHub owner `yuhangwu97`, repository `dsh-app-sdk`, workflow `publish.yml`, environment `npm` and direct publish permission. The npm CLI must be at least 11.5.1 on a GitHub-hosted runner.
 5. For PyPI, bind the same repository and workflow to the `pypi` environment for project `dsh-app-sdk`. [Pending publishers](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/) can create the first release. Verify ownership before selecting a registry. Restrict GitHub environments to reviewed release tags and authorized maintainers.
@@ -105,7 +105,7 @@ Run `npm ci --ignore-scripts`, `npm test` and `npm run test:pack` from a clean c
 
 ### Prepare an npm-only release
 
-From a clean release checkout, build with Node.js 24.9+ and check the archive with Python 3.11+. Use an empty output directory. The npm-only path still checks package and lock versions, Python and Maven project versions, OpenAPI, the CLI, exported entry points and all bundled files. Supply the TGZ and SHA256SUMS. Python distribution archives are optional for this path.
+From a clean release checkout, build with Node.js 24.9+ and check the archive with Python 3.11+. Use an empty output directory. The npm-only path still checks package and lock versions, Python project version, OpenAPI, the CLI, exported entry points and all bundled files. Supply the TGZ and SHA256SUMS. Python distribution archives are optional for this path.
 
 ```sh
 set -eu
@@ -157,11 +157,11 @@ npx --no-install dsh-app init enterprise my-service
 **多语言客户端分发状态：**
 
 - **Go**：已发布子模块标签 `clients/go/v0.1.0`，可执行 `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0`。
-- **Python / Java 17**：尚未发布至 PyPI / Maven Central，目前通过 GitHub Releases 离线归档或从 `v0.1.0` 源码构建安装（如 `pip install ./clients/python` 或 `mvn -f clients/java/pom.xml install`）。
-- **历史预览归档 `v0.1.0-dev.11`**：[GitHub 预览版 dev.11](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11) 仍保留用于在线模板及离线校验资产（含 [TGZ](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz)、[SHA256SUMS](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/SHA256SUMS)、[Python Wheel](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/dsh_app_sdk-0.1.0.dev11-py3-none-any.whl)、[Java Maven 仓库压缩包](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/dsh-app-java-0.1.0-dev.11.zip) 及 [知识库验收台](../apps/knowledge-check/README.md)离线页面）。校验命令见 [dev.11 章节](#github-preview--010-dev11)。
+- **Python**：尚未发布至 PyPI，目前通过 GitHub Releases 离线归档或从 `v0.1.0` 源码构建安装（如 `pip install ./clients/python`）。
+- **历史预览归档 `v0.1.0-dev.11`**：[GitHub 预览版 dev.11](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11) 仍保留用于在线模板及离线校验资产（含 [TGZ](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz)、[SHA256SUMS](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/SHA256SUMS)、[Python Wheel](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/dsh_app_sdk-0.1.0.dev11-py3-none-any.whl) 及 [知识库验收台](../apps/knowledge-check/README.md)离线页面）。校验命令见 [dev.11 章节](#github-preview--010-dev11)。
 
 在干净源码目录依次执行 `npm ci --ignore-scripts`、`npm test` 和 `npm run test:pack`。最后一项安装实际打包的 SDK，运行包内示例，编译 TypeScript 使用方。预览版会另行比对模板运行包与编译产物。依赖安装可能访问 npm。将 `SDK_PACK_DIR` 指向已有输出目录，可保存通过验证的同一份压缩包。发布前的 `check-release.py` 会逐文件核对 npm 包，包含示例、插件清单与 OpenAPI。
 
 [独立校验 npm 包](#prepare-an-npm-only-release)使用 `python3 scripts/check-release.py --npm-only <目录>`，目录中提供标准命名的 TGZ 和 SHA256SUMS。新标签可先选工作流 `check-npm` 只核对 npm 制品。正式上传前仍需确认发布权限，上传响应丢失时先核对目标标签指向的版本和 `dist.integrity`，不要直接重发。
 
-GitHub 预览包与 npm、PyPI 和 Maven Central 的上架状态分别记录。Go 子模块有独立标签。发布流程默认选择 check，只核对标签、元数据、文件校验值、安装与打包结果。首次上传前核对账号和包归属，按上方说明配置可信发布。正式版 0.1.0 使用 `latest`，开发预览版使用 `next`。单独发布 npm 无需 Go 标签。多仓库分发可能部分成功，只对未完成的目标重试。不得在工作流、提交或聊天中写入长期密钥。
+GitHub 预览包与 npm 和 PyPI 的上架状态分别记录。Go 子模块有独立标签。发布流程默认选择 check，只核对标签、元数据、文件校验值、安装与打包结果。首次上传前核对账号和包归属，按上方说明配置可信发布。正式版 0.1.0 使用 `latest`，开发预览版使用 `next`。单独发布 npm 无需 Go 标签。多仓库分发可能部分成功，只对未完成的目标重试。不得在工作流、提交或聊天中写入长期密钥。

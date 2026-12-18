@@ -41,7 +41,7 @@ export function buildDirectory({ bytes, source, put }) {
 
 export async function buildConnect(out, options) {
   await buildStarterLock(options)
-  const names = ['main.go', 'main.py', 'Main.java', 'verify.mjs']
+  const names = ['main.go', 'main.py', 'verify.mjs']
   options.put(
     'assets/plugin-clients.json',
     JSON.stringify(

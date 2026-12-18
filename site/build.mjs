@@ -230,8 +230,8 @@ for (const lang of ['zh', 'en']) {
   )
   const starter = t('生成插件示例项目', 'Build a plugin starter')
   const intro = t(
-    '选择 DSH 插件和编程语言，下载带自动检测的 Go、Python、Java 或 Node.js 项目。',
-    'Download a DSH plugin starter for Go, Python, Java or Node.js with automated compatibility checks.',
+    '选择 DSH 插件和编程语言，下载带自动检测的 TypeScript / Node.js、Go 或 Python 项目。',
+    'Download a DSH plugin starter for Node.js, Go or Python with automated compatibility checks.',
   )
   page('preview/connect/', starter, connector(ctx), intro)
   add('preview/connect/', starter, version, intro + ' ZIP npm GitHub')
@@ -256,8 +256,8 @@ for (const lang of ['zh', 'en']) {
       t('可视化工作流编排', 'Workflow builder'),
       flow,
       t(
-        '编辑 DAG 并试跑，导出 Go、Python、Java 或 Node.js 项目。',
-        'Edit and test a DAG, then export Go, Python, Java or Node.js projects.',
+        '编辑 DAG 并试跑，导出 TypeScript / Node.js、Go 或 Python 项目。',
+        'Edit and test a DAG, then export Node.js, Go or Python projects.',
       ),
     ],
     [

@@ -8,7 +8,6 @@ import tarfile
 import tomllib
 import zipfile
 from email.parser import BytesParser
-from xml.etree import ElementTree
 
 
 def require(condition, message):
@@ -65,12 +64,6 @@ def main(folder, npm_only):
     py_version = version.replace('-dev.', '.dev')
     require((python['name'], python['version']) == ('dsh-app-sdk', py_version), 'Unexpected Python project')
     require(json.loads(Path('docs/openapi.json').read_text())['info']['version'] == version, 'OpenAPI version mismatch')
-    for path in Path('clients/java').rglob('pom.xml'):
-        if 'target' in path.parts or 'examples' in path.parts:
-            continue
-        pom = ElementTree.parse(path)
-        actual = pom.findtext('{*}version') or pom.findtext('{*}parent/{*}version')
-        require(actual == version, 'Java version mismatch in ' + str(path))
     npm = f'yuhangwu97-dsh-app-sdk-{version}.tgz'
     whl = f'dsh_app_sdk-{py_version}-py3-none-any.whl'
     src = f'dsh_app_sdk-{py_version}.tar.gz'

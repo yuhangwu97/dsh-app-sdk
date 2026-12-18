@@ -28,7 +28,7 @@ if (shell) {
     const tokenRe =
       lang === 'json'
         ? /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d+)?/g
-        : /(\/\/[^\n]*|#[^\n]*)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|\b(import|from|const|let|var|async|await|if|throw|new|return|package|func|for|range|def|print|try|catch|true|false|null|nil|None|Map|System)\b|\b(\d+)\b/g
+        : /(\/\/[^\n]*|#[^\n]*)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|\b(import|from|const|let|var|async|await|if|throw|new|return|package|func|for|range|def|print|try|catch|true|false|null|nil|None)\b|\b(\d+)\b/g
 
     let out = ''
     let last = 0
@@ -136,20 +136,7 @@ run = client.run_workflow(
 # Inspect structured DAG trace, citation revision and receipt
 print(run.output, run.citations, run.trace)`
 
-    const java = `import io.github.yuhangwu97.dsh.DshClient;
-import io.github.yuhangwu97.dsh.Principal;
-import java.util.Map;
-
-var client = DshClient.create("http://127.0.0.1:4010", token);
-var result = client.runWorkflow(
-    "support-returns",
-    new Principal("shop", "${userVal}"),
-    Map.of("order", "${state.order}", "fault", "${faultVal}")
-);
-// Typed trace, revision-verified citations & boundary receipts
-System.out.println(result.trace());`
-
-    return { ts, go, py, java }
+    return { ts, go, py }
   }
 
   function syncControlsUI() {

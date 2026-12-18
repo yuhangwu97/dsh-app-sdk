@@ -2,7 +2,7 @@
 
 [中文说明](#中文说明) · [Offline server](../examples/server.mjs) · [HTTP tests](../test/http.test.mjs)
 
-[OpenAPI 3.1](openapi.json) · [Go client](../clients/go/README.md) · [Python client](../clients/python/README.md) · [Spring Boot](../clients/java/README.md)
+[OpenAPI 3.1](openapi.json) · [Go SDK](../clients/go/README.md) · [Python SDK](../clients/python/README.md)
 
 ## Try the loopback demo
 

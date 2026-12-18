@@ -6,7 +6,7 @@ export function flow({ t, base, home, icon }) {
 <link rel="stylesheet" href="${base}assets/flow.css?v=3">
 <div class="breadcrumbs"><a href="${home}preview/">${t('开发预览', 'Developer preview')}</a> ${icon('next')} Workflow</div>
 <h1>${t('可视化工作流编排', 'Workflow builder')}</h1>
-<p>${t('从一条退货请求开始，调整节点与连线，试跑后导出 Go、Python、Java 或 Node.js 项目。请使用示例数据，无需模型密钥。', 'Start with a return request. Edit the graph, test it and export a Go, Python, Java or Node.js project. Use sample data only. No model key required.')}</p>
+<p>${t('从一条退货请求开始，调整节点与连线，试跑后导出 TypeScript / Node.js、Go 或 Python 项目。请使用示例数据，无需模型密钥。', 'Start with a return request. Edit the graph, test it and export a Node.js, Go or Python project. Use sample data only. No model key required.')}</p>
 <p id="wf-loading" role="status">${t('正在加载编排器…', 'Loading the workflow editor…')}</p>
 <fieldset id="wf-editor" disabled aria-label="${t('工作流编辑区', 'Workflow editor')}">
 <div class="wf-bar">

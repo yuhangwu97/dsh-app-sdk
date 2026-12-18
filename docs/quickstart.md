@@ -130,7 +130,7 @@ With the `support` template, install dependencies in the generated project and r
 
 ### Go and Python
 
-The local workbench enables `POST /v1/search` by default. Send `{"query":"expenses"}` with `Content-Type: application/json` and `Authorization: Bearer <session token>`. The response array contains `text`, `id` and `revision` for each passage. Continue with [Go](../clients/go/README.md), [Python](../clients/python/README.md), [Java / Spring Boot](../clients/java/README.md) or [HTTP](http.md).
+The local workbench enables `POST /v1/search` by default. Send `{"query":"expenses"}` with `Content-Type: application/json` and `Authorization: Bearer <session token>`. The response array contains `text`, `id` and `revision` for each passage. Continue with [Go](../clients/go/README.md) (in-process or gateway), [Python](../clients/python/README.md) (in-process or gateway), or [HTTP](http.md).
 
 ### Publish knowledge from a service
 

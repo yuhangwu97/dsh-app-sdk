@@ -12,7 +12,6 @@ const [exe, ...prefix] = {
   node: [process.execPath, 'app.mjs'],
   go: ['go', 'run', 'main.go'],
   python: [process.platform === 'win32' ? 'python' : 'python3', 'main.py'],
-  java: ['java', 'Main.java'],
 }[client]
 const flags = process.argv.slice(2)
 const invoke = flags.at(-1) === '--call'

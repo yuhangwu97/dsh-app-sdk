@@ -256,8 +256,8 @@ function architectureShowcase({ t, base, home }) {
       width: 1200,
       height: 560,
       alt: t(
-        'DSH App SDK 零信任宿主安全边界、隔离子进程运行时与四语言多租户网关架构图',
-        'DSH App SDK zero-trust host security boundary, isolated child runtime, and multi-language gateway diagram',
+        'DSH App SDK 零信任宿主安全边界、隔离子进程运行时与三语言多租户网关架构图',
+        'DSH App SDK zero-trust host security boundary, isolated child runtime, and 3-language gateway diagram',
       ),
       meta: t(
         '子进程 0 密钥 · 禁用内置 Shell/FS · 每步 TOCTOU 重验 · PostgreSQL FORCE RLS',
@@ -450,7 +450,7 @@ export function landing(c) {
     <div class="sdk-start">
       <div>
         <h3>${t('开发第一个 Agent', 'Build your first agent')}</h3>
-        <p>${t('用 TypeScript 直接嵌入 SDK。Go、Python 和 Java 服务通过 HTTP 接入 Node.js 网关。', 'Embed the SDK in TypeScript or connect Go, Python and Java services to the Node.js gateway over HTTP.')}</p>
+        <p>${t('TypeScript、Go 和 Python 均支持进程内直调，也可通过 HTTP/SSE 接入同一个零信任多租户网关。', 'Run in-process from TypeScript, Go or Python—or connect all three to the shared zero-trust HTTP/SSE gateway.')}</p>
         <nav class="jump">
           ${guide('docs/quickstart/', '快速开始', 'Quickstart')}
           ${guide('preview/templates/', '下载应用模板', 'Application templates')}
@@ -478,7 +478,6 @@ export function preview(c) {
   const { t, base, home, version, release, receipts, esc, github, download, npm, highlight } = c
   const suffix = version.slice(1)
   const whlName = 'dsh_app_sdk-' + suffix.replace('-dev.', '.dev') + '-py3-none-any.whl'
-  const javaZip = 'dsh-app-java-' + suffix + '.zip'
   const liveTagUrl = github + '/releases/tag/v' + npm.version
 
   const presets = [
@@ -558,35 +557,21 @@ run = client.run_workflow(
 # Inspect structured DAG trace, citation revision and receipt
 print(run.output, run.citations, run.trace)`
 
-  const initialJava = `import io.github.yuhangwu97.dsh.DshClient;
-import io.github.yuhangwu97.dsh.Principal;
-import java.util.Map;
-
-var client = DshClient.create("http://127.0.0.1:4010", token);
-var result = client.runWorkflow(
-    "support-returns",
-    new Principal("shop", "lin"),
-    Map.of("order", "A41", "fault", "none")
-);
-// Typed trace, revision-verified citations & boundary receipts
-System.out.println(result.trace());`
-
   const codeTabs = [
-    ['ts', 'TypeScript', 'typescript', 'Node.js 24.9+ · ESM', initialTs],
-    ['go', 'Go', 'go', 'Go 1.22+ · clients/go', initialGo],
-    ['py', 'Python', 'python', 'Python 3.10+ · HTTP Gateway', initialPy],
-    ['java', 'Java 17', 'java', 'Java 17+ · Typed Client', initialJava],
+    ['ts', 'TypeScript', 'typescript', 'Node.js 24.9+ · In-Process & Gateway', initialTs],
+    ['go', 'Go', 'go', 'Go 1.22+ · In-Process & Gateway', initialGo],
+    ['py', 'Python', 'python', 'Python 3.10+ · In-Process & Gateway', initialPy],
   ]
 
   const coreLabs = [
     [
       'workflow',
       'workflow',
-      'DAG → 4 Langs',
+      'DAG → 3 Langs',
       '可视化工作流编排',
       'Visual Workflow Builder',
-      '在画布上连接并行节点与重试策略，实时试跑并一键导出 TypeScript、Go、Python 或 Java 17 项目。',
-      'Connect parallel nodes and retry policies, dry-run in-browser, and export runnable Go, Python, Java or Node.js projects.',
+      '在画布上连接并行节点与重试策略，实时试跑并一键导出 TypeScript、Go 或 Python 项目。',
+      'Connect parallel nodes and retry policies, dry-run in-browser, and export runnable Node.js, Go or Python projects.',
     ],
     [
       'source',
@@ -595,7 +580,7 @@ System.out.println(result.trace());`
       '多语言插件示例生成器',
       'Multi-Language Plugin Starters',
       '选择兼容的 npm / GitHub DSH 插件与目标语言，自动生成带兼容性校验脚本的可运行脚手架。',
-      'Pick a compatible npm or GitHub DSH plugin and download a Go, Python, Java or Node.js starter with automated checks.',
+      'Pick a compatible npm or GitHub DSH plugin and download a Node.js, Go or Python starter with automated checks.',
     ],
     [
       'book',
@@ -701,10 +686,10 @@ System.out.println(result.trace());`
     {
       id: 'go',
       label: 'Go 1.22+',
-      runtime: 'Go Module · clients/go/v' + npm.version,
+      runtime: 'Go Module · In-Process + Gateway',
       desc: t(
-        '通过官方 Go 模块接入宿主 HTTP 网关，内置强类型 Principal、SSE 流与重试语义。',
-        'Install the official Go client module to call the trusted Node.js gateway with typed principals and SSE streaming.',
+        '通过官方 Go 模块支持进程内本地执行与 HTTP/SSE 网关双模式，内置强类型 Principal、并发工作流与重试语义。',
+        'Install the official Go SDK for both in-process local execution and the trusted HTTP/SSE gateway, with typed principals and SSE streaming.',
       ),
       cmd: `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v${npm.version}`,
       links: [
@@ -715,29 +700,15 @@ System.out.println(result.trace());`
     {
       id: 'py',
       label: 'Python 3.10+',
-      runtime: 'Wheel · ' + version,
+      runtime: 'Wheel · In-Process + Gateway',
       desc: t(
-        '下载固定版 Python Wheel 离线安装包（PyPI 尚未上架），安装前可核对 SHA256SUMS。',
-        'Install from the pinned release wheel archive (PyPI publication pending) after verifying SHA256SUMS.',
+        '下载固定版 Python Wheel 离线安装包（PyPI 尚未上架），支持进程内直调与同步/异步 HTTP 网关双模式；安装前可核对 SHA256SUMS。',
+        'Install from the pinned release wheel archive (PyPI pending) for both in-process local execution and sync/async HTTP gateway access after verifying SHA256SUMS.',
       ),
       cmd: `curl -LO ${download}${whlName}\npip install ./${whlName}`,
       links: [
         [download + whlName, t('下载 WHL', 'Download WHL'), 'download'],
         [home + 'docs/python/', t('Python 接入文档', 'Python guide'), 'arrow'],
-      ],
-    },
-    {
-      id: 'java',
-      label: 'Java 17',
-      runtime: 'Archive · ' + version,
-      desc: t(
-        '下载固定版 Java 17 客户端归档（Maven Central 尚未上架），内置同步/流式网关调用示例。',
-        'Download the pinned Java 17 client archive (Maven Central pending) with typed gateway examples.',
-      ),
-      cmd: `curl -LO ${download}${javaZip}\nunzip ${javaZip} -d ./dsh-app-java`,
-      links: [
-        [download + javaZip, t('下载 ZIP', 'Download ZIP'), 'download'],
-        [home + 'docs/java/', t('Java 接入文档', 'Java guide'), 'arrow'],
       ],
     },
   ]
@@ -751,12 +722,12 @@ System.out.println(result.trace());`
         <span class="pg-badge">${icon('shield')}<span>${t('零 API Key · 浏览器真实执行', '0 API Keys · Real Browser DAG')}</span></span>
       </div>
       <h1 id="pg-hero-title">${t('SDK 交互式演练场', 'Interactive SDK Playground')}</h1>
-      <p>${t('在浏览器里真实执行 SDK 的 dag() 并发编排、知识版本检索与越权中断机制，同步预览四语言代码与安全边界核验。', 'Execute the real dag() engine, revision-checked knowledge retrieval, and mid-flight access denial right in your browser—with synced 4-language code and live security boundary receipts.')}</p>
+      <p>${t('在浏览器里真实执行 SDK 的 dag() 并发编排、知识版本检索与越权中断机制，同步预览三语言代码与安全边界核验。', 'Execute the real dag() engine, revision-checked knowledge retrieval, and mid-flight access denial right in your browser—with synced 3-language code and live security boundary receipts.')}</p>
     </div>
     <nav class="pg-jump" aria-label="${t('演练场快捷跳转', 'Playground quick links')}">
       <a href="#labs">${icon('boxes')}${t('开发实验室', 'Labs Hub')}</a>
       <a href="#receipts">${icon('plug')}${t('插件回执', 'Plugin Receipts')}</a>
-      <a href="#downloads">${icon('download')}${t('多语言安装', '4-Lang Install')}</a>
+      <a href="#downloads">${icon('download')}${t('三语言安装', '3-Lang Install')}</a>
       <a href="${home}docs/enterprise-guide/">${icon('shield')}${t('企业接入与验收', 'Enterprise Guide')}</a>
     </nav>
   </section>
@@ -827,7 +798,7 @@ System.out.println(result.trace());`
 
         <div class="pg-codebox" data-tabs>
           <div class="pg-code-head">
-            <div role="tablist" aria-label="${t('四语言 SDK 代码视图', '4-language SDK code view')}">
+            <div role="tablist" aria-label="${t('三语言 SDK 代码视图', '3-language SDK code view')}">
               ${codeTabs
                 .map(
                   ([id, label], i) =>
@@ -968,7 +939,7 @@ System.out.println(result.trace());`
       <div>
         <span class="eyebrow">INTERACTIVE LABS HUB</span>
         <h2 id="pg-labs-title">${t('交互式开发实验室与企业工具箱', 'Interactive Developer Labs & Enterprise Suite')}</h2>
-        <p>${t('全部在浏览器本地运行：从 DAG 可视化导出与多语言脚手架，到知识库权限验收与私有化 Docker 部署包。', 'Every tool runs locally in your browser—from visual DAG builders and 4-language starters to retrieval ACL labs and private Docker deployment kits.')}</p>
+        <p>${t('全部在浏览器本地运行：从 DAG 可视化导出与三语言脚手架，到知识库权限验收与私有化 Docker 部署包。', 'Every tool runs locally in your browser—from visual DAG builders and 3-language starters to retrieval ACL labs and private Docker deployment kits.')}</p>
       </div>
       <a class="more" href="${home}docs/enterprise-guide/">${t('企业接入与验收指南', 'Enterprise integration guide')} ${icon('arrow')}</a>
     </div>
@@ -1061,8 +1032,8 @@ System.out.println(result.trace());`
     <div class="pg-sec-head">
       <div>
         <span class="eyebrow">INSTALL &amp; VERIFIED RELEASES</span>
-        <h2 id="pg-downloads-title">${t('四语言 SDK 安装与校验归档', '4-Language SDK Install & Verified Archives')}</h2>
-        <p>${t('核心 Node.js SDK 已正式上架 npm（v0.1.0），Go 模块已发布 tag；下方同时保留带 SHA-256 校验值的固定版归档用于离线与多语言集成。', 'The core Node.js SDK is live on npm (v0.1.0) with a tagged Go module; pinned archives with SHA-256 checksums are provided below for Python, Java 17 and offline installs.')}</p>
+        <h2 id="pg-downloads-title">${t('三语言 SDK 安装与校验归档', '3-Language SDK Install & Verified Archives')}</h2>
+        <p>${t('TypeScript、Go、Python 三语言均支持进程内执行与多租户网关；核心 Node.js SDK 已正式上架 npm（v0.1.0），Go 模块已发布 tag，下方同时保留带 SHA-256 校验值的固定版归档。', 'TypeScript, Go, and Python all support in-process execution and the multi-tenant gateway; core Node.js SDK is live on npm (v0.1.0) with a tagged Go module, and pinned archives with SHA-256 checksums are provided below for Python and offline installs.')}</p>
       </div>
       <a class="more" href="${home}docs/distribution/">${t('各语言安装与校验说明', 'Full installation guide')} ${icon('arrow')}</a>
     </div>
@@ -1073,7 +1044,7 @@ System.out.println(result.trace());`
       <div class="pg-lang-install" data-tabs>
         <div class="pg-lang-head">
           <h3>${t('按语言快速安装', 'Quick Install by Runtime')}</h3>
-          <span class="pg-lab-tag">TS · Go · Py · Java 17</span>
+          <span class="pg-lab-tag">TS · Go · Python</span>
         </div>
         <div class="pg-lang-tabs" role="tablist" aria-label="${t('选择编程语言', 'Select programming language')}">
           ${langInstallTabs
@@ -1105,12 +1076,11 @@ System.out.println(result.trace());`
         <h3>GitHub Releases · ${version} (${t('固定预览资产与离线归档', 'Pinned Preview Archives & Checksums')})</h3>
         <a class="more" href="${liveTagUrl}">${t('查看 v' + npm.version + ' 正式发行版', 'View v' + npm.version + ' Release')} ${icon('open')}</a>
       </div>
-      <p>${t('在线生成项目与 Python / Java 离线安装包当前固定在', 'Browser-generated projects and offline Python/Java archives are pinned to')} <code>${version}</code>${t('。官方 DeepSeek 端点与生产级多租户隔离部署前仍需完成实测：', '. Complete target-environment verification before production rollout:')} <a href="${home}docs/production/">${t('六项生产验收', 'Production checks')}</a></p>
+      <p>${t('在线生成项目与 Python 离线安装包当前固定在', 'Browser-generated projects and offline Python archives are pinned to')} <code>${version}</code>${t('。官方 DeepSeek 端点与生产级多租户隔离部署前仍需完成实测：', '. Complete target-environment verification before production rollout:')} <a href="${home}docs/production/">${t('六项生产验收', 'Production checks')}</a></p>
       <nav class="pg-archives-nav" aria-label="${t('下载发行归档', 'Release downloads')}">
         ${[
           ['Node.js · TGZ', download + archiveName(suffix)],
           ['Python · WHL', download + whlName],
-          ['Java 17 · ZIP', download + javaZip],
           ['Go · v' + npm.version, home + 'docs/go/'],
           ['SHA256SUMS', download + 'SHA256SUMS'],
         ]

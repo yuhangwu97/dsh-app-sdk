@@ -1,6 +1,6 @@
 # Deploy a tenant gateway · 企业接入
 
-[HTTP](http.md) · [Go](../clients/go/README.md) · [Python](../clients/python/README.md) · [Java](../clients/java/README.md) · [中文说明](#中文说明)
+[HTTP](http.md) · [Go](../clients/go/README.md) · [Python](../clients/python/README.md) · [中文说明](#中文说明)
 
 ## Private deployment
 

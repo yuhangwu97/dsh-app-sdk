@@ -74,7 +74,6 @@ export const groups = [
       ['http', 'HTTP 与流式响应', 'HTTP & streaming'],
       ['go', 'Go', 'Go', 'clients/go/README.md'],
       ['python', 'Python', 'Python', 'clients/python/README.md'],
-      ['java', 'Java / Spring Boot', 'Java / Spring Boot', 'clients/java/README.md'],
       ['client-compatibility', '客户端兼容性', 'Client compatibility'],
     ],
     'source',
@@ -241,9 +240,8 @@ console.log(result.text)
 ]
 
 export const sdkLanguages = [
-  ['node-api', 'TypeScript', 'Node.js 24.9+'],
-  ['go', 'Go', 'Go 1.22+'],
-  ['python', 'Python', 'Python 3.10+'],
-  ['java', 'Java', 'Java 17 / Spring Boot'],
-  ['api', 'HTTP', 'OpenAPI 3.1'],
+  ['node-api', 'TypeScript', 'Node.js 24.9+ · In-Process + Gateway'],
+  ['go', 'Go', 'Go 1.22+ · In-Process + Gateway'],
+  ['python', 'Python', 'Python 3.10+ · In-Process + Gateway'],
+  ['api', 'HTTP', 'OpenAPI 3.1 · Gateway'],
 ]

@@ -73,4 +73,4 @@ For unexpected empty results, check case-sensitive reader IDs and query terms. S
 | `authorizeOperation` | Grant each additional operation separately | Try a configured, unauthorized operation with a read-only account |
 | `createServer` | Preserve the full path and raw request stream in your existing server | Check JSON responses, timeouts, disconnects and [SSE](http.md) through the proxy |
 
-Use this gateway from [Go](../clients/go/README.md), [Python](../clients/python/README.md) or [Java](../clients/java/README.md). Before processing real data, configure HTTPS, rate limits, log redaction and [worker isolation](enterprise.md).
+Use this gateway from [Go](../clients/go/README.md) or [Python](../clients/python/README.md) (or call both SDKs in-process). Before processing real data, configure HTTPS, rate limits, log redaction and [worker isolation](enterprise.md).

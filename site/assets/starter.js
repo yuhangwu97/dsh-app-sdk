@@ -131,7 +131,6 @@ export const clients = {
   node: { label: 'Node.js', required: 'Node.js 24.9+', file: 'app.mjs', command: 'node app.mjs' },
   go: { label: 'Go', required: 'Go 1.20+', file: 'main.go', command: 'go run main.go' },
   python: { label: 'Python', required: 'Python 3.10+', file: 'main.py', command: 'python3 main.py' },
-  java: { label: 'Java', required: 'JDK 17+', file: 'Main.java', command: 'java Main.java' },
 }
 
 export function starterPackage(version) {

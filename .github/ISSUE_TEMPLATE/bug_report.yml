@@ -21,7 +21,7 @@ body:
         - "L3: governance (audit, budget, cost, memory, organization, quota)"
         - "L3: gateway (tenant gateway, HTTP gateway, OAuth introspection)"
         - "L4: tooling (CLI, admin console, pilots, plugin manager, production checks)"
-        - "Multi-language clients (Go / Python / Java)"
+        - "Multi-language SDKs (Go / Python)"
         - "Documentation / GitHub Pages / Templates"
         - "Other / Unsure"
     validations:
