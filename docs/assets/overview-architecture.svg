@@ -1,297 +1,392 @@
-<svg width="1200" height="660" viewBox="0 0 1200 660" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="ov-title ov-desc">
-  <title id="ov-title">DSH App SDK — 系统架构总览</title>
-  <desc id="ov-desc">DSH App SDK 全景系统架构图：顶层为业务应用与多语言 SDK（TypeScript、Go、Python、Java 17、OpenAPI 3.1）及可选配套 UI（Studio 与 Workbench）；中间核心层为受信任宿主运行时与多租户网关，包含零信任网关与治理、Agent 与编排引擎、以及硬进程边界后的隔离子进程桥接；底层连接知识与检索（PostgreSQL FORCE RLS + pgvector、Dify、RAGFlow）、模型推理（DeepSeek、OpenAI 兼容 / vLLM / Ollama、离线 Scripted）与工具生态（MCP v1/v2、Agent Skills、DSH 插件、企业连接器）。</desc>
+<svg width="1280" height="680" viewBox="0 0 1280 680" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title-zh desc-zh">
+  <title id="title-zh">DSH App SDK 系统架构总览</title>
+  <desc id="desc-zh">DSH App SDK 三层架构总览：业务应用接入层支持 TypeScript、Go、Python、Java 17 与 OpenAPI 3.1 及可选配套前端；受信任宿主边界内集中管理安全与治理网关、Agent 与编排引擎，并通过进程隔离墙与零凭据回环桥接隔离 DSH 子进程；底层统一对接知识与检索、模型服务与工具插件生态。</desc>
+
   <defs>
-    <linearGradient id="ovBg" x1="0" y1="0" x2="1200" y2="660" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#060d15"/>
-      <stop offset="100%" stop-color="#0b1521"/>
+    <!-- Canvas background gradient -->
+    <linearGradient id="canvasBg" x1="0" y1="0" x2="0" y2="680" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#F8FAFC"/>
     </linearGradient>
-    <radialGradient id="ovGlowMint" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(520 355) scale(440 210)">
-      <stop offset="0%" stop-color="#10b981" stop-opacity="0.14"/>
-      <stop offset="100%" stop-color="#060d15" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="ovGlowCyan" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(240 120) scale(340 160)">
-      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.12"/>
-      <stop offset="100%" stop-color="#060d15" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="ovGlowAmber" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1000 370) scale(240 180)">
-      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.1"/>
-      <stop offset="100%" stop-color="#060d15" stop-opacity="0"/>
-    </radialGradient>
-    <pattern id="ovGrid" width="26" height="26" patternUnits="userSpaceOnUse">
-      <circle cx="2" cy="2" r="1" fill="#64748b" opacity="0.16"/>
+
+    <!-- Trusted host surface tint -->
+    <linearGradient id="trustedSurface" x1="40" y1="242" x2="848" y2="462" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F0FDFA"/>
+      <stop offset="55%" stop-color="#F2FBFC"/>
+      <stop offset="100%" stop-color="#EFF6FF"/>
+    </linearGradient>
+
+    <!-- Isolated subprocess subtle warm surface -->
+    <linearGradient id="isolatedSurface" x1="972" y1="242" x2="1240" y2="462" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFDF7"/>
+      <stop offset="100%" stop-color="#FFFBEB"/>
+    </linearGradient>
+
+    <!-- Brand mark gradient -->
+    <linearGradient id="brandGrad" x1="40" y1="26" x2="74" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+
+    <!-- Architectural dot grid -->
+    <pattern id="dotGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="1" fill="#CBD5E1" opacity="0.38"/>
     </pattern>
-    <marker id="arrCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-      <path d="M2 1 L8 5 L2 9" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Diffused elevation shadows -->
+    <filter id="cardShadow" x="-4%" y="-6%" width="108%" height="118%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#0F172A" flood-opacity="0.055"/>
+      <feDropShadow dx="0" dy="1" stdDeviation="1.5" flood-color="#0F172A" flood-opacity="0.035"/>
+    </filter>
+    <filter id="pillShadow" x="-8%" y="-16%" width="116%" height="144%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+
+    <!-- Arrowhead markers -->
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M1.5 1.5 L8 5 L1.5 8.5" fill="none" stroke="#2563EB" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
     </marker>
-    <marker id="arrMint" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-      <path d="M2 1 L8 5 L2 9" fill="none" stroke="#34d399" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M1.5 1.5 L8 5 L1.5 8.5" fill="none" stroke="#0D9488" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
     </marker>
-    <marker id="arrAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-      <path d="M2 1 L8 5 L2 9" fill="none" stroke="#fbbf24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <marker id="arrowAmber" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M1.5 1.5 L8 5 L1.5 8.5" fill="none" stroke="#D97706" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
     </marker>
-    <marker id="arrViolet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-      <path d="M2 1 L8 5 L2 9" fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <marker id="arrowIndigo" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M1.5 1.5 L8 5 L1.5 8.5" fill="none" stroke="#4F46E5" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
     </marker>
-    <marker id="arrSlate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-      <path d="M2 1 L8 5 L2 9" fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <marker id="arrowSlate" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M1.5 1.5 L8 5 L1.5 8.5" fill="none" stroke="#94A3B8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
     </marker>
-    <clipPath id="ovClip">
-      <rect width="1200" height="660" rx="16"/>
+
+    <clipPath id="canvasClip">
+      <rect x="1" y="1" width="1278" height="678" rx="20"/>
     </clipPath>
   </defs>
 
-  <g clip-path="url(#ovClip)" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
-    <rect width="1200" height="660" fill="url(#ovBg)"/>
-    <rect width="1200" height="660" fill="url(#ovGlowMint)"/>
-    <rect width="1200" height="660" fill="url(#ovGlowCyan)"/>
-    <rect width="1200" height="660" fill="url(#ovGlowAmber)"/>
-    <rect width="1200" height="660" fill="url(#ovGrid)"/>
+  <!-- ==================== OUTER EDITORIAL CANVAS ==================== -->
+  <g clip-path="url(#canvasClip)" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif">
+    <rect x="1" y="1" width="1278" height="678" rx="20" fill="url(#canvasBg)"/>
+    <rect x="1" y="1" width="1278" height="678" fill="url(#dotGrid)"/>
 
     <!-- ==================== HEADER ==================== -->
-    <text x="32" y="34" fill="#5eead4" font-size="11" font-weight="700" letter-spacing="1.8">SYSTEM ARCHITECTURE OVERVIEW · 企业级 AI AGENT 运行时全景</text>
-    <text x="32" y="64" fill="#f8fafc" font-size="23.5" font-weight="750" letter-spacing="-0.3">DSH App SDK 系统架构总览</text>
-
-    <g font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="600">
-      <rect x="760" y="30" width="184" height="30" rx="8" fill="#082420" stroke="#34d399" stroke-opacity="0.5"/>
-      <circle cx="777" cy="45" r="4" fill="#34d399"/>
-      <text x="790" y="49" fill="#a7f3d0">零密钥入子进程 · TOCTOU</text>
-
-      <rect x="956" y="30" width="212" height="30" rx="8" fill="#0b1f2e" stroke="#38bdf8" stroke-opacity="0.48"/>
-      <circle cx="973" cy="45" r="4" fill="#38bdf8"/>
-      <text x="986" y="49" fill="#bae6fd">4 语言对等 · 5 层 0 循环依赖</text>
-    </g>
-
-    <!-- ==================== LAYER 1: CLIENT SDKS & APPS ==================== -->
     <g>
-      <rect x="32" y="84" width="876" height="114" rx="14" fill="#0a1726" stroke="#38bdf8" stroke-opacity="0.48" stroke-width="1.2"/>
-      <rect x="46" y="96" width="70" height="22" rx="6" fill="#0c2e48" stroke="#38bdf8" stroke-opacity="0.4"/>
-      <text x="81" y="111" fill="#7dd3fc" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.5" font-weight="700" text-anchor="middle">LAYER 1</text>
-      <text x="128" y="112" fill="#f1f5f9" font-size="14.5" font-weight="700">业务应用与多语言 SDK</text>
-      <text x="292" y="112" fill="#94a3b8" font-size="11.5">仅持业务会话令牌 · 零模型密钥 · 6 大网关能力全语言对等</text>
+      <!-- Minimal brand icon -->
+      <rect x="40" y="26" width="34" height="34" rx="9" fill="url(#brandGrad)"/>
+      <path d="M51 37 H63 M51 43 H59 M51 49 H63" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="63" cy="43" r="1.8" fill="#93C5FD"/>
 
-      <!-- 4 Primary Language Cards + OpenAPI -->
-      <rect x="46" y="128" width="168" height="58" rx="9" fill="#0f2338" stroke="#254a73"/>
-      <circle cx="62" cy="148" r="4.5" fill="#3b82f6"/>
-      <text x="74" y="152" fill="#f8fafc" font-size="13" font-weight="700">TypeScript</text>
-      <text x="60" y="172" fill="#93c5fd" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10">Embedded · Node 24+</text>
+      <!-- Title & concise subtitle -->
+      <text x="86" y="42" fill="#0F172A" font-size="20" font-weight="700" letter-spacing="-0.3">DSH App SDK 系统架构总览</text>
+      <text x="86" y="61" fill="#64748B" font-size="12.5" font-weight="400">受信任宿主掌控密钥与权限 · 四语言接入 · 隔离子进程执行</text>
 
-      <rect x="224" y="128" width="170" height="58" rx="9" fill="#0f2338" stroke="#254a73"/>
-      <circle cx="240" cy="148" r="4.5" fill="#22d3ee"/>
-      <text x="252" y="152" fill="#f8fafc" font-size="13" font-weight="700">Go 1.22+</text>
-      <text x="238" y="172" fill="#67e8f9" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10">Stdlib · Parallel · SSE</text>
+      <!-- Minimal top-right legend (aligned cleanly to x=1240) -->
+      <g font-size="11.5" font-weight="500" fill="#475569">
+        <circle cx="1028" cy="44" r="4.5" fill="#0D9488"/>
+        <text x="1039" y="48">受信任宿主边界</text>
 
-      <rect x="404" y="128" width="166" height="58" rx="9" fill="#0f2338" stroke="#254a73"/>
-      <circle cx="420" cy="148" r="4.5" fill="#facc15"/>
-      <text x="432" y="152" fill="#f8fafc" font-size="13" font-weight="700">Python 3.10+</text>
-      <text x="418" y="172" fill="#fde047" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10">Sync &amp; Async Client</text>
-
-      <rect x="580" y="128" width="172" height="58" rx="9" fill="#0f2338" stroke="#254a73"/>
-      <circle cx="596" cy="148" r="4.5" fill="#fb923c"/>
-      <text x="608" y="152" fill="#f8fafc" font-size="13" font-weight="700">Java 17</text>
-      <text x="594" y="172" fill="#fdba74" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10">Spring Boot Starter</text>
-
-      <rect x="762" y="128" width="132" height="58" rx="9" fill="#0c1c2e" stroke="#38bdf8" stroke-opacity="0.35" stroke-dasharray="4 3"/>
-      <circle cx="778" cy="148" r="4.5" fill="#94a3b8"/>
-      <text x="790" y="152" fill="#e2e8f0" font-size="12.5" font-weight="700">OpenAPI 3.1</text>
-      <text x="776" y="172" fill="#94a3b8" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10">HTTP / SSE 契约</text>
-
-      <!-- Optional Companion UIs Box (Dashed Right Badge) -->
-      <rect x="922" y="84" width="246" height="114" rx="14" fill="#0b1422" stroke="#64748b" stroke-opacity="0.65" stroke-width="1.3" stroke-dasharray="6 4"/>
-      <rect x="936" y="96" width="84" height="22" rx="6" fill="#172336" stroke="#64748b" stroke-opacity="0.45"/>
-      <text x="978" y="111" fill="#cbd5e1" font-size="10.5" font-weight="700" text-anchor="middle">可选配套 UI</text>
-      <text x="1030" y="111" fill="#94a3b8" font-size="11">非 SDK 必需</text>
-
-      <rect x="936" y="127" width="218" height="26" rx="6" fill="#111d30" stroke="#475569" stroke-opacity="0.5"/>
-      <circle cx="950" cy="140" r="3.5" fill="#818cf8"/>
-      <text x="961" y="144" fill="#e2e8f0" font-size="11.5" font-weight="600">Studio · 企业应用工坊</text>
-
-      <rect x="936" y="159" width="218" height="26" rx="6" fill="#111d30" stroke="#475569" stroke-opacity="0.5"/>
-      <circle cx="950" cy="172" r="3.5" fill="#38bdf8"/>
-      <text x="961" y="176" fill="#e2e8f0" font-size="11.5" font-weight="600">Workbench · 知识工作台</text>
+        <line x1="1144" y1="44" x2="1164" y2="44" stroke="#D97706" stroke-width="2" stroke-dasharray="4 3"/>
+        <text x="1240" y="48" text-anchor="end">进程隔离边界</text>
+      </g>
     </g>
 
-    <!-- ==================== CONNECTORS: LAYER 1 -> LAYER 2 ==================== -->
+    <!-- ==================== BAND 1: 业务应用接入 ==================== -->
     <g>
-      <line x1="134" y1="198" x2="134" y2="230" stroke="#34d399" stroke-width="2" marker-end="url(#arrMint)"/>
-      <rect x="146" y="205" width="138" height="20" rx="5" fill="#082420" stroke="#34d399" stroke-opacity="0.4"/>
-      <text x="215" y="219" fill="#a7f3d0" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10" font-weight="600" text-anchor="middle">进程内直调 (Embedded)</text>
+      <!-- Left Main Card: Client SDKs -->
+      <rect x="40" y="84" width="920" height="106" rx="14" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" filter="url(#cardShadow)"/>
 
-      <line x1="484" y1="198" x2="484" y2="230" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrCyan)"/>
-      <rect x="496" y="205" width="246" height="20" rx="5" fill="#0c283d" stroke="#38bdf8" stroke-opacity="0.42"/>
-      <text x="619" y="219" fill="#bae6fd" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10" font-weight="600" text-anchor="middle">HTTP / SSE (/v1/*) · Bearer Session</text>
+      <!-- Card 1A header -->
+      <rect x="56" y="97" width="22" height="22" rx="6" fill="#EFF6FF"/>
+      <path d="M64 104 L60.5 108 L64 112 M70 104 L73.5 108 L70 112 M68 103 L66 113" stroke="#2563EB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="86" y="112.5" fill="#0F172A" font-size="13.5" font-weight="600">业务应用接入<tspan fill="#94A3B8" font-weight="400">  ·  </tspan><tspan fill="#64748B" font-size="11.5" font-weight="400">调用方仅持业务会话，零模型密钥</tspan></text>
 
-      <line x1="1045" y1="198" x2="1045" y2="230" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arrSlate)"/>
-      <rect x="926" y="205" width="108" height="20" rx="5" fill="#131e30" stroke="#64748b" stroke-opacity="0.45"/>
-      <text x="980" y="219" fill="#cbd5e1" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10" font-weight="600" text-anchor="middle">REST / SSE 控制面</text>
+      <!-- 4 Language SDK Nodes + OpenAPI -->
+      <!-- TypeScript -->
+      <g>
+        <rect x="56" y="128" width="174" height="48" rx="9" fill="#F8FAFF" stroke="#BFDBFE" stroke-width="1"/>
+        <circle cx="72" cy="145" r="4" fill="#2563EB"/>
+        <text x="83" y="149" fill="#0F172A" font-size="13" font-weight="600">TypeScript</text>
+        <text x="83" y="166" fill="#2563EB" font-size="11" font-weight="500">进程内嵌入</text>
+      </g>
+
+      <!-- Go 1.22+ -->
+      <g>
+        <rect x="242" y="128" width="174" height="48" rx="9" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+        <circle cx="258" cy="145" r="4" fill="#0891B2"/>
+        <text x="269" y="149" fill="#0F172A" font-size="13" font-weight="600">Go 1.22+</text>
+        <text x="269" y="166" fill="#64748B" font-size="11">标准库客户端</text>
+      </g>
+
+      <!-- Python -->
+      <g>
+        <rect x="428" y="128" width="174" height="48" rx="9" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+        <circle cx="444" cy="145" r="4" fill="#EAB308"/>
+        <text x="455" y="149" fill="#0F172A" font-size="13" font-weight="600">Python</text>
+        <text x="455" y="166" fill="#64748B" font-size="11">同步 / 异步</text>
+      </g>
+
+      <!-- Java 17 -->
+      <g>
+        <rect x="614" y="128" width="174" height="48" rx="9" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+        <circle cx="630" cy="145" r="4" fill="#EA580C"/>
+        <text x="641" y="149" fill="#0F172A" font-size="13" font-weight="600">Java 17</text>
+        <text x="641" y="166" fill="#64748B" font-size="11">Spring Boot</text>
+      </g>
+
+      <!-- OpenAPI 3.1 -->
+      <g>
+        <rect x="800" y="128" width="144" height="48" rx="9" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1" stroke-dasharray="4 3"/>
+        <circle cx="816" cy="145" r="4" fill="#64748B"/>
+        <text x="827" y="149" fill="#334155" font-size="12.5" font-weight="600">OpenAPI 3.1</text>
+        <text x="827" y="166" fill="#64748B" font-size="11" font-family="'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, monospace">HTTP · SSE</text>
+      </g>
+
+      <!-- Right Optional Card: Companion UIs -->
+      <rect x="980" y="84" width="260" height="106" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2" stroke-dasharray="5 4"/>
+
+      <rect x="996" y="97" width="22" height="22" rx="6" fill="#F1F5F9"/>
+      <rect x="1001" y="102" width="12" height="12" rx="2" stroke="#64748B" stroke-width="1.4"/>
+      <line x1="1001" y1="106.5" x2="1013" y2="106.5" stroke="#64748B" stroke-width="1.3"/>
+      <text x="1026" y="112.5" fill="#334155" font-size="13" font-weight="600">可选配套前端</text>
+      <rect x="1174" y="99" width="50" height="19" rx="9.5" fill="#E2E8F0"/>
+      <text x="1199" y="112" fill="#475569" font-size="10" font-weight="600" text-anchor="middle">非必需</text>
+
+      <!-- Workbench & Studio chips -->
+      <rect x="996" y="128" width="108" height="48" rx="9" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="1050" y="149" fill="#1E293B" font-size="12.5" font-weight="600" text-anchor="middle">企业工作台</text>
+      <text x="1050" y="166" fill="#64748B" font-size="10.5" text-anchor="middle">知识问答界面</text>
+
+      <rect x="1116" y="128" width="108" height="48" rx="9" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="1170" y="149" fill="#1E293B" font-size="12.5" font-weight="600" text-anchor="middle">应用工坊</text>
+      <text x="1170" y="166" fill="#64748B" font-size="10.5" text-anchor="middle">可视化编排台</text>
     </g>
 
-    <!-- ==================== LAYER 2: TRUSTED HOST RUNTIME (PRODUCT HEART) ==================== -->
+    <!-- ==================== FLOW ZONE 1 -> 2 (52px tall) ==================== -->
     <g>
-      <rect x="32" y="234" width="1136" height="240" rx="16" fill="#071a18" stroke="#34d399" stroke-opacity="0.65" stroke-width="1.6"/>
-      <rect x="48" y="246" width="70" height="24" rx="6" fill="#064e3b" stroke="#34d399" stroke-opacity="0.5"/>
-      <text x="83" y="262" fill="#6ee7b7" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.5" font-weight="800" text-anchor="middle">LAYER 2</text>
-      <text x="130" y="263" fill="#ecfdf5" font-size="15.5" font-weight="750">DSH App SDK · 受信任宿主运行时与多租户网关</text>
+      <!-- Arrow 1: TypeScript In-Process Direct Call -->
+      <circle cx="143" cy="190" r="2.8" fill="#2563EB"/>
+      <line x1="143" y1="190" x2="143" y2="238" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+      <rect x="91" y="203" width="104" height="22" rx="11" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1" filter="url(#pillShadow)"/>
+      <text x="143" y="218" fill="#1D4ED8" font-size="11" font-weight="600" text-anchor="middle">进程内直调</text>
 
-      <rect x="908" y="246" width="244" height="24" rx="6" fill="#092e28" stroke="#2dd4bf" stroke-opacity="0.4"/>
-      <text x="1030" y="262" fill="#99f6e4" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.5" font-weight="700" text-anchor="middle">TRUSTED HOST · 独占密钥与授权边界</text>
+      <!-- Arrow 2: Multi-language HTTP / SSE Session -->
+      <circle cx="515" cy="190" r="2.8" fill="#2563EB"/>
+      <line x1="515" y1="190" x2="515" y2="238" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+      <rect x="435" y="203" width="160" height="22" rx="11" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1" filter="url(#pillShadow)"/>
+      <text x="515" y="218" fill="#1D4ED8" font-size="11" font-weight="600" text-anchor="middle">HTTP · SSE 业务会话</text>
 
-      <!-- Pillar 1: Zero-Trust Gateway & Governance -->
-      <g>
-        <rect x="48" y="282" width="336" height="176" rx="12" fill="#0a2422" stroke="#2dd4bf" stroke-opacity="0.45" stroke-width="1.2"/>
-        <circle cx="67" cy="304" r="5" fill="#2dd4bf"/>
-        <text x="80" y="309" fill="#f0fdfa" font-size="14" font-weight="700">1. 零信任网关与治理</text>
-
-        <rect x="62" y="324" width="308" height="36" rx="8" fill="#0d2f2c" stroke="#2dd4bf" stroke-opacity="0.25"/>
-        <text x="76" y="346" fill="#ccfbf1" font-size="12" font-weight="600">Auth / OIDC / 全链路 TOCTOU 复核</text>
-
-        <rect x="62" y="368" width="308" height="36" rx="8" fill="#0d2f2c" stroke="#2dd4bf" stroke-opacity="0.25"/>
-        <text x="76" y="390" fill="#ccfbf1" font-size="12" font-weight="600">租户配额 · 成本预算 · 并发限流</text>
-
-        <rect x="62" y="412" width="308" height="36" rx="8" fill="#0d2f2c" stroke="#2dd4bf" stroke-opacity="0.25"/>
-        <text x="76" y="434" fill="#ccfbf1" font-size="12" font-weight="600">HMAC 审计链 · OTel / Metrics 探针</text>
-      </g>
-
-      <!-- Connector Pillar 1 -> Pillar 2 -->
-      <line x1="386" y1="370" x2="408" y2="370" stroke="#34d399" stroke-width="2" marker-end="url(#arrMint)"/>
-
-      <!-- Pillar 2: Agent & Orchestration Engine -->
-      <g>
-        <rect x="410" y="282" width="346" height="176" rx="12" fill="#0a2520" stroke="#34d399" stroke-opacity="0.5" stroke-width="1.2"/>
-        <circle cx="429" cy="304" r="5" fill="#34d399"/>
-        <text x="442" y="309" fill="#ecfdf5" font-size="14" font-weight="700">2. Agent 与编排引擎</text>
-
-        <rect x="424" y="322" width="318" height="28" rx="7" fill="#0e3028" stroke="#34d399" stroke-opacity="0.24"/>
-        <text x="436" y="340" fill="#d1fae5" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.5" font-weight="600">createAgent · AgentTeam</text>
-        <text x="730" y="340" fill="#6ee7b7" font-size="10.5" text-anchor="end">多智能体协作</text>
-
-        <rect x="424" y="356" width="318" height="28" rx="7" fill="#0e3028" stroke="#34d399" stroke-opacity="0.24"/>
-        <text x="436" y="374" fill="#d1fae5" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.5" font-weight="600">DAG &amp; Workflow</text>
-        <text x="730" y="374" fill="#6ee7b7" font-size="10.5" text-anchor="end">并行编排 / 取消</text>
-
-        <rect x="424" y="390" width="318" height="28" rx="7" fill="#0e3028" stroke="#34d399" stroke-opacity="0.24"/>
-        <text x="436" y="408" fill="#d1fae5" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.5" font-weight="600">Durable Approvals</text>
-        <text x="730" y="408" fill="#6ee7b7" font-size="10.5" text-anchor="end">持久化审批 + 回执</text>
-
-        <rect x="424" y="424" width="318" height="28" rx="7" fill="#0e3028" stroke="#34d399" stroke-opacity="0.24"/>
-        <text x="436" y="442" fill="#d1fae5" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.5" font-weight="600">Conversation Memory</text>
-        <text x="730" y="442" fill="#6ee7b7" font-size="10.5" text-anchor="end">版本记忆 / 引用校验</text>
-      </g>
-
-      <!-- Hard Process Boundary between Pillar 2 & Pillar 3 -->
-      <g>
-        <line x1="786" y1="282" x2="786" y2="458" stroke="#f59e0b" stroke-opacity="0.78" stroke-width="2" stroke-dasharray="5 4"/>
-        <rect x="760" y="302" width="52" height="18" rx="4" fill="#1e1910" stroke="#fbbf24" stroke-opacity="0.5"/>
-        <text x="786" y="314" fill="#fde68a" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9" font-weight="700" text-anchor="middle">UUID</text>
-        <line x1="758" y1="330" x2="812" y2="330" stroke="#fbbf24" stroke-width="2" marker-end="url(#arrAmber)"/>
-
-        <rect x="758" y="359" width="56" height="22" rx="5" fill="#3b1d07" stroke="#f59e0b" stroke-opacity="0.8"/>
-        <text x="786" y="374" fill="#fde68a" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9" font-weight="800" text-anchor="middle">进程隔离</text>
-
-        <line x1="814" y1="410" x2="760" y2="410" stroke="#34d399" stroke-width="2" marker-end="url(#arrMint)"/>
-        <rect x="759" y="418" width="54" height="18" rx="4" fill="#0b241d" stroke="#34d399" stroke-opacity="0.5"/>
-        <text x="786" y="430" fill="#a7f3d0" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9" font-weight="700" text-anchor="middle">/invoke</text>
-      </g>
-
-      <!-- Pillar 3: Isolated Subprocess Bridge -->
-      <g>
-        <rect x="816" y="282" width="336" height="176" rx="12" fill="#1b150c" stroke="#f59e0b" stroke-opacity="0.58" stroke-width="1.2"/>
-        <circle cx="835" cy="304" r="5" fill="#fbbf24"/>
-        <text x="848" y="309" fill="#fef3c7" font-size="14" font-weight="700">3. 隔离子进程桥接</text>
-
-        <rect x="830" y="322" width="308" height="28" rx="7" fill="#0f2332" stroke="#38bdf8" stroke-opacity="0.35"/>
-        <text x="842" y="340" fill="#bae6fd" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.2" font-weight="600">127.0.0.1 Ephemeral Proxy</text>
-        <text x="1126" y="340" fill="#7dd3fc" font-size="10.5" text-anchor="end">单次回环代理</text>
-
-        <rect x="830" y="356" width="308" height="28" rx="7" fill="#0d2621" stroke="#34d399" stroke-opacity="0.35"/>
-        <text x="842" y="374" fill="#a7f3d0" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.2" font-weight="600">tool() Zod Strict Boundary</text>
-        <text x="1126" y="374" fill="#6ee7b7" font-size="10.5" text-anchor="end">契约与脱敏</text>
-
-        <rect x="830" y="390" width="308" height="28" rx="7" fill="#251d10" stroke="#fbbf24" stroke-opacity="0.35"/>
-        <text x="842" y="408" fill="#fde68a" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.2" font-weight="600">Zero-Credential DSH Child</text>
-        <text x="1126" y="408" fill="#fcd34d" font-size="10.5" text-anchor="end">零凭据子进程</text>
-
-        <rect x="830" y="424" width="308" height="28" rx="7" fill="#2c1318" stroke="#f87171" stroke-opacity="0.5"/>
-        <text x="842" y="442" fill="#fecaca" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.2" font-weight="700">✕ Shell / FS Disabled</text>
-        <text x="1126" y="442" fill="#fca5a5" font-size="10.5" text-anchor="end">默认禁用内置工具</text>
-      </g>
+      <!-- Arrow 3: Optional Companion UIs routed into Trusted Host (never directly to subprocess) -->
+      <circle cx="1110" cy="190" r="2.6" fill="#94A3B8"/>
+      <path d="M1110 190 V206 Q1110 214 1102 214 H768 Q760 214 760 222 V238" fill="none" stroke="#94A3B8" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arrowSlate)"/>
+      <rect x="888" y="203" width="96" height="22" rx="11" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1" filter="url(#pillShadow)"/>
+      <text x="936" y="218" fill="#64748B" font-size="10.5" font-weight="500" text-anchor="middle">网关接口接入</text>
     </g>
 
-    <!-- ==================== CONNECTORS: LAYER 2 -> LAYER 3 ==================== -->
-    <g font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10" font-weight="600">
-      <line x1="215" y1="474" x2="215" y2="508" stroke="#34d399" stroke-width="2" marker-end="url(#arrMint)"/>
-      <rect x="227" y="481" width="130" height="20" rx="5" fill="#082420" stroke="#34d399" stroke-opacity="0.4"/>
-      <text x="292" y="495" fill="#a7f3d0" text-anchor="middle">RLS / 读者权限过滤</text>
-
-      <line x1="600" y1="474" x2="600" y2="508" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrCyan)"/>
-      <rect x="612" y="481" width="138" height="20" rx="5" fill="#0c283d" stroke="#38bdf8" stroke-opacity="0.42"/>
-      <text x="681" y="495" fill="#bae6fd" text-anchor="middle">宿主侧注入真实密钥</text>
-
-      <line x1="985" y1="474" x2="985" y2="508" stroke="#a78bfa" stroke-width="2" marker-end="url(#arrViolet)"/>
-      <rect x="832" y="481" width="142" height="20" rx="5" fill="#1b1633" stroke="#a78bfa" stroke-opacity="0.45"/>
-      <text x="903" y="495" fill="#ddd6fe" text-anchor="middle">工具清单与权限校验</text>
-    </g>
-
-    <!-- ==================== LAYER 3: ENTERPRISE ASSETS & ECOSYSTEM ==================== -->
+    <!-- ==================== BAND 2: DSH APP SDK 核心聚焦层 ==================== -->
     <g>
-      <!-- Card 1: Knowledge & Retrieval (RAG) -->
-      <rect x="32" y="512" width="366" height="126" rx="14" fill="#081c1a" stroke="#34d399" stroke-opacity="0.48" stroke-width="1.2"/>
-      <rect x="46" y="524" width="102" height="21" rx="5" fill="#064e3b" stroke="#34d399" stroke-opacity="0.4"/>
-      <text x="97" y="538" fill="#6ee7b7" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9.8" font-weight="700" text-anchor="middle">LAYER 3 · RAG</text>
-      <text x="158" y="540" fill="#f0fdfa" font-size="14.5" font-weight="700">知识与检索 (RAG)</text>
+      <!-- LEFT / CENTER: Trusted Host Boundary Container -->
+      <rect x="40" y="242" width="808" height="220" rx="16" fill="url(#trustedSurface)" stroke="#5EEAD4" stroke-width="1.5"/>
 
-      <g font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.2" fill="#d1fae5">
-        <rect x="46" y="558" width="224" height="30" rx="7" fill="#0d2b26" stroke="#34d399" stroke-opacity="0.28"/>
-        <text x="158" y="577" text-anchor="middle">PostgreSQL FORCE RLS + pgvector</text>
+      <!-- Trusted Host Header -->
+      <rect x="58" y="256" width="24" height="24" rx="7" fill="#CCFBF1"/>
+      <path d="M70 261 L76 263.5 V268.2 C76 271.8 73.5 274.8 70 276 C66.5 274.8 64 271.8 64 268.2 V263.5 L70 261 Z" stroke="#0D9488" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M67.5 268.3 L69.3 270.1 L72.8 266.5" stroke="#0D9488" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="90" y="273" fill="#0F172A" font-size="14.5" font-weight="700">DSH App SDK · 受信任宿主边界</text>
 
-        <rect x="276" y="558" width="108" height="30" rx="7" fill="#0d2b26" stroke="#34d399" stroke-opacity="0.28"/>
-        <text x="330" y="577" text-anchor="middle">Dify · RAGFlow</text>
+      <!-- Trusted Badge -->
+      <rect x="602" y="256" width="228" height="24" rx="12" fill="#FFFFFF" stroke="#99F6E4" stroke-width="1"/>
+      <circle cx="617" cy="268" r="3.5" fill="#0D9488"/>
+      <text x="628" y="272" fill="#0F766E" font-size="11" font-weight="600">受信任宿主进程 · 独占密钥与权限</text>
 
-        <rect x="46" y="595" width="174" height="30" rx="7" fill="#0d2b26" stroke="#34d399" stroke-opacity="0.28"/>
-        <text x="133" y="614" text-anchor="middle">Markdown / PDF / Office</text>
+      <!-- Card 2A: 安全与治理网关 -->
+      <g>
+        <rect x="58" y="292" width="376" height="154" rx="12" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" filter="url(#cardShadow)"/>
+        <rect x="74" y="305" width="28" height="28" rx="8" fill="#F0FDFA"/>
+        <rect x="82" y="317" width="12" height="9" rx="2" stroke="#0D9488" stroke-width="1.6"/>
+        <path d="M85 317 V314.5 C85 312.8 86.3 311.5 88 311.5 C89.7 311.5 91 312.8 91 314.5 V317" stroke="#0D9488" stroke-width="1.6" stroke-linecap="round"/>
+        <text x="112" y="324" fill="#0F172A" font-size="14" font-weight="700">安全与治理网关</text>
 
-        <rect x="226" y="595" width="158" height="30" rx="7" fill="#0d2b26" stroke="#34d399" stroke-opacity="0.28"/>
-        <text x="305" y="614" font-family="'PingFang SC', 'Microsoft YaHei', Inter, sans-serif" font-size="11" text-anchor="middle">引用重载 · 增量同步</text>
+        <!-- 3 crisp rows -->
+        <rect x="74" y="343" width="344" height="27" rx="7" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="0.9"/>
+        <circle cx="88" cy="356.5" r="3" fill="#0D9488"/>
+        <text x="100" y="360.5" fill="#334155" font-size="12" font-weight="500">身份鉴权 · 执行中撤权</text>
+
+        <rect x="74" y="376" width="344" height="27" rx="7" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="0.9"/>
+        <circle cx="88" cy="389.5" r="3" fill="#0D9488"/>
+        <text x="100" y="393.5" fill="#334155" font-size="12" font-weight="500">租户配额 · 成本预算</text>
+
+        <rect x="74" y="409" width="344" height="27" rx="7" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="0.9"/>
+        <circle cx="88" cy="422.5" r="3" fill="#0D9488"/>
+        <text x="100" y="426.5" fill="#334155" font-size="12" font-weight="500">审计日志 · OTel 监控</text>
       </g>
 
-      <!-- Card 2: Model Inference (Models) -->
-      <rect x="417" y="512" width="366" height="126" rx="14" fill="#091928" stroke="#38bdf8" stroke-opacity="0.48" stroke-width="1.2"/>
-      <rect x="431" y="524" width="116" height="21" rx="5" fill="#0c2e48" stroke="#38bdf8" stroke-opacity="0.4"/>
-      <text x="489" y="538" fill="#7dd3fc" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9.8" font-weight="700" text-anchor="middle">LAYER 3 · MODELS</text>
-      <text x="557" y="540" fill="#f0f9ff" font-size="14.5" font-weight="700">模型推理 (Models)</text>
+      <!-- Card 2B: Agent 与编排引擎 -->
+      <g>
+        <rect x="454" y="292" width="376" height="154" rx="12" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" filter="url(#cardShadow)"/>
+        <rect x="470" y="305" width="28" height="28" rx="8" fill="#EFF6FF"/>
+        <circle cx="479" cy="314" r="2.6" stroke="#2563EB" stroke-width="1.5"/>
+        <circle cx="489" cy="314" r="2.6" stroke="#2563EB" stroke-width="1.5"/>
+        <circle cx="484" cy="324" r="2.6" stroke="#2563EB" stroke-width="1.5"/>
+        <path d="M480.5 316.4 L482.8 321.5 M487.5 316.4 L485.2 321.5" stroke="#2563EB" stroke-width="1.4" stroke-linecap="round"/>
+        <text x="508" y="324" fill="#0F172A" font-size="14" font-weight="700">Agent 与编排引擎</text>
 
-      <g font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.8" fill="#e0f2fe">
-        <rect x="431" y="558" width="164" height="30" rx="7" fill="#0f283e" stroke="#38bdf8" stroke-opacity="0.28"/>
-        <text x="513" y="577" text-anchor="middle">DeepSeek Official</text>
+        <!-- 3 crisp rows -->
+        <rect x="470" y="343" width="344" height="27" rx="7" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="0.9"/>
+        <circle cx="484" cy="356.5" r="3" fill="#2563EB"/>
+        <text x="496" y="360.5" fill="#334155" font-size="12" font-weight="500">智能体与多专家协作</text>
 
-        <rect x="601" y="558" width="168" height="30" rx="7" fill="#0f283e" stroke="#38bdf8" stroke-opacity="0.28"/>
-        <text x="685" y="577" text-anchor="middle">Scripted Offline</text>
+        <rect x="470" y="376" width="344" height="27" rx="7" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="0.9"/>
+        <circle cx="484" cy="389.5" r="3" fill="#2563EB"/>
+        <text x="496" y="393.5" fill="#334155" font-size="12" font-weight="500">DAG 并发工作流</text>
 
-        <rect x="431" y="595" width="338" height="30" rx="7" fill="#0f283e" stroke="#38bdf8" stroke-opacity="0.28"/>
-        <text x="600" y="614" text-anchor="middle">OpenAI-Compatible · vLLM · Ollama</text>
+        <rect x="470" y="409" width="344" height="27" rx="7" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="0.9"/>
+        <circle cx="484" cy="422.5" r="3" fill="#2563EB"/>
+        <text x="496" y="426.5" fill="#334155" font-size="12" font-weight="500">持久化审批 · 回执对账</text>
       </g>
 
-      <!-- Card 3: Tools & Ecosystem (Tools) -->
-      <rect x="802" y="512" width="366" height="126" rx="14" fill="#121428" stroke="#a78bfa" stroke-opacity="0.48" stroke-width="1.2"/>
-      <rect x="816" y="524" width="112" height="21" rx="5" fill="#2e1065" stroke="#a78bfa" stroke-opacity="0.4"/>
-      <text x="872" y="538" fill="#ddd6fe" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9.8" font-weight="700" text-anchor="middle">LAYER 3 · TOOLS</text>
-      <text x="938" y="540" fill="#f5f3ff" font-size="14.5" font-weight="700">工具与生态 (Tools)</text>
+      <!-- MIDDLE: Warm Amber Hard Process Isolation Wall (x=848..972, center=910) -->
+      <g>
+        <!-- Clean dashed vertical wall ending cleanly at top and bottom badges -->
+        <line x1="910" y1="278" x2="910" y2="432" stroke="#D97706" stroke-width="2" stroke-dasharray="6 5"/>
 
-      <g font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.5" fill="#ede9fe">
-        <rect x="816" y="558" width="150" height="30" rx="7" fill="#1d193a" stroke="#a78bfa" stroke-opacity="0.28"/>
-        <text x="891" y="577" text-anchor="middle">MCP v1 / v2</text>
+        <!-- Top isolation wall badge -->
+        <rect x="866" y="252" width="88" height="24" rx="12" fill="#FFFBEB" stroke="#F59E0B" stroke-width="1"/>
+        <text x="910" y="268" fill="#B45309" font-size="11" font-weight="700" text-anchor="middle">进程隔离墙</text>
 
-        <rect x="972" y="558" width="182" height="30" rx="7" fill="#1d193a" stroke="#a78bfa" stroke-opacity="0.28"/>
-        <text x="1063" y="577" text-anchor="middle">Agent Skills</text>
+        <!-- Bidirectional arrow 1: Model Proxy -->
+        <line x1="853" y1="338" x2="967" y2="338" stroke="#0D9488" stroke-width="1.8" marker-start="url(#arrowTeal)" marker-end="url(#arrowTeal)"/>
+        <rect x="868" y="307" width="84" height="22" rx="11" fill="#FFFFFF" stroke="#99F6E4" stroke-width="1" filter="url(#pillShadow)"/>
+        <text x="910" y="321.5" fill="#0F766E" font-size="10.5" font-weight="600" text-anchor="middle">模型代理</text>
 
-        <rect x="816" y="595" width="194" height="30" rx="7" fill="#1d193a" stroke="#a78bfa" stroke-opacity="0.28"/>
-        <text x="913" y="614" text-anchor="middle">DSH Plugins (npm / GitHub)</text>
+        <!-- Arrow 2: Tool /invoke -->
+        <line x1="967" y1="408" x2="853" y2="408" stroke="#D97706" stroke-width="1.8" marker-end="url(#arrowAmber)"/>
+        <rect x="855" y="377" width="110" height="22" rx="11" fill="#FFFFFF" stroke="#FDE68A" stroke-width="1" filter="url(#pillShadow)"/>
+        <text x="910" y="391.5" fill="#B45309" font-size="10.5" font-weight="600" text-anchor="middle">工具调用 /invoke</text>
 
-        <rect x="1016" y="595" width="138" height="30" rx="7" fill="#1d193a" stroke="#a78bfa" stroke-opacity="0.28"/>
-        <text x="1085" y="614" font-family="'PingFang SC', 'Microsoft YaHei', Inter, sans-serif" font-size="11" text-anchor="middle">企业连接器</text>
+        <!-- Bottom subtle label -->
+        <rect x="862" y="434" width="96" height="22" rx="11" fill="#FFFBEB" stroke="#FDE68A" stroke-width="0.9"/>
+        <text x="910" y="448.5" fill="#B45309" font-size="10" font-weight="600" text-anchor="middle">零凭据回环桥接</text>
+      </g>
+
+      <!-- RIGHT: Isolated DSH Subprocess Container -->
+      <g>
+        <rect x="972" y="242" width="268" height="220" rx="16" fill="url(#isolatedSurface)" stroke="#F59E0B" stroke-width="1.5" stroke-dasharray="6 4"/>
+
+        <!-- Subprocess Header -->
+        <rect x="988" y="256" width="24" height="24" rx="7" fill="#FEF3C7"/>
+        <path d="M1000 261 L1006 263.5 V268.2 C1006 271.8 1003.5 274.8 1000 276 C996.5 274.8 994 271.8 994 268.2 V263.5 L1000 261 Z" stroke="#D97706" stroke-width="1.6" stroke-linejoin="round"/>
+        <line x1="1000" y1="265.8" x2="1000" y2="269.2" stroke="#D97706" stroke-width="1.6" stroke-linecap="round"/>
+        <circle cx="1000" cy="272" r="0.9" fill="#D97706"/>
+        <text x="1020" y="273" fill="#0F172A" font-size="14" font-weight="700">隔离 DSH 子进程</text>
+
+        <!-- Inner elevated card -->
+        <rect x="988" y="292" width="236" height="154" rx="12" fill="#FFFFFF" stroke="#FDE68A" stroke-width="1" filter="url(#cardShadow)"/>
+
+        <!-- 3 crisp isolation guarantees -->
+        <rect x="1002" y="308" width="208" height="35" rx="8" fill="#FFFBEB" stroke="#FDE68A" stroke-width="0.9"/>
+        <circle cx="1018" cy="325.5" r="7.5" fill="#FEF3C7"/>
+        <path d="M1015.5 323 L1020.5 328 M1020.5 323 L1015.5 328" stroke="#D97706" stroke-width="1.5" stroke-linecap="round"/>
+        <text x="1034" y="330" fill="#78350F" font-size="12" font-weight="600">无真实模型密钥</text>
+
+        <rect x="1002" y="351.5" width="208" height="35" rx="8" fill="#FFFBEB" stroke="#FDE68A" stroke-width="0.9"/>
+        <circle cx="1018" cy="369" r="7.5" fill="#FEF3C7"/>
+        <path d="M1015.5 366.5 L1020.5 371.5 M1020.5 366.5 L1015.5 371.5" stroke="#D97706" stroke-width="1.5" stroke-linecap="round"/>
+        <text x="1034" y="373.5" fill="#78350F" font-size="12" font-weight="600">禁用 Shell 与文件读写</text>
+
+        <rect x="1002" y="395" width="208" height="35" rx="8" fill="#F0FDFA" stroke="#99F6E4" stroke-width="0.9"/>
+        <circle cx="1018" cy="412.5" r="7.5" fill="#CCFBF1"/>
+        <path d="M1015 412.5 L1017.2 414.7 L1021.2 410.5" stroke="#0D9488" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="1034" y="417" fill="#115E59" font-size="12" font-weight="600">仅开放白名单工具</text>
+      </g>
+    </g>
+
+    <!-- ==================== FLOW ZONE 2 -> 3 (52px tall) ==================== -->
+    <g>
+      <!-- Arrow 1: Trusted Host -> Knowledge & Retrieval -->
+      <circle cx="232" cy="462" r="2.8" fill="#0D9488"/>
+      <line x1="232" y1="462" x2="232" y2="510" stroke="#0D9488" stroke-width="1.8" marker-end="url(#arrowTeal)"/>
+      <rect x="176" y="475" width="112" height="22" rx="11" fill="#FFFFFF" stroke="#99F6E4" stroke-width="1" filter="url(#pillShadow)"/>
+      <text x="232" y="490" fill="#0F766E" font-size="11" font-weight="600" text-anchor="middle">行级权限隔离</text>
+
+      <!-- Arrow 2: Trusted Host -> Model Services -->
+      <circle cx="640" cy="462" r="2.8" fill="#2563EB"/>
+      <line x1="640" y1="462" x2="640" y2="510" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+      <rect x="584" y="475" width="112" height="22" rx="11" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1" filter="url(#pillShadow)"/>
+      <text x="640" y="490" fill="#1D4ED8" font-size="11" font-weight="600" text-anchor="middle">宿主注入密钥</text>
+
+      <!-- Arrow 3: Trusted Host -> Tools & Plugins (routed exclusively from Trusted Host) -->
+      <circle cx="786" cy="462" r="2.8" fill="#4F46E5"/>
+      <path d="M786 462 V478 Q786 486 794 486 H1040 Q1048 486 1048 494 V510" fill="none" stroke="#4F46E5" stroke-width="1.8" marker-end="url(#arrowIndigo)"/>
+      <rect x="888" y="475" width="104" height="22" rx="11" fill="#FFFFFF" stroke="#C7D2FE" stroke-width="1" filter="url(#pillShadow)"/>
+      <text x="940" y="490" fill="#4338CA" font-size="11" font-weight="600" text-anchor="middle">白名单校验</text>
+    </g>
+
+    <!-- ==================== BAND 3: 企业存量资产与生态 ==================== -->
+    <g>
+      <!-- Card 3A: 知识与检索 -->
+      <g>
+        <rect x="40" y="514" width="384" height="136" rx="14" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" filter="url(#cardShadow)"/>
+        <rect x="56" y="528" width="28" height="28" rx="8" fill="#F0FDFA"/>
+        <ellipse cx="70" cy="537" rx="6.5" ry="2.6" stroke="#0D9488" stroke-width="1.5"/>
+        <path d="M63.5 537 V546.5 C63.5 548 66.4 549.2 70 549.2 C73.6 549.2 76.5 548 76.5 546.5 V537" stroke="#0D9488" stroke-width="1.5"/>
+        <path d="M63.5 541.8 C63.5 543.2 66.4 544.4 70 544.4 C73.6 544.4 76.5 543.2 76.5 541.8" stroke="#0D9488" stroke-width="1.3"/>
+        <text x="94" y="547" fill="#0F172A" font-size="14" font-weight="700">知识与检索</text>
+
+        <!-- Chips -->
+        <rect x="56" y="568" width="352" height="30" rx="8" fill="#F0FDFA" stroke="#99F6E4" stroke-width="0.9"/>
+        <circle cx="71" cy="583" r="3" fill="#0D9488"/>
+        <text x="82" y="587" fill="#0F172A" font-size="12" font-weight="600"><tspan font-family="'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, monospace">PostgreSQL FORCE RLS</tspan><tspan fill="#0F766E" font-size="11" font-weight="500">  ·  多租户向量库</tspan></text>
+
+        <rect x="56" y="606" width="170" height="30" rx="8" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="0.9"/>
+        <text x="141" y="625" fill="#334155" font-size="12" font-weight="500" text-anchor="middle">Dify / RAGFlow</text>
+
+        <rect x="238" y="606" width="170" height="30" rx="8" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="0.9"/>
+        <text x="323" y="625" fill="#334155" font-size="12" font-weight="500" text-anchor="middle">文档与版本引用</text>
+      </g>
+
+      <!-- Card 3B: 模型服务 -->
+      <g>
+        <rect x="448" y="514" width="384" height="136" rx="14" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" filter="url(#cardShadow)"/>
+        <rect x="464" y="528" width="28" height="28" rx="8" fill="#EFF6FF"/>
+        <rect x="472" y="536" width="12" height="12" rx="2.5" stroke="#2563EB" stroke-width="1.5"/>
+        <path d="M475.5 533 V536 M480.5 533 V536 M475.5 548 V551 M480.5 548 V551 M469 539.5 H472 M469 544.5 H472 M484 539.5 H487 M484 544.5 H487" stroke="#2563EB" stroke-width="1.3" stroke-linecap="round"/>
+        <text x="502" y="547" fill="#0F172A" font-size="14" font-weight="700">模型服务</text>
+
+        <!-- Chips -->
+        <rect x="464" y="568" width="352" height="30" rx="8" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="0.9"/>
+        <circle cx="479" cy="583" r="3" fill="#2563EB"/>
+        <text x="490" y="587" fill="#0F172A" font-size="12" font-weight="600">DeepSeek 官方<tspan fill="#1D4ED8" font-size="11" font-weight="500">  ·  主力推理与工具调用</tspan></text>
+
+        <rect x="464" y="606" width="182" height="30" rx="8" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="0.9"/>
+        <text x="555" y="625" fill="#334155" font-size="12" font-weight="500" text-anchor="middle">OpenAI 兼容 / 本地模型</text>
+
+        <rect x="656" y="606" width="160" height="30" rx="8" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="0.9"/>
+        <text x="736" y="625" fill="#334155" font-size="12" font-weight="500" text-anchor="middle">离线脚本测试</text>
+      </g>
+
+      <!-- Card 3C: 工具与插件 -->
+      <g>
+        <rect x="856" y="514" width="384" height="136" rx="14" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" filter="url(#cardShadow)"/>
+        <rect x="872" y="528" width="28" height="28" rx="8" fill="#EEF2FF"/>
+        <path d="M882 536 V541 M890 536 V541 M879.5 541 H892.5 V544 C892.5 547 889.8 549 886 549 C882.2 549 879.5 547 879.5 544 V541 Z M886 549 V552" stroke="#4F46E5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="910" y="547" fill="#0F172A" font-size="14" font-weight="700">工具与插件</text>
+
+        <!-- 2x2 Chips -->
+        <rect x="872" y="568" width="170" height="30" rx="8" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="0.9"/>
+        <text x="957" y="587" fill="#3730A3" font-size="12" font-weight="600" text-anchor="middle">MCP Server</text>
+
+        <rect x="1054" y="568" width="170" height="30" rx="8" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="0.9"/>
+        <text x="1139" y="587" fill="#3730A3" font-size="12" font-weight="600" text-anchor="middle">Agent Skills</text>
+
+        <rect x="872" y="606" width="170" height="30" rx="8" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="0.9"/>
+        <text x="957" y="625" fill="#334155" font-size="12" font-weight="500" text-anchor="middle">DSH 社区插件</text>
+
+        <rect x="1054" y="606" width="170" height="30" rx="8" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="0.9"/>
+        <text x="1139" y="625" fill="#334155" font-size="12" font-weight="500" text-anchor="middle">企业连接器</text>
       </g>
     </g>
   </g>
 
-  <rect x="0.75" y="0.75" width="1198.5" height="658.5" rx="15.5" stroke="#1e3a4c" stroke-width="1.5"/>
+  <!-- Crisp outer border (renders cleanly on both GitHub Light & Dark backgrounds) -->
+  <rect x="1" y="1" width="1278" height="678" rx="20" fill="none" stroke="#E2E8F0" stroke-width="1.5"/>
 </svg>
