@@ -1,12 +1,81 @@
-# Go client
+# Go SDK & Client
 
-[中文说明](#中文说明) · [Gateway contract](../../docs/http.md) · [Runnable example](examples/support/main.go)
+[中文说明](#中文说明) · [In-process example](examples/inprocess/main.go) · [Gateway contract](../../docs/http.md) · [Gateway example](examples/support/main.go)
 
-[DSH App SDK](../../README.md) is an open-source framework for enterprise AI agent applications built on DeepSeek Harness. A Go returns service can ask an agent how many days a customer has left to return an order. The host exposes your delivery API as an authorized tool and loads a [reviewed DSH calculator plugin](../../docs/plugin-catalog.md) to do the arithmetic.
+[DSH App SDK](../../README.md) is an open-source framework for enterprise AI agent applications built on DeepSeek Harness. The Go 1.22+ module (`github.com/yuhangwu97/dsh-app-sdk/clients/go`) uses **only the Go standard library (zero external runtime dependencies)** and supports two deployment modes:
 
-The Go 1.22+ client uses only the standard library. Compose steps locally and call the Node.js gateway over HTTP with JSON responses or SSE progress. The gateway runs DSH, holds model credentials and enforces tenant and tool permissions.
+1. **In-Process Mode (Zero Node.js required)** — run host-authorized business tools (`NewTool`), native in-process agents (`NewAgent` with `DeepSeekModel`, `OpenAIModel`, or offline `ScriptedModel`), tenant/ACL Markdown knowledge & cited Q&A (`TextKnowledge`, `MarkdownKnowledge`, `AskKnowledge`), durable approval workflows with receipt reconciliation (`NewDurableWorkflow`), and an optional ephemeral loopback DSH subprocess bridge (`StartDSHBridge` / `RunWithDSHBridge`) directly inside your Go service.
+2. **HTTP Gateway Mode** — connect to the Node.js gateway over HTTP (`dshapp.New`) with JSON or SSE progress, local `Workflow` / `Parallel` orchestration, batch `Sync`, and `/healthz`, `/readyz`, `/metrics` probes.
 
-## Try the support demo
+## Mode 1: In-Process Agent SDK (Zero Node.js)
+
+Run the self-contained offline example from `clients/go` with no gateway, no Node.js, and no API keys:
+
+```sh
+cd clients/go
+go test -race ./...
+go run ./examples/inprocess
+```
+
+### Tools, Models & In-Process Agent
+
+`NewTool` validates bounded JSON Schema parameters (scalars, enums, consts, nested objects up to depth 4, typed arrays), runs host-side `Authorize(ctx, principal, args)` and TOCTOU `CheckAccess` hooks **both before and after** `Execute`, caps output at 64 KB, and suppresses raw internal error leakage.
+
+`NewAgent` runs a native Go tool-calling loop with zero subprocess overhead (`<5ms`), supporting:
+- `DeepSeekModel{APIKey, Name}` (Anthropic-compatible `/anthropic/v1/messages`, enforcing HTTPS outside loopback)
+- `OpenAIModel{BaseURL, APIKey, Name, ContextWindow, MaxTokens}` (OpenAI-compatible `/chat/completions`, enforcing HTTPS + API key outside loopback)
+- `ScriptedModel(steps...)` for deterministic offline tests and demos
+
+```go
+who := dshapp.Principal{Tenant: "acme", User: "alice"}
+
+lookupOrder, err := dshapp.NewTool(dshapp.ToolSpec{
+    Name:        "lookup_order",
+    Description: "Looks up delivery details for a customer's order",
+    Parameters: map[string]any{
+        "type":                 "object",
+        "properties":           map[string]any{"orderId": map[string]any{"type": "string"}},
+        "required":             []string{"orderId"},
+        "additionalProperties": false,
+    },
+    Authorize: func(ctx context.Context, p dshapp.Principal, args map[string]any) (bool, error) {
+        return p.Tenant == "acme" && p.User == "alice", nil
+    },
+    Execute: func(ctx context.Context, tc dshapp.ToolContext, args map[string]any) (any, error) {
+        return map[string]any{"orderId": args["orderId"], "daysLeft": 12}, nil
+    },
+})
+
+agent, err := dshapp.NewAgent(dshapp.AgentConfig{
+    Tools:         []*dshapp.Tool{lookupOrder},
+    RequiredTools: []string{"lookup_order"},
+    Model:         dshapp.DeepSeekModel{APIKey: os.Getenv("DEEPSEEK_API_KEY")},
+    MaxModelCalls: 6,
+    CheckAccess:   checkSession,
+})
+res, err := agent.Run(ctx, "How many days left to return order A41?", who)
+```
+
+### In-Process Knowledge & Cited Q&A
+
+- `NewTextKnowledge` / `NewMarkdownKnowledge`: tenant + reader ACL isolation, optimistic `expectedRevision` concurrency (`REVISION_CONFLICT`), heading-aware Markdown chunking, and Han bigram + Unicode word tokenization.
+- `AskKnowledge`: prompts `Agent` for strict JSON citations, rebuilds citations from host passages, and re-verifies every passage shown to the model via `Reload` / `AssertSources` (TOCTOU protection, including a second recheck after `ValidateAnswer`).
+
+### Durable Approval Workflows & Receipt Reconciliation
+
+`NewDurableWorkflow` persists checkpoints via `CheckpointStore` (`NewMemoryCheckpointStore` uses thread-safe CAS), binds checkpoints to a SHA-256 `plan` digest, generates deterministic SHA-256 `IdempotencyKey` values per step, rechecks all historical approvals on `Resume` / `Status` / `Result`, and supports `ReconcileOnError` + `ReadReceipt` via `.Reconcile(...)` for uncertain side effects.
+
+### Optional Local DSH Subprocess Bridge
+
+When a Go application also wants to run a local DSH plugin subprocess under the same host-child isolation contract as TypeScript, use `StartDSHBridge` or `RunWithDSHBridge`. It starts an ephemeral `127.0.0.1:0` loopback server with per-run random Bearer/API tokens:
+- `POST /invoke` dispatches straight back into your Go in-process `Tool.Invoke` (`Authorize` + `CheckAccess` TOCTOU).
+- `POST /v1/messages` and `POST /v1/chat/completions` proxy model calls while keeping real API keys strictly inside the Go host process and enforcing the tool allowlist and `MaxModelCalls`.
+
+---
+
+## Mode 2: HTTP Gateway Client
+
+### Try the support demo
 
 From the repository root, install the server dependencies with `npm ci --ignore-scripts --no-audit --no-fund` and run `npm run serve`. In a second terminal at the repository root, run the following.
 
@@ -18,7 +87,7 @@ go run ./examples/support
 
 The example uses `DSH_APP_URL` (default `http://127.0.0.1:8787`) and `DSH_APP_SESSION` (default `demo-session` only for loopback). It checks the demo's order lookup, policy search, cited answer, team delegation, two chat turns over SSE and a missing-evidence error. Use the supplied demo service and synthetic data.
 
-## Use in an existing Go module
+### Use in an existing Go module
 
 ```sh
 go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0-dev.11
@@ -36,7 +105,7 @@ import (
     "log"
     "os"
 
-    "github.com/yuhangwu97/dsh-app-sdk/clients/go"
+    dshapp "github.com/yuhangwu97/dsh-app-sdk/clients/go"
 )
 
 func main() {
@@ -73,7 +142,7 @@ Each call returns a result and an error. Append a single callback to request SSE
 
 The client accepts HTTPS or loopback HTTP. The public `demo-session` and `demo-editor` are restricted to loopback, including over HTTPS. It refuses redirects, caps responses at 4 MiB and sets a 90-second timeout per request. Use the context for earlier cancellation. The client does not retry. Missing token counts are represented by nil pointers.
 
-## Publish knowledge from a local workflow
+### Publish knowledge from a local workflow
 
 Start the demo from the repository root with `npm run serve -- --editing`. From `clients/go`, run the [publishing example](examples/workflow/main.go).
 
@@ -106,7 +175,7 @@ if api, ok := dshapp.AsSyncConflict(err); ok && api.Completed != nil {
 }
 ```
 
-## Parallel reads
+### Parallel reads
 
 `dshapp.NewParallel(concurrency, tasks...)` runs named `Task[S, R]` values on the same read-only input, at most `concurrency` at a time (`0` means 4, as in TypeScript). `Run` returns a `map[string]R`. On the first failure it cancels the context passed to active siblings, skips queued tasks, waits for started tasks and returns `*dshapp.TaskError`. Caller cancellation returns `ctx.Err()`. Use `dshapp.ParallelStep` to embed a group in a workflow.
 
@@ -123,7 +192,7 @@ flow, err := dshapp.NewWorkflow(
 )
 ```
 
-## Operations and request IDs
+### Operations and request IDs
 
 The gateway enables `/healthz`, `/readyz` and `/metrics` only when configured. Use `dshapp.WithRequestID(ctx, id)` to send `X-Request-Id`. IDs must match `^[a-zA-Z0-9._:/-]{1,128}$`. Otherwise the call fails locally with `INVALID_INPUT`. The gateway echoes the ID or generates a UUID. Read it from `APIError.RequestID`, from `client.LastRequestID()` or, for concurrent calls on one client, with `dshapp.WithResponseRequestID(ctx, &id)`.
 
@@ -134,11 +203,32 @@ if err := client.Readyz(ctx); err != nil { log.Print(id, err) }
 text, err := client.Metrics(ctx, os.Getenv("DSH_METRICS_TOKEN"))
 ```
 
+---
+
 ## 中文说明
 
-[DSH App SDK](../../README.zh-CN.md) 是基于 DeepSeek Harness 的开源企业级 AI Agent 应用开发框架。Go 售后服务可以让 Agent 核算订单还剩几天可退。宿主将现有物流 API 封装为需授权的工具，供 Agent 查询签收时间，再用[经宿主审核的 DSH 计算器插件](../../docs/plugin-catalog.md#项目接入)计算剩余天数。
+[DSH App SDK](../../README.zh-CN.md) 是基于 DeepSeek Harness 的开源企业级 AI Agent 应用开发框架。Go 1.22+ 模块（`github.com/yuhangwu97/dsh-app-sdk/clients/go`）**仅依赖 Go 标准库（零第三方运行时依赖）**，同时支持两种接入模式：
 
-Go 1.22 及以上版本可用，仅依赖标准库。工作流在 Go 进程内编排，通过 HTTP 调用 Node.js 网关，可直接接收 JSON 结果或通过 SSE 获取进度。网关运行 DSH，保管模型凭据并校验租户和工具权限。
+1. **进程内原生模式（零 Node.js 依赖）**：直接在 Go 进程内运行宿主授权业务工具（`NewTool`）、原生工具调用 Agent（`NewAgent`，支持 `DeepSeekModel`、`OpenAIModel` 和离线 `ScriptedModel`）、租户/ACL 隔离的 Markdown 知识库与带引用问答（`TextKnowledge`、`MarkdownKnowledge`、`AskKnowledge`）、持久化审批与回执对账工作流（`NewDurableWorkflow`），以及可选的本机回环 DSH 子进程桥接（`StartDSHBridge` / `RunWithDSHBridge`）。
+2. **HTTP 网关模式**：通过 `dshapp.New` 调用 Node.js 网关（支持 JSON / SSE 进度、`Workflow` / `Parallel` 编排、批量 `Sync` 同步及 `/healthz`、`/readyz`、`/metrics` 运维接口）。
+
+### 模式一：进程内原生 Agent SDK（零 Node.js）
+
+在 `clients/go` 目录下无需启动网关或配置密钥即可直接运行离线示例：
+
+```sh
+cd clients/go
+go test -race ./...
+go run ./examples/inprocess
+```
+
+- **身份与业务工具（`runtime.go`、`tool.go`）**：`Principal{Tenant, User}` 与 `ValidatePrincipal`（空值或纯空白返回 `DENIED`）；`NewTool` 对参数做有界 JSON Schema 严格校验，在 `Execute` 前后双重触发 `CheckAccess`（防 TOCTOU 撤权），限制输出上限 64 KB，并彻底屏蔽内部敏感错误泄漏。
+- **进程内模型与 Agent（`agent.go`）**：支持 `DeepSeekModel`（Anthropic 兼容 `/anthropic/v1/messages`）、`OpenAIModel`（非回环强制 HTTPS + API Key）与 `ScriptedModel`。`NewAgent` 原生执行工具调用循环、校验工具白名单与 `RequiredTools` 回执、限制 `MaxModelCalls`，并在返回前复核 `CheckAccess`。
+- **可选本机 DSH 子进程桥接（`dsh_bridge.go`）**：`StartDSHBridge` / `RunWithDSHBridge` 启动临时 `127.0.0.1:0` 回环服务与随机单次令牌，`/invoke` 直接回调 Go 进程内 `Tool.Invoke`，模型代理将真实 API Key 严格保留在 Go 宿主内，与 TypeScript 保持一致的宿主-子进程隔离契约。
+- **知识库与引用问答（`knowledge.go`）**：`TextKnowledge` / `MarkdownKnowledge`（租户与读者 ACL 隔离、`expectedRevision` 乐观并发、中文双字 bigram + 词项分词）；`AskKnowledge` 严格校验 JSON 引用并在返回前（及 `ValidateAnswer` 之后）通过 `Reload` / `AssertSources` 复核所有上下文段落。
+- **持久化审批与回执对账（`durable.go`）**：`CheckpointStore` + 线程安全 CAS `MemoryCheckpointStore`、`NewDurableWorkflow`（`.Step` / `.Approval` / `.Start` / `.Review` / `.Resume` / `.Retry` / `.Reconcile` / `.Status` / `.Result`），支持 SHA-256 `plan` 摘要、确定性 `IdempotencyKey`、恢复时复核历史审批决策，以及 `ReconcileOnError` + `ReadReceipt` 对账。
+
+### 模式二：HTTP 网关客户端
 
 在仓库根目录执行 `npm ci --ignore-scripts --no-audit --no-fund` 和 `npm run serve`。另开一个终端进入 `clients/go`，执行 `go test ./...` 和 `go run ./examples/support`。示例默认连接 `http://127.0.0.1:8787`，仅在本机回环地址使用默认凭据 `demo-session`。可通过 `DSH_APP_URL` 和 `DSH_APP_SESSION` 覆盖。示例会检查订单工具、检索、引用、团队委派、两轮对话和缺少证据时的错误。
 
@@ -146,7 +236,7 @@ Go 1.22 及以上版本可用，仅依赖标准库。工作流在 Go 进程内�
 
 客户端只接受 HTTPS 或本机回环 HTTP，拒绝重定向。公开凭据 `demo-session` 和 `demo-editor` 仅限本机回环地址。单次请求默认超时 90 秒，响应上限 4 MiB，不自动重试。可用 `context` 提前取消。
 
-### 定义工作流并写入知识库
+#### 定义工作流并写入知识库
 
 在仓库根目录用 `npm run serve -- --editing` 启动演示网关。另开终端进入 `clients/go`，执行 `DSH_APP_SESSION=demo-editor go run ./examples/workflow`。[示例](examples/workflow/main.go)预演并发布一篇测试文档，检索核对版本，再跑一次流程确认内容相同时跳过写入，最后按版本删除。
 
@@ -156,7 +246,7 @@ Go 1.22 及以上版本可用，仅依赖标准库。工作流在 Go 进程内�
 
 设置 `ReportPartial: true` 后，写入期间的版本冲突返回 409 `REVISION_CONFLICT`，用 `dshapp.AsSyncConflict(err)` 读取 `Completed`（已提交的前缀，客户端会按批次校验）。`Completed` 为 nil 表示预检冲突，`changes[len(Completed)]` 为冲突的文档。
 
-### 并发读取与运维接口
+#### 并发读取与运维接口
 
 `dshapp.NewParallel(concurrency, tasks...)` 让具名 `Task[S, R]` 共享同一只读输入并发执行，`0` 表示默认 4 个。结果为 `map[string]R`。首个失败会取消其余任务的上下文、跳过排队任务、等待已启动任务结束，然后返回 `*dshapp.TaskError`。调用方取消时返回 `ctx.Err()`。`dshapp.ParallelStep` 可将并发组嵌入工作流。
 
