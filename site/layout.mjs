@@ -52,6 +52,7 @@ export function renderShell({
   github,
   version,
   release,
+  npm,
 }) {
   const isApi = apiPages.some(([key]) => path === 'docs/' + key + '/')
   const links = [
@@ -98,7 +99,7 @@ ${body}
   <div class="footer-brand">
     ${brand}
     <p>${t('基于 DeepSeek Harness 的开源 SDK。复用社区插件，把智能体接入现有业务。', 'An open-source SDK for building agents with DeepSeek Harness, community plugins and your own APIs.')}</p>
-    <div class="footer-meta"><span>${t('独立社区项目', 'Independent community project')}</span><span>·</span><a href="${github}/blob/main/LICENSE">MIT License</a><span>·</span><a href="${release}">${t('GitHub 固定版', 'Pinned release')} ${version}</a></div>
+    <div class="footer-meta"><span>${t('独立社区项目', 'Independent community project')}</span><span>·</span><a href="${github}/blob/main/LICENSE">MIT License</a><span>·</span><a href="${release}">${t('模板预览包', 'Template preview')} ${version}</a></div>
   </div>
   <div class="footer-col">
     <h4>${t('开发资源', 'Documentation')}</h4>
@@ -120,7 +121,7 @@ ${body}
   <div class="footer-col">
     <h4>${t('社区与源码', 'Community')}</h4>
     <a href="${github}">GitHub ${icon('open')}</a>
-    <a href="${release}">${t('发行版本', 'Releases')} (${version})</a>
+    <a href="${github}/releases/tag/v${npm.version}">${t('SDK 正式版', 'SDK release')} (v${npm.version})</a>
     <a href="${github}/issues">${t('问题反馈与贡献', 'Issues & Contributing')}</a>
     <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness ${icon('open')}</a>
   </div>
