@@ -1037,7 +1037,7 @@ print(run.output, run.citations, run.trace)`
       <div>
         <span class="eyebrow">INSTALL &amp; VERIFIED RELEASES</span>
         <h2 id="pg-downloads-title">${t('三语言 SDK 安装与校验归档', '3-Language SDK Install & Verified Archives')}</h2>
-        <p>${t('TypeScript、Go、Python 三语言均支持进程内执行与多租户网关；核心 Node.js SDK 已正式上架 npm（v0.1.0），Go 模块已发布 tag，下方同时保留带 SHA-256 校验值的固定版归档。', 'TypeScript, Go, and Python all support in-process execution and the multi-tenant gateway; core Node.js SDK is live on npm (v0.1.0) with a tagged Go module, and pinned archives with SHA-256 checksums are provided below for Python and offline installs.')}</p>
+        <p>${t(`TypeScript、Go、Python 三语言均支持进程内执行与多租户网关；核心 Node.js SDK 已正式上架 npm（v${npm.version}），Go 模块已发布 tag，下方同时保留带 SHA-256 校验值的固定版归档。`, `TypeScript, Go, and Python all support in-process execution and the multi-tenant gateway; core Node.js SDK is live on npm (v${npm.version}) with a tagged Go module, and pinned archives with SHA-256 checksums are provided below for Python and offline installs.`)}</p>
       </div>
       <a class="more" href="${home}docs/distribution/">${t('各语言安装与校验说明', 'Full installation guide')} ${icon('arrow')}</a>
     </div>
