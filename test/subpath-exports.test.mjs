@@ -135,8 +135,8 @@ test('modular subpaths compose cleanly without importing the root barrel', async
   const { textKnowledge } = await import('@yuhangwu97/dsh-app-sdk/knowledge')
   const { estimateTokenCost } = await import('@yuhangwu97/dsh-app-sdk/governance')
 
-  const who = identity({ tenant: 'acme', user: 'alice' })
-  const kb = textKnowledge([{ id: 'doc1', tenant: 'acme', revision: '1', text: 'refund policy' }])
+  const who = identity({ tenant: 'tenant-a', user: 'alice' })
+  const kb = textKnowledge([{ id: 'doc1', tenant: 'tenant-a', revision: '1', text: 'refund policy' }])
   const flow = workflow()
     .step(async (q, ctx) => kb.search(q, ctx.principal, 1))
     .step((rows) => rows.map((r) => r.id))

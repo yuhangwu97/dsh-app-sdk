@@ -6,7 +6,7 @@ export function expenseFlow(store, issue) {
     name: 'expenses',
     version: '1',
     store,
-    authorize: ({ owner }) => owner.tenant === 'acme' && owner.user === 'staff',
+    authorize: ({ owner }) => owner.tenant === 'demo' && owner.user === 'staff',
   })
     .step('validate', ({ cents }) => {
       if (!Number.isSafeInteger(cents) || cents < 1) throw Error('Invalid expense')
@@ -29,8 +29,8 @@ if (import.meta.main) {
   const decision = process.argv[2] || 'pending'
   if (!['approve', 'reject', 'pending'].includes(decision))
     throw Error('Use approve, reject or pending')
-  const owner = { tenant: 'acme', user: 'staff' }
-  const reviewer = { tenant: 'acme', user: 'finance' }
+  const owner = { tenant: 'demo', user: 'staff' }
+  const reviewer = { tenant: 'demo', user: 'finance' }
   const ledger = new Map()
   const store = memoryCheckpointStore()
   const flow = expenseFlow(store, (draft, key) => {

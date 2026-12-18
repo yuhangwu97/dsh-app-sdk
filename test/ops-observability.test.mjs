@@ -536,10 +536,10 @@ test('end-to-end gateway + OTel sink + Prometheus collector + HTTP probes', asyn
   })
 
   const gateway = createTenantGateway({
-    authenticate: (token) => (token === 'demo-tok' ? { tenant: 'acme', user: 'u1' } : null),
+    authenticate: (token) => (token === 'demo-tok' ? { tenant: 'tenant-a', user: 'u1' } : null),
     tenants: [
       {
-        tenant: 'acme',
+        tenant: 'tenant-a',
         onAudit: (event) => metrics.recordGatewayEvent(event),
         agent: {
           model: { script: () => 'hello world' },

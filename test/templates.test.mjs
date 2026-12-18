@@ -53,8 +53,8 @@ test('approvals default to pending and record only on explicit approval', async 
 })
 
 test('finance can reject over-limit expenses without granting authority to approve them', async () => {
-  const owner = { tenant: 'acme', user: 'staff' }
-  const reviewer = { tenant: 'acme', user: 'finance' }
+  const owner = { tenant: 'demo', user: 'staff' }
+  const reviewer = { tenant: 'demo', user: 'finance' }
   const accept = { step: 'finance', reviewer, decision: 'approve' }
   const reject = { ...accept, decision: 'reject' }
   const recorded = []

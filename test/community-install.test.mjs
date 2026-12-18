@@ -202,7 +202,7 @@ test('a partial restore leaves the restored tool callable but still validates th
     { tools: ready.tools },
     { id: ready.id },
     { community: 'dsh-missing@9.0.0' },
-    { community: 'github:acme/missing' },
+    { community: 'github:example-org/missing' },
   ]) {
     await writeFile(file, JSON.stringify([ready, { ...missing, ...invalid }]))
     await assert.rejects(call(), errorCode('INVALID_INPUT'))
@@ -253,16 +253,16 @@ test('GitHub subdirectory selection installs a prebuilt tool at an immutable com
   await tar({ cwd: dir, file: archive, gzip: true }, [repo])
   const bytes = await readFile(archive)
   t.mock.method(globalThis, 'fetch', async (url) => {
-    if (url === 'https://api.github.com/repos/acme/collection/commits/HEAD')
+    if (url === 'https://api.github.com/repos/example-org/collection/commits/HEAD')
       return new Response(hash)
-    assert.equal(url, 'https://codeload.github.com/acme/collection/tar.gz/' + hash)
+    assert.equal(url, 'https://codeload.github.com/example-org/collection/tar.gz/' + hash)
     return new Response(bytes)
   })
-  const result = await installCommunityPlugin('github:acme/collection/sub', {
+  const result = await installCommunityPlugin('github:example-org/collection/sub', {
     directory: dir,
     trust: true,
   })
-  assert.equal(result.selector, 'github:acme/collection/sub#' + hash)
+  assert.equal(result.selector, 'github:example-org/collection/sub#' + hash)
   assert.equal(
     (await callPluginTool(await loadPlugins(file), 'lookup_ticket', { reference: 'D7' })).text,
     'Ticket D7',
@@ -302,7 +302,7 @@ test('trust, pins, sources, locks and store paths are validated before installat
         {
           name: 'dsh-ticket',
           npm: null,
-          url: 'https://github.com/acme/tickets',
+          url: 'https://github.com/example-org/tickets',
           description: '工单',
         },
       ],

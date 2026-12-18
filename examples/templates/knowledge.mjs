@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { createTenantGateway, markdownKnowledge, syncKnowledge } from '@yuhangwu97/dsh-app-sdk'
 
 // Replace this sample with a session from the host application.
-const principal = { tenant: 'acme', user: 'staff' }
+const principal = { tenant: 'demo', user: 'staff' }
 const session = Symbol()
 const source = process.env.HANDBOOK
 const markdown = source

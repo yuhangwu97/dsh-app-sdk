@@ -5,7 +5,7 @@ import { z } from '@yuhangwu97/dsh-app-sdk'
 import { createAgent, tool } from '@yuhangwu97/dsh-app-sdk/runtime'
 import { scripted } from '@yuhangwu97/dsh-app-sdk/testing'
 
-const principal = { tenant: 'acme', user: 'alice' }
+const principal = { tenant: 'tenant-a', user: 'alice' }
 const ctx = { principal, signal: new AbortController().signal }
 
 test('tool compiles structured nested objects, arrays, enums, literals, and optional params for DSH', async () => {
@@ -30,7 +30,7 @@ test('tool compiles structured nested objects, arrays, enums, literals, and opti
         .min(1),
     }),
     output: z.object({ accepted: z.boolean(), count: z.number() }),
-    authorize: (who, data) => who.tenant === 'acme' && data.customerId.startsWith('C-'),
+    authorize: (who, data) => who.tenant === 'tenant-a' && data.customerId.startsWith('C-'),
     execute: (data) => ({ accepted: true, count: data.items.length }),
   })
 
@@ -116,7 +116,7 @@ test('structured tool parameters run end-to-end through DSH runtime', async () =
       limit: z.number().int().min(1).max(20).optional(),
     }),
     output: z.object({ matched: z.number() }),
-    authorize: (who) => who.tenant === 'acme',
+    authorize: (who) => who.tenant === 'tenant-a',
     execute: (data) => {
       received.push(data)
       return { matched: data.filter.statuses.length }

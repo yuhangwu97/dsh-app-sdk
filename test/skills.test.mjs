@@ -57,7 +57,7 @@ test('loads multiline frontmatter, optional fields, CRLF and BOM without exposin
   const { write } = await fixture(t)
   const content = [
     '\uFEFF---', 'name: return-policy', 'description: >-', '  For order', '  returns',
-    'license: MIT', 'compatibility: internal application', 'metadata:', '  author: acme',
+    'license: MIT', 'compatibility: internal application', 'metadata:', '  author: example-org',
     '  version: "1.0"', 'allowed-tools: Read Bash(git:*)', '---', '# Steps', 'Verify order.',
   ].join('\r\n')
   const folder = await write('return-policy', content)
@@ -65,7 +65,7 @@ test('loads multiline frontmatter, optional fields, CRLF and BOM without exposin
   const skill = await loadSkill(url)
   assert.deepEqual(skill, {
     name: 'return-policy', description: 'For order returns', license: 'MIT',
-    compatibility: 'internal application', metadata: { author: 'acme', version: '1.0' },
+    compatibility: 'internal application', metadata: { author: 'example-org', version: '1.0' },
     'allowed-tools': 'Read Bash(git:*)', instructions: '# Steps\r\nVerify order.',
   })
   assert.deepEqual(await loadSkill(url.href), skill)

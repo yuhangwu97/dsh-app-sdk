@@ -449,7 +449,7 @@ export async function startConsoleDemo(port = 0, studioOnly = false, appPort = 0
     providers: [demoProvider(false), demoProvider(true)],
     templateRecipients: ['demo'],
     studio: demoStudio('north', [
-      { id: 'expenses', text: '北辰制造差旅报销需在返程后 15 天内提交发票。', revision: 'v1' },
+      { id: 'expenses', text: '示例租户 B 差旅报销需在返程后 15 天内提交发票。', revision: 'v1' },
       { id: 'purchase', text: '备件采购需填写设备编号、零件规格和使用产线。', revision: 'v1' },
     ]),
   })
@@ -505,8 +505,8 @@ export async function startConsoleDemo(port = 0, studioOnly = false, appPort = 0
     }
     server.on('request', multiTenantHandler({
       tenants: [
-        { console: admin, ...workers(admin), name: '云帆科技' },
-        { console: north, ...workers(north), name: '北辰制造' },
+        { console: admin, ...workers(admin), name: '示例租户 A' },
+        { console: north, ...workers(north), name: '示例租户 B' },
       ],
       origin, publishOrigin: apps?.origin, authenticate,
     }, true))

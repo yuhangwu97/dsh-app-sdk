@@ -36,9 +36,9 @@ Use the [library](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/vectors/) to 
 
 ## 启动 · Start
 
-在生成目录使用 Node.js 24.9+。请保留生成的 `dsh-app-sdk-*.tgz` 和安装后产生的 `package-lock.json`。使用密码管理器生成独立的 64 位十六进制随机令牌，保留它供页面登录。不要把模型密钥当作登录令牌。
+在生成目录使用 Node.js 24.9+。可直接从 npm 安装或升级 SDK（`npm install @yuhangwu97/dsh-app-sdk`），或在脚手架目录执行 `npm install --ignore-scripts`（如需离线安装，请保留附带的 `dsh-app-sdk-*.tgz`、核对 SHA-256 校验值及 `package-lock.json`）。使用密码管理器生成独立的 64 位十六进制随机令牌，保留它供页面登录。不要把模型密钥当作登录令牌。
 
-Use Node.js 24.9+ in the generated directory. Keep the SDK archive and lockfile with the project. Generate a separate random 64-character hex token in a password manager. In Bash, paste it at the hidden prompt, then enter the same token in the workbench. Never enter the model key in the browser.
+Use Node.js 24.9+ in the generated directory. Install or upgrade directly from npm (`npm install @yuhangwu97/dsh-app-sdk`), or run `npm install --ignore-scripts` inside the scaffolded directory (for offline installs, keep the bundled `dsh-app-sdk-*.tgz` archive with its SHA-256 checksum and lockfile). Generate a separate random 64-character hex token in a password manager. In Bash, paste it at the hidden prompt, then enter the same token in the workbench. Never enter the model key in the browser.
 
 ```bash
 npm install --ignore-scripts
@@ -55,7 +55,7 @@ Open [the local workbench](http://127.0.0.1:8787/) and search for **expenses** o
 
 安装依赖后执行 `npm run studio -- --port 18874 --app-port 18875`。管理端和员工应用使用不同来源，两个端口均只监听本机。
 
-1. 打开 `http://127.0.0.1:18874/#market`，选择云帆科技管理员，安装「工单分流」。
+1. 打开 `http://127.0.0.1:18874/#market`，选择示例租户 A 管理员，安装「工单分流」。
 2. 在画布上试运行「申请退款」和「查物流」，核对分支后发布。通过「发布中心」打开应用。
 3. 点击「使用演示成员」，运行后在管理端刷新并查看审批收件箱。进入「企业与租户」调整配额或暂停业务。
 

@@ -27,7 +27,7 @@ const http = { ...policy, token: () => 'ephemeral' }
 const gitea = {
   ...http,
   baseURL: 'https://git.example.org',
-  owner: 'acme',
+  owner: 'example-org',
   repo: 'shop',
   authorize: () => true,
 }
@@ -160,7 +160,7 @@ test('OpenAPI and Gitea dispatch one same-origin GET each and never follow redir
               title: 'Claim',
               state: 'open',
               number: 9,
-              repository: { full_name: 'acme/shop' },
+              repository: { full_name: 'example-org/shop' },
               pull_request: null,
               body: 'private',
             },
@@ -186,7 +186,7 @@ test('OpenAPI and Gitea dispatch one same-origin GET each and never follow redir
   await assert.rejects(claim.invoke(args, ctx), { code: 'TOOL_FAILED', message: 'TOOL_FAILED' })
   assert.deepEqual(calls, [
     ['GET', '/internal/claims/A41', 'Bearer ephemeral'],
-    ['GET', '/git/api/v1/repos/acme/shop/issues/9', 'token ephemeral'],
+    ['GET', '/git/api/v1/repos/example-org/shop/issues/9', 'token ephemeral'],
     ['GET', '/internal/claims/A41', 'Bearer ephemeral'],
   ])
 })
