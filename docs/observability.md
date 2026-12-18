@@ -43,7 +43,7 @@ const gateway = createTenantGateway<string>({
   authenticate,
   tenants: [
     {
-      tenant: 'acme',
+      tenant: 'demo',
       onAudit: (event) => metrics.recordGatewayEvent(event),
       agent: {
         model,

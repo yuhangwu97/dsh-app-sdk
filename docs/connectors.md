@@ -12,7 +12,7 @@ const lookup = giteaIssueTool({
   description: 'Read the number, title and status of an authorized ticket',
   tenant: 'shop',
   baseURL: 'https://git.example.org',
-  owner: 'acme',
+  owner: 'demo',
   repo: 'support',
   authorize: (who, id) => tickets.canReadIssue(who, id),
   token: (who, signal) => vault.giteaReadToken(who, signal),

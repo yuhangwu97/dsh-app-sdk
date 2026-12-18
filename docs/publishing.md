@@ -1,6 +1,6 @@
 # Publish apps and manage tenants
 
-The employee page, portal iframe and HTTP API share tenant policy, authorization and rollout assignment. These instructions cover the current source with Node.js 24.9+. If using the rolling 0.1.0 archive, check that your build includes rollouts and version history.
+The employee page, portal iframe and HTTP API share tenant policy, authorization and rollout assignment. These instructions cover `@yuhangwu97/dsh-app-sdk@0.1.0` with Node.js 24.9+.
 
 ## From the canvas to the employee page
 
@@ -11,7 +11,7 @@ npm install --ignore-scripts
 npm run studio -- --port 18874 --app-port 18875
 ```
 
-1. At `http://127.0.0.1:18874/#market`, sign into 云帆科技 as administrator. Install 工单分流 with ID `triage`. Preview `申请退款` and `如何查物流` in the [canvas](studio.md) to compare the paths. Click 发布.
+1. At `http://127.0.0.1:18874/#market`, sign into Tenant A as administrator. Install 工单分流 with ID `triage`. Preview `申请退款` and `如何查物流` in the [canvas](studio.md) to compare the paths. Click 发布.
 2. In 发布中心 at `/#releases`, select the app and click 打开应用. The employee page opens at `http://127.0.0.1:18875/apps/triage?tenant=demo`. Choose 使用演示成员 and run `申请退款`. Check the revision, executed nodes and pending approval ID. Refresh the console to locate that ID in the approval inbox.
 3. Under 嵌入网页, click 预览嵌入效果. The local demo allows framing only by its own console origin. Sign in as an employee inside the frame.
 4. Edit the workflow and save a draft. The live version stays unchanged. To replace it immediately, click 发布. To try the draft with a subset of employees, leave it saved and follow the next section.
@@ -108,7 +108,7 @@ const east = createEnterpriseConsole({
 const publishOrigin = 'https://apps.example.org'
 const consoleHandler = createMultiTenantConsoleHandler({
   origin: 'https://console.example.org', publishOrigin,
-  tenants: [{ name: '华东公司', console: east }],
+  tenants: [{ name: 'East Division', console: east }],
   authenticate: resolveAdminSession
 })
 const publishedHandler = createPublishedAppHandler({

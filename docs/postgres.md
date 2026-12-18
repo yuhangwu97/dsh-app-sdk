@@ -6,7 +6,7 @@ This adapter keeps Markdown passages and named approval decisions across applica
 
 ## Provision a database
 
-Use a dedicated database with [pgvector](https://github.com/pgvector/pgvector) available in the `public` schema. After installing the SDK tarball, install `pg` in your application and generate the SQL for review.
+Use a dedicated database with [pgvector](https://github.com/pgvector/pgvector) available in the `public` schema. After installing `@yuhangwu97/dsh-app-sdk`, install `pg` in your application and generate the SQL for review.
 
 ```sh
 npm install --save-exact pg@8.23.1

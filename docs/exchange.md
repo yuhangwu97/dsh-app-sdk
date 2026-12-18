@@ -4,7 +4,7 @@ Turn a saved workflow into a template for independent apps in your tenant or sha
 
 ## Reuse a draft in your tenant
 
-1. Follow the [studio guide](studio.md). As the 云帆科技 administrator, install 工单分流 with app ID `triage` and save the draft.
+1. Follow the [studio guide](studio.md). As the Tenant A administrator, install 工单分流 with app ID `triage` and save the draft.
 2. Open 私有市场 at `/#exchange` and choose 从草稿创建. Select the saved app, enter template ID `triage-v1` and give it a name. Review every node, team task, subflow and instruction for confidential content.
 3. Under 企业模板, expand 检查编排与摘要. Choose 安装草稿 and assign a fresh app ID such as `triage-copy`. The UI sets an initial budget of zero. Installation consumes an app slot and creates an unpublished draft.
 4. Open the new draft in the [editor](studio.md). Review [plugin versions and grants](extensions.md), [retrieval sources](library.md), [model and cost settings](model-center.md). Preview and [publish the app](publishing.md). Use a new app ID for each additional installation.
@@ -13,7 +13,7 @@ Turn a saved workflow into a template for independent apps in your tenant or sha
 
 ## Share with another tenant online
 
-The demo allows `demo` and `north` to share in either direction. Choose 分发 on the source template, select `north` and confirm. Sign in as the 北辰制造 administrator. Open 私有市场 → 其他企业共享, verify the source, instructions and digest, then click 收录模板. Assign a local template ID and install the draft from 企业模板.
+The demo allows `demo` and `north` to share in either direction. Choose 分发 on the source template, select `north` and confirm. Sign in as the Tenant B administrator. Open 私有市场 → 其他企业共享, verify the source, instructions and digest, then click 收录模板. Assign a local template ID and install the draft from 企业模板.
 
 In production, register both consoles in the same [createMultiTenantConsoleHandler](studio.md#createmultitenantconsolehandler). The following configuration uses separate stores for two provisioned tenants. Only `east` can send to `north`. Configure the reverse direction separately. With [openEnterpriseHost](onboarding.md) or `createStudioHost`, put the same field on the sending tenant's entry.
 

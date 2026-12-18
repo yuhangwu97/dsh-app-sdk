@@ -1,6 +1,6 @@
 # 应用市场与 Agent 编排
 
-从 9 个通用模板开始，在自由画布中配置执行路径。发布后可[打开员工网页、调用 API 或嵌入企业门户](publishing.zh-CN.md)。控制台随 0.1.0 滚动包提供。安装后在本机运行，官网仅提供文档与下载。
+从 9 个通用模板开始，在自由画布中配置执行路径。发布后可[打开员工网页、调用 API 或嵌入企业门户](publishing.zh-CN.md)。控制台随 `@yuhangwu97/dsh-app-sdk@0.1.0` 提供。安装后在本机运行，官网仅提供文档与下载。
 
 ## 启动控制台
 
@@ -13,14 +13,14 @@ npm run studio -- --port 18874 --app-port 18875
 
 需保留应用、知识文档和运行记录时，请使用[持久化部署向导](studio-deploy.zh-CN.md)。
 
-已有 Node.js 项目可以直接安装[滚动包](distribution.md)，无需生成工作空间。
+已有 Node.js 项目可以直接从 npm 安装 [SDK 0.1.0](distribution.md#中文说明)，无需生成工作空间。
 
 ```sh
-npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0.tgz
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.1.0
 npx --no-install dsh-app console --studio --port 18874 --app-port 18875
 ```
 
-打开 `http://127.0.0.1:18874/#market`，选择云帆科技和管理员。端口冲突时省略对应参数，终端会打印管理地址 `origin` 和应用地址 `publishOrigin`。演示使用合成数据，无需模型密钥，进程停止后清空。不要输入真实资料或对外开放端口。工作空间的 `npm start` 单独启动员工界面，两边的用户和应用没有自动绑定。
+打开 `http://127.0.0.1:18874/#market`，选择示例租户 A 和管理员。端口冲突时省略对应参数，终端会打印管理地址 `origin` 和应用地址 `publishOrigin`。演示使用合成数据，无需模型密钥，进程停止后清空。不要输入真实资料或对外开放端口。工作空间的 `npm start` 单独启动员工界面，两边的用户和应用没有自动绑定。
 
 ## 在自由画布上编排
 
@@ -114,7 +114,7 @@ await admin.apply(who, { type: 'flow', id, steps, publish: true, version })
 
 ## runStudio
 
-用「差旅报销预审」核对租户资料。云帆科技与北辰制造各安装同一个 `expense`，输入「差旅报销」。同名文档在两个企业分别显示 30 天和 15 天，切换企业需重新认证。
+用「差旅报销预审」核对租户资料。示例租户 A 与示例租户 B 各安装同一个 `expense`，输入「差旅报销」。同名文档在两个租户分别显示 30 天和 15 天，切换租户需重新认证。
 
 | 字段 | 规则 |
 | --- | --- |

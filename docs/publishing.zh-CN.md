@@ -1,10 +1,10 @@
 # 应用发布与租户治理
 
-将应用发布为员工网页、门户嵌入页或 HTTP API。三种入口共享应用授权、租户状态和灰度分组。以下示例适用于当前源码与 Node.js 24.9+。使用 0.1.0 滚动包时，请确认安装包已包含灰度和历史版本功能。
+将应用发布为员工网页、门户嵌入页或 HTTP API。三种入口共享应用授权、租户状态和灰度分组。以下示例适用于 `@yuhangwu97/dsh-app-sdk@0.1.0` 与 Node.js 24.9+。
 
 ## 从画布到员工页面
 
-解压[企业工作空间](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip)，在含 `package.json` 的目录启动。已安装滚动包的项目可以直接用 `npx --no-install dsh-app console --studio --port 18874 --app-port 18875`。
+解压[企业工作空间](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip)，在含 `package.json` 的目录启动。已从 npm 安装 SDK 的项目可以直接用 `npx --no-install dsh-app console --studio --port 18874 --app-port 18875`。
 
 ```sh
 npm install --ignore-scripts
@@ -18,7 +18,7 @@ npm run studio -- --port 18874 --app-port 18875
 | 工单分流应用 | `http://127.0.0.1:18875/apps/triage?tenant=demo` | 获准成员运行已发布版本 |
 | 企业与租户 | `http://127.0.0.1:18874/#tenants` | 管理员调整配额、暂停和恢复业务 |
 
-1. 以云帆科技管理员身份安装「工单分流」，ID 保留 `triage`。输入「申请退款」试运行，再输入「如何查物流」，对比两条路径。点击「发布」。
+1. 以示例租户 A 管理员身份安装「工单分流」，ID 保留 `triage`。输入「申请退款」试运行，再输入「如何查物流」，对比两条路径。点击「发布」。
 2. 进入「发布中心」，选择刚发布的应用。点击「打开应用」，在新页面使用演示成员，输入「申请退款」并运行。页面展示请求号、发布版本、执行步骤及待复核单号。回到控制台刷新，在审批收件箱查找该单号。
 3. 切到「嵌入网页」，点击「预览嵌入效果」。本机演示仅允许当前控制台来源嵌入，在框内以成员身份单独登录。
 4. 在画布上修改节点并保存草稿。成员仍使用原版本。若要直接替换正式版，点击「发布」。若要先让部分成员使用新流程，保留草稿并按下节操作。
@@ -72,7 +72,7 @@ if (app?.published && app.dirty && !app.canary) {
 
 ## 调用已发布应用
 
-先完成上方发布步骤，再在第二个终端执行。下面的演示令牌只适用于本机云帆科技普通成员。每次调用分配新请求号。
+先完成上方发布步骤，再在第二个终端执行。下面的演示令牌只适用于本机示例租户 A 普通成员。每次调用分配新请求号。
 
 ```sh
 curl -sS http://127.0.0.1:18875/api/apps/triage/run \
@@ -115,7 +115,7 @@ const east = createEnterpriseConsole({
 const publishOrigin = 'https://apps.example.org'
 const consoleHandler = createMultiTenantConsoleHandler({
   origin: 'https://console.example.org', publishOrigin,
-  tenants: [{ name: '华东公司', console: east }],
+  tenants: [{ name: '华东租户', console: east }],
   authenticate: resolveAdminSession
 })
 const publishedHandler = createPublishedAppHandler({

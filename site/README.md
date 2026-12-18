@@ -34,7 +34,7 @@ npm run check --prefix site
 ## 内容和版本
 
 - 首页企业工作台使用根包版本，安装包、SHA256SUMS 和 SOURCE_COMMIT 由 `package-sdk.sh` 生成到站点的 `downloads/`。这是 main 滚动快照，和下面的固定预览版分别维护。
-- `npm.json` 单独记录 Node.js 候选包版本、已验证的源码提交和 npm 上架状态。`published: false` 且候选版本与 `preview.json` 一致时，中英文首页与预览页提供 GitHub 的 TGZ 下载、SHA256SUMS 和本地安装命令。若 GitHub 预览版尚未跟进，页面提供固定提交的构建命令。仅在从 npm 回读精确版本和 `next` 标签、核对包完整性并完成干净安装验证后，将 `published` 改为 `true`，同步更新安装文档并重新构建。GitHub 下载与在线生成项目仍使用 `preview.json`。
+- `npm.json` 单独记录 Node.js 发布版本、已验证的源码提交和 npm 上架状态（当前 `0.1.0` 已发布至 `latest`，`published: true`）。`published: false` 时，中英文首页与预览页自动回退为 GitHub TGZ 下载或固定提交源码构建命令。GitHub 离线预览资产与在线生成项目仍使用 `preview.json`。
 - `content.mjs` 管理导航顺序、中文和英文标题。首页的 `plugin-finder.mjs` 使用发布回执生成示例，访客搜索时再读取与项目生成器共用的 `plugin-pins.json`。参考页复用 `docs/`、客户端 README 和 OpenAPI 文档。部分技术参考保留原文的双语编排。
 - `articles/` 每个主题使用 `name.md` 和 `name.en.md`。标题由模板生成。文章里的文件链接相对源文档书写，构建器会转换成站内链接或 GitHub 源码链接。
 - `preview.json` 指定已经发布的 GitHub 预览版本和四个文件的哈希。发布新版本后，对照该版本的 SHA256SUMS、仓库文档和实测结果再更新。不要使用可变的 latest 地址。知识库验收台、调用记录与 `preview/plugins/offline.html` 保留发布原件。在线市场从校验通过的目录读取 JSON，使用 SDK 渲染器加入项目生成入口。

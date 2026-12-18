@@ -1,6 +1,6 @@
 # App market and Agent studio
 
-Start from nine general templates, connect nodes on a freeform canvas and [publish to an employee page, API or portal](publishing.md). The console ships in the 0.1.0 rolling build and runs on your machine. The site hosts documentation and downloads only.
+Start from nine general templates, connect nodes on a freeform canvas and [publish to an employee page, API or portal](publishing.md). The console ships in `@yuhangwu97/dsh-app-sdk@0.1.0` and runs on your machine. The site hosts documentation and downloads only.
 
 ## Run locally
 
@@ -13,10 +13,10 @@ npm run studio -- --port 18874 --app-port 18875
 
 To retain apps, documents and runs, use the [persistent deployment wizard](studio-deploy.md).
 
-In an existing Node.js project, install the rolling package directly.
+In an existing Node.js project, install `@yuhangwu97/dsh-app-sdk` directly from npm.
 
 ```sh
-npm install --ignore-scripts https://yuhangwu97.github.io/dsh-app-sdk/downloads/yuhangwu97-dsh-app-sdk-0.1.0.tgz
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.1.0
 npx --no-install dsh-app console --studio --port 18874 --app-port 18875
 ```
 
@@ -24,7 +24,7 @@ Open `http://127.0.0.1:18874/#market`. Omit the port flags to get available port
 
 ## Build a workflow on the canvas
 
-1. Choose 云帆科技 and the administrator role 管理员. Install 工单分流 with ID `triage` and open the editor. Each installation needs a unique ID within its tenant.
+1. Choose Tenant A and the administrator role 管理员. Install 工单分流 with ID `triage` and open the editor. Each installation needs a unique ID within its tenant.
 2. Select the condition and preview `申请退款` to follow the refund path. Compare with `查询物流`. Both paths lead to manual review. Previews create no approval.
 3. Drag nodes to change their positions. Select the plus below a node and click a target to connect it. Disconnect or swap paths in the inspector. Pan the background, zoom, fit, undo or auto-arrange.
 4. Save a draft and reload. Publish and open the [release center](publishing.md) to run as an employee. New drafts leave the live revision unchanged. Restore the live graph to the canvas or export its JSON. Grants and plugin code are excluded. Import the file into the [private catalog](exchange.md) or save a template directly from a saved draft.
@@ -98,7 +98,7 @@ await admin.apply(who, { type: 'flow', id, steps, publish: true, version })
 
 ## runStudio
 
-Install `expense` in both companies and preview `差旅报销`. The same document ID returns a 30-day deadline for 云帆科技 and 15 days for 北辰制造. Sign in again when switching tenants.
+Install `expense` in both tenants and preview `差旅报销`. The same document ID returns a 30-day deadline for Tenant A and 15 days for Tenant B. Sign in again when switching tenants.
 
 Use 1–16 nodes in a connected, acyclic graph with one entry and one exit. Each node has a unique `id`, integer `x` and `y` between 0 and 4000, and target IDs in `next`. Omitting all four fields on every step preserves legacy sequential execution.
 

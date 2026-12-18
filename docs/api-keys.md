@@ -4,7 +4,7 @@ Give a backend service access to one published application under one member in o
 
 ## Make the first call
 
-1. Follow the [Studio guide](studio.md) to start `npm run studio`. Sign in as the administrator of 云帆科技, install 会议纪要 and publish it on the canvas. Note the application ID. The demo tenant is `demo` and its employee service authorizes only `yan`.
+1. Follow the [Studio guide](studio.md) to start `npm run studio`. Sign in as the administrator of Tenant A, install 会议纪要 and publish it on the canvas. Note the application ID. The demo tenant is `demo` and its employee service authorizes only `yan`.
 2. In **API Key 管理** select **创建 API Key**. Name the integration, choose an application and an active member, then set a lifetime. For production use a dedicated member with only the permissions the service needs.
 3. Select **显示并选中** and transfer the credential to a server-side secret manager. It cannot be retrieved after closing the dialog. Keep credentials out of screenshots, source code and client bundles.
 4. Inject `STUDIO_APP_KEY` into a trusted Node.js process. Replace `summary` with your installation ID. Use the employee service’s HTTPS origin in production.

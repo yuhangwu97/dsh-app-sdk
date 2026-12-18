@@ -4,7 +4,7 @@ Administrators can install, upgrade, lock and remove host-reviewed releases inde
 
 ## Try it locally
 
-1. Start the [app studio](studio.md), sign in as an administrator of 云帆科技 and open `/#plugins`. Choose 纪要排版 from 受信目录, click 安装插件 and select `1.0.0`. Review the fingerprints before installing.
+1. Start the [app studio](studio.md), sign in as an administrator of Tenant A and open `/#plugins`. Choose 纪要排版 from 受信目录, click 安装插件 and select `1.0.0`. Review the fingerprints before installing.
 2. Approve the installed extension with 批准授权. Add a plugin step using `format-notes` on the canvas. Previews skip external executors. Publish the app and submit multiple lines on its employee page to see bullet points.
 3. Choose 锁定版本 to block upgrades and removal. Revocation remains available. Unlock and upgrade to `1.1.0`. The old grant is revoked and any production app using it goes offline. Approve again and republish to see numbered lines.
 4. Use 卸载 to review affected apps and remove the tenant installation. Drafts remain available. The other tenant's bindings stay intact.

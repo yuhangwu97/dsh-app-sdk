@@ -4,7 +4,7 @@
 
 ## 同企业复用草稿
 
-1. 按[画布指南](studio.zh-CN.md)启动工作台，用云帆科技管理员安装「工单分流」，保留应用 ID `triage`，在画布保存草稿。
+1. 按[画布指南](studio.zh-CN.md)启动工作台，用示例租户 A 管理员安装「工单分流」，保留应用 ID `triage`，在画布保存草稿。
 2. 进入「私有市场」`/#exchange`，点击「从草稿创建」。选择已保存的应用，填写模板 ID `triage-v1` 和名称。检查全部节点、角色任务、子流程与内嵌指令，确认不含敏感内容。
 3. 在「企业模板」中展开「检查编排与摘要」。点击「安装草稿」，分配新应用 ID `triage-copy`。页面默认分配 0 预算。安装会占用企业应用名额，员工暂时不能运行。
 4. 在 [Agent 编排](studio.zh-CN.md)打开新草稿，核对[插件版本与授权](extensions.zh-CN.md)、[检索来源](library.zh-CN.md)、[模型与费用](model-center.zh-CN.md)。试运行后按[发布指南](publishing.zh-CN.md)上线。再次复用时分配不同应用 ID。
@@ -13,7 +13,7 @@
 
 ## 在线定向分发
 
-本机演示允许 `demo` 与 `north` 相互共享。发送方在模板卡片点击「分发」，选择 `north` 并确认。切换到北辰制造管理员，打开「私有市场 → 其他企业共享」，核对来源、指令和摘要，点击「收录模板」。为副本指定本企业模板 ID，再从「企业模板」安装草稿。
+本机演示允许 `demo` 与 `north` 相互共享。发送方在模板卡片点击「分发」，选择 `north` 并确认。切换到示例租户 B 管理员，打开「私有市场 → 其他企业共享」，核对来源、指令和摘要，点击「收录模板」。为副本指定本企业模板 ID，再从「企业模板」安装草稿。
 
 生产环境由宿主将两个控制台注册到同一个 [createMultiTenantConsoleHandler](studio.zh-CN.md#createmultitenantconsolehandler)。下例使用两家已开户企业各自的存储。仅 `east` 可向 `north` 分发，反向需另行配置。使用 [openEnterpriseHost](onboarding.zh-CN.md) 或 `createStudioHost` 时，在发送方租户条目设置同名字段。
 

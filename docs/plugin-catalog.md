@@ -6,7 +6,7 @@
 
 ## Install in an application
 
-Install the SDK tarball first. Run the following in an npm project with a `package.json`. Review packages and probe inputs before executing them.
+Install `@yuhangwu97/dsh-app-sdk` first (`npm install @yuhangwu97/dsh-app-sdk`). Run the following in an npm project with a `package.json`. Review packages and probe inputs before executing them.
 
 ```sh
 npx --no-install dsh-app plugins search
