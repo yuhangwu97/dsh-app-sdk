@@ -42,10 +42,61 @@ from ._protocol import (
     _validate_metrics_token,
     _validate_request_id,
 )
+from .agent import (
+    Agent,
+    AgentResult,
+    DeepSeekModel,
+    ModelResponse,
+    OpenAIModel,
+    ScriptedModel,
+    Skill,
+    ToolCall,
+    create_agent,
+    skill,
+)
 from .async_client import AsyncDshClient
+from .dsh_bridge import DSHBridgeServer
+from .durable import (
+    CheckpointStore,
+    DurableAction,
+    DurableContext,
+    DurableProgress,
+    DurableStatus,
+    DurableWorkflow,
+    MemoryCheckpointStore,
+    Review,
+    ReviewDecision,
+    durable_workflow,
+)
+from .knowledge import (
+    AnswerCandidate,
+    DocumentRevisionConflict,
+    Knowledge,
+    MarkdownDocument,
+    MarkdownKnowledge,
+    TextDocument,
+    TextKnowledge,
+    aask_knowledge,
+    ask_knowledge,
+    assert_sources,
+    keywords,
+    markdown_knowledge,
+    scan_markdown,
+    text_knowledge,
+)
+from .runtime import (
+    AppError,
+    BusinessTool,
+    ErrorCode,
+    Principal,
+    ToolContext,
+    identity,
+    tool,
+)
 from .workflow import AsyncWorkflow, Step, StepError, Workflow
 
 __all__ = [
+    # HTTP Gateway Client & Local Workflows
     "Client",
     "AsyncDshClient",
     "ClientError",
@@ -68,6 +119,52 @@ __all__ = [
     "StepError",
     "Workflow",
     "AsyncWorkflow",
+    # In-Process Runtime & Business Tools
+    "AppError",
+    "ErrorCode",
+    "Principal",
+    "identity",
+    "ToolContext",
+    "BusinessTool",
+    "tool",
+    # In-Process Models, Agent & Local DSH Bridge
+    "DeepSeekModel",
+    "OpenAIModel",
+    "ScriptedModel",
+    "ToolCall",
+    "ModelResponse",
+    "Skill",
+    "skill",
+    "AgentResult",
+    "Agent",
+    "create_agent",
+    "DSHBridgeServer",
+    # In-Process Knowledge & Cited Q&A
+    "Knowledge",
+    "DocumentRevisionConflict",
+    "TextDocument",
+    "TextKnowledge",
+    "text_knowledge",
+    "MarkdownDocument",
+    "MarkdownKnowledge",
+    "markdown_knowledge",
+    "keywords",
+    "scan_markdown",
+    "AnswerCandidate",
+    "assert_sources",
+    "ask_knowledge",
+    "aask_knowledge",
+    # In-Process Durable Workflows
+    "CheckpointStore",
+    "MemoryCheckpointStore",
+    "DurableAction",
+    "DurableStatus",
+    "ReviewDecision",
+    "Review",
+    "DurableProgress",
+    "DurableContext",
+    "DurableWorkflow",
+    "durable_workflow",
 ]
 
 _Result = TypeVar("_Result")
