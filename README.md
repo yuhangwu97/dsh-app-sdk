@@ -81,18 +81,21 @@ npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}' 
 
 <a id="三语言能力一览"></a><a id="three-language-sdk"></a>
 
-## 三语言 SDK
+## 三语言 SDK（进程内直调 · 统一网关双模式）
 
-**TypeScript、Go、Python** 三大语言均支持**进程内直接调用**与**多租户 HTTP/SSE 网关**双模式；在网关模式下由 Node.js 宿主统一保管模型密钥与租户授权，三语言对等覆盖 `run` / `chat` / `team` / `search` / `ask` / `sync` 六大操作、SSE 进度流、并发工作流、409 部分同步回执与运维探针（完整矩阵见[客户端兼容性](docs/client-compatibility.md)）：
+**TypeScript、Go、Python** 三大语言均支持两种一等接入模式（完整矩阵见[客户端兼容性](docs/client-compatibility.md)）：
 
-| 语言 / 运行时 | 接入方式与客户端 | 核心能力 | 文档与示例 |
+- **进程内模式（In-Process Mode，零 Node.js 依赖）：** Go（1.22+）与 Python（3.10+）均为纯标准库零外部依赖实现，直接在业务进程内运行受权业务工具、原生工具调用 Agent、租户/ACL 知识库与引用复核、持久化审批与回执对账工作流，并可选通过本机回环桥（Go `StartDSHBridge` / Python `DSHBridgeServer`）隔离运行 DSH 子进程插件。
+- **HTTP 网关模式（HTTP Gateway Mode）：** 由 Node.js 宿主统一保管模型密钥与租户授权，三语言对等覆盖 `run` / `chat` / `team` / `search` / `ask` / `sync` 六大操作、SSE 进度流、并发工作流、409 部分同步回执与运维探针。
+
+| 语言 / 运行时 | 进程内模式（零网关 / 零外部依赖） | HTTP 网关模式 | 文档与示例 |
 | --- | --- | --- | --- |
-| **TypeScript / Node.js 24.9+** | 进程内直调 + 多租户 HTTP 网关 | `createAgent` · `dag()` · `durableWorkflow()` · 原生 SSE · OTel | [Node.js 指南](docs/node-api.zh-CN.md) · [客服示例](examples/templates/support.mjs) |
-| **Go 1.22+** | 进程内直调 + 标准库网关客户端 `clients/go` | 本地直调运行时 · 6 大网关接口 · `Workflow` / `Parallel` · SSE · 409 回执 | [Go SDK](clients/go/README.md) · [工作流示例](clients/go/examples/workflow/main.go) |
-| **Python 3.10+** | 进程内直调 + 同步 `Client` / `asyncio` `AsyncDshClient` | 本地直调运行时 · 6 大网关接口 · 同步/异步 `Workflow` · SSE · `SyncConflictError` | [Python SDK](clients/python/README.md) · [工作流示例](clients/python/examples/workflow.py) |
-| **其他语言（HTTP）** | [OpenAPI 3.1](docs/openapi.json) 契约 | 全网关 REST / SSE · `reportPartial` · `/healthz` `/readyz` `/metrics` | [HTTP 协议](docs/http.md#中文说明) · [兼容矩阵](docs/client-compatibility.md) |
+| **TypeScript / Node.js 24.9+** | `tool` · `createAgent` · `askKnowledge` · `dag()` · `durableWorkflow` · 回环 DSH 桥 | 多租户 HTTP/SSE 宿主 · 6 大接口 · `/healthz` `/readyz` `/metrics` · OTel | [Node.js 指南](docs/node-api.zh-CN.md) · [客服示例](examples/templates/support.mjs) |
+| **Go 1.22+** | `NewTool` · `NewAgent` · `AskKnowledge` · `NewDurableWorkflow` · `StartDSHBridge` | 标准库 `Client` · 6 大接口 · `Workflow` / `Parallel` · SSE · `AsSyncConflict` | [Go SDK](clients/go/README.md) · [进程内示例](clients/go/examples/inprocess/main.go) · [网关示例](clients/go/examples/workflow/main.go) |
+| **Python 3.10+** | `tool` · `create_agent` · `ask_knowledge` · `durable_workflow` · `DSHBridgeServer`（同步/异步） | 同步 `Client` / `asyncio` `AsyncDshClient` · 6 大接口 · `AsyncWorkflow` · `SyncConflictError` | [Python SDK](clients/python/README.md) · [进程内示例](clients/python/examples/inprocess.py) · [网关示例](clients/python/examples/workflow.py) |
+| **其他语言（HTTP）** | 不适用（仅网关契约） | [OpenAPI 3.1](docs/openapi.json) REST / SSE · `reportPartial` · `/healthz` `/readyz` `/metrics` | [HTTP 协议](docs/http.md#中文说明) · [兼容矩阵](docs/client-compatibility.md) |
 
-> 跨进程重启可恢复的人工审批由 Node.js 宿主侧[持久化工作流](docs/durable.md)托管；知识写入（`sync`）默认关闭，需显式授权开启。
+> 进程内模式下三语言均原生支持 CAS 检查点与 `reconcileOnError` 回执对账持久化审批流；接入共享 HTTP 网关时，跨服务共享的 PostgreSQL 持久化审批与模型密钥集中在 Node.js 宿主托管，知识写入（`sync`）默认关闭且需显式授权。
 
 <a id="核心优势"></a><a id="核心架构边界"></a>
 

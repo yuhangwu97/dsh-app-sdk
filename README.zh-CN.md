@@ -144,14 +144,14 @@ npm start -- 差旅报销
 
 下表描述 [0.1.0 三语言 SDK 能力矩阵](docs/client-compatibility.md)。Go 模块可通过 `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.1.0` 安装；Python 包当前通过 GitHub Releases 离线归档或源码构建安装（尚未发布至 PyPI）。
 
-| 技术栈 | 进程内直调与网关 6 接口 | SSE 进度流 | 并发工作流 | 409 部分同步回执 | 健康 / 指标 / 追踪 | 接入文档与示例 |
+| 技术栈 | 进程内直调（零外部依赖） | 网关 6 接口与 SSE | 并发与持久化工作流 | 409 部分同步回执 | 健康 / 指标 / 追踪 | 接入文档与示例 |
 | --- | --- | --- | --- | --- | --- | --- |
-| **TypeScript / Node.js** | 进程内直调 + HTTP 宿主 | 原生 SSE 发射 | `dag()` + `durableWorkflow()` | `reportPartial` | `/healthz` `/readyz` `/metrics` + OTel | [Node.js SDK](docs/node-api.zh-CN.md) · [插件调用示例](README.md#10-秒看懂代码) |
-| **Go (1.22+)** | 进程内直调 + 网关 `Run/Chat/Team/Search/Ask/Sync` | 回调流式 | `Workflow` + `Parallel` / `ParallelStep` | `ReportPartial` + `AsSyncConflict` | `Healthz/Readyz/Metrics` + `WithRequestID` | [Go SDK](clients/go/README.md) · [工作流示例](clients/go/examples/workflow/main.go) |
-| **Python (3.10+)** | 进程内直调 + 同步 `Client` / `AsyncDshClient` (`asyncio`) | 同步/异步回调 | `Workflow` & `AsyncWorkflow` (`step/branch/parallel`) | `report_partial` + `SyncConflictError` | `healthz/readyz/metrics` + `request_id` | [Python SDK](clients/python/README.md) · [工作流示例](clients/python/examples/workflow.py) |
-| **其他语言（HTTP）** | [OpenAPI 3.1](docs/openapi.json) 全接口 | `Accept: text/event-stream` | 宿主另行提供审批 API | `reportPartial: true` | `GET /healthz` `/readyz` `/metrics` | [接口约定](docs/http.md#中文说明) · [兼容矩阵](docs/client-compatibility.md) |
+| **TypeScript / Node.js** | `tool` / `createAgent` / `askKnowledge` / `durableWorkflow` / DSH 桥 | HTTP 宿主 + 原生 SSE | `dag()` + `durableWorkflow()` | `reportPartial` | `/healthz` `/readyz` `/metrics` + OTel | [Node.js SDK](docs/node-api.zh-CN.md) · [插件调用示例](README.md#10-秒看懂代码) |
+| **Go (1.22+)** | `NewTool` / `NewAgent` / `AskKnowledge` / `NewDurableWorkflow` / `StartDSHBridge` | `Run/Chat/Team/Search/Ask/Sync` + 回调 SSE | `Workflow` + `Parallel` + `NewDurableWorkflow` | `ReportPartial` + `AsSyncConflict` | `Healthz/Readyz/Metrics` + `WithRequestID` | [Go SDK](clients/go/README.md) · [进程内示例](clients/go/examples/inprocess/main.go) · [网关示例](clients/go/examples/workflow/main.go) |
+| **Python (3.10+)** | `tool` / `create_agent` / `ask_knowledge` / `durable_workflow` / `DSHBridgeServer` | 同步 `Client` / `AsyncDshClient` (`asyncio`) + SSE | `Workflow` / `AsyncWorkflow` + `durable_workflow` | `report_partial` + `SyncConflictError` | `healthz/readyz/metrics` + `request_id` | [Python SDK](clients/python/README.md) · [进程内示例](clients/python/examples/inprocess.py) · [网关示例](clients/python/examples/workflow.py) |
+| **其他语言（HTTP）** | 不适用 | [OpenAPI 3.1](docs/openapi.json) + `Accept: text/event-stream` | 宿主另行提供审批 API | `reportPartial: true` | `GET /healthz` `/readyz` `/metrics` | [接口约定](docs/http.md#中文说明) · [兼容矩阵](docs/client-compatibility.md) |
 
-> SSE 传输状态、心跳及最终结果或错误。Go 和 Python 的本地工作流（`Step` / `Branch` / `Parallel`）在调用方进程执行，跨进程重启可恢复的人工审批流由 Node.js 宿主侧 [持久化工作流](docs/durable.md) 托管。知识写入（`sync`）默认关闭，开启后仍由服务端强制绑定租户、来源与读者范围。
+> 进程内模式下，TypeScript、Go 与 Python 均原生支持带 CAS 检查点与 `reconcileOnError` 回执对账的持久化审批流；接入共享 HTTP 网关时，跨服务共享的 PostgreSQL 检查点与模型凭据由 Node.js 宿主侧[持久化工作流](docs/durable.md)托管。SSE 传输状态、心跳及最终结果或错误；知识写入（`sync`）默认关闭，开启后仍由服务端强制绑定租户、来源与读者范围。
 
 ## 接入已有企业资产
 

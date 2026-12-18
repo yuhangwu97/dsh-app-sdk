@@ -14,7 +14,7 @@ const result = await gateway.ask(
 
 The retrieval service receives just `returns`. The model sees the specific question and permitted passages. A separately authorized order tool reports that delivery took place three days ago. Its output schema keeps the address out of the model request. A calculator plugin subtracts three from the seven-day window, leaving four days.
 
-The existing platform continues to ingest, split and rank documents. The SDK reads its index through an adapter. Go, Python and Java services can use their application sessions to call the same gateway.
+The existing platform continues to ingest, split and rank documents. The SDK reads its index through an adapter. Go and Python services can use their application sessions to call the same gateway.
 
 ## Connect an existing dataset
 

@@ -144,8 +144,10 @@ function demo(t, full = false) {
 }
 
 export function articleCard(c, item, i) {
-  const { t, home } = c
-  return `<a class="article-card c${i}" href="${home}articles/${item.id}/"><div class="art" aria-hidden="true">${illustration(i)}</div><span>${t(...item.topic)}${icon('arrow')}</span><h3>${t(...item.title)}</h3><p>${t(...item.blurb)}</p></a>`
+  const { t, home, esc } = c
+  const variant = (i + Math.floor(i / 3)) % 3
+  const readTime = item.readTime ? `<span class="article-time">${esc(t(...item.readTime))}</span>` : ''
+  return `<a class="article-card c${variant}" href="${home}articles/${item.id}/"><div class="art" aria-hidden="true">${illustration(variant)}</div><div class="article-meta"><span class="article-topic">${esc(t(...item.topic))}</span><span class="article-meta-right">${readTime}${icon('arrow')}</span></div><h3>${esc(t(...item.title))}</h3><p>${esc(t(...item.blurb))}</p></a>`
 }
 
 function illustration(i) {
@@ -161,7 +163,8 @@ function illustration(i) {
 
 export function readingList(c) {
   const { t, articles } = c
-  return `<main class="wrap compact" id="main"><div class="intro"><span class="eyebrow">ENGINEERING / DSH</span><h1>${t('技术文章', 'Engineering notes')}</h1><p>${t('沿着一个具体问题读代码。每篇都配有可复现的操作、预期结果和故障排查方法。', 'Explore the code behind a concrete use case. Each guide includes commands, expected results and failure cases.')}</p></div><div class="article-grid">${articles.map((a, i) => articleCard(c, a, i)).join('')}</div></main>`
+  const count = articles.length
+  return `<main class="wrap compact" id="main"><div class="intro"><span class="eyebrow">ENGINEERING / DSH · ${count} ${t('篇深潜', 'DEEP DIVES')}</span><h1>${t('技术文章', 'Engineering notes')}</h1><p>${t('沿着具体工程问题读源码：覆盖零信任运行时、TOCTOU 撤权、PostgreSQL FORCE RLS、持久化对账、5 层架构治理与多语言可观测性。', 'Explore the source code behind concrete engineering problems: zero-trust runtime, TOCTOU revocation, PostgreSQL FORCE RLS, durable receipts, 5-layer governance and polyglot observability.')}</p></div><div class="article-grid">${articles.map((a, i) => articleCard(c, a, i)).join('')}</div></main>`
 }
 
 const archiveName = (version) => 'yuhangwu97-dsh-app-sdk-' + version + '.tgz'

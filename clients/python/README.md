@@ -29,7 +29,7 @@ from dsh_app_sdk import (
     tool,
 )
 
-alice = Principal(tenant="acme", user="alice")
+lin = Principal(tenant="shop", user="lin")
 
 lookup_order = tool(
     name="lookup_order",
@@ -40,7 +40,7 @@ lookup_order = tool(
         "required": ["order_id"],
         "additionalProperties": False,
     },
-    authorize=lambda who, data: who.tenant == "acme",
+    authorize=lambda who, data: who.tenant == "shop",
     execute=lambda data, ctx: {"order_id": data["order_id"], "status": "shipped"},
 )
 
@@ -54,8 +54,8 @@ agent = create_agent(
 )
 
 # Sync or asyncio:
-result = agent.run("Check order A41", alice)
-# result = await agent.arun("Check order A41", alice)
+result = agent.run("Check order A41", lin)
+# result = await agent.arun("Check order A41", lin)
 print(result.text, result.receipts, result.model_calls, result.usage)
 ```
 
@@ -71,7 +71,7 @@ When integrating a local DSH plugin subprocess, `DSHBridgeServer` binds an ephem
 ```python
 from dsh_app_sdk import DSHBridgeServer
 
-with DSHBridgeServer([lookup_order], model, alice, max_model_calls=8) as bridge:
+with DSHBridgeServer([lookup_order], model, lin, max_model_calls=8) as bridge:
     child_env = bridge.child_env()      # APP_BRIDGE, APP_TOKEN, APP_MODEL_TOKEN (no real API key)
     patch = bridge.patch_config()       # Disables shell/fs tools and mounts business-tools
 ```
@@ -84,10 +84,10 @@ from dsh_app_sdk import ask_knowledge, markdown_knowledge  # async: aask_knowled
 kb = markdown_knowledge()
 kb.upsert(
     {
-        "tenant": "acme",
+        "tenant": "shop",
         "id": "returns-policy",
         "revision": "rev-1",
-        "readers": ["alice"],
+        "readers": ["lin"],
         "markdown": "# Return Policy\n\nItems may be returned within 30 days. 退货期限为30天。",
     }
 )
@@ -97,7 +97,7 @@ answer = ask_knowledge(
     knowledge=kb,
     query="退货期限",
     question="How long do I have to return an item?",
-    principal=alice,
+    principal=lin,
     validate_answer=lambda cand: "30 days" in cand.answer,
 )
 print(answer["answer"], answer["citations"])
@@ -111,18 +111,18 @@ print(answer["answer"], answer["citations"])
 ```python
 from dsh_app_sdk import MemoryCheckpointStore, Review, durable_workflow
 
-store = MemoryCheckpointStore(tenant="acme")
+store = MemoryCheckpointStore(tenant="shop")
 flow = (
-    durable_workflow("order-refund", "1", store, authorize=lambda a: a["owner"].tenant == "acme")
+    durable_workflow("order-refund", "1", store, authorize=lambda a: a["owner"].tenant == "shop")
     .step("prepare", lambda data, ctx: {"order_id": data["order_id"], "amount": data["amount"]})
     .approval("manager", lambda state, review: review["reviewer"].user == "manager-bob")
     .step("refund", issue_refund, reconcile_on_error=True, read_receipt=read_refund_receipt)
 )
 
-p1 = flow.start("run-41", {"order_id": "A41", "amount": 99}, alice)
-p2 = flow.review("run-41", alice, Review(step="manager", reviewer=bob, decision="approve"))
-p3 = flow.reconcile("run-41", alice, {"step": "refund", "attempt": 1})
-output = flow.result("run-41", alice)
+p1 = flow.start("run-41", {"order_id": "A41", "amount": 99}, lin)
+p2 = flow.review("run-41", lin, Review(step="manager", reviewer=bob, decision="approve"))
+p3 = flow.reconcile("run-41", lin, {"step": "refund", "attempt": 1})
+output = flow.result("run-41", lin)
 ```
 
 Every `durable_workflow` method also has an `asyncio` counterpart (`astart`, `areview`, `aresume`, `aretry`, `areconcile`, `astatus`, `aresult`), computes a SHA-256 `plan` digest and deterministic `idempotency_key`, persists state via thread-safe CAS, and rechecks historical approvals on every load/resume.

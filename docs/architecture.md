@@ -122,11 +122,14 @@ Verified against `node scripts/check-layers.mjs --json` (`119` files, `580` inte
 Enterprise agent applications must execute DeepSeek Harness (DSH) agent loops and optional DSH plugins while protecting upstream LLM API keys, database connection pools, host session tokens, and privileged business logic. Passing those credentials directly into the DSH runtime environment would expose secrets to any loaded plugin, debug log, or prompt-influenced tool call.
 
 #### Decision
-Run each DSH invocation as an isolated child process backed by an ephemeral per-run `127.0.0.1` HTTP bridge owned by the host process:
+Run each DSH invocation as an isolated child process backed by an ephemeral per-run `127.0.0.1` HTTP bridge owned by the host process (implemented identically in TypeScript [`src/runtime/runner.ts`](../src/runtime/runner.ts), pure-stdlib Go [`clients/go/dsh_bridge.go`](../clients/go/dsh_bridge.go) `StartDSHBridge` / `RunWithDSHBridge`, and pure-stdlib Python [`clients/python/dsh_app_sdk/dsh_bridge.py`](../clients/python/dsh_app_sdk/dsh_bridge.py) `DSHBridgeServer`):
 1. The host spawns DSH with a minimal environment (`HOME`, `PATH`, `TMPDIR`, ephemeral `APP_BRIDGE`, and per-run random UUID bearer tokens `APP_TOKEN` and `APP_MODEL_TOKEN`). Real model API keys, database pools, and user sessions never enter the child environment.
 2. A generated `0600` `service.patch.yml` disables built-in `persistent-bash`, `persistent-pwsh`, `tool-fs`, and `tool-working-directory`, and injects [`src/runtime/bridge.js`](../src/runtime/bridge.js) as the thin tool proxy inside the child.
 3. The host proxies model streaming calls (injecting the real upstream API key only on the host side) and verifies the advertised tool inventory (`checkToolInventory`) on turn 0.
 4. Business tool calls travel back over `POST /invoke` to the host, where [`src/runtime/tool.ts`](../src/runtime/tool.ts) enforces `.strict()` Zod input parsing, host `authorize(principal, args)`, mid-flight `checkAccess()`, and bounded `<= 64,000`-byte Zod output validation.
+
+#### References across languages
+The same zero-dependency security invariants (bounded tool schemas, mid-flight `CheckAccess` / `check_access`, TOCTOU citation reloads, CAS durable checkpoints with `reconcileOnError`, and optional loopback DSH bridging) are available both **in-process** in pure-stdlib Go (`clients/go/`) and Python (`clients/python/`) with zero Node.js required, and over the shared **HTTP/SSE gateway** (`src/gateway/http.ts`). See [Client Compatibility](client-compatibility.md).
 
 #### Consequences & Trade-offs
 - **Positive:** Model keys, DB credentials, and host authorization code stay strictly inside the trusted host process; aborting a run immediately terminates the loopback bridge and prevents further tool dispatch.
@@ -229,7 +232,7 @@ DSH App SDK 将全部 119 个源码模块划分为 **5 层严格单向依赖架�
    - **L4 `src/tooling/**`（48 文件）：** `dsh-app` CLI、租户管理控制台与 Studio 后端、9 个行业试点、脚手架模板、企业与六项生产验收器以及插件市场管理。
    - **4 个根入口：** `src/index.ts`、`src/testing.ts`、`src/native.ts`、`src/cli.ts`（禁止被任何内部模块反向导入）。
 2. **五大核心工程决策（ADR）：**
-   - **ADR-001 宿主-子进程回环桥接：** 真实模型 API Key、数据库连接池、会话与业务工具执行留在宿主进程；子进程仅持单次随机回环令牌，且自动禁用 DSH 内置 shell/文件系统工具并校验首轮工具清单。
+   - **ADR-001 宿主-子进程回环桥接与三语言进程内对等：** 真实模型 API Key、数据库连接池、会话与业务工具执行留在宿主进程；子进程仅持单次随机回环令牌，且自动禁用 DSH 内置 shell/文件系统工具并校验首轮工具清单。该安全模型与工具/知识/持久化审批契约现已在 TypeScript、纯标准库 Go（`clients/go/`，`StartDSHBridge`）与纯标准库 Python（`clients/python/`，`DSHBridgeServer`）三语言进程内模式下对等实现，同时完整保留统一 HTTP/SSE 网关模式。
    - **ADR-002 全链路多点 TOCTOU 重验与引用重载：** 在准入、配额、模型调用、工具执行、记忆落盘、审计提交及答案校验前后持续复核身份与操作权限；问答输出前通过 `reload` + `assertSources` 对模型见过的所有段落（含未引用段落）逐一校验版本与正文。
    - **ADR-003 PostgreSQL `FORCE ROW LEVEL SECURITY` 与按用途拆分非特权账号：** 每个租户拆分为 `read` / `ingest` / `workflow` 三个非特权登录账号并绑定 `dsh_app.bindings`，数据库引擎层强制执行行级安全，禁止共享账号 `SET ROLE` 与 `BYPASSRLS`。
    - **ADR-004 基于下游回执对账的持久化工作流：** 采用原子 CAS 状态转移，绝不自动接管 `running` 或自动重试非幂等步骤；启用 `reconcileOnError: true` 后，超时/模糊失败保留在 `running`，待操作员确认原进程停止后按权威回执显式 `reconcile`。

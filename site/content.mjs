@@ -163,6 +163,7 @@ export const articles = [
       '追踪一次单位换算，看 SDK 怎样锁定版本、发现工具并核对执行回执。',
       'Follow a unit conversion through version pinning, tool discovery and execution receipts.',
     ],
+    readTime: ['6 分钟', '6 min read'],
   },
   {
     id: 'rag',
@@ -175,6 +176,7 @@ export const articles = [
       '从一次退货咨询出发，追踪文档授权、内容版本和答案引用。',
       'Trace document access, revisions and citations through a returns inquiry.',
     ],
+    readTime: ['5 分钟', '5 min read'],
   },
   {
     id: 'workflows',
@@ -187,6 +189,85 @@ export const articles = [
       '用售后和审批示例区分可重试的查询、需要确认的操作和重启后的恢复。',
       'Learn where to retry a read, request approval and resume after a restart.',
     ],
+    readTime: ['6 分钟', '6 min read'],
+  },
+  {
+    id: 'zero-trust-runtime',
+    topic: ['运行时安全', 'Runtime security'],
+    title: [
+      '零信任 Agent 运行时：宿主-子进程回环桥接与工具清单防注入',
+      'Zero-Trust Agent Runtime: Host-Child Loopback Bridge & Tool Inventory Enforcement',
+    ],
+    blurb: [
+      '拆解隔离临时目录、双 UUID 回环桥、checkToolInventory 校验、有界嵌套 Schema 与冷启动权衡。',
+      'Inside isolated temp workspaces, dual-UUID loopback bridges, checkToolInventory, bounded schemas and cold-start trade-offs.',
+    ],
+    readTime: ['8 分钟', '8 min read'],
+  },
+  {
+    id: 'toctou-revocation',
+    topic: ['访问控制', 'Access control'],
+    title: [
+      '防中途撤权（TOCTOU）：从 OAuth 自省到检索重排后的多点复核',
+      'Defending Against Mid-Flight Revocation (TOCTOU): From OAuth Introspection to Citation Reload',
+    ],
+    blurb: [
+      '追踪无缓存 RFC 7662 自省、多点 checkSession/checkAccess、全量引用重载与不可复制 reload Getter。',
+      'Trace uncached RFC 7662 introspection, multi-point checkSession/checkAccess, full citation reload and non-copyable reload getters.',
+    ],
+    readTime: ['8 分钟', '8 min read'],
+  },
+  {
+    id: 'postgres-rls',
+    topic: ['存储与隔离', 'Storage & isolation'],
+    title: [
+      'PostgreSQL FORCE RLS 与混合检索：数据库层多租户隔离实战',
+      'PostgreSQL FORCE RLS & Hybrid Retrieval: Database-Enforced Multi-Tenant Isolation',
+    ],
+    blurb: [
+      '剖析 FORCE RLS、角色绑定、事务咨询锁、汉字二元分词、pgvector RRF 混合检索及十万段规模实测边界。',
+      'Inside FORCE RLS, role bindings, advisory locks, Han bigrams, pgvector RRF hybrid search and 100k-passage scaling limits.',
+    ],
+    readTime: ['10 分钟', '10 min read'],
+  },
+  {
+    id: 'durable-receipts',
+    topic: ['持久化与对账', 'Durability & reconciliation'],
+    title: [
+      '拒绝盲目重试：持久化审批流与下游回执对账设计',
+      'Never Blindly Retry Side Effects: Durable Approvals & Downstream Receipt Reconciliation',
+    ],
+    blurb: [
+      '拆解计划摘要、CAS 认领、确定性幂等键、reconcileOnError 显式对账与批量同步部分冲突回执。',
+      'Plan digests, CAS claims, deterministic idempotency keys, explicit receipt reconciliation and partial sync conflict receipts.',
+    ],
+    readTime: ['8 分钟', '8 min read'],
+  },
+  {
+    id: 'five-layer-architecture',
+    topic: ['架构治理', 'Architecture'],
+    title: [
+      '如何治理 100+ 文件的 TypeScript SDK：5 层单向架构与零依赖 CI 门禁',
+      'Taming a 100+ File TypeScript SDK: 5-Layer Architecture & Zero-Dep CI Gate',
+    ],
+    blurb: [
+      '复盘拆解 9 文件运行时环与双向耦合的五个模式，以及零依赖静态守卫如何锁死 119 文件 0 违规。',
+      'Five surgical patterns that broke a 9-file runtime SCC and how a zero-dep CI guard locks 119 modules at zero cycles.',
+    ],
+    readTime: ['8 分钟', '8 min read'],
+  },
+  {
+    id: 'multi-language-observability',
+    topic: ['多语言与可观测', 'Polyglot & observability'],
+    title: [
+      '进程内直调与统一网关并进：TypeScript / Go / Python 对等契约与零依赖 OTel',
+      'In-Process & Gateway Parity: TypeScript / Go / Python + OpenAPI 3.1 & Zero-Dep OTel',
+    ],
+    blurb: [
+      '对比 Go/Python 零依赖进程内运行时与统一网关，剖析 SSE 终态错误、409 部分回执与无 PII 的 OTel/Prometheus。',
+      'Compare pure-stdlib Go/Python in-process runtimes and the shared gateway: SSE errors, 409 partial receipts and PII-free OTel/Prometheus.',
+    ],
+    readTime: ['8 分钟', '8 min read'],
   },
 ]
 const localizedDocs = new Set([

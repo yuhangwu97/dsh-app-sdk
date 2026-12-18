@@ -1,6 +1,9 @@
 多数企业的业务后端并不是纯 Node.js：核心交易与订单服务往往跑在 Go 上，数据管道与内部平台写在 Python 里，更多内部系统通过 OpenAPI 网关集成。如果把上游模型 API Key、知识库凭据和权限判断分别复制到每种语言的服务里，只要一个服务少做一次鉴权或漏了一处撤权复核，就会形成横向越权面。
 
-`dsh-app-sdk` 选择了更克制的边界：由一套 Node.js 租户网关集中持有模型密钥、数据库连接池和持续鉴权逻辑，向外暴露极窄的 HTTP + SSE + OpenAPI 3.1 契约；Go 与 Python 客户端只携带业务会话令牌，却在流式进度、冲突回执、并发编排、请求关联与运维探针上保持协议级对等。详细兼容矩阵与运维配置见[客户端兼容性](../../docs/client-compatibility.md)与[可观测性文档](../../docs/observability.md)。
+`dsh-app-sdk` 为多语言后端提供两条对称的接入路径：
+
+1. **进程内原生模式（零 Node.js 依赖）：** Go（1.22+）与 Python（3.10+）均已提供零外部依赖的标准库进程内运行时——直接在业务进程内运行宿主授权业务工具、工具调用 Agent、租户/ACL 知识库与引用复核、持久化审批与回执对账工作流，以及可选的本机回环 DSH 子进程桥接（Go `StartDSHBridge` / `RunWithDSHBridge`，Python `DSHBridgeServer`），适合独立微服务或无需额外部署网关的场景。
+2. **统一租户网关模式（HTTP + SSE + OpenAPI 3.1）：** 当多语言团队希望把模型密钥、数据库连接池和持续鉴权收口在单点时，由一套 Node.js 租户网关集中持有敏感凭据，Go 与 Python 客户端只携带业务会话令牌，在流式进度、冲突回执、并发编排、请求关联与运维探针上保持协议级对等。详细兼容矩阵与运维配置见[客户端兼容性](../../docs/client-compatibility.md)与[可观测性文档](../../docs/observability.md)。
 
 ## 一条极窄的网关契约：非 Node 服务永不触碰模型密钥
 
@@ -12,15 +15,16 @@
 
 网关在入口处做四道硬收敛：拒绝带查询字符串的路径、要求唯一的 `Authorization: Bearer <session>` 与未压缩的 UTF-8 `application/json`（默认上限 `65_536` 字节）、忽略客户端伪造的 `X-User` 等身份提示、并用 Zod 对输出做白名单投影（主动剥离执行轨迹、委派明细和记忆快照）。任何异常只映射为固定错误码表中的安全码，绝不透传后端堆栈。
 
-| 能力维度 | TypeScript 宿主 | [Go 客户端](../../clients/go/README.md) | [Python 客户端](../../clients/python/README.md) | [OpenAPI 3.1](../../docs/openapi.json) |
+| 能力维度 | TypeScript 宿主 | [Go SDK](../../clients/go/README.md) | [Python SDK](../../clients/python/README.md) | [OpenAPI 3.1](../../docs/openapi.json) |
 | --- | --- | --- | --- | --- |
-| 6 条业务路由 | 宿主托管与直调 | `Run`/`Chat`/`Team`/`Search`/`Ask`/`Sync` | 同步 `Client` + 零依赖 `AsyncDshClient` | 6 条 `POST` 完整 Schema |
+| 进程内原生运行时（零外部依赖） | `tool` / `createAgent` / `askKnowledge` / `durableWorkflow` | `NewTool` / `NewAgent` / `AskKnowledge` / `NewDurableWorkflow` / `StartDSHBridge` | `tool` / `create_agent` / `ask_knowledge` / `durable_workflow` / `DSHBridgeServer` | 不适用（仅网关契约） |
+| 6 条网关路由 | 宿主托管与直调 | `Run`/`Chat`/`Team`/`Search`/`Ask`/`Sync` | 同步 `Client` + 零依赖 `AsyncDshClient` | 6 条 `POST` 完整 Schema |
 | SSE 进度与流内错误 | `status`/`heartbeat`/`response`/`error` | `ProgressFunc` + `readEvents` | 同步/异步 `on_event` 回调 | 明确定义流内终态帧语义 |
 | 409 部分同步回执 | `reportPartial: true` + `SyncConflictError` | `ReportPartial: true` + `AsSyncConflict` | `report_partial=True` + `SyncConflictError` | `SyncConflict` 响应模型 |
-| 并发工作流 | `dag()` + 跨进程 [`durableWorkflow`](../../docs/durable.md) | `Workflow` + `Parallel` / `ParallelStep` | `Workflow` + `AsyncWorkflow.parallel` | 业务侧自行编排 |
+| 并发与持久化工作流 | `dag()` + [`durableWorkflow`](../../docs/durable.md) | `Workflow` + `Parallel` + `NewDurableWorkflow` | `Workflow` / `AsyncWorkflow.parallel` + `durable_workflow` | 业务侧自行编排 |
 | 探针与请求关联 | `/healthz` `/readyz` `/metrics` + `X-Request-Id` | `Healthz`/`Readyz`/`Metrics` + `WithRequestID` | `healthz`/`readyz`/`metrics` + `request_id` | 标准头与错误码映射 |
 
-跨进程重启可恢复的人工审批仍留在 Node.js 宿主侧的[持久化工作流](../../docs/durable.md)；Go 与 Python 的工作流引擎负责在调用方进程内做无状态的顺序、分支和受控并发编排。
+在进程内模式下，Go（[`clients/go/durable.go`](../../clients/go/durable.go)）与 Python（[`clients/python/dsh_app_sdk/durable.py`](../../clients/python/dsh_app_sdk/durable.py)）均原生支持带 CAS 检查点、SHA-256 计划摘要、历史审批复核与 `reconcileOnError` 回执对账的持久化工作流；接入共享 HTTP 网关时，跨服务共享的 PostgreSQL 检查点与模型凭据则集中在网关宿主侧，调用方通过轻量 `Workflow` / `Parallel` 编排无状态步骤。
 
 ## 两个跨语言最容易踩坑的协议细节
 

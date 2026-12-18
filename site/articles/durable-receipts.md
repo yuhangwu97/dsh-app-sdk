@@ -31,7 +31,7 @@ import { durableWorkflow, postgresCheckpointStore } from '@yuhangwu97/dsh-app-sd
 const ledger = durableWorkflow<{ voucherId: string; cents: number }>({
   name: 'erp-posting',
   version: '1',
-  store: postgresCheckpointStore({ tenant: 'acme', pool: workflowPool }),
+  store: postgresCheckpointStore({ tenant: 'shop', pool: workflowPool }),
   authorize: (scope) => checkRunAccess(scope),
 })
   .approval('finance', (draft, review) => canApproveVoucher(draft, review))

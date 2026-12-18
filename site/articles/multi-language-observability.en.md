@@ -1,6 +1,9 @@
 Most enterprise backends are not pure Node.js. Core order and billing services often run in Go, data pipelines and internal platforms run in Python, and other internal systems integrate over OpenAPI. Handing every service its own LLM API key, RAG credentials, and duplicated authorization checks multiplies the blast radius: one missed revocation check in any service opens a lateral access hole.
 
-`dsh-app-sdk` draws a narrower boundary. One Node.js tenant gateway owns model credentials, database pools, and continuous re-authorization, exposing a small HTTP + SSE + OpenAPI 3.1 contract. Go and Python clients carry only a business session bearer token, yet achieve protocol-level parity on SSE streaming, partial conflict receipts, bounded parallel workflows, request correlation, and operational probes. See [client compatibility](../../docs/client-compatibility.md) and [production observability](../../docs/observability.md) for the full reference matrices.
+`dsh-app-sdk` gives polyglot backends two symmetric integration paths:
+
+1. **In-process native mode (zero Node.js):** Both Go (1.22+) and Python (3.10+) ship pure-stdlib, zero-dependency in-process runtimes—running host-authorized business tools, native tool-calling agents, tenant/ACL knowledge with TOCTOU citation reloads, durable approval workflows with receipt reconciliation, and an optional ephemeral loopback DSH subprocess bridge (`StartDSHBridge` / `RunWithDSHBridge` in Go; `DSHBridgeServer` in Python) directly inside your service.
+2. **Shared tenant gateway mode (HTTP + SSE + OpenAPI 3.1):** When multiple services prefer a single credential boundary, one Node.js tenant gateway owns model credentials, database pools, and continuous re-authorization while Go and Python clients carry only a business session bearer token and keep full protocol parity on SSE streaming, partial conflict receipts, bounded parallel workflows, request correlation, and operational probes. See [client compatibility](../../docs/client-compatibility.md) and [production observability](../../docs/observability.md) for the full reference matrices.
 
 ## A narrow gateway contract: non-Node services never hold model keys
 
@@ -12,15 +15,16 @@ Most enterprise backends are not pure Node.js. Core order and billing services o
 
 The handler enforces four hard boundaries at ingress: exact paths with no query strings, a single `Authorization: Bearer <session>` header and uncompressed UTF-8 `application/json` capped at `65_536` bytes by default, zero trust in client identity hints such as `X-User`, and strict Zod output projection (stripping traces, delegation details, and memory snapshots). Failures map exclusively to an allowlisted `error.code` taxonomy with zero raw backend stack traces.
 
-| Capability | TypeScript host | [Go client](../../clients/go/README.md) | [Python client](../../clients/python/README.md) | [OpenAPI 3.1](../../docs/openapi.json) |
+| Capability | TypeScript host | [Go SDK](../../clients/go/README.md) | [Python SDK](../../clients/python/README.md) | [OpenAPI 3.1](../../docs/openapi.json) |
 | --- | --- | --- | --- | --- |
+| In-process runtime (zero ext. deps) | `tool` / `createAgent` / `askKnowledge` / `durableWorkflow` | `NewTool` / `NewAgent` / `AskKnowledge` / `NewDurableWorkflow` / `StartDSHBridge` | `tool` / `create_agent` / `ask_knowledge` / `durable_workflow` / `DSHBridgeServer` | N/A (gateway wire spec) |
 | Six gateway ops | Hosts & in-process APIs | `Run`, `Chat`, `Team`, `Search`, `Ask`, `Sync` | Sync `Client` + zero-dep `AsyncDshClient` | Full `POST` request/response schemas |
 | SSE progress & post-200 errors | Emits `status`, `heartbeat`, `response`, `error` | `ProgressFunc` + `readEvents` | Sync/async `on_event` callback | Documented terminal event contract |
 | 409 partial sync receipts | `reportPartial: true` + `SyncConflictError` | `ReportPartial: true` + `AsSyncConflict` | `report_partial=True` + `SyncConflictError` | `SyncConflict` response schema |
-| Local workflows | `dag()` + host [`durableWorkflow`](../../docs/durable.md) | `Workflow` + `Parallel` / `ParallelStep` | `Workflow` + `AsyncWorkflow.parallel` | Caller-owned orchestration |
+| Local & durable workflows | `dag()` + [`durableWorkflow`](../../docs/durable.md) | `Workflow` + `Parallel` + `NewDurableWorkflow` | `Workflow` / `AsyncWorkflow.parallel` + `durable_workflow` | Caller-owned orchestration |
 | Probes & correlation | `/healthz`, `/readyz`, `/metrics`, `X-Request-Id` | `Healthz`, `Readyz`, `Metrics`, `WithRequestID` | `healthz`, `readyz`, `metrics`, `request_id` | Standard headers & error codes |
 
-Restart-safe human approvals remain on the Node.js host via [`durableWorkflow`](../../docs/durable.md), while Go and Python workflow engines handle stateless sequential, branching, and bounded-concurrency graphs inside the caller process.
+In in-process mode, both Go ([`clients/go/durable.go`](../../clients/go/durable.go)) and Python ([`clients/python/dsh_app_sdk/durable.py`](../../clients/python/dsh_app_sdk/durable.py)) natively run durable approval workflows with CAS checkpoints, SHA-256 plan digests, historical approval rechecks, and `reconcileOnError` receipt lookup. In shared gateway mode, cross-service PostgreSQL checkpoints and model credentials stay centralized on the gateway host while caller processes use stateless `Workflow` / `Parallel` orchestration.
 
 ## Two protocol edges that separate real parity from thin wrappers
 

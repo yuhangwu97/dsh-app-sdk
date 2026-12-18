@@ -83,16 +83,19 @@ npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}' 
 
 ## 3-Language SDK (In-Process & Gateway)
 
-**TypeScript, Go, and Python** all support both **in-process direct execution** and the shared **multi-tenant HTTP/SSE gateway**. In gateway mode, the Node.js host holds model keys and enforces tenant grants across all 6 gateway operations (`run`, `chat`, `team`, `search`, `ask`, `sync`), SSE progress streaming, concurrent workflows, 409 partial sync receipts, and health/metrics probes ([compatibility matrix](docs/client-compatibility.md)):
+**TypeScript, Go, and Python** all support two first-class operating modes ([compatibility matrix](docs/client-compatibility.md)):
 
-| Stack / Runtime | Client & Transport | Key Capabilities | Docs & Examples |
+- **In-Process Mode (zero Node.js, pure stdlib in Go & Python):** Run host-authorized business tools, native tool-calling agents, tenant/ACL knowledge with TOCTOU citation reloads, durable approval workflows with receipt reconciliation, and an optional ephemeral loopback DSH subprocess bridge (`StartDSHBridge` in Go; `DSHBridgeServer` in Python) directly inside your service.
+- **HTTP Gateway Mode:** Centralize model keys, DB pools, and tenant grants inside one Node.js host across all 6 gateway operations (`run`, `chat`, `team`, `search`, `ask`, `sync`), SSE progress streaming, concurrent workflows, 409 partial sync receipts, and health/metrics probes.
+
+| Stack / Runtime | In-Process Mode (zero gateway / zero ext. deps) | HTTP Gateway Mode | Docs & Examples |
 | --- | --- | --- | --- |
-| **TypeScript / Node.js 24.9+** | In-process SDK + HTTP gateway host | `createAgent` · `dag()` · `durableWorkflow()` · Native SSE · OTel | [Node.js guide](docs/node-api.md) · [Support starter](examples/templates/support.mjs) |
-| **Go 1.22+** | In-process SDK + stdlib gateway client `clients/go` | Direct in-process runner · All 6 gateway ops · `Workflow` / `Parallel` · SSE · 409 receipts | [Go SDK](clients/go/README.md) · [Workflow example](clients/go/examples/workflow/main.go) |
-| **Python 3.10+** | In-process SDK + sync `Client` / `asyncio` `AsyncDshClient` | Direct in-process runner · All 6 gateway ops · Sync/Async `Workflow` · SSE · `SyncConflictError` | [Python SDK](clients/python/README.md) · [Workflow example](clients/python/examples/workflow.py) |
-| **Other languages (HTTP)** | [OpenAPI 3.1](docs/openapi.json) contract | Full REST / SSE gateway · `reportPartial` · `/healthz` `/readyz` `/metrics` | [HTTP contract](docs/http.md) · [Client matrix](docs/client-compatibility.md) |
+| **TypeScript / Node.js 24.9+** | `tool` · `createAgent` · `askKnowledge` · `dag()` · `durableWorkflow` · loopback DSH bridge | Multi-tenant HTTP/SSE host · 6 ops · `/healthz` `/readyz` `/metrics` · OTel | [Node.js guide](docs/node-api.md) · [Support starter](examples/templates/support.mjs) |
+| **Go 1.22+** | `NewTool` · `NewAgent` · `AskKnowledge` · `NewDurableWorkflow` · `StartDSHBridge` | Stdlib `Client` · 6 ops · `Workflow` / `Parallel` · SSE · `AsSyncConflict` | [Go SDK](clients/go/README.md) · [In-process example](clients/go/examples/inprocess/main.go) · [Gateway example](clients/go/examples/workflow/main.go) |
+| **Python 3.10+** | `tool` · `create_agent` · `ask_knowledge` · `durable_workflow` · `DSHBridgeServer` (sync & `asyncio`) | Sync `Client` / `asyncio` `AsyncDshClient` · 6 ops · `AsyncWorkflow` · `SyncConflictError` | [Python SDK](clients/python/README.md) · [In-process example](clients/python/examples/inprocess.py) · [Gateway example](clients/python/examples/workflow.py) |
+| **Other languages (HTTP)** | N/A (gateway wire spec) | [OpenAPI 3.1](docs/openapi.json) REST / SSE · `reportPartial` · `/healthz` `/readyz` `/metrics` | [HTTP contract](docs/http.md) · [Client matrix](docs/client-compatibility.md) |
 
-> Restart-safe human approvals live on the Node.js host via [durable workflows](docs/durable.md). Knowledge writes (`sync`) are off by default and explicitly gated.
+> In-process mode gives all three languages native CAS durable approval workflows with `reconcileOnError` receipt reconciliation; in shared gateway mode, cross-service PostgreSQL checkpoints and model credentials stay on the Node.js host, and knowledge writes (`sync`) are off by default until explicitly authorized.
 
 <a id="core-advantages"></a><a id="core-security-boundary"></a>
 

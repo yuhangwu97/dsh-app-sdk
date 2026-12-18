@@ -2,7 +2,7 @@
 
 ## 从市场下载一个示例项目
 
-从[插件市场](https://yuhangwu97.github.io/dsh-app-sdk/preview/plugins/)选择有安装来源的条目，再[生成示例项目](https://yuhangwu97.github.io/dsh-app-sdk/preview/connect/)。可选 Go、Python、Java 和 Node.js。各语言客户端通过标准输入输出与本机的 Node.js 24.9+ 进程通信，无需 HTTP 网关或模型密钥。
+从[插件市场](https://yuhangwu97.github.io/dsh-app-sdk/preview/plugins/)选择有安装来源的条目，再[生成示例项目](https://yuhangwu97.github.io/dsh-app-sdk/preview/connect/)。可选 Go、Python 和 Node.js。各语言客户端通过标准输入输出与本机的 Node.js 24.9+ 进程通信，无需 HTTP 网关或模型密钥。
 
 1. 解压并审查插件来源、依赖、权限及参数。固定版本的样例可以执行 `npm run quickstart -- --trust --call`，自动安装依赖并执行第三方代码。只想发现工具时，去掉 `--call`。
 2. 需要分步预演时，运行 `npm ci --ignore-scripts` 和 `npm run preview`。若 GitHub 来源未固定提交，在 `npm run verify -- --trust SHA` 中将 SHA 替换为审查过的完整提交号。

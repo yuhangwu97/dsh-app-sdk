@@ -88,9 +88,9 @@ import {
 } from '@yuhangwu97/dsh-app-sdk'
 
 const org = createOrganizationPolicy({
-  tenant: 'acme',
-  lookup: organizationLookup('acme', [
-    { issuer: 'https://idp.acme.internal', clientId: 'portal', resolveUser: (sub, sig) => hr.userId(sub, sig) },
+  tenant: 'shop',
+  lookup: organizationLookup('shop', [
+    { issuer: 'https://idp.example.internal', clientId: 'portal', resolveUser: (sub, sig) => hr.userId(sub, sig) },
   ]),
   member: (who, sig) => hr.activeMember(who, sig),
   grants: [{ role: 'support', operations: ['search', 'ask'] }],
@@ -100,15 +100,15 @@ const knowledge = rerankKnowledge(markdownKnowledge(), (q, rows) => reranker.sco
 
 export const gateway = createTenantGateway({
   authenticateForOperation: oauthIntrospection({
-    endpoint: 'https://idp.acme.internal/oauth/introspect',
-    issuer: 'https://idp.acme.internal',
-    audience: 'https://ai-gateway.acme.internal',
+    endpoint: 'https://idp.example.internal/oauth/introspect',
+    issuer: 'https://idp.example.internal',
+    audience: 'https://ai-gateway.example.internal',
     clientId: 'ai-gateway',
     clientSecret: process.env.OAUTH_INTROSPECT_SECRET!,
     scopes: { search: ['kb.read'], ask: ['kb.read', 'agent.ask'] },
     resolvePrincipal: (sub, sig) => org.resolvePrincipal(sub, sig),
   }),
-  tenants: [{ tenant: 'acme', agent: { model }, knowledge, authorizeOperation: org.authorizeOperation }],
+  tenants: [{ tenant: 'shop', agent: { model }, knowledge, authorizeOperation: org.authorizeOperation }],
 })
 ```
 

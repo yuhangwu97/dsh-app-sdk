@@ -2,14 +2,14 @@
 
 ## 把同一张图带回业务项目
 
-在[可视化编排器](https://yuhangwu97.github.io/dsh-app-sdk/preview/workflow/)分别输入「退货」和「换货」，比较引用的政策和工单去向。选择 Go、Python、Java 或 Node.js，预览并下载包含当前流程、客户端和依赖锁的项目。准备页面所示语言工具链与 Node.js 24.9+，解压后执行以下命令。
+在[可视化编排器](https://yuhangwu97.github.io/dsh-app-sdk/preview/workflow/)分别输入「退货」和「换货」，比较引用的政策和工单去向。选择 Go、Python 或 Node.js，预览并下载包含当前流程、客户端和依赖锁的项目。准备页面所示语言工具链与 Node.js 24.9+，解压后执行以下命令。
 
 ```sh
 npm run quickstart
 npm start -- "换货"
 ```
 
-Go、Python 和 Java 通过标准输入把数据交给本机 Node.js SDK 进程，读取各节点结果与执行轨迹，无需额外部署网关。编排器使用本地示例数据，业务接口和审批规则由宿主系统接入。
+Go 和 Python 通过标准输入把数据交给本机 Node.js SDK 进程，读取各节点结果与执行轨迹，无需额外部署网关。编排器使用本地示例数据，业务接口和审批规则由宿主系统接入。
 
 ## 先跑四个小实验
 

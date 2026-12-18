@@ -27,7 +27,7 @@ go run ./examples/inprocess
 - `ScriptedModel(steps...)` for deterministic offline tests and demos
 
 ```go
-who := dshapp.Principal{Tenant: "acme", User: "alice"}
+who := dshapp.Principal{Tenant: "shop", User: "lin"}
 
 lookupOrder, err := dshapp.NewTool(dshapp.ToolSpec{
     Name:        "lookup_order",
@@ -39,7 +39,7 @@ lookupOrder, err := dshapp.NewTool(dshapp.ToolSpec{
         "additionalProperties": false,
     },
     Authorize: func(ctx context.Context, p dshapp.Principal, args map[string]any) (bool, error) {
-        return p.Tenant == "acme" && p.User == "alice", nil
+        return p.Tenant == "shop" && p.User == "lin", nil
     },
     Execute: func(ctx context.Context, tc dshapp.ToolContext, args map[string]any) (any, error) {
         return map[string]any{"orderId": args["orderId"], "daysLeft": 12}, nil
