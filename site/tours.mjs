@@ -125,7 +125,8 @@ export function pageTourDialog(c, path) {
       const original = item.poster ? t('打开原视频', 'Open video file') : t('打开原动图', 'Open GIF file')
       return `<template data-tour-panel="${item.key}" data-tour-group="${id}" data-title="${esc(id === 'home' ? title : name)}">
         ${item.poster
-          ? `<video controls playsinline preload="none" data-src="${esc(item.url)}" data-poster="${esc(item.poster)}" width="1280" height="720" aria-label="${esc(name)}"></video>`
+          ? `<video controls playsinline preload="none" data-src="${esc(item.url)}" data-poster="${esc(item.poster)}" width="1280" height="720" aria-label="${esc(name)}"></video>
+        <button class="tour-play" type="button" aria-label="${t('播放视频', 'Play video')}" hidden>${icon('play')}</button>`
           : `<img data-src="${esc(item.url)}" width="${item.width}" height="${item.height}" alt="${esc(name)}">`}
         <div class="tour-meta">
           <span class="tour-status" role="status" hidden></span>

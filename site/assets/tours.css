@@ -296,7 +296,14 @@ body:has(#tour-player[open]) {
   padding: var(--tour-gutter);
 }
 
+.tour-panel:where(:has(> .tour-play:not([hidden]))) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "media" "meta";
+}
+
 .tour-panel > :is(video, img) {
+  grid-area: media;
   display: block;
   width: 100%;
   height: auto;
@@ -306,7 +313,43 @@ body:has(#tour-player[open]) {
   background: var(--code-bg);
 }
 
+.tour-play {
+  grid-area: media;
+  place-self: center;
+  z-index: 0;
+  display: grid;
+  place-items: center;
+  width: clamp(48px, 10vw, 64px);
+  aspect-ratio: 1;
+  padding: 0;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: #0d1933;
+  color: white;
+  box-shadow: 0 3px 12px #0d193380;
+}
+
+.tour-play[hidden] {
+  display: none;
+}
+
+.tour-play:hover {
+  background: #2154ed;
+}
+
+.tour-play:focus-visible {
+  outline: 2px solid white;
+  outline-offset: -5px;
+}
+
+.tour-play .ic {
+  width: 24px;
+  height: 24px;
+  fill: currentColor;
+}
+
 .tour-meta {
+  grid-area: meta;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -454,7 +497,6 @@ body:has(#tour-player[open]) {
   }
 
   .tour-panel > :is(video, img) {
-    grid-area: media;
     place-self: center;
     width: calc(100% - 2 * var(--tour-media-inset));
     min-width: 0;
@@ -462,7 +504,6 @@ body:has(#tour-player[open]) {
   }
 
   .tour-meta {
-    grid-area: meta;
     display: block;
     margin: 0;
     padding: 8px var(--tour-gutter);

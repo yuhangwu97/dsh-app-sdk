@@ -335,6 +335,7 @@ if (typeof tourDialog?.showModal === 'function') {
 
   function loadMedia(media, status, playRequested, retry) {
     const video = media.localName === 'video'
+    const playButton = video && !playRequested ? panel.querySelector('.tour-play') : null
     const events = new AbortController()
     const { signal } = events
     const listen = (name, handler) => media.addEventListener(name, handler, { signal })
@@ -366,9 +367,16 @@ if (typeof tourDialog?.showModal === 'function') {
       }, 700)
     }
 
+    function hidePlayButton() {
+      if (!playButton || playButton.hidden) return
+      if (document.activeElement === playButton) media.focus({ preventScroll: true })
+      playButton.hidden = true
+    }
+
     function reportError() {
       if (failed || !status) return
       failed = true
+      hidePlayButton()
       clearWait()
       const button = document.createElement('button')
       button.type = 'button'
@@ -380,10 +388,29 @@ if (typeof tourDialog?.showModal === 'function') {
       showStatus(message, button)
     }
 
+    function playMedia() {
+      hidePlayButton()
+      media.play().catch((error) => {
+        if (signal.aborted || failed) return
+        if (error.name !== 'AbortError' && (media.error || error.name === 'NotSupportedError')) {
+          reportError()
+          return
+        }
+        if (playButton && media.paused && !media.error) {
+          playButton.hidden = false
+          if (document.activeElement === media) playButton.focus({ preventScroll: true })
+        }
+        if (error.name === 'AbortError') return
+        clearWait()
+        showStatus(t('请点击视频上的播放按钮。', 'Press Play on the video.'))
+      })
+    }
+
     listen('error', reportError)
     if (video) {
       media.poster = media.dataset.poster
       listen('play', () => {
+        hidePlayButton()
         clearStatus()
         waitForMedia()
       })
@@ -392,21 +419,16 @@ if (typeof tourDialog?.showModal === 'function') {
         if (media.readyState < media.HAVE_FUTURE_DATA) waitForMedia()
       })
       for (const event of ['playing', 'pause', 'ended']) listen(event, clearStatus)
+      if (playButton) {
+        playButton.addEventListener('click', playMedia, { signal })
+        playButton.hidden = false
+      }
     } else {
       listen('load', clearStatus)
       waitForMedia()
     }
     media.src = media.dataset.src
-    if (video && playRequested) {
-      media.play().catch((error) => {
-        if (signal.aborted || failed || error.name === 'AbortError') return
-        if (media.error || error.name === 'NotSupportedError') reportError()
-        else {
-          clearWait()
-          showStatus(t('请点击视频上的播放按钮。', 'Press Play on the video.'))
-        }
-      })
-    }
+    if (video && playRequested) playMedia()
 
     return () => {
       events.abort()

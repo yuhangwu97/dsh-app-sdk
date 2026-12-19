@@ -85,11 +85,11 @@ export function renderShell({
 <link rel="icon" href="${base}assets/icon.svg">
 <script>try{const s=localStorage.getItem('dsh-app-theme');document.documentElement.dataset.theme=s||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
 <link rel="stylesheet" href="${base}assets/site.css">
-<link rel="stylesheet" href="${base}assets/tours.css?v=3">
+<link rel="stylesheet" href="${base}assets/tours.css?v=4">
 ${path === '' && !notFound ? '<link rel="stylesheet" href="' + base + 'assets/home.css?v=2">' : ''}
 ${path === 'preview/' ? '<link rel="stylesheet" href="' + base + 'assets/preview.css">' : ''}
 ${docsStyles ? '<link rel="stylesheet" href="' + base + 'assets/docs.css">' : ''}
-<script type="module" src="${base}assets/site.js?v=3"></script></head>
+<script type="module" src="${base}assets/site.js?v=4"></script></head>
 <body>
 <a class="skip" href="#main">${t('跳到正文', 'Skip to content')}</a>
 <header><div class="top wrap${path === '' ? ' compact' : ''}">
