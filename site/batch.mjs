@@ -18,17 +18,11 @@ export async function buildBatch({ source, put, receipts }) {
 }
 
 export function batchPanel({ base, home, t, icon }) {
-  return `<nav class="jump">
-   <a href="#batch">${t('批量检测', 'Batch checks')} ${icon('down')}</a>
-   <a href="#reports">${t('读取报告', 'Open report')} ${icon('down')}</a>
-   <a href="#single">${t('单个插件', 'Single plugin')} ${icon('down')}</a>
-   <a href="#release">${t('发布记录', 'Release results')} ${icon('down')}</a>
- </nav>
- <section class="batch-work" id="batch">
- <div class="batch-panel">
+  return `<section class="batch-work" id="batch">
+ <div class="batch-panel tool-panel">
    <div class="batch-header"><h2>${t('批量检测清单', 'Batch manifest')}</h2><span id="batch-count"></span></div>
    <p>${t('从四个有调用记录的插件开始，或添加需单独验证的插件。', 'Start with four recorded examples or add plugins for local checks.')}</p>
-   <label class="batch-search">${icon('search')}<input type="search" id="batch-query" maxlength="1024" autocomplete="off" placeholder="${t('查找 npm 包或 GitHub 仓库', 'Search npm or GitHub')}" aria-label="${t('查找插件', 'Search plugins')}"></label>
+   <label class="tool-search batch-search">${icon('search')}<input type="search" id="batch-query" maxlength="1024" autocomplete="off" placeholder="${t('查找 npm 包或 GitHub 仓库', 'Search npm or GitHub')}" aria-label="${t('查找插件', 'Search plugins')}"></label>
    <div id="batch-options" hidden></div>
    <div id="batch-revision" hidden><strong></strong><label for="batch-sha">${t('请输入已审查的 40 位提交号', 'Enter the reviewed 40-character SHA')}</label><input id="batch-sha" autocomplete="off" spellcheck="false"><button id="batch-pin" type="button">${t('确认添加', 'Add to manifest')}</button></div>
    <div id="batch-list"></div>
@@ -39,7 +33,7 @@ export function batchPanel({ base, home, t, icon }) {
     <button id="batch-apply" type="button">${t('应用清单', 'Apply manifest')}</button>
     <button id="batch-undo" type="button">${t('放弃编辑', 'Discard edits')}</button>
    </details>
-   <p id="batch-message" role="status">${t('正在载入检测清单…', 'Loading examples…')}</p>
+   <p class="tool-status" id="batch-message" role="status">${t('正在载入检测清单…', 'Loading examples…')}</p>
  </div>
  <div class="batch-run">
    <h2>${t('生成本地检测项目', 'Build a local check project')}</h2>
@@ -52,7 +46,7 @@ npm start</code></pre></div>
    <div class="snippet"><div><span>${t('审查通过后执行', 'After review')}</span><button class="copy" type="button">${icon('copy')}${t('复制', 'Copy')}</button></div><pre><code>npm start -- --trust --call</code></pre></div>
    <p>${t('将生成的 compatibility.json 放到下方查看。', 'Open the resulting compatibility.json below.')}</p>
    <a class="more" href="${home}docs/community/">${t('接入 SDK 和 CI', 'Use the SDK and CI')} ${icon('arrow')}</a>
-   <p id="batch-status" role="status"></p>
+   <p class="tool-status" id="batch-status" role="status"></p>
  </div>
  </section>
  <script type="module" src="${base}assets/batch.js"></script>`

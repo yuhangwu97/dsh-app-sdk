@@ -1,10 +1,12 @@
 import { previewDownload } from './preview-download.mjs'
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { directorySelector, renderPage } from '../src/tooling/plugins/market-page.ts'
 import { clients, starterPackage } from './assets/starter.js'
 import { build } from 'esbuild'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { toolHeader } from './tool-nav.mjs'
 
 // Only read inert data from the checksum-verified directory. The original release
 // stays downloadable. Re-render the online edition with the same SDK renderer.
@@ -67,33 +69,34 @@ export async function buildConnect(out, options) {
   })
 }
 
-export function connector({ t, home, base, icon, version, esc, receipts, communityDate }) {
+export function connector(ctx) {
+  const { t, home, base, icon, version, esc, receipts, communityDate } = ctx
   const names = {
     calc: t('表达式计算', 'Calculator'),
     pace_calc: t('配速换算', 'Running pace'),
     count_text: t('中英文计数', 'Word count'),
     convert_unit: t('单位换算', 'Unit conversion'),
   }
-  return `<main class="wrap compact builder" id="main">
-  <link rel="stylesheet" href="${base}assets/connect.css">
-  <div class="breadcrumbs"><a href="${home}preview/">${t('开发预览', 'Developer preview')}</a> ${icon('next')} <a href="${base}preview/plugins/">${t('插件市场', 'Plugin directory')}</a> </div>
-  <div class="builder-intro"><h1>${t('生成插件示例项目', 'Build a plugin starter')}</h1>
-    <p>${t('选好插件和语言，下载可运行的项目。浏览器只生成文件，安装和调用在本机完成。', 'Pick a plugin and a language. Generate a project in your browser, then install and run it locally.')}</p>
-  </div>
+  return `<main class="wrap compact preview-tool builder" id="main">
+  ${toolHeader(ctx, 'connect', {
+    stylesheet: 'connect.css',
+    title: t('插件示例项目', 'Plugin starter'),
+    description: t('选择插件和语言，在浏览器生成项目 ZIP，解压后在本机安装和调用。', 'Choose a plugin and language. Download a project ZIP to install and run locally.'),
+  })}
   <noscript>${t('请启用 JavaScript 以在浏览器内生成文件。', 'Enable JavaScript to generate files locally.')}</noscript>
-  <div id="loading" role="status">${t('正在读取版本清单…', 'Reading the version catalog…')}</div>
+  <div id="loading" class="tool-empty" role="status">${t('正在读取版本清单…', 'Reading the version catalog…')}</div>
   <div class="kit" hidden>
     <aside class="picker">
       <label for="find-pin">${t('选择插件', 'Choose a plugin')}</label>
-      <div class="pin-filter">${icon('search')}<input id="find-pin" type="search" maxlength="1024" autocomplete="off" placeholder="${t('包名或 GitHub 仓库', 'Package or GitHub repo')}"></div>
+      <div class="pin-filter tool-search">${icon('search')}<input id="find-pin" type="search" maxlength="1024" autocomplete="off" placeholder="${t('包名或 GitHub 仓库', 'Package or GitHub repo')}"></div>
       <div class="pin-hits" hidden></div>
       <div class="sample-options"><div class="pin-label">${t('历史示例', 'History')} · ${communityDate}</div>
       ${receipts.calls.map((item) => `<a data-sample="${esc(item.selector)}" href="#${encodeURIComponent(item.selector)}"><span>${esc(names[item.tool] || item.tool)}</span><code>${esc(item.tool)}</code>${icon('next')}</a>`).join('')}
       </div>
       <a class="more" href="${base}preview/plugins/">${t('按用途浏览插件市场', 'Browse by category')} ${icon('arrow')}</a>
     </aside>
-    <section class="project">
-      <div class="bad-pin" hidden role="alert">${t('此来源不在本版可生成项目的清单中。请核对链接，或从列表中选择一个插件。', 'This selection is unavailable in the current release. Check the link or choose another plugin.')}</div>
+    <section class="project tool-panel">
+      <div class="bad-pin tool-error" hidden role="alert">${t('此来源不在本版可生成项目的清单中。请核对链接，或从列表中选择一个插件。', 'This selection is unavailable in the current release. Check the link or choose another plugin.')}</div>
       <div class="selection" hidden>
         <div class="selected-top"><span id="provider"></span><span id="proof"></span><span class="kit-version">SDK ${esc(version)}</span></div>
         <h2 id="pin-name"></h2>
@@ -119,26 +122,26 @@ export function connector({ t, home, base, icon, version, esc, receipts, communi
           <textarea class="field" id="arguments" rows="4" spellcheck="false" maxlength="64000"></textarea>
           <p>${t('参数会写进下载文件。请使用合成数据，避免填写凭据、个人信息或客户资料。', 'Arguments are saved in the ZIP. Use synthetic values only. Omit credentials, personal and customer data.')}</p>
         </div>
-        <details id="historical" hidden><summary>${t('查看历史调用回执', 'View recorded invocation')} · ${communityDate}</summary><pre></pre></details>
-        <p id="kit-error" role="alert"></p>
-        <div class="kit-controls"><button type="button" class="btn primary" id="save-kit">${icon('download')} ${t('下载项目', 'Download')} <span id="kit-language"></span> ZIP</button>
+        <details id="historical" class="tool-disclosure" hidden><summary>${t('查看历史调用回执', 'View recorded invocation')} · ${communityDate}</summary><pre tabindex="0"></pre></details>
+        <p id="kit-error" class="tool-error" role="alert"></p>
+        <div class="kit-controls tool-actions"><button type="button" class="btn primary" id="save-kit">${icon('download')} ${t('下载项目', 'Download')} <span id="kit-language"></span> ZIP</button>
         <button type="button" class="btn" id="view-kit" aria-expanded="false" aria-controls="files">${icon('source')} ${t('查看项目文件', 'View files')}</button></div>
-        <div role="status" id="kit-note"></div>
+        <div class="tool-status" role="status" id="kit-note"></div>
         <div id="files" hidden><nav aria-label="${t('项目文件', 'Project files')}"></nav><div class="snippet"><div><span></span><button type="button" class="copy">${icon('copy')}${t('复制', 'Copy')}</button></div><pre tabindex="0"><code></code></pre></div></div>
         <section id="local-steps"><h3>${t('在本机运行', 'Run locally')}</h3>
           <div id="fast-path">
           <p>${t('先审查插件来源、依赖与参数。在解压目录运行以下命令会安装依赖并执行第三方代码。带 --call 时还会实际调用工具。', 'Review source, dependencies and arguments. This command installs dependencies and runs third-party code in the extracted folder. With --call it also invokes the tool.')}</p>
-          <div class="snippet"><div><span>${t('信任后运行一次', 'Run once after review')}</span><button type="button" class="copy">${icon('copy')}${t('复制', 'Copy')}</button></div><pre><code id="fast-cmd"></code></pre></div></div>
+          <div class="snippet"><div><span>${t('信任后运行一次', 'Run once after review')}</span><button type="button" class="copy">${icon('copy')}${t('复制', 'Copy')}</button></div><pre tabindex="0"><code id="fast-cmd"></code></pre></div></div>
           <details id="manual-steps"><summary>${t('分步预演与安装', 'Preview and install step by step')}</summary>
           <p>${t('解压 ZIP，进入包含 package.json 的目录。使用 Node.js 24.9+，先核对来源，检查预演结果。', 'Extract the ZIP and open the folder containing package.json. Use Node.js 24.9+ to preview the source.')}</p>
           <div class="snippet"><div><span>${t('准备与预演', 'Install SDK & preview')}</span><button class="copy" type="button">${icon('copy')}${t('复制', 'Copy')}</button></div><pre><code>npm ci --ignore-scripts
 npm run preview</code></pre></div>
           <p id="trust-hint"></p>
-          <div class="snippet"><div><span>${t('审核通过后执行', 'After review')}</span><button type="button" class="copy">${icon('copy')}${t('复制', 'Copy')}</button></div><pre><code id="setup-cmd"></code></pre></div>
+          <div class="snippet"><div><span>${t('审核通过后执行', 'After review')}</span><button type="button" class="copy">${icon('copy')}${t('复制', 'Copy')}</button></div><pre tabindex="0"><code id="setup-cmd"></code></pre></div>
           </details>
-          <a class="more" id="check-link" href="${home}preview/compatibility/">${t('在兼容性认证中心查看 compatibility.json', 'Inspect compatibility.json in the compatibility center')} ${icon('arrow')}</a>
+          <a class="more" id="check-link" href="${home}preview/compatibility/">${t('查看 compatibility.json 报告', 'Inspect compatibility.json')} ${icon('arrow')}</a>
           <p id="call-hint"></p>
-          <div class="snippet" id="call-block"><div><span>${t('单独调用', 'Direct invocation')}</span><button type="button" class="copy">${icon('copy')}${t('复制', 'Copy')}</button></div><pre><code id="call-cmd"></code></pre></div>
+          <div class="snippet" id="call-block"><div><span>${t('单独调用', 'Direct invocation')}</span><button type="button" class="copy">${icon('copy')}${t('复制', 'Copy')}</button></div><pre tabindex="0"><code id="call-cmd"></code></pre></div>
           <a class="more" href="${home}articles/plugins/">${t('了解安装与回执校验原理', 'How installation and receipts work')} ${icon('arrow')}</a>
         </section>
       </div>
@@ -153,15 +156,24 @@ npm run preview</code></pre></div>
 async function buildStarterLock({ config, source, put }) {
   const { version, sourceLockSha256, sdkIntegrity } = config
   const hash = (data) => createHash('sha256').update(data).digest('hex')
-  let text = source('package-lock.json')
-  if (hash(text) !== sourceLockSha256) {
+  let lockBytes = Buffer.from(source('package-lock.json'))
+  if (hash(lockBytes) !== sourceLockSha256) {
     // main can advance independently of the preview version.
+    const releaseDir = process.env.DSH_RELEASE_DIR
+    let localLock
+    if (releaseDir) {
+      try {
+        localLock = readFileSync(join(releaseDir, 'package-lock.json'))
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error
+      }
+    }
     const url =
       'https://raw.githubusercontent.com/yuhangwu97/dsh-app-sdk/v' + version + '/package-lock.json'
-    text = (await previewDownload(url, 30000)).toString('utf8')
+    lockBytes = localLock ?? (await previewDownload(url, 30000))
   }
-  if (hash(text) !== sourceLockSha256) throw Error('Release lockfile checksum mismatch')
-  const { packages } = JSON.parse(text)
+  if (hash(lockBytes) !== sourceLockSha256) throw Error('Release lockfile checksum mismatch')
+  const { packages } = JSON.parse(lockBytes.toString('utf8'))
   const { name, devDependencies, ...sdk } = packages['']
   const app = starterPackage(version)
   const resolved = app.dependencies[name]

@@ -4,13 +4,11 @@
 
 ## 使用 npm 安装
 
-在前端项目安装 [v0.7.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.7.0)。使用[任务恢复](task-client.md)或[业务卡片](chat-ui.md#业务卡片)时，请在 v0.7.0 服务端启用对应能力。
+在前端项目用 npm 安装 [GitHub Release 提供的 v0.8.0 TGZ](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.8.0)。使用[任务恢复](task-client.md)或[业务卡片](chat-ui.md#业务卡片)时，请在 v0.8.0 服务端启用对应能力。
 
 ```sh
-npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.7.0/yuhangwu97-dsh-app-client-0.7.0.tgz
+npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.8.0/yuhangwu97-dsh-app-client-0.8.0.tgz
 ```
-
-上面的命令直接安装 GitHub Release 的固定版本。若 `npm view @yuhangwu97/dsh-app-client@0.7.0 version` 已返回 `0.7.0`，也可以用包名安装 `npm install --save-exact @yuhangwu97/dsh-app-client@0.7.0`。
 
 ## createClient
 
@@ -67,10 +65,10 @@ for await (const state of client.tasks.watch(taskId, { signal })) {
 
 ## 离线安装
 
-从 [GitHub Release v0.7.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.7.0) 下载客户端 TGZ 和同一版本的 `SHA256SUMS`，在文件所在目录执行以下命令。
+从 [GitHub Release v0.8.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.8.0) 下载客户端 TGZ 和同一版本的 `SHA256SUMS`，在文件所在目录执行以下命令。
 
 ```sh
-archive=yuhangwu97-dsh-app-client-0.7.0.tgz
+archive=yuhangwu97-dsh-app-client-0.8.0.tgz
 grep -F "  $archive" SHA256SUMS | shasum -a 256 -c - &&
   npm install --offline --ignore-scripts --no-fund --no-audit "./$archive"
 ```
@@ -79,14 +77,14 @@ grep -F "  $archive" SHA256SUMS | shasum -a 256 -c - &&
 
 ## 从源码打包
 
-在 [v0.7.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0) 根目录用 Node.js 24.9+ 构建。已有构建依赖时可跳过第一条命令。
+在 [v0.8.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.8.0) 根目录用 Node.js 24.9+ 构建。已有构建依赖时可跳过第一条命令。
 
 ```sh
 npm ci --ignore-scripts
 npm run pack:client
 ```
 
-第二条命令调用独立包的 `prepack` 编译入口，打包时需允许该脚本运行。根目录生成 `yuhangwu97-dsh-app-client-0.7.0.tgz`。分发时记录源码提交和归档校验值。前端项目只需要这个归档。
+第二条命令调用独立包的 `prepack` 编译入口，打包时需允许该脚本运行。根目录生成 `yuhangwu97-dsh-app-client-0.8.0.tgz`。分发时记录源码提交和归档校验值。前端项目只需要这个归档。
 
 ## 本地体验
 
@@ -101,10 +99,10 @@ node examples/app-server.mjs
 
 ```sh
 demo="$(mktemp -d)"
-cp examples/light-client.mjs yuhangwu97-dsh-app-client-0.7.0.tgz "$demo/"
+cp examples/light-client.mjs yuhangwu97-dsh-app-client-0.8.0.tgz "$demo/"
 cd "$demo"
 npm init -y
-npm install --offline --ignore-scripts --no-audit --no-fund ./yuhangwu97-dsh-app-client-0.7.0.tgz
+npm install --offline --ignore-scripts --no-audit --no-fund ./yuhangwu97-dsh-app-client-0.8.0.tgz
 node light-client.mjs
 node light-client.mjs --json
 ```

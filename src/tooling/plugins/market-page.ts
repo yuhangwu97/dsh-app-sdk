@@ -225,7 +225,16 @@ function mount(selector: typeof directorySelector, siteRoot = '') {
   const list = get('items')
   const panel = get('panel')
   const workspace = get('workspace')
-  let chinese = navigator.language.startsWith('zh')
+  let chinese: boolean
+  if (siteRoot) {
+    const language = new URLSearchParams(location.search).get('lang')
+    chinese =
+      language === 'en' || language === 'zh'
+        ? language === 'zh'
+        : !document.referrer.startsWith(location.origin + siteRoot + 'en/')
+  } else {
+    chinese = navigator.language.startsWith('zh')
+  }
   const t = (en: string, zh: string) => (chinese ? zh : en)
   const previewPath = () => siteRoot + t('en/preview/', 'preview/')
   const preview = siteRoot ? document.createElement('a') : null
@@ -575,11 +584,13 @@ function mount(selector: typeof directorySelector, siteRoot = '') {
   function translate() {
     document.documentElement.lang = t('en', 'zh-CN')
     get('language').textContent = t('中文', 'English')
+    const heading = t('Plugin directory', '插件目录')
+    get('heading').textContent = heading
     if (preview) {
+      document.title = heading + ' · DSH App SDK'
       preview.href = previewPath()
-      preview.textContent = t('← Developer preview', '← 返回开发预览')
+      preview.textContent = t('← Playground', '← 在线演练')
     } else get('local').textContent = t('Offline', '离线浏览')
-    get('heading').textContent = t('Plugin directory', '插件目录')
     const overview = get('overview')
     overview.replaceChildren(
       element(

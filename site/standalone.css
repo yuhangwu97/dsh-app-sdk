@@ -1,0 +1,135 @@
+header .standalone-nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 0 12px;
+  min-height: 0;
+  border: 0;
+}
+
+.standalone-nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  color: var(--accent, var(--blue));
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.standalone-nav a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.standalone-nav .standalone-back svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  transform: rotate(180deg);
+}
+
+:root:lang(zh) .standalone-nav .standalone-en,
+:root:not(:lang(zh)) .standalone-nav .standalone-zh {
+  display: none;
+}
+
+:root[data-standalone='market'] {
+  --paper: #fff;
+  --ink: #0d1933;
+  --text: #44516b;
+  --line: #e1e7f1;
+  --line-strong: #c5d1e4;
+  --accent: #2154ed;
+  --accent-hover: #183fc4;
+  --button-ink: #fff;
+  --soft: #eaf1ff;
+  --code-bg: #0c1630;
+  --code-ink: #e8f1ff;
+  background: var(--paper);
+}
+
+[data-standalone='market'] :is(input, select) {
+  background: var(--paper);
+  border-color: var(--line-strong);
+}
+
+#language:empty,
+.standalone-nav #local::before {
+  display: none;
+}
+
+.standalone-nav #local { display: inline-flex; }
+.standalone-nav #preview { width: auto; padding-block: 0; }
+
+[data-standalone='market'] .starter { color: var(--button-ink); }
+[data-standalone='market'] .starter:hover { background: var(--accent-hover); }
+[data-standalone='market'] #panel:focus-visible { outline: 2px solid var(--accent); }
+
+[data-standalone='market'] .command {
+  flex-wrap: wrap;
+  gap: 8px;
+  background: var(--code-bg);
+  color: var(--code-ink);
+}
+
+[data-standalone='market'] .command button { background: #223353; }
+[data-standalone='market'] .command button:hover:not(:disabled) { background: #364f7a; }
+
+[data-standalone='knowledge'] header { flex-wrap: wrap; row-gap: 4px; }
+[data-standalone='knowledge'] header .standalone-nav { flex-basis: 100%; }
+
+@media (prefers-color-scheme: dark) {
+  :root[data-standalone] {
+    color-scheme: dark;
+    --paper: #090f1e;
+    --ink: #f2f6ff;
+    --line: #25334d;
+  }
+
+  :root[data-standalone='market'] {
+    --text: #b1bfd7;
+    --line-strong: #3a4b6a;
+    --accent: #87adff;
+    --accent-hover: #a4c7ff;
+    --button-ink: #0c1630;
+    --soft: #16294b;
+  }
+
+  [data-standalone='market'] .badge.verified { color: #63d5ad; }
+  [data-standalone='market'] .badge.failed { color: #ff9e8c; }
+  [data-standalone='market'] .badge.registered { color: var(--accent); }
+  [data-standalone='market'] #panel .review { color: #f2bd76; }
+
+  :root[data-standalone='knowledge'] {
+    --muted: #b1bfd7;
+    --canvas: #121d32;
+    --blue: #87adff;
+    --focus: #a4c7ff;
+    --tint: #16294b;
+    --teal: #63d5ad;
+    --warning: #f2bd76;
+    --bad: #ff9e8c;
+  }
+
+  [data-standalone='knowledge'] .primary { color: var(--paper); }
+  [data-standalone='knowledge'] :is(.menu.current, .row.selected) { background: var(--tint); }
+  [data-standalone='knowledge'] progress::-webkit-progress-bar { background: var(--line); }
+}
+
+@media (max-width: 520px) {
+  .standalone-nav a { min-height: 44px; }
+
+  [data-standalone='market'] header > div { padding-block: 6px 0; }
+  [data-standalone='market'] header .standalone-nav { flex-basis: 100%; }
+  [data-standalone='market'] #language { min-height: 42px; }
+  [data-standalone='market'] h1 { margin-top: 24px; }
+  [data-standalone='market'] .row { grid-template-columns: minmax(0, 1fr); }
+
+  [data-standalone='market'] .row :is(strong, .sub) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

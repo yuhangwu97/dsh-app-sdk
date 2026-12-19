@@ -1,15 +1,15 @@
 # Install the SDK · 安装与发布
 
-[npm `@yuhangwu97/dsh-app-sdk@0.7.0`](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.7.0) · [Client TGZ `@yuhangwu97/dsh-app-client@0.7.0`](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.7.0) · [GitHub Release v0.7.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.7.0) · [中文说明](#中文说明)
+[npm `@yuhangwu97/dsh-app-sdk@0.8.0`](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.8.0) · [Client TGZ `@yuhangwu97/dsh-app-client@0.8.0`](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.8.0/yuhangwu97-dsh-app-client-0.8.0.tgz) · [GitHub Release v0.8.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.8.0) · [中文说明](#中文说明)
 
 ## Install from npm
 
-For a browser frontend with an existing gateway, install the [standalone client](light-client.en.md) with `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.7.0/yuhangwu97-dsh-app-client-0.7.0.tgz`.
+For a browser frontend with an existing gateway, install the [standalone client](light-client.en.md) with `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.8.0/yuhangwu97-dsh-app-client-0.8.0.tgz`.
 
 For the server, use Node.js 24.9+ in an existing npm project. The pinned install includes the [local debugger](dev-tools.en.md), [chat components](chat-ui.en.md) and [background scheduler](app-worker.en.md). Run the debugger to inspect a synthetic order without a model key.
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.7.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.8.0
 npx --no-install dsh-app dev
 ```
 
@@ -29,8 +29,8 @@ For a fixed release, download the Node.js archive and checksum manifest from the
 
 ```sh
 set -eu
-base=https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.7.0
-archive=yuhangwu97-dsh-app-sdk-0.7.0.tgz
+base=https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.8.0
+archive=yuhangwu97-dsh-app-sdk-0.8.0.tgz
 for file in "$archive" SHA256SUMS; do
   curl -fsSL "$base/$file" -o "$file"
 done
@@ -48,7 +48,7 @@ If you need an exact source build, [build from a reviewed checkout](#enterprise-
 
 ## GitHub preview · 0.1.0-dev.11
 
-Historical preview release `v0.1.0-dev.11` remains available on [GitHub Releases](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11) for pinned browser templates and offline archives. For new Node.js projects, install `@yuhangwu97/dsh-app-sdk@0.7.0` from npm above.
+Historical preview release `v0.1.0-dev.11` remains available on [GitHub Releases](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11) for pinned browser templates and offline archives. For new Node.js projects, install `@yuhangwu97/dsh-app-sdk@0.8.0` from npm above.
 
 To verify the `v0.1.0-dev.11` archive before installing offline, download the [TGZ](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz) and [SHA256SUMS](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/SHA256SUMS) into the same directory:
 
@@ -61,7 +61,7 @@ Keep each generated application’s runtime archive with the project.
 
 ## Enterprise template from source
 
-To build an installable package from an approved Git checkout (such as tag `v0.7.0`), run the following from the repository root into a new sibling directory named `dsh-enterprise`. Keep the archive with your lockfile and record the source commit from `git rev-parse HEAD`.
+To build an installable package from an approved Git checkout (such as tag `v0.8.0`), run the following from the repository root into a new sibling directory named `dsh-enterprise`. Keep the archive with your lockfile and record the source commit from `git rev-parse HEAD`.
 
 ```sh
 npm ci --ignore-scripts
@@ -79,7 +79,7 @@ Continue in `my-service` with the [workbench guide](../examples/templates/enterp
 
 ## Other clients
 
-The current Go module tag remains `clients/go/v0.4.0`. Install Python from the root of the `v0.7.0` source tree in your virtual environment. This release does not publish to PyPI. See [client compatibility](client-compatibility.md) for the HTTP v1 contract.
+The current Go module tag remains `clients/go/v0.4.0`. Install Python from the root of the `v0.8.0` source tree in your virtual environment. This release does not publish to PyPI. See [client compatibility](client-compatibility.md) for the HTTP v1 contract.
 
 ```sh
 go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.4.0
@@ -145,12 +145,12 @@ done
 
 安装 SDK 后，可用 `npx --no-install dsh-app init office travel-agent` 生成[办公智能体](business.md)。项目附带同版本 SDK 和可直接运行的本地示例。
 
-只接入现有网关时，在前端项目执行 `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.7.0/yuhangwu97-dsh-app-client-0.7.0.tgz`，或按[独立客户端指南](light-client.md#离线安装)离线安装。
+只接入现有网关时，在前端项目执行 `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.8.0/yuhangwu97-dsh-app-client-0.8.0.tgz`，或按[独立客户端指南](light-client.md#离线安装)离线安装。
 
-在已有 Node.js 24.9+ 项目中安装 [npm 包 v0.7.0](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.7.0)，用[本地调试器](dev-tools.md)体验订单助手，无需模型密钥。接下来可[嵌入聊天界面](chat-ui.md)或[启用后台自动调度](app-worker.md)。
+在已有 Node.js 24.9+ 项目中安装 [npm 包 v0.8.0](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.8.0)，用[本地调试器](dev-tools.md)体验订单助手，无需模型密钥。接下来可[嵌入聊天界面](chat-ui.md)或[启用后台自动调度](app-worker.md)。
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.7.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.8.0
 npx --no-install dsh-app dev
 ```
 
@@ -160,12 +160,12 @@ npx --no-install dsh-app dev
 npx --no-install dsh-app init enterprise my-service
 ```
 
-进入 `my-service` 后按[工作台说明](../examples/templates/enterprise.md)启动。需要固定版本时，从 [GitHub Release v0.7.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.7.0) 下载所需 TGZ 和同一版本的 SHA256SUMS（包含完整 SDK 与独立客户端两个归档的摘要），按[归档说明](#offline-archives-and-main-snapshot)校验。官网安装区的下载来自 `main` 滚动构建，即使文件同名也要使用各自的校验清单和源码提交号。
+进入 `my-service` 后按[工作台说明](../examples/templates/enterprise.md)启动。需要固定版本时，从 [GitHub Release v0.8.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.8.0) 下载所需 TGZ 和同一版本的 SHA256SUMS（包含完整 SDK 与独立客户端两个归档的摘要），按[归档说明](#offline-archives-and-main-snapshot)校验。官网安装区的下载来自 `main` 滚动构建，即使文件同名也要使用各自的校验清单和源码提交号。
 
 **多语言客户端与历史预览**
 
 - **Go**：使用子模块标签 `clients/go/v0.4.0`，可执行 `go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.4.0`。
-- **Python**：在 `v0.7.0` 源码根目录执行 `python3 -m pip install ./clients/python`。本次不发布到 PyPI。
+- **Python**：在 `v0.8.0` 源码根目录执行 `python3 -m pip install ./clients/python`。本次不发布到 PyPI。
 - **历史预览归档 `v0.1.0-dev.11`**：[GitHub 预览版 dev.11](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11) 仍保留用于在线模板及离线校验资产（含 [TGZ](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz)、[SHA256SUMS](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/SHA256SUMS)、[Python Wheel](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/dsh_app_sdk-0.1.0.dev11-py3-none-any.whl) 及 [知识库验收台](../apps/knowledge-check/README.md)离线页面）。校验命令见 [dev.11 章节](#github-preview--010-dev11)。
 
 在干净源码目录依次执行 `npm ci --ignore-scripts`、`npm test` 和 `npm run test:pack`。最后一项安装实际打包的 SDK，运行包内示例，编译 TypeScript 使用方。预览版会另行比对模板运行包与编译产物。依赖安装可能访问 npm。将 `SDK_PACK_DIR` 指向已有输出目录，可保存通过验证的同一份压缩包。发布前的 `check-release.py` 会逐文件核对 npm 包，包含示例、插件清单与 OpenAPI。

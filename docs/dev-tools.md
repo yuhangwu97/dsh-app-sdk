@@ -5,7 +5,7 @@
 在已有 npm 项目中使用 Node.js 24.9+。
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.7.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.8.0
 npx --no-install dsh-app dev
 ```
 

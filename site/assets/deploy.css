@@ -1,137 +1,112 @@
-.deploy {
-  padding: 36px 0 80px;
-}
-.deploy h1 {
-  font-size: clamp(32px, 4vw, 46px);
-  line-height: 1.14;
-  margin-bottom: 16px;
-  letter-spacing: -0.035em;
-}
-.deploy h2 {
-  font-size: 23px;
-  margin-bottom: 12px;
-}
 .deploy-top,
 .deploy-steps {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
-  gap: clamp(22px, 5vw, 72px);
-  padding: 40px 0;
+  gap: var(--tool-space);
+  padding-bottom: var(--tool-space);
 }
+
 .deploy-top {
-  align-items: center;
-  border-bottom: 1px solid var(--line);
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
 }
-.deploy-top > *,
-.deploy-steps > * {
-  min-width: 0;
+
+.deploy-steps {
+  padding-top: var(--tool-space);
+  border-top: 1px solid var(--line);
 }
-.deploy .buttons {
-  flex-wrap: wrap;
-  gap: 10px;
-  margin: 22px 0 14px;
+
+.deploy h2 {
+  margin-bottom: 8px;
 }
-.deploy details {
-  font-size: 13px;
-  color: var(--dim);
+
+.deploy :is(section, aside) p {
+  font-size: 15px;
 }
-.deploy details code {
-  overflow-wrap: anywhere;
-  display: block;
-  margin: 10px 0;
+
+.deploy aside p {
+  margin-top: 6px;
 }
-.deploy details a {
-  color: var(--accent);
-}
+
 .deploy figure {
   margin: 0;
-  padding: clamp(17px, 3vw, 32px);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  box-shadow: var(--shadow-md);
-  position: relative;
 }
+
 .deploy figcaption {
   display: flex;
-  gap: 8px;
-  align-items: center;
-  font: 13px var(--mono);
-  color: var(--dim);
   flex-wrap: wrap;
+  gap: 5px 8px;
+  align-items: center;
+  color: var(--dim);
+  font-size: 14px;
+  font-weight: 600;
 }
-.deploy figcaption span {
-  margin-left: auto;
-}
+
 .deploy .gateways {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
-  margin: 23px 0 32px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0 20px;
 }
-.gateways div,
-.deploy .database {
+
+.deploy :is(.gateways > div, .database) {
   position: relative;
+  padding: 10px 6px;
   border: 1px solid var(--line);
-  padding: 15px 10px;
+  border-radius: var(--tool-radius);
   background: var(--bg);
-  border-radius: 12px;
   text-align: center;
+  font-size: 14px;
 }
-.gateways div:after {
+
+.deploy .gateways > div::after {
   content: '';
   position: absolute;
   top: 100%;
   left: 50%;
-  height: 33px;
-  border-left: 2px dashed var(--accent);
+  height: 20px;
+  border-inline-start: 1px dashed var(--accent);
 }
-.deploy figure strong {
-  font-size: 17px;
-  font-weight: 650;
+
+.deploy .database {
+  background: var(--tint);
 }
+
 .deploy figure small {
   display: block;
   color: var(--dim);
   font-size: 12px;
 }
+
 .deploy figure code {
-  margin-left: 5px;
-  font-size: 13px;
+  margin-inline-start: 4px;
   color: var(--dim);
+  font-size: 12px;
 }
-.deploy .database {
-  background: var(--tint);
-  color: var(--accent);
+
+.deploy figcaption code {
+  margin-inline-start: auto;
 }
-.deploy .snippet {
-  margin: 20px 0;
+
+.deploy .tool-disclosure {
+  margin-bottom: 0;
 }
-.deploy .snippet pre {
+
+.deploy .tool-disclosure code {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--dim);
   font-size: 13px;
+}
+
+.deploy .snippet pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.deploy-steps p,
-.deploy aside p {
-  font-size: 15px;
-}
-.deploy aside {
-  padding: 24px;
-  border-left: 3px solid var(--accent);
-  background: var(--surface);
-}
-.deploy aside p {
-  margin-top: 8px;
-}
-@media (max-width: 830px) {
+
+@media (max-width: 740px) {
   .deploy-top,
   .deploy-steps {
-    grid-template-columns: 100%;
-    padding: 24px 0;
-  }
-  .deploy figure code {
-    display: block;
+    grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -1,6 +1,6 @@
 # Resume a task after a page reload
 
-Use [SDK v0.7.0](quickstart.md) on the server with the matching [standalone client](light-client.en.md) or the full SDK’s `/client` entry. Use Node.js 24.9+ in a [v0.7.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0). Start the [offline example](../examples/task-ui/server.mjs) from the repository root.
+Use [SDK v0.8.0](quickstart.md) on the server with the matching [standalone client](light-client.en.md) or the full SDK’s `/client` entry. Use Node.js 24.9+ in a [v0.8.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.8.0). Start the [offline example](../examples/task-ui/server.mjs) from the repository root.
 
 ```sh
 npm ci --ignore-scripts
@@ -107,7 +107,7 @@ Polling defaults to once per second. Set `intervalMs` between 250 and 60000. Onl
 
 ## followApproval
 
-Upgrade both the gateway and client to v0.7.0 to follow the same task through a decision. By default, `watch` still stops at the approval handoff. Pass `followApproval: true` to `watch` or the React or Vue `useDshTask` hook to keep observing it. Only the independent reviewer uses [app.resume](tool-approval.en.md#appresume).
+Use matching gateway and client versions, starting with v0.7.0, to follow the same task through a decision. By default, `watch` still stops at the approval handoff. Pass `followApproval: true` to `watch` or the React or Vue `useDshTask` hook to keep observing it. Only the independent reviewer uses [app.resume](tool-approval.en.md#appresume).
 
 ```ts
 const task = client.tasks.open(savedTaskId)

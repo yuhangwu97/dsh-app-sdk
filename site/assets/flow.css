@@ -1,363 +1,346 @@
-.wf {
-  padding-block: 34px 86px;
-}
-.wf h1 {
-  font-size: clamp(28px, 4vw, 42px);
-  margin: 24px 0 10px;
-}
-.wf h2 {
-  font-size: 21px;
-}
-.wf p {
-  font-size: 15px;
-}
 .wf-bar,
 .wf-controls,
-.wf-bar label,
-#wf-links,
-#wf-links label {
+.wf-export-info,
+#wf-file-tabs,
+#wf-links {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px 12px;
 }
+
 .wf-bar {
-  margin: 26px 0 16px;
-  font-size: 14px;
+  align-items: end;
+  gap: 12px 24px;
+  padding-block: 0 12px;
+  border-bottom: 1px solid var(--line);
 }
-.wf-bar .btn {
-  font-size: 14px;
-  padding: 10px 16px;
+
+.wf-run-controls,
+.wf-export-controls {
+  display: grid;
+  align-items: end;
+  gap: 8px;
+  min-width: 0;
 }
-.wf-bar label:first-child {
-  flex: 1;
-  min-width: 190px;
+
+.wf-run-controls {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  flex: 1 1 460px;
 }
-#wf-input {
-  flex: 1;
-  min-width: 100px;
+
+.wf-export-controls {
+  grid-template-columns: minmax(0, 1fr) auto;
+  flex: 0 1 235px;
 }
-.wf-controls {
-  justify-content: space-between;
-}
-.wf button:disabled {
-  cursor: not-allowed;
-  opacity: 0.48;
-}
-.wf label,
-.wf legend {
-  font-weight: 580;
-  font-size: 14px;
-}
-.wf input:not([type='checkbox']),
-.wf select,
-.wf textarea {
-  color: var(--ink);
-  font: inherit;
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  padding: 10px 12px;
-  font-weight: 400;
-  max-width: 100%;
-  min-height: 42px;
-}
-.wf aside label {
-  display: block;
-  margin-top: 12px;
-}
-.wf aside input:not([type='checkbox']),
-.wf aside select,
-.wf textarea {
+
+.wf-bar :is(input, select) {
   display: block;
   width: 100%;
   margin-top: 4px;
-  padding: 8px 10px;
 }
-.wf textarea {
-  resize: vertical;
-  line-height: 1.5;
+
+.wf-controls {
+  justify-content: space-between;
 }
+
+.wf label,
+.wf legend {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.wf aside label {
+  display: block;
+  margin-top: 10px;
+}
+
+.wf aside :is(input:not([type='checkbox']), select, textarea) {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.wf fieldset {
+  min-inline-size: 0;
+  margin: 10px 0 7px;
+  padding: 0;
+  border: 0;
+}
+
 #wf-editor {
   margin: 0;
-  min-inline-size: 0;
 }
+
 #wf-editor:disabled {
   opacity: 0.55;
 }
-.wf fieldset {
-  border: none;
-  padding: 0;
-  margin: 10px 0 7px;
-  min-width: 0;
-}
+
 #wf-links {
-  gap: 4px 13px;
+  gap: 5px 12px;
 }
+
 #wf-links label {
-  flex-wrap: nowrap;
-  gap: 6px;
-  margin-top: 5px;
-  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
   max-width: 100%;
-  overflow-wrap: anywhere;
-  font: 13px var(--mono);
-}
-#wf-links input {
-  flex-shrink: 0;
-  accent-color: var(--accent);
   margin: 0;
+  font: 13px var(--mono);
+  cursor: pointer;
+}
+
+#wf-links input {
+  flex: none;
   width: 16px;
   height: 16px;
+  margin: 0;
 }
+
 .wf-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(280px, 29%);
-  border-radius: 16px;
+  grid-template-columns: minmax(0, 1fr) minmax(253px, 28%);
+  margin-bottom: var(--tool-space);
   border: 1px solid var(--line);
+  border-radius: var(--tool-radius);
   background: var(--bg-elevated);
-  box-shadow: var(--shadow-md);
-  margin-bottom: 30px;
-  overflow: hidden;
 }
+
 .wf-work {
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
+
 #wf-board {
   display: flex;
-  align-items: center;
   flex: 1;
+  align-items: center;
   overflow: auto;
   min-height: 300px;
-  max-height: 600px;
-  background:
-    radial-gradient(var(--grid) 1.2px, transparent 1.3px) 0 0/16px 16px,
-    var(--surface);
+  max-height: 570px;
+  border-radius: var(--tool-radius) 0 0;
+  background: radial-gradient(var(--grid) 1px, transparent 1.1px) 0 0/16px 16px, var(--surface);
 }
+
+#wf-board:focus-visible {
+  outline-offset: -3px;
+}
+
 #wf-graph {
   position: relative;
-  flex-shrink: 0;
+  flex: none;
   margin: auto;
 }
+
 #wf-graph button {
-  border: 1px solid var(--line);
-  border-radius: 10px;
   position: absolute;
   width: 142px;
   height: 72px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--tool-radius);
   background: var(--bg);
-  text-align: left;
-  padding: 0 14px;
-  box-shadow: 0 3px 10px #00252009;
+  text-align: start;
 }
+
 #wf-graph button[aria-pressed='true'],
 #wf-graph button:hover,
 #wf-graph button.over {
-  background: var(--tint);
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  background: var(--tint);
 }
+
 #wf-graph small {
   display: block;
   color: var(--accent);
   font-size: 12px;
 }
+
 #wf-graph strong {
   display: block;
+  margin-top: 4px;
   overflow: hidden;
+  font: 600 14px/1.4 var(--mono);
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 600 15px var(--mono);
-  margin-top: 5px;
 }
+
 #wf-graph svg {
   fill: none;
   stroke-width: 1.6;
   stroke-linejoin: round;
 }
+
 .wf-work .wf-controls {
-  padding: 15px 20px;
+  justify-content: start;
+  padding: 9px 12px;
   border-top: 1px solid var(--line);
 }
+
 .wf-work .wf-controls span {
-  margin-right: auto;
+  margin-inline-end: auto;
   color: var(--dim);
 }
+
 .wf aside {
-  padding: 19px 22px;
-  border-left: 1px solid var(--line);
   min-width: 0;
+  padding: var(--tool-pad);
+  border-inline-start: 1px solid var(--line);
 }
+
 .wf aside p,
 .wf-work .wf-controls,
-.wf-controls button,
+.wf-controls button:not(.btn),
 #wf-status {
   font-size: 13px;
 }
-.wf-controls button,
-.wf summary,
-#wf-status {
+
+.wf-controls button:not(.btn),
+#wf-view {
+  min-height: 34px;
   color: var(--accent);
+  font-weight: 600;
 }
-.wf-controls button:hover,
-.wf summary:hover {
+
+.wf-controls button:not(.btn):hover,
+#wf-view:hover {
   text-decoration: underline;
 }
-#wf-alert:not(:empty) {
-  background: var(--surface);
-  border-left: 4px solid #bc6933;
-  padding: 10px;
-  margin: 12px 0;
-  font-size: 14px;
+
+#wf-alert:not(:empty),
+#wf-download:not(:empty) {
+  margin: 0 0 12px;
 }
-#wf-results {
-  margin: 14px 0 22px;
+
+#wf-results,
+.wf-empty {
+  margin-block: 10px 14px;
 }
-#wf-results div {
+
+#wf-results:empty {
+  margin: 0;
+}
+
+#wf-results:not(:empty) + .wf-empty {
+  display: none;
+}
+
+#wf-results > div {
   display: grid;
-  grid-template-columns: minmax(110px, 20%) 60px minmax(0, 1fr);
-  gap: 14px;
+  grid-template-columns: minmax(90px, 18%) 60px minmax(0, 1fr);
+  gap: 10px;
+  padding-block: 10px;
   border-top: 1px solid var(--line);
-  padding: 12px 0;
-  overflow-wrap: anywhere;
 }
-#wf-results strong,
-#wf-results pre {
-  font: 14px/1.7 var(--mono);
+
+#wf-results :is(strong, pre) {
+  font: 13px/1.55 var(--mono);
   white-space: pre-wrap;
 }
+
 #wf-results strong {
   font-weight: 600;
 }
+
+#wf-results pre {
+  padding: 9px 10px;
+  border-radius: var(--tool-radius);
+  background: var(--code-bg);
+  color: var(--code-ink);
+}
+
+#wf-status,
 #wf-results small {
-  color: var(--mute);
+  color: var(--dim);
 }
-.wf details {
-  margin-bottom: 18px;
+
+.wf > p:not(.tool-empty) {
+  max-width: 75ch;
+  margin-top: 8px;
+  font-size: 14px;
 }
-.wf .more {
-  margin-top: 18px;
+
+.wf-export-info {
+  margin-block: 4px 10px;
+  color: var(--dim);
+  font-size: 13px;
 }
-@media (max-width: 980px) {
+
+#wf-runtime {
+  color: var(--ink);
+  font: 12px/1.5 var(--mono);
+}
+
+#wf-view {
+  margin-inline-start: auto;
+}
+
+#wf-file-tabs {
+  gap: 5px;
+}
+
+#wf-file-tabs button {
+  min-height: 36px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--tool-radius);
+  font: 12px/1.5 var(--mono);
+  text-align: start;
+}
+
+#wf-file-tabs button:hover,
+#wf-file-tabs button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--tint);
+  color: var(--accent);
+}
+
+#wf-preview .snippet pre {
+  max-height: 460px;
+}
+
+@media (max-width: 880px) {
   .wf-layout {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  #wf-board {
+    border-radius: var(--tool-radius) var(--tool-radius) 0 0;
+  }
+
   .wf aside {
-    border-left: 0;
     border-top: 1px solid var(--line);
-  }
-  .wf aside input:not([type='checkbox']),
-  .wf aside select,
-  .wf textarea,
-  .wf-bar label {
-    font-size: 16px;
-  }
-}
-@media (max-width: 640px) {
-  .wf {
-    padding-top: 22px;
-  }
-  .wf-bar {
-    gap: 7px;
-  }
-  .wf-bar .btn {
-    padding: 10px 8px;
-    font-size: 13px;
-    gap: 5px;
-    flex: 1 0 auto;
-  }
-  .wf-bar label:first-child {
-    min-width: 150px;
-  }
-  .wf aside {
-    padding: 17px;
-  }
-  #wf-results div {
-    grid-template-columns: 1fr auto;
-    gap: 5px;
-  }
-  #wf-results pre {
-    grid-column: 1/-1;
+    border-inline-start: 0;
   }
 }
 
-.wf-export-info,
-#wf-file-tabs {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-}
-.wf-export-info {
-  font-size: 13px;
-  color: var(--dim);
-  margin: 0 0 18px;
-}
-#wf-runtime {
-  font: 13px/1.5 var(--mono);
-  color: var(--ink);
-}
-#wf-view {
-  margin-left: auto;
-  color: var(--accent);
-}
-#wf-view .ic {
-  vertical-align: middle;
-}
-#wf-download:not(:empty) {
-  font-size: 14px;
-  margin: 0 0 16px;
-  color: var(--accent);
-}
-#wf-file-tabs {
-  gap: 5px;
-  margin-top: 8px;
-}
-#wf-file-tabs button {
-  padding: 6px 10px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  font: 13px/1.6 var(--mono);
-}
-#wf-file-tabs button:hover {
-  background: var(--surface);
-}
-#wf-file-tabs button[aria-pressed='true'] {
-  background: var(--tint);
-  border-color: var(--accent);
-  color: var(--accent);
-}
-.wf .snippet pre {
-  max-height: 460px;
-}
-.wf .snippet {
-  margin: 12px 0 18px;
-}
-@media (max-width: 640px) {
-  .wf-bar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 10px;
+@media (max-width: 760px) {
+  .wf-export-controls {
+    flex: 1 1 100%;
   }
-  .wf-bar label {
-    display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
-    grid-column: 1/-1;
+}
+
+@media (max-width: 560px) {
+  .wf-run-controls {
+    grid-template-columns: minmax(0, 1fr) auto;
   }
-  .wf-bar label:nth-last-child(2) {
-    display: flex;
-    grid-column: auto;
+
+  .wf-run-controls label:first-child {
+    grid-column: 1 / -1;
+  }
+
+  #wf-view {
+    margin-inline-start: 0;
+  }
+
+  #wf-results > div {
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 5px;
   }
-  .wf-bar label:nth-last-child(2) select {
-    width: 100%;
-  }
-  #wf-zip {
-    align-self: end;
-  }
-  #wf-view {
-    margin-left: 0;
+
+  #wf-results pre {
+    grid-column: 1 / -1;
   }
 }

@@ -1,3 +1,5 @@
+import { toolHeader } from './tool-nav.mjs'
+
 // Adapt only the fixtures in the same SDK templates used by the CLI. Fail the
 // build on a changed source instead of quietly downloading a stale example.
 export function templateProgram(source, id, t) {
@@ -61,7 +63,8 @@ const orders = [`,
   return code
 }
 
-export function templateHub({ t, base, home, version, icon, esc, source }) {
+export function templateHub(ctx) {
+  const { t, base, home, version, icon, esc, source } = ctx
   const templates = [
     {
       id: 'knowledge',
@@ -113,11 +116,13 @@ export function templateHub({ t, base, home, version, icon, esc, source }) {
       ),
     },
   ]
-  return `<main class="wrap compact hub" id="main">
-    <link rel="stylesheet" href="${base}assets/templates.css">
-    <div class="breadcrumbs"><a href="${home}preview/">${t('开发预览', 'Developer preview')}</a> ${icon('next')} Node.js · ${esc(version)}</div>
-    <h1>${t('企业应用模板中心', 'Enterprise application templates')}</h1>
-    <p>${t('选择业务场景，调整示例数据，下载可运行的项目。默认在本机离线运行，无需模型密钥。', 'Choose a scenario, edit sample data and download a runnable project. The default run is offline and needs no model key.')}</p>
+  return `<main class="wrap compact preview-tool hub" id="main">
+    ${toolHeader(ctx, 'templates', {
+      stylesheet: 'templates.css',
+      title: t('企业应用模板', 'Enterprise app templates'),
+      description: t('选择场景、调整示例数据并下载项目。默认在本机离线运行，无需模型密钥。', 'Choose a scenario, edit the sample inputs and download a project. The default run is offline and needs no model key.'),
+      meta: `Node.js · ${esc(version)}`,
+    })}
     <noscript>${t('请启用 JavaScript 使用此页面。', 'Enable JavaScript to use this page.')}</noscript>
     <div class="hub-options">${templates
       .map(
@@ -129,7 +134,7 @@ export function templateHub({ t, base, home, version, icon, esc, source }) {
       .map(
         (row, i) => `<section data-app="${row.id}" ${i ? 'hidden' : ''}>
       <div class="hub-grid">
-        <form autocomplete="off">
+        <form class="tool-panel" autocomplete="off">
           <div class="hub-head"><h2>${row.title}</h2><button type="reset">${t('恢复示例', 'Reset example')}</button></div>
           ${row.fields}
           <p class="hub-note">${t('数据只写入下载的 input.json。请使用虚构数据，勿填入凭据或个人信息。', 'Inputs stay in the downloaded input.json. Use fictional data only. Omit personal information and credentials.')}</p>
@@ -144,13 +149,13 @@ export function templateHub({ t, base, home, version, icon, esc, source }) {
           <div class="snippet"><div><span>dsh-${row.id}</span><button class="copy" type="button">${icon('copy')}${t('复制', 'Copy')}</button></div><pre><code>npm ci --ignore-scripts
 npm start</code></pre></div>
           <button type="button" class="btn primary" data-save disabled>${icon('download')} ${t('下载项目', 'Download project')} · ZIP</button>
-          <p data-status role="status"></p>
+          <p data-status class="tool-status" role="status"></p>
           <h3>${t('接入业务系统', 'Connect your systems')}</h3>
           <p data-next>${row.next}</p>
           <a class="more" href="${home}docs/${row.doc}/">${t('阅读接入文档', 'Read the integration guide')} ${icon('arrow')}</a>
         </div>
       </div>
-      <details><summary>${t('查看项目源码', 'Inspect source')} · app.mjs</summary>
+      <details class="tool-disclosure"><summary>${t('查看项目源码', 'Inspect source')} · app.mjs</summary>
         <div class="snippet"><div><span>app.mjs</span><button class="copy" type="button">${icon('copy')}${t('复制', 'Copy')}</button></div><pre tabindex="0"><code data-program>${esc(templateProgram(source, row.id, t))}</code></pre></div>
       </details>
     </section>`,

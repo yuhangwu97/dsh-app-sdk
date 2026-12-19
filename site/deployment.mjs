@@ -3,6 +3,7 @@ import { readdirSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { strToU8, zipSync } from 'fflate'
+import { toolHeader } from './tool-nav.mjs'
 
 const readme = `# DSH App SDK · Private deployment / 私有化部署
 
@@ -61,7 +62,8 @@ export function buildPrivateKit({ source, put }) {
   return { hash, size: Math.ceil(bytes.length / 1024) }
 }
 
-export function deployment({ t, base, home, kit, icon, esc, sourceVersion }) {
+export function deployment(ctx) {
+  const { t, base, home, kit, icon, esc, sourceVersion } = ctx
   const snippet = (name, commands) =>
     `<div class="snippet"><div><span>${name}</span><button type="button" class="copy">${icon('copy')}${t('复制', 'Copy')}</button></div><pre><code>${esc(commands)}</code></pre></div>`
   const cmd = (actions) =>
@@ -69,34 +71,38 @@ export function deployment({ t, base, home, kit, icon, esc, sourceVersion }) {
       .split(' ')
       .map((a) => 'node deploy/private/manage.mjs ' + a)
       .join('\n')
-  return `<main id="main" class="wrap compact deploy">
- <link rel="stylesheet" href="${base}assets/deploy.css">
- <div class="breadcrumbs"><a href="${home}preview/">${t('开发预览', 'Developer preview')}</a> ${icon('next')} Docker Compose</div>
- <section class="deploy-top">
- <div><h1>${t('企业私有化部署', 'Private deployment')}</h1>
- <p>${t('用两家企业的同一份文档编号，验证各自只能读取自己的内容。下载源码包，在本机启动独立网关和 PostgreSQL，无需模型密钥。', 'Use the same document ID in two organizations and check that each sees only its own data. Start two local gateways and PostgreSQL from source. No model key required.')}</p>
- <div class="buttons"><a id="private-download" class="btn primary" href="${base}assets/dsh-private.zip" download>${icon('download')} ${t('下载部署包', 'Download kit')} · ${kit.size} KiB</a>
- <a class="btn" href="${home}docs/enterprise/">${t('部署手册', 'Runbook')} ${icon('arrow')}</a></div>
- <nav class="jump"><a href="${home}docs/enterprise-guide/">${t('企业接入与验收', 'Enterprise pilot guide')} ${icon('arrow')}</a><a href="${home}docs/production-checks/">${t('负载与恢复实测', 'Load and recovery tests')} ${icon('arrow')}</a></nav>
- <details><summary>main · ${sourceVersion} · ${t('试点版', 'Pilot')} · SHA-256</summary><code>${kit.hash}</code>
- <a href="${base}assets/dsh-private.sha256" download>${t('下载校验文件', 'Download checksum')} ${icon('download')}</a></details></div>
- <figure aria-label="${t('本机部署架构', 'Local architecture')}">
- <figcaption>${icon('workflow')} 127.0.0.1 <span>Docker Compose</span></figcaption>
- <div class="gateways">${['alpha', 'beta'].map((name, i) => `<div><strong>${name}</strong><code>:${18787 + i}</code><small>${t('独立网关与凭据', 'Own worker and keys')}</small></div>`).join('')}</div>
- <div class="database"><strong>PostgreSQL 16 · pgvector</strong><small>${t('分租户数据库角色 · 行级权限 · 本地存储', 'Tenant roles · Row-level security · Host storage')}</small></div>
- </figure>
- </section>
- <div class="deploy-steps">
+  return `<main id="main" class="wrap compact preview-tool deploy">
+ ${toolHeader(ctx, 'deploy', {
+   stylesheet: 'deploy.css',
+   title: t('私有化部署', 'Private deployment'),
+   description: t('用 Docker Compose 在本机启动双租户网关和 PostgreSQL，验证同编号文档的租户隔离。无需模型密钥。', 'Run two local gateways and PostgreSQL with Docker Compose. Verify tenant isolation using documents with the same ID. No model key required.'),
+   actions: `<a id="private-download" class="btn primary" href="${base}assets/dsh-private.zip" download>${icon('download')} ${t('下载部署包', 'Download kit')} · ${kit.size} KiB</a>
+   <a class="btn" href="${home}docs/enterprise/">${t('部署手册', 'Runbook')} ${icon('arrow')}</a>`,
+ })}
+ <div class="deploy-top">
  <section><h2>${t('准备环境', 'Prepare the host')}</h2>
  <p>${t('使用 Linux 或 macOS，安装 Node.js 24.9+、Docker Engine 28+ 和 Compose v2.24+。解压进入 dsh-private 目录。首次构建需要访问镜像仓库和 npm。', 'On Linux or macOS install Node.js 24.9+, Docker Engine 28+ and Compose v2.24+. Extract and enter dsh-private. The first build needs image registry and npm access.')}</p>
  ${snippet(t('首次初始化', 'First use'), cmd('init preflight'))}
- <p>${t('仅第一次执行 init。配置和密钥默认保存在 ~/.dsh-private，勿放入代码仓库。数据库不映射宿主机端口。', 'Run init only once. Keep configuration and keys in ~/.dsh-private outside source control. The database publishes no host port.')}</p></section>
+ <p>${t('仅第一次执行 init。配置和密钥默认保存在 ~/.dsh-private，勿放入代码仓库。数据库不映射宿主机端口。', 'Run init only once. Keep configuration and keys in ~/.dsh-private outside source control. The database publishes no host port.')}</p>
+ </section>
+ <div class="deploy-side">
+ <figure class="tool-panel" aria-label="${t('本机部署架构', 'Local architecture')}">
+ <figcaption>${icon('workflow')} ${t('本机拓扑', 'Local topology')} <code>127.0.0.1</code></figcaption>
+ <div class="gateways">${['alpha', 'beta'].map((name, i) => `<div><strong>${name}</strong><code>:${18787 + i}</code><small>${t('独立网关与凭据', 'Own worker and keys')}</small></div>`).join('')}</div>
+ <div class="database"><strong>PostgreSQL 16 · pgvector</strong><small>${t('分租户数据库角色 · 行级权限 · 本地存储', 'Tenant roles · Row-level security · Host storage')}</small></div>
+ </figure>
+ <details class="tool-disclosure"><summary>main · ${sourceVersion} · ${t('试点版', 'Pilot')} · SHA-256</summary><code>${kit.hash}</code>
+ <a class="tool-link" href="${base}assets/dsh-private.sha256" download>${t('下载校验文件', 'Download checksum')} ${icon('download')}</a></details>
+ </div></div>
+ <div class="deploy-steps">
  <section><h2>${t('启动并验证隔离', 'Start and verify isolation')}</h2>
  <p>${t('启动后，验收脚本写入两条临时文档，核对同编号检索、跨租户凭据拒绝和只读权限，结束后清理测试文档。', 'The verification script writes two temporary documents, checks same-ID retrieval, cross-tenant credentials and read-only permissions, then removes the test documents.')}</p>
- ${snippet(t('本机验收', 'Local checks'), cmd('up verify'))}
+ ${snippet(t('本机验收', 'Local checks'), cmd('up verify'))}</section>
+ <section><h2>${t('持久化检查与停机', 'Persistence and shutdown')}</h2>
  <p>${t('可选的 verify --recreate 会中断服务，重建容器后检查数据是否保留。日常停机用 down，保留本地数据。', 'Optional verify --recreate interrupts service and checks persistence after recreation. Use down to stop while retaining host data.')}</p>
  ${snippet(t('停止服务', 'Stop services'), cmd('down'))}</section>
  </div>
- <aside><strong>${t('上线前需完成', 'Before production')}</strong><p>${t('部署包覆盖本机双租户检索与文档同步。对外开放前需接入企业身份认证、TLS、密钥轮换、日志审计与备份恢复，并单独验证模型访问、容量和故障切换。', 'This pilot covers retrieval and document sync on a single host. Before exposure, integrate identity, TLS, key rotation, auditing and restore procedures. Validate model access, load and failover separately.')}</p></aside>
+ <aside class="tool-panel"><strong>${t('上线前需完成', 'Before production')}</strong><p>${t('部署包覆盖本机双租户检索与文档同步。对外开放前需接入企业身份认证、TLS、密钥轮换、日志审计与备份恢复，并单独验证模型访问、容量和故障切换。', 'This pilot covers retrieval and document sync on a single host. Before exposure, integrate identity, TLS, key rotation, auditing and restore procedures. Validate model access, load and failover separately.')}</p>
+ <div class="tool-links"><a href="${home}docs/enterprise-guide/">${t('企业接入与验收', 'Enterprise pilot guide')} ${icon('arrow')}</a><a href="${home}docs/production-checks/">${t('负载与恢复实测', 'Load and recovery tests')} ${icon('arrow')}</a></div></aside>
  </main>`
 }

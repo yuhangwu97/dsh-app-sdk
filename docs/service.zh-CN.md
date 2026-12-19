@@ -8,7 +8,7 @@
 
 ```sh
 npm init -y
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.7.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.8.0
 ```
 
 ## 2. 保存一份只读服务

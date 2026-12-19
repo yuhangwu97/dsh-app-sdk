@@ -9,7 +9,7 @@
 使用 Node.js 24.9+，确保目标目录 `travel-agent` 尚未创建。脚手架会创建目录并附带与 CLI 版本一致的 SDK 压缩包。
 
 ```sh
-npx --package=@yuhangwu97/dsh-app-sdk@0.7.0 dsh-app init office ./travel-agent
+npx --package=@yuhangwu97/dsh-app-sdk@0.8.0 dsh-app init office ./travel-agent
 cd travel-agent
 npm install --ignore-scripts
 npm start
@@ -105,7 +105,7 @@ const tools = businessTools({
 
 在同一预设上按需启用[知识目录和记忆](app-presets.md)、[扩展及 MCP](app-extensions.md)、[后台任务](app-worker.md)和[会话、动态表单与回执](refund.md)。启用受保护会话时须提供 `conversations.authorize`，授权历史展示与实际执行应分别检查。前端无需持有业务服务令牌。
 
-在 [v0.7.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0) 根目录安装和构建后，任选下列示例。
+在 [v0.8.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.8.0) 根目录安装和构建后，任选下列示例。
 
 ```sh
 npm ci --ignore-scripts

@@ -8,10 +8,10 @@ For a composed app, start with [application methods](reference.md#typescript-app
 
 ## Use it in an existing service
 
-Install `@yuhangwu97/dsh-app-sdk@0.7.0` directly from [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.7.0) in your Node.js 24.9+ project (offline archives and SHA-256 checksums are in [distribution](distribution.md)).
+Install `@yuhangwu97/dsh-app-sdk@0.8.0` directly from [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.8.0) in your Node.js 24.9+ project (offline archives and SHA-256 checksums are in [distribution](distribution.md)).
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.7.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.8.0
 npx --no-install dsh-app doctor
 npx --no-install dsh-app init
 node dsh-example.mjs

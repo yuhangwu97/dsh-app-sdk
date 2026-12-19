@@ -1,3 +1,5 @@
+import { toolHeader } from './tool-nav.mjs'
+
 // Build-time copy only. Each example corresponds to an actual case in src/tooling/pilots.ts.
 const cases = [
   [
@@ -114,33 +116,36 @@ const sources = [
   ],
 ]
 
-export function pilots({ t, base, home, icon, github }) {
+export function pilots(ctx) {
+  const { t, base, home, icon, github } = ctx
   const snippet = (title, commands) =>
     `<div class="snippet"><div><span>${title}</span><button type="button" class="copy">${icon('copy')}${t('复制', 'Copy')}</button></div><pre><code>${commands.join('\n')}</code></pre></div>`
-  return `<main class="wrap compact pilots" id="main">
-  <link rel="stylesheet" href="${base}assets/pilots.css">
-  <div class="breadcrumbs"><a href="${home}preview/">${t('开发预览', 'Developer preview')}</a> ${icon('next')} ${t('行业试点', 'Industry pilots')}</div>
-  <section class="pilots-start">
-    <div><h1>${t('行业试点与连接器', 'Industry pilots and connectors')}</h1>
-    <p>${t('选择一个业务场景，用合成数据在本机验证规则、跨租户隔离和读取中途撤权。示例只给出建议，无需模型密钥或企业账号。', 'Choose a scenario to test rules, tenant boundaries and access revocation on synthetic data. These read-only examples need no model key or company account.')}</p>
-    <nav class="jump"><a href="${home}docs/pilots/">${t('接入业务记录', 'Connect your records')} ${icon('arrow')}</a>
-    <a href="${home}docs/connectors/">${t('连接器手册', 'Connector guide')} ${icon('arrow')}</a></nav></div>
-    <div>${snippet(t('准备源码 · Node.js 24.9+', 'Source setup · Node.js 24.9+'), [
+  return `<main class="wrap compact preview-tool pilots" id="main">
+  ${toolHeader(ctx, 'pilots', {
+    stylesheet: 'pilots.css',
+    title: t('行业试点与连接器', 'Industry pilots and connectors'),
+    description: t('用合成数据验证业务规则、租户隔离和读取中途撤权。只读示例无需模型密钥或企业账号。', 'Check business rules, tenant isolation and access revocation with synthetic data. Read-only examples need no model key or company account.'),
+  })}
+  <details class="tool-disclosure pilots-start">
+    <summary>${t('准备本机环境', 'Set up locally')}</summary>
+    ${snippet(t('准备源码 · Node.js 24.9+', 'Source setup · Node.js 24.9+'), [
       'git clone --depth 1 ' + github + '.git',
       'cd dsh-app-sdk',
       'npm ci --ignore-scripts',
       'npm run build',
-    ])}</div>
-  </section>
+    ])}
+    <div class="tool-links"><a href="${home}docs/pilots/">${t('接入业务记录', 'Connect your records')} ${icon('arrow')}</a>
+    <a href="${home}docs/connectors/">${t('连接器手册', 'Connector guide')} ${icon('arrow')}</a></div>
+  </details>
   <section aria-label="${t('场景与数据源', 'Scenarios and data sources')}">
     <div class="pilots-tools" hidden>
-      <div role="group" aria-label="${t('类型', 'Category')}">
+      <div class="tool-filters" role="group" aria-label="${t('类型', 'Category')}">
       <button type="button" data-kind="all" aria-pressed="true">${t('全部', 'All')} · ${cases.length + sources.length}</button>
       <button type="button" data-kind="case" aria-pressed="false">${t('行业试点', 'Pilots')} · ${cases.length}</button>
       <button type="button" data-kind="source" aria-pressed="false">${t('连接器', 'Connectors')} · ${sources.length}</button></div>
-      <label>${icon('search')}<input type="search" aria-label="${t('筛选目录', 'Filter the catalog')}" placeholder="${t('搜索行业、场景或接口', 'Find a pilot or connector')}"></label>
+      <label class="tool-search">${icon('search')}<input type="search" aria-label="${t('筛选目录', 'Filter the catalog')}" placeholder="${t('搜索行业、场景或接口', 'Find a pilot or connector')}"></label>
     </div>
-    <p id="pilots-empty" role="status" hidden>${t('没有匹配项，请更换关键词或筛选类型。', 'No matches. Try another keyword or category.')}</p>
+    <p id="pilots-empty" class="tool-empty" role="status" hidden>${t('没有匹配项，请更换关键词或筛选类型。', 'No matches. Try another keyword or category.')}</p>
     <div class="pilots-cards">
     ${cases
       .map(

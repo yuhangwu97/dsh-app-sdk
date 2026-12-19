@@ -6,7 +6,7 @@
 
 Run these commands from an npm project with the SDK installed. The SDK asks DSH for the tools and input schemas each plugin actually registers. A compatible plugin needs no SDK adapter, hardcoded tool names or hand-written manifest. Direct calls use a local scripted model and require no model API key.
 
-**Already installed the plugin with npm?** With [SDK v0.7.0](distribution.md), [reuse the application lockfile](plugin-compatibility.md#reuse-installed-npm-plugins) and declare the exact package and tool inventory in [plugins.json](../examples/installed-plugins.json). Omit `community` to resolve from the application's dependencies. The commands below use a separate store.
+**Already installed the plugin with npm?** With [SDK v0.8.0](distribution.md), [reuse the application lockfile](plugin-compatibility.md#reuse-installed-npm-plugins) and declare the exact package and tool inventory in [plugins.json](../examples/installed-plugins.json). Omit `community` to resolve from the application's dependencies. The commands below use a separate store.
 
 ## Try a calculation
 
@@ -85,11 +85,11 @@ Use exact `package@version` keys or the full `github:owner/repo[/dir]#commit` se
 
 The loader validates the shared manifest and resolves only selected packages already installed on this worker. It never downloads or starts a plugin. Calling `agent.ready()`, `agent.run()` or `callPluginTool` runs third-party code and checks actual registration. Review the whole package, its configuration, context hooks and dependencies before setting `trust: true`. Keep the manifest and policy under host control. The allowlist does not sandbox the plugin or authorize an end user.
 
-For a direct call without a model key, build the `v0.7.0` checkout, review the pinned package and dependencies, and run the trusted installation step above with `node dist/cli.js` in place of `npx --no-install dsh-app`. From the same source root, run [the calculator example](../examples/approved-plugins.mjs) with `node examples/approved-plugins.mjs --trust`.
+For a direct call without a model key, build the `v0.8.0` checkout, review the pinned package and dependencies, and run the trusted installation step above with `node dist/cli.js` in place of `npx --no-install dsh-app`. From the same source root, run [the calculator example](../examples/approved-plugins.mjs) with `node examples/approved-plugins.mjs --trust`.
 
 ## Batch compatibility checks
 
-[Select plugins and download a project](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/compatibility/#batch). The download includes the current batch runner with the pinned preview runtime. Build the `v0.7.0` checkout to use the CLI and SDK examples below.
+[Select plugins and download a project](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/compatibility/#batch). The download includes the current batch runner with the pinned preview runtime. Build the `v0.8.0` checkout to use the CLI and SDK examples below.
 
 For repository checks run [Check plugin compatibility](https://github.com/yuhangwu97/dsh-app-sdk/actions/workflows/plugin-batch.yml) manually on `main`. The default `dry-run` checks pins. Only choose `discover` or `call` after reviewing the checked-in manifest and dependencies. Both execute third-party code. The `call` job requires every result to match. Download the validated `plugin-batch-report` artifact within seven days. Open `plugin-batch.json` in the report viewer for execution modes. A preview is a plan only.
 
@@ -139,7 +139,7 @@ A bare npm name resolves through the market. An exact npm pin goes directly to t
 
 ## 中文说明
 
-**项目已经用 npm 安装了插件？** 使用 v0.7.0 SDK 时，可以[复用已有依赖和锁文件](plugin-compatibility.md#reuse-installed-npm-plugins)。参考[清单示例](../examples/installed-plugins.json)填写精确版本和全部工具名，省略 `community` 字段。即使包没有导出 `./package.json`，也可以通过 `plugins list --json` 检查本地解析。该命令不会执行插件。带 `community` 的清单项始终从隔离目录加载，缺包时不会回退到应用依赖。
+**项目已经用 npm 安装了插件？** 使用 v0.8.0 SDK 时，可以[复用已有依赖和锁文件](plugin-compatibility.md#reuse-installed-npm-plugins)。参考[清单示例](../examples/installed-plugins.json)填写精确版本和全部工具名，省略 `community` 字段。即使包没有导出 `./package.json`，也可以通过 `plugins list --json` 检查本地解析。该命令不会执行插件。带 `community` 的清单项始终从隔离目录加载，缺包时不会回退到应用依赖。
 
 在[已安装 SDK 的项目](distribution.md#中文说明)中运行。先搜索，再预演。预演只解析安装目标，不写入文件，也不能判断插件能否运行。
 
@@ -168,7 +168,7 @@ npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}'
 
 ### 批量检测插件兼容性
 
-[选插件并下载检测项目](https://yuhangwu97.github.io/dsh-app-sdk/preview/compatibility/#batch)。下载包内置当前批量检测逻辑，运行时锁定到预览版本。以下 CLI 和 SDK 示例使用 `v0.7.0` 源码构建。
+[选插件并下载检测项目](https://yuhangwu97.github.io/dsh-app-sdk/preview/compatibility/#batch)。下载包内置当前批量检测逻辑，运行时锁定到预览版本。以下 CLI 和 SDK 示例使用 `v0.8.0` 源码构建。
 
 仓库维护者也可在 `main` 手动运行 [Check plugin compatibility](https://github.com/yuhangwu97/dsh-app-sdk/actions/workflows/plugin-batch.yml)。默认 `dry-run` 只预检版本。审查仓库清单和依赖后再选择 `discover` 或 `call`，这两种模式都会执行第三方代码。`call` 要求所有结果与基准匹配。通过格式校验的报告会在 `plugin-batch-report` 保留七天。将执行模式产出的 `plugin-batch.json` 导入兼容性中心即可查看，预演计划不能作为实测报告。
 

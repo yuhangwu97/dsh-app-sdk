@@ -8,7 +8,8 @@ const $$ = (sel) => Array.from(document.querySelectorAll(sel))
 const on = (id, fn) => {
   if ($(id)) $(id).addEventListener('click', fn)
 }
-if (!/Mac|iPhone|iPad/.test(navigator.platform)) $('#search kbd').textContent = 'Ctrl K'
+const shortcut = $('#search kbd')
+if (shortcut && !/Mac|iPhone|iPad/.test(navigator.platform)) shortcut.textContent = 'Ctrl K'
 const syncThemeButton = () => {
   const btn = $('#theme')
   if (!btn) return
@@ -24,16 +25,30 @@ mediaDark.addEventListener?.('change', (e) => {
   root.dataset.theme = e.matches ? 'dark' : 'light'
   syncThemeButton()
 })
-const show = (el, val) => el.setAttribute('aria-expanded', String(val))
-const toggle = (button) => {
-  const target = document.getElementById(button.getAttribute('aria-controls'))
-  const opening = !target.classList.contains('visible')
-  target.classList.toggle('visible', opening)
-  show(button, opening)
-  if (opening) target.querySelector('.active')?.scrollIntoView({ block: 'nearest' })
+const openMenus = () => $$('#menu[aria-expanded="true"], .doc-toggle[aria-expanded="true"]')
+const menuPanel = (button) => document.getElementById(button.getAttribute('aria-controls'))
+const setMenu = (button, open) => {
+  menuPanel(button)?.classList.toggle('visible', open)
+  button.setAttribute('aria-expanded', String(open))
 }
-on('#menu', (e) => toggle(e.currentTarget))
-on('.doc-toggle', (e) => toggle(e.currentTarget))
+const closeMenus = () => {
+  for (const button of openMenus()) setMenu(button, false)
+  for (const details of $$('.tool-switch[open]')) details.open = false
+}
+for (const button of $$('#menu, .doc-toggle')) {
+  button.addEventListener('click', () => {
+    const opening = button.getAttribute('aria-expanded') === 'false'
+    closeMenus()
+    if (!opening) return
+    const panel = menuPanel(button)
+    if (!panel) return
+    setMenu(button, true)
+    const entry = panel.querySelector('a[aria-current]:not([aria-current="false"]), a.active') ||
+      panel.querySelector('a[href], summary')
+    entry?.focus()
+  })
+}
+matchMedia('(max-width: 860px)').addEventListener?.('change', closeMenus)
 on('#theme', () => {
   const dark = root.dataset.theme === 'dark'
   root.dataset.theme = dark ? 'light' : 'dark'
@@ -42,13 +57,23 @@ on('#theme', () => {
     localStorage.setItem('dsh-app-theme', root.dataset.theme)
   } catch {}
 })
-const openMenus = () => $$('#menu[aria-expanded=true], .doc-toggle[aria-expanded=true]')
-document.addEventListener('click', (e) => {
+function dismissOutside(e) {
+  const followsLink = e.type === 'click' && e.target.closest?.('a[href]') &&
+    !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey
   for (const button of openMenus()) {
-    const target = document.getElementById(button.getAttribute('aria-controls'))
-    if (target && !target.contains(e.target) && !button.contains(e.target)) toggle(button)
+    const panel = menuPanel(button)
+    if (!panel || button.contains(e.target)) continue
+    if (!panel.contains(e.target) || followsLink) {
+      if (panel.contains(document.activeElement)) button.focus({ preventScroll: true })
+      setMenu(button, false)
+    }
   }
-})
+  for (const details of $$('.tool-switch[open]')) {
+    if (!details.contains(e.target) || followsLink) details.open = false
+  }
+}
+document.addEventListener('click', dismissOutside)
+document.addEventListener('focusin', dismissOutside)
 for (const button of $$('.copy'))
   button.onclick = async () => {
     const text = button.closest('.snippet').querySelector('code')
@@ -103,26 +128,32 @@ for (const group of $$('[data-tabs]')) {
   }
 }
 const outline = $$('.outline a[href^="#"]')
-const sections = outline.map((a) => document.getElementById(decodeURIComponent(a.hash.slice(1))))
+function sectionFromHash(hash) {
+  try {
+    return document.getElementById(decodeURIComponent(hash.slice(1)))
+  } catch {
+    return null
+  }
+}
+const sections = outline.map((a) => sectionFromHash(a.hash))
 if (sections.length) {
   function sync() {
-    const current = sections.findLastIndex((item) => item && item.getBoundingClientRect().top < 145)
-    outline.forEach((item, i) => item.classList.toggle('active', i === current))
+    const offset = parseFloat(getComputedStyle(root).scrollPaddingTop) + 12
+    const current = sections.findLastIndex((item) => item && item.getBoundingClientRect().top <= offset)
+    outline.forEach((item, i) => {
+      item.classList.toggle('active', i === current)
+      if (i === current) item.setAttribute('aria-current', 'location')
+      else item.removeAttribute('aria-current')
+    })
   }
   sync()
   window.addEventListener('scroll', sync, { passive: true })
 }
 const dialog = $('#find'),
   input = $('#query'),
-  output = $('#matches')
-let catalog,
-  cursor = -1
-function mark(chosen) {
-  const hits = Array.from(output.querySelectorAll('a'))
-  cursor = chosen
-  hits.forEach((a, i) => a.classList.toggle('chosen', i === chosen))
-  hits[chosen]?.scrollIntoView({ block: 'nearest' })
-}
+  output = $('#matches'),
+  findStatus = $('#find-status')
+let catalog, catalogRequest, searchReturnFocus
 function match() {
   if (!catalog) return
   const words = input.value.toLowerCase().trim().split(/\s+/).filter(Boolean)
@@ -142,17 +173,25 @@ function match() {
     }
     if (rank < 0) continue
     if (!words.length) {
-      if (!/\/docs\/(quickstart|workspace|service|community|reference|api|enterprise-guide|distribution)\/$/.test(row.url)) continue
+      if (!/\/(docs\/(quickstart|workspace|service|community|reference|api|enterprise-guide|distribution)|preview(\/connect)?|articles)\/$/.test(row.url)) continue
     } else if (/^(处理错误和事件流|Errors and streaming)$/.test(row.title)) {
       rank += 4
     }
     candidates.push({ row, rank })
   }
+  const hits = candidates.sort((a, b) => b.rank - a.rank).slice(0, 18)
   output.replaceChildren()
-  cursor = -1
-  for (const { row } of candidates.sort((a, b) => b.rank - a.rank).slice(0, 18)) {
+  output.scrollTop = 0
+  findStatus.textContent = words.length
+    ? hits.length
+      ? t(`显示 ${hits.length} 条结果`, `Showing ${hits.length} ${hits.length === 1 ? 'result' : 'results'}`)
+      : t('没有找到结果。试试“插件”“审批”或“RAGFlow”。', 'No results. Try “plugin”, “approval” or “RAGFlow”.')
+    : t('常用入口', 'Quick links')
+  for (const { row } of hits) {
     const link = document.createElement('a')
     link.href = row.url
+    link.addEventListener('focus', () => link.classList.add('chosen'))
+    link.addEventListener('blur', () => link.classList.remove('chosen'))
     const category = document.createElement('small')
     category.textContent = row.group
     const label = document.createElement('strong')
@@ -166,40 +205,61 @@ function match() {
         link.append(summary)
       }
     }
-    link.onclick = () => dialog.close()
     output.append(link)
   }
-  if (!candidates.length)
-    output.textContent = t(
-      '没有找到结果。试试“插件”、“审批”或“RAGFlow”。',
-      'No results. Try “plugin”, “approval” or “RAGFlow”.',
-    )
 }
+
+async function loadCatalog() {
+  const response = await fetch(root.dataset.home + 'search.json')
+  if (!response.ok) throw Error()
+  const rows = await response.json()
+  const playground = rows.find((row) => row.url === root.dataset.home + 'preview/')
+  if (playground) {
+    playground.body = playground.title + ' ' + playground.body
+    playground.title = t('在线演练', 'Playground')
+  }
+  const articles = root.dataset.home + 'articles/'
+  if (!rows.some((row) => row.url === articles)) {
+    rows.push({
+      url: articles,
+      title: t('技术文章', 'Engineering notes'),
+      group: 'DSH App SDK',
+      body: t('文章目录', 'Articles index'),
+    })
+  }
+  return rows
+}
+
 async function search() {
+  if (dialog.open) return
+  const active = document.activeElement
+  const inDisclosure = active?.closest('#topnav.visible, .docnav.visible, .tool-switch[open]')
+  searchReturnFocus = active === document.body || inDisclosure ? $('#search') : active
+  closeMenus()
   dialog.showModal()
   input.focus()
   input.select()
   if (!catalog) {
-    output.textContent = t('正在载入索引…', 'Loading index…')
+    findStatus.textContent = t('正在载入索引…', 'Loading index…')
     try {
-      const response = await fetch(root.dataset.home + 'search.json')
-      if (!response.ok) throw Error()
-      catalog = await response.json()
+      catalogRequest ??= loadCatalog()
+      catalog = await catalogRequest
     } catch {
-      output.textContent = t(
+      catalogRequest = undefined
+      findStatus.textContent = t(
         '索引载入失败，请检查连接后重试。',
         'Could not load the index. Check the connection and try again.',
       )
       return
     }
   }
-  match()
+  if (dialog.open) match()
 }
 on('#search', search)
+const main = $('#main')
+if (main && !main.hasAttribute('tabindex')) main.tabIndex = -1
 function revealSection() {
-  let target
-  try { target = document.getElementById(decodeURIComponent(location.hash.slice(1))) }
-  catch { return }
+  const target = sectionFromHash(location.hash)
   if (!target) return
   const reference = target.closest('details.reference')
   if (reference) {
@@ -209,28 +269,49 @@ function revealSection() {
 }
 revealSection()
 window.addEventListener('hashchange', revealSection)
-on('#find button', () => dialog.close())
+on('#find .find-box button', () => dialog.close())
 dialog.addEventListener('click', (e) => {
-  if (e.target === dialog) dialog.close()
+  if (e.target.closest('#matches a')) {
+    dialog.close()
+  } else if (e.target === dialog) {
+    const rect = dialog.getBoundingClientRect()
+    if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom)
+      dialog.close()
+  }
+})
+dialog.addEventListener('close', () => {
+  if (dialog.open) return
+  const target = searchReturnFocus?.getClientRects().length ? searchReturnFocus : $('#search')
+  target?.focus({ preventScroll: true })
 })
 input.addEventListener('input', match)
 document.addEventListener('keydown', (e) => {
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.isComposing && e.key.toLowerCase() === 'k') {
     e.preventDefault()
     if (dialog.open) dialog.close()
     else search()
   }
-  if (e.key === 'Escape') for (const btn of openMenus()) toggle(btn)
-  if (!dialog.open || e.target !== input) return
-  const links = Array.from(output.querySelectorAll('a'))
-  if (!links.length) return
+  if (e.key !== 'Escape' || dialog.open) return
+  const trigger = openMenus()[0] || $('.tool-switch[open] > summary')
+  if (!trigger) return
+  e.preventDefault()
+  closeMenus()
+  trigger.focus({ preventScroll: true })
+})
+dialog.addEventListener('keydown', (e) => {
+  if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return
+  const links = [...output.querySelectorAll('a')]
+  const active = links.indexOf(e.target)
+  if (!links.length || (e.target !== input && active === -1)) return
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault()
-    mark((cursor + (e.key === 'ArrowDown' ? 1 : cursor === -1 ? 0 : -1) + links.length) % links.length)
+    const next = e.key === 'ArrowDown' ? active + 1 : active === -1 ? links.length - 1 : active - 1
+    const target = links[next] || input
+    target.focus()
   }
-  if (e.key === 'Enter') {
+  if (e.key === 'Enter' && e.target === input) {
     e.preventDefault()
-    links[Math.max(cursor, 0)].click()
+    links[0].click()
   }
 })
 if ($('#run')) {

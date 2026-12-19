@@ -6,7 +6,7 @@ For package installation and native profile reuse, see [the plugin catalog](plug
 
 ## Reuse installed npm plugins
 
-With `@yuhangwu97/dsh-app-sdk@0.7.0` installed in your project, you can keep plugins in your application lockfile. For example, [dsh-calc-tool](https://registry.npmjs.org/dsh-calc-tool/0.1.0) and [dsh-text-count](https://registry.npmjs.org/dsh-text-count/1.0.1) export their ESM entries without exporting `./package.json`. The SDK reads the package root relative to the manifest, checks its name, exact version, DSH requirements and bundle platform, then resolves the JavaScript entry. It prefers the import condition for packages with separate ESM and CommonJS entries.
+With `@yuhangwu97/dsh-app-sdk@0.8.0` installed in your project, you can keep plugins in your application lockfile. For example, [dsh-calc-tool](https://registry.npmjs.org/dsh-calc-tool/0.1.0) and [dsh-text-count](https://registry.npmjs.org/dsh-text-count/1.0.1) export their ESM entries without exporting `./package.json`. The SDK reads the package root relative to the manifest, checks its name, exact version, DSH requirements and bundle platform, then resolves the JavaScript entry. It prefers the import condition for packages with separate ESM and CommonJS entries.
 
 In a fresh project with the SDK installed, review the packages and [example manifest](../examples/installed-plugins.json) first. Skip the install if both versions are already present. Merge entries into any existing manifest and keep each tool name unique.
 

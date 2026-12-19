@@ -4,10 +4,11 @@ export function docsNav({ home, t, icon }, pageId = '') {
   const active = id => id === pageId ? ' class="active" aria-current="page"' : ''
   const name = t('文档目录', 'Browse documentation')
   const sections = groups.map(([label, rows, symbol], index) => {
-    const open = pageId ? rows.some(([id]) => id === pageId) : index === 0
+    const current = rows.some(([id]) => id === pageId)
+    const open = current || (!pageId && index === 0)
     const links = rows.map(([id, zh, en]) =>
       `<a href="${home}docs/${id}/"${active(id)}>${t(zh, en)}</a>`).join('')
-    return `<details${open ? ' open' : ''}><summary>${icon(symbol)}${t(...label)}${icon('next')}</summary>${links}</details>`
+    return `<details${current ? ' class="current-group"' : ''}${open ? ' open' : ''}><summary>${icon(symbol)}<span>${t(...label)}</span>${icon('next')}</summary>${links}</details>`
   }).join('')
   return `<button type="button" class="doc-toggle" aria-controls="docnav" aria-expanded="false">${icon('menu')}${name}${icon('down')}</button>
     <aside class="docnav" id="docnav"><nav aria-label="${name}">
@@ -17,33 +18,42 @@ export function docsNav({ home, t, icon }, pageId = '') {
 }
 
 export function docsHome(c) {
-  const { home, base, t, icon, version, npm } = c
+  const { home, base, t, icon, version, npm, esc } = c
   const url = id => home + 'docs/' + id + '/'
-  const links = groups.flatMap(([, rows]) => rows)
-  const title = id => t(...links.find(([key]) => key === id).slice(1, 3))
+  const links = new Map(groups.flatMap(([, rows]) => rows.map(([id, zh, en]) => [id, t(zh, en)])))
+  const guide = (id, label = links.get(id), anchor = '') =>
+    `<a href="${url(id)}${anchor ? '#' + encodeURIComponent(anchor) : ''}">${esc(label)}${icon('next')}</a>`
   const tasks = [
-    ['replenishment', '', '智能补货与两级审批', 'Replenish stock with review'],
-    ['business', '', '接入办公智能体', 'Connect an office agent'],
-    ['refund', '', '完成一笔订单退款', 'Complete a refund'],
-    ['refund', 'clientconversations', '恢复原会话', 'Restore a conversation'],
-    ['chat-ui', t('会话恢复与动态表单', 'persistent-chat-and-follow-up-forms'), '收集表单和附件', 'Collect forms and files'],
-    ['openapi-tools', t('生成-react-和-vue-业务界面', 'generate-react-and-vue-views'), '生成 React / Vue 组件', 'Generate React / Vue components'],
-    ['task-client', 'followapproval', '跟踪审批回执', 'Follow approval receipts'],
-    ['app-presets', 'createapp', '选择应用预设', 'Choose a preset'],
-    ['light-client', '', '安装轻量客户端', 'Install the browser client'],
-    ['openapi-tools', t('openapi-接入向导', 'openapi-setup-wizard'), '运行 OpenAPI 向导', 'Run the OpenAPI wizard'],
-    ['task-client', 'usedshtask', '刷新后继续查看任务', 'Restore a task after reload'],
-    ['chat-ui', t('业务卡片', 'business-cards'), '展示业务卡片', 'Render business cards'],
-    ['dev-tools', 'dsh-app-dev', '本地调试', 'Debug locally'],
-    ['composed-app', 'createapp', '组合知识、记忆与工具', 'Compose an app'],
-    ['composed-app', 'appgenerate', '获取结构化输出', 'Generate typed data'],
-    ['openapi-tools', 'openapi', '接入 OpenAPI', 'Connect OpenAPI'],
-    ['runtime-events', 'appstream', '接收流式事件', 'Stream events'],
-    ['tool-approval', 'appresume', '审批与恢复', 'Review and resume'],
-    ['app-extensions', 'loadextensions', '加载 DSH 扩展', 'Load DSH extensions'],
-    ['chat-ui', 'dshchat', '嵌入 React / Vue', 'Embed React / Vue'],
-    ['app-worker', 'createapptasks', '调度与恢复长任务', 'Schedule and recover tasks'],
-    ['app-production', 'evaluateapp', '对比评测', 'Compare evaluations'],
+    ['order', '业务流程', 'Business workflows', [
+      ['replenishment', t('智能补货与两级审批', 'Replenish stock with review')],
+      ['business', t('接入办公智能体', 'Connect an office agent')],
+      ['refund', t('完成订单退款', 'Complete a refund')],
+      ['task-client', t('跟踪审批回执', 'Follow approval receipts'), 'followapproval'],
+    ]],
+    ['terminal', '服务端开发', 'Server development', [
+      ['app-presets', t('选择应用预设', 'Choose an app preset'), 'createapp'],
+      ['composed-app', t('组合知识、记忆与工具', 'Compose knowledge, memory and tools'), 'createapp'],
+      ['composed-app', t('生成结构化数据', 'Generate typed data'), 'appgenerate'],
+      ['openapi-tools', t('运行 OpenAPI 向导', 'Run the OpenAPI wizard'), t('openapi-接入向导', 'openapi-setup-wizard')],
+      ['openapi-tools', t('接入 OpenAPI', 'Connect OpenAPI'), 'openapi'],
+      ['app-extensions', t('加载 DSH 扩展', 'Load DSH extensions'), 'loadextensions'],
+      ['dev-tools', t('本地调试', 'Debug locally'), 'dsh-app-dev'],
+    ]],
+    ['source', '浏览器集成', 'Browser integration', [
+      ['light-client', t('安装轻量客户端', 'Install the browser client')],
+      ['chat-ui', t('嵌入 React 或 Vue 聊天组件', 'Embed React or Vue chat'), 'dshchat'],
+      ['chat-ui', t('收集表单和附件', 'Collect forms and files'), t('会话恢复与动态表单', 'persistent-chat-and-follow-up-forms')],
+      ['chat-ui', t('展示业务卡片', 'Render business cards'), t('业务卡片', 'business-cards')],
+      ['openapi-tools', t('生成 React 或 Vue 组件', 'Generate React or Vue components'), t('生成-react-和-vue-业务界面', 'generate-react-and-vue-views')],
+      ['refund', t('恢复原会话', 'Restore a conversation'), 'clientconversations'],
+      ['task-client', t('刷新后查看任务', 'Restore a task after reload'), 'usedshtask'],
+    ]],
+    ['activity', '运行与评测', 'Execution and evaluation', [
+      ['runtime-events', t('接收流式事件', 'Stream events'), 'appstream'],
+      ['tool-approval', t('审批并恢复执行', 'Approve and resume'), 'appresume'],
+      ['app-worker', t('调度与恢复长任务', 'Schedule and recover tasks'), 'createapptasks'],
+      ['app-production', t('对比评测结果', 'Compare evaluations'), 'evaluateapp'],
+    ]],
   ]
   const paths = [
     ['book', '接入企业知识库', 'Search company documents',
@@ -71,46 +81,132 @@ export function docsHome(c) {
       'Deploy Studio, review metrics and trace failures and usage by request ID.',
       ['studio-deploy', 'operations', 'runs', 'model-center']],
   ]
-  const card = ([symbol, zh, en, intro, introEn, ids]) =>
-    `<section class="route-card"><div class="route-title">${icon(symbol)}<h3>${t(zh, en)}</h3></div>
-    <p>${t(intro, introEn)}</p><ol>${ids.map((id,i) => `<li><a href="${url(id)}"><span>0${i + 1}</span>${title(id)}${icon('next')}</a></li>`).join('')}</ol></section>`
-  const languages = [['reference',t('SDK 方法速查','SDK methods')],['node-api','TypeScript'],['go','Go'],['python','Python'],['http','HTTP / SSE'],['api','HTTP API']]
+  const languages = [
+    ['node-api', 'TypeScript / Node.js', '构建服务端应用', 'Build a server application'],
+    ['go', 'Go', '调用网关或进程内运行', 'Call the gateway or run in-process'],
+    ['python', 'Python', '调用网关或进程内运行', 'Call the gateway or run in-process'],
+    ['http', 'HTTP / SSE', '发送请求并处理事件', 'Send requests and handle events'],
+  ]
+  const disclosure = (symbol, label, content) =>
+    `<details class="task-guide"><summary>${icon(symbol)}<span>${label}</span>${icon('down')}</summary>${content}</details>`
+  const coreStatus = npm.published
+    ? 'npm'
+    : version === 'v' + npm.version
+      ? 'GitHub Release'
+      : t('从源码构建', 'Build from source')
   return `<main class="docs wrap docs-home" id="main">
   ${docsNav(c)}
   <div class="docs-content">
-    <div class="docs-title"><h1>${t('开发文档', 'Documentation')}</h1>
-      <a href="#directory">${t('全部 ' + links.length + ' 篇文档', 'All ' + links.length + ' guides')}${icon('down')}</a>
+    <div class="docs-title">
+      <h1>${t('开发文档', 'Documentation')}</h1>
+      <p>${t('安装 DSH App SDK，接入业务工具和知识库，构建自己的智能体应用。', 'Install DSH App SDK and build agents with your business tools and knowledge sources.')}</p>
+      <a class="doc-link" href="#directory">${icon('search')}${t('检索全部文档', 'Search all guides')}${icon('down')}</a>
     </div>
-    <section class="start-panel">
-      <div>
-        <span class="start-label">${icon('rocket')}${t('首次使用', 'QUICKSTART')} · Node.js 24.9+</span>
-        <h2>${t('发布第一个企业应用', 'Publish your first app')}</h2>
-        <p>${t('在画布上把工单分给不同的 Agent，发布后用员工身份提交申请。无需模型密钥。', 'Route a ticket on the canvas, publish the workflow and submit it as an employee. No model key required.')}</p>
-        <div class="buttons"><a class="btn primary" href="${url('studio')}">${t('跟着教程启动', 'Start the tutorial')} ${icon('arrow')}</a>
-        <a class="btn" href="${base}downloads/dsh-workspace.zip">${icon('download')} ${t('下载项目', 'Download')} ZIP</a></div>
-        <a class="customize" href="${url('quickstart')}">${t('安装 npm 包，运行本地订单助手', 'Install with npm and run the order assistant')} ${icon('next')}</a>
+    <section class="doc-section">
+      <h2>${t('首次使用', 'Get started')}</h2>
+      <div class="doc-start">
+        <div class="start-panel">
+          <h3>${icon('rocket')}${t('SDK 快速开始', 'SDK quickstart')}</h3>
+          <p>${t('使用 Node.js 24.9 或更高版本运行本地订单助手。示例无需模型密钥。', 'Run a local order assistant with Node.js 24.9 or later. The example needs no model key.')}</p>
+          <a class="btn primary" href="${url('quickstart')}">${t('开始安装', 'Install the SDK')}${icon('arrow')}</a>
+        </div>
+        <div class="start-reference">
+          <h3>${icon('source')}${t('API 参考', 'API reference')}</h3>
+          <ul class="doc-link-list">
+            <li>${guide('reference', t('SDK 方法速查', 'SDK method index'))}</li>
+            <li>${guide('api', t('HTTP 接口与错误码', 'HTTP endpoints and errors'))}</li>
+          </ul>
+        </div>
       </div>
-      <a href="${url('publishing')}" class="start-image"><img src="${base}assets/docs/studio-canvas.png" width="1440" height="1000" alt="${t('从自由画布到发布中心', 'From canvas to release center')}"></a>
+      <div class="doc-release">
+        <span>${t('核心 SDK', 'Core SDK')} <code>@yuhangwu97/dsh-app-sdk@${npm.version}</code> · ${coreStatus}</span>
+        <span>${t('模板预览包', 'Template preview')} <code>${version}</code></span>
+        <a class="doc-link" href="${url('distribution')}">${t('版本与校验', 'Versions and checksums')}${icon('next')}</a>
+      </div>
     </section>
-    <div class="doc-release">${icon('layers')}<span>${t('核心 SDK', 'Core SDK')} <strong>@yuhangwu97/dsh-app-sdk@${npm.version}</strong> ${npm.published ? t('已发布至 npm。', 'is live on npm. ') : t('从 GitHub Release 安装。', 'is on GitHub Releases. ')}${t('浏览器生成的模板仍使用', 'Browser-generated templates still use')} ${version}${t('。', '.')}</span> <a href="${url('distribution')}">${t('版本与校验', 'Versions & checksums')}${icon('next')}</a></div>
-    <section class="doc-languages">
-      <h2>${t('用 TypeScript 构建应用', 'Build with TypeScript')}</h2>
-      <p>${npm.clientVersion
-        ? t(`已有网关的前端项目只需从 ${npm.clientPublished ? 'npm' : 'GitHub Release'} 安装 @yuhangwu97/dsh-app-client@${npm.clientVersion}。开发服务端应用请使用核心 SDK。`,
-            `For an existing gateway, install just @yuhangwu97/dsh-app-client@${npm.clientVersion} from ${npm.clientPublished ? 'npm' : 'GitHub Releases'}. Use the core SDK to build the server.`)
-        : t('请按各指南标注的版本选择 npm 包、源码或官网滚动包。', 'Check the guide for the supported npm version, source or rolling download.')}</p>
-      <nav>${tasks.map(([id, anchor, zh, en]) => `<a href="${url(id)}${anchor ? '#' + encodeURIComponent(anchor) : ''}">${t(zh, en)} ${icon('arrow')}</a>`).join('')}</nav>
+    <section class="doc-section doc-languages">
+      <h2>${t('按语言接入', 'Choose your language')}</h2>
+      <ul>
+        ${languages.map(([id, name, zh, en]) => `<li><a href="${url(id)}"><strong>${name}</strong><span>${t(zh, en)}</span>${icon('next')}</a></li>`).join('')}
+      </ul>
+      ${npm.clientVersion ? `<p>${t('连接已有网关可使用', 'For an existing gateway, use')} <a href="${url('light-client')}"><code>@yuhangwu97/dsh-app-client@${npm.clientVersion}</code></a> · ${npm.clientPublished ? 'npm' : 'GitHub Release'}</p>` : ''}
     </section>
-    <h2>${t('按任务阅读', 'Choose a task')}</h2>
-    <div class="task-routes">${paths.map(card).join('')}</div>
-    <div class="doc-languages"><h2>${t('开发参考', 'Developer reference')}</h2>
-      <nav>${languages.map(([id,label]) => `<a href="${url(id)}">${label} ${icon('arrow')}</a>`).join('')}</nav>
-    </div>
-    <section class="doc-index" id="directory">
-      <h2>${t('全部文档', 'All guides')}</h2>
-      ${groups.map(([name,rows,symbol]) => `<div id="group-${symbol}"><h3>${icon(symbol)} ${t(...name)}</h3><nav>${rows.map(([id,zh,en])=>`<a href="${url(id)}">${t(zh,en)}</a>`).join('')}</nav></div>`).join('')}
+    <section class="doc-section">
+      <h2>${t('常用任务', 'Common tasks')}</h2>
+      <div class="task-routes">
+        ${tasks.map(([symbol, zh, en, rows]) => disclosure(symbol, t(zh, en), `<ul class="doc-link-list">${rows.map(row => `<li>${guide(...row)}</li>`).join('')}</ul>`)).join('')}
+      </div>
     </section>
-  </div></main>`
+    <section class="doc-section">
+      <h2>${t('企业工作台', 'Enterprise Studio')}</h2>
+      <div class="studio-guide">
+        <div>
+          <p>${t('在画布上编排智能体，发布工作流，再用员工身份提交一份工单。', 'Arrange agents on the canvas, publish the workflow and submit a ticket as an employee.')}</p>
+          <div class="buttons">
+            <a class="btn" href="${url('studio')}">${t('工作台教程', 'Studio tutorial')}${icon('arrow')}</a>
+            <a class="doc-link" href="${base}downloads/dsh-workspace.zip">${icon('download')}${t('下载工作空间 ZIP', 'Download workspace ZIP')}</a>
+          </div>
+        </div>
+        <a href="${url('publishing')}" class="start-image"><img src="${base}assets/docs/studio-canvas.png" width="1440" height="1000" loading="lazy" alt="${t('工作台画布与发布中心', 'Studio canvas and release center')}"></a>
+      </div>
+      <div class="task-routes">
+        ${paths.map(([symbol, zh, en, intro, introEn, ids]) => disclosure(symbol, t(zh, en), `<p>${t(intro, introEn)}</p><ul class="doc-link-list">${ids.map(id => `<li>${guide(id)}</li>`).join('')}</ul>`)).join('')}
+      </div>
+    </section>
+    <section class="doc-section doc-index" id="directory">
+      <div class="directory-heading"><h2>${t('全部文档', 'All guides')}</h2><span>${t(`${links.size} 篇`, `${links.size} guides`)}</span></div>
+      <div class="directory-search" hidden><label>
+        ${icon('search')}<input type="search" id="directory-filter" aria-label="${t('筛选全部文档', 'Filter all guides')}" placeholder="${t('按标题或主题筛选', 'Filter by title or topic')}" autocomplete="off">
+      </label></div>
+      <div class="directory-groups">
+        ${groups.map(([name, rows, symbol], index) => `<details id="group-${symbol}"${index === 0 ? ' open' : ''}>
+          <summary>${icon(symbol)}<span>${t(...name)}</span>${icon('down')}</summary>
+          <ul>${rows.map(([id, zh, en]) => `<li data-terms="${esc([id, zh, en, ...name].join(' '))}">${guide(id)}</li>`).join('')}</ul>
+        </details>`).join('')}
+      </div>
+      <p role="status" hidden>${t('没有匹配的文档。请试试其他关键词。', 'No guides match. Try another search term.')}</p>
+    </section>
+  </div>
+  <script type="module">
+    const input = document.getElementById('directory-filter')
+    const directory = input.closest('.doc-index')
+    const groups = [...directory.querySelectorAll('details')]
+    const status = directory.querySelector('[role="status"]')
+    let expanded
+
+    function filterGuides() {
+      const terms = input.value.trim().toLowerCase().split(/\\s+/).filter(Boolean)
+      if (terms.length && !expanded) expanded = groups.map(group => group.open)
+      for (const [index, group] of groups.entries()) {
+        const guides = [...group.querySelectorAll('li')]
+        for (const guide of guides) {
+          guide.hidden = !terms.every(term => guide.dataset.terms.toLowerCase().includes(term))
+        }
+        group.hidden = guides.every(guide => guide.hidden)
+        if (expanded) group.open = terms.length ? !group.hidden : expanded[index]
+      }
+      if (!terms.length) expanded = undefined
+      status.hidden = groups.some(group => !group.hidden)
+    }
+
+    function revealGroup() {
+      const group = groups.find(group => '#' + group.id === location.hash)
+      if (!group) return
+      if (group.hidden) {
+        input.value = ''
+        filterGuides()
+        group.scrollIntoView()
+      }
+      group.open = true
+    }
+
+    input.closest('.directory-search').hidden = false
+    input.addEventListener('input', filterGuides)
+    filterGuides()
+    window.addEventListener('hashchange', revealGroup)
+    revealGroup()
+  </script>
+  </main>`
 }
 
 // A few bilingual sources have a complete localized section after the English reference.
@@ -215,10 +311,13 @@ export function methodIndex({ home, t, icon, source, lang, esc }, slug) {
       `<a href="${url}#${encodeURIComponent(slug(anchor))}">${esc(label)}</a>`).join('')
     return `<section><a href="${url}">${t(zh,en)} ${icon('next')}</a><div>${links}</div></section>`
   }).join('')
-  const hint = t('查找方法、类型或路径，例如 agent.run、/v1/search', 'Find a method, type or path, e.g. agent.run')
-  return `<section class="method-index">
-    <div><label for="method-filter">${icon('search')}<input type="search" id="method-filter" aria-label="${hint}" placeholder="${hint}"></label>
-    <small>main</small></div>
+  const title = t('SDK 方法速查', 'SDK method index')
+  const hint = t('例如 agent.run 或 /v1/search', 'Try agent.run or /v1/search')
+  return `<section class="method-index" aria-labelledby="sdk-method-index">
+    <div class="method-heading"><h2 id="sdk-method-index">${title}</h2>
+      <a href="${home}docs/api/">${t('HTTP 接口参考', 'HTTP API reference')}${icon('next')}</a>
+    </div>
+    <div class="directory-search"><label for="method-filter">${icon('search')}<input type="search" id="method-filter" aria-label="${t('筛选方法、类型或路径', 'Filter methods, types or paths')}" placeholder="${hint}" autocomplete="off"></label></div>
     ${rows}
     <p role="status" hidden>${t('没有匹配项。试试 search、plugin 或工具。', 'No matches. Try search, plugin or tools.')}</p>
   </section>`

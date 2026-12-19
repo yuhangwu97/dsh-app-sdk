@@ -2,6 +2,7 @@ import { build } from 'esbuild'
 import assert from 'node:assert/strict'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { join, resolve } from 'node:path'
+import { toolHeader } from './tool-nav.mjs'
 
 const local = (name) => fileURLToPath(new URL(name, import.meta.url))
 
@@ -18,15 +19,17 @@ export async function buildQuality(out) {
   })
 }
 
-export function quality({ t, base, home, icon }) {
-  return `<main id="main" class="wrap compact quality">
-  <link rel="stylesheet" href="${base}assets/quality.css">
-  <div class="breadcrumbs"><a href="${home}preview/">${t('开发预览', 'Developer preview')}</a> ${icon('next')} ${t('知识检索', 'Retrieval')}</div>
-  <h1>${t('知识验收实验室', 'Knowledge test lab')}</h1>
-  <p>${t('换一个人，换一天，再查一次。核对谁能看到哪条制度、哪个版本，以及哪些问题应该没有答案。', 'Try another reader or another date. Check which policy version appears and when a search should return nothing.')}</p>
+export function quality(ctx) {
+  const { t, base, home, icon } = ctx
+  return `<main id="main" class="wrap compact preview-tool quality">
+  ${toolHeader(ctx, 'quality', {
+    stylesheet: 'quality.css',
+    title: t('知识检索评测', 'Knowledge retrieval evaluation'),
+    description: t('按读者和日期核对检索结果，检查制度版本、空结果和禁止命中。', 'Evaluate search results by reader and date. Check policy revisions, empty results and forbidden hits.'),
+  })}
   <div class="quality-workbench">
-    <aside>
-      <h2>${icon('user')} ${t('测试条件', 'Test setup')}</h2>
+    <aside class="tool-panel">
+      <h2>${t('测试条件', 'Test setup')}</h2>
       <p id="quality-source"></p>
       <label for="quality-reader">${t('读者身份', 'Reader')}</label><select id="quality-reader"></select>
       <label for="quality-date">${t('业务日期', 'Business date')}</label><select id="quality-date"></select>
@@ -34,11 +37,10 @@ export function quality({ t, base, home, icon }) {
       <p id="quality-hint">${t('让员工误读财务复核清单，观察禁止命中如何变化。', 'Grant the employee access to the finance checklist to see a forbidden hit.')}</p>
       <hr>
       <h2>${t('使用自己的测试集', 'Test your own dataset')}</h2>
-      <input type="file" id="quality-file" accept=".json,application/json" aria-label="${t('导入本地 JSON', 'Import local JSON')}">
-      <label class="btn" for="quality-file">${icon('doc')} ${t('导入本地 JSON', 'Import local JSON')}</label>
-      <div class="quality-actions"><button id="quality-sample">${t('下载示例', 'Sample JSON')}</button><button id="quality-reset">${t('恢复示例', 'Reset demo')}</button></div>
+      <div class="tool-actions"><label class="btn tool-file" for="quality-file">${icon('doc')} ${t('导入本地 JSON', 'Import local JSON')}<input type="file" id="quality-file" accept=".json,application/json"></label></div>
+      <div class="quality-actions tool-links"><button type="button" id="quality-sample">${t('下载示例', 'Sample JSON')}</button><button type="button" id="quality-reset">${t('恢复示例', 'Reset demo')}</button></div>
       <p>${t('仅在浏览器内存中处理，不上传。请使用脱敏数据。', 'Processed in browser memory only. No uploads. Use anonymized data.')}</p>
-      <p id="quality-error" role="alert"></p>
+      <p class="tool-error" id="quality-error" role="alert"></p>
     </aside>
     <section class="quality-results">
       <div class="quality-heading">
@@ -51,7 +53,7 @@ export function quality({ t, base, home, icon }) {
       <p>${t('展示命中预期的片段。漏检、额外结果、版本冲突和禁止命中都会使该题失败。报告仅保存本组统计和原始题号，从 0 开始。', 'Only expected hits are shown. Missing or extra results, conflicting versions and forbidden hits fail a case. Reports include metrics and zero-based case numbers only.')}</p>
     </section>
   </div>
-  <details><summary>${t('JSON 格式与评测范围', 'JSON format and evaluation scope')}</summary>
+  <details class="tool-disclosure"><summary>${t('JSON 格式与评测范围', 'JSON format and evaluation scope')}</summary>
     <p>${t('先下载示例。JSON 最大 256 KiB，documents 为 1 至 40 个单片段文档，cases 为 1 至 100 道题。', 'Download the sample first. Up to 256 KiB, with 1–40 single-passage documents in documents and 1–100 labeled searches in cases.')}</p>
     <p>${t('文档使用唯一 id、制度标识 policy、版本 revision、正文 text、读者列表 readers 和起始日 from。可填截止日 until（当天起失效）及撤回标志 withdrawn。日期使用 YYYY-MM-DD，按 UTC 计算。', 'Each document has a unique id, policy key, revision, text, readers and a start date from. Optional until is exclusive. Set withdrawn to true to retract a version. Dates use YYYY-MM-DD in UTC.')}</p>
     <p>${t('每题填写 reader、date、query、预期文档列表 expected（最多 5 项）和禁止列表 forbidden。预期为空表示不应返回任何结果。禁止命中只统计明确标记的文档。', 'Cases require reader, date, query, expected (up to five IDs) and forbidden (IDs). An empty expected list means no results. Only explicitly forbidden IDs count as forbidden hits.')}</p>

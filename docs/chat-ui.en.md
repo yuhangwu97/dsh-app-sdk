@@ -6,7 +6,7 @@ Use a [browser client](composed-app.en.md#createclient) with a ready-made view o
 
 ## Local demo
 
-Run the following commands at the root of a [v0.7.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0).
+Run the following commands at the root of a [v0.8.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.8.0).
 
 ```sh
 npm ci --ignore-scripts
@@ -66,7 +66,7 @@ For custom controls call `useDshChat({ client, thread })` inside React or Vue se
 
 ## Persistent chat and follow-up forms
 
-**New in v0.6.0.** Use the v0.7.0 gateway and client together. Try the [refund example](refund.en.md). Enable `conversations` on a preset app and mount `app.handler`. Pass a stable, authorized `thread` and omit `query`. Without `persist`, the original streaming and local message behavior remains unchanged.
+**New in v0.6.0.** Use the v0.8.0 gateway and client together. Try the [refund example](refund.en.md). Enable `conversations` on a preset app and mount `app.handler`. Pass a stable, authorized `thread` and omit `query`. Without `persist`, the original streaming and local message behavior remains unchanged.
 
 ```ts
 const client = createClient({

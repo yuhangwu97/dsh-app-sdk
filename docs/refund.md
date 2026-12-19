@@ -1,6 +1,6 @@
 # 在原会话完成一笔订单退款
 
-本页使用 [v0.7.0 退款示例](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0/examples/refund)。已有应用可继续使用 v0.5.0 接口。启用会话恢复和审批回执时，网关安装 [SDK v0.7.0](quickstart.zh-CN.md)，前端使用同版的 `/client` 入口或[独立轻量客户端](light-client.md)。
+本页使用 [v0.8.0 退款示例](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.8.0/examples/refund)。已有应用可继续使用 v0.5.0 接口。启用会话恢复和审批回执时，网关安装 [SDK v0.8.0](quickstart.zh-CN.md)，前端使用同版的 `/client` 入口或[独立轻量客户端](light-client.md)。
 
 ## 本地运行
 
