@@ -1,3 +1,21 @@
+@import url("/connector-designer.css");
+.cx-openapi{background:#e5eeff;color:#245694}
+.cx-intro{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:18px;flex-wrap:wrap}
+.cx-intro small{display:block;margin-top:5px}
+.cx-designer{width:min(96vw,900px);max-height:92vh;overflow:auto;--muted:#507069}
+.cx-designer h2{margin:0}
+.cx-designer .cx-header{justify-content:space-between}
+.cx-designer .hint,.cx-preview p{color:#536e64;font-size:13px}
+.cx-designer label{display:grid;gap:5px;min-width:0}
+.cx-designer input:not([type=checkbox]),.cx-designer select,.cx-designer textarea{width:100%;min-width:0;font:inherit;border:1px solid var(--line);border-radius:7px;background:white;color:inherit;padding:8px}
+.cx-designer .secondary{color:#075744;background:white}
+.cx-designer summary{font-weight:600;cursor:pointer}
+.cx-preview{margin:18px 0}
+.cx-preview label{margin:12px 0}
+.cx-preview pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f2f6f5;padding:12px;border-radius:8px}
+.cx-preview .ok{color:#075744}
+.cx-preview .error{color:#97352f}
+.cp-actions{display:flex;flex-wrap:wrap;gap:10px}
 .cx-tools,.cx-tabs,.cx-filters,.cx-summary,.cx-header,.cx-actions{display:flex;align-items:center;gap:8px}
 .cx-tools,.cx-summary,.cx-actions{flex-wrap:wrap}
 .cx-tools,.cx-summary{justify-content:space-between}

@@ -33,8 +33,21 @@ const ledger = z.strictObject({
   limits: z.array(limit),
   entries: z.array(entry).max(budgetEntryLimit),
 })
+const pageQuery = z.strictObject({
+  status: z.enum(['all', 'pending', 'estimated', 'billed']).default('all'),
+  app: label.optional(),
+  offset: amount.default(0),
+  limit: z.int().positive().max(100).default(50),
+})
 type Entry = z.infer<typeof entry>
 type Ledger = z.infer<typeof ledger>
+type Dimension = (typeof dimensions)[number]
+type EntryStatus = Exclude<z.output<typeof pageQuery>['status'], 'all'>
+type PageRow = Pick<Entry, 'model' | 'reserve' | 'estimated' | 'billed'> & {
+  app: string
+  status: EntryStatus
+}
+type Balance = { held: number; spent: number }
 export interface BudgetOptions {
   tenant: string
   /** Immutable accounting period, e.g. 2026-12. All amounts use one millionth of a currency unit. */
@@ -43,16 +56,35 @@ export interface BudgetOptions {
   limits?: readonly z.infer<typeof limit>[]
   store: CheckpointStore
 }
-function total(rows: Entry[]) {
-  let held = 0,
-    spent = 0
-  for (const e of rows) {
-    const cost = e.billed ?? e.estimated
-    if (cost === null) held += e.reserve
-    else spent += cost
+function accumulate(balance: Balance, row: Entry) {
+  const cost = row.billed ?? row.estimated
+  if (cost === null) balance.held += row.reserve
+  else balance.spent += cost
+}
+function checkCommitted(committed: number) {
+  if (!Number.isSafeInteger(committed)) throw new AppError('RUNTIME_FAILED')
+}
+function groups(rows: readonly Entry[], by: Dimension, values?: ReadonlySet<string>) {
+  const grouped = new Map<string, Balance>()
+  for (const row of rows) {
+    const value = row[by]
+    if (values && !values.has(value)) continue
+    let balance = grouped.get(value)
+    if (!balance) {
+      balance = { held: 0, spent: 0 }
+      grouped.set(value, balance)
+    }
+    accumulate(balance, row)
   }
-  if (!Number.isSafeInteger(held + spent)) throw new AppError('RUNTIME_FAILED')
-  return { held, spent, committed: held + spent }
+  return grouped
+}
+function allocations<By extends Dimension>(rows: readonly Entry[], dimensions: readonly By[]) {
+  return dimensions.flatMap(by => Array.from(groups(rows, by), ([value, { held, spent }]) =>
+    ({ by, value, held, spent, committed: held + spent })))
+}
+function entryStatus({ billed, estimated }: Entry): EntryStatus {
+  if (billed !== null) return 'billed'
+  return estimated === null ? 'pending' : 'estimated'
 }
 function parse<T>(schema: z.ZodType<T>, data: unknown): T {
   const result = schema.safeParse(data)
@@ -67,36 +99,48 @@ export function createBudget(options: BudgetOptions) {
   if (!store?.compareAndSwap || !store.read) throw new AppError('INVALID_INPUT')
   const initial = parse(ledger, { ...config, limits: config.limits ?? [], entries: [] })
   const policy = JSON.stringify(initial)
+  const limitedValues = new Map<Dimension, Set<string>>()
+  for (const { by, value } of initial.limits) {
+    let values = limitedValues.get(by)
+    if (!values) {
+      values = new Set()
+      limitedValues.set(by, values)
+    }
+    values.add(value)
+  }
   const key =
     'budget.v1.' +
     createHash('sha256')
       .update(JSON.stringify([initial.tenant, initial.period]))
       .digest('hex')
-  function decode(raw: string | null): Ledger {
-    if (raw === null) return structuredClone(initial)
+  function decode(raw: string | null) {
     try {
-      const state = ledger.parse(JSON.parse(raw))
-      if (
-        JSON.stringify({ ...state, entries: [] }) !== policy ||
-        new Set(state.entries.map((e) => e.requestId)).size !== state.entries.length
-      )
-        throw Error()
-      total(state.entries)
-      return state
+      const state: Ledger = raw === null ? structuredClone(initial) : ledger.parse(JSON.parse(raw))
+      if (raw !== null && JSON.stringify({ ...state, entries: [] }) !== policy) throw Error()
+      const byId = new Map<string, Entry>()
+      const balance = { held: 0, spent: 0 }
+      let pending = 0
+      for (const row of state.entries) {
+        if (byId.has(row.requestId)) throw Error()
+        byId.set(row.requestId, row)
+        accumulate(balance, row)
+        if (row.billed === null && row.estimated === null) pending++
+      }
+      const committed = balance.held + balance.spent
+      checkCommitted(committed)
+      return { state, byId, totals: { ...balance, committed }, pending }
     } catch {
       throw new AppError('RUNTIME_FAILED', 'Budget state or policy mismatch')
     }
   }
-  async function change<T>(apply: (rows: Entry[]) => T) {
+  async function change<T>(apply: (data: ReturnType<typeof decode>) => { result: T; changed: boolean }) {
     for (let i = 0; i < 32; i++) {
       const raw = await store.read(key)
-      const state = decode(raw)
-      const result = apply(state.entries)
-      total(state.entries)
+      const data = decode(raw)
+      const { result, changed } = apply(data)
       // Repeated settlement with an identical amount needs no write or new version.
-      const next = JSON.stringify(state)
-      if (raw === next) return result
-      const committed = await store.compareAndSwap(key, raw, next)
+      if (!changed) return result
+      const committed = await store.compareAndSwap(key, raw, JSON.stringify(data.state))
       if (committed === true) return result
       if (committed !== false) throw new AppError('RUNTIME_FAILED')
     }
@@ -113,28 +157,37 @@ export function createBudget(options: BudgetOptions) {
     const owner = parse(account, allocation)
     const id = parse(label, requestId)
     const routes = parse(z.array(route).min(1).max(32), choices)
-    return change((entries) => {
-      if (entries.some((e) => e.requestId === id)) throw new AppError('REVISION_CONFLICT')
+    return change(({ state: { entries }, byId, totals }) => {
+      if (byId.has(id)) throw new AppError('REVISION_CONFLICT')
       if (entries.length >= budgetEntryLimit) throw new AppError('QUOTA_EXCEEDED')
-      const remaining = initial.ceiling - total(entries).committed
+      const user = parse(label, person.user)
+      const remaining = initial.ceiling - totals.committed
+      const balances = new Map<Dimension, Map<string, Balance>>()
       for (const candidate of routes) {
+        // With nonnegative amounts this also bounds the new commitment by the safe-integer ceiling.
+        if (candidate.reserve > remaining) continue
         const row = {
           ...owner,
-          user: parse(label, person.user),
+          user,
           requestId: id,
           ...candidate,
           billed: null,
           estimated: null,
         }
-        if (candidate.reserve > remaining) continue
-        const fits = initial.limits.every(
-          ({ by, value, max }) =>
-            row[by] !== value ||
-            candidate.reserve <= max - total(entries.filter((e) => e[by] === value)).committed,
-        )
+        const fits = initial.limits.every(({ by, value, max }) => {
+          if (row[by] !== value) return true
+          let grouped = balances.get(by)
+          if (!grouped) {
+            grouped = groups(entries, by, limitedValues.get(by))
+            balances.set(by, grouped)
+          }
+          const balance = grouped.get(value)
+          const committed = balance ? balance.held + balance.spent : 0
+          return candidate.reserve <= max - committed
+        })
         if (fits) {
           entries.push(row)
-          return candidate
+          return { result: candidate, changed: true }
         }
       }
       throw new AppError('QUOTA_EXCEEDED')
@@ -144,29 +197,62 @@ export function createBudget(options: BudgetOptions) {
     const id = parse(label, requestId)
     parse(amount, cost)
     if (field !== 'estimated' && field !== 'billed') throw new AppError('INVALID_INPUT')
-    return change((entries) => {
-      const row = entries.find((e) => e.requestId === id)
+    return change(({ byId, totals }) => {
+      const row = byId.get(id)
       if (!row) throw new AppError('MISSING_RECEIPT')
-      if (row[field] !== null && row[field] !== cost) throw new AppError('REVISION_CONFLICT')
+      if (row[field] === cost) return { result: { ...row, [field]: cost }, changed: false }
+      if (row[field] !== null) throw new AppError('REVISION_CONFLICT')
+      const before = row.billed ?? row.estimated ?? row.reserve
       row[field] = cost
-      return { ...row }
+      const after = row.billed ?? row.estimated ?? row.reserve
+      checkCommitted(totals.committed - before + after)
+      return { result: { ...row }, changed: true }
     })
   }
   async function snapshot() {
-    const state = decode(await store.read(key))
-    const totals = total(state.entries)
-    const allocations = dimensions.flatMap((by) => {
-      const groups = new Map<string, Entry[]>()
-      for (const entry of state.entries) {
-        const value = entry[by]
-        if (!groups.has(value)) groups.set(value, [])
-        groups.get(value)!.push(entry)
-      }
-      return Array.from(groups, ([value, rows]) => ({ by, value, ...total(rows) }))
-    })
-    return { ...state, ...totals, remaining: state.ceiling - totals.committed, allocations }
+    const { state, totals } = decode(await store.read(key))
+    return { ...state, ...totals, remaining: state.ceiling - totals.committed,
+      allocations: allocations(state.entries, dimensions) }
   }
-  return Object.freeze({ reserve, settle, snapshot })
+  async function summarize<By extends Dimension>(by: readonly By[]) {
+    const { state, totals, pending } = decode(await store.read(key))
+    return { ...totals, remaining: state.ceiling - totals.committed, pending, count: state.entries.length,
+      allocations: allocations(state.entries, by) }
+  }
+  async function receipt(requestId: string) {
+    const id = parse(label, requestId)
+    return decode(await store.read(key)).byId.get(id) ?? null
+  }
+  /** Redacted view ordered by status and newest reservations within each status. */
+  async function page(query: z.input<typeof pageQuery> = {}) {
+    const { status, app, offset, limit } = parse(pageQuery, query)
+    const { state: { period, entries } } = decode(await store.read(key))
+    const counts = { pending: 0, estimated: 0, billed: 0 }
+    for (const row of entries) {
+      if (app !== undefined && row.application !== app) continue
+      const group = entryStatus(row)
+      if (status === 'all' || status === group) counts[group]++
+    }
+    const total = counts.pending + counts.estimated + counts.billed
+    // Start each group at its offset in the filtered list. Scan newest reservations first.
+    const positions = { pending: 0, estimated: counts.pending, billed: counts.pending + counts.estimated }
+    const size = Math.max(0, Math.min(limit, total - offset))
+    const rows: PageRow[] = []
+    let filled = 0
+    for (let i = entries.length - 1; i >= 0 && filled < size; i--) {
+      const row = entries[i]
+      if (app !== undefined && row.application !== app) continue
+      const group = entryStatus(row)
+      if (status !== 'all' && status !== group) continue
+      const position = positions[group]++ - offset
+      if (position < 0 || position >= size) continue
+      rows[position] = { app: row.application, model: row.model, status: group,
+        reserve: row.reserve, estimated: row.estimated, billed: row.billed }
+      filled++
+    }
+    return { period, total, offset, limit, rows }
+  }
+  return Object.freeze({ reserve, settle, snapshot, summarize, receipt, page })
 }
 
 export interface ModelRoute {
@@ -203,7 +289,7 @@ export function estimateMicrounits(usage: ModelUsage | null, rates: TokenRates) 
 
 /** Select a model before execution. Never retry a possibly completed run on another provider. */
 export function createBudgetRouter(options: {
-  budget: ReturnType<typeof createBudget>
+  budget: Pick<ReturnType<typeof createBudget>, 'reserve' | 'settle' | 'snapshot'>
   routes: readonly ModelRoute[]
   agent?: Omit<AgentOptions, 'model'>
 }) {

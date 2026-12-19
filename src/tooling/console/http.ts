@@ -3,6 +3,7 @@ import { createServer, type RequestListener, type IncomingMessage } from 'node:h
 import { randomBytes } from 'node:crypto'
 import { createStudioQueue, type StudioQueue } from './queue.js'
 import { studioMetrics } from './operations.js'
+import { designConnector } from './connector-design.js'
 import { createStudioScheduler, type StudioScheduler } from './schedules.js'
 import { once } from 'node:events'
 import { AppError } from '../../contracts/errors.js'
@@ -22,7 +23,8 @@ import { verifyEnterprise } from '../enterprise/verify.js'
 
 type ConsoleSlot = {
   console: EnterpriseConsole
-  billing?: Pick<ReturnType<typeof createStudioBudget>, 'tenant' | 'summary'>
+  billing?: Pick<ReturnType<typeof createStudioBudget>, 'tenant' | 'summary'> &
+    Partial<Pick<ReturnType<typeof createStudioBudget>, 'page'>>
   scheduler?: StudioScheduler
   queue?: StudioQueue
 }
@@ -88,6 +90,9 @@ const files = new Map([
   ['/operations.css', ['operations.css', 'text/css']],
   ['/connectors.js', ['connectors.js', 'text/javascript']],
   ['/connectors.css', ['connectors.css', 'text/css']],
+  ['/connector-designer.js', ['../../examples/templates/configure/designer.js', 'text/javascript']],
+  ['/connector-designer.css', ['../../examples/templates/configure/designer.css', 'text/css']],
+  ['/connector-preview.js', ['../../examples/templates/configure/preview.js', 'text/javascript']],
   ['/keys.js', ['keys.js', 'text/javascript']],
   ['/keys.css', ['keys.css', 'text/css']],
   ['/sso.js', ['sso.js', 'text/javascript']],
@@ -163,8 +168,9 @@ function handler(
       const fileImport = req.url === '/api/library/import' && req.method === 'POST'
       const queue = req.url === '/api/queue' && req.method === 'POST'
       const metrics = req.url === '/api/observability' && req.method === 'POST'
+      const design = req.url === '/api/connector-design' && req.method === 'POST'
       const budget = req.url === '/api/budget' && req.method === 'POST'
-      if (!budget && !metrics && !queue && !fileImport && !schedule && !keys && !write && !run && !inspect && !offers && !models && !(req.url === '/api/state' && req.method === 'GET'))
+      if (!design && !budget && !metrics && !queue && !fileImport && !schedule && !keys && !write && !run && !inspect && !offers && !models && !(req.url === '/api/state' && req.method === 'GET'))
         return reply(404, { code: 'NOT_FOUND' })
       const authHeaders = req.headersDistinct.authorization
       const token = authHeaders?.length === 1
@@ -188,9 +194,9 @@ function handler(
       const binding = consoles.get(who.tenant)
       if (!binding) throw new AppError('DENIED')
       const { console: admin, name: tenantName } = binding
-      if (write || run || budget || metrics || queue || fileImport || inspect || offers || keys || schedule || models) {
+      if (design || write || run || budget || metrics || queue || fileImport || inspect || offers || keys || schedule || models) {
         const expected = req.headersDistinct['x-console-tenant']
-        const required = budget || fileImport || metrics || queue || schedule || keys || models || (tenantName !== undefined && !(demo && !publishOrigin && who.tenant === 'demo'))
+        const required = design || budget || fileImport || metrics || queue || schedule || keys || models || (tenantName !== undefined && !(demo && !publishOrigin && who.tenant === 'demo'))
         if (expected ? expected.length !== 1 || expected[0] !== who.tenant : required)
           throw new AppError('DENIED')
       }
@@ -199,13 +205,24 @@ function handler(
         if (!next || next.tenant !== who.tenant || next.user !== who.user)
           throw new AppError('DENIED')
       }
-      if (budget) {
-        await body(req)
-        if (!binding.billing || (await admin.view(who)).role !== 'admin') throw new AppError('DENIED')
-        const summary = await binding.billing.summary()
+      if (budget || design) {
+        if ((await admin.view(who)).role !== 'admin') throw new AppError('DENIED')
+        const input = await body(req, design ? 2 * 1024 * 1024 : 65536)
+        if (!input || typeof input !== 'object' || Array.isArray(input)) throw new AppError('INVALID_INPUT')
+        let result
+        if (design) {
+          if (req.headers.origin !== origin) throw new AppError('DENIED')
+          result = designConnector(input.method, { ...input, tenant: who.tenant })
+        } else {
+          if (!binding.billing) throw new AppError('DENIED')
+          if (input.page !== undefined) {
+            if (!binding.billing.page) throw new AppError('NOT_CONFIGURED')
+            result = await binding.billing.page(input.page)
+          } else result = await binding.billing.summary()
+        }
         if ((await admin.view(who)).role !== 'admin') throw new AppError('DENIED')
         await guard()
-        return reply(200, summary)
+        return reply(200, result)
       }
       if (queue) {
         if (!binding.queue) throw new AppError('DENIED')

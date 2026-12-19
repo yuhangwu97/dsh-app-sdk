@@ -1,3 +1,6 @@
+import { connectorDesigner } from './designer.js'
+import { mountPreview } from './preview.js'
+import { managePanel } from './manage.js'
 import { knowledgePanel } from './knowledge.js'
 import { modelsPanel } from './models.js'
 
@@ -31,7 +34,9 @@ const steps = [
 ]
 const ids = ['instance', 'knowledge', 'models', 'tools', 'review', 'done']
 const slug = /^[a-zA-Z0-9_-]{1,64}$/
-let index = 0, info, knowledge, models, checkedDraft, busy = false
+let index = 0, info, knowledge, models, designer, clearPreview, checkedDraft, busy = false
+const connectorOnly = () => value('journey') === 'connector'
+const order = () => connectorOnly() ? [0, 3, 4] : [0, 1, 2, 3, 4]
 const context = () => ({ ...info, tenant: value('tenant'), app: value('app'), user: value('user') })
 const required = (id, label) => value(id) || fail('请填写' + label + '。')
 function profile() {
@@ -67,7 +72,10 @@ function profile() {
 }
 function business() {
   const kind = value('kind')
-  if (!kind) return
+  if (!kind) {
+    if (connectorOnly()) fail('请选择业务连接方式。')
+    return
+  }
   const { app, user } = context()
   const id = value('toolId'), baseURL = value('baseURL')
   if (!/^[a-z][a-z0-9_]{0,47}$/.test(id) || id === 'demo' || info.connectors?.includes(id))
@@ -79,11 +87,12 @@ function business() {
   const token = required('token', '只读访问令牌')
   if (!/^[a-zA-Z0-9._~+/-]+=*$/.test(token)) fail('请填写不含 Bearer 前缀的只读访问令牌。')
   return { kind, id, name: required('toolName', '连接器名称'), apps: [app], revision: '1', baseURL,
-    grants: [{ user, ids: records }], token }
+    grants: [{ user, ids: records }], token, ...(kind === 'openapi' && designer.read()) }
 }
 function draft() {
   const { app, user } = context()
-  return { app, user, profile: profile(), source: knowledge.read(), ...models.read(), connector: business() }
+  const resources = connectorOnly() ? {} : { source: knowledge.read(), ...models.read() }
+  return { app, user, profile: profile(), ...resources, connector: business() }
 }
 function error(message = '') {
   by('error').textContent = message
@@ -93,18 +102,24 @@ function show(step) {
   error()
   index = step
   if (step !== 4) checkedDraft = undefined
-  by('progress').textContent = step === 5 ? '配置已写入' : '步骤 ' + (step + 1) + ' / 5'
-  document.querySelector('h1').textContent = steps[step][1]
-  by('intro').textContent = steps[step][2]
+  const flow = order()
+  by('progress').textContent = step === 5 ? '配置已写入' : '步骤 ' + (flow.indexOf(step) + 1) + ' / ' + flow.length
+  document.querySelector('h1').textContent = step === 3 ? '业务连接器设计器' : steps[step][1]
+  by('intro').textContent = step === 3 ? '只开放读取。导入接口后，选择参数来源、记录归属和员工可见字段。' : steps[step][2]
+  by('journey').disabled = step !== 0
+  by('connector-intro').hidden = !connectorOnly()
+  by('manage').hidden = true
   ids.forEach((id, i) => { by(id).hidden = step !== i })
   Array.from(document.querySelector('nav').children).forEach((btn, i) => {
+    btn.hidden = !flow.includes(i)
     btn.disabled = i >= step
     if (i === step) btn.setAttribute('aria-current', 'step')
     else btn.removeAttribute('aria-current')
-    btn.firstChild.textContent = step > i ? '✓' : i + 1
+    btn.firstChild.textContent = step > i ? '✓' : flow.indexOf(i) + 1
   })
   if (step === 1) knowledge.refresh()
   if (step === 2) models.refresh()
+  if (step === 3 && value('kind') === 'openapi') designer.refresh()
   by('prev').hidden = step === 0
   by('next').textContent = step === 4 ? '保存到本机' : step === 3 ? '校验配置并预览' : '下一步 →'
   document.querySelector('footer').hidden = step === 5
@@ -112,24 +127,28 @@ function show(step) {
 }
 function review(data, { source, route, connector, budget }) {
   const selected = route ?? info.routes.find(row => row.id === data.route)
-  const rates = selected.rates
+  const rates = selected?.rates
   const money = micros => '¥' + (micros / 1e6).toFixed(6).replace(/\.?0+$/, '')
-  const list = document.querySelector('dl')
+  const list = document.querySelector('#review dl')
   list.replaceChildren()
   for (const [label, detail] of [
     ['部署方式', value('mode') === 'local' ? '本机私有' : '企业生产 · OIDC'],
     ['企业 / 应用', data.tenant + ' / ' + data.app], ['授权员工', data.user],
-    ['知识来源', knowledge.summary() + ' · ' + data.ref],
-    ['知识库', source.baseURL + ' · ' + source.datasetId +
+    source && ['知识来源', knowledge.summary() + ' · ' + data.ref],
+    source && ['知识库', source.baseURL + ' · ' + source.datasetId +
       (source.scope === 'documents' ? ' · ' + source.grants[0].documents.length + ' 份文档' : '')],
-    ['模型路由', models.summary() + ' · ' + data.route],
-    ['模型 ID', selected.model + (selected.baseURL ? ' · ' + selected.baseURL : '')],
+    !source && ['应用类型', '独立业务查询 · 不调用模型'],
+    source && ['模型路由', models.summary() + ' · ' + data.route],
+    selected && ['模型 ID', selected.model + (selected.baseURL ? ' · ' + selected.baseURL : '')],
     rates && ['每百万 Token', '输入 ¥' + rates.inputPerMillion + ' · 输出 ¥' + rates.outputPerMillion +
       (rates.cachedInputPerMillion === undefined ? '' : ' · 缓存 ¥' + rates.cachedInputPerMillion)],
     budget && ['账期预算', budget.period + ' · 总额 ' + money(budget.ceiling) + ' · 单次预占 ' + money(budget.reserve) +
       (budget.limits ? ' · 应用限额 ' + money(budget.limits[0].max) : '')],
-    ['附加查询', connector ? connector.name + ' · connector-' + connector.id + ' · ' + connector.grants[0].ids.length + ' 张授权单据' : '未启用'],
+    ['业务查询', connector ? connector.name + ' · connector-' + connector.id + ' · ' + connector.grants[0].ids.length + ' 张授权单据' : '未启用'],
     connector && ['业务系统', connector.baseURL],
+    connector?.operationId && ['读取接口', 'GET ' + Object.keys(connector.spec.paths)[0] + ' · ' + connector.operationId],
+    connector?.owner && ['归属字段', '企业 ' + connector.owner.tenant + ' · 员工 ' + connector.owner.user + ' · 单号 ' + connector.owner.id],
+    connector?.outputs && ['员工可见字段', connector.outputs.map(row => row.field === row.alias ? row.alias : row.field + ' → ' + row.alias).join('、')],
     ['保存方式', info.fresh ? '新建 .studio 部署目录' : '备份现有配置并追加资源，保留原授权'],
   ].filter(Boolean)) list.append(node('dt', label), node('dd', detail))
   by('approved').checked = false
@@ -139,15 +158,19 @@ function finish(data) {
   const list = node('ol')
   for (const text of [
     '运行 npm run deploy。仅在确认目标环境、数据库与配置后部署。',
-    data.mode === 'local' ? '在 .studio/sessions.json 查看管理端 console 和员工端 app 令牌。' : '在管理端使用已绑定的企业账号登录，确认员工 ' + data.user + ' 已激活。',
-    '在应用市场安装「制度问答」，填写应用 ID ' + data.app + '。已有同名应用时直接打开。',
-    '安装窗口选择知识来源 ' + data.ref + ' 和模型路由 ' + data.route + '。已安装的应用可在「Agent 编排」和「模型与成本」调整。',
-    data.connector && '到连接器市场批准 connector-' + data.connector + '，在附加查询中选择它。',
+    data.saved && '本次只更新了资源 ' + data.id + '。重新部署后请复核受影响应用的授权与版本。',
+    !data.saved && (data.mode === 'local' ? '在 .studio/sessions.json 查看管理端 console 和员工端 app 令牌。' : '在管理端使用已绑定的企业账号登录，确认员工 ' + data.user + ' 已激活。'),
+    data.ref && '在应用市场安装「制度问答」，填写应用 ID ' + data.app + '。已有同名应用时直接打开。',
+    data.ref && '安装窗口选择知识来源 ' + data.ref + ' 和模型路由 ' + data.route + '。已安装的应用可在「Agent 编排」和「模型与成本」调整。',
+    data.connector && '到连接器市场批准 connector-' + data.connector +
+      (data.ref ? '，在附加查询中选择它。' : '，点击「创建查询应用」，选择应用 ID ' + data.app + '。已有同名应用可在编排中添加对应插件节点。'),
     '保存草稿，到发布中心核对配置，再发布并用员工身份核验。'
   ].filter(Boolean)) list.append(node('li', text))
   by('done').append(list)
   show(5)
-  for (const id of ids.slice(0, 5)) by(id).replaceChildren()
+  for (const id of [...ids.slice(0, 5), 'manage']) by(id).replaceChildren()
+  document.querySelector('nav').hidden = false
+  document.querySelector('footer').hidden = true
   for (const btn of document.querySelector('nav').children) btn.disabled = true
 }
 
@@ -170,7 +193,7 @@ async function advance() {
       review(result, body)
       checkedDraft = body
     }
-    show(index + 1)
+    show(order()[order().indexOf(index) + 1])
   } catch (e) { error(e.message) }
   finally { busy = false; by('next').disabled = false }
 }
@@ -189,7 +212,18 @@ function setup() {
 function chooseBusiness() {
   const type = value('kind')
   const order = type === 'order'
+  clearPreview?.()
   by('business').hidden = !type
+  by('mapping').hidden = type !== 'openapi'
+  by('contract').hidden = type === 'openapi'
+  if (type === 'openapi') {
+    by('toolId').value = 'ticket'
+    by('toolName').value = '本人工单查询'
+    by('token').value = by('ids').value = by('baseURL').value = ''
+    by('ids').placeholder = 'T-1001'
+    designer?.refresh()
+    return
+  }
   by('toolName').value = order ? '本人订单状态' : '本人报销进度'
   by('toolId').value = type
   by('token').value = by('ids').value = by('baseURL').value = ''
@@ -218,9 +252,33 @@ async function probe() {
   }
   finally { busy = false; by('probe').disabled = false }
 }
+async function changeJourney() {
+  const manage = value('journey') === 'manage'
+  document.querySelector('nav').hidden = manage
+  by('manage').hidden = !manage
+  if (manage) {
+    error()
+    by('instance').hidden = true
+    document.querySelector('footer').hidden = true
+    by('progress').textContent = '配置维护'
+    document.querySelector('h1').textContent = '管理已有资源'
+    by('intro').textContent = '轮换访问凭据、撤销权限或恢复某项资源。已保存的密钥不会显示。'
+    await managePanel({ root: by('manage'), request, done: finish })
+    return
+  }
+  by('manage').replaceChildren()
+  by('kind').options[0].disabled = connectorOnly()
+  if (connectorOnly() && !value('kind')) {
+    by('kind').value = 'openapi'
+    chooseBusiness()
+  }
+  show(0)
+}
 try {
   info = await request('info')
   if (!info.fresh) {
+    const manage = by('journey').options[2]
+    manage.disabled = manage.hidden = false
     for (const name of ['tenant', 'admin', 'mode']) {
       by(name).value = info[name]
       by(name).disabled = true
@@ -236,22 +294,31 @@ try {
     button.onclick = () => { if (!busy && i < index) show(i) }
     document.querySelector('nav').append(button)
   })
+  by('journey').onchange = changeJourney
   by('mode').onchange = setup
   by('kind').onchange = chooseBusiness
   by('tools').oninput = by('instance').oninput = () => {
     probeVersion++
+    if (!by('instance').hidden) clearPreview?.()
     by('probe-result').textContent = ''
     by('probe-result').className = ''
   }
   by('probe').onclick = probe
-  by('prev').onclick = () => { if (!busy) show(index - 1) }
+  by('prev').onclick = () => { if (!busy) show(order()[order().indexOf(index) - 1]) }
   by('next').onclick = advance
   setup()
   knowledge = knowledgePanel({ root: by('knowledge'), context, request })
   models = modelsPanel({ root: by('models'), context, request })
+  const builder = by('builder')
+  designer = connectorDesigner({ root: builder, context, request })
+  clearPreview = mountPreview({ root: by('preview'), builder, context, request, designer })
+  if (info.connectorOnly) {
+    by('journey').value = 'connector'
+    by('app').value = 'tickets'
+  }
   by('loading').hidden = true
   by('workspace').hidden = false
-  show(0)
+  await changeJourney()
 } catch (e) { by('loading').textContent = e.message }
 window.addEventListener('pagehide', () => {
   key = ''

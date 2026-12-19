@@ -7,14 +7,29 @@ const token = byId('token')
 const input = byId('input')
 const lookup = byId('lookup')
 const lookupId = byId('lookup-id')
-// The URL only controls the optional field. The server checks the active release and member grants.
+// The URL only controls presentation. The server checks the active release and member grants.
 const lookupType = new URLSearchParams(location.search).get('lookup')
+const single = lookupType === 'single'
+if (single) {
+  document.querySelector('label[for="input"]').textContent = '查询单号'
+  input.rows = 1
+  input.className = 'single'
+  input.maxLength = 128
+  input.spellcheck = false
+  input.placeholder = '输入已获授权的单号'
+  byId('length').textContent = '0 / ' + input.maxLength
+}
 lookup.hidden = !['order', 'expense', 'record'].includes(lookupType)
 if (!lookup.hidden && lookupType !== 'expense')
   document.querySelector('label[for="lookup-id"]').textContent =
     lookupType === 'order' ? '本人订单号（可选）' : '本人单号（可选）'
 function showBusiness(row) {
   byId('business').hidden = !row
+  if (row && lookupType === 'record') {
+    document.querySelector('#business h3').textContent = '本人业务查询结果'
+    byId('business-status').textContent = Object.entries(row).map(([field, value]) => field + ' ' + (value ?? '—')).join(' · ')
+    return
+  }
   if (row) document.querySelector('#business h3').textContent = row.orderId ? '本人订单状态' : '本人报销进度'
   byId('business-status').textContent = row ? [
     '单号 ' + (row.orderId ?? row.expenseId ?? row.id), row.status,
@@ -22,6 +37,36 @@ function showBusiness(row) {
   ].filter(Boolean).join(' · ') : ''
 }
 const output = byId('output')
+// Render only the scalar values already returned to this employee.
+function showOutput(result) {
+  output.textContent = result.output
+  if (!single || result.trace?.length !== 1 || result.trace[0].kind !== 'plugin') return
+  let record
+  try { record = JSON.parse(result.output) } catch { return }
+  if (!record || typeof record !== 'object' || Array.isArray(record)) return
+  const entries = Object.entries(record)
+  if (!entries.length || entries.some(([, value]) => value !== null && typeof value === 'object')) return
+  const labels = new Map(Object.entries({
+    id: '单号', ticketId: '工单号', expenseId: '报销单号', orderId: '订单号',
+    category: '类别', status: '状态', progress: '进度', priority: '优先级',
+    updatedAt: '更新时间', revision: '版本', reference: '回执',
+  }))
+  const list = document.createElement('dl')
+  for (const [key, value] of entries) {
+    const name = document.createElement('dt')
+    name.textContent = labels.get(key) ?? key
+    const text = document.createElement('dd')
+    text.textContent = value ?? '—'
+    list.append(name, text)
+  }
+  const raw = document.createElement('details')
+  const title = document.createElement('summary')
+  title.textContent = '查看返回的 JSON'
+  const data = document.createElement('pre')
+  data.textContent = result.output
+  raw.append(title, data)
+  output.replaceChildren(list, raw)
+}
 const status = byId('status')
 const receipt = byId('receipt')
 const citations = byId('citations')
@@ -113,7 +158,7 @@ function reset() {
   clearResult()
   token.value = input.value = lookupId.value = original.value = ''
   setMode('')
-  byId('length').textContent = '0 / 2000'
+  byId('length').textContent = '0 / ' + input.maxLength
 }
 const demoUsers = new Map([['demo', 'demo-member'], ['north', 'demo-north-member']])
 function offerExample() {
@@ -128,8 +173,8 @@ example.onclick = () => {
   input.focus()
 }
 input.oninput = () => {
-  byId('length').textContent = input.value.length + ' / 2000'
-  if (!lookup.hidden && output.classList.contains('ready')) clearResult()
+  byId('length').textContent = input.value.length + ' / ' + input.maxLength
+  if ((single || !lookup.hidden) && output.classList.contains('ready')) clearResult()
 }
 lookupId.oninput = () => { if (output.classList.contains('ready')) clearResult() }
 window.addEventListener('pagehide', reset)
@@ -208,7 +253,7 @@ byId('run').onsubmit = async event => {
     if (checkpoint) setMode('status')
     status.textContent = result.approvalId ? '待复核' : '已完成'
     output.className = 'ready'
-    output.textContent = result.output
+    showOutput(result)
     trace.replaceChildren(...result.trace.map(step => {
       const li = document.createElement('li')
       const kind = kinds[step.kind] || step.kind

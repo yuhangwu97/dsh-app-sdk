@@ -1,0 +1,167 @@
+// Keep private values out of labels, error text, history and storage.
+export async function managePanel({ root, request, done }) {
+  const document = root.ownerDocument
+  const el = (tag, text, cls) => {
+    const node = document.createElement(tag)
+    if (text) node.textContent = text
+    if (cls) node.className = cls
+    return node
+  }
+  function field(parent, title, control) {
+    const label = el('label', title)
+    label.append(control)
+    parent.append(label)
+    return control
+  }
+  function option(select, value, text) {
+    const node = el('option', text)
+    node.value = value
+    select.append(node)
+  }
+  const label = kind => kind === 'connector' ? '连接器' : '知识来源'
+  function summary(parent, row) {
+    const detail = el('dl')
+    const inputs = { tenant: '登录企业', user: '登录员工', id: '单号', constant: '固定值（隐藏）' }
+    const scope = row.scope === 'dataset' ? '整库' : row.scope === 'documents'
+      ? '指定文档 · ' + row.count + ' 项授权' : row.count + ' 项单号或记录授权'
+    for (const [name, text] of [
+      ['资源与版本', row.name + ' · ' + row.type + ' · ' + row.revision],
+      ['服务主机', row.host], ['操作 ID', row.operationId],
+      ['参数来源', row.inputs?.map(input => input.name + ' ← ' + inputs[input.from]).join('、')],
+      ['归属核验', row.owner && ['tenant', 'user', 'id'].map(key => inputs[key] + ' ↔ ' + row.owner[key]).join('、')],
+      ['输出字段', row.outputs?.map(out => out.field + ' → ' + out.alias).join('、') ?? row.fields?.join('、')],
+      ['授权应用', row.apps.join('、')], ['访问范围', scope],
+      ['授权员工', row.users.join('、')],
+    ]) if (text) detail.append(el('dt', name), el('dd', text))
+    parent.append(detail)
+  }
+
+  root.replaceChildren(el('p', '正在读取已登记的资源…', 'hint'))
+  let data
+  try { data = await request('manage', { type: 'list' }) }
+  catch {
+    root.replaceChildren(el('p', '无法读取资源，请核对本机配置和链接有效期。', 'error'))
+    return
+  }
+  if (!data.items.length) {
+    root.replaceChildren(el('p', '尚无可管理或恢复的资源。可先通过接入向导登记连接器或知识来源。', 'notice'))
+    return
+  }
+
+  const grid = el('div', '', 'grid')
+  const resource = field(grid, '选择资源', el('select'))
+  const operation = field(grid, '管理操作', el('select'))
+  data.items.forEach((item, i) => {
+    const info = item.current ?? item.prior
+    option(resource, String(i), label(item.kind) + ' · ' + info.name + ' · ' + item.id + (item.current ? '' : '（已移除）'))
+  })
+  const detail = el('div')
+  const editor = el('div')
+  const note = el('p', '', 'notice')
+  const confirm = el('label', '', 'check')
+  const approved = el('input')
+  approved.type = 'checkbox'
+  const declaration = el('span')
+  confirm.append(approved, declaration)
+  const message = el('p', '', 'error')
+  message.setAttribute('role', 'alert')
+  const apply = el('button')
+  apply.type = 'button'
+  root.replaceChildren(grid, detail, editor, note, confirm, message,
+    el('p', '每次只修改所选资源。保存时备份当前配置，并关闭向导。部署前原服务仍按原配置运行。', 'hint'), apply)
+  const item = () => data.items[resource.selectedIndex]
+  const options = {
+    rotate: '轮换凭据', revoke: '撤销员工授权', remove: '停用并移除', restore: '恢复上一版本',
+  }
+  let user, credential
+  function reset() {
+    message.hidden = true
+    approved.checked = false
+    apply.disabled = true
+  }
+  function explain() {
+    reset()
+    const { current, kind, id, changedKey } = item()
+    const action = operation.value
+    const impact = kind === 'connector' ? '重新部署后，需重新批准该连接器并发布相关应用。' : '重新部署后，需核对来源并重新发布相关应用。'
+    let instruction = ''
+    if (action === 'revoke') {
+      instruction = '将撤销 ' + user.value + ' 对此资源的全部读取权限。'
+      if (current.users.length === 1) instruction += '这是最后一名获权员工，资源也会从部署配置移除。'
+    }
+    if (action === 'remove') instruction = '此资源将从部署配置移除，所有员工失去相关读取权限。上游数据不会删除。'
+    if (action === 'restore') instruction = '将恢复上次备份中的此项资源及其授权。' +
+      (changedKey ? '将同时恢复备份凭据，请确认该凭据仍可使用。' : '') + '其他资源及应用级授权保持不变。'
+    if (action === 'rotate') instruction = '请使用权限相同的只读凭据。原凭据需在上游单独停用。'
+    note.textContent = instruction + (action === 'remove' || action === 'revoke' && current.users.length === 1
+      ? '重新部署后请处理依赖此资源的应用。' : impact)
+    declaration.textContent = '我已核对 ' + id + ' 的授权范围，确认' + options[action]
+    apply.textContent = '备份并' + options[action]
+  }
+  function renderAction() {
+    const { current, kind, prior } = item()
+    if (credential) credential.value = ''
+    user = credential = undefined
+    editor.replaceChildren()
+    if (operation.value === 'rotate') {
+      credential = field(editor, kind === 'connector' ? '新的只读令牌（不含 Bearer 前缀）' : '新的知识库 API 密钥', el('input'))
+      credential.type = 'password'
+      credential.autocomplete = 'new-password'
+      credential.maxLength = 8192
+      credential.oninput = reset
+    } else if (operation.value === 'revoke') {
+      user = field(editor, '撤销该员工的读取权限', el('select'))
+      for (const id of current.users) option(user, id, id)
+      user.onchange = explain
+    } else if (operation.value === 'restore') {
+      editor.append(el('h3', '上一版本 · ' + new Date(data.time).toLocaleString('zh-CN')))
+      summary(editor, prior)
+    }
+    explain()
+  }
+  function render() {
+    const { current, prior } = item()
+    detail.replaceChildren(el('h3', '当前配置'))
+    if (current) summary(detail, current)
+    else detail.append(el('p', '此资源已从当前配置移除。', 'hint'))
+    detail.append(el('p', prior ? '选择「恢复上一版本」核对上次备份中的权限。'
+      : '上次备份中没有可恢复的变更。旧版或不匹配的备份仅供手工核对。', 'hint'))
+    operation.replaceChildren()
+    if (current) for (const key of ['rotate', 'revoke', 'remove']) option(operation, key, options[key])
+    if (prior) option(operation, 'restore', options.restore)
+    renderAction()
+  }
+  resource.onchange = render
+  operation.onchange = renderAction
+  approved.onchange = () => { apply.disabled = !approved.checked }
+  apply.onclick = async () => {
+    if (apply.disabled || !approved.checked) return
+    if (credential && !/^[!-~]{1,8192}$/.test(credential.value)) {
+      message.textContent = '请输入不含空格的有效凭据。'
+      message.hidden = false
+      return
+    }
+    const { kind, id } = item()
+    const type = operation.value
+    const payload = { type, kind, id, confirmed: true,
+      ...(credential && { credential: credential.value }),
+      ...(user && { user: user.value }),
+      ...(type === 'restore' && { preview: data.preview }),
+    }
+    for (const control of [resource, operation, approved, apply, credential, user]) if (control) control.disabled = true
+    if (credential) credential.value = ''
+    let result
+    try {
+      result = await request('manage', payload)
+      if (!result.saved) throw Error()
+    } catch {
+      reset()
+      message.textContent = '未能确认保存。请检查凭据是否有效且已更换。若配置或备份已变化，请先核对本机文件，再重新打开向导。'
+      message.hidden = false
+      for (const control of [resource, operation, approved, credential, user]) if (control) control.disabled = false
+      return
+    } finally { delete payload.credential }
+    done(result)
+  }
+  render()
+}

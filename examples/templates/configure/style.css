@@ -66,3 +66,14 @@ code { font-size:13px; color:#0b604d; overflow-wrap:anywhere }
   dl { grid-template-columns:86px minmax(0,1fr) }
   h1 { font-size:23px }
 }
+.journey { margin:10px 0 20px; padding:0 6px; color:var(--muted) }
+.journey select { color:#14302c; width:100%; font-weight:600 }
+#connector-intro { margin-top:0 }
+#builder { margin-top:18px }
+#preview details { margin:18px 0 }
+#preview pre { white-space:pre-wrap; overflow-wrap:anywhere; padding:12px; border-radius:8px; background:#f2f6f5 }
+#manage > button { margin-top:20px }
+#manage input[type=password] { width:100% }
+@media(max-width:760px) { .journey { margin:0 0 12px; padding:0 } }
+
+.cp-actions { display:flex; gap:10px; flex-wrap:wrap; margin-top:10px }

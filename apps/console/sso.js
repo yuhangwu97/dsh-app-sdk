@@ -28,7 +28,7 @@ export function mountSso(info, load) {
   const employee = !load
   const app = employee ? '?app=' + encodeURIComponent(location.pathname.split('/').at(-1)) : ''
   const lookup = employee && new URLSearchParams(location.search).get('lookup')
-  const field = ['order', 'expense', 'record'].includes(lookup) ? '&lookup=' + lookup : ''
+  const field = ['order', 'expense', 'record', 'single'].includes(lookup) ? '&lookup=' + lookup : ''
   button.onclick = () => location.assign('/sso/login' + app + field)
   csrf = info.csrf || ''
   window.addEventListener('pageshow', event => { if (event.persisted) location.reload() })

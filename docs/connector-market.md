@@ -2,6 +2,17 @@
 
 Administrators can filter read-only integrations by category, name, field and approval status in 连接器市场. The backend fixes each destination, credential and resource policy. A workflow passes only a record ID to the plugin node.
 
+## Build a lookup from an OpenAPI document
+
+Run `npm run connectors` in the enterprise project and open the private link. A direct record lookup needs neither a model nor a knowledge base. Administrators can also start in **连接器市场 → 设计连接器**, export a `*.connector.json` draft and import it on the deployment host.
+
+1. Import a redacted OpenAPI 3.0 or 3.1 document in JSON or YAML, or use the built-in `getTicket` example. Choose one GET operation. Bind exactly one parameter to the record ID. Map the other path and query parameters to the tenant, signed-in employee or fixed values.
+2. Pick three distinct response fields to verify tenant, employee and record ID. Select up to 16 scalar business fields. Rename `status` to `progress`. Preview a matching sample and then change the employee in the response to confirm denial. The current design server processes the document and sample without contacting the upstream API.
+3. Keep drafts private. They contain paths, field names and mappings. Supply fixed values, an HTTPS base URL, a read-only bearer token and explicit employee and record grants on the deployment host. Confirming **核验第一张单据** sends a real read request with the configured credential and first allowed record ID to that host's configured upstream API. Save, review the target and backups, then run `npm run deploy`.
+4. Approve the binding, choose **创建查询应用**, use the same app ID and publish after review. For existing apps, select the connector in the workflow editor. Verify both an allowed record and an ungranted ID as a real employee.
+
+The response must be a single JSON object with HTTP 200, optionally under a recognized wrapper such as `data`. Collections, mutations and custom authentication need a separate integration. Use **管理已有资源** to rotate a token, revoke a reader, remove a resource or restore a single resource from a matching backup. Check the restored grants and credentials, redeploy and review approvals and releases. Changes to the local file do not affect running services until deployed.
+
 ## Try a claim lookup
 
 1. Start [local Studio](studio.md), sign in as an administrator and open `/#connectors`. Select 本机单据查询, inspect 体验步骤 and choose 批准使用. Confirm the tenant, app scope and projected fields.
@@ -23,6 +34,7 @@ The demo connector and template are available in the in-memory demo and local Do
 | `gitea` | Positive issue number | number, title, state | Fixed baseURL, owner and repo. Excludes issue bodies and pull requests |
 | [`order`](order-connector.zh-CN.md) | Employee order ID | orderId, status, revision, reference | Read-only sales API verifying tenant, employee and order ID |
 | [`expense`](expense-connector.zh-CN.md) | Employee expense ID | expenseId, status, revision, reference | Read-only finance API verifying tenant, employee and expense ID |
+| `openapi` | Record ID | Selected and renamed scalar fields | HTTPS GET with matching tenant, employee and record ID |
 | `http` | Record ID | Named scalar fields only | HTTPS baseURL, path with one standalone `{id}` segment, bearer token. GET must return a matching top-level string id |
 | `postgres` | Record ID | Named scalar fields only | A read-only pool, schema and view in a custom host. Rows must match the tenant and reader |
 

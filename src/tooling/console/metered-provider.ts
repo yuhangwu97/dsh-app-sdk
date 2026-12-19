@@ -13,7 +13,7 @@ export type StudioBudgetConfig = Pick<BudgetOptions, 'period' | 'ceiling' | 'lim
 const reference = modelReceipt.pick({ app: true, requestId: true, revision: true, nodeId: true })
 export type StudioBudgetRef = z.infer<typeof reference>
 
-/** Administrator projection. Never forward individual entries, member limits or departments. */
+/** Administrator totals with allocations by application and model. */
 export interface StudioBudgetSummary {
   period: string
   ceiling: number
@@ -55,10 +55,9 @@ export function createStudioBudget(options: Pick<BudgetOptions, 'tenant' | 'stor
   const requireDepartment = budget.limits?.some(limit => limit.by === 'department')
 
   async function summary(): Promise<StudioBudgetSummary> {
-    const { spent, held, remaining, entries, allocations } = await ledger.snapshot()
-    const count = entries.length
+    const { spent, held, remaining, count, pending, allocations } =
+      await ledger.summarize(['application', 'model'])
     const slotsRemaining = budgetEntryLimit - count
-    const pending = entries.reduce((n, e) => e.billed === null && e.estimated === null ? n + 1 : n, 0)
     const warnings: StudioBudgetSummary['warnings'] = []
     if (remaining < reserve) warnings.push('budget_blocked')
     else if (remaining <= ceiling / 10) warnings.push('budget_low')
@@ -67,9 +66,7 @@ export function createStudioBudget(options: Pick<BudgetOptions, 'tenant' | 'stor
     if (pending) warnings.push('pending')
     return {
       period, ceiling, reserve, spent, held, remaining, pending, count, capacity: budgetEntryLimit,
-      slotsRemaining, warnings,
-      allocations: allocations.flatMap(({ by, value, held, spent, committed }) =>
-        by === 'application' || by === 'model' ? [{ by, value, held, spent, committed }] : []),
+      slotsRemaining, warnings, allocations,
     }
   }
 
@@ -146,9 +143,9 @@ export function createStudioBudget(options: Pick<BudgetOptions, 'tenant' | 'stor
     providers: Object.freeze(providers.map(wrap)),
     snapshot: ledger.snapshot,
     summary,
+    page: ledger.page,
     async receipt(ref: StudioBudgetRef) {
-      const id = chargeId(ref)
-      return (await ledger.snapshot()).entries.find(entry => entry.requestId === id) ?? null
+      return ledger.receipt(chargeId(ref))
     },
     reconcile: (ref: StudioBudgetRef, billed: number) => ledger.settle(chargeId(ref), billed),
   })

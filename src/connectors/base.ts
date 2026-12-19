@@ -18,7 +18,7 @@ export interface ConnectorPolicy {
 
 export interface ReadConnectorOptions extends ConnectorPolicy {
   output: z.ZodObject
-  read: (id: string, context: Pick<Context, 'principal' | 'signal'>) => MaybePromise<unknown>
+  read: (id: string, context: Pick<Context, 'principal' | 'signal' | 'checkAccess'>) => MaybePromise<unknown>
 }
 
 export interface HttpConnectorPolicy extends ConnectorPolicy {
@@ -72,7 +72,7 @@ export function readConnector(options: ReadConnectorOptions): BusinessTool {
     output,
     authorize: (who, { id }) => granted(who, id),
     async execute({ id }, { principal, signal, checkAccess }) {
-      const raw = await read(id, { principal, signal })
+      const raw = await read(id, { principal, signal, checkAccess })
       signal.throwIfAborted()
       if (!(await granted(principal, id))) throw new AppError('DENIED')
       await checkAccess?.()

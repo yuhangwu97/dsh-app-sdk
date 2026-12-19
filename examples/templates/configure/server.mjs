@@ -5,10 +5,11 @@ import { existsSync, lstatSync, readFileSync, writeFileSync, renameSync, unlinkS
 import { once } from 'node:events'
 import {
   z, checkKnowledgeReadiness, createEnterpriseConsole, memoryCheckpointStore,
-  parseStudioConnectorSettings, createStudioConnectors,
+  parseStudioConnectorSettings, createStudioConnectors, designConnector,
 } from '@yuhangwu97/dsh-app-sdk'
 import { freshSessions, provision } from '../provision.mjs'
 import { access, bindResources } from '../studio-access.mjs'
+import { backupName, manageResources } from './manage.mjs'
 
 const dir = '.studio'
 const sessionsFile = dir + '/sessions.json'
@@ -20,7 +21,7 @@ const profile = z.strictObject({
   origin: z.string(), publishOrigin: z.string(), sso: z.unknown().optional(),
 })
 const input = z.strictObject({
-  app: id, user: id, profile: profile.optional(), source: z.record(z.string(), z.unknown()),
+  app: id, user: id, profile: profile.optional(), source: z.record(z.string(), z.unknown()).optional(),
   route: z.record(z.string(), z.unknown()).optional(), existingRoute: id.optional(),
   budget: z.record(z.string(), z.unknown()).optional(),
   connector: z.record(z.string(), z.unknown()).optional(),
@@ -66,7 +67,7 @@ function overview() {
 
 function prepare(value) {
   const { app, user, profile: p, source, route, existingRoute, budget, connector } = input.parse(value)
-  if (!!current === !!p || !!route === !!existingRoute) fail('请重新打开向导，核对实例和路由。')
+  if (!!current === !!p || (source ? !!route === !!existingRoute : !connector || route || existingRoute || budget)) fail('请重新打开向导，核对实例和路由。')
   const { tenant, admin, mode } = current?.settings ?? p
   const local = mode === 'local'
   if (user === admin || (local && user !== 'employee') || admin === 'employee')
@@ -91,10 +92,10 @@ function prepare(value) {
   if (current && !overview().users.includes(user)) fail('仅可为已有映射的员工新增配置。')
   const scoped = row => Array.isArray(row.apps) && row.apps.length === 1 && row.apps[0] === app
   const oneUser = rows => Array.isArray(rows) && rows.length === 1 && rows[0]?.user === user
-  if (!scoped(source) || (source.scope === 'documents' ? !oneUser(source.grants)
-      : source.readers?.length !== 1 || source.readers[0] !== user))
+  if (source && (!scoped(source) || (source.scope === 'documents' ? !oneUser(source.grants)
+      : source.readers?.length !== 1 || source.readers[0] !== user)))
     fail('知识来源必须只绑定当前应用和所选员工。')
-  if (connector && (!['expense', 'order'].includes(connector.kind) || !scoped(connector) || !oneUser(connector.grants)))
+  if (connector && (!['expense', 'order', 'openapi'].includes(connector.kind) || !scoped(connector) || !oneUser(connector.grants)))
     fail('业务查询必须只绑定当前应用和所选员工。')
   const routes = data.routes ??= []
   const sources = data.knowledgeSources ??= []
@@ -103,14 +104,25 @@ function prepare(value) {
   if (existingRoute && !routes.some(r => r.id === existingRoute && (!r.apps || r.apps.includes(app))))
     fail('此应用无权使用所选路由。')
   if (budget && (data.budget !== undefined || !route)) fail('已启用的账期不能通过向导覆盖。')
-  if (sources.some(row => row.ref === source.ref)) fail('知识来源引用已存在，请更换引用。')
+  if (source && sources.some(row => row.ref === source.ref)) fail('知识来源引用已存在，请更换引用。')
   if (connector && connectors.some(row => row.id === connector.id)) fail('连接器 ID 已存在，请更换 ID。')
   if (route) routes.push(route)
   if (budget) data.budget = budget
-  sources.push(source)
-  if (connector) connectors.push(connector)
+  if (source) sources.push(source)
+  // Do not revive an old approval after a connector was removed and re-created.
+  if (connector) connectors.push({ ...connector, revision: randomBytes(8).toString('hex') })
   const previous = Object.hasOwn(data.grants, user) ? data.grants[user] : []
   data.grants = { ...data.grants, [user]: [...new Set([...previous, app])] }
+  validate(settings, sessions)
+  return { settings, sessions, ports: p, result: {
+    tenant, app, user, mode, ref: source?.ref, route: route?.id ?? existingRoute, connector: connector?.id,
+  } }
+}
+
+function validate(settings, sessions) {
+  const { tenant, mode } = settings
+  const local = mode === 'local'
+  const data = local ? sessions.resources : sessions
   const store = memoryCheckpointStore()
   const hooks = local ? bindResources({ ...data, tenant, store, recovery: sessions.recovery },
     [sessions.console, sessions.app, sessions.queueKey])
@@ -118,9 +130,6 @@ function prepare(value) {
   // Use production parsers and registration rules. Nothing is published or invoked.
   createEnterpriseConsole({ tenant, store, studio: hooks.studio, providers: hooks.providers,
     connectors: hooks.connectors, modelManagement: hooks.modelManagement })
-  return { settings, sessions, ports: p, result: {
-    tenant, app, user, mode, ref: source.ref, route: route?.id ?? existingRoute, connector: connector?.id,
-  } }
 }
 
 function save({ settings, sessions, ports }) {
@@ -138,7 +147,7 @@ function save({ settings, sessions, ports }) {
     }
     same()
     writeFileSync(tmp, JSON.stringify(sessions, null, 2) + '\n', { flag: 'wx', mode: lstatSync(sessionsFile).mode & 0o777 })
-    writeFileSync(dir + '/sessions.previous-' + Date.now() + '.json', current.raw, { flag: 'wx', mode: 0o600 })
+    writeFileSync(backupName(current, sessions), current.raw, { flag: 'wx', mode: 0o600 })
     same()
     renameSync(tmp, sessionsFile)
   } finally {
@@ -156,7 +165,7 @@ async function diagnose(path, body, signal) {
   }
   const user = id.parse(body.user)
   const [entry] = parseStudioConnectorSettings([body.connector])
-  if (!['order', 'expense'].includes(entry.kind) || entry.apps.length !== 1 ||
+  if (!['order', 'expense', 'openapi'].includes(entry.kind) || entry.apps.length !== 1 ||
       await entry.authorize({ tenant, user }, body.id) !== true) fail('请选择已授权的单号。')
   const { plugins } = createStudioConnectors({ tenant, bindings: [entry] })
   await plugins[0].execute({
@@ -166,7 +175,7 @@ async function diagnose(path, body, signal) {
   return { passed: true }
 }
 
-const files = new Map([['/', 'index.html'], ...['style.css', 'models.js', 'knowledge.js', 'main.js'].map(f => ['/' + f, f])])
+const files = new Map([['/', 'index.html'], ...['style.css', 'models.js', 'knowledge.js', 'main.js', 'designer.js', 'designer.css', 'preview.js', 'manage.js'].map(f => ['/' + f, f])])
 let consumed = false, probing = false
 const server = createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store')
@@ -194,13 +203,29 @@ const server = createServer(async (req, res) => {
     let size = 0
     for await (const chunk of req) {
       size += chunk.length
-      if (size > 256 * 1024) return reply(413, { error: '配置过大。' })
+      if (size > (path === '/api/openapi' ? 2 : 1) * 1024 * 1024) return reply(413, { error: '配置过大。' })
       chunks.push(chunk)
     }
     const body = JSON.parse(Buffer.concat(chunks).toString())
     if (consumed) return reply(403, { error: '会话已结束。' })
-    if (path === '/api/info') return reply(200, overview())
+    if (path === '/api/info') return reply(200, { ...overview(), connectorOnly: process.argv.includes('--connectors') })
+    if (['/api/openapi', '/api/sample', '/api/preview'].includes(path)) {
+      try { return reply(200, designConnector(path.slice(5), body)) }
+      catch (error) {
+        fail(path === '/api/preview' ? '未通过样例核验。请检查返回路径、字段、企业、员工及单号是否匹配。'
+          : error.code === 'QUOTA_EXCEEDED' ? '接口数量或规范体积超限，请拆分后导入。'
+            : '请导入 OpenAPI 3.0 或 3.1 的 JSON / YAML 文件，去掉外部引用及别名。')
+      }
+    }
     if (probing) return reply(409, { error: '请等待当前核验完成。' })
+    if (path === '/api/manage' && current) {
+      const result = manageResources({ current, action: body, save, validate: sessions => validate(current.settings, sessions) })
+      if (result.saved) {
+        consumed = true
+        server.close()
+      }
+      return reply(200, result)
+    }
     if (path === '/api/knowledge' || path === '/api/business') {
       probing = true
       const stop = new AbortController()
@@ -218,7 +243,8 @@ const server = createServer(async (req, res) => {
     reply(200, draft.result)
   } catch (error) {
     reply(400, { error: error instanceof UserError ? error.message :
-      req.url === '/api/business' ? '未通过。请核对只读凭据、单据归属、授权范围及响应字段。'
+      req.url === '/api/manage' ? '操作未完成。请核对当前资源、授权或备份，配置有变动时请重新启动向导。'
+        : req.url === '/api/business' ? '未通过。请核对只读凭据、单据归属、授权范围及响应字段。'
         : '配置未通过校验。请核对地址、身份映射、授权、模型费率及预算。' })
   }
 })

@@ -156,6 +156,42 @@ export function costs({ state, admin, node, button, edit, field, table, icon, lo
     const budget = box('panel', box('cost-line cost-head',
       box('', title(demo ? '模拟模型预算' : '模型预算'), label), reload), body)
     root.append(budget)
+    function ledger(period) {
+      const status = node('select')
+      const app = node('select', '', new Option('全部应用', ''))
+      const labels = { all: '全部状态', pending: '未决', estimated: '已估算未对账', billed: '已核账' }
+      for (const [value, label] of Object.entries(labels)) status.add(new Option(label, value))
+      for (const [id, name] of apps) app.add(new Option(name + ' · ' + id, id))
+      const results = box('')
+      const detail = node('details', 'cost-head', node('summary', '', '按调用查看账期明细'),
+        hint('优先列出未决调用，同组按预占顺序从新到旧。结算或新调用可能改变分页顺序。'),
+        box('cost-actions', field('费用状态', status), field('应用', app)), results)
+      const limit = 20
+      let version = 0
+      async function read(offset = 0) {
+        const request = ++version
+        results.replaceChildren(hint('正在读取费用明细…'))
+        try {
+          const data = await loadBudget({ page: { status: status.value, app: app.value || undefined, offset, limit } })
+          if (request !== version || !results.isConnected) return
+          if (data.period !== period || !Array.isArray(data.rows)) throw Error()
+          const value = cost => cost === null ? '—' : money(cost)
+          const back = button('上一页', () => read(offset - limit), 'compact')
+          const next = button('下一页', () => read(offset + limit), 'compact')
+          back.disabled = offset === 0
+          next.disabled = offset + limit >= data.total
+          results.replaceChildren(data.rows.length ? table(['应用', '路由', '状态', '初始预占', '估算金额', '账单金额'],
+            data.rows.map(row => [apps.get(row.app) || row.app, routes.get(row.model)?.name || row.model,
+              labels[row.status], money(row.reserve), value(row.estimated), value(row.billed)])) : hint('当前筛选范围暂无明细。'),
+            box('cost-footer', hint('共 ' + count(data.total) + ' 笔 · 第 ' + (offset / limit + 1) + ' 页'), back, next))
+        } catch {
+          if (request === version) results.replaceChildren(hint('明细暂不可用。请刷新账期并确认服务已启用分页查询。'))
+        }
+      }
+      status.onchange = app.onchange = () => read()
+      detail.ontoggle = () => { if (detail.open) read() }
+      return detail
+    }
     async function update() {
       reload.disabled = true
       body.replaceChildren()
@@ -186,6 +222,7 @@ export function costs({ state, admin, node, button, edit, field, table, icon, lo
             ])))
           body.append(detail)
         }
+        body.append(ledger(b.period))
       } catch {
         label.textContent = '预算暂不可用，请核对管理权限与账期配置后重试。'
       } finally { reload.disabled = false }

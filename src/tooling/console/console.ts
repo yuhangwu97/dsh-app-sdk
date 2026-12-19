@@ -269,7 +269,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
   const connectors = createStudioConnectors({ tenant, bindings: options.connectors, demo: options.demoConnectors })
   const receiptReads = new Map<string, readonly string[] | 'demo'>()
   for (const { kind, binding } of connectors.catalog) {
-    if (binding && (kind === 'expense' || kind === 'order' || kind === 'demo'))
+    if (binding && (kind === 'expense' || kind === 'order' || kind === 'openapi' || kind === 'demo'))
       receiptReads.set(binding.plugin, kind === 'demo' ? 'demo' : [...binding.apps])
   }
   const studio = studioRuntime(tenant, {
@@ -766,9 +766,21 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
             break
           }
           case 'install': {
+            if (data.apps.some(a => a.id === cmd.id)) conflict()
+            if (cmd.connector) {
+              requireRunning(data)
+              const scope = receiptReads.get(cmd.connector)
+              if (cmd.template !== 'connector-lookup' || cmd.knowledge || !scope ||
+                (scope !== 'demo' && !scope.includes(cmd.id))) deny()
+              const steps = [{ kind: 'plugin' as const, plugin: cmd.connector, label: '查询单据', instruction: '' }]
+              studio.dependencies(steps, data.studio)
+              data.apps.push({ id: cmd.id, name: cmd.name, enabled: true, budget: cmd.budget })
+              data.studio.installed.push({ id: cmd.id, template: cmd.template, steps })
+              record(data, user.id, 'install', cmd.id)
+              break
+            }
             const template = studio.catalog.find(t => t.id === cmd.template)
             if (!template) throw new AppError('INVALID_INPUT')
-            if (data.apps.some(a => a.id === cmd.id)) conflict()
             const center = modelsFor(data)
             data.apps.push({ id: cmd.id, name: cmd.name, enabled: true, budget: cmd.budget })
             const steps = cmd.knowledge

@@ -4,6 +4,19 @@
 
 One Node.js process serves the UI and API. Start with local document search. Model calls, DSH plugins and the ticket connector are opt-in.
 
+## 只接业务系统 · Visual connector setup
+
+使用 Node.js 24.9 或更高版本。在交付包目录运行 `npm ci --ignore-scripts`，再运行 **`npm run connectors`**。从源码新生成的目录首次安装用 `npm install --ignore-scripts`。打开终端中的私有链接，选择部署方式、应用 ID 和员工。只查单据可跳过知识库、模型与预算。
+
+1. 导入脱敏的 OpenAPI 3.0／3.1 JSON、YAML 或 Studio 导出的映射草稿。也可以点「载入示例」选择 `getTicket`，把 `tenantId`、`employeeId`、`ticketId` 依次绑定到当前企业、员工和查询单号。
+2. 选择响应中核对企业、员工、单号的三个字段，勾选需要返回的业务字段并按需改名。使用脱敏样例预览，尝试更换响应里的员工，确认归属不符时拒绝返回。预览不访问业务系统。
+3. 填写实际 HTTPS 根地址、只读 Bearer 凭据、所需固定值和获准单号。可选「核验第一张单据」，确认后会用所填凭据向实际业务系统查询第一张单据，浏览器只接收核验结论。核对并保存至 `.studio/`。确认目标、数据库与备份后运行 `npm run deploy`。在「连接器市场」批准后点「创建查询应用」，选择相同应用 ID。到发布中心核对权限并发布，以员工身份核验。已有应用从「Agent 编排」选择获准连接器。
+4. 后续在向导切换「管理已有资源」，可轮换凭据、撤权、移除或从匹配备份恢复单个资源。恢复包含当时的授权和凭据。变更后须重新部署，核对受影响应用的批准与发布状态。请保护整个 `.studio/` 目录。
+
+仅支持单条只读 GET，响应须为包含归属字段的 JSON 对象，最多选择 16 个标量业务字段。向导不会发布应用。管理员也可在 Studio「连接器市场 → 设计连接器」完成映射再导出草稿。草稿含接口路径和字段，按内部资料保管，部署时仍须填写固定值、地址、凭据和授权。
+
+Run `npm run connectors` to map a single read-only GET, preview a redacted sample and bind credentials locally. Redeploy, approve the binding, create a lookup draft and publish after review. This path works without a model or knowledge base.
+
 ## 用向导创建企业应用 · Visual setup
 
 使用 Node.js 24.9 或更高版本。在全新的企业项目中先安装依赖。交付包带锁文件，运行 `npm ci --ignore-scripts`。从源码新生成的目录可用 `npm install --ignore-scripts`。然后运行 **`npm run configure`**，打开终端中的本机链接。链接 15 分钟内有效，请勿分享。保存后向导自动关闭。
@@ -11,10 +24,10 @@ One Node.js process serves the UI and API. Start with local document search. Mod
 1. 选本机私有模式，或为企业生产模式填写两个 HTTPS 域名、OIDC 配置、管理员和首位员工的身份映射。企业首次初始化会创建这两个成员。每个部署只服务一个租户。
 2. 选择 Dify 整库，或 RAGFlow 整库、指定文档。填写 HTTPS 根地址、知识库 ID 和只读密钥。新来源只绑定所选应用和员工。按需核验命中、拒绝和引用重查。
 3. 选择模型协议和模型 ID，按合同填每百万 Token 的人民币费率。可设置账期总额、每次预占及应用限额。向导按元输入，服务端保存为百万分之一元。
-4. 可选本人订单或报销查询，填写只读凭据与获准单号。只有确认核验才会访问相应上游。核对摘要后保存。保存不调用模型，不发布应用。
+4. 可选本人订单、报销或上述 OpenAPI 查询，填写只读凭据与获准单号。OpenAPI 支持离线样例预览。点「核验第一张单据」并确认后会向所填业务地址发送凭据和首个单号。核对摘要后保存。保存不调用模型，不发布应用。
 5. 确认 Docker Compose 目标环境和数据库后运行 `npm run deploy`。用管理员身份在「应用市场」安装「制度问答」，填写上面相同的应用 ID，在安装窗口选择知识来源和模型路由。可选查询须先在「连接器市场」批准，再到「Agent 编排」的「附加查询」选用。核对发布中心的检查项，手动发布并用员工身份验证。正式提问可能产生费用。
 
-再次运行向导可为已映射的员工追加新来源和授权，复用可用路由。追加前会备份原配置，变更后需重新部署。已有来源、凭据、授权撤销和账期变更请按下方运维说明处理。请将 `.studio/` 及其中的 `sessions.previous-*.json` 备份视作密钥文件保护。传统 `setup` 创建的本机演示实例保留原样，接入真实资源请使用全新目录。
+再次运行向导可为已映射的员工追加新来源和授权，复用可用路由。追加前会备份原配置，变更后需重新部署。资源凭据和读取授权可在「管理已有资源」处理，账期变更请按下方运维说明处理。请将 `.studio/` 及其中的 `sessions.previous-*.json` 备份视作密钥文件保护。传统 `setup` 创建的本机演示实例保留原样，接入真实资源请使用全新目录。
 
 Run `npm run configure` **before** `setup` or `deploy` for a fresh project. Open the private loopback link, review the identity, knowledge, pricing and optional read-only connector settings, then save. After deployment, install the policy template with the configured app ID, source and model. Review grants and publish explicitly. Keep the entire `.studio/` directory private, including backups.
 
@@ -22,6 +35,7 @@ Run `npm run configure` **before** `setup` or `deploy` for a fresh project. Open
 
 | 命令 | 用途 | 存储 |
 | --- | --- | --- |
+| `npm run connectors` | 可视化接入只读业务查询和管理资源 · Visual connector setup | 私有 `.studio/` 目录 |
 | `npm run configure` | 在浏览器中配置身份、知识库、模型、预算和可选业务查询 · Local wizard | 私有 `.studio/` 目录 |
 | `npm run studio` | 体验预置企业、应用市场、插件和多 Agent · Explore the demo | 内存，重启清空 |
 | `npm run deploy` | 在本机启动 Docker 控制台与员工应用 · Deploy a local stack | PostgreSQL 数据卷 |

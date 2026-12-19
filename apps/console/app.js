@@ -446,6 +446,7 @@ function studioPage(draw, description) {
       }
     }
     main.append(heading(title, description), draw({
+      designConnector: query('/api/connector-design'),
       loadBudget: query('/api/budget'), parseFile: query('/api/library/import'), observe: query('/api/observability'), manageQueue: query('/api/queue'),
       manageSchedule: query('/api/schedules'), manageKey: query('/api/keys'), refresh: () => current === session && load(token),
       run: query('/api/studio/run'), inspect: query('/api/library/inspect'), offers: query('/api/templates/offers'),

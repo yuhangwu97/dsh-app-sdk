@@ -6,6 +6,7 @@
   <meta name="referrer" content="no-referrer">
   <title>应用接入向导 · DSH Studio</title>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/designer.css">
   <script type="module" src="/main.js"></script>
 </head>
 <body>
@@ -23,12 +24,21 @@
     <div id="workspace" hidden>
       <aside>
         <div id="workspace-name"></div>
+        <label class="journey">接入方式
+          <select id="journey">
+            <option value="knowledge">知识问答与业务查询</option>
+            <option value="connector">只接业务系统</option>
+            <option value="manage" disabled hidden>管理已有资源</option>
+          </select>
+        </label>
         <nav aria-label="接入步骤"></nav>
         <div class="aside-help">配置保存在本机<br><code>.studio/</code><br>不会展示已保存的密钥。</div>
       </aside>
       <article>
         <div class="heading"><span id="progress"></span><h1></h1><p id="intro"></p></div>
+        <section id="manage" hidden></section>
         <section id="instance">
+          <p class="notice" id="connector-intro" hidden>导入业务系统的 OpenAPI 文档，配置单号、员工身份和返回字段。可先用样例核对结果，全程无需模型或知识库。</p>
           <div class="grid">
             <label class="full">部署方式<select id="mode"><option value="local">本机私有 · 独立访问令牌</option><option value="production">企业生产 · OIDC 单点登录</option></select></label>
             <label>企业 ID<input id="tenant" value="company" maxlength="64" spellcheck="false"></label>
@@ -64,12 +74,18 @@
         <section id="knowledge" hidden></section>
         <section id="models" hidden></section>
         <section id="tools" hidden>
-          <label>附加查询<select id="kind">
+          <label>连接方式<select id="kind">
             <option value="">仅使用知识库</option>
+            <option value="openapi">OpenAPI · 自定义单据查询</option>
             <option value="order">本人订单状态</option>
             <option value="expense">本人报销进度</option>
           </select></label>
           <div id="business" hidden>
+            <div id="mapping" hidden>
+              <div id="builder"></div>
+              <div id="preview"></div>
+            </div>
+            <h3>服务与读取权限</h3>
             <div class="grid">
               <label>连接器名称<input id="toolName" maxlength="60"></label>
               <label>连接器 ID<input id="toolId" maxlength="48"></label>
@@ -81,12 +97,12 @@
             <button class="secondary" id="probe">核验第一张单据</button>
             <p id="probe-result" role="status"></p>
           </div>
-          <p class="hint">单号与业务回执独立于知识回答。必须在 Studio 批准连接器，再在受保护知识问答节点选择它。</p>
+          <p class="hint">请使用只读凭据并限制服务端网络出口。先在 Studio 批准连接器，再安装单据查询应用或作为知识问答的附加查询。</p>
         </section>
         <section id="review" hidden>
           <dl></dl>
           <div class="notice">已通过本地配置校验。服务可用性、实际用户权限和模型计费需另行核对。保存只写本机配置，不调用模型，也不发布应用。</div>
-          <label class="check"><input type="checkbox" id="approved">已核对授权用户、模型接收范围和计费设置</label>
+          <label class="check"><input type="checkbox" id="approved">已核对访问范围、员工权限和本次配置</label>
         </section>
         <section id="done" hidden></section>
         <p id="error" role="alert" hidden></p>

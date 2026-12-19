@@ -9,6 +9,7 @@ import {
   readConnector, wecomDepartmentTool, type ConnectorPolicy, type HttpConnectorPolicy,
 } from '../../connectors/index.js'
 import { idInput } from '../../connectors/base.js'
+import { mappedLookup, mappingFields, type MappingSummary } from '../../connectors/mapped.js'
 import type { StudioPlugin } from './extensions.js'
 
 const key = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
@@ -30,6 +31,7 @@ const network = <T extends z.ZodRawShape>(access: T) => z.discriminatedUnion('ki
   z.strictObject({ ...common, ...access, kind: z.literal('gitea'), baseURL, owner: idInput, repo: idInput }),
   z.strictObject({ ...common, ...access, kind: z.literal('expense'), baseURL }),
   z.strictObject({ ...common, ...access, kind: z.literal('order'), baseURL }),
+  z.strictObject({ ...common, ...access, kind: z.literal('openapi'), baseURL, ...mappingFields }),
   z.strictObject({ ...common, ...access, kind: z.literal('http'), baseURL, path: z.string().min(1).max(512), fields }),
 ])
 const auth = {
@@ -58,10 +60,14 @@ const directory: Record<Kind, { title: string; category: string; summary: string
   gitea: { title: 'Gitea 工单', category: '办公协作', summary: '读取固定仓库的工单标题及状态，排除合并请求与正文。', input: '工单编号', output: ['number', 'title', 'state'] },
   expense: { title: '本人报销进度', category: '业务数据', summary: '按报销单号查询本人报销进度、单据版本和回执号。', input: '报销单号', output: expenseStatusFields },
   order: { title: '本人订单状态', category: '业务数据', summary: '查询本人订单状态、订单版本和回执号，不返回金额或收货信息。', input: '订单号', output: orderStatusFields },
+  openapi: { title: 'OpenAPI 单据查询', category: '业务数据', summary: '按登录企业、员工及单号核验归属，只返回选定字段。', input: '单据编号', output: [] },
   http: { title: 'HTTP 查询', category: '业务数据', summary: '调用获批的单记录 HTTPS GET，核对响应 ID 并筛选字段。', input: '记录 ID', output: [] },
   postgres: { title: 'PostgreSQL 视图', category: '业务数据', summary: '在只读事务中同时匹配企业、读者和记录编号。', input: '记录 ID', output: [] },
 }
 function invalid(): never { throw new AppError('INVALID_INPUT', 'Connector configuration') }
+
+// Bind static record grants to the reviewed connector without attaching grant lists to its public catalog.
+const grantPins = new WeakMap<ConnectorPolicy['authorize'], string>()
 
 /** Convert a private JSON configuration to fixed resource grants. Dynamic credentials use SDK callbacks. */
 export function parseStudioConnectorSettings(input: unknown): StudioConnectorBinding[] {
@@ -70,11 +76,18 @@ export function parseStudioConnectorSettings(input: unknown): StudioConnectorBin
   return result.data.map(entry => {
     const { token, grants, ...config } = entry
     const allowed = new Map(grants.map(row => [row.user, new Set(row.ids)]))
-    return { ...config, token: () => token, authorize: (who, id) => allowed.get(who.user)?.has(id) === true }
+    const authorize: ConnectorPolicy['authorize'] = (who, id) => allowed.get(who.user)?.has(id) === true
+    if (entry.kind === 'openapi') {
+      if (!/^[A-Za-z0-9._~+/-]+=*$/.test(token) || entry.inputs.some(row => row.value === token)) invalid()
+      const scope = [...allowed.entries()].sort(([a], [b]) => a < b ? -1 : 1)
+        .map(([user, ids]) => [user, [...ids].sort()])
+      grantPins.set(authorize, createHash('sha256').update(JSON.stringify(scope)).digest('hex'))
+    }
+    return { ...config, token: () => token, authorize }
   })
 }
 
-function lookup(tenant: string, entry: StudioConnectorBinding): BusinessTool {
+function lookup(tenant: string, entry: Exclude<StudioConnectorBinding, { kind: 'openapi' }>): BusinessTool {
   const policy = {
     name: 'lookup_' + entry.id, description: directory[entry.kind].summary,
     tenant, timeoutMs: entry.timeoutMs, authorize: entry.authorize,
@@ -111,7 +124,7 @@ export interface StudioConnectorListing {
   summary: string
   input: string
   output: string[]
-  binding?: { name: string; plugin: string; revision: string; apps: string[] }
+  binding?: { name: string; plugin: string; revision: string; apps: string[]; mapping?: MappingSummary }
 }
 
 /** Only the catalog is browser-safe. Pass the plugins directly into this tenant's Studio runtime. */
@@ -126,7 +139,7 @@ export function createStudioConnectors({ tenant, bindings = [], demo = false }: 
   const plugins: StudioPlugin[] = []
   const catalog: StudioConnectorListing[] = []
   function add(kind: Kind, id: string, name: string, revision: string, apps: string[],
-    output: string[], target: string[], tool: BusinessTool) {
+    output: string[], target: string[], tool: BusinessTool, mapping?: MappingSummary) {
     const plugin = 'connector-' + id
     const descriptor = directory[kind]
     const allowed = new Set(apps)
@@ -143,7 +156,9 @@ export function createStudioConnectors({ tenant, bindings = [], demo = false }: 
         return value
       },
     })
-    catalog.push({ ...descriptor, kind, output: [...output], binding: { name, plugin, revision, apps: [...apps] } })
+    catalog.push({ ...descriptor, kind, output: [...output], binding: {
+      name, plugin, revision, apps: [...apps], ...(mapping && { mapping }),
+    } })
   }
   if (demo) {
     const local = readConnector({
@@ -155,6 +170,13 @@ export function createStudioConnectors({ tenant, bindings = [], demo = false }: 
     add('demo', 'demo', directory.demo.title, '1', [], directory.demo.output, [], local)
   }
   for (const entry of parsed.data) {
+    if (entry.kind === 'openapi') {
+      const mapped = mappedLookup({ ...entry, tenant, name: 'lookup_' + entry.id, description: directory.openapi.summary })
+      const target = [...mapped.target, grantPins.get(entry.authorize) ?? 'host-managed']
+      add(entry.kind, entry.id, entry.name, entry.revision, entry.apps,
+        entry.outputs.map(row => row.alias), target, mapped.tool, mapped.summary)
+      continue
+    }
     const target = entry.kind === 'http' ? [entry.baseURL, entry.path]
       : entry.kind === 'expense' || entry.kind === 'order' ? [entry.baseURL]
       : entry.kind === 'postgres' ? [entry.schema, entry.view]

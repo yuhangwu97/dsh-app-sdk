@@ -122,6 +122,14 @@ const name = z.string().regex(/^[A-Za-z_][A-Za-z0-9_.-]{0,127}$/)
   .refine((key) => !['__proto__', 'constructor', 'prototype'].includes(key))
 const operationName = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/)
   .refine((id) => !['constructor', 'prototype'].includes(id))
+
+// The designer and the runtime mapper must agree on fields that may be exposed or bound.
+const reserved = new Set([...Object.getOwnPropertyNames(Object.prototype), 'prototype', '_method'].map(k => k.toLowerCase()))
+export const safeMappingKey = (key: string) => !reserved.has(key.toLowerCase())
+export const sensitiveMappingKey = (key: string) =>
+  /(?:password|passwd|pwd|secret|apikey|privatekey|token|credential|authentication|authorization|cookie)(?:id|hash|key|value)?$/i
+    .test(key.replace(/[_.-]/g, ''))
+
 const parameter = z.object({
   name,
   in: z.enum(['path', 'query']),
@@ -136,6 +144,7 @@ const scalar = z.strictObject({
   title: z.string().optional(),
   description: z.string().optional(),
   example: z.unknown().optional(),
+  examples: z.array(z.unknown()).optional(),
   default: z.unknown().optional(),
   format: z.enum(['int32', 'int64', 'float', 'double']).optional(),
   enum: z.array(z.string()).min(1).optional(),
@@ -147,16 +156,17 @@ const scalar = z.strictObject({
 const record = z.record(z.string(), z.unknown())
 const replyField = z.union([z.string(), z.number(), z.boolean(), z.null()])
 
-function resolveLocal(value: unknown, components: Record<string, unknown>, kind: 'schemas' | 'parameters') {
+function resolveLocal(value: unknown, components: Record<string, unknown>, kind: 'schemas' | 'parameters' | 'responses') {
   const node = record.parse(value)
   if (!Object.hasOwn(node, '$ref')) return node
   const ref = z.strictObject({ $ref: z.string() }).parse(node).$ref
   const prefix = '#/components/' + kind + '/'
   if (!ref.startsWith(prefix)) invalid()
   const key = name.parse(ref.slice(prefix.length))
-  const entries = record.parse(components[kind])
-  if (!Object.hasOwn(entries, key)) invalid()
-  const resolved = record.parse(entries[key])
+  // A large shared component registry must not be copied for every reference.
+  const entries = components[kind]
+  if (!entries || typeof entries !== 'object' || Array.isArray(entries) || !Object.hasOwn(entries, key)) invalid()
+  const resolved = record.parse(Reflect.get(entries, key))
   if (Object.hasOwn(resolved, '$ref')) invalid()
   return resolved
 }
@@ -181,6 +191,13 @@ function inputType(value: unknown, path: boolean): z.ZodType {
   return path ? schema.refine((v) => segment.test(String(v))) : schema
 }
 
+function resolveParameters(common: unknown, local: unknown, components: Record<string, unknown>) {
+  return [...z.array(z.unknown()).parse(common), ...z.array(z.unknown()).parse(local)].map(raw => {
+    const p = parameter.parse(resolveLocal(raw, components, 'parameters'))
+    return { ...p, schema: resolveLocal(p.schema, components, 'schemas') }
+  })
+}
+
 function compileInputs(path: string, common: unknown, local: unknown, components: Record<string, unknown>) {
   const slots = new Set<string>()
   if (!path.startsWith('/')) invalid()
@@ -191,8 +208,7 @@ function compileInputs(path: string, common: unknown, local: unknown, components
   }
   const shape: Record<string, z.ZodType> = Object.create(null)
   const query: string[] = []
-  for (const raw of [...z.array(z.unknown()).parse(common), ...z.array(z.unknown()).parse(local)]) {
-    const p = parameter.parse(resolveLocal(raw, components, 'parameters'))
+  for (const p of resolveParameters(common, local, components)) {
     const isPath = p.in === 'path'
     if (Object.hasOwn(shape, p.name) || (p.style && p.style !== (isPath ? 'simple' : 'form'))) invalid()
     if (isPath && (!p.required || !slots.delete(p.name))) invalid()
@@ -200,7 +216,7 @@ function compileInputs(path: string, common: unknown, local: unknown, components
       if (p.name.toLowerCase() === '_method') invalid()
       query.push(p.name)
     }
-    const type = inputType(resolveLocal(p.schema, components, 'schemas'), isPath)
+    const type = inputType(p.schema, isPath)
     shape[p.name] = p.required ? type : type.optional()
   }
   if (slots.size) invalid()
@@ -416,27 +432,36 @@ function generateTools(document: unknown, options: OpenApiOptions): BusinessTool
   return include.map((id) => tools.get(id) ?? invalid())
 }
 
+/** Compile an in-memory document using the same policies as openapi(). Never read a file path supplied by a client. */
+export function compileOpenApiTools(options: OpenApiOptions): BusinessTool[] {
+  try {
+    if (!options.spec || typeof options.spec !== 'object' || Array.isArray(options.spec)) invalid()
+    return generateTools(options.spec, options)
+  } catch {
+    throw new AppError('INVALID_INPUT', 'OpenAPI document or operation configuration')
+  }
+}
+
 /** Compile a host-selected list of GETs and approval-gated POSTs. No service is contacted during discovery. */
 export async function openapi(options: OpenApiOptions): Promise<BusinessTool[]> {
   try {
-    const document = typeof options.spec === 'string'
-      ? JSON.parse(await readFile(options.spec, 'utf8'))
-      : options.spec
+    if (typeof options.spec !== 'string') return compileOpenApiTools(options)
+    const document = JSON.parse(await readFile(options.spec, 'utf8'))
     return generateTools(document, options)
   } catch {
     throw new AppError('INVALID_INPUT', 'OpenAPI document or operation configuration')
   }
 }
 
-function responseColumns(op: Record<string, unknown>, components: Record<string, unknown>) {
-  const response = z.object({
-    '200': z.object({ content: z.object({ 'application/json': z.object({ schema: z.unknown() }) }) }),
-  }).parse(op.responses)
+function responseColumns(op: Record<string, unknown>, components: Record<string, unknown>, designer: boolean) {
+  const response = record.parse(op.responses)['200']
+  const success = z.object({ content: z.object({ 'application/json': z.object({ schema: z.unknown() }) }) })
+    .parse(designer ? resolveLocal(response, components, 'responses') : response)
   const schema = (node: unknown) => resolveLocal(node, components, 'schemas')
-  let row = schema(response['200'].content['application/json'].schema)
+  let row = schema(success.content['application/json'].schema)
   const responsePath: string[] = []
   // Only infer conventional envelopes. Hosts can configure other paths manually.
-  for (const key of ['data', 'items']) {
+  for (const key of designer ? ['result', 'payload', 'data', 'items'] : ['data', 'items']) {
     if (row.type !== 'object') break
     const properties = record.parse(row.properties)
     if (!Object.hasOwn(properties, key)) continue
@@ -445,21 +470,23 @@ function responseColumns(op: Record<string, unknown>, components: Record<string,
     row = child
     responsePath.push(key)
   }
-  if (row.type === 'array') row = schema(row.items)
+  const array = row.type === 'array'
+  if (array) row = schema(row.items)
   if (row.type !== 'object') invalid()
-  const fields = Object.entries(record.parse(row.properties))
-    .filter(([key, value]) => {
-      const { type } = schema(value)
-      return name.safeParse(key).success && typeof type === 'string' &&
-        ['string', 'integer', 'number', 'boolean'].includes(type)
-    })
-    .map(([key]) => key)
+  const columns: Record<string, { type: string }> = Object.create(null)
+  for (const [key, value] of Object.entries(record.parse(row.properties))) {
+    const { type } = schema(value)
+    if (designer && (!safeMappingKey(key) || sensitiveMappingKey(key))) continue
+    if (name.safeParse(key).success && typeof type === 'string' &&
+      ['string', 'integer', 'number', 'boolean'].includes(type)) columns[key] = { type }
+  }
+  const fields = Object.keys(columns)
   if (!fields.length) invalid()
-  return { responsePath, fields }
+  return { responsePath, fields, columns, array }
 }
 
-/** CLI discovery only. Reuse the runtime compiler, never invoke a generated tool. */
-export function inspectOpenApi(document: unknown) {
+/** Discover, validate and compile without executing any operation. */
+function discoverOperations(document: unknown, designer: boolean) {
   const spec = specification.parse(document)
   const seen = new Set<string>()
   const duplicates = new Set<string>()
@@ -472,26 +499,96 @@ export function inspectOpenApi(document: unknown) {
       if (id) seen.add(id)
       return { method, path, item, op, id }
     }))
+  if (designer && operations.length > 500) throw new AppError('QUOTA_EXCEEDED')
+  let projectedBytes = 0
   return operations.map(({ method, path, item, op, id }) => {
     const info = { method: method.toUpperCase(), path, id }
-    if (!id) return { ...info, reason: 'Missing or invalid operationId' }
-    if (duplicates.has(id)) return { ...info, reason: 'Duplicate operationId' }
-    if (method === 'post') return { ...info, reason: 'Configure writes, approval and receipt lookup manually' }
-    if (method !== 'get') return { ...info, reason: 'Only read-only GET operations can be generated' }
+    const reject = (reason: string, message: string) => ({ ...info, reason: designer ? message : reason })
+    if (!id || (designer && !safeMappingKey(id)))
+      return reject('Missing or invalid operationId', '请用字母开头、最多 64 位的英文、数字和下划线命名 operationId，避免使用保留名。')
+    if (duplicates.has(id)) return reject('Duplicate operationId', 'operationId 重复，请为每个操作设置唯一名称。')
+    if (method === 'post') return reject('Configure writes, approval and receipt lookup manually', '写操作需要单独配置审批和回执查询。')
+    if (method !== 'get') return reject('Only read-only GET operations can be generated', '仅支持只读 GET 查询。')
     if ('$ref' in item || '$ref' in op || 'requestBody' in op)
-      return { ...info, reason: 'GET body or path/operation reference is unsupported' }
+      return reject('GET body or path/operation reference is unsupported', '不支持 GET 请求体或路径、操作级引用。')
     const baseURL = 'https://example.invalid'
     try {
       compileOperation({
         baseURL, tenant: 'preview', spec, include: [id], fields: { [id]: ['id'] }, authorize: () => false,
       }, baseURL, path, id, item, op, spec.components)
     } catch {
-      return { ...info, reason: 'Unsupported path, parameters or tool description' }
+      return reject('Unsupported path, parameters or tool description', '请核对路径和参数。仅支持 path、query 标量参数与单层本地引用。')
     }
+    let response
     try {
-      return { ...info, id, ...responseColumns(op, spec.components) }
+      response = responseColumns(op, spec.components, designer)
     } catch {
-      return { ...info, reason: 'Expected a 200 application/json row schema with scalar properties' }
+      return reject('Expected a 200 application/json row schema with scalar properties',
+        '请提供 HTTP 200 的 application/json 响应结构，包含标量字段并仅使用本地引用。')
     }
+    // Repeated local references can expand a small spec many times before the HTTP response limit is checked.
+    if (designer) {
+      projectedBytes += Buffer.byteLength(JSON.stringify(response.columns))
+      if (projectedBytes > 3 * 1024 * 1024) throw new AppError('QUOTA_EXCEEDED')
+    }
+    return { ...info, id, ...response, item, op, spec }
   })
+}
+
+/** CLI discovery allows both single objects and row lists. Preserve its original projection. */
+export function inspectOpenApi(document: unknown) {
+  return discoverOperations(document, false).map(row => {
+    if ('reason' in row) return row
+    const { method, path, id, responsePath, fields } = row
+    return { method, path, id, responsePath, fields }
+  })
+}
+
+/** Validate designer mappings offline with the exact schema used by the runtime. */
+export function connectorInputSchema(document: unknown, id: string) {
+  const { paths, components } = specification.parse(document)
+  const routes = Object.entries(paths)
+  if (routes.length !== 1) invalid()
+  const [path, item] = routes[0]
+  const op = record.parse(item.get)
+  if (op.operationId !== id || '$ref' in item || '$ref' in op || 'requestBody' in op) invalid()
+  return compileInputs(path, item.parameters ?? [], op.parameters ?? [], components).input.strict()
+}
+
+/** Read-only single-record designer. Persist the selected operation, never the original document. */
+export function inspectConnectorApi(document: unknown) {
+  try {
+    let bytes = 0
+    return discoverOperations(document, true).map(row => {
+      if ('reason' in row) return row
+      const { method, path, id, responsePath, fields, item, op, spec } = row
+      const info = { method, path, id }
+      if (row.array) return { ...info, reason: '查询返回数组。请选择按单号查询单条记录的接口。' }
+      const resolved = resolveParameters(item.parameters ?? [], op.parameters ?? [], spec.components)
+      const allowed = (p: { name: string }) => safeMappingKey(p.name) && !sensitiveMappingKey(p.name)
+      if (resolved.some(p => p.required && !allowed(p)))
+        return { ...info, reason: '必填参数包含保留名称或凭据。请在连接器授权区配置访问令牌。' }
+      const inputs = resolved.filter(allowed).map(p => {
+        // Keep runtime constraints, drop defaults, descriptions and examples even on referenced parameters.
+        const { title, description, example, examples, default: fallback, ...schema } = scalar.parse(p.schema)
+        return { name: p.name, in: p.in, required: p.required, schema }
+      })
+      const parameters = inputs.map(({ schema, ...p }) => ({ ...p, type: schema.type }))
+      if (!parameters.some(p => p.type === 'string' || p.type === 'integer'))
+        return { ...info, reason: '需要一个字符串或整数参数用于传递单号。' }
+      if (fields.length < 3)
+        return { ...info, reason: '响应至少需要租户、用户和单号三个标量字段，用于核对记录归属。' }
+      let schema: Record<string, unknown> = { type: 'object', properties: row.columns }
+      for (const key of responsePath.toReversed()) schema = { type: 'object', properties: { [key]: schema } }
+      const responses = { '200': { content: { 'application/json': { schema } } } }
+      const get = { operationId: id, parameters: inputs, responses }
+      const compact = { openapi: spec.openapi, paths: { [path]: { get } } }
+      bytes += Buffer.byteLength(JSON.stringify(compact))
+      if (bytes > 3 * 1024 * 1024) throw new AppError('QUOTA_EXCEEDED')
+      return { ...info, parameters, fields, responsePath, spec: compact }
+    })
+  } catch (error) {
+    if (error instanceof AppError && error.code === 'QUOTA_EXCEEDED') throw error
+    throw new AppError('INVALID_INPUT', 'OpenAPI 3.0/3.1 document')
+  }
 }

@@ -2,11 +2,17 @@ const stamp = time => new Date(time).toLocaleString('zh-CN', { hour12: false })
 const count = value => value == null ? '—' : value.toLocaleString('zh-CN')
 const ms = value => value == null ? '—' : count(value) + ' ms'
 const percent = value => value == null ? '—' : value + '%'
+const failureAlert = (sample, threshold) => sample?.failed > 0 && sample.failed * 100 >= threshold * sample.total
 const labels = {
   errorRate: '失败率', slow: 'P95 耗时', backlog: '等待与重试', overdue: '超时积压',
-  dead: '死信与待核查', notifications: '投递异常', schedules: '定时任务异常',
+  dead: '死信与待核查', notifications: '投递异常', schedules: '定时任务异常', unknownResults: '运行结果未知',
 }
-export function operations({ state, node, button, field, table, runLink, observe, refresh }) {
+const releaseLabels = {
+  published: '已发布', unpublished: '待发布', needsReview: '发布配置待核查', uninstalled: '未安装编排',
+  paused: '租户暂停', disabled: '应用停用',
+}
+const approvalLabels = { approved: '已批准', unapproved: '未批准', unavailable: '插件不可用' }
+export function operations({ state, node, button, field, table, runLink, observe, refresh, select }) {
   const box = (cls, ...items) => node('div', cls, ...items)
   const hint = text => node('small', '', text)
   const title = text => node('h2', '', text)
@@ -28,11 +34,19 @@ export function operations({ state, node, button, field, table, runLink, observe
     return el
   }
   const rate = number(10, 0, 100)
+  rate.step = 'any'
   const slow = number(5000, 1, 3600000)
   const filters = node('form', 'panel ops-controls', app, range, field('失败率阈值 %', rate), field('慢请求 ms', slow),
     node('button', 'primary', '更新指标'))
   const name = id => state.apps.find(a => a.id === id)?.name || id
   const metric = (label, value, note) => box('panel ops-stat', hint(label), node('b', '', value), hint(note))
+  const pill = (text, tone) => node('span', 'ops-pill ops-' + tone, text)
+  const link = (label, href, onClick) => {
+    const anchor = node('a', 'ops-link', label)
+    anchor.href = href
+    if (onClick) anchor.addEventListener('click', onClick)
+    return anchor
+  }
   let latest = 0
   async function load() {
     if (!filters.reportValidity()) return
@@ -51,8 +65,56 @@ export function operations({ state, node, button, field, table, runLink, observe
       if (sequence === latest) body.replaceChildren(box('panel empty', '数据已变化或暂时无法读取指标。', button('刷新工作台', refresh, 'compact')))
     }
   }
+  function appPanel(data) {
+    const { apps, appHealth, issues, thresholds } = data
+    const byApp = new Map(apps.map(row => [row.id, row]))
+    const unknown = new Set(issues.filter(row => row.unknown).map(row => row.app))
+    const ordered = appHealth.toSorted((a, b) => (byApp.get(b.id)?.failed ?? 0) - (byApp.get(a.id)?.failed ?? 0)
+      || (byApp.get(b.id)?.total ?? 0) - (byApp.get(a.id)?.total ?? 0))
+    return panel('应用运行健康', stamp(data.from) + ' 至 ' + stamp(data.now),
+      table(['应用', '发布状态', '运行 / 暂停', '成功率 / 失败', 'P95 耗时', '运行告警', '最近请求'], ordered.map(row => {
+        const usage = byApp.get(row.id)
+        const flags = []
+        if (failureAlert(usage, thresholds.errorRate)) flags.push('失败率达阈值')
+        if (usage?.p95 != null && usage.p95 >= thresholds.slowMs) flags.push('P95 达阈值')
+        if (unknown.has(row.id)) flags.push('结果未知')
+        return [box('ops-cell', node('strong', '', name(row.id)), hint(row.id)),
+          box('ops-cell', pill(releaseLabels[row.status], row.status === 'published' ? 'good' : row.status === 'needsReview' ? 'warn' : 'neutral'),
+            row.revision == null ? null : hint('v' + row.revision + (row.canaryPercent != null ? ' · 灰度 ' + row.canaryPercent + '%' : '')),
+            row.status === 'uninstalled' ? null : link('发布中心', '#releases', () => select?.(row.id))),
+          count(usage?.total ?? 0) + ' / ' + count(usage?.paused ?? 0),
+          percent(usage?.successRate) + ' / ' + count(usage?.failed ?? 0), ms(usage?.p95),
+          flags.length ? box('ops-tags', ...flags.map(flag => pill(flag, 'warn'))) : '—',
+          usage ? runLink(row.id, usage.requestId) : '—']
+      })))
+  }
+  function connectorPanel(connectors, thresholds) {
+    const pending = connectors.filter(row => row.approval !== 'approved').length
+    const abnormal = connectors.filter(row => row.runtime?.failed || row.runtime?.slow).length
+    return panel('连接器运行健康', '授权取自当前配置，节点样本取自所选时间范围',
+      box('', box('ops-panel-tools', box('ops-tags',
+        pill('已批准 ' + (connectors.length - pending), 'good'),
+        pill('待处理 ' + pending, pending ? 'warn' : 'neutral'),
+        pill('节点异常 ' + abnormal, abnormal ? 'warn' : 'neutral')),
+      link('前往连接器市场', '#connectors')),
+      connectors.length ? table(['连接器', '授权状态', '连接器节点样本', '运行记录来源'], connectors.map(row => {
+        const sample = row.runtime
+        const source = sample?.source
+        return [box('ops-cell', node('strong', '', row.name), hint(row.title + ' · ' + row.kind + ' · 配置 ' + row.revision),
+          hint(row.plugin), row.operationId && hint('操作 · ' + row.operationId)),
+        pill(approvalLabels[row.approval], row.approval === 'approved' ? 'good' : 'warn'),
+        sample ? box('ops-cell', node('strong', '', count(sample.total) + ' 个样本 · P95 ' + ms(sample.p95)),
+          hint('失败 ' + sample.failed + ' · 慢节点 ' + sample.slow),
+          box('ops-tags', failureAlert(sample, thresholds.errorRate) ? pill('失败率达阈值', 'warn') : null,
+            sample.p95 >= thresholds.slowMs ? pill('P95 达阈值', 'warn') : null)) : '无可归因样本',
+        source ? box('ops-cell', runLink(source.app, source.requestId),
+          hint(name(source.app) + ' · v' + source.revision + ' · ' + source.node),
+          hint(stamp(source.at) + ' · ' + ms(source.durationMs) + (source.code ? ' · ' + source.code : ''))) : '—']
+      })) : box('empty', '当前应用范围内没有已配置的连接器。'),
+      node('p', 'ops-note', '节点状态反映 SDK 执行记录。下游连通性未探测。')))
+  }
   function draw(data) {
-    const { summary: s, trend, alerts, costs, health, issues, apps } = data
+    const { summary: s, trend, alerts, costs, health, issues, thresholds } = data
     const high = Math.max(...trend.map(b => b.total), 1)
     const chart = box('ops-chart')
     const detail = box('ops-caption')
@@ -80,6 +142,7 @@ export function operations({ state, node, button, field, table, runLink, observe
     }
     show(trend.at(-1))
     const signals = box('ops-signals')
+    signals.append(node('p', 'ops-note', '告警阈值 · 失败率 ' + percent(thresholds.errorRate) + ' · 慢请求 ' + ms(thresholds.slowMs)))
     for (const a of alerts) {
       const format = a.kind === 'errorRate' ? percent : a.kind === 'slow' ? ms : count
       signals.append(box('ops-alert', node('strong', '', labels[a.kind]), format(a.value) + ' ≥ ' + format(a.threshold)))
@@ -102,13 +165,14 @@ export function operations({ state, node, button, field, table, runLink, observe
           costs.samples + ' 条回执 · 未定价 ' + costs.unpriced)),
       box('ops-split', panel('执行趋势', '绿色为成功 · 橙色为失败', box('', chart, detail)),
         panel('告警与积压', '队列与投递为当前快照', signals)),
-      panel('失败与慢请求', '点击请求号回放节点', issues.length
-        ? table(['发生时间','应用 / 版本','节点','原因','耗时','请求号'], issues.map(r =>
-          [stamp(r.at), name(r.app) + ' · v' + r.revision, r.node || '—', r.code, ms(r.durationMs), runLink(r.app, r.requestId)]))
-        : box('empty', '当前范围内没有失败或慢请求。')),
-      panel('应用明细', stamp(data.from) + ' 至 ' + stamp(data.now),
-        table(['应用','运行','成功率','失败','暂停','P95 耗时','最近请求'], apps.map(a =>
-          [name(a.id), count(a.total), percent(a.successRate), count(a.failed), count(a.paused), ms(a.p95), runLink(a.id, a.requestId)]))),
+      panel('异常运行', '来自运行记录 · 点击请求号回放节点', issues.length
+        ? table(['发生时间', '应用 / 版本', '节点', '异常', '耗时', '请求号'], issues.map(r =>
+          [stamp(r.at), name(r.app) + ' · v' + r.revision, r.node || '—',
+            box('ops-cell', box('ops-tags', r.failed ? pill('失败', 'warn') : null, r.unknown ? pill('结果未知', 'warn') : null,
+              r.slow ? pill('慢请求', 'warn') : null), hint(r.code)), ms(r.durationMs), runLink(r.app, r.requestId)]))
+        : box('empty', '当前范围内没有失败、结果未知或慢请求。')),
+      appPanel(data),
+      state.role === 'admin' && data.connectors ? connectorPanel(data.connectors, thresholds) : document.createDocumentFragment(),
       hint('按最近 100 条运行和 500 条模型回执分别统计。' +
         (data.capped.runs || data.capped.receipts ? '已达到保留上限，所选时间范围可能不完整。' : '') +
         '费用仅汇总已定价的回执。阈值仅用于本次查看。'))

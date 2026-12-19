@@ -11,7 +11,8 @@ const domainFiles = ['domain-app.mjs', 'domain-demo.mjs', 'domain-fixtures.json'
 const enterpriseFiles = [
   'extensions.mjs', 'studio-access.mjs', 'setup.mjs', 'serve-studio.mjs', 'compose.yaml', 'Dockerfile', 'Dockerfile.dockerignore',
   'provision.mjs', 'configure/server.mjs', 'configure/index.html', 'configure/main.js', 'configure/style.css',
-  'configure/models.js', 'configure/knowledge.js',
+  'configure/models.js', 'configure/knowledge.js', 'configure/designer.js', 'configure/designer.css',
+  'configure/preview.js', 'configure/manage.js', 'configure/manage.mjs',
   'config-examples/dify.json', 'config-examples/ragflow.json', 'config-examples/claims.json', 'config-examples/access-cases.json',
   'enterprise.md', 'business.mjs', 'handbook.md', 'studio-host.mjs', 'onboarding.mjs',
   '.dsh/skills/policy-review/SKILL.md', '.dsh/skills/case-handoff/SKILL.md',
@@ -118,6 +119,7 @@ export async function scaffoldApp(name: string, dir: string) {
       ...(name === 'enterprise' ? {
         studio: 'dsh-app console --studio',
         configure: 'node configure/server.mjs',
+        connectors: 'node configure/server.mjs --connectors',
         setup: 'node setup.mjs',
         deploy: 'node setup.mjs --deploy',
         stop: 'docker compose --env-file .studio/config.env down',

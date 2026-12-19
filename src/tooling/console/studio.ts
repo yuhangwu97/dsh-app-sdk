@@ -146,6 +146,7 @@ const version = z.int().positive()
 export const install = z.strictObject({
   type: z.literal('install'), version, template: key, id: key,
   knowledge: z.strictObject({ ref: key, provider: key.optional() }).optional(),
+  connector: key.optional(),
   name: z.string().trim().min(1).max(100).regex(/^[^\p{C}]+$/u),
   budget: z.int().nonnegative(),
 })
@@ -243,7 +244,7 @@ function describe(item: Manifest, available: boolean) {
 function deny(): never { throw new AppError('DENIED') }
 
 export function studioRuntime(tenant: string, options: StudioOptions = {},
-  expenseReads: ReadonlyMap<string, readonly string[] | 'demo'> = new Map()) {
+  receiptReads: ReadonlyMap<string, readonly string[] | 'demo'> = new Map()) {
   const { agent, knowledge, knowledgeRegistry } = options
   const local = markdownKnowledge()
   for (const doc of options.previewDocuments ?? [])
@@ -289,7 +290,7 @@ export function studioRuntime(tenant: string, options: StudioOptions = {},
     if (!step) return
     if (!step.knowledgeRef) throw new AppError('NOT_CONFIGURED')
     if (step.lookup) {
-      const apps = expenseReads.get(step.lookup)
+      const apps = receiptReads.get(step.lookup)
       if (!fixedReads.has(step.lookup) || (apps !== 'demo' && !apps?.includes(app))) deny()
     }
     if (!knowledgeRegistry) throw new AppError('NOT_CONFIGURED')
@@ -359,7 +360,7 @@ export function studioRuntime(tenant: string, options: StudioOptions = {},
       } = {}, prefix = '',
     ): Promise<{
       output: string; trace: StudioTraceEntry[]; paused?: boolean; reviewing?: boolean; fallback?: boolean;
-      businessReceipt?: Record<string, string | number>
+      businessReceipt?: Record<string, string | number | boolean | null>
       citations?: { id: string; revision: string }[]; recheckEvidence?: () => Promise<void>;
     }> {
       const graph = plan(steps)
@@ -369,7 +370,7 @@ export function studioRuntime(tenant: string, options: StudioOptions = {},
       let fallback = false
       let reviewing = false
       let citations: { id: string; revision: string }[] | undefined
-      let businessReceipt: Record<string, string | number> | undefined
+      let businessReceipt: Record<string, string | number | boolean | null> | undefined
       let recheckEvidence: (() => Promise<void>) | undefined
       const trace: StudioTraceEntry[] = []
       const completed = new Map<string, Result>()
@@ -463,9 +464,9 @@ export function studioRuntime(tenant: string, options: StudioOptions = {},
             const { protectedKnowledge, meteredAgent } = runtime
             if (!protectedKnowledge || !meteredAgent) throw new AppError('NOT_CONFIGURED')
             // The model and the connector never see one another's inputs or outputs.
-            // Only host-provisioned expense and order reads can enter this path, never arbitrary plugins.
+            // Only host-provisioned, owner-checked reads can enter this path.
             const lookupId = request.lookupId
-            const lookup = step.lookup && expenseReads.has(step.lookup) ? fixed.get(step.lookup) : undefined
+            const lookup = step.lookup && receiptReads.has(step.lookup) ? fixed.get(step.lookup) : undefined
             const readReceipt = lookup && lookupId ? async () => {
               await check()
               const result = await lookup({ ...ctx, input: lookupId, instruction: '', nodeId: ctx.nodeId + '@lookup' })

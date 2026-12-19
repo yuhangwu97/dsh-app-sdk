@@ -67,15 +67,21 @@ export function appKnowledgeSources(studio, appId) {
 
 export function expenseLookups(state, appId) {
   return (state.connectors ?? []).filter(({ kind, binding }) => binding &&
-    (kind === 'demo' || (['expense', 'order'].includes(kind) && binding.apps.includes(appId))) &&
+    (kind === 'demo' || (['expense', 'order', 'openapi'].includes(kind) && binding.apps.includes(appId))) &&
     state.studio.grants.includes(binding.plugin)).map(row => row.binding)
 }
 
 export function employeeUrl(state, app) {
-  const lookup = app.publishedSteps?.find(step => step.kind === 'knowledgeAnswer')?.lookup
+  const steps = app.publishedSteps
+  const base = state.publishOrigin + '/apps/' + app.id + '?tenant=' + state.tenant
+  if (steps?.length === 1 && steps[0].kind === 'plugin' &&
+      state.connectors?.some(row => ['demo', 'order', 'expense', 'openapi'].includes(row.kind) &&
+        row.binding && row.binding.plugin === steps[0].plugin))
+    return base + '&lookup=single'
+  const lookup = steps?.find(step => step.kind === 'knowledgeAnswer')?.lookup
   const kind = state.connectors?.find(row => row.binding?.plugin === lookup)?.kind
   const field = kind === 'order' ? 'order' : kind === 'demo' || kind === 'expense' ? 'expense' : 'record'
-  return state.publishOrigin + '/apps/' + app.id + '?tenant=' + state.tenant + (lookup ? '&lookup=' + field : '')
+  return base + (lookup ? '&lookup=' + field : '')
 }
 
 export function knowledgeFlowProblem(steps, sources, lookups = []) {
