@@ -1,3 +1,4 @@
+import { previewDownload } from './preview-download.mjs'
 import { readFileSync, mkdirSync, writeFileSync, copyFileSync, existsSync, cpSync } from 'node:fs'
 import { resolve, join, dirname, posix } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -59,10 +60,7 @@ let receipts, catalogChecks
 for (const [name, file] of Object.entries(resources)) {
   const bytes = process.env.DSH_RELEASE_DIR
     ? readFileSync(join(process.env.DSH_RELEASE_DIR, name))
-    : await fetch(download + name, { signal: AbortSignal.timeout(90000) }).then(async (r) => {
-        if (!r.ok) throw Error(name + ': ' + r.status)
-        return Buffer.from(await r.arrayBuffer())
-      })
+    : await previewDownload(download + name, 90000)
   if (createHash('sha256').update(bytes).digest('hex') !== config.assets[name])
     throw Error('Release checksum mismatch: ' + name)
   put(file, bytes)

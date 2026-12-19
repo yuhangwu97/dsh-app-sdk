@@ -1,3 +1,4 @@
+import { previewDownload } from './preview-download.mjs'
 import { createHash } from 'node:crypto'
 import { directorySelector, renderPage } from '../src/tooling/plugins/market-page.ts'
 import { clients, starterPackage } from './assets/starter.js'
@@ -157,9 +158,7 @@ async function buildStarterLock({ config, source, put }) {
     // main can advance independently of the preview version.
     const url =
       'https://raw.githubusercontent.com/yuhangwu97/dsh-app-sdk/v' + version + '/package-lock.json'
-    const response = await fetch(url, { signal: AbortSignal.timeout(30000) })
-    if (!response.ok) throw Error('Cannot read published SDK lockfile')
-    text = await response.text()
+    text = (await previewDownload(url, 30000)).toString('utf8')
   }
   if (hash(text) !== sourceLockSha256) throw Error('Release lockfile checksum mismatch')
   const { packages } = JSON.parse(text)
