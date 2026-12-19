@@ -88,5 +88,18 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # A slower build can acquire the deployment slot after a newer site is already live.
+      - name: Check the main branch after acquiring the Pages deployment slot
+        id: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          head="$(git ls-remote --exit-code "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" refs/heads/main | cut -f1)"
+          if [[ "$head" == "$GITHUB_SHA" ]]; then
+            echo 'publish=true' >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping superseded Pages build $GITHUB_SHA (main is $head)"
+          fi
       - id: deployment
+        if: steps.current.outputs.publish == 'true'
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
