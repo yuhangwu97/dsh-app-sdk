@@ -6,7 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### v0.8.0 development preview on main
+---
+
+## [0.8.0] - 2026-12-19
+
+**Upgrade** the Node.js 24.9+ gateway with `npm install --save-exact @yuhangwu97/dsh-app-sdk@0.8.0`. Frontends can install the [standalone browser client v0.8.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.8.0/yuhangwu97-dsh-app-client-0.8.0.tgz) or keep the SDK’s `/client` import. Existing synchronous `createApp` calls, HTTP v1, and v0.7.0 `office` presets remain compatible.
+
+**升级说明**　新增连接器路径/字段映射（`defineConnector` 与 `dsh-app add business`）、六大业务领域模板与 `features` 组合、目录员工身份与角色核验、两级审批智能库存补货（`dsh-app init replenishment`）以及 React / Vue 审批待办中心（Inbox）。
+
+### Added
 
 - [Connector mappings](docs/connector-mapping.en.md) adapt existing service paths and fields with `defineConnector` and the `dsh-app add business` CLI.
 - [Domain templates](docs/business-templates.en.md) scaffold HR, finance, inventory, procurement, sales and service agents. Combine domains in `createApp` using `features`.
@@ -14,7 +22,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - [Replenishment](docs/replenishment.en.md) connects warehouse transfers, quotes, budgets, two-stage purchase approval and receipt recovery in one example.
 - [Approval inbox](docs/inbox.en.md) adds reviewer and applicant views for React and Vue.
 
-**开发预览** · 在 `main` 源码构建后，运行 `node dist/cli.js init replenishment ./restock-agent` 生成[智能补货示例](docs/replenishment.md)。调拨和采购均使用模拟服务。当前稳定版仍为 v0.7.0。
+### Fixed
+
+- Exposed office identity and inbox types through SDK layer entrypoints (`@yuhangwu97/dsh-app-sdk/contracts`, `/governance`, `/gateway`).
 
 ## [0.7.0] - 2026-12-19
 

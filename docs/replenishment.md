@@ -1,6 +1,6 @@
 # 智能库存补货
 
-**v0.8.0 开发预览 · main**。使用 Node.js 24.9+。[下载补货项目 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-replenishment.zip)（[SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-replenishment.zip.sha256)），解压后进入 `dsh-replenishment`。示例内置本地 HTTP 业务服务、脚本模型和模拟审批人，首次安装需访问 npm，无需模型密钥。当前稳定版 v0.7.0 不含这些新接口。
+**自 v0.8.0 起内置支持**。使用 Node.js 24.9+，可执行 `npx --package=@yuhangwu97/dsh-app-sdk@0.8.0 dsh-app init replenishment ./restock-agent`，或[下载补货项目 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-replenishment.zip)（[SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-replenishment.zip.sha256)）解压进入 `dsh-replenishment`。示例内置本地 HTTP 业务服务、脚本模型和模拟审批人，无需模型密钥。
 
 ```sh
 npm install --ignore-scripts

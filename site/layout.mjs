@@ -397,7 +397,7 @@ export function landing(c) {
   ${languageBar(c)}
   ${npm.clientVersion ? `<section class="wrap compact sdk-section sdk-split sdk-workbench" id="browser">
     <div>
-      <span class="eyebrow">v0.7.0 · ${t('办公智能体', 'OFFICE AGENT')}</span>
+      <span class="eyebrow">v${npm.version} · ${t('办公智能体', 'OFFICE AGENT')}</span>
       <h2>${t('一个助手，连接六个业务场景', 'One agent for six business areas')}</h2>
       <p>${t('用 createApp 接入人事、财务、库存、采购、销售和工单。打开出差示例，助手会查假期、预算和库存，等仓管批准后再预留物资。示例无需模型密钥。', 'Connect HR, finance, inventory, procurement, sales and support with createApp. In the travel demo, the agent checks leave, budget and stock before requesting approval to reserve supplies. No model key required.')}</p>
       <div class="buttons"><a class="btn primary" href="${home}docs/business/">${t('接入业务系统', 'Integration guide')} ${icon('arrow')}</a>

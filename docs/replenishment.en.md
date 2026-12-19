@@ -1,6 +1,6 @@
 # Inventory replenishment
 
-**v0.8.0 preview on main**. Use Node.js 24.9+. [Download the project ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-replenishment.zip) ([SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-replenishment.zip.sha256)), extract it and enter `dsh-replenishment`. The demo includes a local HTTP service, scripted model and simulated reviewers. Installation requires npm access. No model key is needed. These APIs are unavailable in stable v0.7.0.
+**Available in v0.8.0+**. Use Node.js 24.9+. Run `npx --package=@yuhangwu97/dsh-app-sdk@0.8.0 dsh-app init replenishment ./restock-agent` or [download the project ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-replenishment.zip) ([SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-replenishment.zip.sha256)), extract it and enter `dsh-replenishment`. The demo includes a local HTTP service, scripted model and simulated reviewers with zero model keys required.
 
 ```sh
 npm install --ignore-scripts
