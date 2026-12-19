@@ -98,6 +98,8 @@ Use `client.RunApp(ctx, dshapp.AppRequest{Input: question})` for JSON. Append a 
 
 Start [the local example server](../../examples/app-server.mjs) from the built repository root with `node examples/app-server.mjs`. From `clients/go`, run [the example](examples/composed/main.go) with `go run ./examples/composed` for SSE or add `--json` for a single JSON request. See [client compatibility](../../docs/client-compatibility.md).
 
+For background tasks, use the Go client and gateway from the same `main` commit with `POST /v1/tasks` mounted. Save the `taskId` before `StartTask` and use `TaskStatus` with the original ID after a disconnect. The client never resends the submission automatically. TypeScript provides `watch` for polling. See the [task client guide](../../docs/task-client.en.md).
+
 ### Office approval inbox
 
 Build the Go client and gateway from the same `main` commit and enable the [office inbox](../../docs/inbox.en.md) on the host. The five methods use JSON `POST /v1/inbox` with the authenticated user's session. Take `runID` from the original `RunApp` result with status `pending_approval`.
@@ -287,6 +289,8 @@ go run ./examples/inprocess
 ### 模式二：HTTP 网关客户端
 
 [组合应用示例](examples/composed/main.go)连接单独挂载的 `POST /v1/app`。调用 `client.RunApp(ctx, dshapp.AppRequest{Input: question})` 获取 JSON，末尾传入 `func(event dshapp.AppEvent)` 启用 SSE。先检查返回的错误，再按 `result.Status` 区分完成和待审批。收到 `pending_approval` 时将 `result.RunID` 交给宿主审批。详见[跨语言调用说明](../../docs/client-compatibility.md#中文说明)。
+
+长任务使用 `main` 同一提交的 Go 客户端和网关，并挂载 `POST /v1/tasks`。调用 `StartTask` 前保存 `taskId`，断线后用原 ID 调用 `TaskStatus`，客户端不会自动重发。持续观察使用 TypeScript 的 `watch`。见[长任务指南](../../docs/task-client.md)。
 
 在仓库根目录执行 `npm ci --ignore-scripts --no-audit --no-fund` 和 `npm run serve`。另开一个终端进入 `clients/go`，执行 `go test ./...` 和 `go run ./examples/support`。示例默认连接 `http://127.0.0.1:8787`，仅在本机回环地址使用默认凭据 `demo-session`。可通过 `DSH_APP_URL` 和 `DSH_APP_SESSION` 覆盖。示例会检查订单工具、检索、引用、团队委派、两轮对话和缺少证据时的错误。
 

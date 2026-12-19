@@ -151,6 +151,8 @@ Both `Client.run_app(question)` and `await AsyncDshClient.run_app(question)` use
 
 Start `node examples/app-server.mjs` from the built repository root. In another terminal at the root, run [the example](examples/composed.py) with `PYTHONPATH=clients/python python3 clients/python/examples/composed.py`. Add `--async` for asyncio or `--json` to skip streaming. See [client compatibility](../../docs/client-compatibility.md).
 
+For background tasks, use the Python client and gateway from the same `main` commit with `POST /v1/tasks` mounted. Save the `taskId` before `start_task` and use `task_status` with the original ID after a disconnect. `AsyncDshClient` uses the same methods with `await`. The clients never resend the submission automatically. TypeScript provides `watch` for polling. See the [task client guide](../../docs/task-client.en.md).
+
 ### Office inbox
 
 The `main` source supports `POST /v1/inbox` on a gateway with the office inbox enabled. Use the order's `runId`, for example from a `pending_approval` result of `run_app`. `Client` calls these methods directly. `AsyncDshClient` uses the same signatures with `await`. Each method accepts an optional keyword `request_id` for request correlation.
@@ -303,6 +305,8 @@ python3 clients/python/examples/inprocess.py
 ### 模式二：HTTP 网关客户端与本地并行工作流
 
 [组合应用示例](examples/composed.py)连接单独挂载的 `POST /v1/app`。同步使用 `client.run_app(question)`，异步使用 `await client.run_app(question)`。默认请求 JSON，传入 `on_event=handler` 时接收 SSE。收到 `pending_approval` 后将 `runId` 交给宿主审批流程。详见[跨语言调用说明](../../docs/client-compatibility.md#中文说明)。
+
+长任务使用 `main` 同一提交的 Python 客户端和网关，并挂载 `POST /v1/tasks`。调用 `start_task` 前保存 `taskId`，断线后用原 ID 调用 `task_status`，异步调用加 `await`。客户端不会自动重发。持续观察使用 TypeScript 的 `watch`。见[长任务指南](../../docs/task-client.md)。
 
 在仓库根目录启动 Node.js 网关（`npm ci --ignore-scripts --no-audit --no-fund && npm run serve`）后，可运行 `python3 clients/python/examples/support.py` 或 `DSH_APP_SESSION=demo-editor python3 clients/python/examples/workflow.py`：
 

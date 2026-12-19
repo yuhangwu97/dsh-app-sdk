@@ -1,6 +1,6 @@
 # Client compatibility · 客户端兼容性
 
-[中文说明](#中文说明) · [Composed OpenAPI](composed.openapi.json) · [Approval inbox](#approval-inbox) · [Original gateway](http.md) · [Source and releases](distribution.md)
+[中文说明](#中文说明) · [Composed OpenAPI](composed.openapi.json) · [Approval inbox](#approval-inbox) · [Background tasks](#background-tasks) · [Original gateway](http.md) · [Source and releases](distribution.md)
 
 ## Choose a runtime
 
@@ -35,6 +35,19 @@ The 0.8.0 server already serves `POST /v1/inbox` when the office app enables `in
 - Upgrade the server before enabling revision checks. Pass the displayed item's `revision` unchanged as the optional top-level `expectedRevision` on `review`, `assign` or `withdraw` to bind the action to that snapshot. Both values are opaque nonblank strings up to 128 UTF-16 code units. Go reads `InboxItem.Revision` and sets `InboxDecision.ExpectedRevision` for review. TypeScript puts `expectedRevision` in `options` for assign and withdraw. Omit the precondition by default, including when an older server returns no `revision`.
 - On HTTP 409 `REVISION_CONFLICT`, reload the original `runId` and require fresh human confirmation before another write. Never drop the revision and resend after a conflict or other failure.
 - After a conflict, timeout or interrupted write, read the original item with `get`. For `running` with `canResume: true`, the final reviewer can explicitly approve to continue before dispatch. For ordinary `running`, the final reviewer can reconcile after the original call ends to read the downstream receipt. Never automatically resend a write.
+
+## Background tasks
+
+Use the client and gateway from the same `main` commit and explicitly mount `POST /v1/tasks` on the gateway. All four actions use JSON. In the TypeScript column, `tasks` is `client.tasks` in app mode or the client returned by `createTaskClient`.
+
+| Action · 操作 | TypeScript | Go `Client` | Python `Client` | Python `AsyncDshClient` |
+| --- | --- | --- | --- | --- |
+| `start` · 提交 | `await tasks.start({ taskId, input })` | `client.StartTask(ctx, taskID, dshapp.AppRequest{Input: input})` | `client.start_task(task_id, input)` | `await async_client.start_task(task_id, input)` |
+| `status` · 查状态 | `await tasks.status(taskId)` | `client.TaskStatus(ctx, taskID)` | `client.task_status(task_id)` | `await async_client.task_status(task_id)` |
+| `cancel` · 请求取消 | `await tasks.cancel(taskId)` | `client.CancelTask(ctx, taskID)` | `client.cancel_task(task_id)` | `await async_client.cancel_task(task_id)` |
+| `result` · 读结果 | `await tasks.result(taskId)` | `client.TaskResult(ctx, taskID)` | `client.task_result(task_id)` | `await async_client.task_result(task_id)` |
+
+Save the `taskId` before submitting. After a disconnect or timeout, check status with the original ID and the same authenticated identity. Clients never resend the submission automatically. For polling, use TypeScript’s `tasks.open(taskId).watch()` async iterator. Go and Python expose single status reads. See the [task client guide](task-client.en.md).
 
 ## Verify a checkout
 
@@ -90,6 +103,8 @@ The original six operations keep their existing response types and progress call
 **收件箱版本校验**。升级服务端后，审批、转交和撤回可将用户看到的单据 `revision` 原样作为 JSON 顶层 `expectedRevision` 发送，以绑定该快照。两者均为最长 128 个 UTF-16 代码单元的不透明非空白字符串。客户端默认省略该字段，旧服务端未返回 `revision` 时沿用原调用。收到 HTTP 409 `REVISION_CONFLICT` 后先按原 `runId` 查单，再由用户重新确认。冲突或失败后禁止去掉版本重发。
 
 **收件箱恢复**。冲突、超时或写入中断后，先按原 `runId` 查单。`running` 且 `canResume: true` 表示最终审批已记录、业务写入尚未发起，最后一位审批人可明确确认后用 `approve` 继续原单。普通 `running` 表示执行已被领用，原调用结束后由最后一位审批人用 `reconcile` 只读查询下游回执。禁止自动重发写入。
+
+**长任务**。用 `main` 的同一个提交构建客户端和网关，并在网关显式挂载 `POST /v1/tasks`。提交前保存 `taskId`，断线或超时后以同一身份用原 ID 查状态，客户端不会自动重发。Go 和 Python 的状态方法每次读取一次，持续观察使用 TypeScript 的 `watch`。见[调用对照](#background-tasks)和[长任务指南](task-client.md)。
 
 **本机体验**。按[上方命令](#verify-a-checkout)启动服务，另开终端选择 Go、Python 同步或 Python 异步示例。每次仅发送一次请求，默认显示事件，加 `--json` 直接获取结果。示例使用本机回环服务和脚本模型，预期得到七天退货政策。审批、工具和引用需要另行配置。
 
