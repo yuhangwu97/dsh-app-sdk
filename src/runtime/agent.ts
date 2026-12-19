@@ -138,11 +138,11 @@ export function scopedAgent(
         if (typeof input !== 'string' || !input.trim() || input.trimStart().startsWith('/'))
           throw new AppError('INVALID_INPUT')
         if (signal.aborted) throw new AppError('ABORTED')
-        // For a scoped run without plugins, the actual first request verifies the
-        // full inventory before forwarding. Plugins also require a context probe.
+        // Plugin-free runs verify the full inventory before forwarding the first
+        // model request. Direct runs still share any existing ready() probe.
         if (scope || beforeReturn) {
           if (opts.plugins.length) await inspect(signal)
-        } else await ready()
+        } else if (opts.plugins.length || checked) await ready()
         if (signal.aborted) throw new AppError('ABORTED')
         const result = await runOnce(
           opts,

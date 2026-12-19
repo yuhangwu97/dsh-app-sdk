@@ -107,6 +107,9 @@ export function compose(config: ComposedConfig): ComposedRuntime {
     authenticate,
     tenants: [{ tenant, agent, knowledge, validateAnswer, memory, retain, quota, audit, authorizeOperation, maxConcurrent }],
   })
+  // Only plain knowledge answers can reuse the source check from answerWithContext.
+  const requiresDeliveryCheck = Boolean(!knowledge || historicalSource || memory || validateAnswer ||
+    tools.length || agent.plugins?.length || reviews || audit || authorizeOperation || quota)
 
   async function guarded<R>(signal: AbortSignal | undefined, action: () => Promise<R>) {
     try {
@@ -118,7 +121,7 @@ export function compose(config: ComposedConfig): ComposedRuntime {
 
   async function execute<T>(
     session: string, input: string, options: AppOptions = {}, emit: Emit | undefined,
-    parse: (text: string) => Promise<T>, schema?: string, withCards = true,
+    parse: (text: string) => T | Promise<T>, schema?: string, withCards = true,
   ): Promise<(CompletedRun & { data: T }) | PendingApproval> {
     if (!text.safeParse(session).success || !text.safeParse(input).success || input.trimStart().startsWith('/'))
       invalid('session or input')
@@ -178,12 +181,14 @@ export function compose(config: ComposedConfig): ComposedRuntime {
         throw e
       }
       if (run.runtimeStatus !== 'completed') throw new AppError('INVALID_OUTPUT')
-      const data = await parse(answer)
-      await access.checkAccess()
-      await save?.(answer)
-      await access.checkAccess()
+      if (knowledge && schema !== undefined) await access.checkAccess()
+      const value = parse(answer)
+      const data = value instanceof Promise ? await value : value
+      if (requiresDeliveryCheck || schema !== undefined || collector || emit) await access.checkAccess()
+      if (save) await save(answer)
+      if (save || !knowledge) await access.checkAccess()
       const { receipts, modelCalls, usage } = run
-      const cards = await collector?.publish(who, receipts)
+      const cards = collector ? await collector.publish(who, receipts) : undefined
       if (collector) await access.checkAccess()
       const completed = {
         status: 'completed' as const, text: answer, citations, receipts, modelCalls, usage, data,
@@ -200,7 +205,7 @@ export function compose(config: ComposedConfig): ComposedRuntime {
   async function run(
     session: string, input: string, options?: AppOptions, emit?: Emit, withCards = true,
   ): Promise<AppOutcome> {
-    const result = await execute(session, input, options, emit, async () => undefined, undefined, withCards)
+    const result = await execute(session, input, options, emit, () => undefined, undefined, withCards)
     if (result.status === 'pending_approval') return result
     const { data: _, ...completed } = result
     const evidence = resultEvidence.get(result)

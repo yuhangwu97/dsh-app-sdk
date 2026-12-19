@@ -64,6 +64,10 @@ node examples/app-load.mjs --remote --allow-load --allow-paid --max-requests 10 
 
 ## 本机采样记录
 
+无插件的 `createAgent` 实例可直接调用 `run()`，在首个真实模型请求转发前核验完整工具清单，省去一次独立的 Harness 启动。若已发起 `ready()`，直调会等待该探测。`/v1/app` 原本就在无插件请求中使用首请求校验，下表保留原端到端采样口径。
+
+A plugin-free `createAgent` instance can run directly and check the full tool inventory before forwarding its first real model request, saving a separate Harness startup. A direct run still waits for an already-started `ready()` probe. Plugin-free `/v1/app` requests already use this first-request check. The historical figures below keep their original end-to-end measurement scope.
+
 [脱敏 JSON 报告](app-load-results.json)保留三次独立运行的时间、参数、错误和延迟分布。采样环境为 macOS arm64、14 个逻辑 CPU、Node.js 24.22.3。前两轮为脚本模型，并发上限 3。第三轮为本机 MLX Qwen3-1.7B-4bit，并发上限 2。三轮均混合传输，单请求超时 10 秒。
 
 | 模型 | 秒 | 目标 RPS | 计划 | 发起 | 完成 | 失败 | 跳过 | 峰值并发 | 完成/秒 | P50 ms | P95 ms | P99 ms |

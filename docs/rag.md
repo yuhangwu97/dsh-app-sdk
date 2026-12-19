@@ -49,11 +49,28 @@ Dify uses the saved retrieval configuration. Its configured top K may be smaller
 
 - Use server-held Bearer credentials with the narrowest available access. Dify needs a [knowledge base API key](https://docs.dify.ai/en/api-reference/guides/get-started). Never let callers choose the endpoint, dataset, tenant or service key. Use HTTPS. HTTP works by default on `localhost`, `127.0.0.1` and `[::1]`. Setting `allowInsecureHttp: true` explicitly allows plaintext HTTP elsewhere. Only use it on an appropriately protected network. Redirects are rejected.
 - Each instance pins a tenant. `authorize(who)` must return true before the request and before results leave the adapter. `allowDocument(who, documentId)` receives the raw document ID once per distinct document considered in that search. False hides it. Omit this callback only when every authorized user can read all documents. Both callbacks can be asynchronous. A thrown error or non-boolean decision denies the request. Filtering happens in the trusted host after retrieval, so restrict the service credential and the upstream dataset as well.
-- The source ID is `provider:datasetId:encodedDocumentId#encodedChunkId`. It exposes identifiers. `ragDocumentId(id)` decodes a canonical ID and grants no permission. Revisions are SHA-256 hashes of the returned text. During answer generation the SDK repeats the search to check all supplied sources. Changes to permissions, content or ranking can invalidate the evidence. Account for additional requests in latency and quota estimates.
+- The source ID is `provider:datasetId:encodedDocumentId#encodedChunkId`. It exposes identifiers. `ragDocumentId(id)` decodes a canonical ID and grants no permission. Revisions are SHA-256 hashes of the returned text. The SDK checks every passage supplied to the model before returning an answer. By default it repeats the search, so changes to permissions, content or ranking can invalidate the evidence. Account for revalidation requests in latency and quota estimates.
 - Defaults are `timeoutMs: 10000` per search and `maxResponseBytes: 2097152` (maximum 16 MiB). The deadline includes authorization and reading the body. Host callbacks should enforce their own timeouts because the SDK cannot stop their internal work. RAGFlow accepts up to 16,384 UTF-16 units. Dify queries must also fit 250 Unicode code points. For RAGFlow, supply a server-side `documentIds(who)` callback to limit the request to 1–100 authorized documents. An empty list denies the request. Each response may contain up to 1,000 records.
 - Access failures yield `DENIED`, timeouts `ABORTED`, and network or HTTP failures `RUNTIME_FAILED`. Invalid JSON, unexpected response shape, duplicate source IDs and mismatched datasets yield `INVALID_OUTPUT`. The SDK returns no provider error text or partial batch.
 
 After building, run `node --test test/rag.test.mjs` for local HTTP fixtures. These tests cover request and response contracts. Verify your own deployment separately with a known document, a restricted document, a revoked session and an edited passage before enabling answers.
+
+## Reload evidence by ID
+
+Add `reloadPassages` to the server options if your host can read the current visible passages from the same source by exact ID. In this example `readCurrentVisiblePassages` is your host function. Use the same option with `ragflowKnowledge`.
+
+```js
+const knowledge = difyKnowledge({
+  ...options,
+  reloadPassages: (sources, who, signal) => readCurrentVisiblePassages(sources, who, signal),
+})
+```
+
+- The callback receives the authenticated principal, an abort signal, and at most 50 distinct references with `id`, `provider`, `datasetId`, `documentId` and `chunkId`. The SDK validates the canonical IDs and pins the provider and dataset before the call. The adapter's API key stays in the adapter. Implement the read against a trusted source for the same dataset and apply its current visibility rules, including segment withdrawal. Read fresh content and permissions for every call. Pass the abort signal to your read and bound its time and response size at the source.
+- Return one `{ id, text }` per requested passage in any order. Use the original canonical `id` and the exact UTF-8 text that search would expose, including the newline and nonblank answer for Dify Q&A. The SDK computes `revision` from that text. Extra fields, including a supplied `revision`, are rejected.
+- The SDK checks the tenant, `authorize`, `allowDocument` and any RAGFlow `documentIds` scope before and after the read. The same `timeoutMs` applies to the whole batch and `maxResponseBytes` caps its UTF-8 JSON size. Missing, withdrawn, duplicate, unexpected and malformed rows block the batch. Callback failures also block revalidation.
+
+When configured, this callback powers `Knowledge.reload` for answer and [protected history](app-presets.md) revalidation. Pass the adapter instance to the knowledge registry. A wrapper that adds access rules to `search` must enforce them for `reload` too. The SDK still compares the current passages with the saved evidence and checks the history source binding. Changes in search ranking alone no longer invalidate a passage that remains visible and unchanged. With the callback omitted, revalidation continues to replay the original search where the query is available. A failed ID reload never triggers a search. Older evidence can use the callback when its binding and exact passages still match. Removing it can make history unavailable when the original query cannot be replayed.
 
 ## 中文说明
 
@@ -74,9 +91,19 @@ After building, run `node --test test/rag.test.mjs` for local HTTP fixtures. The
 
 `authorize(who)` 必填，在发送查询前和返回结果前检查身份。可选的 `allowDocument(who, documentId)` 对每次检索涉及的文档逐一判断，返回 false 时隐藏该文档。省略它意味着已授权的用户可读整个数据集。两者都支持异步，抛错或未返回布尔值时拒绝请求。文档过滤发生在检索之后，宿主可能已经收到受限原文，应同时收窄上游密钥权限。
 
-来源 ID 包含服务类型、数据集、文档和片段标识。`ragDocumentId(id)` 解码原始文档 ID，读取原文仍须单独鉴权。`revision` 由返回文本的 SHA-256 哈希生成。问答会重新检索并核对模型见过的所有片段，权限撤销、内容修改或排名变化都可能导致证据失效。容量规划应计入复核请求。
+来源 ID 包含服务类型、数据集、文档和片段标识。`ragDocumentId(id)` 解码原始文档 ID，读取原文仍须单独鉴权。`revision` 由返回文本的 SHA-256 哈希生成。问答会核对模型见过的所有片段，默认重跑原检索，权限撤销、内容修改或排名变化都可能导致证据失效。容量规划应计入复核请求。
 
 默认每次检索限时 10 秒，响应上限 2 MiB，可通过 `timeoutMs` 和 `maxResponseBytes` 调整。超时、非成功响应、文档标识不符、重复来源和格式错误均会报错，错误信息隐藏底层响应。构建后运行 `node --test test/rag.test.mjs` 可执行本机 HTTP 模拟测试。测试只核对协议。请在自己的 Dify 或 RAGFlow 实例上复测允许访问、无权访问、撤权和内容更新四种情况。
+
+### 按来源 ID 批量复核
+
+如果宿主能按片段 ID 从同一来源读取当前可见正文，参照[最小示例](#reload-evidence-by-id)给 `difyKnowledge` 或 `ragflowKnowledge` 加上 `reloadPassages`。示例中的 `readCurrentVisiblePassages` 由宿主实现。
+
+- 回调获得当前主体、中止信号和最多 50 个互不重复的来源引用。SDK 在调用前校验 `id`、`provider`、`datasetId`、`documentId` 和 `chunkId`，适配器密钥不传给回调。宿主每次从可信来源读取即时正文和权限，按来源规则排除停用或已撤权的片段。在读取端设置超时和响应大小限制，并传递中止信号。
+- 每个请求片段返回一条 `{ id, text }`，顺序不限。`id` 使用请求中的规范来源 ID，`text` 与搜索公开的正文完全一致。Dify 问答片段有非空答案时，正文后接一个换行和原答案。SDK 用正文计算 `revision`，额外字段（含回调传入的 `revision`）会被拒绝。
+- SDK 在读取前后检查租户、`authorize`、`allowDocument` 和配置的 RAGFlow `documentIds` 范围。整批复用 `timeoutMs`，并按 UTF-8 JSON 大小执行 `maxResponseBytes`。缺失、撤回、重复、额外或格式错误的结果，以及回调失败，都会阻断复核。
+
+配置后，问答和[受保护历史](app-presets.md)通过 `Knowledge.reload` 按 ID 复核。请将适配器实例交给知识来源注册表。如果包装层给 `search` 增加了访问规则，`reload` 也须执行这些规则。历史仍要求来源绑定和证据一致。片段保持可见且正文未变时，排名变动不会影响复核。原有证据只要来源绑定和片段匹配，也可使用此回调。未配置时沿用原检索复核，且需有可用的原查询。按 ID 读取失败时整批报错。移除回调后，原查询无法重放的历史可能无法打开。
 
 ## Check a deployment / 实例验收
 

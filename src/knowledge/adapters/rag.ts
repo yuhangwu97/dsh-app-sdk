@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
-import type { Knowledge } from '../../contracts/knowledge.js'
+import type { Knowledge, Passage } from '../../contracts/knowledge.js'
 import { identity, type Principal } from '../../contracts/principal.js'
 import { readResponse } from '../../runtime/response-json.js'
 
@@ -16,6 +16,12 @@ export interface RagKnowledgeOptions {
   authorize: (who: Principal) => boolean | Promise<boolean>
   /** Omit only if authorized users may read every document in the retrieval scope. */
   allowDocument?: (who: Principal, documentId: string) => boolean | Promise<boolean>
+  /** Read the latest visible text for these exact sources using the host's current access policy. */
+  reloadPassages?: (
+    sources: readonly RagPassageRef[],
+    who: Principal,
+    signal: AbortSignal,
+  ) => readonly ReloadedPassage[] | Promise<readonly ReloadedPassage[]>
   /** Non-loopback HTTP exposes the key and data in transit. Prefer HTTPS. */
   allowInsecureHttp?: boolean
   timeoutMs?: number
@@ -28,8 +34,19 @@ export interface RagFlowKnowledgeOptions extends RagKnowledgeOptions {
 }
 
 type Provider = 'dify' | 'ragflow'
+type RagPassageRef = Readonly<{
+  id: string
+  provider: Provider
+  datasetId: string
+  documentId: string
+  chunkId: string
+}>
+type ReloadedPassage = Readonly<Pick<Passage, 'id' | 'text'>>
+
 const difyQueryMaxCharacters = 250
 const maxDocumentIds = 100
+const maxPassages = 50
+const maxSourceIdLength = 13_000
 const dataset = z.string().regex(/^[a-zA-Z0-9_-][a-zA-Z0-9._~-]{0,255}$/)
 const identifier = z
   .string()
@@ -54,6 +71,9 @@ const settings = z.strictObject({
   authorize: z.custom<RagKnowledgeOptions['authorize']>((fn) => typeof fn === 'function'),
   allowDocument: z
     .custom<NonNullable<RagKnowledgeOptions['allowDocument']>>((fn) => typeof fn === 'function')
+    .optional(),
+  reloadPassages: z
+    .custom<NonNullable<RagKnowledgeOptions['reloadPassages']>>((fn) => typeof fn === 'function')
     .optional(),
   allowInsecureHttp: z.boolean().default(false),
   timeoutMs: z.int().positive().max(2_147_483_647).default(10_000),
@@ -112,27 +132,40 @@ function sourceId(provider: Provider, datasetId: string, documentId: string, chu
   )
 }
 
-/** Decode an adapter citation, without granting access to the underlying document. */
-export function ragDocumentId(passageId: string): string {
+function parseSourceId(passageId: string): RagPassageRef {
   const match =
     typeof passageId === 'string' &&
-    passageId.length <= 13_000 &&
+    passageId.length <= maxSourceIdLength &&
     /^(dify|ragflow):([^:#]+):([^:#]+)#([^:#]+)$/.exec(passageId)
   if (match) {
     try {
-      const [, provider, datasetId, doc, chunk] = match
+      const [, kind, datasetId, doc, chunk] = match
+      const provider = kind as Provider
       const documentId = identifier.parse(decodeURIComponent(doc))
       const chunkId = identifier.parse(decodeURIComponent(chunk))
       if (
         dataset.safeParse(datasetId).success &&
-        sourceId(provider as Provider, datasetId, documentId, chunkId) === passageId
+        sourceId(provider, datasetId, documentId, chunkId) === passageId
       )
-        return documentId
+        return { id: passageId, provider, datasetId, documentId, chunkId }
     } catch {
       // Neither decoder exceptions nor input values are public errors.
     }
   }
   throw new AppError('INVALID_INPUT')
+}
+
+/** Decode an adapter citation, without granting access to the underlying document. */
+export function ragDocumentId(passageId: string): string {
+  return parseSourceId(passageId).documentId
+}
+
+function toPassage(id: string, content: string): Passage {
+  return {
+    id,
+    revision: 'sha256:' + createHash('sha256').update(content).digest('hex'),
+    text: content,
+  }
 }
 
 const chunk = z.object({
@@ -191,6 +224,33 @@ function passages(provider: Provider, datasetId: string, raw: unknown) {
   } catch {
     throw new AppError('INVALID_OUTPUT')
   }
+}
+
+const reloadedPassage = z.strictObject({
+  id: z.string().max(maxSourceIdLength),
+  text: z.string(),
+})
+
+function matchReloadedPassages(raw: unknown, requested: ReadonlySet<string>, maxBytes: number) {
+  const contents = new Map<string, string>()
+  try {
+    if (!Array.isArray(raw)) throw Error()
+    const count = raw.length
+    if (!Number.isInteger(count) || count < 0 || count > requested.size) throw Error()
+    let bytes = 2 // The enclosing JSON array.
+    for (let index = 0; index < count; index++) {
+      const row = reloadedPassage.parse(raw[index])
+      if (!requested.has(row.id) || contents.has(row.id) || row.text.length > maxBytes - bytes)
+        throw Error()
+      bytes += Buffer.byteLength(JSON.stringify(row)) + Number(index > 0)
+      if (bytes > maxBytes || !text.safeParse(row.text).success) throw Error()
+      contents.set(row.id, row.text)
+    }
+  } catch {
+    throw new AppError('INVALID_OUTPUT')
+  }
+  if (contents.size !== requested.size) throw new AppError('INSUFFICIENT_EVIDENCE')
+  return contents
 }
 
 async function permit(check: () => boolean | Promise<boolean>) {
@@ -271,83 +331,150 @@ export async function retrieveRagRows(
 
 function remoteKnowledge(provider: Provider, options: RagFlowKnowledgeOptions): Knowledge {
   const config = configure(provider, options)
-  const { tenant, authorize, allowDocument, documentIds, timeoutMs } = config
-  return {
-    async search(query, who, limit = 5) {
-      const principal = identity(who)
-      if (principal.tenant !== tenant) throw new AppError('DENIED')
+  const { tenant, authorize, allowDocument, documentIds, reloadPassages, timeoutMs } = config
+
+  async function withAccess<T>(
+    who: Principal,
+    read: (access: {
+      principal: Principal
+      signal: AbortSignal
+      checkPrincipal: () => void
+      check: () => Promise<void>
+    }) => Promise<T>,
+  ) {
+    const principal = identity(who)
+    if (principal.tenant !== tenant) throw new AppError('DENIED')
+    const controller = new AbortController()
+    const { signal } = controller
+    function checkPrincipal() {
+      if (who.tenant !== principal.tenant || who.user !== principal.user)
+        throw new AppError('DENIED')
+      signal.throwIfAborted()
+    }
+    async function check() {
+      if (!(await permit(() => authorize(principal)))) throw new AppError('DENIED')
+      checkPrincipal()
+    }
+
+    // Bound the whole operation, including host checks and stalled reads.
+    let timer: NodeJS.Timeout | undefined
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        controller.abort()
+        reject(new AppError('ABORTED'))
+      }, timeoutMs)
+    })
+    try {
+      return await Promise.race([read({ principal, signal, checkPrincipal, check }), deadline])
+    } catch (error) {
+      if (signal.aborted) throw new AppError('ABORTED')
+      if (error instanceof AppError) throw new AppError(error.code)
+      throw new AppError('RUNTIME_FAILED')
+    } finally {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }
+
+  function search(query: string, who: Principal, limit = 5) {
+    return withAccess(who, async ({ principal, signal, checkPrincipal, check }) => {
       validateQuery(provider, query)
-      if (!Number.isInteger(limit) || limit < 1 || limit > 50)
+      if (!Number.isInteger(limit) || limit < 1 || limit > maxPassages)
         throw new AppError('INVALID_INPUT')
 
-      const controller = new AbortController()
-      const { signal } = controller
-      function checkPrincipal() {
-        if (who.tenant !== principal.tenant || who.user !== principal.user)
-          throw new AppError('DENIED')
+      await check()
+      const scope = documentIds && (await resolveDocumentScope(documentIds, principal))
+      if (scope) checkPrincipal()
+      const result = await retrieveRagRows(provider, config, query, limit, signal, scope)
+      if (!result.ok) {
+        await result.response.body?.cancel().catch(() => {})
+        throw new AppError('RUNTIME_FAILED')
+      }
+      const allowed = new Map<string, boolean>()
+      const selected: typeof result.rows = []
+      for (const row of result.rows) {
         signal.throwIfAborted()
+        const { documentId } = row
+        if (allowDocument) {
+          if (!allowed.has(documentId))
+            allowed.set(documentId, await permit(() => allowDocument(principal, documentId)))
+          if (!allowed.get(documentId)) continue
+        }
+        selected.push(row)
+        if (selected.length === limit) break
       }
-      async function check() {
-        if (!(await permit(() => authorize(principal)))) throw new AppError('DENIED')
+      signal.throwIfAborted()
+      if (documentIds) {
+        const current = await resolveDocumentScope(documentIds, principal)
         checkPrincipal()
+        if (selected.some(({ documentId }) => !current.has(documentId)))
+          throw new AppError('DENIED')
       }
-      async function retrieve() {
+      await check()
+      return selected.map(({ id, content }) => toPassage(id, content))
+    })
+  }
+
+  const knowledge: Knowledge = { search }
+  if (reloadPassages) {
+    const reload: NonNullable<Knowledge['reload']> = (ids, who) =>
+      withAccess(who, async ({ principal, signal, checkPrincipal, check }) => {
+        if (!Array.isArray(ids)) throw new AppError('INVALID_INPUT')
+        const count = ids.length
+        if (!Number.isInteger(count) || count < 0 || count > maxPassages)
+          throw new AppError('INVALID_INPUT')
+        const requested = new Set<string>()
+        const sources: RagPassageRef[] = []
+        for (let index = 0; index < count; index++) {
+          const source = parseSourceId(ids[index])
+          if (
+            source.provider !== provider ||
+            source.datasetId !== config.datasetId ||
+            requested.has(source.id)
+          )
+            throw new AppError('INVALID_INPUT')
+          requested.add(source.id)
+          sources.push(Object.freeze(source))
+        }
+        const documents = new Set(sources.map(({ documentId }) => documentId))
+        async function checkDocuments() {
+          const scope = documentIds && (await resolveDocumentScope(documentIds, principal))
+          checkPrincipal()
+          for (const documentId of documents) {
+            if (scope && !scope.has(documentId)) throw new AppError('DENIED')
+            if (allowDocument && !(await permit(() => allowDocument(principal, documentId))))
+              throw new AppError('DENIED')
+            checkPrincipal()
+          }
+        }
+
         await check()
-        const scope = documentIds && (await resolveDocumentScope(documentIds, principal))
-        if (scope) checkPrincipal()
-        const result = await retrieveRagRows(provider, config, query, limit, signal, scope)
-        if (!result.ok) {
-          await result.response.body?.cancel().catch(() => {})
+        if (!count) return []
+        await checkDocuments()
+        checkPrincipal()
+        let rows: unknown
+        try {
+          rows = await reloadPassages(Object.freeze(sources), principal, signal)
+        } catch {
           throw new AppError('RUNTIME_FAILED')
         }
-        const allowed = new Map<string, boolean>()
-        const selected: typeof result.rows = []
-        for (const row of result.rows) {
-          signal.throwIfAborted()
-          const { documentId } = row
-          if (allowDocument) {
-            if (!allowed.has(documentId))
-              allowed.set(documentId, await permit(() => allowDocument(principal, documentId)))
-            if (!allowed.get(documentId)) continue
-          }
-          selected.push(row)
-          if (selected.length === limit) break
-        }
-        signal.throwIfAborted()
-        if (documentIds) {
-          const current = await resolveDocumentScope(documentIds, principal)
-          checkPrincipal()
-          if (selected.some(({ documentId }) => !current.has(documentId)))
-            throw new AppError('DENIED')
-        }
+        checkPrincipal()
+        const contents = matchReloadedPassages(rows, requested, config.maxResponseBytes)
+        await checkDocuments()
         await check()
-        return selected.map(({ id, content }) => ({
-          id,
-          revision: 'sha256:' + createHash('sha256').update(content).digest('hex'),
-          text: content,
-        }))
-      }
-
-      // Bound the whole operation, including host checks and a stalled body.
-      let timer: NodeJS.Timeout | undefined
-      const deadline = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-          controller.abort()
-          reject(new AppError('ABORTED'))
-        }, timeoutMs)
+        checkPrincipal()
+        return sources.map(({ id }) => toPassage(id, contents.get(id)!))
       })
-      try {
-        return await Promise.race([retrieve(), deadline])
-      } catch (error) {
-        if (signal.aborted) throw new AppError('ABORTED')
-        if (error instanceof AppError) throw new AppError(error.code)
-        throw new AppError('RUNTIME_FAILED')
-      } finally {
-        clearTimeout(timer)
-        controller.abort()
-      }
-    },
+
+    // A wrapper that changes search permissions must provide its own guarded reload.
+    Object.defineProperty(knowledge, 'reload', {
+      configurable: true,
+      get() {
+        return this === knowledge && this.search === search ? reload : undefined
+      },
+    })
   }
+  return knowledge
 }
 
 /** Read internal Dify knowledge-base segments using a server-held knowledge API key. */
