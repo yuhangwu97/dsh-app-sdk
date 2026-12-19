@@ -2,6 +2,8 @@
 
 **English summary.** Package the SDK as a local Host `.tgz` and install it in an isolated consumer, or use a built SDK checkout. Start the archive server on loopback with Node.js 24.9+, a persistent SQLite file, and separate private applicant and reviewer sessions. Use Go to inspect and request archival, then submit the server-issued form once with the synchronous or asynchronous Python client. The reviewer reads `GET /v1/review` and explicitly confirms the artifact before approving. The applicant reads the receipt, checks it after a restart, and can use a fresh database to exercise cancellation before approval.
 
+真实云模型与独立 OCI 制品库的手工联调另见 [外部归档指引](artifact-registry.md)。
+
 ## 1. 准备 SDK 和真实制品
 
 需要 Node.js **24.9+**、npm、Go 1.22+、Python 3.10+、`curl`、`sqlite3`、`openssl` 和 `uuidgen`。以下命令使用 macOS 的 zsh，也适用于 Bash。示例服务绑定 `127.0.0.1`，由固定指令的 Host 执行业务，不调用付费模型，仅供本机申请人和审批人双角色联调。启动前确认 Node 版本。业务命令逐条执行，每一步先核对返回，再执行下一步。源码入口见 [Node 服务](../examples/artifact-archive/server.mjs)、[Go 客户端](../clients/go/examples/conversations/main.go)和 [Python 客户端](../clients/python/examples/conversations.py)。

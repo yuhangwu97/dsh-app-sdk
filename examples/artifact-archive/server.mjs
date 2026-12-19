@@ -17,12 +17,41 @@ if ([applicantSession, reviewerSession].some(token => !token || token.length < 3
     applicantSession === reviewerSession) throw Error('Configure two different private bearer tokens of at least 32 characters')
 const port = Number(PORT)
 if (!/^\d+$/.test(PORT) || port > 65535) throw Error('PORT must be between 0 and 65535')
+process.umask(0o077)
+
+const registryMode = Object.keys(process.env).some(key =>
+  (key.startsWith('DSH_OCI_') || key === 'DSH_ARCHIVE_MODEL') && process.env[key])
+const modelName = process.env.DSH_ARCHIVE_MODEL
+const modelId = /^[a-z0-9][a-z0-9._-]{0,79}$/i
+let registry, assessArchive, createRegistryStore
+if (registryMode) {
+  if (!process.env.DSH_OCI_REGISTRY?.trim() || !process.env.DSH_OCI_REPOSITORY?.trim() || !modelName?.trim())
+    throw Error('Set DSH_OCI_REGISTRY, DSH_OCI_REPOSITORY and DSH_ARCHIVE_MODEL together')
+  if (!modelId.test(modelName)) throw Error('Invalid DSH_ARCHIVE_MODEL')
+  try {
+    const [oci, model, storage] = await Promise.all([
+      import('./registry.mjs'), import('./model.mjs'), import('./registry-store.mjs'),
+    ])
+    registry = oci.createRegistry()
+    assessArchive = model.assessArchive
+    createRegistryStore = storage.createRegistryStore
+    const target = new URL(registry.target)
+    if (typeof assessArchive !== 'function' || typeof registry.lookup !== 'function' ||
+        typeof registry.publish !== 'function' || typeof registry.target !== 'string' || registry.target.length > 1024 ||
+        !['https:', 'http:'].includes(target.protocol) || target.username || target.password || target.search || target.hash)
+      throw Error('Invalid registry configuration')
+  } catch {
+    throw Error('Could not initialize external registry and model configuration')
+  }
+}
 
 const tenant = 'local'
 const applicant = 'applicant'
 const reviewer = 'reviewer'
 const thread = 'artifact-archive'
 const version = '1'
+const timeoutMs = 180_000
+const scope = registry ? 'registry' : 'local'
 const instructions = 'Route exact artifact archive commands.'
 const promptPrefix = `Application: ${thread}\n${instructions}\n\nUser request:\n`
 const sha256 = value => createHash('sha256').update(value).digest('hex')
@@ -40,24 +69,64 @@ function authenticate(token) {
   return null
 }
 
-process.umask(0o077)
+function createLocalStore(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS archive_requests (
+      turnId TEXT PRIMARY KEY, name TEXT NOT NULL, bytes INTEGER NOT NULL, sha256 TEXT NOT NULL,
+      purpose TEXT, scope TEXT CHECK (scope = 'local'), CHECK ((purpose IS NULL) = (scope IS NULL))
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS archive_results (
+      idempotencyKey TEXT PRIMARY KEY, runId TEXT NOT NULL UNIQUE, recordedAt TEXT NOT NULL,
+      receipt TEXT UNIQUE, name TEXT, bytes INTEGER, sha256 TEXT, purpose TEXT, scope TEXT, content BLOB,
+      CHECK ((receipt IS NULL) = (content IS NULL))
+    ) STRICT;
+    CREATE UNIQUE INDEX IF NOT EXISTS one_archived_artifact ON archive_results ((1)) WHERE receipt IS NOT NULL;
+  `)
+
+  const create = db.prepare('INSERT INTO archive_requests (turnId, name, bytes, sha256) VALUES (?, ?, ?, ?)')
+  const confirm = db.prepare("UPDATE archive_requests SET purpose = ?, scope = 'local' WHERE turnId = ? AND purpose IS NULL")
+  const byTurn = db.prepare('SELECT * FROM archive_requests WHERE turnId = ?')
+  const byRun = db.prepare('SELECT name, sha256, purpose, receipt, recordedAt FROM archive_results WHERE runId = ? AND receipt IS NOT NULL')
+  return {
+    createRequest(turnId, { name, bytes, sha256 }) { create.run(turnId, name, bytes, sha256) },
+    confirmRequest(turnId, purpose) { return confirm.run(purpose, turnId).changes === 1 },
+    requestByTurn(turnId) { return byTurn.get(turnId) },
+    archived: db.prepare('SELECT sha256 FROM archive_results WHERE receipt IS NOT NULL'),
+    resultByKey: db.prepare('SELECT runId, receipt FROM archive_results WHERE idempotencyKey = ?'),
+    insertArchive: db.prepare(`
+      INSERT INTO archive_results (idempotencyKey, runId, recordedAt, receipt, name, bytes, sha256, purpose, scope, content)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
+    `),
+    recordFailure: db.prepare(`
+      INSERT INTO archive_results (idempotencyKey, runId, recordedAt) VALUES (?, ?, ?) ON CONFLICT DO NOTHING
+    `),
+    resultByRun(runId) { return byRun.get(runId) },
+  }
+}
+
 const db = new DatabaseSync(resolve(database))
-db.exec(`
-  PRAGMA busy_timeout = 5000;
-  CREATE TABLE IF NOT EXISTS checkpoints (
-    key TEXT PRIMARY KEY, value TEXT NOT NULL
-  ) STRICT;
-  CREATE TABLE IF NOT EXISTS archive_requests (
-    turnId TEXT PRIMARY KEY, name TEXT NOT NULL, bytes INTEGER NOT NULL, sha256 TEXT NOT NULL,
-    purpose TEXT, scope TEXT CHECK (scope = 'local'), CHECK ((purpose IS NULL) = (scope IS NULL))
-  ) STRICT;
-  CREATE TABLE IF NOT EXISTS archive_results (
-    idempotencyKey TEXT PRIMARY KEY, runId TEXT NOT NULL UNIQUE, recordedAt TEXT NOT NULL,
-    receipt TEXT UNIQUE, name TEXT, bytes INTEGER, sha256 TEXT, purpose TEXT, scope TEXT, content BLOB,
-    CHECK ((receipt IS NULL) = (content IS NULL))
-  ) STRICT;
-  CREATE UNIQUE INDEX IF NOT EXISTS one_archived_artifact ON archive_results ((1)) WHERE receipt IS NOT NULL;
-`)
+db.exec('PRAGMA busy_timeout = 5000; BEGIN IMMEDIATE;')
+let archiveStore
+try {
+  db.exec('CREATE TABLE IF NOT EXISTS checkpoints (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;')
+  const bindingKey = 'artifact-archive.registry-target.v1'
+  const binding = db.prepare('SELECT value FROM checkpoints WHERE key = ?').get(bindingKey)
+  if (registry) {
+    const localSchema = db.prepare("SELECT name FROM sqlite_schema WHERE name IN ('archive_requests', 'archive_results')").get()
+    if (localSchema || (binding && binding.value !== registry.target))
+      throw Error('DSH_ARTIFACT_DB must be dedicated to the configured registry target')
+    if (!binding) db.prepare('INSERT INTO checkpoints VALUES (?, ?)').run(bindingKey, registry.target)
+    archiveStore = createRegistryStore(db, registry)
+  } else {
+    if (binding) throw Error('DSH_ARTIFACT_DB is bound to an external registry')
+    archiveStore = createLocalStore(db)
+  }
+  db.exec('COMMIT')
+} catch (error) {
+  db.exec('ROLLBACK')
+  db.close()
+  throw error
+}
 
 const readCheckpoint = db.prepare('SELECT value FROM checkpoints WHERE key = ?')
 const createCheckpoint = db.prepare('INSERT INTO checkpoints VALUES (?, ?) ON CONFLICT DO NOTHING')
@@ -71,22 +140,15 @@ const store = {
   },
 }
 
-const createRequest = db.prepare('INSERT INTO archive_requests (turnId, name, bytes, sha256) VALUES (?, ?, ?, ?)')
-const confirmRequest = db.prepare("UPDATE archive_requests SET purpose = ?, scope = 'local' WHERE turnId = ? AND purpose IS NULL")
-const requestByTurn = db.prepare('SELECT * FROM archive_requests WHERE turnId = ?')
-const archived = db.prepare('SELECT sha256 FROM archive_results WHERE receipt IS NOT NULL')
-const resultByKey = db.prepare('SELECT runId, receipt FROM archive_results WHERE idempotencyKey = ?')
-const resultByRun = db.prepare('SELECT name, sha256, purpose, receipt, recordedAt FROM archive_results WHERE runId = ? AND receipt IS NOT NULL')
-const insertArchive = db.prepare(`
-  INSERT INTO archive_results (idempotencyKey, runId, recordedAt, receipt, name, bytes, sha256, purpose, scope, content)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
-`)
-const recordFailure = db.prepare(`
-  INSERT INTO archive_results (idempotencyKey, runId, recordedAt) VALUES (?, ?, ?) ON CONFLICT DO NOTHING
-`)
+function artifactMetadata({ name, bytes, sha256 }) {
+  return { name, bytes, sha256 }
+}
 
-function metadata({ name, bytes, sha256: digest }) {
-  return { name, bytes, sha256: digest, archived: archived.get()?.sha256 === digest }
+async function archiveStatus(data, signal) {
+  const artifact = artifactMetadata(data)
+  if (!registry) return { ...artifact, archived: archiveStore.archived.get()?.sha256 === artifact.sha256 }
+  const manifestDigest = await archiveStore.lookup(artifact, signal)
+  return { ...artifact, archived: manifestDigest !== null, target: registry.target, manifestDigest }
 }
 
 async function readArtifact() {
@@ -98,7 +160,7 @@ async function readArtifact() {
     const after = await source.stat({ bigint: true })
     if (before.size !== BigInt(content.length) || before.size !== after.size ||
         before.mtimeNs !== after.mtimeNs || before.ctimeNs !== after.ctimeNs) throw new AppError('REVISION_CONFLICT')
-    const data = metadata({ name: basename(file), bytes: content.length, sha256: sha256(content) })
+    const data = { name: basename(file), bytes: content.length, sha256: sha256(content) }
     return { data, content }
   } finally {
     await source.close()
@@ -113,45 +175,93 @@ function inspection(data) {
   return { ...data, inspectionReceipt: `CHK-${randomUUID()}` }
 }
 
+const usageSchema = z.strictObject({
+  inputTokens: z.int().positive(), outputTokens: z.int().positive(),
+  totalTokens: z.int().positive(), cacheReadTokens: z.int().nonnegative(),
+}).refine(usage => usage.totalTokens === usage.inputTokens + usage.outputTokens && usage.cacheReadTokens <= usage.inputTokens)
+const assessmentSchema = z.strictObject({
+  action: z.enum(['request_review', 'hold']), summary: z.string().max(1024).regex(/\S/),
+  model: z.string().regex(modelId), threadId: z.string().regex(/^[a-z0-9][a-z0-9-]{0,127}$/i), usage: usageSchema,
+})
+
+function validPurpose(purpose) {
+  return typeof purpose === 'string' && purpose.length > 0 && purpose.length <= 512 && purpose === purpose.trim()
+}
+
+function confirmedRequest(turnId) {
+  const draft = archiveStore.requestByTurn(turnId)
+  if (validPurpose(draft?.purpose) && draft.scope === scope && (!registry || draft.target === registry.target)) return draft
+}
+
+function reviewRequest(turnId) {
+  const draft = confirmedRequest(turnId)
+  if (!registry || draft?.assessment?.action === 'request_review') return draft
+}
+
+const inspectionFields = {
+  name: z.string(), bytes: z.number(), sha256: z.string(), archived: z.boolean(), inspectionReceipt: z.string(),
+  ...(registry && { target: z.string(), manifestDigest: z.string().nullable() }),
+}
 const inspect = tool({
   name: 'inspect', description: 'Inspect the configured local artifact', input: z.object({}),
-  output: z.object({ name: z.string(), bytes: z.number(), sha256: z.string(), archived: z.boolean(), inspectionReceipt: z.string() }),
+  output: z.object(inspectionFields),
   authorize: isApplicant,
-  async execute() { return inspection((await readArtifact()).data) },
+  async execute(_, { signal }) { return inspection(await archiveStatus((await readArtifact()).data, signal)) },
 })
 
 const archive = tool({
   name: 'archive', description: 'Archive the artifact confirmed in a conversation and approved by a reviewer',
   input: z.object({ turnId: z.string() }), output: z.object({ receipt: z.string() }),
-  authorize: (who, { turnId }) => isApplicant(who) && Boolean(requestByTurn.get(turnId)?.purpose),
+  authorize: (who, { turnId }) => isApplicant(who) && Boolean(reviewRequest(turnId)),
   approval: {
     required: true,
     reviewer: (who, _, { owner }) => isReviewer(who) && isApplicant(owner),
     message({ turnId }) {
-      const { name, bytes, sha256: digest, purpose, scope } = requestByTurn.get(turnId)
-      return `${name} (${bytes} B) · SHA256 ${digest}\n用途 ${purpose}\n范围 ${scope}`
+      const { name, bytes, sha256: digest, purpose, scope, target } = reviewRequest(turnId)
+      const details = `${name} (${bytes} B) · SHA256 ${digest}\n用途 ${purpose}\n范围 ${scope}`
+      return registry ? `${details}\n目标 ${target}` : details
     },
   },
-  async execute({ turnId }, { idempotencyKey, runId, checkAccess, signal }) {
-    const previous = resultByKey.get(idempotencyKey)
+  async execute({ turnId }, context) {
+    const { idempotencyKey, runId, checkAccess, signal } = context
+    const draft = reviewRequest(turnId)
+    if (registry) {
+      if (!draft) throw new AppError('REVISION_CONFLICT')
+      let current
+      try {
+        current = await readArtifact()
+        if (!sameArtifact(draft, current.data) || await archiveStore.lookup(draft, signal) !== null)
+          throw new AppError('REVISION_CONFLICT')
+        await checkAccess()
+        signal.throwIfAborted()
+      } catch (error) {
+        archiveStore.recordDispatch(turnId, context, 'failed')
+        throw error
+      }
+      // Claim the original request before a network write. An existing claim can only be reconciled.
+      if (!archiveStore.recordDispatch(turnId, context, 'unknown')) throw new AppError('REVISION_CONFLICT')
+      return archiveStore.publish(draft, current.content, context)
+    }
+    const previous = archiveStore.resultByKey.get(idempotencyKey)
     if (previous?.runId === runId && previous.receipt) return { receipt: previous.receipt }
-    const draft = requestByTurn.get(turnId)
     const current = await readArtifact().catch(() => null)
     await checkAccess()
     signal.throwIfAborted()
     const recordedAt = new Date().toISOString()
     if (draft?.purpose && current && sameArtifact(draft, current.data)) {
       const receipt = `ARC-${randomUUID()}`
-      if (insertArchive.run(idempotencyKey, runId, recordedAt, receipt, draft.name, draft.bytes,
+      if (archiveStore.insertArchive.run(idempotencyKey, runId, recordedAt, receipt, draft.name, draft.bytes,
         draft.sha256, draft.purpose, draft.scope, current.content).changes === 1) return { receipt }
-      const existing = resultByKey.get(idempotencyKey)
+      const existing = archiveStore.resultByKey.get(idempotencyKey)
       if (existing?.runId === runId && existing.receipt) return { receipt: existing.receipt }
     }
-    recordFailure.run(idempotencyKey, runId, recordedAt)
+    archiveStore.recordFailure.run(idempotencyKey, runId, recordedAt)
     throw new AppError('REVISION_CONFLICT')
   },
-  readReceipt({ idempotencyKey, runId }) {
-    const result = resultByKey.get(idempotencyKey)
+  readReceipt(context) {
+    if (registry) return archiveStore.readReceipt(context)
+    const { idempotencyKey, runId } = context
+    const result = archiveStore.resultByKey.get(idempotencyKey)
     if (result?.runId !== runId) return null
     return result.receipt ? { status: 'completed', output: { receipt: result.receipt } } : { status: 'failed' }
   },
@@ -159,7 +269,7 @@ const archive = tool({
 
 // Only prepare can mint a route to the archive tool. The approval stores the turn ID instead of the ticket.
 const prepared = new Map()
-function step({ input, results }) {
+async function step({ input, results, signal }) {
   if (input === promptPrefix + 'inspect') {
     if (!results.length) return { tool: inspect.name, args: {} }
     if (results.length === 1 && results[0].tool === inspect.name) {
@@ -170,41 +280,57 @@ function step({ input, results }) {
   if (!results.length && input.startsWith(promptPrefix + 'archive:')) {
     const ticket = input.slice((promptPrefix + 'archive:').length)
     const turnId = prepared.get(ticket)
-    if (turnId && prepared.delete(ticket)) return { tool: archive.name, args: { turnId } }
+    if (!turnId || !prepared.delete(ticket)) throw new AppError('INVALID_INPUT')
+    if (!registry) return { tool: archive.name, args: { turnId } }
+    const draft = confirmedRequest(turnId)
+    if (!draft || draft.assessment !== null) throw new AppError('REVISION_CONFLICT')
+    signal.throwIfAborted()
+    const result = assessmentSchema.safeParse(await assessArchive({
+      artifact: artifactMetadata(draft), purpose: draft.purpose, scope: draft.scope, signal,
+    }))
+    if (!result.success || result.data.model !== modelName) throw new AppError('INVALID_OUTPUT')
+    if (!archiveStore.recordAssessment(draft, result.data)) throw new AppError('REVISION_CONFLICT')
+    signal.throwIfAborted()
+    const { action, summary, usage } = result.data
+    if (action === 'hold') return { text: `申请暂缓。模型建议 ${summary}`, usage }
+    return { tool: archive.name, args: { turnId }, usage }
   }
   throw new AppError('INVALID_INPUT')
 }
 
 const app = await createApp({
-  preset: 'workflow', name: thread, tenant, instructions, authenticate, storage: store,
+  preset: 'workflow', name: thread, tenant, instructions, authenticate, storage: store, timeoutMs,
   model: { protocol: 'host', name: thread, step },
   tools: [inspect, archive],
-  cards: { inspect: { fields: ['name', 'bytes', 'sha256', 'archived', 'inspectionReceipt'], authorize: isApplicant } },
+  cards: { inspect: { fields: Object.keys(inspectionFields), authorize: isApplicant } },
   approvals: { name: thread, version, store },
   conversations: {
     version,
     authorize: (who, id) => isApplicant(who) && id === thread,
     reviewer: (who, owner, id, turnId) => isReviewer(who) && isApplicant(owner) && id === thread &&
-      Boolean(requestByTurn.get(turnId)?.purpose),
+      Boolean(reviewRequest(turnId)),
     async prepare({ input, answers, ask, turnId, signal }) {
       if (input === 'inspect') return
       if (input !== 'archive') throw new AppError('INVALID_INPUT')
-      if (archived.get()) throw new AppError('REVISION_CONFLICT')
+      if (!registry && archiveStore.archived.get()) throw new AppError('REVISION_CONFLICT')
       const { data } = await readArtifact()
+      const status = await archiveStatus(data, signal)
       signal.throwIfAborted()
       if (!answers) {
-        createRequest.run(turnId, data.name, data.bytes, data.sha256)
-        return ask({ title: `确认申请入库 · ${data.name} · SHA256 ${data.sha256}`, fields: [
-          { name: 'purpose', type: 'text', label: '用途', required: true },
-          { name: 'scope', type: 'select', label: '范围', required: true, options: [{ value: 'local', label: '本机' }] },
+        archiveStore.createRequest(turnId, data)
+        const title = status.archived ? '制品已入库，请核对回执' : '确认申请入库'
+        return ask({ title: `${title} · ${data.name} · SHA256 ${data.sha256}`, fields: [
+          { name: 'purpose', type: 'text', label: registry ? '用途（仅公开制品元数据及填写用途交给云模型）' : '用途', required: true },
+          { name: 'scope', type: 'select', label: '范围', required: true,
+            options: [{ value: scope, label: registry ? '私有 OCI 制品库' : '本机' }] },
           { name: 'confirm', type: 'confirm', label: '确认卡片所示制品及其 SHA256', required: true },
-        ] }, [{ tool: inspect.name, data: inspection(data) }])
+        ] }, [{ tool: inspect.name, data: inspection(status) }])
       }
       const purpose = typeof answers.purpose === 'string' ? answers.purpose.trim() : ''
-      if (!purpose || purpose.length > 512 || answers.scope !== 'local' || answers.confirm !== 'true')
+      if (!validPurpose(purpose) || answers.scope !== scope || answers.confirm !== 'true')
         throw new AppError('INVALID_INPUT')
-      const draft = requestByTurn.get(turnId)
-      if (!draft || !sameArtifact(draft, data) || confirmRequest.run(purpose, turnId).changes !== 1)
+      const draft = archiveStore.requestByTurn(turnId)
+      if (!draft || !sameArtifact(draft, data) || status.archived || !archiveStore.confirmRequest(turnId, purpose))
         throw new AppError('REVISION_CONFLICT')
       const ticket = randomUUID()
       prepared.set(ticket, turnId)
@@ -212,8 +338,10 @@ const app = await createApp({
       return { input: 'archive:' + ticket }
     },
     receipt(who, runId) {
-      const result = isApplicant(who) && resultByRun.get(runId)
-      return result ? `${result.name} 已入库。回执 ${result.receipt} · SHA256 ${result.sha256} · ${result.recordedAt} · 用途 ${result.purpose}` : null
+      const result = isApplicant(who) && archiveStore.resultByRun(runId)
+      if (!result) return null
+      if (registry) return `${result.name} 归档回执 ${result.manifestDigest} · SHA256 ${result.sha256} · 目标 ${result.target} · ${result.recordedAt} · 用途 ${result.purpose}`
+      return `${result.name} 已入库。回执 ${result.receipt} · SHA256 ${result.sha256} · ${result.recordedAt} · 用途 ${result.purpose}`
     },
   },
 })
@@ -222,18 +350,24 @@ const app = await createApp({
 const conversationKey = 'conversation.v1.' + sha256(JSON.stringify([tenant, thread, version, applicant, thread]))
 async function reviewQueue() {
   const pending = []
+  const signal = AbortSignal.timeout(timeoutMs)
+  const current = await readArtifact().catch(() => null)
+  const artifact = current ? await archiveStatus(current.data, signal) : null
   const checkpoint = await store.read(conversationKey)
   for (const turn of checkpoint ? JSON.parse(checkpoint).turns : []) {
     if (turn.status !== 'pending_approval' || !turn.runId) continue
-    const request = requestByTurn.get(turn.id)
-    if (!request?.purpose) continue
-    const { status } = await app.approvalStatus(applicantSession, turn.runId)
+    const request = reviewRequest(turn.id)
+    if (!request) continue
+    const { status } = await app.approvalStatus(applicantSession, turn.runId, signal)
     if (status !== 'pending_approval' && status !== 'running') continue
+    const requestedArtifact = artifact && sameArtifact(request, artifact) ? artifact : await archiveStatus(request, signal)
+    const { assessment, target } = request
     pending.push({ thread, owner: applicant, turnId: turn.id, runId: turn.runId, status,
-      purpose: request.purpose, scope: request.scope, artifact: metadata(request) })
+      purpose: request.purpose, scope: request.scope, artifact: requestedArtifact,
+      ...(registry && { target, model: assessment.model, summary: assessment.summary,
+        threadId: assessment.threadId, usage: assessment.usage }) })
   }
-  const current = await readArtifact().catch(() => null)
-  return { artifact: current?.data ?? null, pending }
+  return { artifact, pending }
 }
 
 function json(res, status, body) {
