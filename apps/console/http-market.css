@@ -1,0 +1,61 @@
+dialog.hm[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(96vw, 1010px);
+  max-height: 91vh;
+  max-height: 91dvh;
+  padding: clamp(14px, 2.2vw, 24px);
+  overflow: auto;
+}
+.hm > * { flex-shrink: 0; min-width: 0 }
+.hm .hm-line,.hm .hm-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+.hm .hm-heading,.hm .hm-action { justify-content: space-between }
+.hm .hm-heading h2,.hm .hm-card h3 { margin: 0; line-height: 1.45 }
+.hm .hm-heading h2 { font-size: 20px }
+.hm .hm-switch { border: 1px solid var(--line); border-radius: 10px; padding: 3px; background: #edf3f1; gap: 4px }
+.hm .hm-switch button { background: transparent; color: #4a645e; border: 0; border-radius: 7px; padding: 7px 12px }
+.hm .hm-switch button[aria-pressed=true] { color: var(--green); background: white; box-shadow: 0 1px 5px #143d3316 }
+.hm .hm-filters input { width: clamp(236px, 27vw, 356px); margin-left: auto }
+.hm .hm-filters input,.hm .hm-filters select { font-size: 13px; padding: 9px 11px }
+.hm small { color: #516b65; overflow-wrap: anywhere }
+.hm > small { font-size: 13px }
+.hm .hm-results { flex: 1 1 auto; min-height: 0; overflow: auto; display: grid; align-content: start; gap: 12px; padding: 1px 3px 2px 1px }
+.hm .hm-cards { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+.hm .hm-card,.hm .hm-plugin { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 15px; border-radius: 12px; border: 1px solid var(--line) }
+.hm .hm-card:hover { border-color: #b4d7cc; box-shadow: 0 2px 7px #0d4d3810 }
+.hm .hm-card h3 { font-size: 16px; color: var(--deep) }
+.hm .hm-card p,.hm .hm-plugin p { color: #455e59; line-height: 1.65; font-size: 13px }
+.hm .hm-card code { margin-top: auto; padding: 7px 8px; background: #f4f7f6; color: #355a4f; border-radius: 7px; font-size: 12px; word-break: break-all; line-height: 1.4 }
+.hm .hm-method { background: #e8effd; color: #28509a; font: 600 12px/1.5 ui-monospace,Monaco,Consolas,monospace; padding: 3px 7px; border-radius: 6px }
+.hm .hm-GET { background: #e0f3ea; color: #05654d }
+.hm .hm-DELETE { background: #fceee8; color: #9a3320 }
+.hm .hm-PATCH,.hm .hm-PUT { background: #f2eefe; color: #6a4696 }
+.hm .hm-review,.hm .hm-read,.hm .hm-muted { font-size: 12px; font-weight: 550; margin-left: auto }
+.hm .hm-review { color: #8a4f08 }
+.hm .hm-read,.hm .hm-management { color: var(--green) }
+.hm .hm-muted { color: #65736f }
+.hm .hm-source { border: 1px solid var(--line); background: #f5f9f7; padding: 12px 14px; border-radius: 10px }
+.hm .hm-source small { margin-top: 5px }
+.hm .hm-source input { padding: 4px; max-width: 100%; width: 215px; font-size: 12px; color: var(--muted) }
+.hm .hm-source input::file-selector-button { background: var(--pale); padding: 4px 8px; border: 0; border-radius: 6px; color: var(--green); cursor: pointer }
+.hm .hm-management { font-size: 13px; font-weight: 600; margin-left: auto }
+.hm .hm-management:hover { text-decoration: underline }
+.hm .hm-error { color: #983826 }
+.hm .hm-empty { grid-column: 1 / -1; padding: 28px; text-align: center; background: var(--bg); border-radius: 10px }
+@media (max-width: 845px) {
+  .hm .hm-cards { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .hm .hm-switch { flex-basis: 100%; width: fit-content }
+  .hm .hm-switch button { flex: 1 }
+  .hm .hm-filters input { flex: 1 }
+}
+@media (max-width: 565px) {
+  .hm .hm-cards { grid-template-columns: minmax(0, 1fr) }
+  .hm .hm-management { margin-left: 0 }
+  .hm .hm-results { flex: none; overflow: visible }
+  .hm .hm-filters select { max-width: 42vw }
+  .hm .hm-switch button { padding-inline: 5px; font-size: 13px }
+}
+@media (max-height: 560px) {
+  .hm .hm-results { flex: none; overflow: visible }
+}

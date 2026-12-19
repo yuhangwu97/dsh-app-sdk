@@ -137,7 +137,8 @@ export interface StudioConnectorListing {
   summary: string
   input: string
   output: string[]
-  binding?: { name: string; plugin: string; revision: string; apps: string[]; mapping?: MappingSummary }
+  binding?: { name: string; plugin: string; revision: string; apps: string[]; mapping?: MappingSummary
+    http?: { method: string; path: string; list: boolean; fields: string[]; chained: boolean } }
 }
 
 /** Only the catalog is browser-safe. Pass the plugins directly into this tenant's Studio runtime. */

@@ -28,7 +28,7 @@ export function mountSso(info, load) {
   const employee = !load
   const app = employee ? '?app=' + encodeURIComponent(location.pathname.split('/').at(-1)) : ''
   const lookup = employee && new URLSearchParams(location.search).get('lookup')
-  const field = /^(expense|order|record|single|listp?f?i?)$/.test(lookup) ? '&lookup=' + lookup : ''
+  const field = /^(expense|order|record|single|http|listp?f?i?)$/.test(lookup) ? '&lookup=' + lookup : ''
   button.onclick = () => location.assign('/sso/login' + app + field)
   csrf = info.csrf || ''
   window.addEventListener('pageshow', event => { if (event.persisted) location.reload() })
@@ -69,6 +69,7 @@ export function mountSso(info, load) {
   button.onclick = () => signOutSso(csrf, message => {
     byId('submit').disabled = true
     byId('input').value = byId('lookup-id').value = byId('request-id').value = ''
+    window.dispatchEvent(new Event('studio-employee-logout'))
     byId('list-inputs').replaceChildren()
     byId('citation-list').replaceChildren()
     byId('business-status').textContent = ''

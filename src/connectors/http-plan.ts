@@ -1,0 +1,376 @@
+import { z } from 'zod'
+import { AppError } from '../contracts/errors.js'
+import type { Principal } from '../contracts/principal.js'
+import { readResponse } from '../runtime/response-json.js'
+import { endpoint, idInput, invalid, segment } from './base.js'
+import { identityField } from './mapped.js'
+import { bounded, projectOpenApiRow, safeMappingKey, sensitiveMappingKey } from './openapi.js'
+
+const safeName = (s: string) => safeMappingKey(s) && !sensitiveMappingKey(s)
+const key = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,62}$/).refine(safeName)
+const part = /^[A-Za-z_][A-Za-z0-9_-]{0,62}$/
+function validPath(path: string, depth: number) {
+  const parts = path.split('.')
+  return parts.length <= depth && safeName(path) && parts.every(p => part.test(p) && safeName(p))
+}
+const field = z.string().max(128).refine(s => validPath(s, 5))
+const route = z.string().max(2048).regex(/^\//)
+const text = z.string().min(1).max(4096).refine(s => !!s.trim() && !/[\p{Cc}\p{Surrogate}]/u.test(s))
+const step = z.strictObject({
+  method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
+  path: route,
+  params: z.array(z.strictObject({
+    in: z.enum(['path', 'query', 'header', 'body']), name: field,
+    from: z.enum(['tenant', 'user', 'input', 'constant', 'previous', 'idempotencyKey', 'runId']),
+    value: text.optional(), type: z.enum(['string', 'number', 'integer', 'boolean']), required: z.boolean(),
+  })).max(64),
+  responsePath: z.string().max(256).refine(s => !s || validPath(s, 8)),
+  list: z.boolean(),
+  owner: z.strictObject({ tenant: field, user: field, id: field }),
+  outputs: z.array(z.strictObject({
+    field, alias: key, transform: z.enum(['keep', 'string', 'number', 'boolean', 'trim', 'upper', 'lower']),
+  })).min(1).max(16),
+})
+type Step = z.infer<typeof step>
+type Param = Step['params'][number]
+type Scalar = string | number | boolean
+type Inputs = Record<string, Scalar>
+type Row = Record<string, unknown>
+type Stage = 'before' | 'request' | 'receipt'
+
+export interface HttpPlanContext {
+  principal: Principal
+  baseURL: string
+  token: string
+  authHeader?: string
+  signal: AbortSignal
+  checkAccess(): Promise<void>
+  authorize(id: string): boolean | Promise<boolean>
+  /** Supplied only by the host's approved write or receipt handler. */
+  write?: { runId: string; idempotencyKey: string; lookup: boolean }
+  /** Synthetic host responses for the isolated Studio demo. Receives no headers or credentials. */
+  demo?: (call: { step: Stage; method: string; path: string; params: Row; input: Inputs }) => unknown
+}
+
+const businessHeader = /^(?:x-(?:business-[a-z][a-z0-9-]*|app-[a-z][a-z0-9-]*|region|channel|locale|client-version|api-version)|accept-language|if-match)$/i
+const slot = /^\{([A-Za-z_][A-Za-z0-9_-]{0,62})\}$/
+const reserved = (name: string) => ['runid', 'idempotencykey'].includes(compact(name.split('.').at(-1)!))
+const compact = (s: string) => s.toLowerCase().replace(/[_.-]/g, '')
+const distinct = (names: string[]) => new Set(names.map(s => s.toLowerCase())).size === names.length
+
+function validRoute(path: string, names: string[], receipt = false) {
+  const seen = new Set<string>()
+  for (const s of path.slice(1).split('/')) {
+    if (segment.test(s)) continue
+    const name = slot.exec(s)?.[1]
+    if (!name || seen.has(name) || !names.includes(name)) return false
+    seen.add(name)
+  }
+  return receipt ? seen.has('idempotencyKey') : seen.size === names.length
+}
+
+function target(step: Step, name: string) {
+  const field = compact(name)
+  return field === 'id' || field === compact(step.owner.id) || field === compact(step.owner.id.split('.').at(-1)!)
+}
+
+function scalar(value: unknown, type: Param['type']): Scalar | undefined {
+  if (type === 'string') return text.safeParse(value).success ? value as string : undefined
+  if (type === 'boolean') {
+    if (value === 'true' || value === true || value === '1' || value === 1) return true
+    if (value === 'false' || value === false || value === '0' || value === 0) return false
+    return
+  }
+  if (typeof value === 'string' && !/^-?(0|[1-9]\d*)(\.\d+)?$/.test(value)) return
+  if (typeof value !== 'number' && typeof value !== 'string') return
+  const n = Number(value)
+  if (!Number.isFinite(n) || Math.abs(n) > Number.MAX_SAFE_INTEGER ||
+      (type === 'integer' && (!Number.isSafeInteger(n) || String(n) !== String(value)))) return
+  return n
+}
+
+function fits(p: Param, v: Scalar) {
+  if (p.in === 'path') return segment.test(String(v))
+  if (p.in === 'header') return /^[ -~]{1,512}$/.test(String(v)) && String(v).trim() === String(v)
+  return true
+}
+
+function validStep(s: Step, inputs: Map<string, Param['type']>, before?: Step) {
+  const { owner, outputs, params } = s
+  const write = s.method !== 'GET'
+  if (!validRoute(s.path, params.filter(p => p.in === 'path').map(p => p.name)) ||
+      !distinct(Object.values(owner)) || identityField(owner.tenant, owner) !== 'tenant' ||
+      identityField(owner.user, owner) !== 'user' || identityField(owner.id, owner) ||
+      !distinct(outputs.map(o => o.alias)) ||
+      outputs.some(o => identityField(o.field, owner) || identityField(o.alias, owner) || reserved(o.field) || reserved(o.alias)) ||
+      !distinct(params.map(p => p.in + ':' + p.name))) return false
+  if (write && (s.list || !params.some(p => p.from === 'tenant') || !params.some(p => p.from === 'user') ||
+      (s.method !== 'POST' && !params.some(p => target(s, p.name) && p.required)))) return false
+  if (before && !params.some(p => p.from === 'previous')) return false
+
+  for (const p of params) {
+    const { name, from, value, type } = p
+    const binding = p.in === 'header' ? name.replace(/^x-(?:business|app)-/i, '') : name
+    const identity = identityField(binding, owner)
+    if (!safeName(binding) || (identity && from !== identity)) return false
+    if (target(s, name) && ((write && !p.required) || !['string', 'integer'].includes(type) ||
+        !['input', 'constant', 'previous'].includes(from))) return false
+    if (p.in !== 'body' && !part.test(name)) return false
+    if (p.in === 'path' && !p.required) return false
+    if (p.in === 'body' && (!write || params.some(other =>
+      other.in === 'body' && other.name.toLowerCase().startsWith(name.toLowerCase() + '.')))) return false
+    if (p.in === 'header' && !businessHeader.test(name)) return false
+    for (const source of ['runId', 'idempotencyKey'] as const)
+      if (compact(binding.split('.').at(-1)!) === compact(source) && from !== source) return false
+    if (from === 'constant') {
+      const fixed = scalar(value, type)
+      if (fixed === undefined || !fits(p, fixed) || (target(s, name) && !segment.test(String(fixed)))) return false
+    } else if (from === 'input') {
+      if (!value || !key.safeParse(value).success || identityField(value, owner) || reserved(value) ||
+          (inputs.has(value) && inputs.get(value) !== type)) return false
+      inputs.set(value, type)
+    } else if (from === 'previous') {
+      if (!before?.outputs.some(o => o.alias === value)) return false
+    } else {
+      if (value !== undefined) return false
+      if (from === 'tenant' || from === 'user') {
+        if (type !== 'string' && type !== 'integer') return false
+      } else if (!write || type !== 'string' || (p.in !== 'query' && p.in !== 'body')) return false
+    }
+  }
+  return inputs.size <= 32 && distinct([...inputs.keys()])
+}
+
+/** Only one same-origin read may supply data to a second read. No mutable chain feeds a write. */
+export const httpPlan = z.strictObject({
+  before: step.optional(), request: step, receiptPath: route.optional(),
+}).refine(({ before, request, receiptPath }) => {
+  const inputs = new Map<string, Param['type']>()
+  if (before && (before.method !== 'GET' || before.list || request.method !== 'GET' || !validStep(before, inputs)))
+    return false
+  if (request.method === 'GET' ? receiptPath !== undefined :
+      !receiptPath || !validRoute(receiptPath, ['tenantId', 'userId', 'runId', 'idempotencyKey'], true)) return false
+  return validStep(request, inputs, before)
+})
+export type HttpPlan = z.infer<typeof httpPlan>
+
+export function parseHttpInputs(plan: HttpPlan, input: unknown): Inputs {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) invalid()
+  const values: Inputs = {}
+  const supplied = new Set(Object.keys(input))
+  for (const p of [...(plan.before?.params ?? []), ...plan.request.params]) {
+    if (p.from !== 'input') continue
+    const name = p.value!
+    const raw = Object.hasOwn(input, name) ? (input as Row)[name] : undefined
+    supplied.delete(name)
+    if (!p.required && (raw === undefined || raw === '')) continue
+    const v = scalar(raw, p.type)
+    if (v === undefined || !fits(p, v)) invalid()
+    values[name] = v
+  }
+  if (supplied.size) invalid()
+  return values
+}
+
+/** Resolve actual wire IDs before approval and again at dispatch, including renamed and fixed inputs. */
+export function httpTargetId(plan: HttpPlan, values: Inputs): string | undefined {
+  return targetId(plan.request, values)
+}
+
+function targetId(s: Step, input: Inputs, previous?: Row) {
+  let id: string | undefined
+  for (const p of s.params) {
+    if (!target(s, p.name)) continue
+    const raw = p.from === 'input' ? input[p.value!] : p.from === 'previous' ? previous?.[p.value!] : p.value
+    if (raw === undefined && (!p.required || (p.from === 'previous' && !previous))) continue
+    const value = scalar(raw, p.type)
+    if (value === undefined || !segment.test(String(value)) || (id !== undefined && id !== String(value))) invalid()
+    id = String(value)
+  }
+  return id
+}
+
+function deny(): never { throw new AppError('DENIED') }
+function badResponse(): never { throw new AppError('INVALID_OUTPUT') }
+
+function assign(body: Row, path: string, value: Scalar) {
+  const fields = path.split('.')
+  const last = fields.pop()!
+  for (const field of fields) body = (body[field] ??= Object.create(null)) as Row
+  body[last] = value
+}
+
+function build(s: Step, input: Inputs, ctx: HttpPlanContext, previous?: Row) {
+  const { principal, write } = ctx
+  const params: Inputs = Object.create(null)
+  const pathParams: Inputs = Object.create(null)
+  const query = new URLSearchParams()
+  const headers = new Headers({ accept: 'application/json' })
+  const body: Row = Object.create(null)
+  const id = targetId(s, input, previous)
+  for (const p of s.params) {
+    const { from, name, value, type } = p
+    let raw: unknown
+    switch (from) {
+      case 'tenant': case 'user': raw = principal[from]; break
+      case 'idempotencyKey': case 'runId': raw = write![from]; break
+      case 'previous': raw = previous?.[value!]; break
+      case 'constant': raw = value; break
+      case 'input': raw = input[value!]; break
+    }
+    if (raw === undefined && from === 'input' && !p.required) continue
+    const v = scalar(raw, type)
+    if (v === undefined || !fits(p, v)) invalid()
+    if ((from === 'user' || from === 'tenant') && String(v) !== raw) invalid()
+    params[name] = v
+    switch (p.in) {
+      case 'path': pathParams[name] = v; break
+      case 'header': headers.set(name, String(v)); break
+      case 'query': query.set(name, String(v)); break
+      case 'body': assign(body, name, v); break
+    }
+  }
+  return { path: s.path, method: s.method, params, pathParams, id, query, headers, body }
+}
+
+function receipt(path: string, { principal, write }: HttpPlanContext) {
+  const { runId, idempotencyKey } = write!
+  const params = { tenantId: principal.tenant, userId: principal.user, runId, idempotencyKey }
+  return { path, method: 'GET', params, pathParams: params, query: new URLSearchParams(),
+    headers: new Headers({ accept: 'application/json' }), body: {} }
+}
+
+async function send(stage: Stage, base: string, req: ReturnType<typeof build> | ReturnType<typeof receipt>,
+  input: Inputs, ctx: HttpPlanContext, signal: AbortSignal) {
+  const { write, authHeader, token } = ctx
+  const { headers, method, query, params } = req
+  const path = req.path.replace(/\{([^}]+)\}/g, (_, key: string) => String((req.pathParams as Inputs)[key]))
+  const url = new URL(base + path)
+  url.search = query.toString()
+  if (url.origin !== new URL(base).origin || url.href.length > 8192) invalid()
+  const body = Object.keys(req.body).length ? JSON.stringify(req.body) : undefined
+  if (body && Buffer.byteLength(body) > 64 * 1024) invalid()
+  if (body) headers.set('content-type', 'application/json')
+  if (write) {
+    headers.set('idempotency-key', write.idempotencyKey)
+    headers.set('x-run-id', write.runId)
+  }
+  await ctx.checkAccess()
+  signal.throwIfAborted()
+  if (ctx.demo) return ctx.demo({ step: stage, method, path, params, input: { ...input } })
+  if (typeof token !== 'string' || token.length > 8192) deny()
+  if (authHeader !== undefined) {
+    if (!/^x-(api-key|access-token)$/i.test(authHeader) || !/^[!-~]+$/.test(token)) deny()
+    headers.set(authHeader, token)
+  } else {
+    if (!/^[A-Za-z0-9._~+/-]+=*$/.test(token)) deny()
+    headers.set('authorization', 'Bearer ' + token)
+  }
+  const response = await fetch(url, {
+    method, headers, body, signal, redirect: 'error', credentials: 'omit', cache: 'no-store',
+  })
+  if (!response.ok || (write && response.status === 202)) {
+    await response.body?.cancel().catch(() => {})
+    if (write && (response.status === 202 || (stage === 'receipt' && response.status === 404)))
+      throw new AppError('MISSING_RECEIPT')
+    throw new AppError([401, 403, 404].includes(response.status) ? 'DENIED' : 'TOOL_FAILED')
+  }
+  return readResponse(response, 256 * 1024)
+}
+
+function transform(value: unknown, how: Step['outputs'][number]['transform']) {
+  if (value === null && how === 'keep') return null
+  if (!(typeof value === 'string' && value.length <= 2048 || typeof value === 'boolean' ||
+      typeof value === 'number' && Number.isFinite(value))) badResponse()
+  if (how === 'keep') return value
+  if (how === 'string') return String(value)
+  if (how === 'number' || how === 'boolean') return scalar(value, how) ?? badResponse()
+  if (typeof value !== 'string') badResponse()
+  const result = how === 'upper' ? value.toUpperCase() : how === 'lower' ? value.toLowerCase() : value.trim()
+  if (result.length > 2048) badResponse()
+  return result
+}
+
+function columns(row: unknown, names: string[]) {
+  const paths = Object.fromEntries(names.map(name => [name, name.split('.')]))
+  return projectOpenApiRow(row, paths, names)
+}
+
+function identifier(value: unknown) {
+  if (typeof value === 'number' && Number.isSafeInteger(value)) return String(value)
+  if (typeof value !== 'string' || !idInput.safeParse(value).success) deny()
+  return value
+}
+
+/** Produced only for an authoritative terminal refusal with both keys and verified ownership. */
+export class FinalHttpRefusal extends Error {}
+
+async function project(raw: unknown, s: Step, id: string | undefined, ctx: HttpPlanContext, signal: AbortSignal) {
+  const { write, principal } = ctx
+  let refused = false
+  if (write) {
+    if (!raw) throw new AppError('MISSING_RECEIPT')
+    const proof = columns(raw, ['idempotencyKey', 'runId', 'status'])
+    refused = proof.status === 'failed_final'
+    if (!refused && proof.status !== 'completed') throw new AppError('MISSING_RECEIPT')
+    if (proof.idempotencyKey !== write.idempotencyKey || proof.runId !== write.runId) badResponse()
+  }
+  const { owner, responsePath, outputs } = s
+  const data = responsePath ? columns(raw, [responsePath])[responsePath] : raw
+  if (s.list !== Array.isArray(data)) badResponse()
+  const records = Array.isArray(data) ? data : [data]
+  if (records.length > 50) badResponse()
+  const selected = refused ? Object.values(owner) : [...Object.values(owner), ...outputs.map(o => o.field)]
+  const result: Row[] = []
+  for (const record of records) {
+    signal.throwIfAborted()
+    const row = columns(record, selected)
+    const recordId = identifier(row[owner.id])
+    // Validate untransformed owner fields before exposing even one value to the next operation.
+    if (identifier(row[owner.tenant]) !== principal.tenant || identifier(row[owner.user]) !== principal.user ||
+        (id !== undefined && id !== recordId) || await ctx.authorize(recordId) !== true) deny()
+    if (refused) {
+      await ctx.checkAccess()
+      signal.throwIfAborted()
+      throw new FinalHttpRefusal()
+    }
+    result.push(Object.fromEntries(outputs.map(o => [o.alias, transform(row[o.field], o.transform)])))
+  }
+  if (JSON.stringify(result).length > 16000) badResponse()
+  await ctx.checkAccess()
+  signal.throwIfAborted()
+  return s.list ? result : result[0]
+}
+
+export async function runHttpPlan(plan: HttpPlan, input: unknown, ctx: HttpPlanContext): Promise<Row | Row[]> {
+  // Snapshot host-owned fields before yielding to authorization or demo callbacks.
+  ctx = { ...ctx, principal: { ...ctx.principal }, write: ctx.write && { ...ctx.write } }
+  const parsed = httpPlan.safeParse(plan)
+  if (!parsed.success) invalid()
+  const { request, before, receiptPath } = parsed.data
+  const values = parseHttpInputs(parsed.data, input)
+  const { write, principal, demo } = ctx
+  if (!idInput.safeParse(principal.tenant).success || !idInput.safeParse(principal.user).success ||
+      typeof ctx.authorize !== 'function' || typeof ctx.checkAccess !== 'function') deny()
+  if ((request.method !== 'GET') !== !!write || (write && (typeof write.lookup !== 'boolean' ||
+      !idInput.safeParse(write.runId).success || !idInput.safeParse(write.idempotencyKey).success))) deny()
+  const base = endpoint(ctx.baseURL)
+  if (!base.startsWith('https://') || (demo !== undefined
+    ? typeof demo !== 'function' || base !== 'https://example.invalid'
+    : new URL(base).hostname === 'example.invalid')) deny()
+
+  return bounded(ctx.signal, 10000, async signal => {
+    async function execute(s: Step, stage: Stage, previous?: Row) {
+      const operation = build(s, values, ctx, previous)
+      if (operation.id !== undefined && await ctx.authorize(operation.id) !== true) deny()
+      // A receipt lookup must never fall back to the original request, even on a 404 or timeout.
+      const target = stage === 'receipt' ? receipt(receiptPath!, ctx) : operation
+      const raw = await send(stage, base, target, values, ctx, signal)
+      signal.throwIfAborted()
+      return project(raw, s, operation.id, ctx, signal)
+    }
+    const previous = before ? await execute(before, 'before') : undefined
+    if (Array.isArray(previous)) badResponse()
+    return execute(request, write?.lookup ? 'receipt' : 'request', previous)
+  })
+}

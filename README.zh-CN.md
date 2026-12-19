@@ -123,7 +123,7 @@ npm run studio -- --port 18874 --app-port 18875
 
 1. 在应用市场安装「申请金额分流」，保留 ID `intake`。[在画布检查条件和异常分支](docs/flow-controls.zh-CN.md)，发布后进入[任务队列](docs/queue.zh-CN.md)。
 2. 选择成员 `yan`，用不同任务 ID 分别提交 `{"amount":1800}`、`{}`、`{"amount":"待确认"}`，观察大额分支、人工复核和死信。打开[可观测性中心](docs/operations.zh-CN.md)，按应用筛选，点击失败请求号定位节点。
-3. 用[可视化连接器设计器](docs/connector-market.zh-CN.md)接入单条或列表 GET。可从 OpenAPI、脱敏 JSON 响应或映射草稿开始，配置分页、字段映射、员工角色与部门权限。在可信范围内可在线发布并同步切换已发布应用，无需重新部署。
+3. 用[HTTP 请求设计器和模板市场](docs/http-actions.zh-CN.md)配置多条件查询、两步联查、审批写入和原单查回。发布后可直接通过表单或 API 使用。也可用[可视化连接器设计器](docs/connector-market.zh-CN.md)接入单条或列表 GET。可从 OpenAPI、脱敏 JSON 响应或映射草稿开始，配置分页、字段映射、员工角色与部门权限。在可信范围内可在线发布并同步切换已发布应用，无需重新部署。
 4. 需要给员工提供制度和单据查询时，可[导入 PDF、DOCX、XLSX 并查看分段变化](docs/library-import.zh-CN.md)，或在[连接器市场](docs/connector-market.zh-CN.md)批准「本机单据查询」，发布「单据状态查询」后输入 `A41`。
 
 上述演示无需模型密钥。生产队列依赖共享存储、稳定密钥和业务幂等。结果未知的任务需先核对原流水。

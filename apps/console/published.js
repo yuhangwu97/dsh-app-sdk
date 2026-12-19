@@ -11,6 +11,7 @@ const lookupId = byId('lookup-id')
 const lookupType = new URLSearchParams(location.search).get('lookup')
 const single = lookupType === 'single'
 const list = /^listp?f?i?$/.test(lookupType)
+const http = lookupType === 'http'
 const queryFields = new Map()
 if (list) {
   const area = byId('list-inputs')
@@ -78,17 +79,20 @@ const output = byId('output')
 // Render only the scalar values already returned to this employee.
 function showOutput(result) {
   output.textContent = result.output
-  if ((!single && !list) || result.trace?.length !== 1 || result.trace[0].kind !== 'plugin') return
+  if ((!single && !list && !http) || result.trace?.length !== 1 || result.trace[0].kind !== 'plugin') return
   let record
   try { record = JSON.parse(result.output) } catch { return }
+  showRecord(record)
+}
+function showRecord(record) {
   if (!record || typeof record !== 'object' || Array.isArray(record)) return
-  if (list && Array.isArray(record.items) && Number.isInteger(record.page)) {
+  if ((http || (list && Number.isInteger(record.page))) && Array.isArray(record.items)) {
     const rows = record.items
     if (rows.some(row => !row || typeof row !== 'object' || Array.isArray(row))) return
     const scroll = document.createElement('div')
     scroll.className = 'list-scroll'
     const table = document.createElement('table')
-    table.createCaption().textContent = '第 ' + record.page + ' 页 · ' +
+    table.createCaption().textContent = (http ? '' : '第 ' + record.page + ' 页 · ') +
       (rows.length ? rows.length + ' 条记录' : '没有符合条件的记录')
     if (rows.length) {
       const keys = Object.keys(rows[0])
@@ -112,7 +116,7 @@ function showOutput(result) {
   const entries = Object.entries(record)
   if (!entries.length || entries.some(([, value]) => value !== null && typeof value === 'object')) return
   const labels = new Map(Object.entries({
-    id: '单号', ticketId: '工单号', expenseId: '报销单号', orderId: '订单号',
+    id: '单号', title: '标题', amount: '金额', ticketId: '工单号', orderId: '订单号', expenseId: '报销单号',
     category: '类别', status: '状态', progress: '进度', priority: '优先级',
     updatedAt: '更新时间', revision: '版本', reference: '回执',
   }))
@@ -128,7 +132,7 @@ function showOutput(result) {
   const title = document.createElement('summary')
   title.textContent = '查看返回的 JSON'
   const data = document.createElement('pre')
-  data.textContent = result.output
+  data.textContent = output.textContent
   raw.append(title, data)
   output.replaceChildren(fields, raw)
 }
@@ -223,7 +227,8 @@ function reset() {
   clearResult()
   token.value = input.value = lookupId.value = original.value = ''
   for (const [key, field] of queryFields) field.value = key === 'page' ? '1' : ''
-  setMode('')
+  if (http) resetHttp()
+  else setMode('')
   byId('length').textContent = '0 / ' + input.maxLength
 }
 const demoUsers = new Map([['demo', 'demo-member'], ['north', 'demo-north-member']])
@@ -236,7 +241,10 @@ tenant.oninput = () => {
 }
 example.onclick = () => {
   token.value = demoUsers.get(tenant.value) || ''
-  if (list) (queryFields.values().next().value ?? byId('submit')).focus()
+  if (http) {
+    if (!httpForm) byId('run').requestSubmit()
+    else (checking ? byId('submit') : byId('http-fields').querySelector('input,select') ?? byId('submit')).focus()
+  } else if (list) (queryFields.values().next().value ?? byId('submit')).focus()
   else input.focus()
 }
 input.oninput = () => {
@@ -246,14 +254,245 @@ input.oninput = () => {
 lookupId.oninput = () => { if (output.classList.contains('ready')) clearResult() }
 window.addEventListener('pagehide', reset)
 
+let httpForm
+let checking = false
+let generation = 0
+const httpFields = byId('http-fields')
+const httpRequest = byId('http-request')
+const confirmWrite = byId('http-confirm')
+const submit = byId('submit')
+const writeStates = new Map([
+  ['pending_approval', ['待审批', '已提交申请，业务操作尚未执行。管理员审批后可按原请求号查询结果。']],
+  ['running', ['核对中', '操作已批准，正在核对执行状态。请勿重复提交，需要时联系审批人查验回执。']],
+  ['completed', ['已完成', '业务系统已确认执行结果。']],
+  ['failed', ['未完成', '申请执行失败，请联系管理员核对原请求。']],
+  ['rejected', ['已拒绝', '管理员已拒绝申请，未执行业务操作。']],
+])
+
+function resetHttp() {
+  generation++
+  httpForm = undefined
+  checking = false
+  httpRequest.value = ''
+  confirmWrite.checked = false
+  httpFields.replaceChildren()
+  for (const id of ['http-editor', 'http-lookup']) byId(id).disabled = byId(id).hidden = true
+  byId('http-refresh').hidden = byId('http-tabs').hidden = true
+  byId('http-help').textContent = ''
+  byId('http-version').textContent = '验证身份后加载当前已发布的表单'
+  submit.textContent = '加载业务表单'
+  controls.disabled = false
+  byId('app').textContent = app
+  document.title = app + ' · 企业应用'
+}
+
+function httpMode(history) {
+  const write = httpForm.method !== 'GET'
+  checking = history
+  byId('http-tabs').hidden = !write
+  byId('http-editor').disabled = byId('http-editor').hidden = history
+  byId('http-lookup').disabled = byId('http-lookup').hidden = !history
+  byId('http-edit').setAttribute('aria-pressed', String(!history))
+  byId('http-history').setAttribute('aria-pressed', String(history))
+  byId('http-consent').hidden = !write
+  confirmWrite.required = write && !history
+  confirmWrite.checked = false
+  byId('http-help').textContent = ''
+  submit.textContent = history ? '查询审批进度' : write ? '提交审批申请' : '查询记录'
+}
+function renderHttpForm(form) {
+  if (!form?.name || !Number.isSafeInteger(form.revision) || form.revision < 1 ||
+      !['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(form.method) ||
+      !Array.isArray(form.fields) || form.fields.length > 32) throw Error()
+  const fragment = document.createDocumentFragment()
+  const types = new Map([['integer', '整数'], ['number', '数值'], ['string', '文本'], ['boolean', '是或否']])
+  const labels = new Map(Object.entries({
+    id: '单号', title: '标题', priority: '优先级', status: '状态', reason: '事由',
+    amount: '金额', customerId: '客户编号', description: '说明', page: '页码', size: '每页条数',
+  }))
+  for (const { name, type, required } of form.fields) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(name) || !types.has(type) || typeof required !== 'boolean') throw Error()
+    const label = document.createElement('label')
+    const field = document.createElement(type === 'boolean' ? 'select' : 'input')
+    label.htmlFor = field.id = 'http-field-' + name
+    label.textContent = labels.has(name) ? labels.get(name) + ' · ' + name : name
+    const hint = document.createElement('small')
+    hint.textContent = (required ? '必填' : '选填') + ' · ' + types.get(type)
+    label.append(hint)
+    field.required = required
+    if (type === 'boolean') field.append(new Option('请选择', ''), new Option('是', 'true'), new Option('否', 'false'))
+    else if (type === 'string') {
+      field.maxLength = 2000
+      field.spellcheck = false
+      if (required) field.pattern = '.*\\S.*'
+    } else {
+      field.type = 'number'
+      field.step = type === 'integer' ? '1' : 'any'
+      if (type === 'integer') {
+        field.min = String(Number.MIN_SAFE_INTEGER)
+        field.max = String(Number.MAX_SAFE_INTEGER)
+      }
+    }
+    fragment.append(label, field)
+  }
+  if (!form.fields.length) fragment.append('此操作无需填写参数。')
+  httpFields.replaceChildren(fragment)
+  httpForm = form
+  byId('app').textContent = form.name
+  document.title = form.name + ' · 企业应用'
+  byId('http-version').textContent = form.method + ' · ' + app + ' · 版本 v' + form.revision
+  byId('http-refresh').hidden = false
+  httpMode(form.method !== 'GET' && !!httpRequest.value)
+}
+
+function showWrite(data, requestId) {
+  if (data?.requestId !== requestId || !writeStates.has(data.status) || typeof data.runId !== 'string') throw Error()
+  const [label, message] = writeStates.get(data.status)
+  status.textContent = label
+  status.className = ['failed', 'rejected'].includes(data.status) ? 'error' : data.status === 'completed' ? '' : 'pending'
+  output.className = 'ready'
+  output.textContent = message
+  if (data.status === 'completed' && data.result) {
+    output.textContent = JSON.stringify(data.result)
+    showRecord(data.result)
+  }
+  review.textContent = '审批单号 ' + data.runId
+  review.hidden = false
+}
+
+async function httpCall(action) {
+  if (controls.disabled || submit.disabled || !tenant.reportValidity()) return
+  const session = ssoToken() || token.value.trim()
+  if (!session) return token.focus()
+  const turn = ++generation
+  const requestId = action === 'form' ? undefined : action === 'status' ? httpRequest.value : crypto.randomUUID()
+  const write = action === 'run' && httpForm.method !== 'GET'
+  const body = { requestId }
+  if (action === 'run') {
+    if (write && (checking || !confirmWrite.checked)) return
+    const values = Object.create(null)
+    for (const { name, type } of httpForm.fields) {
+      const raw = byId('http-field-' + name).value.trim()
+      if (raw) values[name] = type === 'string' ? raw : type === 'boolean' ? raw === 'true' : Number(raw)
+    }
+    body.input = JSON.stringify(values)
+    if (body.input.length > 2000) {
+      byId('http-help').textContent = '表单内容过长，请精简后再提交。'
+      return
+    }
+    body.expectedRevision = httpForm.revision
+  }
+  // Keep only the request ID for follow-up. Even if the response is lost,
+  // pressing Enter again can only ask for progress, never repeat the write.
+  if (write) {
+    httpRequest.value = requestId
+    httpMode(true)
+    for (const field of httpFields.querySelectorAll('input,select')) field.value = ''
+  }
+  token.value = ''
+  controls.disabled = true
+  clearResult()
+  byId('http-help').textContent = ''
+  if (requestId) showReceipt(requestId)
+  status.textContent = action === 'form' ? '加载中' : write ? '提交中' : '查询中'
+  output.textContent = action === 'form' ? '正在读取当前可用字段…' : write ? '正在提交审批申请…' : '正在查询…'
+  try {
+    const response = await post(action, session, body)
+    const result = await response.json()
+    if (turn !== generation) return
+    if (!response.ok) {
+      const hints = {
+        INVALID_INPUT: '请核对字段类型、必填项和请求号格式。',
+        REVISION_CONFLICT: '发布版本或请求号冲突，请核对原申请后刷新表单。',
+        MISSING_RECEIPT: '尚未确认业务回执，请按原请求号查询。',
+        INVALID_OUTPUT: '业务接口返回的内容未通过校验，请联系管理员。',
+        ABORTED: '请求已中止，请按原请求号核对处理状态。',
+      }
+      status.className = 'error'
+      status.textContent = '未完成'
+      output.textContent = response.status === 401 ? (ssoToken() ? '请刷新并重新登录。' : '请重新输入有效令牌。')
+        : hints[result.code] || messages[result.code] || '暂时无法完成请求，请联系管理员。'
+      if (write) output.textContent += ' 请先查询原申请，避免重复提交。'
+      return
+    }
+    if (action === 'form') {
+      renderHttpForm(result)
+      status.textContent = '表单已加载'
+      output.textContent = checking ? '使用原请求号查询审批进度。'
+        : result.method === 'GET' ? '查询后在这里查看业务数据。' : '提交后在这里查看原请求号和审批进度。'
+    } else if (action === 'status') showWrite(result, requestId)
+    else {
+      if (result.requestId !== requestId || result.revision !== httpForm.revision) throw Error()
+      if (write) showWrite(JSON.parse(result.output), requestId)
+      else {
+        status.textContent = '已完成'
+        output.className = 'ready'
+        showOutput(result)
+      }
+      showReceipt(requestId, result.revision)
+    }
+  } catch {
+    if (turn !== generation) return
+    status.className = 'error'
+    status.textContent = write ? '结果未知' : '未完成'
+    output.textContent = write ? '请保留原请求号，先查询审批进度，勿重复提交。' : '未能读取结果，请核对授权及网络连接后重试。'
+  } finally {
+    if (turn === generation) {
+      controls.disabled = false
+      if (action !== 'form' && matchMedia('(max-width: 720px)').matches) status.scrollIntoView({ block: 'start' })
+    }
+  }
+}
+
+if (http) {
+  input.required = false
+  input.hidden = input.previousElementSibling.hidden = document.querySelector('.checkpoint').hidden = true
+  byId('http').hidden = false
+  resetHttp()
+  byId('http-refresh').onclick = () => httpCall('form')
+  byId('http-edit').onclick = () => {
+    if (!checking) return
+    httpMode(false)
+    if (httpRequest.value) byId('http-help').textContent = '新申请会产生新的请求号。请先确认原申请状态。'
+  }
+  byId('http-history').onclick = () => {
+    httpMode(true)
+    httpRequest.focus()
+  }
+  httpFields.oninput = () => {
+    confirmWrite.checked = false
+    byId('http-help').textContent = ''
+    if (httpForm.method === 'GET' && output.classList.contains('ready')) clearResult()
+  }
+  httpRequest.oninput = clearResult
+  window.addEventListener('studio-employee-logout', reset)
+}
+
+function post(action, session, body) {
+  return fetch('/api/apps/' + app + '/' + action, {
+    method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+    signal: AbortSignal.timeout(65000),
+    headers: {
+      Authorization: 'Bearer ' + session, 'X-Console-Tenant': tenant.value,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  })
+}
+
 fetch('/api/info', { cache: 'no-store', credentials: 'same-origin', redirect: 'error' })
   .then(response => response.ok ? response.json() : null)
   .then(info => {
-    if (info?.sso) return mountSso(info.sso)
+    if (info?.sso) {
+      mountSso(info.sso)
+      if (http && ssoToken() && !byId('submit').disabled) return httpCall('form')
+      return
+    }
     if (info?.demo !== true) return
     demo = true
     byId('demo').hidden = false
-    byId('notice').textContent = '仅使用合成数据。演示企业 ID 为 demo 或 north。'
+    byId('notice').textContent = http ? '演示使用合成数据。每次请求前可点「使用演示成员」填写一次性令牌。'
+      : '仅使用合成数据。演示企业 ID 为 demo 或 north。'
     if (!tenant.value) tenant.value = 'demo'
     offerExample()
   }).catch(() => {})
@@ -261,6 +500,7 @@ fetch('/api/info', { cache: 'no-store', credentials: 'same-origin', redirect: 'e
 byId('run').onsubmit = async event => {
   event.preventDefault()
   if (controls.disabled) return
+  if (http) return httpCall(!httpForm ? 'form' : checking ? 'status' : 'run')
   if (list) input.value = listQuery()
   if (!input.value.trim()) return input.focus()
   const session = ssoToken() || token.value.trim()
@@ -279,15 +519,9 @@ byId('run').onsubmit = async event => {
   trace.replaceChildren()
   showReceipt(requestId)
   try {
-    const response = await fetch('/api/apps/' + app + '/run', {
-      method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
-      signal: AbortSignal.timeout(65000),
-      headers: {
-        Authorization: 'Bearer ' + session, 'X-Console-Tenant': tenant.value,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ input: input.value, requestId, ...(checkpoint && { checkpoint }),
-        ...(!lookup.hidden && lookupId.value && { lookupId: lookupId.value }) }),
+    const response = await post('run', session, {
+      input: input.value, requestId, ...(checkpoint && { checkpoint }),
+      ...(!lookup.hidden && lookupId.value && { lookupId: lookupId.value }),
     })
     const result = await response.json()
     if (!response.ok) {

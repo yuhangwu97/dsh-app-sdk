@@ -11,6 +11,11 @@ import { apiKeyAction, apiKeyId, apiKeyList, apiKeyStore, changeKey, readKey, re
 export type { ConsoleApiKeyAction } from './keys.js'
 import type { StudioConnectorBinding } from './connectors.js'
 import { connectorCommand, connectorControl } from './connector-control.js'
+import { FinalHttpRefusal } from '../../connectors/http-plan.js'
+import { formFields, httpInput, type HttpBinding } from './connector-http.js'
+import { connectorWrites, type WriteRequest } from './connector-writes.js'
+import type { ReceiptConnectorContext } from '../../connectors/receipt-connector.js'
+import type { StudioContext } from './studio.js'
 import { connectorVaultState } from './connector-vault.js'
 import { extensionActions } from './extensions.js'
 import { createLibraryVectors, type LibraryVectorOptions } from './vectors.js'
@@ -262,7 +267,7 @@ function checkedReport(input: unknown) {
 }
 
 /** One store-bound tenant. Only the trusted backend may bootstrap or supply a principal. */
-export function createEnterpriseConsole(options: { tenant: string; store: CheckpointStore; studio?: StudioOptions; providers?: readonly StudioProvider[]; modelManagement?: ModelManagementOptions; templateRecipients?: readonly string[]; apiKeys?: boolean; vectors?: LibraryVectorOptions; webhooks?: StudioWebhooks; localWebhookReceiver?: boolean; connectors?: readonly StudioConnectorBinding[]; demoConnectors?: boolean; connectorDemoKey?: string }) {
+export function createEnterpriseConsole(options: { tenant: string; store: CheckpointStore; studio?: StudioOptions; providers?: readonly StudioProvider[]; modelManagement?: ModelManagementOptions; templateRecipients?: readonly string[]; apiKeys?: boolean; vectors?: LibraryVectorOptions; webhooks?: StudioWebhooks; localWebhookReceiver?: boolean; connectors?: readonly StudioConnectorBinding[]; demoConnectors?: boolean; connectorDemoKey?: string; connectorAllow?: (principal: Principal, app: string, signal: AbortSignal) => boolean | Promise<boolean> }) {
   const keysEnabled = options.apiKeys === true
   const tenant = valid(id, options.tenant)
   const targets = valid(recipients, options.templateRecipients ?? [])
@@ -284,9 +289,92 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     modelSnapshots.set(data, center)
     return center
   }
-  const control = connectorControl(tenant, options)
-  const { runtime } = control
   const store = options.store
+  const control = connectorControl(tenant, options, submitWrite)
+  const { runtime } = control
+
+  // A plugin can enqueue a proposal only for an explicitly published single-action app.
+  // The reviewer gets the original arguments. No upstream credential is stored in the proposal.
+  function activeHttp(data: Data, principal: Principal, app: string) {
+    const release = publishedRelease(data, principal, app)
+    const [step] = release.steps
+    if (release.steps.length !== 1 || step.kind !== 'plugin') deny()
+    const row = runtime(data).plans.get(step.plugin)
+    if (!row || !row.apps.includes(app) || !row.policy.authorizeList(principal)) deny()
+    if (row.plan.request.method !== 'GET' && access(data, principal).role !== 'member') deny()
+    return { row, release: release.revision }
+  }
+
+  // The principal is freshly created for this one run. Bind only an opaque fingerprint
+  // to a service-key submission, never the credential or a live authorization closure.
+  const writeKeys = new WeakMap<Principal, string>()
+  const keyBinding = (id: string, digest: string) => createHash('sha256')
+    .update(JSON.stringify(['connector-auth', tenant, id, digest])).digest('hex')
+  async function checkWrite(req: WriteRequest, reviewer?: Principal, decision?: string) {
+    const { data } = await load()
+    if (reviewer && (access(data, reviewer).role !== 'admin' || reviewer.user === req.user)) deny()
+    if (decision === 'reject') return
+    if (req.keyBinding && decision === 'approve' && (!keysEnabled || !data.apiKeys.some(key =>
+      key.digest && key.user === req.user && key.app === req.app && Date.parse(key.expiresAt) > Date.now() &&
+      keyBinding(key.id, key.digest) === req.keyBinding))) deny()
+    const principal = { tenant, user: req.user }
+    const { row, release } = activeHttp(data, principal, req.app)
+    if (row.id !== req.id || row.revision !== req.revision || release !== req.release ||
+        row.plan.request.method === 'GET' || access(data, principal).role !== 'member') deny()
+    httpInput(row, principal, req.app, req.input)
+    if (!options.connectorAllow || (await options.connectorAllow(principal, req.app, AbortSignal.timeout(5000))) !== true) deny()
+  }
+  async function performWrite(req: WriteRequest, ctx: ReceiptConnectorContext, lookup: boolean) {
+    const { row, release } = activeHttp((await load()).data, { tenant, user: req.user }, req.app)
+    if (row.id !== req.id || row.revision !== req.revision || release !== req.release) deny()
+    const { runId, idempotencyKey } = ctx
+    try {
+      const result = await control.run(row, { tenant, user: req.user }, req.app, req.input,
+        ctx.signal, ctx.checkAccess, { runId, idempotencyKey, lookup })
+      return { runId, idempotencyKey, output: JSON.stringify(result) }
+    } catch (error) {
+      if (error instanceof FinalHttpRefusal) return { runId, idempotencyKey, failed: true as const }
+      throw error
+    }
+  }
+  const writes = connectorWrites({
+    tenant, store, check: checkWrite,
+    dispatch: (request, ctx) => performWrite(request, ctx, false),
+    lookup: (request, ctx) => performWrite(request, ctx, true),
+  })
+  async function submitWrite(row: HttpBinding, ctx: StudioContext, input: string): Promise<string> {
+    const live = activeHttp((await load()).data, ctx.principal, ctx.app)
+    if (live.row.revision !== row.revision || live.row.id !== row.id) deny()
+    const binding = writeKeys.get(ctx.principal)
+    const result = await writes.submit({ user: ctx.principal.user, app: ctx.app, id: row.id,
+      ...(binding && { keyBinding: binding }),
+      revision: row.revision, release: live.release, requestId: ctx.requestId, input }, ctx.checkAccess, ctx.signal)
+    return JSON.stringify({ status: result.status, runId: result.runId, requestId: result.requestId,
+      ...(result.output && { result: JSON.parse(result.output) }) })
+  }
+
+  async function inspectHttp(caller: Principal | string, app: string, requestId: string | undefined,
+    authorize: (who: Principal, app: string, signal: AbortSignal) => boolean | Promise<boolean>, signal: AbortSignal) {
+    const data = (await load()).data
+    const who = typeof caller === 'string' ? { tenant, user: readKey(tenant, data.apiKeys, caller, app).user } : identity(caller)
+    const { row, release } = activeHttp(data, who, app)
+    const check = async () => {
+      signal.throwIfAborted()
+      if ((await authorize(who, app, signal)) !== true) deny()
+      const next = (await load()).data
+      if (typeof caller === 'string' && (!keysEnabled || readKey(tenant, next.apiKeys, caller, app).user !== who.user ||
+          access(next, who).role !== 'member')) deny()
+      const current = activeHttp(next, who, app)
+      if (current.release !== release || current.row.revision !== row.revision) deny()
+    }
+    await check()
+    if (requestId === undefined) return { name: row.name, method: row.plan.request.method, revision: release,
+      fields: formFields(row.plan), list: row.plan.request.list }
+    const value = await writes.status(who, app, requestId, check)
+    await check()
+    return { requestId, status: value.status, runId: value.runId,
+      ...(value.output && { result: JSON.parse(value.output) }) }
+  }
   const vectors = createLibraryVectors(options.vectors)
   const hooks = webhookCenter(tenant, store, options.webhooks, options.localWebhookReceiver)
   const recovery = recoveryCenter(store, options.studio?.recovery)
@@ -452,6 +540,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       runs: role === 'admin' || role === 'auditor' ? data.runs : undefined,
       connectors: role === 'admin' ? runtime(data).connectors.catalog : undefined,
       ...(role === 'admin' ? control.view(data) : {}),
+      ...(role === 'admin' && data.connectorVault && { connectorWrites: await writes.view() }),
       library: role === 'admin' ? { ...data.library, vectors: vectors.info } : undefined,
       ...(hooks.enabled && role === 'admin' ? { webhooks: await hooks.view(data.webhooks) } : {}),
       templates: role === 'admin' ? data.templates : undefined,
@@ -467,7 +556,21 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
   }
   async function manageConnector(who: Principal, payload: unknown, guard?: () => Promise<void>, signal?: AbortSignal) {
     const cmd = valid(connectorCommand, payload)
+    if (cmd.type === 'reviewWrite') {
+      const checkAdmin = async () => {
+        await guard?.()
+        if (access((await load()).data, who).role !== 'admin') deny()
+      }
+      await checkAdmin()
+      const result = await writes.review(who, cmd.runId, cmd.decision, checkAdmin, signal)
+      return { ok: true, status: result.status, runId: result.runId }
+    }
     const pluginId = 'connector-' + cmd.id
+    if (cmd.type === 'publish' || cmd.type === 'rollback' || cmd.type === 'disable') {
+      if (access((await load()).data, who).role !== 'admin') deny()
+      if ((await writes.view()).some(o => o.id === cmd.id && o.status === 'running'))
+        throw new AppError('MISSING_RECEIPT')
+    }
     if (cmd.type === 'probe') {
       const checkAccess = async () => {
         await guard?.()
@@ -477,7 +580,9 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         requireRunning(data)
         return data
       }
-      const { plugin, app } = control.pending(await checkAccess(), cmd.id)
+      const snapshot = await checkAccess()
+      const { plugin, app, dryRun } = control.pending(snapshot, cmd.id)
+      if (dryRun && !snapshot.members.some(m => m.id === cmd.user && m.role === 'member')) deny()
       const value = await plugin.execute({
         principal: { tenant, user: cmd.user }, app, input: cmd.input,
         requestId: randomUUID(), nodeId: 'connector-probe', instruction: '',
@@ -489,7 +594,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         if (user.role !== 'admin' || data.version !== cmd.version) conflict()
         record(data, user.id, 'connectorProbe', cmd.id)
       }, guard)
-      return { ok: true, version, count: Array.isArray(row?.items) ? row.items.length : 1 }
+      return { ok: true, version, dryRun, count: dryRun ? 0 : Array.isArray(row?.items) ? row.items.length : 1 }
     }
     const version = await write(who, (data, user) => {
       if (user.role !== 'admin') deny()
@@ -783,6 +888,14 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       failed = await hooks.failed(cmd.id)
     }
     // Stage before CAS, then revalidate both membership and tenant version in write().
+    // A pending approval can be rejected after a release change, a dispatched write still
+    // needs the exact original release to reconcile its receipt. Never block emergency revocation.
+    if ((cmd.type === 'flow' && cmd.publish) || cmd.type === 'rollout' || cmd.type === 'promote' ||
+        cmd.type === 'rollback' || cmd.type === 'cancelRollout' || cmd.type === 'unpublish') {
+      if (access((await load()).data, who).role !== 'admin') deny()
+      if ((await writes.view()).some(o => o.app === cmd.id && o.status === 'running'))
+        throw new AppError('MISSING_RECEIPT')
+    }
     // Failed or stale requests may only populate the host's immutable artifact cache.
     if (cmd.type === 'pluginInstall' || cmd.type === 'pluginUpgrade') {
       const { data } = await load()
@@ -967,7 +1080,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
               const scope = queries.get(cmd.connector)
               if (cmd.template !== 'connector-lookup' || cmd.knowledge || !scope ||
                 (scope !== 'demo' && !scope.includes(cmd.id))) deny()
-              const steps = [{ kind: 'plugin' as const, plugin: cmd.connector, label: '查询单据', instruction: '' }]
+              const steps = [{ kind: 'plugin' as const, plugin: cmd.connector, label: runtime(data).writes.has(cmd.connector) ? '申请业务写入' : '查询单据', instruction: '' }]
               studio.dependencies(steps, data.studio)
               data.apps.push({ id: cmd.id, name: cmd.name, enabled: true, budget: cmd.budget })
               data.studio.installed.push({ id: cmd.id, template: cmd.template, steps })
@@ -1319,6 +1432,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     await checkSession()
     const { data } = await load()
     const active = release(data)
+    if (credential) writeKeys.set(p, keyBinding(credential.id, credential.digest))
+    if (request.expectedRevision !== undefined && request.expectedRevision !== active.revision) conflict()
     const { studio } = runtime(data)
     const protectedKnowledge = studio.knowledgeSource(active.steps, request.id, active.knowledgePin)?.knowledge
     const usesLibrary = active.steps.some(step => step.kind === 'subflow'
@@ -1462,6 +1577,6 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       await active
     }
   }
-  return Object.freeze({ tenant, queueScope, recoveryEnabled: !!options.studio?.recovery, startWebhooks, receiveWebhook, flushWebhooks, bootstrap, inspect, sharedTemplates, view, apply, submit, decision, grant, reserve, settle, runStudio, runPublished, manageApiKey, manageModel, manageConnector, runWithApiKey, evaluate })
+  return Object.freeze({ tenant, queueScope, recoveryEnabled: !!options.studio?.recovery, startWebhooks, receiveWebhook, flushWebhooks, bootstrap, inspect, sharedTemplates, view, apply, submit, decision, grant, reserve, settle, runStudio, runPublished, manageApiKey, manageModel, manageConnector, inspectHttp, runWithApiKey, evaluate })
 }
 export type EnterpriseConsole = ReturnType<typeof createEnterpriseConsole>

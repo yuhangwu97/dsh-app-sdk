@@ -46,8 +46,8 @@ small { display: block; color: #5d736e; font-size: 12px }
 #output .list-scroll { max-height: 28rem; overflow: auto; white-space: normal }
 #output table { width: 100%; text-align: left; border-collapse: collapse; font-size: 14px }
 #output caption { text-align: left; color: #006f58; margin-bottom: 6px }
-#output th, #output td { white-space: pre-wrap; word-break: normal; overflow-wrap: anywhere; min-width: 6em; padding: 7px 10px; border-bottom: 1px solid #dce9e5 }
-#output th { background: #e0efea; position: sticky; top: 0 }
+#output th, #output td { white-space: pre-wrap; word-break: normal; overflow-wrap: anywhere; min-width: 3.2em; padding: 7px 9px; border-bottom: 1px solid #dce9e5 }
+#output th { white-space: nowrap; background: #e0efea; position: sticky; top: 0 }
 #input.single { min-height: 48px; resize: vertical }
 #output dl { margin: 0; display: grid; grid-template-columns: minmax(6em, 35%) minmax(0, 1fr); gap: 8px 14px; overflow-wrap: anywhere }
 #output dt { color: #446660; font-weight: 600 }
@@ -82,3 +82,29 @@ small { display: block; color: #5d736e; font-size: 12px }
 #mode-hint, #original { margin-top: 10px }
 #request-id { font: 13px/1.6 ui-monospace, monospace }
 #receipt code { user-select: all }
+#http { margin-top: 18px; border-top: 1px solid #e1ece8 }
+#http .row { flex-wrap: wrap; margin-top: 12px }
+#http-version { font-size: 13px; color: #196956 }
+#http-refresh { color: #006f58; background: none; margin: 0; padding: 0; width: auto; font-size: 13px }
+#http-refresh:hover { text-decoration: underline }
+#http-tabs { display: flex; padding: 4px; border-radius: 10px; background: #edf4f1; margin-top: 12px }
+#http-tabs button { flex: 1; background: transparent; color: #516963; margin: 0; padding: 6px }
+#http-tabs button[aria-pressed=true] { color: #006f58; background: white; box-shadow: 0 1px 5px #15373216; border-radius: 7px }
+#http-fields label, #http-lookup label { display: block; margin-top: 13px }
+#http-fields small { display: inline; margin-left: 7px; font-weight: 400 }
+#http-fields select {
+  width: 100%; font: inherit; padding: 10px 12px; color: inherit; background: white;
+  margin-top: 6px; border: 1px solid #cadad6; border-radius: 9px;
+}
+#http-lookup small, #http-help:not(:empty) { margin-top: 8px }
+#http-help { color: #875307 }
+#http-request { font: 13px/1.65 ui-monospace, monospace }
+#http-consent {
+  display: flex; align-items: flex-start; gap: 9px; margin-top: 16px; padding: 12px;
+  color: #64461a; background: #fff6e5; border-radius: 9px; font-size: 13px; cursor: pointer;
+}
+#http-confirm { flex-shrink: 0; width: 16px; height: 16px; margin: 3px 0 0; accent-color: #006f58 }
+#status.pending { background: #fff6e5; color: #875307 }
+@media (max-width: 720px) {
+  #http-fields select, #http-request { font-size: 16px }
+}

@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
 import { invalid } from '../../connectors/base.js'
+import { httpPlan } from '../../connectors/http-plan.js'
+import { httpOperations, type HttpBinding, type SubmitWrite } from './connector-http.js'
 import { mappingFields } from '../../connectors/mapped.js'
 import { inspectConnectorApi } from '../../connectors/openapi.js'
 import { connectorAccess, connectorAuthHeader, connectorPolicy } from './connector-policy.js'
@@ -10,15 +12,18 @@ import { studioRuntime, type StudioOptions } from './studio.js'
 
 type State = { connectorVault?: z.infer<typeof connectorVaultState>
   members: { id: string; role: string; department: string; active: boolean }[] }
-const config = z.strictObject({
+const core = {
   kind: z.literal('openapi'), id: connectorFields.id, name: connectorFields.name,
   apps: connectorFields.apps, baseURL: z.string().url().max(2048).regex(/^https:\/\/[^\\\s@?#]+$/),
-  access: connectorAccess, authHeader: connectorAuthHeader, ...mappingFields,
-})
+  access: connectorAccess, authHeader: connectorAuthHeader,
+}
+const config = z.union([z.strictObject({ ...core, ...mappingFields }), z.strictObject({ ...core, plan: httpPlan })])
 const demoOrigin = 'https://example.invalid'
 const subject = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
 const command = { id: connectorFields.id, version: z.int().positive() }
 export const connectorCommand = z.union([
+  z.strictObject({ version: command.version, type: z.literal('reviewWrite'), runId: z.string().min(1).max(200),
+    decision: z.enum(['approve', 'reject', 'reconcile']) }),
   z.strictObject({ ...command, type: z.literal('draft'), config, token: z.string().max(8192).optional() }),
   z.strictObject({ ...command, type: z.literal('probe'), user: subject, input: z.string().min(1).max(2000) }),
   z.strictObject({ ...command, type: z.enum(['publish', 'rollback']), activate: z.boolean().optional() }),
@@ -30,9 +35,10 @@ type Version = { config: Record<string, unknown>; token: string; revision: strin
 export function connectorControl(tenant: string, options: {
   studio?: StudioOptions; connectors?: readonly StudioConnectorBinding[]; demoConnectors?: boolean
   connectorDemoKey?: string; modelManagement?: { key: string; connectorOrigins?: readonly string[] }
-}) {
+}, submit: SubmitWrite) {
   const fixed = options.connectors ?? []
   const demo = options.demoConnectors === true
+  const http = httpOperations(demo, submit)
   const key = demo ? options.connectorDemoKey : options.modelManagement?.key
   const hosts = new Set(demo ? [demoOrigin] : options.modelManagement?.connectorOrigins ??
     fixed.flatMap(row => row.kind === 'openapi' ? [new URL(row.baseURL).origin] : []))
@@ -61,32 +67,48 @@ export function connectorControl(tenant: string, options: {
     if (!vault) throw new AppError('NOT_CONFIGURED')
     return vault
   }
-  function binding(snapshot: Version, data: State): StudioConnectorBinding {
+  function binding(snapshot: Version, data: State): StudioConnectorBinding | HttpBinding {
     const parsed = config.safeParse(snapshot.config)
     if (!parsed.success) invalid()
     const { access, ...row } = parsed.data
     if (!original.has(row.id) && fixed.some(item => item.id === row.id)) throw new AppError('REVISION_CONFLICT')
     if (!hosts.has(new URL(row.baseURL).origin)) throw new AppError('DENIED')
-    if (demo && (row.baseURL !== demoOrigin || !['getTicket', 'listTickets'].includes(row.operationId))) invalid()
+    if (demo && (row.baseURL !== demoOrigin || (!('plan' in row) && !['getTicket', 'listTickets'].includes(row.operationId)))) invalid()
     if (!row.authHeader && !/^[A-Za-z0-9._~+/-]+=*$/.test(snapshot.token)) invalid()
     const policy = connectorPolicy(tenant, access, data.members)
+    if ('plan' in row) {
+      if (access.mode === 'records' && row.plan.request.method === 'POST') invalid()
+      return { ...row, policy, revision: snapshot.revision, token: snapshot.token }
+    }
     allowConnectorList(policy.authorize, policy.authorizeList)
     return { ...row, revision: snapshot.revision, token: () => snapshot.token, authorize: policy.authorize }
   }
-  function build(bindings: readonly StudioConnectorBinding[]) {
+  function build(rows: readonly (StudioConnectorBinding | HttpBinding)[]) {
+    if (rows.length > 48) throw new AppError('QUOTA_EXCEEDED')
+    const bindings = rows.filter((row): row is StudioConnectorBinding => !('plan' in row))
     const connectors = createStudioConnectors({ tenant, bindings, demo })
+    const plans = new Map<string, HttpBinding>()
+    const writes = new Set<string>()
+    for (const row of rows) {
+      if (!('plan' in row)) continue
+      const { entry, catalog } = http.plugin(row)
+      plans.set(entry.id, row)
+      if (row.plan.request.method !== 'GET') writes.add(entry.id)
+      connectors.plugins.push(entry)
+      connectors.catalog.unshift(catalog)
+    }
     const queries = new Map<string, readonly string[] | 'demo'>()
     const receipts = new Map<string, readonly string[] | 'demo'>()
     for (const { kind, binding } of connectors.catalog) {
       if (!binding || !['order', 'expense', 'openapi', 'demo'].includes(kind)) continue
       const scope = kind === 'demo' ? 'demo' : [...binding.apps]
       queries.set(binding.plugin, scope)
-      if (!binding.mapping?.array) receipts.set(binding.plugin, scope)
+      if (!binding.http && !binding.mapping?.array) receipts.set(binding.plugin, scope)
     }
     const studio = studioRuntime(tenant, {
       ...options.studio, plugins: [...(options.studio?.plugins ?? []), ...connectors.plugins],
-    }, receipts)
-    return { studio, connectors, queries }
+    }, receipts, writes)
+    return { studio, connectors, queries, plans, writes }
   }
   const base = build(fixed)
   // A run and its authorization checks use the same immutable version as their loaded tenant snapshot.
@@ -106,21 +128,25 @@ export function connectorControl(tenant: string, options: {
   }
   function pending(data: State, id: string) {
     const row = binding(available().pending(data.connectorVault, id), data)
+    if ('plan' in row) return { plugin: http.plugin(row, true).entry, app: row.apps[0], dryRun: row.plan.request.method !== 'GET' }
     const { plugins } = createStudioConnectors({ tenant, bindings: [row], demo })
     const plugin = plugins.find(item => item.id === 'connector-' + id)
     if (!plugin) invalid()
-    return { plugin, app: row.apps[0] }
+    return { plugin, app: row.apps[0], dryRun: false }
   }
-  function change(data: State, command: Exclude<Command, { type: 'probe' }>, actor: string) {
+  function change(data: State, command: Exclude<Command, { type: 'probe' | 'reviewWrite' }>, actor: string) {
     const { id, type } = command
     const previous = data.connectorVault?.find(item => item.id === id)
     const inherited = !previous?.live && !previous?.previous && original.get(id)
     if (command.type === 'draft') {
       // Never retain unrelated paths, credentials, examples, extensions or document metadata.
-      const operations = inspectConnectorApi(command.config.spec)
-      const op = operations[0]
-      if (operations.length !== 1 || !op || 'reason' in op || op.id !== command.config.operationId) invalid()
-      const safe = { ...command.config, spec: op.spec }
+      let safe = command.config
+      if (!('plan' in safe)) {
+        const operations = inspectConnectorApi(safe.spec)
+        const op = operations[0]
+        if (operations.length !== 1 || !op || 'reason' in op || op.id !== safe.operationId) invalid()
+        safe = { ...safe, spec: op.spec }
+      }
       let token = demo ? 'studio-demo-placeholder' : command.token
       if (!token && inherited && !previous?.draft) {
         const prior = available().active([inherited])[0]
@@ -159,5 +185,5 @@ export function connectorControl(tenant: string, options: {
     }
     return { connectorVault: rows, connectorHosts: [...hosts] }
   }
-  return { runtime, view, change, pending }
+  return { runtime, view, change, pending, run: http.run }
 }

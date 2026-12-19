@@ -244,7 +244,8 @@ function describe(item: Manifest, available: boolean) {
 function deny(): never { throw new AppError('DENIED') }
 
 export function studioRuntime(tenant: string, options: StudioOptions = {},
-  receiptReads: ReadonlyMap<string, readonly string[] | 'demo'> = new Map()) {
+  receiptReads: ReadonlyMap<string, readonly string[] | 'demo'> = new Map(),
+  approvalWrites: ReadonlySet<string> = new Set()) {
   const { agent, knowledge, knowledgeRegistry } = options
   const local = markdownKnowledge()
   for (const doc of options.previewDocuments ?? [])
@@ -279,6 +280,8 @@ export function studioRuntime(tenant: string, options: StudioOptions = {},
     for (const step of steps) {
       const plugin = step.kind === 'plugin' ? step.plugin : step.kind === 'knowledgeAnswer' ? step.lookup : undefined
       if (!plugin) continue
+      // A pending approval is never a completed step that subsequent nodes may consume.
+      if (approvalWrites.has(plugin) && (steps.length !== 1 || step.kind !== 'plugin')) deny()
       const item = resolve(plugin, data)
       if (!item?.available || !data.grants.some(g => g.id === item.id && g.pin === item.pin)) deny()
       result.set(item.id, item.pin)

@@ -55,7 +55,7 @@ function distinct(keys: string[]) {
   return new Set(keys.map(k => k.toLowerCase())).size === keys.length
 }
 
-function identityField(key: string, owner: Mapping['owner']) {
+export function identityField(key: string, owner: Mapping['owner']) {
   const compact = (value: string) => value.replace(/[_.-]/g, '').toLowerCase()
   // Also recognize identity keys in nested objects, e.g. meta.employeeId or meta.employee.id.
   const parts = key.split('.')

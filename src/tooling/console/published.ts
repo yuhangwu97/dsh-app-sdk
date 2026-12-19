@@ -5,6 +5,7 @@ import { AppError, type Code } from '../../contracts/errors.js'
 import { identity, type Principal } from '../../contracts/principal.js'
 import type { EnterpriseConsole } from './console.js'
 import { keyPrefix } from './keys.js'
+import { z } from 'zod'
 import { invocation } from './studio.js'
 
 export interface PublishedAppHttpOptions {
@@ -60,16 +61,20 @@ async function readInput(req: IncomingMessage) {
   if (raw === null) return null
   try {
     const data = JSON.parse(raw)
-    return runBody.parse(data)
+    // A direct HTTP client may submit an object without escaping JSON into a string.
+    const structured = !!data?.input && typeof data.input === 'object' && !Array.isArray(data.input)
+    if (structured) data.input = JSON.stringify(data.input)
+    return { structured, command: runBody.parse(data) }
   } catch {
     throw new AppError('INVALID_INPUT')
   }
 }
 
-function runResponse(requestId: string, result: Awaited<ReturnType<EnterpriseConsole['runPublished']>>) {
+function runResponse(requestId: string, result: Awaited<ReturnType<EnterpriseConsole['runPublished']>>, structured: boolean) {
   const { output, trace, revision, approvalId, checkpoint, citations, businessReceipt } = result
   return {
     requestId, output, revision, approvalId,
+    ...(structured && { data: JSON.parse(output) }),
     trace: trace.map(({ id, kind, label }) => ({ id, kind, label })),
     ...(checkpoint && { checkpoint }),
     ...(businessReceipt && { businessReceipt }),
@@ -118,7 +123,7 @@ export function createPublishedAppHandler({
         return reply(403, { code: 'DENIED' })
       const path = req.url ?? ''
       // External embedding is restricted by frame-ancestors. Only the empty shell can be framed.
-      const page = /^\/apps\/[\w-]{1,64}(?:\?tenant=[\w-]{1,64}(?:&lookup=(?:expense|order|record|single|listp?f?i?))?)?$/.test(path)
+      const page = /^\/apps\/[\w-]{1,64}(?:\?tenant=[\w-]{1,64}(?:&lookup=(?:expense|order|record|single|http|listp?f?i?))?)?$/.test(path)
       const asset = page ? ['published.html', 'text/html'] : files.get(path)
       if (!page) res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
       if (req.method === 'GET' && asset) {
@@ -148,7 +153,8 @@ export function createPublishedAppHandler({
           'x-dsh-signature': h['x-dsh-signature'][0],
         }, raw, allow, deadline))
       }
-      const app = path.match(/^\/api\/apps\/([\w-]{1,64})\/run$/)?.[1]
+      const target = path.match(/^\/api\/apps\/([\w-]{1,64})\/(run|form|status)$/)
+      const app = target?.[1]
       if (!app || req.method !== 'POST') return reply(404, { code: 'NOT_FOUND' })
 
       const headers = req.headersDistinct
@@ -161,19 +167,43 @@ export function createPublishedAppHandler({
         return reply(415, { code: 'INVALID_INPUT' })
       if (Number(req.headers['content-length']) > 65536)
         return reply(413, { code: 'INVALID_INPUT' })
-      const input = await readInput(req)
-      if (!input) return reply(413, { code: 'INVALID_INPUT' })
+      const inspect = target?.[2] !== 'run'
+      let requestId: string | undefined
+      if (inspect) {
+        const raw = await readRaw(req)
+        if (raw === null) return reply(413, { code: 'INVALID_INPUT' })
+        try {
+          const data = JSON.parse(raw)
+          if (target?.[2] === 'status') requestId = z.strictObject({ requestId: invocation.shape.requestId }).parse(data).requestId
+          else z.strictObject({}).parse(data)
+        } catch { throw new AppError('INVALID_INPUT') }
+      }
+      const parsed = inspect ? undefined : await readInput(req)
+      if (parsed === null) return reply(413, { code: 'INVALID_INPUT' })
+      const input = parsed?.command
+      const structured = parsed?.structured ?? false
       const client = new AbortController()
       res.on('close', () => client.abort())
       const signal = AbortSignal.any([client.signal, deadline])
+      // Object input is reserved for independent HTTP actions. Pin the form revision even
+      // when a caller omitted it, so a concurrent publish cannot change the selected action.
+      async function pinForm(admin: EnterpriseConsole, caller: string | Principal, check: typeof allow) {
+        if (!structured || !input) return
+        if (input.checkpoint || input.lookupId || !app) throw new AppError('INVALID_INPUT')
+        const form = await admin.inspectHttp(caller, app, undefined, check, signal)
+        if (!form.revision) throw new AppError('DENIED')
+        input.expectedRevision ??= form.revision
+      }
       const expected = headers['x-console-tenant']
       if (token.startsWith(keyPrefix)) {
         const tenant = token.slice(keyPrefix.length).split('.')[0]
         const admin = registry.get(tenant)
         if (!admin || expected?.length !== 1 || expected[0] !== tenant)
           return reply(403, { code: 'DENIED' })
+        if (!input) return reply(200, await admin.inspectHttp(token, app, requestId, allow, signal))
+        await pinForm(admin, token, allow)
         const result = await admin.runWithApiKey(token, { id: app, ...input }, allow, signal)
-        return reply(200, runResponse(input.requestId, result))
+        return reply(200, runResponse(input.requestId, result, structured))
       }
       const resolve = async () => {
         signal.throwIfAborted()
@@ -191,11 +221,13 @@ export function createPublishedAppHandler({
         return fresh?.tenant === who.tenant && fresh.user === who.user &&
           (await allow(who, app, signal)) === true
       }
+      if (!input) return reply(200, await admin.inspectHttp(who, app, requestId, authorize, signal))
+      await pinForm(admin, who, authorize)
       const result = await admin.runPublished(who, { id: app, ...input }, authorize, signal,
         input.checkpoint ? createHash('sha256').update(token).digest('hex') : undefined)
       if (!(await authorize())) return reply(403, { code: 'DENIED' })
       signal.throwIfAborted()
-      reply(200, runResponse(input.requestId, result))
+      reply(200, runResponse(input.requestId, result, structured))
     } catch (error) {
       if (res.destroyed || res.headersSent) return
       const code = deadline.aborted ? 'ABORTED'

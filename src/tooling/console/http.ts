@@ -97,6 +97,13 @@ const files = new Map([
   ['/operations.js', ['operations.js', 'text/javascript']],
   ['/operations.css', ['operations.css', 'text/css']],
   ['/connectors.js', ['connectors.js', 'text/javascript']],
+  ['/connector-review.js', ['connector-review.js', 'text/javascript']],
+  ['/http-designer.js', ['http-designer.js', 'text/javascript']],
+  ['/http-import.js', ['http-import.js', 'text/javascript']],
+  ['/http-templates.js', ['http-templates.js', 'text/javascript']],
+  ['/http-market.js', ['http-market.js', 'text/javascript']],
+  ['/http-designer.css', ['http-designer.css', 'text/css']],
+  ['/http-market.css', ['http-market.css', 'text/css']],
   ['/connectors.css', ['connectors.css', 'text/css']],
   ['/connector-designer.js', ['../../examples/templates/configure/designer.js', 'text/javascript']],
   ['/connector-designer.css', ['../../examples/templates/configure/designer.css', 'text/css']],
@@ -334,6 +341,7 @@ function handler(
           return reply(403, { code })
         case 'QUOTA_EXCEEDED':
         case 'REVISION_CONFLICT':
+        case 'MISSING_RECEIPT':
         case 'PLUGIN_CAPABILITY_MISSING':
         case 'PLUGIN_CONFLICT':
           return reply(409, { code })
@@ -448,6 +456,7 @@ export async function startConsoleDemo(port = 0, studioOnly = false, appPort = 0
     vectors: { provider: 'local', mode: 'hybrid' } as const,
     demoConnectors: true, localWebhookReceiver: true,
     connectorDemoKey: randomBytes(32).toString('hex'),
+    connectorAllow: (principal: Principal) => principal.user === 'yan',
     webhooks: { targets: [{ id: 'summary-notify', name: '会议纪要回执', app: 'summary',
       url: 'https://local.invalid/', secret: randomBytes(32).toString('hex') }] },
   } : {}

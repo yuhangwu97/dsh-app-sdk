@@ -2,9 +2,11 @@
 
 Administrators can filter read-only integrations by category, name, field and approval status in 连接器市场. The backend fixes each destination, credential and resource policy. A workflow can use a provisioned single-record or list query.
 
-## Configure an API in a running Studio
+For multi-filter reads, two-step GET, approved writes and the DSH package directory, see the [HTTP designer and API contract](http-actions.zh-CN.md) in Chinese. Use 连接器市场 → 模板市场 to start with one of seven editable contracts. A published HTTP app exposes POST endpoints under `/api/apps/{app}` for `form`, `run` and write `status`. The following sections cover the read-only OpenAPI mode.
 
-Open **连接器市场 → 新建连接器** as an administrator. To try the feature locally, start the generated project with `npm run studio`. Its two built-in ticket operations use synthetic data in memory. The local demo never connects to an external endpoint.
+## Configure a read-only API in a running Studio
+
+Open **连接器市场 → OpenAPI 查询** as an administrator. To try the feature locally, start the generated project with `npm run studio`. Its two built-in ticket operations use synthetic data in memory. The local demo never connects to an external endpoint.
 
 1. Import a redacted OpenAPI 3.0/3.1 JSON or YAML file. Without one, enter the GET path, query parameters and a redacted JSON response in the manual builder. It extracts a schema in the browser. You can also use the `getTicket` or `listTickets` example.
 2. Map the record ID and session identity. For lists, map a page number or offset, page size, and optionally one filter. Select three ownership fields and up to 16 scalar output fields. For instance, map `customer.name` to `customer_name`. Check the preview with synthetic data.

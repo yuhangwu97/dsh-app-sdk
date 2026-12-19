@@ -1,4 +1,14 @@
 @import url("/connector-designer.css");
+@import url("/http-designer.css");
+@import url("/http-market.css");
+.cx-designer.cx-http{width:min(96vw,1080px)}
+.cx-http-footer{position:sticky;bottom:0;z-index:2;display:flex;gap:12px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);background:white;padding:12px 0}
+.cx-http-footer button{flex-shrink:0}
+.cx-order-item,.cx-confirm{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.cx-order-item small,.cx-order details small{display:block;overflow-wrap:anywhere;margin-top:5px}
+.cx-order .cx-confirm{justify-content:start;display:flex;font-size:14px}
+.cx-order .cx-confirm input{width:16px;height:16px}
+.cx-order .detail{overflow-wrap:anywhere}
 .cx-openapi{background:#e5eeff;color:#245694}
 .cx-intro{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:18px;flex-wrap:wrap}
 .cx-intro small{display:block;margin-top:5px}

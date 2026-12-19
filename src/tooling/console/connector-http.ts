@@ -1,0 +1,109 @@
+import { AppError } from '../../contracts/errors.js'
+import type { Principal } from '../../contracts/principal.js'
+import { invalid } from '../../connectors/base.js'
+import { httpTargetId, parseHttpInputs, runHttpPlan, type HttpPlan, type HttpPlanContext } from '../../connectors/http-plan.js'
+import type { StudioContext, StudioPlugin } from './studio.js'
+import type { StudioConnectorListing } from './connectors.js'
+import type { connectorPolicy } from './connector-policy.js'
+
+export type HttpBinding = {
+  id: string; name: string; apps: string[]; revision: string; plan: HttpPlan
+  baseURL: string; authHeader?: string; token: string
+  policy: ReturnType<typeof connectorPolicy>
+}
+
+export type SubmitWrite = (row: HttpBinding, ctx: StudioContext, input: string) => Promise<string>
+function deny(): never { throw new AppError('DENIED') }
+
+export function formFields(plan: HttpPlan) {
+  const fields = new Map<string, { name: string; type: string; required: boolean }>()
+  for (const step of [plan.before, plan.request]) for (const p of step?.params ?? []) {
+    if (p.from !== 'input' || !p.value) continue
+    const previous = fields.get(p.value)
+    fields.set(p.value, { name: p.value, type: p.type, required: p.required || !!previous?.required })
+  }
+  return [...fields.values()]
+}
+
+export function httpInput(row: HttpBinding, principal: Principal, app: string, input: string) {
+  if (!row.apps.includes(app) || !row.policy.authorizeList(principal)) deny()
+  let raw: unknown
+  try { raw = JSON.parse(input) } catch { invalid() }
+  const parsed = parseHttpInputs(row.plan, raw)
+  const { method } = row.plan.request
+  const id = method === 'GET' ? undefined : httpTargetId(row.plan, parsed)
+  if (method !== 'GET' && id !== undefined && !row.policy.authorize(principal, String(id))) deny()
+  return parsed
+}
+
+// Local Studio uses the very same request binding, projection and receipt validation as HTTPS.
+// No URL is fetched and no production credential can enter the synthetic response.
+export function httpOperations(demo: boolean, submit: SubmitWrite) {
+  const receipts = new Map<string, unknown>()
+  function run(row: HttpBinding, principal: Principal, app: string, input: string,
+    signal: AbortSignal, checkAccess: () => Promise<void>, write?: HttpPlanContext['write']) {
+    const values = httpInput(row, principal, app, input)
+    const identity = { tenantId: principal.tenant, employeeId: principal.user }
+    const simulate: NonNullable<HttpPlanContext['demo']> = ({ step, params }) => {
+      if (step === 'receipt') return write && receipts.get(write.idempotencyKey)
+      if (step === 'before') return { data: { ...identity, id: 'C42', customerId: 'C42' } }
+      if (write) {
+        const { runId, idempotencyKey } = write
+        const data = { ...identity, id: values.id ?? 'B-' + runId.slice(-8), status: 'accepted',
+          title: values.title ?? values.reason ?? '已受理', amount: values.amount ?? 0 }
+        const result = { runId, idempotencyKey, status: 'completed', data }
+        if (receipts.size >= 512) throw new AppError('QUOTA_EXCEEDED')
+        if (receipts.has(idempotencyKey)) return receipts.get(idempotencyKey)
+        receipts.set(idempotencyKey, result)
+        return result
+      }
+      const items = ['open', 'closed', 'open'].map((status, i) => ({
+        ...identity, id: values.id ?? 'T' + (i + 1), status, priority: i === 1 ? 'normal' : 'high',
+        customer: { name: '  示例客户 ' + (i + 1) + '  ' }, customerId: params.customerId ?? 'C42',
+        amount: String(120 + i), title: '工单 ' + (i + 1),
+      })).filter(item => (!values.status || item.status === values.status) &&
+        (!values.priority || item.priority === values.priority))
+      return { data: row.plan.request.list ? { records: items } : items[0] }
+    }
+    return runHttpPlan(row.plan, values, {
+      principal, signal, checkAccess, write, baseURL: row.baseURL, token: row.token,
+      authHeader: row.authHeader, authorize: id => row.policy.authorize(principal, id),
+      ...(demo && { demo: simulate }),
+    })
+  }
+
+  function plugin(row: HttpBinding, probe = false) {
+    const { id, name, revision, apps, plan } = row
+    const { method, path, list, outputs } = plan.request
+    const writing = method !== 'GET'
+    const fields = formFields(plan).map(field => field.name)
+    const summary = writing ? method + ' · 管理员批准后执行，按原请求号核对回执' :
+      (plan.before ? '两步 GET 查询，使用前一步选定的结果' : 'GET · 只读查询')
+    const entry: StudioPlugin = {
+      id: 'connector-' + id, name, version: '1.0.0-' + revision,
+      summary, tools: ['http_' + id], refreshOnResume: !writing,
+      async execute(ctx) {
+        const { principal, app, input, signal, checkAccess } = ctx
+        await checkAccess()
+        if (writing) {
+          const args = httpInput(row, principal, app, input)
+          // Draft validation must never submit an approval request or contact a business system.
+          if (probe) return JSON.stringify({ validated: true })
+          return submit(row, ctx, JSON.stringify(args))
+        }
+        const data = await run(row, principal, app, input, signal, checkAccess)
+        await checkAccess()
+        const text = JSON.stringify(Array.isArray(data) ? { items: data } : data)
+        if (text.length > 16000) throw new AppError('INVALID_OUTPUT')
+        return text
+      },
+    }
+    const catalog: StudioConnectorListing = {
+      kind: 'openapi', title: name, summary, category: writing ? '业务写入' : '业务查询',
+      input: fields.join('、') || '无业务输入', output: outputs.map(column => column.alias),
+      binding: { name, apps, plugin: entry.id, revision, http: { method, path, list, fields, chained: !!plan.before } },
+    }
+    return { entry, catalog }
+  }
+  return { plugin, run }
+}

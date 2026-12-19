@@ -36,6 +36,29 @@
           </div>
           <textarea id="input" rows="6" required maxlength="2000" placeholder="输入问题或待处理的文本"></textarea>
           <div id="list-inputs" hidden></div>
+          <div id="http" hidden>
+            <div id="http-description" class="row">
+              <strong id="http-version"></strong>
+              <button type="button" id="http-refresh" hidden>刷新表单</button>
+            </div>
+            <div id="http-tabs" role="group" aria-label="办理方式" hidden>
+              <button type="button" id="http-edit" aria-pressed="true">填写申请</button>
+              <button type="button" id="http-history" aria-pressed="false">查询原申请</button>
+            </div>
+            <fieldset id="http-editor" disabled hidden>
+              <div id="http-fields"></div>
+              <label id="http-consent" hidden>
+                <input id="http-confirm" type="checkbox">
+                <span>已核对以上内容，确认提交审批。另一位管理员批准后才会执行业务操作。</span>
+              </label>
+            </fieldset>
+            <fieldset id="http-lookup" disabled hidden>
+              <label for="http-request">原请求号</label>
+              <input id="http-request" maxlength="64" spellcheck="false" pattern="[a-zA-Z0-9_\-]{1,64}" required placeholder="填写原申请的请求号">
+              <small>查询不会重复提交。请保留请求号，关闭页面后可凭此号查看进度。</small>
+            </fieldset>
+            <small id="http-help"></small>
+          </div>
           <div id="lookup" hidden>
             <label for="lookup-id">本人报销单号（可选）</label>
             <input id="lookup-id" maxlength="128" autocomplete="off" spellcheck="false" pattern="[a-zA-Z0-9_\-][a-zA-Z0-9._\-]{0,127}" placeholder="留空仅查询知识库">

@@ -1,0 +1,69 @@
+// Generic contracts for the Studio demo. No service endpoint, secret or approval is included.
+const prefix = '/tenants/{tenantId}/employees/{employeeId}'
+const owner = () => ({ tenant: 'tenantId', user: 'employeeId', id: 'id' })
+const scope = () => [
+  { in: 'path', name: 'tenantId', from: 'tenant', type: 'string', required: true },
+  { in: 'path', name: 'employeeId', from: 'user', type: 'string', required: true },
+]
+const input = (location, name, type = 'string', value = name) =>
+  ({ in: location, name, from: 'input', type, required: location !== 'query', value })
+const output = (field, transform = 'keep', alias = field) => ({ field, alias, transform })
+const template = (id, name, category, summary, plan) => ({ id, app: id, name, category, summary, plan })
+
+function tickets(chained = false) {
+  const request = {
+    method: 'GET', path: prefix + '/tickets',
+    params: [
+      ...scope(),
+      ...(chained ? [{ in: 'query', name: 'customerId', from: 'previous', value: 'customerId', type: 'string', required: true }] : []),
+      input('query', 'status'), input('query', 'priority'),
+      { in: 'header', name: 'Accept-Language', from: 'constant', value: 'zh-CN', type: 'string', required: true },
+    ],
+    responsePath: 'data.records', list: true, owner: owner(),
+    outputs: [
+      output('id'), output('status', 'upper'), output('priority'), output('customer.name', 'trim', 'customerName'),
+      ...(chained ? [output('customerId')] : []),
+    ],
+  }
+  if (!chained) return { request }
+  const before = {
+    method: 'GET', path: prefix + '/current-customer', params: scope(),
+    responsePath: 'data', list: false, owner: owner(), outputs: [output('customerId', 'string')],
+  }
+  return { before, request }
+}
+
+function write(method, resource, fields, outputs) {
+  const existing = method !== 'POST'
+  return {
+    request: {
+      method, path: prefix + '/' + resource + (existing ? '/{id}' : ''),
+      params: [
+        ...scope(), ...(existing ? [input('path', 'id')] : []),
+        { in: 'header', name: 'X-Business-Source', from: 'constant', value: 'studio', type: 'string', required: true },
+        ...fields,
+      ],
+      responsePath: 'data', list: false, owner: owner(),
+      outputs: [output('id'), output('status'), ...outputs],
+    },
+    receiptPath: prefix.replace('{employeeId}', '{userId}') + '/receipts/{idempotencyKey}',
+  }
+}
+
+export const httpTemplates = [
+  template('tickets', '工单列表', '客户服务', '按状态和优先级筛选本人记录。可试填 open 和 high。', tickets()),
+  template('customer_tickets', '客户工单联查', '客户服务', '先查本人当前客户，再按客户编号、状态和优先级查询工单。', tickets(true)),
+  template('create_ticket', '创建工单', '客户服务', '填写工单标题，批准后返回工单号与受理状态。',
+    write('POST', 'tickets', [input('body', 'title')], [output('title')])),
+  template('expense_claim', '提交报销', '财务', '填写事由与金额。请按财务系统要求确认金额单位与精度。',
+    write('POST', 'expenses', [input('body', 'reason'), input('body', 'amount', 'number')], [output('amount', 'number')])),
+  template('approval', '发起审批', '办公协作', '填写标题和申请事由，批准后向业务系统创建审批单。',
+    write('POST', 'approvals', [
+      input('body', 'title'), input('body', 'details.reason', 'string', 'reason'),
+      { in: 'body', name: 'runId', from: 'runId', type: 'string', required: true },
+    ], [output('title')])),
+  template('update_order', '修改订单', '订单', '按订单编号修改标题，返回核验过的订单号与标题。',
+    write('PATCH', 'orders', [input('body', 'title')], [output('title')])),
+  template('cancel_booking', '取消预约', '办公协作', '按预约编号取消，使用查询参数传递取消原因。',
+    write('DELETE', 'bookings', [{ ...input('query', 'reason'), required: true }], [])),
+]

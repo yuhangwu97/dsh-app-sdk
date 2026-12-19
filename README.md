@@ -31,7 +31,7 @@
 ### 为什么选择 DSH App SDK？
 
 - **极简组合，一次定义多端复用**：一个 `createApp()` 即可按需组合知识库、会话持久历史、业务域能力（`features` / `preset`）、MCP/Skills/插件与审批；同一实例同时提供进程内直调、Zod 强类型 `generate()`、细粒度 `stream()` 与 HTTP/SSE 服务，并附带 `dsh-app dev` 本地调试器。
-- **在浏览器接入业务 API**。在当前源码生成的企业模板运行 `npm run studio`，打开[连接器市场](docs/connector-market.zh-CN.md)。导入 OpenAPI 或填写路径和脱敏响应，配置单条或列表 GET、分页、字段别名和成员权限。首次部署用 `npm run connectors`。可信范围内的配置可在线发布、停用和回滚。
+- **在浏览器接入业务 API**。在当前源码生成的企业模板运行 `npm run studio`，打开[连接器市场](docs/connector-market.zh-CN.md)。通过[七个业务模板与 HTTP 设计器](docs/http-actions.zh-CN.md)配置多条件筛选、两步联查和审批写入，发布后直接调用 API。也可导入 OpenAPI 或填写路径和脱敏响应，配置单条或列表 GET、分页、字段别名和成员权限。首次部署用 `npm run connectors`。可信范围内的配置可在线发布、停用和回滚。
 - **复用业务模板与连接器**。内置人事、财务、库存、采购、销售、工单模板，支持用 `defineConnector` 映射路径与字段，或从 OpenAPI 3.0/3.1 生成工具与 React / Vue 组件。接入方负责绑定员工身份和业务权限，并为写操作接通幂等与回执查询。
 - **开箱即用的前后端交互体验**：提供零运行时依赖的独立浏览器客户端（`@yuhangwu97/dsh-app-client`）、React / Vue 聊天组件（`DshChat`）、主动追问与动态表单、业务卡片、审批待办中心（Inbox）、断点任务恢复（`useDshTask`）与 Vercel AI SDK `useChat`（`/vercel`）。
 - **多语言接入与离线验证**。TypeScript、Go 1.22+ 和 Python 3.10+ 支持本地 Agent 和组合应用 HTTP 接入，各客户端支持的范围见[多语言 SDK](#三语言能力一览)。内置 `scripted()` 可离线演示应用流程。

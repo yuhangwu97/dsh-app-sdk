@@ -67,7 +67,7 @@ export function appKnowledgeSources(studio, appId) {
 
 export function expenseLookups(state, appId) {
   return (state.connectors ?? []).filter(({ kind, binding }) => binding &&
-    !binding.mapping?.array && (kind === 'demo' || (['expense', 'order', 'openapi'].includes(kind) && binding.apps.includes(appId))) &&
+    !binding.http && !binding.mapping?.array && (kind === 'demo' || (['expense', 'order', 'openapi'].includes(kind) && binding.apps.includes(appId))) &&
     state.studio.grants.includes(binding.plugin)).map(row => row.binding)
 }
 
@@ -76,6 +76,7 @@ export function employeeUrl(state, app) {
   const base = state.publishOrigin + '/apps/' + app.id + '?tenant=' + state.tenant
   if (steps?.length === 1 && steps[0].kind === 'plugin') {
     const match = state.connectors?.find(row => row.binding?.plugin === steps[0].plugin)
+    if (match?.binding?.http) return base + '&lookup=http'
     const mapping = match?.binding?.mapping
     if (mapping?.array) {
       const uses = source => mapping.inputs.some(input => input.from === source)
