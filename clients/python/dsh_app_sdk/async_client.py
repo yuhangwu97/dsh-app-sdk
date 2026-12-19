@@ -48,6 +48,7 @@ from ._protocol import (
     _validate_metrics_token,
     _validate_request_id,
 )
+from ._tasks import TaskResult, TaskSnapshot, _task_read, _task_result, _task_start
 
 __all__ = ["AsyncDshClient", "AsyncStatusCallback"]
 
@@ -448,6 +449,32 @@ class AsyncDshClient:
             sync_context=ctx,
         )
 
+    async def start_task(
+        self,
+        task_id: str,
+        input: str,
+        *,
+        thread: str | None = None,
+        query: str | None = None,
+        request_id: str | None = None,
+    ) -> TaskSnapshot:
+        """Submit once with a caller-owned task ID. Reconnect with task_status."""
+        return await self._post(
+            *_task_start(task_id, input, thread, query), request_id=request_id
+        )
+
+    async def task_status(self, task_id: str, *, request_id: str | None = None) -> TaskSnapshot:
+        """Read the current task and approval state without resubmitting work."""
+        return await self._post(*_task_read("status", task_id), request_id=request_id)
+
+    async def cancel_task(self, task_id: str, *, request_id: str | None = None) -> TaskSnapshot:
+        """Request cancellation and return the actual state reported by the host."""
+        return await self._post(*_task_read("cancel", task_id), request_id=request_id)
+
+    async def task_result(self, task_id: str, *, request_id: str | None = None) -> TaskResult:
+        """Read the authorized text of a completed task."""
+        return await self._post(*_task_result(task_id), request_id=request_id)
+
     async def healthz(self, *, request_id: str | None = None) -> bool:
         """Query GET /healthz. Returns True on 200 ok, False on 503 unhealthy."""
         status, data, req_id = await self._get_json("/healthz", request_id=request_id)
@@ -517,7 +544,11 @@ class AsyncDshClient:
         sync_context: _SyncContext | None = None,
     ) -> _Result:
         checked_req_id = _validate_request_id(request_id)
-        if path != "sync" and any(not isinstance(v, str) for k, v in body.items() if k != "limit"):
+        task_start = path == "tasks" and body.get("action") == "start"
+        if path != "sync" and any(
+            not isinstance(v, dict if task_start and k == "request" else str)
+            for k, v in body.items() if k != "limit"
+        ):
             raise ClientError(None, "INVALID_INPUT")
         headers: dict[str, str] = {
             "Authorization": "Bearer " + self._session,

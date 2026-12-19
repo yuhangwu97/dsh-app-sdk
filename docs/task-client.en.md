@@ -10,6 +10,55 @@ node examples/task-ui/server.mjs
 
 Open the printed URL. Click **开始查询** and reload the page. The task ID stays in the URL fragment. The page reads the same task until the policy arrives. Try cancelling a second task. This in-memory fixture resets on process exit. For recovery across restarts see [durable scheduling](app-worker.en.md).
 
+## Go and Python HTTP clients
+
+These client methods are available on `main` and are absent from v0.8.0. Build the client and gateway from the same `main` commit, mount `POST /v1/tasks` explicitly, and use the current user's bearer session. All four operations use JSON.
+
+| Operation | Go | Python `Client` / `AsyncDshClient` |
+| --- | --- | --- |
+| `start` submits once and returns the task state | `StartTask(ctx, taskID, request)` | `start_task(task_id, input)` |
+| `status` reads the task state once | `TaskStatus(ctx, taskID)` | `task_status(task_id)` |
+| `cancel` requests cancellation and returns the current task state | `CancelTask(ctx, taskID)` | `cancel_task(task_id)` |
+| `result` reads the authorized text of a completed task | `TaskResult(ctx, taskID)` | `task_result(task_id)` |
+
+Generate and save a `taskId` for the current tenant and user before submitting once. After a disconnect, timeout, or lost response, use the same identity and original `taskId` to check status. The clients never resend a submission automatically. Use `taskId` for all four task operations. When the task is `pending_approval`, its `runId` belongs to the separate approval flow. `open` and `watch` are available only in the TypeScript client.
+
+To submit in Go, use a saved `taskID` and a configured `*dshapp.Client`.
+
+```go
+if _, err := client.StartTask(ctx, taskID, dshapp.AppRequest{Input: "Check the policy for order A41"}); err != nil {
+    return err
+}
+```
+
+On reconnect, read the original task. Once it completes, retrieve the text from a gateway configured to authorize result reads.
+
+```go
+state, err := client.TaskStatus(ctx, taskID)
+if err != nil {
+    return err
+}
+if state.Status == "completed" {
+    result, err := client.TaskResult(ctx, taskID)
+    if err != nil {
+        return err
+    }
+    fmt.Println(result.Text)
+}
+```
+
+The Python example uses the synchronous `Client`. `AsyncDshClient` uses the same method names and arguments with `await` on each call.
+
+```python
+# First submission, with task_id already saved.
+client.start_task(task_id, "Check the policy for order A41")
+
+# Start here on reconnect, using the saved task_id.
+state = client.task_status(task_id)
+if state["status"] == "completed":
+    print(client.task_result(task_id)["text"])
+```
+
 ## tasks.handler
 
 Mount [POST /v1/tasks](composed.openapi.json) explicitly. Supply the composed app config, store, scheduler and receipt service.

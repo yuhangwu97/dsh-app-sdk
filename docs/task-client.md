@@ -10,6 +10,55 @@ node examples/task-ui/server.mjs
 
 打开终端地址，开始查询后刷新页面。任务号保存在网址片段中，页面重载后只查状态，完成时显示退货政策。另开一单可尝试取消。示例只有合成数据和内存存储，进程重启会清空。跨进程恢复见[持久调度](app-worker.md)。
 
+## Go 和 Python HTTP 客户端
+
+下列客户端方法未随 v0.8.0 发布。请用 `main` 的同一个提交构建客户端和网关，在网关显式挂载 `POST /v1/tasks`，并使用当前用户的 Bearer 会话调用。四个操作都使用 JSON。
+
+| 操作 | Go | Python `Client` / `AsyncDshClient` |
+| --- | --- | --- |
+| `start` 提交一次并返回任务状态 | `StartTask(ctx, taskID, request)` | `start_task(task_id, input)` |
+| `status` 查询一次任务状态 | `TaskStatus(ctx, taskID)` | `task_status(task_id)` |
+| `cancel` 请求取消并返回任务状态 | `CancelTask(ctx, taskID)` | `cancel_task(task_id)` |
+| `result` 读取已完成任务的授权文本 | `TaskResult(ctx, taskID)` | `task_result(task_id)` |
+
+调用方先生成 `taskId` 并按当前租户和用户保存，再提交一次。断线、超时或响应丢失后，以同一身份用原 `taskId` 查状态。客户端不会自动重发提交。任务的四个操作都用 `taskId`，`pending_approval` 返回的 `runId` 用于独立的审批流程。`open` 和 `watch` 仍仅由 TypeScript 客户端提供。
+
+Go 首次提交，`taskID` 已保存，`client` 为已配置的 `*dshapp.Client`。
+
+```go
+if _, err := client.StartTask(ctx, taskID, dshapp.AppRequest{Input: "查询订单 A41 的退货政策"}); err != nil {
+    return err
+}
+```
+
+重连时读取原单。任务完成后可向启用了授权结果读取的网关取回文本。
+
+```go
+state, err := client.TaskStatus(ctx, taskID)
+if err != nil {
+    return err
+}
+if state.Status == "completed" {
+    result, err := client.TaskResult(ctx, taskID)
+    if err != nil {
+        return err
+    }
+    fmt.Println(result.Text)
+}
+```
+
+Python 同步客户端 `Client` 的用法如下。`AsyncDshClient` 使用相同的方法名和参数，每次调用加 `await`。
+
+```python
+# 首次提交，task_id 已保存。
+client.start_task(task_id, "查询订单 A41 的退货政策")
+
+# 重连时从这里开始，使用已保存的 task_id。
+state = client.task_status(task_id)
+if state["status"] == "completed":
+    print(client.task_result(task_id)["text"])
+```
+
 ## tasks.handler
 
 显式挂载 [POST /v1/tasks](composed.openapi.json)。示例中的 `config` 为组合应用配置，`store`、`scheduler` 与 `receipts` 由宿主提供。
