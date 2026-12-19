@@ -1,0 +1,29 @@
+.ha.cx-designer{width:min(94vw,820px);color:#153c32;background:#fff}
+.ha .sheet{padding:22px 26px}
+.ha [hidden]{display:none!important}
+.ha .field{margin:12px 0;font-size:14px}
+.ha input[type=file]{border-style:dashed;background:#f6f9f7}
+.ha .ha-source textarea,.ha pre,.ha code{font:13px/1.55 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.ha .ha-source textarea{resize:vertical;min-height:130px}
+.ha small{font-size:13px;line-height:1.6;display:block;color:#48685f;overflow-wrap:anywhere}
+.ha-line,.ha-footer,.ha-info{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.ha .ha-info{margin-top:9px;background:#e6f5ee;border-radius:9px 9px 0 0;padding:10px 14px;color:#00654d;font-size:14px;overflow-wrap:anywhere}
+.ha-steps{border:1px solid #d7e6e0;border-top:0;border-radius:0 0 9px 9px}
+.ha-step{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:10px;padding:9px 14px}
+.ha-step+.ha-step{border-top:1px solid #e2ebe6}
+.ha-step>strong{color:#11725a;font-size:13px;line-height:22px}
+.ha-step details{margin-top:3px;color:#4a6e62}
+.ha-step>small{font-size:12px;align-self:start;padding:1px 6px;border-radius:6px;background:#f2f6f4}
+.ha summary{font-size:13px;line-height:1.65}
+.ha-links,.ha-notes,.ha-model{margin:9px 0;padding:8px 12px;border-radius:8px;background:#f2f6f4}
+.ha-notes{background:#fff6e6;color:#825611}
+.ha-model{background:#f0f4ff;color:#294978}
+.ha-options{max-height:200px;overflow:auto}.ha-options label{overflow-wrap:anywhere}.ha-options input{flex-shrink:0}.ha-excess{color:#95311e}
+.ha-model[open]{padding:12px}
+.ha-model pre{max-height:210px;overflow:auto;color:#203d57;background:white;padding:12px}
+.ha label.ha-confirm{display:flex;gap:8px;align-items:center;margin:12px 0;font-size:14px}
+.ha-confirm input{width:16px;height:16px}
+.ha-footer{position:sticky;bottom:0;z-index:1;background:white;padding:10px 0;border-top:1px solid var(--line);margin-top:12px}
+.ha .cx-live-message{overflow-wrap:anywhere}
+@media(max-height:760px){.ha .sheet{padding:14px 22px}.ha .field{margin:6px 0}.ha-step{padding:6px 12px}.ha-links,.ha-model,.ha-notes{margin:6px 0;padding:5px 10px}.ha-footer{margin-top:6px;padding:6px 0}}
+@media(max-width:560px){.ha .sheet{padding:16px}.ha .ha-step{padding:9px;gap:5px;grid-template-columns:22px minmax(0,1fr)}.ha-step>small{grid-column:2;justify-self:start}.ha-footer button{width:100%}}

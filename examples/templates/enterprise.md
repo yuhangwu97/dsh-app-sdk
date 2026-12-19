@@ -8,10 +8,12 @@ One Node.js process serves the UI and API. Start with local document search. Mod
 
 使用 Node.js 24.9 或更高版本。交付包执行 `npm ci --ignore-scripts`，从源码生成且无锁文件的项目执行 `npm install --ignore-scripts`。只查询业务数据无需知识库或模型。
 
+- **从文档生成**　运行 `npm run studio`，在「连接器市场 → 从文档生成」上传 `config-examples/oauth-tickets.openapi.json`、`config-examples/tickets.postman_collection.json` 或粘贴 `config-examples/tickets-api.md`。选择最后的工单详情，检查客户编号与工单编号两处绑定。在设计器确认 OAuth 路径和权限，演示 Client ID 填 `studio-demo`，用成员 `yan` 和空筛选核验。只读流程可勾选核验通过后立即发布并同步正式应用。首次使用还需创建并发布业务应用。演示只用本地推断，正式模型须在已发布应用下授权，确认发送内容后才会调用。参见[生成和核验说明](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/http-actions.zh-CN.md)。
+- **生成写操作**　导入 `config-examples/create-ticket.openapi.yaml`，核对 X-API-Key、工单标题和回执路径。保存草稿后可用成员 `yan` 与标题「打印机维修」核验。写入核验不提交业务申请。发布后仍需逐笔审批。
 - **先体验**　运行 `npm run studio`，用演示管理员打开「连接器市场 → OpenAPI 查询」，载入列表示例。将 `status` 改名为 `progress`，勾选 `priority` 和 `customer.name`，每页 3 条。生成样例并预览。演示仅用合成数据。
 - **配置 HTTP 接口**　「连接器市场 → 模板市场」提供八个可编辑的业务模板、企业私有模板和 DSH 插件目录。试用「工单分级处理」，查看客户、工单列表和按优先级选择的详情接口。可在「企业认证」管理访问方式。「新建 HTTP 连接器」可导入 `config-examples/oauth-tickets.openapi.json`，识别 OAuth2 客户端凭据和多步查询。首次运行 `npm run connectors` 可以只填可信业务来源、选择在线设计，部署后再填写凭据。创建并发布独立业务应用后，在卡片的「调用 API」查看表单、运行及原申请查单示例。写操作必须满足[幂等和回执契约](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/http-actions.zh-CN.md)。
 - **首次部署**　用 `npm run connectors` 打开本机向导，配置身份、员工和可用的应用 ID。可预先列出业务系统 HTTPS 来源。导入接口文档，或手动填写 GET 路径、查询参数和脱敏响应生成结构。核对归属字段，设置只读凭据和授权单号。确认业务核验会发起真实请求。确认宿主、数据库和备份后运行 `npm run deploy`。
-- **日常修改**　到「连接器市场」编辑已接入的 OpenAPI 连接器，选择凭据、权限和字段，可按部门与角色取交集。草稿核验仅返回条数。核对差异，选择发布并明确同步批准和切换现有应用。也可分步批准，受影响版本会下线，重新发布后才可用。首次发布后点击「创建查询应用」并在发布中心发布给员工。应用执行权限须由宿主另行授予。
+- **日常修改**　到「连接器市场」编辑已接入的 OpenAPI 连接器，选择凭据、权限和字段，可按部门与角色取交集。草稿核验返回执行统计。核对差异，选择发布并明确同步批准和切换现有应用。也可分步批准，受影响版本会下线，重新发布后才可用。首次发布后点击「创建查询应用」并在发布中心发布给员工。应用执行权限须由宿主另行授予。
 - **回滚与停用**　回滚使用前一版凭据和配置，先核对是否有效。在线发布后以在线配置为准，本机向导修改部署文件不会覆盖已在线托管的版本。在线更改不需要重启服务。更新许可来源、身份服务及宿主应用准入需修改部署配置。
 
 「OpenAPI 查询」支持 OpenAPI 3.0／3.1 的单条和列表 GET，单个动态筛选值，页码或偏移量分页，最多 50 条和 16 个标量字段。令牌由服务端注入。导出的映射草稿不含固定值、凭据和授权名单，请按内部资料保管。

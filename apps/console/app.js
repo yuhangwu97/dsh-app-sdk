@@ -38,6 +38,7 @@ const actions = {
   saveDocument: '保存文档', removeDocument: '移除文档',
   pluginInstall: '安装插件', pluginUpgrade: '升级插件', pluginRemove: '卸载插件', pluginLock: '修改版本锁',
   provider: '切换模型', providerToggle: '调整模型路由状态', appProvider: '调整应用模型路由',
+  connectorAssist: '发起 AI 编排', connectorAssistDone: 'AI 返回候选编排', connectorAssistFailed: 'AI 编排失败',
   smartRoute: '调整智能路由', evaluate: '发起模型评测', evaluateDone: '完成模型评测', score: '保存评测评分',
   promptSave: '保存 Prompt', promptRestore: '恢复 Prompt 版本', promptApply: '应用 Prompt',
   suiteSave: '保存评测集', suiteDelete: '删除评测集',
@@ -282,7 +283,7 @@ async function request(credential, payload, path) {
     headers,
     method: payload ? 'POST' : 'GET',
     body: payload ? JSON.stringify(payload) : undefined,
-    signal: AbortSignal.timeout(path === '/api/evaluations' || (path === '/api/models' && payload?.type === 'modelProbe') ? 135000 :
+    signal: AbortSignal.timeout(payload?.method === 'httpAssist' ? 82000 : path === '/api/evaluations' || (path === '/api/models' && payload?.type === 'modelProbe') ? 135000 :
       ['pluginInstall', 'pluginUpgrade'].includes(payload?.type) ? 200000 :
       ['/api/library/inspect', '/api/library/import', '/api/schedules'].includes(path) ? 70000 : 20000),
     cache: 'no-store',
@@ -449,6 +450,11 @@ async function refreshEvaluationState(current, { actor, tenant }, version) {
     flash('评测操作已确认，控制台状态未同步。请刷新后再修改配置。', true)
 }
 
+function sameModelChoices(a, b) {
+  const snapshot = ({ models, modelCatalog }) => JSON.stringify([models.providers, models.disabled, modelCatalog])
+  return snapshot(a) === snapshot(b)
+}
+
 function studioPage(draw, description) {
   return (main, title, regressionTarget) => {
     const current = session
@@ -461,13 +467,15 @@ function studioPage(draw, description) {
       let result
       try {
         const input = { ...data, version: evaluation ? data?.version ?? state.version : version }
-        if (path === '/api/connectors') {
+        const assist = path === '/api/connector-design' && data?.method === 'httpAssist'
+        if (path === '/api/connectors' || assist) {
           // Employee reads also advance the tenant version. Check for actual changes
           // before sending the one guarded command. Never replay a probe or release.
           const latest = await request(token)
           if (current !== session || pending || state !== rendered ||
               !Number.isSafeInteger(latest.version) || latest.version < version ||
               !sameConnectorContext(rendered, latest)) throw Error('REVISION_CONFLICT')
+          if (assist && !sameModelChoices(rendered, latest)) throw Error('REVISION_CONFLICT')
           input.version = latest.version
         }
         result = await request(token, input, path)

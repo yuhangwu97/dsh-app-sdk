@@ -36,7 +36,7 @@ function documentOf(text) {
   catch { throw Error('请粘贴或选择有效的 JSON 文件。') }
 }
 
-function reader(document) {
+export function reader(document) {
   let remaining = 4096
   return function resolve(node) {
     for (let i = 0; i <= 8; i++) {
@@ -56,7 +56,7 @@ function reader(document) {
   }
 }
 
-function scalarType(schema) {
+export function scalarType(schema) {
   const available = [schema.type].flat().filter(type => type !== 'null')
   return available.length === 1 && types.includes(available[0]) ? available[0] : undefined
 }
@@ -104,7 +104,7 @@ function responseFields(schema, resolve) {
   return { fields, response: { responsePath: path.join('.'), list, owner, outputs } }
 }
 
-export function sampleFields(text) {
+export function sampleSchema(sample) {
   let remaining = 2048
   function shape(value, depth) {
     if (--remaining < 0 || depth > 14) throw Error('请使用更小的脱敏响应样例。')
@@ -116,7 +116,11 @@ export function sampleFields(text) {
     const entries = Object.entries(value).filter(([name]) => safePart(name))
     return { type: 'object', properties: Object.fromEntries(entries.map(([name, child]) => [name, shape(child, depth + 1)])) }
   }
-  const result = responseFields(shape(documentOf(text), 0), reader({}))
+  return shape(sample, 0)
+}
+
+export function sampleFields(text) {
+  const result = responseFields(sampleSchema(documentOf(text)), reader({}))
   if (!result.fields.length) throw Error('未找到可用字段，请提供一条含归属字段和业务值的非空记录。')
   return result
 }

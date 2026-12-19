@@ -10,6 +10,7 @@ import { parseEnterpriseReport } from '../enterprise/report.js'
 import { apiKeyAction, apiKeyId, apiKeyList, apiKeyStore, changeKey, readKey, revokeKey, type ConsoleApiKeyAction } from './keys.js'
 export type { ConsoleApiKeyAction } from './keys.js'
 import type { StudioConnectorBinding } from './connectors.js'
+import { assistConnector, httpAssist } from './connector-assist.js'
 import { connectorCommand, connectorControl } from './connector-control.js'
 import type { ConnectorSources } from './connector-sources.js'
 import { FinalHttpRefusal, httpList } from '../../connectors/http-plan.js'
@@ -140,7 +141,7 @@ const event = z.strictObject({
     'provider', 'providerToggle', 'appProvider', 'smartRoute', 'rollout', 'promote', 'cancelRollout', 'rollback',
     'vendorCreate', 'vendorRename', 'vendorRotate', 'vendorRemove', 'modelCreate', 'modelUpdate', 'modelRemove',
     'modelProbe', 'modelProbeSuccess', 'modelProbeFailure',
-    'evaluate', 'evaluateDone', 'score',
+    'evaluate', 'evaluateDone', 'score', 'connectorAssist', 'connectorAssistDone', 'connectorAssistFailed',
     'promptSave', 'promptRestore', 'promptApply', 'suiteSave', 'suiteDelete',
     'member',
     'app',
@@ -566,7 +567,6 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       const result = await writes.review(who, cmd.runId, cmd.decision, checkAdmin, signal)
       return { ok: true, status: result.status, runId: result.runId }
     }
-    const pluginId = 'connector-' + cmd.id
     if (cmd.type === 'publish' || cmd.type === 'rollback' || cmd.type === 'disable') {
       if (access((await load()).data, who).role !== 'admin') deny()
       if ((await writes.view()).some(o => o.id === cmd.id && o.status === 'running'))
@@ -583,6 +583,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       }
       const snapshot = await checkAccess()
       const { plugin, app, dryRun, trace } = control.pending(snapshot, cmd.id)
+      if (cmd.publishAndActivate && (dryRun || !trace)) throw new AppError('INVALID_INPUT')
       if (dryRun && !snapshot.members.some(m => m.id === cmd.user && m.role === 'member')) deny()
       const value = await plugin.execute({
         principal: { tenant, user: cmd.user }, app, input: cmd.input,
@@ -591,49 +592,59 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       })
       await checkAccess()
       const row = JSON.parse(value)
+      const count = dryRun ? 0 : Array.isArray(row?.items) ? row.items.length : 1
+      const publish = cmd.publishAndActivate && count > 0 && trace?.length &&
+        trace.every(step => step.calls > 0 && step.records > 0 && !step.alternate)
+      if (publish && (await writes.view()).some(o => o.id === cmd.id && o.status === 'running'))
+        throw new AppError('MISSING_RECEIPT')
       const version = await write(who, (data, user) => {
         if (user.role !== 'admin' || data.version !== cmd.version) conflict()
         record(data, user.id, 'connectorProbe', cmd.id)
+        if (publish) changeConnector(data, user, { type: 'publish', id: cmd.id, version: cmd.version, activate: true })
       }, guard)
-      return { ok: true, version, dryRun, ...(trace?.length && { trace }), count: dryRun ? 0 : Array.isArray(row?.items) ? row.items.length : 1 }
+      return { ok: true, version, dryRun, ...(trace?.length && { trace }), count,
+        ...(cmd.publishAndActivate && { activated: Boolean(publish) }) }
     }
-    const version = await write(who, (data, user) => {
-      if (user.role !== 'admin') deny()
-      if (data.version !== cmd.version) conflict()
-      if (cmd.type === 'publish' || cmd.type === 'rollback') requireRunning(data)
-      const activate = 'activate' in cmd && cmd.activate
-      const uses = (release?: Release) => release?.grants.some(grant => grant.id === pluginId)
-      const affected = data.studio.installed.filter(item => uses(item.release) || uses(item.canary))
-      // Only a separately confirmed admin operation can also update live releases.
-      // Never publish an app draft, revive a withdrawn release or silently replace a canary.
-      if (activate && affected.some(item => item.canary || !item.release || !current(data, item, item.release))) conflict()
-      control.change(data, cmd, user.id)
-      const actions = {
-        draft: 'connectorDraft', publish: 'connectorPublish', rollback: 'connectorRollback',
-        disable: 'connectorDisable', discard: 'connectorDiscard',
-      } as const
-      record(data, user.id, actions[cmd.type], cmd.id)
-      if (cmd.type === 'draft' || cmd.type === 'discard') return
-      data.studio.grants = data.studio.grants.filter(grant => grant.id !== pluginId)
-      if (activate) {
-        const { studio, queries } = runtime(data)
-        const plugin = studio.resolve(pluginId, data.studio)
-        const scope = queries.get(pluginId)
-        if (!plugin?.available || !scope || scope === 'demo') deny()
-        data.studio.grants.push({ id: pluginId, pin: plugin.pin })
-        record(data, user.id, 'grant', pluginId, { pluginPin: plugin.pin, pluginVersion: plugin.version })
-        for (const item of affected) {
-          const existing = item.release!
-          if (!scope.includes(item.id)) deny()
-          const next = { ...existing, revision: data.version + 1, grants: studio.dependencies(existing.steps, data.studio) }
-          if (!current(data, item, next)) deny()
-          archive(item)
-          item.release = next
-          record(data, user.id, 'publish', item.id, { revision: next.revision, sourceRevision: existing.revision })
-        }
-      } else withdraw(data, pluginId, user.id)
-    }, guard)
+    const version = await write(who, (data, user) => changeConnector(data, user, cmd), guard)
     return { ok: true, version }
+  }
+
+  function changeConnector(data: Data, user: ConsoleMember, cmd: Parameters<typeof control.change>[1]) {
+    const pluginId = 'connector-' + cmd.id
+    if (user.role !== 'admin') deny()
+    if (data.version !== cmd.version) conflict()
+    if (cmd.type === 'publish' || cmd.type === 'rollback') requireRunning(data)
+    const activate = 'activate' in cmd && cmd.activate
+    const uses = (release?: Release) => release?.grants.some(grant => grant.id === pluginId)
+    const affected = data.studio.installed.filter(item => uses(item.release) || uses(item.canary))
+    // Only a separately confirmed admin operation can also update live releases.
+    // Never publish an app draft, revive a withdrawn release or silently replace a canary.
+    if (activate && affected.some(item => item.canary || !item.release || !current(data, item, item.release))) conflict()
+    control.change(data, cmd, user.id)
+    const actions = {
+      draft: 'connectorDraft', publish: 'connectorPublish', rollback: 'connectorRollback',
+      disable: 'connectorDisable', discard: 'connectorDiscard',
+    } as const
+    record(data, user.id, actions[cmd.type], cmd.id)
+    if (cmd.type === 'draft' || cmd.type === 'discard') return
+    data.studio.grants = data.studio.grants.filter(grant => grant.id !== pluginId)
+    if (activate) {
+      const { studio, queries } = runtime(data)
+      const plugin = studio.resolve(pluginId, data.studio)
+      const scope = queries.get(pluginId)
+      if (!plugin?.available || !scope || scope === 'demo') deny()
+      data.studio.grants.push({ id: pluginId, pin: plugin.pin })
+      record(data, user.id, 'grant', pluginId, { pluginPin: plugin.pin, pluginVersion: plugin.version })
+      for (const item of affected) {
+        const existing = item.release!
+        if (!scope.includes(item.id)) deny()
+        const next = { ...existing, revision: data.version + 1, grants: studio.dependencies(existing.steps, data.studio) }
+        if (!current(data, item, next)) deny()
+        archive(item)
+        item.release = next
+        record(data, user.id, 'publish', item.id, { revision: next.revision, sourceRevision: existing.revision })
+      }
+    } else withdraw(data, pluginId, user.id)
   }
 
   function withdraw(data: Data, plugin: string, actor: string) {
@@ -674,6 +685,65 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       readKey(tenant, data.apiKeys, receipt.secret, entry.app)
     }
     return { ...receipt, version }
+  }
+
+  async function generateConnector(who: Principal, payload: unknown, guard?: () => Promise<void>, caller?: AbortSignal) {
+    const p = identity(who)
+    const cmd = valid(httpAssist, payload)
+    const signal = caller ?? AbortSignal.timeout(65_000)
+    async function session() {
+      if (signal.aborted) throw new AppError('ABORTED')
+      await guard?.()
+      if (signal.aborted) throw new AppError('ABORTED')
+    }
+    function authorize(data: Data) {
+      if (access(data, p).role !== 'admin') deny()
+      requireApp(data, cmd.app)
+      const app = data.studio.installed.find(item => item.id === cmd.app)
+      if (!app?.release || !current(data, app, app.release)) deny()
+      const route = modelsFor(data).evaluationRoute(data.models, cmd.app, cmd.provider)
+      if (route.info.demo) throw new AppError('NOT_CONFIGURED')
+      return { revision: app.release.revision, route }
+    }
+    const details = { requestId: cmd.id, provider: cmd.provider }
+    let claim!: ReturnType<typeof authorize>
+    const pinned = await write(p, data => {
+      claim = authorize(data)
+      if (data.version !== cmd.version || data.events.some(e => e.requestId === cmd.id) ||
+          data.models.receipts.some(r => r.requestId === cmd.id)) conflict()
+      record(data, p.user, 'connectorAssist', cmd.app, details)
+    }, session)
+    // Employee reads and their charges advance the tenant version. They must not
+    // invalidate a paid generation. Any other intervening change requires a fresh review.
+    const checkAccess = async () => {
+      await session()
+      const { data } = await load()
+      const active = authorize(data)
+      if (active.revision !== claim.revision) conflict()
+      if (data.version !== pinned) {
+        const start = data.events.findIndex(e => e.action === 'connectorAssist' && e.requestId === cmd.id)
+        if (start < 0 || data.events.slice(0, start).some(e =>
+          !['run', 'reserve', 'settle'].includes(e.action) &&
+          !(e.action === 'connectorAssistDone' && e.requestId === cmd.id))) conflict()
+      }
+    }
+    let result: Awaited<ReturnType<typeof assistConnector>> | undefined
+    let version: number
+    try {
+      result = await assistConnector(cmd, { ...claim, principal: p, requestId: cmd.id, signal, checkAccess })
+    } finally {
+      // Only settle the original claim if access changes mid-flight. Never retry dispatch,
+      // store the document or persist raw model output, including on invalid responses.
+      version = await commitSnapshot(data => {
+        if (!data.events.some(e => e.action === 'connectorAssist' && e.requestId === cmd.id && e.actor === p.user)) conflict()
+        if (result) data.models.receipts = [result.receipt, ...data.models.receipts].slice(0, 500)
+        record(data, p.user, result?.proposal ? 'connectorAssistDone' : 'connectorAssistFailed', cmd.app, details)
+      }, undefined, { signal: AbortSignal.timeout(5000) })
+    }
+    await session()
+    if (!result.proposal) throw new AppError('INVALID_OUTPUT')
+    await checkAccess()
+    return { version, proposal: result.proposal, requestId: cmd.id, usage: result.receipt.usage }
   }
 
   async function evaluate(
@@ -1578,6 +1648,6 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       await active
     }
   }
-  return Object.freeze({ tenant, queueScope, recoveryEnabled: !!options.studio?.recovery, startWebhooks, receiveWebhook, flushWebhooks, bootstrap, inspect, sharedTemplates, view, apply, submit, decision, grant, reserve, settle, runStudio, runPublished, manageApiKey, manageModel, manageConnector, inspectHttp, runWithApiKey, evaluate })
+  return Object.freeze({ tenant, queueScope, recoveryEnabled: !!options.studio?.recovery, startWebhooks, receiveWebhook, flushWebhooks, bootstrap, inspect, sharedTemplates, view, apply, submit, decision, grant, reserve, settle, runStudio, runPublished, manageApiKey, manageModel, manageConnector, generateConnector, inspectHttp, runWithApiKey, evaluate })
 }
 export type EnterpriseConsole = ReturnType<typeof createEnterpriseConsole>

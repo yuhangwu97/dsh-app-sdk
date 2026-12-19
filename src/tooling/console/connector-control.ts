@@ -29,7 +29,8 @@ export const connectorCommand = z.union([
   z.strictObject({ version: command.version, type: z.literal('reviewWrite'), runId: z.string().min(1).max(200),
     decision: z.enum(['approve', 'reject', 'reconcile']) }),
   z.strictObject({ ...command, type: z.literal('draft'), config, token: z.string().max(8192).optional() }),
-  z.strictObject({ ...command, type: z.literal('probe'), user: subject, input: z.string().min(1).max(2000) }),
+  z.strictObject({ ...command, type: z.literal('probe'), user: subject, input: z.string().min(1).max(2000),
+    publishAndActivate: z.literal(true).optional() }),
   z.strictObject({ ...command, type: z.enum(['publish', 'rollback']), activate: z.boolean().optional() }),
   z.strictObject({ ...command, type: z.enum(['discard', 'disable']) }),
 ])

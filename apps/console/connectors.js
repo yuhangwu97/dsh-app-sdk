@@ -1,3 +1,4 @@
+import { openHttpAssist } from './http-assist.js'
 import { authFields, authLabel } from './http-auth.js'
 import { httpDesigner } from './http-designer.js'
 import { openHttpMarket } from './http-market.js'
@@ -359,13 +360,17 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
     dialog.setAttribute('aria-label', title)
     const close = button('关闭', () => dialog.close(), 'compact')
     const live = liveFields(saved, template, true)
+    if (template?.auth) live.auth.applyRecommendation(template.auth.selection)
     const builder = box('')
     const save = button('保存草稿', null, 'primary')
     const message = node('p', 'hint cx-live-message')
     message.setAttribute('role', 'status')
     const editor = httpDesigner({ root: builder, plan: live.config?.plan ?? template?.plan,
       onChange: () => { message.textContent = '' }, onDocument: live.auth.onDocument })
-    const controls = node('fieldset', 'cx-live-controls', live.fields, builder,
+    const controls = node('fieldset', 'cx-live-controls',
+      template?.auth ? node('p', 'hint', '来自文档 · ' + template.auth.label +
+        '。请核对实际服务地址、认证和授权应用。' + (template.auth.warnings.join(' '))) : null,
+      live.fields, builder,
       hint('保存不会调用上游。写操作发布后，员工提交申请，企业管理员逐笔审批。'))
     dialog.append(box('sheet', box('cx-header', node('h2', '', title), close), controls,
       box('cx-http-footer', message, save)))
@@ -376,7 +381,10 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
     if (focusAuth) live.auth.focus()
   }
   const review = httpReview({ state, node, button, showDialog, manageConnector, refresh, flash })
-  const market = () => openHttpMarket({ node, button, showDialog, designConnector, vault: state.connectorVault, apply: template => designHttp(undefined, template) })
+  const generate = () => openHttpAssist({ state, node, field, button, showDialog, designConnector,
+    apply: template => designHttp(undefined, template) })
+  const market = privateId => openHttpMarket({ node, button, showDialog, designConnector, privateId,
+    vault: state.connectorVault, apply: template => designHttp(undefined, template) })
   if (online) root.append(liveList())
   else root.append(box('panel cx-intro', box('', node('strong', '', '接入已有业务系统'),
     hint('导入 OpenAPI，映射身份与输出字段，先用样例核对结果。')), button('设计连接器', () => design(), 'primary')))
@@ -477,7 +485,8 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
         ...apps.map(app => hint(app.name + ' · ' + app.id))) : undefined)
     const activate = node('input')
     activate.type = 'checkbox'
-    if (type === 'publish' || type === 'rollback') {
+    const combined = type === 'probe' && !unsettled && draft?.plan && !isWrite(draft)
+    if (type === 'publish' || type === 'rollback' || combined) {
       const targetConfig = target.config
       controls.append(box('detail', node('strong', '', '确认授权范围'),
         hint(endpointLabel(targetConfig) + ' · ' + targetConfig.baseURL),
@@ -485,15 +494,21 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
         hint(accessSummary(targetConfig.access)), hint('返回字段 · ' + (targetConfig.plan?.request.outputs ?? targetConfig.outputs).map(out => out.alias).join('、'))))
       const eligible = apps.every(app => !app.canary && targetConfig.apps.includes(app.id))
       activate.disabled = !eligible
-      const choice = node('label', '', activate, '同时批准该版本并更新已发布的应用')
+      const choice = node('label', '', activate, combined ? '核验通过后立即发布、批准并更新已发布的应用' : '同时批准该版本并更新已发布的应用')
       const impact = controls.querySelector('p')
       activate.onchange = () => {
+        if (combined) {
+          submit.textContent = activate.checked ? '确认核验并发布' : '确认并核验'
+          return
+        }
         impact.textContent = activate.checked
           ? '立即切换已发布应用的连接器版本。应用草稿保留，正在执行的旧请求可能中止。'
           : impacts[type]
       }
+      if (combined && apps.length) controls.append(hint('涉及已发布的应用 · ' + apps.map(a => a.name + ' · ' + a.id).join('、')))
       controls.append(box('cx-role-picker', choice), hint(eligible
-        ? '不勾选时，依赖旧配置的应用会下线，需要重新批准和发布。'
+        ? combined ? '每步主路径须查到数据。勾选后将同步切换正式应用，在途请求可能中止。未勾选只核验。'
+          : '不勾选时，依赖旧配置的应用会下线，需要重新批准和发布。'
         : '存在灰度版本或授权范围缩小，请先处理相关应用。'))
     }
     let user, query
@@ -532,7 +547,8 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
     managedSubmit({ dialog, controls, close, submit, message,
       payload: () => {
         const action = { type, id: row.id }
-        if (activate.checked) action.activate = true
+        if (activate.checked && combined) action.publishAndActivate = true
+        else if (activate.checked) action.activate = true
         if (type === 'probe') {
           action.user = user.value.trim()
           action.input = query()
@@ -541,7 +557,9 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
         }
         return action
       },
-      success: result => result.dryRun ? '参数与成员核验通过。未执行写入。' : type === 'probe' ? '核验通过 · ' + result.count + ' 条记录' +
+      success: result => result.dryRun ? '参数与成员核验通过。未执行写入。' : type === 'probe' ?
+          (result.activated ? '核验通过，已发布并批准，正式应用已同步 · ' :
+            result.activated === false ? '主路径未全部查到数据，保留草稿，未发布 · ' : '核验通过 · ') + result.count + ' 条记录' +
           (result.trace?.length > 1 ? '。' + result.trace.map(t => '第 ' + t.step + ' 步 ' + t.calls + ' 次查询，' + t.records +
             ' 条' + (t.filtered ? '，过滤 ' + t.filtered + ' 条' : '') + (t.alternate ? '，备用路径 ' + t.alternate + ' 次' : '')).join('。') : '')
         : activate.checked ? '已切换并批准新版本，已发布应用同步更新。' : receipts[type],
@@ -575,6 +593,16 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
         button(draft ? '编辑草稿' : '编辑配置', () => config.plan ? designHttp(row) : design(row), 'compact'))
       const action = (label, type, cls = 'compact') => button(label, () => liveAction(row, type), cls)
       if (draft) actions.append(action('核验草稿', 'probe'), action('发布草稿', 'publish', 'primary'), action('丢弃草稿', 'discard'))
+      if (live?.config.plan) {
+        actions.append(button('复用在线模板', () => market(id), 'compact'))
+        const entry = entries.find(item => item.binding?.plugin === 'connector-' + id)
+        if (entry?.status === '已批准') {
+          const available = entry.binding.apps.filter(key => !state.apps.some(app => app.id === key))
+          if (available.length && !state.policy.paused)
+            actions.append(button('创建业务应用', () => install(entry.binding, available), 'primary'))
+          else actions.append(button('调用 API', () => review.api(entry.binding), 'compact'))
+        }
+      }
       if (live) actions.append(action('停用', 'disable', 'compact cx-revoke'))
       if (previous) {
         const rollback = action('回滚', 'rollback')
@@ -593,8 +621,8 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
     return node('section', 'panel cx-live', box('cx-intro', box('', node('h2', '', '在线连接器'),
       hint('修改配置后在线发布，写入需逐笔审批。')),
       box('cx-actions', button('写入审批与回执' + (review.count ? ' · ' + review.count : ''), review.list),
-        button('企业认证', authCenter), button('OpenAPI 查询', () => design()), button('模板市场', market),
-        button('新建 HTTP 连接器', () => designHttp(), 'primary'))),
+        button('企业认证', authCenter), button('OpenAPI 查询', () => design()), button('模板市场', () => market()),
+        button('新建 HTTP 连接器', () => designHttp()), button('从文档生成', generate, 'primary'))),
       liveFeedback, rows.length ? box('cx-live-grid', ...rows) : node('p', 'hint', '从模板市场选择业务场景，或新建 HTTP 连接器。需要分页和样例预览时，可使用 OpenAPI 查询。'))
   }
 

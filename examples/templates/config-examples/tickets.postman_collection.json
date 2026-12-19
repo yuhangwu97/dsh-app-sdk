@@ -1,0 +1,72 @@
+{
+  "info": {
+    "name": "企业工单查询",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "oauth2",
+    "oauth2": [
+      { "key": "grant_type", "value": "client_credentials", "type": "string" },
+      { "key": "accessTokenUrl", "value": "{{baseUrl}}/oauth/token", "type": "string" },
+      { "key": "scope", "value": "tickets.read", "type": "string" }
+    ]
+  },
+  "item": [
+    {
+      "name": "查询当前客户",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/tenants/:tenantId/employees/:employeeId/current-customer"
+      },
+      "response": [
+        {
+          "name": "当前客户",
+          "code": 200,
+          "body": "{\"data\":{\"tenantId\":\"\",\"employeeId\":\"\",\"id\":\"\",\"customerId\":\"\"}}"
+        }
+      ]
+    },
+    {
+      "name": "客户工单",
+      "item": [
+        {
+          "name": "查询工单列表",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/tenants/:tenantId/employees/:employeeId/tickets?customerId={{customerId}}&priority={{priority}}&status={{status}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["tenants", ":tenantId", "employees", ":employeeId", "tickets"],
+              "query": [
+                { "key": "customerId", "value": "{{customerId}}", "description": "必填" },
+                { "key": "priority", "value": "{{priority}}", "description": "选填" },
+                { "key": "status", "value": "{{status}}", "description": "选填" }
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "工单列表",
+              "code": 200,
+              "body": "{\"data\":{\"records\":[{\"tenantId\":\"\",\"employeeId\":\"\",\"id\":\"\",\"status\":\"\",\"priority\":\"\",\"customerId\":\"\"}]}}"
+            }
+          ]
+        },
+        {
+          "name": "查询工单详情",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/tenants/{{tenantId}}/employees/{{employeeId}}/tickets/{{id}}/priority"
+          },
+          "response": [
+            {
+              "name": "工单详情",
+              "code": 200,
+              "body": "{\"data\":{\"tenantId\":\"\",\"employeeId\":\"\",\"id\":\"\",\"title\":\"\",\"channel\":\"\",\"amount\":0}}"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

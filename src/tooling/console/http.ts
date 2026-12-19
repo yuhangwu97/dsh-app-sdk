@@ -101,6 +101,12 @@ const files = new Map([
   ['/connector-review.js', ['connector-review.js', 'text/javascript']],
   ['/http-designer.js', ['http-designer.js', 'text/javascript']],
   ['/http-auth.js', ['http-auth.js', 'text/javascript']],
+  ['/http-planner.js', ['http-planner.js', 'text/javascript']],
+  ['/http-document.js', ['http-document.js', 'text/javascript']],
+  ['/http-assist.js', ['http-assist.js', 'text/javascript']],
+  ['/http-assist.css', ['http-assist.css', 'text/css']],
+  ['/tickets-api.md', ['../../examples/templates/config-examples/tickets-api.md', 'text/plain']],
+  ['/http-yaml.js', ['../../dist/http-yaml.js', 'text/javascript']],
   ['/http-import.js', ['http-import.js', 'text/javascript']],
   ['/http-templates.js', ['http-templates.js', 'text/javascript']],
   ['/http-market.js', ['http-market.js', 'text/javascript']],
@@ -232,8 +238,11 @@ function handler(
         let result
         if (design) {
           if (req.headers.origin !== origin) throw new AppError('DENIED')
-          result = management ? await admin.manageConnector(who, input, guard, signal)
-            : designConnector(input.method, { ...input, tenant: who.tenant })
+          if (management) result = await admin.manageConnector(who, input, guard, signal)
+          else if (input.method === 'httpAssist') {
+            signal = AbortSignal.any([AbortSignal.timeout(75_000), controller.signal])
+            result = await admin.generateConnector(who, input, guard, signal)
+          } else result = designConnector(input.method, { ...input, tenant: who.tenant })
         } else {
           if (!binding.billing) throw new AppError('DENIED')
           if (input.page !== undefined) {

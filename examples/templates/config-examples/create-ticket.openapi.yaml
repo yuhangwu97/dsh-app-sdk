@@ -1,0 +1,61 @@
+openapi: 3.0.3
+info:
+  title: 创建工单与回执核验
+  version: '1.0'
+security:
+  - serviceKey: []
+components:
+  securitySchemes:
+    serviceKey: { type: apiKey, in: header, name: X-API-Key }
+  parameters:
+    tenant: { name: tenantId, in: path, required: true, schema: { type: string } }
+    member: { name: employeeId, in: path, required: true, schema: { type: string } }
+  responses:
+    ticketReceipt:
+      description: 按原申请返回的已完成回执
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status, idempotencyKey, runId, data]
+            properties:
+              status: { type: string, enum: [completed] }
+              idempotencyKey: { type: string }
+              runId: { type: string }
+              data:
+                type: object
+                properties:
+                  tenantId: { type: string }
+                  employeeId: { type: string }
+                  id: { type: string }
+                  title: { type: string }
+                  status: { type: string }
+paths:
+  /tenants/{tenantId}/employees/{employeeId}/tickets:
+    post:
+      operationId: createTicket
+      parameters:
+        - $ref: '#/components/parameters/tenant'
+        - $ref: '#/components/parameters/member'
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string } }
+        - { name: X-Run-Id, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title: { type: string }
+      responses:
+        '201': { $ref: '#/components/responses/ticketReceipt' }
+  /tenants/{tenantId}/employees/{employeeId}/receipts/{idempotencyKey}:
+    get:
+      operationId: ticketReceipt
+      parameters:
+        - $ref: '#/components/parameters/tenant'
+        - $ref: '#/components/parameters/member'
+        - { name: idempotencyKey, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/ticketReceipt' }

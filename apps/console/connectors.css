@@ -1,6 +1,7 @@
 @import url("/connector-designer.css");
 @import url("/http-designer.css");
 @import url("/http-market.css");
+@import url("/http-assist.css");
 .cx-auth{margin:12px 0;background:#f4f9f7;border:1px solid #d8e7e1;padding:12px;border-radius:10px}
 .cx-auth [hidden]{display:none!important}
 .cx-auth-info{display:block;line-height:1.5;overflow-wrap:anywhere}

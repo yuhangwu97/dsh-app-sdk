@@ -1,0 +1,307 @@
+import { sharedOAuth } from './http-auth.js'
+import { httpOperations, identity, reader, safePart, scalarType, suggest } from './http-import.js'
+
+// Keep evidence beside the imported operations, never in the wire plan or model prompt.
+const evidence = new WeakMap()
+const localProposals = new WeakSet()
+const compact = name => name.toLowerCase().replace(/[_.-]/g, '')
+const slot = /^\{([A-Za-z_][A-Za-z0-9_-]{0,62})\}$/
+const reserved = name => ['runid', 'idempotencykey'].includes(compact(name.split('.').at(-1)))
+const inside = (items, index) => Number.isInteger(index) && index >= 0 && index < items.length
+const plain = value => value && typeof value === 'object' && !Array.isArray(value)
+const prefix = index => '第 ' + (index + 1) + ' 步'
+
+function completePath(step, warnings) {
+  const names = new Set()
+  if (!step.path.startsWith('/') || step.path.length > 2048) throw Error('请检查路径长度与开头的斜线。')
+  for (const part of step.path.slice(1).split('/')) {
+    if (step.method === 'GET' && /^(delete|remove|update|create|approve|cancel|submit|execute|revoke|reset)$/i.test(part))
+      throw Error('检测到可能写入数据的 GET 请求，请改用明确的写操作。')
+    if (/^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$/.test(part)) continue
+    const name = slot.exec(part)?.[1]
+    if (!name || !safePart(name) || names.has(name)) throw Error('路径包含不支持的片段或重复占位符。')
+    names.add(name)
+    if (!step.params.some(p => p.in === 'path' && p.name === name)) {
+      step.params.push(suggest('path', name))
+      warnings.push('请确认路径参数 ' + name + ' 的类型，文档未声明，已按文本处理。')
+    }
+  }
+  if (step.params.some(p => p.in === 'path' && !names.has(p.name)) || step.params.length > 64)
+    throw Error('路径参数与占位符不匹配或参数过多。')
+}
+
+// Only the success response selected by http-import may supply projected fields.
+function inspect(doc, operation) {
+  const { step, warnings } = operation
+  const path = doc.paths[step.path]
+  const op = path[step.method.toLowerCase()]
+  const resolve = reader(doc)
+  const success = ['200', '201', '202'].find(key => op.responses?.[key])
+  const response = success && resolve(op.responses[success])
+  const property = (schema, name) => resolve(schema.properties[name])
+  let schema = response?.content?.['application/json']?.schema
+  if (schema) {
+    schema = resolve(schema)
+    if (step.responsePath) schema = step.responsePath.split('.').reduce(property, schema)
+    if (step.list) schema = resolve(schema.items)
+  }
+  const types = step.outputs.map(o => scalarType(o.field.split('.').reduce(property, schema)))
+  const links = []
+  if (plain(response?.links)) {
+    for (const raw of Object.values(response.links).slice(0, 64)) {
+      try {
+        const link = resolve(raw)
+        if (link.server || !!link.operationId === !!link.operationRef) continue
+        links.push(link)
+      } catch { warnings.push('已忽略无法在文档内解析的 OpenAPI Link。') }
+    }
+  }
+  return {
+    doc, types, links, operationId: op.operationId,
+    ref: '#/paths/' + step.path.replaceAll('~', '~0').replaceAll('/', '~1') + '/' + step.method.toLowerCase(),
+    security: Object.hasOwn(op, 'security') ? op.security : doc.security,
+    servers: op.servers ?? path.servers ?? doc.servers,
+  }
+}
+
+export function sameService(left, right) {
+  const a = evidence.get(left), b = evidence.get(right)
+  const same = (x, y) => x === y || JSON.stringify(x) === JSON.stringify(y)
+  if (a.doc !== b.doc || !same(a.servers, b.servers)) return false
+  return same(a.security, b.security) || (left.step.method === 'GET' && right.step.method === 'GET' &&
+    sharedOAuth(a.doc, a.security, b.security))
+}
+
+function linked(source, target) {
+  const { operationId, ref } = evidence.get(target)
+  return evidence.get(source).links.filter(link => {
+    if (link.operationId) return link.operationId === operationId
+    try { return decodeURIComponent(link.operationRef) === ref }
+    catch { return false }
+  })
+}
+
+// A receipt is a host lookup after a write, never a selectable step or a model action.
+function receiptRoute(step) {
+  if (step.list || step.params.some(p => p.in !== 'path' && p.required)) return
+  const names = new Set()
+  const path = step.path.replace(/\{([^}]+)\}/g, (_, name) => {
+    const actor = identity(name)
+    const key = actor ? actor + 'Id' : ['idempotencyKey', 'runId'].find(k => compact(k) === compact(name))
+    if (!key || names.has(key)) names.add(null)
+    names.add(key)
+    return '{' + key + '}'
+  })
+  if (!names.has(null) && names.has('idempotencyKey')) return path
+}
+
+function receiptFor(op, receipts) {
+  const candidates = receipts.filter(r => sameService(op, r.operation))
+  const explicit = candidates.filter(r => linked(op, r.operation).length)
+  const route = op.step.path.replace(/\{([^}]+)\}/g, (match, name) => identity(name) ? '{' + identity(name) + 'Id}' : match)
+  const matches = explicit.length ? explicit : candidates.filter(r => {
+    const base = r.path.match(/^(.*?)\/receipts?\//i)?.[1]
+    return base !== undefined && (base === route || route.startsWith(base + '/'))
+  })
+  if (matches.length === 1) return matches[0].path
+}
+
+export function analyzeDocument(doc) {
+  const operations = [], warnings = [], receipts = []
+  const ids = new Map()
+  const imported = httpOperations(JSON.stringify(doc))
+  for (const [index, entry] of imported.entries()) {
+    try {
+      const operation = { name: entry.name, ...entry.read() }
+      const { step, warnings: notes } = operation
+      completePath(step, notes)
+      const meta = inspect(doc, operation)
+      evidence.set(operation, meta)
+      const id = meta.operationId
+      if (typeof id === 'string' && id) {
+        if (ids.has(id)) {
+          // A duplicate operationId must never resolve to the first matching operation.
+          meta.operationId = ids.get(id).operationId = undefined
+          warnings.push('发现重复的 operationId，已停用该名称的 Link。')
+        } else ids.set(id, meta)
+      } else meta.operationId = undefined
+      if (step.method === 'GET' && step.params.some(p => reserved(p.name))) {
+        const path = receiptRoute(step)
+        if (path) receipts.push({ operation, path })
+        else warnings.push('已跳过含运行编号或幂等键且无法作为回执的查询。')
+        continue
+      }
+      const missing = ['tenant', 'user', 'id'].filter(key => !step.owner[key])
+      const labels = { tenant: '企业', user: '员工', id: '业务单号' }
+      if (missing.length) notes.push('请在响应映射中补齐' + missing.map(k => labels[k]).join('、') + '字段。')
+      if (!step.outputs.length) notes.push('请至少选择一个可输出的业务字段。')
+      if (step.method !== 'GET' && !['tenant', 'user'].every(from => step.params.some(p => p.from === from)))
+        notes.push('写操作需同时绑定当前企业和员工，请核对请求参数。')
+      operations.push(operation)
+    } catch (error) {
+      warnings.push('文档第 ' + (index + 1) + ' 个操作已跳过。' + error.message)
+    }
+  }
+  for (const op of operations.filter(op => op.step.method !== 'GET')) {
+    const path = receiptFor(op, receipts)
+    if (path) evidence.get(op).receiptPath = path
+    else op.warnings.push('未找到唯一匹配的回执 GET，请填写含 {idempotencyKey} 的回执路径。')
+  }
+  if (!operations.length) throw Error(warnings[0] ?? '未找到可作为业务请求的操作。')
+  return { operations, warnings }
+}
+
+function references(links, to, row) {
+  if (!links.length) return []
+  const qualified = row.in + '.' + row.name
+  const unique = to.params.filter(p => p.name === row.name).length === 1
+  return links.flatMap(link => {
+    if (!plain(link.parameters)) return []
+    if (Object.hasOwn(link.parameters, qualified)) return [link.parameters[qualified]]
+    if (unique && Object.hasOwn(link.parameters, row.name)) return [link.parameters[row.name]]
+    return []
+  })
+}
+
+// A generic id can identify the same collection's child resource, not an arbitrary {id}.
+function reason(from, to, row, column, refs) {
+  if (refs.length) {
+    const pointer = [from.responsePath, column.field].filter(Boolean).join('.').replaceAll('.', '/')
+    // The runtime iterates lists. An expression selecting array index 0 is not an iteration.
+    if (!from.list && refs.includes('$response.body#/' + pointer)) return 'OpenAPI Link'
+    return
+  }
+  const wanted = compact(row.name), field = compact(column.field)
+  const parent = from.path + '/{' + row.name + '}'
+  if (row.in === 'path' && (to.path === parent || to.path.startsWith(parent + '/')) &&
+      wanted === 'id' && field === 'id') return '同一资源的详情路径'
+  if (/^(id|key|code|uuid|name|title|status|state|priority|type|value|page|size|limit|offset|cursor|sort|filter|search|q)$/.test(wanted)) return
+  if (wanted !== field && (field !== 'id' || wanted !== compact(from.path.split('/').at(-1)).replace(/s$/, '') + 'id')) return
+  if (from.params.some(p => p.from === 'input' && compact(p.name) === wanted)) return
+  return wanted === field ? '字段名匹配' : '资源名称与单号匹配'
+}
+
+function matches(source, target, optional) {
+  const from = source.step, to = target.step
+  if (from.method !== 'GET' || to.method !== 'GET' || !sameService(source, target)) return []
+  const { types } = evidence.get(source)
+  const links = linked(source, target)
+  const found = []
+  for (const [param, row] of to.params.entries()) {
+    if (row.from !== 'input' || !['path', 'query'].includes(row.in) || reserved(row.name) || identity(row.name, to.owner)) continue
+    const refs = references(links, to, row)
+    if (!row.required && !optional && !refs.length) continue
+    for (const [output, column] of from.outputs.entries()) {
+      if (row.type !== types[output] && !(row.type === 'number' && types[output] === 'integer')) continue
+      const why = reason(from, to, row, column, refs)
+      if (!why || identity(column.field, from.owner) || identity(column.alias, from.owner) ||
+          !safePart(column.alias) || reserved(column.alias) || reserved(column.field)) continue
+      found.push({ param, output, why })
+    }
+  }
+  return found
+}
+
+export function suggestFlow(operations, target) {
+  if (!inside(operations, target)) throw Error('请先选择文档中的目标接口。')
+  const order = [target], hops = [], warnings = []
+  const result = { order, bindings: [], warnings }
+  localProposals.add(result)
+  if (operations[target].step.method !== 'GET') return result
+  while (order.length < 6) {
+    const current = operations[order[0]]
+    const candidates = []
+    for (const [index, source] of operations.entries()) {
+      if (order.includes(index)) continue
+      const edges = matches(source, current, false)
+      if (edges.length) candidates.push({ index, edges })
+    }
+    if (!candidates.length) break
+    const explicit = candidates.filter(c => c.edges.some(e => e.why === 'OpenAPI Link'))
+    const best = explicit.length ? explicit : candidates
+    const { index, edges } = best[0]
+    if (best.length !== 1 || new Set(edges.map(e => e.param)).size !== edges.length) {
+      warnings.push('有多个可能的前置接口或输出，已保留员工输入，请在设计器中确认。')
+      break
+    }
+    if (operations[index].step.list && order.slice(0, -1).some(i => operations[i].step.list)) {
+      warnings.push('已有一个前置列表，请手动确认更早的查询。')
+      break
+    }
+    order.unshift(index)
+    hops.unshift(edges)
+  }
+  result.bindings = hops.flatMap((edges, i) => edges.map(({ param, output }) => ({ step: i + 1, param, output })))
+  return result
+}
+
+// Treat a proposal as indices only. Rebuild the request from the local document even for local suggestions.
+export function compileFlow(operations, target, proposal) {
+  const { order, bindings } = proposal ?? {}
+  const local = localProposals.has(proposal)
+  if (!plain(proposal) || Object.keys(proposal).some(k => k !== 'order' && k !== 'bindings' && !(local && k === 'warnings')) ||
+      !Array.isArray(order) || !order.length || order.length > 6 || order.at(-1) !== target ||
+      !order.every(i => inside(operations, i)) || new Set(order).size !== order.length ||
+      !Array.isArray(bindings) || bindings.length > (order.length - 1) * 64)
+    throw Error('流程包含无效步骤、未知配置或改变了目标接口。')
+  const ops = order.map(i => operations[i])
+  const chain = ops.map(op => structuredClone(op.step))
+  const request = chain.at(-1)
+  if (chain.length > 1 && chain.some(s => s.method !== 'GET')) throw Error('写操作必须独立配置。')
+  if (chain.slice(0, -1).filter(s => s.list).length > 1) throw Error('只允许一个前置列表。')
+  const warnings = local ? [...proposal.warnings] : []
+  const links = []
+  const edges = ops.map((op, i) => i ? matches(ops[i - 1], op, true) : [])
+  const bound = new Set()
+  for (const binding of bindings) {
+    if (!plain(binding) || Object.keys(binding).some(k => !['step', 'param', 'output'].includes(k)))
+      throw Error('只支持按步骤和参数序号映射，不接受额外配置。')
+    const { step, param, output } = binding
+    if (!inside(chain, step) || !step || !inside(chain[step].params, param) || !inside(chain[step - 1].outputs, output))
+      throw Error('映射引用了不存在的步骤、参数或输出。')
+    const edge = edges[step].find(e => e.param === param && e.output === output)
+    const row = chain[step].params[param]
+    if (!edge || row.from !== 'input')
+      throw Error(prefix(step) + '的映射重复、类型不匹配或没有可核实的依赖关系。')
+    const column = chain[step - 1].outputs[output]
+    row.from = 'previous'
+    row.value = column.alias
+    row.required = true
+    bound.add(step)
+    links.push(prefix(step - 1) + ' ' + column.field + (chain[step - 1].list ? '（逐项）' : '') +
+      ' → ' + prefix(step) + ' ' + row.in + '.' + row.name + ' · ' + edge.why)
+  }
+  if (bound.size !== chain.length - 1) throw Error('每个后续步骤都必须引用紧邻的前一步输出。')
+  ops.forEach((op, index) => {
+    for (const note of op.warnings) warnings.push(prefix(index) + ' · ' + note)
+  })
+  const plan = { request }
+  if (chain.length > 1) plan.steps = chain.slice(0, -1)
+  if (request.method !== 'GET') {
+    plan.receiptPath = evidence.get(ops[0]).receiptPath ?? ''
+    if (plan.receiptPath) links.push('按幂等键核验回执 · GET ' + plan.receiptPath + '，请确认与写入响应结构一致。')
+  }
+  return { plan, warnings, links }
+}
+
+// Match connector-assist's structural allowlist before any upload. Preserve indices or fail the whole outline.
+const safeLabel = text => safePart(compact(text)) &&
+  !/(?:email|phone|mobile|address|idcard|identitynumber|ssn|bankaccount|creditcard|internalnote)/i.test(compact(text)) &&
+  !/(?:^sk[-_]|^gh[pousr]_|^eyJ|^[a-f\d-]{32,}$|\d{6}|bearer|oauth|^basic$|signature|clientkey|session|accessticket)/i.test(text)
+
+export function modelOutline(operations) {
+  return operations.map((op, index) => {
+    const { method, path, list } = op.step
+    const { types } = evidence.get(op)
+    const name = /^[A-Za-z_][A-Za-z0-9_.-]{0,79}$/.test(op.name) && safeLabel(op.name) ? op.name : ''
+    const params = op.step.params.map(({ name, in: location, type, from, required }) =>
+      ({ name, in: location, type, from, required }))
+    const outputs = op.step.outputs.map(({ field, alias }, i) => ({ field, alias, type: types[i] }))
+    const safePath = path.slice(1).split('/').every(part => slot.test(part) ||
+      (/^(?:[A-Za-z_][A-Za-z0-9_-]{0,62}|v\d{1,3}(?:\.\d{1,3}){1,2})$/i.test(part) && safeLabel(part)))
+    if (method !== 'GET' || !safePath || !params.every(p => safeLabel(p.name)) ||
+        !outputs.length || !outputs.every(o => o.type && safeLabel(o.field) && safeLabel(o.alias)))
+      throw Error('第 ' + (index + 1) + ' 个接口缺少业务输出，或含不适合上传的标识。请精简文档或继续本地配置。')
+    return { name, method, path, params, outputs, list }
+  })
+}

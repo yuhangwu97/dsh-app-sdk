@@ -35,7 +35,7 @@ function portable({ name, revision, plan }) {
   return { format, name, revision, plan: copy }
 }
 
-export function openHttpMarket({ node, button, showDialog, designConnector, apply, vault = [] }) {
+export function openHttpMarket({ node, button, showDialog, designConnector, apply, vault = [], privateId }) {
   const box = (cls, ...children) => node('div', cls, ...children)
   const caption = text => node('small', '', text)
   const dialog = node('dialog', 'hm')
@@ -306,6 +306,8 @@ export function openHttpMarket({ node, button, showDialog, designConnector, appl
   dialog.append(box('hm-line hm-heading', node('h2', '', '连接器模板市场'), close),
     box('hm-line hm-filters', box('hm-switch', templates, privateTab, plugins), search, scope),
     info, source, transfer, count, results)
-  switchTo('builtin')
+  const current = privateId && local.find(t => t.id === privateId)
+  switchTo(current ? 'private' : 'builtin')
   showDialog(dialog)
+  if (current) preview(current, 'copy')
 }
