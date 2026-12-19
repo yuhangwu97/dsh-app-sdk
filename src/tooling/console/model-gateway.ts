@@ -7,6 +7,8 @@ import { registration, type StudioProvider } from './cost.js'
 import { nativeModelProtocol, type ModelProtocol } from './model-protocols.js'
 
 type ReadKey = (signal: AbortSignal) => string | undefined | Promise<string | undefined>
+const DEFAULT_MAX_OUTPUT_TOKENS = 2048
+const DEFAULT_OPENAI_TOKEN_FIELD = 'max_completion_tokens'
 const secret = z.string().regex(/^[!-~]{1,4096}$/)
 const id = registration.shape.id
 const model = z.string().min(1).max(100).regex(/^[!-~]+$/)
@@ -17,7 +19,7 @@ const fields = {
   apps: z.array(id).min(1).max(256).readonly().optional(),
   responseModels: z.array(model).min(1).max(32).readonly().optional(),
   timeoutMs: z.int().min(100).max(120000).default(30000),
-  maxOutputTokens: z.int().min(1).max(16000).default(2048),
+  maxOutputTokens: z.int().min(1).max(16000).default(DEFAULT_MAX_OUTPUT_TOKENS),
   maxConcurrent: z.int().min(1).max(256).default(4),
   knowledgeJsonMode: z.boolean().optional(),
 }
@@ -33,7 +35,7 @@ const route = z.discriminatedUnion('protocol', [
           !/[?#\\\s]/.test(value) && /^https:\/\/[^/]+/.test(value)
       } catch { return false }
     }),
-    tokenField: z.enum(['max_completion_tokens', 'max_tokens']).default('max_completion_tokens'),
+    tokenField: z.enum([DEFAULT_OPENAI_TOKEN_FIELD, 'max_tokens']).default(DEFAULT_OPENAI_TOKEN_FIELD),
   }),
   z.strictObject({ ...fields, protocol: z.literal('zhipu') }),
   z.strictObject({ ...nativeFields, protocol: z.literal('anthropic') }),
@@ -122,13 +124,18 @@ async function lookup<T>(signal: AbortSignal, read: () => T | Promise<T>) {
 }
 
 function bind(tenant: string, config: Route): GatewayProvider {
-  const { id, name, model, rates, apps, apiKey, maxConcurrent, timeoutMs, protocol } = config
+  const { id, name, model, rates, apps, apiKey, maxConcurrent, timeoutMs, protocol, maxOutputTokens } = config
   const jsonMode = config.knowledgeJsonMode ?? (protocol === 'deepseek')
   const adapter = protocol === 'anthropic' || protocol === 'gemini'
     ? nativeModelProtocol(config)
     : completionProtocol(config, jsonMode)
+  const tokenField = config.protocol === 'openai' ? config.tokenField : undefined
+  const hasCustomGeneration = maxOutputTokens !== DEFAULT_MAX_OUTPUT_TOKENS ||
+    (tokenField !== undefined && tokenField !== DEFAULT_OPENAI_TOKEN_FIELD)
+  // Preserve the exact legacy hash input for routes using default generation settings.
   const routeIdentity = createHash('sha256').update(JSON.stringify([
     tenant, protocol, new URL(adapter.endpoint).href, model, jsonMode, apps?.toSorted(), config.responseModels?.toSorted(),
+    ...(hasCustomGeneration ? [[maxOutputTokens, tokenField]] : []),
   ])).digest('hex')
   let active = 0
 

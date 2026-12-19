@@ -70,6 +70,8 @@ Supply 1–32 routes per tenant. Tenant, route and app IDs use 1–64 letters, d
 | `maxOutputTokens` | 1–16000, default 2048. Return one complete assistant text of at most 16000 characters. The entire JSON response must fit in 512 KiB |
 | `maxConcurrent` | 1–256 calls per gateway instance per route, default 4. Excess calls fail immediately. Enforce cluster-wide limits in the host |
 
+After upgrading, republish protected knowledge workflows that use a non-default `maxOutputTokens` (default `2048`) or a non-default OpenAI `tokenField` (default `max_completion_tokens`).
+
 ## Anthropic, Gemini, Zhipu and Qwen
 
 - **Anthropic (`anthropic`)** sends `POST https://api.anthropic.com/v1/messages` with `x-api-key`, `anthropic-version: 2023-06-01`, a top-level `system` instruction, one user message and `max_tokens`. It accepts `end_turn` with text blocks only. Input is `input_tokens + cache_creation_input_tokens + cache_read_input_tokens`, output is `output_tokens`, and only cache reads count toward the cached-input rate. The cost estimate prices writes at the ordinary input rate. A separate cache-write price is outside the rate model. [Claude Messages reference](https://platform.claude.com/docs/en/api/messages/create).

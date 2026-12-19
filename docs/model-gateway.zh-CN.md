@@ -70,6 +70,8 @@ const instance = createEnterpriseConsole({ ...gateway, store: eastStore })
 | `maxOutputTokens` | 1 至 16000，默认 2048。回复需为完整的单条助手文本，最多 16000 字符，整个 JSON 响应不超过 512 KiB |
 | `maxConcurrent` | 每个网关实例每条路由同时执行 1 至 256 个请求，默认 4。超出立即拒绝。多实例总限额由宿主统一控制 |
 
+升级后，使用非默认 `maxOutputTokens`（默认 `2048`）或非默认 OpenAI `tokenField`（默认 `max_completion_tokens`）的受保护知识流程需重新发布版本。
+
 ## Anthropic、Gemini、智谱与通义千问
 
 - **Anthropic（`anthropic`）** 向 `https://api.anthropic.com/v1/messages` 发送 `POST`，使用 `x-api-key`、`anthropic-version: 2023-06-01`、顶层 `system`、一条用户消息和 `max_tokens`。只接收 `end_turn` 和文本块。输入量为 `input_tokens + cache_creation_input_tokens + cache_read_input_tokens`，输出量为 `output_tokens`。缓存读取按缓存输入费率估算，缓存写入归入普通输入费率。现有费率模型无单独的缓存写入费率。[Claude Messages 官方文档](https://platform.claude.com/docs/en/api/messages/create)。
