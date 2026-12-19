@@ -1,7 +1,7 @@
 {
-  "version": "0.5.0",
-  "sourceCommit": "ef653f2faba27bc7f4f7963812b10a39caa188f8",
+  "version": "0.6.0",
+  "sourceCommit": "daa090b017b61f8ec397c239b8c40cb96b2664c2",
   "published": true,
-  "clientVersion": "0.5.0",
+  "clientVersion": "0.6.0",
   "clientPublished": false
 }
