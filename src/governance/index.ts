@@ -13,3 +13,4 @@ export {
 } from './audit.js'
 export * from './governance.js'
 export * from './otel.js'
+export * from './office-identity.js'

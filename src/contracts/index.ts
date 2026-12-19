@@ -23,3 +23,4 @@ export type {
   OAuthSubject,
   PrincipalResolver,
 } from './gateway.js'
+export type * from './inbox.js'
