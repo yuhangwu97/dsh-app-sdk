@@ -1,17 +1,20 @@
 # Enterprise connector marketplace
 
-Administrators can filter read-only integrations by category, name, field and approval status in 连接器市场. The backend fixes each destination, credential and resource policy. A workflow passes only a record ID to the plugin node.
+Administrators can filter read-only integrations by category, name, field and approval status in 连接器市场. The backend fixes each destination, credential and resource policy. A workflow can use a provisioned single-record or list query.
 
-## Build a lookup from an OpenAPI document
+## Configure an API in a running Studio
 
-Run `npm run connectors` in the enterprise project and open the private link. A direct record lookup needs neither a model nor a knowledge base. Administrators can also start in **连接器市场 → 设计连接器**, export a `*.connector.json` draft and import it on the deployment host.
+Open **连接器市场 → 新建连接器** as an administrator. To try the feature locally, start the generated project with `npm run studio`. Its two built-in ticket operations use synthetic data in memory. The local demo never connects to an external endpoint.
 
-1. Import a redacted OpenAPI 3.0 or 3.1 document in JSON or YAML, or use the built-in `getTicket` example. Choose one GET operation. Bind exactly one parameter to the record ID. Map the other path and query parameters to the tenant, signed-in employee or fixed values.
-2. Pick three distinct response fields to verify tenant, employee and record ID. Select up to 16 scalar business fields. Rename `status` to `progress`. Preview a matching sample and then change the employee in the response to confirm denial. The current design server processes the document and sample without contacting the upstream API.
-3. Keep drafts private. They contain paths, field names and mappings. Supply fixed values, an HTTPS base URL, a read-only bearer token and explicit employee and record grants on the deployment host. Confirming **核验第一张单据** sends a real read request with the configured credential and first allowed record ID to that host's configured upstream API. Save, review the target and backups, then run `npm run deploy`.
-4. Approve the binding, choose **创建查询应用**, use the same app ID and publish after review. For existing apps, select the connector in the workflow editor. Verify both an allowed record and an ungranted ID as a real employee.
+1. Import a redacted OpenAPI 3.0/3.1 JSON or YAML file. Without one, enter the GET path, query parameters and a redacted JSON response in the manual builder. It extracts a schema in the browser. You can also use the `getTicket` or `listTickets` example.
+2. Map the record ID and session identity. For lists, map a page number or offset, page size, and optionally one filter. Select three ownership fields and up to 16 scalar output fields. For instance, map `customer.name` to `customer_name`. Check the preview with synthetic data.
+3. Select allowed apps, access rules, the trusted HTTPS endpoint and a read-only credential. Supported headers are Authorization (Bearer), X-API-Key and X-Access-Token. Access can be restricted to specific users, users and record IDs, or Studio departments and roles. Both groups must match when both are selected. Every record must belong to the authenticated tenant and user. One mismatch rejects the whole page.
+4. Save a draft. A confirmed probe in a configured deployment makes a live read using the selected identity and reports only the record count. Check the diff before publishing. Check the explicit approval option to update published apps in the same commit. This preserves app drafts, and rejects a conflicting canary, missing grants or stale version. Otherwise dependent releases are withdrawn until reapproved and published. For a new app, choose **创建查询应用** and publish the reviewed draft.
+5. Use the previous version to roll back, or disable a binding. Rollback activates a fresh revision using the older settings and credential. Discard outstanding drafts before a rollback. Get a new employee link if the required input form changes.
 
-The response must be a single JSON object with HTTP 200, optionally under a recognized wrapper such as `data`. Collections, mutations and custom authentication need a separate integration. Use **管理已有资源** to rotate a token, revoke a reader, remove a resource or restore a single resource from a matching backup. Check the restored grants and credentials, redeploy and review approvals and releases. Changes to the local file do not affect running services until deployed.
+The designer accepts HTTP 200 JSON objects and arrays, including common nested envelopes. Pages are capped at 50 records. Writes, custom signing, OAuth token refresh and cursor pagination need a separate integration. Only single records can accompany grounded knowledge answers.
+
+For first installation run `npm run connectors` and deploy after checking the destination and backups. Hosts share the tenant checkpoint store and the protected `modelManagement.key`. Use `modelManagement.connectorOrigins` to restrict destinations to specific HTTPS origins. If omitted, Studio infers them from provisioned OpenAPI bindings. Changing an online connector within this boundary requires no restart. Changing the host trust policy or app admission requires updating the host. Eligible single-reader wizard bindings remain static until first published or disabled online. After that, use the online controls for credential and access changes. See the [Chinese guide](connector-market.zh-CN.md).
 
 ## Try a claim lookup
 
@@ -34,7 +37,7 @@ The demo connector and template are available in the in-memory demo and local Do
 | `gitea` | Positive issue number | number, title, state | Fixed baseURL, owner and repo. Excludes issue bodies and pull requests |
 | [`order`](order-connector.zh-CN.md) | Employee order ID | orderId, status, revision, reference | Read-only sales API verifying tenant, employee and order ID |
 | [`expense`](expense-connector.zh-CN.md) | Employee expense ID | expenseId, status, revision, reference | Read-only finance API verifying tenant, employee and expense ID |
-| `openapi` | Record ID | Selected and renamed scalar fields | HTTPS GET with matching tenant, employee and record ID |
+| `openapi` | Record ID or list query form | Selected and renamed scalar fields | HTTPS GET with matching tenant, employee and record ID |
 | `http` | Record ID | Named scalar fields only | HTTPS baseURL, path with one standalone `{id}` segment, bearer token. GET must return a matching top-level string id |
 | `postgres` | Record ID | Named scalar fields only | A read-only pool, schema and view in a custom host. Rows must match the tenant and reader |
 

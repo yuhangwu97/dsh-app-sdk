@@ -48,7 +48,11 @@ function profile() {
   const port = Number(value('port')), appPort = Number(value('appPort')), mode = value('mode')
   if (port === appPort || ![port, appPort].every(n => Number.isInteger(n) && n >= 1024 && n <= 65535))
     fail('请填写两个不同的本机端口，范围为 1024–65535。')
-  const data = { mode, port, appPort, tenant, admin, origin: '', publishOrigin: '' }
+  const connectorOrigins = [...new Set(value('connectorOrigins').split(/\s+/).filter(Boolean))]
+  if (connectorOrigins.length > 64 || connectorOrigins.some(url => !url.startsWith('https://') ||
+      URL.parse(url)?.origin !== url || url === 'https://example.invalid'))
+    fail('请填写最多 64 个 HTTPS 来源，不含路径、末尾斜杠或演示域名。')
+  const data = { mode, port, appPort, tenant, admin, origin: '', publishOrigin: '', connectorOrigins }
   if (mode === 'production') {
     data.origin = value('origin')
     data.publishOrigin = value('publishOrigin')
@@ -85,9 +89,11 @@ function business() {
   if (!records.length || records.length > 1000 || records.some(s => !/^[a-zA-Z0-9_-][a-zA-Z0-9._-]{0,127}$/.test(s)))
     fail('请逐行填写 1–1000 个有效单号，最多 128 字符。')
   const token = required('token', '只读访问令牌')
-  if (!/^[a-zA-Z0-9._~+/-]+=*$/.test(token)) fail('请填写不含 Bearer 前缀的只读访问令牌。')
+  const authHeader = kind === 'openapi' && value('authHeader')
+  if (authHeader ? !/^[!-~]+$/.test(token) : !/^[a-zA-Z0-9._~+/-]+=*$/.test(token))
+    fail('请填写不含空格和 Bearer 前缀的只读访问令牌。')
   return { kind, id, name: required('toolName', '连接器名称'), apps: [app], revision: '1', baseURL,
-    grants: [{ user, ids: records }], token, ...(kind === 'openapi' && designer.read()) }
+    grants: [{ user, ids: records }], token, ...(authHeader && { authHeader }), ...(kind === 'openapi' && designer.read()) }
 }
 function draft() {
   const { app, user } = context()
@@ -145,7 +151,8 @@ function review(data, { source, route, connector, budget }) {
     budget && ['账期预算', budget.period + ' · 总额 ' + money(budget.ceiling) + ' · 单次预占 ' + money(budget.reserve) +
       (budget.limits ? ' · 应用限额 ' + money(budget.limits[0].max) : '')],
     ['业务查询', connector ? connector.name + ' · connector-' + connector.id + ' · ' + connector.grants[0].ids.length + ' 张授权单据' : '未启用'],
-    connector && ['业务系统', connector.baseURL],
+    connector && ['业务系统', connector.baseURL + ' · ' + (connector.authHeader || 'Bearer')],
+    data.hosts?.length && ['在线连接器许可来源', data.hosts.join('、')],
     connector?.operationId && ['读取接口', 'GET ' + Object.keys(connector.spec.paths)[0] + ' · ' + connector.operationId],
     connector?.owner && ['归属字段', '企业 ' + connector.owner.tenant + ' · 员工 ' + connector.owner.user + ' · 单号 ' + connector.owner.id],
     connector?.outputs && ['员工可见字段', connector.outputs.map(row => row.field === row.alias ? row.alias : row.field + ' → ' + row.alias).join('、')],
@@ -164,7 +171,8 @@ function finish(data) {
     data.ref && '安装窗口选择知识来源 ' + data.ref + ' 和模型路由 ' + data.route + '。已安装的应用可在「Agent 编排」和「模型与成本」调整。',
     data.connector && '到连接器市场批准 connector-' + data.connector +
       (data.ref ? '，在附加查询中选择它。' : '，点击「创建查询应用」，选择应用 ID ' + data.app + '。已有同名应用可在编排中添加对应插件节点。'),
-    '保存草稿，到发布中心核对配置，再发布并用员工身份核验。'
+    '保存草稿，到发布中心核对配置，再发布并用员工身份核验。',
+    data.connector && 'OpenAPI 接口可在连接器市场在线编辑。发布在线版本后，请以在线配置为准。'
   ].filter(Boolean)) list.append(node('li', text))
   by('done').append(list)
   show(5)
@@ -238,7 +246,9 @@ async function probe() {
   const message = by('probe-result')
   try {
     const connector = business()
-    if (!confirm('将向所填业务地址发送只读凭据和第一张单号，核对当前员工及单据归属。确认请求？')) return
+    if (!confirm(connector.pageSize
+      ? '将向所填业务地址发送只读凭据并读取列表第一页，核对每条记录的归属和权限。确认请求？'
+      : '将向所填业务地址发送只读凭据和第一张单号，核对当前员工及单据归属。确认请求？')) return
     busy = true
     by('probe').disabled = true
     message.textContent = '正在核验…'
@@ -276,6 +286,7 @@ async function changeJourney() {
 }
 try {
   info = await request('info')
+  by('trusted').hidden = !info.fresh
   if (!info.fresh) {
     const manage = by('journey').options[2]
     manage.disabled = manage.hidden = false

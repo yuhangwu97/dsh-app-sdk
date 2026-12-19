@@ -96,6 +96,7 @@ const files = new Map([
   ['/connectors.css', ['connectors.css', 'text/css']],
   ['/connector-designer.js', ['../../examples/templates/configure/designer.js', 'text/javascript']],
   ['/connector-designer.css', ['../../examples/templates/configure/designer.css', 'text/css']],
+  ['/manual-api.js', ['../../examples/templates/configure/manual-api.js', 'text/javascript']],
   ['/connector-preview.js', ['../../examples/templates/configure/preview.js', 'text/javascript']],
   ['/keys.js', ['keys.js', 'text/javascript']],
   ['/keys.css', ['keys.css', 'text/css']],
@@ -173,7 +174,8 @@ function handler(
       const fileImport = req.url === '/api/library/import' && req.method === 'POST'
       const queue = req.url === '/api/queue' && req.method === 'POST'
       const metrics = req.url === '/api/observability' && req.method === 'POST'
-      const design = req.url === '/api/connector-design' && req.method === 'POST'
+      const management = req.url === '/api/connectors' && req.method === 'POST'
+      const design = management || (req.url === '/api/connector-design' && req.method === 'POST')
       const budget = req.url === '/api/budget' && req.method === 'POST'
       if (!design && !budget && !metrics && !queue && !fileImport && !schedule && !keys && !write && !run && !inspect && !offers && !models && !evaluations && !(req.url === '/api/state' && req.method === 'GET'))
         return reply(404, { code: 'NOT_FOUND' })
@@ -217,7 +219,8 @@ function handler(
         let result
         if (design) {
           if (req.headers.origin !== origin) throw new AppError('DENIED')
-          result = designConnector(input.method, { ...input, tenant: who.tenant })
+          result = management ? await admin.manageConnector(who, input, guard, signal)
+            : designConnector(input.method, { ...input, tenant: who.tenant })
         } else {
           if (!binding.billing) throw new AppError('DENIED')
           if (input.page !== undefined) {
@@ -440,6 +443,7 @@ export async function startConsoleDemo(port = 0, studioOnly = false, appPort = 0
   const automation = () => studioOnly ? {
     vectors: { provider: 'local', mode: 'hybrid' } as const,
     demoConnectors: true, localWebhookReceiver: true,
+    connectorDemoKey: randomBytes(32).toString('hex'),
     webhooks: { targets: [{ id: 'summary-notify', name: '会议纪要回执', app: 'summary',
       url: 'https://local.invalid/', secret: randomBytes(32).toString('hex') }] },
   } : {}

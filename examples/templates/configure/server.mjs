@@ -19,6 +19,7 @@ const port = z.int().min(1024).max(65535)
 const profile = z.strictObject({
   mode: z.enum(['local', 'production']), tenant: id, admin: id, port, appPort: port,
   origin: z.string(), publishOrigin: z.string(), sso: z.unknown().optional(),
+  connectorOrigins: z.array(z.string().max(2048)).max(64).optional(),
 })
 const input = z.strictObject({
   app: id, user: id, profile: profile.optional(), source: z.record(z.string(), z.unknown()).optional(),
@@ -111,11 +112,17 @@ function prepare(value) {
   if (source) sources.push(source)
   // Do not revive an old approval after a connector was removed and re-created.
   if (connector) connectors.push({ ...connector, revision: randomBytes(8).toString('hex') })
+  if (data.modelManagement && (p?.connectorOrigins?.length || connector?.kind === 'openapi')) {
+    data.modelManagement.connectorOrigins = [...new Set([
+      ...(data.modelManagement.connectorOrigins ?? []), ...(p?.connectorOrigins ?? []),
+      ...connectors.filter(row => row.kind === 'openapi').map(row => new URL(row.baseURL).origin),
+    ])]
+  }
   const previous = Object.hasOwn(data.grants, user) ? data.grants[user] : []
   data.grants = { ...data.grants, [user]: [...new Set([...previous, app])] }
   validate(settings, sessions)
   return { settings, sessions, ports: p, result: {
-    tenant, app, user, mode, ref: source?.ref, route: route?.id ?? existingRoute, connector: connector?.id,
+    tenant, app, user, mode, hosts: data.modelManagement?.connectorOrigins, ref: source?.ref, route: route?.id ?? existingRoute, connector: connector?.id,
   } }
 }
 
@@ -169,13 +176,15 @@ async function diagnose(path, body, signal) {
       await entry.authorize({ tenant, user }, body.id) !== true) fail('请选择已授权的单号。')
   const { plugins } = createStudioConnectors({ tenant, bindings: [entry] })
   await plugins[0].execute({
-    principal: { tenant, user }, app: entry.apps[0], input: body.id, signal,
+    principal: { tenant, user }, app: entry.apps[0], signal,
+    input: entry.pageSize ? JSON.stringify({ page: 1,
+      ...(entry.inputs.some(row => row.from === 'id') && { id: body.id }) }) : body.id,
     checkAccess: async () => signal.throwIfAborted(),
   })
   return { passed: true }
 }
 
-const files = new Map([['/', 'index.html'], ...['style.css', 'models.js', 'knowledge.js', 'main.js', 'designer.js', 'designer.css', 'preview.js', 'manage.js'].map(f => ['/' + f, f])])
+const files = new Map([['/', 'index.html'], ...['style.css', 'models.js', 'knowledge.js', 'main.js', 'designer.js', 'designer.css', 'preview.js', 'manage.js', 'manual-api.js'].map(f => ['/' + f, f])])
 let consumed = false, probing = false
 const server = createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store')
@@ -209,7 +218,7 @@ const server = createServer(async (req, res) => {
     const body = JSON.parse(Buffer.concat(chunks).toString())
     if (consumed) return reply(403, { error: '会话已结束。' })
     if (path === '/api/info') return reply(200, { ...overview(), connectorOnly: process.argv.includes('--connectors') })
-    if (['/api/openapi', '/api/sample', '/api/preview'].includes(path)) {
+    if (['/api/openapi', '/api/sample', '/api/listSample', '/api/preview'].includes(path)) {
       try { return reply(200, designConnector(path.slice(5), body)) }
       catch (error) {
         fail(path === '/api/preview' ? '未通过样例核验。请检查返回路径、字段、企业、员工及单号是否匹配。'

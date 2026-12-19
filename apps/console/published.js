@@ -10,6 +10,44 @@ const lookupId = byId('lookup-id')
 // The URL only controls presentation. The server checks the active release and member grants.
 const lookupType = new URLSearchParams(location.search).get('lookup')
 const single = lookupType === 'single'
+const list = /^listp?f?i?$/.test(lookupType)
+const queryFields = new Map()
+if (list) {
+  const area = byId('list-inputs')
+  area.hidden = false
+  input.required = false
+  input.hidden = input.previousElementSibling.hidden = true
+  function add(name, title, maxLength) {
+    const label = document.createElement('label')
+    const field = document.createElement('input')
+    label.textContent = title
+    label.htmlFor = field.id = 'list-' + name
+    field.maxLength = maxLength
+    field.spellcheck = false
+    field.oninput = () => { if (output.classList.contains('ready')) clearResult() }
+    area.append(label, field)
+    queryFields.set(name, field)
+    return field
+  }
+  const flags = lookupType.slice(4)
+  if (flags.includes('i')) add('id', '限定单号', 128).required = true
+  if (flags.includes('f')) add('filter', '筛选值', 512).placeholder = '按管理员配置的条件筛选'
+  if (flags.includes('p')) {
+    const control = add('page', '页码', 7)
+    control.type = 'number'
+    control.min = '1'
+    control.max = '1000000'
+    control.value = '1'
+    control.required = true
+  }
+  if (!queryFields.size) area.textContent = '查询当前用户有权读取的记录。'
+}
+function listQuery() {
+  const query = {}
+  for (const [key, control] of queryFields)
+    if (control.value.trim()) query[key] = key === 'page' ? Number(control.value) : control.value.trim()
+  return JSON.stringify(query)
+}
 if (single) {
   document.querySelector('label[for="input"]').textContent = '查询单号'
   input.rows = 1
@@ -40,10 +78,37 @@ const output = byId('output')
 // Render only the scalar values already returned to this employee.
 function showOutput(result) {
   output.textContent = result.output
-  if (!single || result.trace?.length !== 1 || result.trace[0].kind !== 'plugin') return
+  if ((!single && !list) || result.trace?.length !== 1 || result.trace[0].kind !== 'plugin') return
   let record
   try { record = JSON.parse(result.output) } catch { return }
   if (!record || typeof record !== 'object' || Array.isArray(record)) return
+  if (list && Array.isArray(record.items) && Number.isInteger(record.page)) {
+    const rows = record.items
+    if (rows.some(row => !row || typeof row !== 'object' || Array.isArray(row))) return
+    const scroll = document.createElement('div')
+    scroll.className = 'list-scroll'
+    const table = document.createElement('table')
+    table.createCaption().textContent = '第 ' + record.page + ' 页 · ' +
+      (rows.length ? rows.length + ' 条记录' : '没有符合条件的记录')
+    if (rows.length) {
+      const keys = Object.keys(rows[0])
+      const head = table.createTHead().insertRow()
+      for (const key of keys) {
+        const cell = document.createElement('th')
+        cell.scope = 'col'
+        cell.textContent = key
+        head.append(cell)
+      }
+      const body = table.createTBody()
+      for (const item of rows) {
+        const row = body.insertRow()
+        for (const key of keys) row.insertCell().textContent = item[key] ?? '—'
+      }
+    }
+    scroll.append(table)
+    output.replaceChildren(scroll)
+    return
+  }
   const entries = Object.entries(record)
   if (!entries.length || entries.some(([, value]) => value !== null && typeof value === 'object')) return
   const labels = new Map(Object.entries({
@@ -51,13 +116,13 @@ function showOutput(result) {
     category: '类别', status: '状态', progress: '进度', priority: '优先级',
     updatedAt: '更新时间', revision: '版本', reference: '回执',
   }))
-  const list = document.createElement('dl')
+  const fields = document.createElement('dl')
   for (const [key, value] of entries) {
     const name = document.createElement('dt')
     name.textContent = labels.get(key) ?? key
     const text = document.createElement('dd')
     text.textContent = value ?? '—'
-    list.append(name, text)
+    fields.append(name, text)
   }
   const raw = document.createElement('details')
   const title = document.createElement('summary')
@@ -65,7 +130,7 @@ function showOutput(result) {
   const data = document.createElement('pre')
   data.textContent = result.output
   raw.append(title, data)
-  output.replaceChildren(list, raw)
+  output.replaceChildren(fields, raw)
 }
 const status = byId('status')
 const receipt = byId('receipt')
@@ -124,7 +189,7 @@ const states = {
   expired: ['断点已过期', '该断点无法继续。请先联系管理员核对已执行的外部操作。'],
 }
 const messages = {
-  INVALID_INPUT: '请检查输入内容和企业 ID。使用 Dify 知识库时，请把问题缩短到 250 个字符以内。',
+  INVALID_INPUT: list ? '请检查页码、必填筛选值和单号格式。' : '请检查输入内容和企业 ID。使用 Dify 知识库时，请把问题缩短到 250 个字符以内。',
   DENIED: '请核对企业、应用、资料和单据的访问权限，以及当前发布版本。',
   REVISION_CONFLICT: '本次请求与已有记录冲突，请先按请求号确认原结果。',
   NOT_CONFIGURED: '该应用缺少服务端配置，请联系企业管理员。',
@@ -157,6 +222,7 @@ function clearResult() {
 function reset() {
   clearResult()
   token.value = input.value = lookupId.value = original.value = ''
+  for (const [key, field] of queryFields) field.value = key === 'page' ? '1' : ''
   setMode('')
   byId('length').textContent = '0 / ' + input.maxLength
 }
@@ -170,7 +236,8 @@ tenant.oninput = () => {
 }
 example.onclick = () => {
   token.value = demoUsers.get(tenant.value) || ''
-  input.focus()
+  if (list) (queryFields.values().next().value ?? byId('submit')).focus()
+  else input.focus()
 }
 input.oninput = () => {
   byId('length').textContent = input.value.length + ' / ' + input.maxLength
@@ -194,6 +261,7 @@ fetch('/api/info', { cache: 'no-store', credentials: 'same-origin', redirect: 'e
 byId('run').onsubmit = async event => {
   event.preventDefault()
   if (controls.disabled) return
+  if (list) input.value = listQuery()
   if (!input.value.trim()) return input.focus()
   const session = ssoToken() || token.value.trim()
   if (!session) return token.focus()
@@ -253,7 +321,8 @@ byId('run').onsubmit = async event => {
     if (checkpoint) setMode('status')
     status.textContent = result.approvalId ? '待复核' : '已完成'
     output.className = 'ready'
-    showOutput(result)
+    try { showOutput(result) }
+    catch { output.textContent = result.output }
     trace.replaceChildren(...result.trace.map(step => {
       const li = document.createElement('li')
       const kind = kinds[step.kind] || step.kind

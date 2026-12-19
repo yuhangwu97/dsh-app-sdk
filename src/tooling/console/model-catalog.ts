@@ -75,6 +75,8 @@ type Vendor = z.infer<typeof vendor>
 export interface ModelManagementOptions {
   key: string
   openAIBaseURLs?: readonly string[]
+  /** Trusted HTTPS origins for managed, server-side API connectors. */
+  connectorOrigins?: readonly string[]
   wrapProviders?: (providers: readonly StudioProvider[]) => readonly StudioProvider[]
 }
 

@@ -38,8 +38,11 @@ function bindModelManagement(settings, sessionSecrets) {
   const { modelManagement: config, tenant, store, recovery, queue, sharedSso, sso,
     routes, budget, vectors, connectors, knowledgeSources, webhooks } = settings
   if (config === undefined) return
-  if (entries(config).some(([name]) => name !== 'key' && name !== 'openAIBaseURLs')) invalid()
-  const { key, openAIBaseURLs } = config
+  if (entries(config).some(([name]) => !['key', 'openAIBaseURLs', 'connectorOrigins'].includes(name))) invalid()
+  const { key, openAIBaseURLs, connectorOrigins } = config
+  if (connectorOrigins !== undefined && (!Array.isArray(connectorOrigins) ||
+      connectorOrigins.some(origin => typeof origin !== 'string' || !origin.startsWith('https://') ||
+        !URL.canParse(origin) || new URL(origin).origin !== origin))) invalid()
   if (typeof key !== 'string' || !/^[a-f0-9]{64}$/.test(key) ||
       (openAIBaseURLs !== undefined && (!Array.isArray(openAIBaseURLs) ||
         !openAIBaseURLs.every(url => typeof url === 'string')))) invalid()
@@ -52,7 +55,7 @@ function bindModelManagement(settings, sessionSecrets) {
   }
 
   return {
-    key, openAIBaseURLs,
+    key, openAIBaseURLs, connectorOrigins,
     ...(budget !== undefined && {
       wrapProviders: providers => createStudioBudget({ tenant, store, providers, budget, managedRoutes: true }).providers,
     }),

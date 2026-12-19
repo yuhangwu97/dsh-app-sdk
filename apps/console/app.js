@@ -1,6 +1,6 @@
 import { operations } from './operations.js'
 import { queue } from './queue.js'
-import { connectors } from './connectors.js'
+import { connectors, sameConnectorContext } from './connectors.js'
 import { schedules } from './schedules.js'
 import { webhooks } from './webhooks.js'
 import { keys } from './keys.js'
@@ -413,7 +413,8 @@ async function refreshEvaluationState(current, { actor, tenant }, version) {
 function studioPage(draw, description) {
   return (main, title) => {
     const current = session
-    const version = state.version
+    const rendered = state
+    const version = rendered.version
     const query = path => async data => {
       if (pending || current !== session) throw Error('请等待当前操作完成。')
       const evaluation = path === '/api/evaluations'
@@ -421,6 +422,15 @@ function studioPage(draw, description) {
       let result
       try {
         const input = { ...data, version: evaluation ? data?.version ?? state.version : version }
+        if (path === '/api/connectors') {
+          // Employee reads also advance the tenant version. Check for actual changes
+          // before sending the one guarded command. Never replay a probe or release.
+          const latest = await request(token)
+          if (current !== session || pending || state !== rendered ||
+              !Number.isSafeInteger(latest.version) || latest.version < version ||
+              !sameConnectorContext(rendered, latest)) throw Error('REVISION_CONFLICT')
+          input.version = latest.version
+        }
         result = await request(token, input, path)
         if (current !== session) throw Error('LOGIN')
       } catch (error) {
@@ -437,6 +447,7 @@ function studioPage(draw, description) {
           })[error.message]
           throw Error((hint ?? '评测操作结果未确认。') + '请按批次 ID 核对操作审计，确认前请勿重发。')
         }
+        if (path === '/api/connectors' || path === '/api/connector-design') throw error
         if (path === '/api/models') {
           const hint = ({
             __proto__: null,
@@ -495,6 +506,7 @@ function studioPage(draw, description) {
     }
     main.append(heading(title, description), draw({
       designConnector: query('/api/connector-design'),
+      manageConnector: query('/api/connectors'),
       loadBudget: query('/api/budget'), parseFile: query('/api/library/import'), observe: query('/api/observability'), manageQueue: query('/api/queue'),
       manageSchedule: query('/api/schedules'), manageKey: query('/api/keys'), refresh: () => current === session && load(token),
       run: query('/api/studio/run'), inspect: query('/api/library/inspect'), offers: query('/api/templates/offers'),

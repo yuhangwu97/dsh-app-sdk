@@ -9,7 +9,9 @@ import { parseEnterpriseReport } from '../enterprise/report.js'
 
 import { apiKeyAction, apiKeyId, apiKeyList, apiKeyStore, changeKey, readKey, revokeKey, type ConsoleApiKeyAction } from './keys.js'
 export type { ConsoleApiKeyAction } from './keys.js'
-import { createStudioConnectors, type StudioConnectorBinding } from './connectors.js'
+import type { StudioConnectorBinding } from './connectors.js'
+import { connectorCommand, connectorControl } from './connector-control.js'
+import { connectorVaultState } from './connector-vault.js'
 import { extensionActions } from './extensions.js'
 import { createLibraryVectors, type LibraryVectorOptions } from './vectors.js'
 export { createLibraryVectors, type LibraryVectorOptions } from './vectors.js'
@@ -123,6 +125,7 @@ const event = z.strictObject({
     'webhookToggle', 'webhookTest', 'webhookRetry', 'quota', 'pause', 'resume', 'keyCreate', 'keyRotate', 'keyRevoke',
     'bootstrap', 'install', 'draft', 'publish', 'grant', 'revoke', 'unpublish', 'run',
     'pluginInstall', 'pluginUpgrade', 'pluginRemove', 'pluginLock',
+    'connectorDraft', 'connectorPublish', 'connectorRollback', 'connectorDisable', 'connectorDiscard', 'connectorProbe',
     'provider', 'providerToggle', 'appProvider', 'smartRoute', 'rollout', 'promote', 'cancelRollout', 'rollback',
     'vendorCreate', 'vendorRename', 'vendorRotate', 'vendorRemove', 'modelCreate', 'modelUpdate', 'modelRemove',
     'modelProbe', 'modelProbeSuccess', 'modelProbeFailure',
@@ -162,6 +165,7 @@ const state = seed.extend({
   templates: shelf.default([]),
   models: modelData.default({ changedAtVersion: 0, receipts: [] }),
   modelCatalog: modelCatalog.optional(),
+  connectorVault: connectorVaultState.optional(),
   evaluations: evaluationData.optional(),
   studio: studioData.default({ grants: [], installed: [] }),
   report: z.unknown(),
@@ -250,7 +254,7 @@ function checkedReport(input: unknown) {
 }
 
 /** One store-bound tenant. Only the trusted backend may bootstrap or supply a principal. */
-export function createEnterpriseConsole(options: { tenant: string; store: CheckpointStore; studio?: StudioOptions; providers?: readonly StudioProvider[]; modelManagement?: ModelManagementOptions; templateRecipients?: readonly string[]; apiKeys?: boolean; vectors?: LibraryVectorOptions; webhooks?: StudioWebhooks; localWebhookReceiver?: boolean; connectors?: readonly StudioConnectorBinding[]; demoConnectors?: boolean }) {
+export function createEnterpriseConsole(options: { tenant: string; store: CheckpointStore; studio?: StudioOptions; providers?: readonly StudioProvider[]; modelManagement?: ModelManagementOptions; templateRecipients?: readonly string[]; apiKeys?: boolean; vectors?: LibraryVectorOptions; webhooks?: StudioWebhooks; localWebhookReceiver?: boolean; connectors?: readonly StudioConnectorBinding[]; demoConnectors?: boolean; connectorDemoKey?: string }) {
   const keysEnabled = options.apiKeys === true
   const tenant = valid(id, options.tenant)
   const targets = valid(recipients, options.templateRecipients ?? [])
@@ -272,15 +276,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     modelSnapshots.set(data, center)
     return center
   }
-  const connectors = createStudioConnectors({ tenant, bindings: options.connectors, demo: options.demoConnectors })
-  const receiptReads = new Map<string, readonly string[] | 'demo'>()
-  for (const { kind, binding } of connectors.catalog) {
-    if (binding && (kind === 'expense' || kind === 'order' || kind === 'openapi' || kind === 'demo'))
-      receiptReads.set(binding.plugin, kind === 'demo' ? 'demo' : [...binding.apps])
-  }
-  const studio = studioRuntime(tenant, {
-    ...options.studio, plugins: [...(options.studio?.plugins ?? []), ...connectors.plugins],
-  }, receiptReads)
+  const control = connectorControl(tenant, options)
+  const { runtime } = control
   const store = options.store
   const vectors = createLibraryVectors(options.vectors)
   const hooks = webhookCenter(tenant, store, options.webhooks, options.localWebhookReceiver)
@@ -405,9 +402,10 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
   function current(data: Data, item: Installation, release: Release) {
     if (release.knowledgePin && modelsFor(data).knowledgeBinding(data.models, item.id) !== release.knowledgePin.modelBinding)
       return false
-    return studio.current({ ...item, release }, data.studio)
+    return runtime(data).studio.current({ ...item, release }, data.studio)
   }
   function versionView(data: Data, admin: boolean) {
+    const { studio } = runtime(data)
     const snapshot = studio.view(data.studio, data.apps)
     const installed = snapshot.installed.map((row, i) => {
       const item = data.studio.installed[i]
@@ -444,7 +442,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       policy: data.policy,
       apps: totals(data),
       runs: role === 'admin' || role === 'auditor' ? data.runs : undefined,
-      ...(role === 'admin' ? { connectors: connectors.catalog } : {}),
+      connectors: role === 'admin' ? runtime(data).connectors.catalog : undefined,
+      ...(role === 'admin' ? control.view(data) : {}),
       library: role === 'admin' ? { ...data.library, vectors: vectors.info } : undefined,
       ...(hooks.enabled && role === 'admin' ? { webhooks: await hooks.view(data.webhooks) } : {}),
       templates: role === 'admin' ? data.templates : undefined,
@@ -457,6 +456,83 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       report: data.report === null ? null : checkedReport(data.report),
     }
   }
+  async function manageConnector(who: Principal, payload: unknown, guard?: () => Promise<void>, signal?: AbortSignal) {
+    const cmd = valid(connectorCommand, payload)
+    const pluginId = 'connector-' + cmd.id
+    if (cmd.type === 'probe') {
+      const checkAccess = async () => {
+        await guard?.()
+        const { data } = await load()
+        if (access(data, who).role !== 'admin' || !data.members.some(m => m.active && m.id === cmd.user && m.role !== 'auditor')) deny()
+        if (data.version !== cmd.version) conflict()
+        requireRunning(data)
+        return data
+      }
+      const { plugin, app } = control.pending(await checkAccess(), cmd.id)
+      const value = await plugin.execute({
+        principal: { tenant, user: cmd.user }, app, input: cmd.input,
+        requestId: randomUUID(), nodeId: 'connector-probe', instruction: '',
+        signal: signal ?? AbortSignal.timeout(15000), checkAccess: async () => { await checkAccess() },
+      })
+      await checkAccess()
+      const row = JSON.parse(value)
+      const version = await write(who, (data, user) => {
+        if (user.role !== 'admin' || data.version !== cmd.version) conflict()
+        record(data, user.id, 'connectorProbe', cmd.id)
+      }, guard)
+      return { ok: true, version, count: Array.isArray(row?.items) ? row.items.length : 1 }
+    }
+    const version = await write(who, (data, user) => {
+      if (user.role !== 'admin') deny()
+      if (data.version !== cmd.version) conflict()
+      if (cmd.type === 'publish' || cmd.type === 'rollback') requireRunning(data)
+      const activate = 'activate' in cmd && cmd.activate
+      const uses = (release?: Release) => release?.grants.some(grant => grant.id === pluginId)
+      const affected = data.studio.installed.filter(item => uses(item.release) || uses(item.canary))
+      // Only a separately confirmed admin operation can also update live releases.
+      // Never publish an app draft, revive a withdrawn release or silently replace a canary.
+      if (activate && affected.some(item => item.canary || !item.release || !current(data, item, item.release))) conflict()
+      control.change(data, cmd, user.id)
+      const actions = {
+        draft: 'connectorDraft', publish: 'connectorPublish', rollback: 'connectorRollback',
+        disable: 'connectorDisable', discard: 'connectorDiscard',
+      } as const
+      record(data, user.id, actions[cmd.type], cmd.id)
+      if (cmd.type === 'draft' || cmd.type === 'discard') return
+      data.studio.grants = data.studio.grants.filter(grant => grant.id !== pluginId)
+      if (activate) {
+        const { studio, queries } = runtime(data)
+        const plugin = studio.resolve(pluginId, data.studio)
+        const scope = queries.get(pluginId)
+        if (!plugin?.available || !scope || scope === 'demo') deny()
+        data.studio.grants.push({ id: pluginId, pin: plugin.pin })
+        record(data, user.id, 'grant', pluginId, { pluginPin: plugin.pin, pluginVersion: plugin.version })
+        for (const item of affected) {
+          const existing = item.release!
+          if (!scope.includes(item.id)) deny()
+          const next = { ...existing, revision: data.version + 1, grants: studio.dependencies(existing.steps, data.studio) }
+          if (!current(data, item, next)) deny()
+          archive(item)
+          item.release = next
+          record(data, user.id, 'publish', item.id, { revision: next.revision, sourceRevision: existing.revision })
+        }
+      } else withdraw(data, pluginId, user.id)
+    }, guard)
+    return { ok: true, version }
+  }
+
+  function withdraw(data: Data, plugin: string, actor: string) {
+    for (const item of data.studio.installed) {
+      if (item.release?.grants.some(g => g.id === plugin)) {
+        record(data, actor, 'unpublish', item.id, { revision: item.release.revision })
+        archive(item)
+      } else if (item.canary?.grants.some(g => g.id === plugin)) {
+        record(data, actor, 'cancelRollout', item.id, { revision: item.canary.revision })
+        delete item.canary
+      }
+    }
+  }
+
   /** Only the successful CAS caller receives the secret. Never persist it in an event or snapshot. */
   async function manageApiKey(who: Principal, input: ConsoleApiKeyAction, guard?: () => Promise<void>) {
     if (!keysEnabled) deny()
@@ -679,7 +755,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     let failed: string | undefined
     let recheckRelease: (() => void) | undefined
     function pinKnowledge(data: Data, app: string, steps: Installation['steps']) {
-      const source = studio.knowledgePin(steps, app)
+      const source = runtime(data).studio.knowledgePin(steps, app)
       if (!source) return
       const modelBinding = modelsFor(data).knowledgeBinding(data.models, app)
       if (!modelBinding) throw new AppError('NOT_CONFIGURED', 'Knowledge answer model route')
@@ -703,13 +779,14 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       if (data.version !== cmd.version) conflict()
       requireRunning(data)
       await guard?.()
-      await studio.extensions.prepare(data.studio, cmd)
+      await runtime(data).studio.extensions.prepare(data.studio, cmd)
     }
     return write(
       who,
       (data, user) => {
         if (user.role !== 'admin' && !(user.role === 'reviewer' && cmd.type === 'review')) deny()
         if (data.version !== cmd.version) conflict()
+        const { studio, queries } = runtime(data)
         switch (cmd.type) {
           case 'webhookToggle':
           case 'webhookRetry':
@@ -859,7 +936,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
             if (data.apps.some(a => a.id === cmd.id)) conflict()
             if (cmd.connector) {
               requireRunning(data)
-              const scope = receiptReads.get(cmd.connector)
+              const scope = queries.get(cmd.connector)
               if (cmd.template !== 'connector-lookup' || cmd.knowledge || !scope ||
                 (scope !== 'demo' && !scope.includes(cmd.id))) deny()
               const steps = [{ kind: 'plugin' as const, plugin: cmd.connector, label: '查询单据', instruction: '' }]
@@ -930,16 +1007,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
             } else pluginVersion = studio.extensions.change(data.studio, cmd)
             data.studio.grants = data.studio.grants.filter(g => g.id !== cmd.id)
             if (enabled) data.studio.grants.push({ id: cmd.id, pin: cmd.pin })
-            // A new version or later re-grant must never silently restore a release.
-            for (const item of data.studio.installed) {
-              if (item.release?.grants.some(g => g.id === cmd.id)) {
-                record(data, user.id, 'unpublish', item.id, { revision: item.release.revision })
-                archive(item)
-              } else if (item.canary?.grants.some(g => g.id === cmd.id)) {
-                record(data, user.id, 'cancelRollout', item.id, { revision: item.canary.revision })
-                delete item.canary
-              }
-            }
+            withdraw(data, cmd.id, user.id)
             const action = cmd.type === 'grant' ? (enabled ? 'grant' : 'revoke') : cmd.type
             record(data, user.id, action, cmd.id, { pluginVersion, pluginPin: cmd.pin })
             break
@@ -948,7 +1016,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
             const { version, type, ...item } = cmd
             if (item.id === user.id && (!item.active || item.role !== 'admin')) deny()
             const previous = data.members.find(row => row.id === item.id)
-            if (!item.active || item.role === 'auditor' || (previous && previous.role !== item.role))
+            if (!item.active || item.role === 'auditor' || (previous && (previous.role !== item.role || previous.department !== item.department)))
               replace(data.lastRestrictions ??= [], { id: item.id, version: data.version + 1 })
             replace(data.members, item)
             record(data, user.id, type, item.id)
@@ -1110,6 +1178,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       requireRunning(data)
       if (access(data, p).role !== 'admin' || !data.studio.installed.some(i => i.id === request.id)) deny()
       if (data.version !== request.version) conflict()
+      const { studio } = runtime(data)
       studio.dependencies(request.steps, data.studio)
       studio.knowledgePin(request.steps, request.id)
       const provider = data.models.overrides?.find(row => row.app === request.id)?.provider ?? data.models.provider
@@ -1121,7 +1190,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       return data
     }
     const data = await check()
-    return studio.bind(data.studio).run(request.steps, { ...request, requestId: 'preview' }, p,
+    return runtime(data).studio.bind(data.studio).run(request.steps, { ...request, requestId: 'preview' }, p,
       async () => { await check() }, AbortSignal.timeout(15000), true, undefined,
       { library: libraryIndex(tenant, data.library) })
   }
@@ -1222,6 +1291,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     await checkSession()
     const { data } = await load()
     const active = release(data)
+    const { studio } = runtime(data)
     const protectedKnowledge = studio.knowledgeSource(active.steps, request.id, active.knowledgePin)?.knowledge
     const usesLibrary = active.steps.some(step => step.kind === 'subflow'
       ? step.steps.some(s => s.kind === 'retrieve' && s.source === 'library')
@@ -1364,6 +1434,6 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       await active
     }
   }
-  return Object.freeze({ tenant, queueScope, recoveryEnabled: !!options.studio?.recovery, startWebhooks, receiveWebhook, flushWebhooks, bootstrap, inspect, sharedTemplates, view, apply, submit, decision, grant, reserve, settle, runStudio, runPublished, manageApiKey, manageModel, runWithApiKey, evaluate })
+  return Object.freeze({ tenant, queueScope, recoveryEnabled: !!options.studio?.recovery, startWebhooks, receiveWebhook, flushWebhooks, bootstrap, inspect, sharedTemplates, view, apply, submit, decision, grant, reserve, settle, runStudio, runPublished, manageApiKey, manageModel, manageConnector, runWithApiKey, evaluate })
 }
 export type EnterpriseConsole = ReturnType<typeof createEnterpriseConsole>

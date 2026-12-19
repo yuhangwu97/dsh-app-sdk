@@ -122,6 +122,7 @@ export async function managePanel({ root, request, done }) {
   function render() {
     const { current, prior } = item()
     detail.replaceChildren(el('h3', '当前配置'))
+    if (current?.type === 'openapi') detail.append(el('p', '这里管理部署文件。若已在 Studio 在线发布本连接器，请到「连接器市场」更改凭据、权限和版本，部署文件不会覆盖在线配置。', 'notice'))
     if (current) summary(detail, current)
     else detail.append(el('p', '此资源已从当前配置移除。', 'hint'))
     detail.append(el('p', prior ? '选择「恢复上一版本」核对上次备份中的权限。'

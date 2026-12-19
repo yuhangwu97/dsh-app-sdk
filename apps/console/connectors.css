@@ -45,8 +45,39 @@
 .cx-dialog{width:min(92vw,540px)}
 .cx-dialog pre{border:1px solid var(--line);padding:14px;background:#f6f9f8;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:9px;font-size:12px}
 .cx-dialog .sheet{max-height:82vh;overflow:auto}
+.cx-live{margin-bottom:20px}
+.cx-live .cx-intro{margin-bottom:12px}
+.cx-live h2,.cx-live h3{margin:0}
+.cx-live h2{font-size:18px}
+.cx-live h3{font-size:15px;overflow-wrap:anywhere}
+.cx-live-grid,.cx-live-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.cx-live-row,.cx-live-fields{min-width:0;border:1px solid var(--line);border-radius:12px;padding:14px}
+.cx-live-row{display:flex;flex-direction:column;gap:12px}
+.cx-live-row .cx-header{align-items:flex-start}
+.cx-live-row .cx-meta{overflow-wrap:anywhere}
+.cx-live-fields{margin:14px 0}
+.cx-live-fields h3{margin:0 0 12px}
+.cx-live-fields small{overflow-wrap:anywhere}
+.cx-live-form-grid .field{margin:0}
+.cx-live-form-grid{margin-bottom:10px}
+.cx-live-controls{border:0;margin:0;padding:0;min-width:0}
+.cx-live-action .actions,.cx-live-controls .actions{flex-wrap:wrap}
+.cx-live-message:not(:empty),.cx-live-feedback:not(:empty){margin-top:12px;padding:8px 10px;border-radius:8px;background:#edf7f2;color:#075744}
+.cx-live-message.error{background:#fff3ee;color:#97352f}
+.cx-role-picker{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.cx-role-picker strong{width:100%;font-size:13px}
+.cx-role-picker label{display:flex;align-items:center;gap:5px}
+.cx-role-picker input{margin:0}
+.cx-diff{width:min(94vw,900px)}
+.cx-diff-table{overflow:auto;margin-top:12px}
+.cx-diff th,.cx-diff td{padding:8px 10px;vertical-align:top}
+.cx-diff thead th{white-space:normal;min-width:136px;overflow-wrap:anywhere}
+.cx-diff th:first-child{min-width:106px}
+.cx-diff td{overflow-wrap:anywhere}
+.cx-diff-changed th,.cx-diff-changed td{background:#fff8e7}
 @media (max-width:620px){
   .cx-filters{width:100%}
   .cx-filters input{flex:1;min-width:0}
   .cx-tabs button{padding-inline:9px}
+  .cx-live-grid,.cx-live-form-grid{grid-template-columns:minmax(0,1fr)}
 }

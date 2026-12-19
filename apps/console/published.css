@@ -41,6 +41,13 @@ small { display: block; color: #5d736e; font-size: 12px }
 #status.error { color: #a52913; background: #fff0eb }
 #output { margin: 20px 0; color: #556d67; background: #f4f8f7; padding: 18px; border-radius: 10px; white-space: pre-wrap }
 #output.ready { color: #142f2c; line-height: 1.85 }
+#list-inputs { margin-top: 15px }
+#list-inputs label { display: block; margin: 12px 0 6px }
+#output .list-scroll { max-height: 28rem; overflow: auto; white-space: normal }
+#output table { width: 100%; text-align: left; border-collapse: collapse; font-size: 14px }
+#output caption { text-align: left; color: #006f58; margin-bottom: 6px }
+#output th, #output td { white-space: pre-wrap; word-break: normal; overflow-wrap: anywhere; min-width: 6em; padding: 7px 10px; border-bottom: 1px solid #dce9e5 }
+#output th { background: #e0efea; position: sticky; top: 0 }
 #input.single { min-height: 48px; resize: vertical }
 #output dl { margin: 0; display: grid; grid-template-columns: minmax(6em, 35%) minmax(0, 1fr); gap: 8px 14px; overflow-wrap: anywhere }
 #output dt { color: #446660; font-weight: 600 }

@@ -4,18 +4,18 @@
 
 One Node.js process serves the UI and API. Start with local document search. Model calls, DSH plugins and the ticket connector are opt-in.
 
-## 只接业务系统 · Visual connector setup
+## 在线连接业务系统 · Visual connector setup
 
-使用 Node.js 24.9 或更高版本。在交付包目录运行 `npm ci --ignore-scripts`，再运行 **`npm run connectors`**。从源码新生成的目录首次安装用 `npm install --ignore-scripts`。打开终端中的私有链接，选择部署方式、应用 ID 和员工。只查单据可跳过知识库、模型与预算。
+使用 Node.js 24.9 或更高版本。交付包执行 `npm ci --ignore-scripts`，从源码生成且无锁文件的项目执行 `npm install --ignore-scripts`。只查询业务数据无需知识库或模型。
 
-1. 导入脱敏的 OpenAPI 3.0／3.1 JSON、YAML 或 Studio 导出的映射草稿。也可以点「载入示例」选择 `getTicket`，把 `tenantId`、`employeeId`、`ticketId` 依次绑定到当前企业、员工和查询单号。
-2. 选择响应中核对企业、员工、单号的三个字段，勾选需要返回的业务字段并按需改名。使用脱敏样例预览，尝试更换响应里的员工，确认归属不符时拒绝返回。预览不访问业务系统。
-3. 填写实际 HTTPS 根地址、只读 Bearer 凭据、所需固定值和获准单号。可选「核验第一张单据」，确认后会用所填凭据向实际业务系统查询第一张单据，浏览器只接收核验结论。核对并保存至 `.studio/`。确认目标、数据库与备份后运行 `npm run deploy`。在「连接器市场」批准后点「创建查询应用」，选择相同应用 ID。到发布中心核对权限并发布，以员工身份核验。已有应用从「Agent 编排」选择获准连接器。
-4. 后续在向导切换「管理已有资源」，可轮换凭据、撤权、移除或从匹配备份恢复单个资源。恢复包含当时的授权和凭据。变更后须重新部署，核对受影响应用的批准与发布状态。请保护整个 `.studio/` 目录。
+- **先体验**　运行 `npm run studio`，用演示管理员打开「连接器市场 → 新建连接器」，载入列表示例。将 `status` 改名为 `progress`，勾选 `priority` 和 `customer.name`，每页 3 条。生成样例并预览。演示仅用合成数据。
+- **首次部署**　用 `npm run connectors` 打开本机向导，配置身份、员工和可用的应用 ID。可预先列出业务系统 HTTPS 来源。导入接口文档，或手动填写 GET 路径、查询参数和脱敏响应生成结构。核对归属字段，设置只读凭据和授权单号。确认业务核验会发起真实请求。确认宿主、数据库和备份后运行 `npm run deploy`。
+- **日常修改**　到「连接器市场」编辑已接入的 OpenAPI 连接器，选择凭据、权限和字段，可按部门与角色取交集。草稿核验仅返回条数。核对差异，选择发布并明确同步批准和切换现有应用。也可分步批准，受影响版本会下线，重新发布后才可用。首次发布后点击「创建查询应用」并在发布中心发布给员工。应用执行权限须由宿主另行授予。
+- **回滚与停用**　回滚使用前一版凭据和配置，先核对是否有效。在线发布后以在线配置为准，本机向导修改部署文件不会覆盖已在线托管的版本。在线更改不需要重启服务。更新许可来源、身份服务及宿主应用准入需修改部署配置。
 
-仅支持单条只读 GET，响应须为包含归属字段的 JSON 对象，最多选择 16 个标量业务字段。向导不会发布应用。管理员也可在 Studio「连接器市场 → 设计连接器」完成映射再导出草稿。草稿含接口路径和字段，按内部资料保管，部署时仍须填写固定值、地址、凭据和授权。
+支持 OpenAPI 3.0／3.1 的单条和列表 GET，单个动态筛选值，页码或偏移量分页，最多 50 条和 16 个标量字段。令牌由服务端注入。导出的映射草稿不含固定值、凭据和授权名单，请按内部资料保管。
 
-Run `npm run connectors` to map a single read-only GET, preview a redacted sample and bind credentials locally. Redeploy, approve the binding, create a lookup draft and publish after review. This path works without a model or knowledge base.
+Use `npm run studio` to try the in-memory ticket examples. Use `npm run connectors` for initial setup and approved HTTPS origins. Then edit, probe, publish and roll back online from **连接器市场**. Existing app drafts stay separate. For full instructions see the [connector guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/connector-market.md).
 
 ## 用向导创建企业应用 · Visual setup
 
@@ -24,7 +24,7 @@ Run `npm run connectors` to map a single read-only GET, preview a redacted sampl
 1. 选本机私有模式，或为企业生产模式填写两个 HTTPS 域名、OIDC 配置、管理员和首位员工的身份映射。企业首次初始化会创建这两个成员。每个部署只服务一个租户。
 2. 选择 Dify 整库，或 RAGFlow 整库、指定文档。填写 HTTPS 根地址、知识库 ID 和只读密钥。新来源只绑定所选应用和员工。按需核验命中、拒绝和引用重查。
 3. 选择模型协议和模型 ID，按合同填每百万 Token 的人民币费率。可设置账期总额、每次预占及应用限额。向导按元输入，服务端保存为百万分之一元。
-4. 可选本人订单、报销或上述 OpenAPI 查询，填写只读凭据与获准单号。OpenAPI 支持离线样例预览。点「核验第一张单据」并确认后会向所填业务地址发送凭据和首个单号。核对摘要后保存。保存不调用模型，不发布应用。
+4. 可选本人订单、报销或上述 OpenAPI 查询，填写只读凭据与获准单号。OpenAPI 支持离线样例预览。点「核验单条或列表首页」并确认后会向所填业务地址发送凭据和首个单号。核对摘要后保存。保存不调用模型，不发布应用。
 5. 确认 Docker Compose 目标环境和数据库后运行 `npm run deploy`。用管理员身份在「应用市场」安装「制度问答」，填写上面相同的应用 ID，在安装窗口选择知识来源和模型路由。可选查询须先在「连接器市场」批准，再到「Agent 编排」的「附加查询」选用。核对发布中心的检查项，手动发布并用员工身份验证。正式提问可能产生费用。
 
 再次运行向导可为已映射的员工追加新来源和授权，复用可用路由。追加前会备份原配置，变更后需重新部署。资源凭据和读取授权可在「管理已有资源」处理，账期变更请按下方运维说明处理。请将 `.studio/` 及其中的 `sessions.previous-*.json` 备份视作密钥文件保护。传统 `setup` 创建的本机演示实例保留原样，接入真实资源请使用全新目录。
@@ -47,7 +47,7 @@ For local Docker deployment, use `npm run deploy`. Run `npm run setup` first to 
 
 ## 企业生产接入 · Production setup
 
-若使用命令行 `npm run setup` 手动选择 `production`，请按[企业 SSO](https://yuhangwu97.github.io/dsh-app-sdk/docs/sso/) 填写 `.studio/sessions.json`，绑定首位管理员，配置员工和应用授权。业务系统需要调用应用时启用 [API Key](https://yuhangwu97.github.io/dsh-app-sdk/docs/api-keys/)。模型服务的凭据另行配置在 [模型网关](https://yuhangwu97.github.io/dsh-app-sdk/docs/model-gateway/) 的 `routes`。执行 `npm run deploy` 后在「模型与成本」选择模型。修改配置后重新部署，原浏览器会话失效。
+若使用命令行 `npm run setup` 手动选择 `production`，请按[企业 SSO](https://yuhangwu97.github.io/dsh-app-sdk/docs/sso/) 填写 `.studio/sessions.json`，绑定首位管理员，配置员工和应用授权。业务系统需要调用应用时启用 [API Key](https://yuhangwu97.github.io/dsh-app-sdk/docs/api-keys/)。模型服务的凭据另行配置在 [模型网关](https://yuhangwu97.github.io/dsh-app-sdk/docs/model-gateway/) 的 `routes`。执行 `npm run deploy` 后在「模型与成本」选择模型。修改部署文件后重新部署，原浏览器会话失效。在线连接器版本在管理端直接发布。
 
 Configure [OIDC](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/sso/), employee grants, [application API keys](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/api-keys/) and [provider routes](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/model-gateway/) in the protected `.studio/sessions.json`. Deploy and select the tenant model. Redeployment replaces the service and ends browser sessions.
 

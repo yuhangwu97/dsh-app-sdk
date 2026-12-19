@@ -8,6 +8,7 @@ import {
   expenseStatusFields, expenseStatusTool, orderStatusFields, orderStatusTool,
   readConnector, wecomDepartmentTool, type ConnectorPolicy, type HttpConnectorPolicy,
 } from '../../connectors/index.js'
+import { connectorAuthHeader } from './connector-policy.js'
 import { idInput } from '../../connectors/base.js'
 import { mappedLookup, mappingFields, type MappingSummary } from '../../connectors/mapped.js'
 import type { StudioPlugin } from './extensions.js'
@@ -18,12 +19,13 @@ const fields = z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,62}$/))
   .min(1).max(16).refine(distinct)
   .refine(names => !names.some(k => ['__proto__', 'prototype', 'constructor', 'tenant_id', 'reader_id'].includes(k)))
 const apps = z.array(key).min(1).max(100).refine(distinct)
-const common = {
+export const connectorFields = {
   id: z.string().regex(/^[a-z][a-z0-9_]{0,47}$/).refine(v => v !== 'demo'),
   name: z.string().trim().min(1).max(60).regex(/^[^\p{C}]+$/u),
   revision: key, apps, timeoutMs: z.int().min(1).max(60000).optional(),
 }
 const baseURL = z.string().url().max(2048).regex(/^https:\/\/[^\\\s@?#]+$/)
+const common = connectorFields
 const network = <T extends z.ZodRawShape>(access: T) => z.discriminatedUnion('kind', [
   z.strictObject({ ...common, ...access, kind: z.literal('feishu') }),
   z.strictObject({ ...common, ...access, kind: z.literal('dingtalk') }),
@@ -31,7 +33,7 @@ const network = <T extends z.ZodRawShape>(access: T) => z.discriminatedUnion('ki
   z.strictObject({ ...common, ...access, kind: z.literal('gitea'), baseURL, owner: idInput, repo: idInput }),
   z.strictObject({ ...common, ...access, kind: z.literal('expense'), baseURL }),
   z.strictObject({ ...common, ...access, kind: z.literal('order'), baseURL }),
-  z.strictObject({ ...common, ...access, kind: z.literal('openapi'), baseURL, ...mappingFields }),
+  z.strictObject({ ...common, ...access, kind: z.literal('openapi'), baseURL, ...mappingFields, authHeader: connectorAuthHeader }),
   z.strictObject({ ...common, ...access, kind: z.literal('http'), baseURL, path: z.string().min(1).max(512), fields }),
 ])
 const auth = {
@@ -50,6 +52,10 @@ const database = z.strictObject({
   schema: key, view: key, fields,
 })
 const binding = z.union([database, network(service)])
+const listGrants = new WeakMap<ConnectorPolicy['authorize'], (who: Parameters<ConnectorPolicy['authorize']>[0]) => boolean>()
+export function allowConnectorList(authorize: ConnectorPolicy['authorize'], check: (who: Parameters<ConnectorPolicy['authorize']>[0]) => boolean) {
+  listGrants.set(authorize, check)
+}
 export type StudioConnectorBinding = z.input<typeof binding>
 type Kind = StudioConnectorBinding['kind'] | 'demo'
 const directory: Record<Kind, { title: string; category: string; summary: string; input: string; output: string[] }> = {
@@ -68,6 +74,11 @@ function invalid(): never { throw new AppError('INVALID_INPUT', 'Connector confi
 
 // Bind static record grants to the reviewed connector without attaching grant lists to its public catalog.
 const grantPins = new WeakMap<ConnectorPolicy['authorize'], string>()
+// Only the wizard's single-reader grants can be converted without changing access semantics.
+const recipes = new WeakMap<ConnectorPolicy['authorize'], { token: string; user: string; ids: string[] }>()
+export function wizardRecipe(row: StudioConnectorBinding) {
+  return row.kind === 'openapi' ? recipes.get(row.authorize) : undefined
+}
 
 /** Convert a private JSON configuration to fixed resource grants. Dynamic credentials use SDK callbacks. */
 export function parseStudioConnectorSettings(input: unknown): StudioConnectorBinding[] {
@@ -78,7 +89,9 @@ export function parseStudioConnectorSettings(input: unknown): StudioConnectorBin
     const allowed = new Map(grants.map(row => [row.user, new Set(row.ids)]))
     const authorize: ConnectorPolicy['authorize'] = (who, id) => allowed.get(who.user)?.has(id) === true
     if (entry.kind === 'openapi') {
-      if (!/^[A-Za-z0-9._~+/-]+=*$/.test(token) || entry.inputs.some(row => row.value === token)) invalid()
+      if ((!entry.authHeader && !/^[A-Za-z0-9._~+/-]+=*$/.test(token)) || entry.inputs.some(row => row.value === token)) invalid()
+      allowConnectorList(authorize, who => allowed.has(who.user))
+      if (grants.length === 1 && !entry.timeoutMs) recipes.set(authorize, { token, ...grants[0] })
       const scope = [...allowed.entries()].sort(([a], [b]) => a < b ? -1 : 1)
         .map(([user, ids]) => [user, [...ids].sort()])
       grantPins.set(authorize, createHash('sha256').update(JSON.stringify(scope)).digest('hex'))
@@ -135,7 +148,7 @@ export function createStudioConnectors({ tenant, bindings = [], demo = false }: 
 }) {
   const parsed = z.array(binding).max(48).safeParse(bindings)
   if (!key.safeParse(tenant).success || !parsed.success || !distinct(parsed.data.map(row => row.id)) ||
-      typeof demo !== 'boolean' || (demo && parsed.data.length)) invalid()
+      typeof demo !== 'boolean' || (demo && parsed.data.some(entry => entry.kind !== 'openapi' || entry.baseURL !== 'https://example.invalid'))) invalid()
   const plugins: StudioPlugin[] = []
   const catalog: StudioConnectorListing[] = []
   function add(kind: Kind, id: string, name: string, revision: string, apps: string[],
@@ -171,7 +184,22 @@ export function createStudioConnectors({ tenant, bindings = [], demo = false }: 
   }
   for (const entry of parsed.data) {
     if (entry.kind === 'openapi') {
-      const mapped = mappedLookup({ ...entry, tenant, name: 'lookup_' + entry.id, description: directory.openapi.summary })
+      const mapped = mappedLookup({ ...entry, tenant, name: 'lookup_' + entry.id, description: directory.openapi.summary,
+        authorizeList: listGrants.get(entry.authorize),
+        ...(demo && { exampleRows: (who, query) => {
+          const build = (ticketId: string, index: number) => ({
+            tenantId: who.tenant, employeeId: who.user, ticketId, status: index % 2 ? '处理中' : '已完成',
+            priority: index % 3 ? '普通' : '高', updatedAt: '2026-01-' + String(index % 28 + 1).padStart(2, '0'),
+            customer: { name: '示例客户 ' + index },
+          })
+          if (entry.operationId === 'getTicket' && query.id) return build(query.id, 1)
+          if (entry.operationId !== 'listTickets') invalid()
+          const size = entry.pageSize ?? 20
+          const start = (query.page - 1) * size
+          return Array.from({ length: 45 }, (_, i) => build('T-' + (1001 + i), i + 1))
+            .filter(row => !query.filter || row.status === query.filter).slice(start, start + size)
+        } }),
+      })
       const target = [...mapped.target, grantPins.get(entry.authorize) ?? 'host-managed']
       add(entry.kind, entry.id, entry.name, entry.revision, entry.apps,
         entry.outputs.map(row => row.alias), target, mapped.tool, mapped.summary)

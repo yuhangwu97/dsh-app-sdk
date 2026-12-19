@@ -12,7 +12,7 @@ const enterpriseFiles = [
   'extensions.mjs', 'studio-access.mjs', 'setup.mjs', 'serve-studio.mjs', 'compose.yaml', 'Dockerfile', 'Dockerfile.dockerignore',
   'provision.mjs', 'configure/server.mjs', 'configure/index.html', 'configure/main.js', 'configure/style.css',
   'configure/models.js', 'configure/knowledge.js', 'configure/designer.js', 'configure/designer.css',
-  'configure/preview.js', 'configure/manage.js', 'configure/manage.mjs',
+  'configure/preview.js', 'configure/manage.js', 'configure/manage.mjs', 'configure/manual-api.js',
   'config-examples/dify.json', 'config-examples/ragflow.json', 'config-examples/claims.json', 'config-examples/access-cases.json',
   'enterprise.md', 'business.mjs', 'handbook.md', 'studio-host.mjs', 'onboarding.mjs',
   '.dsh/skills/policy-review/SKILL.md', '.dsh/skills/case-handoff/SKILL.md',
