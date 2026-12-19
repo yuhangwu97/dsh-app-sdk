@@ -8,11 +8,16 @@ const input = byId('input')
 const lookup = byId('lookup')
 const lookupId = byId('lookup-id')
 // The URL only controls the optional field. The server checks the active release and member grants.
-lookup.hidden = new URLSearchParams(location.search).get('lookup') !== 'expense'
+const lookupType = new URLSearchParams(location.search).get('lookup')
+lookup.hidden = !['order', 'expense', 'record'].includes(lookupType)
+if (!lookup.hidden && lookupType !== 'expense')
+  document.querySelector('label[for="lookup-id"]').textContent =
+    lookupType === 'order' ? '本人订单号（可选）' : '本人单号（可选）'
 function showBusiness(row) {
   byId('business').hidden = !row
+  if (row) document.querySelector('#business h3').textContent = row.orderId ? '本人订单状态' : '本人报销进度'
   byId('business-status').textContent = row ? [
-    '单号 ' + (row.expenseId ?? row.id), row.status,
+    '单号 ' + (row.orderId ?? row.expenseId ?? row.id), row.status,
     row.revision && '版本 ' + row.revision, row.reference && '回执 ' + row.reference,
   ].filter(Boolean).join(' · ') : ''
 }

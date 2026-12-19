@@ -7,7 +7,7 @@ import { checkKnowledgeReadiness, createEnterpriseConsole, memoryCheckpointStore
 import { createStudioHost } from './studio-host.mjs'
 
 const secret = async key => (await readFile('/run/secrets/' + key, 'utf8')).trim()
-const { tenant, admin, mode, origin, publishOrigin } = JSON.parse(await secret('settings'))
+const { tenant, admin, mode, origin, publishOrigin, firstMember } = JSON.parse(await secret('settings'))
 const local = mode === 'local'
 if (!['local','production'].includes(mode) || ![tenant, admin].every(v => /^[a-zA-Z0-9_-]{1,64}$/.test(v)) ||
     origin === publishOrigin || ![origin, publishOrigin].every(value => {
@@ -54,6 +54,7 @@ async function initialize() {
       if (!rows[0].initialized) {
         const members = [{ id: admin, name: admin, role: 'admin', active: true, department: '管理部' }]
         if (local) members.push({ id: 'employee', name: '本机员工', role: 'member', active: true, department: '业务部' })
+        else if (firstMember) members.push({ id: firstMember, name: firstMember, role: 'member', active: true, department: '业务部' })
         try { await instance.bootstrap({ members, apps: [] }) }
         catch (error) { if (error.code !== 'REVISION_CONFLICT') throw error }
         await instance.view({ tenant, user: admin })
@@ -79,6 +80,17 @@ async function authorization(store = memoryCheckpointStore()) {
   const keys = JSON.parse(await secret('sessions'))
   if (![keys.console, keys.app].every(k => /^[a-f0-9]{64}$/.test(k)) || keys.console === keys.app)
     throw Error('Invalid local credentials')
+  // A newly configured private instance has scoped real routes and no synthetic fallback.
+  if (keys.resources) {
+    const { bindResources } = await import('./studio-access.mjs')
+    const allowed = new Set(keys.resources.grants.employee)
+    return {
+      ...bindResources({ ...keys.resources, tenant, store, recovery: keys.recovery }),
+      authenticate: token => token === keys.console ? { tenant, user: admin } : null,
+      authenticateApp: token => token === keys.app ? { tenant, user: 'employee' } : null,
+      allow: (who, app) => who.tenant === tenant && who.user === 'employee' && allowed.has(app),
+    }
+  }
   return {
     apiKeys: true, schedules: true, vectors: { provider: 'local', mode: 'hybrid' },
     demoConnectors: true, localWebhookReceiver: true,
@@ -125,11 +137,11 @@ async function health(port, url) {
   })
 }
 function host(store, access) {
-  const { sso, authenticate, authenticateApp, allow, studio, providers, apiKeys,
+  const { sso, authenticate, authenticateApp, allow, studio, providers, billing, apiKeys,
     vectors, webhooks, schedules, queue, connectors, demoConnectors, localWebhookReceiver } = access
   return createStudioHost({
     origin, publishOrigin, sso, authenticate, authenticateApp, allow,
-    tenants: [{ name: tenant, tenant, store, studio, providers, apiKeys,
+    tenants: [{ name: tenant, tenant, store, studio, providers, billing, apiKeys,
       vectors, webhooks, schedules, queue, connectors, demoConnectors, localWebhookReceiver }],
   })
 }
@@ -144,11 +156,12 @@ async function operatorInput() {
   return JSON.parse(raw)
 }
 async function operate(command) {
-  if (local || process.argv.length !== 3) throw Error()
+  if (process.argv.length !== 3 || (local && !JSON.parse(await secret('sessions')).resources)) throw Error()
   const client = await pool('workflow')
   try {
     if (command === 'knowledge-access') {
-      const { knowledgeSources } = JSON.parse(await secret('sessions'))
+      const config = JSON.parse(await secret('sessions'))
+      const { knowledgeSources } = local ? config.resources : config
       const report = await checkKnowledgeReadiness({ tenant, knowledgeSources, cases: await operatorInput() },
         AbortSignal.timeout(120000))
       console.log(JSON.stringify(report))

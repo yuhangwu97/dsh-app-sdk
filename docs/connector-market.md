@@ -21,6 +21,7 @@ The demo connector and template are available in the in-memory demo and local Do
 | `dingtalk` | Standard account userId | id, name | [DingTalk member lookup](https://open.dingtalk.com/document/development/query-user-details) with member read permission |
 | `wecom` | Positive department ID | id, name, parentId | [WeCom department lookup](https://developer.work.weixin.qq.com/document/path/95352) with visibility of the department and its name |
 | `gitea` | Positive issue number | number, title, state | Fixed baseURL, owner and repo. Excludes issue bodies and pull requests |
+| [`order`](order-connector.zh-CN.md) | Employee order ID | orderId, status, revision, reference | Read-only sales API verifying tenant, employee and order ID |
 | [`expense`](expense-connector.zh-CN.md) | Employee expense ID | expenseId, status, revision, reference | Read-only finance API verifying tenant, employee and expense ID |
 | `http` | Record ID | Named scalar fields only | HTTPS baseURL, path with one standalone `{id}` segment, bearer token. GET must return a matching top-level string id |
 | `postgres` | Record ID | Named scalar fields only | A read-only pool, schema and view in a custom host. Rows must match the tenant and reader |
@@ -46,7 +47,7 @@ In production Docker mode, merge this top-level field into the protected `.studi
 }
 ```
 
-- Server code calls `parseStudioConnectorSettings(settings.connectors ?? [])` to build the bindings. The scaffold already does this in `studio-access.mjs`. Configure up to 48 bindings using the six network adapters above. Keep tokens out of the browser, templates and source control.
+- Server code calls `parseStudioConnectorSettings(settings.connectors ?? [])` to build the bindings. The scaffold already does this in `studio-access.mjs`. Configure up to 48 bindings using the seven network adapters above. Keep tokens out of the browser, templates and source control.
 - Unique IDs must match `^[a-z][a-z0-9_]{0,47}$`. The ID `demo` is reserved. The plugin ID is `connector-` followed by the binding ID. Keep secrets out of public names, revisions and the list of 1–100 allowed apps.
 - `grants` maps each member to exact record IDs. Wildcards are unsupported. Use 1–128 ASCII letters, digits, underscores, hyphens or dots, without an initial dot. Provider rules can be stricter. Pick 1–16 field names. Values may be strings, numbers, booleans or null.
 - JSON grants and tokens are read at startup. Use SDK callbacks for live revocation, short-lived tokens and database readers. Reapprove and republish when targets, fields, app scopes or revisions change. Increment `revision` yourself when changing database pools, upstream accounts or authorization policies.

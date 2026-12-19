@@ -118,7 +118,7 @@ export function createPublishedAppHandler({
         return reply(403, { code: 'DENIED' })
       const path = req.url ?? ''
       // External embedding is restricted by frame-ancestors. Only the empty shell can be framed.
-      const page = /^\/apps\/[\w-]{1,64}(?:\?tenant=[\w-]{1,64}(?:&lookup=expense)?)?$/.test(path)
+      const page = /^\/apps\/[\w-]{1,64}(?:\?tenant=[\w-]{1,64}(?:&lookup=(?:expense|order|record))?)?$/.test(path)
       const asset = page ? ['published.html', 'text/html'] : files.get(path)
       if (!page) res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
       if (req.method === 'GET' && asset) {

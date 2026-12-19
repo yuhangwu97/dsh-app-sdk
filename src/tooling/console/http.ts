@@ -14,15 +14,20 @@ import { markdownKnowledge } from '../../knowledge/adapters/memory.js'
 import { createKnowledgeRegistry } from '../../governance/resources.js'
 import type { Passage } from '../../contracts/knowledge.js'
 import type { StudioProvider } from './cost.js'
+import { createStudioBudget } from './metered-provider.js'
 import type { StudioOptions } from './studio.js'
 import { keyPrefix } from './keys.js'
 import { demoExtensions } from './extensions.js'
 import { verifyEnterprise } from '../enterprise/verify.js'
 
-export interface ConsoleHttpOptions {
+type ConsoleSlot = {
   console: EnterpriseConsole
+  billing?: Pick<ReturnType<typeof createStudioBudget>, 'tenant' | 'summary'>
   scheduler?: StudioScheduler
   queue?: StudioQueue
+}
+
+export interface ConsoleHttpOptions extends ConsoleSlot {
   /** Resolve an existing server-managed session, including expiration and offboarding. */
   authenticate: (token: string, signal: AbortSignal) => Promise<Principal | null> | Principal | null
   /** Canonical HTTPS origin of the dedicated console, with no path or trailing slash. */
@@ -31,9 +36,9 @@ export interface ConsoleHttpOptions {
   publishOrigin?: string
 }
 
-export interface MultiTenantConsoleHttpOptions extends Omit<ConsoleHttpOptions, 'console' | 'scheduler' | 'queue'> {
+export interface MultiTenantConsoleHttpOptions extends Omit<ConsoleHttpOptions, keyof ConsoleSlot> {
   /** Each console owns its tenant ID, storage boundary and permission checks. */
-  tenants: readonly { console: EnterpriseConsole; scheduler?: StudioScheduler; queue?: StudioQueue; name: string }[]
+  tenants: readonly (ConsoleSlot & { name: string })[]
 }
 
 async function body(req: IncomingMessage, limit = 65536) {
@@ -92,7 +97,7 @@ const files = new Map([
 
 function handler(
   { authenticate, origin, publishOrigin }: Omit<ConsoleHttpOptions, 'console'>,
-  consoles: ReadonlyMap<string, { console: EnterpriseConsole; scheduler?: StudioScheduler; queue?: StudioQueue; name?: string }>,
+  consoles: ReadonlyMap<string, ConsoleSlot & { name?: string }>,
   demo = false,
 ): RequestListener {
   if (typeof authenticate !== 'function') throw new AppError('INVALID_INPUT')
@@ -152,7 +157,8 @@ function handler(
       const fileImport = req.url === '/api/library/import' && req.method === 'POST'
       const queue = req.url === '/api/queue' && req.method === 'POST'
       const metrics = req.url === '/api/observability' && req.method === 'POST'
-      if (!metrics && !queue && !fileImport && !schedule && !keys && !write && !run && !inspect && !offers && !(req.url === '/api/state' && req.method === 'GET'))
+      const budget = req.url === '/api/budget' && req.method === 'POST'
+      if (!budget && !metrics && !queue && !fileImport && !schedule && !keys && !write && !run && !inspect && !offers && !(req.url === '/api/state' && req.method === 'GET'))
         return reply(404, { code: 'NOT_FOUND' })
       const authHeaders = req.headersDistinct.authorization
       const token = authHeaders?.length === 1
@@ -176,9 +182,9 @@ function handler(
       const binding = consoles.get(who.tenant)
       if (!binding) throw new AppError('DENIED')
       const { console: admin, name: tenantName } = binding
-      if (write || run || metrics || queue || fileImport || inspect || offers || keys || schedule) {
+      if (write || run || budget || metrics || queue || fileImport || inspect || offers || keys || schedule) {
         const expected = req.headersDistinct['x-console-tenant']
-        const required = fileImport || metrics || queue || schedule || keys || (tenantName !== undefined && !(demo && !publishOrigin && who.tenant === 'demo'))
+        const required = budget || fileImport || metrics || queue || schedule || keys || (tenantName !== undefined && !(demo && !publishOrigin && who.tenant === 'demo'))
         if (expected ? expected.length !== 1 || expected[0] !== who.tenant : required)
           throw new AppError('DENIED')
       }
@@ -186,6 +192,14 @@ function handler(
         const next = await auth()
         if (!next || next.tenant !== who.tenant || next.user !== who.user)
           throw new AppError('DENIED')
+      }
+      if (budget) {
+        await body(req)
+        if (!binding.billing || (await admin.view(who)).role !== 'admin') throw new AppError('DENIED')
+        const summary = await binding.billing.summary()
+        if ((await admin.view(who)).role !== 'admin') throw new AppError('DENIED')
+        await guard()
+        return reply(200, summary)
       }
       if (queue) {
         if (!binding.queue) throw new AppError('DENIED')
@@ -252,7 +266,8 @@ function handler(
         ? { schedules: await binding.scheduler.view(who, snapshot) } : {}
       await guard()
       if (metrics) return reply(200, studioMetrics(snapshot, query, { ...tasks, ...jobs }))
-      reply(200, { ...snapshot, ...tasks, ...jobs, tenantName, publishOrigin })
+      reply(200, { ...snapshot, ...tasks, ...jobs, tenantName, publishOrigin,
+        ...(snapshot.role === 'admin' && binding.billing && { hasBudget: true }) })
     } catch (error) {
       if (res.destroyed || res.headersSent) return
       const code = error instanceof AppError ? error.code : 'RUNTIME_FAILED'
@@ -287,20 +302,22 @@ function handler(
 
 /** Serve on a dedicated origin. No built-in identities or default tenant are configured. */
 export function createConsoleHandler(options: ConsoleHttpOptions): RequestListener {
+  if (options.billing && options.billing.tenant !== options.console.tenant) throw new AppError('INVALID_INPUT')
   if (options.queue && options.queue.tenant !== options.console.tenant) throw new AppError('INVALID_INPUT')
   if (options.scheduler && options.scheduler.tenant !== options.console.tenant) throw new AppError('INVALID_INPUT')
-  return handler(options, new Map([[options.console.tenant, { console: options.console, scheduler: options.scheduler, queue: options.queue }]]))
+  return handler(options, new Map([[options.console.tenant, { console: options.console, billing: options.billing, scheduler: options.scheduler, queue: options.queue }]]))
 }
 
 function multiTenantHandler(options: MultiTenantConsoleHttpOptions, demo: boolean) {
   if (!Array.isArray(options.tenants) || !options.tenants.length)
     throw new AppError('INVALID_INPUT')
-  const consoles = new Map<string, { console: EnterpriseConsole; scheduler?: StudioScheduler; queue?: StudioQueue; name: string }>()
+  const consoles = new Map<string, ConsoleSlot & { name: string }>()
   for (const entry of options.tenants) {
     const tenant = entry?.console?.tenant
     if (
       typeof tenant !== 'string' ||
       !/^[a-zA-Z0-9_-]{1,64}$/.test(tenant) ||
+      (entry.billing && entry.billing.tenant !== tenant) ||
       (entry.queue && entry.queue.tenant !== tenant) || consoles.has(tenant) || (entry.scheduler && entry.scheduler.tenant !== tenant) ||
       typeof entry.name !== 'string' ||
       !entry.name.trim() ||
@@ -308,7 +325,7 @@ function multiTenantHandler(options: MultiTenantConsoleHttpOptions, demo: boolea
       /\p{C}/u.test(entry.name)
     )
       throw new AppError('INVALID_INPUT')
-    consoles.set(tenant, { console: entry.console, scheduler: entry.scheduler, queue: entry.queue, name: entry.name.trim() })
+    consoles.set(tenant, { console: entry.console, billing: entry.billing, scheduler: entry.scheduler, queue: entry.queue, name: entry.name.trim() })
   }
   return handler(options, consoles, demo)
 }
@@ -375,12 +392,17 @@ export async function startConsoleDemo(port = 0, studioOnly = false, appPort = 0
     webhooks: { targets: [{ id: 'summary-notify', name: '会议纪要回执', app: 'summary',
       url: 'https://local.invalid/', secret: randomBytes(32).toString('hex') }] },
   } : {}
+  const store = memoryCheckpointStore()
+  const providers = [demoProvider(false), demoProvider(true)]
+  const billing = studioOnly ? createStudioBudget({
+    tenant, store, providers, budget: { period: '本机演示', ceiling: 100_000_000, reserve: 100_000 },
+  }) : undefined
   const admin = createEnterpriseConsole({
     ...automation(),
     tenant,
     apiKeys: studioOnly,
-    store: memoryCheckpointStore(),
-    providers: [demoProvider(false), demoProvider(true)],
+    store,
+    providers: billing?.providers ?? providers,
     templateRecipients: ['north'],
     studio: demoStudio(tenant, [
       { id: 'expenses', text: '差旅报销需在返程后 30 天内提交发票。', revision: 'v1' },
@@ -515,7 +537,7 @@ export async function startConsoleDemo(port = 0, studioOnly = false, appPort = 0
     }
     server.on('request', multiTenantHandler({
       tenants: [
-        { console: admin, ...workers(admin), name: '示例租户 A' },
+        { console: admin, billing, ...workers(admin), name: '示例租户 A' },
         { console: north, ...workers(north), name: '示例租户 B' },
       ],
       origin, publishOrigin: apps?.origin, authenticate,

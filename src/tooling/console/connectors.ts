@@ -5,10 +5,10 @@ import type { BusinessTool } from '../../contracts/tool.js'
 import type { PostgresPool } from '../../contracts/storage.js'
 import {
   dingtalkUserTool, feishuDocumentTool, giteaIssueTool, openApiGetTool, postgresLookupTool,
+  expenseStatusFields, expenseStatusTool, orderStatusFields, orderStatusTool,
   readConnector, wecomDepartmentTool, type ConnectorPolicy, type HttpConnectorPolicy,
 } from '../../connectors/index.js'
 import { idInput } from '../../connectors/base.js'
-import { expenseStatusFields, expenseStatusTool } from '../../connectors/expense.js'
 import type { StudioPlugin } from './extensions.js'
 
 const key = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
@@ -29,6 +29,7 @@ const network = <T extends z.ZodRawShape>(access: T) => z.discriminatedUnion('ki
   z.strictObject({ ...common, ...access, kind: z.literal('wecom') }),
   z.strictObject({ ...common, ...access, kind: z.literal('gitea'), baseURL, owner: idInput, repo: idInput }),
   z.strictObject({ ...common, ...access, kind: z.literal('expense'), baseURL }),
+  z.strictObject({ ...common, ...access, kind: z.literal('order'), baseURL }),
   z.strictObject({ ...common, ...access, kind: z.literal('http'), baseURL, path: z.string().min(1).max(512), fields }),
 ])
 const auth = {
@@ -56,6 +57,7 @@ const directory: Record<Kind, { title: string; category: string; summary: string
   wecom: { title: '企业微信部门', category: '组织目录', summary: '读取部门名称与上级部门编号，不返回成员名单。', input: '正整数部门 ID', output: ['id', 'name', 'parentId'] },
   gitea: { title: 'Gitea 工单', category: '办公协作', summary: '读取固定仓库的工单标题及状态，排除合并请求与正文。', input: '工单编号', output: ['number', 'title', 'state'] },
   expense: { title: '本人报销进度', category: '业务数据', summary: '按报销单号查询本人报销进度、单据版本和回执号。', input: '报销单号', output: expenseStatusFields },
+  order: { title: '本人订单状态', category: '业务数据', summary: '查询本人订单状态、订单版本和回执号，不返回金额或收货信息。', input: '订单号', output: orderStatusFields },
   http: { title: 'HTTP 查询', category: '业务数据', summary: '调用获批的单记录 HTTPS GET，核对响应 ID 并筛选字段。', input: '记录 ID', output: [] },
   postgres: { title: 'PostgreSQL 视图', category: '业务数据', summary: '在只读事务中同时匹配企业、读者和记录编号。', input: '记录 ID', output: [] },
 }
@@ -87,6 +89,7 @@ function lookup(tenant: string, entry: StudioConnectorBinding): BusinessTool {
     case 'dingtalk': return dingtalkUserTool({ ...policy, token: entry.token })
     case 'wecom': return wecomDepartmentTool({ ...policy, token: entry.token })
     case 'expense': return expenseStatusTool({ ...policy, token: entry.token, baseURL: entry.baseURL })
+    case 'order': return orderStatusTool({ ...policy, token: entry.token, baseURL: entry.baseURL })
     case 'gitea': return giteaIssueTool({
       ...policy, token: entry.token, baseURL: entry.baseURL, owner: entry.owner, repo: entry.repo,
     })
@@ -153,7 +156,7 @@ export function createStudioConnectors({ tenant, bindings = [], demo = false }: 
   }
   for (const entry of parsed.data) {
     const target = entry.kind === 'http' ? [entry.baseURL, entry.path]
-      : entry.kind === 'expense' ? [entry.baseURL]
+      : entry.kind === 'expense' || entry.kind === 'order' ? [entry.baseURL]
       : entry.kind === 'postgres' ? [entry.schema, entry.view]
       : entry.kind === 'gitea' ? [entry.baseURL, entry.owner, entry.repo] : []
     add(entry.kind, entry.id, entry.name, entry.revision, entry.apps,

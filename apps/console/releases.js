@@ -16,6 +16,15 @@ export function releases(ctx) {
     a.href = href
     return a
   }
+  function releaseLink(label, target) {
+    const a = link(label, '#releases')
+    a.onclick = event => {
+      event.preventDefault()
+      target.tabIndex = -1
+      target.focus()
+    }
+    return a
+  }
   if (!installed.length) return div('panel empty',
     node('h2', '', '还没有可发布的应用'),
     node('p', '', '从市场安装应用，在 Agent 编排里配置节点并发布。'),
@@ -136,6 +145,121 @@ export function releases(ctx) {
     activate(0)
     return div('rel-channels', div('rel-row', node('h2', '', '访问方式'), launch),
       div('rel-row', tabs, copy), code, hint, preview)
+  }
+  function preflight(app, access, stage) {
+    function appRoute(label, page) {
+      const a = link(label, '#' + page)
+      a.onclick = () => select(app.id)
+      return a
+    }
+    const designer = () => appRoute('进入编排', 'designer')
+    const steps = app.steps.flatMap(function flatten(step) {
+      return [step, ...(step.steps ?? []).flatMap(flatten)]
+    })
+    const knowledge = steps.find(step => step.kind === 'knowledgeAnswer')
+    const library = steps.some(step => step.kind === 'retrieve' && step.source === 'library')
+    const hostKnowledge = steps.some(step => step.kind === 'retrieve' && step.source !== 'library')
+    const lookups = knowledge ? expenseLookups(state, app.id) : []
+    const checks = []
+    let pending = 0
+    function check(label, description, status, action) {
+      if (status === '待处理') pending++
+      const tone = status === '待处理' ? 'waiting' : status === '已配置' ? 'enabled' : 'disabled'
+      checks.push(node('li', 'rel-check', node('strong', '', label),
+        node('span', 'badge ' + tone, status), small(description), action))
+    }
+
+    if (knowledge) {
+      const sources = appKnowledgeSources(state.studio, app.id)
+      const source = sources.find(row => row.ref === knowledge.knowledgeRef)
+      const problem = knowledgeFlowProblem(app.steps, sources, lookups)
+      const validShape = app.steps.length === 1 && app.steps[0] === knowledge && !knowledge.next?.length
+      check('知识源绑定', !validShape ? problem : source ? source.name + ' · v' + source.revision :
+        sources.length ? problem : '先在企业服务端为此应用接入来源，再在编排中选择。',
+        validShape && source ? '已配置' : '待处理', !validShape || !source ? designer() : undefined)
+    }
+    if (library) {
+      const count = state.library?.documents?.length
+      check('企业知识库', count === 0 ? '知识库暂无文档。' : '检索按执行成员的文档权限运行。',
+        count === 0 ? '待处理' : '按成员核验', appRoute('查看知识库', 'library'))
+    }
+    if (hostKnowledge) check('知识检索', '使用宿主提供的检索来源，在目标环境按成员身份核验。', '外部核验')
+    if (!knowledge && !library && !hostKnowledge) check('知识来源', '草稿未使用知识节点。', '无需配置')
+
+    if (knowledge || steps.some(step => step.kind === 'agent' || step.kind === 'team')) {
+      const { providers = [], overrides, provider, disabled } = state.models
+      const override = overrides?.find(row => row.app === app.id)
+      const id = override?.provider ?? provider
+      const route = providers.find(row => row.id === id)
+      const scope = override ? '应用指定' : '继承企业默认'
+      const problem = !id ? '尚未选择模型路由。' : !route ? '所选模型路由已移除。' :
+        disabled?.includes(id) ? '所选模型路由已停用。' :
+        route.apps && !route.apps.includes(app.id) ? '所选模型路由未授权给此应用。' : ''
+      const ready = knowledge ? app.knowledgeModelReady === true : !problem
+      if (ready) {
+        check('模型路由', route ? [scope, route.name, route.model, route.demo && '本机模拟'].filter(Boolean).join(' · ') :
+          '已绑定此应用的知识问答模型。', '已配置')
+      } else if (!knowledge && !id && !providers.length) {
+        check('模型路由', '此应用可沿用宿主 Agent，请在目标环境确认。', '外部核验', appRoute('查看模型', 'costs'))
+      } else {
+        check('模型路由', problem || '所选路由缺少此应用的知识问答模型绑定。', '待处理', appRoute('检查模型路由', 'costs'))
+      }
+    } else check('模型路由', '草稿未使用模型节点。', '无需配置')
+
+    const plugins = new Set(steps.filter(step => step.kind === 'plugin').map(step => step.plugin).filter(Boolean))
+    if (knowledge?.lookup) plugins.add(knowledge.lookup)
+    for (const id of plugins) {
+      const entry = state.connectors?.find(row => row.binding?.plugin === id)
+      const connector = entry?.binding
+      const lookup = knowledge?.lookup === id
+      const granted = state.studio.grants.includes(id)
+      const scope = !connector || entry.kind === 'demo' || connector.apps.includes(app.id)
+      const ready = lookup ? lookups.some(row => row.plugin === id) : granted && scope
+      const plugin = state.studio.plugins.find(row => row.id === id)
+      const label = entry?.kind === 'order' ? '订单连接器' : entry?.kind === 'expense' ? '报销连接器' :
+        connector || lookup ? '查询连接器' : '插件授权'
+      const problem = !scope ? '连接器未授权给此应用。' : !granted ? '当前插件缺少有效授权。' :
+        '请在编排中重新选择附加查询。'
+      const action = connector && !granted && scope ? appRoute('查看连接器', 'connectors') :
+        lookup || !scope ? designer() : appRoute('查看插件', 'plugins')
+      check(label, [connector?.name || plugin?.name, ready ? '已获授权' : problem].filter(Boolean).join(' · '),
+        ready ? '已配置' : '待处理', ready ? undefined : action)
+    }
+    if (!plugins.size) check('连接器与插件', '草稿未引用连接器或插件。', '无需配置')
+
+    const enabled = apps.get(app.id)?.enabled
+    check('应用启用', enabled ? '已启用' : '当前应用已停用。', enabled ? '已配置' : '待处理',
+      enabled ? undefined : appRoute('应用与预算', 'apps'))
+    if (paused) check('企业状态', '企业业务暂停，暂时无法发布或运行。', '待处理', appRoute('企业与租户', 'tenants'))
+    const members = state.members.filter(member => member.role === 'member' && member.active).length
+    check('成员访问', members ? members + ' 位员工账号已启用，应用权限由宿主核验。' :
+      '暂无已启用的员工角色账号，请核对计划使用的账号。', '外部核验', appRoute('成员与权限', 'members'))
+
+    const release = app.published ? 'v' + app.revision + (app.dirty ? ' 已发布，当前草稿有更新。' : ' 已发布。') :
+      app.revision ? 'v' + app.revision + ' 需复核授权并重新发布。' : '当前草稿尚未发布。'
+    const needsPublish = !app.published || app.dirty
+    check('发布状态', release, needsPublish ? '待处理' : '已配置', needsPublish ?
+      app.canary ? releaseLink('处理灰度', stage) : designer() : undefined)
+
+    check('本地预览', knowledge ? '在编排中查看受保护知识问答示意。' : '在编排中试运行并查看节点轨迹。',
+      paused ? '已暂停' : '编排', designer())
+    if (access) {
+      const web = link('打开已发布版', employeeUrl(state, app))
+      web.target = '_blank'
+      web.rel = 'noopener noreferrer'
+      check('已发布应用', '使用获权成员身份打开当前应用。', '可打开', web)
+      check('外部联调', '用目标服务与获权账号核对实际调用。', '外部核验',
+        releaseLink('查看访问方式', access.querySelector('h2')))
+    } else {
+      check('已发布应用', '应用可运行且配置独立应用服务后提供员工网页。', '暂不可用')
+      check('外部联调', origin ? '应用可运行后提供 API 和嵌入方式。' : '请在宿主配置独立应用服务与 publishOrigin。',
+        origin ? '等待应用可用' : '待处理')
+    }
+
+    return node('details', 'rel-preflight', node('summary', '', '发布前检查',
+      node('span', 'badge ' + (pending ? 'waiting' : 'enabled'), pending ? pending + ' 项待处理' : '配置无待处理项')),
+      small('基于当前应用的已保存草稿与 Studio 配置。'), node('ul', 'rel-checks', ...checks),
+      node('small', '', '在提供配置向导的企业项目目录中可运行 ', node('code', '', 'npm run configure'), ' 添加资源。'))
   }
   function snapshot(steps, title) {
     const labels = new Map(steps.map(s => [s.id, s.label]))
@@ -268,6 +392,7 @@ export function releases(ctx) {
       ], () => ({ type: 'unpublish', id: app.id }), '确认下线'), 'compact rel-withdraw'))
     }
     const flow = div('rel-flow', ...steps.map(step => node('span', '', step.label)))
+    const access = live(app) && origin ? channels(app) : null
     detail.replaceChildren(
       div('rel-row', div('rel-title', node('h2', '', app.name), badge(app)), actions),
       small('应用 ID · ' + app.id + '　企业 ID · ' + state.tenant),
@@ -275,12 +400,13 @@ export function releases(ctx) {
         small(steps.length + ' 个节点' + (app.dirty ? ' · 有未发布的修改' : ''))),
       flow)
     const stage = traffic(app)
+    if (admin()) detail.append(preflight(app, access, stage))
     if (stage) detail.append(stage)
     if (app.history?.length) detail.append(historyPanel(app))
-    if (live(app) && origin) detail.append(channels(app))
+    if (access) detail.append(access)
     else if (!app.revision) detail.append(div('rel-note', '在编排页核对节点并发布后，即可获取访问方式。'))
     else if (!app.published) detail.append(hasKnowledgeAnswer(steps)
-      ? div('rel-note', '请核对知识来源、连接器授权和当前默认模型，再到编排页重新发布。')
+      ? div('rel-note', '请核对知识来源、连接器授权和此应用的模型路由，再到编排页重新发布。')
       : div('rel-note', '请复核插件授权并重新发布。', link('查看插件', '#plugins')))
     else if (!apps.get(app.id)?.enabled) detail.append(div('rel-note', '该应用已停用。', link('查看应用与预算', '#apps')))
   }

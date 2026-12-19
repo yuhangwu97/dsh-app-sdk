@@ -1,3 +1,10 @@
+dialog:has(.mk-install-pair) { width: min(700px, 94vw) }
+.mk-install-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start }
+.mk-install-pair .field { margin: 9px 0; min-width: 0; grid-template-columns: minmax(0, 1fr) }
+.mk-install-pair select { text-overflow: ellipsis }
+@media (max-width: 640px) {
+  .mk-install-pair { grid-template-columns: minmax(0, 1fr); gap: 0 }
+}
 .mk-toolbar, .mk-controls, .mk-switch, .mk-caption, .mk-header, .mk-footer,
 .mk-package, .mk-tags, .mk-affected, .mk-deps, .mk-detail > summary {
   display: flex;

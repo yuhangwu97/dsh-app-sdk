@@ -1,8 +1,9 @@
-const marks = { demo: 'A41', expense: '报', feishu: '飞', dingtalk: '钉', wecom: '企', gitea: 'Git', http: 'GET', postgres: 'PG' }
-const samples = { expense: 'BX-2026-001', feishu: 'REPLACE_THIS_WITH_DOCX_ID', dingtalk: 'zhangsan', wecom: '8', http: 'A41', gitea: '42' }
+const marks = { demo: 'A41', expense: '报', order: '单', feishu: '飞', dingtalk: '钉', wecom: '企', gitea: 'Git', http: 'GET', postgres: 'PG' }
+const samples = { expense: 'BX-2026-001', order: 'SO-2026-001', feishu: 'REPLACE_THIS_WITH_DOCX_ID', dingtalk: 'zhangsan', wecom: '8', http: 'A41', gitea: '42' }
 const instructions = {
   demo: '先批准，再到应用市场安装「单据状态查询」。发布后用员工身份输入 A41，仅读取本机示例单据。',
   expense: '使用财务系统的只读凭据。按成员授权单号，财务接口还须返回匹配的企业、员工和单号。可在受保护知识问答中选用。',
+  order: '按成员授权订单号。订单系统须核对实际归属，返回 tenant、user、orderId、status、revision 和 reference。批准后可在受保护知识问答中选用。',
   feishu: '向应用授予文档读取权限，并确认可访问指定新版文档。填写文档的 document_id，知识库节点需先换取文档编号。',
   dingtalk: '使用具备成员信息读权限的企业应用。输入普通账号的 userId。请在出口与链路追踪中屏蔽 access_token。',
   wecom: '使用可查看目标部门的企业应用凭据。输入数字部门 ID。请在出口与链路追踪中屏蔽 access_token。',
@@ -19,12 +20,14 @@ function sample(kind) {
     "  schema: 'reporting', view: 'claims', fields: ['status'],",
     "  authorize: (who, id) => grants.canRead(who, id) }",
   ].join('\n')
-  const extra = kind === 'http' ? { baseURL: 'https://api.example.org', path: '/claims/{id}', fields: ['status'] }
-    : kind === 'expense' ? { baseURL: 'https://finance.example.org/api' }
+  const record = kind === 'expense' ? { name: '本人报销进度', app: 'claims', baseURL: 'https://finance.example.org/api' }
+    : kind === 'order' ? { name: '本人订单状态', app: 'support', baseURL: 'https://orders.example.org/api' } : null
+  const extra = record ? { baseURL: record.baseURL }
+    : kind === 'http' ? { baseURL: 'https://api.example.org', path: '/claims/{id}', fields: ['status'] }
     : kind === 'gitea' ? { baseURL: 'https://git.example.org', owner: 'company', repo: 'support' } : {}
   return JSON.stringify({
-    kind, id: kind === 'expense' ? 'expense' : 'lookup', name: kind === 'expense' ? '本人报销进度' : '企业查询',
-    revision: '1', apps: [kind === 'expense' ? 'claims' : 'my-app'],
+    kind, id: record ? kind : 'lookup', name: record?.name ?? '企业查询',
+    revision: '1', apps: [record?.app ?? 'my-app'],
     grants: [{ user: 'employee', ids: [samples[kind]] }], token: '<仅在服务端填写>', ...extra,
   }, null, 2)
 }

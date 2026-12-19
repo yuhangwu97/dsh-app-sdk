@@ -83,7 +83,7 @@ export function recoveryCenter(store: CheckpointStore, option?: RecoveryKey) {
       : open(key, name, raw)
     if (row.scope !== scope) throw new AppError('DENIED')
 
-    function progress(status?: 'complete'): Progress {
+    function progress(status?: 'paused' | 'complete'): Progress {
       const state = row.pending ? 'unknown' : row.status === 'complete' ? 'complete'
         : Date.parse(row.expiresAt) <= Date.now() ? 'expired' : row.status
       return {
@@ -144,8 +144,15 @@ export function recoveryCenter(store: CheckpointStore, option?: RecoveryKey) {
     return {
       progress, effect, verify,
       hasOutput: (id: string) => row.completed.some(step => step.id === id && !!step.output),
-      pause: async () => { ensureReady(); await save({ ...row, status: 'paused' }) },
+      pause: async () => {
+        if (row.pending !== '@commit') throw new AppError('REVISION_CONFLICT')
+        await save({ ...row, status: 'paused', pending: undefined })
+      },
       claimCommit: async () => { ensureReady(); await save({ ...row, pending: '@commit' }) },
+      assertCommit: () => {
+        if (row.pending !== '@commit' || Date.parse(row.expiresAt) <= Date.now())
+          throw new AppError('REVISION_CONFLICT')
+      },
       cancelCommit: () => save({ ...row, pending: undefined }),
       complete: () => save({ ...row, status: 'complete', pending: undefined, receipts: [],
         completed: row.completed.map(({ id, hash }) => ({ id, hash })) }),

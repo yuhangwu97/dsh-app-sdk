@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { setTimeout as wait } from 'node:timers/promises'
 import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
 import { identity, type Principal } from '../../contracts/principal.js'
@@ -13,7 +14,7 @@ import { extensionActions } from './extensions.js'
 import { createLibraryVectors, type LibraryVectorOptions } from './vectors.js'
 export { createLibraryVectors, type LibraryVectorOptions } from './vectors.js'
 import { webhookActions, webhookCenter, webhookData, type StudioWebhookHeaders, type StudioWebhooks } from './webhooks.js'
-import { recoveryCenter } from './recovery.js'
+import { recoveryCenter, type Recovery } from './recovery.js'
 import { beginRun, runHistory } from './runs.js'
 import { changeLibrary, inspectLibrary, libraryData, libraryIndex, removeDocument, saveDocument, type LibraryInspection } from './library.js'
 import { packStudioTemplate, recipients, shelf, templateActions } from './exchange.js'
@@ -149,6 +150,7 @@ const state = seed.extend({
   report: z.unknown(),
 })
 type Data = z.infer<typeof state>
+type RunWrite = { signal: AbortSignal; checkpoint?: Recovery }
 type Installation = Data['studio']['installed'][number]
 type Release = NonNullable<Installation['release']>
 type ReleaseEvent = Pick<z.infer<typeof event>, 'pluginVersion' | 'pluginPin' | 'locked' | 'revision' | 'sourceRevision' | 'percent' | 'recipient' | 'enabled' | 'provider' | 'keyId' | 'keyApp' | 'keyUser'>
@@ -233,14 +235,14 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
   if (targets.includes(tenant)) throw new AppError('INVALID_INPUT')
   const center = modelCenter(options.providers)
   const connectors = createStudioConnectors({ tenant, bindings: options.connectors, demo: options.demoConnectors })
-  const expenseReads = new Map<string, readonly string[] | 'demo'>()
+  const receiptReads = new Map<string, readonly string[] | 'demo'>()
   for (const { kind, binding } of connectors.catalog) {
-    if (binding && (kind === 'expense' || kind === 'demo'))
-      expenseReads.set(binding.plugin, kind === 'demo' ? 'demo' : [...binding.apps])
+    if (binding && (kind === 'expense' || kind === 'order' || kind === 'demo'))
+      receiptReads.set(binding.plugin, kind === 'demo' ? 'demo' : [...binding.apps])
   }
   const studio = studioRuntime(tenant, {
     ...options.studio, plugins: [...(options.studio?.plugins ?? []), ...connectors.plugins],
-  }, expenseReads)
+  }, receiptReads)
   const store = options.store
   const vectors = createLibraryVectors(options.vectors)
   const hooks = webhookCenter(tenant, store, options.webhooks, options.localWebhookReceiver)
@@ -301,41 +303,66 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     if (p.tenant !== tenant) deny()
     return data.members.find((m) => m.active && m.id === p.user) ?? deny()
   }
+  // A run may reapply its buffered results to a fresh tenant snapshot. Only a
+  // definitive CAS miss is retryable. Keep the same @commit claim across misses.
+  async function commitSnapshot(
+    apply: (data: Data) => void,
+    guard?: () => Promise<void>,
+    run?: RunWrite,
+  ) {
+    const checkpoint = run?.checkpoint
+    let claimed = false
+    try {
+      for (let attempt = 1; ; attempt++) {
+        run?.signal.throwIfAborted()
+        const { raw, data } = await load()
+        run?.signal.throwIfAborted()
+        apply(data)
+        data.version++
+        const next = JSON.stringify(valid(state, data))
+        if (checkpoint && !claimed) {
+          await checkpoint.claimCommit()
+          claimed = true
+        }
+        await guard?.()
+        run?.signal.throwIfAborted()
+        checkpoint?.assertCommit()
+        let committed
+        try { committed = await store.compareAndSwap(key, raw, next) }
+        catch { throw new CommitUncertain() }
+        if (committed === true) return data.version
+        if (committed !== false) throw new CommitUncertain()
+        if (!run || attempt >= 4) conflict()
+        // Spread simultaneous completions without extending the caller's deadline.
+        await wait(1 + Math.floor(Math.random() * (4 << attempt)), undefined, { signal: run.signal })
+      }
+    } catch (error) {
+      // Storage may have committed despite a lost acknowledgement. Keep the
+      // journal locked in that case and never enqueue a contradictory failure.
+      if (claimed && !(error instanceof CommitUncertain)) await checkpoint?.cancelCommit()
+      throw error
+    }
+  }
   async function write(
     who: Principal,
     fn: (data: Data, user: ConsoleMember) => void,
     guard?: () => Promise<void>,
-    checkpoint?: { claimCommit(): Promise<void>; cancelCommit(): Promise<void> },
+    run?: RunWrite,
   ) {
     const p = identity(who)
-    const { raw, data } = await load()
-    fn(data, access(data, p))
-    // Disabling and later restoring a scope must never resurrect the old credential.
-    for (const entry of data.apiKeys) {
-      if (!entry.digest || (data.members.some(m => m.id === entry.user && m.active && m.role === 'member') &&
-          data.apps.some(app => app.id === entry.app && app.enabled) &&
-          data.studio.installed.some(item => item.id === entry.app && item.release))) continue
-      revokeKey(entry)
-      record(data, p.user, 'keyRevoke', entry.id, { keyApp: entry.app, keyUser: entry.user })
-    }
-    enforceQuotas(data)
-    data.version++
-    totals(data)
-    const next = JSON.stringify(valid(state, data))
-    if (checkpoint) await checkpoint.claimCommit()
-    try { await guard?.() }
-    catch (error) {
-      await checkpoint?.cancelCommit()
-      throw error
-    }
-    // Only a definite rejection can release the claim. A thrown storage
-    // error may mean a committed write whose acknowledgement was lost.
-    let committed
-    try { committed = await store.compareAndSwap(key, raw, next) }
-    catch { throw new CommitUncertain() }
-    if (committed === false) await checkpoint?.cancelCommit()
-    if (committed !== true) conflict()
-    return data.version
+    return commitSnapshot(data => {
+      fn(data, access(data, p))
+      // Disabling and later restoring a scope must never resurrect the old credential.
+      for (const entry of data.apiKeys) {
+        if (!entry.digest || (data.members.some(m => m.id === entry.user && m.active && m.role === 'member') &&
+            data.apps.some(app => app.id === entry.app && app.enabled) &&
+            data.studio.installed.some(item => item.id === entry.app && item.release))) continue
+        revokeKey(entry)
+        record(data, p.user, 'keyRevoke', entry.id, { keyApp: entry.app, keyUser: entry.user })
+      }
+      enforceQuotas(data)
+      totals(data)
+    }, guard, run)
   }
   function current(data: Data, item: Installation, release: Release) {
     if (release.knowledgePin && center.knowledgeBinding(data.models, item.id) !== release.knowledgePin.modelBinding)
@@ -598,7 +625,19 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
             if (!template) throw new AppError('INVALID_INPUT')
             if (data.apps.some(a => a.id === cmd.id)) conflict()
             data.apps.push({ id: cmd.id, name: cmd.name, enabled: true, budget: cmd.budget })
-            data.studio.installed.push({ id: cmd.id, template: template.id, steps: structuredClone(template.steps) })
+            const steps = cmd.knowledge
+              ? [{ kind: 'knowledgeAnswer' as const, knowledgeRef: cmd.knowledge.ref, label: '受保护知识问答', instruction: '' }]
+              : structuredClone(template.steps)
+            if (cmd.knowledge) {
+              requireRunning(data)
+              if (template.id !== 'policy') throw new AppError('INVALID_INPUT')
+              studio.knowledgePin(steps, cmd.id)
+              if (cmd.knowledge.provider) {
+                center.chooseApp(data.models, cmd.id, cmd.knowledge.provider, data.version + 1)
+                record(data, user.id, 'appProvider', cmd.id, { provider: cmd.knowledge.provider })
+              }
+            }
+            data.studio.installed.push({ id: cmd.id, template: template.id, steps })
             record(data, user.id, 'install', cmd.id)
             break
           }
@@ -977,12 +1016,14 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
           protectedKnowledge, meteredAgent: model.route ? meter?.execute : undefined })
       if (checkpoint && result.paused) {
         await check()
-        await checkpoint.pause()
-        const progress = checkpoint.progress()
+        const progress = checkpoint.progress('paused')
         await write(p, next => {
           ensureCurrent(next)
           log.pause(next.runs, progress)
-        }, checkSession)
+        }, checkSession, { signal, checkpoint })
+        // A concurrent resume must not overtake an uncommitted pause record.
+        try { await checkpoint.pause() }
+        catch { throw new CommitUncertain() }
         return { output: '', trace: [], revision: active.revision, approvalId: null, checkpoint: progress }
       }
       await write(p, (next, user) => {
@@ -999,7 +1040,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
           record(next, user.id, 'submit', request.requestId)
         }
         record(next, user.id, 'run', request.id, { revision: active.revision, ...(credential && { keyId: credential.id }) })
-      }, result.recheckEvidence ?? checkSession, checkpoint)
+      }, result.recheckEvidence ?? checkSession, { signal, checkpoint })
       // Once the tenant commit succeeds never fall through to failure diagnostics.
       // A lost final acknowledgement leaves the commit claim locked for reconciliation.
       if (checkpoint) await checkpoint.complete().catch(() => {})
@@ -1019,11 +1060,11 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       if (error instanceof CommitUncertain) throw error
       // Record a sanitized failure independently. Never re-run a provider or mask the original error.
       try {
-        const { raw, data: after } = await load()
-        log.commit(after.runs, { error, aborted: signal.aborted }, checkpoint?.progress())
-        hooks.enqueue(after, after.runs[0])
-        after.version++
-        await store.compareAndSwap(key, raw, JSON.stringify(valid(state, after)))
+        const aborted = signal.aborted
+        await commitSnapshot(after => {
+          log.commit(after.runs, { error, aborted }, checkpoint?.progress())
+          hooks.enqueue(after, after.runs[0])
+        }, undefined, aborted ? undefined : { signal })
       } catch { /* Diagnostics may be unavailable during a storage outage. */ }
       throw error
     }

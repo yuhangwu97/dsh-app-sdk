@@ -27,8 +27,9 @@ export function mountSso(info, load) {
   button.textContent = '通过企业账号登录 →'
   const employee = !load
   const app = employee ? '?app=' + encodeURIComponent(location.pathname.split('/').at(-1)) : ''
-  const lookup = employee && new URLSearchParams(location.search).get('lookup') === 'expense'
-  button.onclick = () => location.assign('/sso/login' + app + (lookup ? '&lookup=expense' : ''))
+  const lookup = employee && new URLSearchParams(location.search).get('lookup')
+  const field = ['order', 'expense', 'record'].includes(lookup) ? '&lookup=' + lookup : ''
+  button.onclick = () => location.assign('/sso/login' + app + field)
   csrf = info.csrf || ''
   window.addEventListener('pageshow', event => { if (event.persisted) location.reload() })
   if (!employee) {

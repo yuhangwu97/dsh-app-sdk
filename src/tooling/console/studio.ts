@@ -145,6 +145,7 @@ type StudioData = z.infer<typeof studioData>
 const version = z.int().positive()
 export const install = z.strictObject({
   type: z.literal('install'), version, template: key, id: key,
+  knowledge: z.strictObject({ ref: key, provider: key.optional() }).optional(),
   name: z.string().trim().min(1).max(100).regex(/^[^\p{C}]+$/u),
   budget: z.int().nonnegative(),
 })
@@ -462,7 +463,7 @@ export function studioRuntime(tenant: string, options: StudioOptions = {},
             const { protectedKnowledge, meteredAgent } = runtime
             if (!protectedKnowledge || !meteredAgent) throw new AppError('NOT_CONFIGURED')
             // The model and the connector never see one another's inputs or outputs.
-            // Only host-provisioned expense reads can enter this path, never arbitrary plugins.
+            // Only host-provisioned expense and order reads can enter this path, never arbitrary plugins.
             const lookupId = request.lookupId
             const lookup = step.lookup && expenseReads.has(step.lookup) ? fixed.get(step.lookup) : undefined
             const readReceipt = lookup && lookupId ? async () => {
@@ -498,7 +499,7 @@ export function studioRuntime(tenant: string, options: StudioOptions = {},
               agent: {
                 async run(prompt) {
                   await check()
-                  // Do not call finance without evidence, or a paid route after a denied expense read.
+                  // Require evidence before a business read, then authorize the read before model dispatch.
                   if (readReceipt) {
                     receipt = await measured(ctx.nodeId + '@lookup', 'plugin', signal, readReceipt)
                     businessReceipt = JSON.parse(receipt)

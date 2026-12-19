@@ -232,7 +232,7 @@ function service(
           '<meta http-equiv="refresh" content="0;url=' + tx.destination + '"><title>登录成功</title>' +
           '<a href="' + tx.destination + '">继续访问</a></html>')
       }
-      const login = path.match(/^\/sso\/login\?app=([a-zA-Z0-9_-]{1,64})(&lookup=expense)?$/)
+      const login = path.match(/^\/sso\/login\?app=([a-zA-Z0-9_-]{1,64})(&lookup=(?:expense|order|record))?$/)
       const app = login?.[1]
       if (req.method !== 'GET' || (site !== 'same-origin' && req.headers.origin !== origin) ||
           (purpose === 'console' ? path !== '/sso/login' : !app)) return deny()

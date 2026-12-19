@@ -52,14 +52,14 @@ export function createStudioHost({
   tenants, origin, sso, authenticate = sso?.authenticate, allow, publishOrigin, authenticateApp = sso?.authenticateApp, embedOrigins,
 }) {
   if (typeof allow !== 'function') throw new AppError('INVALID_INPUT')
-  const slots = tenants.map(({ name, tenant, store, studio, providers, apiKeys, templateRecipients,
+  const slots = tenants.map(({ name, tenant, store, studio, providers, billing, apiKeys, templateRecipients,
     vectors, webhooks, schedules, queue: config, connectors, demoConnectors, localWebhookReceiver }) => {
     const instance = createEnterpriseConsole({ tenant, store, studio, providers, apiKeys,
       templateRecipients, vectors, webhooks, connectors, demoConnectors, localWebhookReceiver })
     const onError = error => console.error('Studio worker', tenant, error.code)
     const scheduler = schedules === true ? createStudioScheduler({ console: instance, store, allow, onError }) : undefined
     const queue = config === undefined ? undefined : createStudioQueue({ console: instance, store, config, allow, onError })
-    return { name, console: instance, scheduler, queue, notify: !!webhooks?.targets?.length, onError }
+    return { name, console: instance, billing, scheduler, queue, notify: !!webhooks?.targets?.length, onError }
   })
   let running = false
   function startWorkers() {

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
 import { identity } from '../../contracts/principal.js'
-import { createBudget, estimateMicrounits, type BudgetOptions } from '../../governance/budget.js'
+import { budgetEntryLimit, createBudget, estimateMicrounits, type BudgetOptions } from '../../governance/budget.js'
 import { receipt as modelReceipt, registration, usage, type StudioProvider } from './cost.js'
 
 export type StudioBudgetConfig = Pick<BudgetOptions, 'period' | 'ceiling' | 'limits'> & {
@@ -12,6 +12,22 @@ export type StudioBudgetConfig = Pick<BudgetOptions, 'period' | 'ceiling' | 'lim
 }
 const reference = modelReceipt.pick({ app: true, requestId: true, revision: true, nodeId: true })
 export type StudioBudgetRef = z.infer<typeof reference>
+
+/** Administrator projection. Never forward individual entries, member limits or departments. */
+export interface StudioBudgetSummary {
+  period: string
+  ceiling: number
+  reserve: number
+  spent: number
+  held: number
+  remaining: number
+  pending: number
+  count: number
+  capacity: number
+  slotsRemaining: number
+  warnings: ('budget_low' | 'budget_blocked' | 'capacity_low' | 'capacity_full' | 'pending')[]
+  allocations: { by: 'application' | 'model'; value: string; held: number; spent: number; committed: number }[]
+}
 
 function hash(parts: readonly unknown[]) {
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex')
@@ -36,6 +52,25 @@ export function createStudioBudget(options: Pick<BudgetOptions, 'tenant' | 'stor
   const departments = new Map(Object.entries(settings.data.departments ?? {}))
   const requireDepartment = budget.limits?.some(limit => limit.by === 'department')
 
+  async function summary(): Promise<StudioBudgetSummary> {
+    const { spent, held, remaining, entries, allocations } = await ledger.snapshot()
+    const count = entries.length
+    const slotsRemaining = budgetEntryLimit - count
+    const pending = entries.reduce((n, e) => e.billed === null && e.estimated === null ? n + 1 : n, 0)
+    const warnings: StudioBudgetSummary['warnings'] = []
+    if (remaining < reserve) warnings.push('budget_blocked')
+    else if (remaining <= ceiling / 10) warnings.push('budget_low')
+    if (!slotsRemaining) warnings.push('capacity_full')
+    else if (slotsRemaining <= budgetEntryLimit / 10) warnings.push('capacity_low')
+    if (pending) warnings.push('pending')
+    return {
+      period, ceiling, reserve, spent, held, remaining, pending, count, capacity: budgetEntryLimit,
+      slotsRemaining, warnings,
+      allocations: allocations.flatMap(({ by, value, held, spent, committed }) =>
+        by === 'application' || by === 'model' ? [{ by, value, held, spent, committed }] : []),
+    }
+  }
+
   function chargeId(input: StudioBudgetRef) {
     const ref = reference.safeParse(input)
     if (!ref.success) throw new AppError('INVALID_INPUT')
@@ -49,7 +84,7 @@ export function createStudioBudget(options: Pick<BudgetOptions, 'tenant' | 'stor
     if (!parsed.success || ids.has(parsed.data.id) || typeof provider.execute !== 'function' ||
         (provider.knowledgeBinding !== undefined && typeof provider.knowledgeBinding !== 'function'))
       throw new AppError('INVALID_INPUT')
-    const { id, rates } = parsed.data
+    const { id, rates, apps } = parsed.data
     ids.add(id)
     // Validate precision before dispatch, including any separate cache rate.
     estimateMicrounits({ inputTokens: 1, outputTokens: 1, totalTokens: 2, cacheReadTokens: 0 }, rates)
@@ -61,7 +96,8 @@ export function createStudioBudget(options: Pick<BudgetOptions, 'tenant' | 'stor
         const who = identity(ctx.principal)
         const { app, requestId, nodeId, signal } = ctx
         const department = departments.get(who.user)
-        if (who.tenant !== tenant || (!department && requireDepartment)) throw new AppError('DENIED')
+        if (who.tenant !== tenant || (!department && requireDepartment) || (apps && !apps.includes(app)))
+          throw new AppError('DENIED')
         if (!run?.id) throw new AppError('NOT_CONFIGURED')
         const charge = chargeId({ app, requestId, nodeId, revision: run.revision })
         signal.throwIfAborted()
@@ -104,8 +140,10 @@ export function createStudioBudget(options: Pick<BudgetOptions, 'tenant' | 'stor
     return Object.freeze(wrapped)
   }
   return Object.freeze({
+    tenant,
     providers: Object.freeze(providers.map(wrap)),
     snapshot: ledger.snapshot,
+    summary,
     async receipt(ref: StudioBudgetRef) {
       const id = chargeId(ref)
       return (await ledger.snapshot()).entries.find(entry => entry.requestId === id) ?? null

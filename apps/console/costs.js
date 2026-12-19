@@ -5,7 +5,7 @@ const protocolLabels = new Map([
   ['gemini', 'Gemini'], ['zhipu', '智谱'],
 ])
 
-export function costs({ state, admin, node, button, edit, field, table, icon }) {
+export function costs({ state, admin, node, button, edit, field, table, icon, loadBudget, demo }) {
   const { providers, provider, receipts, disabled = [], overrides = [] } = state.models
   const routes = new Map(providers.map(route => [route.id, route]))
   const disabledIds = new Set(disabled)
@@ -93,7 +93,52 @@ export function costs({ state, admin, node, button, edit, field, table, icon }) 
     ], () => ({ type: 'appProvider', app: app.id, id: null }), '确认恢复')
   }
 
+  const metric = (label, value, note) => box('', hint(label), node('strong', '', value), hint(note))
   const root = box('cost-center')
+  if (canManage && state.hasBudget) {
+    const money = units => amount(units / 1_000_000)
+    const body = box('')
+    const reload = button('刷新预算', update, 'compact')
+    const label = hint('')
+    const budget = box('panel', box('cost-line cost-head',
+      box('', title(demo ? '模拟模型预算' : '模型预算'), label), reload), body)
+    root.append(budget)
+    async function update() {
+      reload.disabled = true
+      body.replaceChildren()
+      label.textContent = '正在读取当前账期…'
+      try {
+        const b = await loadBudget({})
+        if (!budget.isConnected) return
+        label.textContent = '账期 ' + b.period + ' · 单次预占 ' + money(b.reserve) +
+          (demo ? ' · 按字符模拟，不产生实际费用' : ' · 含估算费用，已对账的调用按账单计入')
+        body.append(box('cost-metrics',
+          metric('可用余额', money(b.remaining), '总预算 ' + money(b.ceiling)),
+          metric('已计费用', money(b.spent), '估算或已对账'),
+          metric('已预占', money(b.held), '未决 ' + count(b.pending) + ' 笔'),
+          metric('本期剩余笔数', count(b.slotsRemaining), '已用 ' + count(b.count) + ' / ' + count(b.capacity))))
+        const notes = {
+          budget_low: '可用余额已不超过总预算的 10%。', budget_blocked: '余额不足下次模型预占。',
+          capacity_low: '本期账本容量仅剩 10% 或更少，请规划新账期。', capacity_full: '本期账本已满，无法继续预占。',
+          pending: '未决金额可能仍在执行，请先查供应商账单，避免重复提交。',
+        }
+        if (b.warnings.length) body.append(message(b.warnings.map(key => notes[key]).join(' ')))
+        if (b.allocations.length) {
+          const detail = node('details', 'cost-head', node('summary', '', '按应用和模型查看费用'))
+          detail.append(hint('两个维度分别汇总同一批调用，请勿相加。'),
+            table(['维度', '名称', '已计费用', '预占金额'], b.allocations.map(row => [
+              row.by === 'application' ? '应用' : '模型路由',
+              (row.by === 'application' ? apps.get(row.value) : routes.get(row.value)?.name) || row.value,
+              money(row.spent), money(row.held),
+            ])))
+          body.append(detail)
+        }
+      } catch {
+        label.textContent = '预算暂不可用，请核对管理权限与账期配置后重试。'
+      } finally { reload.disabled = false }
+    }
+    queueMicrotask(update)
+  }
   if (paused) root.append(message(canManage ? '企业业务已暂停。暂停期间可停用模型路由。' : '企业业务已暂停。'))
   if (provider && !routes.has(provider)) root.append(message('企业默认路由 ' + provider + ' 已从服务端移除。请设置新的默认模型。'))
   else if (disabledIds.has(provider)) root.append(message('企业默认路由 ' + provider + ' 已停用。请重新启用或设置新的默认模型。'))
@@ -188,7 +233,6 @@ export function costs({ state, admin, node, button, edit, field, table, icon }) 
   const body = box('cost-detail')
   let page = 0
   const size = 12
-  const metric = (label, value, note) => box('', hint(label), node('strong', '', value), hint(note))
   function render() {
     const rows = receipts.filter(r => (!byApp.value || byApp.value === r.app) &&
       (!byProvider.value || byProvider.value === r.provider))

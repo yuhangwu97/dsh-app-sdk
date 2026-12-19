@@ -1,3 +1,5 @@
+import { appKnowledgeSources } from './designer.js'
+
 // Keep filters and all displayed tenant data scoped to the current render.
 const stepNames = { map: '变量映射', team: '多 Agent', branch: '条件分支', retrieve: '检索', knowledgeAnswer: '受保护知识问答', agent: 'Agent', plugin: '插件', subflow: '子流程', review: '复核' }
 const appSymbols = {
@@ -78,14 +80,43 @@ function install(ctx, template) {
   budget.inputMode = 'decimal'
   id.value = template.id
   for (let i = 2; exists(id.value); i++) id.value = template.id + '-' + i
+  const source = node('select')
+  const route = node('select')
+  const bindings = node('div', 'mk-install-pair')
+  const modelField = field('应用模型路由', route, '安装不会发布应用或发起模型调用。')
+  const sourceField = field('知识来源', source, '选择来源可直接创建受保护知识问答草稿。')
+  const summary = node('small')
+  function refreshSources() {
+    const sources = template.id === 'policy' ? appKnowledgeSources(state.studio, id.value) : []
+    const routes = state.models.providers.filter(row => !state.models.disabled?.includes(row.id) &&
+      (!row.apps || row.apps.includes(id.value)))
+    source.replaceChildren(new Option('保留原模板流程', ''), ...sources.map(row =>
+      new Option(row.name + ' · ' + row.ref + ' · v' + row.revision, row.ref)))
+    route.replaceChildren(new Option('继承企业默认，发布前核对', ''), ...routes.map(row =>
+      new Option(row.name + ' · ' + row.model + ' · ' + row.id, row.id)))
+    if (routes.length === 1) route.value = routes[0].id
+    function refreshDraft() {
+      const protectedDraft = !!source.value
+      summary.textContent = '安装到 ' + (state.tenantName || state.tenant) + ' · ' +
+        (protectedDraft ? '受保护知识问答草稿' : template.steps.length + ' 个步骤')
+      if (protectedDraft) bindings.append(modelField)
+      else modelField.remove()
+    }
+    bindings.replaceChildren(...(sources.length ? [sourceField] : []))
+    source.onchange = refreshDraft
+    refreshDraft()
+  }
+  id.addEventListener('input', refreshSources)
+  refreshSources()
   const plugins = requiredPlugins(state.studio, template.steps)
   const pending = plugins.some(item => item.blocked)
   edit('安装应用', [
     node('div', 'detail', node('strong', '', template.name),
-      node('small', '', '安装到 ' + (state.tenantName || state.tenant) + ' · ' + template.steps.length + ' 个步骤'),
+      summary,
       pending ? node('small', '', '部分插件尚未授权或接入，发布前请在插件中心处理。') : null),
-    field('应用名称', name),
-    field('应用 ID', id, '仅限 1 至 64 位字母、数字、短横线或下划线。'),
+    node('div', 'mk-install-pair', field('应用名称', name),
+      field('应用 ID', id, '仅限 1 至 64 位字母、数字、短横线或下划线。')),
+    bindings,
     field('预算上限（元）', budget, '支持最多六位小数，之后可在“应用与预算”中调整。'),
     node('small', '', '安装后前往 Agent 编排核对步骤，发布后才能调用这个流程。'),
   ], () => {
@@ -93,7 +124,8 @@ function install(ctx, template) {
     if (exists(id.value)) throw Error('该应用 ID 已存在，请换一个。')
     const amount = toUnits(budget.value.trim())
     if (amount === null) throw Error('请输入有效预算金额，最多六位小数。')
-    return { type: 'install', template: template.id, name: name.value.trim(), id: id.value, budget: amount }
+    const knowledge = source.value ? { ref: source.value, provider: route.value || undefined } : undefined
+    return { type: 'install', template: template.id, name: name.value.trim(), id: id.value, budget: amount, knowledge }
   }, '确认安装')
 }
 

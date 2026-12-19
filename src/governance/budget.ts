@@ -14,6 +14,7 @@ const label = z
   .max(160)
   .refine((s) => s.trim() === s && !/[\p{C}]/u.test(s))
 const amount = z.int().nonnegative()
+export const budgetEntryLimit = 10_000
 const dimensions = ['department', 'application', 'user', 'model'] as const
 const limit = z.strictObject({ by: z.enum(dimensions), value: label, max: amount })
 const account = z.strictObject({ department: label, application: label })
@@ -30,7 +31,7 @@ const ledger = z.strictObject({
   period: label,
   ceiling: amount,
   limits: z.array(limit),
-  entries: z.array(entry).max(10000),
+  entries: z.array(entry).max(budgetEntryLimit),
 })
 type Entry = z.infer<typeof entry>
 type Ledger = z.infer<typeof ledger>
@@ -65,6 +66,7 @@ export function createBudget(options: BudgetOptions) {
   if (store?.tenant !== undefined && store.tenant !== config.tenant) throw new AppError('DENIED')
   if (!store?.compareAndSwap || !store.read) throw new AppError('INVALID_INPUT')
   const initial = parse(ledger, { ...config, limits: config.limits ?? [], entries: [] })
+  const policy = JSON.stringify(initial)
   const key =
     'budget.v1.' +
     createHash('sha256')
@@ -75,7 +77,7 @@ export function createBudget(options: BudgetOptions) {
     try {
       const state = ledger.parse(JSON.parse(raw))
       if (
-        JSON.stringify({ ...state, entries: [] }) !== JSON.stringify(initial) ||
+        JSON.stringify({ ...state, entries: [] }) !== policy ||
         new Set(state.entries.map((e) => e.requestId)).size !== state.entries.length
       )
         throw Error()
@@ -91,7 +93,12 @@ export function createBudget(options: BudgetOptions) {
       const state = decode(raw)
       const result = apply(state.entries)
       total(state.entries)
-      if ((await store.compareAndSwap(key, raw, JSON.stringify(state))) === true) return result
+      // Repeated settlement with an identical amount needs no write or new version.
+      const next = JSON.stringify(state)
+      if (raw === next) return result
+      const committed = await store.compareAndSwap(key, raw, next)
+      if (committed === true) return result
+      if (committed !== false) throw new AppError('RUNTIME_FAILED')
     }
     throw new AppError('TENANT_BUSY')
   }
@@ -108,7 +115,7 @@ export function createBudget(options: BudgetOptions) {
     const routes = parse(z.array(route).min(1).max(32), choices)
     return change((entries) => {
       if (entries.some((e) => e.requestId === id)) throw new AppError('REVISION_CONFLICT')
-      if (entries.length >= 10000) throw new AppError('QUOTA_EXCEEDED')
+      if (entries.length >= budgetEntryLimit) throw new AppError('QUOTA_EXCEEDED')
       const remaining = initial.ceiling - total(entries).committed
       for (const candidate of routes) {
         const row = {

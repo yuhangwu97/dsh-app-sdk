@@ -4,21 +4,36 @@
 
 One Node.js process serves the UI and API. Start with local document search. Model calls, DSH plugins and the ticket connector are opt-in.
 
+## 用向导创建企业应用 · Visual setup
+
+使用 Node.js 24.9 或更高版本。在全新的企业项目中先安装依赖。交付包带锁文件，运行 `npm ci --ignore-scripts`。从源码新生成的目录可用 `npm install --ignore-scripts`。然后运行 **`npm run configure`**，打开终端中的本机链接。链接 15 分钟内有效，请勿分享。保存后向导自动关闭。
+
+1. 选本机私有模式，或为企业生产模式填写两个 HTTPS 域名、OIDC 配置、管理员和首位员工的身份映射。企业首次初始化会创建这两个成员。每个部署只服务一个租户。
+2. 选择 Dify 整库，或 RAGFlow 整库、指定文档。填写 HTTPS 根地址、知识库 ID 和只读密钥。新来源只绑定所选应用和员工。按需核验命中、拒绝和引用重查。
+3. 选择模型协议和模型 ID，按合同填每百万 Token 的人民币费率。可设置账期总额、每次预占及应用限额。向导按元输入，服务端保存为百万分之一元。
+4. 可选本人订单或报销查询，填写只读凭据与获准单号。只有确认核验才会访问相应上游。核对摘要后保存。保存不调用模型，不发布应用。
+5. 确认 Docker Compose 目标环境和数据库后运行 `npm run deploy`。用管理员身份在「应用市场」安装「制度问答」，填写上面相同的应用 ID，在安装窗口选择知识来源和模型路由。可选查询须先在「连接器市场」批准，再到「Agent 编排」的「附加查询」选用。核对发布中心的检查项，手动发布并用员工身份验证。正式提问可能产生费用。
+
+再次运行向导可为已映射的员工追加新来源和授权，复用可用路由。追加前会备份原配置，变更后需重新部署。已有来源、凭据、授权撤销和账期变更请按下方运维说明处理。请将 `.studio/` 及其中的 `sessions.previous-*.json` 备份视作密钥文件保护。传统 `setup` 创建的本机演示实例保留原样，接入真实资源请使用全新目录。
+
+Run `npm run configure` **before** `setup` or `deploy` for a fresh project. Open the private loopback link, review the identity, knowledge, pricing and optional read-only connector settings, then save. After deployment, install the policy template with the configured app ID, source and model. Review grants and publish explicitly. Keep the entire `.studio/` directory private, including backups.
+
 ## 选择启动方式 · Choose a service
 
 | 命令 | 用途 | 存储 |
 | --- | --- | --- |
+| `npm run configure` | 在浏览器中配置身份、知识库、模型、预算和可选业务查询 · Local wizard | 私有 `.studio/` 目录 |
 | `npm run studio` | 体验预置企业、应用市场、插件和多 Agent · Explore the demo | 内存，重启清空 |
 | `npm run deploy` | 在本机启动 Docker 控制台与员工应用 · Deploy a local stack | PostgreSQL 数据卷 |
 | `npm start` | 运行下方手册工作台 · Run the handbook workspace | 本机手册文件 |
 
-在新目录可直接执行 `npm run deploy`。自定义端口、租户或接入生产会话时先执行 `npm run setup`。本机私有模式的管理与员工凭据分别保存在 `.studio/sessions.json` 的 `console` 和 `app` 字段，切勿公开。运行 `npm run stop` 停止服务并保留数据。管理控制台与内存演示共用默认端口，请先停止演示或在向导里修改端口。[部署指南](https://yuhangwu97.github.io/dsh-app-sdk/docs/studio-deploy/)
+只体验本机演示栈可直接执行 `npm run deploy`。希望手工维护配置时可先运行 `npm run setup`。本机私有模式的管理与员工凭据分别保存在 `.studio/sessions.json` 的 `console` 和 `app` 字段，切勿公开。运行 `npm run stop` 停止服务并保留数据。管理控制台与内存演示共用默认端口，请先停止演示或在向导里修改端口。[部署指南](https://yuhangwu97.github.io/dsh-app-sdk/docs/studio-deploy/)
 
 For local Docker deployment, use `npm run deploy`. Run `npm run setup` first to choose production mode or change ports. Keep `.studio` private and use `npm run stop` to preserve the volume. [Production setup](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/studio-deploy/)
 
 ## 企业生产接入 · Production setup
 
-在向导中选择 `production` 后，按[企业 SSO](https://yuhangwu97.github.io/dsh-app-sdk/docs/sso/) 填写 `.studio/sessions.json`，绑定首位管理员，配置员工和应用授权。业务系统需要调用应用时启用 [API Key](https://yuhangwu97.github.io/dsh-app-sdk/docs/api-keys/)。模型服务的凭据另行配置在 [模型网关](https://yuhangwu97.github.io/dsh-app-sdk/docs/model-gateway/) 的 `routes`。执行 `npm run deploy` 后在「模型与成本」选择模型。修改配置后重新部署，原浏览器会话失效。
+若使用命令行 `npm run setup` 手动选择 `production`，请按[企业 SSO](https://yuhangwu97.github.io/dsh-app-sdk/docs/sso/) 填写 `.studio/sessions.json`，绑定首位管理员，配置员工和应用授权。业务系统需要调用应用时启用 [API Key](https://yuhangwu97.github.io/dsh-app-sdk/docs/api-keys/)。模型服务的凭据另行配置在 [模型网关](https://yuhangwu97.github.io/dsh-app-sdk/docs/model-gateway/) 的 `routes`。执行 `npm run deploy` 后在「模型与成本」选择模型。修改配置后重新部署，原浏览器会话失效。
 
 Configure [OIDC](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/sso/), employee grants, [application API keys](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/api-keys/) and [provider routes](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/model-gateway/) in the protected `.studio/sessions.json`. Deploy and select the tenant model. Redeployment replaces the service and ends browser sessions.
 
@@ -26,7 +41,7 @@ Configure [OIDC](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/sso/), employe
 
 在内存演示的应用市场安装「制度问答」，应用 ID 填 `policy`。在「Agent 编排」切换为受保护知识问答，选择员工制度样例并发布。在发布中心打开员工页，使用演示成员询问“差旅报销”，检查引用。演示只摘录本机资料。
 
-生产部署使用 `npm run setup` 生成的私有 `.studio/sessions.json`。沿用已配置的身份映射、员工应用授权与模型路由。在顶层 `knowledgeSources` 数组中登记来源。下例的 `employee-17` 须是映射后的成员 ID，填入的每个读者都能阅读完整数据集。密钥仅保存在服务端。需要限制文档时，使用 RAGFlow 的文档授权方式。
+手工配置示例使用 `npm run setup` 生成的私有 `.studio/sessions.json`。沿用已配置的身份映射、员工应用授权与模型路由。在顶层 `knowledgeSources` 数组中登记来源。下例的 `employee-17` 须是映射后的成员 ID，填入的每个读者都能阅读完整数据集。密钥仅保存在服务端。需要限制文档时，使用 RAGFlow 的文档授权方式。
 
 ```json
 {
@@ -45,10 +60,11 @@ For RAGFlow, replace the provider, endpoint, dataset and key. For document-level
 
 **本机演示**　运行 `npm run studio`，在「连接器市场」批准本机单据查询。按上节安装 `policy`，在受保护知识问答的「附加查询」选 `connector-demo`，发布并打开员工页。选演示成员，输入“差旅报销”，在专用单号框填 `A41`。查看回答、引用和单独显示的进度。留空则只查询知识。此演示使用内存数据，不会访问企业系统。
 
-**生产配置**　先用 `npm run setup` 选择 `production`。保留生成的独立 `sharedSso.key` 和 `recovery`，补全两个 OIDC 客户端、成员映射及企业授权。参考 `config-examples/` 合并所需字段到私有的 `.studio/sessions.json`，不要整份覆盖。请在私有目录内替换占位值，勿把密钥写回样例。
+**手工配置**　先用 `npm run setup` 选择 `production`。保留生成的独立 `sharedSso.key` 和 `recovery`，补全两个 OIDC 客户端、成员映射及企业授权。参考 `config-examples/` 合并所需字段到私有的 `.studio/sessions.json`，不要整份覆盖。请在私有目录内替换占位值，勿把密钥写回样例。
 
 - `dify.json` 与 `ragflow.json` 二选一。示例分别按整库和文档授权。上传、解析、分块和索引由上游负责。
 - `claims.json` 提供模型、员工应用授权、可选财务查询和可选预算。模型与费率按合同填，预算单位为百万分之一元。没有财务接口时移除 `connectors`，没有预算策略时移除 `budget`。示例应用为 `policy`，成员为 `employee-17`。登录映射及工作台内的活跃成员也须使用该 ID。
+- 订单接口使用 `GET /tenants/{tenant}/users/{user}/orders/{orderId}`。要求返回真实归属 `tenant`、`user` 和 `orderId`，以及 `status`、正整数 `revision`、`reference`。选择向导中的「本人订单状态」并按实际连接器 ID 批准，专用单号和回执不进入模型。
 - 财务接口按 `GET /tenants/{tenant}/users/{user}/expenses/{expenseId}` 查询。要求返回实际归属 `tenant`、`user` 和 `expenseId`，以及 `status`、正整数 `revision`、`reference`。发布前先批准连接器，再在受保护节点选择 `connector-expense`。仅单号和服务端身份用于查单。模型仅读取员工问题和获权资料。
 - 把 `access-cases.json` 复制到私有目录，用真实成员、拒绝对照成员、问题和原始文档 ID 替换示例。部署后可在授权运维终端针对当前挂载的配置执行下面的只读核验，它会调用知识平台。检查三项分别命中、明确拒绝及重查成功。上线前还需从员工页实测权限和实际费用。
 

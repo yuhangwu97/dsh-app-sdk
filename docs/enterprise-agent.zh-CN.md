@@ -1,8 +1,31 @@
-# 从企业知识问答到本人报销查询
+# 用可视化配置接入企业知识库、订单和报销
 
-已有 Dify 或 RAGFlow、企业 OIDC 和模型网关时，管理员可以用配置和画布发布一款制度助手。财务系统符合[只读接口契约](expense-connector.zh-CN.md)时，员工可在同一页附带查询本人报销进度。首次接入其他业务系统仍需映射身份和业务字段。材料上传、解析、向量化和索引继续由上游知识平台负责。
+已有 Dify 或 RAGFlow、企业 OIDC 和模型网关时，管理员可以用配置和画布发布一款制度助手。业务系统符合[订单](order-connector.zh-CN.md)或[报销](expense-connector.zh-CN.md)只读接口契约时，员工可以在同一页查询本人单据。首次接入其他业务系统仍需映射身份和业务字段。材料上传、解析、向量化和索引继续由上游知识平台负责。
 
-## 本机体验
+## 从交付包开始
+
+使用 Node.js 24.9 及以上版本。解压后在项目目录运行以下命令。若只想体验界面，可以把第二条换成 `npm run studio`，无需提供任何上游密钥。
+
+```sh
+npm ci --ignore-scripts
+npm run configure
+```
+
+打开终端打印的本机临时链接。该链接仅对本机开放，15 分钟后过期，成功保存即关闭。**新项目先运行向导**。直接运行 `npm run deploy` 会初始化另一种本机演示配置。
+
+| 步骤 | 操作 | 确认内容 |
+| --- | --- | --- |
+| 企业与应用 | 记录企业 ID 和应用 ID，配置管理端和员工端 | 本机模式使用两个独立令牌。生产模式需要两个 HTTPS 主机、OIDC 客户端和对应的用户标识。全新数据库初始化管理员和首位普通成员 |
+| 知识库 | 选 Dify 或 RAGFlow，设置读者或文档，填只读凭据 | Dify 按整库授权，按文档控制选 RAGFlow。需要时点击核验检查命中、拒绝和重查 |
+| 模型与预算 | 选择 DeepSeek、OpenAI 兼容、智谱、Anthropic 或 Gemini，也可复用当前应用获准使用的路由 | 费率按每百万 Token 的人民币金额填写。预算以元填写，预占需符合实际用量。已有账期保留原策略 |
+| 业务查询 | 可选本人订单或报销。逐行填写有权读取的单号 | 确认核验会向业务服务发送只读请求。缺少兼容接口时可暂不启用 |
+| 确认保存 | 核对地址、来源、模型、金额和应用范围，保存到私有目录 | 本地校验复用 SDK 的适配器与授权规则。真实服务的连通性、权限和计费仍需单独验收 |
+
+确认目标环境、数据库和备份后运行 `npm run deploy`。打开管理端，在「应用市场」安装「制度问答」，填写相同的应用 ID 后选取向导配置的知识来源和路由，安装即创建受保护知识问答草稿。按需在「连接器市场」批准对应连接器，再从「Agent 编排」添加附加查询。到「发布中心」核对模型、来源和连接器授权，再发布给员工。已安装应用可在「模型与成本」和「Agent 编排」调整。发布后的员工提问会把获权片段发送至模型服务，可能产生费用。
+
+再次运行向导可以向已配置实例追加新来源、应用授权和可选资源，操作前备份原配置。所有文件和备份均含敏感信息或关联凭据，保护整个 `.studio/` 目录，勿提交到 Git。现有资源的修改、撤权和密钥轮换继续由运维人员管理。传统命令行创建的本机演示实例请保留原目录，用新项目接入真实资源。更多细节见[生成项目使用说明](../examples/templates/enterprise.md)。
+
+## 从源码本机体验
 
 从这份源码构建后生成独立目录。使用 Node.js 24.9 及以上版本，已有依赖时直接从构建开始。
 
@@ -15,7 +38,7 @@ npm install --ignore-scripts
 npm run studio
 ```
 
-使用交付包时直接进入解压后的项目目录，运行 `npm ci --ignore-scripts --omit=optional` 和 `npm run studio`。该方式用于本机体验，正式部署保留生产依赖并核对版本。SDK 来自项目内的本地压缩包。
+使用交付包时直接进入解压后的项目目录，运行 `npm ci --ignore-scripts` 和 `npm run studio`。使用 DSH 运行时与插件时请保留可选依赖。SDK 来自项目内的本地压缩包。
 
 1. 打开终端打印的管理端地址，使用演示管理员。在「连接器市场」批准本机单据查询，在「应用市场」安装「制度问答」，应用 ID 填 `policy`。
 2. 在「Agent 编排」切换为受保护知识问答，选择员工制度和附加查询 `connector-demo`，保存并发布。草稿只展示运行方式。点「用员工身份打开已发布版」，使用演示成员提交“差旅报销”并在专用字段填 `A41`。
@@ -28,12 +51,12 @@ npm run studio
 | --- | --- | --- |
 | [知识库](knowledge-readiness.zh-CN.md) | 复用 Dify、RAGFlow 适配器和证据复核，支持按成员核对命中、明确拒绝和重查 | Dify 的整库读者可读全库。需要限文档时选择 RAGFlow 文档授权。空结果不算拒绝 |
 | [身份与恢复](shared-sso.zh-CN.md) | OIDC 与 PostgreSQL 检查点存储承载共享会话和跨实例注销。恢复沿用已有加密断点，增加单号绑定 | 每个租户单独部署，副本共享配置、密钥与一致读写存储。用真实账号切换副本并撤权核查 |
-| [业务工具](expense-connector.zh-CN.md) | 复用 `readConnector`、`businessHttp` 和财务字段，按登录人查单 | 财务服务按实际记录核验企业、员工与单号，确保同一单据版本回执稳定 |
+| [订单](order-connector.zh-CN.md)和[报销](expense-connector.zh-CN.md) | 复用 DSH 工具注册、`readConnector`、`businessHttp` 与既有业务字段，按登录人查单 | 业务服务按实际记录核验企业、员工与单号，确保同一单据版本回执稳定 |
 | [模板与编排](knowledge-template.zh-CN.md) | 私有市场的 `dsh.studio/2` 保留指令和布局，剥离资源绑定 | 核查自由文本中的敏感信息。每个应用独立审核模型、来源和可选连接器 |
 | [预算](studio-budget.zh-CN.md) | 复用 `createBudget` 进行模型节点预占、按用量估算和最终账单对账 | 按合同设置单价和预占。结果未知保留预占，按原请求号查回。每租户每账期最多一万笔 |
 | [DSH 扩展](locked-extensions.zh-CN.md) | 沿用 `loadExtensions`、DSH bundle 检查和 `mcpTool`，校验本地 Skill、插件及已注入工具名单 | 在受信构建阶段固定摘要、依赖和权限。MCP 连接和工具授权归宿主管理，插件进程需独立隔离 |
 
-在生成目录运行 `npm run setup` 选择 `production`，按 [Studio 部署说明](studio-deploy.zh-CN.md) 配置。保留生成的独立密钥与原有授权，参考 [Dify](../examples/templates/config-examples/dify.json) 或 [RAGFlow](../examples/templates/config-examples/ragflow.json) 以及[路由、财务和预算](../examples/templates/config-examples/claims.json)逐项合并。样例使用同一应用 `policy` 和成员 `employee-17`。在工作台开通对应成员，选定获准处理知识正文的默认模型，再批准所需连接器。第一次发布前，先以受限凭据执行 `dsh-app diagnose knowledge-access --config /secure/access.json --json`。已部署实例可通过生成的 README 中的运维命令直接读取挂载配置，无须再次复制服务密钥。
+需要手工维护配置时，在全新生成目录运行 `npm run setup` 选择 `production`，按 [Studio 部署说明](studio-deploy.zh-CN.md) 配置。保留生成的独立密钥与原有授权，参考 [Dify](../examples/templates/config-examples/dify.json) 或 [RAGFlow](../examples/templates/config-examples/ragflow.json) 以及[路由、财务和预算](../examples/templates/config-examples/claims.json)逐项合并。样例使用同一应用 `policy` 和成员 `employee-17`。在工作台开通对应成员，选定获准处理知识正文的默认模型，再批准所需连接器。第一次发布前，先以受限凭据执行 `dsh-app diagnose knowledge-access --config /secure/access.json --json`。已部署实例可通过生成的 README 中的运维命令直接读取挂载配置，无须再次复制服务密钥。
 
 ## 调用和故障处置
 
@@ -44,6 +67,6 @@ npm run studio
 ```
 
 - 回答与引用使用 `output` 和 `citations`，单据使用独立的 `businessReceipt`。请把单号放在专用字段。员工手工写进问题的内容会进入检索和模型请求。
-- 附加查询只允许已批准的本人报销连接器和本机示例，不能连到任意插件。财务接口在模型调用前和提交前各读一次。撤权、证据变更或回执不一致会中止返回，已发生的模型调用仍需核账。
+- 附加查询只允许已批准的本人订单、本人报销连接器和本机示例。业务服务在模型调用前和提交前都会被读取。[并发提交](studio-concurrency.zh-CN.md)发生明确冲突时还会再次复核，原模型调用不会因提交冲突重放。撤权、证据变更或回执不一致会中止返回，已发生的模型调用仍需核账。
 - 断点查询和恢复按原会话、问题、单号及请求号进行。未知调用先查供应商记录，无需重复提交。滚动升级前确保所有读写实例都能识别新的模板和节点格式。回退到旧版本前先备份并确认旧实例能读取现有租户快照。
-- 知识平台、身份服务、真实账单、实际财务数据和外部插件须在目标环境分别验收。应在目标并发下核对租户写冲突、共享登录撤销、费用预占和备份恢复。
+- 知识平台、身份服务、真实账单、实际订单、报销数据和外部插件须在目标环境分别验收。应在目标并发下核对租户写冲突、共享登录撤销、费用预占和备份恢复。

@@ -67,13 +67,15 @@ export function appKnowledgeSources(studio, appId) {
 
 export function expenseLookups(state, appId) {
   return (state.connectors ?? []).filter(({ kind, binding }) => binding &&
-    (kind === 'demo' || (kind === 'expense' && binding.apps.includes(appId))) &&
+    (kind === 'demo' || (['expense', 'order'].includes(kind) && binding.apps.includes(appId))) &&
     state.studio.grants.includes(binding.plugin)).map(row => row.binding)
 }
 
 export function employeeUrl(state, app) {
-  const lookup = app.publishedSteps?.some(step => step.kind === 'knowledgeAnswer' && step.lookup)
-  return state.publishOrigin + '/apps/' + app.id + '?tenant=' + state.tenant + (lookup ? '&lookup=expense' : '')
+  const lookup = app.publishedSteps?.find(step => step.kind === 'knowledgeAnswer')?.lookup
+  const kind = state.connectors?.find(row => row.binding?.plugin === lookup)?.kind
+  const field = kind === 'order' ? 'order' : kind === 'demo' || kind === 'expense' ? 'expense' : 'record'
+  return state.publishOrigin + '/apps/' + app.id + '?tenant=' + state.tenant + (lookup ? '&lookup=' + field : '')
 }
 
 export function knowledgeFlowProblem(steps, sources, lookups = []) {
@@ -85,7 +87,7 @@ export function knowledgeFlowProblem(steps, sources, lookups = []) {
   if (!sources.some(source => source.ref === step.knowledgeRef))
     return '原知识来源已失效或未授权给此应用。请选择可用来源。'
   if (step.lookup && !lookups.some(binding => binding.plugin === step.lookup))
-    return '报销连接器未获授权。请重新批准、选择或移除。'
+    return '业务连接器未获授权。请重新批准、选择或移除。'
   return ''
 }
 
@@ -1150,8 +1152,8 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
         inspector.append(field('附加查询（可选）', selector))
       }
       inspector.append(step.lookup ? hint('员工在专用字段填单号。回执单独显示，不传给模型。')
-        : lookups.length ? hint('选择已批准的连接器，允许员工同时查询本人报销进度。')
-          : node('small', '', '如需查询报销进度，请先在', link('连接器市场', 'connectors'), '批准连接器。'))
+        : lookups.length ? hint('选择已批准的连接器，允许员工同时查询本人单据。')
+          : node('small', '', '如需查询本人单据，请先在', link('连接器市场', 'connectors'), '批准连接器。'))
       if (state.publishOrigin && app.published && !state.policy?.paused &&
           state.apps.some(row => row.id === app.id && row.enabled)) {
         const trialLink = node('a', 'link', '用员工身份打开已发布版', icon('next'))

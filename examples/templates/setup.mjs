@@ -1,7 +1,7 @@
 // Run from the generated enterprise workspace. No credentials in argv or console output.
 import { execFileSync } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
-import { existsSync, chmodSync, mkdirSync, readFileSync, writeFileSync, lstatSync } from 'node:fs'
+import { provision } from './provision.mjs'
+import { existsSync, readFileSync, lstatSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 
 const dir = '.studio'
@@ -9,12 +9,6 @@ const file = dir + '/config.env'
 const args = process.argv.slice(2)
 const deploy = args.includes('--deploy')
 const interactive = !deploy && !args.includes('--defaults') && process.stdin.isTTY
-const hex = () => randomBytes(32).toString('hex')
-function save(name, data, mode = 0o444) {
-  const path = dir + '/' + name
-  writeFileSync(path, data + '\n', { flag: 'wx', mode })
-  chmodSync(path, mode)
-}
 function validateOrigin(value) {
   const url = new URL(value)
   if (url.origin !== value || url.protocol !== 'https:') throw Error('请输入完整的 HTTPS 来源，不含路径和末尾斜线。')
@@ -40,23 +34,7 @@ async function configure() {
     const publishOrigin = local ? 'http://127.0.0.1:' + appPort : validateOrigin(await ask('员工端 HTTPS 来源', ''))
     if (origin === publishOrigin || (!local && new URL(origin).hostname === new URL(publishOrigin).hostname))
       throw Error('本机使用不同端口，企业 SSO 请使用不同主机名。')
-    mkdirSync(dir, { mode: 0o700 })
-    save('postgres', hex())
-    save('workflow', hex())
-    const production = {
-      sharedSso: { key: hex() }, recovery: hex(),
-      sso: {
-        issuer: '', authorizationEndpoint: '', tokenEndpoint: '', jwksUri: '',
-        console: { clientId: '', clientSecret: '', users: { '': admin } },
-        app: { clientId: '', clientSecret: '', users: {} },
-        sessionSeconds: 900,
-      },
-      grants: {}, apiKeys: false, routes: [], connectors: [], knowledgeSources: [], schedules: false, webhooks: { sources: [], targets: [] },
-    }
-    save('sessions.json', JSON.stringify(local ? { console: hex(), app: hex(), recovery: hex(), queueKey: hex() } : production, null, 2), local ? 0o444 : 0o644)
-    save('settings.json', JSON.stringify({ mode, tenant, admin, origin, publishOrigin }, null, 2))
-    save('config.env', ['COMPOSE_PROJECT_NAME=dsh-' + hex().slice(0, 12), 'DSH_ADMIN_PORT=' + port,
-      'DSH_APP_PORT=' + appPort].join('\n'), 0o600)
+    provision({ mode, tenant, admin, origin, publishOrigin }, port, appPort)
   } finally { if (rl) rl.close() }
 }
 
@@ -72,10 +50,10 @@ if (deploy) {
     { stdio: 'inherit' })
   compose('config', '--quiet')
   compose('build', 'studio')
-  if (config.mode === 'production') compose('run', '--rm', '--no-deps', '-T', 'studio', 'node', 'serve-studio.mjs', 'check')
+  compose('run', '--rm', '--no-deps', '-T', 'studio', 'node', 'serve-studio.mjs', 'check')
   compose('up', '-d', '--wait', '--wait-timeout', '120', 'db')
   compose('run', '--rm', '--no-deps', '-T', 'bootstrap')
-  if (config.mode === 'production') compose('run', '--rm', '--no-deps', '-T', 'studio', 'node', 'serve-studio.mjs', 'directory')
+  compose('run', '--rm', '--no-deps', '-T', 'studio', 'node', 'serve-studio.mjs', 'directory')
   // A changed bind-mounted secret does not change the image digest.
   compose('up', '-d', '--no-deps', '--force-recreate', '--wait', '--wait-timeout', '120', 'studio')
 }

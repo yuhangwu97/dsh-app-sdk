@@ -169,7 +169,7 @@ export function modelCenter(providers: readonly StudioProvider[] = []) {
       return result.text
     }
     function commit(next: ModelData) {
-      next.receipts = [...records.reverse(), ...next.receipts].slice(0, 500)
+      next.receipts = [...records.toReversed(), ...next.receipts].slice(0, 500)
     }
     return { execute, commit, records }
   }

@@ -19,6 +19,17 @@ function client(settings, origin) {
   return { ...config, origin, resolveUser: subject => members.get(subject) ?? null }
 }
 
+export function bindResources({ tenant, store, routes = [], budget, connectors = [], knowledgeSources = [], recovery }) {
+  if (!Array.isArray(routes)) invalid()
+  const providers = routes.length ? createModelGateway({ tenant, routes }).providers : []
+  const billing = budget === undefined ? undefined : createStudioBudget({ tenant, store, providers, budget })
+  return {
+    providers: billing?.providers ?? providers, billing,
+    connectors: parseStudioConnectorSettings(connectors),
+    studio: { recovery, knowledgeRegistry: parseStudioKnowledgeSettings(tenant, knowledgeSources) },
+  }
+}
+
 export function access({ tenant, origin, publishOrigin, store, settings }) {
   const { sso: identity, sharedSso, budget, grants, routes = [], apiKeys = false,
     schedules = false, queue, connectors = [], knowledgeSources = [], recovery, vectors, webhooks, ...unknown } = settings ?? {}
@@ -34,8 +45,6 @@ export function access({ tenant, origin, publishOrigin, store, settings }) {
       [recovery, queue?.key, consoleClient?.clientSecret, appClient?.clientSecret].includes(sharedSso.key))) invalid()
   const sso = sharedSso === undefined ? createEnterpriseSso(clients)
     : createSharedEnterpriseSso(clients, { store, key: sharedSso.key })
-  const providers = routes.length ? createModelGateway({ tenant, routes }).providers : []
-  const billing = budget === undefined ? undefined : createStudioBudget({ tenant, store, providers, budget })
   if (!Object.keys(consoleClient.users).length) invalid()
   const allowed = new Map()
   for (const [user, apps] of entries(grants)) {
@@ -44,11 +53,10 @@ export function access({ tenant, origin, publishOrigin, store, settings }) {
     allowed.set(user, new Set(apps))
   }
   return {
-    vectors, webhooks, schedules, queue, connectors: parseStudioConnectorSettings(connectors),
-    studio: { recovery, knowledgeRegistry: parseStudioKnowledgeSettings(tenant, knowledgeSources) },
+    vectors, webhooks, schedules, queue,
+    ...bindResources({ tenant, store, routes, budget, connectors, knowledgeSources, recovery }),
     consoleUsers: [...new Set(Object.values(consoleClient.users))],
     sso, sharedSsoEnabled: sharedSso !== undefined, authenticate: sso.authenticate, authenticateApp: sso.authenticateApp, apiKeys,
     allow: (who, app, signal) => !signal.aborted && who.tenant === tenant && allowed.get(who.user)?.has(app) === true,
-    providers: billing?.providers ?? providers, billing,
   }
 }

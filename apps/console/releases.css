@@ -33,6 +33,33 @@
   font-size: 13px; padding: 5px 10px; background: #f3f7f6;
   border: 1px solid #e2ece8; border-radius: 7px; min-width: 0;
 }
+.rel-preflight {
+  margin-top: 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #f8fbfa;
+}
+.rel-preflight summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--green) }
+.rel-preflight summary .badge { margin-inline-start: 8px }
+.rel-preflight > small { margin-block: 6px }
+.rel-checks { margin: 6px 0; padding: 0; list-style: none }
+.rel-check {
+  display: grid;
+  grid-template-columns: minmax(85px, auto) auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 3px 10px;
+  padding-block: 6px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.rel-check .badge { justify-self: start }
+.rel-check .link { white-space: normal }
+@media (max-width: 720px) {
+  .rel-check { grid-template-columns: minmax(0, 1fr) auto }
+  .rel-check small:last-child { grid-column: 1 / -1 }
+}
 .rel-launch {
   border-radius: 8px; color: white; background: var(--green);
   font-weight: 550; padding: 8px 14px; text-decoration: none;

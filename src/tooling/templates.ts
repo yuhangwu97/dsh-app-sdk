@@ -10,6 +10,8 @@ const domains = ['hr', 'finance', 'inventory', 'procurement', 'sales', 'service'
 const domainFiles = ['domain-app.mjs', 'domain-demo.mjs', 'domain-fixtures.json', 'domain-guide.md']
 const enterpriseFiles = [
   'extensions.mjs', 'studio-access.mjs', 'setup.mjs', 'serve-studio.mjs', 'compose.yaml', 'Dockerfile', 'Dockerfile.dockerignore',
+  'provision.mjs', 'configure/server.mjs', 'configure/index.html', 'configure/main.js', 'configure/style.css',
+  'configure/models.js', 'configure/knowledge.js',
   'config-examples/dify.json', 'config-examples/ragflow.json', 'config-examples/claims.json', 'config-examples/access-cases.json',
   'enterprise.md', 'business.mjs', 'handbook.md', 'studio-host.mjs', 'onboarding.mjs',
   '.dsh/skills/policy-review/SKILL.md', '.dsh/skills/case-handoff/SKILL.md',
@@ -111,6 +113,7 @@ export async function scaffoldApp(name: string, dir: string) {
       start: 'node app.mjs',
       ...(name === 'enterprise' ? {
         studio: 'dsh-app console --studio',
+        configure: 'node configure/server.mjs',
         setup: 'node setup.mjs',
         deploy: 'node setup.mjs --deploy',
         stop: 'docker compose --env-file .studio/config.env down',
@@ -199,7 +202,7 @@ export async function scaffoldApp(name: string, dir: string) {
     if (name === 'enterprise') await mkdir(resolve(directory, 'web'), { mode: 0o700 })
     await snapshotRuntime(resolve(directory, archive))
     for (const [file, data] of files) {
-      if (file.startsWith('.dsh/skills/') || file.startsWith('config-examples/'))
+      if (file.includes('/'))
         await mkdir(dirname(resolve(directory, file)), { mode: 0o700, recursive: true })
       await writeFile(resolve(directory, file), data, { flag: 'wx' })
     }
@@ -210,7 +213,7 @@ export async function scaffoldApp(name: string, dir: string) {
   if (name === 'enterprise')
     return {
       directory,
-      next: 'Run npm install --ignore-scripts, then npm run studio for the local app studio. For the knowledge workspace, set DSH_SESSION_TOKEN and run npm start. See README.md.',
+      next: 'Run npm install --ignore-scripts, then npm run configure to connect your resources or npm run studio for the local demo. See README.md.',
     }
   return { directory }
 }

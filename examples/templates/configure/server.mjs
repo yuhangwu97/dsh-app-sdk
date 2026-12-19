@@ -1,0 +1,227 @@
+// Run only on the deployment host. Existing credentials never cross the browser boundary.
+import { createServer } from 'node:http'
+import { randomBytes } from 'node:crypto'
+import { existsSync, lstatSync, readFileSync, writeFileSync, renameSync, unlinkSync, openSync, closeSync } from 'node:fs'
+import { once } from 'node:events'
+import {
+  z, checkKnowledgeReadiness, createEnterpriseConsole, memoryCheckpointStore,
+  parseStudioConnectorSettings, createStudioConnectors,
+} from '@yuhangwu97/dsh-app-sdk'
+import { freshSessions, provision } from '../provision.mjs'
+import { access, bindResources } from '../studio-access.mjs'
+
+const dir = '.studio'
+const sessionsFile = dir + '/sessions.json'
+const settingsFile = dir + '/settings.json'
+const id = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
+const port = z.int().min(1024).max(65535)
+const profile = z.strictObject({
+  mode: z.enum(['local', 'production']), tenant: id, admin: id, port, appPort: port,
+  origin: z.string(), publishOrigin: z.string(), sso: z.unknown().optional(),
+})
+const input = z.strictObject({
+  app: id, user: id, profile: profile.optional(), source: z.record(z.string(), z.unknown()),
+  route: z.record(z.string(), z.unknown()).optional(), existingRoute: id.optional(),
+  budget: z.record(z.string(), z.unknown()).optional(),
+  connector: z.record(z.string(), z.unknown()).optional(),
+})
+const secret = randomBytes(32).toString('hex')
+const fail = message => { throw new UserError(message) }
+class UserError extends Error {}
+function readCurrent() {
+  if (!existsSync(dir)) return
+  const info = lstatSync(dir)
+  if (!info.isDirectory() || (process.platform !== 'win32' && (info.mode & 0o077 || info.uid !== process.getuid())))
+    fail('请核对 .studio 的所有者与目录权限。')
+  for (const file of [settingsFile, sessionsFile, dir + '/config.env', dir + '/workflow', dir + '/postgres'])
+    if (!lstatSync(file).isFile()) fail('部署配置不完整。')
+  const config = readFileSync(settingsFile, 'utf8')
+  const raw = readFileSync(sessionsFile, 'utf8')
+  const settings = JSON.parse(config)
+  const sessions = JSON.parse(raw)
+  const resources = settings.mode === 'local' ? sessions.resources : sessions
+  if (!resources) fail('已有本机演示实例。请在新解压的企业目录运行接入向导，原实例保持不变。')
+  return { config, raw, settings, sessions, resources }
+}
+
+let current
+try { current = readCurrent() }
+catch (error) {
+  console.error(error instanceof UserError ? error.message : '读取本机部署配置失败，请检查 .studio 文件和权限。')
+  process.exit(1)
+}
+
+function overview() {
+  if (!current) return { fresh: true, routes: [], refs: [], connectors: [], hasBudget: false }
+  const { settings: { mode, tenant, admin }, resources } = current
+  return {
+    fresh: false, mode, tenant, admin,
+    users: mode === 'local' ? ['employee'] : [...new Set(Object.values(resources.sso.app.users))],
+    routes: (resources.routes ?? []).map(({ id, name, model, protocol, apps, rates }) => ({ id, name, model, protocol, apps, rates })),
+    refs: (resources.knowledgeSources ?? []).map(({ ref }) => ref),
+    connectors: (resources.connectors ?? []).map(({ id }) => id),
+    hasBudget: resources.budget !== undefined,
+  }
+}
+
+function prepare(value) {
+  const { app, user, profile: p, source, route, existingRoute, budget, connector } = input.parse(value)
+  if (!!current === !!p || !!route === !!existingRoute) fail('请重新打开向导，核对实例和路由。')
+  const { tenant, admin, mode } = current?.settings ?? p
+  const local = mode === 'local'
+  if (user === admin || (local && user !== 'employee') || admin === 'employee')
+    fail('管理员与员工必须是不同账号。')
+  if (p && p.port === p.appPort) fail('管理端与员工端不能使用同一端口。')
+  const settings = current?.settings ?? {
+    tenant, admin, mode,
+    origin: local ? 'http://127.0.0.1:' + p.port : p.origin,
+    publishOrigin: local ? 'http://127.0.0.1:' + p.appPort : p.publishOrigin,
+    ...(!local && { firstMember: user }),
+  }
+  const sessions = current ? structuredClone(current.sessions) : freshSessions(mode, admin)
+  if (!local && p) {
+    const { console: manager, app: employee, ...identity } = p.sso
+    if (!manager.subject?.trim() || !employee.subject?.trim()) fail('请填写两个身份映射。')
+    const client = ({ clientId, clientSecret, subject }, member) =>
+      ({ clientId, clientSecret, users: { [subject]: member } })
+    sessions.sso = { ...identity, console: client(manager, admin), app: client(employee, user) }
+  }
+  const data = local ? (sessions.resources ??= { grants: {} }) : sessions
+  if (current && !overview().users.includes(user)) fail('仅可为已有映射的员工新增配置。')
+  const scoped = row => Array.isArray(row.apps) && row.apps.length === 1 && row.apps[0] === app
+  const oneUser = rows => Array.isArray(rows) && rows.length === 1 && rows[0]?.user === user
+  if (!scoped(source) || (source.scope === 'documents' ? !oneUser(source.grants)
+      : source.readers?.length !== 1 || source.readers[0] !== user))
+    fail('知识来源必须只绑定当前应用和所选员工。')
+  if (connector && (!['expense', 'order'].includes(connector.kind) || !scoped(connector) || !oneUser(connector.grants)))
+    fail('业务查询必须只绑定当前应用和所选员工。')
+  const routes = data.routes ??= []
+  const sources = data.knowledgeSources ??= []
+  const connectors = data.connectors ??= []
+  if (route && (!scoped(route) || routes.some(r => r.id === route.id))) fail('请为当前应用使用独立的新路由 ID。')
+  if (existingRoute && !routes.some(r => r.id === existingRoute && (!r.apps || r.apps.includes(app))))
+    fail('此应用无权使用所选路由。')
+  if (budget && (data.budget !== undefined || !route)) fail('已启用的账期不能通过向导覆盖。')
+  if (sources.some(row => row.ref === source.ref)) fail('知识来源引用已存在，请更换引用。')
+  if (connector && connectors.some(row => row.id === connector.id)) fail('连接器 ID 已存在，请更换 ID。')
+  if (route) routes.push(route)
+  if (budget) data.budget = budget
+  sources.push(source)
+  if (connector) connectors.push(connector)
+  const previous = Object.hasOwn(data.grants, user) ? data.grants[user] : []
+  data.grants = { ...data.grants, [user]: [...new Set([...previous, app])] }
+  const store = memoryCheckpointStore()
+  const hooks = local ? bindResources({ ...data, tenant, store, recovery: sessions.recovery })
+    : access({ ...settings, store, settings: sessions })
+  // Use production parsers and registration rules. Nothing is published or invoked.
+  createEnterpriseConsole({ tenant, store, studio: hooks.studio, providers: hooks.providers, connectors: hooks.connectors })
+  return { settings, sessions, ports: p, result: {
+    tenant, app, user, mode, ref: source.ref, route: route?.id ?? existingRoute, connector: connector?.id,
+  } }
+}
+
+function save({ settings, sessions, ports }) {
+  if (!current) {
+    if (existsSync(dir)) fail('部署目录已创建，请重新打开向导。')
+    return provision(settings, ports.port, ports.appPort, sessions)
+  }
+  const lock = dir + '/.configure.lock'
+  const fd = openSync(lock, 'wx', 0o600)
+  const tmp = dir + '/.sessions-' + randomBytes(12).toString('hex')
+  try {
+    const same = () => {
+      const now = readCurrent()
+      if (now?.raw !== current.raw || now.config !== current.config) fail('部署文件已改变，请重新打开向导。')
+    }
+    same()
+    writeFileSync(tmp, JSON.stringify(sessions, null, 2) + '\n', { flag: 'wx', mode: lstatSync(sessionsFile).mode & 0o777 })
+    writeFileSync(dir + '/sessions.previous-' + Date.now() + '.json', current.raw, { flag: 'wx', mode: 0o600 })
+    same()
+    renameSync(tmp, sessionsFile)
+  } finally {
+    if (existsSync(tmp)) unlinkSync(tmp)
+    closeSync(fd)
+    unlinkSync(lock)
+  }
+}
+
+async function diagnose(path, body, signal) {
+  const tenant = current?.settings.tenant ?? id.parse(body.tenant)
+  if (path === '/api/knowledge') {
+    if (body.cases?.length !== 3) fail('请核对知识库核验条件。')
+    return checkKnowledgeReadiness({ tenant, knowledgeSources: [body.source], cases: body.cases }, signal)
+  }
+  const user = id.parse(body.user)
+  const [entry] = parseStudioConnectorSettings([body.connector])
+  if (!['order', 'expense'].includes(entry.kind) || entry.apps.length !== 1 ||
+      await entry.authorize({ tenant, user }, body.id) !== true) fail('请选择已授权的单号。')
+  const { plugins } = createStudioConnectors({ tenant, bindings: [entry] })
+  await plugins[0].execute({
+    principal: { tenant, user }, app: entry.apps[0], input: body.id, signal,
+    checkAccess: async () => signal.throwIfAborted(),
+  })
+  return { passed: true }
+}
+
+const files = new Map([['/', 'index.html'], ...['style.css', 'models.js', 'knowledge.js', 'main.js'].map(f => ['/' + f, f])])
+let consumed = false, probing = false
+const server = createServer(async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store')
+  res.setHeader('Referrer-Policy', 'no-referrer')
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
+  res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+  const reply = (status, data) => {
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
+    res.end(JSON.stringify(data))
+  }
+  try {
+    const path = req.url
+    if (req.headersDistinct.host?.length !== 1 || req.headers.host !== host || consumed)
+      return reply(403, { error: '会话已失效。' })
+    const file = files.get(path)
+    if (file && req.method === 'GET') {
+      res.setHeader('Content-Type', (file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'text/javascript' : 'text/html') + '; charset=utf-8')
+      return res.end(readFileSync(new URL(file, import.meta.url)))
+    }
+    if (req.method !== 'POST' || req.headersDistinct.origin?.length !== 1 || req.headers.origin !== 'http://' + host ||
+        req.headersDistinct.authorization?.length !== 1 || req.headers.authorization !== 'Bearer ' + secret ||
+        req.headers['content-type'] !== 'application/json') return reply(403, { error: '请使用终端显示的完整本机链接。' })
+    const chunks = []
+    let size = 0
+    for await (const chunk of req) {
+      size += chunk.length
+      if (size > 256 * 1024) return reply(413, { error: '配置过大。' })
+      chunks.push(chunk)
+    }
+    const body = JSON.parse(Buffer.concat(chunks).toString())
+    if (consumed) return reply(403, { error: '会话已结束。' })
+    if (path === '/api/info') return reply(200, overview())
+    if (probing) return reply(409, { error: '请等待当前核验完成。' })
+    if (path === '/api/knowledge' || path === '/api/business') {
+      probing = true
+      const stop = new AbortController()
+      res.on('close', () => stop.abort())
+      try { return reply(200, await diagnose(path, body, AbortSignal.any([stop.signal, AbortSignal.timeout(60000)]))) }
+      finally { probing = false }
+    }
+    if (path !== '/api/check' && path !== '/api/save') return reply(404, {})
+    const draft = prepare(body)
+    if (path === '/api/save') {
+      save(draft)
+      consumed = true
+      server.close()
+    }
+    reply(200, draft.result)
+  } catch (error) {
+    reply(400, { error: error instanceof UserError ? error.message :
+      req.url === '/api/business' ? '未通过。请核对只读凭据、单据归属、授权范围及响应字段。'
+        : '配置未通过校验。请核对地址、身份映射、授权、模型费率及预算。' })
+  }
+})
+server.listen(0, '127.0.0.1')
+await once(server, 'listening')
+const host = '127.0.0.1:' + server.address().port
+console.log('打开本机接入向导（链接仅限本人使用，15 分钟内有效，保存后关闭）')
+console.log('http://' + host + '/#' + secret)
+setTimeout(() => { consumed = true; server.close() }, 15 * 60_000).unref()
