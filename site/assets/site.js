@@ -150,6 +150,7 @@ if (sections.length) {
   window.addEventListener('scroll', sync, { passive: true })
 }
 const dialog = $('#find'),
+  tourDialog = $('#tour-player'),
   input = $('#query'),
   output = $('#matches'),
   findStatus = $('#find-status')
@@ -231,7 +232,7 @@ async function loadCatalog() {
 }
 
 async function search() {
-  if (dialog.open) return
+  if (dialog.open || tourDialog?.open) return
   const active = document.activeElement
   const inDisclosure = active?.closest('#topnav.visible, .docnav.visible, .tool-switch[open]')
   searchReturnFocus = active === document.body || inDisclosure ? $('#search') : active
@@ -288,10 +289,11 @@ input.addEventListener('input', match)
 document.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.isComposing && e.key.toLowerCase() === 'k') {
     e.preventDefault()
+    if (tourDialog?.open) return
     if (dialog.open) dialog.close()
     else search()
   }
-  if (e.key !== 'Escape' || dialog.open) return
+  if (e.key !== 'Escape' || dialog.open || tourDialog?.open) return
   const trigger = openMenus()[0] || $('.tool-switch[open] > summary')
   if (!trigger) return
   e.preventDefault()
@@ -314,6 +316,100 @@ dialog.addEventListener('keydown', (e) => {
     links[0].click()
   }
 })
+if (typeof tourDialog?.showModal === 'function') {
+  const links = $$('[data-tour-open]')
+  const panel = $('#tour-panel')
+  const choices = tourDialog.querySelectorAll('[data-tour-select]')
+  let returnFocus, selected
+
+  function unloadMedia() {
+    const media = panel.firstElementChild
+    if (media?.localName === 'video') {
+      media.pause()
+      media.removeAttribute('poster')
+      media.removeAttribute('src')
+      media.load()
+    } else {
+      media?.removeAttribute('src')
+    }
+    panel.replaceChildren()
+    selected = undefined
+  }
+
+  function selectMedia(key) {
+    if (selected === key) return
+    unloadMedia()
+    const template = tourDialog.querySelector(`template[data-tour-panel="${key}"]`)
+    panel.append(document.importNode(template.content, true))
+    const video = panel.querySelector('video[data-poster]')
+    if (video) video.poster = video.dataset.poster
+    selected = key
+    for (const choice of choices) choice.setAttribute('aria-pressed', String(choice.dataset.tourSelect === key))
+  }
+
+  function openTour(link) {
+    if (dialog.open) return
+    selectMedia(link.dataset.tourOpen)
+    if (tourDialog.open) return
+    closeMenus()
+    returnFocus = link
+    tourDialog.showModal()
+  }
+
+  function closeTour() {
+    unloadMedia()
+    tourDialog.close()
+    returnFocus?.focus({ preventScroll: true })
+  }
+
+  function dismissTour() {
+    if (!tourDialog.open) return
+    closeTour()
+    if (history.state?.dshTour) history.back()
+    else history.replaceState(history.state, '', location.pathname + location.search)
+  }
+
+  const tourLinkForHash = () => links.find((link) => link.hash === location.hash)
+  for (const link of links) {
+    link.href = `#${link.id}`
+    link.setAttribute('aria-haspopup', 'dialog')
+    link.setAttribute('aria-controls', tourDialog.id)
+    link.addEventListener('click', (e) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+      e.preventDefault()
+      if (dialog.open) return
+      if (!tourLinkForHash()) history.pushState({ ...history.state, dshTour: true }, '', link.hash)
+      else if (location.hash !== link.hash) history.replaceState(history.state, '', link.hash)
+      openTour(link)
+      panel.querySelector('video')?.play().catch(() => {})
+    })
+  }
+  for (const choice of choices) choice.addEventListener('click', () => {
+    const key = choice.dataset.tourSelect
+    if (key === selected) return
+    const link = links.find((item) => item.dataset.tourOpen === key)
+    history.replaceState(history.state, '', link.hash)
+    selectMedia(key)
+  })
+  on('#tour-player [data-tour-close]', dismissTour)
+  tourDialog.addEventListener('cancel', (e) => {
+    e.preventDefault()
+    dismissTour()
+  })
+  tourDialog.addEventListener('click', (e) => {
+    if (e.target !== tourDialog) return
+    const rect = tourDialog.getBoundingClientRect()
+    if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) dismissTour()
+  })
+  function syncTourHash() {
+    const link = tourLinkForHash()
+    if (link) openTour(link)
+    else if (tourDialog.open) closeTour()
+  }
+  syncTourHash()
+  window.addEventListener('popstate', syncTourHash)
+  window.addEventListener('hashchange', syncTourHash)
+}
 if ($('#run')) {
   let selected = 'standard',
     seq = 0

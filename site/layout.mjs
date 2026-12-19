@@ -451,6 +451,31 @@ export function landing(c) {
   const releaseStatus = npm.published
     ? t('已发布至 npm', 'Published to npm')
     : (hasRelease ? 'GitHub Release' : t('固定源码', 'Pinned source'))
+  const tourAssets = `${base}assets/tour/`
+  const locale = t('zh', 'en')
+  const overview = {
+    key: 'overview',
+    url: `${tourAssets}overview-${locale}.mp4`,
+    title: t('介绍视频', 'Overview'),
+    description: t('安装 SDK，再用一笔合成订单试跑退货工作流。', 'Install the SDK and run a return workflow with a synthetic order.'),
+  }
+  const examples = [
+    {
+      key: 'order',
+      url: `${tourAssets}order-${locale}.gif`,
+      title: t('退货判断', 'Return check'),
+      icon: 'workflow',
+      description: t('并行查询退货政策和签收日期。签收已过 3 天，7 天退货期还剩 4 天。', 'Check the policy and delivery date in parallel. The order arrived 3 days ago, leaving 4 days in the 7-day return window.'),
+    },
+    {
+      key: 'denied',
+      url: `${tourAssets}denied-${locale}.gif`,
+      title: t('权限拦截', 'Access denied'),
+      icon: 'shield',
+      description: t('另一位用户查询同一笔订单时被拒绝，流程跳过回复草稿。', 'Access is denied when another user looks up the same order, so the workflow skips the reply draft.'),
+    },
+  ]
+  const tourItems = [overview, ...examples]
   return `<main id="main" class="sdk-home">
   <section class="sdk-intro" aria-labelledby="home-title">
     <div class="wrap compact sdk-split">
@@ -462,6 +487,9 @@ export function landing(c) {
           <a class="btn primary" href="#console">${t('快速开始', 'Quickstart')} ${icon('arrow')}</a>
           <a class="btn" href="#trial">${icon('play')} ${t('在线试跑', 'Try in browser')}</a>
         </div>
+        <a id="tour" class="sdk-tour-link" href="${overview.url}" data-tour-open="${overview.key}">
+          ${icon('play')} ${t('观看 SDK 介绍', 'Watch the SDK overview')} <time datetime="PT36S">0:36</time>
+        </a>
       </div>
       ${editor(c)}
     </div>
@@ -488,6 +516,9 @@ export function landing(c) {
         <h2 id="workflow-title">${t('试跑一笔退货订单', 'Run a return workflow')}</h2>
         <p>${t('并行查询退货政策和签收日期，算出剩余天数。示例在浏览器中运行，使用合成数据，无需 API 密钥。', 'Check a return policy and a delivery date in parallel to calculate the days remaining. This browser demo uses synthetic orders and requires no API key.')}</p>
         <a class="more" href="${home}preview/#trial">${t('切换订单并查看执行记录', 'Try more scenarios and inspect the trace')} ${icon('arrow')}</a>
+        <nav class="sdk-links" aria-label="${t('工作流演示动图', 'Workflow GIFs')}">
+          ${examples.map((item) => `<a id="tour-${item.key}" href="${item.url}" data-tour-open="${item.key}">${icon(item.icon)} ${t(`${item.title}动图`, `${item.title} GIF`)}</a>`).join('')}
+        </nav>
       </div>
       ${demo(t)}
     </div>
@@ -618,6 +649,25 @@ export function landing(c) {
       ${guide('preview/acceptance/', '查看验收报告', 'View validation reports')}
     </nav>
   </section>
+  <dialog id="tour-player" aria-labelledby="tour-title">
+    <div class="tour-head">
+      <h2 id="tour-title">${t('DSH App SDK 演示', 'DSH App SDK demo')}</h2>
+      <button type="button" data-tour-close aria-label="${t('关闭演示', 'Close demo')}" autofocus>${icon('close')}</button>
+    </div>
+    <div class="tour-picker" role="group" aria-label="${t('选择演示', 'Choose a demo')}">
+      ${tourItems.map((item) => `<button type="button" data-tour-select="${item.key}" aria-controls="tour-panel" aria-pressed="false">${item.title}</button>`).join('')}
+    </div>
+    <div class="tour-panel" id="tour-panel"></div>
+    ${tourItems.map((item) => `<template data-tour-panel="${item.key}">
+      ${item === overview
+        ? `<video controls playsinline preload="none" src="${item.url}" data-poster="${tourAssets}poster-${locale}.webp" width="1280" height="720" aria-label="${item.title}"></video>`
+        : `<img src="${item.url}" width="800" height="450" alt="${item.title}">`}
+      <div class="tour-meta">
+        <p>${item.description}</p>
+        <a href="${item.url}" target="_blank" rel="noopener">${t('打开原文件', 'Open original')} ${icon('open')}</a>
+      </div>
+    </template>`).join('')}
+  </dialog>
   </main>`
 }
 
