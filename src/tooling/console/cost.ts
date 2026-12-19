@@ -37,30 +37,44 @@ export const registration = z.object({
 export const usage = z.object({
   inputTokens: count, outputTokens: count, totalTokens: count, cacheReadTokens: count.nullable(),
 })
+const routeReason = z.enum(['primary', 'economy', 'disabled', 'unhealthy', 'unavailable', 'denied'])
 export const receipt = z.strictObject({
   at: z.iso.datetime(), app: key, revision: z.int().positive(), requestId: key,
   nodeId: z.string().min(1).max(160), provider: key, model: label, demo: z.boolean(),
-  usage: usage.nullable(), estimate: price.nullable(),
+  usage: usage.nullable(), estimate: price.nullable(), routeReason: routeReason.optional(),
 })
+const routePolicyFields = { primary: key, backup: key, mode: z.enum(['priority', 'economy']) }
+const distinctCandidates = ({ primary, backup }: { primary: string; backup: string }) => primary !== backup
+export const smartRoutePolicy = z.strictObject(routePolicyFields).refine(distinctCandidates)
 export const modelData = z.strictObject({
   provider: key.optional(), changedAtVersion: count, receipts: z.array(receipt).max(500),
   disabled: z.array(key).refine(ids => new Set(ids).size === ids.length).optional(),
+  unhealthy: z.array(key).max(32).refine(ids => new Set(ids).size === ids.length).optional(),
   overrides: z.array(z.strictObject({ app: key, provider: key })).max(500)
+    .refine(rows => new Set(rows.map(row => row.app)).size === rows.length).optional(),
+  strategies: z.array(z.strictObject({ app: key, ...routePolicyFields }).refine(distinctCandidates)).max(500)
     .refine(rows => new Set(rows.map(row => row.app)).size === rows.length).optional(),
   appVersions: z.array(z.strictObject({ app: key, version: count })).max(500)
     .refine(rows => new Set(rows.map(row => row.app)).size === rows.length).optional(),
 })
-type ModelData = z.infer<typeof modelData>
+export type ModelData = z.infer<typeof modelData>
 
-type Route = {
+export type Route = {
   info: z.infer<typeof registration>
   execute: StudioProvider['execute']
   binding?: StudioProvider['knowledgeBinding']
 }
+type Strategy = NonNullable<ModelData['strategies']>[number]
+type Selection = {
+  version: number
+  route?: Route
+  error?: 'NOT_CONFIGURED' | 'DENIED' | 'MODEL_UNAVAILABLE'
+  reason?: z.infer<typeof routeReason>
+}
 
 export function modelCostReceipt(
   { id: provider, model, demo, rates }: Route['info'],
-  context: Pick<z.infer<typeof receipt>, 'app' | 'revision' | 'requestId' | 'nodeId'>,
+  context: Pick<z.infer<typeof receipt>, 'app' | 'revision' | 'requestId' | 'nodeId' | 'routeReason'>,
   reportedUsage: unknown,
 ) {
   const parsed = usage.nullable().safeParse(reportedUsage)
@@ -109,9 +123,14 @@ export function modelCenter(providers: readonly StudioProvider[] = []) {
 function modelDirectory(directory: ReadonlyMap<string, Route>, hasManaged = false) {
   function view(data: ModelData) {
     const { appVersions, ...publicData } = data
+    const decisions = data.strategies?.map(({ app }) => {
+      const { route, reason } = select(data, app)
+      return { app, ...(route && { provider: route.info.id }), reason: reason! }
+    })
     return {
       ...publicData,
       providers: Array.from(directory.values(), p => structuredClone(p.info)),
+      ...(decisions && { decisions }),
     }
   }
   function available(data: ModelData, id: string) {
@@ -119,6 +138,12 @@ function modelDirectory(directory: ReadonlyMap<string, Route>, hasManaged = fals
   }
   function allows(info: z.infer<typeof registration>, app: string) {
     return !info.apps || info.apps.includes(app)
+  }
+  function evaluationRoute(data: ModelData, app: string, id: string): Route {
+    const route = available(data, id)
+    if (!route) throw new AppError('NOT_CONFIGURED')
+    if (!allows(route.info, app)) throw new AppError('DENIED')
+    return route
   }
   function choose(data: ModelData, id: string, version: number) {
     if (!available(data, id)) throw new AppError('INVALID_INPUT')
@@ -132,11 +157,27 @@ function modelDirectory(directory: ReadonlyMap<string, Route>, hasManaged = fals
     if (previous) previous.version = version
     else versions.push({ app, version })
   }
+  function touchStrategies(data: ModelData, id: string, version: number) {
+    for (const row of data.strategies ?? []) {
+      if (row.primary === id || row.backup === id) touchApp(data, row.app, version)
+    }
+  }
   function touchRoute(data: ModelData, id: string, version: number) {
     if (data.provider === id) data.changedAtVersion = version
+    const strategyApps = new Set(data.strategies?.map(row => row.app))
     for (const row of data.overrides ?? []) {
-      if (row.provider === id) touchApp(data, row.app, version)
+      if (row.provider === id && !strategyApps.has(row.app)) touchApp(data, row.app, version)
     }
+    touchStrategies(data, id, version)
+  }
+  function setUnhealthy(data: ModelData, id: string, unhealthy: boolean, version?: number) {
+    const previous = data.unhealthy ?? []
+    if (previous.includes(id) === unhealthy) return false
+    const next = unhealthy ? [...previous, id] : previous.filter(provider => provider !== id)
+    if (next.length) data.unhealthy = next
+    else delete data.unhealthy
+    if (version !== undefined) touchStrategies(data, id, version)
+    return true
   }
   function toggle(data: ModelData, id: string, enabled: boolean, version: number) {
     if (!directory.has(id)) throw new AppError('INVALID_INPUT')
@@ -149,6 +190,7 @@ function modelDirectory(directory: ReadonlyMap<string, Route>, hasManaged = fals
     touchRoute(data, id, version)
   }
   function chooseApp(data: ModelData, app: string, id: string | null, version: number) {
+    if (data.strategies?.some(row => row.app === app)) throw new AppError('REVISION_CONFLICT')
     if (id !== null) {
       const route = available(data, id)
       if (!route) throw new AppError('INVALID_INPUT')
@@ -163,11 +205,48 @@ function modelDirectory(directory: ReadonlyMap<string, Route>, hasManaged = fals
     // Keep the version on removal so an older inherited response stays invalid.
     touchApp(data, app, version)
   }
-  function select(data: ModelData, app: string) {
+  function chooseStrategy(data: ModelData, app: string, policy: z.infer<typeof smartRoutePolicy> | null, version: number) {
+    const strategies = data.strategies ?? []
+    const previous = strategies.find(row => row.app === app)
+    if (policy) {
+      const primary = available(data, policy.primary)
+      const backup = available(data, policy.backup)
+      if (!primary || !backup || !distinctCandidates(policy) || primary.info.demo !== backup.info.demo)
+        throw new AppError('INVALID_INPUT')
+      if (!allows(primary.info, app) || !allows(backup.info, app)) throw new AppError('DENIED')
+      if (previous?.primary === policy.primary && previous.backup === policy.backup && previous.mode === policy.mode)
+        throw new AppError('REVISION_CONFLICT')
+    } else if (!previous) throw new AppError('REVISION_CONFLICT')
+    const next = strategies.filter(row => row.app !== app)
+    if (policy) next.push({ app, ...policy })
+    if (next.length) data.strategies = next
+    else delete data.strategies
+    touchApp(data, app, version)
+  }
+  function selectStrategy(data: ModelData, strategy: Strategy, version: number): Selection {
+    const primary = directory.get(strategy.primary)
+    const backup = directory.get(strategy.backup)
+    // Validate the full policy before allowing a health or enablement fallback.
+    if (!primary || !backup) return { version, reason: 'unavailable', error: 'NOT_CONFIGURED' }
+    if (!allows(primary.info, strategy.app) || !allows(backup.info, strategy.app) || primary.info.demo !== backup.info.demo)
+      return { version, reason: 'denied', error: 'DENIED' }
+    const rate = ({ info: { rates } }: Route) => rates.inputPerMillion + rates.outputPerMillion
+    const economy = strategy.mode === 'economy'
+    const [preferred, alternate] = economy && rate(backup) < rate(primary) ? [backup, primary] : [primary, backup]
+    const blocked = ({ info: { id } }: Route) => data.disabled?.includes(id) ? 'disabled'
+      : data.unhealthy?.includes(id) ? 'unhealthy' : undefined
+    const reason = blocked(preferred)
+    if (!reason) return { version, route: preferred, reason: economy ? 'economy' : 'primary' }
+    if (!blocked(alternate)) return { version, route: alternate, reason }
+    return { version, reason: 'unavailable', error: 'MODEL_UNAVAILABLE' }
+  }
+  function select(data: ModelData, app: string): Selection {
+    const appVersion = data.appVersions?.find(row => row.app === app)?.version ?? 0
+    const strategy = data.strategies?.find(row => row.app === app)
+    if (strategy) return selectStrategy(data, strategy, appVersion)
     const override = data.overrides?.find(row => row.app === app)
     const id = override?.provider ?? data.provider
-    const version = Math.max(override ? 0 : data.changedAtVersion,
-      data.appVersions?.find(row => row.app === app)?.version ?? 0)
+    const version = Math.max(override ? 0 : data.changedAtVersion, appVersion)
     const route = id === undefined ? undefined : available(data, id)
     if (!route) return { version, error: id !== undefined || directory.size > 0 || hasManaged ? 'NOT_CONFIGURED' as const : undefined }
     if (!allows(route.info, app)) return { version, error: 'DENIED' as const }
@@ -187,10 +266,10 @@ function modelDirectory(directory: ReadonlyMap<string, Route>, hasManaged = fals
     const info = selection.route?.info
     // Managed routes can bind a checkpoint to host-side configuration while
     // existing custom providers without route metadata keep their legacy scope.
-    if (info?.protocol || info?.apps) return bindingFor(selection, app)
+    if (selection.reason || info?.protocol || info?.apps) return bindingFor(selection, app)
   }
   // Buffer per invocation, including parallel branches. Commit only with the run record.
-  function begin({ route, error }: ReturnType<typeof select>, revision: number, checkpoint?: StudioInvocation['checkpoint']) {
+  function begin({ route, error, reason }: ReturnType<typeof select>, revision: number, checkpoint?: StudioInvocation['checkpoint']) {
     if (!route && !error) return
     const run = Object.freeze({ revision, id: checkpoint ? 'checkpoint' : randomUUID() })
     const records: ModelData['receipts'] = []
@@ -201,7 +280,7 @@ function modelDirectory(directory: ReadonlyMap<string, Route>, hasManaged = fals
       const result = await route.execute(ctx, run)
       await ctx.checkAccess()
       if (typeof result?.text !== 'string') throw new AppError('INVALID_OUTPUT')
-      records.push(modelCostReceipt(route.info, { app, revision, requestId, nodeId }, result.usage))
+      records.push(modelCostReceipt(route.info, { app, revision, requestId, nodeId, ...(reason && { routeReason: reason }) }, result.usage))
       return result.text
     }
     function commit(next: ModelData) {
@@ -209,6 +288,7 @@ function modelDirectory(directory: ReadonlyMap<string, Route>, hasManaged = fals
     }
     return { execute, commit, records }
   }
-  return { view, choose, toggle, chooseApp, touchRoute, select, begin, knowledgeBinding, checkpointBinding,
+  return { view, choose, toggle, chooseApp, chooseStrategy, touchRoute, setUnhealthy, select, evaluationRoute, begin,
+    knowledgeBinding, checkpointBinding,
     initial: directory.keys().next().value }
 }

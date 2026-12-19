@@ -1,12 +1,12 @@
 # Enterprise model gateway
 
-Register reviewed model routes in the tenant’s model center using `createModelGateway`. Employees call published applications. Each Agent step makes one non-streaming text request to the selected provider, without retries or failover. Studio runs the branches, plugins and approvals.
+Register reviewed model routes in the tenant’s model center using `createModelGateway`. Each Agent step in a published app makes one non-streaming text request to the selected provider. In the unreleased v0.10.0 candidate, administrators can configure a primary and backup per app for route selection before dispatch. After dispatch, the gateway neither retries nor switches providers. Studio runs the branches, plugins and approvals. [Model evaluation and smart routing (Chinese)](model-evaluation.zh-CN.md)
 
 ## Configure the enterprise workspace
 
 1. Set up [Docker in production mode](studio-deploy.md) and connect your identity provider. This example uses the meeting minutes application with ID `minutes`. Check employee access and permission to send instructions and upstream inputs to the provider. Inputs can include knowledge passages and other nodes’ output.
 2. Add the top-level `routes` property below to the protected `.studio/sessions.json`. Preserve your existing authentication and authorization settings. Replace both placeholders with literal values and enter your contract rates in CNY per million tokens. Keep the file out of source control, images, browser code and logs.
-3. Run `npm run deploy`. On a new Docker installation or when adding the first routes, open 模型与成本 and set `ds-minutes-v1` as the default. Redeployments preserve the selected route ID. Stable and canary releases share the tenant default. This route only allows Agent steps in `minutes`.
+3. Run `npm run deploy`. On a new Docker installation or when adding the first routes, open 模型与成本 and set `ds-minutes-v1` as the default. Redeployments preserve the selected route ID. Stable and canary releases inherit the tenant default when the app has neither an override nor a strategy. This route only allows Agent steps in `minutes`.
 4. Preview prompts on the canvas without making a model call. Once charges are authorized, submit one non-sensitive input on the employee page. Follow its request ID in 运行调试 and check each node’s usage and estimated cost in 模型与成本.
 
 ```json
@@ -50,11 +50,11 @@ const gateway = createModelGateway({
 const instance = createEnterpriseConsole({ ...gateway, store: eastStore })
 ```
 
-When provisioning from a Node.js script, pass `gateway.providers` to [onboard](onboarding.md) and the matching tenant in `openEnterpriseHost`. Calling `onboard` with providers selects the first route for a new tenant. For an existing tenant, [select the route explicitly](model-center.md#instanceapply). Assign a new ID when changing models or backends. Register both versions, switch and verify, then remove the old route. Removing an active route causes Agent calls to fail with `NOT_CONFIGURED`.
+When provisioning from a Node.js script, pass `gateway.providers` to [onboard](onboarding.md) and the matching tenant in `openEnterpriseHost`. Calling `onboard` with providers selects the first route for a new tenant. For an existing tenant, select the route explicitly. Assign a new ID when changing models or backends. Register both versions, switch and verify, and clear strategy and other references before removing the old route. Agent calls fail with `NOT_CONFIGURED` when a required route is missing. [Route controls](model-center.md#instanceapply)
 
 ## ModelGatewayRoute
 
-Supply 1–32 routes per tenant. Tenant, route and app IDs use 1–64 letters, digits, hyphens or underscores. Define static routes in trusted server configuration. The v0.9.0 candidate also supports tenant administrators managing dynamic vendors and models once the deployment operator enables the feature. [Enterprise model management](model-center.md#enable-model-management)
+Supply 1–32 routes per tenant. Tenant, route and app IDs use 1–64 letters, digits, hyphens or underscores. Define static routes in trusted server configuration. Once the deployment operator enables model management, tenant administrators can also manage dynamic vendors and models. [Enterprise model management](model-center.md#enable-model-management)
 
 | Field | Contract |
 | --- | --- |
@@ -119,4 +119,4 @@ const routes = [
 | `ABORTED`, `MODEL_UNAVAILABLE` | Cancellation, deadline, network issue or upstream failure. Check certificates, egress policy and provider records |
 | `MISSING_RECEIPT`, `INVALID_OUTPUT` | Missing `usage` or `usageMetadata`, or an unexpected model, text, finish reason or count. Input and output counts must be positive integers that add up to the total. Cache hits may be zero and cannot exceed input |
 
-The model center keeps the latest 500 usage records. A static route's receipt is saved with a successful run and displays the configured model ID. Input includes cache hits. If the cache rate differs and hit counts are missing, the estimate is unknown. See [cost estimation](model-center.md#estimatetokencost). A provider may bill requests that timed out, lost access or failed in a later step or storage write. Reconcile the original request before submitting again. The gateway does not reserve or debit enterprise budgets automatically.
+The model center keeps the latest 500 usage records. A static route's receipt is saved with a successful run and displays the configured model ID. A receipt for a run using a strategy may include `routeReason`. Input includes cache hits. If the cache rate differs and hit counts are missing, the estimate is unknown. A provider may bill requests that timed out, lost access or failed in a later step or storage write. Reconcile by original request ID and keep uncertain requests open for review without resubmitting them. The configured budget adapter enforces tenant budgets. [Cost estimation](model-center.md#estimatetokencost) · [Studio budgets (Chinese)](studio-budget.zh-CN.md)

@@ -1,12 +1,12 @@
 # 企业模型网关
 
-用 `createModelGateway` 把审核过的模型注册到一家企业的「模型与成本」。员工调用已发布的应用，网关按管理员选择的路由向供应商发送请求。每个 Agent 步骤只发一次非流式文本请求，不重试、不切换供应商。流程中的分支、插件和审批仍由工作台执行。
+用 `createModelGateway` 把审核过的模型注册到一家企业的「模型与成本」。员工调用已发布的应用，每个 Agent 步骤按选定路由发送一次非流式文本请求。v0.10.0 未发布候选可由管理员为应用设置主备策略，只在派发前选路。派发后不重试或切换供应商。流程中的分支、插件和审批仍由工作台执行。[模型评测与智能路由](model-evaluation.zh-CN.md)
 
 ## 从企业脚手架接入
 
 1. 按 [Docker 生产配置](studio-deploy.zh-CN.md)准备 `production` 实例并配置企业身份。以应用 ID 为 `minutes` 的「会议纪要」为例，先确认员工获准运行该应用，企业允许将流程指令和上游输入发送至目标模型。输入可能包含知识库内容或其他节点的输出。
 2. 在受保护的 `.studio/sessions.json` 顶层加入下面的 `routes` 属性，保留原有登录和授权配置。把占位符换成获准的模型 ID 和供应商密钥，按合同填写人民币每百万 Token 费率。JSON 里的值是字面量。切勿把文件加入版本库、镜像、前端或日志。
-3. 运行 `npm run deploy`。新装 Docker 实例或首次添加路由时，进入「模型与成本」，将 `ds-minutes-v1` 设为默认模型。再次部署会保留已选路由 ID。正式版和灰度版共享企业默认值。这条路由只允许 `minutes` 的 Agent 步骤调用。
+3. 运行 `npm run deploy`。新装 Docker 实例或首次添加路由时，进入「模型与成本」，将 `ds-minutes-v1` 设为默认模型。再次部署会保留已选路由 ID。无应用覆盖或主备策略时，正式版和灰度版都继承企业默认值。这条路由只允许 `minutes` 的 Agent 步骤调用。
 4. 在画布预览指令，不会调用模型。确认可计费后，才从员工页提交一次非敏感输入。记下请求号，在「运行调试」核对路径，再在「模型与成本」核对各节点用量和预估金额。
 
 ```json
@@ -50,11 +50,11 @@ const gateway = createModelGateway({
 const instance = createEnterpriseConsole({ ...gateway, store: eastStore })
 ```
 
-通过 Node.js 脚本自行开户时，把 `gateway.providers` 传给 [onboard](onboarding.zh-CN.md) 和 `openEnterpriseHost` 对应的租户。`onboard` 首次开户同时传入路由时会选中第一项。已开户企业按[切换模型](model-center.zh-CN.md#instanceapply)选择。更换后端或模型时分配新 ID，先注册新旧两项，再切换并核对，最后移除旧项。已选路由被移除时，调用返回 `NOT_CONFIGURED`。
+通过 Node.js 脚本自行开户时，把 `gateway.providers` 传给 [onboard](onboarding.zh-CN.md) 和 `openEnterpriseHost` 对应的租户。`onboard` 首次开户同时传入路由时会选中第一项。已开户企业由管理员选择路由。更换后端或模型时分配新 ID，先注册新旧两项，再切换并核对，处理策略等引用后移除旧项。运行所需路由缺失时，调用返回 `NOT_CONFIGURED`。[切换模型](model-center.zh-CN.md#instanceapply)
 
 ## ModelGatewayRoute
 
-每个租户可注册 1 至 32 条路由。`tenant`、`id` 和应用 ID 均为 1 至 64 位字母、数字、短横线或下划线。静态路由仍从受信服务端配置读取。v0.9.0 候选也支持平台启用后由租户管理员维护动态供应商与模型。[企业模型管理](model-center.zh-CN.md#启用模型管理)
+每个租户可注册 1 至 32 条路由。`tenant`、`id` 和应用 ID 均为 1 至 64 位字母、数字、短横线或下划线。静态路由仍从受信服务端配置读取。平台启用模型管理后，租户管理员也可维护动态供应商与模型。[企业模型管理](model-center.zh-CN.md#启用模型管理)
 
 | 字段 | 行为 |
 | --- | --- |
@@ -119,4 +119,4 @@ const routes = [
 | `ABORTED`、`MODEL_UNAVAILABLE` | 请求中止、超时、网络故障或上游非成功响应。核对证书、出口和供应商记录 |
 | `MISSING_RECEIPT`、`INVALID_OUTPUT` | 上游没有返回 `usage` 或 `usageMetadata`，或模型、文本、结束原因、用量不符合约定。确认输入量和输出量均为正整数，两者之和等于总量。缓存命中量允许为零，不能超过输入量 |
 
-「模型与成本」保留最近 500 条用量记录。静态路由回执随成功运行保存，展示配置的模型 ID。输入包含缓存命中，缓存单价不同时缺少命中量会显示未知金额。参见[费用计算](model-center.zh-CN.md#estimatetokencost)。超时、撤权、后续步骤失败或保存冲突时，上游可能已计费。先按原请求核对供应商账单，再决定是否重新提交。网关不会自动预占或扣减企业预算。
+「模型与成本」保留最近 500 条用量记录。静态路由回执随成功运行保存，展示配置的模型 ID，使用主备策略的回执可带 `routeReason`。输入包含缓存命中，缓存单价不同时缺少命中量会显示未知金额。超时、撤权、后续步骤失败或保存冲突时，上游可能已计费。按原请求号核对供应商账单，结果未知时保留原单，勿重发。企业预算由接入的预算适配器执行。[费用计算](model-center.zh-CN.md#estimatetokencost) · [Studio 预算](studio-budget.zh-CN.md)

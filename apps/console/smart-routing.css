@@ -1,0 +1,13 @@
+#editor .smart-route-candidates {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: 10px;
+  margin-block-end: 12px;
+}
+#editor .smart-route-candidates .field { min-width: 0; margin: 0 }
+#editor .smart-route-preview { overflow-wrap: anywhere }
+
+.cost-center .cost-detail table :is(th, td):last-child {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}

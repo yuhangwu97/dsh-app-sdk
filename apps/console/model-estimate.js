@@ -1,3 +1,5 @@
+import { routeReasons } from './smart-routing.js'
+
 const windowSize = 500
 const safeCount = value => Number.isSafeInteger(value) && value >= 0
 const countFormat = new Intl.NumberFormat('zh-CN')
@@ -61,10 +63,14 @@ export function modelEstimate({ state, node, button, field, icon }) {
     return section
   }
 
-  const { providers, receipts, disabled = [], overrides = [], provider } = state.models
+  const { providers, receipts, disabled = [], overrides = [], provider,
+    strategies = [], decisions = [], unhealthy = [] } = state.models
   const { installed } = state.studio
   const routes = new Map(providers.map(route => [route.id, route]))
   const appRoutes = new Map(overrides.map(row => [row.app, row.provider]))
+  const strategyApps = new Set(strategies.map(row => row.app))
+  const appDecisions = new Map(decisions.map(row => [row.app, row]))
+  const unhealthyIds = new Set(unhealthy)
   const disabledIds = new Set(disabled)
   const businessReceipts = receipts.slice(0, windowSize).filter(row => row.nodeId !== 'catalog-probe')
   const box = (cls, ...items) => node('div', cls, ...items)
@@ -79,7 +85,9 @@ export function modelEstimate({ state, node, button, field, icon }) {
   }
 
   function exclusion(route, app) {
+    if (appDecisions.get(app)?.provider === route.id) return ''
     if (disabledIds.has(route.id)) return '路由已停用'
+    if (strategyApps.has(app) && unhealthyIds.has(route.id)) return '路由探测确认故障'
     if (route.apps === undefined) return ''
     if (!route.apps.length) return '路由无授权应用'
     if (!app) return '仅限指定应用，通用试算不可用'
@@ -93,6 +101,14 @@ export function modelEstimate({ state, node, button, field, icon }) {
   modeSelect.options[1].disabled = !installed.length
 
   function reference(app) {
+    const decision = appDecisions.get(app)
+    if (decision || strategyApps.has(app)) {
+      const id = decision?.provider
+      const route = routes.get(id)
+      const reason = routeReasons.get(decision?.reason)
+      const issue = route ? '' : id ? '路由未出现在当前目录' : reason ?? '暂无服务端路由决策'
+      return { id, route, source: '智能路由', reason: route ? reason : undefined, issue }
+    }
     const override = appRoutes.get(app)
     const id = override ?? provider
     const route = routes.get(id)
@@ -221,7 +237,8 @@ export function modelEstimate({ state, node, button, field, icon }) {
       : usage && quote(usage, currentRate) === null ? '参照试算金额超出可表示范围，无法计算差额。'
       : '差额按各路由试算费用减去当前参照费用。'
     const identity = current.route ? `${name(current.route)}（${groupName(Boolean(current.route.demo))}）` : current.id
-    referenceLine.replaceChildren(node('strong', '', `当前参照 · ${current.source}${identity ? ' · ' + identity : ''}`), node('small', '', basisNote))
+    referenceLine.replaceChildren(node('strong', '', `当前参照 · ${current.source}${identity ? ' · ' + identity : ''}`),
+      node('small', '', current.reason ? current.reason + '。' + basisNote : basisNote))
 
     manual.hidden = byHistory
     history.hidden = !byHistory

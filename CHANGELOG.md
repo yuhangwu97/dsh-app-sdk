@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-The pending v0.9.0 candidate can be installed from a local checkout. [Client installation](docs/client-compatibility.md#choose-a-runtime)
+The unreleased v0.10.0 candidate includes all changes prepared for v0.9.0, which was never released. Install the candidate from a local checkout. [Client installation](docs/client-compatibility.md#choose-a-runtime)
 
 **Upgrade** Go and Python task clients with the gateway from the same `main` commit and mount `POST /v1/tasks` explicitly.
 
@@ -16,6 +16,8 @@ The pending v0.9.0 candidate can be installed from a local checkout. [Client ins
 
 ### Added
 
+- The Studio model evaluation center runs the same samples across routes, supports blind scoring, and compares quality and cost. [Model evaluation](docs/model-evaluation.zh-CN.md)
+- Smart routing supports configurable fallback routes per app.
 - Set `approvals.router.planRoute` to declare the planning trigger and keep target actions private to the host. Legacy replenishment routers that only supply `plan` keep the implicit `replenishStock` trigger. [Approval router guide](docs/tool-approval.md#由宿主规划待审批操作)
 - Go and Python (`Client` and `AsyncDshClient`) can submit, check, cancel, and read background task results. Save the original `taskId` before submitting and use it to check status after a disconnect. [Task client guide](docs/task-client.en.md#go-and-python-http-clients)
 - Run an agent in-process with a trusted host model adapter using `protocol: 'host'`. The SDK dispatches registered tools and records their receipts. [Host runtime](docs/host-runtime.md)

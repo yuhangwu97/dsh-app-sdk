@@ -1,6 +1,6 @@
 # Model routing and cost
 
-One SDK host can register different models for each tenant. Administrators can select a tenant default, enable or disable routes, and set an override for an installed app. The v0.9.0 candidate also lets tenant administrators manage dynamic vendors and models in 模型与成本 after the deployment operator enables model management. Usage records identify the route that actually ran at each node.
+**Unreleased v0.10.0 candidate (`main` source).** One SDK host can register different models for each tenant. Administrators can select a tenant default, enable or disable routes, and set an override or a primary and backup strategy for an installed app. Once model management is enabled, tenant administrators can manage dynamic vendors and models in 模型与成本. Usage records identify the route that ran at each node.
 
 ## Enable model management
 
@@ -40,14 +40,19 @@ Once server-side model management is enabled, catalog changes take effect withou
 1. As a tenant administrator, open 供应商与模型管理 under 模型与成本. Create a vendor with an approved protocol and its upstream API key. Several models can share that vendor and credential.
 2. Register a model under the vendor with its upstream model ID and your contract rates in CNY per million tokens. Set its app allowlist and execution limits as needed. To use the route, enable it and manually select it as the tenant default or assign it to a permitted app. Check the effective route for stable and canary releases. [Route controls](#instanceapply)
 3. Once charges are authorized, run the probe on an enabled dynamic model. It sends one non-streaming request with a fixed short input. The receipt excludes upstream response text. Record the request ID. If the probe fails or its outcome is unclear, reconcile the original request with the provider bill. Do not resubmit it. [Cost estimates](#estimatetokencost)
-4. Rotate at the vendor. Issue a new credential upstream while the old one is valid, apply the new key in the console, probe and verify the affected models, then revoke the old key upstream. Console rotation never revokes upstream credentials. A failed rotation has no automatic fallback. To roll back, rotate again to a key that is still valid and verify the affected routes.
-5. Before changing a route that is in use, review in-flight runs, queued jobs and checkpoints. An affected binding may become unusable, and dispatched requests may still be billed. Reconcile by original request ID and republish affected protected-knowledge versions if they need the new binding. Before deleting a model, switch the default if it selects that model, move or clear affected app overrides, and resolve remaining references. Before deleting a vendor, remove the models that use it. [Rollout checklist](sdk-rollout.md)
+4. Rotate at the vendor. Issue a new credential upstream while the old one is valid, apply the new key in the console, probe and verify the affected models, then revoke the old key upstream. Console rotation never revokes upstream credentials. To roll back, rotate again to a key that is still valid and verify the affected routes.
+5. Before changing a route that is in use, review in-flight runs, queued jobs and checkpoints. An affected binding may become unusable, and dispatched requests may still be billed. Reconcile by original request ID and republish affected protected-knowledge versions if they need the new binding. Before deleting a model, switch the default if it selects that model, replace or clear affected app overrides and strategies, and resolve remaining references. Before deleting a vendor, remove the models that use it. [Rollout checklist](sdk-rollout.md)
 
 ## v0.9.0 candidate features
 
 - **Cost estimates**. Enter a call count and per-call input, output, and cache-read tokens, or take up to the latest 500 usage records, exclude probes, and select authorized business samples. Apply each route's current rates to the same comparable usage. Indicate the authorized tenant and app scope, simulated usage, and unknown costs. The calculation makes zero requests to the provider. Use business evaluations to assess quality and provider invoices to confirm actual charges.
 - **Probe history**. Read up to the latest 1,000 audit events and 500 usage records, match them by request ID, and show up to five recent probes per dynamic route. Show an unknown status when an outcome cannot be confirmed. The console recommends verifying again when the latest probe passed at least 24 hours ago, or after enabling or disabling the route, editing the model, or rotating its vendor credential. The advisory does not block route selection, run a probe, or switch models. Administrators can run a probe manually after obtaining billing authorization.
 - **Routing change preview**. Before switching the tenant default, enabling or disabling a route, or setting or clearing an app override, show affected apps and remind administrators to republish affected protected-knowledge flows once the route is available. The administrator confirms and submits the change. [Rollout checklist](sdk-rollout.md)
+
+## v0.10.0 candidate features
+
+- **Model evaluation**. For an enabled, published app, an administrator compares direct responses to the same instruction and samples across either live routes or simulated routes. Score the anonymized answers by hand before viewing model identities, pass rates and estimated costs. Review the budget, confirm the run and use only non-sensitive input. [Evaluation guide and ticket example (Chinese)](model-evaluation.zh-CN.md)
+- **Smart routing**. After reviewing the scores, explicitly configure an app's primary and backup. Prefer the primary or the lower sum of input and output rates. If the preferred route is disabled or explicitly unhealthy, the console can select the other eligible route before dispatch. [Policy and receipts (Chinese)](model-evaluation.zh-CN.md#再配置智能路由)
 
 ## instance.manageModel
 
@@ -143,7 +148,7 @@ const current = await instance.view(admin)
 console.log(current.models.provider, current.models.receipts.slice(0, 5))
 ```
 
-`provider` changes the tenant default. Use `providerToggle` to disable a registered route even while an app uses it, and set `enabled: true` to restore the route. Use `appProvider` to select an enabled, authorized route for an installed app. Set `id: null` to remove its override and inherit the current tenant default.
+`provider` changes the tenant default. Use `providerToggle` to disable a registered route even while an app uses it, and set `enabled: true` to restore the route. For an installed app without a strategy, use `appProvider` to select an enabled, authorized route. Set `id: null` to remove its override and inherit the current tenant default.
 
 ```js
 const id = 'finance-ds-v1'
@@ -157,9 +162,11 @@ The management service accepts these commands at `POST /api/action` with an admi
 
 `models.provider` is the tenant default. `models.disabled` lists disabled route IDs, and `models.overrides` lists explicit app selections as `{ app, provider }`. Empty lists are omitted. The audit records the actor, timestamp and affected ID. `providerToggle` includes `enabled`, and `appProvider` includes the chosen `provider` or `null` when the override was removed. Provider configuration, endpoints and credentials stay on the server.
 
-Stable and canary releases resolve the same route for an app. Agent and team nodes fail if that route is disabled or missing (`NOT_CONFIGURED`) or the app is outside its allowlist (`DENIED`). An unavailable override stays in effect until an administrator replaces or removes it, or restores the route. Clearing it leaves the app unavailable if the inherited route is also unavailable. Tenants with no selected route and no registered providers can still use the text-only `studio.agent` for apps without overrides.
+Use `{ type: 'smartRoute', app, policy, version }` to configure an installed app's strategy. Set `policy` to `{ primary, backup, mode }`, where `mode` is `priority` or `economy`, or to `null` to clear it. A strategy takes precedence over overrides and the tenant default. The app's override is locked while its strategy is active. Clearing the strategy restores the original routing rules. Changes are recorded in the `actions` audit log.
 
-A change invalidates affected in-flight runs and checkpoints at their next check. Already dispatched requests may incur charges. Publish affected protected-knowledge flows again after the route is available to bind the new route version. An override change leaves other apps' bindings and checkpoints valid. A default change affects only apps that inherit it, and a toggle affects only apps that select that route.
+Stable and canary releases use the same routing rules for an app. Without a strategy, Agent and team nodes fail if the selected route is disabled or missing (`NOT_CONFIGURED`) or the app is outside its allowlist (`DENIED`). An unavailable override stays in effect until an administrator replaces or removes it, or restores the route. Clearing it leaves the app unavailable if the inherited route is also unavailable. Tenants with no selected route and no registered providers can still use the text-only `studio.agent` for apps without overrides.
+
+A change invalidates affected in-flight runs and checkpoints at their next check. Already dispatched requests may incur charges. Publish affected protected-knowledge flows again after the route is available to bind the new route version. A change to an app's override or strategy affects only that app. A default change affects only apps that inherit it. When enabling or disabling a route, check apps whose strategies reference it as either the primary or the backup.
 
 ## estimateTokenCost
 

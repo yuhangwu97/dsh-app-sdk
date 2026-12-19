@@ -21,9 +21,11 @@ import { packStudioTemplate, recipients, shelf, templateActions } from './exchan
 export type { LibraryInspection, LibraryInspectionResult } from './library.js'
 export type { StudioExtension } from './extensions.js'
 export { packStudioTemplate, parseStudioTemplate, type StudioTemplate } from './exchange.js'
-import { modelCenter, modelCostReceipt, modelData, type StudioProvider } from './cost.js'
+import { modelCenter, modelCostReceipt, modelData, smartRoutePolicy, type StudioProvider } from './cost.js'
 import { catalogAction, createModelCatalog, modelCatalog, type ModelManagementOptions } from './model-catalog.js'
 export type { ModelManagementOptions } from './model-catalog.js'
+import { evaluationAction, evaluationData, evaluationView, evaluateModels, type EvaluationAction, type EvaluationContext } from './model-evaluation.js'
+export type { EvaluationAction } from './model-evaluation.js'
 import {
   studioRuntime, studioData, install, flow, grant as pluginGrant, preview, invocation,
   type StudioInvocation, type StudioOptions, type StudioPreview,
@@ -69,6 +71,7 @@ const action = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('provider'), id, version }),
   z.strictObject({ type: z.literal('providerToggle'), id, enabled: z.boolean(), version }),
   z.strictObject({ type: z.literal('appProvider'), app: id, id: id.nullable(), version }),
+  z.strictObject({ type: z.literal('smartRoute'), app: id, policy: smartRoutePolicy.nullable(), version }),
   quotas.extend({ type: z.literal('quota'), version }),
   z.strictObject({ type: z.literal('pause'), version }),
   z.strictObject({ type: z.literal('resume'), version }),
@@ -105,6 +108,7 @@ const event = z.strictObject({
   at: z.iso.datetime(),
   target: id,
   policy: policy.optional(),
+  routePolicy: smartRoutePolicy.nullable().optional(),
   pluginVersion: z.string().max(96).optional(),
   pluginPin: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   locked: z.boolean().optional(),
@@ -119,9 +123,10 @@ const event = z.strictObject({
     'webhookToggle', 'webhookTest', 'webhookRetry', 'quota', 'pause', 'resume', 'keyCreate', 'keyRotate', 'keyRevoke',
     'bootstrap', 'install', 'draft', 'publish', 'grant', 'revoke', 'unpublish', 'run',
     'pluginInstall', 'pluginUpgrade', 'pluginRemove', 'pluginLock',
-    'provider', 'providerToggle', 'appProvider', 'rollout', 'promote', 'cancelRollout', 'rollback',
+    'provider', 'providerToggle', 'appProvider', 'smartRoute', 'rollout', 'promote', 'cancelRollout', 'rollback',
     'vendorCreate', 'vendorRename', 'vendorRotate', 'vendorRemove', 'modelCreate', 'modelUpdate', 'modelRemove',
     'modelProbe', 'modelProbeSuccess', 'modelProbeFailure',
+    'evaluate', 'evaluateDone', 'score',
     'member',
     'app',
     'approve',
@@ -157,6 +162,7 @@ const state = seed.extend({
   templates: shelf.default([]),
   models: modelData.default({ changedAtVersion: 0, receipts: [] }),
   modelCatalog: modelCatalog.optional(),
+  evaluations: evaluationData.optional(),
   studio: studioData.default({ grants: [], installed: [] }),
   report: z.unknown(),
 })
@@ -164,7 +170,7 @@ type Data = z.infer<typeof state>
 type RunWrite = { signal: AbortSignal; checkpoint?: Recovery }
 type Installation = Data['studio']['installed'][number]
 type Release = NonNullable<Installation['release']>
-type EventDetails = Pick<z.infer<typeof event>, 'pluginVersion' | 'pluginPin' | 'locked' | 'revision' | 'sourceRevision' | 'percent' | 'recipient' | 'enabled' | 'provider' | 'keyId' | 'keyApp' | 'keyUser' | 'requestId' | 'code' | 'latencyMs'>
+type EventDetails = Pick<z.infer<typeof event>, 'pluginVersion' | 'pluginPin' | 'locked' | 'revision' | 'sourceRevision' | 'percent' | 'recipient' | 'enabled' | 'provider' | 'routePolicy' | 'keyId' | 'keyApp' | 'keyUser' | 'requestId' | 'code' | 'latencyMs'>
 export type ConsolePolicy = z.infer<typeof policy>
 export type ConsoleSeed = z.input<typeof seed>
 export type ConsoleAction = z.input<typeof action>
@@ -446,6 +452,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       templateRecipients: role === 'admin' ? [...targets] : undefined,
       models: modelsFor(data).view(data.models),
       ...(role === 'admin' && catalog && { modelCatalog: catalog.view(data.modelCatalog ?? { vendors: [], routes: [] }) }),
+      ...(role === 'admin' && { evaluations: evaluationView(data.evaluations ?? []) }),
       studio: versionView(data, role === 'admin'),
       report: data.report === null ? null : checkedReport(data.report),
     }
@@ -478,6 +485,59 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     return { ...receipt, version }
   }
 
+  async function evaluate(
+    who: Principal,
+    input: EvaluationAction,
+    guard?: () => Promise<void>,
+    caller?: AbortSignal,
+  ): ReturnType<typeof evaluateModels> {
+    const p = identity(who)
+    const cmd = valid(evaluationAction, input)
+    const deadline = AbortSignal.timeout(120_000)
+    const signal = caller ? AbortSignal.any([caller, deadline]) : deadline
+    async function checkSession() {
+      if (signal.aborted) throw new AppError('ABORTED')
+      await guard?.()
+      if (signal.aborted) throw new AppError('ABORTED')
+    }
+    function publishedRevision(data: Data, app: string) {
+      requireApp(data, app)
+      const item = data.studio.installed.find(item => item.id === app)
+      if (!item?.release || !current(data, item, item.release)) deny()
+      return item.release.revision
+    }
+    function context(data: Data): EvaluationContext {
+      return {
+        version: data.version,
+        evaluations: data.evaluations ??= [],
+        revision: app => publishedRevision(data, app),
+        route: (app, id) => {
+          publishedRevision(data, app)
+          return modelsFor(data).evaluationRoute(data.models, app, id)
+        },
+        record: (action, app, id) => record(data, p.user, action, app, { requestId: id }),
+      }
+    }
+    const result = await evaluateModels(p, cmd, {
+      signal,
+      guard: checkSession,
+      read: async () => {
+        const { data } = await load()
+        if (access(data, p).role !== 'admin') deny()
+        requireRunning(data)
+        await checkSession()
+        return context(data)
+      },
+      save: fn => write(p, (data, user) => {
+        if (user.role !== 'admin') deny()
+        requireRunning(data)
+        fn(context(data))
+      }, checkSession),
+    })
+    await checkSession()
+    return result
+  }
+
   async function manageModel(who: Principal, input: ConsoleModelAction, guard?: () => Promise<void>, signal?: AbortSignal) {
     const manager = catalog ?? deny()
     const cmd = valid(catalogAction, input)
@@ -490,22 +550,31 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       const { models } = data
       if (cmd.type === 'modelCreate' || cmd.type === 'modelRemove') {
         if (staticCenter.has(cmd.id) || models.provider === cmd.id ||
-            models.overrides?.some(row => row.provider === cmd.id)) conflict()
+            models.overrides?.some(row => row.provider === cmd.id) ||
+            models.strategies?.some(row => row.primary === cmd.id || row.backup === cmd.id)) conflict()
       }
       if (cmd.type === 'modelCreate' && (models.disabled?.includes(cmd.id) ||
           (models.receipts.some(row => row.provider === cmd.id) &&
            !data.events.some(row => row.action === 'modelRemove' && row.target === cmd.id)))) conflict()
       const configured = data.modelCatalog ??= { vendors: [], routes: [] }
       manager.change(configured, cmd)
-      if (cmd.type === 'modelRemove' && models.disabled?.includes(cmd.id)) {
-        const disabled = models.disabled.filter(id => id !== cmd.id)
-        if (disabled.length) models.disabled = disabled
-        else delete models.disabled
+      if (cmd.type === 'modelRemove') {
+        if (models.disabled?.includes(cmd.id)) {
+          const disabled = models.disabled.filter(id => id !== cmd.id)
+          if (disabled.length) models.disabled = disabled
+          else delete models.disabled
+        }
+        staticCenter.setUnhealthy(models, cmd.id, false)
       }
-      if (cmd.type === 'modelUpdate') staticCenter.touchRoute(models, cmd.id, data.version + 1)
+      const configurationChanged = (id: string) => {
+        // The previous probe describes the former configuration.
+        staticCenter.setUnhealthy(models, id, false)
+        staticCenter.touchRoute(models, id, data.version + 1)
+      }
+      if (cmd.type === 'modelUpdate') configurationChanged(cmd.id)
       if (cmd.type === 'vendorRotate') {
         for (const route of configured.routes) {
-          if (route.vendor === cmd.id) staticCenter.touchRoute(models, route.id, data.version + 1)
+          if (route.vendor === cmd.id) configurationChanged(route.id)
         }
       }
       if (cmd.type === 'modelCreate' || cmd.type === 'modelUpdate' || cmd.type === 'vendorRotate') modelsFor(data)
@@ -567,6 +636,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       if (!receipt.usage) throw new AppError('MISSING_RECEIPT')
       const version = await write(p, data => {
         requireCurrent(data)
+        modelsFor(data).evaluationRoute(data.models, app, cmd.id)
+        staticCenter.setUnhealthy(data.models, cmd.id, false, data.version + 1)
         data.models.receipts = [receipt, ...data.models.receipts].slice(0, 500)
         record(data, p.user, 'modelProbeSuccess', cmd.id, { requestId, latencyMs: latency.data })
       }, checkSession)
@@ -579,11 +650,24 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       try {
         const { raw, data } = await load()
         version = data.version
-        if (!(error instanceof CommitUncertain) && data.events.some(row =>
-          row.action === 'modelProbe' && row.actor === p.user && row.target === cmd.id && row.requestId === requestId)) {
-          record(data, p.user, 'modelProbeFailure', cmd.id, { requestId, code })
-          data.version++
-          if (await store.compareAndSwap(key, raw, JSON.stringify(valid(state, data))) === true) version = data.version
+        if (!(error instanceof CommitUncertain)) {
+          const audited = data.events.some(row =>
+            row.action === 'modelProbe' && row.actor === p.user && row.target === cmd.id && row.requestId === requestId)
+          let changed = false
+          if ((code === 'MODEL_UNAVAILABLE' || code === 'MODEL_LIMIT') && data.version === claimedVersion) {
+            try {
+              // The version pins the catalog snapshot. Recheck effective registration and live access before marking it.
+              requireCurrent(data)
+              modelsFor(data).evaluationRoute(data.models, app, cmd.id)
+              await checkSession()
+              changed = staticCenter.setUnhealthy(data.models, cmd.id, true, data.version + 1)
+            } catch { /* An invalidated probe can still be audited. */ }
+          }
+          if (audited) record(data, p.user, 'modelProbeFailure', cmd.id, { requestId, code })
+          if (audited || changed) {
+            data.version++
+            if (await store.compareAndSwap(key, raw, JSON.stringify(valid(state, data))) === true) version = data.version
+          }
         }
       } catch { /* The original claim remains the audit record if storage is unavailable. */ }
       return { version, probe: { ok: false as const, code, requestId, app } }
@@ -697,6 +781,12 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
             if (!data.studio.installed.some(item => item.id === cmd.app)) throw new AppError('INVALID_INPUT')
             modelsFor(data).chooseApp(data.models, cmd.app, cmd.id, data.version + 1)
             record(data, user.id, cmd.type, cmd.app, { provider: cmd.id })
+            break
+          case 'smartRoute':
+            requireRunning(data)
+            if (!data.studio.installed.some(item => item.id === cmd.app)) throw new AppError('INVALID_INPUT')
+            modelsFor(data).chooseStrategy(data.models, cmd.app, cmd.policy, data.version + 1)
+            record(data, user.id, cmd.type, cmd.app, { routePolicy: cmd.policy })
             break
           case 'quota': {
             const { maxApps, maxSeats, maxBudget } = cmd
@@ -1023,7 +1113,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       studio.dependencies(request.steps, data.studio)
       studio.knowledgePin(request.steps, request.id)
       const provider = data.models.overrides?.find(row => row.app === request.id)?.provider ?? data.models.provider
-      if (request.steps.some(usesModel) && data.modelCatalog?.routes.some(route => route.id === provider)) {
+      if (request.steps.some(usesModel) && (data.models.strategies?.some(row => row.app === request.id) ||
+          data.modelCatalog?.routes.some(route => route.id === provider))) {
         const model = modelsFor(data).select(data.models, request.id)
         if (model.error) throw new AppError(model.error)
       }
@@ -1103,7 +1194,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       tenant, owner.user, member.user, app, release, item.lastDisabled, data.lastPause,
       data.lastRestrictions?.filter(row => row.id === owner.user || row.id === member.user),
       // Keep the existing fingerprint for flows without a Model Center route.
-      ...(model && route !== undefined ? [[route, model.version, center.checkpointBinding(model, app)]] : []),
+      ...(model && route !== undefined
+        ? [[route, model.version, center.checkpointBinding(model, app), ...(model.reason ? [model.reason] : [])]] : []),
     ])).digest('hex')
     return { revision: release.revision, fingerprint }
   }
@@ -1148,7 +1240,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       const nextCenter = modelsFor(next)
       const selected = nextCenter.select(next.models, request.id)
       if (selected.version !== model.version || selected.route?.info.id !== model.route?.info.id ||
-          selected.error !== model.error || nextCenter.checkpointBinding(selected, request.id) !== modelBinding) deny()
+          selected.error !== model.error || selected.reason !== model.reason ||
+          nextCenter.checkpointBinding(selected, request.id) !== modelBinding) deny()
       const item = next.studio.installed.find(i => i.id === request.id)
       const restricted = next.lastRestrictions?.find(m => m.id === p.user)
       if (next.lastPause !== data.lastPause || (item?.lastDisabled ?? 0) > data.version ||
@@ -1165,6 +1258,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       disabled: data.studio.installed.find(item => item.id === request.id)?.lastDisabled,
       library: usesLibrary ? [data.library.revision, vectors.info] : undefined,
       provider: model.route?.info ?? (model.error ? null : undefined), modelVersion: model.version,
+      ...(model.reason && { routeReason: model.reason }),
       ...(modelBinding && { modelBinding }),
     }, meter?.records)
     if (checkpoint && request.checkpoint === 'status') {
@@ -1270,6 +1364,6 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       await active
     }
   }
-  return Object.freeze({ tenant, queueScope, recoveryEnabled: !!options.studio?.recovery, startWebhooks, receiveWebhook, flushWebhooks, bootstrap, inspect, sharedTemplates, view, apply, submit, decision, grant, reserve, settle, runStudio, runPublished, manageApiKey, manageModel, runWithApiKey })
+  return Object.freeze({ tenant, queueScope, recoveryEnabled: !!options.studio?.recovery, startWebhooks, receiveWebhook, flushWebhooks, bootstrap, inspect, sharedTemplates, view, apply, submit, decision, grant, reserve, settle, runStudio, runPublished, manageApiKey, manageModel, runWithApiKey, evaluate })
 }
 export type EnterpriseConsole = ReturnType<typeof createEnterpriseConsole>

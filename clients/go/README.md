@@ -20,7 +20,7 @@ go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.4.0
 | [v0.1.0](https://github.com/yuhangwu97/dsh-app-sdk/tree/clients/go/v0.1.0/clients/go) | HTTP/SSE client, local workflow orchestration and gateway knowledge sync | Running DSH gateway for remote calls | [Support and publishing examples at the release tag](https://github.com/yuhangwu97/dsh-app-sdk/tree/clients/go/v0.1.0/clients/go/examples) |
 | [v0.4.0](https://github.com/yuhangwu97/dsh-app-sdk/tree/clients/go/v0.4.0/clients/go) | Includes `RunApp`, `AskQuestion`, in-process tools, Agent, knowledge, durable workflows and the optional DSH bridge | Running gateway for HTTP calls. Scripted local agents run offline. Direct model adapters require a model endpoint. The bridge requires a local DSH subprocess. | [Gateway Q&A](examples/ask/main.go), [offline Agent](examples/inprocess/main.go) |
 
-To try the unreleased v0.9.0 candidate, use `go mod edit -replace=github.com/yuhangwu97/dsh-app-sdk/clients/go=/path/to/dsh-app-sdk/clients/go` in your Go project, pointing to a local candidate checkout. After importing the client, run `go mod tidy`. Use a gateway built from the same revision.
+To try the unreleased v0.10.0 candidate, use `go mod edit -replace=github.com/yuhangwu97/dsh-app-sdk/clients/go=/path/to/dsh-app-sdk/clients/go` in your Go project, pointing to a local candidate checkout. After importing the client, run `go mod tidy`. Use a gateway built from the same revision.
 
 ## Mode 1: In-Process Agent SDK
 
@@ -300,7 +300,7 @@ text, err := client.Metrics(ctx, os.Getenv("DSH_METRICS_TOKEN"))
 go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.4.0
 ```
 
-体验未发布的 v0.9.0 候选时，在 Go 项目中用 `go mod edit -replace` 将模块指向本地候选源码的 `clients/go`，导入客户端后执行 `go mod tidy`。网关使用同一提交构建。
+体验未发布的 v0.10.0 候选时，在 Go 项目中用 `go mod edit -replace` 将模块指向本地候选源码的 `clients/go`，导入客户端后执行 `go mod tidy`。网关使用同一提交构建。
 
 ### 模式一：进程内原生 Agent SDK
 

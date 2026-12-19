@@ -1,0 +1,251 @@
+.model-evaluation {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.model-evaluation .mev-panel {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: clamp(14px, 2vw, 24px);
+}
+
+.model-evaluation .mev-panel .field {
+  margin: 0;
+  min-width: 0;
+}
+
+.model-evaluation .mev-note {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.model-evaluation .mev-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid #efdfbd;
+  border-radius: 10px;
+  background: #fff8e9;
+  color: #704b19;
+}
+
+.model-evaluation .mev-top-fields,
+.model-evaluation .mev-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 10px;
+}
+
+.model-evaluation .mev-route-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.model-evaluation :is(.mev-route-note, .mev-error):empty {
+  display: none;
+}
+
+.model-evaluation .mev-error {
+  color: #a43730;
+}
+
+.model-evaluation .mev-candidates {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.model-evaluation .mev-candidates legend {
+  padding: 0;
+}
+
+.model-evaluation .mev-choices {
+  margin-top: 8px;
+}
+
+.model-evaluation .mev-choice,
+.model-evaluation .mev-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.model-evaluation .mev-choice:has(input:checked) {
+  border-color: #78a99c;
+  background: var(--pale);
+}
+
+.model-evaluation .mev-choice:has(input:disabled) {
+  background: var(--bg);
+  cursor: not-allowed;
+}
+
+.model-evaluation .mev-reason {
+  margin-top: 3px;
+  color: #704b19;
+}
+
+.model-evaluation .mev-confirm {
+  background: var(--bg);
+}
+
+.model-evaluation input[type='checkbox'] {
+  flex: none;
+  margin: 2px 0 0;
+}
+
+.model-evaluation textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  resize: vertical;
+  border: 1px solid #cedbd7;
+  border-radius: 8px;
+  color: inherit;
+  background: white;
+  font: inherit;
+}
+
+.model-evaluation .mev-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.model-evaluation .mev-history-heading {
+  justify-content: space-between;
+}
+
+.model-evaluation :is(.mev-question, .mev-comparison, .mev-history-body, .mev-batch-info) {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+
+.model-evaluation .mev-question {
+  padding-block: 14px 0;
+  border-top: 1px solid var(--line);
+}
+
+.model-evaluation :is(h3, h4) {
+  margin: 0;
+  font-size: 14px;
+}
+
+.model-evaluation .mev-sample {
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.model-evaluation .mev-answer-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.model-evaluation .mev-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.model-evaluation .mev-answer-text {
+  flex: 1;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.model-evaluation .mev-history-item {
+  min-width: 0;
+  border-top: 1px solid var(--line);
+}
+
+.model-evaluation :is(.mev-history-item, .mev-details) > summary {
+  padding-block: 8px;
+  cursor: pointer;
+}
+
+.model-evaluation .mev-summary {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  max-width: calc(100% - 22px);
+  vertical-align: middle;
+}
+
+.model-evaluation .mev-summary code {
+  flex-basis: 100%;
+}
+
+.model-evaluation .mev-history-body {
+  padding: 4px 0 12px;
+}
+
+.model-evaluation .mev-details {
+  min-width: 0;
+  border-top: 1px solid var(--line);
+}
+
+.model-evaluation .mev-table {
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.model-evaluation .mev-table:focus-visible {
+  outline-offset: -3px;
+}
+
+.model-evaluation .mev-table table {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.model-evaluation .mev-table :is(th, td) {
+  padding: 8px 10px;
+  vertical-align: top;
+}
+
+.model-evaluation .mev-table th {
+  border-top: 0;
+}
+
+.model-evaluation .mev-comparison > .mev-table td:first-child {
+  min-width: 150px;
+}
+
+.model-evaluation .mev-comparison > .mev-table td:not(:first-child) {
+  white-space: nowrap;
+}
+
+@media (max-width: 1080px) {
+  .model-evaluation .mev-answer-grid {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .model-evaluation :is(input[type='search'], select, textarea) {
+    font-size: 16px;
+  }
+}

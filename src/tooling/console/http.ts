@@ -74,6 +74,10 @@ const files = new Map([
   ['/directory.css', ['directory.css', 'text/css']],
   ['/costs.js', ['costs.js', 'text/javascript']],
   ['/costs.css', ['costs.css', 'text/css']],
+  ['/model-evaluation.js', ['model-evaluation.js', 'text/javascript']],
+  ['/model-evaluation.css', ['model-evaluation.css', 'text/css']],
+  ['/smart-routing.js', ['smart-routing.js', 'text/javascript']],
+  ['/smart-routing.css', ['smart-routing.css', 'text/css']],
   ['/model-catalog.js', ['model-catalog.js', 'text/javascript']],
   ['/model-health.js', ['model-health.js', 'text/javascript']],
   ['/model-estimate.js', ['model-estimate.js', 'text/javascript']],
@@ -142,6 +146,7 @@ function handler(
       res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
       res.end(JSON.stringify(value))
     }
+    const evaluations = req.url === '/api/evaluations' && req.method === 'POST'
     try {
       if (
         req.headers.host !== host ||
@@ -163,21 +168,21 @@ function handler(
       const offers = req.url === '/api/templates/offers' && req.method === 'POST'
       const keys = req.url === '/api/keys' && req.method === 'POST'
       const models = req.url === '/api/models' && req.method === 'POST'
-      if (models && req.headers.origin !== origin) return reply(403, { code: 'DENIED' })
+      if ((models || evaluations) && req.headers.origin !== origin) return reply(403, { code: 'DENIED' })
       const schedule = req.url === '/api/schedules' && req.method === 'POST'
       const fileImport = req.url === '/api/library/import' && req.method === 'POST'
       const queue = req.url === '/api/queue' && req.method === 'POST'
       const metrics = req.url === '/api/observability' && req.method === 'POST'
       const design = req.url === '/api/connector-design' && req.method === 'POST'
       const budget = req.url === '/api/budget' && req.method === 'POST'
-      if (!design && !budget && !metrics && !queue && !fileImport && !schedule && !keys && !write && !run && !inspect && !offers && !models && !(req.url === '/api/state' && req.method === 'GET'))
+      if (!design && !budget && !metrics && !queue && !fileImport && !schedule && !keys && !write && !run && !inspect && !offers && !models && !evaluations && !(req.url === '/api/state' && req.method === 'GET'))
         return reply(404, { code: 'NOT_FOUND' })
       const authHeaders = req.headersDistinct.authorization
       const token = authHeaders?.length === 1
         ? authHeaders[0].match(/^Bearer ([a-zA-Z0-9._~+/-]{1,8192}=*)$/i)?.[1]
         : undefined
       if (!token || token.startsWith(keyPrefix)) return reply(401, { code: 'DENIED' })
-      const deadline = AbortSignal.timeout(write ? 190000 : schedule || inspect || fileImport ? 65000 : 15000)
+      const deadline = AbortSignal.timeout(evaluations ? 125000 : write ? 190000 : schedule || inspect || fileImport ? 65000 : 15000)
       const controller = new AbortController()
       let signal = AbortSignal.any([deadline, controller.signal])
       res.on('close', () => controller.abort())
@@ -194,9 +199,9 @@ function handler(
       const binding = consoles.get(who.tenant)
       if (!binding) throw new AppError('DENIED')
       const { console: admin, name: tenantName } = binding
-      if (design || write || run || budget || metrics || queue || fileImport || inspect || offers || keys || schedule || models) {
+      if (design || write || run || budget || metrics || queue || fileImport || inspect || offers || keys || schedule || models || evaluations) {
         const expected = req.headersDistinct['x-console-tenant']
-        const required = design || budget || fileImport || metrics || queue || schedule || keys || models || (tenantName !== undefined && !(demo && !publishOrigin && who.tenant === 'demo'))
+        const required = design || budget || fileImport || metrics || queue || schedule || keys || models || evaluations || (tenantName !== undefined && !(demo && !publishOrigin && who.tenant === 'demo'))
         if (expected ? expected.length !== 1 || expected[0] !== who.tenant : required)
           throw new AppError('DENIED')
       }
@@ -247,6 +252,15 @@ function handler(
         await guard()
         return reply(200, result)
       }
+      if (evaluations) {
+        if ((await admin.view(who)).role !== 'admin') throw new AppError('DENIED')
+        const input = await body(req, 65536)
+        await guard()
+        const result = await admin.evaluate(who, input, guard, signal)
+        if ((await admin.view(who)).role !== 'admin') throw new AppError('DENIED')
+        await guard()
+        return reply(200, result)
+      }
       if (offers) {
         const { version } = await body(req)
         const verify = async () => {
@@ -284,7 +298,15 @@ function handler(
         await guard()
         return reply(200, result)
       }
-      if (write) await admin.apply(who, await body(req), guard)
+      if (write) {
+        const input = await body(req)
+        if (input?.type === 'smartRoute') {
+          if (req.headers.origin !== origin || !req.headersDistinct['x-console-tenant']) throw new AppError('DENIED')
+          if ((await admin.view(who)).role !== 'admin') throw new AppError('DENIED')
+          await guard()
+        }
+        await admin.apply(who, input, guard)
+      }
       const query = metrics ? await body(req) : undefined
       const snapshot = await admin.view(who)
       const tasks = binding.queue && snapshot.role === 'admin'
@@ -297,6 +319,8 @@ function handler(
         ...(snapshot.role === 'admin' && binding.billing && { hasBudget: true }) })
     } catch (error) {
       if (res.destroyed || res.headersSent) return
+      if (evaluations && error instanceof DOMException && error.name === 'TimeoutError')
+        return reply(504, { code: 'ABORTED' })
       const code = error instanceof AppError ? error.code : 'RUNTIME_FAILED'
       switch (code) {
         case 'DENIED':
@@ -368,10 +392,10 @@ function demoProvider(compact: boolean): StudioProvider {
     model: compact ? 'compact-demo' : 'echo-demo', demo: true,
     knowledgeBinding: () => compact ? 'compact' : 'echo',
     rates: { inputPerMillion: compact ? 1 : 2, outputPerMillion: compact ? 3 : 6 },
-    execute({ instruction, input, responseFormat }) {
-      let text = compact
-        ? '[本机演示 · 截取前 80 字，未调用模型] ' + Array.from(input).slice(0, 80).join('')
-        : '[本机演示 · 提示词回显，未调用模型] ' + instruction + '\n' + input
+    execute({ instruction, input, responseFormat, nodeId }) {
+      const prefix = nodeId === 'model-evaluation' ? '[本机模拟 · 未调用外部模型] '
+        : compact ? '[本机演示 · 截取前 80 字，未调用模型] ' : '[本机演示 · 提示词回显，未调用模型] '
+      let text = prefix + (compact ? Array.from(input).slice(0, 80).join('') : instruction + '\n' + input)
       if (responseFormat === 'knowledge') {
         // The built-in demo quotes an authorized passage. It never calls a model or an external service.
         const [first] = JSON.parse(input.slice(input.lastIndexOf('\n') + 1)).passages

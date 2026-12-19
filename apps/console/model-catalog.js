@@ -51,6 +51,21 @@ export function modelCatalog({ state, manageModel, refresh, node, button, field,
   const managedIds = new Set(routes.map(route => route.id))
   const staticRoutes = (state.models?.providers ?? []).filter(route => !managedIds.has(route.id))
   const routeIds = new Set([...managedIds, ...staticRoutes.map(route => route.id)])
+  const strategies = state.models?.strategies ?? []
+  const appNames = new Map((state.studio?.installed ?? []).map(app => [app.id, app.name]))
+  function strategyReferences(ids) {
+    const changed = new Set(ids)
+    return strategies.flatMap(({ app, primary, backup }) => {
+      const roles = [changed.has(primary) && '主路由', changed.has(backup) && '备用路由'].filter(Boolean)
+      const name = appNames.get(app)
+      return roles.length ? [(name && name !== app ? name + ' · ' : '') + app + '（' + roles.join('、') + '）'] : []
+    })
+  }
+  function strategyNotice(references, message) {
+    if (!references.length) return
+    return node('details', 'cost-scope', node('summary', '', message + ' · ' + references.length + ' 个应用'),
+      node('ul', '', ...references.map(label => node('li', '', label))))
+  }
   const controls = []
   function action(label, handler, cls = 'compact', symbol, unavailable = false) {
     const control = button(label, () => {
@@ -218,9 +233,11 @@ export function modelCatalog({ state, manageModel, refresh, node, button, field,
 
   function rotateVendor(vendor) {
     const key = keyInput()
+    const references = strategyReferences(routes.filter(route => route.vendor === vendor.id).map(route => route.id))
     open({ title: '轮换供应商密钥', label: '确认轮换', success: '供应商密钥已轮换', key, danger: true,
       rotation: '请探测待验证的路由，确认可用后到供应商后台撤销旧密钥。',
       fields: [node('p', 'mc-note', '轮换后，' + vendor.name + ' 的模型调用将使用新密钥。请确认新密钥具有所需权限。'),
+        strategyNotice(references, '轮换会更新相关策略的路由版本。已发布的受保护知识问答需重新发布'),
         field('新 API 密钥', key)],
       command: () => ({ type: 'vendorRotate', id: vendor.id, apiKey: key.value }),
     })
@@ -277,7 +294,9 @@ export function modelCatalog({ state, manageModel, refresh, node, button, field,
 
     open({ title: route ? '编辑模型路由' : '添加模型路由', label: route ? '保存' : '添加模型',
       success: route ? '模型路由已更新' : '模型路由已添加',
-      fields: [box('mc-fields', field('模型路由 ID', id), field('所属供应商', vendor),
+      fields: [route ? strategyNotice(strategyReferences([route.id]),
+        '编辑会更新相关策略的路由版本。若候选失去应用授权，该应用的策略会受阻。已发布的受保护知识问答需重新发布') : undefined,
+      box('mc-fields', field('模型路由 ID', id), field('所属供应商', vendor),
         field('模型名称', name), field('上游模型 ID', model)),
       node('fieldset', 'mc-prices', node('legend', '', '费率（元 / 百万 Token）'),
         box('mc-fields', field('输入', inputRate), field('输出', outputRate), field('缓存读取', cacheRate, '留空沿用输入费率'))),
@@ -311,7 +330,9 @@ export function modelCatalog({ state, manageModel, refresh, node, button, field,
       probeId: probe ? route.id : undefined,
       fields: [node('p', 'mc-note', '「' + route.name + '」 · ' + route.id + '。' + (probe
         ? '探测会向上游发送真实请求，产生用量，供应商可能计费。'
-        : '删除后，使用此路由的应用可能无法继续调用。'))],
+        : '删除后，使用此路由的应用可能无法继续调用。')),
+      probe ? strategyNotice(strategyReferences([route.id]),
+        '若探测改变故障状态，相关策略的路由版本会更新，已发布的受保护知识问答需重新发布') : undefined],
       command: () => ({ type: probe ? 'modelProbe' : 'modelRemove', id: route.id }),
     })
   }
@@ -372,6 +393,7 @@ export function modelCatalog({ state, manageModel, refresh, node, button, field,
     const health = healthById.get(route.id)
     const isDefault = state.models?.provider === route.id
     const isAssigned = state.models?.overrides?.some(override => override.provider === route.id)
+    const references = strategyReferences([route.id])
     return node('li', 'mc-row', identity(route.name, route.id),
       hint((vendor?.name ?? route.vendor) + ' · ' + route.model + ' · ' +
         (route.apps === undefined ? '所有应用' : route.apps.length + ' 个授权应用')),
@@ -379,10 +401,11 @@ export function modelCatalog({ state, manageModel, refresh, node, button, field,
         ' · 缓存读取 ' + (route.rates.cachedInputPerMillion ?? route.rates.inputPerMillion)),
       isDefault ? hint('删除前，请先更改企业默认模型。') : undefined,
       isAssigned ? hint('删除前，请先更改引用此模型的应用分配。') : undefined,
+      strategyNotice(references, '删除前请先替换或清除智能路由策略中的引用'),
       verification(health),
       actions(action('编辑', () => editModel(route)),
         action('探测', () => confirmModel(route, true), 'compact', undefined, health.status === 'unavailable'),
-        action('删除', () => confirmModel(route, false), 'compact mc-danger', undefined, isDefault || isAssigned)))
+        action('删除', () => confirmModel(route, false), 'compact mc-danger', undefined, isDefault || isAssigned || !!references.length)))
   })
 
   function group(title, create, rows, empty) {

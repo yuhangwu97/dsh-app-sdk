@@ -9,6 +9,7 @@ import { library } from './library.js'
 import { exchange } from './exchange.js'
 import { runs } from './runs.js'
 import { costs } from './costs.js'
+import { modelEvaluation } from './model-evaluation.js'
 import { directory } from './directory.js'
 import { market, plugins } from './market.js'
 import { tenancy } from './tenancy.js'
@@ -21,6 +22,7 @@ let requestedRun
 const el = (id) => document.getElementById(id)
 const editor = el('editor')
 let state, token, flashTimer
+let renderedVersion
 let pending = false
 let session = 0
 let demo = false
@@ -33,6 +35,7 @@ const actions = {
   saveDocument: '保存文档', removeDocument: '移除文档',
   pluginInstall: '安装插件', pluginUpgrade: '升级插件', pluginRemove: '卸载插件', pluginLock: '修改版本锁',
   provider: '切换模型', providerToggle: '调整模型路由状态', appProvider: '调整应用模型路由',
+  smartRoute: '调整智能路由', evaluate: '发起模型评测', evaluateDone: '完成模型评测', score: '保存评测评分',
   vendorCreate: '新增模型供应商', vendorRename: '重命名模型供应商',
   vendorRotate: '轮换供应商凭据', vendorRemove: '移除模型供应商',
   modelCreate: '新增模型', modelUpdate: '更新模型', modelRemove: '移除模型',
@@ -89,6 +92,7 @@ const paths = {
   library: 'M3 4h6a3 3 0 0 1 3 3v14a4 4 0 0 0-4-3H3zM21 4h-6a3 3 0 0 0-3 3v14a4 4 0 0 1 4-3h5z',
   directory: 'M9 3h6v6H9zM12 9v4H5v3m7-3h7v3M2 16h6v5H2zm14 0h6v5h-6z',
   costs: 'M3 3v18h18M8 16v-5m5 5V6m5 10V9',
+  evaluations: 'M8 4H4v17h16V4h-4M8 2h8v5H8zM8 12h3m-3 4h3m2-1 2 2 3-4',
   releases: 'M4 13v7h16v-7M12 16V3m-6 6 6-6 6 6',
   market: 'M3 10v11h18V10M2 10l2-7h16l2 7a3 3 0 0 1-5 2 4 4 0 0 1-5 0 4 4 0 0 1-5 0 3 3 0 0 1-5-2M9 21v-6h6v6',
   designer: 'M3 3h6v6H3zM15 15h6v6h-6zM9 6h6a3 3 0 0 1 3 3v6M15 18H9a3 3 0 0 1-3-3V9',
@@ -203,6 +207,7 @@ const program = {
   members: ['成员与权限', members],
   keys: ['API Key 管理', studioPage(keys, '为后端服务签发仅限指定企业、成员和已发布应用的密钥。')],
   costs: ['模型与成本', studioPage(costs, '管理企业默认模型和应用路由，预览变更影响，试算模型费用并核对实际用量。')],
+  evaluations: ['模型评测中心', studioPage(modelEvaluation, '选择应用和模型路由运行评测，查看批次结果并记录评分。')],
   apps: ['应用与预算', applications],
   approvals: ['审批收件箱', approvals],
   audit: ['操作审计', audit],
@@ -213,6 +218,7 @@ function route() {
   if (key === 'operations' && !state?.runs) return 'overview'
   if (['schedules', 'webhooks', 'queue', 'connectors'].includes(key) && !state?.[key]) return 'overview'
   if (key === 'keys' && !state?.apiKeys) return 'overview'
+  if (key === 'evaluations' && state?.role !== 'admin') return 'overview'
   return Object.hasOwn(program, key) ? key : 'overview'
 }
 function closeMenu() {
@@ -265,7 +271,7 @@ async function request(credential, payload, path) {
     headers,
     method: payload ? 'POST' : 'GET',
     body: payload ? JSON.stringify(payload) : undefined,
-    signal: AbortSignal.timeout(path === '/api/models' && payload?.type === 'modelProbe' ? 135000 :
+    signal: AbortSignal.timeout(path === '/api/evaluations' || (path === '/api/models' && payload?.type === 'modelProbe') ? 135000 :
       ['pluginInstall', 'pluginUpgrade'].includes(payload?.type) ? 200000 :
       ['/api/library/inspect', '/api/library/import', '/api/schedules'].includes(path) ? 70000 : 20000),
     cache: 'no-store',
@@ -292,7 +298,7 @@ async function load(credential, payload) {
       return logout('会话身份已变化，请重新登录。')
     if (['install', 'installTemplate'].includes(payload?.type)) selectedApp = payload.id
     token = credential
-    state = result
+    if (first || result.version >= state.version) state = result
     el('token').value = ''
     editor.close()
     editor.replaceChildren()
@@ -343,6 +349,7 @@ function render(reset = false) {
   if (!state) return
   closeMenu()
   const key = route()
+  if (key === 'overview' && location.hash === '#evaluations') history.replaceState(null, '', '#overview')
   el('signin').hidden = true
   el('shell').hidden = false
   el('identity').textContent = nameOf(state.actor)
@@ -358,6 +365,7 @@ function render(reset = false) {
     if (['schedules', 'webhooks', 'queue', 'connectors'].includes(id) && !state[id]) continue
     if (id === (state.queue ? 'queue' : state.schedules ? 'schedules' : 'webhooks')) nav.append(span('group-name', '自动化'))
     if (id === 'keys' && !state.apiKeys) continue
+    if (id === 'evaluations' && !admin()) continue
     if (id === 'tenants') nav.append(span('group-name', '企业管理'))
     if (id === 'audit') nav.append(span('group-name', '安全与合规'))
     const item = node('a', 'nav-item', icon(id), label)
@@ -372,6 +380,7 @@ function render(reset = false) {
   document.title = title + ' · DSH App SDK'
   const main = el('main')
   main.replaceChildren()
+  renderedVersion = state.version
   draw(main, title)
   requestedRun = undefined
   if (reset) {
@@ -380,18 +389,54 @@ function render(reset = false) {
   }
 }
 
+async function refreshEvaluationState(current, { actor, tenant }, version) {
+  let snapshot
+  try {
+    snapshot = await request(token, undefined, '/api/state')
+  } catch (error) {
+    if (current === session && ['LOGIN', 'DENIED'].includes(error.message))
+      logout('当前会话无法查看模型评测，请重新登录。')
+  }
+  if (current !== session) throw Error('会话已失效或切换，评测结果已隐藏。')
+  if (state.actor !== actor || state.tenant !== tenant || !admin() ||
+      (snapshot && (snapshot.actor !== actor || snapshot.tenant !== tenant || snapshot.role !== 'admin'))) {
+    const message = '会话身份或管理员权限已变化，请重新登录。'
+    logout(message)
+    throw Error(message)
+  }
+  if (Number.isSafeInteger(snapshot?.version) && snapshot.version >= Math.max(version, state.version))
+    state = snapshot
+  else if (state.version < version)
+    flash('评测操作已确认，控制台状态未同步。请刷新后再修改配置。', true)
+}
+
 function studioPage(draw, description) {
   return (main, title) => {
     const current = session
     const version = state.version
     const query = path => async data => {
       if (pending || current !== session) throw Error('请等待当前操作完成。')
+      const evaluation = path === '/api/evaluations'
+      const requestedState = state
+      let result
       try {
-        const result = await request(token, { ...data, version }, path)
+        const input = { ...data, version: evaluation ? data?.version ?? state.version : version }
+        result = await request(token, input, path)
         if (current !== session) throw Error('LOGIN')
-        return result
       } catch (error) {
         if (error.message === 'LOGIN' && current === session) logout('登录已失效，请重新登录。')
+        if (evaluation) {
+          const hint = ({
+            __proto__: null,
+            INVALID_INPUT: '请核对评测样本、模型路由和评分字段。',
+            REVISION_CONFLICT: '评测或应用配置已变更，请刷新后核对。',
+            DENIED: '请核对管理员权限、租户状态和模型路由授权。',
+            LOGIN: '登录已失效，请重新登录。',
+            QUOTA_EXCEEDED: '请核对评测容量和预算额度。',
+            NOT_CONFIGURED: '评测服务尚未配置，请联系管理员。',
+          })[error.message]
+          throw Error((hint ?? '评测操作结果未确认。') + '请按批次 ID 核对操作审计，确认前请勿重发。')
+        }
         if (path === '/api/models') {
           const hint = ({
             __proto__: null,
@@ -444,6 +489,9 @@ function studioPage(draw, description) {
           INVALID_OUTPUT: path === '/api/library/inspect' ? '向量结果无效，请核对模型和维度。' : '输出为空或过长，请缩短内容后重试。',
         })[error.message] || '试运行未完成，请检查网络或重新登录。')
       }
+      if (evaluation && result?.batch && Number.isSafeInteger(result.version))
+        await refreshEvaluationState(current, requestedState, result.version)
+      return result
     }
     main.append(heading(title, description), draw({
       designConnector: query('/api/connector-design'),
@@ -451,7 +499,9 @@ function studioPage(draw, description) {
       manageSchedule: query('/api/schedules'), manageKey: query('/api/keys'), refresh: () => current === session && load(token),
       run: query('/api/studio/run'), inspect: query('/api/library/inspect'), offers: query('/api/templates/offers'),
       manageModel: query('/api/models'),
-      state, flash, node, button, icon, money, admin, edit, field, idInput, textInput, toUnits,
+      evaluate: query('/api/evaluations'),
+      edit: (title, fields, payload, submit) => edit(title, fields, payload, submit, version),
+      state, flash, node, button, icon, money, admin, field, idInput, textInput, toUnits,
       badge, section, table, stat, switchTenant, demo, editMember, roles,
       requestedRun,
       runLink: (app, requestId) => {
@@ -787,6 +837,13 @@ function audit(main, title) {
     }
     return actions[e.action] ?? e.action
   }
+  function routeDetail(e) {
+    if (e.action !== 'smartRoute') return ''
+    if (e.routePolicy === null || e.provider === null) return '已清除智能路由'
+    if (!e.routePolicy) return e.provider ? '主路由 · ' + e.provider : ''
+    const { primary, backup, mode } = e.routePolicy
+    return ['主路由 · ' + primary, '备用路由 · ' + backup, mode === 'economy' ? '低费率优先' : '主路由优先'].join(' · ')
+  }
   main.append(heading(title, '按发生时间从新到旧排列，时间显示为浏览器本地时间。'))
   listing(main, '搜索操作人、动作、对象、路由或请求 ID', { all: '全部操作', ...actions }, (matches, action) =>
     table(
@@ -802,6 +859,7 @@ function audit(main, title) {
               actionLabel(e),
               e.target,
               e.provider,
+              routeDetail(e),
               e.requestId,
               e.keyId ?? '', e.keyUser ?? '', e.keyApp ?? '',
               e.at,
@@ -819,7 +877,8 @@ function audit(main, title) {
             : e.pluginVersion ? small('v' + e.pluginVersion + (e.locked == null ? '' : e.locked ? ' · 已锁定' : ' · 已解锁')) : null),
           div('title', node('code', '', e.target),
             e.keyId ? small('Key ID · ' + e.keyId) : e.keyUser ? small(e.keyUser + ' · ' + e.keyApp) : null,
-            e.requestId ? small('请求 ID · ' + e.requestId) : null),
+            e.action === 'smartRoute' ? small(routeDetail(e)) : null,
+            e.requestId ? small((['evaluate', 'evaluateDone', 'score'].includes(e.action) ? '评测批次 ID · ' : '请求 ID · ') + e.requestId) : null),
         ]),
     ),
   )
@@ -887,9 +946,8 @@ function report(main, title) {
   )
 }
 
-function edit(title, fields, payload, submit = '保存') {
+function edit(title, fields, payload, submit = '保存', version = renderedVersion) {
   if (pending) return
-  const version = state.version
   const heading = node('h2', '', title)
   heading.id = 'dialog-title'
   const close = button('', () => editor.close(), 'plain', 'close')

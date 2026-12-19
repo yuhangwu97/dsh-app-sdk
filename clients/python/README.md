@@ -20,7 +20,7 @@ python3 -m pip install 'dsh-app-sdk @ git+https://github.com/yuhangwu97/dsh-app-
 | [v0.1.0](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.1.0/clients/python) | Sync and async HTTP/SSE clients, local workflow orchestration and gateway knowledge sync | Running DSH gateway for remote calls | [Support and publishing examples at the release tag](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.1.0/clients/python/examples) |
 | [v0.7.0](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0/clients/python) | Includes `run_app`, `ask_question`, in-process tools, Agent, knowledge, durable workflows and the optional DSH bridge | Running gateway for HTTP calls. Scripted local agents run offline. Direct model adapters require a model endpoint. The bridge requires a local DSH subprocess. | [Gateway Q&A](examples/ask.py), [offline Agent](examples/inprocess.py) |
 
-To try the unreleased v0.9.0 candidate, run `python3 -m pip install ./clients/python` in a virtual environment from the root of a local candidate checkout. Use a gateway built from the same revision.
+To try the unreleased v0.10.0 candidate, run `python3 -m pip install ./clients/python` in a virtual environment from the root of a local candidate checkout. Use a gateway built from the same revision.
 
 ## Mode 1: In-Process Agent SDK
 
@@ -316,7 +316,7 @@ cd clients/python && python3 -m unittest discover -s tests -v
 python3 -m pip install 'dsh-app-sdk @ git+https://github.com/yuhangwu97/dsh-app-sdk.git@v0.7.0#subdirectory=clients/python'
 ```
 
-体验未发布的 v0.9.0 候选时，在虚拟环境中从本地候选源码根目录执行 `python3 -m pip install ./clients/python`，并使用同一提交构建的网关。
+体验未发布的 v0.10.0 候选时，在虚拟环境中从本地候选源码根目录执行 `python3 -m pip install ./clients/python`，并使用同一提交构建的网关。
 
 ### 模式一：纯 Python 进程内 Agent SDK
 
