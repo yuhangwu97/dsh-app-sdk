@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.8.0"><img src="https://img.shields.io/badge/npm-v0.8.0-0ea5e9?style=flat-square" alt="npm v0.8.0"></a>
+  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.11.0"><img src="https://img.shields.io/badge/npm-v0.11.0-0ea5e9?style=flat-square" alt="npm v0.11.0"></a>
   <a href="#三语言能力一览"><img src="https://img.shields.io/badge/SDK-TS%20%C2%B7%20Go%20%C2%B7%20Python-10b981?style=flat-square" alt="TS · Go · Python"></a>
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/preview/"><img src="https://img.shields.io/badge/Playground-Live%20Demo-6366f1?style=flat-square" alt="Live Playground"></a>
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/articles/"><img src="https://img.shields.io/badge/Articles-9%20Deep--Dives-f59e0b?style=flat-square" alt="9 Engineering Articles"></a>
@@ -72,30 +72,28 @@
 
 ## 快速开始
 
-以下命令固定使用已发布的 **npm SDK 0.8.0** 和同版 GitHub 浏览器客户端，服务端需 **Node.js 24.9+**。0.8.0 包含连接器映射、补货与 TypeScript 审批待办。按应用绑定已授权知识源，以及在回读受保护的会话历史和任务结果前复核证据，需要使用当前 `main` 构建。参阅[分发说明](docs/distribution.md#中文说明)、[更新日志](CHANGELOG.md)和[知识源配置](docs/app-presets.md)。
+以下命令固定使用 **npm SDK 0.11.0** 和同版 GitHub 浏览器客户端，服务端需 **Node.js 24.9+**。参阅[分发说明](docs/distribution.md#中文说明)、[更新日志](CHANGELOG.md)和[知识源配置](docs/app-presets.md)。
 
 ```sh
 # 1) 服务端安装完整 SDK 并启动本地调试器（离线脚本模型，无需密钥）
-npm install --save-exact @yuhangwu97/dsh-app-sdk@0.8.0
+npm install --save-exact @yuhangwu97/dsh-app-sdk@0.11.0
 npx --no-install dsh-app dev
 
 # 2) 独立前端项目（已有网关时，仅装零依赖轻量客户端）
-npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.8.0/yuhangwu97-dsh-app-client-0.8.0.tgz
+npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.11.0/yuhangwu97-dsh-app-client-0.11.0.tgz
 ```
 
-**v0.11.0 未发布候选（`main` 源码）**。企业模型网关 `createModelGateway` 为 Studio 已发布应用提供按应用分配、启停和审计的非流式文本路由。平台启用后，租户管理员也可维护动态供应商和模型。Studio 模型评测中心用同一批样本评测多条模型路由，支持匿名评分和质量、成本对比。智能路由支持按应用配置备用路由。通用 `createAgent` 由宿主选择 Harness 或进程内 `protocol: 'host'` 模型适配器。升级前先排空并核对旧队列。[更新日志](CHANGELOG.md#unreleased) · [企业模型网关](docs/model-gateway.zh-CN.md) · [企业模型管理](docs/model-center.zh-CN.md#启用模型管理) · [模型评测](docs/model-evaluation.zh-CN.md) · [宿主模型运行时](docs/host-runtime.md#中文说明) · [手工验收](docs/sdk-rollout.md)
-
-[Prompt 管理](docs/prompt-center.zh-CN.md) · [Prompt 回归评测](docs/regressions.zh-CN.md) · [应用可观测中心](docs/app-observability.zh-CN.md)
+**v0.11.0 新增亮点**：企业模型网关 `createModelGateway`（原生支持 Claude / Gemini / 智谱 / OpenAI 兼容路由、动态供应商与密钥轮换、按应用分配与智能备用路由）、版本化 [Prompt 管理](docs/prompt-center.zh-CN.md)与[回归评测](docs/regressions.zh-CN.md)、Studio [模型盲评与成本对比](docs/model-evaluation.zh-CN.md)、[应用可观测中心](docs/app-observability.zh-CN.md)、可视化 OpenAPI/HTTP 连接器与版本回滚、多宿主审批协调与成本/外部回执对账、进程内 `protocol: 'host'` 宿主模型运行时，以及 Go / Python 全量后台任务、会话表单卡片与审批待办客户端。升级已有 Studio 队列前请先排空并核对旧任务。[更新日志](CHANGELOG.md#0110---2026-12-20) · [企业模型网关](docs/model-gateway.zh-CN.md) · [企业模型管理](docs/model-center.zh-CN.md#启用模型管理) · [宿主模型运行时](docs/host-runtime.md#中文说明) · [手工验收](docs/sdk-rollout.md)
 
 ### 1. 30 秒体验完整业务智能体（零密钥离线运行）
 
 ```sh
 # 智能库存补货（跨仓调拨 + 采购/财务两级审批 + 审批待办页）
-npx --package=@yuhangwu97/dsh-app-sdk@0.8.0 dsh-app init replenishment ./restock-agent
+npx --package=@yuhangwu97/dsh-app-sdk@0.11.0 dsh-app init replenishment ./restock-agent
 cd restock-agent && npm install --ignore-scripts && npm start
 
 # 六大业务域办公智能体（人事 / 财务 / 库存 / 采购 / 销售 / 工单）
-npx --package=@yuhangwu97/dsh-app-sdk@0.8.0 dsh-app init office ./travel-agent
+npx --package=@yuhangwu97/dsh-app-sdk@0.11.0 dsh-app init office ./travel-agent
 cd travel-agent && npm install --ignore-scripts && npm start
 ```
 
@@ -262,15 +260,15 @@ print(res.text, res.receipts)  # 订单 A41 还剩 4 天可退。 ['lookup_order
 
 ## 多语言 SDK 与前端传输一览
 
-| 能力 | TypeScript SDK / 浏览器客户端 0.8.0 | Go 1.22+ / Python 3.10+ |
+| 能力 | TypeScript SDK / 浏览器客户端 0.11.0 | Go 1.22+ / Python 3.10+ |
 | --- | --- | --- |
-| 本地 Agent 与组合应用 | Node.js 进程内 Agent，`/v1/app` JSON / SSE | 进程内 Agent，`/v1/app` JSON / SSE 客户端 |
-| [任务 HTTP](docs/task-client.md) | `start`、`status`、`cancel`、`result`，另有客户端 `watch` | `main` 源码支持这四个 HTTP 动作 |
-| [审批待办 Inbox](docs/inbox.md) | `/v1/inbox` 服务端与 TypeScript 客户端 | `main` 源码支持列表、查原单、审批或核单、转交和撤回 |
-| [会话 HTTP 契约](docs/conversations.openapi.json) | `/v1/conversations` 客户端 | `main` 源码支持 `list`、`read`、`send`、`answer`、`cancel`、`review` 和按需启用的业务卡片 |
+| 本地 Agent 与组合应用 | Node.js 进程内 Agent（Harness / `host`），`/v1/app` JSON / SSE | 进程内 Agent，`/v1/app` JSON / SSE 客户端 |
+| [任务 HTTP](docs/task-client.md) | `start`、`status`、`cancel`、`result`，另有客户端 `watch` | `v0.11.0` 源码支持这四个 HTTP 动作 |
+| [审批待办 Inbox](docs/inbox.md) | `/v1/inbox` 服务端与 TypeScript 客户端 | `v0.11.0` 源码支持列表、查原单、审批或外部回执核单、转交和撤回 |
+| [会话 HTTP 契约](docs/conversations.openapi.json) | `/v1/conversations` 客户端 | `v0.11.0` 源码支持 `list`、`read`、`send`、`answer`、`cancel`、`review`、多语言表单和按需启用的业务卡片 |
 | [React / Vue](docs/chat-ui.md) 前端组件 | 由 TypeScript 浏览器客户端提供 | — |
 
-会话使用同一 `main` 提交的 Go 或 Python 客户端与网关，在预设应用中启用 `conversations`。Go 用 `WithCards()` 请求卡片，Python 同步和 `asyncio` 客户端用 `cards=True`。[会话与卡片](docs/client-compatibility.md#conversations-and-cards)
+会话与任务请使用同一 `v0.11.0` 提交的 Go 或 Python 客户端与网关，并在预设应用中启用 `conversations`。Go 用 `WithCards()` 请求卡片，Python 同步和 `asyncio` 客户端用 `cards=True`。[会话与卡片](docs/client-compatibility.md#conversations-and-cards)
 
 Go 和 Python 版本独立于 npm 包。选型与升级时核对[客户端兼容性](docs/client-compatibility.md)、[Go SDK](clients/go/README.md)和 [Python SDK](clients/python/README.md)。其他语言可参考 [HTTP 契约](docs/http.md#中文说明)。
 

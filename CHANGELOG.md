@@ -6,15 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-The unreleased v0.11.0 candidate includes the changes prepared for v0.9.0 and v0.10.0, both of which remain unreleased. Install the candidate from a local checkout. [Client installation](docs/client-compatibility.md#choose-a-runtime)
+---
 
-**Upgrade** Go and Python task clients with the gateway from the same `main` commit and mount `POST /v1/tasks` explicitly.
+## [0.11.0] - 2026-12-20
+
+This release rolls up all changes developed for v0.9.0, v0.10.0, and v0.11.0. **Upgrade** the Node.js 24.9+ gateway with `npm install --save-exact @yuhangwu97/dsh-app-sdk@0.11.0`. Frontends can install the [standalone browser client v0.11.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.11.0/yuhangwu97-dsh-app-client-0.11.0.tgz) or keep the SDK’s `/client` import. [Client installation](docs/client-compatibility.md#choose-a-runtime)
+
+**Upgrade** Go and Python task clients with the gateway from the same `v0.11.0` commit and mount `POST /v1/tasks` explicitly.
 
 **Studio upgrade** Pause submissions, drain the old queue with the previous workers, and reconcile unresolved jobs before upgrading. Old queue bindings and workflow checkpoints may no longer validate. For a failed or uncertain dispatch, reconcile the original request ID against the run, downstream receipt and provider bill. Do not resubmit the request. [Rollout checklist](docs/sdk-rollout.md)
 
-**升级说明**　库存补货保留旧路由入口，新审批路由可用 `planRoute` 声明入口和宿主私有操作。Go 和 Python（同步及 `asyncio`）可提交后台任务并按原任务 ID 恢复。Dify / RAGFlow 可选按 ID 回读证据，无插件的 `createAgent().run()` 可省去独立探测。
+**升级说明**　本版本汇总发布 v0.9.0–v0.11.0 全部企业级能力：企业模型网关与动态供应商管理、模型盲评与智能备用路由、版本化 Prompt 与回归评测、应用可观测中心、可视化 OpenAPI / HTTP 连接器与原子回滚、多宿主审批协调、模型成本与外部回执对账，以及 Go / Python 后台任务、多语言会话表单卡片与审批待办客户端。升级前请先排空并核对旧 Studio 队列。
 
 ### Added
+
+- Coordinate multi-host approvals, reconcile model costs, and verify external receipts across TypeScript, Go, and Python clients.
+- Visually design OpenAPI and HTTP actions, publish scoped connector lists with atomic version rollback, and expose approved writes, receipts, and DSH catalog APIs.
 
 - Manage named, versioned Prompts and apply a selected version to an Agent draft. Use the existing app canary, promotion and rollback workflow to release the change. [Prompt management](docs/prompt-center.zh-CN.md)
 - Compare Prompt versions with a fixed de-identified dataset and deterministic scoring rules. Each batch requires manual confirmation or an explicit authorized API request. Regression and blind evaluation share a history of the latest 20 batches. Release decisions stay in the manual publishing workflow. [Prompt regression evaluation](docs/regressions.zh-CN.md)

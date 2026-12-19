@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.8.0"><img src="https://img.shields.io/badge/npm-v0.8.0-0ea5e9?style=flat-square" alt="npm v0.8.0"></a>
+  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.11.0"><img src="https://img.shields.io/badge/npm-v0.11.0-0ea5e9?style=flat-square" alt="npm v0.11.0"></a>
   <a href="#three-language-sdk"><img src="https://img.shields.io/badge/SDK-TS%20%C2%B7%20Go%20%C2%B7%20Python-10b981?style=flat-square" alt="TS · Go · Python"></a>
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/preview/"><img src="https://img.shields.io/badge/Playground-Live%20Demo-6366f1?style=flat-square" alt="Live Playground"></a>
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/articles/"><img src="https://img.shields.io/badge/Articles-9%20Deep--Dives-f59e0b?style=flat-square" alt="9 Engineering Deep-Dives"></a>
@@ -72,30 +72,28 @@
 
 ## Quickstart
 
-These commands pin the published **npm SDK 0.8.0** and the matching GitHub browser client. The server requires **Node.js 24.9+**. Version 0.8.0 includes connector mappings, replenishment, and the TypeScript approval inbox. Per-app binding of authorized knowledge sources and evidence revalidation when reading protected conversation history or task results require a build from current `main`. See the [distribution guide](docs/distribution.md), [changelog](CHANGELOG.md), and [knowledge source configuration](docs/app-presets.en.md).
+These commands pin **npm SDK 0.11.0** and the matching GitHub browser client. The server requires **Node.js 24.9+**. See the [distribution guide](docs/distribution.md), [changelog](CHANGELOG.md), and [knowledge source configuration](docs/app-presets.en.md).
 
 ```sh
 # 1) Server SDK + local loopback debugger (offline scripted model, zero keys)
-npm install --save-exact @yuhangwu97/dsh-app-sdk@0.8.0
+npm install --save-exact @yuhangwu97/dsh-app-sdk@0.11.0
 npx --no-install dsh-app dev
 
 # 2) Standalone browser client (zero runtime deps for existing gateways)
-npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.8.0/yuhangwu97-dsh-app-client-0.8.0.tgz
+npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.11.0/yuhangwu97-dsh-app-client-0.11.0.tgz
 ```
 
-**Unreleased v0.11.0 candidate (`main` source).** The enterprise `createModelGateway` provides non-streaming text routes for published Studio apps, with per-app assignment, route toggles, and audited changes. Tenant administrators can also manage dynamic vendors and models once enabled by the deployment operator. The Studio model evaluation center runs the same samples across routes, supports blind scoring, and compares quality and cost. Smart routing supports configurable fallbacks per app. General-purpose `createAgent` uses Harness or a trusted in-process `protocol: 'host'` model adapter configured by the host. Drain and reconcile the old queue before upgrading. [Changelog](CHANGELOG.md#unreleased) · [Enterprise model gateway](docs/model-gateway.md) · [Enterprise model management](docs/model-center.md#enable-model-management) · [Model evaluation](docs/model-evaluation.zh-CN.md) · [Host runtime](docs/host-runtime.md) · [Rollout checklist](docs/sdk-rollout.md)
-
-[Prompt management](docs/prompt-center.zh-CN.md) · [Prompt regression evaluation](docs/regressions.zh-CN.md) · [App observability](docs/app-observability.zh-CN.md)
+**Highlights in v0.11.0**: enterprise `createModelGateway` (Claude / Gemini / Zhipu / OpenAI-compatible routes, dynamic vendors & key rotation, per-app assignment and fallback routing), versioned [Prompt management](docs/prompt-center.zh-CN.md) & [regression evaluation](docs/regressions.zh-CN.md), Studio [blind model evaluation & cost comparison](docs/model-evaluation.zh-CN.md), [App Observability Center](docs/app-observability.zh-CN.md), visual OpenAPI/HTTP connector & action designer with version rollback, multi-host approval coordination with model cost and external receipt reconciliation, in-process `protocol: 'host'` runtime, and full Go/Python background task, conversation form/card, and approval inbox clients. Drain and reconcile existing Studio queues before upgrading. [Changelog](CHANGELOG.md#0110---2026-12-20) · [Enterprise model gateway](docs/model-gateway.md) · [Enterprise model management](docs/model-center.md#enable-model-management) · [Host runtime](docs/host-runtime.md) · [Rollout checklist](docs/sdk-rollout.md)
 
 ### 1. Run a Complete Business Agent in 30 Seconds (Offline, Zero Keys)
 
 ```sh
 # Intelligent inventory replenishment (warehouse transfer + 2-stage procurement/finance approval + inbox)
-npx --package=@yuhangwu97/dsh-app-sdk@0.8.0 dsh-app init replenishment ./restock-agent
+npx --package=@yuhangwu97/dsh-app-sdk@0.11.0 dsh-app init replenishment ./restock-agent
 cd restock-agent && npm install --ignore-scripts && npm start
 
 # 6-domain Office Agent (HR, Finance, Inventory, Procurement, Sales, Support)
-npx --package=@yuhangwu97/dsh-app-sdk@0.8.0 dsh-app init office ./travel-agent
+npx --package=@yuhangwu97/dsh-app-sdk@0.11.0 dsh-app init office ./travel-agent
 cd travel-agent && npm install --ignore-scripts && npm start
 ```
 
@@ -262,15 +260,15 @@ print(res.text, res.receipts)  # Order A41 has 4 return days left. ['lookup_orde
 
 ## 3-Language SDK & Browser Transports
 
-| Capability | TypeScript SDK / Browser Client 0.8.0 | Go 1.22+ / Python 3.10+ |
+| Capability | TypeScript SDK / Browser Client 0.11.0 | Go 1.22+ / Python 3.10+ |
 | --- | --- | --- |
-| Local agents and composed apps | In-process Node.js agents and `/v1/app` over JSON / SSE | In-process agents and `/v1/app` clients over JSON / SSE |
-| [Task HTTP API](docs/task-client.en.md) | `start`, `status`, `cancel`, `result`, plus client-side `watch` | The `main` source supports all four HTTP actions |
-| [Approval Inbox](docs/inbox.en.md) | `/v1/inbox` server and TypeScript client | The `main` source supports listing, fetching the original request, reviewing or reconciling, reassigning, and withdrawing |
-| [Conversations HTTP contract](docs/conversations.openapi.json) | `/v1/conversations` client | The `main` source supports `list`, `read`, `send`, `answer`, `cancel`, `review`, and opt-in business cards |
+| Local agents and composed apps | In-process Node.js agents (Harness / `host`) and `/v1/app` over JSON / SSE | In-process agents and `/v1/app` clients over JSON / SSE |
+| [Task HTTP API](docs/task-client.en.md) | `start`, `status`, `cancel`, `result`, plus client-side `watch` | `v0.11.0` source supports all four HTTP actions |
+| [Approval Inbox](docs/inbox.en.md) | `/v1/inbox` server and TypeScript client | `v0.11.0` source supports listing, fetching the original request, reviewing or reconciling external receipts, reassigning, and withdrawing |
+| [Conversations HTTP contract](docs/conversations.openapi.json) | `/v1/conversations` client | `v0.11.0` source supports `list`, `read`, `send`, `answer`, `cancel`, `review`, multilingual forms, and opt-in business cards |
 | [React / Vue](docs/chat-ui.en.md) components | Provided by the TypeScript browser client | — |
 
-For conversations, use the Go or Python client and gateway from the same `main` commit and enable `conversations` on the preset app. Opt in to cards with `WithCards()` in Go or `cards=True` in the synchronous or `asyncio` Python client. [Conversations and cards](docs/client-compatibility.md#conversations-and-cards)
+For conversations and tasks, use the Go or Python client and gateway from the same `v0.11.0` commit and enable `conversations` on the preset app. Opt in to cards with `WithCards()` in Go or `cards=True` in the synchronous or `asyncio` Python client. [Conversations and cards](docs/client-compatibility.md#conversations-and-cards)
 
 Go and Python versions are independent of the npm release. See the [client compatibility matrix](docs/client-compatibility.md), [Go SDK](clients/go/README.md), and [Python SDK](clients/python/README.md). Other languages can use the [HTTP contract](docs/http.md).
 
