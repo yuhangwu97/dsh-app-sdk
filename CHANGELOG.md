@@ -25,6 +25,7 @@ The pending v0.9.0 candidate can be installed from a local checkout. [Client ins
 - Studio can reserve budget per model node and reconcile actual charges. Shared OIDC state supports login and session revocation across replicas. [Studio budgets](docs/studio-budget.zh-CN.md) · [Shared identity](docs/shared-sso.zh-CN.md)
 - The enterprise model gateway adds native non-streaming text routes for Claude (`anthropic`) and Gemini (`gemini`), and a fixed Zhipu (`zhipu`) preset. Qwen uses only the OpenAI-compatible `openai` route. [Enterprise model gateway](docs/model-gateway.md)
 - Tenant administrators can enable or disable registered routes, assign an allowed route per app or let the app inherit the tenant default. Changes use the current console `version` and record the actor and affected app or route in the audit log. [Model routing and cost](docs/model-center.md#instanceapply)
+- When the deployment operator enables model management, tenant administrators can maintain dynamic vendors and models, rotate upstream API keys and probe enabled dynamic routes. [Enterprise model management](docs/model-center.md#enable-model-management) · [企业模型管理](docs/model-center.zh-CN.md#启用模型管理)
 
 ### Changed
 

@@ -19,20 +19,50 @@ function client(settings, origin) {
   return { ...config, origin, resolveUser: subject => members.get(subject) ?? null }
 }
 
-export function bindResources({ tenant, store, routes = [], budget, connectors = [], knowledgeSources = [], recovery }) {
+export function bindResources(settings, sessionSecrets = []) {
+  const { tenant, store, routes = [], budget, connectors = [], knowledgeSources = [], recovery } = settings
   if (!Array.isArray(routes)) invalid()
+  const modelManagement = bindModelManagement(settings, sessionSecrets)
   const providers = routes.length ? createModelGateway({ tenant, routes }).providers : []
-  const billing = budget === undefined ? undefined : createStudioBudget({ tenant, store, providers, budget })
+  const billing = budget === undefined ? undefined : createStudioBudget({ tenant, store, providers, budget,
+    managedRoutes: modelManagement !== undefined })
   return {
     providers: billing?.providers ?? providers, billing,
+    ...(modelManagement && { modelManagement }),
     connectors: parseStudioConnectorSettings(connectors),
     studio: { recovery, knowledgeRegistry: parseStudioKnowledgeSettings(tenant, knowledgeSources) },
   }
 }
 
+function bindModelManagement(settings, sessionSecrets) {
+  const { modelManagement: config, tenant, store, recovery, queue, sharedSso, sso,
+    routes, budget, vectors, connectors, knowledgeSources, webhooks } = settings
+  if (config === undefined) return
+  if (entries(config).some(([name]) => name !== 'key' && name !== 'openAIBaseURLs')) invalid()
+  const { key, openAIBaseURLs } = config
+  if (typeof key !== 'string' || !/^[a-f0-9]{64}$/.test(key) ||
+      (openAIBaseURLs !== undefined && (!Array.isArray(openAIBaseURLs) ||
+        !openAIBaseURLs.every(url => typeof url === 'string')))) invalid()
+
+  if ([...sessionSecrets, recovery, queue?.key, sharedSso?.key, sso?.console?.clientSecret, sso?.app?.clientSecret,
+    vectors?.apiKey].includes(key)) invalid()
+  for (const [rows, field] of [[routes, 'apiKey'], [knowledgeSources, 'apiKey'], [connectors, 'token'],
+    [webhooks?.sources, 'secret'], [webhooks?.targets, 'secret']]) {
+    if (Array.isArray(rows) && rows.some(row => row?.[field] === key)) invalid()
+  }
+
+  return {
+    key, openAIBaseURLs,
+    ...(budget !== undefined && {
+      wrapProviders: providers => createStudioBudget({ tenant, store, providers, budget, managedRoutes: true }).providers,
+    }),
+  }
+}
+
 export function access({ tenant, origin, publishOrigin, store, settings }) {
   const { sso: identity, sharedSso, budget, grants, routes = [], apiKeys = false,
-    schedules = false, queue, connectors = [], knowledgeSources = [], recovery, vectors, webhooks, ...unknown } = settings ?? {}
+    schedules = false, queue, connectors = [], knowledgeSources = [], recovery, vectors, webhooks,
+    modelManagement, ...unknown } = settings ?? {}
   if (Object.keys(unknown).length || !Array.isArray(routes) || typeof apiKeys !== 'boolean') invalid()
   if (typeof schedules !== 'boolean' || (recovery !== undefined &&
       (typeof recovery !== 'string' || !/^[a-f0-9]{64}$/.test(recovery)))) invalid()
@@ -54,7 +84,8 @@ export function access({ tenant, origin, publishOrigin, store, settings }) {
   }
   return {
     vectors, webhooks, schedules, queue,
-    ...bindResources({ tenant, store, routes, budget, connectors, knowledgeSources, recovery }),
+    ...bindResources({ tenant, store, routes, budget, connectors, knowledgeSources, recovery,
+      modelManagement, queue, sharedSso, sso: identity, vectors, webhooks }),
     consoleUsers: [...new Set(Object.values(consoleClient.users))],
     sso, sharedSsoEnabled: sharedSso !== undefined, authenticate: sso.authenticate, authenticateApp: sso.authenticateApp, apiKeys,
     allow: (who, app, signal) => !signal.aborted && who.tenant === tenant && allowed.get(who.user)?.has(app) === true,

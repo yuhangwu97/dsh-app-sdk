@@ -33,6 +33,10 @@ const actions = {
   saveDocument: '保存文档', removeDocument: '移除文档',
   pluginInstall: '安装插件', pluginUpgrade: '升级插件', pluginRemove: '卸载插件', pluginLock: '修改版本锁',
   provider: '切换模型', providerToggle: '调整模型路由状态', appProvider: '调整应用模型路由',
+  vendorCreate: '新增模型供应商', vendorRename: '重命名模型供应商',
+  vendorRotate: '轮换供应商凭据', vendorRemove: '移除模型供应商',
+  modelCreate: '新增模型', modelUpdate: '更新模型', modelRemove: '移除模型',
+  modelProbe: '探测模型', modelProbeSuccess: '模型探测成功', modelProbeFailure: '模型探测失败',
   rollout: '设置灰度', promote: '全量发布', cancelRollout: '撤回灰度', rollback: '回滚版本',
   quota: '调整企业配额', pause: '暂停企业业务', resume: '恢复企业业务',
   install: '安装应用', draft: '保存草稿', publish: '发布编排', unpublish: '下线编排',
@@ -261,7 +265,8 @@ async function request(credential, payload, path) {
     headers,
     method: payload ? 'POST' : 'GET',
     body: payload ? JSON.stringify(payload) : undefined,
-    signal: AbortSignal.timeout(['pluginInstall', 'pluginUpgrade'].includes(payload?.type) ? 200000 :
+    signal: AbortSignal.timeout(path === '/api/models' && payload?.type === 'modelProbe' ? 135000 :
+      ['pluginInstall', 'pluginUpgrade'].includes(payload?.type) ? 200000 :
       ['/api/library/inspect', '/api/library/import', '/api/schedules'].includes(path) ? 70000 : 20000),
     cache: 'no-store',
     redirect: 'error',
@@ -387,6 +392,20 @@ function studioPage(draw, description) {
         return result
       } catch (error) {
         if (error.message === 'LOGIN' && current === session) logout('登录已失效，请重新登录。')
+        if (path === '/api/models') {
+          const hint = ({
+            __proto__: null,
+            INVALID_INPUT: '请核对表单字段，并确认供应商地址在可信地址列表中。',
+            REVISION_CONFLICT: '请刷新并核对配置版本、重复 ID、现有引用及新密钥是否与现用密钥相同。',
+            DENIED: '请确认当前账号具有租户管理员权限、租户未暂停且目标模型已启用。',
+            QUOTA_EXCEEDED: '请核对模型路由数量和租户额度，按需清理闲置路由或联系管理员。',
+            NOT_CONFIGURED: '请联系服务管理员核对模型供应商配置和凭据。',
+          })[error.message]
+          const probe = data?.type === 'modelProbe'
+          if (hint && !probe) throw Error(hint)
+          throw Error((hint ?? '模型管理操作结果未确认。') + (probe ? '探测可能已计费。' : '') +
+            '请按原请求号核对审计日志和账单，确认前请勿重发。')
+        }
         if (path === '/api/queue') throw Error(({
           DENIED: '请核对任务负责人、执行成员及应用版本与授权。',
           INVALID_INPUT: '请检查任务 ID、输入和延迟时间。',
@@ -430,6 +449,7 @@ function studioPage(draw, description) {
       loadBudget: query('/api/budget'), parseFile: query('/api/library/import'), observe: query('/api/observability'), manageQueue: query('/api/queue'),
       manageSchedule: query('/api/schedules'), manageKey: query('/api/keys'), refresh: () => current === session && load(token),
       run: query('/api/studio/run'), inspect: query('/api/library/inspect'), offers: query('/api/templates/offers'),
+      manageModel: query('/api/models'),
       state, flash, node, button, icon, money, admin, edit, field, idInput, textInput, toUnits,
       badge, section, table, stat, switchTenant, demo, editMember, roles,
       requestedRun,
@@ -767,7 +787,7 @@ function audit(main, title) {
     return actions[e.action] ?? e.action
   }
   main.append(heading(title, '按发生时间从新到旧排列，时间显示为浏览器本地时间。'))
-  listing(main, '搜索操作人、动作、对象或路由 ID', { all: '全部操作', ...actions }, (matches, action) =>
+  listing(main, '搜索操作人、动作、对象、路由或请求 ID', { all: '全部操作', ...actions }, (matches, action) =>
     table(
       ['操作时间', '操作人', '动作', '对象'],
       latest()
@@ -781,6 +801,7 @@ function audit(main, title) {
               actionLabel(e),
               e.target,
               e.provider,
+              e.requestId,
               e.keyId ?? '', e.keyUser ?? '', e.keyApp ?? '',
               e.at,
               stamp(e.at),
@@ -795,8 +816,9 @@ function audit(main, title) {
             'v' + e.revision, e.percent && '· ' + e.percent + '%',
           ].filter(Boolean).join(' ')) : e.recipient ? small((e.enabled ? '分发至 ' : '撤回于 ') + e.recipient)
             : e.pluginVersion ? small('v' + e.pluginVersion + (e.locked == null ? '' : e.locked ? ' · 已锁定' : ' · 已解锁')) : null),
-          div('title', node('code', '', e.target), e.keyId ? small('Key ID · ' + e.keyId)
-            : e.keyUser ? small(e.keyUser + ' · ' + e.keyApp) : null),
+          div('title', node('code', '', e.target),
+            e.keyId ? small('Key ID · ' + e.keyId) : e.keyUser ? small(e.keyUser + ' · ' + e.keyApp) : null,
+            e.requestId ? small('请求 ID · ' + e.requestId) : null),
         ]),
     ),
   )

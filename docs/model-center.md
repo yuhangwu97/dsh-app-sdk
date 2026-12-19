@@ -1,6 +1,76 @@
 # Model routing and cost
 
-One SDK host can register different models for each tenant. Keep credentials, endpoints and executors on the server. Administrators can select a tenant default, enable or disable routes, and set an override for an installed app. Usage records identify the route that actually ran at each node.
+One SDK host can register different models for each tenant. Administrators can select a tenant default, enable or disable routes, and set an override for an installed app. The v0.9.0 candidate also lets tenant administrators manage dynamic vendors and models in 模型与成本 after the deployment operator enables model management. Usage records identify the route that actually ran at each node.
+
+## Enable model management
+
+On a fresh production Studio install, `freshSessions` generates an independent `modelManagement.key` at the root of the protected `.studio/sessions.json`. When the setup wizard creates a private local instance connected to a real model, it writes the key to `resources.modelManagement.key` in the same file. Public examples and purely simulated instances leave model management disabled.
+
+For an existing instance, the deployment operator must add `modelManagement` manually at the root for production or under `resources` for a private local instance, then redeploy. Static routes continue to use their configured endpoints.
+
+```json
+{
+  "modelManagement": {
+    "key": "<64 lowercase hex characters>",
+    "openAIBaseURLs": ["https://api.openai.com/v1", "https://models.example.org/v1"]
+  }
+}
+```
+
+Set `key` to an independently generated random master key encoded as 64 lowercase hexadecimal characters. Use it exclusively for model management, with the same key on every replica. Keep a protected backup of the key and tenant data so they can be restored together. Losing the key prevents recovery of stored vendor keys. Keep the original key in place and rotate upstream credentials through the console. The provider API key authorizes calls to the upstream service. A separate application API key authorizes calls to a published app. Keep the configuration and secrets out of source control, images and logs. [Application API keys](api-keys.md)
+
+Dynamic vendors support DeepSeek (`deepseek`), Claude (`anthropic`), Gemini (`gemini`), Zhipu (`zhipu`) and OpenAI-compatible services (`openai`). Omitting `openAIBaseURLs` allows only `https://api.openai.com/v1`. An explicit list replaces that default, including when the list is empty. Only exact HTTPS base URLs in the list are allowed. Include the official URL if you still use OpenAI. For Qwen, use `openai` with the approved Alibaba Cloud Model Studio base URL and `tokenField: 'max_tokens'`. A vendor's protocol and base URL are fixed at creation. To change either, create a new vendor and replacement routes, then switch affected apps. [Gateway protocols](model-gateway.md#modelgatewayroute)
+
+SDK hosts pass `modelManagement: { key, openAIBaseURLs }` to `createEnterpriseConsole`, with `openAIBaseURLs` optional. If the host already enforces a Studio budget, wrap dynamic routes with the same tenant, store and budget policy as its static routes. Supply this optional callback inside `modelManagement`. [Studio budgets](studio-budget.zh-CN.md)
+
+```js
+const instance = createEnterpriseConsole({
+  tenant, store, studio, providers,
+  modelManagement: {
+    key, openAIBaseURLs,
+    wrapProviders: providers => createStudioBudget({ tenant, store, providers, budget, managedRoutes: true }).providers,
+  },
+})
+```
+
+## Operate dynamic models
+
+Once server-side model management is enabled, catalog changes take effect without a restart. Each tenant can have up to 32 dynamic vendors and 32 model routes total across static and dynamic routes.
+
+1. As a tenant administrator, open 供应商与模型管理 under 模型与成本. Create a vendor with an approved protocol and its upstream API key. Several models can share that vendor and credential.
+2. Register a model under the vendor with its upstream model ID and your contract rates in CNY per million tokens. Set its app allowlist and execution limits as needed. To use the route, enable it and manually select it as the tenant default or assign it to a permitted app. Check the effective route for stable and canary releases. [Route controls](#instanceapply)
+3. Once charges are authorized, run the probe on an enabled dynamic model. It sends one non-streaming request with a fixed short input. The receipt excludes upstream response text. Record the request ID. If the probe fails or its outcome is unclear, reconcile the original request with the provider bill. Do not resubmit it. [Cost estimates](#estimatetokencost)
+4. Rotate at the vendor. Issue a new credential upstream while the old one is valid, apply the new key in the console, probe and verify the affected models, then revoke the old key upstream. Console rotation never revokes upstream credentials. A failed rotation has no automatic fallback. To roll back, rotate again to a key that is still valid and verify the affected routes.
+5. Before changing a route that is in use, review in-flight runs, queued jobs and checkpoints. An affected binding may become unusable, and dispatched requests may still be billed. Reconcile by original request ID and republish affected protected-knowledge versions if they need the new binding. Before deleting a model, switch the default if it selects that model, move or clear affected app overrides, and resolve remaining references. Before deleting a vendor, remove the models that use it. [Rollout checklist](sdk-rollout.md)
+
+## instance.manageModel
+
+Call `instance.manageModel(admin, cmd)` with a verified administrator for the same tenant. Over HTTP, send `cmd` to `POST /api/models` as JSON with `Content-Type: application/json`, an `Origin` matching the console origin, `X-Console-Tenant` matching the authenticated tenant, and `Authorization: Bearer <admin-session-token>`. Include `type` and the current console `version` in every command. Read it from `instance.view(admin)` or `GET /api/state`. On `REVISION_CONFLICT`, refresh and review the current state before planning another operation. Default selection, assignment and toggles still use [`instance.apply`](#instanceapply).
+
+| `type` | Fields besides `type` and `version` |
+| --- | --- |
+| `vendorCreate` | `id`, `name`, `protocol`, `apiKey`, optional `baseURL` for `openai` only |
+| `vendorRename` | `id`, `name` |
+| `vendorRotate` | `id`, `apiKey` |
+| `vendorRemove` | `id` |
+| `modelCreate`, `modelUpdate` | `id`, `vendor` (must match the model's current vendor for `modelUpdate`), `name`, `model` (upstream ID), `rates`. Optional `apps`, `maxOutputTokens`, `timeoutMs`, `maxConcurrent`, `responseModels`, `tokenField` |
+| `modelRemove`, `modelProbe` | `id` (model ID) |
+
+Set `rates.inputPerMillion` and `rates.outputPerMillion`. Supply `rates.cachedInputPerMillion` if the contract has a separate cache-read price. Omit `apps` to allow any otherwise authorized app. For OpenAI-compatible services, set `tokenField` when the approved endpoint requires a specific output cap field. [Gateway fields](model-gateway.md#modelgatewayroute)
+
+Once a `modelProbe` is accepted, its success or failure receipt has the shape `{version, probe: {ok, requestId, app, latencyMs?, usage?, code?}}`. Success includes `latencyMs` and `usage`, and failure includes `code`. Budget reconciliation uses `nodeId = 'catalog-probe'`, `revision = 1` and `app` set to the first entry in `apps`, or `'catalog-probe'` when `apps` is omitted.
+
+## Manual acceptance checklist
+
+Record the candidate commit, target tenant, roles, route IDs, request IDs and sanitized receipts. Run paid checks only with explicit authorization in the target environment.
+
+- With management omitted, verify the static route and original endpoint. With management enabled on all replicas, create a vendor and two models sharing it and check that each replica sees the same tenant configuration.
+- Check that tenant members, out-of-scope administrators, stale `version` values and unapproved custom URLs are rejected. Verify that reads, audit records and logs contain no secret values.
+- Check default and app-specific assignment, enable and disable a route, and verify that a disabled model cannot be probed. Check that an assigned model or a vendor still used by a model cannot be removed.
+- For an authorized probe, verify a single upstream dispatch, a receipt without upstream text and the cost estimate against the supplied rates. With a budget-enabled host, verify that dynamic application calls reserve and reconcile against the existing budget.
+- Rehearse rotation and rollback while both keys are valid. Reconcile queued or in-flight work by original ID and verify protected-knowledge bindings after republishing when affected.
+
+These checks are for the candidate. Live provider calls and billing remain unverified by this guide.
 
 ## Follow one local request
 
@@ -99,4 +169,4 @@ const cost = estimateTokenCost(
 
 Input includes cache reads. Missing usage or unknown cache reads at a distinct cache rate yield `null`. Inconsistent counts, including a total different from input plus output, raise an error.
 
-`models.receipts` retains the last 500 Agent executions saved with successful runs for this tenant. Each record contains timestamp, app, release, request ID, node, provider, model, usage, demo flag and estimate. Prompts and responses are excluded. A step can aggregate several model calls. Reconcile failures, cancellations, write conflicts and older records with your own logs and provider invoices. The dashboard does not debit budgets. For hard limits, call `reserve` before dispatch in your executor and `settle` against a trusted receipt. See [publication and budgets](publishing.md).
+`models.receipts` retains the tenant's latest 500 usage records, including Agent steps saved with successful runs and successful dynamic-model probes. Agent records contain timestamp, app, release, request ID, node, provider, model, usage, demo flag and estimate. Prompts and responses are excluded. A step can aggregate several model calls. Reconcile failures, cancellations, write conflicts and older records with your own logs and provider invoices. The dashboard shows estimates. Enforce hard limits with the Studio budget adapter or call `reserve` before dispatch in your own executor and `settle` against a trusted receipt. [Studio budgets](studio-budget.zh-CN.md) · [Publication and budgets](publishing.md)

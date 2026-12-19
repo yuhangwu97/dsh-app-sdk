@@ -1,3 +1,5 @@
+import { modelCatalog } from './model-catalog.js'
+
 const count = n => n == null ? '未知' : n.toLocaleString('zh-CN')
 const amount = n => n == null ? '未知' : n > 0 && n < 0.000001 ? '< ¥0.000001' : '¥' + n.toFixed(6)
 const protocolLabels = new Map([
@@ -5,7 +7,7 @@ const protocolLabels = new Map([
   ['gemini', 'Gemini'], ['zhipu', '智谱'],
 ])
 
-export function costs({ state, admin, node, button, edit, field, table, icon, loadBudget, demo }) {
+export function costs({ state, admin, node, button, edit, field, table, icon, loadBudget, demo, manageModel, refresh, flash }) {
   const { providers, provider, receipts, disabled = [], overrides = [] } = state.models
   const routes = new Map(providers.map(route => [route.id, route]))
   const disabledIds = new Set(disabled)
@@ -95,6 +97,7 @@ export function costs({ state, admin, node, button, edit, field, table, icon, lo
 
   const metric = (label, value, note) => box('', hint(label), node('strong', '', value), hint(note))
   const root = box('cost-center')
+  if (canManage) root.append(modelCatalog({ state, manageModel, refresh, node, button, field, flash, icon }))
   if (canManage && state.hasBudget) {
     const money = units => amount(units / 1_000_000)
     const body = box('')
@@ -231,11 +234,14 @@ export function costs({ state, admin, node, button, edit, field, table, icon, lo
   const byApp = filter('全部应用', receipts.map(r => r.app), appName)
   const byProvider = filter('全部路由', receipts.map(r => r.provider), id => id)
   const body = box('cost-detail')
+  const isProbe = r => r.nodeId === 'catalog-probe'
   let page = 0
   const size = 12
   function render() {
     const rows = receipts.filter(r => (!byApp.value || byApp.value === r.app) &&
       (!byProvider.value || byProvider.value === r.provider))
+    const probes = rows.filter(isProbe).length
+    const simulated = rows.filter(r => r.demo).length
     const known = rows.filter(r => r.usage)
     const priced = rows.filter(r => r.estimate != null)
     const sum = (list, get) => list.reduce((n, r) => n + get(r), 0)
@@ -245,7 +251,8 @@ export function costs({ state, admin, node, button, edit, field, table, icon, lo
       return subset.length ? amount(sum(subset, r => r.estimate)) : '—'
     }
     const metrics = box('cost-metrics',
-      metric('Agent 执行次数', count(rows.length), '含模拟 ' + rows.filter(r => r.demo).length + ' 次'),
+      metric(probes ? '模型调用次数' : 'Agent 执行次数', count(rows.length),
+        probes ? `其中探测 ${probes} 次 · 模拟 ${simulated} 次` : `含模拟 ${simulated} 次`),
       metric('已知 Token', tokens('totalTokens'), '输入 ' + tokens('inputTokens') + ' · 输出 ' + tokens('outputTokens')),
       metric('预估费用', cost(false), '仅含可估算的真实用量'),
       metric('模拟费用', cost(true), '本机按字符计数，不扣费'))
@@ -259,7 +266,9 @@ export function costs({ state, admin, node, button, edit, field, table, icon, lo
     body.append(table(['时间 / 请求号', '应用 / 节点', '模型 / 供应商', '输入', '缓存读取', '输出', '预估费用'],
       rows.slice(page * size, (page + 1) * size).map(r => [
         box('title', new Date(r.at).toLocaleString('zh-CN', { hour12: false }), hint(r.requestId)),
-        box('title', (apps.get(r.app) || r.app) + ' · v' + r.revision, hint(r.nodeId)),
+        isProbe(r)
+          ? box('title', '模型连通性探测', hint(r.app === 'catalog-probe' ? '后台管理' : r.app))
+          : box('title', (apps.get(r.app) || r.app) + ' · v' + r.revision, hint(r.nodeId)),
         box('title', r.model, hint(r.provider + (r.demo ? ' · 模拟' : ''))),
         count(r.usage?.inputTokens), count(r.usage?.cacheReadTokens), count(r.usage?.outputTokens), amount(r.estimate),
       ])))

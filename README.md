@@ -82,7 +82,7 @@ npx --no-install dsh-app dev
 npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.8.0/yuhangwu97-dsh-app-client-0.8.0.tgz
 ```
 
-**v0.9.0 候选（`main` 源码）**。企业模型网关 `createModelGateway` 为 Studio 已发布应用提供按应用分配、启停和审计的非流式文本路由。通用 `createAgent` 由宿主选择 Harness 或进程内 `protocol: 'host'` 模型适配器。升级前先排空并核对旧队列。[更新日志](CHANGELOG.md#unreleased) · [企业模型网关](docs/model-gateway.zh-CN.md) · [宿主模型运行时](docs/host-runtime.md#中文说明) · [手工验收](docs/sdk-rollout.md)
+**v0.9.0 候选（`main` 源码）**。企业模型网关 `createModelGateway` 为 Studio 已发布应用提供按应用分配、启停和审计的非流式文本路由。平台启用后，租户管理员也可维护动态供应商和模型。通用 `createAgent` 由宿主选择 Harness 或进程内 `protocol: 'host'` 模型适配器。升级前先排空并核对旧队列。[更新日志](CHANGELOG.md#unreleased) · [企业模型网关](docs/model-gateway.zh-CN.md) · [企业模型管理](docs/model-center.zh-CN.md#启用模型管理) · [宿主模型运行时](docs/host-runtime.md#中文说明) · [手工验收](docs/sdk-rollout.md)
 
 ### 1. 30 秒体验完整业务智能体（零密钥离线运行）
 

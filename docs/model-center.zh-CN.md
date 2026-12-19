@@ -1,6 +1,76 @@
 # 模型路由与成本管理
 
-同一个 SDK 服务可以为不同企业注册不同模型。服务端保管密钥、模型地址和执行函数。管理员可以选择企业默认路由、停用或启用路由，也可以为已安装应用指定覆盖路由。用量记录标明各节点实际使用的路由。
+同一个 SDK 服务可以为不同企业注册不同模型。管理员可以选择企业默认路由、启停路由，也可以为已安装应用指定覆盖路由。v0.9.0 候选新增动态管理，平台启用后，租户管理员可在「模型与成本」维护动态供应商和模型。用量记录标明各节点实际使用的路由。
+
+## 启用模型管理
+
+新装生产 Studio 时，`freshSessions` 在受保护的 `.studio/sessions.json` 顶层生成独立的 `modelManagement.key`。通过接入向导新建并接入真实模型的本机私有实例将密钥写入同一文件的 `resources.modelManagement.key`。公开示例和纯模拟实例不启用模型管理。
+
+旧实例不自动写入模型管理配置。如需启用，由部署者手动添加 `modelManagement`，生产实例放在配置根级，本机私有实例放在 `resources` 下，然后重新部署。静态路由继续使用原配置的端点。
+
+```json
+{
+  "modelManagement": {
+    "key": "<64 位小写十六进制字符>",
+    "openAIBaseURLs": ["https://api.openai.com/v1", "https://models.example.org/v1"]
+  }
+}
+```
+
+`key` 填写独立随机生成的主密钥，编码为 64 个小写十六进制字符。所有副本使用同一主密钥，妥善保护主密钥与租户数据的备份，以便一并恢复。主密钥不得与其他凭据共用。丢失会导致已保存的供应商密钥无法恢复，禁止直接替换主密钥。轮换上游凭据时走管理后台。供应商 API Key 用于访问上游模型，应用 API Key 用于调用已发布应用。配置文件和密钥应远离版本库、镜像和日志。[应用 API Key](api-keys.zh-CN.md)
+
+动态供应商仅支持 DeepSeek（`deepseek`）、Claude（`anthropic`）、Gemini（`gemini`）、智谱（`zhipu`）和 OpenAI 兼容服务（`openai`）。省略 `openAIBaseURLs` 时，默认只允许 `https://api.openai.com/v1`。显式清单（包括空清单）替换默认值，仅允许与清单条目精确匹配的 HTTPS 根地址。仍需使用 OpenAI 时，把官方根地址列入清单。通义千问选 `openai`，使用获准的阿里云百炼根地址与 `tokenField: 'max_tokens'`。供应商的协议和根地址在创建时固定。需要变更时新建供应商和替代路由，再切换受影响的应用。[网关协议](model-gateway.zh-CN.md#modelgatewayroute)
+
+SDK 宿主向 `createEnterpriseConsole` 传入 `modelManagement: { key, openAIBaseURLs }`，其中 `openAIBaseURLs` 可省略。已经启用 Studio 预算的宿主必须让动态路由纳入静态路由所用的同一租户、存储和预算策略，在 `modelManagement` 内设置以下可选回调。[Studio 预算](studio-budget.zh-CN.md)
+
+```js
+const instance = createEnterpriseConsole({
+  tenant, store, studio, providers,
+  modelManagement: {
+    key, openAIBaseURLs,
+    wrapProviders: providers => createStudioBudget({ tenant, store, providers, budget, managedRoutes: true }).providers,
+  },
+})
+```
+
+## 管理动态模型
+
+服务端启用模型管理后，目录变更无需重启即可生效。每个租户最多有 32 个动态供应商，静态和动态模型路由合计最多 32 条。
+
+1. 用租户管理员账号进入「模型与成本」下的「供应商与模型管理」。选用获准协议创建供应商，并填入该供应商的上游 API Key。多个模型可共用同一个供应商和凭据。
+2. 在该供应商下添加模型，填写上游模型 ID 和合同约定的人民币每百万 Token 费率，按需限定应用白名单与执行上限。要使用该路由，请启用后手动设为企业默认或分配给获准的应用，再核对正式和灰度实际选路。[路由操作](#instanceapply)
+3. 取得计费授权后，对已启用的动态模型做一次探测。探测只发一条固定短输入的非流式请求，回执不含上游回复文本。记录请求号。失败或结果不明时，按原请求号核销供应商账单，原请求不重发。[费用计算](#estimatetokencost)
+4. 在上游生成新凭据并保留旧 Key 有效，在后台轮换后探测并核对受影响模型，确认后到供应商处撤销旧 Key。后台轮换不会直接撤销上游凭据。失败时没有自动备用，回滚须在后台再次轮换至仍有效的 Key，并重新核对受影响的路由。
+5. 变更在用路由前，核对在途运行、队列任务及断点。受影响的绑定可能失效，已派发的调用仍可能计费。按原请求号对账，按需重新发布受影响的受保护知识版本以更新绑定。删除模型前，若它是默认路由则先切换默认路由，再迁移或清除使用该模型的应用覆盖并处理其他引用。删除供应商前先移除使用它的模型。[上线验收](sdk-rollout.md)
+
+## instance.manageModel
+
+用同租户已验证的管理员身份调用 `instance.manageModel(admin, cmd)`。通过 `POST /api/models` 提交 JSON 格式的 `cmd`，必须带上 `Content-Type: application/json`、与控制台同源的 `Origin`、与认证租户一致的 `X-Console-Tenant` 和 `Authorization: Bearer <admin-session-token>`。每条命令都提交 `type` 与当前控制台快照的 `version`，可从 `instance.view(admin)` 或 `GET /api/state` 获取。遇到 `REVISION_CONFLICT` 时先刷新并核对现状，再决定下一步。默认路由、应用分配和启停仍走 [`instance.apply`](#instanceapply)。
+
+| `type` | 除 `type` 和 `version` 外的字段 |
+| --- | --- |
+| `vendorCreate` | `id`、`name`、`protocol`、`apiKey`，仅 `openai` 可选 `baseURL` |
+| `vendorRename` | `id`、`name` |
+| `vendorRotate` | `id`、`apiKey` |
+| `vendorRemove` | `id` |
+| `modelCreate`、`modelUpdate` | `id`、`vendor`（供应商 ID，`modelUpdate` 须沿用原供应商）、`name`、`model`（上游模型 ID）、`rates`。可选 `apps`、`maxOutputTokens`、`timeoutMs`、`maxConcurrent`、`responseModels`、`tokenField` |
+| `modelRemove`、`modelProbe` | `id`（模型 ID） |
+
+`rates` 中填写 `inputPerMillion` 和 `outputPerMillion`。合同单列缓存读取价时填写 `cachedInputPerMillion`。省略 `apps` 时，租户内通过授权的应用均可使用该路由。OpenAI 兼容服务有指定输出上限字段要求时设置 `tokenField`。[网关字段](model-gateway.zh-CN.md#modelgatewayroute)
+
+`modelProbe` 受理后的成功或失败回执为 `{version, probe: {ok, requestId, app, latencyMs?, usage?, code?}}`。成功时返回 `latencyMs` 和 `usage`，失败时返回 `code`。预算对账使用 `nodeId = 'catalog-probe'` 和 `revision = 1`，`app` 取 `apps` 限制列表的第一项，省略 `apps` 时取 `'catalog-probe'`。
+
+## 手工验收清单
+
+记录候选提交号、目标租户、账号角色、路由 ID、请求号和脱敏回执。只在目标环境明确获准后进行可计费检查。
+
+- 省略配置时确认静态路由仍走原端点。在全部副本启用管理后，创建一个供应商及两个共用它的模型，核对各副本读取同一租户配置。
+- 确认普通成员、无权跨租户管理员、过期 `version` 和未授权的自定义根地址均被拒绝。核对回读、审计和日志无密钥值。
+- 核对企业默认、应用覆盖和路由启停，确认停用的模型不能探测，已分配的模型及仍有模型在用的供应商不能删除。
+- 对获准探测核对仅派发一次、回执无上游回复文本，按配置费率复算预估费用。启用预算的宿主还要核对动态应用调用在同一预算内预占和对账。
+- 在新旧 Key 均有效时演练轮换和回滚。按原单核对受影响的在途和队列任务，涉及受保护知识时在重新发布后核对绑定。
+
+此清单针对候选版本，实际供应商调用和计费待目标环境验收。
 
 ## 先用本机数据核对一次
 
@@ -99,4 +169,4 @@ const cost = estimateTokenCost(
 
 输入包含缓存读取。用量缺失，或缓存单价不同但缺少缓存计数时，返回 `null`。输入和输出之和不等于总量、缓存读取超过输入等非法数据会报错。
 
-`models.receipts` 只保留本企业最近 500 条随成功运行一起保存的 Agent 记录，含时间、应用、版本、请求号、节点、供应商、模型、用量、模拟标记和预估金额，不保存提示词和回复。一条记录可汇总多次模型调用。失败、中断、保存冲突和窗口外的用量需从供应商或宿主日志核对。面板不会自动扣款。需要硬预算时，在宿主执行器中先用 `reserve` 预占，再按可信回执用 `settle` 对账，详见[发布与预算](publishing.zh-CN.md)。
+`models.receipts` 保留本企业最近 500 条用量记录，包括随成功运行一起保存的 Agent 节点用量和成功的动态模型探测。Agent 记录含时间、应用、版本、请求号、节点、供应商、模型、用量、模拟标记和预估金额，不保存提示词和回复。一条记录可汇总多次模型调用。失败、中断、保存冲突和窗口外的用量需从供应商或宿主日志核对。面板显示预估费用。需要硬预算时使用 Studio 预算适配器，或在宿主执行器中先用 `reserve` 预占，再按可信回执用 `settle` 对账。[Studio 预算](studio-budget.zh-CN.md) · [发布与预算](publishing.zh-CN.md)

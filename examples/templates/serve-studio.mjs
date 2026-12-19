@@ -69,12 +69,18 @@ async function initialize() {
   } finally { connection.release(); await owner.end() }
 }
 
-async function authorization(store = memoryCheckpointStore()) {
+async function checkModelManagementKey(key) {
+  if (key !== undefined && key === await secret('workflow'))
+    throw Error('Model management requires a separate deployment secret')
+}
+
+async function authorization(store) {
   if (!local) {
     const { access } = await import('./studio-access.mjs')
     const hooks = await access({ tenant, admin, origin, publishOrigin, store, settings: JSON.parse(await secret('sessions')) })
     if (!['authenticate', 'authenticateApp', 'allow'].every(key => typeof hooks?.[key] === 'function'))
       throw Error('Missing session or authorization adapter')
+    await checkModelManagementKey(hooks.modelManagement?.key)
     return hooks
   }
   const keys = JSON.parse(await secret('sessions'))
@@ -84,8 +90,11 @@ async function authorization(store = memoryCheckpointStore()) {
   if (keys.resources) {
     const { bindResources } = await import('./studio-access.mjs')
     const allowed = new Set(keys.resources.grants.employee)
+    const resources = bindResources({ ...keys.resources, tenant, store, recovery: keys.recovery },
+      [keys.console, keys.app, keys.queueKey])
+    await checkModelManagementKey(resources.modelManagement?.key)
     return {
-      ...bindResources({ ...keys.resources, tenant, store, recovery: keys.recovery }),
+      ...resources,
       authenticate: token => token === keys.console ? { tenant, user: admin } : null,
       authenticateApp: token => token === keys.app ? { tenant, user: 'employee' } : null,
       allow: (who, app) => who.tenant === tenant && who.user === 'employee' && allowed.has(app),
@@ -109,15 +118,16 @@ async function checkDirectory() {
   const client = await pool('workflow')
   try {
     const store = postgresCheckpointStore({ tenant, pool: client })
-    const { consoleUsers, billing } = await authorization(store)
+    const { consoleUsers, billing, providers, modelManagement } = await authorization(store)
     await billing?.snapshot() // Refuse conflicting accounting policies before replacing a running service.
-    if (!consoleUsers) return // Custom adapters own their directory checks.
-    const instance = createEnterpriseConsole({ tenant, store })
-    for (const user of consoleUsers) {
+    const users = consoleUsers ?? (local && modelManagement ? [admin] : undefined)
+    if (!users) return // Custom adapters own their directory checks.
+    const instance = createEnterpriseConsole({ tenant, store, ...(modelManagement && { providers, modelManagement }) })
+    for (const user of users) {
       try {
-        const { members } = await instance.view({ tenant, user })
-        if (members.some(m => m.active && m.role === 'admin' && consoleUsers.includes(m.id))) return
-        break
+        // The administrator view verifies stored vendor credentials, including vendors with no routes.
+        const { role } = await instance.view({ tenant, user })
+        if (role === 'admin') return
       } catch (error) {
         if (error.code !== 'DENIED') throw error
       }
@@ -138,10 +148,10 @@ async function health(port, url) {
 }
 function host(store, access) {
   const { sso, authenticate, authenticateApp, allow, studio, providers, billing, apiKeys,
-    vectors, webhooks, schedules, queue, connectors, demoConnectors, localWebhookReceiver } = access
+    vectors, webhooks, schedules, queue, connectors, demoConnectors, localWebhookReceiver, modelManagement } = access
   return createStudioHost({
     origin, publishOrigin, sso, authenticate, authenticateApp, allow,
-    tenants: [{ name: tenant, tenant, store, studio, providers, billing, apiKeys,
+    tenants: [{ name: tenant, tenant, store, studio, providers, billing, apiKeys, modelManagement,
       vectors, webhooks, schedules, queue, connectors, demoConnectors, localWebhookReceiver }],
   })
 }
@@ -207,8 +217,10 @@ async function serve() {
 try {
   if (process.argv[2] === 'init') await initialize()
   // Validate host wiring before replacing the live service. No workers or listeners.
-  else if (process.argv[2] === 'check') host(memoryCheckpointStore(), await authorization())
-  else if (process.argv[2] === 'directory') await checkDirectory()
+  else if (process.argv[2] === 'check') {
+    const store = memoryCheckpointStore()
+    host(store, await authorization(store))
+  } else if (process.argv[2] === 'directory') await checkDirectory()
   else if (process.argv[2] === 'health') await Promise.all([health(8080, origin), health(8081, publishOrigin)])
   else if (['budget', 'receipt', 'reconcile', 'revoke-user', 'knowledge-access'].includes(process.argv[2])) await operate(process.argv[2])
   else if (!process.argv[2] || process.argv[2] === 'serve') await serve()

@@ -86,7 +86,8 @@ function prepare(value) {
       ({ clientId, clientSecret, users: { [subject]: member } })
     sessions.sso = { ...identity, console: client(manager, admin), app: client(employee, user) }
   }
-  const data = local ? (sessions.resources ??= { grants: {} }) : sessions
+  if (local && !current) sessions.resources = { grants: {}, modelManagement: { key: randomBytes(32).toString('hex') } }
+  const data = local ? sessions.resources : sessions
   if (current && !overview().users.includes(user)) fail('仅可为已有映射的员工新增配置。')
   const scoped = row => Array.isArray(row.apps) && row.apps.length === 1 && row.apps[0] === app
   const oneUser = rows => Array.isArray(rows) && rows.length === 1 && rows[0]?.user === user
@@ -111,10 +112,12 @@ function prepare(value) {
   const previous = Object.hasOwn(data.grants, user) ? data.grants[user] : []
   data.grants = { ...data.grants, [user]: [...new Set([...previous, app])] }
   const store = memoryCheckpointStore()
-  const hooks = local ? bindResources({ ...data, tenant, store, recovery: sessions.recovery })
+  const hooks = local ? bindResources({ ...data, tenant, store, recovery: sessions.recovery },
+    [sessions.console, sessions.app, sessions.queueKey])
     : access({ ...settings, store, settings: sessions })
   // Use production parsers and registration rules. Nothing is published or invoked.
-  createEnterpriseConsole({ tenant, store, studio: hooks.studio, providers: hooks.providers, connectors: hooks.connectors })
+  createEnterpriseConsole({ tenant, store, studio: hooks.studio, providers: hooks.providers,
+    connectors: hooks.connectors, modelManagement: hooks.modelManagement })
   return { settings, sessions, ports: p, result: {
     tenant, app, user, mode, ref: source.ref, route: route?.id ?? existingRoute, connector: connector?.id,
   } }

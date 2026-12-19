@@ -53,8 +53,8 @@ export function createStudioHost({
 }) {
   if (typeof allow !== 'function') throw new AppError('INVALID_INPUT')
   const slots = tenants.map(({ name, tenant, store, studio, providers, billing, apiKeys, templateRecipients,
-    vectors, webhooks, schedules, queue: config, connectors, demoConnectors, localWebhookReceiver }) => {
-    const instance = createEnterpriseConsole({ tenant, store, studio, providers, apiKeys,
+    vectors, webhooks, schedules, queue: config, connectors, demoConnectors, localWebhookReceiver, modelManagement }) => {
+    const instance = createEnterpriseConsole({ tenant, store, studio, providers, apiKeys, modelManagement,
       templateRecipients, vectors, webhooks, connectors, demoConnectors, localWebhookReceiver })
     const onError = error => console.error('Studio worker', tenant, error.code)
     const scheduler = schedules === true ? createStudioScheduler({ console: instance, store, allow, onError }) : undefined

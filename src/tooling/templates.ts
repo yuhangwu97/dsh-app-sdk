@@ -53,6 +53,7 @@ async function snapshotRuntime(file: string) {
     'apps/console/directory.css',
     'apps/console/costs.js',
     'apps/console/costs.css',
+    'apps/console/model-catalog.js',
     'apps/console/market.js',
     'apps/console/market.css',
     'apps/console/designer.js',

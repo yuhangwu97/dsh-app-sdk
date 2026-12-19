@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
 import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
@@ -21,7 +21,9 @@ import { packStudioTemplate, recipients, shelf, templateActions } from './exchan
 export type { LibraryInspection, LibraryInspectionResult } from './library.js'
 export type { StudioExtension } from './extensions.js'
 export { packStudioTemplate, parseStudioTemplate, type StudioTemplate } from './exchange.js'
-import { modelCenter, modelData, type StudioProvider } from './cost.js'
+import { modelCenter, modelCostReceipt, modelData, type StudioProvider } from './cost.js'
+import { catalogAction, createModelCatalog, modelCatalog, type ModelManagementOptions } from './model-catalog.js'
+export type { ModelManagementOptions } from './model-catalog.js'
 import {
   studioRuntime, studioData, install, flow, grant as pluginGrant, preview, invocation,
   type StudioInvocation, type StudioOptions, type StudioPreview,
@@ -92,6 +94,11 @@ const charge = z.strictObject({
   reserved: z.int().positive(),
   billed: amount.nullable(),
 })
+const probeCode = z.enum([
+  'ABORTED', 'DENIED', 'INVALID_INPUT', 'INVALID_OUTPUT', 'MISSING_RECEIPT',
+  'MODEL_LIMIT', 'MODEL_UNAVAILABLE', 'NOT_CONFIGURED', 'QUOTA_EXCEEDED',
+  'REVISION_CONFLICT', 'RUNTIME_FAILED', 'TENANT_BUSY',
+])
 const event = z.strictObject({
   actor: id,
   keyId: apiKeyId.optional(), keyApp: id.optional(), keyUser: id.optional(),
@@ -106,12 +113,15 @@ const event = z.strictObject({
   percent: percent.optional(),
   recipient: id.optional(), enabled: z.boolean().optional(),
   provider: id.nullable().optional(),
+  requestId: id.optional(), code: probeCode.optional(),
   action: z.enum([
     'saveDocument', 'removeDocument', 'saveTemplate', 'importTemplate', 'installTemplate', 'shareTemplate', 'removeTemplate',
     'webhookToggle', 'webhookTest', 'webhookRetry', 'quota', 'pause', 'resume', 'keyCreate', 'keyRotate', 'keyRevoke',
     'bootstrap', 'install', 'draft', 'publish', 'grant', 'revoke', 'unpublish', 'run',
     'pluginInstall', 'pluginUpgrade', 'pluginRemove', 'pluginLock',
     'provider', 'providerToggle', 'appProvider', 'rollout', 'promote', 'cancelRollout', 'rollback',
+    'vendorCreate', 'vendorRename', 'vendorRotate', 'vendorRemove', 'modelCreate', 'modelUpdate', 'modelRemove',
+    'modelProbe', 'modelProbeSuccess', 'modelProbeFailure',
     'member',
     'app',
     'approve',
@@ -146,6 +156,7 @@ const state = seed.extend({
   library: libraryData.default({ revision: 0, documents: [] }),
   templates: shelf.default([]),
   models: modelData.default({ changedAtVersion: 0, receipts: [] }),
+  modelCatalog: modelCatalog.optional(),
   studio: studioData.default({ grants: [], installed: [] }),
   report: z.unknown(),
 })
@@ -153,10 +164,11 @@ type Data = z.infer<typeof state>
 type RunWrite = { signal: AbortSignal; checkpoint?: Recovery }
 type Installation = Data['studio']['installed'][number]
 type Release = NonNullable<Installation['release']>
-type ReleaseEvent = Pick<z.infer<typeof event>, 'pluginVersion' | 'pluginPin' | 'locked' | 'revision' | 'sourceRevision' | 'percent' | 'recipient' | 'enabled' | 'provider' | 'keyId' | 'keyApp' | 'keyUser'>
+type EventDetails = Pick<z.infer<typeof event>, 'pluginVersion' | 'pluginPin' | 'locked' | 'revision' | 'sourceRevision' | 'percent' | 'recipient' | 'enabled' | 'provider' | 'keyId' | 'keyApp' | 'keyUser' | 'requestId' | 'code'>
 export type ConsolePolicy = z.infer<typeof policy>
 export type ConsoleSeed = z.input<typeof seed>
 export type ConsoleAction = z.input<typeof action>
+export type ConsoleModelAction = z.input<typeof catalogAction>
 export type ConsoleSubmission = z.input<typeof submission>
 export type ConsoleMember = z.infer<typeof member>
 
@@ -202,6 +214,10 @@ function enforceBudget(data: Data, additional = 0) {
 function requireRunning(data: Data) {
   if (data.policy.paused) deny()
 }
+function usesModel(step: Release['steps'][number]): boolean {
+  return step.kind === 'subflow' ? step.steps.some(usesModel)
+    : step.kind === 'agent' || step.kind === 'team' || step.kind === 'knowledgeAnswer'
+}
 function totals(data: Data) {
   const apps = data.apps.map((app) => ({ ...app, held: 0, spent: 0 }))
   const map = new Map(apps.map((a) => [a.id, a]))
@@ -228,12 +244,28 @@ function checkedReport(input: unknown) {
 }
 
 /** One store-bound tenant. Only the trusted backend may bootstrap or supply a principal. */
-export function createEnterpriseConsole(options: { tenant: string; store: CheckpointStore; studio?: StudioOptions; providers?: readonly StudioProvider[]; templateRecipients?: readonly string[]; apiKeys?: boolean; vectors?: LibraryVectorOptions; webhooks?: StudioWebhooks; localWebhookReceiver?: boolean; connectors?: readonly StudioConnectorBinding[]; demoConnectors?: boolean }) {
+export function createEnterpriseConsole(options: { tenant: string; store: CheckpointStore; studio?: StudioOptions; providers?: readonly StudioProvider[]; modelManagement?: ModelManagementOptions; templateRecipients?: readonly string[]; apiKeys?: boolean; vectors?: LibraryVectorOptions; webhooks?: StudioWebhooks; localWebhookReceiver?: boolean; connectors?: readonly StudioConnectorBinding[]; demoConnectors?: boolean }) {
   const keysEnabled = options.apiKeys === true
   const tenant = valid(id, options.tenant)
   const targets = valid(recipients, options.templateRecipients ?? [])
   if (targets.includes(tenant)) throw new AppError('INVALID_INPUT')
-  const center = modelCenter(options.providers)
+  const staticCenter = modelCenter(options.providers)
+  const catalog = options.modelManagement === undefined ? undefined
+    : createModelCatalog(tenant, options.modelManagement, options.providers ?? [])
+  const modelSnapshots = new WeakMap<Data, ReturnType<typeof staticCenter.withManaged>>()
+  function availableCatalog(configured: NonNullable<Data['modelCatalog']>) {
+    return { ...configured, routes: configured.routes.filter(route => !staticCenter.has(route.id)) }
+  }
+  function modelsFor(data: Data) {
+    const configured = data.modelCatalog
+    if (!configured?.routes.length) return staticCenter
+    const cached = modelSnapshots.get(data)
+    if (cached) return cached
+    const ids = new Set(configured.routes.map(route => route.id))
+    const center = staticCenter.withManaged(ids, catalog ? catalog.providers(availableCatalog(configured)) : [])
+    modelSnapshots.set(data, center)
+    return center
+  }
   const connectors = createStudioConnectors({ tenant, bindings: options.connectors, demo: options.demoConnectors })
   const receiptReads = new Map<string, readonly string[] | 'demo'>()
   for (const { kind, binding } of connectors.catalog) {
@@ -256,7 +288,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     actor: string,
     action: z.infer<typeof event>['action'],
     target: string,
-    release?: ReleaseEvent,
+    release?: EventDetails,
   ) {
     const changed = action === 'quota' || action === 'pause' || action === 'resume'
     data.events.unshift({
@@ -277,7 +309,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       library: { revision: 0, documents: [] },
       webhooks: { disabled: [], queue: [], evicted: 0 },
       templates: [], runs: [], apiKeys: [],
-      models: { provider: center.initial, changedAtVersion: 0, receipts: [] },
+      models: { provider: staticCenter.initial, changedAtVersion: 0, receipts: [] },
       studio: { grants: [], installed: [] },
       report: null,
     }
@@ -365,7 +397,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     }, guard, run)
   }
   function current(data: Data, item: Installation, release: Release) {
-    if (release.knowledgePin && center.knowledgeBinding(data.models, item.id) !== release.knowledgePin.modelBinding)
+    if (release.knowledgePin && modelsFor(data).knowledgeBinding(data.models, item.id) !== release.knowledgePin.modelBinding)
       return false
     return studio.current({ ...item, release }, data.studio)
   }
@@ -373,7 +405,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     const snapshot = studio.view(data.studio, data.apps)
     const installed = snapshot.installed.map((row, i) => {
       const item = data.studio.installed[i]
-      const modelBinding = center.knowledgeBinding(data.models, item.id)
+      const modelBinding = modelsFor(data).knowledgeBinding(data.models, item.id)
       const describe = (release: Release) => ({
         revision: release.revision,
         steps: release.steps,
@@ -412,7 +444,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       templates: role === 'admin' ? data.templates : undefined,
       ...(keysEnabled && role === 'admin' ? { apiKeys: apiKeyList(data.apiKeys) } : {}),
       templateRecipients: role === 'admin' ? [...targets] : undefined,
-      models: center.view(data.models),
+      models: modelsFor(data).view(data.models),
+      ...(role === 'admin' && catalog && { modelCatalog: catalog.view(data.modelCatalog ?? { vendors: [], routes: [] }) }),
       studio: versionView(data, role === 'admin'),
       report: data.report === null ? null : checkedReport(data.report),
     }
@@ -445,6 +478,118 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     return { ...receipt, version }
   }
 
+  async function manageModel(who: Principal, input: ConsoleModelAction, guard?: () => Promise<void>, signal?: AbortSignal) {
+    const manager = catalog ?? deny()
+    const cmd = valid(catalogAction, input)
+    const p = identity(who)
+    if (cmd.type === 'modelProbe') return probeModel(p, cmd, manager, guard, signal)
+    const version = await write(p, (data, user) => {
+      if (user.role !== 'admin') deny()
+      requireRunning(data)
+      if (data.version !== cmd.version) conflict()
+      const { models } = data
+      if (cmd.type === 'modelCreate' || cmd.type === 'modelRemove') {
+        if (staticCenter.has(cmd.id) || models.provider === cmd.id ||
+            models.overrides?.some(row => row.provider === cmd.id)) conflict()
+      }
+      if (cmd.type === 'modelCreate' && (models.disabled?.includes(cmd.id) ||
+          (models.receipts.some(row => row.provider === cmd.id) &&
+           !data.events.some(row => row.action === 'modelRemove' && row.target === cmd.id)))) conflict()
+      const configured = data.modelCatalog ??= { vendors: [], routes: [] }
+      manager.change(configured, cmd)
+      if (cmd.type === 'modelRemove' && models.disabled?.includes(cmd.id)) {
+        const disabled = models.disabled.filter(id => id !== cmd.id)
+        if (disabled.length) models.disabled = disabled
+        else delete models.disabled
+      }
+      if (cmd.type === 'modelUpdate') staticCenter.touchRoute(models, cmd.id, data.version + 1)
+      if (cmd.type === 'vendorRotate') {
+        for (const route of configured.routes) {
+          if (route.vendor === cmd.id) staticCenter.touchRoute(models, route.id, data.version + 1)
+        }
+      }
+      if (cmd.type === 'modelCreate' || cmd.type === 'modelUpdate' || cmd.type === 'vendorRotate') modelsFor(data)
+      record(data, user.id, cmd.type, cmd.id)
+    }, guard)
+    await guard?.()
+    const { data } = await load()
+    if (access(data, p).role !== 'admin') deny()
+    requireRunning(data)
+    return { version }
+  }
+
+  async function probeModel(
+    p: Principal,
+    cmd: Extract<ConsoleModelAction, { type: 'modelProbe' }>,
+    manager: NonNullable<typeof catalog>,
+    guard?: () => Promise<void>,
+    caller?: AbortSignal,
+  ) {
+    const deadline = AbortSignal.timeout(125000)
+    const signal = caller ? AbortSignal.any([caller, deadline]) : deadline
+    const requestId = randomUUID()
+    async function checkSession() {
+      if (signal.aborted) throw new AppError('ABORTED')
+      await guard?.()
+      if (signal.aborted) throw new AppError('ABORTED')
+    }
+    function requireProbe(data: Data) {
+      requireRunning(data)
+      if (access(data, p).role !== 'admin' || data.models.disabled?.includes(cmd.id) || staticCenter.has(cmd.id)) deny()
+      const configured = data.modelCatalog ?? deny()
+      const route = configured.routes.find(row => row.id === cmd.id) ?? deny()
+      return { configured, route }
+    }
+    let claim!: ReturnType<typeof requireProbe>
+    const claimedVersion = await write(p, data => {
+      claim = requireProbe(data)
+      if (data.version !== cmd.version) conflict()
+      record(data, p.user, 'modelProbe', cmd.id, { requestId })
+    }, checkSession)
+    const app = claim.route.apps?.[0] ?? 'catalog-probe'
+    function requireCurrent(data: Data) {
+      requireProbe(data)
+      if (data.version !== claimedVersion) conflict()
+    }
+    const checkAccess = async () => {
+      await checkSession()
+      requireCurrent((await load()).data)
+      if (signal.aborted) throw new AppError('ABORTED')
+    }
+    try {
+      await checkAccess()
+      const result = await manager.probe(availableCatalog(claim.configured), cmd.id, p, signal, checkAccess, requestId)
+      await checkAccess()
+      const latency = amount.safeParse(result.latencyMs)
+      if (result.app !== app || result.requestId !== requestId || !latency.success) throw new AppError('INVALID_OUTPUT')
+      const receipt = modelCostReceipt({ ...claim.route, demo: false },
+        { app, revision: 1, requestId, nodeId: 'catalog-probe' }, result.usage)
+      if (!receipt.usage) throw new AppError('MISSING_RECEIPT')
+      const version = await write(p, data => {
+        requireCurrent(data)
+        data.models.receipts = [receipt, ...data.models.receipts].slice(0, 500)
+        record(data, p.user, 'modelProbeSuccess', cmd.id, { requestId })
+      }, checkSession)
+      return { version, probe: { ok: true as const, latencyMs: latency.data, usage: receipt.usage, requestId, app } }
+    } catch (error) {
+      const parsed = error instanceof AppError && probeCode.safeParse(error.code)
+      const code = signal.aborted ? 'ABORTED' : parsed && parsed.success ? parsed.data : 'RUNTIME_FAILED'
+      let version = claimedVersion
+      // The committed claim authorizes a sanitized outcome even if the caller loses access.
+      try {
+        const { raw, data } = await load()
+        version = data.version
+        if (!(error instanceof CommitUncertain) && data.events.some(row =>
+          row.action === 'modelProbe' && row.actor === p.user && row.target === cmd.id && row.requestId === requestId)) {
+          record(data, p.user, 'modelProbeFailure', cmd.id, { requestId, code })
+          data.version++
+          if (await store.compareAndSwap(key, raw, JSON.stringify(valid(state, data))) === true) version = data.version
+        }
+      } catch { /* The original claim remains the audit record if storage is unavailable. */ }
+      return { version, probe: { ok: false as const, code, requestId, app } }
+    }
+  }
+
   async function apply(who: Principal, input: ConsoleAction, guard?: () => Promise<void>) {
     const cmd = valid(action, input)
     let failed: string | undefined
@@ -452,7 +597,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     function pinKnowledge(data: Data, app: string, steps: Installation['steps']) {
       const source = studio.knowledgePin(steps, app)
       if (!source) return
-      const modelBinding = center.knowledgeBinding(data.models, app)
+      const modelBinding = modelsFor(data).knowledgeBinding(data.models, app)
       if (!modelBinding) throw new AppError('NOT_CONFIGURED', 'Knowledge answer model route')
       return { ...source, modelBinding }
     }
@@ -539,18 +684,18 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
           }
           case 'provider':
             requireRunning(data)
-            center.choose(data.models, cmd.id, data.version + 1)
+            modelsFor(data).choose(data.models, cmd.id, data.version + 1)
             record(data, user.id, 'provider', cmd.id)
             break
           case 'providerToggle':
             if (cmd.enabled) requireRunning(data)
-            center.toggle(data.models, cmd.id, cmd.enabled, data.version + 1)
+            modelsFor(data).toggle(data.models, cmd.id, cmd.enabled, data.version + 1)
             record(data, user.id, cmd.type, cmd.id, { enabled: cmd.enabled })
             break
           case 'appProvider':
             requireRunning(data)
             if (!data.studio.installed.some(item => item.id === cmd.app)) throw new AppError('INVALID_INPUT')
-            center.chooseApp(data.models, cmd.app, cmd.id, data.version + 1)
+            modelsFor(data).chooseApp(data.models, cmd.app, cmd.id, data.version + 1)
             record(data, user.id, cmd.type, cmd.app, { provider: cmd.id })
             break
           case 'quota': {
@@ -624,6 +769,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
             const template = studio.catalog.find(t => t.id === cmd.template)
             if (!template) throw new AppError('INVALID_INPUT')
             if (data.apps.some(a => a.id === cmd.id)) conflict()
+            const center = modelsFor(data)
             data.apps.push({ id: cmd.id, name: cmd.name, enabled: true, budget: cmd.budget })
             const steps = cmd.knowledge
               ? [{ kind: 'knowledgeAnswer' as const, knowledgeRef: cmd.knowledge.ref, label: '受保护知识问答', instruction: '' }]
@@ -864,6 +1010,11 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       if (data.version !== request.version) conflict()
       studio.dependencies(request.steps, data.studio)
       studio.knowledgePin(request.steps, request.id)
+      const provider = data.models.overrides?.find(row => row.app === request.id)?.provider ?? data.models.provider
+      if (request.steps.some(usesModel) && data.modelCatalog?.routes.some(route => route.id === provider)) {
+        const model = modelsFor(data).select(data.models, request.id)
+        if (model.error) throw new AppError(model.error)
+      }
       return data
     }
     const data = await check()
@@ -932,10 +1083,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     if (access(data, owner).role !== 'admin' || access(data, member).role !== 'member') deny()
     const release = publishedRelease(data, member, app)
     const item = data.studio.installed.find(i => i.id === app)!
-    function usesModel(step: Release['steps'][number]): boolean {
-      return step.kind === 'subflow' ? step.steps.some(usesModel)
-        : step.kind === 'agent' || step.kind === 'team' || step.kind === 'knowledgeAnswer'
-    }
+    const center = modelsFor(data)
     const model = release.steps.some(usesModel) ? center.select(data.models, app) : undefined
     const route = model?.route?.info ?? model?.error
     if (model?.error) throw new AppError(model.error)
@@ -976,6 +1124,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       : step.kind === 'retrieve' && step.source === 'library')
     if (request.lookupId && !active.steps.some(step => step.kind === 'knowledgeAnswer' && step.lookup))
       throw new AppError('INVALID_INPUT')
+    const center = modelsFor(data)
     const model = center.select(data.models, request.id)
     const modelBinding = center.checkpointBinding(model, request.id)
     const meter = center.begin(model, active.revision, request.checkpoint)
@@ -984,9 +1133,10 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     // Brief revocations must still interrupt slow calls even if access was restored by the next check.
     const ensureCurrent = (next: Data) => {
       if (usesLibrary && next.library.revision !== data.library.revision) deny()
-      const selected = center.select(next.models, request.id)
-      if (selected.version !== model.version || selected.route !== model.route || selected.error !== model.error ||
-          center.checkpointBinding(selected, request.id) !== modelBinding) deny()
+      const nextCenter = modelsFor(next)
+      const selected = nextCenter.select(next.models, request.id)
+      if (selected.version !== model.version || selected.route?.info.id !== model.route?.info.id ||
+          selected.error !== model.error || nextCenter.checkpointBinding(selected, request.id) !== modelBinding) deny()
       const item = next.studio.installed.find(i => i.id === request.id)
       const restricted = next.lastRestrictions?.find(m => m.id === p.user)
       if (next.lastPause !== data.lastPause || (item?.lastDisabled ?? 0) > data.version ||
@@ -1108,6 +1258,6 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       await active
     }
   }
-  return Object.freeze({ tenant, queueScope, recoveryEnabled: !!options.studio?.recovery, startWebhooks, receiveWebhook, flushWebhooks, bootstrap, inspect, sharedTemplates, view, apply, submit, decision, grant, reserve, settle, runStudio, runPublished, manageApiKey, runWithApiKey })
+  return Object.freeze({ tenant, queueScope, recoveryEnabled: !!options.studio?.recovery, startWebhooks, receiveWebhook, flushWebhooks, bootstrap, inspect, sharedTemplates, view, apply, submit, decision, grant, reserve, settle, runStudio, runPublished, manageApiKey, manageModel, runWithApiKey })
 }
 export type EnterpriseConsole = ReturnType<typeof createEnterpriseConsole>

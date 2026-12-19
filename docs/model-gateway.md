@@ -54,7 +54,7 @@ When provisioning from a Node.js script, pass `gateway.providers` to [onboard](o
 
 ## ModelGatewayRoute
 
-Supply 1–32 routes per tenant. Tenant, route and app IDs use 1–64 letters, digits, hyphens or underscores. Only trusted server configuration may define routes.
+Supply 1–32 routes per tenant. Tenant, route and app IDs use 1–64 letters, digits, hyphens or underscores. Define static routes in trusted server configuration. The v0.9.0 candidate also supports tenant administrators managing dynamic vendors and models once the deployment operator enables the feature. [Enterprise model management](model-center.md#enable-model-management)
 
 | Field | Contract |
 | --- | --- |
@@ -119,4 +119,4 @@ const routes = [
 | `ABORTED`, `MODEL_UNAVAILABLE` | Cancellation, deadline, network issue or upstream failure. Check certificates, egress policy and provider records |
 | `MISSING_RECEIPT`, `INVALID_OUTPUT` | Missing `usage` or `usageMetadata`, or an unexpected model, text, finish reason or count. Input and output counts must be positive integers that add up to the total. Cache hits may be zero and cannot exceed input |
 
-The model center keeps the latest 500 receipts committed with successful runs, displaying the configured model ID. Input includes cache hits. If the cache rate differs and hit counts are missing, the estimate is unknown. See [cost estimation](model-center.md#estimatetokencost). A provider may bill requests that timed out, lost access or failed in a later step or storage write. Reconcile the original request before submitting again. The gateway does not reserve or debit enterprise budgets automatically.
+The model center keeps the latest 500 usage records. A static route's receipt is saved with a successful run and displays the configured model ID. Input includes cache hits. If the cache rate differs and hit counts are missing, the estimate is unknown. See [cost estimation](model-center.md#estimatetokencost). A provider may bill requests that timed out, lost access or failed in a later step or storage write. Reconcile the original request before submitting again. The gateway does not reserve or debit enterprise budgets automatically.

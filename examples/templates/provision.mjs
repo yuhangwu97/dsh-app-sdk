@@ -6,7 +6,7 @@ const hex = () => randomBytes(32).toString('hex')
 export function freshSessions(mode, admin) {
   if (mode === 'local') return { console: hex(), app: hex(), recovery: hex(), queueKey: hex() }
   return {
-    sharedSso: { key: hex() }, recovery: hex(),
+    sharedSso: { key: hex() }, recovery: hex(), modelManagement: { key: hex() },
     sso: {
       issuer: '', authorizationEndpoint: '', tokenEndpoint: '', jwksUri: '',
       console: { clientId: '', clientSecret: '', users: { '': admin } },

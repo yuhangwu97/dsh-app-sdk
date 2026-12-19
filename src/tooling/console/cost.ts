@@ -52,11 +52,28 @@ export const modelData = z.strictObject({
 })
 type ModelData = z.infer<typeof modelData>
 
-export function modelCenter(providers: readonly StudioProvider[] = []) {
+type Route = {
+  info: z.infer<typeof registration>
+  execute: StudioProvider['execute']
+  binding?: StudioProvider['knowledgeBinding']
+}
+
+export function modelCostReceipt(
+  { id: provider, model, demo, rates }: Route['info'],
+  context: Pick<z.infer<typeof receipt>, 'app' | 'revision' | 'requestId' | 'nodeId'>,
+  reportedUsage: unknown,
+) {
+  const parsed = usage.nullable().safeParse(reportedUsage)
+  if (!parsed.success) throw new AppError('INVALID_OUTPUT')
+  let estimate
+  try { estimate = estimateTokenCost(parsed.data, rates) }
+  catch { throw new AppError('INVALID_OUTPUT') }
+  return { ...context, at: new Date().toISOString(), provider, model, demo, usage: parsed.data, estimate }
+}
+
+function registerProviders(providers: readonly StudioProvider[]) {
   if (!Array.isArray(providers) || providers.length > 32) throw new AppError('INVALID_INPUT')
-  const directory = new Map<string, {
-    info: z.infer<typeof registration>; execute: StudioProvider['execute']; binding?: StudioProvider['knowledgeBinding']
-  }>()
+  const directory = new Map<string, Route>()
   for (const provider of providers) {
     // Allowlist public fields. Never serialize the host's credentials or executable.
     const result = registration.safeParse(provider)
@@ -68,6 +85,28 @@ export function modelCenter(providers: readonly StudioProvider[] = []) {
       info: result.data, execute: provider.execute.bind(provider), binding: provider.knowledgeBinding?.bind(provider),
     })
   }
+  return directory
+}
+
+export function modelCenter(providers: readonly StudioProvider[] = []) {
+  const staticRoutes = registerProviders(providers)
+  return {
+    ...modelDirectory(staticRoutes),
+    has: (id: string) => staticRoutes.has(id),
+    withManaged(ids: ReadonlySet<string>, providers: readonly StudioProvider[]) {
+      const directory = new Map(staticRoutes)
+      for (const id of ids) directory.delete(id)
+      for (const [id, route] of registerProviders(providers)) {
+        if (!ids.has(id)) throw new AppError('INVALID_INPUT')
+        // A host configuration change must not repurpose an existing managed ID.
+        if (!staticRoutes.has(id)) directory.set(id, route)
+      }
+      return modelDirectory(directory, ids.size > 0)
+    },
+  }
+}
+
+function modelDirectory(directory: ReadonlyMap<string, Route>, hasManaged = false) {
   function view(data: ModelData) {
     const { appVersions, ...publicData } = data
     return {
@@ -93,6 +132,12 @@ export function modelCenter(providers: readonly StudioProvider[] = []) {
     if (previous) previous.version = version
     else versions.push({ app, version })
   }
+  function touchRoute(data: ModelData, id: string, version: number) {
+    if (data.provider === id) data.changedAtVersion = version
+    for (const row of data.overrides ?? []) {
+      if (row.provider === id) touchApp(data, row.app, version)
+    }
+  }
   function toggle(data: ModelData, id: string, enabled: boolean, version: number) {
     if (!directory.has(id)) throw new AppError('INVALID_INPUT')
     const disabled = data.disabled ?? []
@@ -101,10 +146,7 @@ export function modelCenter(providers: readonly StudioProvider[] = []) {
     if (!enabled) data.disabled = [...disabled, id]
     else if (disabled.length > 1) data.disabled = disabled.filter(provider => provider !== id)
     else delete data.disabled
-    if (data.provider === id) data.changedAtVersion = version
-    for (const row of data.overrides ?? []) {
-      if (row.provider === id) touchApp(data, row.app, version)
-    }
+    touchRoute(data, id, version)
   }
   function chooseApp(data: ModelData, app: string, id: string | null, version: number) {
     if (id !== null) {
@@ -127,7 +169,7 @@ export function modelCenter(providers: readonly StudioProvider[] = []) {
     const version = Math.max(override ? 0 : data.changedAtVersion,
       data.appVersions?.find(row => row.app === app)?.version ?? 0)
     const route = id === undefined ? undefined : available(data, id)
-    if (!route) return { version, error: id !== undefined || directory.size > 0 ? 'NOT_CONFIGURED' as const : undefined }
+    if (!route) return { version, error: id !== undefined || directory.size > 0 || hasManaged ? 'NOT_CONFIGURED' as const : undefined }
     if (!allows(route.info, app)) return { version, error: 'DENIED' as const }
     return { version, route }
   }
@@ -154,18 +196,12 @@ export function modelCenter(providers: readonly StudioProvider[] = []) {
     const records: ModelData['receipts'] = []
     async function execute(ctx: StudioContext) {
       if (!route) throw new AppError(error ?? 'NOT_CONFIGURED')
-      const { id: provider, model, rates, demo } = route.info
       const { app, requestId, nodeId } = ctx
       await ctx.checkAccess()
       const result = await route.execute(ctx, run)
       await ctx.checkAccess()
-      const parsed = usage.nullable().safeParse(result?.usage)
-      if (!parsed.success || typeof result?.text !== 'string') throw new AppError('INVALID_OUTPUT')
-      let estimate
-      try { estimate = estimateTokenCost(parsed.data, rates) }
-      catch { throw new AppError('INVALID_OUTPUT') }
-      records.push({ at: new Date().toISOString(), app, revision, requestId, nodeId,
-        provider, model, demo, usage: parsed.data, estimate })
+      if (typeof result?.text !== 'string') throw new AppError('INVALID_OUTPUT')
+      records.push(modelCostReceipt(route.info, { app, revision, requestId, nodeId }, result.usage))
       return result.text
     }
     function commit(next: ModelData) {
@@ -173,5 +209,6 @@ export function modelCenter(providers: readonly StudioProvider[] = []) {
     }
     return { execute, commit, records }
   }
-  return { view, choose, toggle, chooseApp, select, begin, knowledgeBinding, checkpointBinding, initial: directory.keys().next().value }
+  return { view, choose, toggle, chooseApp, touchRoute, select, begin, knowledgeBinding, checkpointBinding,
+    initial: directory.keys().next().value }
 }

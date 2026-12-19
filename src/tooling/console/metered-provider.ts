@@ -37,6 +37,7 @@ function hash(parts: readonly unknown[]) {
 export function createStudioBudget(options: Pick<BudgetOptions, 'tenant' | 'store'> & {
   providers: readonly StudioProvider[]
   budget: StudioBudgetConfig
+  managedRoutes?: boolean
 }) {
   const { tenant, store, budget, providers } = options
   const settings = z.strictObject({
@@ -45,7 +46,8 @@ export function createStudioBudget(options: Pick<BudgetOptions, 'tenant' | 'stor
     departments: z.record(registration.shape.id, z.string().min(1).max(160)
       .refine(s => s.trim() === s && !/[\p{C}]/u.test(s))).optional(),
   }).safeParse(budget)
-  if (!settings.success || !Array.isArray(providers) || !providers.length || providers.length > 32)
+  if (!settings.success || !Array.isArray(providers) || providers.length > 32 ||
+      (!providers.length && options.managedRoutes !== true))
     throw new AppError('INVALID_INPUT')
   const { period, ceiling, reserve } = settings.data
   const ledger = createBudget({ tenant, store, period, ceiling, limits: budget.limits })

@@ -72,6 +72,7 @@ const files = new Map([
   ['/directory.css', ['directory.css', 'text/css']],
   ['/costs.js', ['costs.js', 'text/javascript']],
   ['/costs.css', ['costs.css', 'text/css']],
+  ['/model-catalog.js', ['model-catalog.js', 'text/javascript']],
   ['/exchange.js', ['exchange.js', 'text/javascript']],
   ['/exchange.css', ['exchange.css', 'text/css']],
   ['/webhooks.js', ['webhooks.js', 'text/javascript']],
@@ -153,12 +154,14 @@ function handler(
       const inspect = req.url === '/api/library/inspect' && req.method === 'POST'
       const offers = req.url === '/api/templates/offers' && req.method === 'POST'
       const keys = req.url === '/api/keys' && req.method === 'POST'
+      const models = req.url === '/api/models' && req.method === 'POST'
+      if (models && req.headers.origin !== origin) return reply(403, { code: 'DENIED' })
       const schedule = req.url === '/api/schedules' && req.method === 'POST'
       const fileImport = req.url === '/api/library/import' && req.method === 'POST'
       const queue = req.url === '/api/queue' && req.method === 'POST'
       const metrics = req.url === '/api/observability' && req.method === 'POST'
       const budget = req.url === '/api/budget' && req.method === 'POST'
-      if (!budget && !metrics && !queue && !fileImport && !schedule && !keys && !write && !run && !inspect && !offers && !(req.url === '/api/state' && req.method === 'GET'))
+      if (!budget && !metrics && !queue && !fileImport && !schedule && !keys && !write && !run && !inspect && !offers && !models && !(req.url === '/api/state' && req.method === 'GET'))
         return reply(404, { code: 'NOT_FOUND' })
       const authHeaders = req.headersDistinct.authorization
       const token = authHeaders?.length === 1
@@ -167,7 +170,7 @@ function handler(
       if (!token || token.startsWith(keyPrefix)) return reply(401, { code: 'DENIED' })
       const deadline = AbortSignal.timeout(write ? 190000 : schedule || inspect || fileImport ? 65000 : 15000)
       const controller = new AbortController()
-      const signal = AbortSignal.any([deadline, controller.signal])
+      let signal = AbortSignal.any([deadline, controller.signal])
       res.on('close', () => controller.abort())
       const auth = async () => {
         signal.throwIfAborted()
@@ -182,9 +185,9 @@ function handler(
       const binding = consoles.get(who.tenant)
       if (!binding) throw new AppError('DENIED')
       const { console: admin, name: tenantName } = binding
-      if (write || run || budget || metrics || queue || fileImport || inspect || offers || keys || schedule) {
+      if (write || run || budget || metrics || queue || fileImport || inspect || offers || keys || schedule || models) {
         const expected = req.headersDistinct['x-console-tenant']
-        const required = budget || fileImport || metrics || queue || schedule || keys || (tenantName !== undefined && !(demo && !publishOrigin && who.tenant === 'demo'))
+        const required = budget || fileImport || metrics || queue || schedule || keys || models || (tenantName !== undefined && !(demo && !publishOrigin && who.tenant === 'demo'))
         if (expected ? expected.length !== 1 || expected[0] !== who.tenant : required)
           throw new AppError('DENIED')
       }
@@ -213,10 +216,14 @@ function handler(
         await guard()
         return reply(200, result)
       }
-      if (keys) {
+      if (keys || models) {
+        if (models && demo) throw new AppError('NOT_CONFIGURED')
         const input = await body(req)
         await guard()
-        const result = await admin.manageApiKey(who, input, guard)
+        if (models && input?.type === 'modelProbe')
+          signal = AbortSignal.any([AbortSignal.timeout(130000), controller.signal])
+        const result = models ? await admin.manageModel(who, input, guard, signal)
+          : await admin.manageApiKey(who, input, guard)
         await guard()
         return reply(200, result)
       }
