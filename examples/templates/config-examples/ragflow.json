@@ -1,0 +1,25 @@
+{
+  "knowledgeSources": [
+    {
+      "ref": "staff-policy",
+      "name": "员工制度",
+      "revision": 1,
+      "apps": [
+        "policy"
+      ],
+      "provider": "ragflow",
+      "scope": "documents",
+      "baseURL": "https://ragflow.example.org",
+      "datasetId": "staff",
+      "apiKey": "REPLACE_READ_ONLY_KEY",
+      "grants": [
+        {
+          "user": "employee-17",
+          "documents": [
+            "travel-policy"
+          ]
+        }
+      ]
+    }
+  ]
+}

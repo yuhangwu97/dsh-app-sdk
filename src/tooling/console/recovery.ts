@@ -74,7 +74,7 @@ export function recoveryCenter(store: CheckpointStore, option?: RecoveryKey) {
       if (raw !== null) throw new AppError('REVISION_CONFLICT')
       return
     }
-    const scope = hash([owner, request.input, context])
+    const scope = hash([owner, request.input, context, ...(request.lookupId ? [request.lookupId] : [])])
     const creating = mode === 'start' || mode === 'pause'
     if (creating !== (raw === null)) throw new AppError('REVISION_CONFLICT')
     let row: Row = raw === null

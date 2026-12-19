@@ -7,6 +7,9 @@ import { AppError } from '../../contracts/errors.js'
 import type { Principal } from '../../contracts/principal.js'
 import { organizationLookup, type OrganizationProvider } from '../../governance/organization.js'
 import { readResponse } from '../../runtime/response-json.js'
+import { loginLifetime, sharedSessions, type Login, type Session, type SharedSsoOptions } from './shared-sso.js'
+
+export type { SharedSsoOptions } from './shared-sso.js'
 
 const text = z.string().min(1).max(1024).refine(s => s.trim() === s && !/[\p{C}]/u.test(s))
 const https = text.refine(value => {
@@ -35,8 +38,6 @@ const settings = z.strictObject({
 
 export type EnterpriseSsoOptions = z.input<typeof settings>
 type Settings = z.output<typeof settings>
-type Login = { state: string; nonce: string; verifier: string; expires: number; destination: string }
-type Session = { subject: string; user: string; csrf: string; expires: number }
 type SessionAuth = (token: string, signal: AbortSignal) => Promise<Principal | null>
 export interface EnterpriseSso {
   authenticate: SessionAuth
@@ -99,7 +100,11 @@ async function redeem(
   return { subject: payload.sub, expires: Math.min(payload.exp! * 1000, Date.now() + config.sessionSeconds * 1000) }
 }
 
-function service(config: Settings, purpose: 'console' | 'app', keys: ReturnType<typeof createRemoteJWKSet>) {
+function service(
+  config: Settings, purpose: 'console' | 'app', keys: ReturnType<typeof createRemoteJWKSet>,
+  shared?: ReturnType<typeof sharedSessions>,
+) {
+  const db = shared?.service(purpose)
   const endpoint = config[purpose]
   const { origin, clientId, resolveUser } = endpoint
   const { issuer, tenant } = config
@@ -118,21 +123,27 @@ function service(config: Settings, purpose: 'console' | 'app', keys: ReturnType<
       new Promise<null>(resolve => deadline.addEventListener('abort', () => resolve(null), { once: true })),
     ])
   }
-  async function current(key: string, signal: AbortSignal) {
-    const session = sessions.get(key)
-    if (!session || session.expires <= Date.now() || signal.aborted) return null
+  const get = (key: string) => db ? db.get(key) : sessions.get(key)
+  const discard = (key: string) => db ? db.discard(key) : sessions.delete(key)
+  async function current(key: string, signal: AbortSignal, token?: string) {
+    const session = await get(key)
+    if (!session || session.expires <= Date.now() || signal.aborted ||
+        (token !== undefined && token !== session.csrf)) return null
     const who = await member(session.subject, signal)
     if (signal.aborted) return null
-    if (session !== sessions.get(key) || who?.user !== session.user || session.expires <= Date.now()) {
-      sessions.delete(key)
+    if (who?.user !== session.user || session.expires <= Date.now()) {
+      await discard(key)
       return null
     }
-    return who
+    // A second replica may have revoked the session during the directory lookup.
+    const latest = await get(key)
+    if (latest?.csrf !== session.csrf || latest.expires <= Date.now() || signal.aborted) return null
+    return { who, csrf: session.csrf }
   }
   const authenticate: SessionAuth = async (token, signal) => {
     const key = request.getStore()
-    if (!key || !token || sessions.get(key)?.csrf !== token) return null
-    return current(key, signal)
+    if (!key || !token) return null
+    return (await current(key, signal, token))?.who ?? null
   }
   function revoke(user: string) {
     let revoked = 0
@@ -169,27 +180,28 @@ function service(config: Settings, purpose: 'console' | 'app', keys: ReturnType<
     const deadline = AbortSignal.timeout(15000)
     try {
       if (info) {
-        const who = await current(key, deadline)
-        const sso = who ? { ...who, csrf: sessions.get(key)?.csrf } : {}
+        const active = await current(key, deadline)
+        const sso = active ? { ...active.who, csrf: active.csrf } : {}
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
         return void res.end(JSON.stringify({ demo: false, sso }))
       }
       if (path === '/sso/logout' && req.method === 'POST') {
-        const session = sessions.get(key)
+        const session = await get(key)
         if (req.headers.origin !== origin || req.headersDistinct.authorization?.length !== 1 ||
             !session || req.headers.authorization !== 'Bearer ' + session.csrf) return deny(401)
-        sessions.delete(key)
+        await discard(key)
         res.writeHead(204, { 'Set-Cookie': cookie(sessionCookie, '', 0) })
         return void res.end()
       }
       const browser = readCookie(req, loginCookie)
       if (callback) {
-        const tx = logins.get(browser)
         const params = new URL(path, origin).searchParams
-        if (!tx || tx.expires <= Date.now() || params.getAll('state').length !== 1 ||
-            params.get('state') !== tx.state) return deny()
-        // Consume before any network request, including rejected or cancelled sign-ins.
-        logins.delete(browser)
+        const states = params.getAll('state')
+        if (states.length !== 1) return deny()
+        // Consume atomically before redemption, including rejected or cancelled sign-ins.
+        const tx = db ? await db.consume(browser, states[0]) : logins.get(browser)
+        if (!tx || tx.expires <= Date.now() || states[0] !== tx.state) return deny()
+        if (!db) logins.delete(browser)
         res.setHeader('Set-Cookie', cookie(loginCookie, '', 0))
         const code = params.get('code')
         if (!code || code.length > 4096 || params.has('error') || params.getAll('code').length !== 1 ||
@@ -197,14 +209,22 @@ function service(config: Settings, purpose: 'console' | 'app', keys: ReturnType<
           throw new AppError('DENIED')
         const identity = await redeem(config, endpoint, keys, tx, code, deadline)
         const who = await member(identity.subject, deadline)
-        const seconds = Math.floor((identity.expires - Date.now()) / 1000)
-        if (!who || !id.safeParse(who.user).success || deadline.aborted || seconds < 1 || res.destroyed)
+        if (!who || !id.safeParse(who.user).success || deadline.aborted || res.destroyed ||
+            identity.expires - Date.now() < 1000)
           throw new AppError('DENIED')
-        prune(sessions)
-        sessions.delete(key)
-        if (sessions.size >= 4096) throw new AppError('TENANT_BUSY')
-        const fresh = opaque()
-        sessions.set(fresh, { ...identity, user: who.user, csrf: 'dsh_sso_' + opaque() })
+        const session = { ...identity, user: who.user, csrf: 'dsh_sso_' + opaque() }
+        const fresh = db ? await db.issue(key, opaque(), session, tx) : opaque()
+        const seconds = Math.floor((identity.expires - Date.now()) / 1000)
+        if (db && (deadline.aborted || seconds < 1 || res.destroyed)) {
+          await db.discard(fresh)
+          throw new AppError('DENIED')
+        }
+        if (!db) {
+          prune(sessions)
+          sessions.delete(key)
+          if (sessions.size >= 4096) throw new AppError('TENANT_BUSY')
+          sessions.set(fresh, session)
+        }
         res.setHeader('Set-Cookie', [cookie(loginCookie, '', 0), cookie(sessionCookie, fresh, seconds)])
         // Start a same-origin navigation so a cross-site redirect chain cannot reach console APIs.
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
@@ -212,28 +232,33 @@ function service(config: Settings, purpose: 'console' | 'app', keys: ReturnType<
           '<meta http-equiv="refresh" content="0;url=' + tx.destination + '"><title>登录成功</title>' +
           '<a href="' + tx.destination + '">继续访问</a></html>')
       }
-      const app = path.match(/^\/sso\/login\?app=([a-zA-Z0-9_-]{1,64})$/)?.[1]
+      const login = path.match(/^\/sso\/login\?app=([a-zA-Z0-9_-]{1,64})(&lookup=expense)?$/)
+      const app = login?.[1]
       if (req.method !== 'GET' || (site !== 'same-origin' && req.headers.origin !== origin) ||
           (purpose === 'console' ? path !== '/sso/login' : !app)) return deny()
-      prune(logins)
-      logins.delete(browser)
-      if (logins.size >= 1024) return deny(429)
       const handle = opaque()
       const tx = {
-        state: opaque(), nonce: opaque(), verifier: opaque(), expires: Date.now() + 300000,
-        destination: app ? '/apps/' + app + '?tenant=' + tenant : '/',
+        state: opaque(), nonce: opaque(), verifier: opaque(), expires: Date.now() + loginLifetime,
+        destination: app ? '/apps/' + app + '?tenant=' + tenant + (login?.[2] ?? '') : '/',
       }
-      logins.set(handle, tx)
+      if (db) await db.begin(browser, handle, tx)
+      else {
+        prune(logins)
+        logins.delete(browser)
+        if (logins.size >= 1024) return deny(429)
+        logins.set(handle, tx)
+      }
       const url = new URL(config.authorizationEndpoint)
       url.search = new URLSearchParams({
         client_id: clientId, response_type: 'code', scope: 'openid', redirect_uri: origin + '/sso/callback',
         state: tx.state, nonce: tx.nonce, code_challenge_method: 'S256',
         code_challenge: createHash('sha256').update(tx.verifier).digest('base64url'),
       }).toString()
-      res.writeHead(302, { Location: url.href, 'Set-Cookie': cookie(loginCookie, handle, 300) })
+      res.writeHead(302, { Location: url.href, 'Set-Cookie': cookie(loginCookie, handle, loginLifetime / 1000) })
       res.end()
-    } catch {
+    } catch (error) {
       if (res.headersSent || res.destroyed) return
+      if (error instanceof AppError && error.code === 'TENANT_BUSY') return deny(429)
       res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' })
       res.end('企业登录未完成。请返回应用重新登录，或联系管理员核对成员绑定和身份服务配置。')
     }
@@ -241,20 +266,54 @@ function service(config: Settings, purpose: 'console' | 'app', keys: ReturnType<
   return { wrap, authenticate, revoke }
 }
 
-/** Single-process, single-tenant OIDC bridge. Each origin owns its own cookie and session table. */
-export function createEnterpriseSso(input: EnterpriseSsoOptions): EnterpriseSso {
+function configure(input: EnterpriseSsoOptions) {
   const parsed = settings.safeParse(input)
   if (!parsed.success) throw new AppError('INVALID_INPUT', 'Invalid enterprise SSO configuration')
-  const config = parsed.data
+  return parsed.data
+}
+
+function bridge(config: Settings, shared?: ReturnType<typeof sharedSessions>) {
   const keys = createRemoteJWKSet(new URL(config.jwksUri))
-  const admin = service(config, 'console', keys)
-  const app = service(config, 'app', keys)
+  const admin = service(config, 'console', keys, shared)
+  const app = service(config, 'app', keys, shared)
+  return {
+    handlers: {
+      authenticate: admin.authenticate, authenticateApp: app.authenticate,
+      wrapConsole: admin.wrap, wrapApp: app.wrap,
+    },
+    revokeLocal: (user: string) => admin.revoke(user) + app.revoke(user),
+  }
+}
+
+/** Single-process, single-tenant OIDC bridge. Each origin owns its own cookie and session table. */
+export function createEnterpriseSso(input: EnterpriseSsoOptions): EnterpriseSso {
+  const { handlers, revokeLocal } = bridge(configure(input))
   return Object.freeze({
-    authenticate: admin.authenticate, authenticateApp: app.authenticate,
-    wrapConsole: admin.wrap, wrapApp: app.wrap,
+    ...handlers,
     revokeUser(user: string) {
       if (!id.safeParse(user).success) throw new AppError('INVALID_INPUT')
-      return admin.revoke(user) + app.revoke(user)
+      return revokeLocal(user)
+    },
+  })
+}
+
+export type SharedEnterpriseSso = Omit<EnterpriseSso, 'revokeUser'> & {
+  revokeUser: (user: string) => Promise<number>
+}
+
+/** Replicas must share the same tenant, OIDC bindings, encryption key and atomic checkpoint store. */
+export function createSharedEnterpriseSso(input: EnterpriseSsoOptions, options: SharedSsoOptions): SharedEnterpriseSso {
+  const config = configure(input)
+  const shared = sharedSessions(config.tenant, [
+    config.issuer, config.authorizationEndpoint, config.tokenEndpoint, config.jwksUri,
+    config.console.clientId, config.console.origin, config.app.clientId, config.app.origin, config.sessionSeconds,
+  ], options)
+  const { handlers } = bridge(config, shared)
+  return Object.freeze({
+    ...handlers,
+    async revokeUser(user: string) {
+      if (!id.safeParse(user).success) throw new AppError('INVALID_INPUT')
+      return shared.revokeUser(user)
     },
   })
 }

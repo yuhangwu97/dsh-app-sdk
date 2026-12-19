@@ -27,7 +27,8 @@ export function mountSso(info, load) {
   button.textContent = '通过企业账号登录 →'
   const employee = !load
   const app = employee ? '?app=' + encodeURIComponent(location.pathname.split('/').at(-1)) : ''
-  button.onclick = () => location.assign('/sso/login' + app)
+  const lookup = employee && new URLSearchParams(location.search).get('lookup') === 'expense'
+  button.onclick = () => location.assign('/sso/login' + app + (lookup ? '&lookup=expense' : ''))
   csrf = info.csrf || ''
   window.addEventListener('pageshow', event => { if (event.persisted) location.reload() })
   if (!employee) {
@@ -66,7 +67,10 @@ export function mountSso(info, load) {
   button.textContent = '退出当前企业账号 · ' + info.user
   button.onclick = () => signOutSso(csrf, message => {
     byId('submit').disabled = true
-    byId('input').value = ''
+    byId('input').value = byId('lookup-id').value = byId('request-id').value = ''
+    byId('citation-list').replaceChildren()
+    byId('business-status').textContent = ''
+    byId('business').hidden = byId('citations').hidden = true
     byId('trace').replaceChildren()
     for (const name of ['output', 'receipt', 'review', 'status']) byId(name).textContent = ''
     byId('notice').textContent = message

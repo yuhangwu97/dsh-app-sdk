@@ -67,11 +67,12 @@ async function readInput(req: IncomingMessage) {
 }
 
 function runResponse(requestId: string, result: Awaited<ReturnType<EnterpriseConsole['runPublished']>>) {
-  const { output, trace, revision, approvalId, checkpoint, citations } = result
+  const { output, trace, revision, approvalId, checkpoint, citations, businessReceipt } = result
   return {
     requestId, output, revision, approvalId,
     trace: trace.map(({ id, kind, label }) => ({ id, kind, label })),
     ...(checkpoint && { checkpoint }),
+    ...(businessReceipt && { businessReceipt }),
     ...(citations && { citations: citations.map(({ id, revision }) => ({ id, revision })) }),
   }
 }
@@ -117,7 +118,7 @@ export function createPublishedAppHandler({
         return reply(403, { code: 'DENIED' })
       const path = req.url ?? ''
       // External embedding is restricted by frame-ancestors. Only the empty shell can be framed.
-      const page = /^\/apps\/[\w-]{1,64}(?:\?tenant=[\w-]{1,64})?$/.test(path)
+      const page = /^\/apps\/[\w-]{1,64}(?:\?tenant=[\w-]{1,64}(?:&lookup=expense)?)?$/.test(path)
       const asset = page ? ['published.html', 'text/html'] : files.get(path)
       if (!page) res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
       if (req.method === 'GET' && asset) {

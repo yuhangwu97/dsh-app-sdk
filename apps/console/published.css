@@ -41,8 +41,11 @@ small { display: block; color: #5d736e; font-size: 12px }
 #status.error { color: #a52913; background: #fff0eb }
 #output { margin: 20px 0; color: #556d67; background: #f4f8f7; padding: 18px; border-radius: 10px; white-space: pre-wrap }
 #output.ready { color: #142f2c; line-height: 1.85 }
-#citations { margin: 18px 0; padding: 10px 14px; border-left: 3px solid #aacac0; background: #f4f8f7 }
-#citations h3 { margin: 0; font-size: 14px }
+#lookup { margin-top: 16px }
+#lookup input { margin: 6px 0 }
+#business p { margin: 6px 0 0; overflow-wrap: anywhere }
+#business, #citations { margin: 18px 0; padding: 10px 14px; border-left: 3px solid #aacac0; background: #f4f8f7 }
+#business h3, #citations h3 { margin: 0; font-size: 14px }
 #citation-list { margin: 6px 0 0; padding-inline-start: 20px; font-size: 13px; color: #536961 }
 #citation-list li + li { margin-top: 4px }
 #trace { margin: 20px 0; padding-left: 22px }

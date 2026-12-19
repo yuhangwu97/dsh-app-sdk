@@ -10,6 +10,7 @@ const domains = ['hr', 'finance', 'inventory', 'procurement', 'sales', 'service'
 const domainFiles = ['domain-app.mjs', 'domain-demo.mjs', 'domain-fixtures.json', 'domain-guide.md']
 const enterpriseFiles = [
   'extensions.mjs', 'studio-access.mjs', 'setup.mjs', 'serve-studio.mjs', 'compose.yaml', 'Dockerfile', 'Dockerfile.dockerignore',
+  'config-examples/dify.json', 'config-examples/ragflow.json', 'config-examples/claims.json', 'config-examples/access-cases.json',
   'enterprise.md', 'business.mjs', 'handbook.md', 'studio-host.mjs', 'onboarding.mjs',
   '.dsh/skills/policy-review/SKILL.md', '.dsh/skills/case-handoff/SKILL.md',
   '.dsh/skills/review-plan/SKILL.md',
@@ -198,7 +199,7 @@ export async function scaffoldApp(name: string, dir: string) {
     if (name === 'enterprise') await mkdir(resolve(directory, 'web'), { mode: 0o700 })
     await snapshotRuntime(resolve(directory, archive))
     for (const [file, data] of files) {
-      if (file.startsWith('.dsh/skills/'))
+      if (file.startsWith('.dsh/skills/') || file.startsWith('config-examples/'))
         await mkdir(dirname(resolve(directory, file)), { mode: 0o700, recursive: true })
       await writeFile(resolve(directory, file), data, { flag: 'wx' })
     }

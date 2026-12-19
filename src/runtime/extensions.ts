@@ -2,12 +2,17 @@ import { z } from 'zod'
 import { AppError } from '../contracts/errors.js'
 import { manifest, type Plugin } from '../contracts/plugin.js'
 import type { BusinessTool } from '../contracts/tool.js'
+import { extensionLocation, extensionLock, prepareLockedExtensions, type LockedExtensionOptions } from './locked-extensions.js'
 import { loadApprovedPlugins, type ApprovedPluginOptions } from './plugin-loader.js'
 import { dshPluginOptionsSchema, loadDshPlugin, type DshPluginOptions } from './plugin-source.js'
 import { loadSkill, type Skill } from './skills.js'
 
 type Source = string | URL
+export type { ExtensionLock, LockedExtensionOptions } from './locked-extensions.js'
+
 export interface ExtensionOptions {
+  /** Use the deployment lock on its own, without the other extension options. */
+  locked?: LockedExtensionOptions
   skills?: readonly Source[]
   plugins?: readonly (DshPluginOptions & {
     source: Source; trust: true; version: string; tools: readonly string[]
@@ -22,20 +27,22 @@ export interface AppExtensions {
   tools: BusinessTool[]
 }
 
-const location = z.union([z.string().trim().min(1), z.instanceof(URL).transform(url => new URL(url))])
 const fields = manifest.element.shape
 const business = z.custom<BusinessTool>(tool => !!tool && typeof tool === 'object' &&
   'invoke' in tool && typeof tool.invoke === 'function' &&
   'name' in tool && fields.id.safeParse(tool.name).success)
 const options = z.strictObject({
-  skills: z.array(location).max(8).default([]),
+  skills: z.array(extensionLocation).max(8).default([]),
   plugins: z.array(dshPluginOptionsSchema.extend({
-    source: location, trust: z.literal(true), version: fields.version, tools: fields.tools,
+    source: extensionLocation, trust: z.literal(true), version: fields.version, tools: fields.tools,
   })).default([]),
   manifests: z.array(z.strictObject({
-    file: location, trust: z.literal(true), allow: z.record(z.string(), fields.tools),
+    file: extensionLocation, trust: z.literal(true), allow: z.record(z.string(), fields.tools),
   })).default([]),
   tools: z.array(z.union([business, z.array(business)])).default([]),
+})
+const lockedOptions = z.strictObject({
+  locked: z.strictObject({ manifest: extensionLock, mcpTools: z.array(business).default([]) }),
 })
 
 function distinct(names: string[], kind: string) {
@@ -44,6 +51,12 @@ function distinct(names: string[], kind: string) {
 
 /** Resolve reviewed, already installed extensions at startup, without discovery or installation. */
 export async function loadExtensions(input: ExtensionOptions): Promise<AppExtensions> {
+  if (input && Object.hasOwn(input, 'locked')) {
+    const parsed = lockedOptions.safeParse(input)
+    if (!parsed.success) throw new AppError('INVALID_INPUT', 'Invalid or mixed extension lock configuration')
+    const { manifest, mcpTools } = parsed.data.locked
+    return loadExtensions(await prepareLockedExtensions(manifest, mcpTools))
+  }
   const parsed = options.safeParse(input)
   if (!parsed.success) throw new AppError('INVALID_INPUT', 'Invalid extension configuration')
   const { skills, plugins, manifests, tools } = parsed.data
@@ -59,4 +72,9 @@ export async function loadExtensions(input: ExtensionOptions): Promise<AppExtens
   distinct(['business-tools', 'app-llm-pi-ai', ...loadedPlugins.map(p => p.id)], 'plugin ID')
   distinct([...combined.map(t => t.name), ...loadedPlugins.flatMap(p => p.tools)], 'tool')
   return { skills: loadedSkills, plugins: loadedPlugins, tools: combined }
+}
+
+/** Check the reviewed deployment artifacts before resolving any locked extensions. */
+export async function loadLockedExtensions(input: LockedExtensionOptions): Promise<AppExtensions> {
+  return loadExtensions({ locked: input })
 }

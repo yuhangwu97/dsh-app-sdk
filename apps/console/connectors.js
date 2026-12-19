@@ -1,7 +1,8 @@
-const marks = { demo: 'A41', feishu: '飞', dingtalk: '钉', wecom: '企', gitea: 'Git', http: 'GET', postgres: 'PG' }
-const samples = { feishu: 'REPLACE_THIS_WITH_DOCX_ID', dingtalk: 'zhangsan', wecom: '8', http: 'A41', gitea: '42' }
+const marks = { demo: 'A41', expense: '报', feishu: '飞', dingtalk: '钉', wecom: '企', gitea: 'Git', http: 'GET', postgres: 'PG' }
+const samples = { expense: 'BX-2026-001', feishu: 'REPLACE_THIS_WITH_DOCX_ID', dingtalk: 'zhangsan', wecom: '8', http: 'A41', gitea: '42' }
 const instructions = {
   demo: '先批准，再到应用市场安装「单据状态查询」。发布后用员工身份输入 A41，仅读取本机示例单据。',
+  expense: '使用财务系统的只读凭据。按成员授权单号，财务接口还须返回匹配的企业、员工和单号。可在受保护知识问答中选用。',
   feishu: '向应用授予文档读取权限，并确认可访问指定新版文档。填写文档的 document_id，知识库节点需先换取文档编号。',
   dingtalk: '使用具备成员信息读权限的企业应用。输入普通账号的 userId。请在出口与链路追踪中屏蔽 access_token。',
   wecom: '使用可查看目标部门的企业应用凭据。输入数字部门 ID。请在出口与链路追踪中屏蔽 access_token。',
@@ -19,9 +20,11 @@ function sample(kind) {
     "  authorize: (who, id) => grants.canRead(who, id) }",
   ].join('\n')
   const extra = kind === 'http' ? { baseURL: 'https://api.example.org', path: '/claims/{id}', fields: ['status'] }
+    : kind === 'expense' ? { baseURL: 'https://finance.example.org/api' }
     : kind === 'gitea' ? { baseURL: 'https://git.example.org', owner: 'company', repo: 'support' } : {}
   return JSON.stringify({
-    kind, id: 'lookup', name: '企业查询', revision: '1', apps: ['my-app'],
+    kind, id: kind === 'expense' ? 'expense' : 'lookup', name: kind === 'expense' ? '本人报销进度' : '企业查询',
+    revision: '1', apps: [kind === 'expense' ? 'claims' : 'my-app'],
     grants: [{ user: 'employee', ids: [samples[kind]] }], token: '<仅在服务端填写>', ...extra,
   }, null, 2)
 }
@@ -34,7 +37,7 @@ export function connectors({ state, admin, node, button, edit }) {
   const entries = state.connectors.map(row => {
     const plugin = row.binding && plugins.find(p => p.id === row.binding.plugin && p.available)
     const status = !plugin ? '待接入' : grants.includes(plugin.id) ? '已批准' : '待批准'
-    const uses = steps => plugin && steps?.some(step => step.kind === 'plugin' && step.plugin === plugin.id)
+    const uses = steps => plugin && steps?.some(step => (step.plugin ?? step.lookup) === plugin.id)
     const affected = installed.filter(app => uses(app.publishedSteps) || uses(app.canary?.steps))
     return { ...row, plugin, status, affected }
   })

@@ -21,6 +21,7 @@
 | `dingtalk` | 普通账号 userId | id、name | [钉钉查询用户详情](https://open.dingtalk.com/document/development/query-user-details)的成员信息读权限 |
 | `wecom` | 正整数部门编号 | id、name、parentId | [企业微信获取单个部门详情](https://developer.work.weixin.qq.com/document/path/95352)的部门可见范围与名称权限 |
 | `gitea` | 正整数工单编号 | number、title、state | 固定 baseURL、owner 和 repo，不返回工单正文或合并请求 |
+| [`expense`](expense-connector.zh-CN.md) | 本人报销单号 | expenseId、status、revision、reference | 财务只读接口，核对企业、员工与单号 |
 | `http` | 单条记录 ID | fields 中指定的标量字段 | HTTPS baseURL、含一个独立 `{id}` 段的 path、Bearer 令牌。GET 返回顶层字符串 id 必须匹配 |
 | `postgres` | 单条记录 ID | fields 中指定的标量字段 | 自建服务提供只读连接池、schema 和 view，视图按企业与当前读者匹配 |
 
@@ -45,7 +46,7 @@ Docker 生产模式在受保护的 `.studio/sessions.json` 中增加下方顶层
 }
 ```
 
-- 仅服务端调用 `parseStudioConnectorSettings(settings.connectors ?? [])`，将 JSON 转成绑定数组。脚手架已在 `studio-access.mjs` 中调用。最多 48 条，支持上表五种网络服务。不要把令牌放进 UI、模板或版本库。
+- 仅服务端调用 `parseStudioConnectorSettings(settings.connectors ?? [])`，将 JSON 转成绑定数组。脚手架已在 `studio-access.mjs` 中调用。最多 48 条，支持上表六种网络服务。不要把令牌放进 UI、模板或版本库。
 - 每条绑定的 `id` 在企业内唯一，匹配 `^[a-z][a-z0-9_]{0,47}$`，保留 `demo`。插件 ID 为 `connector-` 加绑定 ID。公开名称 `name`、版本标记 `revision` 和应用列表 `apps` 不得含凭据。每个绑定列出 1 至 100 个应用。
 - `grants` 按成员 ID 明确列出可读资源 ID，不支持通配符。记录编号限 1 至 128 个 ASCII 字母、数字、下划线、短横线或点，不能以点开头，部分厂商要求更严格。字段列表限定 1 至 16 个列名。响应字段值须为字符串、数字、布尔值或 null。
 - 静态令牌和授权在服务启动时读取。需要实时撤权、短期令牌续期或数据库访问时使用下方 SDK 回调。更换目标、字段、适用应用或版本标记后要重新批准并重新发布。更换数据库连接、上游租户或授权策略也请更新 `revision`。

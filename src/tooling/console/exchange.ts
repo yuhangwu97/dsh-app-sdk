@@ -1,15 +1,27 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
-import { flowSteps } from './studio.js'
+import { flowSteps, type StudioStep } from './studio.js'
 
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
 const name = z.string().trim().min(1).max(100).regex(/^[^\p{C}]+$/u)
 const version = z.int().positive()
 const portableSteps = flowSteps.refine((steps): boolean => steps.every(step => step.kind !== 'knowledgeAnswer'))
-const template = z.strictObject({
+const legacyTemplate = z.strictObject({
   format: z.literal('dsh.studio/1'), name, steps: portableSteps,
 })
+const { x, y, label, instruction } = flowSteps.element.options
+  .find(option => option.shape.kind.value === 'knowledgeAnswer')!.shape
+// Keep this allowlist independent of the private fields on the Studio node.
+const protectedStep = z.strictObject({
+  id: id.optional(), x, y, next: z.tuple([]).optional(), label, instruction,
+  kind: z.literal('knowledgeAnswer'), knowledgeRef: z.literal(''),
+})
+const protectedTemplate = z.strictObject({
+  format: z.literal('dsh.studio/2'), name,
+  steps: z.tuple([protectedStep]).refine(steps => flowSteps.safeParse(steps).success),
+})
+const template = z.discriminatedUnion('format', [legacyTemplate, protectedTemplate])
 const checksum = (item: z.infer<typeof template>) =>
   createHash('sha256').update(JSON.stringify(item)).digest('hex')
 const packet = z.strictObject({ template, sha256: z.string().regex(/^[a-f0-9]{64}$/) })
@@ -22,8 +34,18 @@ export function parseStudioTemplate(input: unknown): StudioTemplate {
   if (!result.success) throw new AppError('INVALID_INPUT')
   return result.data
 }
-export function packStudioTemplate(input: Pick<StudioTemplate['template'], 'name' | 'steps'>): StudioTemplate {
-  const parsed = template.safeParse({ format: 'dsh.studio/1', name: input.name, steps: input.steps })
+export function packStudioTemplate(input: { name: string; steps: StudioStep[] }): StudioTemplate {
+  const { name, steps } = input
+  const step = Array.isArray(steps) && steps.length === 1 ? steps[0] : undefined
+  const parsed = step?.kind === 'knowledgeAnswer'
+    ? protectedTemplate.safeParse({
+      format: 'dsh.studio/2', name,
+      steps: [{
+        id: step.id === undefined ? undefined : 'n1', x: step.x, y: step.y, next: step.next,
+        label: step.label, instruction: step.instruction, kind: step.kind, knowledgeRef: '',
+      }],
+    })
+    : legacyTemplate.safeParse({ format: 'dsh.studio/1', name, steps })
   if (!parsed.success) throw new AppError('INVALID_INPUT')
   return parseStudioTemplate({ template: parsed.data, sha256: checksum(parsed.data) })
 }

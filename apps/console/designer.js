@@ -65,7 +65,18 @@ export function appKnowledgeSources(studio, appId) {
   return (studio.knowledgeSources ?? []).filter(source => source.ref && source.apps.includes(appId))
 }
 
-export function knowledgeFlowProblem(steps, sources) {
+export function expenseLookups(state, appId) {
+  return (state.connectors ?? []).filter(({ kind, binding }) => binding &&
+    (kind === 'demo' || (kind === 'expense' && binding.apps.includes(appId))) &&
+    state.studio.grants.includes(binding.plugin)).map(row => row.binding)
+}
+
+export function employeeUrl(state, app) {
+  const lookup = app.publishedSteps?.some(step => step.kind === 'knowledgeAnswer' && step.lookup)
+  return state.publishOrigin + '/apps/' + app.id + '?tenant=' + state.tenant + (lookup ? '&lookup=expense' : '')
+}
+
+export function knowledgeFlowProblem(steps, sources, lookups = []) {
   if (!hasKnowledgeAnswer(steps)) return ''
   const [step] = steps
   if (steps.length !== 1 || step.kind !== 'knowledgeAnswer' || step.next?.length)
@@ -73,6 +84,8 @@ export function knowledgeFlowProblem(steps, sources) {
   if (!step.knowledgeRef) return '请选择此应用可用的知识来源。'
   if (!sources.some(source => source.ref === step.knowledgeRef))
     return '原知识来源已失效或未授权给此应用。请选择可用来源。'
+  if (step.lookup && !lookups.some(binding => binding.plugin === step.lookup))
+    return '报销连接器未获授权。请重新批准、选择或移除。'
   return ''
 }
 
@@ -153,7 +166,7 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
   const knowledgeSources = () => editable ? appKnowledgeSources(state.studio, app.id) : []
   const knowledgeSource = step => knowledgeSources().find(source => source.ref === step.knowledgeRef)
   const knowledgeDraft = () => hasKnowledgeAnswer(steps)
-  const bindingProblem = () => editable ? knowledgeFlowProblem(steps, knowledgeSources()) : ''
+  const bindingProblem = () => editable ? knowledgeFlowProblem(steps, knowledgeSources(), expenseLookups(state, app.id)) : ''
   const sourceStatus = step => editable
     ? knowledgeSource(step)?.name || (step.knowledgeRef ? '来源不可用' : '未选择知识来源')
     : '受保护来源'
@@ -297,7 +310,7 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
     publish.title = invalidBinding || missingModel || (app.canary ? '请先到发布中心全量发布或撤回灰度' :
       !enabled ? '先在应用与预算中启用应用' : '使用当前画布更新发布版本')
     download.disabled = protectedFlow
-    download.title = protectedFlow ? '受保护知识问答绑定当前应用，不能导出为可移植 JSON。' : ''
+    download.title = protectedFlow ? '请保存后到私有市场导出模板，知识来源与业务连接器不会随模板导出。' : ''
   }
 
   function clearTrace() {
@@ -1120,8 +1133,33 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
         changeSettings(() => { step.knowledgeRef = source.value })
         inspector.querySelector('.fd-source-select').focus({ preventScroll: true })
       }
-      inspector.append(field('知识来源', source),
-        node('small', '', '发布此流程后，可在', link('发布中心', 'releases'), '打开员工应用试用。'))
+      inspector.append(field('知识来源', source))
+      const lookups = expenseLookups(state, app.id)
+      if (lookups.length || step.lookup) {
+        const selector = node('select')
+        selector.add(new Option('仅回答知识问题', ''))
+        for (const row of lookups)
+          selector.add(new Option(row.name + ' · ' + row.plugin, row.plugin))
+        if (step.lookup && !lookups.some(row => row.plugin === step.lookup))
+          selector.add(new Option('原连接器不可用，请重新选择', step.lookup))
+        selector.value = step.lookup ?? ''
+        selector.onchange = () => changeSettings(() => {
+          if (selector.value) step.lookup = selector.value
+          else delete step.lookup
+        })
+        inspector.append(field('附加查询（可选）', selector))
+      }
+      inspector.append(step.lookup ? hint('员工在专用字段填单号。回执单独显示，不传给模型。')
+        : lookups.length ? hint('选择已批准的连接器，允许员工同时查询本人报销进度。')
+          : node('small', '', '如需查询报销进度，请先在', link('连接器市场', 'connectors'), '批准连接器。'))
+      if (state.publishOrigin && app.published && !state.policy?.paused &&
+          state.apps.some(row => row.id === app.id && row.enabled)) {
+        const trialLink = node('a', 'link', '用员工身份打开已发布版', icon('next'))
+        trialLink.href = employeeUrl(state, app)
+        trialLink.target = '_blank'
+        trialLink.rel = 'noopener noreferrer'
+        inspector.append(trialLink)
+      } else inspector.append(node('small', '', '发布后可在', link('发布中心', 'releases'), '打开员工应用。'))
     }
     if (step.kind === 'team') inspector.append(assignments(step, update))
     if (step.kind === 'subflow') inspector.append(snapshotControls(step))

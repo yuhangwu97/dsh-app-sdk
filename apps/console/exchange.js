@@ -1,12 +1,23 @@
 import { hasKnowledgeAnswer } from './designer.js'
 
+const protectedPacket = packet => packet.template?.format === 'dsh.studio/2'
+const standaloneKnowledge = steps => steps.length === 1 && steps[0]?.kind === 'knowledgeAnswer' &&
+  (steps[0].next === undefined || (Array.isArray(steps[0].next) && steps[0].next.length === 0))
+const only = (object, fields) => Object.keys(object).every(key => fields.includes(key))
+const portableKnowledge = (packet, steps) => typeof packet.sha256 === 'string' &&
+  /^[a-f0-9]{64}$/.test(packet.sha256) && only(packet, ['template', 'sha256']) &&
+  only(packet.template, ['format', 'name', 'steps']) && standaloneKnowledge(steps) &&
+  steps[0].knowledgeRef === '' && only(steps[0], ['id', 'x', 'y', 'next', 'label', 'instruction', 'kind', 'knowledgeRef'])
+
 export function exchange({ state, node, icon, button, admin, field, textInput, idInput, edit, offers, select }) {
   const div = (cls, ...children) => node('div', cls, ...children)
   const hint = text => node('small', '', text)
   if (!admin()) return div('panel empty', '仅企业管理员可管理私有模板。')
   const { templates, templateRecipients, studio, policy } = state
-  const drafts = studio.installed.filter(app => !hasKnowledgeAnswer(app.steps))
-  const protectedFlow = '受保护知识问答绑定当前应用，不能通过私有模板复用。'
+  const drafts = studio.installed.filter(app => standaloneKnowledge(app.steps) || !hasKnowledgeAnswer(app.steps))
+  const protectedFlow = '受保护知识问答只支持独立单节点的私有模板。'
+  const rebinding = '安装后须在新应用的画布显式选择已授权的知识来源，即使来源同名。'
+  const portable = '受保护模板仅复用节点名称、回答指令和画布位置。' + rebinding
   const review = '请核对所有节点、角色任务和内嵌指令，移除敏感信息。模板不携带授权、模型配置或知识文档。'
   const entry = (label, onClick, primary = false) => {
     const result = button(label, onClick, primary ? 'primary' : 'compact')
@@ -32,7 +43,10 @@ export function exchange({ state, node, icon, button, admin, field, textInput, i
       const source = drafts.find(a => a.id === app.value)
       id.value = unique(source.id, templates)
       name.value = source.name
-      preview.replaceChildren(inspect(source.steps))
+      if (standaloneKnowledge(source.steps)) {
+        const { label, instruction, x, y } = source.steps[0]
+        preview.replaceChildren(hint(portable), inspect([{ kind: 'knowledgeAnswer', label, instruction, x, y, knowledgeRef: '' }]))
+      } else preview.replaceChildren(inspect(source.steps))
     }
     app.onchange()
     edit('从草稿创建模板', [field('已保存的应用草稿', app), field('模板 ID', id),
@@ -47,14 +61,18 @@ export function exchange({ state, node, icon, button, admin, field, textInput, i
     file.accept = '.json,application/json'
     const preview = div('')
     function display(data) {
-      if (hasKnowledgeAnswer(data.template?.steps ?? data.steps)) {
+      const steps = data.template?.steps ?? data.steps
+      const protectedFormat = protectedPacket(data)
+      if (protectedFormat ? !portableKnowledge(data, steps) : hasKnowledgeAnswer(steps)) {
         packet = null
-        preview.replaceChildren(hint(protectedFlow))
+        preview.replaceChildren(hint('请让发送方通过私有市场重新导出受保护模板。受保护模板须为 dsh.studio/2，且知识来源为空。'))
         return
       }
       packet = data
       id.value = unique(data.sha256 ? 'app-' + data.sha256.slice(0, 8) : data.id, templates)
-      preview.replaceChildren(hint(data.sha256 ? '请与发送方核对摘要，校验值不能证明来源。' : '画布草稿没有校验摘要，请核对来源。'), inspect(data))
+      preview.replaceChildren(hint(data.sha256 ? '请与发送方核对摘要，校验值不能证明来源。' : '画布草稿没有校验摘要，请核对来源。'))
+      if (protectedFormat) preview.append(hint(portable))
+      preview.append(inspect(data))
     }
     if (packet) display(packet)
     let selection = 0
@@ -87,7 +105,8 @@ export function exchange({ state, node, icon, button, admin, field, textInput, i
     id.value = unique(row.id, state.apps)
     const name = textInput(row.packet.template.name)
     edit('安装为应用草稿', [field('应用 ID', id), field('应用名称', name),
-      hint('初始预算为 0。请在本企业重新核对插件、检索来源与预算，再从画布发布。'), inspect(row.packet.template.steps)],
+      hint(protectedPacket(row.packet) ? '初始预算为 0。' + rebinding + ' 请配置本应用的模型路由和预算，再进行试运行与发布。' :
+        '初始预算为 0。请在本企业重新核对插件、检索来源与预算，再从画布发布。'), inspect(row.packet.template.steps)],
       () => ({ type: 'installTemplate', id: id.value, name: name.value, template: row.id, budget: 0 }), '安装草稿')
   }
   function download(row) {
@@ -106,6 +125,7 @@ export function exchange({ state, node, icon, button, admin, field, textInput, i
       enabled ? field('接收企业 ID', target) : hint('接收企业 · ' + recipient),
       node('strong', '', row.packet.template.name),
       hint(enabled ? review + ' 接收方管理员可查看和保存完整副本。' : '撤回会停止展示。对方已经收录或下载的副本会保留。'),
+      enabled && protectedPacket(row.packet) ? hint(portable) : null,
       inspect(row.packet.template.steps),
     ], () => ({ type: 'shareTemplate', id: row.id, recipient: recipient || target.value, enabled }), enabled ? '确认分发' : '确认撤回')
   }
@@ -124,7 +144,8 @@ export function exchange({ state, node, icon, button, admin, field, textInput, i
     return node('article', 'panel ex-card',
       div('ex-head', div('ex-icon', icon('exchange')), div('', hint(row.from ? '来自企业 · ' + row.from : '私有模板 · ' + row.id),
         node('h2', '', template.name))),
-      hint(template.steps.length + ' 个节点 · ' + (plugins.length ? '依赖 ' + [...new Set(plugins)].join('、') : '无需插件')),
+      hint(protectedPacket(row.packet) ? '受保护知识问答 · 安装后须绑定知识来源' :
+        template.steps.length + ' 个节点 · ' + (plugins.length ? '依赖 ' + [...new Set(plugins)].join('、') : '无需插件')),
       div('ex-path', ...template.steps.map(step => node('span', '', step.label))),
       node('details', '', node('summary', '', '检查编排与摘要'), node('code', '', 'SHA-256 ' + sha256), inspect(template.steps)),
       row.shared?.length ? div('ex-actions', ...row.shared.map(t => button('撤回 · ' + t, () => distribute(row, t), 'compact'))) : null, actions)

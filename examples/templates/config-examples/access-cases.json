@@ -1,0 +1,24 @@
+[
+  {
+    "kind": "hit",
+    "app": "policy",
+    "sourceRef": "staff-policy",
+    "user": "employee-17",
+    "query": "差旅报销需在多少天内提交发票？",
+    "documentId": "travel-policy"
+  },
+  {
+    "kind": "denied",
+    "app": "policy",
+    "sourceRef": "staff-policy",
+    "user": "restricted-member",
+    "query": "差旅报销需在多少天内提交发票？"
+  },
+  {
+    "kind": "recheck",
+    "app": "policy",
+    "sourceRef": "staff-policy",
+    "user": "employee-17",
+    "query": "差旅报销需在多少天内提交发票？"
+  }
+]

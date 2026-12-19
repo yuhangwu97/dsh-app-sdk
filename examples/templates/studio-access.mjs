@@ -1,7 +1,7 @@
 // Production, one tenant per deployment. Secrets are mounted at runtime only.
 // For a live directory, replace client.resolveUser and allow with current host lookups.
 import {
-  AppError, createEnterpriseSso, createModelGateway, parseStudioConnectorSettings, parseStudioKnowledgeSettings,
+  AppError, createEnterpriseSso, createSharedEnterpriseSso, createStudioBudget, createModelGateway, parseStudioConnectorSettings, parseStudioKnowledgeSettings,
 } from '@yuhangwu97/dsh-app-sdk'
 
 function invalid() { throw new AppError('INVALID_INPUT') }
@@ -19,17 +19,23 @@ function client(settings, origin) {
   return { ...config, origin, resolveUser: subject => members.get(subject) ?? null }
 }
 
-export function access({ tenant, origin, publishOrigin, settings }) {
-  const { sso: identity, grants, routes = [], apiKeys = false,
+export function access({ tenant, origin, publishOrigin, store, settings }) {
+  const { sso: identity, sharedSso, budget, grants, routes = [], apiKeys = false,
     schedules = false, queue, connectors = [], knowledgeSources = [], recovery, vectors, webhooks, ...unknown } = settings ?? {}
   if (Object.keys(unknown).length || !Array.isArray(routes) || typeof apiKeys !== 'boolean') invalid()
   if (typeof schedules !== 'boolean' || (recovery !== undefined &&
       (typeof recovery !== 'string' || !/^[a-f0-9]{64}$/.test(recovery)))) invalid()
   if (queue !== undefined && (!queue || !recovery || queue.key === recovery)) invalid()
   const { console: consoleClient, app: appClient, ...config } = identity ?? {}
-  const sso = createEnterpriseSso({
+  const clients = {
     ...config, tenant, console: client(consoleClient, origin), app: client(appClient, publishOrigin),
-  })
+  }
+  if (sharedSso !== undefined && (entries(sharedSso).length !== 1 || !sharedSso.key ||
+      [recovery, queue?.key, consoleClient?.clientSecret, appClient?.clientSecret].includes(sharedSso.key))) invalid()
+  const sso = sharedSso === undefined ? createEnterpriseSso(clients)
+    : createSharedEnterpriseSso(clients, { store, key: sharedSso.key })
+  const providers = routes.length ? createModelGateway({ tenant, routes }).providers : []
+  const billing = budget === undefined ? undefined : createStudioBudget({ tenant, store, providers, budget })
   if (!Object.keys(consoleClient.users).length) invalid()
   const allowed = new Map()
   for (const [user, apps] of entries(grants)) {
@@ -41,8 +47,8 @@ export function access({ tenant, origin, publishOrigin, settings }) {
     vectors, webhooks, schedules, queue, connectors: parseStudioConnectorSettings(connectors),
     studio: { recovery, knowledgeRegistry: parseStudioKnowledgeSettings(tenant, knowledgeSources) },
     consoleUsers: [...new Set(Object.values(consoleClient.users))],
-    sso, authenticate: sso.authenticate, authenticateApp: sso.authenticateApp, apiKeys,
+    sso, sharedSsoEnabled: sharedSso !== undefined, authenticate: sso.authenticate, authenticateApp: sso.authenticateApp, apiKeys,
     allow: (who, app, signal) => !signal.aborted && who.tenant === tenant && allowed.get(who.user)?.has(app) === true,
-    providers: routes.length ? createModelGateway({ tenant, routes }).providers : [],
+    providers: billing?.providers ?? providers, billing,
   }
 }

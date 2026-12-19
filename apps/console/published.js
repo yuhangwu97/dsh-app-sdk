@@ -5,6 +5,17 @@ const app = location.pathname.split('/').at(-1)
 const tenant = byId('tenant')
 const token = byId('token')
 const input = byId('input')
+const lookup = byId('lookup')
+const lookupId = byId('lookup-id')
+// The URL only controls the optional field. The server checks the active release and member grants.
+lookup.hidden = new URLSearchParams(location.search).get('lookup') !== 'expense'
+function showBusiness(row) {
+  byId('business').hidden = !row
+  byId('business-status').textContent = row ? [
+    '单号 ' + (row.expenseId ?? row.id), row.status,
+    row.revision && '版本 ' + row.revision, row.reference && '回执 ' + row.reference,
+  ].filter(Boolean).join(' · ') : ''
+}
 const output = byId('output')
 const status = byId('status')
 const receipt = byId('receipt')
@@ -64,7 +75,7 @@ const states = {
 }
 const messages = {
   INVALID_INPUT: '请检查输入内容和企业 ID。使用 Dify 知识库时，请把问题缩短到 250 个字符以内。',
-  DENIED: '请确认账号可访问该企业和应用，且企业、应用和发布版本均可用。',
+  DENIED: '请核对企业、应用、资料和单据的访问权限，以及当前发布版本。',
   REVISION_CONFLICT: '本次请求与已有记录冲突，请先按请求号确认原结果。',
   NOT_CONFIGURED: '该应用缺少服务端配置，请联系企业管理员。',
   INSUFFICIENT_EVIDENCE: '没有检索到可用资料，请尝试更明确的关键词。',
@@ -82,7 +93,7 @@ byId('app').textContent = app
 document.title = app + ' · 企业应用'
 tenant.value = new URLSearchParams(location.search).get('tenant') || ''
 let demo = false
-function reset() {
+function clearResult() {
   status.textContent = '等待输入'
   status.className = ''
   output.textContent = '提交后在这里查看输出和执行步骤。'
@@ -90,8 +101,12 @@ function reset() {
   receipt.textContent = review.textContent = ''
   review.hidden = true
   showCitations()
+  showBusiness()
   trace.replaceChildren()
-  token.value = input.value = original.value = ''
+}
+function reset() {
+  clearResult()
+  token.value = input.value = lookupId.value = original.value = ''
   setMode('')
   byId('length').textContent = '0 / 2000'
 }
@@ -107,7 +122,11 @@ example.onclick = () => {
   token.value = demoUsers.get(tenant.value) || ''
   input.focus()
 }
-input.oninput = () => { byId('length').textContent = input.value.length + ' / 2000' }
+input.oninput = () => {
+  byId('length').textContent = input.value.length + ' / 2000'
+  if (!lookup.hidden && output.classList.contains('ready')) clearResult()
+}
+lookupId.oninput = () => { if (output.classList.contains('ready')) clearResult() }
 window.addEventListener('pagehide', reset)
 
 fetch('/api/info', { cache: 'no-store', credentials: 'same-origin', redirect: 'error' })
@@ -138,6 +157,7 @@ byId('run').onsubmit = async event => {
   output.textContent = checkpoint === 'status' ? '正在读取断点…' : '正在执行当前发布版本…'
   review.hidden = true
   showCitations()
+  showBusiness()
   trace.replaceChildren()
   showReceipt(requestId)
   try {
@@ -148,7 +168,8 @@ byId('run').onsubmit = async event => {
         Authorization: 'Bearer ' + session, 'X-Console-Tenant': tenant.value,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ input: input.value, requestId, ...(checkpoint && { checkpoint }) }),
+      body: JSON.stringify({ input: input.value, requestId, ...(checkpoint && { checkpoint }),
+        ...(!lookup.hidden && lookupId.value && { lookupId: lookupId.value }) }),
     })
     const result = await response.json()
     if (!response.ok) {
@@ -195,6 +216,7 @@ byId('run').onsubmit = async event => {
     }
     showReceipt(requestId, result.revision)
     showCitations(result.citations)
+    showBusiness(result.businessReceipt)
   } catch {
     status.className = 'error'
     status.textContent = '结果未知'

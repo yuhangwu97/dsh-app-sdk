@@ -44,6 +44,7 @@ async function configure() {
     save('postgres', hex())
     save('workflow', hex())
     const production = {
+      sharedSso: { key: hex() }, recovery: hex(),
       sso: {
         issuer: '', authorizationEndpoint: '', tokenEndpoint: '', jwksUri: '',
         console: { clientId: '', clientSecret: '', users: { '': admin } },

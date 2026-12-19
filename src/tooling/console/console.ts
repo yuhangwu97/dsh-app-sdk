@@ -230,7 +230,14 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
   if (targets.includes(tenant)) throw new AppError('INVALID_INPUT')
   const center = modelCenter(options.providers)
   const connectors = createStudioConnectors({ tenant, bindings: options.connectors, demo: options.demoConnectors })
-  const studio = studioRuntime(tenant, { ...options.studio, plugins: [...(options.studio?.plugins ?? []), ...connectors.plugins] })
+  const expenseReads = new Map<string, readonly string[] | 'demo'>()
+  for (const { kind, binding } of connectors.catalog) {
+    if (binding && (kind === 'expense' || kind === 'demo'))
+      expenseReads.set(binding.plugin, kind === 'demo' ? 'demo' : [...binding.apps])
+  }
+  const studio = studioRuntime(tenant, {
+    ...options.studio, plugins: [...(options.studio?.plugins ?? []), ...connectors.plugins],
+  }, expenseReads)
   const store = options.store
   const vectors = createLibraryVectors(options.vectors)
   const hooks = webhookCenter(tenant, store, options.webhooks, options.localWebhookReceiver)
@@ -905,7 +912,9 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     const usesLibrary = active.steps.some(step => step.kind === 'subflow'
       ? step.steps.some(s => s.kind === 'retrieve' && s.source === 'library')
       : step.kind === 'retrieve' && step.source === 'library')
-    const meter = center.begin(data.models, active.revision)
+    if (request.lookupId && !active.steps.some(step => step.kind === 'knowledgeAnswer' && step.lookup))
+      throw new AppError('INVALID_INPUT')
+    const meter = center.begin(data.models, active.revision, request.checkpoint)
     const reviewing = active.steps.some(step => step.kind === 'review')
     if (request.checkpoint !== 'status' && reviewing && data.approvals.some(a => a.id === request.requestId)) conflict()
     // Brief revocations must still interrupt slow calls even if access was restored by the next check.
@@ -973,6 +982,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         revision: active.revision,
         approvalId: result.reviewing ? request.requestId : null,
         ...(result.citations && { citations: result.citations }),
+        ...(result.businessReceipt && { businessReceipt: result.businessReceipt }),
         ...(checkpoint && { checkpoint: checkpoint.progress('complete') }),
       }
     } catch (error) {

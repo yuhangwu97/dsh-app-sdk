@@ -3,7 +3,7 @@ import { once } from 'node:events'
 import { createHash, randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { Pool } from 'pg'
-import { createEnterpriseConsole, memoryCheckpointStore, postgresCheckpointStore, postgresConsoleSchema } from '@yuhangwu97/dsh-app-sdk'
+import { checkKnowledgeReadiness, createEnterpriseConsole, memoryCheckpointStore, postgresCheckpointStore, postgresConsoleSchema } from '@yuhangwu97/dsh-app-sdk'
 import { createStudioHost } from './studio-host.mjs'
 
 const secret = async key => (await readFile('/run/secrets/' + key, 'utf8')).trim()
@@ -68,10 +68,10 @@ async function initialize() {
   } finally { connection.release(); await owner.end() }
 }
 
-async function authorization() {
+async function authorization(store = memoryCheckpointStore()) {
   if (!local) {
     const { access } = await import('./studio-access.mjs')
-    const hooks = await access({ tenant, admin, origin, publishOrigin, settings: JSON.parse(await secret('sessions')) })
+    const hooks = await access({ tenant, admin, origin, publishOrigin, store, settings: JSON.parse(await secret('sessions')) })
     if (!['authenticate', 'authenticateApp', 'allow'].every(key => typeof hooks?.[key] === 'function'))
       throw Error('Missing session or authorization adapter')
     return hooks
@@ -94,11 +94,12 @@ async function authorization() {
 // Check the proposed directory against the current database before replacing a running service.
 // An administrator handover must work without retaining the original account.
 async function checkDirectory() {
-  const { consoleUsers } = await authorization()
-  if (!consoleUsers) return // Custom adapters own their directory checks.
   const client = await pool('workflow')
   try {
     const store = postgresCheckpointStore({ tenant, pool: client })
+    const { consoleUsers, billing } = await authorization(store)
+    await billing?.snapshot() // Refuse conflicting accounting policies before replacing a running service.
+    if (!consoleUsers) return // Custom adapters own their directory checks.
     const instance = createEnterpriseConsole({ tenant, store })
     for (const user of consoleUsers) {
       try {
@@ -132,10 +133,53 @@ function host(store, access) {
       vectors, webhooks, schedules, queue, connectors, demoConnectors, localWebhookReceiver }],
   })
 }
+// Only accessible from an operator shell. Keep receipts and identity data off the public routes.
+async function operatorInput() {
+  let raw = ''
+  process.stdin.setEncoding('utf8')
+  for await (const chunk of process.stdin) {
+    raw += chunk
+    if (raw.length > 1024 * 1024) throw Error()
+  }
+  return JSON.parse(raw)
+}
+async function operate(command) {
+  if (local || process.argv.length !== 3) throw Error()
+  const client = await pool('workflow')
+  try {
+    if (command === 'knowledge-access') {
+      const { knowledgeSources } = JSON.parse(await secret('sessions'))
+      const report = await checkKnowledgeReadiness({ tenant, knowledgeSources, cases: await operatorInput() },
+        AbortSignal.timeout(120000))
+      console.log(JSON.stringify(report))
+      if (!report.passed) process.exitCode = 1
+      return
+    }
+    const { billing, sso, sharedSsoEnabled } = await authorization(postgresCheckpointStore({ tenant, pool: client }))
+    if (command === 'budget') {
+      const { held, spent, remaining } = await billing.snapshot()
+      console.log(JSON.stringify({ held, spent, remaining }))
+      return
+    }
+    const data = await operatorInput()
+    if (command === 'revoke-user') {
+      if (!sharedSsoEnabled || !/^[a-zA-Z0-9_-]{1,64}$/.test(data?.user) ||
+          typeof data.user !== 'string') throw Error()
+      console.log(JSON.stringify({ revoked: await sso.revokeUser(data.user) }))
+      return
+    }
+    const entry = command === 'receipt' ? await billing.receipt(data)
+      : await billing.reconcile(data.ref, data.billed)
+    if (!entry) throw Error()
+    console.log(JSON.stringify(entry))
+  } finally {
+    await client.end()
+  }
+}
 async function serve() {
-  const access = await authorization()
   const client = await pool('workflow')
   const store = postgresCheckpointStore({ tenant, pool: client })
+  const access = await authorization(store)
   const { handler, publishedHandler, startWorkers } = host(store, access)
   const servers = [createServer(handler), createServer(publishedHandler)]
   await Promise.all(servers.map((server, i) => once(server.listen(8080 + i, '0.0.0.0'), 'listening')))
@@ -153,7 +197,9 @@ try {
   else if (process.argv[2] === 'check') host(memoryCheckpointStore(), await authorization())
   else if (process.argv[2] === 'directory') await checkDirectory()
   else if (process.argv[2] === 'health') await Promise.all([health(8080, origin), health(8081, publishOrigin)])
-  else await serve()
+  else if (['budget', 'receipt', 'reconcile', 'revoke-user', 'knowledge-access'].includes(process.argv[2])) await operate(process.argv[2])
+  else if (!process.argv[2] || process.argv[2] === 'serve') await serve()
+  else throw Error('Unknown command')
 } catch (error) {
   console.error('Studio startup failed. Check session adapters, database bindings and service configuration.',
     /^[A-Z0-9_]{1,40}$/.test(error.code) ? error.code : '')

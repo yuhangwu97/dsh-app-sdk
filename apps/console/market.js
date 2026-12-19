@@ -98,7 +98,7 @@ function install(ctx, template) {
 }
 
 function requiredPlugins(studio, steps) {
-  const ids = new Set(steps.filter(step => step.kind === 'plugin').map(step => step.plugin))
+  const ids = new Set(steps.map(step => step.plugin ?? step.lookup).filter(Boolean))
   return [...ids].map(id => {
     const plugin = studio.plugins.find(item => item.id === id)
     return { id, blocked: !plugin?.available || !studio.grants.includes(id) }
@@ -180,7 +180,7 @@ export function market(ctx) {
           id: row.template, name: row.template, category: row.template.startsWith('private-') ? '私有模板' : '历史模板',
         } : row
         const tags = [row.id, row.name, template.name, template.category, template.summary,
-          ...row.steps.flatMap(step => [step.label, step.plugin])]
+          ...row.steps.flatMap(step => [step.label, step.plugin, step.lookup])]
         if ((category && category !== template.category) || !tags.join(' ').toLowerCase().includes(term)) return []
         return [appCard(ctx, template, instance)]
       })
@@ -309,7 +309,7 @@ export function plugins(ctx) {
   const usage = new Map(plugins.map(item => [item.id, []]))
   for (const app of installed) {
     // Draft edits can remove a dependency that is still active in production.
-    const ids = steps => new Set(steps.filter(step => step.kind === 'plugin').map(step => step.plugin))
+    const ids = steps => new Set(steps.map(step => step.plugin ?? step.lookup).filter(Boolean))
     const draft = ids(app.steps)
     const release = ids(app.publishedSteps ?? [])
     const canary = ids(app.canary?.steps ?? [])

@@ -18,7 +18,7 @@ const json = flags.includes('--json')
 const markdown = flags.includes('--markdown')
 const args = flags.filter((f) => f !== '--json' && f !== '--markdown')
 const usage =
-  'dsh-app doctor | business [domain] [--json] | add business <spec.json> --select operation=getId write=postId:receiptId [--mapping aliases.json] --output operations.json | add openapi <spec.json> [--list | --select id:field,field ...] [--ui] [--output directory] [--json] | dev [./debug.mjs] [--port n] | console --demo|--studio [--port n] [--app-port n] | diagnose knowledge --config private.json [--json] | verify --production [--config private.json] [--allow-paid] [--allow-load] [--json] [--output new-directory] | verify --enterprise [--json] [--output new-directory] [--max-p95-ms n] | pilot [industry] [--json] | init [enterprise|office|hr|finance|inventory|procurement|sales|service|replenishment|general|knowledge|support|approval|returns|web|pilot-<industry> <dir>] | plugins inspect <installed-package|local-path> [--options file.json] | plugins search [term] [--community|--local|--github] [--index file-or-url] [--limit n] [--offset n] [--json] | plugins search --dshworks [term] [--limit n] [--offset n] [--json] | plugins discover <index.json> <query> | plugins browse <output.html> [--community|--index index.json] [--report compatibility.json] | plugins create <id> | plugins install <id... | --manifest file> [--dry-run] | plugins install <package[@version]|github:owner/repo[/dir][#sha]> --dry-run|--trust [--index file-or-url] [--options file.json] | plugins batch <file.json> [--dry-run | --trust [--call]] [--concurrency 1-4] [--json] | plugins tools [--manifest file] | plugins call <tool> [json|--file args.json] [--manifest file] [--timeout ms] | plugins restore --dry-run|--trust | plugins list | plugins verify|report <manifest.json | --profile directory> [--json | --markdown]'
+  'dsh-app doctor | business [domain] [--json] | add business <spec.json> --select operation=getId write=postId:receiptId [--mapping aliases.json] --output operations.json | add openapi <spec.json> [--list | --select id:field,field ...] [--ui] [--output directory] [--json] | dev [./debug.mjs] [--port n] | console --demo|--studio [--port n] [--app-port n] | diagnose knowledge|knowledge-access --config private.json [--json] | verify --production [--config private.json] [--allow-paid] [--allow-load] [--json] [--output new-directory] | verify --enterprise [--json] [--output new-directory] [--max-p95-ms n] | pilot [industry] [--json] | init [enterprise|office|hr|finance|inventory|procurement|sales|service|replenishment|general|knowledge|support|approval|returns|web|pilot-<industry> <dir>] | plugins digest <directory> [--json] | plugins inspect <installed-package|local-path> [--options file.json] | plugins search [term] [--community|--local|--github] [--index file-or-url] [--limit n] [--offset n] [--json] | plugins search --dshworks [term] [--limit n] [--offset n] [--json] | plugins discover <index.json> <query> | plugins browse <output.html> [--community|--index index.json] [--report compatibility.json] | plugins create <id> | plugins install <id... | --manifest file> [--dry-run] | plugins install <package[@version]|github:owner/repo[/dir][#sha]> --dry-run|--trust [--index file-or-url] [--options file.json] | plugins batch <file.json> [--dry-run | --trust [--call]] [--concurrency 1-4] [--json] | plugins tools [--manifest file] | plugins call <tool> [json|--file args.json] [--manifest file] [--timeout ms] | plugins restore --dry-run|--trust | plugins list | plugins verify|report <manifest.json | --profile directory> [--json | --markdown]'
 
 function versions() {
   const client = '@deepseek-ai/dsh-sdk-client/package.json'
@@ -242,16 +242,18 @@ async function main() {
     if (!ok) process.exitCode = 1
     return { ok, pilots }
   }
-  if (args[0] === 'diagnose' && args[1] === 'knowledge') {
+  if (args[0] === 'diagnose' && ['knowledge', 'knowledge-access'].includes(args[1])) {
     if (args.length !== 4 || args[2] !== '--config' || !args[3].trim() || args[3].startsWith('-'))
       throw new AppError('INVALID_INPUT', usage)
-    const { diagnoseExternalKnowledge } = await import('./enterprise/production-access.js')
+    const diagnose = args[1] === 'knowledge-access'
+      ? (await import('./enterprise/knowledge-readiness.js')).checkKnowledgeReadiness
+      : (await import('./enterprise/production-access.js')).diagnoseExternalKnowledge
     const input = await readPrivateConfig(args[3])
     const controller = new AbortController()
     const cancel = () => controller.abort()
     process.once('SIGINT', cancel)
     try {
-      const report = await diagnoseExternalKnowledge(input, controller.signal)
+      const report = await diagnose(input, controller.signal)
       if (!report.passed) process.exitCode = 1
       return { ok: report.passed, ...report }
     } finally {
@@ -321,6 +323,10 @@ async function main() {
     return { created: 'dsh-example.mjs', next: 'node dsh-example.mjs' }
   }
   if (args[0] === 'plugins') {
+    if (args[1] === 'digest' && args.length === 3 && args[2].trim() && !args[2].startsWith('-')) {
+      const { extensionPackageDigest } = await import('../runtime/locked-extensions.js')
+      return extensionPackageDigest(args[2])
+    }
     if (args[1] === 'batch') return (await import('./plugins/cli.js')).batch(args.slice(2))
     if (args[1] === 'browse') {
       const { browsePlugins } = await import('./plugins/market-view.js')

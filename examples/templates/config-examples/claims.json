@@ -1,0 +1,67 @@
+{
+  "grants": {
+    "employee-17": [
+      "policy"
+    ]
+  },
+  "routes": [
+    {
+      "id": "policy-route",
+      "name": "企业模型",
+      "protocol": "deepseek",
+      "model": "REPLACE_APPROVED_MODEL",
+      "apiKey": "REPLACE_PROVIDER_KEY",
+      "apps": [
+        "policy"
+      ],
+      "timeoutMs": 20000,
+      "maxOutputTokens": 1024,
+      "maxConcurrent": 4,
+      "rates": {
+        "inputPerMillion": 2,
+        "outputPerMillion": 6
+      }
+    }
+  ],
+  "connectors": [
+    {
+      "kind": "expense",
+      "id": "expense",
+      "name": "本人报销进度",
+      "revision": "1",
+      "apps": [
+        "policy"
+      ],
+      "baseURL": "https://finance.example.org/api",
+      "token": "REPLACE_SERVER_TOKEN",
+      "grants": [
+        {
+          "user": "employee-17",
+          "ids": [
+            "BX-2026-001"
+          ]
+        }
+      ]
+    }
+  ],
+  "budget": {
+    "period": "REPLACE_PERIOD",
+    "ceiling": 100000000,
+    "reserve": 100000,
+    "departments": {
+      "employee-17": "support"
+    },
+    "limits": [
+      {
+        "by": "department",
+        "value": "support",
+        "max": 40000000
+      },
+      {
+        "by": "application",
+        "value": "policy",
+        "max": 20000000
+      }
+    ]
+  }
+}

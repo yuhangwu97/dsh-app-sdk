@@ -1,11 +1,11 @@
 // The console shows launch instructions. Business calls run on a separate origin with a member session.
-import { appKnowledgeSources, hasKnowledgeAnswer, knowledgeFlowProblem } from './designer.js'
+import { appKnowledgeSources, expenseLookups, employeeUrl, hasKnowledgeAnswer, knowledgeFlowProblem } from './designer.js'
 
 export function releases(ctx) {
   const { state, node, button, icon, admin, flash, select, selected, edit } = ctx
   const { installed } = state.studio
   const bindingProblem = (app, steps) => admin() && hasKnowledgeAnswer(steps)
-    ? knowledgeFlowProblem(steps, appKnowledgeSources(state.studio, app.id)) ||
+    ? knowledgeFlowProblem(steps, appKnowledgeSources(state.studio, app.id), expenseLookups(state, app.id)) ||
       (app.knowledgeModelReady === false ? '请先选择已授权给此应用的模型。' : '') : ''
   const origin = state.publishOrigin
   const paused = state.policy?.paused
@@ -60,7 +60,7 @@ export function releases(ctx) {
     if (!filtered.length) list.append(div('empty', '没有匹配的应用'))
   }
   function channels(app) {
-    const web = origin + '/apps/' + app.id + '?tenant=' + state.tenant
+    const web = employeeUrl(state, app)
     const endpoint = origin + '/api/apps/' + app.id + '/run'
     const tabs = div('mk-switch')
     const code = node('pre')
@@ -143,7 +143,7 @@ export function releases(ctx) {
     for (const step of steps) {
       const outputs = step.next?.map(id => labels.get(id)).join(' / ')
       const settings = [
-        step.plugin, step.source === 'library' && '企业知识库', step.kind === 'map' && '变量映射',
+        step.plugin ?? step.lookup, step.source === 'library' && '企业知识库', step.kind === 'map' && '变量映射',
         step.kind === 'knowledgeAnswer' && '受保护知识问答',
         step.onlyOnError && '仅异常路径复核', step.onError && '成功 / 异常',
         step.conditions?.rules.map(r => [r.field, r.op, r.value].join(' ').trim()).join(step.conditions.mode === 'all' ? ' 且 ' : ' 或 '),
@@ -280,7 +280,7 @@ export function releases(ctx) {
     if (live(app) && origin) detail.append(channels(app))
     else if (!app.revision) detail.append(div('rel-note', '在编排页核对节点并发布后，即可获取访问方式。'))
     else if (!app.published) detail.append(hasKnowledgeAnswer(steps)
-      ? div('rel-note', '请核对知识来源和当前默认模型，再到编排页重新发布。')
+      ? div('rel-note', '请核对知识来源、连接器授权和当前默认模型，再到编排页重新发布。')
       : div('rel-note', '请复核插件授权并重新发布。', link('查看插件', '#plugins')))
     else if (!apps.get(app.id)?.enabled) detail.append(div('rel-note', '该应用已停用。', link('查看应用与预算', '#apps')))
   }

@@ -43,7 +43,7 @@ const assignment = z.strictObject({
 })
 const step = z.discriminatedUnion('kind', [
   ...portable,
-  z.strictObject({ ...fields, kind: z.literal('knowledgeAnswer'), knowledgeRef: key }),
+  z.strictObject({ ...fields, kind: z.literal('knowledgeAnswer'), knowledgeRef: key.or(z.literal('')), lookup: key.optional() }),
   z.strictObject({
     ...fields, kind: z.literal('team'), instruction: fields.instruction.min(1),
     members: z.array(assignment).min(2).max(4)
@@ -241,7 +241,8 @@ function describe(item: Manifest, available: boolean) {
 }
 function deny(): never { throw new AppError('DENIED') }
 
-export function studioRuntime(tenant: string, options: StudioOptions = {}) {
+export function studioRuntime(tenant: string, options: StudioOptions = {},
+  expenseReads: ReadonlyMap<string, readonly string[] | 'demo'> = new Map()) {
   const { agent, knowledge, knowledgeRegistry } = options
   const local = markdownKnowledge()
   for (const doc of options.previewDocuments ?? [])
@@ -274,8 +275,9 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
   function dependencies(steps: StudioStep[], data: StudioData) {
     const result = new Map<string, string>()
     for (const step of steps) {
-      if (step.kind !== 'plugin') continue
-      const item = resolve(step.plugin, data)
+      const plugin = step.kind === 'plugin' ? step.plugin : step.kind === 'knowledgeAnswer' ? step.lookup : undefined
+      if (!plugin) continue
+      const item = resolve(plugin, data)
       if (!item?.available || !data.grants.some(g => g.id === item.id && g.pin === item.pin)) deny()
       result.set(item.id, item.pin)
     }
@@ -284,6 +286,11 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
   function knowledgeSource(steps: StudioStep[], app: string, expected?: KnowledgePin) {
     const step = steps.find(step => step.kind === 'knowledgeAnswer')
     if (!step) return
+    if (!step.knowledgeRef) throw new AppError('NOT_CONFIGURED')
+    if (step.lookup) {
+      const apps = expenseReads.get(step.lookup)
+      if (!fixedReads.has(step.lookup) || (apps !== 'demo' && !apps?.includes(app))) deny()
+    }
     if (!knowledgeRegistry) throw new AppError('NOT_CONFIGURED')
     const source = knowledgeRegistry.resolve(tenant, app, step.knowledgeRef)
     if (source?.ref !== step.knowledgeRef || !Number.isSafeInteger(source.revision) || source.revision < 1 ||
@@ -351,6 +358,7 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
       } = {}, prefix = '',
     ): Promise<{
       output: string; trace: StudioTraceEntry[]; paused?: boolean; reviewing?: boolean; fallback?: boolean;
+      businessReceipt?: Record<string, string | number>
       citations?: { id: string; revision: string }[]; recheckEvidence?: () => Promise<void>;
     }> {
       const graph = plan(steps)
@@ -360,6 +368,7 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
       let fallback = false
       let reviewing = false
       let citations: { id: string; revision: string }[] | undefined
+      let businessReceipt: Record<string, string | number> | undefined
       let recheckEvidence: (() => Promise<void>) | undefined
       const trace: StudioTraceEntry[] = []
       const completed = new Map<string, Result>()
@@ -452,9 +461,22 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
             }
             const { protectedKnowledge, meteredAgent } = runtime
             if (!protectedKnowledge || !meteredAgent) throw new AppError('NOT_CONFIGURED')
+            // The model and the connector never see one another's inputs or outputs.
+            // Only host-provisioned expense reads can enter this path, never arbitrary plugins.
+            const lookupId = request.lookupId
+            const lookup = step.lookup && expenseReads.has(step.lookup) ? fixed.get(step.lookup) : undefined
+            const readReceipt = lookup && lookupId ? async () => {
+              await check()
+              const result = await lookup({ ...ctx, input: lookupId, instruction: '', nodeId: ctx.nodeId + '@lookup' })
+              await check()
+              return result
+            } : undefined
+            if (lookupId && !readReceipt) deny()
+            let receipt: string | undefined
+            let retrievals = 0
             const guarded = async (read: () => Promise<Passage[]>) => {
               await check()
-              const rows = await read()
+              const rows = await measured(ctx.nodeId + '@read' + (++retrievals), 'retrieve', signal, read)
               await check()
               return rows.map(({ id, revision, text }) => ({ id, revision, text }))
             }
@@ -476,8 +498,14 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
               agent: {
                 async run(prompt) {
                   await check()
+                  // Do not call finance without evidence, or a paid route after a denied expense read.
+                  if (readReceipt) {
+                    receipt = await measured(ctx.nodeId + '@lookup', 'plugin', signal, readReceipt)
+                    businessReceipt = JSON.parse(receipt)
+                  }
                   const text = await effect(ctx.nodeId, JSON.stringify([prompt, sources]),
-                    async () => meteredAgent({ ...ctx, input: prompt, instruction: grounded, responseFormat: 'knowledge' }),
+                    () => measured(ctx.nodeId + '@model', 'agent', signal,
+                      async () => meteredAgent({ ...ctx, input: prompt, instruction: grounded, responseFormat: 'knowledge' })),
                     check)
                   if (!text.trim() || text.length > 16000) throw new AppError('INVALID_OUTPUT')
                   return { text }
@@ -496,6 +524,7 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
                 ? await source.reload(sources.map(p => p.id), principal)
                 : await source.search(value, principal)
               assertSources(sources, current)
+              if (readReceipt && await readReceipt() !== receipt) deny()
             }
             break
           }
@@ -627,6 +656,7 @@ export function studioRuntime(tenant: string, options: StudioOptions = {}) {
       const output = completed.get(graph.exit)?.output
       if (!output) throw new AppError('INVALID_OUTPUT')
       return { output, trace, ...(citations && { citations, recheckEvidence }),
+        ...(businessReceipt && { businessReceipt }),
         ...(reviewing ? { reviewing: true } : {}), ...(fallback ? { fallback: true } : {}) }
     }
     return { run }

@@ -41,6 +41,23 @@ Configure [OIDC](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/sso/), employe
 
 For RAGFlow, replace the provider, endpoint, dataset and key. For document-level grants, choose `"scope": "documents"` and replace `readers` with `"grants": [{"user":"employee-17","documents":["doc-1"]}]`. Use a trusted HTTPS root without an API version suffix. Confirm the default model is authorized to receive the retrieved passages. Increment `revision` after changing the source or policy, redeploy and republish. The designer preview is local. A published app uses the employee's permissions and can incur provider charges.
 
+## 同时查制度和报销进度 · Policy answers and expense status
+
+**本机演示**　运行 `npm run studio`，在「连接器市场」批准本机单据查询。按上节安装 `policy`，在受保护知识问答的「附加查询」选 `connector-demo`，发布并打开员工页。选演示成员，输入“差旅报销”，在专用单号框填 `A41`。查看回答、引用和单独显示的进度。留空则只查询知识。此演示使用内存数据，不会访问企业系统。
+
+**生产配置**　先用 `npm run setup` 选择 `production`。保留生成的独立 `sharedSso.key` 和 `recovery`，补全两个 OIDC 客户端、成员映射及企业授权。参考 `config-examples/` 合并所需字段到私有的 `.studio/sessions.json`，不要整份覆盖。请在私有目录内替换占位值，勿把密钥写回样例。
+
+- `dify.json` 与 `ragflow.json` 二选一。示例分别按整库和文档授权。上传、解析、分块和索引由上游负责。
+- `claims.json` 提供模型、员工应用授权、可选财务查询和可选预算。模型与费率按合同填，预算单位为百万分之一元。没有财务接口时移除 `connectors`，没有预算策略时移除 `budget`。示例应用为 `policy`，成员为 `employee-17`。登录映射及工作台内的活跃成员也须使用该 ID。
+- 财务接口按 `GET /tenants/{tenant}/users/{user}/expenses/{expenseId}` 查询。要求返回实际归属 `tenant`、`user` 和 `expenseId`，以及 `status`、正整数 `revision`、`reference`。发布前先批准连接器，再在受保护节点选择 `connector-expense`。仅单号和服务端身份用于查单。模型仅读取员工问题和获权资料。
+- 把 `access-cases.json` 复制到私有目录，用真实成员、拒绝对照成员、问题和原始文档 ID 替换示例。部署后可在授权运维终端针对当前挂载的配置执行下面的只读核验，它会调用知识平台。检查三项分别命中、明确拒绝及重查成功。上线前还需从员工页实测权限和实际费用。
+
+```sh
+docker compose --env-file .studio/config.env exec -T studio node serve-studio.mjs knowledge-access < .studio/access-cases.json
+```
+
+The sample files are configuration fragments. Keep the generated OIDC settings and independent keys, choose a knowledge source, then merge only the required fields from `claims.json`. Review rates and scopes before enabling a paid route. The optional expense ID goes in `lookupId`. The employee response keeps `businessReceipt` separate from the answer and citations.
+
 ## 异步处理申请 · Async requests
 
 在 `npm run studio` 中发布「申请金额分流」为 `intake`。管理员从[任务队列](https://yuhangwu97.github.io/dsh-app-sdk/docs/queue/)为 `yan` 提交 `{"amount":1800}`，按请求号到[可观测性中心](https://yuhangwu97.github.io/dsh-app-sdk/docs/operations/)查看结果。接入真实制度和单据请参阅[文档导入](https://yuhangwu97.github.io/dsh-app-sdk/docs/library-import/)与[企业连接器](https://yuhangwu97.github.io/dsh-app-sdk/docs/connector-market/)。

@@ -1,9 +1,10 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
 import type { ModelUsage } from '../../contracts/model.js'
 import { estimateTokenCost, type TokenRates } from '../../governance/cost.js'
 import type { StudioContext } from './extensions.js'
+import type { StudioInvocation } from './invocation.js'
 
 type ProviderResult = { text: string; usage: ModelUsage | null }
 /** Server-side model registration. Rates are CNY per million tokens. */
@@ -15,7 +16,8 @@ export interface StudioProvider {
   demo?: boolean
   /** Required for protected knowledge. Return a stable server-side route identity or null to deny this app. */
   knowledgeBinding?(app: string): string | null
-  execute(context: StudioContext): ProviderResult | Promise<ProviderResult>
+  /** Host-owned dispatch identity. Only verified checkpoint resumes may reuse a run. */
+  execute(context: StudioContext, run?: Readonly<{ revision: number; id: string }>): ProviderResult | Promise<ProviderResult>
 }
 
 const key = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
@@ -28,7 +30,7 @@ export const registration = z.object({
     inputPerMillion: price, outputPerMillion: price, cachedInputPerMillion: price.optional(),
   }),
 })
-const usage = z.object({
+export const usage = z.object({
   inputTokens: count, outputTokens: count, totalTokens: count, cacheReadTokens: count.nullable(),
 })
 export const receipt = z.strictObject({
@@ -78,15 +80,16 @@ export function modelCenter(providers: readonly StudioProvider[] = []) {
     return createHash('sha256').update(JSON.stringify([id, model, demo, data.changedAtVersion, scope])).digest('hex')
   }
   // Buffer per invocation, including parallel branches. Commit only with the run record.
-  function begin(data: ModelData, revision: number) {
+  function begin(data: ModelData, revision: number, checkpoint?: StudioInvocation['checkpoint']) {
     if (!directory.size && !data.provider) return
     const selected = data.provider && directory.get(data.provider)
+    const run = Object.freeze({ revision, id: checkpoint ? 'checkpoint' : randomUUID() })
     const records: ModelData['receipts'] = []
     async function execute(ctx: StudioContext) {
       if (!selected) throw new AppError('NOT_CONFIGURED')
       const { id: provider, model, rates, demo } = selected.info
       const { app, requestId, nodeId } = ctx
-      const result = await selected.execute(ctx)
+      const result = await selected.execute(ctx, run)
       const parsed = usage.nullable().safeParse(result?.usage)
       if (!parsed.success || typeof result?.text !== 'string') throw new AppError('INVALID_OUTPUT')
       let estimate
