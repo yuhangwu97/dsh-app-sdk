@@ -2,7 +2,7 @@
 
 **English summary.** Package the SDK as a local Host `.tgz` and install it in an isolated consumer, or use a built SDK checkout. Start the archive server on loopback with Node.js 24.9+, a persistent SQLite file, and separate private applicant and reviewer sessions. Use Go to inspect and request archival, then submit the server-issued form once with the synchronous or asynchronous Python client. The reviewer reads `GET /v1/review` and explicitly confirms the artifact before approving. The applicant reads the receipt, checks it after a restart, and can use a fresh database to exercise cancellation before approval.
 
-真实云模型与独立 OCI 制品库的手工联调另见 [外部归档指引](artifact-registry.md)。
+本手册使用本机 SQLite 归档。云模型路由、独立 OCI Registry、跨语言审批及延迟回执重启核验见[外部归档指引](artifact-registry.md)。
 
 ## 1. 准备 SDK 和真实制品
 
@@ -34,11 +34,11 @@ npm init -y
 npm install --ignore-scripts --no-audit --no-fund --save-exact "$HOST_TGZ"
 ```
 
-把服务复制进消费目录，使 `@yuhangwu97/dsh-app-sdk/app` 从这里安装的 Host 包解析。用刚打包的 `.tgz` 本身作为归档对象。
+把示例目录完整复制进消费目录，保留模块的相对路径。服务从刚安装的 Host 包解析 `@yuhangwu97/dsh-app-sdk/app`。用同一 `.tgz` 作为归档对象。
 
 ```sh
-cp "$REPO/examples/artifact-archive/server.mjs" "$RUN_DIR/consumer/server.mjs"
-SERVER_ENTRY="$RUN_DIR/consumer/server.mjs"
+cp -R "$REPO/examples/artifact-archive" "$RUN_DIR/consumer/"
+SERVER_ENTRY="$RUN_DIR/consumer/artifact-archive/server.mjs"
 ARTIFACT_TGZ="$HOST_TGZ"
 ```
 
@@ -63,7 +63,7 @@ openssl rand -hex 32 > "$RUN_DIR/reviewer.session"
 sed 's/^/Authorization: Bearer /' "$RUN_DIR/reviewer.session" > "$RUN_DIR/reviewer.header"
 ```
 
-设置持久化 SQLite 路径并前台启动。`PORT=0` 由系统分配端口。记录服务打印的 `http://127.0.0.1:<端口>` 和私有运行目录路径，后续客户端只使用这个回环地址。`DB_PATH` 与 `.tgz` 使用不同文件。
+在未设置 `DSH_ARCHIVE_ROUTES_FILE`、`DSH_ARCHIVE_RECEIPT_MODE` 和 `DSH_OCI_*` 的服务环境中启动本机流程。`DB_PATH` 使用独立的持久化 SQLite 文件。`PORT=0` 由系统分配端口，记录服务打印的 `http://127.0.0.1:<端口>` 和私有运行目录路径。
 
 ```sh
 DB_PATH="$RUN_DIR/archive.sqlite"
@@ -167,7 +167,7 @@ sqlite3 -readonly -header -column "$RUN_DIR/archive.sqlite" '
 SELECT runId, receipt, name, sha256, purpose, scope, recordedAt,
        bytes AS declared_bytes, length(content) AS stored_bytes
 FROM archive_results
-WHERE receipt IS NOT NULL;
+WHERE receipt IS NOT NULL
 '
 ```
 
@@ -196,7 +196,7 @@ CANCEL_TURN="$(uuidgen)"
 
 ```sh
 sqlite3 -readonly -header -column "$RUN_DIR/cancel.sqlite" \
-  'SELECT count(*) AS archived_count FROM archive_results WHERE receipt IS NOT NULL;'
+  'SELECT count(*) AS archived_count FROM archive_results WHERE receipt IS NOT NULL'
 ```
 
 结束时在服务终端按 `Ctrl+C`，在两个客户端终端各执行 `unset DSH_APP_SESSION`。保留需要复核的 SQLite 和制品，只清理本次私有目录中已用完的令牌文件、请求头文件和安装目录。

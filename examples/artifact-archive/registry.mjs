@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 
 const MANIFEST_TYPE = 'application/vnd.oci.image.manifest.v1+json';
 const TITLE = 'org.opencontainers.image.title';
+const DISPATCH = 'io.dsh.dispatch.sha256';
+const DISPATCH_ANNOTATION_BYTES = Buffer.byteLength(`,${JSON.stringify(DISPATCH)}:"${'0'.repeat(64)}"`);
 const REQUEST_TIMEOUT_MS = 30_000;
 const EMPTY_CONFIG = Buffer.from('{}');
 const EMPTY_CONFIG_DESCRIPTOR = {
@@ -15,6 +17,10 @@ const activePublishes = new Set();
 
 function digestOf(content) {
   return `sha256:${createHash('sha256').update(content).digest('hex')}`;
+}
+
+function isDispatchBinding(binding) {
+  return typeof binding === 'string' && binding.length === 64 && /^[0-9a-f]+$/.test(binding);
 }
 
 function registryOrigin(value) {
@@ -41,8 +47,10 @@ function describeArtifact({ name, bytes, sha256 } = {}) {
   if (!Number.isSafeInteger(bytes) || bytes < 0 || typeof sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(sha256)) {
     throw new Error('Artifact requires a byte count and a 64-digit SHA-256 hex value');
   }
-  const tag = `sha256-${sha256}`;
-  const blobDigest = `sha256:${sha256.toLowerCase()}`;
+  return { name, bytes, tag: `sha256-${sha256}`, blobDigest: `sha256:${sha256.toLowerCase()}` };
+}
+
+function describeManifest({ name, bytes, blobDigest }, binding) {
   const annotations = { [TITLE]: name };
   const manifest = Buffer.from(JSON.stringify({
     schemaVersion: 2,
@@ -55,9 +63,9 @@ function describeArtifact({ name, bytes, sha256 } = {}) {
       size: bytes,
       annotations,
     }],
-    annotations,
+    annotations: binding === null ? annotations : { ...annotations, [DISPATCH]: binding },
   }));
-  return { manifest, manifestDigest: digestOf(manifest), blobDigest, bytes, tag };
+  return { manifest, manifestDigest: digestOf(manifest), binding };
 }
 
 function requireStatus(response, expected, operation) {
@@ -73,14 +81,12 @@ function verifyDigestHeader(response, digest) {
   }
 }
 
-async function verifyBody(response, bytes, digest, original, label, signal) {
-  verifyDigestHeader(response, digest);
+async function readBody(response, maxBytes, label, signal, consume) {
   const encoding = response.headers.get('content-encoding');
   if (!response.body || (encoding && encoding.toLowerCase() !== 'identity')) {
     throw new Error(`OCI registry ${label} response lacks an identity-encoded body`);
   }
   const reader = response.body.getReader();
-  const hash = createHash('sha256');
   let offset = 0;
   try {
     while (true) {
@@ -89,22 +95,55 @@ async function verifyBody(response, bytes, digest, original, label, signal) {
       });
       if (done) break;
       const end = offset + value.byteLength;
-      if (end > bytes) throw new Error(`OCI registry ${label} exceeds the expected byte count`);
-      if (original) {
-        const chunk = Buffer.from(value.buffer, value.byteOffset, value.byteLength);
-        if (!chunk.equals(original.subarray(offset, end))) {
-          throw new Error(`OCI registry ${label} differs from the expected bytes`);
-        }
-      }
-      hash.update(value);
+      if (end > maxBytes) throw new Error(`OCI registry ${label} exceeds the expected byte count`);
+      consume(value, offset, end);
       offset = end;
     }
   } finally {
     reader.releaseLock();
   }
-  if (offset !== bytes || `sha256:${hash.digest('hex')}` !== digest) {
+  return offset;
+}
+
+async function verifyBody(response, bytes, digest, original, label, signal) {
+  verifyDigestHeader(response, digest);
+  const hash = createHash('sha256');
+  const size = await readBody(response, bytes, label, signal, (value, offset, end) => {
+    if (original) {
+      const chunk = Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+      if (!chunk.equals(original.subarray(offset, end))) {
+        throw new Error(`OCI registry ${label} differs from the expected bytes`);
+      }
+    }
+    hash.update(value);
+  });
+  if (size !== bytes || `sha256:${hash.digest('hex')}` !== digest) {
     throw new Error(`OCI registry ${label} does not match the expected size and SHA-256`);
   }
+}
+
+async function inspectManifest(response, archive, label, signal) {
+  const legacy = describeManifest(archive, null);
+  const buffer = Buffer.alloc(legacy.manifest.length + DISPATCH_ANNOTATION_BYTES);
+  const size = await readBody(response, buffer.length, label, signal, (chunk, offset) => {
+    buffer.set(chunk, offset);
+  });
+  const body = buffer.subarray(0, size);
+  let actual = legacy;
+  if (!body.equals(legacy.manifest)) {
+    const invalid = new Error(`OCI registry ${label} differs from the expected bytes`);
+    let binding;
+    try {
+      binding = JSON.parse(body.toString('utf8'))?.annotations?.[DISPATCH];
+    } catch {
+      throw invalid;
+    }
+    if (!isDispatchBinding(binding)) throw invalid;
+    actual = describeManifest(archive, binding);
+    if (!body.equals(actual.manifest)) throw invalid;
+  }
+  verifyDigestHeader(response, actual.manifestDigest);
+  return actual;
 }
 
 function writeBody(content = Buffer.alloc(0), mediaType = 'application/octet-stream') {
@@ -171,18 +210,29 @@ export function createRegistry() {
     });
   }
 
-  async function lookupArchive(archive, signal, original) {
-    const { manifest, manifestDigest, blobDigest, bytes, tag } = archive;
-    const found = await request(`${repositoryApi}/manifests/${tag}`, 'manifest GET', signal, async (response, requestSignal) => {
-      if (response.status === 404) return false;
+  async function lookupManifest(archive, signal, expected) {
+    const { tag } = archive;
+    const label = `manifest for ${tag}`;
+    return request(`${repositoryApi}/manifests/${tag}`, 'manifest GET', signal, async (response, requestSignal) => {
+      if (response.status === 404) return null;
       requireStatus(response, 200, 'manifest GET');
-      await verifyBody(response, manifest.length, manifestDigest, manifest, `manifest for ${tag}`, requestSignal);
-      return true;
+      if (expected === undefined) return inspectManifest(response, archive, label, requestSignal);
+      const { manifest, manifestDigest } = expected;
+      await verifyBody(response, manifest.length, manifestDigest, manifest, label, requestSignal);
+      return expected;
     }, { headers: { Accept: MANIFEST_TYPE } });
-    if (!found) return null;
+  }
+
+  async function verifyReceipt({ blobDigest, bytes, tag }, { manifestDigest, binding }, signal, original) {
     await verifyBlob(EMPTY_CONFIG_DESCRIPTOR.digest, EMPTY_CONFIG.length, signal, EMPTY_CONFIG);
     await verifyBlob(blobDigest, bytes, signal, original);
-    return { target, manifestDigest, blobDigest, bytes, tag };
+    return { target, manifestDigest, blobDigest, bytes, tag, binding };
+  }
+
+  async function lookupArchive(archive, signal, expected, original) {
+    const found = await lookupManifest(archive, signal, expected);
+    if (found === null) return null;
+    return verifyReceipt(archive, found, signal, original);
   }
 
   function uploadUrl(location, digest) {
@@ -215,12 +265,14 @@ export function createRegistry() {
     }, { method: 'PUT', ...writeBody(content) });
   }
 
-  async function recover(archive, content, signal, cause) {
-    try {
-      const receipt = await lookupArchive(archive, signal, content);
-      if (receipt) return receipt;
-    } catch {
-      // A failed read cannot establish the result of the write.
+  async function recover(archive, expected, content, signal, cause, deferred) {
+    if (!deferred) {
+      try {
+        const receipt = await lookupArchive(archive, signal, expected, content);
+        if (receipt) return receipt;
+      } catch {
+        // A failed read cannot establish the result of the write.
+      }
     }
     const error = new Error('OCI registry write result is unknown. Resolve it by looking up the artifact receipt.', { cause });
     error.code = 'REGISTRY_UNCERTAIN';
@@ -229,11 +281,21 @@ export function createRegistry() {
 
   return {
     target,
-    async lookup(artifact, signal) {
-      return lookupArchive(describeArtifact(artifact), signal);
-    },
-    async publish(artifact, content, signal) {
+    async lookup(artifact, signal, binding) {
+      if (binding !== undefined && binding !== null && !isDispatchBinding(binding)) {
+        throw new Error('Dispatch binding must be a 64-digit lowercase SHA-256 hex value');
+      }
       const archive = describeArtifact(artifact);
+      const expected = binding === undefined ? undefined : describeManifest(archive, binding);
+      return lookupArchive(archive, signal, expected);
+    },
+    async publish(artifact, content, signal, binding, deferred = false) {
+      if (!isDispatchBinding(binding)) {
+        throw new Error('Dispatch binding must be a 64-digit lowercase SHA-256 hex value');
+      }
+      if (typeof deferred !== 'boolean') throw new Error('Deferred publish must be a boolean');
+      const archive = describeArtifact(artifact);
+      const expected = describeManifest(archive, binding);
       if (!Buffer.isBuffer(content) || content.length !== archive.bytes || digestOf(content) !== archive.blobDigest) {
         throw new Error('Artifact content must be a Buffer matching the declared size and SHA-256');
       }
@@ -241,28 +303,29 @@ export function createRegistry() {
       if (activePublishes.has(publishKey)) throw new Error('OCI registry publish is already in progress for this tag');
       activePublishes.add(publishKey);
       try {
-        const existing = await lookupArchive(archive, signal, content);
-        if (existing) return existing;
+        const existing = await lookupManifest(archive, signal, expected);
+        if (existing) return deferred ? null : await verifyReceipt(archive, existing, signal, content);
         if (signal?.aborted) throw new Error('OCI registry publish was aborted before writing');
 
         try {
           await uploadBlob(EMPTY_CONFIG, EMPTY_CONFIG_DESCRIPTOR.digest, signal);
           await uploadBlob(content, archive.blobDigest, signal);
-          const current = await lookupArchive(archive, signal, content);
-          if (current) return current;
+          const current = await lookupManifest(archive, signal, expected);
+          if (current) return deferred ? null : await verifyReceipt(archive, current, signal, content);
 
-          const body = writeBody(archive.manifest, MANIFEST_TYPE);
+          const body = writeBody(expected.manifest, MANIFEST_TYPE);
           body.headers['If-None-Match'] = '*';
           await request(`${repositoryApi}/manifests/${archive.tag}`, 'manifest PUT', signal, (response) => {
             requireStatus(response, 201, 'manifest PUT');
-            verifyDigestHeader(response, archive.manifestDigest);
+            verifyDigestHeader(response, expected.manifestDigest);
           }, { method: 'PUT', ...body });
 
-          const receipt = await lookupArchive(archive, signal, content);
+          if (deferred) return null;
+          const receipt = await lookupArchive(archive, signal, expected, content);
           if (receipt) return receipt;
           throw new Error('OCI registry manifest was absent after the write');
         } catch (cause) {
-          return await recover(archive, content, signal, cause);
+          return await recover(archive, expected, content, signal, cause, deferred);
         }
       } finally {
         activePublishes.delete(publishKey);

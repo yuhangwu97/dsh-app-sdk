@@ -102,7 +102,8 @@ function completionProtocol(config: CompletionRoute, jsonMode: boolean): ModelPr
         headers: { authorization: 'Bearer ' + key },
         body: {
           model: config.model, stream: false, [field]: config.maxOutputTokens,
-          ...(responseFormat === 'knowledge' && jsonMode && { response_format: { type: 'json_object' } }),
+          ...(jsonMode && (responseFormat === 'knowledge' || responseFormat === 'json') &&
+            { response_format: { type: 'json_object' } }),
           messages: [{ role: 'system', content: instruction }, { role: 'user', content: input }],
         },
       }

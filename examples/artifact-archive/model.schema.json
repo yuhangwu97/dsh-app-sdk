@@ -1,9 +1,0 @@
-{
-  "type": "object",
-  "additionalProperties": false,
-  "required": ["action", "summary"],
-  "properties": {
-    "action": { "type": "string", "enum": ["request_review", "hold"] },
-    "summary": { "type": "string", "minLength": 1, "maxLength": 240 }
-  }
-}

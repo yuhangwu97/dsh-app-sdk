@@ -11,8 +11,8 @@ export interface StudioContext {
   nodeId: string
   /** Descriptive assignment only. Never use this as an authorization role. */
   role?: string
-  /** The provider must return the numbered JSON answer requested by the knowledge prompt. */
-  responseFormat?: 'knowledge'
+  /** Request a JSON object. Knowledge prompts require a numbered answer. */
+  responseFormat?: 'knowledge' | 'json'
   input: string
   instruction: string
   signal: AbortSignal

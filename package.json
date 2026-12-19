@@ -83,6 +83,10 @@
       "types": "./dist/gateway/index.d.ts",
       "import": "./dist/gateway/index.js"
     },
+    "./model-gateway": {
+      "types": "./dist/tooling/console/model-gateway.d.ts",
+      "import": "./dist/tooling/console/model-gateway.js"
+    },
     "./postgres": {
       "types": "./dist/knowledge/adapters/postgres.d.ts",
       "import": "./dist/knowledge/adapters/postgres.js"

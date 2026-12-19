@@ -9,6 +9,8 @@ import { AppError, createApp, tool, z } from '@yuhangwu97/dsh-app-sdk/app'
 
 const { DSH_ARTIFACT_FILE: file, DSH_ARTIFACT_DB: database, DSH_APPLICANT_SESSION: applicantSession,
   DSH_REVIEWER_SESSION: reviewerSession, PORT = '0' } = process.env
+if (process.env.DSH_ARCHIVE_MODEL)
+  throw Error('Remove DSH_ARCHIVE_MODEL and configure model routes with DSH_ARCHIVE_ROUTES_FILE')
 const bearer = /^[A-Za-z0-9._~+/-]+=*$/
 if (!file || !isAbsolute(file) || !file.endsWith('.tgz')) throw Error('DSH_ARTIFACT_FILE must be an absolute .tgz path')
 if (!database?.trim() || database === ':memory:' || resolve(database) === resolve(file))
@@ -19,24 +21,34 @@ const port = Number(PORT)
 if (!/^\d+$/.test(PORT) || port > 65535) throw Error('PORT must be between 0 and 65535')
 process.umask(0o077)
 
-const registryMode = Object.keys(process.env).some(key =>
-  (key.startsWith('DSH_OCI_') || key === 'DSH_ARCHIVE_MODEL') && process.env[key])
-const modelName = process.env.DSH_ARCHIVE_MODEL
-const modelId = /^[a-z0-9][a-z0-9._-]{0,79}$/i
-let registry, assessArchive, createRegistryStore
+const { DSH_ARCHIVE_ROUTES_FILE: routesFile, DSH_OCI_REGISTRY: registryOrigin,
+  DSH_OCI_REPOSITORY: repository, DSH_ARCHIVE_RECEIPT_MODE: receiptMode = 'inline' } = process.env
+const registryMode = routesFile !== undefined || Object.hasOwn(process.env, 'DSH_ARCHIVE_RECEIPT_MODE') ||
+  Object.keys(process.env).some(key => key.startsWith('DSH_OCI_'))
+const routeIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
+const bindingPattern = /^[0-9a-f]{64}$/
+const routeOptionsSchema = z.array(z.strictObject({
+  value: routeIdSchema, label: z.string().max(512).regex(/\S/),
+})).min(1).max(32).refine(options => new Set(options.map(option => option.value)).size === options.length)
+let registry, models, modelOptions, createRegistryStore
 if (registryMode) {
-  if (!process.env.DSH_OCI_REGISTRY?.trim() || !process.env.DSH_OCI_REPOSITORY?.trim() || !modelName?.trim())
-    throw Error('Set DSH_OCI_REGISTRY, DSH_OCI_REPOSITORY and DSH_ARCHIVE_MODEL together')
-  if (!modelId.test(modelName)) throw Error('Invalid DSH_ARCHIVE_MODEL')
+  if (!routesFile?.trim() || !registryOrigin?.trim() || !repository?.trim())
+    throw Error('Set DSH_ARCHIVE_ROUTES_FILE, DSH_OCI_REGISTRY and DSH_OCI_REPOSITORY together')
+  if (receiptMode !== 'inline' && receiptMode !== 'deferred')
+    throw Error('DSH_ARCHIVE_RECEIPT_MODE must be inline or deferred')
   try {
     const [oci, model, storage] = await Promise.all([
       import('./registry.mjs'), import('./model.mjs'), import('./registry-store.mjs'),
     ])
     registry = oci.createRegistry()
-    assessArchive = model.assessArchive
+    models = await model.createArchiveModels()
+    modelOptions = routeOptionsSchema.parse(models.options)
     createRegistryStore = storage.createRegistryStore
     const target = new URL(registry.target)
-    if (typeof assessArchive !== 'function' || typeof registry.lookup !== 'function' ||
+    if (typeof models.assess !== 'function' || typeof models.binding !== 'function' ||
+        modelOptions.some(({ value, label }) => !isPublicText(value) || !isPublicText(label) ||
+          !bindingPattern.test(models.binding(value))) ||
+        typeof registry.lookup !== 'function' ||
         typeof registry.publish !== 'function' || typeof registry.target !== 'string' || registry.target.length > 1024 ||
         !['https:', 'http:'].includes(target.protocol) || target.username || target.password || target.search || target.hash)
       throw Error('Invalid registry configuration')
@@ -55,6 +67,7 @@ const scope = registry ? 'registry' : 'local'
 const instructions = 'Route exact artifact archive commands.'
 const promptPrefix = `Application: ${thread}\n${instructions}\n\nUser request:\n`
 const sha256 = value => createHash('sha256').update(value).digest('hex')
+const conversationKey = 'conversation.v1.' + sha256(JSON.stringify([tenant, thread, version, applicant, thread]))
 const sessionDigest = token => createHash('sha256').update(token).digest()
 const applicantDigest = sessionDigest(applicantSession)
 const reviewerDigest = sessionDigest(reviewerSession)
@@ -67,6 +80,16 @@ function authenticate(token) {
   if (timingSafeEqual(digest, applicantDigest)) return { tenant, user: applicant }
   if (timingSafeEqual(digest, reviewerDigest)) return { tenant, user: reviewer }
   return null
+}
+
+function isPublicText(text) {
+  return !/(?:\b[a-z][a-z\d+.-]*:\/\/|\b(?:file|mailto|data):|\bwww\.|\bbearer\s+\S+|-----BEGIN [^-]*PRIVATE KEY-----)/iu.test(text) &&
+    ![applicantSession, reviewerSession, process.env.DSH_OCI_BEARER, file, resolve(database), routesFile]
+      .some(privateValue => privateValue && text.includes(privateValue))
+}
+
+function publicText(text) {
+  return isPublicText(text) ? text : '已隐藏敏感内容'
 }
 
 function createLocalStore(db) {
@@ -116,7 +139,9 @@ try {
     if (localSchema || (binding && binding.value !== registry.target))
       throw Error('DSH_ARTIFACT_DB must be dedicated to the configured registry target')
     if (!binding) db.prepare('INSERT INTO checkpoints VALUES (?, ?)').run(bindingKey, registry.target)
-    archiveStore = createRegistryStore(db, registry)
+    archiveStore = createRegistryStore(db, registry, {
+      readArtifact, sameArtifact, reviewRequest, deferred: receiptMode === 'deferred', findTurn,
+    })
   } else {
     if (binding) throw Error('DSH_ARTIFACT_DB is bound to an external registry')
     archiveStore = createLocalStore(db)
@@ -140,6 +165,25 @@ const store = {
   },
 }
 
+// The SDK v1 checkpoint binds approval runs to turns owned by the original applicant.
+function applicantTurns() {
+  const raw = readCheckpoint.get(conversationKey)?.value
+  if (raw === undefined) return []
+  const checkpoint = JSON.parse(raw)
+  if (checkpoint?.scope !== conversationKey || !Array.isArray(checkpoint.turns))
+    throw new AppError('INVALID_OUTPUT')
+  return checkpoint.turns
+}
+
+function findTurn(runId) {
+  if (typeof runId !== 'string' || !runId) return
+  const matches = applicantTurns().filter(turn => turn.runId === runId)
+  const turn = matches[0]
+  if (matches.length === 1 && turn.input === 'archive' && typeof turn.id === 'string' &&
+      /^[A-Za-z0-9_-]{1,128}$/.test(turn.id))
+    return turn.id
+}
+
 function artifactMetadata({ name, bytes, sha256 }) {
   return { name, bytes, sha256 }
 }
@@ -147,8 +191,14 @@ function artifactMetadata({ name, bytes, sha256 }) {
 async function archiveStatus(data, signal) {
   const artifact = artifactMetadata(data)
   if (!registry) return { ...artifact, archived: archiveStore.archived.get()?.sha256 === artifact.sha256 }
-  const manifestDigest = await archiveStore.lookup(artifact, signal)
-  return { ...artifact, archived: manifestDigest !== null, target: registry.target, manifestDigest }
+  const card = { ...artifact, name: publicText(artifact.name), target: registry.target }
+  try {
+    signal?.throwIfAborted()
+    const manifestDigest = await archiveStore.lookup(artifact, signal)
+    return { ...card, archived: manifestDigest !== null, manifestDigest }
+  } catch {
+    return { ...card, archived: null, manifestDigest: null }
+  }
 }
 
 async function readArtifact() {
@@ -161,6 +211,7 @@ async function readArtifact() {
     if (before.size !== BigInt(content.length) || before.size !== after.size ||
         before.mtimeNs !== after.mtimeNs || before.ctimeNs !== after.ctimeNs) throw new AppError('REVISION_CONFLICT')
     const data = { name: basename(file), bytes: content.length, sha256: sha256(content) }
+    if (registry && !isPublicText(data.name)) throw new AppError('INVALID_INPUT')
     return { data, content }
   } finally {
     await source.close()
@@ -177,12 +228,21 @@ function inspection(data) {
 
 const usageSchema = z.strictObject({
   inputTokens: z.int().positive(), outputTokens: z.int().positive(),
-  totalTokens: z.int().positive(), cacheReadTokens: z.int().nonnegative(),
-}).refine(usage => usage.totalTokens === usage.inputTokens + usage.outputTokens && usage.cacheReadTokens <= usage.inputTokens)
+  totalTokens: z.int().positive(), cacheReadTokens: z.int().nonnegative().nullable(),
+}).refine(usage => usage.totalTokens === usage.inputTokens + usage.outputTokens &&
+  (usage.cacheReadTokens === null || usage.cacheReadTokens <= usage.inputTokens))
+const assessmentFields = {
+  action: z.enum(['request_review', 'hold']), summary: z.string().max(1024).regex(/\S/), usage: usageSchema,
+}
 const assessmentSchema = z.strictObject({
-  action: z.enum(['request_review', 'hold']), summary: z.string().max(1024).regex(/\S/),
-  model: z.string().regex(modelId), threadId: z.string().regex(/^[a-z0-9][a-z0-9-]{0,127}$/i), usage: usageSchema,
+  ...assessmentFields, routeId: routeIdSchema, protocol: z.enum(['deepseek', 'openai', 'zhipu', 'anthropic', 'gemini']),
+  model: z.string().regex(/^[!-~]{1,100}$/), requestId: z.uuid(),
 })
+const legacyAssessmentSchema = z.strictObject({
+  ...assessmentFields, model: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,79}$/i),
+  threadId: z.string().regex(/^[a-z0-9][a-z0-9-]{0,127}$/i),
+})
+const savedAssessmentSchema = z.union([assessmentSchema, legacyAssessmentSchema])
 
 function validPurpose(purpose) {
   return typeof purpose === 'string' && purpose.length > 0 && purpose.length <= 512 && purpose === purpose.trim()
@@ -193,13 +253,36 @@ function confirmedRequest(turnId) {
   if (validPurpose(draft?.purpose) && draft.scope === scope && (!registry || draft.target === registry.target)) return draft
 }
 
+function savedBinding(draft, routeId) {
+  if (draft?.bindings && Object.hasOwn(draft.bindings, routeId)) {
+    const binding = draft.bindings[routeId]
+    if (typeof binding === 'string' && bindingPattern.test(binding)) return binding
+  }
+}
+
+function assertRouteBinding(draft, routeId) {
+  const expected = savedBinding(draft, routeId)
+  let current
+  try { if (expected) current = models.binding(routeId) } catch { /* Route is no longer registered. */ }
+  if (!expected || current !== expected) throw new AppError('REVISION_CONFLICT')
+}
+
 function reviewRequest(turnId) {
   const draft = confirmedRequest(turnId)
-  if (!registry || draft?.assessment?.action === 'request_review') return draft
+  if (!registry) return draft
+  const assessment = savedAssessmentSchema.safeParse(draft?.assessment)
+  if (!assessment.success || assessment.data.action !== 'request_review') return
+  const routeId = assessment.data.routeId
+  if (routeId === (draft.routeId ?? undefined) && (!routeId || savedBinding(draft, routeId))) return draft
+}
+
+function modelDescription({ model, routeId, protocol }) {
+  return routeId ? `模型 ${publicText(model)} · 路由 ${publicText(routeId)} · 协议 ${protocol}` : `模型 ${publicText(model)}`
 }
 
 const inspectionFields = {
-  name: z.string(), bytes: z.number(), sha256: z.string(), archived: z.boolean(), inspectionReceipt: z.string(),
+  name: z.string(), bytes: z.number(), sha256: z.string(),
+  archived: registry ? z.boolean().nullable() : z.boolean(), inspectionReceipt: z.string(),
   ...(registry && { target: z.string(), manifestDigest: z.string().nullable() }),
 }
 const inspect = tool({
@@ -217,31 +300,15 @@ const archive = tool({
     required: true,
     reviewer: (who, _, { owner }) => isReviewer(who) && isApplicant(owner),
     message({ turnId }) {
-      const { name, bytes, sha256: digest, purpose, scope, target } = reviewRequest(turnId)
-      const details = `${name} (${bytes} B) · SHA256 ${digest}\n用途 ${purpose}\n范围 ${scope}`
-      return registry ? `${details}\n目标 ${target}` : details
+      const { name, bytes, sha256: digest, purpose, scope, target, assessment } = reviewRequest(turnId)
+      const details = `${registry ? publicText(name) : name} (${bytes} B) · SHA256 ${digest}\n用途 ${registry ? publicText(purpose) : purpose}\n范围 ${scope}`
+      return registry ? `${details}\n目标 ${target}\n${modelDescription(assessment)}` : details
     },
   },
   async execute({ turnId }, context) {
+    if (registry) return archiveStore.execute({ turnId }, context)
     const { idempotencyKey, runId, checkAccess, signal } = context
     const draft = reviewRequest(turnId)
-    if (registry) {
-      if (!draft) throw new AppError('REVISION_CONFLICT')
-      let current
-      try {
-        current = await readArtifact()
-        if (!sameArtifact(draft, current.data) || await archiveStore.lookup(draft, signal) !== null)
-          throw new AppError('REVISION_CONFLICT')
-        await checkAccess()
-        signal.throwIfAborted()
-      } catch (error) {
-        archiveStore.recordDispatch(turnId, context, 'failed')
-        throw error
-      }
-      // Claim the original request before a network write. An existing claim can only be reconciled.
-      if (!archiveStore.recordDispatch(turnId, context, 'unknown')) throw new AppError('REVISION_CONFLICT')
-      return archiveStore.publish(draft, current.content, context)
-    }
     const previous = archiveStore.resultByKey.get(idempotencyKey)
     if (previous?.runId === runId && previous.receipt) return { receipt: previous.receipt }
     const current = await readArtifact().catch(() => null)
@@ -274,25 +341,37 @@ async function step({ input, results, signal }) {
     if (!results.length) return { tool: inspect.name, args: {} }
     if (results.length === 1 && results[0].tool === inspect.name) {
       const { name, archived, inspectionReceipt } = JSON.parse(results[0].result)
-      return { text: `${name} ${archived ? '已入库' : '未入库'}。查验回执 ${inspectionReceipt}` }
+      const status = archived === null ? '入库状态未知' : archived ? '已入库' : '未入库'
+      return { text: `${name} ${status}。查验回执 ${inspectionReceipt}` }
     }
   }
   if (!results.length && input.startsWith(promptPrefix + 'archive:')) {
     const ticket = input.slice((promptPrefix + 'archive:').length)
-    const turnId = prepared.get(ticket)
-    if (!turnId || !prepared.delete(ticket)) throw new AppError('INVALID_INPUT')
+    const draft = prepared.get(ticket)
+    if (!draft || !prepared.delete(ticket)) throw new AppError('INVALID_INPUT')
+    const { turnId, purpose, routeId } = draft
     if (!registry) return { tool: archive.name, args: { turnId } }
-    const draft = confirmedRequest(turnId)
-    if (!draft || draft.assessment !== null) throw new AppError('REVISION_CONFLICT')
-    signal.throwIfAborted()
-    const result = assessmentSchema.safeParse(await assessArchive({
-      artifact: artifactMetadata(draft), purpose: draft.purpose, scope: draft.scope, signal,
+    const checkAccess = async () => {
+      signal.throwIfAborted()
+      const current = confirmedRequest(turnId)
+      const turn = applicantTurns().find(item => item.id === turnId)
+      if (!current || current.assessment != null || current.purpose !== purpose || current.routeId !== routeId ||
+          !sameArtifact(draft, current) || savedBinding(draft, routeId) !== savedBinding(current, routeId) ||
+          turn?.input !== 'archive' || turn.status !== 'running' || turn.runId || turn.taskId ||
+          !(turn.deadline > Date.now())) throw new AppError('REVISION_CONFLICT')
+      assertRouteBinding(current, routeId)
+    }
+    await checkAccess()
+    const result = assessmentSchema.safeParse(await models.assess({
+      routeId, artifact: artifactMetadata(draft), purpose, scope, signal, checkAccess,
     }))
-    if (!result.success || result.data.model !== modelName) throw new AppError('INVALID_OUTPUT')
-    if (!archiveStore.recordAssessment(draft, result.data)) throw new AppError('REVISION_CONFLICT')
+    if (!result.success || result.data.routeId !== routeId ||
+        !isPublicText(result.data.model) || !isPublicText(result.data.summary)) throw new AppError('INVALID_OUTPUT')
+    await checkAccess()
+    if (!archiveStore.recordAssessment({ turnId, purpose, routeId }, result.data)) throw new AppError('REVISION_CONFLICT')
     signal.throwIfAborted()
     const { action, summary, usage } = result.data
-    if (action === 'hold') return { text: `申请暂缓。模型建议 ${summary}`, usage }
+    if (action === 'hold') return { text: `申请暂缓。${modelDescription(result.data)}。模型建议 ${summary}`, usage }
     return { tool: archive.name, args: { turnId }, usage }
   }
   throw new AppError('INVALID_INPUT')
@@ -317,55 +396,76 @@ const app = await createApp({
       const status = await archiveStatus(data, signal)
       signal.throwIfAborted()
       if (!answers) {
-        archiveStore.createRequest(turnId, data)
-        const title = status.archived ? '制品已入库，请核对回执' : '确认申请入库'
+        if (registry) {
+          const bindings = Object.fromEntries(modelOptions.map(({ value }) => [value, models.binding(value)]))
+          if (Object.values(bindings).some(binding => typeof binding !== 'string' || !bindingPattern.test(binding)))
+            throw new AppError('REVISION_CONFLICT')
+          archiveStore.createRequest(turnId, data, bindings)
+        } else {
+          archiveStore.createRequest(turnId, data)
+        }
+        const title = status.archived === null ? '入库状态未知，请核对制品库' :
+          status.archived ? '制品已入库，请核对回执' : '确认申请入库'
         return ask({ title: `${title} · ${data.name} · SHA256 ${data.sha256}`, fields: [
-          { name: 'purpose', type: 'text', label: registry ? '用途（仅公开制品元数据及填写用途交给云模型）' : '用途', required: true },
+          { name: 'purpose', type: 'text', label: registry ? '用途（仅填写可发给云模型的公开用途）' : '用途', required: true },
           { name: 'scope', type: 'select', label: '范围', required: true,
             options: [{ value: scope, label: registry ? '私有 OCI 制品库' : '本机' }] },
+          ...(registry ? [{ name: 'model', type: 'select', label: '评估模型', required: true, options: modelOptions }] : []),
           { name: 'confirm', type: 'confirm', label: '确认卡片所示制品及其 SHA256', required: true },
         ] }, [{ tool: inspect.name, data: inspection(status) }])
       }
       const purpose = typeof answers.purpose === 'string' ? answers.purpose.trim() : ''
-      if (!validPurpose(purpose) || answers.scope !== scope || answers.confirm !== 'true')
+      const routeId = answers.model
+      if (!validPurpose(purpose) || answers.scope !== scope || answers.confirm !== 'true' ||
+          (registry && (!isPublicText(purpose) || !routeIdSchema.safeParse(routeId).success)))
         throw new AppError('INVALID_INPUT')
       const draft = archiveStore.requestByTurn(turnId)
-      if (!draft || !sameArtifact(draft, data) || status.archived || !archiveStore.confirmRequest(turnId, purpose))
+      if (!draft || !sameArtifact(draft, data) || status.archived !== false || (registry && draft.target !== registry.target))
         throw new AppError('REVISION_CONFLICT')
+      if (registry) assertRouteBinding(draft, routeId)
+      if (!archiveStore.confirmRequest(turnId, purpose, routeId)) throw new AppError('REVISION_CONFLICT')
       const ticket = randomUUID()
-      prepared.set(ticket, turnId)
+      prepared.set(ticket, { ...draft, turnId, purpose, routeId })
       signal.addEventListener('abort', () => prepared.delete(ticket), { once: true })
       return { input: 'archive:' + ticket }
     },
     receipt(who, runId) {
       const result = isApplicant(who) && archiveStore.resultByRun(runId)
       if (!result) return null
-      if (registry) return `${result.name} 归档回执 ${result.manifestDigest} · SHA256 ${result.sha256} · 目标 ${result.target} · ${result.recordedAt} · 用途 ${result.purpose}`
+      if (registry) {
+        const assessment = savedAssessmentSchema.safeParse(result.assessment)
+        let evidence = ''
+        if (assessment.success) {
+          const { data } = assessment
+          const reference = data.requestId ? `本机评估编号 ${data.requestId}` : `旧模型会话 ${data.threadId}`
+          evidence = ` · ${modelDescription(data)} · ${reference}`
+        }
+        return `${publicText(result.name)} 归档回执 ${result.manifestDigest} · SHA256 ${result.sha256} · 目标 ${registry.target} · ${result.recordedAt} · 用途 ${publicText(result.purpose)}${evidence}`
+      }
       return `${result.name} 已入库。回执 ${result.receipt} · SHA256 ${result.sha256} · ${result.recordedAt} · 用途 ${result.purpose}`
     },
   },
 })
 
-// The SDK's v1 conversation checkpoint joins turn IDs to approval run IDs. Expose only the review projection.
-const conversationKey = 'conversation.v1.' + sha256(JSON.stringify([tenant, thread, version, applicant, thread]))
 async function reviewQueue() {
   const pending = []
-  const signal = AbortSignal.timeout(timeoutMs)
+  const lookupSignal = AbortSignal.timeout(timeoutMs)
   const current = await readArtifact().catch(() => null)
-  const artifact = current ? await archiveStatus(current.data, signal) : null
-  const checkpoint = await store.read(conversationKey)
-  for (const turn of checkpoint ? JSON.parse(checkpoint).turns : []) {
-    if (turn.status !== 'pending_approval' || !turn.runId) continue
+  const artifact = current ? await archiveStatus(current.data, lookupSignal) : null
+  const signal = AbortSignal.timeout(timeoutMs)
+  for (const turn of applicantTurns()) {
+    if (turn.input !== 'archive' || turn.status !== 'pending_approval' || !turn.runId) continue
     const request = reviewRequest(turn.id)
     if (!request) continue
     const { status } = await app.approvalStatus(applicantSession, turn.runId, signal)
     if (status !== 'pending_approval' && status !== 'running') continue
-    const requestedArtifact = artifact && sameArtifact(request, artifact) ? artifact : await archiveStatus(request, signal)
+    const requestedArtifact = artifact && sameArtifact(request, artifact) ? artifact : await archiveStatus(request, lookupSignal)
     const { assessment, target } = request
     pending.push({ thread, owner: applicant, turnId: turn.id, runId: turn.runId, status,
-      purpose: request.purpose, scope: request.scope, artifact: requestedArtifact,
-      ...(registry && { target, model: assessment.model, summary: assessment.summary,
-        threadId: assessment.threadId, usage: assessment.usage }) })
+      purpose: registry ? publicText(request.purpose) : request.purpose, scope: request.scope, artifact: requestedArtifact,
+      ...(registry && { target, model: publicText(assessment.model), summary: publicText(assessment.summary), usage: assessment.usage,
+        ...(assessment.routeId ? { routeId: publicText(assessment.routeId), protocol: assessment.protocol, requestId: assessment.requestId } :
+          { threadId: assessment.threadId }) }) })
   }
   return { artifact, pending }
 }

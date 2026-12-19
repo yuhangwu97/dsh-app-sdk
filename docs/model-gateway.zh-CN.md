@@ -63,7 +63,7 @@ const instance = createEnterpriseConsole({ ...gateway, store: eastStore })
 | `baseURL`、`tokenField` | 仅 `openai` 适用。必须提供受信 HTTPS 根地址，自动追加 `/chat/completions`，禁止凭据、查询参数、片段和重定向。默认按 [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) 发送 `max_completion_tokens`。只支持旧字段的兼容服务可指定 `max_tokens` |
 | `apiKey` | 静态密钥或 `(signal) => string \| Promise<string>`。按次读取的函数应响应取消信号。密钥限 1 至 4096 个无空格的可见 ASCII 字符 |
 | `apps` | 可选，1 至 256 个允许使用此路由的应用 ID。省略时允许该租户所有已获权应用。调用前后都复核应用权限 |
-| `knowledgeJsonMode` | 仅对受保护知识问答请求 JSON 对象输出。[DeepSeek](https://api-docs.deepseek.com/guides/json_mode/) 路由默认启用。`openai` 和 `zhipu` 路由在确认模型支持 [`response_format.type=json_object`](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) 后可开启。`anthropic` 和 `gemini` 只接受省略或 `false`。所有协议仍须通过答案、引用与权限检查 |
+| `knowledgeJsonMode` | 启用后，受保护知识问答与显式传入 `responseFormat: 'json'` 的结构化请求均向上游请求 `response_format.type=json_object`。沿用原字段名及各协议默认值，普通文本请求保持原行为。`deepseek` 默认启用，`openai` 和 `zhipu` 可在确认模型支持时开启。`anthropic` 和 `gemini` 只接受省略或 `false`。知识问答仍须通过答案、引用与权限检查。[DeepSeek JSON 输出](https://api-docs.deepseek.com/guides/json_mode/) · [Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) |
 | `responseModels` | 可选，允许上游返回的模型 ID 列表，1 至 32 项。默认只接受 `model` 本身。若服务把别名解析为固定快照，明确列出可接受的快照 ID |
 | `rates` | 必填 `inputPerMillion`、`outputPerMillion`，可选 `cachedInputPerMillion`。使用非负有限数，示例价仅用于说明 |
 | `timeoutMs` | 100 至 120000 毫秒，默认 30000，包含取密钥、权限检查、网络与响应读取。员工 HTTP 服务另有整次流程 60 秒期限，先到者生效 |

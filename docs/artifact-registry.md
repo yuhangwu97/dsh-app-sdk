@@ -1,20 +1,14 @@
-# 真实云模型与独立 OCI 制品库联调
+# 云模型与独立 OCI Registry 手工联调
 
-**English summary.** Use an authorized cloud model through Codex CLI and archive a real Host tarball to a private OCI Distribution registry. A separate reviewer approves the original request before the write. Verify the manifest and downloaded tarball directly against the registry.
+**English summary.** Use the freshly built Host SDK to route a cloud model assessment, then archive the actual Host package to a private OCI registry. Go and Python can submit, approve, and reconcile the same request. The deferred receipt flow verifies the original manifest and downloadable artifact after a service restart.
 
-本文沿用本地手册的私有运行目录、`applicant`／`reviewer` 会话和 `artifact-archive` 线程。使用 Node.js **24.22.3**、Host SDK **0.9.0** 和包含外部归档适配器的示例。全程限获权的私有联调，禁止公开发布制品。参见[本地归档手册](artifact-archive.md)。
+## 1. 准备 Host 包和独立 Registry
 
-## 准备独立服务
+按[本机归档手册](artifact-archive.md)第 1 节的「独立消费目录」打包并安装当前源码生成的 Host `.tgz`，保留 `SERVER_ENTRY` 和 `ARTIFACT_TGZ`。示例从 `@yuhangwu97/dsh-app-sdk/model-gateway` 导入 `createModelGateway`，从 `@yuhangwu97/dsh-app-sdk/app` 导入 `createReceiptConnector`。
 
-按本地手册第 1 节打包并安装到独立消费目录，使用本次打包的 `.tgz` 作为制品。在同一服务终端复制整个示例目录，保留所有 `.mjs` 模块及模型 schema 的相对路径。
+接入时将连接器的 `execute` 和 `readReceipt` 用于审批工具。`journal` 以原单 `idempotencyKey` 和 `runId` 精确读写，用持久、原子的 `compareAndSwap`（CAS）抢占派发和更新回执，保留终态。`request` 从原审批生成不可变快照，固定原 `turnId`、目标库、制品、用途、路由及绑定。`preflight` 只读检查并准备输入，只有取得 CAS 派发权才调用一次 `dispatch`。`lookup` 回查原单，`verify` 对照快照和绑定验证外部回执。可选的 `findUnclaimed` 只在 journal 无记录时定位可唯一关联的原审批，由 CAS 标记失败，防止后续派发。派发后外部查询返回 HTTP `404` 时，结果仍未知，保留原单并继续核对，禁止自动重发。
 
-```sh
-cp -R "$REPO/examples/artifact-archive" "$RUN_DIR/consumer/"
-SERVER_ENTRY="$RUN_DIR/consumer/artifact-archive/server.mjs"
-ARTIFACT_TGZ="$HOST_TGZ"
-```
-
-在服务终端确认 Docker context 指向当前受信本机。以下匿名 `registry:3` 容器仅供独占的本地演示，数据绑定到本次私有目录，端口随机分配且只监听回环地址。
+确认 Docker context 指向受信本机。以下 `registry:3` 容器仅监听回环地址，数据留在本次私有目录。
 
 ```sh
 REGISTRY_CONTEXT="$(docker context show)"
@@ -29,73 +23,103 @@ DSH_OCI_REPOSITORY="dsh-$(openssl rand -hex 8)/host"
 curl --disable --noproxy '*' --fail --silent --show-error "$DSH_OCI_REGISTRY/v2/"
 ```
 
-确认 `REGISTRY_ADDR` 为 `127.0.0.1:<端口>` 且 `GET /v2/` 成功后继续。容器尚在启动时，稍后查询同一地址。使用已获权的独立私有库时，`DSH_OCI_REGISTRY` 填该库的 HTTPS 地址。可选的 `DSH_OCI_BEARER` 只从服务端私有环境注入，禁止传给模型或申请、审批客户端。
+确认 `REGISTRY_ADDR` 为 `127.0.0.1:<端口>` 且 `GET /v2/` 成功。也可使用已获权的私有 HTTPS Registry 和独占仓库，将可选的 `DSH_OCI_BEARER` 从私有环境注入服务。联调制品仅存放于私有库。
 
-提交归档表单后，服务在应答步骤调用 Codex CLI（`codex exec`）。独立 Node 服务的运行环境须能启动 `codex` 子进程、访问已获授权的模型网络，并具有有效的本机 Codex 登录态。联调在嵌套执行器内出现 `cli_exit_failed`，切换到独立 Node 服务后成功，具体原因尚未确认。开始前确认所选模型的调用权限和本次用量预算。只向模型发送可公开的文件名、字节数、SHA-256、范围和用途，填写用途时排除敏感信息。制品内容、文件路径与凭据留在各自的获权环境内。
+## 2. 配置模型并启动服务
 
-按本地手册第 2 节生成两个私有会话。在同一服务终端执行 `read` 后输入获权的模型名，使用一份全新的 SQLite 文件启动。
+`flash` 和 `pro` 是两个路由 ID，分别对应 `deepseek-flash` 和 `deepseek-v4-pro`。两条路由均访问 DeepSeek，`pro` 使用该供应商的 OpenAI 兼容协议。其他协议见[模型网关](model-gateway.zh-CN.md)。
 
 ```sh
-read -r DSH_ARCHIVE_MODEL
+cat > "$RUN_DIR/archive-routes.json" <<'JSON'
+{
+  "routes": [
+    {
+      "id": "flash", "name": "DeepSeek Flash", "protocol": "deepseek",
+      "model": "deepseek-flash", "apiKeyEnv": "DSH_MODEL_KEY_DEEPSEEK"
+    },
+    {
+      "id": "pro", "name": "DeepSeek Pro", "protocol": "openai",
+      "model": "deepseek-v4-pro", "apiKeyEnv": "DSH_MODEL_KEY_DEEPSEEK",
+      "baseURL": "https://api.deepseek.com", "tokenField": "max_tokens", "knowledgeJsonMode": true
+    }
+  ]
+}
+JSON
+chmod 600 "$RUN_DIR/archive-routes.json"
+DSH_ARCHIVE_ROUTES_FILE="$(realpath "$RUN_DIR/archive-routes.json")"
+```
+
+路由文件须归服务运行用户所有，`DSH_ARCHIVE_ROUTES_FILE` 须为绝对规范路径。`apiKeyEnv` 写变量名。由私有运行环境向服务进程注入获权的 `DSH_MODEL_KEY_DEEPSEEK`，禁止在命令行粘贴密钥、回显凭据或写入路由文件。模型只接收制品文件名、公开用途和范围。提交表单前确认这三项可发送且云模型调用已获授权。
+
+按本机手册第 2 节生成两个会话文件和审批查询头。为本流程选定一个空闲的固定回环端口，执行 `read` 后输入该端口。使用独立的 SQLite 文件，记录服务实际打印的入口。
+
+```sh
+read -r ARCHIVE_PORT
 DB_PATH="$RUN_DIR/archive-registry.sqlite"
 DSH_OCI_REGISTRY="$DSH_OCI_REGISTRY" DSH_OCI_REPOSITORY="$DSH_OCI_REPOSITORY" \
-  DSH_ARCHIVE_MODEL="$DSH_ARCHIVE_MODEL" \
+  DSH_ARCHIVE_ROUTES_FILE="$DSH_ARCHIVE_ROUTES_FILE" DSH_ARCHIVE_RECEIPT_MODE=deferred \
   DSH_ARTIFACT_FILE="$ARTIFACT_TGZ" DSH_ARTIFACT_DB="$DB_PATH" \
   DSH_APPLICANT_SESSION="$(cat "$RUN_DIR/applicant.session")" \
   DSH_REVIEWER_SESSION="$(cat "$RUN_DIR/reviewer.session")" \
-  PORT=0 node "$SERVER_ENTRY"
+  PORT="$ARCHIVE_PORT" node "$SERVER_ENTRY"
 ```
 
-## Python 申请、Go 填表、Python 异步审批
+`DSH_ARCHIVE_RECEIPT_MODE` 默认 `inline`，写入后立即回读和校验。以下使用 `deferred`，`publish` 提交写入后返回，业务完成由随后对原单的 `reconcile` 确认。
 
-按本地手册第 3 节配置申请人终端，使用这次启动的服务地址。先用 Python 发出 `inspect`，再用 Go `--cards read` 核对文件名、大小、SHA-256、查验回执和首次查验的 `archived: false`。然后发出 `archive`，继续按同一 Go 命令回读至 `waiting_input`。
+升级时移除旧的 `DSH_ARCHIVE_MODEL`，改用 `DSH_ARCHIVE_ROUTES_FILE`。缺少路由绑定的旧待填表单由申请人取消，旧未审批单取消或由审批人拒绝，再发起新申请。已审批且执行中的单先回查原单和 Registry，再核验回执。已完成的旧回执继续保留。
+
+## 3. Go 和 Python 交叉申请
+
+按本机手册第 3、5 节分别打开申请人和审批人终端，两边均在 SDK 仓库根目录使用同一个服务入口。两边定义以下手工命令。第二组从第 1 节重新准备私有运行目录、SQLite 和独占目标仓库。每组从查验到重启复核都保留该组的原配置和标识。
+
+```sh
+goconv() (cd clients/go && go run ./examples/conversations --cards "$@")
+pyconv() {
+  PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=clients/python \
+    python3 clients/python/examples/conversations.py --cards --async "$@"
+}
+```
+
+第一组由 Python 申请、Go 读卡及填表。逐条执行，先用 `read` 等到查验回合 `completed`，确认卡片的名称、字节数、SHA-256、`inspectionReceipt` 和 `archived: false`。再发起归档，回读到原归档回合 `waiting_input`，核对制品和模型选项，输入该回合的 `question.id`。
 
 ```sh
 INSPECT_TURN="$(uuidgen)"
-PYTHONPATH=clients/python python3 clients/python/examples/conversations.py --cards \
-  send artifact-archive "$INSPECT_TURN" inspect
-(cd clients/go && go run ./examples/conversations --cards read artifact-archive)
+pyconv send artifact-archive "$INSPECT_TURN" inspect
+goconv read artifact-archive
 
 ARCHIVE_TURN="$(uuidgen)"
-PYTHONPATH=clients/python python3 clients/python/examples/conversations.py --cards \
-  send artifact-archive "$ARCHIVE_TURN" archive
-(cd clients/go && go run ./examples/conversations --cards read artifact-archive)
-```
-
-核对归档回合的卡片和原制品，输入该回合的 `question.id`。把 `purpose` 改为可发给模型的实际用途，按表单提交一次。继续用 Go 回读原回合，等待模型返回。只有有效评估且 `action=request_review` 才进入待审。`action=hold` 时显示「申请暂缓」，到此结束。回合为 `failed` 时按下文核对原单和制品库。进入 `pending_approval` 后记下 `runId`。
-
-```sh
+pyconv send artifact-archive "$ARCHIVE_TURN" archive
+goconv read artifact-archive
 read -r QUESTION_ID
-(cd clients/go && go run ./examples/conversations --cards \
-  answer artifact-archive "$ARCHIVE_TURN" "$QUESTION_ID") <<'JSON'
-{"purpose":"保留本次 Host SDK 联调制品","scope":"registry","confirm":"true"}
+goconv answer artifact-archive "$ARCHIVE_TURN" "$QUESTION_ID" <<'JSON'
+{"purpose":"保留 Host SDK 联调制品","scope":"registry","model":"flash","confirm":"true"}
 JSON
 ```
 
-仅由获权负责人使用独立的 `reviewer` 会话，按本地手册第 5 节读取 `GET /v1/review`。在同一 `pending[]` 条目查看模型建议 `summary`、`model`、`threadId` 和 `usage`，核对 `turnId`、`runId`、制品元数据、用途、`registry` 范围及目标仓库。确认状态为 `pending_approval`，并按下一节独立确认目标 manifest 返回 HTTP `404`。由同一负责人决定是否批准。确认批准时输入原回合的 `turnId`，执行一次审批。
+第二组交换 `send` 和 `read` 所用客户端，由 Go 申请、Python 读卡及填表。`QUESTION_ID` 输入本组原回合的 `question.id`。
 
 ```sh
-read -r APPROVAL_TURN
-PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=clients/python python3 clients/python/examples/conversations.py \
-  --async review artifact-archive "$APPROVAL_TURN" applicant approve
+pyconv answer artifact-archive "$ARCHIVE_TURN" "$QUESTION_ID" <<'JSON'
+{"purpose":"保留 Host SDK 联调制品","scope":"registry","model":"pro","confirm":"true"}
+JSON
 ```
 
-回到原申请人终端，用上面的 Go `--cards read` 回查原回合，确认 `completed` 并记下归档回执。失败或结果未知时，先按原 `turnId` 和已有的 `runId` 核对原单、审批状态及独立制品库的实际内容，禁止重放写入。负责人确认原执行已经结束且原审批仍为 `running` 时，可将原 `review` 命令末尾的 `approve` 换成 `reconcile`，根据已存在的制品回执恢复原单状态。
+每组只提交一次。`model` 填服务器下发的 `question.fields` 中 `name` 为 `model` 的字段所列的 `options[].value`，业务卡片用于核对制品。继续用 `read` 回查原回合。模型建议 `request_review` 时等待 `pending_approval` 并记下 `runId`。显示「申请暂缓」时结束该单。失败、超时或状态未知时先回查原单和 Registry，禁止重发写请求。
 
-## 从 Registry 独立验收
+## 4. 审批、重启和回执复核
 
-在独立终端对 Registry 直接执行 GET。以下示例针对本机匿名库。逐条执行 `read`，每次等待输入后粘贴实际值。先输入服务终端已有的 `RUN_DIR` 绝对路径（直接粘贴路径文本），看到 `RUN_DIR 已导入` 后再继续。
+1. 按本机手册第 5 节以 `reviewer` 请求 `GET /v1/review`。在同一 `pending[]` 条目核对 `pending_approval`、`turnId`、`runId`、目标仓库、制品、用途、范围，以及 `summary`、`routeId`、`protocol`、`model`、`requestId` 和 `usage`。`usage` 来自供应商响应，`requestId` 是服务本地生成的关联 ID。供应商请求号和费用以供应商记录为准。按第 5 节确认目标 manifest 返回 HTTP `404` 后，由同一审批人决定是否批准。
+2. 在审批人终端执行 `read -r APPROVAL_TURN`，输入原 `turnId`。第一组执行 `pyconv review artifact-archive "$APPROVAL_TURN" applicant approve`，第二组使用 `goconv` 执行同一命令。审批接口返回的 `turns` 为空。手工回查 `/v1/review` 中原审批为 `running`，原申请仍为 `pending_approval`，尚未生成完成回执。按第 5 节确认同一 manifest 已可读取，SQLite 中该派发为 `unknown`。
+3. 等审批调用结束后，在服务终端按 `Ctrl+C`，退出后按第 2 节重启。保留同一 SQLite、Registry 仓库和数据、路由文件、原 `.tgz`、会话文件和固定端口。仅恢复回执时无需模型密钥。通过原入口回读同一 `turnId` 与 `runId`，确认审批仍为 `running`，再用原 `reviewer` 核对回执。第一组执行 `goconv review artifact-archive "$APPROVAL_TURN" applicant reconcile`，第二组使用 `pyconv`。核验读取原 manifest，校验绑定、配置 blob 和制品 blob。缺少匹配证据时先核对原单和库，保留未结状态。
+4. 用原申请人会话回读，确认同一回合为 `completed`，对照回执及第 5 节独立下载。完成后，用本组另一个客户端以同一审批人再发一次 `reconcile`，然后对同一原单重复 `approve`。再次回读，核对仍只有一条派发记录，幂等键、`runId`、`recordedAt`、绑定及 manifest 摘要均相同。
+
+## 5. 独立核对 Registry 和 SQLite
+
+在独立终端依次输入本组 `RUN_DIR` 的绝对路径、`<Registry 地址>/v2/<仓库名>` 和查验卡片的 SHA-256。以下 GET 适用于匿名回环库。私有 HTTPS 库使用获权的独立读取凭据，通过受保护的请求头文件注入。
 
 ```sh
 umask 077
 IFS= read -r RUN_DIR
-test "${RUN_DIR#/}" != "$RUN_DIR" && test -d "$RUN_DIR" && export RUN_DIR && \
-  printf '%s\n' 'RUN_DIR 已导入'
-```
-
-再输入 `<Registry 地址>/v2/<仓库名>` 和查验卡片中的 64 位十六进制 SHA-256。审批前按标签查询 manifest，保存响应头并确认返回 HTTP `404` 后再审批。
-
-```sh
 IFS= read -r REGISTRY_BASE
 IFS= read -r ARTIFACT_SHA256
 MANIFEST_URL="$REGISTRY_BASE/manifests/sha256-$ARTIFACT_SHA256"
@@ -105,7 +129,7 @@ curl --disable --noproxy '*' --silent --show-error \
   --output /dev/null --write-out '%{http_code}\n' "$MANIFEST_URL"
 ```
 
-审批完成后，在同一独立终端 GET 同一标签，确认返回 HTTP `200` 并保存响应头和原始 manifest JSON。另按制品摘要 GET blob。
+审批前应为 HTTP `404`。提交后和回执复核完成后，对同一标签 GET 并确认 HTTP `200`，下载同一制品 blob。重启与幂等复查时比对原始 manifest 摘要。
 
 ```sh
 curl --disable --noproxy '*' --fail --silent --show-error \
@@ -114,15 +138,25 @@ curl --disable --noproxy '*' --fail --silent --show-error \
   --output "$RUN_DIR/registry-manifest.json" \
   --write-out '%{http_code}\n' "$MANIFEST_URL"
 curl --disable --noproxy '*' --fail --silent --show-error \
-  --output "$RUN_DIR/registry-artifact.tgz" \
-  "$REGISTRY_BASE/blobs/sha256:$ARTIFACT_SHA256"
+  --output "$RUN_DIR/registry-artifact.tgz" "$REGISTRY_BASE/blobs/sha256:$ARTIFACT_SHA256"
 shasum -a 256 "$RUN_DIR/registry-manifest.json" "$RUN_DIR/registry-artifact.tgz"
 python3 -m json.tool "$RUN_DIR/registry-manifest.json"
 wc -c < "$RUN_DIR/registry-artifact.tgz"
 ```
 
-对保存下来的原始 manifest JSON 文件字节计算 SHA-256，加上 `sha256:` 前缀后与归档回执中的 manifest digest 比对。核对 `layers` 中 `.tgz` 描述符的 `digest`、`size`，并确认下载 blob 的 SHA-256 和字节数都与描述符、申请卡片及原文件一致。
+在有本组 SQLite 的终端，输入服务使用的 `DB_PATH` 后只读查询。
 
-摘要绑定内容。独立库中，同一审批人的原单审批记录、同一回合的回执与前后 HTTP 记录可用于核对写入归属。共享库中相同摘要只表明内容一致，写入归属须另查仓库审计记录。同一标签的并发写入和覆盖须由仓库端策略约束。
+```sh
+IFS= read -r DB_PATH
+sqlite3 -readonly -header -column "$DB_PATH" '
+SELECT d.turnId, d.runId, d.idempotencyKey, d.recordedAt, r.routeId, r.sha256,
+       d.state, d.binding, d.manifestDigest
+FROM registry_dispatches d JOIN registry_requests r USING (turnId)
+'
+```
 
-结束时在服务终端按 `Ctrl+C`，在两个角色终端各执行 `unset DSH_APP_SESSION`。只用 `docker --context "$REGISTRY_CONTEXT" stop "$REGISTRY_CONTAINER"` 停止本次容器。保留私有目录中的 SQLite、Registry 数据、原制品和回读证据。
+核对 manifest 的 `annotations["io.dsh.dispatch.sha256"]` 等于原派发的 `binding`。`reconcile` 后，派发应为 `completed`，原始 manifest 字节的 SHA-256 加 `sha256:` 前缀应与 SQLite 和申请人回执的 manifest digest 一致。核对 `layers` 中制品的 `digest`、`size`，将下载件的 SHA-256 和字节数与卡片及原文件比对。
+
+共享库中，制品摘要用于核对内容，写入归属须结合原单绑定与 Registry 审计记录确认。SQLite 的 CAS 只协调共享同一 journal 的执行者。同一标签的并发写入和覆盖须由 Registry 侧策略约束，例如按仓库隔离写入方并启用标签不可变策略。
+
+结束后停止本次服务，在两端执行 `unset DSH_APP_SESSION`。用 `docker --context "$REGISTRY_CONTEXT" stop "$REGISTRY_CONTAINER"` 停止本次演示容器。保留 SQLite、Registry 数据、原制品及回读证据，清理已用完的会话和请求头文件。
