@@ -66,7 +66,7 @@ The Go and Python additions in this table target **`main` source only**. The Typ
 | Cards opt-in · 请求卡片 | `cards: true` in app-mode `createClient` | `client.WithCards()` returns an opted-in copy | `cards=True` on `Client` | `cards=True` on `AsyncDshClient` |
 
 - Save your turn ID before sending. TypeScript and Python can generate one when omitted. If a write is interrupted or times out, read the original turn with the same authorized identity before acting. Avoid automatic retries and keep session tokens, form answers and private file references out of logs.
-- Answer only the current `waiting_input` question using its `turn.question.id`. Stale or duplicate submissions can return 409. Go offers `question.ValidateAnswers(answers)` and Python offers `validate_conversation_answers(question, answers)` for local checks. The gateway validates each submission. Send option values, string arrays for multiselect, and the string `'true'` for a checked confirmation. Omit an optional unchecked confirmation. Upload files separately and send an opaque reference of up to 256 UTF-16 code units. Recheck access to the referenced file on the host.
+- Answer only the current `waiting_input` question using its `turn.question.id`. An identical replay of the last accepted answer reads the current snapshot. Changed values or a stale question can return 409. Go offers `question.ValidateAnswers(answers)` and Python offers `validate_conversation_answers(question, answers)` for local checks. The gateway validates each submission. Send option values, string arrays for multiselect, and the string `'true'` for a checked confirmation. Omit an optional unchecked confirmation. Upload files separately and send an opaque reference of up to 256 UTF-16 code units. Recheck access to the referenced file on the host.
 - A form confirmation records user input only. Cancel requests stop eligible work without undoing committed actions.
 - The cards opt-in sends `X-DSH-App-Cards: 1` on `/v1/app` and `/v1/conversations`. A tool-result card requires a matching tool receipt from the same run and the server’s field and display policies. For protected conversations, configure `conversations.authorize` to check both the thread and the resources behind each turn. Restoration also rechecks `cards.*.authorize`. A card supplied by `prepare` alongside a form is display data only.
 
@@ -87,6 +87,18 @@ The conversation turn can carry `approval`, `receipt` and `metering`. Keep accep
 - For `approved`, approval has been recorded and execution is unclaimed. The original approver can explicitly continue the original execution with `decision` set to `reconcile` or `approve`. Once execution is claimed, `reconcile` only checks the original downstream receipt.
 - Require `receipt` exactly when `approval.status` is `completed` or `failed_final`, with the same `receipt.status`. A completed receipt may include `reference`, `digest` and `target`. A `failed_final` receipt may include `code`. Each optional value is a nonblank string of at most 1,024 UTF-16 code units.
 - `metering` is independent of approval and can appear on a failed turn. Require nonblank `requestId` and `model`, each up to 128 UTF-16 code units. Optional `usage` contains `inputTokens`, `outputTokens`, `totalTokens` and `cacheReadTokens`. Require `totalTokens` to equal input plus output and any non-null `cacheReadTokens` to be at most `inputTokens`. Optional `budget` contains `status` (`held`, `estimated` or `billed`) and `amount` in millionths of CNY. A request definitively known to be unsent has a `billed` budget with `amount: 0`. Every numeric value is an integer from 0 through 9,007,199,254,740,991. Reject booleans as numeric values.
+
+### Model accounting · 模型成本对账
+
+Use a separate backend client with a dedicated accounting session. The host must explicitly mount [POST /v1/model-costs](model-costs.openapi.json). Amounts are integer millionths of CNY. The Go and Python clients never retry a settlement automatically.
+
+| Operation | Go `Client` | Python `Client` / `AsyncDshClient` |
+| --- | --- | --- |
+| 查原单 | `ReadModelCostReceipt(ctx, period, ref)` | `read_model_cost_receipt(period, ref)` |
+| 汇总 | `SummarizeModelCosts(ctx, period, app)` | `summarize_model_costs(period, app=app)` |
+| 核销 | `ReconcileModelCost(ctx, period, ref, billID, billed, providerRequestID)` | `reconcile_model_cost(period, ref, bill_id, billed, provider_request_id=provider_request_id)` |
+
+`ref` 包含 `app`、`requestId`、`revision`、`nodeId`。省略应用筛选（Go 传 `nil`）时要求租户汇总权限。请用独立账务会话核对原记录，核销响应不明先查原单。参见[成本账本](model-ledger.zh-CN.md)和[制品归档联调](artifact-registry.md)。
 
 ## Verify a checkout
 
@@ -142,7 +154,7 @@ The original six operations keep their existing response types and progress call
 **多语言动态表单与卡片**。Go 和 Python 的新增接口仅面向 `main` 源码构建。使用同一源码版本的客户端和网关，并在服务端启用 `conversations`。上方列出 [TypeScript、Go 和 Python 同步及异步的六项调用与卡片开关](#conversations-and-cards)。Go 的 `WithCards()` 返回已启用卡片的客户端副本。宿主进程内的接线见[宿主模型运行时](host-runtime.md#中文说明)。
 
 - 发送前保存 `turnId`。写入超时或断线后，先用同一获权身份回读原轮次，禁止自动重试。日志中避免记录会话令牌、表单答案和私有文件引用。
-- 仅对当前 `waiting_input` 的 `turn.question.id` 提交答案。过期或重复提交可能返回 409。Go 可用 `question.ValidateAnswers(answers)`，Python 可用 `validate_conversation_answers(question, answers)` 做本地预校验，网关仍会校验。选择题传选项值，多选传字符串数组，勾选确认传字符串 `'true'`，未勾选的可选确认字段省略。文件先单独上传，答案只提交最长 256 个 UTF-16 代码单元的不透明引用，宿主在使用前重新校验访问权限。
+- 仅对当前 `waiting_input` 的 `turn.question.id` 提交答案。同一问题最近一次已接收的答案原样重放只回读进度，改值或使用过期问题可能返回 409。Go 可用 `question.ValidateAnswers(answers)`，Python 可用 `validate_conversation_answers(question, answers)` 做本地预校验，网关仍会校验。选择题传选项值，多选传字符串数组，勾选确认传字符串 `'true'`，未勾选的可选确认字段省略。文件先单独上传，答案只提交最长 256 个 UTF-16 代码单元的不透明引用，宿主在使用前重新校验访问权限。
 - 表单确认仅记录用户输入。取消仅作用于可停止的工作，已提交的业务操作需走原业务流程。
 - 卡片开关在 `/v1/app` 和 `/v1/conversations` 请求中发送 `X-DSH-App-Cards: 1`。工具结果卡片须有同轮真实工具回执，并通过服务端字段筛选和展示授权。受保护的会话需配置 `conversations.authorize`，校验会话和每轮涉及的资源。恢复历史时还会重新检查 `cards.*.authorize`。`prepare` 随表单提供的卡片仅用于展示。
 

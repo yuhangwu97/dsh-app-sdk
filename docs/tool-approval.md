@@ -107,6 +107,14 @@ if (state.status === 'running') {
 | 其余 `running` | 已取得执行权，结果尚未确认。原审批人用 `reconcile` 只查回执。重复 `approve` 不会再次调用工具。 |
 | `failed` | 下游明确回执失败。由业务方决定后续处理，SDK 不会自动重试。 |
 
+### 多实例并发与恢复
+
+内置工具审批要求各实例使用相同的流程名称、版本和工具定义，共享支持强一致读取与原子比较交换的存储。同一审批人同时提交相同决定时，只有取得执行权的实例能调用工具。其他实例复核会话、申请人的资源权限、原审批人和已保存的决定后，返回当前进度。不同审批人或相反的决定会被拒绝。自定义 `router` 需自行实现这些约束。
+
+- 如果实例在保存批准决定后、取得执行权前退出，原审批人可用原单号再次提交 `approve` 或 `reconcile`。并发请求中只有一个能首次派发，其余请求可能先读到 `canResume: true`。
+- 取得执行权后，其他实例不能接管。确认原调用已停止后再核对回执。并发核对可能多次查询下游，只有一个请求能保存终态。未查到回执时保留 `running`，包括取得执行权后尚无下游记录的情况。
+- 检查点存储报错或响应丢失时，先查询原单。检查点读写异常仍会报告给调用方，无法据此判定业务写入失败。
+
 ## 宿主契约
 
 - `authorize(owner, input)` 核实申请人对资源的持续权限。`reviewer(who, input, { owner, decision, runId })` 核实审批人的业务权限。两者会重复调用，应无副作用。审批人与申请人必须同租户、不同用户。恢复时必须使用原审批人。业务层应重新校验原申请人的账号和资格。
@@ -115,6 +123,8 @@ if (state.status === 'running') {
 - `execute(input, ctx)` 获得 `principal`（原申请人）、`runId`、`idempotencyKey`、`signal` 和 `checkAccess()`。业务服务须原子校验资源归属、版本和资格，并按幂等键完成写入和回执记录。SDK 的执行权互斥不能替代下游事务。
 - `readReceipt(ctx)` 按同一幂等键返回 `{ status: 'completed', output }`、`{ status: 'failed' }` 或 `null`。仅在下游明确确认未成功且不会再提交时返回 `failed`，状态不明返回 `null`。成功回执与直接返回值均按 `output` 校验，异常或无效结果保持待核对。
 - 生产环境使用支持原子比较交换的持久化 [CheckpointStore](durable.md)，例如 [postgresCheckpointStore](postgres.md)。`approvals.name` 在同一租户内应唯一，升级工具语义时更新 `version` 并为历史单保留旧版本。没有审批宿主时，该工具拒绝直接调用。每轮只受理首个待审批调用，普通工具仍可能并发执行，所有有副作用的操作均应单独配置审批。
+
+新接入的外部系统可使用[标准业务回执连接器](business-receipt-connector.md)，同时核对两项原单标识和业务对象绑定。参见[Go 与 Python 双实例归档流程](artifact-registry.md)。
 
 ### 用 createReceiptConnector 核实失败回执
 

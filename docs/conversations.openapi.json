@@ -79,7 +79,7 @@
         "properties":{"op":{"const":"read"},"thread":{"$ref":"#/components/schemas/Identifier"}}
       },
       "Send": {
-        "description": "Choose a unique turnId before dispatch. Reuse with different input conflicts.",
+        "description": "Choose a unique turnId before dispatch. Concurrent sends with the same turnId and input read the existing turn. Reuse with different input conflicts.",
         "type":"object","additionalProperties":false,"required":["op","thread","turnId","input"],
         "properties":{
           "op":{"const":"send"},
@@ -89,7 +89,7 @@
         }
       },
       "Answer": {
-        "description": "Supply the current question ID. The server checks required fields, names, option values and dates. Each string answer is limited to 2,048 UTF-16 code units. Confirmations send the string true. A file field carries one authorized attachment reference up to 256 UTF-16 code units, never a data URL or file contents. Omit empty optional fields.",
+        "description": "Supply the current question ID. Replaying the latest accepted answer with the same question ID and field values reads the current snapshot without executing again. Field order is irrelevant. Multi-select array order is significant. A different answer to that accepted question conflicts. The server checks required fields, names, option values and dates. Each string answer is limited to 2,048 UTF-16 code units. Confirmations send the string true. A file field carries one authorized attachment reference up to 256 UTF-16 code units, never a data URL or file contents. Omit empty optional fields.",
         "type":"object","additionalProperties":false,"required":["op","thread","turnId","questionId","answers"],
         "properties":{
           "op":{"const":"answer"},

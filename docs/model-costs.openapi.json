@@ -1,0 +1,162 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "DSH model accounting / DSH 模型账务",
+    "version": "1.0.0",
+    "description": "The host must explicitly mount this separate accounting route. It is disabled by default. Every operation requires a trusted backend bearer session with independent accounting authorization. Applicant and approver sessions have no accounting access. All monetary values are in millionths of CNY.\n\n宿主须显式挂载独立账务路由，默认不开放。所有操作均须使用已单独获授账务权限的受信任后台 Bearer 会话。申请人和审批人会话无账务访问权限。所有金额以人民币微元计。"
+  },
+  "security": [{"bearerSession": []}],
+  "paths": {
+    "/v1/model-costs": {
+      "post": {
+        "operationId": "appModelCosts",
+        "summary": "Read, reconcile or summarize model costs / 查询、对账或汇总模型费用",
+        "description": "Uses the same bearer and UTF-8 JSON transport as /v1/conversations. Use exact field names and project responses from an explicit allowlist at every level. Reject malformed, incomplete or mismatched data. Never retry any operation automatically. After an uncertain reconcile, explicitly read the original receipt.\n\n沿用 /v1/conversations 的 Bearer 与 UTF-8 JSON 传输。字段名须精确匹配，响应逐层按白名单投影。拒绝畸形、缺失或错配的数据。任何操作均不得自动重试。对账结果不明时，显式查询原回执。",
+        "requestBody": {
+          "description": "At most 8,192 bytes. / 请求体最多 8,192 字节。",
+          "required": true,
+          "content": {"application/json":{"schema":{"oneOf":[
+            {"$ref":"#/components/schemas/Receipt"},
+            {"$ref":"#/components/schemas/Reconcile"},
+            {"$ref":"#/components/schemas/Summary"}
+          ]}}}
+        },
+        "responses": {
+          "200": {
+            "description": "Receipt and reconcile return the Row directly. Its period and ref must exactly match the request. Reconcile also requires status=billed, matching billId and billed, and the submitted providerRequestId or null if omitted. Summary returns the aggregate directly for the requested period and optional app.\n\n查询与对账直接返回 Row，period 和 ref 必须与请求完全一致。对账还须确认 status=billed，billId 与 billed 和请求一致，providerRequestId 为提交的原值，省略时返回 null。汇总按请求的账期及可选应用直接返回汇总对象。",
+            "headers": {"X-Request-Id":{"schema":{"type":"string"}}},
+            "content": {"application/json":{"schema":{"oneOf":[
+              {"$ref":"#/components/schemas/Row"},
+              {"$ref":"#/components/schemas/SummaryResult"}
+            ]}}}
+          },
+          "400": {"$ref":"#/components/responses/GatewayError","description":"INVALID_INPUT for malformed JSON or invalid fields. / JSON 畸形或字段无效。"},
+          "401": {"$ref":"#/components/responses/GatewayError","description":"UNAUTHORIZED for a missing or malformed bearer credential. / Bearer 凭据缺失或格式无效。"},
+          "403": {"$ref":"#/components/responses/GatewayError","description":"DENIED when the session lacks applicable accounting authorization. / 会话缺少适用的账务权限。"},
+          "409": {"$ref":"#/components/responses/GatewayError","description":"REVISION_CONFLICT for a conflict with the original record or recorded bill. / 与原记录或已登记账单冲突。"},
+          "502": {"$ref":"#/components/responses/GatewayError","description":"MISSING_RECEIPT when the receipt cannot be found. INVALID_OUTPUT for invalid or mismatched response data. / 查无回执时返回 MISSING_RECEIPT，响应数据畸形或错配时返回 INVALID_OUTPUT。"},
+          "default": {"$ref":"#/components/responses/GatewayError"}
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerSession": {"type":"http","scheme":"bearer"}
+    },
+    "responses": {
+      "GatewayError": {
+        "description": "Public app error from the shared gateway transport. / 共享网关传输层公开的应用错误。",
+        "headers": {"X-Request-Id":{"schema":{"type":"string"}}},
+        "content": {"application/json":{"schema":{"$ref":"#/components/schemas/GatewayError"}}}
+      }
+    },
+    "schemas": {
+      "GatewayError": {
+        "$ref": "./composed.openapi.json#/components/schemas/GatewayError",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {"error":{"type":"object","additionalProperties":false,"properties":{"code":{"type":"string"}}}}
+      },
+      "Identifier": {"type":"string","pattern":"^[A-Za-z0-9_-]{1,64}$"},
+      "ExternalId": {"type":"string","pattern":"^[a-zA-Z0-9_.:-]{1,160}$"},
+      "Text160": {
+        "type":"string","minLength":1,"maxLength":160,"x-max-utf16-units":160,
+        "description":"Nonempty, at most 160 UTF-16 code units. / 非空，最多 160 个 UTF-16 代码单元。"
+      },
+      "ModelName": {
+        "type":"string","minLength":1,"maxLength":100,"x-max-utf16-units":100,
+        "description":"Nonempty, at most 100 UTF-16 code units. / 非空，最多 100 个 UTF-16 代码单元。"
+      },
+      "Count": {"type":"integer","minimum":0,"maximum":9007199254740991},
+      "NullableAmount": {"oneOf":[{"$ref":"#/components/schemas/Count"},{"type":"null"}]},
+      "NullableExternalId": {"oneOf":[{"$ref":"#/components/schemas/ExternalId"},{"type":"null"}]},
+      "Usage": {
+        "$ref": "./openapi.json#/components/schemas/Usage",
+        "description": "totalTokens = inputTokens + outputTokens. A non-null cacheReadTokens must be at most inputTokens. / totalTokens 等于 inputTokens 与 outputTokens 之和。cacheReadTokens 非 null 时不得大于 inputTokens。"
+      },
+      "Ref": {
+        "type":"object","additionalProperties":false,"required":["app","requestId","nodeId","revision"],
+        "properties": {
+          "app":{"$ref":"#/components/schemas/Identifier"},
+          "requestId":{"$ref":"#/components/schemas/Identifier"},
+          "nodeId":{"$ref":"#/components/schemas/Text160"},
+          "revision":{"type":"integer","minimum":1,"maximum":9007199254740991}
+        }
+      },
+      "Receipt": {
+        "type":"object","additionalProperties":false,"required":["op","period","ref"],
+        "properties": {
+          "op":{"const":"receipt"},
+          "period":{"$ref":"#/components/schemas/Text160"},
+          "ref":{"$ref":"#/components/schemas/Ref"}
+        }
+      },
+      "Reconcile": {
+        "description": "Supply providerRequestId exactly as recorded on the original receipt when present. Omit it if the original has none. A legacy billed record with no billId can be backfilled at the same billed amount. Once recorded, the billId and billed amount must match on subsequent reconciliations.\n\n原回执有 providerRequestId 时须原样提交，无则省略。已记金额但无账单号的旧记录可按原金额补录账单号。补录后再次对账须使用相同单据编号和金额。",
+        "type":"object","additionalProperties":false,"required":["op","period","ref","billId","billed"],
+        "properties": {
+          "op":{"const":"reconcile"},
+          "period":{"$ref":"#/components/schemas/Text160"},
+          "ref":{"$ref":"#/components/schemas/Ref"},
+          "billId":{"$ref":"#/components/schemas/ExternalId"},
+          "billed":{"$ref":"#/components/schemas/Count"},
+          "providerRequestId":{"$ref":"#/components/schemas/ExternalId"}
+        }
+      },
+      "Summary": {
+        "type":"object","additionalProperties":false,"required":["op","period"],
+        "properties": {
+          "op":{"const":"summary"},
+          "period":{"$ref":"#/components/schemas/Text160"},
+          "app":{"$ref":"#/components/schemas/Identifier"}
+        }
+      },
+      "Row": {
+        "type":"object","additionalProperties":false,
+        "required":["period","ref","provider","model","status","reserve","usage","estimated","billed","billId","responseModel","providerRequestId"],
+        "properties": {
+          "period":{"$ref":"#/components/schemas/Text160"},
+          "ref":{"$ref":"#/components/schemas/Ref"},
+          "provider":{"$ref":"#/components/schemas/Identifier","description":"Provider route ID. / 供方路由 ID。"},
+          "model":{"$ref":"#/components/schemas/ModelName"},
+          "status":{"enum":["unknown","not_dispatched","estimated","billed"]},
+          "reserve":{"$ref":"#/components/schemas/Count"},
+          "usage":{"oneOf":[{"$ref":"#/components/schemas/Usage"},{"type":"null"}]},
+          "estimated":{"$ref":"#/components/schemas/NullableAmount"},
+          "billed":{"$ref":"#/components/schemas/NullableAmount"},
+          "billId":{"$ref":"#/components/schemas/NullableExternalId","description":"May be null on legacy billed rows. / 旧版已记账记录的账单号可以为 null。"},
+          "responseModel":{"oneOf":[{"$ref":"#/components/schemas/ModelName"},{"type":"null"}]},
+          "providerRequestId":{"$ref":"#/components/schemas/NullableExternalId"}
+        },
+        "oneOf": [
+          {"properties":{"status":{"const":"unknown"},"estimated":{"type":"null"},"billed":{"type":"null"}}},
+          {"properties":{"status":{"const":"not_dispatched"},"billed":{"const":0},"billId":{"type":"null"}}},
+          {"properties":{"status":{"const":"estimated"},"estimated":{"type":"integer"},"billed":{"type":"null"}}},
+          {"properties":{"status":{"const":"billed"},"billed":{"type":"integer"}}}
+        ]
+      },
+      "SummaryResult": {
+        "description": "count = unknown + notDispatched + estimatedCount + billedCount. spent = estimated + billed. billedCount and billed include legacy billed records with no billId. Usage is aggregated from the calls counted by usageCount, and totalTokens is zero when there are no calls.\n\ncount 等于 unknown、notDispatched、estimatedCount 与 billedCount 之和。spent 等于 estimated 与 billed 之和。billedCount 和 billed 均计入旧版无账单号的已记账记录。usage 汇总 usageCount 所计入调用的用量，无调用时 totalTokens 为 0。",
+        "type":"object","additionalProperties":false,
+        "required":["period","count","unknown","notDispatched","estimatedCount","billedCount","held","estimated","billed","spent","usage","usageCount"],
+        "properties": {
+          "period":{"$ref":"#/components/schemas/Text160"},
+          "count":{"$ref":"#/components/schemas/Count"},
+          "unknown":{"$ref":"#/components/schemas/Count"},
+          "notDispatched":{"$ref":"#/components/schemas/Count"},
+          "estimatedCount":{"$ref":"#/components/schemas/Count"},
+          "billedCount":{"$ref":"#/components/schemas/Count"},
+          "held":{"$ref":"#/components/schemas/Count"},
+          "estimated":{"$ref":"#/components/schemas/Count"},
+          "billed":{"$ref":"#/components/schemas/Count"},
+          "spent":{"$ref":"#/components/schemas/Count"},
+          "usage":{"$ref":"#/components/schemas/Usage"},
+          "usageCount":{"$ref":"#/components/schemas/Count"}
+        },
+        "if":{"properties":{"usageCount":{"const":0}}},
+        "then":{"properties":{"usage":{"type":"object","properties":{"totalTokens":{"const":0}}}}}
+      }
+    }
+  }
+}

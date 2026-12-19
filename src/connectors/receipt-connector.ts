@@ -40,7 +40,9 @@ export interface ReceiptConnectorAdapter<Input, Request, Prepared, Receipt, Outp
   verifyFailure?(request: Request, receipt: Receipt, context: ReceiptConnectorContext): MaybePromise<ReceiptKey | null>
   /** Verify the receipt against the original request and key, then project the tool output. */
   verify(request: Request, receipt: Receipt, context: ReceiptConnectorContext): MaybePromise<Output>
-  /** Resolve an unambiguously linked approved request after a crash before the journal claim. */
+  /** Resolve an unambiguously linked approved request after a crash before the
+   * journal claim. Return null unless the original executor is known to have
+   * stopped. An in-flight preflight has no journal row yet either. */
   findUnclaimed?(context: ReceiptConnectorContext): MaybePromise<Request | null>
 }
 
@@ -86,7 +88,7 @@ export function createReceiptConnector<Input, Request, Prepared, Receipt, Output
       ? { status: 'failed', request } as const
       : { status: 'completed', request, output: await adapter.verify(request, receipt, context) } as const
     await checkAccess(context)
-    if (!(await journal.compareAndSwap(key, original, next))) {
+    if (await journal.compareAndSwap(key, original, next) !== true) {
       const current = await journal.read(key)
       if (!isDeepStrictEqual(current, next)) throw new AppError('REVISION_CONFLICT')
     }
@@ -109,16 +111,17 @@ export function createReceiptConnector<Input, Request, Prepared, Receipt, Output
         prepared = await adapter.preflight(request, context)
       } catch (error) {
         await checkAccess(context)
-        if (!(await journal.compareAndSwap(key, null, { status: 'failed', request }))) {
+        if (await journal.compareAndSwap(key, null, { status: 'failed', request }) !== true) {
           const current = await journal.read(key)
-          if (current && current.status !== 'failed') return replay(current, request, context)
+          if (current && (current.status !== 'failed' || !isDeepStrictEqual(current.request, request)))
+            return replay(current, request, context)
         }
         throw error
       }
 
       await checkAccess(context)
       const claim = { status: 'running', request } as const
-      if (!(await journal.compareAndSwap(key, null, claim)))
+      if (await journal.compareAndSwap(key, null, claim) !== true)
         return replay(await journal.read(key), request, context)
       await checkAccess(context)
       context.signal.throwIfAborted()
@@ -139,7 +142,7 @@ export function createReceiptConnector<Input, Request, Prepared, Receipt, Output
         if (request == null) return null
         const failed = { status: 'failed', request } as const
         // Only a winning insert proves a future dispatch cannot take the same claim.
-        if (await journal.compareAndSwap(key, null, failed)) {
+        if (await journal.compareAndSwap(key, null, failed) === true) {
           await checkAccess(context)
           return result(failed)
         }
@@ -159,4 +162,95 @@ export function createReceiptConnector<Input, Request, Prepared, Receipt, Output
       return result(await settle(key, original, receipt, context))
     },
   }
+}
+
+/** Only a terminal response carries evidence. Both other states retain the
+ * original claim and can only be resolved by looking up that same operation. */
+export type BusinessReceipt<Receipt, Failure = Receipt> =
+  | Readonly<{ status: 'processing' }>
+  | Readonly<{ status: 'unknown' }>
+  | Readonly<ReceiptKey & { binding: string } & (
+      | { status: 'completed'; receipt: Receipt }
+      | { status: 'failed_final'; receipt: Failure }
+    )>
+
+export interface BusinessReceiptConnectorAdapter<Input, Request, Prepared, Receipt, Output, Failure = Receipt>
+  extends Pick<ReceiptConnectorAdapter<Input, Request, Prepared, Receipt, Output>,
+    'journal' | 'request' | 'preflight' | 'verify' | 'findUnclaimed'> {
+  /** Stable identity of the approved business object, operation and version.
+   * Derive it solely from the original persisted request. */
+  binding(request: Request): string
+  /** Send once using the original two keys. Normalize the provider's response
+   * into a BusinessReceipt without inferring a terminal outcome on timeout. */
+  dispatch(request: Request, prepared: Prepared, context: ReceiptConnectorContext):
+    MaybePromise<BusinessReceipt<Receipt, Failure>>
+  /** Read-only recovery by the same keys and business object. Never resubmit. */
+  lookup(request: Request, context: ReceiptConnectorContext): MaybePromise<BusinessReceipt<Receipt, Failure>>
+  /** Return true only for an authoritative, irrevocable refusal of this write. */
+  verifyFailure(request: Request, receipt: Failure, context: ReceiptConnectorContext): MaybePromise<boolean>
+}
+
+/** Standard provider envelope on top of the existing journal and approval API.
+ * Request snapshots are plain, persistable data. Keep live clients in the adapter. */
+export function createBusinessReceiptConnector<Input, Request, Prepared, Receipt, Output, Failure = Receipt>(
+  adapter: BusinessReceiptConnectorAdapter<Input, Request, Prepared, Receipt, Output, Failure>,
+) {
+  type Response = BusinessReceipt<Receipt, Failure>
+  type Terminal = Extract<Response, ReceiptKey>
+  if (!adapter || [adapter.journal?.read, adapter.journal?.compareAndSwap, adapter.request,
+    adapter.binding, adapter.preflight, adapter.dispatch, adapter.lookup, adapter.verify,
+    adapter.verifyFailure].some(method => typeof method !== 'function') ||
+    (adapter.findUnclaimed !== undefined && typeof adapter.findUnclaimed !== 'function'))
+    throw new AppError('INVALID_INPUT')
+
+  function bindingOf(request: Request) {
+    const binding = adapter.binding(structuredClone(request))
+    if (typeof binding !== 'string' || !binding.trim()) throw new AppError('INVALID_INPUT')
+    return binding
+  }
+
+  function snapshot(request: Request | null) {
+    if (request === null) return null
+    const original = structuredClone(request)
+    bindingOf(original)
+    return original
+  }
+
+  async function receive(
+    request: Request, { idempotencyKey, runId }: ReceiptKey, send: (copy: Request) => MaybePromise<Response>,
+  ): Promise<Terminal | null> {
+    // Keep the original claim isolated from any changes made by provider code.
+    const binding = bindingOf(request)
+    // Copy the provider's own fields once, before the next access check.
+    const result = { ...await send(structuredClone(request)) }
+    if (result.status === 'processing' || result.status === 'unknown') return null
+    if ((result.status !== 'completed' && result.status !== 'failed_final') ||
+        result.runId !== runId || result.idempotencyKey !== idempotencyKey ||
+        result.binding !== binding || result.receipt == null)
+      throw new AppError('INVALID_OUTPUT')
+    return result
+  }
+
+  return createReceiptConnector<Input, Request, Prepared, Terminal, Output>({
+    journal: adapter.journal,
+    async request(input, context) { return snapshot(await adapter.request(input, context)) },
+    async findUnclaimed(context) { return adapter.findUnclaimed ? snapshot(await adapter.findUnclaimed(context)) : null },
+    preflight(request, context) { return adapter.preflight(structuredClone(request), context) },
+    dispatch(request, prepared, context) {
+      return receive(request, context, copy => adapter.dispatch(copy, prepared, context))
+    },
+    lookup(request, context) {
+      return receive(request, context, copy => adapter.lookup(copy, context))
+    },
+    async verifyFailure(request, result, context) {
+      if (result.status === 'completed') return null
+      if (await adapter.verifyFailure(structuredClone(request), result.receipt, context) !== true)
+        throw new AppError('INVALID_OUTPUT')
+      return { idempotencyKey: result.idempotencyKey, runId: result.runId }
+    },
+    verify(request, result, context) {
+      if (result.status !== 'completed') throw new AppError('INVALID_OUTPUT')
+      return adapter.verify(structuredClone(request), result.receipt, context)
+    },
+  })
 }

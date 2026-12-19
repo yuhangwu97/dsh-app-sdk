@@ -188,6 +188,8 @@ def _validate_post_body(path: str, body: dict[str, Any]) -> None:
         nested = "request"
     elif path == "conversations" and body.get("op") == "answer":
         nested = "answers"
+    elif path == "model-costs" and body.get("op") in ("receipt", "reconcile"):
+        nested = "ref"
     for key, value in body.items():
         if path == "sync" and (
             (key == "changes" and isinstance(value, list))
@@ -195,6 +197,8 @@ def _validate_post_body(path: str, body: dict[str, Any]) -> None:
         ):
             continue
         if key == "limit" and path in ("search", "inbox") and type(value) is int:
+            continue
+        if path == "model-costs" and body.get("op") == "reconcile" and key == "billed" and type(value) is int:
             continue
         if not isinstance(value, dict if key == nested else str):
             raise ClientError(None, "INVALID_INPUT")

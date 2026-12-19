@@ -465,7 +465,7 @@ func post[T any](ctx context.Context, c *Client, path string, body any, stream s
 			return zero, &APIError{Status: status, Code: "RESPONSE_TOO_LARGE", RequestID: reqID}
 		}
 		if status != 200 {
-			if path == "/v1/app" || path == conversationsPath || path == inboxPath || path == tasksPath {
+			if path == "/v1/app" || path == conversationsPath || path == inboxPath || path == tasksPath || path == modelCostsPath {
 				return zero, appFailure(status, reqID, data)
 			}
 			return zero, apiError(status, reqID, data)

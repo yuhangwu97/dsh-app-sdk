@@ -345,6 +345,11 @@ export function inboxHttpHandler(action: TaskAction): RequestListener {
   return createListener(undefined, { maxBodyBytes: 12_000 }, new Set(['/v1/inbox']), undefined, action)
 }
 
+/** Dedicated accounting listener. Authentication and policy belong to the host. */
+export function modelCostHttpHandler(action: TaskAction): RequestListener {
+  return createListener(undefined, { maxBodyBytes: 8_192 }, new Set(['/v1/model-costs']), undefined, action)
+}
+
 export function conversationHttpHandler(action: TaskAction): RequestListener {
   return createListener(undefined, { maxBodyBytes: 512 * 1024 }, new Set(['/v1/conversations']), undefined, action)
 }

@@ -65,6 +65,8 @@ type Stored = ConversationTurn & {
   deadline?: number
   live?: boolean
   response?: ConversationAnswers
+  // Only the latest accepted form may be replayed. Never project answers or their fingerprint.
+  answerClaim?: string
 }
 const digest = (...parts: string[]) => createHash('sha256').update(JSON.stringify(parts)).digest('hex')
 function denied(): never { throw new AppError('DENIED') }
@@ -156,6 +158,8 @@ export function conversations(config: ComposedConfig, core: ComposedRuntime, tas
         const index = turns.findIndex(t => t.id === id)
         if (index < 0) denied()
         const next = change(turns[index])
+        // A concurrent writer already accepted the same command. It owns execution.
+        if (next === turns[index]) return undefined
         turns[index] = next
         if (await store.compareAndSwap(key, previous, size(JSON.stringify({ scope: key, turns })))) return next
       }
@@ -307,17 +311,30 @@ export function conversations(config: ComposedConfig, core: ComposedRuntime, tas
         size(JSON.stringify(accepted))
       }
       await check()
-      if (!await store.compareAndSwap(key, previous, size(JSON.stringify({ scope: key, turns })))) conflict()
+      if (!await store.compareAndSwap(key, previous, size(JSON.stringify({ scope: key, turns })))) {
+        const current = await load()
+        if (current.turns.find(t => t.id === id)?.input !== action.input) conflict()
+        return snapshot(current.turns)
+      }
     } else {
       if (!original) denied()
       if (verifyPrior) accepted = await snapshot(turns)
+      const raw = action.answers
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) invalid()
+      const fields = Object.entries(raw)
+      if (fields.length > 16 || fields.some(([, v]) => typeof v !== 'string' &&
+        !(Array.isArray(v) && v.length <= 32 && v.every(s => typeof s === 'string')))) invalid()
+      fields.sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+      const answerClaim = digest(key, id, action.questionId, JSON.stringify(fields))
       const ready = await update(id, t => {
+        if (t.answerClaim === answerClaim) return t
         if (t.status !== 'waiting_input' || !t.question || t.question.id !== action.questionId ||
             (t.deadline && t.deadline < Date.now())) conflict()
         answers = validateAnswer(t.question, action.answers)
-        return { ...t, question: undefined, cards: undefined, status: 'running', text: '',
+        return { ...t, answerClaim, question: undefined, cards: undefined, status: 'running', text: '',
           ...(t.live ? { response: answers } : { deadline }) }
       })
+      if (!ready) return snapshot()
       if (accepted) accepted.turns[accepted.turns.findIndex(turn => turn.id === id)] =
         { id, input: ready.input, status: 'running', text: '' }
       if (ready.live) return acknowledged()
@@ -421,7 +438,7 @@ export function conversations(config: ComposedConfig, core: ComposedRuntime, tas
 
     const done = execute().catch(async () => {
       await update(id, t => t.deadline === deadline && !terminal(t.status)
-        ? { id, input: prompt, status: 'failed', text: '执行未完成，请核对原单' } : t)
+        ? { id, input: prompt, status: 'failed', text: '执行未完成，请核对原单', answerClaim: t.answerClaim } : t)
     }).catch(() => {
       // An unavailable store may also prevent recording failure. Deadline remains fail-closed.
     }).finally(() => { if (active.get(handle)?.controller === controller) active.delete(handle) })

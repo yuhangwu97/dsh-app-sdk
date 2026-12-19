@@ -19,18 +19,44 @@ const dimensions = ['department', 'application', 'user', 'model'] as const
 const limit = z.strictObject({ by: z.enum(dimensions), value: label, max: amount })
 const account = z.strictObject({ department: label, application: label })
 const route = z.strictObject({ model: label, reserve: z.int().positive() })
+const externalId = z.string().regex(/^[a-zA-Z0-9_.:-]{1,160}$/)
+const modelBill = z.strictObject({ billId: externalId, billed: amount, providerRequestId: externalId.optional() })
+const invocation = z.strictObject({
+  requestId: label, revision: z.int().positive(), nodeId: z.string().min(1).max(160), model: label,
+  rates: z.strictObject({
+    inputPerMillion: z.number().nonnegative(), outputPerMillion: z.number().nonnegative(),
+    cachedInputPerMillion: z.number().nonnegative().optional(),
+  }).nullable(),
+})
+const observation = z.union([z.literal('not_dispatched'), z.strictObject({
+  providerRequestId: externalId.nullable(), responseModel: label.nullable(),
+  usage: z.strictObject({
+    inputTokens: z.int().positive(), outputTokens: z.int().positive(), totalTokens: z.int().positive(),
+    cacheReadTokens: amount.nullable(),
+  }).refine(u => u.inputTokens + u.outputTokens === u.totalTokens &&
+    (u.cacheReadTokens ?? 0) <= u.inputTokens).nullable(),
+})])
+// Optional for compatibility with existing reservations. The budget row owns both
+// the amount and its evidence, even if the business checkpoint is never committed.
+const modelCall = invocation.extend({
+  createdAt: z.iso.datetime(), updatedAt: z.iso.datetime(),
+  observation: observation.optional(), interruptedAt: z.iso.datetime().optional(), billId: externalId.optional(),
+})
 const entry = account.extend({
   requestId: label,
   user: label,
-  ...route.shape,
+  model: label,
+  reserve: amount,
   estimated: amount.nullable(),
   billed: amount.nullable(),
+  call: modelCall.optional(),
 })
 const ledger = z.strictObject({
   tenant: label,
   period: label,
   ceiling: amount,
   limits: z.array(limit),
+  costOnly: z.literal(true).optional(),
   entries: z.array(entry).max(budgetEntryLimit),
 })
 const pageQuery = z.strictObject({
@@ -48,6 +74,11 @@ type PageRow = Pick<Entry, 'model' | 'reserve' | 'estimated' | 'billed'> & {
   status: EntryStatus
 }
 type Balance = { held: number; spent: number }
+// Preserve the existing budget APIs. Upstream correlation IDs and rates belong
+// only to the model ledger, which has its own host authorization boundary.
+function budgetEntry({ call: _call, ...row }: Entry) {
+  return row
+}
 export interface BudgetOptions {
   tenant: string
   /** Immutable accounting period, e.g. 2026-12. All amounts use one millionth of a currency unit. */
@@ -94,10 +125,26 @@ function parse<T>(schema: z.ZodType<T>, data: unknown): T {
 
 /** Host-only ledger. One atomic checkpoint per tenant and accounting period. */
 export function createBudget(options: BudgetOptions) {
+  const { reserve, settle, snapshot, summarize, receipt, page } = openBudget(options, false)
+  return Object.freeze({ reserve, settle, snapshot, summarize, receipt, page })
+}
+
+/** Used by metered providers. Absence of a budget permits zero holds, never a policy override. */
+export function createModelCostAccount(options: Pick<BudgetOptions, 'tenant' | 'period' | 'store'> & {
+  policy?: Pick<BudgetOptions, 'ceiling' | 'limits'>
+}) {
+  const { tenant, period, store, policy } = options
+  return openBudget({ tenant, period, store, ceiling: policy === undefined ? Number.MAX_SAFE_INTEGER : policy.ceiling,
+    limits: policy?.limits }, policy === undefined)
+}
+
+function openBudget(options: BudgetOptions, costOnly: boolean) {
   const { store, ...config } = options
   if (store?.tenant !== undefined && store.tenant !== config.tenant) throw new AppError('DENIED')
   if (!store?.compareAndSwap || !store.read) throw new AppError('INVALID_INPUT')
-  const initial = parse(ledger, { ...config, limits: config.limits ?? [], entries: [] })
+  if ('costOnly' in config) throw new AppError('INVALID_INPUT')
+  const initial = parse(ledger, { ...config, limits: config.limits ?? [], entries: [],
+    ...(costOnly && { costOnly: true }) })
   const policy = JSON.stringify(initial)
   const limitedValues = new Map<Dimension, Set<string>>()
   for (const { by, value } of initial.limits) {
@@ -118,45 +165,57 @@ export function createBudget(options: BudgetOptions) {
       const state: Ledger = raw === null ? structuredClone(initial) : ledger.parse(JSON.parse(raw))
       if (raw !== null && JSON.stringify({ ...state, entries: [] }) !== policy) throw Error()
       const byId = new Map<string, Entry>()
+      const bills = new Set<string>()
       const balance = { held: 0, spent: 0 }
       let pending = 0
       for (const row of state.entries) {
-        if (byId.has(row.requestId)) throw Error()
+        if (byId.has(row.requestId) || (costOnly ? !row.call || row.reserve !== 0 : !row.reserve)) throw Error()
+        if (row.call && !row.call.observation && (row.estimated !== null || row.billed !== null)) throw Error()
+        if (row.call?.observation === 'not_dispatched' &&
+            (row.billed !== 0 || row.estimated !== null || row.call.billId)) throw Error()
+        if (row.call?.billId) {
+          if (row.billed === null || bills.has(row.call.billId)) throw Error()
+          bills.add(row.call.billId)
+        }
         byId.set(row.requestId, row)
         accumulate(balance, row)
         if (row.billed === null && row.estimated === null) pending++
       }
       const committed = balance.held + balance.spent
       checkCommitted(committed)
-      return { state, byId, totals: { ...balance, committed }, pending }
+      return { state, byId, bills, totals: { ...balance, committed }, pending }
     } catch {
       throw new AppError('RUNTIME_FAILED', 'Budget state or policy mismatch')
     }
   }
-  async function change<T>(apply: (data: ReturnType<typeof decode>) => { result: T; changed: boolean }) {
+  async function change<T>(apply: (data: ReturnType<typeof decode>) => { result: T; changed: boolean },
+    beforeCommit?: () => Promise<void>) {
     for (let i = 0; i < 32; i++) {
       const raw = await store.read(key)
       const data = decode(raw)
       const { result, changed } = apply(data)
       // Repeated settlement with an identical amount needs no write or new version.
       if (!changed) return result
+      if (beforeCommit) await beforeCommit()
       const committed = await store.compareAndSwap(key, raw, JSON.stringify(data.state))
       if (committed === true) return result
       if (committed !== false) throw new AppError('RUNTIME_FAILED')
     }
     throw new AppError('TENANT_BUSY')
   }
-  async function reserve(
+  async function allocate(
     who: Principal,
     requestId: string,
     allocation: z.infer<typeof account>,
     choices: readonly z.infer<typeof route>[],
+    call?: z.infer<typeof modelCall>,
   ) {
     const person = identity(who)
     if (person.tenant !== initial.tenant) throw new AppError('DENIED')
     const owner = parse(account, allocation)
     const id = parse(label, requestId)
-    const routes = parse(z.array(route).min(1).max(32), choices)
+    if (costOnly && !call) throw new AppError('INVALID_INPUT')
+    const routes = parse(z.array(costOnly ? route.extend({ reserve: z.literal(0) }) : route).min(1).max(32), choices)
     return change(({ state: { entries }, byId, totals }) => {
       if (byId.has(id)) throw new AppError('REVISION_CONFLICT')
       if (entries.length >= budgetEntryLimit) throw new AppError('QUOTA_EXCEEDED')
@@ -173,6 +232,7 @@ export function createBudget(options: BudgetOptions) {
           ...candidate,
           billed: null,
           estimated: null,
+          ...(call && { call }),
         }
         const fits = initial.limits.every(({ by, value, max }) => {
           if (row[by] !== value) return true
@@ -193,6 +253,15 @@ export function createBudget(options: BudgetOptions) {
       throw new AppError('QUOTA_EXCEEDED')
     })
   }
+  function reserve(who: Principal, id: string, owner: z.infer<typeof account>, choices: readonly z.infer<typeof route>[]) {
+    return allocate(who, id, owner, choices)
+  }
+  function reserveModel(who: Principal, id: string, owner: z.infer<typeof account>, choice: z.infer<typeof route>,
+    input: z.infer<typeof invocation>) {
+    const now = new Date().toISOString()
+    if (!costOnly && !input.rates) throw new AppError('INVALID_INPUT')
+    return allocate(who, id, owner, [choice], { ...parse(invocation, input), createdAt: now, updatedAt: now })
+  }
   async function settle(requestId: string, cost: number, field: 'estimated' | 'billed' = 'billed') {
     const id = parse(label, requestId)
     parse(amount, cost)
@@ -200,18 +269,99 @@ export function createBudget(options: BudgetOptions) {
     return change(({ byId, totals }) => {
       const row = byId.get(id)
       if (!row) throw new AppError('MISSING_RECEIPT')
-      if (row[field] === cost) return { result: { ...row, [field]: cost }, changed: false }
-      if (row[field] !== null) throw new AppError('REVISION_CONFLICT')
+      if (row.call && !row.call.observation) throw new AppError('REVISION_CONFLICT')
+      if (row[field] === cost) return { result: budgetEntry(row), changed: false }
+      if (row[field] !== null || (row.call && field === 'estimated')) throw new AppError('REVISION_CONFLICT')
       const before = row.billed ?? row.estimated ?? row.reserve
       row[field] = cost
+      if (row.call) row.call.updatedAt = new Date().toISOString()
       const after = row.billed ?? row.estimated ?? row.reserve
       checkCommitted(totals.committed - before + after)
-      return { result: { ...row }, changed: true }
+      return { result: budgetEntry(row), changed: true }
     })
   }
+  async function observeModel(requestId: string, input: z.infer<typeof observation> | 'interrupted') {
+    const observed = input === 'interrupted' ? { usage: null, providerRequestId: null, responseModel: null }
+      : parse(observation, input)
+    return change(({ byId, totals }) => {
+      const row = byId.get(requestId)
+      if (!row?.call) throw new AppError('MISSING_RECEIPT')
+      if (input === 'interrupted' && row.call.interruptedAt) return { result: row, changed: false }
+      if (row.call.observation !== undefined) throw new AppError('REVISION_CONFLICT')
+      const before = row.billed ?? row.estimated ?? row.reserve
+      if (observed === 'not_dispatched') {
+        if (row.call.billId || (row.billed !== null && row.billed !== 0)) throw new AppError('REVISION_CONFLICT')
+        row.billed = 0
+      } else if (observed.usage && row.call.rates) {
+        // A valid token receipt can still exceed the safe monetary range.
+        // Retain the usage and original hold for manual reconciliation.
+        try { row.estimated = estimateMicrounits(observed.usage, row.call.rates) }
+        catch (error) {
+          if (!(error instanceof AppError && error.code === 'INVALID_INPUT')) throw error
+        }
+        if (row.estimated !== null && !Number.isSafeInteger(totals.committed - before + row.estimated))
+          row.estimated = null
+      }
+      row.call.observation = observed
+      row.call.updatedAt = new Date().toISOString()
+      if (input === 'interrupted') row.call.interruptedAt = row.call.updatedAt
+      checkCommitted(totals.committed - before + (row.billed ?? row.estimated ?? row.reserve))
+      return { result: row, changed: true }
+    })
+  }
+  async function reconcileModel(requestId: string, input: z.infer<typeof modelBill>) {
+    const id = parse(label, requestId)
+    const { billId, billed, providerRequestId } = parse(modelBill, input)
+    // A tenant-wide claim only fences reuse across periods. The amount, evidence
+    // and settlement are committed together in the original period, never here.
+    const index = 'budget.bill.v1.' + createHash('sha256')
+      .update(JSON.stringify([initial.tenant, billId])).digest('hex')
+    const owner = JSON.stringify([initial.period, id])
+    let claimed = false
+    async function claim() {
+      if (claimed) return
+      const current = await store.read(index)
+      if (current !== owner) {
+        if (current !== null && current !== 'null') throw new AppError('REVISION_CONFLICT')
+        if (await store.compareAndSwap(index, current, owner) !== true && await store.read(index) !== owner)
+          throw new AppError('REVISION_CONFLICT')
+      }
+      claimed = true
+    }
+    try {
+      return await change(({ byId, totals, bills }) => {
+        const row = byId.get(id)
+        if (!row?.call) throw new AppError('MISSING_RECEIPT')
+        const { observation, billId: previous } = row.call
+        // An in-flight invocation may still return its upstream ID. Never allow a
+        // settlement before its result or a host-confirmed interruption is durable.
+        if (!observation || observation === 'not_dispatched' ||
+            (observation.providerRequestId ?? undefined) !== providerRequestId ||
+            (row.billed !== null && row.billed !== billed) || (previous && previous !== billId))
+          throw new AppError('REVISION_CONFLICT')
+        if (previous === billId) return { result: row, changed: false }
+        if (bills.has(billId)) throw new AppError('REVISION_CONFLICT')
+        checkCommitted(totals.committed - (row.billed ?? row.estimated ?? row.reserve) + billed)
+        row.billed = billed
+        row.call.billId = billId
+        row.call.updatedAt = new Date().toISOString()
+        return { result: row, changed: true }
+      }, claim)
+    } catch (error) {
+      // When two bills race for a single call, release only the provable loser.
+      // On any ambiguous storage failure retry with the same owner and bill.
+      if (claimed && error instanceof AppError && error.code === 'REVISION_CONFLICT') {
+        const row = await modelReceipt(id)
+        if (row?.call && (row.call.observation === 'not_dispatched' ||
+            (row.call.billId && row.call.billId !== billId)))
+          await store.compareAndSwap(index, owner, 'null')
+      }
+      throw error
+    }
+  }
   async function snapshot() {
-    const { state, totals } = decode(await store.read(key))
-    return { ...state, ...totals, remaining: state.ceiling - totals.committed,
+    const { state: { costOnly: _mode, ...state }, totals } = decode(await store.read(key))
+    return { ...state, entries: state.entries.map(budgetEntry), ...totals, remaining: state.ceiling - totals.committed,
       allocations: allocations(state.entries, dimensions) }
   }
   async function summarize<By extends Dimension>(by: readonly By[]) {
@@ -219,9 +369,16 @@ export function createBudget(options: BudgetOptions) {
     return { ...totals, remaining: state.ceiling - totals.committed, pending, count: state.entries.length,
       allocations: allocations(state.entries, by) }
   }
-  async function receipt(requestId: string) {
+  async function modelEntries() {
+    return decode(await store.read(key)).state.entries
+  }
+  async function modelReceipt(requestId: string) {
     const id = parse(label, requestId)
     return decode(await store.read(key)).byId.get(id) ?? null
+  }
+  async function receipt(requestId: string) {
+    const row = await modelReceipt(requestId)
+    return row ? budgetEntry(row) : null
   }
   /** Redacted view ordered by status and newest reservations within each status. */
   async function page(query: z.input<typeof pageQuery> = {}) {
@@ -252,7 +409,8 @@ export function createBudget(options: BudgetOptions) {
     }
     return { period, total, offset, limit, rows }
   }
-  return Object.freeze({ reserve, settle, snapshot, summarize, receipt, page })
+  return Object.freeze({ reserve, settle, snapshot, summarize, receipt, page,
+    reserveModel, observeModel, reconcileModel, modelReceipt, modelEntries })
 }
 
 export interface ModelRoute {

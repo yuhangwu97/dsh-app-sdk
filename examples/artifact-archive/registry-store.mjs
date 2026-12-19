@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto'
-import { AppError, createReceiptConnector } from '@yuhangwu97/dsh-app-sdk/app'
+import { AppError, createBusinessReceiptConnector } from '@yuhangwu97/dsh-app-sdk/app'
 
 const hexDigest = /^[0-9a-f]{64}$/
 const manifestDigest = /^sha256:[0-9a-f]{64}$/
 const artifactData = ({ name, bytes, sha256 }) => ({ name, bytes, sha256 })
 
-export function createRegistryStore(db, registry, { readArtifact, sameArtifact, reviewRequest, deferred, findTurn }) {
+export function createRegistryStore(db, registry, { readArtifact, sameArtifact, reviewRequest, deferred, findTurn, stoppedRunId }) {
   const { target } = registry
   db.exec('SAVEPOINT registry_store_schema')
   try {
@@ -104,7 +104,25 @@ export function createRegistryStore(db, registry, { readArtifact, sameArtifact, 
     return snapshot(row, context, original?.turnId === turnId && original.dispatchBinding === null)
   }
 
-  const connector = createReceiptConnector({
+  // Registry manifests carry a binding rather than the two private ledger
+  // keys. Resolve both from the matching durable record, never from the caller.
+  const dispatchKeys = db.prepare(`SELECT idempotencyKey, runId FROM registry_dispatches
+    WHERE turnId = ? AND binding IS ?`)
+  const bindingOf = request => request.binding ?? 'legacy:' + request.turnId + ':' + request.sha256
+  function normalize(request, receipt) {
+    if (!receipt) return { status: 'unknown' }
+    if (receipt.target !== target || receipt.binding !== request.binding)
+      throw new AppError('INVALID_OUTPUT')
+    const keys = dispatchKeys.get(request.turnId, receipt.binding)
+    if (!keys) throw new AppError('MISSING_RECEIPT')
+    return {
+      status: receipt.failure ? 'failed_final' : 'completed',
+      runId: keys.runId, idempotencyKey: keys.idempotencyKey, binding: bindingOf(request), receipt,
+    }
+  }
+
+  const connector = createBusinessReceiptConnector({
+    binding: bindingOf,
     journal: {
       read(key) {
         const row = byDispatch.get(key.idempotencyKey, key.runId, target)
@@ -136,22 +154,24 @@ export function createRegistryStore(db, registry, { readArtifact, sameArtifact, 
         throw new AppError('REVISION_CONFLICT')
       return content
     },
-    dispatch(request, content, { signal }) {
-      return registry.publish(artifactData(request), content, signal, request.binding, deferred)
+    async dispatch(request, content, { signal }) {
+      const receipt = await registry.publish(artifactData(request), content, signal, request.binding, deferred)
+      return deferred && receipt === null ? { status: 'processing' } : normalize(request, receipt)
     },
-    lookup(request, { signal }) {
-      return registry.lookup(artifactData(request), signal, request.binding)
+    async lookup(request, { signal }) {
+      return normalize(request, await registry.lookup(artifactData(request), signal, request.binding))
     },
-    verifyFailure(request, receipt, { idempotencyKey, runId }) {
-      if (!receipt.failure) return null
-      if (receipt.failure !== 'REGISTRY_READ_ONLY' || receipt.target !== target ||
-          !request.binding || receipt.binding !== request.binding) throw new AppError('INVALID_OUTPUT')
-      return { idempotencyKey, runId }
+    verifyFailure(request, receipt) {
+      return receipt.failure === 'REGISTRY_READ_ONLY' && receipt.target === target &&
+        request.binding !== null && receipt.binding === request.binding
     },
     verify(request, receipt) {
       return { receipt: verifiedDigest(request, receipt, request.binding) }
     },
     findUnclaimed(context) {
+      // A lookup can race another Host's read-only preflight. Only an operator
+      // who has stopped that worker may fence one specific unclaimed run.
+      if (context.runId !== stoppedRunId) return null
       const turnId = findTurn(context.runId)
       return typeof turnId === 'string' && turnId.length ? approvedRequest(turnId, context) : null
     },

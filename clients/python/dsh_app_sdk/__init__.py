@@ -57,6 +57,14 @@ from ._inbox import (
     _inbox_item,
     _inbox_list,
 )
+from ._model_costs import (
+    ModelCostRef,
+    ModelCostRow,
+    ModelCostSummary,
+    _model_cost_receipt,
+    _model_cost_summary,
+    _reconcile_model_cost,
+)
 from ._protocol import (
     Answer,
     AsyncStatusCallback,
@@ -184,6 +192,9 @@ __all__ = [
     "QuestionFieldType",
     "QuestionOption",
     "validate_conversation_answers",
+    "ModelCostRef",
+    "ModelCostRow",
+    "ModelCostSummary",
     "InboxAction",
     "InboxDecision",
     "InboxEvent",
@@ -415,6 +426,28 @@ class Client:
                 "review", thread, cards_enabled=self._cards, turn_id=turn_id,
                 owner=owner, decision=decision,
             ),
+            request_id=request_id,
+        )
+
+    def read_model_cost_receipt(
+        self, period: str, ref: ModelCostRef, *, request_id: str | None = None,
+    ) -> ModelCostRow:
+        """Read one receipt using a trusted backend session."""
+        return self._post(*_model_cost_receipt(period, ref), request_id=request_id)
+
+    def summarize_model_costs(
+        self, period: str, *, app: str | None = None, request_id: str | None = None,
+    ) -> ModelCostSummary:
+        """Read period totals for all apps or one app using a trusted backend session."""
+        return self._post(*_model_cost_summary(period, app), request_id=request_id)
+
+    def reconcile_model_cost(
+        self, period: str, ref: ModelCostRef, bill_id: str, billed: int, *,
+        provider_request_id: str | None = None, request_id: str | None = None,
+    ) -> ModelCostRow:
+        """Submit one verified bill using the original receipt's provider request ID, if present."""
+        return self._post(
+            *_reconcile_model_cost(period, ref, bill_id, billed, provider_request_id),
             request_id=request_id,
         )
 

@@ -45,6 +45,7 @@ const reviewSpec = z.strictObject({
   signal: z.instanceof(AbortSignal).optional(),
 })
 type Guard = () => Promise<void>
+type ReviewAttempt = { reviewer: Principal; conflict: AppError; revision?: string }
 
 function invalid(): never {
   throw new AppError('INVALID_INPUT', 'tool approval')
@@ -92,8 +93,9 @@ export function createToolApprovals({
   }
 
   function workflow(
-    owner: Principal, tool: string, runId: string, checkAccess: Guard, reviewer?: Principal,
+    owner: Principal, tool: string, runId: string, checkAccess: Guard, attempt?: ReviewAttempt,
   ) {
+    const reviewer = attempt?.reviewer
     const policy = policies.get(tool)
     if (!policy) throw new AppError('DENIED')
     const slot = key(owner.tenant, runId)
@@ -107,10 +109,21 @@ export function createToolApprovals({
         if (raw === null) return null
         const { row } = unpack(raw)
         if (wrap(row) !== raw) throw new AppError('DENIED')
+        // status() and the selected command load independently. A concurrent decision
+        // or settlement between those reads makes the selected command stale.
+        if (attempt) {
+          if (attempt.revision !== undefined && attempt.revision !== row) throw attempt.conflict
+          attempt.revision = row
+        }
         return row
       },
-      compareAndSwap(_key, expected, next) {
-        return store.compareAndSwap(slot, expected === null ? null : wrap(expected), wrap(next))
+      async compareAndSwap(_key, expected, next) {
+        const saved = await store.compareAndSwap(slot, expected === null ? null : wrap(expected), wrap(next))
+        if (attempt) {
+          if (saved === false) throw attempt.conflict
+          attempt.revision = next
+        }
+        return saved
       },
     }
     return durableWorkflow<unknown>({
@@ -252,23 +265,38 @@ export function createToolApprovals({
     const { tool, user } = unpack(await store.read(key(reviewer.tenant, runId)))
     if (reviewer.user === user) throw new AppError('DENIED')
     const owner = identity({ tenant: reviewer.tenant, user })
-    const flow = workflow(owner, tool, runId, checkAccess, reviewer)
+    const attempt: ReviewAttempt = { reviewer, conflict: new AppError('REVISION_CONFLICT') }
+    const flow = workflow(owner, tool, runId, checkAccess, attempt)
     let state = await flow.status(runId, owner)
-    if (state.status === 'pending') {
-      if (decision === 'reconcile') return invalid()
-      state = await flow.review(runId, owner, { reviewer, decision, step: 'review' }, signal)
-    } else if (state.status === 'ready' && decision !== 'reject') {
-      // The original reviewer can recover a committed decision. Resume rechecks the
-      // saved approval and claims the unstarted step atomically before dispatch.
-      state = await flow.resume(runId, owner, signal)
-    } else if (decision === 'reconcile') {
-      if (state.status === 'running')
+    let stale = false
+    try {
+      if (state.status === 'pending') {
+        if (decision === 'reconcile') return invalid()
+        state = await flow.review(runId, owner, { reviewer, decision, step: 'review' }, signal)
+      } else if (state.status === 'ready' && decision !== 'reject') {
+        // Only a committed, unclaimed approval can start a dispatch.
+        state = await flow.resume(runId, owner, signal)
+      } else if (state.status === 'running' && decision === 'reconcile') {
         state = await flow.reconcile(runId, owner, { step: state.step, attempt: state.attempt }, signal)
-    } else if ((decision === 'reject') !== (state.status === 'rejected')) {
-      return invalid()
+      }
+    } catch (error) {
+      // Only this invocation's own stale read or lost CAS permits recovery. Never
+      // retry the command or reinterpret storage, authorization or receipt errors.
+      if (error !== attempt.conflict) throw error
+      stale = true
+    }
+    // A concurrent host can also settle while dispatch or lookup returns no receipt.
+    if (stale || state.status === 'running') {
+      signal?.throwIfAborted()
+      const previous = attempt.revision
+      attempt.revision = undefined
+      state = await flow.status(runId, owner)
+      if (stale && previous === attempt.revision) throw attempt.conflict
     }
     signal?.throwIfAborted()
-    if (state.status === 'pending' || state.status === 'ready') return invalid()
+    if (state.status === 'pending' ||
+        (decision !== 'reconcile' && (decision === 'reject') !== (state.status === 'rejected'))) return invalid()
+    if (state.status === 'ready') return { runId, status: 'running', canResume: true }
     return { runId, status: state.status }
   }
 

@@ -6,7 +6,13 @@ import { estimateTokenCost, type TokenRates } from '../../governance/cost.js'
 import type { StudioContext } from './extensions.js'
 import type { StudioInvocation } from './invocation.js'
 
-type ProviderResult = { text: string; usage: ModelUsage | null }
+type ProviderResult = {
+  text: string
+  usage: ModelUsage | null
+  /** Server-side accounting only. The ID is a correlation key, never proof of payment. */
+  providerRequestId?: string
+  responseModel?: string
+}
 /** Server-side model registration. Rates are CNY per million tokens. */
 export interface StudioProvider {
   id: string

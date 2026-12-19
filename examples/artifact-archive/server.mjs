@@ -8,7 +8,8 @@ import { DatabaseSync } from 'node:sqlite'
 import { AppError, createApp, tool, z } from '@yuhangwu97/dsh-app-sdk/app'
 
 const { DSH_ARTIFACT_FILE: file, DSH_ARTIFACT_DB: database, DSH_APPLICANT_SESSION: applicantSession,
-  DSH_REVIEWER_SESSION: reviewerSession, PORT = '0' } = process.env
+  DSH_REVIEWER_SESSION: reviewerSession, DSH_ACCOUNTING_SESSION: accountingSession,
+  DSH_ARCHIVE_STOPPED_RUN_ID: stoppedRunId, PORT = '0' } = process.env
 if (process.env.DSH_ARCHIVE_MODEL)
   throw Error('Remove DSH_ARCHIVE_MODEL and configure model routes with DSH_ARCHIVE_ROUTES_FILE')
 const bearer = /^[A-Za-z0-9._~+/-]+=*$/
@@ -17,6 +18,11 @@ if (!database?.trim() || database === ':memory:' || resolve(database) === resolv
   throw Error('DSH_ARTIFACT_DB must identify a separate persistent SQLite file')
 if ([applicantSession, reviewerSession].some(token => !token || token.length < 32 || !bearer.test(token)) ||
     applicantSession === reviewerSession) throw Error('Configure two different private bearer tokens of at least 32 characters')
+if (accountingSession !== undefined && (accountingSession.length < 32 || !bearer.test(accountingSession) ||
+    [applicantSession, reviewerSession].includes(accountingSession)))
+  throw Error('Configure a separate private accounting token of at least 32 characters')
+if (stoppedRunId !== undefined && !z.uuid().safeParse(stoppedRunId).success)
+  throw Error('DSH_ARCHIVE_STOPPED_RUN_ID must identify one confirmed stopped approval')
 const port = Number(PORT)
 if (!/^\d+$/.test(PORT) || port > 65535) throw Error('PORT must be between 0 and 65535')
 process.umask(0o077)
@@ -71,6 +77,7 @@ const conversationKey = 'conversation.v1.' + sha256(JSON.stringify([tenant, thre
 const sessionDigest = token => createHash('sha256').update(token).digest()
 const applicantDigest = sessionDigest(applicantSession)
 const reviewerDigest = sessionDigest(reviewerSession)
+const accountingDigest = accountingSession && sessionDigest(accountingSession)
 const isApplicant = who => who.tenant === tenant && who.user === applicant
 const isReviewer = who => who.tenant === tenant && who.user === reviewer
 
@@ -84,7 +91,7 @@ function authenticate(token) {
 
 function isPublicText(text) {
   return !/(?:\b[a-z][a-z\d+.-]*:\/\/|\b(?:file|mailto|data):|\bwww\.|\bbearer\s+\S+|-----BEGIN [^-]*PRIVATE KEY-----)/iu.test(text) &&
-    ![applicantSession, reviewerSession, process.env.DSH_OCI_BEARER, file, resolve(database), routesFile]
+    ![applicantSession, reviewerSession, accountingSession, process.env.DSH_OCI_BEARER, file, resolve(database), routesFile]
       .some(privateValue => privateValue && text.includes(privateValue))
 }
 
@@ -140,7 +147,7 @@ try {
       throw Error('DSH_ARTIFACT_DB must be dedicated to the configured registry target')
     if (!binding) db.prepare('INSERT INTO checkpoints VALUES (?, ?)').run(bindingKey, registry.target)
     archiveStore = createRegistryStore(db, registry, {
-      readArtifact, sameArtifact, reviewRequest, deferred: receiptMode === 'deferred', findTurn,
+      readArtifact, sameArtifact, reviewRequest, deferred: receiptMode === 'deferred', findTurn, stoppedRunId,
     })
   } else {
     if (binding) throw Error('DSH_ARTIFACT_DB is bound to an external registry')
@@ -166,6 +173,7 @@ const store = {
 }
 
 models?.connect(store)
+const accounting = accountingDigest && models?.accounting(token => timingSafeEqual(sessionDigest(token), accountingDigest))
 
 // The SDK v1 checkpoint binds approval runs to turns owned by the original applicant.
 function applicantTurns() {
@@ -491,6 +499,7 @@ function json(res, status, body) {
 
 const server = createServer(async (req, res) => {
   if (req.url === '/v1/conversations') return app.handler(req, res)
+  if (accounting && req.url === '/v1/model-costs') return accounting(req, res)
   if (req.url !== '/v1/review') return res.writeHead(404).end()
   if (req.method !== 'GET') return res.writeHead(405, { Allow: 'GET' }).end()
   const authorization = req.headersDistinct.authorization

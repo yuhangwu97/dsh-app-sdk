@@ -97,6 +97,14 @@ const recovered = await app.resume(reviewerSession, runId, { decision: 'reconcil
 
 `resume` returns the run ID and status. Keep the original run ID until the result is known. A pending request still requires an explicit approval or rejection.
 
+### Concurrent hosts and recovery
+
+For built-in tool approvals, use the same workflow name, version and tool definitions across hosts. Share a store with strongly consistent reads and atomic compare-and-swap. If the same reviewer submits the same decision concurrently, only the host that claims execution can invoke the tool. Other hosts return current progress after verifying the session, requester access, original reviewer and stored decision. A different reviewer or a conflicting decision is denied. A custom `router` must enforce these rules itself.
+
+- If a host stops after recording approval and before claiming execution, the original reviewer can repeat `approve` or send `reconcile` with the same run ID. Only one request can claim dispatch. Other requests may still see `canResume: true`.
+- After a claim, other hosts cannot take over. Confirm the original call has stopped before reconciling. Concurrent reconciliations may query the receipt more than once. Only one can commit the outcome. A missing receipt leaves the run in `running`, even if the downstream service has no record of the call.
+- After a checkpoint storage error or lost response, check the original run. Checkpoint errors still reach the caller and do not establish whether a business write committed.
+
 ## Persist decisions and receipts
 
 Use a durable [CheckpointStore](durable.md) with atomic compare-and-swap operations, such as [postgresCheckpointStore](postgres.md). Choose a unique application name per tenant. Change the version when tool semantics change and retain the previous version for existing requests.
@@ -104,6 +112,8 @@ Use a durable [CheckpointStore](durable.md) with atomic compare-and-swap operati
 `execute(input, ctx)` receives the original `principal`, `runId`, `idempotencyKey`, `signal` and `checkAccess()`. Recheck access just before dispatch. The downstream service must verify ownership, eligibility and revision, apply the write and save a receipt under the same key in one transaction.
 
 `readReceipt(ctx)` looks up that key and returns `{ status: 'completed', output }`, `{ status: 'failed' }` or `null`. Return `failed` only if the service confirms the write cannot still commit. Return `null` while the outcome is unknown. The SDK validates successful receipts and direct results against the same output schema. A lost response or an invalid receipt does not establish failure.
+
+For new integrations, [createBusinessReceiptConnector](business-receipt-connector.md) checks both dispatch keys and a business binding before accepting a terminal receipt. See the [two-host walkthrough](artifact-registry.md) for Go and Python.
 
 ### Verify terminal failures with createReceiptConnector
 

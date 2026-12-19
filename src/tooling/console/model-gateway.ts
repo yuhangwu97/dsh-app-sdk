@@ -5,9 +5,11 @@ import type { ModelUsage } from '../../contracts/model.js'
 import { readResponse } from '../../runtime/response-json.js'
 import { registration } from './cost.js'
 import { nativeModelProtocol, type ModelProtocol } from './model-protocols.js'
+import { recordProviderEvidence, type ProviderEvidence } from './provider-evidence.js'
 import { withStudioDispatch, type StudioDispatchProvider } from './studio-dispatch.js'
 
 type ReadKey = (signal: AbortSignal) => string | undefined | Promise<string | undefined>
+const correlation = z.string().regex(/^[a-zA-Z0-9_.:-]{1,160}$/)
 const DEFAULT_MAX_OUTPUT_TOKENS = 2048
 const DEFAULT_OPENAI_TOKEN_FIELD = 'max_completion_tokens'
 const secret = z.string().regex(/^[!-~]{1,4096}$/)
@@ -154,6 +156,7 @@ function bind(tenant: string, config: Route): GatewayProvider {
         catch { throw new AppError('DENIED') }
         signal.throwIfAborted()
       }
+      const evidence: ProviderEvidence = {}
       active++
       try {
         let key: string | undefined
@@ -171,17 +174,32 @@ function bind(tenant: string, config: Route): GatewayProvider {
         signal.throwIfAborted()
         markDispatched()
         const response = await fetch(adapter.endpoint, request)
+        // A response identifier is scoped to the verified upstream. Never persist
+        // arbitrary response bodies, headers, or a reflected credential.
+        const capture = (raw: unknown) => {
+          const parsed = correlation.safeParse(raw)
+          if (parsed.success && !parsed.data.includes(checkedKey.data)) evidence.providerRequestId = parsed.data
+        }
+        capture(response.headers.get('x-request-id') ?? response.headers.get('request-id'))
         if (response.status !== 200) {
           await response.body?.cancel().catch(() => {})
           throw new AppError(response.status === 429 ? 'MODEL_LIMIT' : 'MODEL_UNAVAILABLE')
         }
-        const result = adapter.parse(await readResponse(response, 512 * 1024))
+        const payload = await readResponse(response, 512 * 1024)
+        const meta = z.object({ id: z.unknown().optional(), responseId: z.unknown().optional(),
+          model: z.unknown().optional(), modelVersion: z.unknown().optional() }).safeParse(payload)
+        if (meta.success) capture(protocol === 'gemini' ? meta.data.responseId : meta.data.id)
+        const result = adapter.parse(payload)
+        // Only the protocol parser can validate the resolved model and token counts.
+        const resolved = meta.success && (protocol === 'gemini' ? meta.data.modelVersion : meta.data.model)
+        if (typeof resolved === 'string') evidence.responseModel = resolved
+        evidence.usage = result.usage
         await verify()
-        return result
+        return { ...evidence, ...result }
       } catch (error) {
-        if (signal.aborted) throw new AppError('ABORTED')
-        // Do not surface upstream response bodies, URLs, key resolver errors or provider details.
-        throw new AppError(error instanceof AppError ? error.code : 'MODEL_UNAVAILABLE')
+        const failure = new AppError(signal.aborted ? 'ABORTED' : error instanceof AppError ? error.code : 'MODEL_UNAVAILABLE')
+        recordProviderEvidence(failure, evidence)
+        throw failure
       } finally { active-- }
     },
   })

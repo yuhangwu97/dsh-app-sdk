@@ -4,9 +4,9 @@
 
 ## 1. 准备 Host 包和独立 Registry
 
-按[本机归档手册](artifact-archive.md)第 1 节的「独立消费目录」打包并安装当前源码生成的 Host `.tgz`，保留 `SERVER_ENTRY` 和 `ARTIFACT_TGZ`。示例从 `@yuhangwu97/dsh-app-sdk/tooling` 导入 `createModelGateway`，从 `@yuhangwu97/dsh-app-sdk/app` 导入 `createReceiptConnector`。精简 Host 包为兼容现有用法，额外提供 `@yuhangwu97/dsh-app-sdk/model-gateway` 快捷入口。
+按[本机归档手册](artifact-archive.md)第 1 节的「独立消费目录」打包并安装当前源码生成的 Host `.tgz`，保留 `SERVER_ENTRY` 和 `ARTIFACT_TGZ`。示例从 `@yuhangwu97/dsh-app-sdk/tooling` 导入 `createModelGateway`，从 `@yuhangwu97/dsh-app-sdk/app` 导入 [`createBusinessReceiptConnector`](business-receipt-connector.md)。精简 Host 包为兼容现有用法，额外提供 `@yuhangwu97/dsh-app-sdk/model-gateway` 快捷入口。
 
-接入时将连接器的 `execute` 和 `readReceipt` 用于审批工具。`journal` 以原单 `idempotencyKey` 和 `runId` 精确读写，用持久、原子的 `compareAndSwap`（CAS）抢占派发和更新回执，保留终态。`request` 从原审批生成不可变快照，固定原 `turnId`、目标库、制品、用途、路由及绑定。`preflight` 只读检查并准备输入，只有取得 CAS 派发权才调用一次 `dispatch`。`lookup` 回查原单，`verify` 对照快照和绑定验证外部回执。可选的 `findUnclaimed` 只在 journal 无记录时定位可唯一关联的原审批，由 CAS 标记失败，防止后续派发。派发后外部查询返回 HTTP `404` 时，结果仍未知，保留原单并继续核对，禁止自动重发。
+接入时将连接器的 `execute` 和 `readReceipt` 用于审批工具。`journal` 以原单 `idempotencyKey` 和 `runId` 精确读写，用持久、原子的 `compareAndSwap`（CAS）抢占派发和更新回执，保留终态。`request` 从原审批生成不可变快照，固定原 `turnId`、目标库、制品、用途、路由及绑定。`preflight` 只读检查并准备输入，只有取得 CAS 派发权才调用一次 `dispatch`。`lookup` 回查原单，`verify` 对照快照和绑定验证外部回执。并发预检期间 journal 可以为空。默认只查原单，不能据此判失败。派发后外部查询返回 HTTP `404` 时，结果仍未知，保留原单并继续核对，禁止自动重发。
 
 确认 Docker context 指向受信本机。以下 `registry:3` 容器仅监听回环地址，数据留在本次私有目录。
 
@@ -53,6 +53,8 @@ DSH_ARCHIVE_ROUTES_FILE="$(realpath "$RUN_DIR/archive-routes.json")"
 路由文件须归服务运行用户所有，`DSH_ARCHIVE_ROUTES_FILE` 须为绝对规范路径。`apiKeyEnv` 写变量名。由私有运行环境向服务进程注入获权的 `DSH_MODEL_KEY_DEEPSEEK`，禁止在命令行粘贴密钥、回显凭据或写入路由文件。模型只接收制品文件名、公开用途和范围。提交表单前确认这三项可发送且云模型调用已获授权。
 
 示例的 `responseModels` 限定服务接受的响应模型标识。部署时请按获准路由核实并替换。需要启用预算时，在路由文件顶层增加 `"budget": {"period":"archive-01","ceiling":20000,"reserve":20000}`，并在每个路由上配置 `"rates": {"inputPerMillion":2,"outputPerMillion":4,"cachedInputPerMillion":1}`。这里使用演示费率，单位为元／百万 Token。周期额度和单次预占为百万分之一元。相同周期固定额度策略，原单恢复沿用原周期和同一 SQLite。
+
+如只记模型成本，在顶层设置 `"ledgerPeriod":"archive-01"`，与 `budget` 二选一。无单价的路由只保存用量，估算额为空。两项都省略时保留原有用量展示，不启用独立账本。使用任一账本模式后，可为两个实例注入相同的独立 `DSH_ACCOUNTING_SESSION`，启用第 6 节的后台接口。使用至少 32 个字符的随机 Bearer 凭据，禁止复用申请人、审批人会话。
 
 申请人用 Go 或 Python 读取会话的 `turn.metering`。预算与审批结果分别记录。模型请求尚未派发且确认失败时，预算会从 `held` 结为 `billed`，金额为 0，保留原请求号。可先在未注入模型密钥时提交一笔，再在同一数据库、同一周期配置密钥提交新申请，核对后一笔能预占全部额度。收到有效用量时按配置费率转为 `estimated`，实际结算以供应商账单为准。已经派发但结果不确定的请求保留待核金额。制品库拒绝归档不影响已经消耗的模型用量。
 
@@ -118,6 +120,14 @@ JSON
 3. 等审批调用结束后，在服务终端按 `Ctrl+C`，退出后按第 2 节重启。保留同一 SQLite、Registry 仓库和数据、路由文件、原 `.tgz`、会话文件和固定端口。仅恢复回执时无需模型密钥。通过原入口回读同一 `turnId` 与 `runId`，确认审批仍为 `running`，再用原 `reviewer` 核对回执。第一组执行 `goconv review artifact-archive "$APPROVAL_TURN" applicant reconcile`，第二组使用 `pyconv`。核验读取原 manifest，校验绑定、配置 blob 和制品 blob。缺少匹配证据时先核对原单和库，保留未结状态。
 4. 用原申请人会话回读，确认同一回合为 `completed`，对照回执及第 5 节独立下载。完成后，用本组另一个客户端以同一审批人再发一次 `reconcile`，然后对同一原单重复 `approve`。再次回读，核对仍只有一条派发记录，幂等键、`runId`、`recordedAt`、绑定及 manifest 摘要均相同。
 
+### 两个实例并发执行
+
+用不同端口启动两个 Host 进程，使用同一台机器上的同一个 SQLite 文件、制品、路由、账期、会话和 Registry。每个客户端将 `DSH_APP_URL` 指向不同实例。生产多机部署须使用跨实例强一致读取和原子 CAS 存储。独立数据库、进程内锁或异步复制的只读库无法保证唯一派发。
+
+1. Go 和 Python 提交相同的线程、回合号和输入，读取同一表单。相同问题和答案只执行一次，字段顺序可不同，多选数组顺序须一致。示例 CLI 在提交前会重新读取当前问题，若另一端已经提交，直接读原会话。
+2. 同一审批人从两个实例同时批准同一回合。以原申请人回查进度，核对相同的 `runId`、幂等键和业务绑定。审批响应中空的 `turns` 只表示命令已被接受。
+3. 在延迟回执模式下，确认 Registry 已接收清单后停止两个 Host。重启后并发 `reconcile`，对照第 5 节。可写库应只有一笔清单 PUT，两个 blob 分别对应配置和制品。失败库按实际拒绝记录核对。使用原审批人重放已完成的决定不能增加写入。
+
 ### 中断和明确拒绝
 
 申请人从 `turn.approval` 读取进度。审批人可从 `GET /v1/review` 查看同一原单的 `nextAction` 和 `canResume`。查看状态不会触发执行。操作仍使用原审批人自己的会话和原 `turnId`。
@@ -128,6 +138,8 @@ JSON
 | `reconciling` | 已领取执行权。用 `reconcile` 核对原回执，不会重新上传。 |
 | `completed` | 读取 `turn.receipt.reference`、`digest` 和 `target`，分别核对清单摘要、制品摘要和目标仓库。 |
 | `failed_final` | 读取 `turn.receipt.code`（如果有）。失败终态不可重派。 |
+
+若审批处于 `reconciling` 且没有派发记录，先排查各实例是否仍在预检。只有确认原执行进程及其在途操作都已停止，且持久日志完好时，才可将单笔原审批 UUID 设为 `DSH_ARCHIVE_STOPPED_RUN_ID`，在恢复实例上执行一次原单 `reconcile`。此时 `findUnclaimed` 可原子锁定未派发失败，随后移除该变量。已有派发日志时仍只核验原回执。
 
 使用只读的独立 Registry 时，若第一次申请上传会话的 POST 返回 405 并给出 Registry v2 标头和只读的 Allow 列表，示例将这次确定拒绝与当前派发绑定，记录 `REGISTRY_READ_ONLY`。业务侧尚未发送任何 blob 或清单。若此时进程在保存审批状态前退出，重启后用 `reconcile` 即可从派发记录恢复失败。超时、404、后续上传中断等都不会被这个分支判为只读拒绝。
 
@@ -177,4 +189,23 @@ FROM registry_dispatches d JOIN registry_requests r USING (turnId)
 
 共享库中，制品摘要用于核对内容，写入归属须结合原单绑定与 Registry 审计记录确认。SQLite 的 CAS 只协调共享同一 journal 的执行者。同一标签的并发写入和覆盖须由 Registry 侧策略约束，例如按仓库隔离写入方并启用标签不可变策略。
 
-结束后停止本次服务，在两端执行 `unset DSH_APP_SESSION`。用 `docker --context "$REGISTRY_CONTEXT" stop "$REGISTRY_CONTAINER"` 停止本次演示容器。保留 SQLite、Registry 数据、原制品及回读证据，清理已用完的会话和请求头文件。
+## 6. 独立账务会话
+
+在受信任后台从私有环境读取 `DSH_ACCOUNTING_SESSION`，设置 `DSH_APP_URL` 指向任一 Host。在仓库根目录执行以下命令，`REQUEST_ID` 取 `turn.metering.requestId`。示例固定应用 `artifact-archive`、修订号 `1` 和节点 `archive-assessment`，请将 `PERIOD` 设置为实际账期。
+
+```sh
+(cd clients/go && go run ./examples/model-costs receipt "$PERIOD" artifact-archive "$REQUEST_ID" 1 archive-assessment)
+PYTHONPATH=clients/python python3 clients/python/examples/model_costs.py --async summary "$PERIOD" artifact-archive
+```
+
+逐笔核对返回的路由、模型、`providerRequestId` 和用量。只有已取得供应商逐笔明细时，才在正式账本使用真实明细号和微元金额核销。原回执无供应商请求号时省略最后一个参数。演示金额只用于隔离副本，避免污染原账。
+
+```sh
+PYTHONPATH=clients/python python3 clients/python/examples/model_costs.py reconcile \
+  "$PERIOD" artifact-archive "$REQUEST_ID" 1 archive-assessment "$BILL_ID" "$BILLED" "$PROVIDER_REQUEST_ID"
+(cd clients/go && go run ./examples/model-costs summary "$PERIOD" artifact-archive)
+```
+
+重复核销同一凭据只返回原记录。汇总时金额由估算转入已记账，用量保持不变。写入结果不明先按原引用查回，勿更换账单号。详见[账本与中断处理](model-ledger.zh-CN.md)及[跨语言协议](model-costs.openapi.json)。
+
+结束后停止本次服务，在两端执行 `unset DSH_APP_SESSION DSH_ACCOUNTING_SESSION`。用 `docker --context "$REGISTRY_CONTEXT" stop "$REGISTRY_CONTAINER"` 停止本次演示容器。保留 SQLite、Registry 数据、原制品及回读证据，清理已用完的会话和请求头文件。

@@ -2,9 +2,12 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
 import { identity } from '../../contracts/principal.js'
-import { budgetEntryLimit, createBudget, estimateMicrounits, type BudgetOptions } from '../../governance/budget.js'
-import { receipt as modelReceipt, registration, usage, type StudioProvider } from './cost.js'
+import { budgetEntryLimit, createModelCostAccount, estimateMicrounits, type BudgetOptions } from '../../governance/budget.js'
+import { registration, usage, type StudioProvider } from './cost.js'
+import { modelLedgerView, reference, type StudioBudgetRef } from './model-ledger.js'
+import { readProviderEvidence, type ProviderEvidence } from './provider-evidence.js'
 import { bindStudioDispatch } from './studio-dispatch.js'
+export type { ModelLedger, ModelLedgerRow, ModelBill, StudioBudgetRef } from './model-ledger.js'
 export { withStudioDispatch, type StudioDispatchProvider } from './studio-dispatch.js'
 
 export type StudioBudgetConfig = Pick<BudgetOptions, 'period' | 'ceiling' | 'limits'> & {
@@ -12,8 +15,22 @@ export type StudioBudgetConfig = Pick<BudgetOptions, 'period' | 'ceiling' | 'lim
   reserve: number
   departments?: Readonly<Record<string, string>>
 }
-const reference = modelReceipt.pick({ app: true, requestId: true, revision: true, nodeId: true })
-export type StudioBudgetRef = z.infer<typeof reference>
+
+type LedgerOptions = Pick<BudgetOptions, 'tenant' | 'store' | 'period'> & {
+  providers?: readonly StudioProvider[]
+  /** Routes whose configured fallback rates are placeholders, not real prices. */
+  unpricedProviders?: readonly string[]
+}
+const upstreamId = z.string().regex(/^[a-zA-Z0-9_.:-]{1,160}$/)
+const counts = usage.refine(u => u.inputTokens > 0 && u.outputTokens > 0 &&
+  u.inputTokens + u.outputTokens === u.totalTokens && (u.cacheReadTokens ?? 0) <= u.inputTokens)
+function evidence(value?: Omit<ProviderEvidence, 'usage'> & { usage?: ProviderEvidence['usage'] | null }) {
+  return {
+    providerRequestId: upstreamId.safeParse(value?.providerRequestId).data ?? null,
+    responseModel: registration.shape.model.safeParse(value?.responseModel).data ?? null,
+    usage: counts.safeParse(value?.usage).data ?? null,
+  }
+}
 
 /** Administrator totals with allocations by application and model. */
 export interface StudioBudgetSummary {
@@ -52,9 +69,9 @@ export function createStudioBudget(options: Pick<BudgetOptions, 'tenant' | 'stor
       (!providers.length && options.managedRoutes !== true))
     throw new AppError('INVALID_INPUT')
   const { period, ceiling, reserve } = settings.data
-  const ledger = createBudget({ tenant, store, period, ceiling, limits: budget.limits })
-  const departments = new Map(Object.entries(settings.data.departments ?? {}))
-  const requireDepartment = budget.limits?.some(limit => limit.by === 'department')
+  const ledger = createModelCostAccount({ tenant, store, period, policy: { ceiling, limits: budget.limits } })
+  const { chargeId, modelLedger } = meteredProviders({ tenant, store, period, providers }, ledger, reserve,
+    new Map(Object.entries(settings.data.departments ?? {})), budget.limits?.some(limit => limit.by === 'department'))
 
   async function summary(): Promise<StudioBudgetSummary> {
     const { spent, held, remaining, count, pending, allocations } =
@@ -72,6 +89,34 @@ export function createStudioBudget(options: Pick<BudgetOptions, 'tenant' | 'stor
     }
   }
 
+  return Object.freeze({
+    tenant,
+    providers: modelLedger.providers,
+    modelLedger,
+    snapshot: ledger.snapshot,
+    summary,
+    page: ledger.page,
+    async receipt(ref: StudioBudgetRef) {
+      return ledger.receipt(chargeId(ref))
+    },
+    reconcile: (ref: StudioBudgetRef, billed: number) => ledger.settle(chargeId(ref), billed),
+  })
+}
+
+/** Persistent host-only cost accounting without a spending cap. Omit providers
+ * to reopen a period for lookups and settlement without model credentials. */
+export function createModelLedger(options: LedgerOptions) {
+  const { tenant, store, period } = options
+  const ledger = createModelCostAccount({ tenant, store, period })
+  return meteredProviders(options, ledger, 0).modelLedger
+}
+
+function meteredProviders(options: LedgerOptions, ledger: ReturnType<typeof createModelCostAccount>,
+  reserve: number, departments = new Map<string, string>(), requireDepartment = false) {
+  const { tenant, store, period, providers = [] } = options
+  const unpriced = z.array(registration.shape.id).max(32).safeParse(options.unpricedProviders ?? [])
+  if (!unpriced.success || !Array.isArray(providers) || providers.length > 32) throw new AppError('INVALID_INPUT')
+  const missingPrices = new Set(unpriced.data)
   function chargeId(input: StudioBudgetRef) {
     const ref = reference.safeParse(input)
     if (!ref.success) throw new AppError('INVALID_INPUT')
@@ -85,7 +130,8 @@ export function createStudioBudget(options: Pick<BudgetOptions, 'tenant' | 'stor
     if (!parsed.success || ids.has(parsed.data.id) || typeof provider.execute !== 'function' ||
         (provider.knowledgeBinding !== undefined && typeof provider.knowledgeBinding !== 'function'))
       throw new AppError('INVALID_INPUT')
-    const { id, rates, apps } = parsed.data
+    const { id, rates, apps, model } = parsed.data
+    const prices = missingPrices.has(id) ? null : rates
     ids.add(id)
     // Validate precision before dispatch, including any separate cache rate.
     estimateMicrounits({ inputTokens: 1, outputTokens: 1, totalTokens: 2, cacheReadTokens: 0 }, rates)
@@ -100,7 +146,8 @@ export function createStudioBudget(options: Pick<BudgetOptions, 'tenant' | 'stor
         if (who.tenant !== tenant || (!department && requireDepartment) || (apps && !apps.includes(app)))
           throw new AppError('DENIED')
         if (!run?.id) throw new AppError('NOT_CONFIGURED')
-        const charge = chargeId({ app, requestId, nodeId, revision: run.revision })
+        const { revision } = run
+        const charge = chargeId({ app, requestId, nodeId, revision })
         signal.throwIfAborted()
         await ctx.checkAccess()
         signal.throwIfAborted()
@@ -108,11 +155,11 @@ export function createStudioBudget(options: Pick<BudgetOptions, 'tenant' | 'stor
         // One immutable claim per request, including across periods and flow revisions.
         // Parallel nodes share a run. Recovery authenticates the original input and owner.
         const key = 'console.budget.run.v1.' + hash([tenant, app, requestId])
-        const claim = JSON.stringify([period, who.user, run.revision, run.id])
+        const claim = JSON.stringify([period, who.user, revision, run.id])
         if (await store.compareAndSwap(key, null, claim) !== true && await store.read(key) !== claim)
           throw new AppError('REVISION_CONFLICT')
-        await ledger.reserve(who, charge, { application: app, department: department ?? 'unassigned' },
-          [{ model: id, reserve }])
+        await ledger.reserveModel(who, charge, { application: app, department: department ?? 'unassigned' },
+          { model: id, reserve }, { requestId, revision, nodeId, model, rates: prices })
         let dispatched = false
         let result
         try {
@@ -121,36 +168,25 @@ export function createStudioBudget(options: Pick<BudgetOptions, 'tenant' | 'stor
           result = await execute(ctx, run, () => { dispatched = true })
         } catch (error) {
           // Only this invocation's marker is authoritative. Keep the original claim and row.
-          if (!dispatched) await ledger.settle(charge, 0)
+          await ledger.observeModel(charge, dispatched ? evidence(readProviderEvidence(error)) : 'not_dispatched')
           throw error
         }
 
-        // A timeout or invalid receipt after dispatch must leave the reservation open.
-        if (result?.usage == null) throw new AppError('MISSING_RECEIPT')
-        const parsedUsage = usage.safeParse(result.usage)
-        if (!parsedUsage.success || !parsedUsage.data.inputTokens || !parsedUsage.data.outputTokens)
-          throw new AppError('INVALID_OUTPUT')
-        let estimate
-        try { estimate = estimateMicrounits(parsedUsage.data, rates) }
-        catch { throw new AppError('INVALID_OUTPUT') }
-        if (estimate === null) throw new AppError('MISSING_RECEIPT')
-        await ledger.settle(charge, estimate, 'estimated')
+        // Persist usage before any further access check, business parsing or console commit.
+        const observed = evidence(result)
+        const row = await ledger.observeModel(charge, observed)
+        if (!observed.usage) throw new AppError(result?.usage == null ? 'MISSING_RECEIPT' : 'INVALID_OUTPUT')
+        if (reserve && row.estimated === null) throw new AppError('MISSING_RECEIPT')
         await ctx.checkAccess()
         signal.throwIfAborted()
-        return { text: result.text, usage: parsedUsage.data }
+        return { text: result.text, usage: observed.usage,
+          ...(observed.providerRequestId && { providerRequestId: observed.providerRequestId }),
+          ...(observed.responseModel && { responseModel: observed.responseModel }) }
       },
     }
     return Object.freeze(wrapped)
   }
-  return Object.freeze({
-    tenant,
-    providers: Object.freeze(providers.map(wrap)),
-    snapshot: ledger.snapshot,
-    summary,
-    page: ledger.page,
-    async receipt(ref: StudioBudgetRef) {
-      return ledger.receipt(chargeId(ref))
-    },
-    reconcile: (ref: StudioBudgetRef, billed: number) => ledger.settle(chargeId(ref), billed),
-  })
+  const wrapped = Object.freeze(providers.map(wrap))
+  if (unpriced.data.some(id => !ids.has(id))) throw new AppError('INVALID_INPUT')
+  return { chargeId, modelLedger: modelLedgerView(tenant, period, wrapped, ledger, chargeId) }
 }

@@ -3,7 +3,7 @@ import { constants } from 'node:fs'
 import { lstat, open, realpath } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { z } from '@yuhangwu97/dsh-app-sdk/app'
-import { createModelGateway, createStudioBudget } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { createModelCostHandler, createModelGateway, createModelLedger, createStudioBudget } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const app = 'artifact-archive'
 const principal = Object.freeze({ tenant: 'local', user: 'applicant' })
@@ -11,6 +11,7 @@ const maxRoutesBytes = 64 * 1024
 const zeroRates = { inputPerMillion: 0, outputPerMillion: 0 }
 
 const routesSchema = z.strictObject({
+  ledgerPeriod: z.string().min(1).max(160).optional(),
   budget: z.strictObject({
     period: z.string().min(1).max(160), ceiling: z.int().positive(), reserve: z.int().positive(),
   }).optional(),
@@ -120,7 +121,8 @@ export async function createArchiveModels() {
   const config = routesSchema.safeParse(await readRoutesFile())
   if (!config.success) throw new ArchiveModelError('invalid_routes_config')
 
-  const { budget } = config.data
+  const { budget, ledgerPeriod } = config.data
+  if (budget && ledgerPeriod) throw new ArchiveModelError('invalid_routes_config')
   if (budget && config.data.routes.some(route => !route.rates))
     throw new ArchiveModelError('missing_rates')
   const configuredKeys = new Set()
@@ -134,7 +136,7 @@ export async function createArchiveModels() {
   try { gateway = createModelGateway({ tenant: principal.tenant, routes }) }
   catch { throw new ArchiveModelError('invalid_routes_config') }
 
-  let ledger, store
+  let ledger, budgetMeter, store
   const nodeId = 'archive-assessment'
   const revision = 1
   const meterKey = turnId => 'artifact-archive.meter.v1.' + turnId
@@ -148,19 +150,35 @@ export async function createArchiveModels() {
   return {
     connect(checkpoints) {
       if (store) throw new ArchiveModelError('already_connected')
+      const options = { tenant: principal.tenant, store: checkpoints, providers: gateway.providers }
       if (budget) {
-        ledger = createStudioBudget({ tenant: principal.tenant, store: checkpoints, providers: gateway.providers, budget })
-        for (const provider of ledger.providers) providers.set(provider.id, provider)
-      }
+        budgetMeter = createStudioBudget({ ...options, budget })
+        ledger = budgetMeter.modelLedger
+      } else if (ledgerPeriod) ledger = createModelLedger({
+        ...options, period: ledgerPeriod,
+        unpricedProviders: config.data.routes.filter(route => !route.rates).map(route => route.id),
+      })
+      if (ledger) for (const provider of ledger.providers) providers.set(provider.id, provider)
       store = checkpoints
+    },
+    accounting(verify) {
+      if (!ledger) throw new ArchiveModelError('missing_ledger_period')
+      return createModelCostHandler({
+        ledger, authorize: (token, scope) => verify(token) && (!scope.app || scope.app === app),
+      })
     },
     async metering(turnId) {
       const raw = await store.read(meterKey(turnId))
       if (!raw) return null
       const { requestId, model, period, usage } = JSON.parse(raw)
-      const entry = ledger && period === budget.period && await ledger.receipt({ app, requestId, revision, nodeId })
-      const result = { requestId, model, ...(usage && { usage }) }
-      if (entry) result.budget = {
+      const ref = { app, requestId, revision, nodeId }
+      const current = ledger && ledger.period === period
+      const row = current ? await ledger.receipt(ref) : null
+      // Before model accounting, budget rows lacked a full invocation reference.
+      const entry = row ?? (current && budgetMeter && await budgetMeter.receipt(ref))
+      const observed = row?.usage ?? usage
+      const result = { requestId, model, ...(observed && { usage: observed }) }
+      if (entry && budget) result.budget = {
         status: entry.billed !== null ? 'billed' : entry.estimated !== null ? 'estimated' : 'held',
         amount: entry.billed ?? entry.estimated ?? entry.reserve,
       }
@@ -179,7 +197,7 @@ export async function createArchiveModels() {
       const provider = providerFor(routeId)
       if (signal.aborted) throw new ArchiveModelError('canceled')
       const requestId = randomUUID()
-      const identity = { requestId, model: provider.model, period: budget?.period }
+      const identity = { requestId, model: provider.model, period: ledger?.period }
       const key = meterKey(turnId)
       const claim = JSON.stringify(identity)
       // Bind the billable call before dispatch. Recovery never asks the model a second time.
