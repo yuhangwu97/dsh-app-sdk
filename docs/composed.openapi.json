@@ -135,7 +135,7 @@
       "ChatCard": {
         "type": "object", "additionalProperties": false, "required": ["tool","data"],
         "properties": {
-          "tool": {"type":"string","pattern":"^[a-zA-Z][a-zA-Z0-9_]{0,63}$"},
+          "tool": {"type":"string","pattern":"^[a-zA-Z][a-zA-Z0-9_]{0,63}$","not":{"enum":["constructor","prototype","toJSON"]}},
           "data": {
             "type":"object", "minProperties":1, "maxProperties":16,
             "propertyNames":{"pattern":"^[a-zA-Z][a-zA-Z0-9_]{0,63}$","not":{"enum":["constructor","prototype","toJSON"]}},

@@ -19,6 +19,7 @@
           "schema": {"type":"string","const":"1"}
         }],
         "requestBody": {
+          "description": "The UTF-8 JSON request body is limited to 512 KiB (524,288 bytes). Larger bodies return HTTP 413.",
           "required": true,
           "content": {
             "application/json": {
@@ -87,7 +88,7 @@
         }
       },
       "Answer": {
-        "description": "Supply the current question ID. The server checks required fields, names, option values and dates. Confirmations send the string true. A file field carries one authorized attachment reference up to 256 characters, never a data URL or file contents. Omit empty optional fields.",
+        "description": "Supply the current question ID. The server checks required fields, names, option values and dates. Each string answer is limited to 2,048 UTF-16 code units. Confirmations send the string true. A file field carries one authorized attachment reference up to 256 UTF-16 code units, never a data URL or file contents. Omit empty optional fields.",
         "type":"object","additionalProperties":false,"required":["op","thread","turnId","questionId","answers"],
         "properties":{
           "op":{"const":"answer"},

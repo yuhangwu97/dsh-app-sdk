@@ -346,7 +346,7 @@ export function inboxHttpHandler(action: TaskAction): RequestListener {
 }
 
 export function conversationHttpHandler(action: TaskAction): RequestListener {
-  return createListener(undefined, { maxBodyBytes: 70_000 }, new Set(['/v1/conversations']), undefined, action)
+  return createListener(undefined, { maxBodyBytes: 512 * 1024 }, new Set(['/v1/conversations']), undefined, action)
 }
 
 function createListener(
