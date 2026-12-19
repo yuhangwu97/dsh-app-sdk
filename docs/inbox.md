@@ -55,19 +55,27 @@ const page = await app.inbox.list(reviewerSession, { view: 'pending', limit: 20 
 const details = await app.inbox.get(reviewerSession, runId)
 
 function submitDecision(decision: 'approve' | 'reject', comment?: string) {
-  return app.inbox.review(reviewerSession, runId, { decision, comment })
+  return app.inbox.review(reviewerSession, runId, { decision, comment, expectedRevision: details.revision })
 }
 ```
 
 | 服务端调用 | 作用 |
 | --- | --- |
 | `list(session, filter?)` | `pending` 默认显示当前可处理的申请，也包括末级审批人需恢复或核对的原单。`mine` 显示我发起的申请，`handled` 显示我已同意或拒绝的申请。 |
-| `get(session, runId)` | 按权限查看摘要、申请人、当前角色 `stage`、指定账号 `assignee`、状态和历史。完成后可读取 `reference`。 |
-| `review(session, runId, { decision, comment? })` | 用 `approve` 同意，`reject` 拒绝，`reconcile` 核对回执。意见可省略，填写时不能全为空白，最多 2048 个字符。 |
-| `assign(session, runId, assignee)` | 当前待审人转交给同租户、符合本级资格的另一账号，传目录中的 `user`。返回转交确认，原审批人不再凭本级资格访问。 |
-| `withdraw(session, runId)` | 申请人在仍待审批时撤回，即使前一级已同意也可以。进入执行后不能撤回。 |
+| `get(session, runId)` | 按权限查看摘要、申请人、当前角色 `stage`、指定账号 `assignee`、状态、历史和 `revision`。完成后可读取 `reference`。 |
+| `review(session, runId, { decision, comment?, expectedRevision? }, signal?)` | 用 `approve` 同意，`reject` 拒绝，`reconcile` 核对回执。意见可省略，填写时不能全为空白，最多 2048 个字符。 |
+| `assign(session, runId, assignee, signal?, expectedRevision?)` | 当前待审人转交给同租户、符合本级资格的另一账号，传目录中的 `user`。返回转交确认和新版本，原审批人不再凭本级资格访问。 |
+| `withdraw(session, runId, signal?, expectedRevision?)` | 申请人在仍待审批时撤回，即使前一级已同意也可以。进入执行后不能撤回。 |
 
-服务端方法最后可追加 `AbortSignal`。HTTP 请求体用 `op` 指定同名操作，其余字段平铺，例如 `{"op":"review","runId":"<UUID>","decision":"reject","comment":"请核实采购数量"}`。身份取自会话，目录和业务权限在服务端复核。
+服务端方法都接受可选的 `AbortSignal`。调用 `assign` 或 `withdraw` 时，如果只传版本，在 `signal` 的位置传 `undefined`。
+
+当前 `main` 为有权查看的 `InboxItem` 返回 `revision`，可在 `review`、`assign` 和 `withdraw` 时将用户确认的那份记录的 `revision` 原样作为 `expectedRevision` 传回。两个字段均为不透明字符串，至少含一个非空白字符，最多 128 个 UTF-16 代码单元。已发布的 `v0.8.0` 没有这两个字段。旧服务端未提供 `revision` 时，沿用原调用并省略 `expectedRevision`。
+
+HTTP 请求体用 `op` 指定操作，三种写操作的可选 `expectedRevision` 都放在 JSON 顶层。身份取自会话，服务端先复核目录和业务权限，再比较版本。[OpenAPI 接口描述](inbox.openapi.json)
+
+```json
+{"op":"review","runId":"<UUID>","decision":"reject","comment":"请核实采购数量","expectedRevision":"<已查看记录的 revision>"}
+```
 
 `list` 返回 `{ items, cursor? }`，`limit` 默认 20，范围 1 到 100。存储按键翻页后逐条过滤权限，结果不保证时间顺序。即使 `items` 为空，只要还有 `cursor` 就可携带原筛选条件继续翻页。其余方法都返回 `InboxItem`。
 
@@ -85,7 +93,11 @@ const mine = await client.inbox.list({ view: 'mine' })
 const item = await client.inbox.get(runId)
 ```
 
-也可从同一版源码构建的 `@yuhangwu97/dsh-app-client` 导入。浏览器用当前用户的会话，网关令牌保留在服务端。客户端方法省去首个 `session` 参数，最后可附加 `{ signal }`。需要自定义转交或撤回按钮时，在用户确认后分别调用 `client.inbox.assign(runId, user)` 或 `client.inbox.withdraw(runId)`。提交意见使用 `client.inbox.review(runId, { decision, comment })`。
+也可从同一版源码构建的 `@yuhangwu97/dsh-app-client` 导入。浏览器用当前用户的会话，网关令牌保留在服务端。客户端方法省去首个 `session` 参数，最后可附加 `{ signal }`。自定义按钮须在用户确认对应操作后调用。
+
+- 审批使用 `client.inbox.review(runId, { decision, comment, expectedRevision: item.revision })`。
+- 转交使用 `client.inbox.assign(runId, user, { expectedRevision: item.revision })`。
+- 撤回使用 `client.inbox.withdraw(runId, { expectedRevision: item.revision })`。
 
 ### React
 
@@ -124,7 +136,7 @@ const { DshApprovalInbox, DshTaskCenter } = createVueChat(Vue)
 
 ## 异常恢复与幂等边界
 
-网络中断、进程重启或并发冲突后，先用原 `runId` 调用 `get`，按最新状态处理。末级审批人应区分两种 `running`。
+版本冲突返回 HTTP `409 REVISION_CONFLICT`。遇到冲突、网络中断或进程重启时，先用原 `runId` 调用 `get`。若仍有权操作，向用户展示最新角色、指定人和状态，由用户重新确认后再使用新读到的版本。请求失败后不得移除版本重发，也不得用刷新后的版本自动重试。末级审批人应区分两种 `running`。
 
 | 收件箱返回 | 处理方式 |
 | --- | --- |
@@ -134,7 +146,7 @@ const { DshApprovalInbox, DshTaskCenter } = createVueChat(Vue)
 | `completed` | 查阅业务回执 `reference`。 |
 | `failed`、`rejected`、`withdrawn` | 已终止。查清原因后再决定后续业务处理。 |
 
-`receiptAttempts` 控制正常审批提交后遇到未确定结果时追加的回执查询次数，范围 0 到 5，默认 1。回执为 `null` 或 HTTP 404 时仍属未知，稍后继续核对。只有下游确认终态失败时才返回 `failed`。长期查不到原单需人工核实，请勿重新发起申请。完整业务流程见[智能库存补货](replenishment.md)。
+已发布的 `v0.8.0` 在正常末级审批后按 `receiptAttempts` 追加查询未确认的回执。当前源码也在从 `ready` 续办后仍未确认结果时应用同一配置。范围为 0 到 5，默认 1，设为 0 则关闭自动查询。自动查询只读原单回执，请求取消后停止。人工 `reconcile` 每次只查原单一次。回执为 `null`、HTTP 404 或自动查询遇到 `RUNTIME_FAILED` 时，结果仍属未知，可稍后核对原单。只有下游确认终态失败时才返回 `failed`。长期查不到原单需人工核实，请勿重新发起申请。完整业务流程见[智能库存补货](replenishment.md)。
 
 - `memoryCheckpointStore()` 仅适合本地体验。跨进程和重启恢复可使用 [`postgresCheckpointStore`](postgres.md)。自定义存储须实现 `read`、原子 `compareAndSwap` 和 `scanApprovals(prefix, after, limit)`。扫描只返回指定前缀下严格大于 `after` 的键，升序排列，最多 `limit` 个。未启用收件箱的旧存储可继续省略扫描方法。
 - 审批路线、历史和执行状态保存在同一记录中，原子比较更新防止并发覆盖。升级时为在途申请保留原租户、应用名、版本、路线、工具和存储。先处理旧单，再切换不兼容的策略。

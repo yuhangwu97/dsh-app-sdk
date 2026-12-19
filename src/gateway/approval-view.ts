@@ -1,6 +1,7 @@
 import type { InboxDecision, InboxEvent, InboxItem, InboxView } from '../contracts/inbox.js'
+import { ClientError } from './chat-client.js'
 import type { ElementFactory } from './chat-view.js'
-import type { InboxClient } from './inbox-client.js'
+import { isInboxRevision, type InboxClient } from './inbox-client.js'
 
 export type InboxProps = {
   client: { inbox: InboxClient }
@@ -55,9 +56,13 @@ export function inboxController(inbox: InboxClient, initial: 'pending' | 'mine')
     const { signal } = current = new AbortController()
     emit({ ...state, busy: true, notice: '正在提交…' })
     try {
-      const result = decision === 'withdraw' ? await inbox.withdraw(item.runId, { signal })
-        : decision === 'assign' ? await inbox.assign(item.runId, value.trim(), { signal })
-        : await inbox.review(item.runId, { decision, comment: value.trim() || undefined }, { signal })
+      const { revision } = item
+      if (revision !== undefined && !isInboxRevision(revision)) throw new ClientError('INVALID_RESPONSE')
+      const revisionOptions = revision === undefined ? {} : { expectedRevision: revision }
+      const writeOptions = { signal, ...revisionOptions }
+      const result = decision === 'withdraw' ? await inbox.withdraw(item.runId, writeOptions)
+        : decision === 'assign' ? await inbox.assign(item.runId, value.trim(), writeOptions)
+        : await inbox.review(item.runId, { decision, comment: value.trim() || undefined, ...revisionOptions }, { signal })
       if (signal.aborted) return
       current = undefined
       void load(view, undefined, [result.runId, decision === 'assign' ? '已转交给 ' + result.assignee : labels[result.status], result.reference].filter(Boolean).join(' · '))

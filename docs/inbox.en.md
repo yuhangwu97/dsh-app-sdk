@@ -55,19 +55,27 @@ const page = await app.inbox.list(reviewerSession, { view: 'pending', limit: 20 
 const details = await app.inbox.get(reviewerSession, runId)
 
 function submitDecision(decision: 'approve' | 'reject', comment?: string) {
-  return app.inbox.review(reviewerSession, runId, { decision, comment })
+  return app.inbox.review(reviewerSession, runId, { decision, comment, expectedRevision: details.revision })
 }
 ```
 
 | Server method | Behavior |
 | --- | --- |
 | `list(session, filter?)` | The default `pending` view includes eligible requests and orders the final reviewer can resume or reconcile. `mine` shows requests I started. `handled` shows requests I approved or rejected. |
-| `get(session, runId)` | Read the summary, owner, current role (`stage`), assigned account (`assignee`), status and history with access checks. A completed item can include a `reference`. |
-| `review(session, runId, { decision, comment? })` | Choose `approve`, `reject` or `reconcile`. An optional comment must contain non-whitespace text and fit within 2048 characters. |
-| `assign(session, runId, assignee)` | The current reviewer can hand a pending stage to another eligible account in the same tenant. Pass its directory `user`. The response confirms the transfer. The original reviewer loses access through this stage. |
-| `withdraw(session, runId)` | The requester may withdraw a pending request even after an earlier stage approved it. Withdrawal closes once execution starts. |
+| `get(session, runId)` | Read the summary, owner, current role (`stage`), assigned account (`assignee`), status, history and `revision` with access checks. A completed item can include a `reference`. |
+| `review(session, runId, { decision, comment?, expectedRevision? }, signal?)` | Choose `approve`, `reject` or `reconcile`. An optional comment must contain non-whitespace text and fit within 2048 characters. |
+| `assign(session, runId, assignee, signal?, expectedRevision?)` | The current reviewer can hand a pending stage to another eligible account in the same tenant. Pass its directory `user`. The response confirms the transfer and includes the new revision. The original reviewer loses access through this stage. |
+| `withdraw(session, runId, signal?, expectedRevision?)` | The requester may withdraw a pending request even after an earlier stage approved it. Withdrawal closes once execution starts. |
 
-Server methods accept a final optional `AbortSignal`. For HTTP, set `op` to the method name and send the remaining fields at the top level, for example `{"op":"review","runId":"<UUID>","decision":"reject","comment":"Please verify the quantity"}`. The server resolves identity from the session and checks directory and business permissions.
+Server methods accept an optional `AbortSignal`. To pass a revision to `assign` or `withdraw` without a signal, pass `undefined` in the signal position.
+
+On `main`, authorized `InboxItem` responses include a `revision`. For `review`, `assign` and `withdraw`, pass the revision from the item the user confirmed as `expectedRevision`, exactly as received. Both fields are opaque strings with at least one non-whitespace character and a maximum length of 128 UTF-16 code units. The published `v0.8.0` lacks both fields. When an older server omits `revision`, keep the existing call and omit `expectedRevision`.
+
+For HTTP, set `op` to the operation and put the optional `expectedRevision` at the top level of the JSON body for all three write operations. The server resolves identity from the session and checks directory and business permissions before comparing revisions. [OpenAPI specification](inbox.openapi.json)
+
+```json
+{"op":"review","runId":"<UUID>","decision":"reject","comment":"Please verify the quantity","expectedRevision":"<revision of the item shown>"}
+```
 
 `list` returns `{ items, cursor? }`. The default `limit` is 20 and the range is 1–100. The store pages by key before applying access checks, so order is independent of creation time. While a `cursor` is present, continue with the same filter even if `items` is empty. All other methods return an `InboxItem`.
 
@@ -85,7 +93,11 @@ const mine = await client.inbox.list({ view: 'mine' })
 const item = await client.inbox.get(runId)
 ```
 
-You can also import from `@yuhangwu97/dsh-app-client` built from the same source. Use the current user's session in the browser. Keep gateway credentials on the server. Client methods omit the initial `session` argument and accept an optional final `{ signal }`. To add transfer and withdrawal buttons, call `client.inbox.assign(runId, user)` or `client.inbox.withdraw(runId)` after confirmation. Submit a decision with `client.inbox.review(runId, { decision, comment })`.
+You can also import from `@yuhangwu97/dsh-app-client` built from the same source. Use the current user's session in the browser. Keep gateway credentials on the server. Client methods omit the initial `session` argument and accept an optional final `{ signal }`. Custom controls call these methods after the user confirms the corresponding action.
+
+- Submit a decision with `client.inbox.review(runId, { decision, comment, expectedRevision: item.revision })`.
+- Transfer a request with `client.inbox.assign(runId, user, { expectedRevision: item.revision })`.
+- Withdraw a request with `client.inbox.withdraw(runId, { expectedRevision: item.revision })`.
 
 ### React
 
@@ -124,7 +136,7 @@ Pass `client` to each component. When reusing a client across accounts or tenant
 
 ## Recovery and idempotency
 
-After an interrupted request, restart or concurrent update, call `get` with the original `runId`. Check the latest state before acting. The final reviewer must distinguish two cases when the inbox returns `running`.
+A revision conflict returns HTTP `409 REVISION_CONFLICT`. After a conflict, interrupted request or restart, call `get` with the original `runId`. If the operation is still allowed, show the current role, assignee and state and ask the user to confirm again before submitting with the newly read revision. Never retry a failed request by dropping the revision or automatically substituting a refreshed revision. The final reviewer must distinguish two cases when the inbox returns `running`.
 
 | Inbox state | Next action |
 | --- | --- |
@@ -134,7 +146,7 @@ After an interrupted request, restart or concurrent update, call `get` with the 
 | `completed` | Read the business receipt `reference`. |
 | `failed`, `rejected` or `withdrawn` | The request has ended. Investigate before taking further business action. |
 
-`receiptAttempts` sets the number of additional receipt lookups after a normal approval leaves the outcome uncertain. It accepts 0–5 and defaults to 1. A `null` result or HTTP 404 leaves the outcome unknown. Reconcile again later. The downstream service should report `failed` only for confirmed terminal failure. If the outcome remains unclear, investigate the original order manually and avoid creating another request. See [inventory replenishment](replenishment.en.md) for the full workflow.
+The published `v0.8.0` uses `receiptAttempts` for additional receipt lookups when a normal final approval leaves the outcome uncertain. The current source also applies this setting when the outcome remains uncertain after resuming from `ready`. It accepts 0–5 and defaults to 1. Set it to 0 to disable automatic lookups. Automatic lookups only read receipts for the original request and stop on cancellation. A manual `reconcile` reads the original receipt once per call. A `null` result, HTTP 404 or `RUNTIME_FAILED` during an automatic lookup leaves the outcome unknown. Reconcile the original request again later. The downstream service should report `failed` only for confirmed terminal failure. If the outcome remains unclear, investigate the original order manually and avoid creating another request. See [inventory replenishment](replenishment.en.md) for the full workflow.
 
 - Use `memoryCheckpointStore()` for local development. For restarts and multiple processes, use [`postgresCheckpointStore`](postgres.md) or a shared custom store. Custom stores must implement `read`, atomic `compareAndSwap` and `scanApprovals(prefix, after, limit)`. Return at most `limit` keys in ascending order, restricted to the supplied prefix and strictly greater than `after`. Older stores can omit this method when the inbox is disabled.
 - The route, history and execution state share one record. Atomic updates guard against conflicting changes. Keep the original tenant, app name, version, routes, tools and store available for in-flight requests. Resolve these before switching to incompatible policies.

@@ -24,6 +24,7 @@ from ._composed import (
     _error_event,
     _final_events,
 )
+from ._inbox import InboxDecision, InboxItem, InboxPage, InboxView, _inbox_item, _inbox_list
 from ._protocol import (
     Answer,
     AsyncStatusCallback,
@@ -333,6 +334,60 @@ class AsyncDshClient:
             for event in _final_events(result, bool(stream.preview)):
                 await _notify_app(stream, event)
         return result
+
+    async def list_inbox(
+        self,
+        *,
+        view: InboxView | None = None,
+        cursor: str | None = None,
+        limit: int | None = None,
+        request_id: str | None = None,
+    ) -> InboxPage:
+        """List one inbox page. Follow its cursor even when items is empty."""
+        return await self._post(*_inbox_list(view, cursor, limit), request_id=request_id)
+
+    async def get_inbox(self, run_id: str, *, request_id: str | None = None) -> InboxItem:
+        """Read an existing inbox order by its run ID."""
+        return await self._post(*_inbox_item("get", run_id), request_id=request_id)
+
+    async def review_inbox(
+        self,
+        run_id: str,
+        decision: InboxDecision,
+        *,
+        comment: str | None = None,
+        expected_revision: str | None = None,
+        request_id: str | None = None,
+    ) -> InboxItem:
+        """Send one explicit review decision for an order."""
+        return await self._post(
+            *_inbox_item(
+                "review", run_id, decision=decision, comment=comment, expected_revision=expected_revision
+            ),
+            request_id=request_id,
+        )
+
+    async def assign_inbox(
+        self,
+        run_id: str,
+        assignee: str,
+        *,
+        expected_revision: str | None = None,
+        request_id: str | None = None,
+    ) -> InboxItem:
+        """Transfer a pending order to another eligible reviewer."""
+        return await self._post(
+            *_inbox_item("assign", run_id, assignee=assignee, expected_revision=expected_revision),
+            request_id=request_id,
+        )
+
+    async def withdraw_inbox(
+        self, run_id: str, *, expected_revision: str | None = None, request_id: str | None = None
+    ) -> InboxItem:
+        """Withdraw a pending order as its requester."""
+        return await self._post(
+            *_inbox_item("withdraw", run_id, expected_revision=expected_revision), request_id=request_id
+        )
 
     async def run(
         self,

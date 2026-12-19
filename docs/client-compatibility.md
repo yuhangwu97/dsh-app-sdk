@@ -1,10 +1,10 @@
 # Client compatibility · 客户端兼容性
 
-[中文说明](#中文说明) · [Composed OpenAPI](composed.openapi.json) · [Original gateway](http.md) · [Source and releases](distribution.md)
+[中文说明](#中文说明) · [Composed OpenAPI](composed.openapi.json) · [Approval inbox](#approval-inbox) · [Original gateway](http.md) · [Source and releases](distribution.md)
 
 ## Choose a runtime
 
-These examples target the **v0.7.0 source tag**. The SDK, [standalone browser client](light-client.en.md) and Python source use v0.7.0. Install Python from source and use the Go module tag v0.4.0. Check [distribution](distribution.md) for each package. The `/v1` path identifies the HTTP contract independently of package versions.
+The composed-turn examples below target the **v0.7.0 source tag**. The SDK, [standalone browser client](light-client.en.md) and Python source use v0.7.0. Install Python from source and use the Go module tag v0.4.0. Check [distribution](distribution.md) for each package. The `/v1` path identifies the HTTP contract independently of package versions.
 
 The [office preset](business.en.md) adds eight queries and seven approval-backed actions on the v0.7.0 server. TypeScript, Go and Python callers use their existing `POST /v1/app` methods across all six domains. The gateway holds business credentials, checks access and handles review by a separate authorized user.
 
@@ -18,6 +18,23 @@ Enable `conversations` on a v0.7.0 preset app for interactive questions, convers
 | Python asyncio | Python 3.10 | `await client.run_app(question)` | `await client.run_app(question, on_event=handler)` awaits async handlers in order |
 
 The [application host](composed-app.md) mounts `POST /v1/app` when it calls `createApp` without a mode. Supply the trusted base URL without `/v1` and a raw session token. The browser client calls its token provider on every request. Go and Python clients keep one session per instance. Create a new instance when switching sessions.
+
+## Approval inbox
+
+The 0.8.0 server already serves `POST /v1/inbox` when the office app enables `inbox`. TypeScript exposes `client.inbox` in app mode. The Go and Python columns show the target API for the `main` source additions. See the [inbox guide](inbox.en.md) and [OpenAPI contract](inbox.openapi.json).
+
+| Operation · 操作 | TypeScript `client.inbox` | Go `Client` | Python `Client` / `AsyncDshClient` |
+| --- | --- | --- | --- |
+| List · 列表 | `list(filter?)` | `ListInbox(ctx, InboxFilter)` | `list_inbox` |
+| Get · 查原单 | `get(runId)` | `GetInbox(ctx, runID)` | `get_inbox` |
+| Review · 审批或核单 | `review(runId, { decision, comment?, expectedRevision? })` | `ReviewInbox(ctx, runID, InboxDecision)` | `review_inbox(run_id, decision, expected_revision=revision)` |
+| Assign · 转交 | `assign(runId, assignee, options?)` | `AssignInbox(ctx, runID, assignee[, expectedRevision])` | `assign_inbox(run_id, assignee, expected_revision=revision)` |
+| Withdraw · 撤回 | `withdraw(runId, options?)` | `WithdrawInbox(ctx, runID[, expectedRevision])` | `withdraw_inbox(run_id, expected_revision=revision)` |
+
+- Use the original approval `runId` for inbox operations. Use `taskId` for `/v1/tasks`. Continue pagination with the same filter while the inbox returns a `cursor`, even if `items` is empty.
+- Upgrade the server before enabling revision checks. Pass the displayed item's `revision` unchanged as the optional top-level `expectedRevision` on `review`, `assign` or `withdraw` to bind the action to that snapshot. Both values are opaque nonblank strings up to 128 UTF-16 code units. Go reads `InboxItem.Revision` and sets `InboxDecision.ExpectedRevision` for review. TypeScript puts `expectedRevision` in `options` for assign and withdraw. Omit the precondition by default, including when an older server returns no `revision`.
+- On HTTP 409 `REVISION_CONFLICT`, reload the original `runId` and require fresh human confirmation before another write. Never drop the revision and resend after a conflict or other failure.
+- After a conflict, timeout or interrupted write, read the original item with `get`. For `running` with `canResume: true`, the final reviewer can explicitly approve to continue before dispatch. For ordinary `running`, the final reviewer can reconcile after the original call ends to read the downstream receipt. Never automatically resend a write.
 
 ## Verify a checkout
 
@@ -62,11 +79,17 @@ The original six operations keep their existing response types and progress call
 
 ## 中文说明
 
-**版本选择**。主包、[独立客户端](light-client.md)和 Python 源码使用 v0.7.0，Go 使用模块标签 v0.4.0，Python 从源码安装。各语言发布状态见[分发记录](distribution.md#中文说明)。原有六项网关操作继续使用既有方法、结果和进度回调。组合入口仍使用 `POST /v1/app`。
+**版本选择**。上方组合应用示例中，主包、[独立客户端](light-client.md)和 Python 源码使用 v0.7.0，Go 使用模块标签 v0.4.0，Python 从源码安装。各语言发布状态见[分发记录](distribution.md#中文说明)。原有六项网关操作继续使用既有方法、结果和进度回调。组合入口仍使用 `POST /v1/app`。
 
 **办公智能体**。v0.7.0 服务端在 [office 预设](business.md)中提供八个查询和七个审批写操作。TypeScript、Go 和 Python 客户端沿用 `POST /v1/app` 访问六个业务场景。网关持有业务凭据、校验权限，并由另一位获权用户审批。
 
 **会话扩展**。在 v0.7.0 的预设应用中启用 `conversations` 后，TypeScript 客户端可以经 [POST /v1/conversations](conversations.openapi.json) 处理追问、恢复会话并读取审批回执。见[完整退款示例](refund.md)。Go 与 Python 的组合应用入口继续调用 `/v1/app`。
+
+**审批收件箱**。0.8.0 服务端已有 `POST /v1/inbox`，需在 office 应用中启用 `inbox`。TypeScript 在 app 模式下使用 `client.inbox`，对照表列出 Go 和 Python 在 `main` 源码中新增方法的目标接口。调用时使用原审批单的 `runId`，任务的 `taskId` 用于 `/v1/tasks`。即使 `items` 为空，只要还有 `cursor`，就用相同筛选条件继续翻页。见[三语言方法对照](#approval-inbox)、[使用说明](inbox.md)和 [OpenAPI 契约](inbox.openapi.json)。
+
+**收件箱版本校验**。升级服务端后，审批、转交和撤回可将用户看到的单据 `revision` 原样作为 JSON 顶层 `expectedRevision` 发送，以绑定该快照。两者均为最长 128 个 UTF-16 代码单元的不透明非空白字符串。客户端默认省略该字段，旧服务端未返回 `revision` 时沿用原调用。收到 HTTP 409 `REVISION_CONFLICT` 后先按原 `runId` 查单，再由用户重新确认。冲突或失败后禁止去掉版本重发。
+
+**收件箱恢复**。冲突、超时或写入中断后，先按原 `runId` 查单。`running` 且 `canResume: true` 表示最终审批已记录、业务写入尚未发起，最后一位审批人可明确确认后用 `approve` 继续原单。普通 `running` 表示执行已被领用，原调用结束后由最后一位审批人用 `reconcile` 只读查询下游回执。禁止自动重发写入。
 
 **本机体验**。按[上方命令](#verify-a-checkout)启动服务，另开终端选择 Go、Python 同步或 Python 异步示例。每次仅发送一次请求，默认显示事件，加 `--json` 直接获取结果。示例使用本机回环服务和脚本模型，预期得到七天退货政策。审批、工具和引用需要另行配置。
 

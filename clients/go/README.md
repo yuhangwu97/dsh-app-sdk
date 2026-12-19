@@ -98,6 +98,22 @@ Use `client.RunApp(ctx, dshapp.AppRequest{Input: question})` for JSON. Append a 
 
 Start [the local example server](../../examples/app-server.mjs) from the built repository root with `node examples/app-server.mjs`. From `clients/go`, run [the example](examples/composed/main.go) with `go run ./examples/composed` for SSE or add `--json` for a single JSON request. See [client compatibility](../../docs/client-compatibility.md).
 
+### Office approval inbox
+
+Build the Go client and gateway from the same `main` commit and enable the [office inbox](../../docs/inbox.en.md) on the host. The five methods use JSON `POST /v1/inbox` with the authenticated user's session. Take `runID` from the original `RunApp` result with status `pending_approval`.
+
+- Requesters use `ListInbox(ctx, dshapp.InboxFilter{View: "mine"})` and may call `WithdrawInbox(ctx, runID)` while the request is pending.
+- Reviewers use the `pending` or `handled` view. An eligible reviewer can call `AssignInbox(ctx, runID, assignee)` with the target directory user or submit a confirmed decision with `ReviewInbox(ctx, runID, dshapp.InboxDecision{Decision: "approve"})`. Use `"reject"` to reject and set `Comment` if needed.
+
+When the item the user confirmed has a nonempty `Revision`, pass it unchanged to bind the action to that version.
+
+- Review with `ReviewInbox(ctx, item.RunID, dshapp.InboxDecision{Decision: "approve", ExpectedRevision: item.Revision})`.
+- Transfer with `AssignInbox(ctx, item.RunID, assignee, item.Revision)` or withdraw with `WithdrawInbox(ctx, item.RunID, item.Revision)`.
+
+If `Revision` is empty, use the original calls above. On HTTP `409 REVISION_CONFLICT`, call `GetInbox(ctx, item.RunID)` and have the user confirm the latest item before submitting again. Never drop the revision or retry automatically after a conflict or failure.
+
+To keep paging, set `filter.Cursor = page.Cursor` and pass the same view and limit to `ListInbox` while the cursor is present, even on an empty page. `Limit: 0` uses the server default of 20. After a lost response, use `GetInbox(ctx, runID)` to check the original request. If execution was claimed and the original call has ended, the final reviewer can explicitly use `Decision: "reconcile"` to check the downstream receipt. Reconcile reads the receipt without resending the business write. The client sends each call once.
+
 ### Try the support demo
 
 From the repository root, install the server dependencies with `npm ci --ignore-scripts --no-audit --no-fund` and run `npm run serve`. In a second terminal at the repository root, run the following.

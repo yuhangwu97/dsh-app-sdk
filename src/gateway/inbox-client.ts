@@ -2,6 +2,7 @@ import type { InboxDecision, InboxEvent, InboxFilter, InboxItem, InboxPage } fro
 import { ClientError } from './chat-client.js'
 
 type Options = { signal?: AbortSignal }
+type WriteOptions = Options & Pick<InboxDecision, 'expectedRevision'>
 type Post = (body: Record<string, unknown>, signal?: AbortSignal) => Promise<unknown>
 
 function input(): never { throw new ClientError('INVALID_INPUT') }
@@ -11,6 +12,14 @@ function record(value: unknown): value is Record<string, unknown> {
 }
 function text(value: unknown, max = 256): value is string {
   return typeof value === 'string' && value.length <= max && /\S/.test(value)
+}
+export function isInboxRevision(value: unknown): value is string {
+  return text(value, 128)
+}
+function revisionField(expectedRevision: unknown) {
+  if (expectedRevision === undefined) return {}
+  if (!isInboxRevision(expectedRevision)) input()
+  return { expectedRevision }
 }
 function timestamp(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
@@ -33,7 +42,7 @@ function projectEvent(raw: unknown): InboxEvent {
 
 function projectItem(raw: unknown): InboxItem {
   if (!record(raw) || 'error' in raw) invalid()
-  const { runId, tool, owner, message, createdAt, status, overdue, stage, reference, assignee, history } = raw
+  const { runId, tool, owner, message, createdAt, status, overdue, stage, reference, assignee, history, revision } = raw
   if (!text(runId) || !text(tool) || !text(owner) || !text(message, 2048) || !timestamp(createdAt) ||
       typeof overdue !== 'boolean' || !Array.isArray(history) ||
       (status !== 'pending_approval' && status !== 'running' && status !== 'completed' &&
@@ -43,6 +52,7 @@ function projectItem(raw: unknown): InboxItem {
     if (typeof raw.canResume !== 'boolean' || status !== 'running') invalid()
     item.canResume = raw.canResume
   }
+  if (revision !== undefined) item.revision = isInboxRevision(revision) ? revision : invalid()
   if (stage !== undefined) item.stage = text(stage) ? stage : invalid()
   if (reference !== undefined) item.reference = text(reference) ? reference : invalid()
   if (assignee !== undefined) item.assignee = text(assignee) ? assignee : invalid()
@@ -77,14 +87,16 @@ export function inboxMethods(post: Post) {
     async review(runId: string, review: InboxDecision, options?: Options) {
       if (!record(review) || !decision(review.decision) ||
           (review.comment !== undefined && !text(review.comment, 2048))) input()
-      return request(runId, { op: 'review', decision: review.decision, comment: review.comment }, options)
+      return request(runId, {
+        op: 'review', decision: review.decision, comment: review.comment, ...revisionField(review.expectedRevision),
+      }, options)
     },
-    async assign(runId: string, assignee: string, options?: Options) {
+    async assign(runId: string, assignee: string, options?: WriteOptions) {
       if (!text(assignee)) input()
-      return request(runId, { op: 'assign', assignee }, options)
+      return request(runId, { op: 'assign', assignee, ...revisionField(options?.expectedRevision) }, options)
     },
-    withdraw(runId: string, options?: Options) {
-      return request(runId, { op: 'withdraw' }, options)
+    async withdraw(runId: string, options?: WriteOptions) {
+      return request(runId, { op: 'withdraw', ...revisionField(options?.expectedRevision) }, options)
     },
   }
 }

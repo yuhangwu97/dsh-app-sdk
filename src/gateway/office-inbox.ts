@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { setTimeout as wait } from 'node:timers/promises'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { idInput } from '../connectors/base.js'
@@ -7,7 +8,7 @@ import type { InboxDecision, InboxEvent, InboxFilter, InboxItem, InboxPage } fro
 import { identity, type Principal } from '../contracts/principal.js'
 import type { BusinessTool } from '../contracts/tool.js'
 import type { EnterpriseIdentity } from '../governance/office-identity.js'
-import { durableWorkflow } from '../orchestration/durable.js'
+import { durableWorkflow, type DurableProgress } from '../orchestration/durable.js'
 import type { ApprovalDraft, ApprovalRouter, ToolApprovalOptions } from '../orchestration/tool-approval.js'
 import { approvalPolicy } from '../runtime/tool.js'
 import type { ComposedConfig } from './composed.js'
@@ -52,8 +53,10 @@ export function defineApproval(config: InboxOptions): InboxOptions {
   return parsed.data
 }
 
+const revisionInput = z.string().max(128).regex(/\S/).optional()
 const reviewBody = z.strictObject({
   decision: z.enum(['approve','reject','reconcile']), comment: z.string().max(2048).regex(/\S/).optional(),
+  expectedRevision: revisionInput,
 })
 const filterBody = z.strictObject({
   view: z.enum(['pending','mine','handled']).optional(), cursor: z.uuid().optional(), limit: z.int().min(1).max(100).optional(),
@@ -129,7 +132,7 @@ export function createOfficeInbox(config: ComposedConfig, approval: ToolApproval
 
   // The routing data, audit history and durable claim share one CAS. A stale approval can
   // never update a different stage, even after reassignment, withdrawal or a process restart.
-  function open(order: Order, raw: string | null, check: Guard) {
+  function open(order: Order, raw: string | null, check: Guard, expectedRevision?: string) {
     const { owner, runId, tool, input, stages } = order
     const policy = policies.get(tool) ?? denied()
     const key = prefix + runId
@@ -140,6 +143,12 @@ export function createOfficeInbox(config: ComposedConfig, approval: ToolApproval
     const withdrawn = () => order.history.at(-1)?.action === 'withdraw'
     let pendingEvent: InboxEvent | undefined
 
+    const revision = () => hash(raw)
+    async function checkRevision() {
+      if (expectedRevision === undefined) return
+      await check()
+      if (expectedRevision !== revision()) conflict()
+    }
     async function permission() {
       await check()
       if (authorizeOperation && await authorizeOperation(owner, 'run') !== true) denied()
@@ -163,7 +172,10 @@ export function createOfficeInbox(config: ComposedConfig, approval: ToolApproval
       const next = { ...order, row, history: change ? [...order.history, change] : order.history }
       if (next.history.length > 128) invalid()
       const encoded = JSON.stringify(next)
-      if (!await store.compareAndSwap(key, raw, encoded)) return false
+      if (!await store.compareAndSwap(key, raw, encoded)) {
+        if (expectedRevision !== undefined) conflict()
+        return false
+      }
       raw = encoded
       order = next
       return true
@@ -208,7 +220,7 @@ export function createOfficeInbox(config: ComposedConfig, approval: ToolApproval
         if (pending ? !await eligible(who) : !running || last() !== who.user) denied()
       }
       const item: InboxItem = {
-        runId, owner: owner.user, tool, message, createdAt: order.createdAt,
+        runId, owner: owner.user, tool, message, createdAt: order.createdAt, revision: revision(),
         status: withdrawn() ? 'withdrawn' : pending ? 'pending_approval' : running ? 'running'
           : state.status === 'pending' || state.status === 'ready' ? 'failed' : state.status,
         overdue: (pending || running) && Date.now() - (order.history.at(-1)?.at ?? order.createdAt) >= remindAfterMs,
@@ -227,46 +239,53 @@ export function createOfficeInbox(config: ComposedConfig, approval: ToolApproval
       await check()
       return item
     }
-    async function review({ who, signal }: Actor, action: InboxDecision) {
+    async function reconcileAfterDispatch(progress: DurableProgress, who: Principal, signal: AbortSignal) {
+      if (progress.status !== 'running') return
+      const { step, attempt } = progress
+      for (let i = 0; i < receiptAttempts; i++) {
+        try {
+          if (i) await wait(100 * 2 ** i, undefined, { signal })
+          signal.throwIfAborted()
+          pendingEvent = { user: who.user, action: 'reconcile', at: Date.now() }
+          const result = await execution.reconcile(runId, owner, { step, attempt }, signal)
+          if (result.status !== 'running') return
+        } catch (error) {
+          signal.throwIfAborted()
+          if (!(error instanceof AppError && error.code === 'RUNTIME_FAILED')) throw error
+          // A failed lookup leaves the claim in place for another receipt read.
+        }
+      }
+    }
+    async function review({ who, signal }: Actor, action: Omit<InboxDecision, 'expectedRevision'>) {
       const { decision, comment } = action
       const state = await status()
       if (withdrawn() || who.user === owner.user) denied()
       const audit: InboxEvent = { user: who.user, action: decision, at: Date.now(), ...(comment && { comment }) }
       if (state.status === 'pending') {
         if (decision === 'reconcile' || !await eligible(who, decision)) denied()
+        await checkRevision()
         if (decision === 'approve' && cursor() === stages.length - 1 && order.summary)
           await planner!.recheck(order, { principal: owner, signal, checkAccess: permission })
         pendingEvent = { ...audit, role: stages[cursor()] }
         const next = await execution.review(runId, owner, { reviewer: who, decision, step: state.step }, signal)
-        if (next.status === 'running') {
-          // The original call has returned. Poll receipts only, never replay the mutation.
-          for (let i = 0; i < receiptAttempts; i++) {
-            if (i) await new Promise(resolve => setTimeout(resolve, 100 * 2 ** i))
-            pendingEvent = { user: who.user, action: 'reconcile', at: Date.now() }
-            try {
-              const result = await execution.reconcile(runId, owner, { step: next.step, attempt: next.attempt }, signal)
-              if (result.status !== 'running') break
-            } catch (error) {
-              if (!(error instanceof AppError && error.code === 'RUNTIME_FAILED') || signal.aborted) throw error
-              // Failed receipt lookups leave the durable claim untouched. The last reviewer can retry a read.
-            }
-          }
-        }
+        await reconcileAfterDispatch(next, who, signal)
       } else {
         if (last() !== who.user) denied()
+        await checkRevision()
         if (state.status === 'running' && decision === 'reconcile') {
           pendingEvent = audit
           await execution.reconcile(runId, owner, { step: state.step, attempt: state.attempt }, signal)
         } else if (state.status === 'ready' && decision === 'approve') {
           if (order.summary) await planner!.recheck(order, { principal: owner, signal, checkAccess: permission })
-          await execution.resume(runId, owner, signal)
+          const next = await execution.resume(runId, owner, signal)
+          await reconcileAfterDispatch(next, who, signal)
         } else if (state.status === 'running' || state.status === 'ready' ||
           (decision !== 'reconcile' && (decision === 'reject') !== (state.status === 'rejected'))) conflict()
       }
       return view(who)
     }
     return {
-      owner, view, review, input,
+      owner, view, review, input, revision,
       async start() { await permission(); await execution.start(runId, input, owner) },
       async update(who: Principal, assignee?: string) {
         if (withdrawn() || (await status()).status !== 'pending') conflict()
@@ -275,6 +294,7 @@ export function createOfficeInbox(config: ComposedConfig, approval: ToolApproval
           if (order.history.length >= 108) conflict()
           if (who.user === assignee || !await eligible(who) || !await allowed({ tenant,user: assignee }, cursor(),'approve')) denied()
         } else if (who.user !== owner.user) denied()
+        await checkRevision()
         const event: InboxEvent = { user: who.user, at: Date.now(), role: stages[cursor()],
           ...(assignee ? { action: 'assign', assignee } : { action: 'withdraw' }) }
         if (!await save(order.row, event)) conflict()
@@ -283,11 +303,11 @@ export function createOfficeInbox(config: ComposedConfig, approval: ToolApproval
     }
   }
 
-  async function load(id: string, check: Guard) {
+  async function load(id: string, check: Guard, expectedRevision?: string) {
     if (!z.uuid().safeParse(id).success) invalid()
     await check()
     const raw = await store.read(prefix + id)
-    return raw === null ? null : open(decode(raw, id), raw, check)
+    return raw === null ? null : open(decode(raw, id), raw, check, expectedRevision)
   }
 
   async function submit(draft: ApprovalDraft, check: Guard, id = randomUUID() as string) {
@@ -369,31 +389,34 @@ export function createOfficeInbox(config: ComposedConfig, approval: ToolApproval
   async function review(session: string, id: string, action: InboxDecision, signal?: AbortSignal) {
     const parsed = reviewBody.safeParse(action)
     if (!parsed.success) invalid()
+    const { expectedRevision, decision, comment } = parsed.data
     const current = await actor(session, signal)
-    return (await load(id, current.check) ?? denied()).review(current, parsed.data)
+    return (await load(id, current.check, expectedRevision) ?? denied()).review(current, { decision, comment })
   }
-  async function change(session: string, id: string, target?: string, signal?: AbortSignal) {
+  async function change(session: string, id: string, target?: string, signal?: AbortSignal, expectedRevision?: string) {
+    if (!revisionInput.safeParse(expectedRevision).success) invalid()
     const { who, check } = await actor(session, signal)
-    const record = await load(id, check) ?? denied()
+    const record = await load(id, check, expectedRevision) ?? denied()
     const before = await record.view(who)
     const event = await record.update(who, target)
     if (!target) return record.view(who)
     // A transfer revokes the original reviewer's access. Acknowledge only the change they made.
-    return { ...before, assignee: target, overdue: false, history: [...before.history, event] }
+    return { ...before, revision: record.revision(), assignee: target, overdue: false, history: [...before.history, event] }
   }
 
   const actions = z.discriminatedUnion('op', [
     filterBody.extend({ op: z.literal('list') }),
     z.strictObject({ op: z.literal('get'), runId: z.uuid() }),
-    z.strictObject({ op: z.literal('withdraw'), runId: z.uuid() }),
-    z.strictObject({ op: z.literal('assign'), runId: z.uuid(), assignee: name }),
+    z.strictObject({ op: z.literal('withdraw'), runId: z.uuid(), expectedRevision: revisionInput }),
+    z.strictObject({ op: z.literal('assign'), runId: z.uuid(), assignee: name, expectedRevision: revisionInput }),
     reviewBody.extend({ op: z.literal('review'), runId: z.uuid() }),
   ])
   const service = {
     list, get, review,
-    withdraw: (session: string, id: string, signal?: AbortSignal) => change(session, id, undefined, signal),
-    assign: (session: string, id: string, assignee: string, signal?: AbortSignal) =>
-      change(session, id, name.safeParse(assignee).success ? assignee : invalid(), signal),
+    withdraw: (session: string, id: string, signal?: AbortSignal, expectedRevision?: string) =>
+      change(session, id, undefined, signal, expectedRevision),
+    assign: (session: string, id: string, assignee: string, signal?: AbortSignal, expectedRevision?: string) =>
+      change(session, id, name.safeParse(assignee).success ? assignee : invalid(), signal, expectedRevision),
     handler: inboxHttpHandler(async (session, body, signal) => {
       const parsed = actions.safeParse(body)
       if (!parsed.success) invalid()
@@ -401,10 +424,11 @@ export function createOfficeInbox(config: ComposedConfig, approval: ToolApproval
       if (parsed.data.op === 'list') return list(session, fields as InboxFilter, signal)
       const { runId } = parsed.data
       if (parsed.data.op === 'get') return get(session, runId, signal)
-      if (parsed.data.op === 'withdraw') return change(session, runId, undefined, signal)
-      if (parsed.data.op === 'assign') return change(session, runId, parsed.data.assignee, signal)
+      const { expectedRevision } = parsed.data
+      if (parsed.data.op === 'withdraw') return change(session, runId, undefined, signal, expectedRevision)
+      if (parsed.data.op === 'assign') return change(session, runId, parsed.data.assignee, signal, expectedRevision)
       const { decision, comment } = parsed.data
-      return review(session, runId, { decision, comment }, signal)
+      return review(session, runId, { decision, comment, expectedRevision }, signal)
     }),
   }
 

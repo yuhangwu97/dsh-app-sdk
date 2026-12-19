@@ -151,6 +151,32 @@ Both `Client.run_app(question)` and `await AsyncDshClient.run_app(question)` use
 
 Start `node examples/app-server.mjs` from the built repository root. In another terminal at the root, run [the example](examples/composed.py) with `PYTHONPATH=clients/python python3 clients/python/examples/composed.py`. Add `--async` for asyncio or `--json` to skip streaming. See [client compatibility](../../docs/client-compatibility.md).
 
+### Office inbox
+
+The `main` source supports `POST /v1/inbox` on a gateway with the office inbox enabled. Use the order's `runId`, for example from a `pending_approval` result of `run_app`. `Client` calls these methods directly. `AsyncDshClient` uses the same signatures with `await`. Each method accepts an optional keyword `request_id` for request correlation.
+
+| Method | Session and use |
+| --- | --- |
+| `list_inbox(*, view=None, cursor=None, limit=None)` | List eligible pending orders, the requester's own orders (`"mine"`), or orders previously reviewed by this user (`"handled"`). Returns an `InboxPage`. The gateway defaults to `"pending"` and `20` when `view` and `limit` are omitted. |
+| `get_inbox(run_id)` | Read the original order using a session authorized to view it. |
+| `review_inbox(run_id, decision, *, comment=None, expected_revision=None)` | An eligible approver can explicitly choose `"approve"` or `"reject"`. The last reviewer can request `"reconcile"` when execution awaits a receipt. |
+| `assign_inbox(run_id, assignee, *, expected_revision=None)` | An eligible approver transfers a pending order to another eligible approver. |
+| `withdraw_inbox(run_id, *, expected_revision=None)` | The requester withdraws their own pending order. |
+
+The four order methods return an `InboxItem`. Pass a returned `cursor` to the next list call with the same view, even when `items` is empty. A page without a cursor ends the scan.
+
+Pass the displayed item's optional `revision` as `expected_revision` to bind a review, assignment, or withdrawal to that version. The SDK omits `expectedRevision` when the argument is `None`, including for items from older gateways that omit `revision`.
+
+```python
+order = client.get_inbox(run_id)
+# After the approver confirms their decision on this displayed order and stage:
+client.review_inbox(order["runId"], decision, expected_revision=order.get("revision"))
+```
+
+If the gateway returns `409 REVISION_CONFLICT`, read the original order again and ask the authorized user to confirm the action against the refreshed order before submitting it.
+
+If a write response is lost, limit recovery to reading the original order and its history with `get_inbox(run_id)`. Reconciliation looks up the receipt for the recorded execution attempt. Resending would issue another write request. The SDK sends each call once and leaves review decisions to the authorized approver.
+
 ### Original gateway operations
 
 Start the Node.js gateway from the repository root (`npm ci --ignore-scripts --no-audit --no-fund && npm run serve`), then run:
