@@ -262,7 +262,8 @@ print(res.text, res.receipts)  # Order A41 has 4 return days left. ['lookup_orde
 | Local agents and composed apps | In-process Node.js agents and `/v1/app` over JSON / SSE | In-process agents and `/v1/app` clients over JSON / SSE |
 | [Task HTTP API](docs/task-client.en.md) | `start`, `status`, `cancel`, `result`, plus client-side `watch` | The `main` source supports all four HTTP actions |
 | [Approval Inbox](docs/inbox.en.md) | `/v1/inbox` server and TypeScript client | The `main` source supports listing, fetching the original request, reviewing or reconciling, reassigning, and withdrawing |
-| [Full conversations API](docs/conversations.openapi.json) and [React / Vue](docs/chat-ui.en.md) | Full `/v1/conversations` client and UI components | Use the TypeScript client and components for these features |
+| [Conversations HTTP contract](docs/conversations.openapi.json) | `/v1/conversations` client | Check the [Go client README](clients/go/README.md) and [Python client README](clients/python/README.md) at your chosen commit for available `/v1/conversations` methods and card support. If the client lacks the wrapper you need, use the HTTP contract to call the API directly. |
+| [React / Vue](docs/chat-ui.en.md) components | Provided by the TypeScript browser client | — |
 
 Go and Python versions are independent of the npm release. See the [client compatibility matrix](docs/client-compatibility.md), [Go SDK](clients/go/README.md), and [Python SDK](clients/python/README.md). Other languages can use the [HTTP contract](docs/http.md).
 

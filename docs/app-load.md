@@ -62,6 +62,10 @@ node examples/app-load.mjs --remote --allow-load --allow-paid --max-requests 10 
 
 本机数据来自合成账号、单台机器和不含业务工具与数据库的应用。正式验收应另行记录经授权的目标版本与资源、业务负载、时间窗口、可接受的尾延迟和错误率。
 
+相对 `8f175c7`，按代码路径静态核算，`app.run` 单模型调用一次的纯知识问答成功路径，知识来源读取从 6 次减至 4 次，包括 1 次初检和 3 次全证据复核。该路径无流式输出、会话记忆、工具、插件、历史复核、审批、结构化输出、自定义验答、审计、配额、额外授权策略或异步副作用。Dify / RAGFlow 配置 `reloadPassages` 后，3 次重检索可改为按片段 ID 批量回读。额外边界上的检查仍会执行，P95 和线上性能需另行实测。
+
+Compared with `8f175c7`, a static count of knowledge-source reads on a successful `app.run` Q&A path with one model call drops from six to four, with one initial search and three checks of all passages supplied to the model. This path has no streaming, conversation memory, tools, plugins, history revalidation, approvals, structured output, custom answer validation, audit, quota, extra authorization policy, or asynchronous side effects. With `reloadPassages`, Dify and RAGFlow can replace the three repeat searches with batched reads by passage ID. Checks at additional boundaries still apply. P95 and production performance require separate measurement.
+
 ## 本机采样记录
 
 无插件的 `createAgent` 实例可直接调用 `run()`，在首个真实模型请求转发前核验完整工具清单，省去一次独立的 Harness 启动。若已发起 `ready()`，直调会等待该探测。`/v1/app` 原本就在无插件请求中使用首请求校验，下表保留原端到端采样口径。

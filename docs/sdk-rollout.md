@@ -11,7 +11,8 @@
 | 写入失联与原单回执 | 在下游已落账、响应丢失或超时的场景按原 `runId` 查单。原单为 `running` 且写入已被领用时，等原调用结束，由最后一位审批人用 `reconcile` 按原幂等键只读查回执。核对业务系统只有一笔写入且回执归属原单。查不到回执时记为结果未知，保留原单供人工核实。原单为 `running` 且 `canResume: true` 时，最后一位审批人确认写入尚未发起后，可用 `approve` 继续原单。 |
 | 审批待办版本冲突 | 在支持版本校验的服务端，取同一原单的 `revision` 作为 `expectedRevision`，并行提交会更新单据的操作。确认使用过期版本的提交收到 HTTP 409 `REVISION_CONFLICT`，且业务系统无重复写入。冲突后按原 `runId` 重新查单，由用户核对最新版本并重新确认后才能再次提交。禁止去掉版本号重发。 |
 | 任务恢复 | 保存 `taskId`，提交后刷新或断开客户端，使用原身份查询同一任务的状态并在完成后读结果。跨进程能力须用共享持久化存储复验，核对没有重建任务或重复交付。另用一笔可取消的任务显式取消并回读状态，再用无权身份确认无法查看或取消原任务。 |
-| 跨语言 | 对同一网关，用 TypeScript、Go 和 Python 分别检查 `/v1/app` 的 JSON 与 SSE 终态及拒绝行为。用支持相应接口的客户端核对 `/v1/tasks` 的 `start`、`status`、`cancel`、`result`，以及 `/v1/inbox` 的列表、查原单、审批或核单、转交和撤回。Go 和 Python 的任务及审批待办以 `main` 源码验收，记录提交号。完整会话封装、任务 `watch` 和 React / Vue 用 TypeScript 验收。 |
+| 会话恢复 | 提交后断线，用原账号对原 `thread` 执行 `read`，确认回到上一轮次。沿用原 `turnId`，取回读的最新 `question.id` 作为 `questionId` 执行 `answer`。提交已被替换或超时的追问答案应被拒绝，且无业务写入。另选可取消的轮次，执行 `cancel` 后回读确认已取消且无重复交付。由独立的授权审批人执行 `review`，确认响应 `turns` 为空，再由申请人回读原 `thread` 核对原单回执。 |
+| 跨语言 | 对同一网关，用 TypeScript、Go 和 Python 分别检查 `/v1/app` 的 JSON 与 SSE 终态及拒绝行为。用支持相应接口的客户端核对 `/v1/tasks` 的 `start`、`status`、`cancel`、`result`，以及 `/v1/inbox` 的列表、查原单、审批或核单、转交和撤回。Go 和 Python 的任务及审批待办以 `main` 源码验收，记录提交号。按本次锁定版本逐客户端核对 `/v1/conversations` 的 `list`、`read`、`send`、`answer`、`cancel`、`review` 封装，无封装的操作记为「不适用」。网关请求和响应单独按 [会话 HTTP 契约](conversations.openapi.json) 核对并记录。任务 `watch` 和 React / Vue 以 TypeScript 为准。 |
 | 容量 | 按目标数据量、请求比例和获准的负载记录样本数、峰值并发、错误和限流。分别统计 JSON 与 SSE 从发出请求到收到终态的端到端 P95、实际吞吐（成功完成数 ÷ 含收尾的观测秒数）、每请求检索次数（区分首次检索和证据复核的重查或回读）。冷启动单独记录进程启动到就绪、首请求到可交付答复的耗时。与项目约定的目标比较，保留测量环境与统计口径。 |
 
 [分发与版本](distribution.md#中文说明) · [客户端兼容性](client-compatibility.md) · [员工身份](office-identity.md) · [知识源与历史复核](app-presets.md) · [SSE 事件](runtime-events.md) · [智能补货](replenishment.md) · [审批原单与恢复](inbox.md) · [任务客户端](task-client.md) · [持久调度](app-worker.md) · [负载指标](app-load.md) · [生产验收](production.md)

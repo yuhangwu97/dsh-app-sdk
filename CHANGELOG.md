@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+**Upgrade** Go and Python task clients with the gateway from the same `main` commit and mount `POST /v1/tasks` explicitly.
+
+**升级说明**　库存补货保留旧路由入口，新审批路由可用 `planRoute` 声明入口和宿主私有操作。Go 和 Python（同步及 `asyncio`）可提交后台任务并按原任务 ID 恢复。Dify / RAGFlow 可选按 ID 回读证据，无插件的 `createAgent().run()` 可省去独立探测。
+
+### Added
+
+- Set `approvals.router.planRoute` to declare the planning trigger and keep target actions private to the host. Legacy replenishment routers that only supply `plan` keep the implicit `replenishStock` trigger. [Approval router guide](docs/tool-approval.md#由宿主规划待审批操作)
+- Go and Python (`Client` and `AsyncDshClient`) can submit, check, cancel, and read background task results. Save the original `taskId` before submitting and use it to check status after a disconnect. [Task client guide](docs/task-client.en.md#go-and-python-http-clients)
+
+### Changed
+
+- Dify and RAGFlow adapters can use optional `reloadPassages` to revalidate all evidence by passage ID. Omit it to replay the original search where the query is available. [RAG adapter guide](docs/rag.md#reload-evidence-by-id)
+- Plugin-free `createAgent().run()` checks the full tool inventory before forwarding the first model request, saving a separate Harness probe. It still waits for any already-started `ready()` probe. [Load guide](docs/app-load.md#本机采样记录)
+
 ---
 
 ## [0.8.0] - 2026-12-19

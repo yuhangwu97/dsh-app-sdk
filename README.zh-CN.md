@@ -223,7 +223,7 @@ npm start -- 差旅报销
 
 **TypeScript、Go、Python** 均支持**进程内直接调用**与**多租户 HTTP/SSE 网关**双模式。在网关模式下，企业服务验证登录身份，Node.js 宿主管理模型密钥、插件清单与知识来源，调用方仅传递业务会话，由宿主检查租户和操作权限。DSH 子进程通过回环代理调用宿主工具，默认禁用内置 Shell 和文件系统工具。第三方插件仍有所在进程的操作系统权限。
 
-下表列出三种语言的常用接入方式。组合应用的 HTTP v1 契约支持 JSON 和 SSE，结构化生成和审批恢复由宿主提供。完整 `/v1/conversations` 封装与 React / Vue 组件以 TypeScript 为准。Go 和 Python 的 `main` 源码支持任务的 `start`、`status`、`cancel`、`result`，以及审批待办的列表、查原单、审批或核单、转交和撤回。方法与版本见[客户端兼容性](docs/client-compatibility.md#中文说明)。
+下表列出三种语言的常用接入方式。组合应用的 HTTP v1 契约支持 JSON 和 SSE，结构化生成和审批恢复由宿主提供。查看所选提交的 [Go 客户端 README](clients/go/README.md) 和 [Python 客户端 README](clients/python/README.md)，核对 `/v1/conversations` 方法与卡片支持。缺少所需封装时，可按[会话 HTTP 契约](docs/conversations.openapi.json)直接调用。React / Vue 组件和任务 `watch` 由 TypeScript 提供。Go 和 Python 的 `main` 源码支持任务的 `start`、`status`、`cancel`、`result`，以及审批待办的列表、查原单、审批或核单、转交和撤回。方法与版本见[客户端兼容性](docs/client-compatibility.md#中文说明)。
 
 | 技术栈 | 进程内直调 | 组合应用与网关 | 并发与持久化工作流 | 409 部分同步回执 | 健康 / 指标 / 追踪 | 接入文档与示例 |
 | --- | --- | --- | --- | --- | --- | --- |

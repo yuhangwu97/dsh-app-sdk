@@ -262,7 +262,8 @@ print(res.text, res.receipts)  # 订单 A41 还剩 4 天可退。 ['lookup_order
 | 本地 Agent 与组合应用 | Node.js 进程内 Agent，`/v1/app` JSON / SSE | 进程内 Agent，`/v1/app` JSON / SSE 客户端 |
 | [任务 HTTP](docs/task-client.md) | `start`、`status`、`cancel`、`result`，另有客户端 `watch` | `main` 源码支持这四个 HTTP 动作 |
 | [审批待办 Inbox](docs/inbox.md) | `/v1/inbox` 服务端与 TypeScript 客户端 | `main` 源码支持列表、查原单、审批或核单、转交和撤回 |
-| [完整会话封装](docs/conversations.openapi.json)与 [React / Vue](docs/chat-ui.md) | 完整 `/v1/conversations` 客户端及 UI 组件 | 以 TypeScript 为准 |
+| [会话 HTTP 契约](docs/conversations.openapi.json) | `/v1/conversations` 客户端 | 查看所选提交的 [Go 客户端 README](clients/go/README.md) 和 [Python 客户端 README](clients/python/README.md)，核对 `/v1/conversations` 方法与卡片支持。缺少所需封装时，可按 HTTP 契约直接调用。 |
+| [React / Vue](docs/chat-ui.md) 前端组件 | 由 TypeScript 浏览器客户端提供 | — |
 
 Go 和 Python 版本独立于 npm 包。选型与升级时核对[客户端兼容性](docs/client-compatibility.md)、[Go SDK](clients/go/README.md)和 [Python SDK](clients/python/README.md)。其他语言可参考 [HTTP 契约](docs/http.md#中文说明)。
 
