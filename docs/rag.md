@@ -81,7 +81,7 @@ When configured, this callback powers `Knowledge.reload` for answer and [protect
 构建 SDK 后，把文首代码保存为仓库根目录的 `check-rag.mjs`。在服务端配置 `RAG_BASE_URL`、`RAG_API_KEY`、`RAG_DATASET_ID`、`RAG_DOCUMENT_ID`。最后一项填允许测试的原始文档 ID。根据服务选择适配器，把查询词换成这份资料里的关键词，运行 `node check-rag.mjs`。示例仅发起检索，输出来源标识、文档 ID 和内容哈希。请按敏感数据要求处理这些输出。
 
 - `baseURL` 填服务根地址，可带反向代理前缀，例如 `https://intranet.example/knowledge`。SDK 自动追加 API 路径。默认只允许 HTTPS 及本机 `localhost`、`127.0.0.1`、`[::1]` 的 HTTP。内网确需明文 HTTP 时显式设置 `allowInsecureHttp: true`，密钥和数据会以明文传输。适配器拒绝重定向。
-- [Studio 生产配置](studio-deploy.zh-CN.md#external-knowledge)支持按应用选择来源。[服务端适配器](knowledge-providers.zh-CN.md)支持在 RAGFlow 请求前注入获准的文档集合，并在检索后复核。Dify 查询上限为 250 个 Unicode 码点，超出直接拒绝。
+- [Studio 生产配置](studio-deploy.zh-CN.md#用已有-dify-或-ragflow-数据集发布制度问答)支持按应用选择来源。[服务端适配器](knowledge-providers.zh-CN.md)支持在 RAGFlow 请求前注入获准的文档集合，并在检索后复核。Dify 查询上限为 250 个 Unicode 码点，超出直接拒绝。
 - [Dify 内部知识库](https://docs.dify.ai/en/api-reference/knowledge-bases/retrieve-chunks-from-a-knowledge-base-test-retrieval)使用知识库密钥。请求只发送查询词，沿用已配置的召回条数。要求结果包含段落及文档 ID，问答段落会拼接非空答案。缺少段落标识的外部知识库格式暂不支持。
 - [RAGFlow](https://ragflow.io/docs/http_api_reference#retrieve-chunks)请求单个数据集第一页的原始片段，要求返回匹配的数据集 ID。请确认部署版本支持关闭知识编译结果。两种适配器都保留原排序，过滤后最多返回指定数量，默认 5 条，可设 1 到 50 条。权限过滤后结果可能不足，SDK 不会自动翻页。
 

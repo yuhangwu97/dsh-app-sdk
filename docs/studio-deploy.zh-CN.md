@@ -36,7 +36,7 @@ docker compose --env-file .studio/config.env ps
 
 | 字段 | 配置与核验 |
 | --- | --- |
-| [knowledgeSources](#external-knowledge) | 从 Dify 或 RAGFlow 绑定已有数据集。使用应用 ID 和员工 ID 分别限制应用与读者 |
+| [knowledgeSources](#用已有-dify-或-ragflow-数据集发布制度问答) | 从 Dify 或 RAGFlow 绑定已有数据集。使用应用 ID 和员工 ID 分别限制应用与读者 |
 | [queue](queue.zh-CN.md) | 配置独立的 `queue.key` 和 `recovery`，每个密钥单独执行一次 `openssl rand -hex 32`。多个消费者共享同一企业的 PostgreSQL 工作流存储，启动后核查[积压与死信](operations.zh-CN.md) |
 | [connectors](connector-market.zh-CN.md) | 仅在服务端填写连接器数组和授权范围，部署后到市场批准使用。PostgreSQL 视图需宿主注入专用只读池 |
 | [vectors](vectors.zh-CN.md) | `{"provider":"local","mode":"hybrid"}` 在本机使用词项哈希。语义模型需指定受信地址、密钥、模型及维度，评估资料出域和独立费用 |

@@ -36,7 +36,7 @@ Add any of the following top-level fields to the protected production `.studio/s
 
 | Field | Configuration and verification |
 | --- | --- |
-| [knowledgeSources](#external-knowledge) | Bind an existing Dify or RAGFlow dataset to selected applications and members |
+| [knowledgeSources](#publish-an-application-using-dify-or-ragflow) | Bind an existing Dify or RAGFlow dataset to selected applications and members |
 | [queue](queue.md) | Generate `queue.key` and `recovery` independently with `openssl rand -hex 32`. Workers share a tenant’s PostgreSQL workflow store. Check [backlog and dead letters](operations.md) after launch |
 | [connectors](connector-market.md) | Configure server-side bindings and scope in an array, then approve them in the marketplace. PostgreSQL views require an injected read-only pool |
 | [vectors](vectors.md) | Use `{"provider":"local","mode":"hybrid"}` for term hashing. Remote semantic models need a trusted URL, credentials, model and dimensions. Review data transfers and separate charges |

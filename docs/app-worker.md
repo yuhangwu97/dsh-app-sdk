@@ -32,7 +32,7 @@ await tasks.start(session, 'order-41', { input: question })
 | `tasks.cancel(session, taskId)` | 对排队或执行中的任务做条件取消。进入结果交付或对账后只返回状态。取消不会撤销已发出的外部请求 |
 | `tasks.resume(session, taskId)` | 手动单仍按原流程领取。自动单只读回状态，不能绕过退避与租约 |
 | `session(ref)` | 领取或查回执时重新取得短期会话。校验租户、本人身份和执行权限。不要让外部请求自行指定授权主体 |
-| `deliver(ref, result, signal, knowledge?)` | 交付前再次验权。仅支持搜索的受保护知识源在第四个参数提供 `knowledge.query` 供[结果复核](task-client.md#knowledge-history)，在服务端单独保管。以 `ref.deliveryId` 去重，在同一事务内写入结果与回执，尊重取消信号。待审批也需保存 `runId`。读取结果时由宿主重新验权 |
+| `deliver(ref, result, signal, knowledge?)` | 交付前再次验权。仅支持搜索的受保护知识源在第四个参数提供 `knowledge.query` 供[结果复核](task-client.md#受保护知识的任务结果)，在服务端单独保管。以 `ref.deliveryId` 去重，在同一事务内写入结果与回执，尊重取消信号。待审批也需保存 `runId`。读取结果时由宿主重新验权 |
 | `reconcile(ref)` | 可选，只查原单。返回 `{ status: 'completed' }`、`{ status: 'failed' }`、`{ status: 'pending_approval', runId }` 或 `null`（未知）。无法判定时切勿返回失败或重新发起写操作 |
 
 ## 调度参数与故障处理
