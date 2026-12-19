@@ -26,6 +26,7 @@ The pending v0.9.0 candidate can be installed from a local checkout. [Client ins
 - The enterprise model gateway adds native non-streaming text routes for Claude (`anthropic`) and Gemini (`gemini`), and a fixed Zhipu (`zhipu`) preset. Qwen uses only the OpenAI-compatible `openai` route. [Enterprise model gateway](docs/model-gateway.md)
 - Tenant administrators can enable or disable registered routes, assign an allowed route per app or let the app inherit the tenant default. Changes use the current console `version` and record the actor and affected app or route in the audit log. [Model routing and cost](docs/model-center.md#instanceapply)
 - When the deployment operator enables model management, tenant administrators can maintain dynamic vendors and models, rotate upstream API keys and probe enabled dynamic routes. [Enterprise model management](docs/model-center.md#enable-model-management) · [企业模型管理](docs/model-center.zh-CN.md#启用模型管理)
+- Estimate model costs from manual token inputs or comparable usage records at current route rates, review recent probe history, and preview affected apps and republishing reminders before applying route changes. [Model management candidate features](docs/model-center.md#v090-candidate-features) · [模型管理候选功能](docs/model-center.zh-CN.md#v090-候选功能)
 
 ### Changed
 

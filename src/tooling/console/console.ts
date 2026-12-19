@@ -113,7 +113,7 @@ const event = z.strictObject({
   percent: percent.optional(),
   recipient: id.optional(), enabled: z.boolean().optional(),
   provider: id.nullable().optional(),
-  requestId: id.optional(), code: probeCode.optional(),
+  requestId: id.optional(), code: probeCode.optional(), latencyMs: amount.optional(),
   action: z.enum([
     'saveDocument', 'removeDocument', 'saveTemplate', 'importTemplate', 'installTemplate', 'shareTemplate', 'removeTemplate',
     'webhookToggle', 'webhookTest', 'webhookRetry', 'quota', 'pause', 'resume', 'keyCreate', 'keyRotate', 'keyRevoke',
@@ -164,7 +164,7 @@ type Data = z.infer<typeof state>
 type RunWrite = { signal: AbortSignal; checkpoint?: Recovery }
 type Installation = Data['studio']['installed'][number]
 type Release = NonNullable<Installation['release']>
-type EventDetails = Pick<z.infer<typeof event>, 'pluginVersion' | 'pluginPin' | 'locked' | 'revision' | 'sourceRevision' | 'percent' | 'recipient' | 'enabled' | 'provider' | 'keyId' | 'keyApp' | 'keyUser' | 'requestId' | 'code'>
+type EventDetails = Pick<z.infer<typeof event>, 'pluginVersion' | 'pluginPin' | 'locked' | 'revision' | 'sourceRevision' | 'percent' | 'recipient' | 'enabled' | 'provider' | 'keyId' | 'keyApp' | 'keyUser' | 'requestId' | 'code' | 'latencyMs'>
 export type ConsolePolicy = z.infer<typeof policy>
 export type ConsoleSeed = z.input<typeof seed>
 export type ConsoleAction = z.input<typeof action>
@@ -568,7 +568,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       const version = await write(p, data => {
         requireCurrent(data)
         data.models.receipts = [receipt, ...data.models.receipts].slice(0, 500)
-        record(data, p.user, 'modelProbeSuccess', cmd.id, { requestId })
+        record(data, p.user, 'modelProbeSuccess', cmd.id, { requestId, latencyMs: latency.data })
       }, checkSession)
       return { version, probe: { ok: true as const, latencyMs: latency.data, usage: receipt.usage, requestId, app } }
     } catch (error) {

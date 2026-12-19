@@ -1,19 +1,15 @@
+import { modelHealth, safeProbeFailureCode } from './model-health.js'
+
 const protocols = new Map([
   ['deepseek', 'DeepSeek'], ['anthropic', 'Anthropic'], ['gemini', 'Gemini'],
   ['zhipu', '智谱'], ['openai', 'OpenAI 兼容'],
 ])
-const probeFailureHints = new Map([
-  ['MODEL_UNAVAILABLE', '请检查供应商密钥、模型权限与端点。'],
-  ['MODEL_LIMIT', '请检查上游的额度、速率与并发限制。'],
-  ['ABORTED', '请先按原请求 ID 核对账单与用量。'],
-  ['MISSING_RECEIPT', '请先按原请求 ID 核对账单与用量。'],
-  ['INVALID_OUTPUT', '请检查响应模型与供应商协议。'],
-])
+const probeLabels = { success: '通过', failed: '失败', unknown: '结果不明' }
 const idPattern = '[a-zA-Z0-9_\\-]{1,64}'
 const modelPattern = '[!-~]{1,100}'
 const geminiPattern = '[a-zA-Z0-9][a-zA-Z0-9._\\-]{0,99}'
 
-// A refresh replaces the Console view. Keep non-secret receipts in memory while this panel is mounted.
+// Preserve in-flight action state across a refresh that replaces this panel.
 let currentView
 
 export function modelCatalog({ state, manageModel, refresh, node, button, field, flash, icon }) {
@@ -47,31 +43,11 @@ export function modelCatalog({ state, manageModel, refresh, node, button, field,
     else unmount()
   })
 
-  const receiptBox = box('mc-receipts')
-  receiptBox.role = 'status'
-  view.drawReceipt = () => {
-    const { probe, rotation } = view
-    const facts = []
-    if (probe?.code) facts.push('结果码 ' + probe.code)
-    if (probe?.latencyMs != null) facts.push('耗时 ' + probe.latencyMs + ' ms')
-    if (probe?.usage) facts.push('Token · 输入 ' + probe.usage.inputTokens + ' / 输出 ' +
-      probe.usage.outputTokens + ' / 合计 ' + probe.usage.totalTokens)
-    if (probe?.requestId) facts.push('请求 ID ' + probe.requestId)
-    if (probe?.app) facts.push('应用 ' + probe.app)
-    receiptBox.replaceChildren(
-      ...[probe && box('mc-note' + (probe.ok ? ' mc-success' : ''),
-        node('strong', '', probe.label + ' · ' + probe.id),
-        hint('配置版本 ' + probe.version + (facts.length ? ' · ' + facts.join(' · ') : '')),
-        probe.guidance ? hint(probe.guidance) : undefined),
-      rotation && box('mc-note mc-success', rotation)].filter(Boolean))
-    receiptBox.hidden = !probe && !rotation
-  }
-  root.append(receiptBox)
-  view.drawReceipt()
   if (paused) root.append(box('mc-note', '企业业务已暂停，恢复后可管理供应商、模型和发起探测。'))
 
   const vendorById = new Map(vendors.map(vendor => [vendor.id, vendor]))
   const endpointRevoked = vendor => vendor?.protocol === 'openai' && !openAIBaseURLs.includes(vendor.baseURL)
+  const healthById = new Map(routes.map(route => [route.id, modelHealth(state, route.id)]))
   const managedIds = new Set(routes.map(route => route.id))
   const staticRoutes = (state.models?.providers ?? []).filter(route => !managedIds.has(route.id))
   const routeIds = new Set([...managedIds, ...staticRoutes.map(route => route.id)])
@@ -185,31 +161,19 @@ export function modelCatalog({ state, manageModel, refresh, node, button, field,
         dispose()
         const visible = () => currentView === view && view.root.isConnected
         const probe = result.probe
-        const probeLabel = probe ? (probe.ok ? '模型探测成功' : '模型探测失败') : '探测未返回结果'
-        const message = (probeId ? probeLabel : success) + ' · 配置版本 ' + result.version
-        if (visible()) {
-          if (probeId) {
-            view.probe = {
-              id: probeId, label: probeLabel, version: result.version, ok: probe?.ok, code: probe?.code,
-              guidance: probe?.ok ? undefined : (probeFailureHints.get(probe ? probe.code : 'MISSING_RECEIPT') ??
-                '请查看审计记录与用量。'),
-              latencyMs: probe?.latencyMs, requestId: probe?.requestId, app: probe?.app,
-              usage: probe?.usage && {
-                inputTokens: probe.usage.inputTokens, outputTokens: probe.usage.outputTokens, totalTokens: probe.usage.totalTokens,
-              },
-            }
-          } else {
-            view.probe = undefined
-            view.rotation = rotation
-          }
-          view.drawReceipt()
-        }
+        const probeLabel = probe ? (probe.ok ? '本次探测通过' : '本次探测失败') : '本次探测未返回结果'
         const before = view.root
         let updated = false
         try {
           await refresh()
           updated = view.root !== before
         } catch { /* The command already completed. Report the refresh separately. */ }
+        const showProbeDetails = probe && (!probe.ok || !updated)
+        const code = probe?.ok === false ? safeProbeFailureCode(probe.code) : undefined
+        const probeMessage = [probeLabel, code && '结果码 ' + code,
+          showProbeDetails && probe.app && '应用 ' + probe.app,
+          showProbeDetails && probe.requestId && '请求号 ' + probe.requestId].filter(Boolean).join(' · ')
+        const message = probeId ? probeMessage : success + ' · 配置版本 ' + result.version
         if (visible()) flash(message + (rotation ? '。' + rotation : '') +
           (updated ? '' : '。请手动刷新目录。'), !updated || !!probeId && !probe?.ok)
       } finally {
@@ -255,7 +219,7 @@ export function modelCatalog({ state, manageModel, refresh, node, button, field,
   function rotateVendor(vendor) {
     const key = keyInput()
     open({ title: '轮换供应商密钥', label: '确认轮换', success: '供应商密钥已轮换', key, danger: true,
-      rotation: '请先探测新密钥，确认可用后到供应商后台撤销旧密钥。',
+      rotation: '请探测待验证的路由，确认可用后到供应商后台撤销旧密钥。',
       fields: [node('p', 'mc-note', '轮换后，' + vendor.name + ' 的模型调用将使用新密钥。请确认新密钥具有所需权限。'),
         field('新 API 密钥', key)],
       command: () => ({ type: 'vendorRotate', id: vendor.id, apiKey: key.value }),
@@ -354,20 +318,58 @@ export function modelCatalog({ state, manageModel, refresh, node, button, field,
 
   const actions = (...items) => box('mc-actions', ...items)
   const identity = (name, id) => box('mc-identity', node('strong', '', name), node('code', '', id))
+
+  function probeTime(at) {
+    const time = new Date(at)
+    if (!Number.isFinite(time.getTime())) return undefined
+    const element = node('time', '', time.toLocaleString('zh-CN', { hour12: false }))
+    element.dateTime = at
+    return element
+  }
+
+  function probeRow(row) {
+    const count = value => value?.toLocaleString('zh-CN')
+    const cost = row.estimate == null ? undefined : row.estimate > 0 && row.estimate < 0.000001
+      ? '< ¥0.000001' : '¥' + row.estimate.toFixed(6)
+    const fields = [
+      ['结果码', row.code], ['应用', row.app || undefined],
+      ['上游耗时', row.latencyMs == null ? undefined : count(row.latencyMs) + ' 毫秒'],
+      ['输入 Token', count(row.usage?.inputTokens)], ['输出 Token', count(row.usage?.outputTokens)],
+      ['合计 Token', count(row.usage?.totalTokens)], ['缓存读取 Token', count(row.usage?.cacheReadTokens)],
+      ['预估费用', cost],
+    ].filter(([, value]) => value !== undefined)
+    const scope = row.crossedChange ? '跨配置变更' : row.previousConfiguration ? '旧配置' : undefined
+    return node('li', 'mc-probe-row', box('mc-probe-line',
+      node('strong', '', probeLabels[row.status]), scope ? hint(scope) : undefined, probeTime(row.at)),
+      row.requestId ? box('mc-probe-line', hint('请求号'), node('code', '', row.requestId)) : undefined,
+      fields.length ? node('dl', 'mc-probe-metrics', ...fields.map(([label, value]) =>
+        box('', node('dt', '', label), node('dd', '', value)))) : undefined)
+  }
+
+  function verification(health) {
+    const { status, label, detail, history } = health
+    return box('mc-verification',
+      box('mc-probe-line', node('strong', 'mc-verification-status ' + status, label), probeTime(history[0]?.at)),
+      hint(detail), node('details', 'mc-probe-history', node('summary', '', '近期探测记录'),
+        history.length ? node('ol', '', ...history.map(probeRow)) : hint('暂无可关联的探测记录。')))
+  }
+
   const vendorRows = vendors.map(vendor => {
-    const hasRoutes = routes.some(route => route.vendor === vendor.id)
+    const attached = routes.filter(route => route.vendor === vendor.id)
+    const pending = vendor.keyVersion > 1 ? attached.filter(route => healthById.get(route.id).status !== 'success') : []
     return node('li', 'mc-row', identity(vendor.name, vendor.id),
       hint((protocols.get(vendor.protocol) ?? vendor.protocol) + ' · 密钥版本 ' + vendor.keyVersion),
       vendor.baseURL ? hint(vendor.baseURL) : undefined,
       endpointRevoked(vendor) ? hint('端点授权已收回，请联系服务管理员。') : undefined,
-      hasRoutes ? hint('删除供应商前，请先删除关联模型。') : undefined,
+      pending.length ? node('p', 'mc-note', '当前密钥待验证 · ' + pending.map(route => route.name + '（' + route.id + '）' +
+        (healthById.get(route.id).status === 'unavailable' ? ' · 暂不可探测' : '')).join('、')) : undefined,
+      attached.length ? hint('删除供应商前，请先删除关联模型。') : undefined,
       actions(action('改名', () => renameVendor(vendor)), action('轮换密钥', () => rotateVendor(vendor)),
-        action('删除', () => removeVendor(vendor), 'compact mc-danger', undefined, hasRoutes)))
+        action('删除', () => removeVendor(vendor), 'compact mc-danger', undefined, !!attached.length)))
   })
   const modelRows = routes.map(route => {
     const vendor = vendorById.get(route.vendor)
-    const revoked = endpointRevoked(vendor)
-    const disabled = state.models?.disabled?.includes(route.id)
+    const health = healthById.get(route.id)
     const isDefault = state.models?.provider === route.id
     const isAssigned = state.models?.overrides?.some(override => override.provider === route.id)
     return node('li', 'mc-row', identity(route.name, route.id),
@@ -377,10 +379,9 @@ export function modelCatalog({ state, manageModel, refresh, node, button, field,
         ' · 缓存读取 ' + (route.rates.cachedInputPerMillion ?? route.rates.inputPerMillion)),
       isDefault ? hint('删除前，请先更改企业默认模型。') : undefined,
       isAssigned ? hint('删除前，请先更改引用此模型的应用分配。') : undefined,
-      disabled ? hint('模型已停用，恢复后可探测。') : undefined,
-      revoked ? hint('供应商端点授权已收回，暂无法探测。') : undefined,
+      verification(health),
       actions(action('编辑', () => editModel(route)),
-        action('探测', () => confirmModel(route, true), 'compact', undefined, disabled || revoked),
+        action('探测', () => confirmModel(route, true), 'compact', undefined, health.status === 'unavailable'),
         action('删除', () => confirmModel(route, false), 'compact mc-danger', undefined, isDefault || isAssigned)))
   })
 

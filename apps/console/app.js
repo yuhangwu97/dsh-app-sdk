@@ -202,7 +202,7 @@ const program = {
   directory: ['组织目录', studioPage(directory, '按部门查看人员分布，管理企业成员与访问权限。')],
   members: ['成员与权限', members],
   keys: ['API Key 管理', studioPage(keys, '为后端服务签发仅限指定企业、成员和已发布应用的密钥。')],
-  costs: ['模型与成本', studioPage(costs, '管理企业默认模型、应用选路和模型路由启停，并核对应用的 Token 用量和预估费用。')],
+  costs: ['模型与成本', studioPage(costs, '管理企业默认模型和应用路由，预览变更影响，试算模型费用并核对实际用量。')],
   apps: ['应用与预算', applications],
   approvals: ['审批收件箱', approvals],
   audit: ['操作审计', audit],

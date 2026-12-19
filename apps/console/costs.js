@@ -1,4 +1,6 @@
 import { modelCatalog } from './model-catalog.js'
+import { modelHealth } from './model-health.js'
+import { modelEstimate } from './model-estimate.js'
 
 const count = n => n == null ? '未知' : n.toLocaleString('zh-CN')
 const amount = n => n == null ? '未知' : n > 0 && n < 0.000001 ? '< ¥0.000001' : '¥' + n.toFixed(6)
@@ -6,6 +8,10 @@ const protocolLabels = new Map([
   ['deepseek', 'DeepSeek'], ['openai', 'OpenAI 兼容'], ['anthropic', 'Anthropic'],
   ['gemini', 'Gemini'], ['zhipu', '智谱'],
 ])
+const modelKinds = new Set(['agent', 'team', 'knowledgeAnswer'])
+const protectedKinds = new Set(['knowledgeAnswer'])
+const hasStep = (steps, kinds) => steps.some(step => step.kind === 'subflow'
+  ? hasStep(step.steps, kinds) : kinds.has(step.kind))
 
 export function costs({ state, admin, node, button, edit, field, table, icon, loadBudget, demo, manageModel, refresh, flash }) {
   const { providers, provider, receipts, disabled = [], overrides = [] } = state.models
@@ -25,16 +31,59 @@ export function costs({ state, admin, node, button, edit, field, table, icon, lo
   const appName = id => (apps.get(id) || id) + ' · ' + id
   const allows = (route, app) => route.apps === undefined || route.apps.includes(app)
   const configured = app => appRoutes.get(app) ?? provider
-  const impactNote = () => node('p', 'muted cost-edit-note',
-    '受影响应用的在途执行可能中止，已发出的请求仍可能计费。受保护知识问答可能需要重新发布。')
 
-  function routeIssue(id, app) {
+  function routeIssue(id, app, enabled = !disabledIds.has(id)) {
     if (!id) return '尚未设置企业默认模型'
     const route = routes.get(id)
     if (!route) return '路由已从服务端移除'
-    if (disabledIds.has(id)) return '路由已停用'
+    if (!enabled) return '路由已停用'
     if (app !== undefined && !allows(route, app)) return '此应用未获路由授权'
     return ''
+  }
+
+  function impactPreview(affected, id, enabled) {
+    const managed = state.modelCatalog?.routes ?? []
+    const host = !id && legacy && !managed.length
+    const unavailable = !routes.has(id) && managed.some(route => route.id === id)
+    const targetIssue = unavailable ? '目录路由当前不可用' : host ? '' : routeIssue(id, undefined, enabled)
+    const health = id ? modelHealth(state, id) : undefined
+    const rows = affected.map(app => {
+      const issue = targetIssue || (host ? '' : routeIssue(id, app.id, enabled))
+      const releases = [['正式版', app.publishedSteps], ['灰度版', app.canary?.steps]]
+        .filter(([, steps]) => steps)
+        .map(([label, steps]) => {
+          const republish = hasStep(steps, protectedKinds)
+          const model = republish || hasStep(steps, modelKinds)
+          const blocked = host && republish ? '缺少受保护知识所需的路由' : model ? issue : ''
+          return { label, model, republish, issue: blocked }
+        })
+      return { app, releases, risk: releases.some(release => release.issue || release.republish) }
+    })
+    const risks = rows.filter(row => row.risk)
+    const reasons = [...new Set([targetIssue, ...risks.flatMap(row => row.releases.map(release => release.issue))].filter(Boolean))]
+    const republish = risks.filter(row => row.releases.some(release => release.republish)).length
+    const ordered = [...risks, ...rows.filter(row => !row.risk)]
+    const list = node('ul', '', ...ordered.map(({ app, releases }) => {
+      const versions = releases.map(release => node('div', '',
+        release.label + (release.model ? ' · 含模型节点' : ' · 无模型节点') +
+        (release.issue ? ' · 受阻：' + release.issue : '') +
+        (release.republish ? ' · 受保护知识问答需重新发布' : '')))
+      return node('li', '', node('strong', '', app.name + ' · ' + app.id),
+        ...(versions.length ? versions : [' · 仅草稿']))
+    }))
+    if (rows.length > 3) list.tabIndex = 0
+    return node('section', 'detail', node('strong', '', '变更影响'),
+      node('p', risks.length ? 'cost-unavailable' : '',
+        '涉及 ' + rows.length + ' 个已安装应用 · 变更后 ' + risks.length + ' 个应用有已发布版本受阻'),
+      reasons.length ? hint(reasons.join(' · ')) : undefined,
+      republish ? hint(republish + ' 个应用需使用支持受保护知识的可用路由重新发布问答版本。') : undefined,
+      host ? hint('普通模型节点可继续使用宿主已配置的 studio.agent。') : undefined,
+      health ? hint('探测状态 · ' + [health.label, health.detail].filter(Boolean).join(' · ')) : undefined,
+      health?.status === 'success' && enabled === false ? hint('重新启用后可在模型目录手动探测。') : undefined,
+      rows.length > 3 ? node('details', 'cost-scope', node('summary', '', '查看应用明细（' + rows.length + '）'), list)
+        : rows.length ? box('cost-scope', list) : undefined,
+      rows.some(row => row.releases.some(release => release.model))
+        ? hint('在途执行可能中止，已发出的模型请求仍可能计费。') : undefined)
   }
 
   function scope(route) {
@@ -47,22 +96,19 @@ export function costs({ state, admin, node, button, edit, field, table, icon, lo
 
   function confirmDefault(route) {
     const inheriting = installed.filter(app => !appRoutes.has(app.id))
-    const denied = inheriting.filter(app => !allows(route, app.id)).length
     edit('切换企业默认模型', [
-      node('p', '', '将企业默认模型设为 ' + routeName(route) + '。目前有 ' + inheriting.length + ' 个已安装应用继承企业默认。'),
-      denied ? node('p', 'cost-edit-note', '其中 ' + denied + ' 个应用未获新路由授权，其 Agent 步骤将无法执行。') : undefined,
-      impactNote(),
+      node('p', '', '将企业默认模型设为 ' + routeName(route) + '。'),
+      impactPreview(inheriting, route.id),
     ], () => ({ type: 'provider', id: route.id }), '确认切换')
   }
 
   function confirmToggle(route, enabled) {
     const action = enabled ? '启用' : '停用'
-    const affected = installed.filter(app => configured(app.id) === route.id).length
+    const affected = installed.filter(app => configured(app.id) === route.id)
     edit(action + '模型路由', [
       node('p', '', '确认' + action + ' ' + routeName(route) + '？'),
       route.id === provider ? node('p', 'cost-edit-note', '此路由是当前企业默认。') : undefined,
-      !enabled && affected ? node('p', 'cost-edit-note', '有 ' + affected + ' 个已安装应用配置了此路由。停用后，这些应用的 Agent 步骤将无法执行，直至此路由恢复可用或改用其他已授权的路由。') : undefined,
-      impactNote(),
+      impactPreview(affected, route.id, enabled),
     ], () => ({ type: 'providerToggle', id: route.id, enabled }), '确认' + action)
   }
 
@@ -75,29 +121,33 @@ export function costs({ state, admin, node, button, edit, field, table, icon, lo
       return option
     }))
     select.required = true
+    const preview = box('')
+    preview.setAttribute('aria-live', 'polite')
+    const update = () => preview.replaceChildren(select.value ? impactPreview([app], select.value)
+      : box('detail', node('strong', '', '变更影响'), hint('选择路由后查看影响。')))
+    select.onchange = update
+    update()
     edit('指定应用模型路由', [
       node('p', '', app.name + ' · ' + app.id),
       field('模型路由', select, '此应用将使用所选路由。恢复继承后，应用随企业默认模型变更。'),
-      impactNote(),
+      preview,
     ], () => ({ type: 'appProvider', app: app.id, id: select.value }), '确认指定')
   }
 
   function inherit(app) {
     const route = routes.get(provider)
-    const issue = routeIssue(provider, app.id)
-    const result = legacy ? '尚未在服务端注册模型，恢复后可继续使用已有的 studio.agent。'
-      : issue ? issue + '，恢复后此应用的 Agent 步骤将无法执行。'
-      : '当前企业默认模型为 ' + routeName(route) + '。'
     edit('恢复继承企业默认', [
       node('p', '', app.name + ' · ' + app.id + ' 将恢复继承企业默认配置。'),
-      node('p', 'cost-edit-note', result),
-      impactNote(),
+      provider ? node('p', 'cost-edit-note', '企业默认模型 · ' + (route ? routeName(route) : provider)) : undefined,
+      impactPreview([app], provider),
     ], () => ({ type: 'appProvider', app: app.id, id: null }), '确认恢复')
   }
 
   const metric = (label, value, note) => box('', hint(label), node('strong', '', value), hint(note))
   const root = box('cost-center')
   if (canManage) root.append(modelCatalog({ state, manageModel, refresh, node, button, field, flash, icon }))
+  if (providers.length && (canManage || state.role === 'auditor'))
+    root.append(modelEstimate({ state, node, button, field, icon }))
   if (canManage && state.hasBudget) {
     const money = units => amount(units / 1_000_000)
     const body = box('')
