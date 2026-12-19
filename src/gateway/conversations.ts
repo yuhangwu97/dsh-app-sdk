@@ -8,10 +8,11 @@ import { withQuestions } from '../runtime/questions.js'
 import { evidenceSchema, historyKnowledge, resultEvidence, verifyHistoryEvidence, type EvidenceRead } from '../knowledge/evidence.js'
 import { projectCard, type ChatCard } from './app-events.js'
 import type { ComposedRuntime, ComposedConfig } from './composed.js'
-import { taskApproval, taskResultForTurn, type createAppTasks } from './production-tasks.js'
+import { taskApproval, taskProgressForTurn, taskResultForTurn, type createAppTasks } from './production-tasks.js'
 import { conversationHttpHandler } from './http.js'
 import { makeQuestion, validateAnswer } from './conversation-form.js'
-import type { ConversationList, ConversationTurn, ConversationQuestion, ConversationAnswers, ConversationSnapshot } from './conversation-types.js'
+import { approvalProgress, projectMetering, projectReceipt } from './conversation-progress.js'
+import type { ConversationMetering, ConversationReceipt, ConversationList, ConversationTurn, ConversationQuestion, ConversationAnswers, ConversationSnapshot } from './conversation-types.js'
 
 type Form = Omit<ConversationQuestion, 'id'>
 type Awaitable<T> = T | Promise<T>
@@ -39,7 +40,12 @@ export interface ConversationOptions {
   /** Require a second identity and explicit permission before resolving a review reference. */
   reviewer?: (actor: Principal, owner: Principal, thread: string, turnId: string) => Awaitable<boolean>
   /** Return an authorized receipt for a completed synchronous approval. */
-  receipt?: (owner: Principal, runId: string) => Awaitable<string | null>
+  receipt?: (owner: Principal, runId: string) => Awaitable<string | null |
+    ({ text: string } & Omit<Extract<ConversationReceipt, { status: 'completed' }>, 'status'>)>
+  /** A public code from a confirmed failing approval. Never return a raw downstream error. */
+  failureCode?: (owner: Principal, runId: string) => Awaitable<string | null>
+  /** Resolve public, request-scoped usage independently of the business outcome. */
+  metering?: (owner: Principal, thread: string, turnId: string) => Awaitable<ConversationMetering | null>
 }
 
 const name = z.string().max(128).regex(/\S/)
@@ -62,6 +68,7 @@ type Stored = ConversationTurn & {
 }
 const digest = (...parts: string[]) => createHash('sha256').update(JSON.stringify(parts)).digest('hex')
 function denied(): never { throw new AppError('DENIED') }
+function invalidOutput(): never { throw new AppError('INVALID_OUTPUT') }
 function conflict(): never { throw new AppError('REVISION_CONFLICT') }
 function invalid(): never { throw new AppError('INVALID_INPUT', 'conversations') }
 function publicTurn({ id, input, status, text, question, cards, taskId, runId, citations }: Stored): ConversationTurn {
@@ -77,7 +84,7 @@ function terminal(status: Stored['status']) {
 
 export function conversations(config: ComposedConfig, core: ComposedRuntime, tasks: Tasks | undefined,
   store: CheckpointStore, appName: string, options: ConversationOptions, hasResultReader: boolean) {
-  const callbacks = ['authorize', 'prepare', 'reviewer', 'receipt'] as const
+  const callbacks = ['authorize', 'prepare', 'reviewer', 'receipt', 'metering', 'failureCode'] as const
   if (!options || typeof options !== 'object' || Array.isArray(options) ||
       Object.keys(options).some(k => k !== 'version' && k !== 'nativeQuestions' && !callbacks.some(c => c === k)) ||
       (options.nativeQuestions !== undefined && typeof options.nativeQuestions !== 'boolean') ||
@@ -85,9 +92,9 @@ export function conversations(config: ComposedConfig, core: ComposedRuntime, tas
       !name.safeParse(options.version ?? '1').success) invalid()
   if ('protocol' in config.model && config.model.protocol === 'host' && options.nativeQuestions === true)
     throw new AppError('INVALID_INPUT', 'conversations.nativeQuestions is unavailable with model.protocol=host')
-  const { authorize, prepare, reviewer, receipt, version = '1' } = options
+  const { authorize, prepare, reviewer, receipt, metering, failureCode, version = '1' } = options
   if (!authorize && (config.knowledge || config.memory || config.tools?.length || config.plugins?.length ||
-    config.skills?.length || config.approvals || prepare)) invalid()
+    config.skills?.length || config.approvals || prepare || metering || failureCode)) invalid()
   const historicalSource = historyKnowledge(config.knowledge)
   if (historicalSource && options.nativeQuestions) invalid()
   const active = new Map<string, { controller: AbortController; done: Promise<void> }>()
@@ -170,12 +177,12 @@ export function conversations(config: ComposedConfig, core: ComposedRuntime, tas
     async function project(row: Stored): Promise<ConversationTurn> {
       await check(row)
       let turn = publicTurn(row)
+      let progress
       if (row.taskId) {
         if (!tasks) denied()
         const state = await tasks.status(session, row.taskId)
         if (state.status === 'pending_approval' && state.runId) {
-          turn = { ...turn, runId: state.runId, status: 'pending_approval',
-            text: state.approvalStatus === 'running' ? '正在核对原单回执' : '已提交，等待审批' }
+          turn = { ...turn, runId: state.runId, status: 'pending_approval', text: '已提交，等待审批' }
         } else if (state.status === 'completed') {
           const result = hasResultReader
             ? await taskResultForTurn(tasks, session, row.taskId, row.input, signal) : { text: '任务已完成' }
@@ -183,18 +190,38 @@ export function conversations(config: ComposedConfig, core: ComposedRuntime, tas
         } else if (state.approvalStatus === 'rejected') turn = { ...turn, status: 'rejected', text: '申请已拒绝' }
         else if (state.status === 'failed' || state.status === 'cancelled') turn = { ...turn, status: state.status, text: state.status === 'failed' ? '任务失败' : '已取消' }
         else if (state.recovery === 'review') turn = { ...turn, text: '等待核对原单，未自动重试' }
+        progress = taskProgressForTurn(state)
       } else if (row.runId) {
-        const state = await core.approvalStatus(session, row.runId, signal)
-        if (state.status === 'completed') {
-          const detail = !receipt && await config.approvals?.router?.receipt?.(row.runId, owner, () => check(row))
-          const text = receipt ? await receipt(owner, row.runId) : detail || '审批通过，已执行'
-          if (!text) denied()
-          turn = { ...turn, status: 'completed', text }
-        } else if (state.status === 'rejected' || state.status === 'failed')
-          turn = { ...turn, status: state.status, text: state.status === 'rejected' ? '申请已拒绝' : '执行失败' }
-        else if (state.status === 'running') turn = { ...turn, text: '正在核对原单回执' }
+        progress = await core.approvalStatus(session, row.runId, signal)
       } else if (row.deadline && row.deadline < Date.now()) {
         turn = { id: row.id, input: row.input, status: 'failed', text: '执行中断，请先核对原单' }
+      }
+      if (progress) {
+        const state = progress
+        const runId = state.runId
+        turn.runId = runId
+        if (state.status === 'completed') {
+          const detail = !row.taskId && !receipt && await config.approvals?.router?.receipt?.(runId, owner, () => check(row))
+          const value = row.taskId ? turn.text : receipt ? await receipt(owner, runId) : detail || '审批通过，已执行'
+          if (!value) denied()
+          const text = typeof value === 'string' ? value : value.text
+          if (typeof text !== 'string' || !text) denied()
+          turn = { ...turn, status: 'completed', text, approval: approvalProgress('completed'),
+            receipt: projectReceipt('completed', { ...(typeof value === 'object' && value), status: 'completed' }, invalidOutput) }
+        } else if (state.status === 'rejected') {
+          turn = { ...turn, status: 'rejected', text: '申请已拒绝', approval: approvalProgress('rejected') }
+        } else if (state.status === 'failed') {
+          const code = await failureCode?.(owner, runId) ?? undefined
+          turn = { ...turn, status: 'failed', text: '执行失败', approval: approvalProgress('failed_final'),
+            receipt: projectReceipt('failed_final', { status: 'failed_final', code }, invalidOutput) }
+        } else if (state.status === 'running') {
+          turn = { ...turn, status: 'pending_approval', approval: approvalProgress(state.canResume ? 'approved' : 'reconciling'),
+            text: state.canResume ? '已批准，等待原审批人恢复执行' : '正在核对原单回执' }
+        } else turn.approval = approvalProgress('pending')
+      }
+      if (metering) {
+        const info = await metering(owner, thread, row.id)
+        if (info !== null) turn.metering = projectMetering(info, invalidOutput)
       }
       if (turn.cards) {
         const allowed: ChatCard[] = []

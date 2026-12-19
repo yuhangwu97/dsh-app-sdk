@@ -9,6 +9,7 @@ export type { InboxClient } from './inbox-client.js'
 export type { InboxDecision, InboxEvent, InboxFilter, InboxItem, InboxPage, InboxView } from '../contracts/inbox.js'
 export type { ConversationClient } from './conversation-client.js'
 export type {
+  ConversationApproval, ConversationReceipt, ConversationMetering,
   ConversationList, ConversationAnswers, ConversationDecision, ConversationQuestion, ConversationTurn, ConversationSnapshot, QuestionField,
 } from './conversation-types.js'
 export type { TaskClient, TaskSnapshot, TaskSubmission, TaskWatchOptions, TaskViewOptions, TaskView } from './task-client.js'

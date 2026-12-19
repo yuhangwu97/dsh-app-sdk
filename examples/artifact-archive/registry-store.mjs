@@ -27,6 +27,7 @@ export function createRegistryStore(db, registry, { readArtifact, sameArtifact, 
     if (!requests.has('bindings')) db.exec('ALTER TABLE registry_requests ADD COLUMN bindings TEXT')
     if (!requests.has('routeId')) db.exec('ALTER TABLE registry_requests ADD COLUMN routeId TEXT')
     if (!columns('registry_dispatches').has('binding')) db.exec('ALTER TABLE registry_dispatches ADD COLUMN binding TEXT')
+    if (!columns('registry_dispatches').has('failureCode')) db.exec('ALTER TABLE registry_dispatches ADD COLUMN failureCode TEXT')
     db.exec('RELEASE registry_store_schema')
   } catch (error) {
     db.exec('ROLLBACK TO registry_store_schema; RELEASE registry_store_schema')
@@ -51,6 +52,10 @@ export function createRegistryStore(db, registry, { readArtifact, sameArtifact, 
     WHERE d.idempotencyKey = ? AND d.runId = ? AND r.target = ?`)
   const complete = db.prepare(`UPDATE registry_dispatches SET state = 'completed', manifestDigest = ?
     WHERE idempotencyKey = ? AND runId = ? AND turnId = ? AND binding IS ? AND state = 'unknown'`)
+  const fail = db.prepare(`UPDATE registry_dispatches SET state = 'failed', failureCode = 'REGISTRY_READ_ONLY'
+    WHERE idempotencyKey = ? AND runId = ? AND turnId = ? AND binding = ? AND state = 'unknown'`)
+  const failure = db.prepare(`SELECT d.failureCode FROM registry_dispatches d
+    JOIN registry_requests r ON r.turnId = d.turnId WHERE d.runId = ? AND r.target = ? AND d.state = 'failed'`)
   const byRun = db.prepare(`SELECT r.name, r.sha256, r.purpose, r.target, d.manifestDigest, d.recordedAt, r.assessment
     FROM registry_dispatches d JOIN registry_requests r ON r.turnId = d.turnId
     WHERE d.runId = ? AND d.state = 'completed' AND r.target = ?`)
@@ -116,6 +121,8 @@ export function createRegistryStore(db, registry, { readArtifact, sameArtifact, 
           return claim.run(idempotencyKey, runId, new Date().toISOString(), state, binding, turnId,
             target, purpose, name, bytes, sha256, routeId, bindings, assessment).changes === 1
         }
+        if (expected?.status === 'running' && next.status === 'failed')
+          return fail.run(idempotencyKey, runId, turnId, binding).changes === 1
         if (expected?.status === 'running' && next.status === 'completed')
           return complete.run(next.output.receipt, idempotencyKey, runId, turnId, binding).changes === 1
         return false
@@ -134,6 +141,12 @@ export function createRegistryStore(db, registry, { readArtifact, sameArtifact, 
     },
     lookup(request, { signal }) {
       return registry.lookup(artifactData(request), signal, request.binding)
+    },
+    verifyFailure(request, receipt, { idempotencyKey, runId }) {
+      if (!receipt.failure) return null
+      if (receipt.failure !== 'REGISTRY_READ_ONLY' || receipt.target !== target ||
+          !request.binding || receipt.binding !== request.binding) throw new AppError('INVALID_OUTPUT')
+      return { idempotencyKey, runId }
     },
     verify(request, receipt) {
       return { receipt: verifiedDigest(request, receipt, request.binding) }
@@ -170,6 +183,9 @@ export function createRegistryStore(db, registry, { readArtifact, sameArtifact, 
     },
     lookup,
     ...connector,
+    failureCode(runId) {
+      return failure.get(runId, target)?.failureCode === 'REGISTRY_READ_ONLY' ? 'REGISTRY_READ_ONLY' : null
+    },
     resultByRun(runId) {
       const result = byRun.get(runId, target)
       if (result) result.assessment = JSON.parse(result.assessment)

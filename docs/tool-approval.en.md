@@ -2,7 +2,7 @@
 
 A [composed application](composed-app.en.md) can save a proposed tool call and pause before writing. A second authorized user reviews the saved arguments. Resuming executes the approved action without calling the model again or appending the write result to conversation memory.
 
-Build the `v0.8.0` checkout with Node.js 24.9+ as described in the [application guide](composed-app.en.md). The [refund example](../examples/tool-approval.mjs) uses synthetic sessions and in-memory storage. Run each scenario separately.
+Build the current checkout with Node.js 24.9+ as described in the [application guide](composed-app.en.md). The [refund example](../examples/tool-approval.mjs) uses synthetic sessions and in-memory storage. Run each scenario separately.
 
 ```sh
 node examples/tool-approval.mjs approve
@@ -63,7 +63,7 @@ if (progress.status === 'completed') {
 return progress
 ```
 
-The method returns only `{ runId, status }`. It rechecks the requester's session and access to the original tool input, plus the original reviewer's permissions once a decision exists. Reads follow the application's `run` permission, concurrency and audit policies without consuming execution quota. To watch a background task, see [task polling](task-client.en.md#followapproval).
+The method returns `{ runId, status }` and adds `canResume: true` when approval was saved before execution was claimed. This flag tells the requester that the original reviewer can resume the action. The requester's access remains read-only. The SDK rechecks the requester's session and access to the original tool input, plus the original reviewer's permissions once a decision exists. Reads follow the application's `run` permission, concurrency and audit policies without consuming execution quota. To watch a background task, see [task polling](task-client.en.md#followapproval).
 
 - `pending_approval` requires an independent reviewer. The requester cannot self-approve.
 - `running` covers an approved request before the outcome is known. Reading progress never dispatches, retries or reconciles a write. The reviewer follows the recovery rules below.
@@ -80,7 +80,7 @@ if (state.status === 'running') {
 }
 ```
 
-Use `decision: 'reject'` to decline. Once the original attempt has stopped, the original reviewer can check its receipt without reissuing the write.
+Use `decision: 'reject'` to decline. If an approval request stopped before returning a response, the original reviewer can recover the same run. The server reads its saved state to decide whether to dispatch or check the receipt. The client never needs to send `canResume`.
 
 ```ts
 const recovered = await app.resume(reviewerSession, runId, { decision: 'reconcile' })
@@ -91,10 +91,11 @@ const recovered = await app.resume(reviewerSession, runId, { decision: 'reconcil
 | `pending_approval` | The application saved a proposal. Request an independent decision. |
 | `rejected` | The decision is recorded. No gated write ran. |
 | `completed` | The tool returned a valid result or a receipt confirmed success. Read business details through an authorized service. |
-| `running` | Execution has been claimed and its outcome is uncertain. Keep the same run ID and check its receipt. |
+| `running` with `canResume: true` | The decision was saved before execution was claimed. The original reviewer can send `reconcile` or repeat `approve`. The SDK rechecks permissions and atomically claims the first dispatch of the saved request. |
+| Other `running` | Execution has been claimed and its outcome is uncertain. Use `reconcile` to check the receipt only. Repeating `approve` cannot dispatch another write. |
 | `failed` | The downstream receipt confirmed terminal failure. The SDK does not retry the write. |
 
-`resume` returns only the run ID and status. If approval was recorded before the process stopped and execution was never claimed, the original reviewer can submit `approve` again. Once execution is claimed, a repeated approval cannot submit a second write.
+`resume` returns the run ID and status. Keep the original run ID until the result is known. A pending request still requires an explicit approval or rejection.
 
 ## Persist decisions and receipts
 
@@ -103,3 +104,12 @@ Use a durable [CheckpointStore](durable.md) with atomic compare-and-swap operati
 `execute(input, ctx)` receives the original `principal`, `runId`, `idempotencyKey`, `signal` and `checkAccess()`. Recheck access just before dispatch. The downstream service must verify ownership, eligibility and revision, apply the write and save a receipt under the same key in one transaction.
 
 `readReceipt(ctx)` looks up that key and returns `{ status: 'completed', output }`, `{ status: 'failed' }` or `null`. Return `failed` only if the service confirms the write cannot still commit. Return `null` while the outcome is unknown. The SDK validates successful receipts and direct results against the same output schema. A lost response or an invalid receipt does not establish failure.
+
+### Verify terminal failures with createReceiptConnector
+
+Import `createReceiptConnector` from `@yuhangwu97/dsh-app-sdk/app`. An adapter can supply `verifyFailure(request, receipt, context)` for both `dispatch` and `lookup`. Without this hook the SDK sends receipts to the existing `verify` callback without interpreting business fields.
+
+- Verify that the receipt belongs to the original business request and confirms irrevocable failure. Return exactly `{ runId, idempotencyKey }` from the receipt. For a definitive rejection tied to a synchronous request, verify the persisted binding of both keys and the business inputs before using any keys from `context`. The SDK compares them with the original pair. For a potential success, return `null` so `verify` can validate the result and project the output.
+- For an unknown outcome, return `null` from `dispatch` or `lookup`. Throw if a receipt cannot be verified. Timeouts, missing records and mismatched keys leave the claim open.
+- The journal must atomically compare both keys and the original request snapshot when changing `running` to `failed` or `completed`. Keep terminal records immutable. Concurrent updates must agree exactly. Subsequent `readReceipt` calls return `{ status: 'failed' }` for a recorded failure.
+- Bind the connector's `execute` and `readReceipt` directly to the tool. If dispatch verifies and persists a terminal failure, `execute` throws a dedicated `TOOL_FAILED` error and approval confirms failure through that step's own `readReceipt` before returning `failed`. Ordinary errors, replacing the execution context or wrapping this error leave approval `running` until the original reviewer reconciles the receipt.

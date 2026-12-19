@@ -1,3 +1,4 @@
+import { readProgress } from './conversation-progress.js'
 import { cardKey, projectCard } from './app-events.js'
 import { ClientError } from './chat-client.js'
 import type {
@@ -63,6 +64,7 @@ function projectTurn(raw: unknown, cardsEnabled: boolean): ConversationTurn {
   const turn: ConversationTurn = { id, input, status, text }
   if (runId !== undefined) turn.runId = label(runId)
   if (taskId !== undefined) turn.taskId = label(taskId)
+  readProgress(turn, raw, invalid)
   if (status === 'waiting_input') turn.question = projectQuestion(question)
   if (cardsEnabled && cards !== undefined) {
     if (!Array.isArray(cards) || cards.length > 8) invalid()

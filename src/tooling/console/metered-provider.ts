@@ -4,6 +4,8 @@ import { AppError } from '../../contracts/errors.js'
 import { identity } from '../../contracts/principal.js'
 import { budgetEntryLimit, createBudget, estimateMicrounits, type BudgetOptions } from '../../governance/budget.js'
 import { receipt as modelReceipt, registration, usage, type StudioProvider } from './cost.js'
+import { bindStudioDispatch } from './studio-dispatch.js'
+export { withStudioDispatch, type StudioDispatchProvider } from './studio-dispatch.js'
 
 export type StudioBudgetConfig = Pick<BudgetOptions, 'period' | 'ceiling' | 'limits'> & {
   /** Per model invocation, in millionths of CNY. */
@@ -87,7 +89,7 @@ export function createStudioBudget(options: Pick<BudgetOptions, 'tenant' | 'stor
     ids.add(id)
     // Validate precision before dispatch, including any separate cache rate.
     estimateMicrounits({ inputTokens: 1, outputTokens: 1, totalTokens: 2, cacheReadTokens: 0 }, rates)
-    const execute = provider.execute.bind(provider)
+    const execute = bindStudioDispatch(provider)
     const wrapped: StudioProvider = {
       ...parsed.data, rates: Object.freeze(rates),
       knowledgeBinding: provider.knowledgeBinding?.bind(provider),
@@ -111,17 +113,19 @@ export function createStudioBudget(options: Pick<BudgetOptions, 'tenant' | 'stor
           throw new AppError('REVISION_CONFLICT')
         await ledger.reserve(who, charge, { application: app, department: department ?? 'unassigned' },
           [{ model: id, reserve }])
+        let dispatched = false
+        let result
         try {
           await ctx.checkAccess()
           signal.throwIfAborted()
+          result = await execute(ctx, run, () => { dispatched = true })
         } catch (error) {
-          // Dispatch provably did not start. Keep the idempotency record.
-          await ledger.settle(charge, 0)
+          // Only this invocation's marker is authoritative. Keep the original claim and row.
+          if (!dispatched) await ledger.settle(charge, 0)
           throw error
         }
 
         // A timeout or invalid receipt after dispatch must leave the reservation open.
-        const result = await execute(ctx, run)
         if (result?.usage == null) throw new AppError('MISSING_RECEIPT')
         const parsedUsage = usage.safeParse(result.usage)
         if (!parsedUsage.success || !parsedUsage.data.inputTokens || !parsedUsage.data.outputTokens)

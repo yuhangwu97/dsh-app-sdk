@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import { AppError } from '../contracts/errors.js'
+import { AppError, FailedReceipt } from '../contracts/errors.js'
 import type { Context } from '../contracts/principal.js'
 
 type MaybePromise<T> = T | Promise<T>
@@ -35,6 +35,9 @@ export interface ReceiptConnectorAdapter<Input, Request, Prepared, Receipt, Outp
   dispatch(request: Request, prepared: Prepared, context: ReceiptConnectorContext): MaybePromise<Receipt | null>
   /** Read authoritative state for the original request and key. Null leaves it running. */
   lookup(request: Request, context: ReceiptConnectorContext): MaybePromise<Receipt | null>
+  /** For a verified, irrevocable failure of this request, project the two original keys
+   * from the receipt. Return null to proceed to success verification. Throw on uncertainty. */
+  verifyFailure?(request: Request, receipt: Receipt, context: ReceiptConnectorContext): MaybePromise<ReceiptKey | null>
   /** Verify the receipt against the original request and key, then project the tool output. */
   verify(request: Request, receipt: Receipt, context: ReceiptConnectorContext): MaybePromise<Output>
   /** Resolve an unambiguously linked approved request after a crash before the journal claim. */
@@ -73,17 +76,22 @@ export function createReceiptConnector<Input, Request, Prepared, Receipt, Output
     throw new AppError(row.status === 'running' ? 'MISSING_RECEIPT' : 'REVISION_CONFLICT')
   }
 
-  async function complete(key: ReceiptKey, original: Record, receipt: Receipt, context: ReceiptConnectorContext) {
-    const output = await adapter.verify(original.request, receipt, context)
+  async function settle(key: ReceiptKey, original: Record, receipt: Receipt, context: ReceiptConnectorContext) {
     await checkAccess(context)
-    const next = { status: 'completed', request: original.request, output } as const
+    const { request } = original
+    // Receipts are opaque. Existing adapters may use status fields as business data.
+    const failure = adapter.verifyFailure ? await adapter.verifyFailure(request, receipt, context) : null
+    if (failure !== null && !isDeepStrictEqual(failure, key)) throw new AppError('INVALID_OUTPUT')
+    const next = failure !== null
+      ? { status: 'failed', request } as const
+      : { status: 'completed', request, output: await adapter.verify(request, receipt, context) } as const
+    await checkAccess(context)
     if (!(await journal.compareAndSwap(key, original, next))) {
       const current = await journal.read(key)
-      if (current?.status !== 'completed' || !isDeepStrictEqual(current, next))
-        throw new AppError('REVISION_CONFLICT')
+      if (!isDeepStrictEqual(current, next)) throw new AppError('REVISION_CONFLICT')
     }
     await checkAccess(context)
-    return output
+    return next
   }
 
   return {
@@ -115,9 +123,10 @@ export function createReceiptConnector<Input, Request, Prepared, Receipt, Output
       await checkAccess(context)
       context.signal.throwIfAborted()
       const receipt = await adapter.dispatch(request, prepared, context)
-      // Durable approval keeps a thrown dispatch running until readReceipt resolves it.
       if (receipt === null) throw new AppError('MISSING_RECEIPT')
-      return complete(key, claim, receipt, context)
+      const settled = await settle(key, claim, receipt, context)
+      if (settled.status === 'failed') throw new FailedReceipt(context)
+      return settled.output
     },
 
     async readReceipt(context: ReceiptConnectorContext): Promise<ReceiptResult<Output>> {
@@ -145,10 +154,9 @@ export function createReceiptConnector<Input, Request, Prepared, Receipt, Output
       if (receipt === null) {
         const current = await journal.read(key)
         await checkAccess(context)
-        return current?.status === 'completed' && isDeepStrictEqual(current.request, original.request)
-          ? result(current) : null
+        return current && isDeepStrictEqual(current.request, original.request) ? result(current) : null
       }
-      return { status: 'completed', output: await complete(key, original, receipt, context) }
+      return result(await settle(key, original, receipt, context))
     },
   }
 }

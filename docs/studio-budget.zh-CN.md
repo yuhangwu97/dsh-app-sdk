@@ -25,6 +25,37 @@ const enterprise = createEnterpriseConsole({ tenant, store, providers: meter.pro
 
 示例总预算 100 元，每次预占 0.05 元。预算、预占、估算和账单均使用百万分之一人民币元的非负安全整数，预占必须大于零。模型单价使用元每百万 Token，最多六位小数。配置部门限额时，未映射的成员会在调用前被拒绝。`model` 维度填写网关的路由 ID，`user` 填成员 ID。
 
+## 派发失败后如何查账
+
+先用原请求号、版本和节点路径查询 `meter.receipt(ref)`。预占成功后，预算适配器会再次检查权限和取消信号。内置 `createModelGateway` 在调用 `fetch` 前标记派发，静态路由和控制台配置的路由沿用同一规则。
+
+| 失败位置 | 账本结果 |
+| --- | --- |
+| 确认未派发，例如预占后复验未通过、网关并发已满或无法取得密钥 | 原记录结算为 `billed: 0`，释放金额，保留笔数和请求归属。同一节点再次预占会返回 `REVISION_CONFLICT`。 |
+| 已进入派发，随后发生超时、断线、上游拒绝或缺少有效用量 | 没有有效估算或账单时仍为 `pending`，按原单核对供应商记录。 |
+| 无法确定是否派发，例如进程中断、未声明派发边界的自定义 provider 抛错 | 保留预占等待核对。错误码、错误内容和接口返回的派发标志均不能用作零费用凭据。 |
+
+普通自定义 provider 进入 `execute` 即视为可能已派发。仅为经审查的服务端适配器使用 `withStudioDispatch`。准备工作必须只读，在首次可能产生费用的操作前同步调用一次 `markDispatched()`，随后直接发送请求。回调抛错时必须停止发送，执行结束后禁止后台补发。
+
+```ts
+import { withStudioDispatch } from '@yuhangwu97/dsh-app-sdk'
+
+const provider = withStudioDispatch({
+  ...metadata,
+  async execute(ctx, run, markDispatched) {
+    const payload = await prepare(ctx, run)
+    await ctx.checkAccess()
+    ctx.signal.throwIfAborted()
+    markDispatched()
+    return send(payload, ctx.signal)
+  },
+})
+```
+
+把返回的 provider 放入 `createStudioBudget({ tenant, store, providers: [provider], budget })`。如果只为内置网关增加只读准备逻辑，在包装器中直接 `return gatewayProvider.execute(ctx, run, markDispatched)`，由网关标记实际派发。只展开元数据并保留原 `execute` 可沿用注册，替换或重新绑定函数后默认按普通 provider 处理。无法保证每个发送分支都传递标记时，请保留这个默认行为。
+
+通用 `createBudgetRouter` 在预占后、进入 `agent.run` 前复验权限和取消状态。这段复验失败时结零。进入 Agent 后无法证实未派发的异常仍需核账。
+
 ## 管理员查看账期
 
 服务端先检查 `meter.tenant` 与已认证的当前租户一致，再确认当前用户是该租户管理员，之后可调用 `await meter.summary()` 获取一次账期汇总。该方法复用原账本，不发起模型调用，不写入账务数据。汇总只包含以下字段。请不要把含成员、部门、限额策略和原请求明细的 `snapshot()` 传到浏览器。

@@ -8,10 +8,11 @@ from functools import partial
 from typing import Any, Callable, Literal, TypeGuard, TypeVar, TypedDict, get_args
 from uuid import uuid4
 
-from ._composed import ChatCard, _card_key, _project_card, _RUN_ID
+from ._composed import ChatCard, _app_count, _card_key, _project_card, _RUN_ID
 from ._protocol import (
     Citation,
     ClientError,
+    Usage,
     _SURROGATE_RE,
     _UUID,
     _WHITESPACE,
@@ -48,12 +49,49 @@ class ConversationQuestion(TypedDict):
     fields: list[QuestionField]
 
 
+class ConversationApproval(TypedDict):
+    status: Literal["pending", "approved", "reconciling", "completed", "failed_final", "rejected"]
+    nextAction: Literal["review", "resume", "reconcile", "none"]
+    canResume: bool
+
+
+class _ReceiptFields(TypedDict, total=False):
+    reference: str
+    digest: str
+    target: str
+    code: str
+
+
+class ConversationReceipt(_ReceiptFields):
+    status: Literal["completed", "failed_final"]
+
+
+class ConversationBudget(TypedDict):
+    """Amount in millionths of CNY. A definitively unsent request is billed zero."""
+
+    status: Literal["held", "estimated", "billed"]
+    amount: int
+
+
+class _MeteringFields(TypedDict, total=False):
+    usage: Usage
+    budget: ConversationBudget
+
+
+class ConversationMetering(_MeteringFields):
+    requestId: str
+    model: str
+
+
 class _TurnFields(TypedDict, total=False):
     question: ConversationQuestion
     cards: list[ChatCard]
     citations: list[Citation]
     runId: str
     taskId: str
+    approval: ConversationApproval
+    receipt: ConversationReceipt
+    metering: ConversationMetering
 
 
 class ConversationTurn(_TurnFields):
@@ -80,6 +118,19 @@ _DATE = re.compile(r"([0-9]{4})-(0[1-9]|1[0-2])-([0-9]{2})")
 _FIELD_TYPES = get_args(QuestionFieldType)
 _STATUSES = get_args(ConversationStatus)
 _DECISIONS = get_args(ConversationDecision)
+_APPROVAL_STATES = {
+    "pending_approval": (
+        ("pending", "review", False),
+        ("approved", "resume", True),
+        ("reconciling", "reconcile", False),
+    ),
+    "completed": (("completed", "none", False),),
+    "failed": (("failed_final", "none", False),),
+    "rejected": (("rejected", "none", False),),
+}
+_RECEIPT_FIELDS: tuple[Literal["reference", "digest", "target", "code"], ...] = (
+    "reference", "digest", "target", "code",
+)
 
 
 def _invalid_input() -> ClientError:
@@ -219,6 +270,65 @@ def validate_conversation_answers(
     return result
 
 
+def _project_approval(raw: Any, turn_status: ConversationStatus) -> ConversationApproval:
+    if not isinstance(raw, dict):
+        raise _invalid_response()
+    status, next_action, can_resume = raw.get("status"), raw.get("nextAction"), raw.get("canResume")
+    if type(can_resume) is not bool or (status, next_action, can_resume) not in _APPROVAL_STATES.get(turn_status, ()):
+        raise _invalid_response()
+    return {"status": status, "nextAction": next_action, "canResume": can_resume}
+
+
+def _project_receipt(raw: Any, status: Literal["completed", "failed_final"]) -> ConversationReceipt:
+    if not isinstance(raw, dict) or raw.get("status") != status:
+        raise _invalid_response()
+    receipt: ConversationReceipt = {"status": status}
+    for key in _RECEIPT_FIELDS:
+        if key in raw:
+            value = raw[key]
+            if (key == "code") != (status == "failed_final") or not _bounded_text(value, 1024):
+                raise _invalid_response()
+            receipt[key] = value
+    return receipt
+
+
+def _project_usage(raw: Any) -> Usage:
+    if not isinstance(raw, dict) or "cacheReadTokens" not in raw:
+        raise _invalid_response()
+    input_tokens = _app_count(raw.get("inputTokens"))
+    output_tokens = _app_count(raw.get("outputTokens"))
+    total_tokens = _app_count(raw.get("totalTokens"))
+    cached = raw["cacheReadTokens"]
+    cache_read_tokens = None if cached is None else _app_count(cached)
+    if total_tokens != input_tokens + output_tokens or (
+        cache_read_tokens is not None and cache_read_tokens > input_tokens
+    ):
+        raise _invalid_response()
+    return {
+        "inputTokens": input_tokens,
+        "outputTokens": output_tokens,
+        "totalTokens": total_tokens,
+        "cacheReadTokens": cache_read_tokens,
+    }
+
+
+def _project_metering(raw: Any) -> ConversationMetering:
+    if not isinstance(raw, dict):
+        raise _invalid_response()
+    request_id, model = raw.get("requestId"), raw.get("model")
+    if not _bounded_text(request_id, 128) or not _bounded_text(model, 128):
+        raise _invalid_response()
+    metering: ConversationMetering = {"requestId": request_id, "model": model}
+    if "usage" in raw:
+        metering["usage"] = _project_usage(raw["usage"])
+    if "budget" in raw:
+        budget = raw["budget"]
+        if not isinstance(budget, dict) or budget.get("status") not in ("held", "estimated", "billed"):
+            raise _invalid_response()
+        metering["budget"] = {"status": budget["status"], "amount": _app_count(budget.get("amount"))}
+    return metering
+
+
 def _project_turn(row: Any, cards_enabled: bool) -> ConversationTurn:
     if not isinstance(row, dict):
         raise _invalid_response()
@@ -239,6 +349,19 @@ def _project_turn(row: Any, cards_enabled: bool) -> ConversationTurn:
         if not isinstance(task_id, str) or not task_id.strip(_WHITESPACE):
             raise _invalid_response()
         turn["taskId"] = task_id
+    approval_status = None
+    if "approval" in row:
+        if "runId" not in turn or not _UUID.fullmatch(turn["runId"]):
+            raise _invalid_response()
+        approval = _project_approval(row["approval"], status)
+        turn["approval"] = approval
+        approval_status = approval["status"]
+    if approval_status == "completed" or approval_status == "failed_final":
+        turn["receipt"] = _project_receipt(row.get("receipt"), approval_status)
+    elif "receipt" in row:
+        raise _invalid_response()
+    if "metering" in row:
+        turn["metering"] = _project_metering(row["metering"])
     if status == "waiting_input":
         turn["question"] = _project_question(row.get("question"))
     if cards_enabled and "cards" in row:

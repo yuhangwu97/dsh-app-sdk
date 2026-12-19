@@ -256,7 +256,8 @@ export function createOfficeInbox(config: ComposedConfig, approval: ToolApproval
         }
       }
     }
-    async function review({ who, signal }: Actor, action: Omit<InboxDecision, 'expectedRevision'>) {
+    async function review({ who, signal }: Actor, action: Omit<InboxDecision, 'expectedRevision'>,
+      source: 'inbox' | 'approval' = 'inbox') {
       const { decision, comment } = action
       const state = await status()
       if (withdrawn() || who.user === owner.user) denied()
@@ -275,7 +276,10 @@ export function createOfficeInbox(config: ComposedConfig, approval: ToolApproval
         if (state.status === 'running' && decision === 'reconcile') {
           pendingEvent = audit
           await execution.reconcile(runId, owner, { step: state.step, attempt: state.attempt }, signal)
-        } else if (state.status === 'ready' && decision === 'approve') {
+        } else if (state.status === 'ready' &&
+          (decision === 'approve' || (source === 'approval' && decision === 'reconcile'))) {
+          // Only the approval router recovers an unclaimed decision via reconcile.
+          // Direct inbox actions still require an explicit approve before first dispatch.
           if (order.summary) await planner!.recheck(order, { principal: owner, signal, checkAccess: permission })
           const next = await execution.resume(runId, owner, signal)
           await reconcileAfterDispatch(next, who, signal)
@@ -351,13 +355,15 @@ export function createOfficeInbox(config: ComposedConfig, approval: ToolApproval
     async status(id, who, check) {
       const current = await load(id, check)
       if (!current) return
-      const { status } = await current.view(who, 'mine')
+      const { status, canResume } = await current.view(who, 'mine')
+      if (status === 'running' && canResume) return { runId: id, status, canResume }
       return { runId: id, status: status === 'withdrawn' ? 'rejected' : status }
     },
     async resume(id, who, review, check) {
       const current = await load(id, check)
       if (!current) return
-      const { status } = await current.review({ who, check, signal: review.signal ?? new AbortController().signal }, review)
+      const { status } = await current.review({ who, check, signal: review.signal ?? new AbortController().signal },
+        review, 'approval')
       return { runId: id, status: status === 'pending_approval' ? 'running' : status === 'withdrawn' ? 'rejected' : status }
     },
   }

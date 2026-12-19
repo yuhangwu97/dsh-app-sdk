@@ -39,14 +39,15 @@
                 "send": {"value":{"op":"send","thread":"returns-A41","turnId":"turn-1","input":"Apply for a refund"}},
                 "answer": {"value":{"op":"answer","thread":"returns-A41","turnId":"turn-1","questionId":"7719fea3-128d-49db-bb08-8c46dcc686ed","answers":{"reason":"damaged","confirm":"true"}}},
                 "cancel": {"value":{"op":"cancel","thread":"returns-A41","turnId":"turn-1"}},
-                "review": {"value":{"op":"review","thread":"returns-A41","turnId":"turn-1","owner":"lin","decision":"approve"}}
+                "review": {"value":{"op":"review","thread":"returns-A41","turnId":"turn-1","owner":"lin","decision":"approve"}},
+                "reconcile": {"value":{"op":"review","thread":"returns-A41","turnId":"turn-1","owner":"lin","decision":"reconcile"}}
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "List returns only recent thread IDs. Other operations return a snapshot. A successful review always returns an empty turns array. Read the applicant's thread under their own session to see the authorized result.",
+            "description": "List returns only recent thread IDs. Other operations return a snapshot. A successful review always returns an empty turns array. The applicant can read the authorized status and available metadata under their own session. That read performs no dispatch or downstream receipt lookup.",
             "headers": {"X-Request-Id":{"schema":{"type":"string"}}},
             "content": {"application/json":{"schema":{"oneOf":[
               {"$ref":"#/components/schemas/ConversationList"},
@@ -115,7 +116,7 @@
         }
       },
       "Review": {
-        "description": "Only a separate reviewer can decide. Owner identifies the applicant. Use reconcile to check an uncertain receipt.",
+        "description": "Use a separate authorized reviewer session and set owner to the applicant's user ID. Review the original thread and turnId. A pending approval accepts approve or reject. If approval is recorded and execution is still unclaimed, the original approver may explicitly resume with either reconcile or approve. The server claims the original execution before dispatch. Once execution has been dispatched, reconcile only checks the original downstream receipt and may record its confirmed outcome. A successful review returns an empty turns array.",
         "type":"object","additionalProperties":false,"required":["op","thread","turnId","owner","decision"],
         "properties":{
           "op":{"const":"review"},
@@ -137,6 +138,7 @@
         }
       },
       "ConversationTurn": {
+        "description": "Older snapshots may omit approval, receipt and metering. Validate recognized fields explicitly and project only allowlisted public fields at every level. Use the exact camelCase field names. Metering is independent of approval and may be present on failed turns.",
         "type":"object","additionalProperties":false,"required":["id","input","status","text"],
         "properties":{
           "id":{"$ref":"#/components/schemas/TurnId"},
@@ -147,11 +149,77 @@
           "cards":{"type":"array","maxItems":8,"items":{"$ref":"./composed.openapi.json#/components/schemas/ChatCard"}},
           "citations":{"type":"array","items":{"$ref":"./openapi.json#/components/schemas/Citation"}},
           "runId":{"type":"string","format":"uuid"},
-          "taskId":{"type":"string","pattern":"\\S"}
+          "taskId":{"type":"string","pattern":"\\S"},
+          "approval":{"$ref":"#/components/schemas/ConversationApproval"},
+          "receipt":{"$ref":"#/components/schemas/ConversationReceipt"},
+          "metering":{"$ref":"#/components/schemas/ConversationMetering"}
         },
         "if":{"properties":{"status":{"const":"waiting_input"}}},
         "then":{"required":["question"]},
-        "else":{"not":{"required":["question"]}}
+        "else":{"not":{"required":["question"]}},
+        "dependentSchemas": {
+          "approval": {
+            "required":["runId"],
+            "oneOf":[
+              {"properties":{"status":{"const":"pending_approval"},"approval":{"properties":{"status":{"enum":["pending","approved","reconciling"]}}}},"not":{"required":["receipt"]}},
+              {"properties":{"status":{"const":"completed"},"approval":{"properties":{"status":{"const":"completed"}}},"receipt":{"properties":{"status":{"const":"completed"}}}},"required":["receipt"]},
+              {"properties":{"status":{"const":"failed"},"approval":{"properties":{"status":{"const":"failed_final"}}},"receipt":{"properties":{"status":{"const":"failed_final"}}}},"required":["receipt"]},
+              {"properties":{"status":{"const":"rejected"},"approval":{"properties":{"status":{"const":"rejected"}}}},"not":{"required":["receipt"]}}
+            ]
+          },
+          "receipt":{"required":["approval"]}
+        }
+      },
+      "ConversationApproval": {
+        "description": "Public progress for the original approval. nextAction describes the approval state. Review and recovery still require the appropriate reviewer session.",
+        "type":"object","additionalProperties":false,"required":["status","nextAction","canResume"],
+        "properties":{
+          "status":{"enum":["pending","approved","reconciling","completed","failed_final","rejected"]},
+          "nextAction":{"enum":["review","resume","reconcile","none"]},
+          "canResume":{"type":"boolean"}
+        },
+        "oneOf":[
+          {"properties":{"status":{"const":"pending"},"nextAction":{"const":"review"},"canResume":{"const":false}}},
+          {"properties":{"status":{"const":"approved"},"nextAction":{"const":"resume"},"canResume":{"const":true}}},
+          {"properties":{"status":{"const":"reconciling"},"nextAction":{"const":"reconcile"},"canResume":{"const":false}}},
+          {"properties":{"status":{"const":"completed"},"nextAction":{"const":"none"},"canResume":{"const":false}}},
+          {"properties":{"status":{"const":"failed_final"},"nextAction":{"const":"none"},"canResume":{"const":false}}},
+          {"properties":{"status":{"const":"rejected"},"nextAction":{"const":"none"},"canResume":{"const":false}}}
+        ]
+      },
+      "ConversationReceipt": {
+        "description": "Required exactly when approval.status is completed or failed_final. The receipt status matches approval.status.",
+        "type":"object","additionalProperties":false,"required":["status"],
+        "properties":{
+          "status":{"enum":["completed","failed_final"]},
+          "reference":{"$ref":"#/components/schemas/ConversationReceiptText"},
+          "digest":{"$ref":"#/components/schemas/ConversationReceiptText"},
+          "target":{"$ref":"#/components/schemas/ConversationReceiptText"},
+          "code":{"$ref":"#/components/schemas/ConversationReceiptText"}
+        },
+        "if":{"properties":{"status":{"const":"completed"}}},
+        "then":{"properties":{"code":false}},
+        "else":{"properties":{"reference":false,"digest":false,"target":false}}
+      },
+      "ConversationReceiptText": {"type":"string","maxLength":1024,"x-max-utf16-units":1024,"pattern":"\\S","description":"Nonblank text up to 1,024 UTF-16 code units."},
+      "ConversationMetering": {
+        "description": "Public metering for the turn, including a failed turn when metering is available. The only nullable field is usage.cacheReadTokens.",
+        "type":"object","additionalProperties":false,"required":["requestId","model"],
+        "properties":{
+          "requestId":{"$ref":"#/components/schemas/ConversationMeteringText"},
+          "model":{"$ref":"#/components/schemas/ConversationMeteringText"},
+          "usage":{"$ref":"./openapi.json#/components/schemas/Usage","description":"Validators require totalTokens to equal inputTokens plus outputTokens and any non-null cacheReadTokens to be at most inputTokens."},
+          "budget":{"$ref":"#/components/schemas/ConversationBudget"}
+        }
+      },
+      "ConversationMeteringText": {"type":"string","maxLength":128,"x-max-utf16-units":128,"pattern":"\\S","description":"Nonblank text up to 128 UTF-16 code units."},
+      "ConversationBudget": {
+        "description": "The amount is in millionths of CNY. A request definitively known to be unsent has status billed and amount 0.",
+        "type":"object","additionalProperties":false,"required":["status","amount"],
+        "properties":{
+          "status":{"enum":["held","estimated","billed"]},
+          "amount":{"type":"integer","minimum":0,"maximum":9007199254740991}
+        }
       },
       "Label": {"type":"string","maxLength":512,"pattern":"\\S"},
       "FieldName": {"type":"string","pattern":"^[a-zA-Z][a-zA-Z0-9_]{0,63}$","not":{"enum":["constructor","prototype","toJSON"]}},

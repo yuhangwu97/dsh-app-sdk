@@ -74,6 +74,28 @@ type validatableModel interface {
 	validateModel() error
 }
 
+// ResponseModelList is a host-configured allowlist of exact provider model IDs.
+// Use AllowedResponseModels to create one. A nil list leaves the default policy in place.
+type ResponseModelList struct {
+	ids []string
+}
+
+// AllowedResponseModels copies the complete list of accepted IDs. NewAgent and
+// Generate reject empty lists, more than 32 entries, and malformed IDs.
+func AllowedResponseModels(ids ...string) *ResponseModelList {
+	return &ResponseModelList{ids: slices.Clone(ids)}
+}
+
+func (l *ResponseModelList) expected(name string, strict bool) []string {
+	if l != nil {
+		return l.ids
+	}
+	if strict {
+		return []string{name}
+	}
+	return nil
+}
+
 // DeepSeekModel calls DeepSeek's Anthropic-compatible /anthropic/v1/messages
 // endpoint (or a custom HTTPS / loopback HTTP endpoint) directly from Go.
 type DeepSeekModel struct {
@@ -82,6 +104,10 @@ type DeepSeekModel struct {
 	BaseURL    string
 	MaxTokens  int
 	HTTPClient *http.Client
+	// StrictReceipts requires the expected model ID and complete token usage on every direct call.
+	StrictReceipts bool
+	// ResponseModels explicitly lists the only accepted IDs, overriding the request name.
+	ResponseModels *ResponseModelList
 }
 
 func (m DeepSeekModel) String() string   { return "dshapp.DeepSeekModel" }
@@ -91,6 +117,9 @@ func (m DeepSeekModel) resolvedEndpoint() (endpoint string, modelName string, ma
 	modelName = strings.TrimSpace(m.Name)
 	if modelName == "" {
 		modelName = defaultDeepSeekModelName
+	}
+	if err := validateResponseModels(modelName, m.StrictReceipts, m.ResponseModels); err != nil {
+		return "", "", 0, false, err
 	}
 	maxTokens = m.MaxTokens
 	if maxTokens < 0 || maxTokens > maxOpenAIMaxTokens {
@@ -218,11 +247,12 @@ func (m DeepSeekModel) Generate(ctx context.Context, req ModelRequest) (ModelRes
 		headers["x-api-key"] = m.APIKey
 	}
 
+	policy := receiptPolicy{m.ResponseModels.expected(modelName, m.StrictReceipts), m.StrictReceipts, maxTokens}
 	body, err := doModelJSONPost(ctx, m.HTTPClient, endpoint, headers, payload)
 	if err != nil {
 		return ModelResponse{}, err
 	}
-	return parseAnthropicResponse(body)
+	return parseAnthropicResponse(body, policy)
 }
 
 // OpenAIModel calls an OpenAI-compatible /chat/completions endpoint directly from Go.
@@ -234,6 +264,10 @@ type OpenAIModel struct {
 	ContextWindow int
 	MaxTokens     int
 	HTTPClient    *http.Client
+	// StrictReceipts requires the expected model ID and complete token usage on every direct call.
+	StrictReceipts bool
+	// ResponseModels explicitly lists the only accepted IDs, overriding the request name.
+	ResponseModels *ResponseModelList
 }
 
 func (m OpenAIModel) String() string   { return "dshapp.OpenAIModel" }
@@ -248,6 +282,9 @@ func (m OpenAIModel) resolvedEndpoint() (endpoint string, modelName string, cont
 	modelName = strings.TrimSpace(m.Name)
 	if modelName == "" {
 		return "", "", 0, 0, &AppError{Code: ErrInvalidInput, Detail: "Model name required"}
+	}
+	if err := validateResponseModels(modelName, m.StrictReceipts, m.ResponseModels); err != nil {
+		return "", "", 0, 0, err
 	}
 	if !isLocal && !nonempty(m.APIKey) {
 		return "", "", 0, 0, &AppError{Code: ErrInvalidInput, Detail: "Use HTTPS and a server-side API key outside loopback"}
@@ -379,11 +416,12 @@ func (m OpenAIModel) Generate(ctx context.Context, req ModelRequest) (ModelRespo
 		headers["Authorization"] = "Bearer " + m.APIKey
 	}
 
+	policy := receiptPolicy{m.ResponseModels.expected(modelName, m.StrictReceipts), m.StrictReceipts, maxTokens}
 	body, err := doModelJSONPost(ctx, m.HTTPClient, endpoint, headers, payload)
 	if err != nil {
 		return ModelResponse{}, err
 	}
-	return parseOpenAIResponse(body)
+	return parseOpenAIResponse(body, policy)
 }
 
 func validateModelBaseURL(raw string) (*url.URL, error) {
@@ -477,29 +515,170 @@ func checkModelStopReason(raw json.RawMessage, hasToolCalls bool) error {
 	return &AppError{Code: ErrInvalidOutput, Detail: "model stop reason does not match tool calls"}
 }
 
-func parseAnthropicResponse(body []byte) (ModelResponse, error) {
-	var parsed struct {
-		StopReason json.RawMessage `json:"stop_reason"`
-		Content    []struct {
-			Type  string         `json:"type"`
-			Text  string         `json:"text"`
-			ID    string         `json:"id"`
-			Name  string         `json:"name"`
-			Input map[string]any `json:"input"`
-		} `json:"content"`
-		Usage *struct {
-			InputTokens              int64  `json:"input_tokens"`
-			OutputTokens             int64  `json:"output_tokens"`
-			CacheReadInputTokens     *int64 `json:"cache_read_input_tokens"`
-			CacheCreationInputTokens *int64 `json:"cache_creation_input_tokens"`
-		} `json:"usage"`
+func validateResponseModels(name string, strict bool, models *ResponseModelList) error {
+	if !strict && models == nil {
+		return nil
 	}
-	if err := json.Unmarshal(body, &parsed); err != nil {
+	validID := func(id string) bool {
+		if len(id) < 1 || len(id) > 100 {
+			return false
+		}
+		for _, c := range id {
+			if c < '!' || c > '~' {
+				return false
+			}
+		}
+		return true
+	}
+	ids := models.expected(name, strict)
+	if !validID(name) || len(ids) == 0 || len(ids) > 32 {
+		return &AppError{Code: ErrInvalidInput, Detail: "invalid model ID or response model list"}
+	}
+	for _, id := range ids {
+		if !validID(id) {
+			return &AppError{Code: ErrInvalidInput, Detail: "invalid response model ID"}
+		}
+	}
+	return nil
+}
+
+type receiptPolicy struct {
+	models    []string
+	strict    bool
+	maxTokens int
+}
+
+func (p receiptPolicy) read(fields map[string]json.RawMessage, anthropic bool) (*Usage, error) {
+	if p.models != nil {
+		var model string
+		if json.Unmarshal(fields["model"], &model) != nil || !slices.Contains(p.models, model) {
+			return nil, &AppError{Code: ErrInvalidOutput, Detail: "missing or unexpected response model"}
+		}
+	}
+	raw := fields["usage"]
+	if raw == nil || string(raw) == "null" {
+		if p.strict {
+			return nil, &AppError{Code: ErrMissingReceipt, Detail: "missing model usage"}
+		}
+		return nil, nil
+	}
+	var counts map[string]json.RawMessage
+	var usage *Usage
+	if json.Unmarshal(raw, &counts) == nil {
+		if anthropic {
+			usage = anthropicUsage(counts)
+		} else {
+			usage = openAIUsage(counts, p.strict)
+		}
+	}
+	if !validModelUsage(usage) || usage.OutputTokens > int64(p.maxTokens) {
+		if p.strict {
+			return nil, &AppError{Code: ErrInvalidOutput, Detail: "invalid model usage"}
+		}
+		// Legacy gateways can omit or zero out counts. Don't publish partial usage.
+		return nil, nil
+	}
+	return usage, nil
+}
+
+func validModelUsage(u *Usage) bool {
+	return u != nil && u.InputTokens > 0 && u.InputTokens <= maxAppCount &&
+		u.OutputTokens > 0 && u.OutputTokens <= maxAppCount &&
+		u.TotalTokens <= maxAppCount && u.TotalTokens == u.InputTokens+u.OutputTokens &&
+		(u.CacheReadTokens == nil || (*u.CacheReadTokens >= 0 && *u.CacheReadTokens <= u.InputTokens))
+}
+
+func anthropicUsage(counts map[string]json.RawMessage) *Usage {
+	var u Usage
+	if !decodeAppCount(counts["input_tokens"], &u.InputTokens) ||
+		!decodeAppCount(counts["output_tokens"], &u.OutputTokens) {
+		return nil
+	}
+	// Messages reports uncached input separately. Include cache writes and reads once.
+	for _, key := range []string{"cache_read_input_tokens", "cache_creation_input_tokens"} {
+		raw := counts[key]
+		if raw == nil || string(raw) == "null" {
+			continue
+		}
+		var n int64
+		if !decodeAppCount(raw, &n) {
+			return nil
+		}
+		u.InputTokens += n
+		if key == "cache_read_input_tokens" {
+			u.CacheReadTokens = &n
+		}
+	}
+	if raw := counts["server_tool_use"]; raw != nil {
+		var tools map[string]json.RawMessage
+		if json.Unmarshal(raw, &tools) != nil {
+			return nil
+		}
+		for _, value := range tools {
+			var n int64
+			if !decodeAppCount(value, &n) || n != 0 {
+				return nil
+			}
+		}
+	}
+	u.TotalTokens = u.InputTokens + u.OutputTokens
+	return &u
+}
+
+func openAIUsage(counts map[string]json.RawMessage, strict bool) *Usage {
+	var u Usage
+	if !decodeAppCount(counts["prompt_tokens"], &u.InputTokens) ||
+		!decodeAppCount(counts["completion_tokens"], &u.OutputTokens) {
+		return nil
+	}
+	if total := counts["total_tokens"]; total == nil && !strict {
+		u.TotalTokens = u.InputTokens + u.OutputTokens
+	} else if !decodeAppCount(total, &u.TotalTokens) {
+		return nil
+	}
+	// Chat Completions already includes cache hits in prompt_tokens.
+	var details map[string]json.RawMessage
+	if raw := counts["prompt_tokens_details"]; raw != nil && json.Unmarshal(raw, &details) != nil {
+		return nil
+	}
+	if raw := details["cached_tokens"]; raw != nil && string(raw) != "null" {
+		var cached int64
+		if !decodeAppCount(raw, &cached) {
+			return nil
+		}
+		u.CacheReadTokens = &cached
+	}
+	if raw := counts["prompt_cache_hit_tokens"]; raw != nil {
+		var hits int64
+		if !decodeAppCount(raw, &hits) || (u.CacheReadTokens != nil && hits != *u.CacheReadTokens) {
+			return nil
+		}
+		u.CacheReadTokens = &hits
+	}
+	if raw := counts["prompt_cache_miss_tokens"]; raw != nil {
+		var misses int64
+		if !decodeAppCount(raw, &misses) || u.CacheReadTokens == nil || misses+*u.CacheReadTokens != u.InputTokens {
+			return nil
+		}
+	}
+	return &u
+}
+
+func parseAnthropicResponse(body []byte, policy receiptPolicy) (ModelResponse, error) {
+	var fields map[string]json.RawMessage
+	var content []struct {
+		Type  string         `json:"type"`
+		Text  string         `json:"text"`
+		ID    string         `json:"id"`
+		Name  string         `json:"name"`
+		Input map[string]any `json:"input"`
+	}
+	if json.Unmarshal(body, &fields) != nil || json.Unmarshal(fields["content"], &content) != nil || content == nil {
 		return ModelResponse{}, &AppError{Code: ErrInvalidOutput, Detail: "anthropic response"}
 	}
 	var textParts []string
 	var calls []ModelToolCall
-	for i, block := range parsed.Content {
+	for i, block := range content {
 		switch block.Type {
 		case "text":
 			if block.Text != "" {
@@ -525,27 +704,12 @@ func parseAnthropicResponse(body []byte) (ModelResponse, error) {
 		}
 	}
 
-	if err := checkModelStopReason(parsed.StopReason, len(calls) > 0); err != nil {
+	if err := checkModelStopReason(fields["stop_reason"], len(calls) > 0); err != nil {
 		return ModelResponse{}, err
 	}
-	var usage *Usage
-	if u := parsed.Usage; u != nil {
-		inputTokens := u.InputTokens
-		var cacheRead *int64
-		if u.CacheReadInputTokens != nil {
-			v := *u.CacheReadInputTokens
-			inputTokens += v
-			cacheRead = &v
-		}
-		if u.CacheCreationInputTokens != nil {
-			inputTokens += *u.CacheCreationInputTokens
-		}
-		usage = &Usage{
-			InputTokens:     inputTokens,
-			OutputTokens:    u.OutputTokens,
-			TotalTokens:     inputTokens + u.OutputTokens,
-			CacheReadTokens: cacheRead,
-		}
+	usage, err := policy.read(fields, true)
+	if err != nil {
+		return ModelResponse{}, err
 	}
 	return ModelResponse{
 		Text:      strings.Join(textParts, ""),
@@ -554,36 +718,28 @@ func parseAnthropicResponse(body []byte) (ModelResponse, error) {
 	}, nil
 }
 
-func parseOpenAIResponse(body []byte) (ModelResponse, error) {
-	var parsed struct {
-		Choices []struct {
-			FinishReason json.RawMessage `json:"finish_reason"`
-			Message      struct {
-				Content   *string `json:"content"`
-				Refusal   string  `json:"refusal"`
-				ToolCalls []struct {
-					ID       string `json:"id"`
-					Type     string `json:"type"`
-					Function struct {
-						Name      string `json:"name"`
-						Arguments string `json:"arguments"`
-					} `json:"function"`
-				} `json:"tool_calls"`
-			} `json:"message"`
-		} `json:"choices"`
-		Usage *struct {
-			PromptTokens        int64 `json:"prompt_tokens"`
-			CompletionTokens    int64 `json:"completion_tokens"`
-			TotalTokens         int64 `json:"total_tokens"`
-			PromptTokensDetails *struct {
-				CachedTokens *int64 `json:"cached_tokens"`
-			} `json:"prompt_tokens_details"`
-		} `json:"usage"`
+func parseOpenAIResponse(body []byte, policy receiptPolicy) (ModelResponse, error) {
+	var fields map[string]json.RawMessage
+	var choices []struct {
+		FinishReason json.RawMessage `json:"finish_reason"`
+		Message      struct {
+			Content   *string `json:"content"`
+			Refusal   string  `json:"refusal"`
+			ToolCalls []struct {
+				ID       string `json:"id"`
+				Type     string `json:"type"`
+				Function struct {
+					Name      string `json:"name"`
+					Arguments string `json:"arguments"`
+				} `json:"function"`
+			} `json:"tool_calls"`
+		} `json:"message"`
 	}
-	if err := json.Unmarshal(body, &parsed); err != nil || len(parsed.Choices) == 0 {
+	if json.Unmarshal(body, &fields) != nil || json.Unmarshal(fields["choices"], &choices) != nil ||
+		len(choices) == 0 || (policy.strict && len(choices) != 1) {
 		return ModelResponse{}, &AppError{Code: ErrInvalidOutput, Detail: "openai response"}
 	}
-	choice := parsed.Choices[0]
+	choice := choices[0]
 	msg := choice.Message
 	if msg.Refusal != "" {
 		return ModelResponse{}, &AppError{Code: ErrInvalidOutput, Detail: "model response refused or filtered"}
@@ -616,23 +772,9 @@ func parseOpenAIResponse(body []byte) (ModelResponse, error) {
 			Args: args,
 		})
 	}
-	var usage *Usage
-	if u := parsed.Usage; u != nil {
-		total := u.TotalTokens
-		if total == 0 {
-			total = u.PromptTokens + u.CompletionTokens
-		}
-		var cacheRead *int64
-		if u.PromptTokensDetails != nil && u.PromptTokensDetails.CachedTokens != nil {
-			v := *u.PromptTokensDetails.CachedTokens
-			cacheRead = &v
-		}
-		usage = &Usage{
-			InputTokens:     u.PromptTokens,
-			OutputTokens:    u.CompletionTokens,
-			TotalTokens:     total,
-			CacheReadTokens: cacheRead,
-		}
+	usage, err := policy.read(fields, false)
+	if err != nil {
+		return ModelResponse{}, err
 	}
 	return ModelResponse{
 		Text:      text,
@@ -953,7 +1095,9 @@ func (a *Agent) Run(ctx context.Context, input string, principal Principal) (Age
 			}
 			return AgentResult{}, &AppError{Code: ErrModelUnavailable}
 		}
-		usageAgg.add(resp.Usage)
+		if err := usageAgg.add(resp.Usage); err != nil {
+			return AgentResult{}, err
+		}
 
 		if len(resp.ToolCalls) == 0 {
 			if !nonempty(resp.Text) {
@@ -1022,46 +1166,37 @@ func (a *Agent) Run(ctx context.Context, input string, principal Principal) (Age
 }
 
 type usageAccumulator struct {
-	seen          int
-	inputTokens   int64
-	outputTokens  int64
-	totalTokens   int64
-	cacheReadAll  bool
-	cacheReadSum  int64
-	initializedCR bool
+	total            Usage
+	incomplete       bool
+	cacheReadMissing bool
 }
 
-func (u *usageAccumulator) add(item *Usage) {
-	if item == nil {
-		return
+func (u *usageAccumulator) add(item *Usage) error {
+	if u.incomplete || !validModelUsage(item) {
+		u.incomplete = true
+		return nil
 	}
-	u.seen++
-	u.inputTokens += item.InputTokens
-	u.outputTokens += item.OutputTokens
-	u.totalTokens += item.TotalTokens
-	if !u.initializedCR {
-		u.initializedCR = true
-		u.cacheReadAll = true
+	if u.total.TotalTokens+item.TotalTokens > maxAppCount {
+		return &AppError{Code: ErrInvalidOutput, Detail: "model usage exceeds safe integer range"}
 	}
+	u.total.InputTokens += item.InputTokens
+	u.total.OutputTokens += item.OutputTokens
+	u.total.TotalTokens += item.TotalTokens
 	if item.CacheReadTokens == nil {
-		u.cacheReadAll = false
-	} else if u.cacheReadAll {
-		u.cacheReadSum += *item.CacheReadTokens
+		u.cacheReadMissing = true
+		u.total.CacheReadTokens = nil
+	} else if !u.cacheReadMissing {
+		if u.total.CacheReadTokens == nil {
+			u.total.CacheReadTokens = new(int64)
+		}
+		*u.total.CacheReadTokens += *item.CacheReadTokens
 	}
+	return nil
 }
 
 func (u *usageAccumulator) finalize() *Usage {
-	if u.seen == 0 {
+	if u.incomplete || u.total.TotalTokens == 0 {
 		return nil
 	}
-	out := &Usage{
-		InputTokens:  u.inputTokens,
-		OutputTokens: u.outputTokens,
-		TotalTokens:  u.totalTokens,
-	}
-	if u.cacheReadAll {
-		v := u.cacheReadSum
-		out.CacheReadTokens = &v
-	}
-	return out
+	return &u.total
 }

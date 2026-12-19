@@ -43,6 +43,10 @@ go run ./examples/inprocess
 
 Built-in adapters validate explicit completion reasons. For older gateways that omit this field, the existing text or tool-call behavior is preserved. Truncated, refused, filtered, null or unrecognized completions return `INVALID_OUTPUT` before the Agent accepts text or invokes tools from that turn. The public `ModelResponse` shape is unchanged.
 
+**Direct model receipts (current source).** Set `StrictReceipts: true` on `DeepSeekModel` or `OpenAIModel` to check each response before accepting text or invoking tools. Missing `usage` returns `MISSING_RECEIPT`. A missing or unexpected `model`, invalid counts, inconsistent totals or output above the request limit return `INVALID_OUTPUT`. The expected ID defaults to the requested model. For a versioned alias, set the complete allowlist with `ResponseModels: dshapp.AllowedResponseModels("approved-model-v2")`. An explicit list always enforces ID checks.
+
+By default, older endpoints may omit the model ID or usage. If any turn lacks usable counts, `AgentResult.Usage` is `nil`. If only a cache read count is missing, `CacheReadTokens` is `nil`. Messages input includes cache reads and writes. Chat Completions already includes cache hits in prompt tokens, including DeepSeek hits.
+
 ```go
 who := dshapp.Principal{Tenant: "shop", User: "lin"}
 
@@ -317,6 +321,8 @@ go run ./examples/inprocess
 - **身份与业务工具（`runtime.go`、`tool.go`）**：`Principal{Tenant, User}` 与 `ValidatePrincipal`（空值或纯空白返回 `DENIED`）；`NewTool` 对参数做有界 JSON Schema 严格校验，在 `Execute` 前后双重触发 `CheckAccess`（防 TOCTOU 撤权），限制输出上限 64 KB，并彻底屏蔽内部敏感错误泄漏。
 - **进程内模型与 Agent（`agent.go`）**：支持 `DeepSeekModel`（Anthropic 兼容 `/anthropic/v1/messages`）、`OpenAIModel`（非回环强制 HTTPS + API Key）与 `ScriptedModel`。`NewAgent` 原生执行工具调用循环、校验工具白名单与 `RequiredTools` 回执、限制 `MaxModelCalls`，并在返回前复核 `CheckAccess`。
 - **模型完成原因**。旧网关完全省略完成原因字段时沿用原有逻辑。内置模型遇到截断、过滤、拒答、显式空值或未知的完成原因时返回 `INVALID_OUTPUT`，本轮文本与工具调用均被丢弃。Go 的 `ModelResponse` 字段不变。
+- **直连模型回执（当前源码）**。在 `DeepSeekModel` 或 `OpenAIModel` 设置 `StrictReceipts: true`，每轮采纳文本或执行工具前核验回执。缺少 `usage` 返回 `MISSING_RECEIPT`。模型 ID 缺失或不符、计数无效、总量矛盾或输出超限返回 `INVALID_OUTPUT`。默认按请求模型名精确匹配。若供应商返回版本别名，可用 `ResponseModels: dshapp.AllowedResponseModels("approved-model-v2")` 指定完整允许列表，设置后始终核验 ID。
+- **用量汇总**。默认兼容省略模型 ID 或用量的旧端点。任一轮缺少有效用量时，`AgentResult.Usage` 为 `nil`。仅缺缓存读取数时，`CacheReadTokens` 为 `nil`。Messages 输入计入缓存读取和创建，Chat Completions 的输入已含缓存命中，DeepSeek 命中数不重复累加。
 - **可选本机 DSH 子进程桥接（`dsh_bridge.go`）**：`StartDSHBridge` / `RunWithDSHBridge` 启动临时 `127.0.0.1:0` 回环服务与随机单次令牌，`/invoke` 直接回调 Go 进程内 `Tool.Invoke`，模型代理将真实 API Key 严格保留在 Go 宿主内，与 TypeScript 保持一致的宿主-子进程隔离契约。
 - **知识库与引用问答（`knowledge.go`）**：`TextKnowledge` / `MarkdownKnowledge`（租户与读者 ACL 隔离、`expectedRevision` 乐观并发、中文双字 bigram + 词项分词）；`AskKnowledge` 严格校验 JSON 引用并在返回前（及 `ValidateAnswer` 之后）通过 `Reload` / `AssertSources` 复核所有上下文段落。
 - **持久化审批与回执对账（`durable.go`）**：`CheckpointStore` + 线程安全 CAS `MemoryCheckpointStore`、`NewDurableWorkflow`（`.Step` / `.Approval` / `.Start` / `.Review` / `.Resume` / `.Retry` / `.Reconcile` / `.Status` / `.Result`），支持 SHA-256 `plan` 摘要、确定性 `IdempotencyKey`、恢复时复核历史审批决策，以及 `ReconcileOnError` + `ReadReceipt` 对账。

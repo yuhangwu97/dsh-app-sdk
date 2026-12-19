@@ -7,7 +7,7 @@ import type { TenantQuota } from '../governance/quota.js'
 import { evidenceSchema, historyKnowledge, resultEvidence, verifyHistoryEvidence, type KnowledgeEvidence } from '../knowledge/evidence.js'
 import { taskHttpHandler } from './http.js'
 import { createCore as createApp } from './app-core.js'
-import { createToolApprovals, type ToolApprovalResult } from '../orchestration/tool-approval.js'
+import { createToolApprovals, type ApprovalStatus, type ToolApprovalResult } from '../orchestration/tool-approval.js'
 import type { AppOutcome } from './app-events.js'
 import type { ComposedConfig } from './composed.js'
 import { createAppContext } from './production-context.js'
@@ -117,6 +117,13 @@ function decode(raw: string, scope: string, version: string) {
 const approvalLinks = new WeakMap<object, (owner: Principal, id: string) => Promise<string | undefined>>()
 export function taskApproval(tasks: object, owner: Principal, id: string) {
   return approvalLinks.get(tasks)?.(owner, id)
+}
+
+// Keep the authorized approval snapshot for the conversation projection only.
+// The public task endpoint retains its existing terminal shape without a runId.
+const turnApprovals = new WeakMap<AppTaskStatus, ApprovalStatus>()
+export function taskProgressForTurn(status: AppTaskStatus) {
+  return turnApprovals.get(status)
 }
 
 // A conversation can supply the persisted turn input as a candidate for query-only sources.
@@ -232,15 +239,18 @@ export function createAppTasks(config: ComposedConfig, options: AppTaskOptions) 
       // Keep the original link on disk so later reads always observe revocation. This
       // projection never executes the tool, delivers a second time or overwrites a receipt.
       if (!approvals) return { taskId, status: row.status, runId }
-      let approvalStatus
+      let progress
       try {
-        approvalStatus = (await host(() => approvals.status(runId, owner, check))).status
+        progress = await host(() => approvals.status(runId, owner, check))
       } catch (error) {
         throw new AppError(error instanceof AppError ? error.code : 'RUNTIME_FAILED')
       }
-      if (approvalStatus === 'pending_approval') return { taskId, status: row.status, runId }
-      if (approvalStatus === 'running') return { taskId, status: row.status, runId, approvalStatus }
-      return { taskId, status: approvalStatus === 'completed' ? 'completed' : 'failed', approvalStatus }
+      const approvalStatus = progress.status
+      const projected: AppTaskStatus = approvalStatus === 'pending_approval' ? { taskId, status: row.status, runId }
+        : approvalStatus === 'running' ? { taskId, status: row.status, runId, approvalStatus }
+        : { taskId, status: approvalStatus === 'completed' ? 'completed' : 'failed', approvalStatus }
+      turnApprovals.set(projected, progress)
+      return projected
     }
 
     return { key, scope, owner, check, load, view }

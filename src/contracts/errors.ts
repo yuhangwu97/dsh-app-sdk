@@ -29,3 +29,18 @@ export class AppError extends Error {
     this.name = 'AppError'
   }
 }
+
+/** Internal proof of a journaled terminal failure. A code or an error from a
+ * different dispatch cannot settle a running claim. */
+export class FailedReceipt extends AppError {
+  readonly #execution: object
+
+  constructor(execution: object) {
+    super('TOOL_FAILED')
+    this.#execution = execution
+  }
+
+  static matches(error: unknown, execution: object) {
+    return typeof error === 'object' && error !== null && #execution in error && error.#execution === execution
+  }
+}

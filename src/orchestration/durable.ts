@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
-import { AppError } from '../contracts/errors.js'
+import { AppError, FailedReceipt } from '../contracts/errors.js'
 import { identity, type Principal } from '../contracts/principal.js'
 import type { CheckpointStore } from '../contracts/storage.js'
 import type { Review } from './checkpoint.js'
@@ -39,7 +39,7 @@ export type DurableProgress = { step: string; attempt: number } & (
 
 type StepOptions<N> = {
   idempotent?: boolean
-  /** Keep a thrown call or invalid output running until explicit receipt reconciliation. */
+  /** Keep uncertain failures running until explicit receipt reconciliation. */
   reconcileOnError?: boolean
   /** Read authoritative downstream state. Return null while the outcome is uncertain. */
   readReceipt?: (ctx: DurableContext) => MaybePromise<
@@ -352,17 +352,27 @@ export function durableWorkflow<I>(options: DurableOptions): DurableWorkflow<I, 
           const claim = await save(saved.raw, { ...row, status: 'running', attempt })
           await checkAccess()
           let result: Row
+          const execution = context(claim.row, checkAccess)
           try {
-            const state = snapshot(
-              await node.run(structuredClone(row.state), context(claim.row, checkAccess)),
-            )
+            const state = snapshot(await node.run(structuredClone(row.state), execution))
             result = completed(claim.row, state)
-          } catch {
-            // Even a failed call may have changed external state. Never retry it automatically.
+          } catch (error) {
             if (node.reconcileOnError) {
-              await checkAccess()
-              saved = claim
-              break
+              // A nested connector may have used the same execution context. Only
+              // this step's own readReceipt can confirm its journal reached failed.
+              let confirmed = false
+              if (FailedReceipt.matches(error, execution) && node.readReceipt) {
+                await checkAccess()
+                try {
+                  const receipt = receiptSpec.safeParse(await node.readReceipt(context(claim.row, checkAccess)))
+                  confirmed = receipt.success && receipt.data.status === 'failed'
+                } catch { /* Unknown outcomes keep the original execution claim. */ }
+              }
+              if (!confirmed) {
+                await checkAccess()
+                saved = claim
+                break
+              }
             }
             result = { ...claim.row, status: 'failed' }
           }

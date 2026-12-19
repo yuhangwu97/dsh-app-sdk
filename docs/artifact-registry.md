@@ -35,7 +35,8 @@ cat > "$RUN_DIR/archive-routes.json" <<'JSON'
   "routes": [
     {
       "id": "flash", "name": "DeepSeek Flash", "protocol": "deepseek",
-      "model": "deepseek-flash", "apiKeyEnv": "DSH_MODEL_KEY_DEEPSEEK"
+      "model": "deepseek-flash", "apiKeyEnv": "DSH_MODEL_KEY_DEEPSEEK",
+      "responseModels": ["deepseek-flash", "deepseek-v4.1-flash", "deepseek-v4.1-flash-1214"]
     },
     {
       "id": "pro", "name": "DeepSeek Pro", "protocol": "openai",
@@ -50,6 +51,10 @@ DSH_ARCHIVE_ROUTES_FILE="$(realpath "$RUN_DIR/archive-routes.json")"
 ```
 
 路由文件须归服务运行用户所有，`DSH_ARCHIVE_ROUTES_FILE` 须为绝对规范路径。`apiKeyEnv` 写变量名。由私有运行环境向服务进程注入获权的 `DSH_MODEL_KEY_DEEPSEEK`，禁止在命令行粘贴密钥、回显凭据或写入路由文件。模型只接收制品文件名、公开用途和范围。提交表单前确认这三项可发送且云模型调用已获授权。
+
+示例的 `responseModels` 限定服务接受的响应模型标识。部署时请按获准路由核实并替换。需要启用预算时，在路由文件顶层增加 `"budget": {"period":"archive-01","ceiling":20000,"reserve":20000}`，并在每个路由上配置 `"rates": {"inputPerMillion":2,"outputPerMillion":4,"cachedInputPerMillion":1}`。这里使用演示费率，单位为元／百万 Token。周期额度和单次预占为百万分之一元。相同周期固定额度策略，原单恢复沿用原周期和同一 SQLite。
+
+申请人用 Go 或 Python 读取会话的 `turn.metering`。预算与审批结果分别记录。模型请求尚未派发且确认失败时，预算会从 `held` 结为 `billed`，金额为 0，保留原请求号。可先在未注入模型密钥时提交一笔，再在同一数据库、同一周期配置密钥提交新申请，核对后一笔能预占全部额度。收到有效用量时按配置费率转为 `estimated`，实际结算以供应商账单为准。已经派发但结果不确定的请求保留待核金额。制品库拒绝归档不影响已经消耗的模型用量。
 
 按本机手册第 2 节生成两个会话文件和审批查询头。为本流程选定一个空闲的固定回环端口，执行 `read` 后输入该端口。使用独立的 SQLite 文件，记录服务实际打印的入口。
 
@@ -112,6 +117,19 @@ JSON
 2. 在审批人终端执行 `read -r APPROVAL_TURN`，输入原 `turnId`。第一组执行 `pyconv review artifact-archive "$APPROVAL_TURN" applicant approve`，第二组使用 `goconv` 执行同一命令。审批接口返回的 `turns` 为空。手工回查 `/v1/review` 中原审批为 `running`，原申请仍为 `pending_approval`，尚未生成完成回执。按第 5 节确认同一 manifest 已可读取，SQLite 中该派发为 `unknown`。
 3. 等审批调用结束后，在服务终端按 `Ctrl+C`，退出后按第 2 节重启。保留同一 SQLite、Registry 仓库和数据、路由文件、原 `.tgz`、会话文件和固定端口。仅恢复回执时无需模型密钥。通过原入口回读同一 `turnId` 与 `runId`，确认审批仍为 `running`，再用原 `reviewer` 核对回执。第一组执行 `goconv review artifact-archive "$APPROVAL_TURN" applicant reconcile`，第二组使用 `pyconv`。核验读取原 manifest，校验绑定、配置 blob 和制品 blob。缺少匹配证据时先核对原单和库，保留未结状态。
 4. 用原申请人会话回读，确认同一回合为 `completed`，对照回执及第 5 节独立下载。完成后，用本组另一个客户端以同一审批人再发一次 `reconcile`，然后对同一原单重复 `approve`。再次回读，核对仍只有一条派发记录，幂等键、`runId`、`recordedAt`、绑定及 manifest 摘要均相同。
+
+### 中断和明确拒绝
+
+申请人从 `turn.approval` 读取进度。审批人可从 `GET /v1/review` 查看同一原单的 `nextAction` 和 `canResume`。查看状态不会触发执行。操作仍使用原审批人自己的会话和原 `turnId`。
+
+| 状态 | 处理 |
+| --- | --- |
+| `approved` | 已记录批准、尚未领取执行权。原审批人发送 `reconcile` 或再次 `approve`，重新验权后领取执行权。 |
+| `reconciling` | 已领取执行权。用 `reconcile` 核对原回执，不会重新上传。 |
+| `completed` | 读取 `turn.receipt.reference`、`digest` 和 `target`，分别核对清单摘要、制品摘要和目标仓库。 |
+| `failed_final` | 读取 `turn.receipt.code`（如果有）。失败终态不可重派。 |
+
+使用只读的独立 Registry 时，若第一次申请上传会话的 POST 返回 405 并给出 Registry v2 标头和只读的 Allow 列表，示例将这次确定拒绝与当前派发绑定，记录 `REGISTRY_READ_ONLY`。业务侧尚未发送任何 blob 或清单。若此时进程在保存审批状态前退出，重启后用 `reconcile` 即可从派发记录恢复失败。超时、404、后续上传中断等都不会被这个分支判为只读拒绝。
 
 ## 5. 独立核对 Registry 和 SQLite
 

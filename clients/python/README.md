@@ -78,6 +78,10 @@ print(result.text, result.receipts, result.model_calls, result.usage)
 - `ScriptedModel` enables deterministic offline CI and unit testing.
 - Built-in adapters validate explicit completion reasons. For older gateways that omit this field, the existing text or tool-call behavior is preserved. Truncated, refused, filtered, null or unrecognized completions raise `AppError("INVALID_OUTPUT")` before the Agent accepts text or invokes tools from that turn. Existing custom models can keep their default completion behavior.
 
+**Direct model receipts (current source).** Pass `strict_receipts=True` to `DeepSeekModel` or `OpenAIModel` to check each response before accepting text or invoking tools in `run` and `arun`. Missing `usage` raises `AppError("MISSING_RECEIPT")`. A missing or unexpected `model`, invalid counts, inconsistent totals or output above the request limit raise `AppError("INVALID_OUTPUT")`. The expected ID defaults to the requested model. For a versioned alias, pass the complete allowlist with `response_models=("approved-model-v2",)`. An explicit list always enforces ID checks.
+
+By default, older endpoints may omit the model ID or usage. If any turn lacks usable counts, `result.usage` is `None`. If only a cache read count is missing, `cacheReadTokens` is `None`. Messages input includes cache reads and writes. Chat Completions already includes cache hits in prompt tokens, including DeepSeek hits.
+
 ### Optional local DSH loopback bridge (`DSHBridgeServer`)
 
 When integrating a local DSH plugin subprocess, `DSHBridgeServer` binds an ephemeral `127.0.0.1:0` server with per-run UUID bearer tokens for `/invoke` (dispatching straight into Python `tool.invoke`) and a model proxy so real model API keys never leave Python:
@@ -332,6 +336,8 @@ python3 clients/python/examples/inprocess.py
 - **身份与受权业务工具（`runtime.py`）**：`Principal(tenant, user)` 与 `identity()` 拒绝空身份（`AppError("DENIED")`）；`tool(...)` 支持同步与异步 `authorize` / `execute`，严格校验有界 JSON Schema（最大深度 4、单对象最多 32 键、总计最多 64 键、禁止开放对象），执行前后双向 TOCTOU `check_access` 复核，输出上限 64 KB，零异常细节泄露。
 - **进程内模型与 Agent 运行时（`agent.py`）**：内置 `DeepSeekModel`、`OpenAIModel`（非回环地址强制 HTTPS 与服务端密钥）与 `ScriptedModel`（离线确定性测试）。`create_agent(...)` 提供同步 `agent.run(...)` 与异步 `await agent.arun(...)`，在纯 Python 进程内执行工具调用循环、白名单校验、`required_tools` 回执校验、`max_model_calls` 上限与超时/取消控制。
 - **模型完成原因**。旧网关完全省略完成原因字段时沿用原有逻辑。内置模型遇到截断、过滤、拒答、显式空值或未知的完成原因时抛出 `AppError("INVALID_OUTPUT")`，本轮文本与工具调用均被丢弃。既有自定义模型可沿用原先的默认行为。
+- **直连模型回执（当前源码）**。在 `DeepSeekModel` 或 `OpenAIModel` 传入 `strict_receipts=True`，`run` 与 `arun` 每轮采纳文本或执行工具前核验回执。缺少 `usage` 抛出 `AppError("MISSING_RECEIPT")`。模型 ID 缺失或不符、计数无效、总量矛盾或输出超限抛出 `AppError("INVALID_OUTPUT")`。默认按请求模型名精确匹配。若供应商返回版本别名，可用 `response_models=("approved-model-v2",)` 指定完整允许列表，设置后始终核验 ID。
+- **用量汇总**。默认兼容省略模型 ID 或用量的旧端点。任一轮缺少有效用量时，`result.usage` 为 `None`。仅缺缓存读取数时，`cacheReadTokens` 为 `None`。Messages 输入计入缓存读取和创建，Chat Completions 的输入已含缓存命中，DeepSeek 命中数不重复累加。
 - **可选本地 DSH 回环桥接（`DSHBridgeServer`）**：绑定临时 `127.0.0.1:0` 端口与单次运行 UUID Bearer 令牌，暴露 `/invoke`（直接派发至 Python 进程内 `tool.invoke`）及模型代理（真实 API Key 永不离开 Python 进程），与 TypeScript 保持一致的宿主-子进程隔离契约。
 - **进程内知识库与带引用问答（`knowledge.py`）**：`text_knowledge` 与 `markdown_knowledge`（租户 + 读者 ACL、乐观 `expected_revision` 冲突检测、与 TypeScript `keywords()` 一致的汉字二元切词 + 词元分词）；`ask_knowledge` / `aask_knowledge` 强制 JSON 引用校验并在生成与自定义校验器后执行 TOCTOU `reload()` / `assert_sources()` 复核。
 - **进程内持久化审批与回执对账（`durable.py`）**：线程安全 `MemoryCheckpointStore`（CAS）与 `durable_workflow`（`.step`、`.approval`、`.start`、`.review`、`.resume`、`.retry`、`.reconcile`、`.status`、`.result` 及完整 `a*` 异步方法），内置 SHA-256 `plan` 摘要、确定性 `idempotency_key`、错误留存 `reconcile_on_error` + `read_receipt` 对账，以及恢复时的历史审批复核。

@@ -3,7 +3,7 @@ import { constants } from 'node:fs'
 import { lstat, open, realpath } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { z } from '@yuhangwu97/dsh-app-sdk/app'
-import { createModelGateway } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { createModelGateway, createStudioBudget } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const app = 'artifact-archive'
 const principal = Object.freeze({ tenant: 'local', user: 'applicant' })
@@ -11,6 +11,9 @@ const maxRoutesBytes = 64 * 1024
 const zeroRates = { inputPerMillion: 0, outputPerMillion: 0 }
 
 const routesSchema = z.strictObject({
+  budget: z.strictObject({
+    period: z.string().min(1).max(160), ceiling: z.int().positive(), reserve: z.int().positive(),
+  }).optional(),
   routes: z.array(z.looseObject({
     apiKeyEnv: z.string().regex(/^DSH_MODEL_KEY_[A-Z0-9_]+$/),
     apiKey: z.never().optional(),
@@ -18,6 +21,7 @@ const routesSchema = z.strictObject({
   })).min(1).max(32),
 })
 const inputSchema = z.object({
+  turnId: z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/),
   routeId: z.string(),
   artifact: z.object({
     name: z.string().refine(name => name.trim() && Buffer.byteLength(name) <= 255 && !/[\\/\p{C}]/u.test(name)),
@@ -116,6 +120,9 @@ export async function createArchiveModels() {
   const config = routesSchema.safeParse(await readRoutesFile())
   if (!config.success) throw new ArchiveModelError('invalid_routes_config')
 
+  const { budget } = config.data
+  if (budget && config.data.routes.some(route => !route.rates))
+    throw new ArchiveModelError('missing_rates')
   const configuredKeys = new Set()
   const routes = config.data.routes.map(({ apiKeyEnv, apps = [app], rates = zeroRates, ...route }) => {
     const key = process.env[apiKeyEnv]
@@ -127,6 +134,10 @@ export async function createArchiveModels() {
   try { gateway = createModelGateway({ tenant: principal.tenant, routes }) }
   catch { throw new ArchiveModelError('invalid_routes_config') }
 
+  let ledger, store
+  const nodeId = 'archive-assessment'
+  const revision = 1
+  const meterKey = turnId => 'artifact-archive.meter.v1.' + turnId
   const providers = new Map(gateway.providers.map(provider => [provider.id, provider]))
   function providerFor(id) {
     const provider = providers.get(id)
@@ -135,6 +146,26 @@ export async function createArchiveModels() {
   }
 
   return {
+    connect(checkpoints) {
+      if (store) throw new ArchiveModelError('already_connected')
+      if (budget) {
+        ledger = createStudioBudget({ tenant: principal.tenant, store: checkpoints, providers: gateway.providers, budget })
+        for (const provider of ledger.providers) providers.set(provider.id, provider)
+      }
+      store = checkpoints
+    },
+    async metering(turnId) {
+      const raw = await store.read(meterKey(turnId))
+      if (!raw) return null
+      const { requestId, model, period, usage } = JSON.parse(raw)
+      const entry = ledger && period === budget.period && await ledger.receipt({ app, requestId, revision, nodeId })
+      const result = { requestId, model, ...(usage && { usage }) }
+      if (entry) result.budget = {
+        status: entry.billed !== null ? 'billed' : entry.estimated !== null ? 'estimated' : 'held',
+        amount: entry.billed ?? entry.estimated ?? entry.reserve,
+      }
+      return result
+    },
     options: gateway.providers.map(({ id, name }) => ({ value: id, label: name })),
     binding(id) {
       const binding = providerFor(id).knowledgeBinding(app)
@@ -144,19 +175,28 @@ export async function createArchiveModels() {
     async assess(args) {
       const parsed = inputSchema.safeParse(args)
       if (!parsed.success) throw new ArchiveModelError('invalid_input')
-      const { routeId, artifact: { name }, purpose, scope, signal, checkAccess } = parsed.data
+      const { turnId, routeId, artifact: { name }, purpose, scope, signal, checkAccess } = parsed.data
       const provider = providerFor(routeId)
       if (signal.aborted) throw new ArchiveModelError('canceled')
       const requestId = randomUUID()
+      const identity = { requestId, model: provider.model, period: budget?.period }
+      const key = meterKey(turnId)
+      const claim = JSON.stringify(identity)
+      // Bind the billable call before dispatch. Recovery never asks the model a second time.
+      await checkAccess()
+      if (!await store.compareAndSwap(key, null, claim)) throw new ArchiveModelError('duplicate_assessment')
       try {
         const result = await provider.execute({
-          principal, app, requestId, nodeId: 'archive-assessment', signal, checkAccess,
+          principal, app, requestId, nodeId, signal, checkAccess,
           instruction: instructions, input: JSON.stringify({ artifact: { name }, purpose, scope }),
           responseFormat: 'json',
-        })
-        if (signal.aborted) throw new ArchiveModelError('canceled')
+        }, { revision, id: requestId })
         const usage = usageSchema.safeParse(result.usage)
         if (!usage.success) throw new ArchiveModelError(result.usage == null ? 'missing_usage' : 'invalid_usage')
+        // Invalid decision JSON or a later business failure must not erase consumed tokens.
+        if (!await store.compareAndSwap(key, claim, JSON.stringify({ ...identity, usage: usage.data })))
+          throw new ArchiveModelError('metering_conflict')
+        if (signal.aborted) throw new ArchiveModelError('canceled')
         const decision = decisionSchema.safeParse(parseJson(result.text, 'invalid_decision_json'))
         if (!decision.success) throw new ArchiveModelError('invalid_decision')
         for (const key of configuredKeys) {

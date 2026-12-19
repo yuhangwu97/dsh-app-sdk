@@ -32,6 +32,8 @@ export type ToolReview = { decision: 'approve' | 'reject' | 'reconcile'; signal?
 export type ToolApprovalResult = {
   runId: string
   status: 'completed' | 'running' | 'failed' | 'rejected'
+  /** Approved but unclaimed. Only the original reviewer may resume it. */
+  canResume?: boolean
 }
 
 export type ApprovalStatus = ToolApprovalResult | { runId: string; status: 'pending_approval' }
@@ -233,8 +235,8 @@ export function createToolApprovals({
     if (user !== owner.user) throw new AppError('DENIED')
     const state = await workflow(owner, tool, runId, checkAccess).status(runId, owner)
     await checkAccess()
-    return { runId, status: state.status === 'pending' ? 'pending_approval'
-      : state.status === 'ready' ? 'running' : state.status }
+    if (state.status === 'ready') return { runId, status: 'running', canResume: true }
+    return { runId, status: state.status === 'pending' ? 'pending_approval' : state.status }
   }
 
   async function resume(
@@ -255,14 +257,15 @@ export function createToolApprovals({
     if (state.status === 'pending') {
       if (decision === 'reconcile') return invalid()
       state = await flow.review(runId, owner, { reviewer, decision, step: 'review' }, signal)
+    } else if (state.status === 'ready' && decision !== 'reject') {
+      // The original reviewer can recover a committed decision. Resume rechecks the
+      // saved approval and claims the unstarted step atomically before dispatch.
+      state = await flow.resume(runId, owner, signal)
     } else if (decision === 'reconcile') {
       if (state.status === 'running')
         state = await flow.reconcile(runId, owner, { step: state.step, attempt: state.attempt }, signal)
     } else if ((decision === 'reject') !== (state.status === 'rejected')) {
       return invalid()
-    } else if (state.status === 'ready') {
-      // Review was committed but the process stopped before taking the execution claim.
-      state = await flow.resume(runId, owner, signal)
     }
     signal?.throwIfAborted()
     if (state.status === 'pending' || state.status === 'ready') return invalid()

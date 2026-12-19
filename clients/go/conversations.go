@@ -35,6 +35,40 @@ type ConversationTurn struct {
 	RunID     string                `json:"runId,omitempty"`
 	TaskID    string                `json:"taskId,omitempty"`
 	Citations []Citation            `json:"citations,omitempty"`
+	Approval  *ConversationApproval `json:"approval,omitempty"`
+	Receipt   *ConversationReceipt  `json:"receipt,omitempty"`
+	Metering  *ConversationMetering `json:"metering,omitempty"`
+}
+
+// ConversationApproval describes the current approval state and next action.
+type ConversationApproval struct {
+	Status     string `json:"status"`
+	NextAction string `json:"nextAction"`
+	CanResume  bool   `json:"canResume"`
+}
+
+// ConversationReceipt records the outcome of a completed or finally failed approval.
+type ConversationReceipt struct {
+	Status    string `json:"status"`
+	Reference string `json:"reference,omitempty"`
+	Digest    string `json:"digest,omitempty"`
+	Target    string `json:"target,omitempty"`
+	Code      string `json:"code,omitempty"`
+}
+
+// ConversationMetering reports model usage and budget for a turn.
+type ConversationMetering struct {
+	RequestID string              `json:"requestId"`
+	Model     string              `json:"model"`
+	Usage     *Usage              `json:"usage,omitempty"`
+	Budget    *ConversationBudget `json:"budget,omitempty"`
+}
+
+// ConversationBudget reports an amount in millionths of CNY.
+// A definitively unsent request has a billed amount of zero.
+type ConversationBudget struct {
+	Status string `json:"status"`
+	Amount int64  `json:"amount"`
 }
 
 type conversationAction struct {
@@ -155,6 +189,15 @@ func decodeConversationTurn(fields inboxFields, cardsEnabled bool, turn *Convers
 	if raw := fields["taskId"]; raw != nil && !decodeConversationReference(raw, &turn.TaskID) {
 		return false
 	}
+	if !decodeConversationApprovalAndReceipt(fields, turn) {
+		return false
+	}
+	if raw := fields["metering"]; raw != nil {
+		turn.Metering = new(ConversationMetering)
+		if !decodeConversationMetering(raw, turn.Metering) {
+			return false
+		}
+	}
 	if cardsEnabled {
 		var ok bool
 		if turn.Cards, ok = decodeCards(fields["cards"], nil); !ok {
@@ -179,4 +222,98 @@ func decodeConversationTurn(fields inboxFields, cardsEnabled bool, turn *Convers
 
 func decodeConversationReference(raw json.RawMessage, out *string) bool {
 	return json.Unmarshal(raw, out) == nil && strings.TrimLeftFunc(*out, taskSpace) != ""
+}
+
+func decodeConversationApprovalAndReceipt(fields inboxFields, turn *ConversationTurn) bool {
+	receipt := fields["receipt"]
+	if raw := fields["approval"]; raw != nil {
+		turn.Approval = new(ConversationApproval)
+		if turn.RunID == "" || !decodeConversationApproval(raw, turn.Status, turn.Approval) {
+			return false
+		}
+		switch turn.Approval.Status {
+		case "completed", "failed_final":
+			turn.Receipt = new(ConversationReceipt)
+			return decodeConversationReceipt(receipt, turn.Approval.Status, turn.Receipt)
+		}
+	}
+	return receipt == nil
+}
+
+func decodeConversationApproval(raw json.RawMessage, turnStatus string, out *ConversationApproval) bool {
+	var fields inboxFields
+	if json.Unmarshal(raw, &fields) != nil ||
+		json.Unmarshal(fields["status"], &out.Status) != nil ||
+		json.Unmarshal(fields["nextAction"], &out.NextAction) != nil ||
+		json.Unmarshal(fields["canResume"], &out.CanResume) != nil || string(fields["canResume"]) == "null" {
+		return false
+	}
+	switch out.Status {
+	case "pending":
+		return turnStatus == "pending_approval" && out.NextAction == "review" && !out.CanResume
+	case "approved":
+		return turnStatus == "pending_approval" && out.NextAction == "resume" && out.CanResume
+	case "reconciling":
+		return turnStatus == "pending_approval" && out.NextAction == "reconcile" && !out.CanResume
+	case "completed", "rejected":
+		return turnStatus == out.Status && out.NextAction == "none" && !out.CanResume
+	case "failed_final":
+		return turnStatus == "failed" && out.NextAction == "none" && !out.CanResume
+	}
+	return false
+}
+
+func decodeConversationReceipt(raw json.RawMessage, status string, out *ConversationReceipt) bool {
+	var fields inboxFields
+	if json.Unmarshal(raw, &fields) != nil || json.Unmarshal(fields["status"], &out.Status) != nil || out.Status != status {
+		return false
+	}
+	if status == "completed" {
+		return fields["code"] == nil && fields.optional("reference", &out.Reference, 1024) &&
+			fields.optional("digest", &out.Digest, 1024) && fields.optional("target", &out.Target, 1024)
+	}
+	return fields["reference"] == nil && fields["digest"] == nil && fields["target"] == nil &&
+		fields.optional("code", &out.Code, 1024)
+}
+
+func decodeConversationMetering(raw json.RawMessage, out *ConversationMetering) bool {
+	var fields inboxFields
+	if json.Unmarshal(raw, &fields) != nil || !fields.text("requestId", &out.RequestID, 128) ||
+		!fields.text("model", &out.Model, 128) {
+		return false
+	}
+	if usage := fields["usage"]; usage != nil {
+		out.Usage = new(Usage)
+		if !decodeConversationUsage(usage, out.Usage) {
+			return false
+		}
+	}
+	if budget := fields["budget"]; budget != nil {
+		var fields inboxFields
+		out.Budget = new(ConversationBudget)
+		if json.Unmarshal(budget, &fields) != nil || json.Unmarshal(fields["status"], &out.Budget.Status) != nil ||
+			!decodeAppCount(fields["amount"], &out.Budget.Amount) {
+			return false
+		}
+		switch out.Budget.Status {
+		case "held", "estimated", "billed":
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func decodeConversationUsage(raw json.RawMessage, out *Usage) bool {
+	var fields inboxFields
+	if json.Unmarshal(raw, &fields) != nil || !decodeAppCount(fields["inputTokens"], &out.InputTokens) ||
+		!decodeAppCount(fields["outputTokens"], &out.OutputTokens) || !decodeAppCount(fields["totalTokens"], &out.TotalTokens) ||
+		out.TotalTokens != out.InputTokens+out.OutputTokens {
+		return false
+	}
+	if cacheRead := fields["cacheReadTokens"]; string(cacheRead) != "null" {
+		out.CacheReadTokens = new(int64)
+		return decodeAppCount(cacheRead, out.CacheReadTokens) && *out.CacheReadTokens <= out.InputTokens
+	}
+	return true
 }

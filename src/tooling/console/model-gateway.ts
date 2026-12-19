@@ -3,8 +3,9 @@ import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
 import type { ModelUsage } from '../../contracts/model.js'
 import { readResponse } from '../../runtime/response-json.js'
-import { registration, type StudioProvider } from './cost.js'
+import { registration } from './cost.js'
 import { nativeModelProtocol, type ModelProtocol } from './model-protocols.js'
+import { withStudioDispatch, type StudioDispatchProvider } from './studio-dispatch.js'
 
 type ReadKey = (signal: AbortSignal) => string | undefined | Promise<string | undefined>
 const DEFAULT_MAX_OUTPUT_TOKENS = 2048
@@ -48,7 +49,7 @@ export type ModelGatewayRoute = z.input<typeof route>
 export type ModelGatewayOptions = z.input<typeof options>
 type Route = z.output<typeof route>
 type CompletionRoute = Extract<Route, { protocol: 'deepseek' | 'openai' | 'zhipu' }>
-type GatewayProvider = StudioProvider & { readonly protocol: Route['protocol']; readonly apps?: readonly string[] }
+type GatewayProvider = StudioDispatchProvider & { readonly protocol: Route['protocol']; readonly apps?: readonly string[] }
 
 const count = z.int().nonnegative()
 const completion = z.object({
@@ -140,10 +141,10 @@ function bind(tenant: string, config: Route): GatewayProvider {
   ])).digest('hex')
   let active = 0
 
-  const provider: GatewayProvider = {
+  return withStudioDispatch({
     id, name, model, rates: Object.freeze(rates), protocol, ...(apps && { apps }),
     knowledgeBinding: app => apps && !apps.includes(app) ? null : routeIdentity,
-    async execute({ principal, app, instruction, input, signal: caller, checkAccess, responseFormat }) {
+    async execute({ principal, app, instruction, input, signal: caller, checkAccess, responseFormat }, _run, markDispatched) {
       if (principal.tenant !== tenant || (apps && !apps.includes(app))) throw new AppError('DENIED')
       if (caller.aborted) throw new AppError('ABORTED')
       if (active >= maxConcurrent) throw new AppError('TENANT_BUSY')
@@ -162,11 +163,14 @@ function bind(tenant: string, config: Route): GatewayProvider {
         if (!checkedKey.success) throw new AppError('NOT_CONFIGURED')
         await verify()
         const { headers, body } = adapter.request(checkedKey.data, instruction, input, responseFormat)
-        const response = await fetch(adapter.endpoint, {
-          method: 'POST', redirect: 'error', signal,
+        const request = {
+          method: 'POST', redirect: 'error' as const, signal,
           headers: { ...headers, 'content-type': 'application/json' },
           body: JSON.stringify(body),
-        })
+        }
+        signal.throwIfAborted()
+        markDispatched()
+        const response = await fetch(adapter.endpoint, request)
         if (response.status !== 200) {
           await response.body?.cancel().catch(() => {})
           throw new AppError(response.status === 429 ? 'MODEL_LIMIT' : 'MODEL_UNAVAILABLE')
@@ -180,8 +184,7 @@ function bind(tenant: string, config: Route): GatewayProvider {
         throw new AppError(error instanceof AppError ? error.code : 'MODEL_UNAVAILABLE')
       } finally { active-- }
     },
-  }
-  return Object.freeze(provider)
+  })
 }
 
 /** Register these providers in the matching enterprise console at bootstrap and each restart. */

@@ -331,7 +331,17 @@ export function createBudgetRouter(options: {
         allocation,
         routes.map((r) => ({ model: r.id, reserve: r.reserve })),
       )
-      const route = routes.find((r) => r.id === selected.model)!
+      const route = routes.find((r) => r.id === selected.model)
+      try {
+        // Cancellation or revocation may have arrived while the reservation was committing.
+        signal?.throwIfAborted()
+        if (!route) throw new AppError('NOT_CONFIGURED')
+        await checkAccess?.()
+        signal?.throwIfAborted()
+      } catch (error) {
+        await budget.settle(requestId, 0)
+        throw error
+      }
       // Unknown costs, crashes and indeterminate calls leave their reservation for reconciliation.
       const result = await route.agent.run(input, principal, signal)
       const cost = estimateMicrounits(result.usage, route.rates)

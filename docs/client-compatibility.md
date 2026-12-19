@@ -67,8 +67,26 @@ The Go and Python additions in this table target **`main` source only**. The Typ
 
 - Save your turn ID before sending. TypeScript and Python can generate one when omitted. If a write is interrupted or times out, read the original turn with the same authorized identity before acting. Avoid automatic retries and keep session tokens, form answers and private file references out of logs.
 - Answer only the current `waiting_input` question using its `turn.question.id`. Stale or duplicate submissions can return 409. Go offers `question.ValidateAnswers(answers)` and Python offers `validate_conversation_answers(question, answers)` for local checks. The gateway validates each submission. Send option values, string arrays for multiselect, and the string `'true'` for a checked confirmation. Omit an optional unchecked confirmation. Upload files separately and send an opaque reference of up to 256 UTF-16 code units. Recheck access to the referenced file on the host.
-- A form confirmation records user input only. A separate authorized reviewer uses their own session and the applicant’s user ID as `owner`, with `approve`, `reject` or `reconcile` for the original approval. The review response omits the applicant’s history. Cancel requests stop eligible work without undoing committed actions.
+- A form confirmation records user input only. Cancel requests stop eligible work without undoing committed actions.
 - The cards opt-in sends `X-DSH-App-Cards: 1` on `/v1/app` and `/v1/conversations`. A tool-result card requires a matching tool receipt from the same run and the server’s field and display policies. For protected conversations, configure `conversations.authorize` to check both the thread and the resources behind each turn. Restoration also rechecks `cards.*.authorize`. A card supplied by `prepare` alongside a form is display data only.
+
+### Approval, receipts and metering
+
+The conversation turn can carry `approval`, `receipt` and `metering`. Keep accepting older snapshots that omit these fields. Validate known fields explicitly before exposing them and project only allowlisted public fields, including nested objects. Read exact camelCase wire keys. Use omission for absent fields. The only nullable field in these objects is `metering.usage.cacheReadTokens`.
+
+| Turn `status` · 轮次状态 | `approval.status` | `approval.nextAction` | `approval.canResume` |
+| --- | --- | --- | --- |
+| `pending_approval` | `pending` | `review` | `false` |
+| `pending_approval` | `approved` | `resume` | `true` |
+| `pending_approval` | `reconciling` | `reconcile` | `false` |
+| `completed` | `completed` | `none` | `false` |
+| `failed` | `failed_final` | `none` | `false` |
+| `rejected` | `rejected` | `none` | `false` |
+
+- When `approval` is present, require the original `runId` and one of the exact combinations above. A separate authorized reviewer uses their own session and the original `thread` and `turnId` in `review`, with the applicant’s user ID as `owner`. For `pending`, use `approve` or `reject`. A successful review returns `turns: []`. The applicant can use `read` to see the authorized status and available metadata. That read performs no dispatch or downstream receipt lookup.
+- For `approved`, approval has been recorded and execution is unclaimed. The original approver can explicitly continue the original execution with `decision` set to `reconcile` or `approve`. Once execution is claimed, `reconcile` only checks the original downstream receipt.
+- Require `receipt` exactly when `approval.status` is `completed` or `failed_final`, with the same `receipt.status`. A completed receipt may include `reference`, `digest` and `target`. A `failed_final` receipt may include `code`. Each optional value is a nonblank string of at most 1,024 UTF-16 code units.
+- `metering` is independent of approval and can appear on a failed turn. Require nonblank `requestId` and `model`, each up to 128 UTF-16 code units. Optional `usage` contains `inputTokens`, `outputTokens`, `totalTokens` and `cacheReadTokens`. Require `totalTokens` to equal input plus output and any non-null `cacheReadTokens` to be at most `inputTokens`. Optional `budget` contains `status` (`held`, `estimated` or `billed`) and `amount` in millionths of CNY. A request definitively known to be unsent has a `billed` budget with `amount: 0`. Every numeric value is an integer from 0 through 9,007,199,254,740,991. Reject booleans as numeric values.
 
 ## Verify a checkout
 
@@ -125,8 +143,15 @@ The original six operations keep their existing response types and progress call
 
 - 发送前保存 `turnId`。写入超时或断线后，先用同一获权身份回读原轮次，禁止自动重试。日志中避免记录会话令牌、表单答案和私有文件引用。
 - 仅对当前 `waiting_input` 的 `turn.question.id` 提交答案。过期或重复提交可能返回 409。Go 可用 `question.ValidateAnswers(answers)`，Python 可用 `validate_conversation_answers(question, answers)` 做本地预校验，网关仍会校验。选择题传选项值，多选传字符串数组，勾选确认传字符串 `'true'`，未勾选的可选确认字段省略。文件先单独上传，答案只提交最长 256 个 UTF-16 代码单元的不透明引用，宿主在使用前重新校验访问权限。
-- 表单确认仅记录用户输入。获权且独立的审批人用自己的会话发起 `approve`、`reject` 或 `reconcile`，`owner` 填申请人的用户 ID。审批响应省略申请人的对话历史。取消仅作用于可停止的工作，已提交的业务操作需走原业务流程。
+- 表单确认仅记录用户输入。取消仅作用于可停止的工作，已提交的业务操作需走原业务流程。
 - 卡片开关在 `/v1/app` 和 `/v1/conversations` 请求中发送 `X-DSH-App-Cards: 1`。工具结果卡片须有同轮真实工具回执，并通过服务端字段筛选和展示授权。受保护的会话需配置 `conversations.authorize`，校验会话和每轮涉及的资源。恢复历史时还会重新检查 `cards.*.authorize`。`prepare` 随表单提供的卡片仅用于展示。
+
+**会话审批、回执与计量**。轮次可带 `approval`、`receipt` 和 `metering`。兼容省略这些字段的旧快照。对响应中的已知字段显式校验，各层对象只保留允许公开的字段，按 JSON 中确切的 camelCase 键名读取。缺失字段省略。这些对象中只有 `metering.usage.cacheReadTokens` 可为 `null`。
+
+- 有 `approval` 时必须有原审批 `runId`，轮次状态和审批字段须符合上方对照表。独立且获权的审批人用自己的会话和原 `thread`、`turnId` 调用 `review`，`owner` 填申请人的用户 ID。`pending` 可 `approve` 或 `reject`。审批成功响应的 `turns` 为空数组。申请人用 `read` 查看获权状态及已有元数据，此操作不会触发执行或下游核单。[状态对照表](#approval-receipts-and-metering)
+- `approved` 表示审批已记录、执行权尚未领取。原审批人可显式使用 `decision=reconcile` 或原 `approve` 安全续跑。执行权已领取后，`reconcile` 只核对原下游回执。
+- 仅当 `approval.status` 为 `completed` 或 `failed_final` 时必须带 `receipt`，两者的 `status` 须一致。成功回执可带 `reference`、`digest` 和 `target`，最终失败回执可带 `code`。这些可选值均为非空白字符串，最多 1,024 个 UTF-16 代码单元。
+- `metering` 独立于审批，失败轮次也可带计量信息。`requestId` 和 `model` 必填，均为非空白字符串，最多 128 个 UTF-16 代码单元。可选 `usage` 包含 `inputTokens`、`outputTokens`、`totalTokens` 和 `cacheReadTokens`。`totalTokens` 必须等于输入与输出之和，`cacheReadTokens` 为数值时不得超过 `inputTokens`。可选 `budget` 包含 `status`（`held`、`estimated` 或 `billed`）和 `amount`，金额单位为百万分之一元人民币。确定未发送的请求记为 `billed`，金额为 `0`。数值均须为 0 至 9,007,199,254,740,991 的整数，布尔值不能充当数值。
 
 **审批收件箱**。0.8.0 服务端已有 `POST /v1/inbox`，需在 office 应用中启用 `inbox`。TypeScript 在 app 模式下使用 `client.inbox`，对照表列出 Go 和 Python 在 `main` 源码中新增方法的目标接口。调用时使用原审批单的 `runId`，任务的 `taskId` 用于 `/v1/tasks`。即使 `items` 为空，只要还有 `cursor`，就用相同筛选条件继续翻页。见[三语言方法对照](#approval-inbox)、[使用说明](inbox.md)和 [OpenAPI 契约](inbox.openapi.json)。
 

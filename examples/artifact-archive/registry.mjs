@@ -254,8 +254,13 @@ export function createRegistry() {
     return url;
   }
 
-  async function uploadBlob(content, digest, signal) {
+  // Only the first upload-start rejection can certify this attempt never wrote a
+  // blob or manifest. Later errors (even HTTP errors) still require reconciliation.
+  const readOnly = Symbol('read-only registry');
+  async function uploadBlob(content, digest, signal, first = false) {
     const location = await request(uploadStart, 'blob upload POST', signal, (response) => {
+      if (first && response.status === 405 && response.headers.get('docker-distribution-api-version') === 'registry/2.0' &&
+          /^GET,\s*HEAD$/i.test(response.headers.get('allow') ?? '')) throw readOnly;
       requireStatus(response, 202, 'blob upload POST');
       return uploadUrl(response.headers.get('location'), digest);
     }, { method: 'POST', ...writeBody() });
@@ -308,7 +313,7 @@ export function createRegistry() {
         if (signal?.aborted) throw new Error('OCI registry publish was aborted before writing');
 
         try {
-          await uploadBlob(EMPTY_CONFIG, EMPTY_CONFIG_DESCRIPTOR.digest, signal);
+          await uploadBlob(EMPTY_CONFIG, EMPTY_CONFIG_DESCRIPTOR.digest, signal, true);
           await uploadBlob(content, archive.blobDigest, signal);
           const current = await lookupManifest(archive, signal, expected);
           if (current) return deferred ? null : await verifyReceipt(archive, current, signal, content);
@@ -325,6 +330,7 @@ export function createRegistry() {
           if (receipt) return receipt;
           throw new Error('OCI registry manifest was absent after the write');
         } catch (cause) {
+          if (cause === readOnly) return { failure: 'REGISTRY_READ_ONLY', target, binding };
           return await recover(archive, expected, content, signal, cause, deferred);
         }
       } finally {

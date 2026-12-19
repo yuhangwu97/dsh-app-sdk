@@ -74,7 +74,7 @@ if (progress.status === 'completed') {
 return progress
 ```
 
-此方法只返回 `{ runId, status }`。待审批时检查原工具参数的访问权限，决策后还会复核原审批人的权限。会话失效、跨租户、其他用户查询或权限撤回都会被拒绝。查询遵循应用的 `run` 权限、并发和审计策略，不消耗模型执行额度。持续观察后台任务可使用[任务客户端](task-client.md#followapproval)。
+此方法返回 `{ runId, status }`。审批已保存、尚未取得执行权时，另带 `canResume: true`。该字段只提示原审批人可以继续，申请人始终只能查询。待审批时检查原工具参数的访问权限，决策后还会复核原审批人的权限。会话失效、跨租户、其他用户查询或权限撤回都会被拒绝。查询遵循应用的 `run` 权限、并发和审计策略，不消耗模型执行额度。持续观察后台任务可使用[任务客户端](task-client.md#followapproval)。
 
 - `pending_approval` 表示等待独立审批人。申请人不能自行批准。
 - `running` 表示已经通过审批，尚未确认执行结果。查询不会代替审批人执行、重发或核对写入。审批人按下文的恢复规则处理。
@@ -89,21 +89,22 @@ return progress
 ```ts
 const state = await app.resume(reviewerSession, runId, { decision: 'approve' })
 if (state.status === 'running') {
-  // 确认原调用已停止后，只查询原回执。
+  // 确认原调用已停止后，用原单恢复。
   await app.resume(reviewerSession, runId, { decision: 'reconcile' })
 }
 ```
 
 ### 审批接口与返回值
 
-`app.resume(reviewerSession, runId, { decision, signal })` 接受 `approve`、`reject` 或 `reconcile`，其中 `signal` 可选。成功返回 `{ runId, status }`，不含工具原始输出。待审批时只能同意或拒绝，业务结果不确定时才核对回执。
+`app.resume(reviewerSession, runId, { decision, signal })` 接受 `approve`、`reject` 或 `reconcile`，其中 `signal` 可选。成功返回 `{ runId, status }`，不含工具原始输出。待审批时只能同意或拒绝。审批请求中断、没有收到响应时，原审批人可以直接用同一 `runId` 提交 `reconcile`。服务端根据存储的状态决定是否执行，客户端无需传入 `canResume`。
 
 | 状态 | 含义与下一步 |
 | --- | --- |
 | `pending_approval` | 已保存待审批快照。仅申请阶段返回。用原 `runId` 和独立审批人的会话选择 `approve` 或 `reject`。 |
 | `rejected` | 拒绝已记录，未执行业务写入。 |
 | `completed` | 已收到符合输出契约的成功结果。通过宿主的授权查询接口读取业务详情。 |
-| `running` | 已占用执行权，结果尚未确认。保留原 `runId`，由原审批人查回执。不得重新发起申请或重发写入。 |
+| `running` 且 `canResume: true` | 已批准，尚未取得执行权。原审批人用 `reconcile` 或再次 `approve`，服务端复核权限并原子取得执行权后，按审批快照首次派发。 |
+| 其余 `running` | 已取得执行权，结果尚未确认。原审批人用 `reconcile` 只查回执。重复 `approve` 不会再次调用工具。 |
 | `failed` | 下游明确回执失败。由业务方决定后续处理，SDK 不会自动重试。 |
 
 ## 宿主契约
@@ -112,8 +113,17 @@ if (state.status === 'running') {
 - `message` 仅限可信静态文本或根据已校验参数生成的脱敏摘要。摘要可见于申请人响应，最多 2048 字符。审批页应作为纯文本展示。含金额、收款方等关键字段时，须保证审批人看见完整且可信的交易内容。
 - 审批参数须为可无损保存的 JSON，输入校验不能改变值。不要依赖自动填充默认值或类型转换。工具参数和审批内容保存在宿主提供的存储中，请根据业务敏感性设置访问、加密和保留策略。
 - `execute(input, ctx)` 获得 `principal`（原申请人）、`runId`、`idempotencyKey`、`signal` 和 `checkAccess()`。业务服务须原子校验资源归属、版本和资格，并按幂等键完成写入和回执记录。SDK 的执行权互斥不能替代下游事务。
-- `readReceipt(ctx)` 按同一幂等键返回 `{ status: 'completed', output }`、`{ status: 'failed' }` 或 `null`。仅在下游明确确认未成功且不会再提交时返回 `failed`，状态不明返回 `null`。成功回执与直接返回值均按 `output` 校验，异常或无效结果保持待核对。已审批但尚未占用执行权时，原审批人可再次提交 `approve` 继续。已占用执行权后重复 `approve` 不会再次调用工具。
+- `readReceipt(ctx)` 按同一幂等键返回 `{ status: 'completed', output }`、`{ status: 'failed' }` 或 `null`。仅在下游明确确认未成功且不会再提交时返回 `failed`，状态不明返回 `null`。成功回执与直接返回值均按 `output` 校验，异常或无效结果保持待核对。
 - 生产环境使用支持原子比较交换的持久化 [CheckpointStore](durable.md)，例如 [postgresCheckpointStore](postgres.md)。`approvals.name` 在同一租户内应唯一，升级工具语义时更新 `version` 并为历史单保留旧版本。没有审批宿主时，该工具拒绝直接调用。每轮只受理首个待审批调用，普通工具仍可能并发执行，所有有副作用的操作均应单独配置审批。
+
+### 用 createReceiptConnector 核实失败回执
+
+从 `@yuhangwu97/dsh-app-sdk/app` 导入 `createReceiptConnector`。适配器可为 `dispatch` 和 `lookup` 共用的回执增加 `verifyFailure(request, receipt, context)`。未配置时，SDK 继续把回执交给原来的 `verify`，不会根据业务字段名推断失败。
+
+- 只有下游确认失败且不会再提交，才核对回执与原业务请求的绑定，提取回执中的 `{ runId, idempotencyKey }` 返回。若下游协议仅提供与同步调用绑定的明确拒绝，须先校验包含这两个键和业务参数的持久化派发绑定，不能直接信任 `context`。SDK 会比对原单的两个键。成功候选返回 `null`，交由 `verify` 校验并生成输出。
+- 状态未知时让 `dispatch` 或 `lookup` 返回 `null`。回执无法验证时抛错。超时、查无记录、键不匹配都不能据此认定终态。
+- 日志存储必须按双键和原请求快照，原子地把 `running` 更新为 `failed` 或 `completed`，终态不可覆盖。并发写入只接受完全相同的结果。失败落账后，重复调用 `readReceipt` 都返回 `{ status: 'failed' }`。
+- 把连接器的 `execute` 和 `readReceipt` 直接绑定到工具。派发当次已核实并保存失败时，`execute` 抛出专用的 `TOOL_FAILED` 错误，审批会再从本步骤的 `readReceipt` 核实失败后返回 `failed`。普通异常、替换执行上下文或包装该错误时，审批会保持 `running`，原审批人可用 `reconcile` 查回原单。
 
 ## 审批没有完成时
 

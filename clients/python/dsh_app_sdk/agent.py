@@ -33,6 +33,7 @@ MAX_OPENAI_CONTEXT_WINDOW = 2_000_000
 MAX_OPENAI_MAX_TOKENS = 1_000_000
 _MAX_MODEL_RESPONSE_BYTES = 4 * 1024 * 1024
 _MAX_TIMEOUT_SECONDS = 2_147_483.647
+_MAX_TOKEN_COUNT = (1 << 53) - 1
 
 
 @dataclass(frozen=True)
@@ -197,34 +198,144 @@ def _http_post_json(
         conn.close()
 
 
-def _merge_usage(acc: Usage | None, delta: Usage | None) -> Usage | None:
-    if delta is None:
-        return acc
-    if acc is None:
-        return {
-            "inputTokens": delta["inputTokens"],
-            "outputTokens": delta["outputTokens"],
-            "totalTokens": delta["totalTokens"],
-            "cacheReadTokens": delta["cacheReadTokens"],
-        }
-    cache_a = acc["cacheReadTokens"]
-    cache_b = delta["cacheReadTokens"]
-    if cache_a is None and cache_b is None:
-        cache_sum: int | None = None
-    else:
-        cache_sum = (cache_a or 0) + (cache_b or 0)
+def _response_models(
+    name: str, strict: bool, models: Sequence[str] | None,
+) -> tuple[str, ...] | None:
+    if type(strict) is not bool:
+        raise AppError("INVALID_INPUT", "Expected boolean strict_receipts")
+    if models is None:
+        if not strict:
+            return None
+        models = (name,)
+    if (
+        not isinstance(models, Sequence)
+        or isinstance(models, (str, bytes))
+        or not 1 <= len(models) <= 32
+        or any(
+            not isinstance(m, str) or not re.fullmatch(r"[!-~]{1,100}", m)
+            for m in (name, *models)
+        )
+    ):
+        raise AppError("INVALID_INPUT", "Invalid model ID or response model list")
+    return tuple(models)
+
+
+def _token_count(value: Any) -> int:
+    if type(value) is not int or not 0 <= value <= _MAX_TOKEN_COUNT:
+        raise ValueError
+    return value
+
+
+def _valid_usage(usage: Usage) -> bool:
+    try:
+        inp = _token_count(usage["inputTokens"])
+        out = _token_count(usage["outputTokens"])
+        total = _token_count(usage["totalTokens"])
+        read = usage.get("cacheReadTokens")
+        return (
+            inp > 0 and out > 0 and inp + out == total
+            and (read is None or _token_count(read) <= inp)
+        )
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def _anthropic_usage(raw: dict[str, Any]) -> Usage:
+    # Messages reports uncached input separately. Include cache writes and reads once.
+    read = raw.get("cache_read_input_tokens")
+    created = raw.get("cache_creation_input_tokens")
+    inp = _token_count(raw.get("input_tokens"))
+    out = _token_count(raw.get("output_tokens"))
+    if read is not None:
+        inp += _token_count(read)
+    if created is not None:
+        inp += _token_count(created)
+    tools = raw.get("server_tool_use")
+    if tools is not None and (
+        not isinstance(tools, dict) or any(_token_count(n) != 0 for n in tools.values())
+    ):
+        raise ValueError
     return {
-        "inputTokens": acc["inputTokens"] + delta["inputTokens"],
-        "outputTokens": acc["outputTokens"] + delta["outputTokens"],
-        "totalTokens": acc["totalTokens"] + delta["totalTokens"],
-        "cacheReadTokens": cache_sum,
+        "inputTokens": inp,
+        "outputTokens": out,
+        "totalTokens": inp + out,
+        "cacheReadTokens": read,
     }
 
 
-def _non_neg_int(val: Any) -> int | None:
-    if type(val) is int and val >= 0:
-        return val
-    return None
+def _openai_usage(raw: dict[str, Any], strict: bool) -> Usage:
+    # Chat Completions already includes cache hits in prompt_tokens.
+    inp = _token_count(raw.get("prompt_tokens"))
+    out = _token_count(raw.get("completion_tokens"))
+    total = _token_count(raw.get("total_tokens", None if strict else inp + out))
+    details = raw.get("prompt_tokens_details")
+    if details is not None and not isinstance(details, dict):
+        raise ValueError
+    read = details.get("cached_tokens") if details else None
+    if "prompt_cache_hit_tokens" in raw:
+        hits = _token_count(raw["prompt_cache_hit_tokens"])
+        if read is not None and hits != _token_count(read):
+            raise ValueError
+        read = hits
+    if "prompt_cache_miss_tokens" in raw:
+        misses = _token_count(raw["prompt_cache_miss_tokens"])
+        if read is None or misses + _token_count(read) != inp:
+            raise ValueError
+    return {
+        "inputTokens": inp,
+        "outputTokens": out,
+        "totalTokens": total,
+        "cacheReadTokens": read,
+    }
+
+
+def _model_usage(
+    data: dict[str, Any],
+    *,
+    anthropic: bool,
+    strict: bool,
+    response_models: tuple[str, ...] | None,
+    max_tokens: int,
+) -> Usage | None:
+    if response_models is not None and data.get("model") not in response_models:
+        raise AppError("INVALID_OUTPUT", "Missing or unexpected response model")
+    raw = data.get("usage")
+    if raw is None:
+        if strict:
+            raise AppError("MISSING_RECEIPT", "Missing model usage")
+        return None
+    try:
+        if not isinstance(raw, dict):
+            raise ValueError
+        usage = _anthropic_usage(raw) if anthropic else _openai_usage(raw, strict)
+        if not _valid_usage(usage) or usage["outputTokens"] > max_tokens:
+            raise ValueError
+        return usage
+    except ValueError:
+        if strict:
+            raise AppError("INVALID_OUTPUT", "Invalid model usage") from None
+        # Legacy gateways can omit or zero out counts. Don't publish partial usage.
+        return None
+
+
+def _initial_usage() -> Usage:
+    return {"inputTokens": 0, "outputTokens": 0, "totalTokens": 0, "cacheReadTokens": 0}
+
+
+def _merge_usage(acc: Usage | None, delta: Usage | None) -> Usage | None:
+    if acc is None or delta is None or not _valid_usage(delta):
+        return None
+    total = acc["totalTokens"] + delta["totalTokens"]
+    if total > _MAX_TOKEN_COUNT:
+        raise AppError("INVALID_OUTPUT", "Model usage exceeds safe integer range")
+    cache_a = acc["cacheReadTokens"]
+    cache_b = delta.get("cacheReadTokens")
+    return {
+        "inputTokens": acc["inputTokens"] + delta["inputTokens"],
+        "outputTokens": acc["outputTokens"] + delta["outputTokens"],
+        "totalTokens": total,
+        "cacheReadTokens": None if cache_a is None or cache_b is None else cache_a + cache_b,
+    }
 
 
 class DeepSeekModel:
@@ -239,6 +350,8 @@ class DeepSeekModel:
         *,
         base_url: str = "https://api.deepseek.com/anthropic",
         max_tokens: int = DEFAULT_OPENAI_MAX_TOKENS,
+        strict_receipts: bool = False,
+        response_models: Sequence[str] | None = None,
     ):
         if not isinstance(api_key, str):
             raise AppError("INVALID_INPUT", "Invalid api_key")
@@ -251,6 +364,8 @@ class DeepSeekModel:
         )
         self.api_key = api_key
         self.name = name.strip()
+        self.strict_receipts = strict_receipts
+        self.response_models = _response_models(self.name, strict_receipts, response_models)
         self.base_url = base_url.rstrip("/")
         self.max_tokens = max_tokens
         self._host = host
@@ -345,19 +460,10 @@ class DeepSeekModel:
                 )
         stop_reason = data.get("stop_reason", "tool_use" if tool_calls else "end_turn")
         _check_model_stop_reason(stop_reason, bool(tool_calls), provider_response=True)
-        usage: Usage | None = None
-        raw_usage = data.get("usage")
-        if isinstance(raw_usage, dict):
-            inp = _non_neg_int(raw_usage.get("input_tokens"))
-            out = _non_neg_int(raw_usage.get("output_tokens"))
-            cache = _non_neg_int(raw_usage.get("cache_read_input_tokens"))
-            if inp is not None and out is not None:
-                usage = {
-                    "inputTokens": inp,
-                    "outputTokens": out,
-                    "totalTokens": inp + out,
-                    "cacheReadTokens": cache,
-                }
+        usage = _model_usage(
+            data, anthropic=True, strict=self.strict_receipts,
+            response_models=self.response_models, max_tokens=self.max_tokens,
+        )
         return ModelResponse(
             text="".join(texts),
             tool_calls=tuple(tool_calls),
@@ -427,6 +533,8 @@ class OpenAIModel:
         *,
         context_window: int = DEFAULT_OPENAI_CONTEXT_WINDOW,
         max_tokens: int | None = None,
+        strict_receipts: bool = False,
+        response_models: Sequence[str] | None = None,
     ):
         if not isinstance(name, str) or not name.strip():
             raise AppError("INVALID_INPUT", "Invalid model name")
@@ -449,6 +557,8 @@ class OpenAIModel:
         )
         self.base_url = base_url.rstrip("/")
         self.name = name.strip()
+        self.strict_receipts = strict_receipts
+        self.response_models = _response_models(self.name, strict_receipts, response_models)
         self.api_key = api_key
         self.context_window = context_window
         self.max_tokens = resolved_max
@@ -517,7 +627,12 @@ class OpenAIModel:
         if not isinstance(data, dict):
             raise AppError("INVALID_OUTPUT", "Malformed OpenAI response")
         choices = data.get("choices")
-        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        if (
+            not isinstance(choices, list)
+            or not choices
+            or (self.strict_receipts and len(choices) != 1)
+            or not isinstance(choices[0], dict)
+        ):
             raise AppError("INVALID_OUTPUT", "Malformed OpenAI choices")
         choice = choices[0]
         message = choice.get("message")
@@ -562,25 +677,10 @@ class OpenAIModel:
                         arguments=parsed_args,
                     )
                 )
-        usage: Usage | None = None
-        raw_usage = data.get("usage")
-        if isinstance(raw_usage, dict):
-            inp = _non_neg_int(raw_usage.get("prompt_tokens"))
-            out = _non_neg_int(raw_usage.get("completion_tokens"))
-            total = _non_neg_int(raw_usage.get("total_tokens"))
-            details = raw_usage.get("prompt_tokens_details")
-            cache = (
-                _non_neg_int(details.get("cached_tokens"))
-                if isinstance(details, dict)
-                else None
-            )
-            if inp is not None and out is not None:
-                usage = {
-                    "inputTokens": inp,
-                    "outputTokens": out,
-                    "totalTokens": total if total is not None else inp + out,
-                    "cacheReadTokens": cache,
-                }
+        usage = _model_usage(
+            data, anthropic=False, strict=self.strict_receipts,
+            response_models=self.response_models, max_tokens=self.max_tokens,
+        )
         return ModelResponse(
             text=text,
             tool_calls=tuple(tool_calls),
@@ -908,7 +1008,7 @@ class Agent:
         receipts: list[str] = []
         executed_tools: list[str] = []
         model_calls = 0
-        total_usage: Usage | None = None
+        total_usage: Usage | None = _initial_usage()
         final_text = ""
 
         while True:
@@ -1029,7 +1129,7 @@ class Agent:
         receipts: list[str] = []
         executed_tools: list[str] = []
         model_calls = 0
-        total_usage: Usage | None = None
+        total_usage: Usage | None = _initial_usage()
         final_text = ""
 
         acomplete = getattr(self._model, "acomplete", None)

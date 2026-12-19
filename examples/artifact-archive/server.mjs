@@ -165,6 +165,8 @@ const store = {
   },
 }
 
+models?.connect(store)
+
 // The SDK v1 checkpoint binds approval runs to turns owned by the original applicant.
 function applicantTurns() {
   const raw = readCheckpoint.get(conversationKey)?.value
@@ -363,7 +365,7 @@ async function step({ input, results, signal }) {
     }
     await checkAccess()
     const result = assessmentSchema.safeParse(await models.assess({
-      routeId, artifact: artifactMetadata(draft), purpose, scope, signal, checkAccess,
+      turnId, routeId, artifact: artifactMetadata(draft), purpose, scope, signal, checkAccess,
     }))
     if (!result.success || result.data.routeId !== routeId ||
         !isPublicText(result.data.model) || !isPublicText(result.data.summary)) throw new AppError('INVALID_OUTPUT')
@@ -429,6 +431,15 @@ const app = await createApp({
       signal.addEventListener('abort', () => prepared.delete(ticket), { once: true })
       return { input: 'archive:' + ticket }
     },
+    async metering(who, id, turnId) {
+      if (!registry || !isApplicant(who) || id !== thread) return null
+      const record = await models.metering(turnId)
+      if (record && !isPublicText(record.model)) throw new AppError('INVALID_OUTPUT')
+      return record
+    },
+    failureCode(who, runId) {
+      return isApplicant(who) && registry ? archiveStore.failureCode(runId) : null
+    },
     receipt(who, runId) {
       const result = isApplicant(who) && archiveStore.resultByRun(runId)
       if (!result) return null
@@ -440,9 +451,11 @@ const app = await createApp({
           const reference = data.requestId ? `本机评估编号 ${data.requestId}` : `旧模型会话 ${data.threadId}`
           evidence = ` · ${modelDescription(data)} · ${reference}`
         }
-        return `${publicText(result.name)} 归档回执 ${result.manifestDigest} · SHA256 ${result.sha256} · 目标 ${registry.target} · ${result.recordedAt} · 用途 ${publicText(result.purpose)}${evidence}`
+        return { reference: result.manifestDigest, digest: 'sha256:' + result.sha256, target: registry.target,
+          text: `${publicText(result.name)} 归档回执 ${result.manifestDigest} · SHA256 ${result.sha256} · 目标 ${registry.target} · ${result.recordedAt} · 用途 ${publicText(result.purpose)}${evidence}` }
       }
-      return `${result.name} 已入库。回执 ${result.receipt} · SHA256 ${result.sha256} · ${result.recordedAt} · 用途 ${result.purpose}`
+      return { reference: result.receipt, digest: 'sha256:' + result.sha256,
+        text: `${result.name} 已入库。回执 ${result.receipt} · SHA256 ${result.sha256} · ${result.recordedAt} · 用途 ${result.purpose}` }
     },
   },
 })
@@ -457,11 +470,12 @@ async function reviewQueue() {
     if (turn.input !== 'archive' || turn.status !== 'pending_approval' || !turn.runId) continue
     const request = reviewRequest(turn.id)
     if (!request) continue
-    const { status } = await app.approvalStatus(applicantSession, turn.runId, signal)
+    const { status, canResume = false } = await app.approvalStatus(applicantSession, turn.runId, signal)
     if (status !== 'pending_approval' && status !== 'running') continue
     const requestedArtifact = artifact && sameArtifact(request, artifact) ? artifact : await archiveStatus(request, lookupSignal)
     const { assessment, target } = request
-    pending.push({ thread, owner: applicant, turnId: turn.id, runId: turn.runId, status,
+    pending.push({ thread, owner: applicant, turnId: turn.id, runId: turn.runId, status, canResume,
+      nextAction: status === 'pending_approval' ? 'review' : canResume ? 'resume' : 'reconcile',
       purpose: registry ? publicText(request.purpose) : request.purpose, scope: request.scope, artifact: requestedArtifact,
       ...(registry && { target, model: publicText(assessment.model), summary: publicText(assessment.summary), usage: assessment.usage,
         ...(assessment.routeId ? { routeId: publicText(assessment.routeId), protocol: assessment.protocol, requestId: assessment.requestId } :
