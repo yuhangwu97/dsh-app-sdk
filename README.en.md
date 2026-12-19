@@ -31,9 +31,9 @@
 ### Why Choose DSH App SDK?
 
 - **One composable API, multiple delivery paths**: Define `createApp()` once to combine knowledge, conversation history, domain `features` / `preset`s, MCP/Skills/plugins, and approvals—and get in-process calls, Zod-typed `generate()`, real-time `stream()`, an HTTP/SSE handler, and the `dsh-app dev` loopback debugger from the same instance.
-- **Connect your existing enterprise stack with minimal glue**: Built-in **HR, Finance, Inventory, Procurement, Sales, and Support** domain templates plus `defineConnector` path/field mapping; generate tools and React / Vue UIs straight from OpenAPI 3.0/3.1; plug into Markdown, PostgreSQL `pgvector`, Dify, RAGFlow, MCP, Agent Skills, and DSH community plugins.
+- **Reuse domain templates and connectors.** Start with HR, Finance, Inventory, Procurement, Sales, and Support templates, map paths and fields with `defineConnector`, or generate tools and React / Vue components from OpenAPI 3.0/3.1. The host integrates employee identity and authorization and connects idempotent writes and receipt lookup to the business system.
 - **Ready-made frontend & interactive UX**: Ships with a zero-runtime-dependency standalone browser client (`@yuhangwu97/dsh-app-client`), React / Vue chat views (`DshChat`), proactive follow-ups & dynamic forms, business cards, reviewer/applicant approval inboxes, resumable tasks (`useDshTask`), and Vercel AI SDK `useChat` (`/vercel`).
-- **True polyglot parity & offline testability**: **TypeScript, Go 1.22+, and Python 3.10+** all support both **in-process execution** and the **shared gateway** (pure stdlib, zero external deps in Go & Python). Deterministic `scripted()` models run full end-to-end tests in CI with zero API keys.
+- **Multiple languages and offline validation.** TypeScript, Go 1.22+, and Python 3.10+ support local agents and the composed app HTTP API. The [client matrix](#three-language-sdk) shows which features each client supports. Deterministic `scripted()` models let you exercise application flows offline.
 - **Production orchestration & engineering reliability**: Includes `workflow()`, `dag()`, multi-agent `createAgentTeam()`, opt-in durable task scheduling with lease recovery, multi-stage human approvals with idempotent receipt reconciliation, plus multi-tenant isolation, host-owned credentials, context/cost budgets, audit trails, and OpenTelemetry / Prometheus observability.
 
 ---
@@ -71,7 +71,7 @@
 
 ## Quickstart
 
-Requires **Node.js 24.9+** (checksum-verified archives in [distribution guide](docs/distribution.md); upgrade notes in [CHANGELOG.md](CHANGELOG.md)):
+These commands pin the published **npm SDK 0.8.0** and the matching GitHub browser client. The server requires **Node.js 24.9+**. Version 0.8.0 includes connector mappings, replenishment, and the TypeScript approval inbox. Per-app binding of authorized knowledge sources and evidence revalidation when reading protected conversation history or task results require a build from current `main`. See the [distribution guide](docs/distribution.md), [changelog](CHANGELOG.md), and [knowledge source configuration](docs/app-presets.en.md).
 
 ```sh
 # 1) Server SDK + local loopback debugger (offline scripted model, zero keys)
@@ -154,7 +154,7 @@ const transport = createDshTransport({ mode: 'ask', baseURL: '/ai', token: getSe
 export const useHandbook = () => useChat({ transport })
 ```
 
-> See [React / Vue Chat UI](docs/chat-ui.en.md) and [Approval Inbox](docs/inbox.en.md) for drop-in components, business cards, and reviewer queues.
+> For protected SSE requests, the server can send status, progress, and heartbeats while checks are in progress. It delivers answer text and citations only after authorization and applicable evidence checks pass. A failed check ends the response with an error. See [SSE events](docs/runtime-events.en.md), [React / Vue components](docs/chat-ui.en.md), and [Approval Inbox](docs/inbox.en.md).
 
 </details>
 
@@ -257,15 +257,14 @@ print(res.text, res.receipts)  # Order A41 has 4 return days left. ['lookup_orde
 
 ## 3-Language SDK & Browser Transports
 
-**TypeScript, Go, and Python** all support both **in-process execution** and the **multi-tenant HTTP/SSE gateway**, alongside the standalone zero-dependency browser package and OpenAPI 3.1 contracts ([compatibility matrix](docs/client-compatibility.md)):
+| Capability | TypeScript SDK / Browser Client 0.8.0 | Go 1.22+ / Python 3.10+ |
+| --- | --- | --- |
+| Local agents and composed apps | In-process Node.js agents and `/v1/app` over JSON / SSE | In-process agents and `/v1/app` clients over JSON / SSE |
+| [Task HTTP API](docs/task-client.en.md) | `start`, `status`, `cancel`, `result`, plus client-side `watch` | The `main` source supports all four HTTP actions |
+| [Approval Inbox](docs/inbox.en.md) | `/v1/inbox` server and TypeScript client | The `main` source supports listing, fetching the original request, reviewing or reconciling, reassigning, and withdrawing |
+| [Full conversations API](docs/conversations.openapi.json) and [React / Vue](docs/chat-ui.en.md) | Full `/v1/conversations` client and UI components | Use the TypeScript client and components for these features |
 
-| Stack / Runtime | In-Process Mode (zero gateway / zero ext. deps) | HTTP Gateway / Transport Mode | Docs & Examples |
-| --- | --- | --- | --- |
-| **TypeScript / Node.js 24.9+** | `createApp` (composed / presets / `features`) · `defineConnector` · `openapi` · `generate` · `stream` · `loadExtensions` · `dag()` · `durableWorkflow` | `POST /v1/app` · `/v1/conversations` · Multi-tenant `/v1/*` HTTP/SSE · `/healthz` `/readyz` `/metrics` · OTel | [Replenishment](docs/replenishment.en.md) · [Office agent](docs/business.en.md) · [Composed apps](docs/composed-app.en.md) |
-| **Browser / React / Vue UI** | N/A (zero model keys in UI) | `@yuhangwu97/dsh-app-client` (`/client` · `/vercel`) · `DshChat` · Business cards · Approval Inbox · `useDshTask` | [Standalone client](docs/light-client.en.md) · [React / Vue UI](docs/chat-ui.en.md) · [Approval Inbox](docs/inbox.en.md) |
-| **Go 1.22+** | `NewTool` · `NewAgent` · `AskKnowledge` · `NewDurableWorkflow` · `StartDSHBridge` | Stdlib `Client` · Composed JSON/SSE · `AskQuestion` · `Workflow` / `Parallel` · `AsSyncConflict` | [Go SDK](clients/go/README.md) · [In-process example](clients/go/examples/inprocess/main.go) · [Composed client](clients/go/examples/composed/main.go) |
-| **Python 3.10+** | `tool` · `create_agent` · `ask_knowledge` · `durable_workflow` · `DSHBridgeServer` (sync & `asyncio`) | `Client` / `AsyncDshClient` · Composed JSON/SSE · `ask_question` · `AsyncWorkflow` · `SyncConflictError` | [Python SDK](clients/python/README.md) · [In-process example](clients/python/examples/inprocess.py) · [Composed client](clients/python/examples/composed.py) |
-| **Other languages (HTTP)** | N/A (gateway wire spec) | [Gateway spec](docs/openapi.json) · [Composed spec](docs/composed.openapi.json) · [Conversations spec](docs/conversations.openapi.json) | [HTTP contract](docs/http.md) · [Client matrix](docs/client-compatibility.md) |
+Go and Python versions are independent of the npm release. See the [client compatibility matrix](docs/client-compatibility.md), [Go SDK](clients/go/README.md), and [Python SDK](clients/python/README.md). Other languages can use the [HTTP contract](docs/http.md).
 
 ---
 
@@ -282,7 +281,7 @@ print(res.text, res.receipts)  # Order A41 has 4 return days left. ['lookup_orde
 | **Storage & Isolation** | [PostgreSQL FORCE RLS & Hybrid Retrieval: Database-Enforced Multi-Tenant Isolation](https://yuhangwu97.github.io/dsh-app-sdk/en/articles/postgres-rls/) | `FORCE RLS` split roles, Han bigrams, `pgvector` RRF hybrid search & scaling limits |
 | **Durability** | [Never Blindly Retry Side Effects: Durable Approvals & Downstream Receipt Reconciliation](https://yuhangwu97.github.io/dsh-app-sdk/en/articles/durable-receipts/) | SHA-256 plan digests, CAS claims, deterministic idempotency keys, `reconcileOnError` |
 | **Architecture** | [Taming a 100+ File TypeScript SDK: 5-Layer Architecture & Zero-Dep CI Gate](https://yuhangwu97.github.io/dsh-app-sdk/en/articles/five-layer-architecture/) | Five patterns that broke a 9-file runtime cycle, `check:layers` 0 violations |
-| **Polyglot & OTel** | [In-Process & Gateway Parity: TypeScript / Go / Python + OpenAPI 3.1 & Zero-Dep OTel](https://yuhangwu97.github.io/dsh-app-sdk/en/articles/multi-language-observability/) | Pure-stdlib Go/Python in-process runtimes, gateway SSE/409 receipts, PII-free OTel/Prometheus |
+| **Polyglot & OTel** | [In-process agents, gateway contracts, and observability for TypeScript, Go, and Python](https://yuhangwu97.github.io/dsh-app-sdk/en/articles/multi-language-observability/) | Pure-stdlib Go/Python in-process runtimes, gateway SSE/409 receipts, PII-free OTel/Prometheus |
 
 ---
 
@@ -300,5 +299,7 @@ The SDK requires zero frontend components. If your team also wants a visual admi
 <a id="deep-dive-documentation"></a>
 
 ---
+
+Use the [manual rollout checklist (Chinese)](docs/sdk-rollout.md) to record results for access revocation, replenishment receipts, task recovery, client compatibility, and capacity in your target environment.
 
 [Replenishment](docs/replenishment.en.md) · [Office agent](docs/business.en.md) · [Connector mapping](docs/connector-mapping.en.md) · [Domain templates](docs/business-templates.en.md) · [Approval inbox](docs/inbox.en.md) · [Composed apps](docs/composed-app.en.md) · [Standalone client](docs/light-client.en.md) · [Enterprise guide](docs/enterprise-guide.md) · [Architecture](docs/architecture.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Issues](https://github.com/yuhangwu97/dsh-app-sdk/issues)

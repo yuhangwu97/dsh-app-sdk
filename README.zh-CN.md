@@ -1,13 +1,13 @@
 # DSH App SDK 中文开发指南
 
-## v0.8.0 开发预览 · 智能库存补货
+## npm 0.8.0 · 智能库存补货
 
-仅在 [main 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/main) 提供，当前稳定版仍为 v0.7.0。用 Node.js 24.9+ 在仓库根目录执行，确保 `restock-agent` 目录尚未创建。
+已发布的 [npm SDK 0.8.0](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.8.0) 包含连接器映射、智能补货和 TypeScript 审批待办。按应用绑定已授权知识源，以及回读受保护会话历史和任务结果前复核证据，需要使用当前 `main` 构建。各语言支持范围见[多语言 SDK](README.md#三语言能力一览)和[客户端兼容性](docs/client-compatibility.md)。
+
+用 Node.js 24.9+ 在工作目录执行，确保 `restock-agent` 尚未创建。
 
 ```sh
-npm ci --ignore-scripts
-npm run build
-node dist/cli.js init replenishment ./restock-agent
+npx --package=@yuhangwu97/dsh-app-sdk@0.8.0 dsh-app init replenishment ./restock-agent
 cd restock-agent
 npm install --ignore-scripts
 npm start
@@ -21,14 +21,14 @@ npm start -- chat
 
 [补货流程与恢复](docs/replenishment.md) · [配置连接器](docs/connector-mapping.md) · [生成六类业务智能体](docs/business-templates.md) · [绑定员工身份和权限](docs/office-identity.md) · [审批与待办](docs/inbox.md)
 
-**[v0.7.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.7.0) · [办公智能体](docs/business.md)**
+**[办公智能体](docs/business.md)**
 
 用一次 `createApp({ preset: 'office', business, ... })` 调用，从人事、财务、库存、采购、销售和工单中选择需要的操作。8 个查询按记录验权，7 个写操作须由另一位用户审批。现有知识库、记忆、长任务和 React / Vue 聊天组件可按需组合。
 
 使用 Node.js 24.9+，生成一个带本机模拟网关的新项目，无需模型密钥。
 
 ```sh
-npx --package=@yuhangwu97/dsh-app-sdk@0.7.0 dsh-app init office ./travel-agent
+npx --package=@yuhangwu97/dsh-app-sdk@0.8.0 dsh-app init office ./travel-agent
 cd travel-agent
 npm install --ignore-scripts
 npm start
@@ -48,7 +48,9 @@ npm start
 | 审批、拒绝和原单回执 | [review](docs/tool-approval.md)、[tasks.readResult](docs/task-client.md) |
 | 从 OpenAPI 生成 React / Vue 卡片、列表与确认表单 | [dsh-app add openapi --ui](docs/openapi-tools.md) |
 
-前后端配套使用 v0.7.0。原同步 `createApp` 调用和 HTTP v1 接口继续可用。开启 `conversations` 后，受保护的资源需要 `authorize` 逐轮复验，跨进程恢复需要共享持久化存储。
+复现上方退款示例时，前后端配套使用 v0.7.0。开启 `conversations` 后，受保护的资源需要 `authorize` 逐轮复验，跨进程恢复需要共享持久化存储。
+
+受保护的问答使用 SSE 时，服务端可先发送状态、进度和心跳。权限检查和所需的证据复核通过后，才发送正文和引用。[SSE 事件](docs/runtime-events.md)
 
 [组合式应用与结构化输出](docs/composed-app.md) · [OpenAPI 工具](docs/openapi-tools.md) · [统一事件](docs/runtime-events.md) · [工具审批](docs/tool-approval.md)
 
@@ -58,18 +60,18 @@ npm start
 
 v0.5.0 新增 [独立客户端](docs/light-client.md)、[应用预设](docs/app-presets.md)、[OpenAPI 接入向导](docs/openapi-tools.md#openapi-接入向导)、[前端任务恢复](docs/task-client.md)和[业务卡片](docs/chat-ui.md#业务卡片)。这些接口在 v0.7.0 中继续可用。
 
-v0.2.0 的[单操作应用](docs/app.md)支持知识问答、获权查询、多轮对话和普通任务。v0.3.0 引入组合应用、OpenAPI 工具、统一事件和工具审批。[v0.4.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.4.0) 保留这些接口，新增统一扩展加载、React 和 Vue 聊天组件、本地调试器、上下文预算、长任务调度和评测。Go 模块沿用 v0.4.0，Python 从 v0.7.0 源码安装。两者均可连接 `POST /v1/app`。
+v0.2.0 的[单操作应用](docs/app.md)支持知识问答、获权查询、多轮对话和普通任务。v0.3.0 引入组合应用、OpenAPI 工具、统一事件和工具审批。[v0.4.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.4.0) 保留这些接口，新增统一扩展加载、React 和 Vue 聊天组件、本地调试器、上下文预算、长任务调度和评测。此前的跨语言示例使用 Go v0.4.0 和 Python v0.7.0 源码，两者均可连接 `POST /v1/app`。
 
-已有网关的前端应用只需安装 [独立客户端](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.7.0)。已使用完整 SDK 的项目可以保留原导入。
+搭配 0.8.0 网关的前端应用可安装同版独立客户端。已使用完整 SDK 的项目可以保留原导入。
 
 ```sh
-npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.7.0/yuhangwu97-dsh-app-client-0.7.0.tgz
+npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.8.0/yuhangwu97-dsh-app-client-0.8.0.tgz
 ```
 
 在已有 Node.js 24.9+ 项目中安装 SDK，启动离线调试器。
 
 ```sh
-npm install --save-exact @yuhangwu97/dsh-app-sdk@0.7.0
+npm install --save-exact @yuhangwu97/dsh-app-sdk@0.8.0
 npx --no-install dsh-app dev
 ```
 
@@ -88,7 +90,7 @@ npx --no-install dsh-app dev
 | 已装好的 DSH 包、社区插件或内部扩展 | [选择加载方式](#复用-deepseek-harness-插件) |
 | 一个 Go 或 Python 服务 | [选择进程内或网关接入](#选择服务端接入方式) |
 | 企业知识库、MCP 服务和业务 API | [接入已有企业资产](#接入已有企业资产) |
-| 一个准备上线的应用 | [检查数据隔离、回执与恢复](#验证与部署边界) |
+| 一个准备上线的应用 | [按手工清单验收目标环境](docs/sdk-rollout.md) |
 
 ## 创建企业工作台
 
@@ -150,7 +152,7 @@ npm run studio -- --port 18874 --app-port 18875
 
 ```bash
 npm init -y
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.7.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.8.0
 npx --no-install dsh-app init enterprise my-service
 cd my-service
 npm install --ignore-scripts
@@ -161,13 +163,13 @@ npm install --ignore-scripts
 
 **开启问答与智能体**时，在服务端设置 `DSH_LIVE_MODEL=1` 并注入 `DEEPSEEK_API_KEY`，然后重启。模型调用可能产生费用，浏览器只需要会话令牌。
 
-**安装来源** · 上面使用 [npm v0.7.0](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.7.0) 生成工作台。官网工作空间 ZIP 随站点源码构建，具体提交见 [SOURCE_COMMIT](https://yuhangwu97.github.io/dsh-app-sdk/downloads/SOURCE_COMMIT)。历史 [v0.1.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0) 已包含企业工作台与全部 5 层子路径导出。离线归档与 SHA-256 校验清单见[分发说明](docs/distribution.md#中文说明)。
+**安装来源** · 上面使用 [npm v0.8.0](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.8.0) 生成工作台。官网工作空间 ZIP 随站点源码构建，具体提交见 [SOURCE_COMMIT](https://yuhangwu97.github.io/dsh-app-sdk/downloads/SOURCE_COMMIT)。历史 [v0.1.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0) 已包含企业工作台与全部 5 层子路径导出。离线归档与 SHA-256 校验清单见[分发说明](docs/distribution.md#中文说明)。
 
 在 [`app.mjs`](examples/templates/enterprise.mjs) 中接入业务登录会话、租户与权限，在 [`business.mjs`](examples/templates/business.mjs) 中配置只读工单工具和经审核的插件。默认令牌只对应一个本机操作者。接入真实用户前请先替换示例身份与授权规则。[接口与环境变量](examples/templates/enterprise.md)
 
 ## 从一个业务场景开始
 
-在安装了 `@yuhangwu97/dsh-app-sdk@0.7.0` 的目录中选择模板，目标目录需尚未创建。生成后进入项目目录执行 `npm install --ignore-scripts` 再启动。
+在安装了 `@yuhangwu97/dsh-app-sdk@0.8.0` 的目录中选择模板，目标目录需尚未创建。生成后进入项目目录执行 `npm install --ignore-scripts` 再启动。
 
 | 应用模板 | 创建命令 | 改造入口 |
 | --- | --- | --- |
@@ -221,7 +223,7 @@ npm start -- 差旅报销
 
 **TypeScript、Go、Python** 均支持**进程内直接调用**与**多租户 HTTP/SSE 网关**双模式。在网关模式下，企业服务验证登录身份，Node.js 宿主管理模型密钥、插件清单与知识来源，调用方仅传递业务会话，由宿主检查租户和操作权限。DSH 子进程通过回环代理调用宿主工具，默认禁用内置 Shell 和文件系统工具。第三方插件仍有所在进程的操作系统权限。
 
-下表对应 [TypeScript v0.7.0、Python 源码 v0.7.0 与 Go 模块 v0.4.0](docs/client-compatibility.md#中文说明)。组合应用的 HTTP v1 契约支持 JSON 和 SSE。结构化生成和审批恢复由宿主提供，原网关的六个操作继续可用。
+下表列出三种语言的常用接入方式。组合应用的 HTTP v1 契约支持 JSON 和 SSE，结构化生成和审批恢复由宿主提供。完整 `/v1/conversations` 封装与 React / Vue 组件以 TypeScript 为准。Go 和 Python 的 `main` 源码支持任务的 `start`、`status`、`cancel`、`result`，以及审批待办的列表、查原单、审批或核单、转交和撤回。方法与版本见[客户端兼容性](docs/client-compatibility.md#中文说明)。
 
 | 技术栈 | 进程内直调 | 组合应用与网关 | 并发与持久化工作流 | 409 部分同步回执 | 健康 / 指标 / 追踪 | 接入文档与示例 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -256,7 +258,7 @@ npm start -- 差旅报销
   </picture>
 </a>
 
-**[npm 正式版 @yuhangwu97/dsh-app-sdk@0.7.0](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.7.0)** · **[GitHub Release v0.7.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.7.0)** · [离线归档与校验](docs/distribution.md#中文说明)。
+以下步骤固定使用 v0.7.0 复现历史示例。[npm v0.7.0](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.7.0) · [GitHub Release v0.7.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.7.0) · [离线归档与校验](docs/distribution.md#中文说明)
 
 使用 **Node.js 24.9+**，从 `v0.7.0` 源码运行完整售后示例并启动本机控制台：
 
@@ -326,6 +328,6 @@ npx --no-install dsh-app init pilot-finance ./expense-pilot
 
 - [既有验证记录](docs/validation/2026-12-16-enterprise.json)覆盖本地授权服务器、模拟组织目录和单机容器。已记录令牌撤销、成员移除、检索中撤权、跨租户拒绝及备份恢复过程。请结合记录中的源码版本和环境理解结果。
 - [模型验证](docs/live-evaluation.md)包含本地 Qwen3 场景。接入云端模型前，请核实允许传出的资料、工具结果、模型费用和预算。
-- 上线时应在目标环境核对员工 SSO、真实知识库、模型与账单、持久负载和异机恢复。生产验收工具会将缺少配置的项目标为待验。对互不信任的插件，还需分别落实容器隔离、文件权限和网络出口限制。
+- 上线时用[手工验收清单](docs/sdk-rollout.md)在目标环境记录员工身份、撤权、真实业务回执、任务恢复和容量。生产验收工具会将缺少配置的项目标为待验。对互不信任的插件，还需分别落实容器隔离、文件权限和网络出口限制。
 
 [安全策略](SECURITY.md) · [架构与 ADR](docs/architecture.md) · [客户端兼容性](docs/client-compatibility.md) · [模型验证记录](docs/live-evaluation.md) · [负载与恢复实测](docs/production-checks.md) · [隔离测试与部署说明](docs/enterprise.md#中文说明) · [变更日志](CHANGELOG.md) · [贡献指南](CONTRIBUTING.md) · [安装与版本说明](docs/distribution.md#中文说明)

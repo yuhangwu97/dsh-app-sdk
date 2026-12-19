@@ -31,9 +31,9 @@
 ### 为什么选择 DSH App SDK？
 
 - **极简组合，一次定义多端复用**：一个 `createApp()` 即可按需组合知识库、会话持久历史、业务域能力（`features` / `preset`）、MCP/Skills/插件与审批；同一实例同时提供进程内直调、Zod 强类型 `generate()`、细粒度 `stream()` 与 HTTP/SSE 服务，并附带 `dsh-app dev` 本地调试器。
-- **零胶水对接现有企业系统**：内置**人事、财务、库存、采购、销售、工单** 6 大业务域模板与 `defineConnector` 字段映射；支持从 OpenAPI 3.0/3.1 一键生成工具与 React / Vue 界面组件；原生兼容 Markdown / PostgreSQL `pgvector` / Dify / RAGFlow、MCP、Agent Skills 与 DSH 社区插件。
+- **复用业务模板与连接器**。内置人事、财务、库存、采购、销售、工单模板，支持用 `defineConnector` 映射路径与字段，或从 OpenAPI 3.0/3.1 生成工具与 React / Vue 组件。接入方负责绑定员工身份和业务权限，并为写操作接通幂等与回执查询。
 - **开箱即用的前后端交互体验**：提供零运行时依赖的独立浏览器客户端（`@yuhangwu97/dsh-app-client`）、React / Vue 聊天组件（`DshChat`）、主动追问与动态表单、业务卡片、审批待办中心（Inbox）、断点任务恢复（`useDshTask`）与 Vercel AI SDK `useChat`（`/vercel`）。
-- **多语言一等支持 & 离线可测**：**TypeScript、Go 1.22+、Python 3.10+** 均支持**进程内直调**与**统一网关**双模式（Go 与 Python 零外部依赖）；内置确定性 `scripted()` 离线引擎，不消耗 Token 即可在本地和 CI 跑通端到端回归测试。
+- **多语言接入与离线验证**。TypeScript、Go 1.22+ 和 Python 3.10+ 支持本地 Agent 和组合应用 HTTP 接入，各客户端支持的范围见[多语言 SDK](#三语言能力一览)。内置 `scripted()` 可离线演示应用流程。
 - **面向生产的编排与治理底座**：原生提供 `workflow()`、`dag()`、多 Agent `createAgentTeam()`、长任务自动调度与租约恢复、两级人工审批与幂等回执对账，以及多租户隔离、宿主密钥边界、上下文/费用预算、审计与 OpenTelemetry / Prometheus 可观测性。
 
 ---
@@ -49,7 +49,7 @@
 | **3. 多级审批、待办中心与长任务恢复** | • **工具级 & 多级审批**：支持单级/两级审批（如跨仓调拨与采购+财务两级审批）、目录角色核验与 React / Vue 审批待办中心（Inbox）<br>• **丢响应回执对账**：原子 CAS 检查点（内存 / PostgreSQL）+ 确定性 `Idempotency-Key`，超时或响应丢失时按原单查回执（`reconcile`），绝不盲目重复写入<br>• **编排与自动调度**：`workflow()`、`dag()`、`createAgentTeam()`、可选长任务自动调度（租约续期与优雅退出）及 `useDshTask` 页面刷新恢复 | [`@yuhangwu97/dsh-app-sdk/orchestration`](docs/tool-approval.md)<br>[智能补货（两级审批）](docs/replenishment.md) · [审批待办](docs/inbox.md) · [工具级审批](docs/tool-approval.md) · [长任务调度](docs/app-worker.md) |
 | **4. 知识库、会话持久化与互动追问** | • **多源检索与行级隔离**：内联 Markdown 内存检索、PostgreSQL `FORCE RLS` + `pgvector` RRF 混合检索（含汉字二元分词）、Dify / RAGFlow 适配与断点增量同步<br>• **会话持久化与互动表单**：`POST /v1/conversations` 支持历史列表、刷新重连与取消；`ctx.ask` 主动追问、动态确认表单与宿主托管附件引用<br>• **强制引用与版本复核**：输出前全量复核模型见过的段落权限与文档版本，证据不足自动拒答 | [`@yuhangwu97/dsh-app-sdk/knowledge`](docs/rag.md)<br>[Dify / RAGFlow 授权](docs/knowledge-providers.zh-CN.md) · [Studio 选库发布](docs/studio-deploy.zh-CN.md#external-knowledge)<br>[退款端到端示例](docs/refund.md) · [PostgreSQL](docs/postgres.md#接入指南) · [增量同步](docs/sync.md) |
 | **5. 独立前端客户端、React / Vue 与 Vercel AI SDK** | • **零依赖轻量客户端**：`@yuhangwu97/dsh-app-client`（与 SDK `/client`、`/vercel` 同源）提供 Fetch/SSE、`ClientError` 与业务会话 Bearer 传输（无 Cookie/重定向/模型密钥）<br>• **现成 UI 组件与 Hooks**：React / Vue 聊天组件（`DshChat` / `useDshChat`）、业务卡片、审批待办视图、`useDshTask` 与 `createDshTransport`（兼容 Vercel AI SDK `useChat`） | [`@yuhangwu97/dsh-app-client`](docs/light-client.md)<br>[轻量客户端](docs/light-client.md) · [React / Vue 组件](docs/chat-ui.md) · [任务恢复](docs/task-client.md) |
-| **6. 多语言对等、生态复用与生产治理** | • **Go & Python 全能力对等**：Go 1.22+ 与 Python 3.10+ 纯标准库零依赖，均支持**进程内直调**（工具/Agent/知识/审批流/本地 DSH 桥）与**组合应用 / 网关客户端**<br>• **统一扩展与生产治理**：`loadExtensions` 一次加载 MCP、Agent Skills、DSH 社区插件与宿主工具；内置每轮上下文预算、评测对比、压测采样、RFC 7662 OIDC、配额预算、HMAC 审计与零依赖 OTel / Prometheus `/healthz` `/readyz` `/metrics` | [Go SDK](clients/go/README.md) · [Python SDK](clients/python/README.md)<br>[统一扩展](docs/app-extensions.md) · [生产预算与评测](docs/app-production.md) · [可观测性](docs/observability.md) · [安全模型](SECURITY.md) |
+| **6. 多语言接入、生态复用与生产治理** | • **Go 与 Python** 提供基于标准库的本地 Agent、知识问答、持久化工作流及组合应用网关客户端<br>• **TypeScript 宿主** 提供 `loadExtensions`、上下文与配额预算、评测、OIDC、审计与 OpenTelemetry / Prometheus 可观测性 | [客户端兼容性](docs/client-compatibility.md) · [统一扩展](docs/app-extensions.md) · [生产预算与评测](docs/app-production.md) · [可观测性](docs/observability.md) · [安全模型](SECURITY.md) |
 
 ---
 
@@ -71,7 +71,7 @@
 
 ## 快速开始
 
-环境要求 **Node.js 24.9+**（完整安装与校验归档见[分发说明](docs/distribution.md#中文说明)，升级详情见 [CHANGELOG.md](CHANGELOG.md)）：
+以下命令固定使用已发布的 **npm SDK 0.8.0** 和同版 GitHub 浏览器客户端，服务端需 **Node.js 24.9+**。0.8.0 包含连接器映射、补货与 TypeScript 审批待办。按应用绑定已授权知识源，以及在回读受保护的会话历史和任务结果前复核证据，需要使用当前 `main` 构建。参阅[分发说明](docs/distribution.md#中文说明)、[更新日志](CHANGELOG.md)和[知识源配置](docs/app-presets.md)。
 
 ```sh
 # 1) 服务端安装完整 SDK 并启动本地调试器（离线脚本模型，无需密钥）
@@ -154,7 +154,7 @@ const transport = createDshTransport({ mode: 'ask', baseURL: '/ai', token: getSe
 export const useHandbook = () => useChat({ transport })
 ```
 
-> 更多 React / Vue 聊天组件、业务卡片与审批待办视图见[前端组件文档](docs/chat-ui.md)与[审批待办文档](docs/inbox.md)。
+> 受保护的问答使用 SSE 时，服务端可先发送状态、进度和心跳。权限检查和所需的证据复核通过后，才发送正文和引用。校验失败时返回错误。参阅[SSE 事件](docs/runtime-events.md)、[React / Vue 组件](docs/chat-ui.md)和[审批待办](docs/inbox.md)。
 
 </details>
 
@@ -257,15 +257,14 @@ print(res.text, res.receipts)  # 订单 A41 还剩 4 天可退。 ['lookup_order
 
 ## 多语言 SDK 与前端传输一览
 
-**TypeScript、Go、Python** 均同时支持**进程内直调**与**多租户 HTTP/SSE 网关**双模式，配合独立零依赖前端包与 OpenAPI 3.1 契约（完整矩阵见[客户端兼容性](docs/client-compatibility.md)）：
+| 能力 | TypeScript SDK / 浏览器客户端 0.8.0 | Go 1.22+ / Python 3.10+ |
+| --- | --- | --- |
+| 本地 Agent 与组合应用 | Node.js 进程内 Agent，`/v1/app` JSON / SSE | 进程内 Agent，`/v1/app` JSON / SSE 客户端 |
+| [任务 HTTP](docs/task-client.md) | `start`、`status`、`cancel`、`result`，另有客户端 `watch` | `main` 源码支持这四个 HTTP 动作 |
+| [审批待办 Inbox](docs/inbox.md) | `/v1/inbox` 服务端与 TypeScript 客户端 | `main` 源码支持列表、查原单、审批或核单、转交和撤回 |
+| [完整会话封装](docs/conversations.openapi.json)与 [React / Vue](docs/chat-ui.md) | 完整 `/v1/conversations` 客户端及 UI 组件 | 以 TypeScript 为准 |
 
-| 语言 / 运行时 | 进程内模式（零网关 / 零外部依赖） | HTTP 网关 / 传输模式 | 文档与示例 |
-| --- | --- | --- | --- |
-| **TypeScript / Node.js 24.9+** | `createApp`（组合 / 预设 / `features`）· `defineConnector` · `openapi` · `generate` · `stream` · `loadExtensions` · `dag()` · `durableWorkflow` | `POST /v1/app` · `/v1/conversations` · 多租户 `/v1/*` HTTP/SSE · `/healthz` `/readyz` `/metrics` · OTel | [补货与审批](docs/replenishment.md) · [办公智能体](docs/business.md) · [组合式应用](docs/composed-app.md) |
-| **浏览器 / React / Vue UI** | 不适用（零模型密钥前端） | `@yuhangwu97/dsh-app-client`（`/client` · `/vercel`）· `DshChat` · 业务卡片 · 审批待办 Inbox · `useDshTask` | [轻量客户端](docs/light-client.md) · [React/Vue 组件](docs/chat-ui.md) · [审批待办](docs/inbox.md) |
-| **Go 1.22+** | `NewTool` · `NewAgent` · `AskKnowledge` · `NewDurableWorkflow` · `StartDSHBridge` | 标准库 `Client` · 组合应用 JSON/SSE · `AskQuestion` · `Workflow` / `Parallel` · `AsSyncConflict` | [Go SDK](clients/go/README.md) · [进程内示例](clients/go/examples/inprocess/main.go) · [组合客户端](clients/go/examples/composed/main.go) |
-| **Python 3.10+** | `tool` · `create_agent` · `ask_knowledge` · `durable_workflow` · `DSHBridgeServer`（同步/异步） | `Client` / `AsyncDshClient` · 组合应用 JSON/SSE · `ask_question` · `AsyncWorkflow` · `SyncConflictError` | [Python SDK](clients/python/README.md) · [进程内示例](clients/python/examples/inprocess.py) · [组合客户端](clients/python/examples/composed.py) |
-| **其他语言（HTTP）** | 不适用（网关契约） | [网关契约](docs/openapi.json) · [组合契约](docs/composed.openapi.json) · [会话契约](docs/conversations.openapi.json) | [HTTP 协议](docs/http.md#中文说明) · [兼容矩阵](docs/client-compatibility.md) |
+Go 和 Python 版本独立于 npm 包。选型与升级时核对[客户端兼容性](docs/client-compatibility.md)、[Go SDK](clients/go/README.md)和 [Python SDK](clients/python/README.md)。其他语言可参考 [HTTP 契约](docs/http.md#中文说明)。
 
 ---
 
@@ -282,7 +281,7 @@ print(res.text, res.receipts)  # 订单 A41 还剩 4 天可退。 ['lookup_order
 | **存储与隔离** | [PostgreSQL FORCE RLS 与混合检索：数据库层多租户隔离实战](https://yuhangwu97.github.io/dsh-app-sdk/articles/postgres-rls/) | `FORCE RLS` 分权角色、汉字二元分词、`pgvector` RRF 混合检索与规模边界 |
 | **持久化与对账** | [拒绝盲目重试：持久化审批流与下游回执对账设计](https://yuhangwu97.github.io/dsh-app-sdk/articles/durable-receipts/) | SHA-256 计划摘要、CAS 认领、确定性幂等键、`reconcileOnError` 回执对账 |
 | **架构治理** | [如何治理 100+ 文件的 TypeScript SDK：5 层单向架构与零依赖 CI 门禁](https://yuhangwu97.github.io/dsh-app-sdk/articles/five-layer-architecture/) | 拆解 9 文件运行时循环依赖的 5 种模式、`check:layers` 锁死 0 违规 |
-| **多语言与可观测** | [进程内直调与统一网关并进：TypeScript / Go / Python 对等契约与零依赖 OTel](https://yuhangwu97.github.io/dsh-app-sdk/articles/multi-language-observability/) | Go/Python 零依赖进程内运行时、统一网关 SSE/409 回执、无 PII OTel/Prometheus |
+| **多语言与可观测** | [TypeScript / Go / Python 的进程内调用、网关契约与可观测性](https://yuhangwu97.github.io/dsh-app-sdk/articles/multi-language-observability/) | Go/Python 零依赖进程内运行时、统一网关 SSE/409 回执、无 PII OTel/Prometheus |
 
 ---
 
@@ -300,5 +299,7 @@ SDK 本身零前端依赖；若团队需要现成的低代码管理台或可二�
 <a id="深入文档导航"></a>
 
 ---
+
+接入目标环境时，按[手工验收清单](docs/sdk-rollout.md)记录身份撤权、补货回执、任务恢复、跨语言和容量结果。
 
 [智能补货](docs/replenishment.md) · [办公智能体](docs/business.md) · [连接器映射](docs/connector-mapping.md) · [领域模板](docs/business-templates.md) · [审批待办](docs/inbox.md) · [组合式应用](docs/composed-app.md) · [轻量客户端](docs/light-client.md) · [中文开发指南](README.zh-CN.md) · [架构设计](docs/architecture.md) · [贡献指南](CONTRIBUTING.md) · [变更日志](CHANGELOG.md) · [反馈问题](https://github.com/yuhangwu97/dsh-app-sdk/issues)
