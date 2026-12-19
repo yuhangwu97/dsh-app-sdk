@@ -19,6 +19,8 @@ import { pilots } from './pilots.mjs'
 import { acceptance,buildAcceptance } from './acceptance.mjs'
 import { buildDemo } from './bundle.mjs'
 import { renderShell, landing, preview, readingList, icon } from './layout.mjs'
+import { catalog } from './tour-catalog.mjs'
+import { directoryDescription, directoryTitle, pageTourLinks, tourAnchor, tourIds, toursDirectory } from './tours.mjs'
 
 const repo = resolve(import.meta.dirname, '..')
 const source = (file) => readFileSync(join(repo, file), 'utf8')
@@ -262,6 +264,9 @@ for (const lang of ['zh', 'en']) {
   const add = (url, title, group, body) =>
     search.push({ url: home + url, title, group, body: body.replace(/[\s#*`|]+/g, ' ').trim() })
   page('', product, landing(ctx))
+  const toursTitle = t(...directoryTitle)
+  const toursDescription = t(...directoryDescription)
+  page('tours/', toursTitle, toursDirectory(ctx), toursDescription)
   const docsTitle = t('开发文档', 'Documentation')
   page('docs/', docsTitle, docsHome(ctx))
   add('docs/', docsTitle, 'DSH App SDK', t('文档目录 入门 SDK 开发指南', 'Documentation index and tutorials'))
@@ -426,7 +431,9 @@ for (const lang of ['zh', 'en']) {
         `<main class="docs wrap ${isDoc ? '' : 'reading'}" id="main">
       ${sidebar}
       <article class="prose">
-        <div class="doc-heading">${nav}<h1>${esc(title)}</h1>${entry.readTime ? `<p class="article-time">${esc(t(...entry.readTime))}</p>` : ''}</div>
+        <div class="doc-heading">${nav}<h1>${esc(title)}</h1>${entry.readTime ? `<p class="article-time">${esc(t(...entry.readTime))}</p>` : ''}
+          ${pageTourLinks(ctx, path, { showTitle: true })}
+        </div>
         ${local}${html}
         <div class="doc-footer">${backLink}${sourceLink}</div>
         ${footer}
@@ -436,6 +443,11 @@ for (const lang of ['zh', 'en']) {
         entry.blurb ? t(...entry.blurb) : title + ' · ' + description,
       )
     }
+  }
+  add('tours/', toursTitle, 'DSH App SDK', toursDescription)
+  for (const id of tourIds) {
+    const [zh, en] = catalog[id].title
+    add(`tours/#${tourAnchor(id)}`, t(`${zh}演示`, `${en} demo`), toursTitle, t(...catalog[id].summary))
   }
   put(home.slice(base.length) + 'search.json', JSON.stringify(search))
   if (lang === 'zh') {

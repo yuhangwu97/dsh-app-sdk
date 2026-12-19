@@ -215,12 +215,19 @@ function mount({ selectors, settings }, { calls }, lock, templates) {
     $('#historical pre').textContent = record ? JSON.stringify(record, null, 2) : ''
     render()
   }
+  // The player shares the URL fragment with the plugin selector. Returning
+  // from a tour must not reset edited arguments or the current file preview.
+  let currentPinHash
   function route() {
+    const inTour = location.hash === '#tour' || location.hash === '#tour-gif'
+    const pinHash = inTour ? history.state?.tourOrigin || '' : location.hash
+    if (pinHash === currentPinHash) return
+    currentPinHash = pinHash
     let value = ''
-    if (!location.hash) value = calls[0].selector
-    else if (location.hash.length < 13000) {
+    if (!pinHash) value = calls[0].selector
+    else if (pinHash.length < 13000) {
       try {
-        value = decodeURIComponent(location.hash.slice(1))
+        value = decodeURIComponent(pinHash.slice(1))
       } catch {}
     }
     const [pin, sha, ...extra] = value.split('#')
@@ -261,7 +268,10 @@ function mount({ selectors, settings }, { calls }, lock, templates) {
     if (record !== samples.get(selected())) reset()
     else render()
     const sha = commit.value.trim()
-    if (!sha || /^[a-f\d]{40}$/i.test(sha)) history.replaceState(null, '', hash(selected()))
+    if (!sha || /^[a-f\d]{40}$/i.test(sha)) {
+      currentPinHash = hash(selected())
+      history.replaceState(null, '', currentPinHash)
+    }
   }
   method.oninput = args.oninput = render
   $('#reset-kit').onclick = reset

@@ -73,6 +73,9 @@
 }
 
 .pilots .snippet pre {
+  background: var(--code-bg);
+  color: var(--code-ink);
+  border: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

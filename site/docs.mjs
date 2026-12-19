@@ -1,4 +1,5 @@
 import { apiPages, applicationPages, groups, studioPages, sourceFor } from './content.mjs'
+import { pageTourLinks } from './tours.mjs'
 
 export function docsNav({ home, t, icon }, pageId = '') {
   const active = id => id === pageId ? ' class="active" aria-current="page"' : ''
@@ -100,6 +101,7 @@ export function docsHome(c) {
     <div class="docs-title">
       <h1>${t('开发文档', 'Documentation')}</h1>
       <p>${t('安装 DSH App SDK，接入业务工具和知识库，构建自己的智能体应用。', 'Install DSH App SDK and build agents with your business tools and knowledge sources.')}</p>
+      ${pageTourLinks(c, 'docs/')}
       <a class="doc-link" href="#directory">${icon('search')}${t('检索全部文档', 'Search all guides')}${icon('down')}</a>
     </div>
     <section class="doc-section">

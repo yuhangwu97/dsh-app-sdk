@@ -24,12 +24,25 @@ header .standalone-nav {
   text-underline-offset: 4px;
 }
 
-.standalone-nav .standalone-back svg {
+.standalone-nav a:focus-visible {
+  outline: 2px solid var(--accent, var(--blue));
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.standalone-nav .standalone-tours {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+
+.standalone-nav :is(.standalone-back, .standalone-tours) svg {
   flex: none;
   width: 16px;
   height: 16px;
-  transform: rotate(180deg);
 }
+
+.standalone-nav .standalone-back svg { transform: rotate(180deg); }
 
 :root:lang(zh) .standalone-nav .standalone-en,
 :root:not(:lang(zh)) .standalone-nav .standalone-zh {

@@ -1,5 +1,6 @@
 import { batchPanel } from './batch.mjs'
 import { toolHeader } from './tool-nav.mjs'
+import { featureTourLinks, tourAnchor } from './tours.mjs'
 export function compatibility(ctx) {
   const { t, base, home, version, receipts, catalogChecks, esc, icon } = ctx
   const named = (pin, tools, result) => `<tr>
@@ -35,6 +36,7 @@ export function compatibility(ctx) {
       <a class="tool-link" href="#single">${t('单个插件', 'Single plugin')}</a>
       <a class="tool-link" href="#release">${t('发布记录', 'Release results')}</a>`,
     })}
+    <div class="tour-batch">${featureTourLinks(ctx, 'batch', { anchor: tourAnchor('batch'), showTitle: true })}</div>
     ${batchPanel(ctx)}
     <div class="compat-grid">
     <section id="single"><h2>${t('检测单个插件', 'Check a single plugin')}</h2>

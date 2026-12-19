@@ -8,6 +8,8 @@ const $$ = (sel) => Array.from(document.querySelectorAll(sel))
 const on = (id, fn) => {
   if ($(id)) $(id).addEventListener('click', fn)
 }
+const plainLinkClick = (e) =>
+  !e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey
 const shortcut = $('#search kbd')
 if (shortcut && !/Mac|iPhone|iPad/.test(navigator.platform)) shortcut.textContent = 'Ctrl K'
 const syncThemeButton = () => {
@@ -174,7 +176,7 @@ function match() {
     }
     if (rank < 0) continue
     if (!words.length) {
-      if (!/\/(docs\/(quickstart|workspace|service|community|reference|api|enterprise-guide|distribution)|preview(\/connect)?|articles)\/$/.test(row.url)) continue
+      if (!/\/(docs\/(quickstart|workspace|service|community|reference|api|enterprise-guide|distribution)|preview(\/connect)?|articles|tours)\/$/.test(row.url)) continue
     } else if (/^(处理错误和事件流|Errors and streaming)$/.test(row.title)) {
       rank += 4
     }
@@ -257,6 +259,11 @@ async function search() {
   if (dialog.open) match()
 }
 on('#search', search)
+if (typeof dialog.showModal === 'function') on('[data-site-search]', (e) => {
+  if (!plainLinkClick(e)) return
+  e.preventDefault()
+  search()
+})
 const main = $('#main')
 if (main && !main.hasAttribute('tabindex')) main.tabIndex = -1
 function revealSection() {
@@ -272,7 +279,7 @@ revealSection()
 window.addEventListener('hashchange', revealSection)
 on('#find .find-box button', () => dialog.close())
 dialog.addEventListener('click', (e) => {
-  if (e.target.closest('#matches a')) {
+  if (e.target.closest('#matches a, a.find-tour')) {
     dialog.close()
   } else if (e.target === dialog) {
     const rect = dialog.getBoundingClientRect()
@@ -281,7 +288,7 @@ dialog.addEventListener('click', (e) => {
   }
 })
 dialog.addEventListener('close', () => {
-  if (dialog.open) return
+  if (dialog.open || tourDialog?.open) return
   const target = searchReturnFocus?.getClientRects().length ? searchReturnFocus : $('#search')
   target?.focus({ preventScroll: true })
 })
@@ -319,7 +326,11 @@ dialog.addEventListener('keydown', (e) => {
 if (typeof tourDialog?.showModal === 'function') {
   const links = $$('[data-tour-open]')
   const panel = $('#tour-panel')
+  const title = $('#tour-title')
+  const groups = tourDialog.querySelectorAll('.tour-picker[data-tour-group]')
   const choices = tourDialog.querySelectorAll('[data-tour-select]')
+  const hashFor = (link) => `#${link.id}`
+  const tourLinkForHash = () => links.find((link) => hashFor(link) === location.hash)
   let returnFocus, selected
 
   function unloadMedia() {
@@ -341,14 +352,17 @@ if (typeof tourDialog?.showModal === 'function') {
     unloadMedia()
     const template = tourDialog.querySelector(`template[data-tour-panel="${key}"]`)
     panel.append(document.importNode(template.content, true))
-    const video = panel.querySelector('video[data-poster]')
-    if (video) video.poster = video.dataset.poster
+    const media = panel.firstElementChild
+    if (media.dataset.poster) media.poster = media.dataset.poster
+    media.src = media.dataset.src
+    title.textContent = template.dataset.title
+    for (const group of groups) group.hidden = group.dataset.tourGroup !== template.dataset.tourGroup
     selected = key
     for (const choice of choices) choice.setAttribute('aria-pressed', String(choice.dataset.tourSelect === key))
   }
 
   function openTour(link) {
-    if (dialog.open) return
+    if (dialog.open) dialog.close()
     selectMedia(link.dataset.tourOpen)
     if (tourDialog.open) return
     closeMenus()
@@ -369,17 +383,15 @@ if (typeof tourDialog?.showModal === 'function') {
     else history.replaceState(history.state, '', location.pathname + location.search)
   }
 
-  const tourLinkForHash = () => links.find((link) => link.hash === location.hash)
   for (const link of links) {
-    link.href = `#${link.id}`
     link.setAttribute('aria-haspopup', 'dialog')
     link.setAttribute('aria-controls', tourDialog.id)
     link.addEventListener('click', (e) => {
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+      if (!plainLinkClick(e)) return
       e.preventDefault()
-      if (dialog.open) return
-      if (!tourLinkForHash()) history.pushState({ ...history.state, dshTour: true }, '', link.hash)
-      else if (location.hash !== link.hash) history.replaceState(history.state, '', link.hash)
+      const hash = hashFor(link)
+      if (!tourLinkForHash()) history.pushState({ ...history.state, dshTour: true, tourOrigin: location.hash }, '', hash)
+      else if (location.hash !== hash) history.replaceState(history.state, '', hash)
       openTour(link)
       panel.querySelector('video')?.play().catch(() => {})
     })
@@ -388,7 +400,7 @@ if (typeof tourDialog?.showModal === 'function') {
     const key = choice.dataset.tourSelect
     if (key === selected) return
     const link = links.find((item) => item.dataset.tourOpen === key)
-    history.replaceState(history.state, '', link.hash)
+    history.replaceState(history.state, '', hashFor(link))
     selectMedia(key)
   })
   on('#tour-player [data-tour-close]', dismissTour)

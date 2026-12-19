@@ -1,5 +1,6 @@
 import { apiPages, homeExamples, sdkLanguages } from './content.mjs'
 import { pluginFinder } from './plugin-finder.mjs'
+import { directoryTitle, homeTour, pageTourDialog, pageTourLinks, tourAnchor, tourLink } from './tours.mjs'
 
 const icons = {
   search: 'M20 20l-5-5M17 10a7 7 0 1 1-14 0a7 7 0 1 1 14 0',
@@ -8,6 +9,7 @@ const icons = {
   down: 'm6 9 6 6 6-6',
   open: 'M6 18 18 6M7 6h11v11',
   play: 'M6 4v16l14-8z',
+  film: 'M3 4h18v16H3zM7 4v16M17 4v16M3 9h4m10 0h4M3 15h4m10 0h4',
   moon: 'M20 14a9 9 0 1 1-10-11 9 9 0 0 0 10 11Z',
   sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41',
   close: 'M6 6l12 12M18 6 6 18',
@@ -83,10 +85,11 @@ export function renderShell({
 <link rel="icon" href="${base}assets/icon.svg">
 <script>try{const s=localStorage.getItem('dsh-app-theme');document.documentElement.dataset.theme=s||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
 <link rel="stylesheet" href="${base}assets/site.css">
-${path === '' && !notFound ? '<link rel="stylesheet" href="' + base + 'assets/home.css">' : ''}
+<link rel="stylesheet" href="${base}assets/tours.css">
+${path === '' && !notFound ? '<link rel="stylesheet" href="' + base + 'assets/home.css?v=2">' : ''}
 ${path === 'preview/' ? '<link rel="stylesheet" href="' + base + 'assets/preview.css">' : ''}
 ${docsStyles ? '<link rel="stylesheet" href="' + base + 'assets/docs.css">' : ''}
-<script type="module" src="${base}assets/site.js"></script></head>
+<script type="module" src="${base}assets/site.js?v=2"></script></head>
 <body>
 <a class="skip" href="#main">${t('跳到正文', 'Skip to content')}</a>
 <header><div class="top wrap${path === '' ? ' compact' : ''}">
@@ -122,6 +125,7 @@ ${body}
     <a href="${home}preview/">${t('在线演练', 'Playground')}</a>
     <a href="${home}preview/connect/">${t('插件示例生成器', 'Plugin starter generator')}</a>
     <a href="${home}preview/compatibility/">${t('插件兼容性', 'Plugin compatibility')}</a>
+    <a href="${home}tours/"${path === 'tours/' ? ' aria-current="page"' : ''}>${t(...directoryTitle)}</a>
   </div>
   <div class="footer-col">
     <h2>${t('社区', 'Community')}</h2>
@@ -142,8 +146,12 @@ ${body}
   <div class="find-box">${icon('search')}<input id="query" type="search" aria-label="${label}" placeholder="${t('搜索文档、API 与工具', 'Search docs, APIs and tools')}" maxlength="100" autocomplete="off" autofocus><button type="button" aria-label="${t('关闭搜索', 'Close search')}">${icon('close')}</button></div>
   <p id="find-status" role="status"></p>
   <div id="matches"></div>
-  <div class="find-keys" aria-hidden="true"><span><kbd>↑</kbd> <kbd>↓</kbd> ${t('选择', 'Select')}</span><span><kbd>Enter</kbd> ${t('打开', 'Open')}</span><span><kbd>Esc</kbd> ${t('关闭', 'Close')}</span></div>
+  <div class="find-footer">
+    <div class="find-keys" aria-hidden="true"><span><kbd>↑</kbd> <kbd>↓</kbd> ${t('选择', 'Select')}</span><span><kbd>Enter</kbd> ${t('打开', 'Open')}</span><span><kbd>Esc</kbd> ${t('关闭', 'Close')}</span></div>
+    <a class="find-tour" href="${home}tours/#${tourAnchor('search')}">${icon('play')} ${t('站内搜索演示', 'Site search demo')}</a>
+  </div>
 </dialog>
+${notFound ? '' : pageTourDialog({ t, base, esc, icon }, path)}
 </body></html>`
 }
 
@@ -182,7 +190,9 @@ export function readingList(c) {
   const grouped = new Set(groups.flatMap(([, , , ids]) => ids))
   groups.push(['more', 'book', t('更多文章', 'More articles'), articles.filter(({ id }) => !grouped.has(id)).map(({ id }) => id)])
   return `<main class="wrap compact articles-index" id="main">
-    <div class="intro"><h1>${t('技术文章', 'Engineering notes')}</h1><p>${t('结合源码和业务示例，了解 SDK 的设计与实现。', 'Explore the SDK through source code and integration examples.')}</p></div>
+    <div class="intro"><h1>${t('技术文章', 'Engineering notes')}</h1><p>${t('结合源码和业务示例，了解 SDK 的设计与实现。', 'Explore the SDK through source code and integration examples.')}</p>
+      ${pageTourLinks(c, 'articles/')}
+    </div>
     ${groups.map(([key, image, title, ids]) => {
       const items = articles.filter(({ id }) => ids.includes(id))
       return items.length ? `<section class="article-group" aria-labelledby="articles-${key}">
@@ -451,31 +461,7 @@ export function landing(c) {
   const releaseStatus = npm.published
     ? t('已发布至 npm', 'Published to npm')
     : (hasRelease ? 'GitHub Release' : t('固定源码', 'Pinned source'))
-  const tourAssets = `${base}assets/tour/`
-  const locale = t('zh', 'en')
-  const overview = {
-    key: 'overview',
-    url: `${tourAssets}overview-${locale}.mp4`,
-    title: t('介绍视频', 'Overview'),
-    description: t('安装 SDK，再用一笔合成订单试跑退货工作流。', 'Install the SDK and run a return workflow with a synthetic order.'),
-  }
-  const examples = [
-    {
-      key: 'order',
-      url: `${tourAssets}order-${locale}.gif`,
-      title: t('退货判断', 'Return check'),
-      icon: 'workflow',
-      description: t('并行查询退货政策和签收日期。签收已过 3 天，7 天退货期还剩 4 天。', 'Check the policy and delivery date in parallel. The order arrived 3 days ago, leaving 4 days in the 7-day return window.'),
-    },
-    {
-      key: 'denied',
-      url: `${tourAssets}denied-${locale}.gif`,
-      title: t('权限拦截', 'Access denied'),
-      icon: 'shield',
-      description: t('另一位用户查询同一笔订单时被拒绝，流程跳过回复草稿。', 'Access is denied when another user looks up the same order, so the workflow skips the reply draft.'),
-    },
-  ]
-  const tourItems = [overview, ...examples]
+  const { items: [overview, ...examples] } = homeTour(c)
   return `<main id="main" class="sdk-home">
   <section class="sdk-intro" aria-labelledby="home-title">
     <div class="wrap compact sdk-split">
@@ -487,9 +473,10 @@ export function landing(c) {
           <a class="btn primary" href="#console">${t('快速开始', 'Quickstart')} ${icon('arrow')}</a>
           <a class="btn" href="#trial">${icon('play')} ${t('在线试跑', 'Try in browser')}</a>
         </div>
-        <a id="tour" class="sdk-tour-link" href="${overview.url}" data-tour-open="${overview.key}">
-          ${icon('play')} ${t('观看 SDK 介绍', 'Watch the SDK overview')} <time datetime="PT36S">0:36</time>
-        </a>
+        <div class="sdk-films">
+          ${tourLink(c, overview, 'tour', { className: 'sdk-tour-link', label: t('观看 SDK 介绍', 'Watch the SDK overview'), duration: 36 })}
+          <a class="sdk-tour-link" href="${home}tours/">${t('全部功能演示', 'All feature demos')} ${icon('arrow')}</a>
+        </div>
       </div>
       ${editor(c)}
     </div>
@@ -517,7 +504,7 @@ export function landing(c) {
         <p>${t('并行查询退货政策和签收日期，算出剩余天数。示例在浏览器中运行，使用合成数据，无需 API 密钥。', 'Check a return policy and a delivery date in parallel to calculate the days remaining. This browser demo uses synthetic orders and requires no API key.')}</p>
         <a class="more" href="${home}preview/#trial">${t('切换订单并查看执行记录', 'Try more scenarios and inspect the trace')} ${icon('arrow')}</a>
         <nav class="sdk-links" aria-label="${t('工作流演示动图', 'Workflow GIFs')}">
-          ${examples.map((item) => `<a id="tour-${item.key}" href="${item.url}" data-tour-open="${item.key}">${icon(item.icon)} ${t(`${item.title}动图`, `${item.title} GIF`)}</a>`).join('')}
+          ${examples.map((item) => tourLink(c, item, tourAnchor(item.key), { label: t(`${item.title}动图`, `${item.title} GIF`) })).join('')}
         </nav>
       </div>
       ${demo(t)}
@@ -649,25 +636,6 @@ export function landing(c) {
       ${guide('preview/acceptance/', '查看验收报告', 'View validation reports')}
     </nav>
   </section>
-  <dialog id="tour-player" aria-labelledby="tour-title">
-    <div class="tour-head">
-      <h2 id="tour-title">${t('DSH App SDK 演示', 'DSH App SDK demo')}</h2>
-      <button type="button" data-tour-close aria-label="${t('关闭演示', 'Close demo')}" autofocus>${icon('close')}</button>
-    </div>
-    <div class="tour-picker" role="group" aria-label="${t('选择演示', 'Choose a demo')}">
-      ${tourItems.map((item) => `<button type="button" data-tour-select="${item.key}" aria-controls="tour-panel" aria-pressed="false">${item.title}</button>`).join('')}
-    </div>
-    <div class="tour-panel" id="tour-panel"></div>
-    ${tourItems.map((item) => `<template data-tour-panel="${item.key}">
-      ${item === overview
-        ? `<video controls playsinline preload="none" src="${item.url}" data-poster="${tourAssets}poster-${locale}.webp" width="1280" height="720" aria-label="${item.title}"></video>`
-        : `<img src="${item.url}" width="800" height="450" alt="${item.title}">`}
-      <div class="tour-meta">
-        <p>${item.description}</p>
-        <a href="${item.url}" target="_blank" rel="noopener">${t('打开原文件', 'Open original')} ${icon('open')}</a>
-      </div>
-    </template>`).join('')}
-  </dialog>
   </main>`
 }
 
@@ -854,6 +822,7 @@ print(run.output, run.citations, run.trace)`
     <div class="pg-hero-copy">
       <h1 id="pg-hero-title">${t('在线演练', 'Playground')}</h1>
       <p>${t('用合成订单运行退货工作流，查看执行结果、政策引用和权限检查。', 'Run a returns workflow with sample orders and inspect the result, policy citation and access checks.')}</p>
+      ${pageTourLinks(c, 'preview/')}
     </div>
     <nav class="pg-jump" aria-label="${t('本页导航', 'On this page')}">
       <a href="#trial">${t('工作流', 'Workflow')}</a>

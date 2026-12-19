@@ -161,6 +161,6 @@ npm start</code></pre></div>
     </section>`,
       )
       .join('')}
-    <script type="module" src="${base}assets/templates.js"></script>
+    <script type="module" src="${base}assets/templates.js?v=2"></script>
   </main>`
 }

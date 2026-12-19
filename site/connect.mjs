@@ -147,7 +147,7 @@ npm run preview</code></pre></div>
       </div>
     </section>
   </div>
-  <script type="module" src="${base}assets/connect.js"></script>
+  <script type="module" src="${base}assets/connect.js?v=2"></script>
   </main>`
 }
 

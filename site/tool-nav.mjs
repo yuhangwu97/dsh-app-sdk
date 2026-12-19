@@ -1,3 +1,5 @@
+import { pageTourLinks } from './tours.mjs'
+
 const tools = {
   connect: ['插件示例', 'Plugin starter', 'compatibility'],
   compatibility: ['插件兼容性', 'Plugin compatibility', 'connect'],
@@ -10,10 +12,11 @@ const tools = {
 }
 
 export function toolHeader(
-  { t, home, base, icon },
+  c,
   current,
   { stylesheet, title, description, actions, meta },
 ) {
+  const { t, home, base, icon } = c
   const [zh, en, related] = tools[current]
   const menu = Object.entries(tools)
     .map(([path, [zh, en]]) =>
@@ -34,6 +37,7 @@ export function toolHeader(
   <div class="tool-intro">
     <h1>${title}</h1>
     <p>${description}</p>
+    ${pageTourLinks(c, `preview/${current}/`)}
     ${meta ? `<p class="tool-meta">${meta}</p>` : ''}
     ${actions ? `<div class="tool-actions">${actions}</div>` : ''}
   </div>`

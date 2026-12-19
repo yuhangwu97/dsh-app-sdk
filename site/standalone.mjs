@@ -28,6 +28,11 @@ function withNavigation(html, tool, marker, navigation) {
   return styledHead + header.replace(marker, () => navigation) + html.slice(headerEnd)
 }
 
+function tourLinks(href, icon, video, gif) {
+  return `<a href="${href}" target="_blank" rel="noopener">${icon('play')} ${video}</a>
+      <a href="${href}-gif" target="_blank" rel="noopener">${icon('film')} ${gif}</a>`
+}
+
 export function onlineMarket(html, base, icon) {
   const language = '<button id="language"></button>'
   return withNavigation(
@@ -38,6 +43,8 @@ export function onlineMarket(html, base, icon) {
       <span id="local"><a class="standalone-back" href="${base}en/preview/">${icon('arrow')} Playground</a></span>
       <a class="standalone-zh" href="${base}preview/connect/">插件示例</a>
       <a class="standalone-en" href="${base}en/preview/connect/">Plugin starter</a>
+      <span class="standalone-tours standalone-zh">${tourLinks(base + 'tours/#tour-plugins', icon, '演示视频', '演示动图')}</span>
+      <span class="standalone-tours standalone-en">${tourLinks(base + 'en/tours/#tour-plugins', icon, 'Tour video', 'Animated GIF')}</span>
     </nav>`,
   )
 }
@@ -54,6 +61,8 @@ export function onlineKnowledge(html, base, icon) {
       <a href="${base}preview/quality/">知识评测</a>
       <a lang="en" href="${base}en/preview/">Playground</a>
       <a href="${base}preview/knowledge/offline.html" download>离线原件</a>
+      <span class="standalone-tours">${tourLinks(base + 'tours/#tour-knowledge', icon, '演示视频', '演示动图')}</span>
+      <a lang="en" href="${base}en/tours/#tour-knowledge" target="_blank" rel="noopener">English demo</a>
     </nav>`,
   )
 }

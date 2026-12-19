@@ -166,7 +166,9 @@ for (const panel of panels) {
   update()
 }
 function select() {
-  const selected = choices.find((a) => a.hash === location.hash) || choices[0]
+  const inTour = location.hash === '#tour' || location.hash === '#tour-gif'
+  const fragment = inTour ? history.state?.tourOrigin : location.hash
+  const selected = choices.find((a) => a.hash === fragment) || choices[0]
   for (const a of choices) {
     if (a === selected) a.setAttribute('aria-current', 'true')
     else a.removeAttribute('aria-current')
