@@ -1,14 +1,9 @@
-import { evaluatePluginCompatibility, getDshRuntimeVersion } from '@deepseek-ai/dsh-app-boot'
-import {
-  parseMarketIndex,
-  type MarketIndex,
-  type MarketPlugin,
-  type MarketVersion,
-} from '@deepseek-ai/dsh-plugin-market-index'
+import type { MarketIndex, MarketPlugin, MarketVersion } from '@deepseek-ai/dsh-plugin-market-index'
 import { pathToFileURL } from 'node:url'
 import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
 import { isCommunityPackage } from '../../contracts/plugin.js'
+import { requireDsh } from '../../runtime/dsh-dependencies.js'
 import { searchPlugins } from './catalog.js'
 import { localJson, type MarketMatch } from './market.js'
 
@@ -19,6 +14,8 @@ export const defaultCommunityIndex = 'https://awesome-dsh-plugin.com/index.json'
 // This optional, larger registry is never queried by a default search.
 export const dshWorksIndex = 'https://dsh.works/awesome-dsh-plugins/market/index.json'
 const maxBytes = 32 * 1024 * 1024
+type DshBoot = typeof import('@deepseek-ai/dsh-app-boot')
+type DshMarket = typeof import('@deepseek-ai/dsh-plugin-market-index')
 
 export interface CommunityPluginMatch extends MarketMatch {
   keywords: string
@@ -120,7 +117,10 @@ export async function readCommunityIndex({
   }
 }
 
-async function readIndex(options: CommunitySearchOptions) {
+async function readIndex(
+  options: CommunitySearchOptions,
+  parseMarketIndex: DshMarket['parseMarketIndex'],
+) {
   const { data, url } = await readCommunityIndex(options)
   const local = url.protocol === 'file:'
   try {
@@ -145,7 +145,12 @@ const display = (value: string) =>
 
 // An explicit version can select a prerelease. Automatic selection prefers stable
 // releases and only chooses a prerelease when the index contains no stable release.
-function choose(plugin: MarketPlugin, runtime: string, pin?: string) {
+function choose(
+  plugin: MarketPlugin,
+  runtime: string,
+  evaluatePluginCompatibility: DshBoot['evaluatePluginCompatibility'],
+  pin?: string,
+) {
   const compatible = (v: MarketVersion) =>
     !evaluatePluginCompatibility(
       { name: plugin.name, version: v.version, engines: v.engines },
@@ -164,7 +169,12 @@ function choose(plugin: MarketPlugin, runtime: string, pin?: string) {
   return { selected: version ?? candidates[0], compatible: !!version }
 }
 
-function results(index: MarketIndex, query: string, options: CommunitySearchOptions) {
+function results(
+  index: MarketIndex,
+  query: string,
+  options: CommunitySearchOptions,
+  { evaluatePluginCompatibility, getDshRuntimeVersion }: DshBoot,
+) {
   const runtime = getDshRuntimeVersion()
   const catalog = searchPlugins()
   const term = query.trim().toLowerCase()
@@ -185,7 +195,7 @@ function results(index: MarketIndex, query: string, options: CommunitySearchOpti
     ].join(' ')
     const searchable = [name, titles[0], ...descriptions, extra].join(' ').toLowerCase()
     if (!terms.every((word) => searchable.includes(word))) continue
-    const pick = choose(plugin, runtime, options.version)
+    const pick = choose(plugin, runtime, evaluatePluginCompatibility, options.version)
     if (!pick) continue
     const {
       selected: { source, version },
@@ -259,16 +269,22 @@ export async function searchCommunityPlugins(query = '', options: CommunitySearc
 }
 
 /** Full directory projection for offline browsing. Omits repository URLs and other install arguments. */
-export async function communitySnapshot(
+export function communitySnapshot(
   index: string | URL = defaultCommunityIndex,
 ): Promise<CommunityPluginMatch[]> {
   const parsed = settings.safeParse({ index })
-  if (!parsed.success) throw new AppError('INVALID_INPUT')
-  return results(await readIndex(parsed.data), '', parsed.data)
+  if (!parsed.success) return Promise.reject(new AppError('INVALID_INPUT'))
+  return marketCandidates('', parsed.data).then(({ matches }) => matches)
 }
 
 /** Internal unpaged result for the combined search. */
-export async function marketCandidates(query: string, options: CommunitySearchOptions) {
-  const index = await readIndex(options)
-  return { indexed: index.plugins.length, matches: results(index, query, options) }
+export function marketCandidates(query: string, options: CommunitySearchOptions) {
+  if (options.signal?.aborted) return Promise.reject(new AppError('ABORTED'))
+  // Fail before combined searches start their other feed or collect settled requests.
+  const { parseMarketIndex } = requireDsh<DshMarket>('@deepseek-ai/dsh-plugin-market-index')
+  const boot = requireDsh<DshBoot>('@deepseek-ai/dsh-app-boot')
+  return readIndex(options, parseMarketIndex).then((index) => ({
+    indexed: index.plugins.length,
+    matches: results(index, query, options, boot),
+  }))
 }

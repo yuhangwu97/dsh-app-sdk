@@ -1,13 +1,9 @@
-import {
-  assertObjectJsonSchema,
-  parameterSchemaSpecToJsonSchema,
-  type ParameterSchemaSpec,
-  validateJsonSchemaValue,
-} from '@deepseek-ai/dsh-tools'
+import type { ParameterSchemaSpec } from '@deepseek-ai/dsh-tools'
 import { createRequire } from 'node:module'
 import { AppError } from '../../contracts/errors.js'
 import type { ModelRequest, Script } from '../../contracts/model.js'
 import { manifest, type Plugin } from '../../contracts/plugin.js'
+import { requireDsh } from '../../runtime/dsh-dependencies.js'
 import { runOnce } from '../../runtime/runner.js'
 
 export interface PluginToolInfo {
@@ -22,10 +18,15 @@ export interface PluginCallOptions {
 }
 
 const inputs = manifest.element.shape
+type DshTools = typeof import('@deepseek-ai/dsh-tools')
+const loadTools = () => requireDsh<DshTools>('@deepseek-ai/dsh-tools')
 
 // Keep JSON arguments intact across the asynchronous startup of the DSH worker.
 // Reject unsupported values instead of dropping fields or turning NaN into null.
-function snapshot(args: Record<string, unknown>): Record<string, unknown> {
+function snapshot(
+  args: Record<string, unknown>,
+  { validateJsonSchemaValue }: DshTools,
+): Record<string, unknown> {
   try {
     if (validateJsonSchemaValue({ type: 'object' }, args).length) throw Error()
     const json = JSON.stringify(args)
@@ -39,7 +40,10 @@ function snapshot(args: Record<string, unknown>): Record<string, unknown> {
 // defineTool() sends an object JSON Schema. Some community modules register
 // the DSH parameter map directly. Use DSH's own compiler for that shorthand.
 // Keep unsupported schemas visible without blocking unrelated tools.
-function normalizeSchema(raw: Record<string, unknown> | undefined): Record<string, unknown> {
+function normalizeSchema(
+  raw: Record<string, unknown> | undefined,
+  { parameterSchemaSpecToJsonSchema }: DshTools,
+): Record<string, unknown> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
   if (typeof raw.type === 'string') return raw
   try {
@@ -51,11 +55,15 @@ function normalizeSchema(raw: Record<string, unknown> | undefined): Record<strin
 
 // Some third-party tools advertise full JSON Schema rather than DSH's
 // structured-output subset. Validate locally and never load external refs.
-function validateArgs(schema: Record<string, unknown>, args: Record<string, unknown>) {
+function validateArgs(
+  schema: Record<string, unknown>,
+  args: Record<string, unknown>,
+  dshTools: DshTools,
+) {
   let valid = false
   try {
-    assertObjectJsonSchema(schema)
-    valid = !validateJsonSchemaValue(schema, args).length
+    dshTools.assertObjectJsonSchema(schema)
+    valid = !dshTools.validateJsonSchemaValue(schema, args).length
   } catch {
     try {
       if (schema.type !== 'object' || schema.$async) throw Error()
@@ -79,14 +87,19 @@ function validateArgs(schema: Record<string, unknown>, args: Record<string, unkn
   if (!valid) throw new AppError('INVALID_INPUT', 'Arguments do not match the DSH tool schema')
 }
 
-function inventory(request: ModelRequest, plugins: readonly Plugin[], expected: Set<string>) {
+function inventory(
+  request: ModelRequest,
+  plugins: readonly Plugin[],
+  expected: Set<string>,
+  dshTools: DshTools,
+) {
   const remaining = new Set(expected)
   const tools = (request.tools ?? []).map(({ name, description, input_schema }) => {
     if (!remaining.delete(name)) throw new AppError('UNEXPECTED_TOOL')
     return {
       name,
       description: typeof description === 'string' ? description : '',
-      inputSchema: normalizeSchema(input_schema),
+      inputSchema: normalizeSchema(input_schema, dshTools),
     }
   })
   if (remaining.size) throw new AppError('PLUGIN_CAPABILITY_MISSING')
@@ -122,8 +135,9 @@ function receipt(request: ModelRequest, name: string): string {
 async function execute(
   selected: readonly Plugin[],
   options: PluginCallOptions,
-  call?: { tool: string; args: Record<string, unknown> },
+  invocation?: { call: { tool: string; args: Record<string, unknown> }; dshTools: DshTools },
 ) {
+  const call = invocation?.call
   const timeoutMs = options?.timeoutMs ?? 30_000
   const signal = options?.signal ?? new AbortController().signal
   if (
@@ -155,17 +169,18 @@ async function execute(
   }
   if (call && !expected.has(call.tool))
     throw new AppError('DENIED', 'Tool not declared by selected plugins')
+  const dshTools = invocation?.dshTools ?? loadTools()
   let tools: PluginToolInfo[] | undefined
   let text: string | undefined
   const script: Script = (request, turn) => {
     if (turn === 0) {
       // Probe and execution share one worker. Do not reinitialize the plugin
       // or replay the tool call after a failure.
-      tools = inventory(request, plugins, expected)
+      tools = inventory(request, plugins, expected, dshTools)
       if (!call) return 'checked'
       const target = tools.find((tool) => tool.name === call.tool)
       if (!target) throw new AppError('PLUGIN_CAPABILITY_MISSING')
-      validateArgs(target.inputSchema, call.args)
+      validateArgs(target.inputSchema, call.args, dshTools)
       return call
     }
     if (!call || turn !== 1) throw new AppError('MODEL_LIMIT')
@@ -200,7 +215,9 @@ export async function callPluginTool(
   options: PluginCallOptions = {},
 ): Promise<{ tool: string; text: string }> {
   if (!inputs.id.safeParse(name).success) throw new AppError('INVALID_INPUT')
-  const { text } = await execute(plugins, options, { tool: name, args: snapshot(args) })
+  const dshTools = loadTools()
+  const call = { tool: name, args: snapshot(args, dshTools) }
+  const { text } = await execute(plugins, options, { call, dshTools })
   if (text === undefined) throw new AppError('MISSING_RECEIPT')
   return { tool: name, text }
 }

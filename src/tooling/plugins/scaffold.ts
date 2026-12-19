@@ -2,6 +2,7 @@ import { createRequire } from 'node:module'
 import { mkdir, writeFile, unlink, rmdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { AppError } from '../../contracts/errors.js'
+import { dshNotConfigured } from '../../runtime/dsh-dependencies.js'
 import { searchPlugins } from './catalog.js'
 
 const json = (input: unknown) => JSON.stringify(input, null, 2) + '\n'
@@ -16,9 +17,13 @@ export async function scaffoldPlugin(id: string) {
   const name = 'dsh-plugin-' + id
   const version = '0.1.0'
   const tool = id.replaceAll('-', '_') + '_reference'
-  const toolsVersion = createRequire(import.meta.url)('../../../package.json').dependencies[
-    '@deepseek-ai/dsh-tools'
-  ]
+  const { optionalDependencies, dependencies } = createRequire(import.meta.url)(
+    '../../../package.json',
+  ) as { optionalDependencies?: Record<string, string>; dependencies?: Record<string, string> }
+  const toolsVersion =
+    optionalDependencies?.['@deepseek-ai/dsh-tools'] ??
+    dependencies?.['@deepseek-ai/dsh-tools']
+  if (!toolsVersion) throw dshNotConfigured()
   const entry = [
     "import { defineTool } from '@deepseek-ai/dsh-tools'",
     "export const name = '" + id + "'",

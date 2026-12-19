@@ -46,6 +46,8 @@ npx --no-install dsh-app init enterprise my-service
 
 If you need an exact source build, [build from a reviewed checkout](#enterprise-template-from-source).
 
+You can also build a slim Host package from `main`. See the [Host runtime guide](host-runtime.md) for build and install steps and the [local artifact archive guide](artifact-archive.md) for the Go and Python workflow.
+
 ## GitHub preview · 0.1.0-dev.11
 
 Historical preview release `v0.1.0-dev.11` remains available on [GitHub Releases](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11) for pinned browser templates and offline archives. For new Node.js projects, install `@yuhangwu97/dsh-app-sdk@0.8.0` from npm above.
@@ -161,6 +163,8 @@ npx --no-install dsh-app init enterprise my-service
 ```
 
 进入 `my-service` 后按[工作台说明](../examples/templates/enterprise.md)启动。需要固定版本时，从 [GitHub Release v0.8.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.8.0) 下载所需 TGZ 和同一版本的 SHA256SUMS（包含完整 SDK 与独立客户端两个归档的摘要），按[归档说明](#offline-archives-and-main-snapshot)校验。官网安装区的下载来自 `main` 滚动构建，即使文件同名也要使用各自的校验清单和源码提交号。
+
+也可从 `main` 源码构建精简 Host 包。构建和安装步骤见 [Host 运行时指南](host-runtime.md)，Go 和 Python 联调见[本机制品归档手册](artifact-archive.md)。
 
 **多语言客户端与历史预览**
 

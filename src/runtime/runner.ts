@@ -13,6 +13,7 @@ import type { ReadableStream as WebReadableStream } from 'node:stream/web'
 import { AppError } from '../contracts/errors.js'
 import type { Context } from '../contracts/principal.js'
 import type { RunStatus } from '../contracts/trace.js'
+import { dshNotConfigured, isMissingDshDependency } from './dsh-dependencies.js'
 import { eventWriter, publicTextStream } from './events.js'
 import { bindQuestions } from './questions.js'
 import { frames } from './script-frames.js'
@@ -112,7 +113,8 @@ async function patchFile(
         }
         bundles[pkg] = p.bundle.version
       } else insert.push({ id: p.id, name, config: p.config ?? {} })
-    } catch {
+    } catch (error) {
+      if (isMissingDshDependency(error)) throw error
       throw new AppError(
         'PLUGIN_CAPABILITY_MISSING',
         p.id + ' · check entry URL and package version',
@@ -308,7 +310,9 @@ export async function runOnce(
   let runtime: DeepSeekHarness | undefined
   const root = await mkdtemp(join(tmpdir(), 'dsh-app-'))
   try {
+    signal.throwIfAborted()
     const { DeepSeekHarness } = await import('@deepseek-ai/dsh-sdk-client')
+    signal.throwIfAborted()
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')
     const addr = server.address()
@@ -381,7 +385,9 @@ export async function runOnce(
     }
   } catch (error) {
     if (context.signal.aborted || deadline.aborted) throw new AppError('ABORTED')
-    throw failure ?? (error instanceof AppError ? error : new AppError('RUNTIME_FAILED'))
+    if (failure) throw failure
+    if (isMissingDshDependency(error)) throw dshNotConfigured()
+    throw error instanceof AppError ? error : new AppError('RUNTIME_FAILED')
   } finally {
     done.abort()
     server.close()

@@ -21,14 +21,25 @@ const usage =
   'dsh-app doctor | business [domain] [--json] | add business <spec.json> --select operation=getId write=postId:receiptId [--mapping aliases.json] --output operations.json | add openapi <spec.json> [--list | --select id:field,field ...] [--ui] [--output directory] [--json] | dev [./debug.mjs] [--port n] | console --demo|--studio [--port n] [--app-port n] | diagnose knowledge|knowledge-access --config private.json [--json] | verify --production [--config private.json] [--allow-paid] [--allow-load] [--json] [--output new-directory] | verify --enterprise [--json] [--output new-directory] [--max-p95-ms n] | pilot [industry] [--json] | init [enterprise|office|hr|finance|inventory|procurement|sales|service|replenishment|general|knowledge|support|approval|returns|web|pilot-<industry> <dir>] | plugins digest <directory> [--json] | plugins inspect <installed-package|local-path> [--options file.json] | plugins search [term] [--community|--local|--github] [--index file-or-url] [--limit n] [--offset n] [--json] | plugins search --dshworks [term] [--limit n] [--offset n] [--json] | plugins discover <index.json> <query> | plugins browse <output.html> [--community|--index index.json] [--report compatibility.json] | plugins create <id> | plugins install <id... | --manifest file> [--dry-run] | plugins install <package[@version]|github:owner/repo[/dir][#sha]> --dry-run|--trust [--index file-or-url] [--options file.json] | plugins batch <file.json> [--dry-run | --trust [--call]] [--concurrency 1-4] [--json] | plugins tools [--manifest file] | plugins call <tool> [json|--file args.json] [--manifest file] [--timeout ms] | plugins restore --dry-run|--trust | plugins list | plugins verify|report <manifest.json | --profile directory> [--json | --markdown]'
 
 function versions() {
-  const client = '@deepseek-ai/dsh-sdk-client/package.json'
-  const runtime = createRequire(require.resolve(client))('@deepseek-ai/dsh/package.json')
+  let clientPath: string
+  let runtimePath: string
+  try {
+    clientPath = require.resolve('@deepseek-ai/dsh-sdk-client/package.json')
+    runtimePath = createRequire(clientPath).resolve('@deepseek-ai/dsh/package.json')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code !== 'MODULE_NOT_FOUND') throw error
+    throw new AppError(
+      'NOT_CONFIGURED',
+      'Install the full SDK with its optional DSH dependencies: npm install --include=optional @yuhangwu97/dsh-app-sdk',
+    )
+  }
+  const runtime = require(runtimePath)
   return {
     sdk: require('../../package.json').version,
     node: process.version,
     platform: process.platform,
     arch: process.arch,
-    client: require(client).version,
+    client: require(clientPath).version,
     runtime: runtime.version,
   }
 }
