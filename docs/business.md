@@ -1,5 +1,7 @@
 # 一个智能体接入六个业务场景
 
+**v0.8.0 开发预览（main）** · 通过[智能库存补货](replenishment.md)体验[配置连接器](connector-mapping.md)、[员工身份绑定](office-identity.md)与[多级审批](inbox.md)，或从[六类业务模板](business-templates.md)起步。
+
 从 [v0.7.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.7.0) 起，`createApp` 可通过 `office` 预设和 `business` 配置接入人事、财务、库存、采购、销售和工单。服务端选择所需的查询和写操作，前端可沿用原有的[独立客户端](light-client.md)。
 
 ## 五分钟跑通办公示例

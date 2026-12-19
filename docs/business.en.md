@@ -1,5 +1,7 @@
 # One agent across six business domains
 
+**v0.8.0 preview on main** · [Replenish stock](replenishment.en.md) with [mapped connectors](connector-mapping.en.md), [directory roles](office-identity.en.md) and [sequential approvals](inbox.en.md). See [six domain templates](business-templates.en.md).
+
 Starting with [v0.7.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.7.0), use the `office` preset and `business` option in `createApp` to connect HR, finance, inventory, procurement, sales and support. Select queries and writes on the server. Frontends can keep the existing [standalone client](light-client.en.md).
 
 ## Start the office agent

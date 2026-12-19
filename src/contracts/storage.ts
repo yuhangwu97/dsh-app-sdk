@@ -3,6 +3,8 @@ export interface CheckpointStore {
   readonly tenant?: string
   /** Optional keyset page in ascending key order, strictly after the cursor. */
   scanTasks?(after: string, limit: number, group: string): Promise<readonly { key: string; value: string }[]>
+  /** Ascending approval keys for the exact tenant/app prefix, exclusive cursor. */
+  scanApprovals?(prefix: string, after: string, limit: number): Promise<readonly string[]>
   read(key: string): Promise<string | null>
   compareAndSwap(key: string, expected: string | null, next: string): Promise<boolean>
 }

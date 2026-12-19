@@ -1,5 +1,7 @@
 # 接口与方法总览
 
+**v0.8.0 开发预览（main）** · 通过[智能库存补货](replenishment.md)体验[配置连接器](connector-mapping.md)、[员工身份绑定](office-identity.md)与[多级审批](inbox.md)，或从[六类业务模板](business-templates.md)起步。
+
 **v0.7.0 新增** · [办公智能体](business.md)可在一个预设中接入人事、财务、库存、采购、销售和工单。
 
 **v0.6.0 新增** · [订单退款全流程](refund.md)把[统一的预设应用入口](app-presets.md)、[主动追问与动态表单](chat-ui.md#会话恢复与动态表单)、[会话恢复](refund.md#clientconversations)、[审批回执](task-client.md#followapproval)和[自动生成的 React 或 Vue 组件](openapi-tools.md#生成-react-和-vue-业务界面)串在一起。

@@ -403,6 +403,7 @@ export function landing(c) {
       <div class="buttons"><a class="btn primary" href="${home}docs/business/">${t('接入业务系统', 'Integration guide')} ${icon('arrow')}</a>
         <a class="btn" href="${base}downloads/dsh-office.zip">${icon('download')} ${t('下载办公示例', 'Office demo')} ZIP</a></div>
       <nav class="jump" aria-label="${t('应用开发指南', 'Application guides')}">
+        ${guide('docs/replenishment/', '智能补货（main 预览）', 'Stock replenishment (main)')}
         ${guide('docs/refund/', '订单退款示例', 'Refund example')}
         ${guide('docs/app-presets/', '应用预设', 'App presets')}
         ${guide('docs/openapi-tools/', 'OpenAPI 生成界面', 'UI from OpenAPI')}

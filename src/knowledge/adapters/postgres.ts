@@ -383,6 +383,14 @@ export function postgresCheckpointStore({
   if (!nonempty(tenant)) throw new AppError('INVALID_INPUT')
   return {
     tenant,
+    scanApprovals(prefix, after, limit) {
+      return transaction(pool, tenant, 'workflow', async c => {
+        const { rows } = await c.query(
+          `SELECT key FROM dsh_app.checkpoints WHERE tenant=$1 AND starts_with(key,$2)
+           AND key > $3 ORDER BY key LIMIT $4`, [tenant, prefix, after, limit])
+        return rows.map(row => String(row.key))
+      })
+    },
     scanTasks(after, limit, group) {
       return transaction(pool, tenant, 'workflow', async c => {
         const { rows } = await c.query(

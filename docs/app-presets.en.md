@@ -1,5 +1,7 @@
 # Build an app from a preset
 
+**v0.8.0 preview on main** · [Replenish stock](replenishment.en.md) with [mapped connectors](connector-mapping.en.md), [directory roles](office-identity.en.md) and [sequential approvals](inbox.en.md). See [six domain templates](business-templates.en.md).
+
 **New in v0.7.0** · [Office agents](business.en.md) connect HR, finance, inventory, procurement, sales and support through one `createApp` call. Select from eight queries and seven actions requiring approval.
 
 **New in v0.6.0** · [Complete a refund](refund.en.md) using a single preset app, [interactive questions and forms](chat-ui.en.md#persistent-chat-and-follow-up-forms), [conversation recovery](refund.en.md#clientconversations), [approval receipts](task-client.en.md#followapproval) and [generated React or Vue components](openapi-tools.en.md#generate-react-and-vue-views).

@@ -24,14 +24,15 @@ git rev-parse HEAD > "$out/SOURCE_COMMIT"
 chmod 755 dist/cli.js
 node dist/cli.js init enterprise "$stage/dsh-workspace"
 node dist/cli.js init office "$stage/dsh-office"
+node dist/cli.js init replenishment "$stage/dsh-replenishment"
 python3 - "$out" "$stage" <<'PY'
 from pathlib import Path
 from shutil import make_archive
 import sys
 
-for name in ('dsh-workspace', 'dsh-office'):
+for name in ('dsh-workspace', 'dsh-office', 'dsh-replenishment'):
     make_archive(str(Path(sys.argv[1]).resolve() / name), 'zip', sys.argv[2], name)
 PY
-(cd "$out" && for archive in dsh-workspace.zip dsh-office.zip; do
+(cd "$out" && for archive in dsh-workspace.zip dsh-office.zip dsh-replenishment.zip; do
   shasum -a 256 "$archive" > "$archive.sha256"
 done)

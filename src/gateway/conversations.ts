@@ -179,7 +179,8 @@ export function conversations(config: ComposedConfig, core: ComposedRuntime, tas
       } else if (row.runId) {
         const state = await core.approvalStatus(session, row.runId, signal)
         if (state.status === 'completed') {
-          const text = receipt ? await receipt(owner, row.runId) : '审批通过，已执行'
+          const detail = !receipt && await config.approvals?.router?.receipt?.(row.runId, owner, () => check(row))
+          const text = receipt ? await receipt(owner, row.runId) : detail || '审批通过，已执行'
           if (!text) denied()
           turn = { ...turn, status: 'completed', text }
         } else if (state.status === 'rejected' || state.status === 'failed')

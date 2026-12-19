@@ -1,0 +1,11 @@
+{
+  "getStock": {
+    "params": { "warehouseId": "site", "sku": "product_code" },
+    "fields": { "warehouseId": "site", "sku": "product_code", "available": "free_qty" },
+    "success": { "path": "code", "equals": 0 }
+  },
+  "reserveStock": {
+    "params": { "warehouseId": "site", "sku": "product_code", "quantity": "qty" },
+    "fields": { "reference": "doc_id" }
+  }
+}

@@ -1,3 +1,4 @@
+import { inboxController, renderInbox, type InboxProps } from './approval-view.js'
 import { taskController, type TaskViewOptions } from './task-client.js'
 import { chatController, type Chat, type ChatOptions, type ChatProps } from './chat.js'
 import { renderChat } from './chat-view.js'
@@ -65,5 +66,31 @@ export function createVueChat<Node>(Vue: VueRuntime<Node>) {
     Vue.onScopeDispose(() => unsubscribe())
     return view
   }
-  return { useDshChat, DshChat, useDshTask }
+  function inboxView(name: string, view: 'pending' | 'mine') {
+    return {
+      name, inheritAttrs: false,
+      props: {
+        client: { type: Object as () => InboxProps['client'], required: true as const },
+        userKey: String, title: String, nonce: String,
+      },
+      setup(options: Partial<InboxProps>) {
+        if (!options.client) throw new TypeError(name + ' requires a client')
+        const props = options as InboxProps
+        let store = inboxController(props.client.inbox, view)
+        const state = Vue.shallowReactive({ value: store.snapshot() })
+        const sync = () => { state.value = store.snapshot() }
+        let unsubscribe = store.subscribe(sync)
+        Vue.watch(() => [props.client, props.userKey], () => {
+          unsubscribe()
+          store = inboxController(props.client.inbox, view)
+          unsubscribe = store.subscribe(sync)
+        }, { flush: 'sync' })
+        Vue.onScopeDispose(() => unsubscribe())
+        return () => renderInbox<Node>((tag, attrs, ...children) => Vue.h(tag, attrs, children), props, state.value, store)
+      },
+    }
+  }
+  const DshApprovalInbox = inboxView('DshApprovalInbox', 'pending')
+  const DshTaskCenter = inboxView('DshTaskCenter', 'mine')
+  return { useDshChat, DshChat, useDshTask, DshApprovalInbox, DshTaskCenter }
 }

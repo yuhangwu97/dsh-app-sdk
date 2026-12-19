@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### v0.8.0 development preview on main
+
+- [Connector mappings](docs/connector-mapping.en.md) adapt existing service paths and fields with `defineConnector` and the `dsh-app add business` CLI.
+- [Domain templates](docs/business-templates.en.md) scaffold HR, finance, inventory, procurement, sales and service agents. Combine domains in `createApp` using `features`.
+- [Office identity](docs/office-identity.en.md) binds employee identifiers and verifies roles and resource access against the current directory.
+- [Replenishment](docs/replenishment.en.md) connects warehouse transfers, quotes, budgets, two-stage purchase approval and receipt recovery in one example.
+- [Approval inbox](docs/inbox.en.md) adds reviewer and applicant views for React and Vue.
+
+**开发预览** · 在 `main` 源码构建后，运行 `node dist/cli.js init replenishment ./restock-agent` 生成[智能补货示例](docs/replenishment.md)。调拨和采购均使用模拟服务。当前稳定版仍为 v0.7.0。
+
 ## [0.7.0] - 2026-12-19
 
 **Upgrade** the Node.js 24.9+ gateway with `npm install --save-exact @yuhangwu97/dsh-app-sdk@0.7.0`. Frontends can install the [standalone browser client v0.7.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.7.0/yuhangwu97-dsh-app-client-0.7.0.tgz) or keep the SDK’s `/client` import. The new business integrations run on the server. Existing synchronous `createApp` calls and HTTP v1 remain compatible.

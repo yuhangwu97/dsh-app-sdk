@@ -1,3 +1,4 @@
+import { inboxController, renderInbox, type InboxProps } from './approval-view.js'
 import { taskController, type TaskViewOptions } from './task-client.js'
 import { chatController, type Chat, type ChatOptions, type ChatProps } from './chat.js'
 import { renderChat, type ElementFactory } from './chat-view.js'
@@ -33,5 +34,12 @@ export function createReactChat<Node>(React: ReactRuntime<Node>) {
       [tasks, taskId, intervalMs, readResult, followApproval])
     return React.useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
   }
-  return { useDshChat, DshChat, useDshTask }
+  function useInbox(props: InboxProps, view: 'pending' | 'mine') {
+    const store = React.useMemo(() => inboxController(props.client.inbox, view), [props.client, props.userKey, view])
+    const state = React.useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
+    return renderInbox(React.createElement, props, state, store)
+  }
+  function DshApprovalInbox(props: InboxProps) { return useInbox(props, 'pending') }
+  function DshTaskCenter(props: InboxProps) { return useInbox(props, 'mine') }
+  return { useDshChat, DshChat, useDshTask, DshApprovalInbox, DshTaskCenter }
 }

@@ -11,3 +11,5 @@ export { postgresLookupTool, type PostgresLookupOptions } from './postgres-view.
 export { dingtalkUserTool, wecomDepartmentTool } from './directory.js'
 export * from './business.js'
 export * from './business-http.js'
+export * from './define-connector.js'
+export * from './features.js'

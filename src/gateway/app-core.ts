@@ -136,6 +136,7 @@ const composed = z.strictObject({
   approvals: z.strictObject({
     name: nonBlank, version: nonBlank,
     store: resource<CheckpointStore>('read', 'compareAndSwap'),
+    router: resource<import('../orchestration/tool-approval.js').ApprovalRouter>('handles','submit','status','resume').optional(),
   }).optional(),
   cards: z.record(toolName, z.strictObject({
     fields: z.array(toolName).min(1).max(16),

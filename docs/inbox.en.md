@@ -1,0 +1,141 @@
+# Approval inbox and my requests
+
+This guide covers the `main` branch. Build the server and client from the same commit. Existing apps can keep their original approval APIs. Enable `inbox` to let buyers review requests, finance sign off, and requesters track progress and receipts by `runId`.
+
+## Configure approval routes
+
+This example uses [enterprise identity](office-identity.en.md) and the [business gateway](business.en.md). The host supplies `authenticate`, `directory`, `model` and the server-side gateway credential `token`. It uses in-memory storage for local development.
+
+```ts
+import {
+  createApp, defineApproval, enterpriseIdentity, memoryCheckpointStore,
+} from '@yuhangwu97/dsh-app-sdk/app'
+
+const identity = enterpriseIdentity({
+  directory: ({ tenant, user }, signal) => directory.lookup(tenant, user, signal),
+  grants: { transferStock: ['employee'], requestPurchase: ['employee'] },
+  reviewers: { transferStock: ['keeper'], requestPurchase: ['buyer', 'finance'] },
+})
+
+const inbox = defineApproval({
+  routes: {
+    transferStock: ['keeper'],
+    requestPurchase: [
+      { upToCents: 10000, reviewers: ['buyer'] },
+      { reviewers: ['buyer', 'finance'] },
+    ],
+  },
+  remindAfterMs: 24 * 60 * 60 * 1000,
+  receiptAttempts: 1,
+})
+
+const app = await createApp({
+  preset: 'office', name: 'supplies', tenant: 'shop',
+  authenticate, identity, model, inbox, storage: memoryCheckpointStore(),
+  business: {
+    baseURL: 'https://erp.example.com/ai', token,
+    operations: ['transferStock', 'requestPurchase'],
+  },
+})
+```
+
+- `identity.reviewers` defines the eligible roles. `routes` defines their order by tool name. Include exactly the enabled business operations that require approval. You can also pass the configuration object directly to `inbox`.
+- One warehouse keeper approves a transfer. Purchases use the first matching band based on `amountCents` or `maxTotalCents`. Here a buyer can approve up to and including 10000 cents. Above that, both the buyer and finance must approve in order before dispatch. Each `upToCents` is inclusive and limits must increase strictly. An optional final band without a cap also covers missing amounts. Unmatched requests are denied.
+- Sign-off is sequential. Each stage requires a distinct employee. Repeat a role to require two people in that role to sign in turn. Requesters cannot approve their own requests. Switching accounts cannot give one employee two votes. Rejection at any stage ends the request. Ensure each reviewer has access to the relevant warehouses and cost centers.
+- The `office` preset uses `name` and `storage` to configure approvals with version `'1'` by default. You can set `approvals: { name, version, store }` explicitly. The inbox requires enterprise identity and a store that supports approval scans.
+
+## Mounting and server calls
+
+Start a loopback server with `await app.listen(4321)` or mount `app.handler` on an existing Node server. When enabled, the inbox accepts `POST /v1/inbox` with a bearer session and a JSON body. If the browser uses an `/ai` prefix, forward `/ai/v1/inbox` to `/v1/inbox`. Call `await app.close()` on shutdown.
+
+On the server, use `app.inbox` directly. Take `runId` from a `pending_approval` result of `app.run(session, input)`. Invoke the function below once the reviewer has checked the details and submitted a decision.
+
+```ts
+const page = await app.inbox.list(reviewerSession, { view: 'pending', limit: 20 })
+const details = await app.inbox.get(reviewerSession, runId)
+
+function submitDecision(decision: 'approve' | 'reject', comment?: string) {
+  return app.inbox.review(reviewerSession, runId, { decision, comment })
+}
+```
+
+| Server method | Behavior |
+| --- | --- |
+| `list(session, filter?)` | The default `pending` view includes eligible requests and orders the final reviewer can resume or reconcile. `mine` shows requests I started. `handled` shows requests I approved or rejected. |
+| `get(session, runId)` | Read the summary, owner, current role (`stage`), assigned account (`assignee`), status and history with access checks. A completed item can include a `reference`. |
+| `review(session, runId, { decision, comment? })` | Choose `approve`, `reject` or `reconcile`. An optional comment must contain non-whitespace text and fit within 2048 characters. |
+| `assign(session, runId, assignee)` | The current reviewer can hand a pending stage to another eligible account in the same tenant. Pass its directory `user`. The response confirms the transfer. The original reviewer loses access through this stage. |
+| `withdraw(session, runId)` | The requester may withdraw a pending request even after an earlier stage approved it. Withdrawal closes once execution starts. |
+
+Server methods accept a final optional `AbortSignal`. For HTTP, set `op` to the method name and send the remaining fields at the top level, for example `{"op":"review","runId":"<UUID>","decision":"reject","comment":"Please verify the quantity"}`. The server resolves identity from the session and checks directory and business permissions.
+
+`list` returns `{ items, cursor? }`. The default `limit` is 20 and the range is 1–100. The store pages by key before applying access checks, so order is independent of creation time. While a `cursor` is present, continue with the same filter even if `items` is empty. All other methods return an `InboxItem`.
+
+`history` holds up to 128 events, including actor, action, timestamp in milliseconds and any applicable role, comment or assignee. People with access to the request can see comments. Keep credentials out of them. A pending or running item shows `overdue: true` on read after `remindAfterMs` has elapsed since the latest event or creation. The default is 24 hours. The host can use this flag for reminders. It triggers no automatic notification, transfer or approval.
+
+The existing `app.resume(reviewerSession, runId, { decision })` returns `running` when another stage is still pending. The existing `app.approvalStatus(session, runId)` reports a withdrawal as `rejected`. Use `app.inbox.get` for the full state and recovery options.
+
+## Browser client and components
+
+```ts
+import { createClient } from '@yuhangwu97/dsh-app-sdk/client'
+
+const client = createClient({ mode: 'app', baseURL: '/ai', token: getSessionToken })
+const mine = await client.inbox.list({ view: 'mine' })
+const item = await client.inbox.get(runId)
+```
+
+You can also import from `@yuhangwu97/dsh-app-client` built from the same source. Use the current user's session in the browser. Keep gateway credentials on the server. Client methods omit the initial `session` argument and accept an optional final `{ signal }`. To add transfer and withdrawal buttons, call `client.inbox.assign(runId, user)` or `client.inbox.withdraw(runId)` after confirmation. Submit a decision with `client.inbox.review(runId, { decision, comment })`.
+
+### React
+
+```tsx
+import * as React from 'react'
+import { createReactChat, type InboxProps } from '@yuhangwu97/dsh-app-sdk/client'
+
+const { DshApprovalInbox, DshTaskCenter } = createReactChat(React)
+
+export function Office(props: InboxProps) {
+  return <>
+    <DshApprovalInbox {...props} />
+    <DshTaskCenter {...props} />
+  </>
+}
+```
+
+### Vue 3
+
+```vue
+<script setup lang="ts">
+import * as Vue from 'vue'
+import { createVueChat, type InboxProps } from '@yuhangwu97/dsh-app-sdk/client'
+
+const props = defineProps<InboxProps>()
+const { DshApprovalInbox, DshTaskCenter } = createVueChat(Vue)
+</script>
+
+<template>
+  <DshApprovalInbox v-bind="props" />
+  <DshTaskCenter v-bind="props" />
+</template>
+```
+
+Pass `client` to each component. When reusing a client across accounts or tenants, change `userKey` at the same time. Use a combination of tenant and account IDs and keep tokens out of this key. The optional `title` and CSP style `nonce` are shared props. `DshApprovalInbox` includes pending and handled tabs, comments, review actions and a reassignment form. `DshTaskCenter` lists the current user's requests and supports withdrawing pending requests. Both support refresh and pagination. The built-in controls use Chinese labels.
+
+## Recovery and idempotency
+
+After an interrupted request, restart or concurrent update, call `get` with the original `runId`. Check the latest state before acting. The final reviewer must distinguish two cases when the inbox returns `running`.
+
+| Inbox state | Next action |
+| --- | --- |
+| `pending_approval` | Check the current role and assignee. After one stage approves, the next reviewer takes over. |
+| `running` with `canResume: true` | The internal state is `ready`. The last decision is stored and dispatch has yet to start. The same final reviewer can confirm and submit `{ decision: 'approve' }` again to continue the original request. |
+| `running` without `canResume: true` | Execution has been claimed and the outcome may be unknown. Once the original call has ended, the same final reviewer can submit `{ decision: 'reconcile' }`. This only reads the downstream receipt. It never resends the write. |
+| `completed` | Read the business receipt `reference`. |
+| `failed`, `rejected` or `withdrawn` | The request has ended. Investigate before taking further business action. |
+
+`receiptAttempts` sets the number of additional receipt lookups after a normal approval leaves the outcome uncertain. It accepts 0–5 and defaults to 1. A `null` result or HTTP 404 leaves the outcome unknown. Reconcile again later. The downstream service should report `failed` only for confirmed terminal failure. If the outcome remains unclear, investigate the original order manually and avoid creating another request. See [inventory replenishment](replenishment.en.md) for the full workflow.
+
+- Use `memoryCheckpointStore()` for local development. For restarts and multiple processes, use [`postgresCheckpointStore`](postgres.md) or a shared custom store. Custom stores must implement `read`, atomic `compareAndSwap` and `scanApprovals(prefix, after, limit)`. Return at most `limit` keys in ascending order, restricted to the supplied prefix and strictly greater than `after`. Older stores can omit this method when the inbox is disabled.
+- The route, history and execution state share one record. Atomic updates guard against conflicting changes. Keep the original tenant, app name, version, routes, tools and store available for in-flight requests. Resolve these before switching to incompatible policies.
+- Idempotency applies to the original order. Downstream systems must deduplicate by `Idempotency-Key` and persist queryable results. Resending a chat message can create a separate request. Use a unique business identifier for deduplication across requests.

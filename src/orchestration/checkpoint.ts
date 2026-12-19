@@ -10,6 +10,9 @@ export type { CheckpointStore } from '../contracts/storage.js'
 export function memoryCheckpointStore(): CheckpointStore {
   const rows = new Map<string, string>()
   return {
+    async scanApprovals(prefix, after, limit) {
+      return [...rows.keys()].filter(k => k.startsWith(prefix) && k > after).sort().slice(0, limit)
+    },
     async scanTasks(after, limit, group) {
       const marker = '"group":"' + group + '"'
       return [...rows.keys()].filter(key =>

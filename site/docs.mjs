@@ -22,6 +22,7 @@ export function docsHome(c) {
   const links = groups.flatMap(([, rows]) => rows)
   const title = id => t(...links.find(([key]) => key === id).slice(1, 3))
   const tasks = [
+    ['replenishment', '', '智能补货与两级审批', 'Replenish stock with review'],
     ['business', '', '接入办公智能体', 'Connect an office agent'],
     ['refund', '', '完成一笔订单退款', 'Complete a refund'],
     ['refund', 'clientconversations', '恢复原会话', 'Restore a conversation'],
@@ -170,6 +171,8 @@ export const oldFragments = {
 // Method names are the reference pages' second-level headings. Reuse their URLs in both languages.
 export function methodIndex({ home, t, icon, source, lang, esc }, slug) {
   const commands = {
+    replenishment: ['app.replenish', 'dsh-app init replenishment'],
+    'connector-mapping': ['defineConnector', 'dsh-app add business'],
     business: ['listBusinessOperations', 'dsh-app business', 'dsh-app init office'],
     refund: ['client.conversations', 'POST /v1/conversations', 'ctx.ask', 'client.conversations.review'],
     'chat-ui': ['DshChat', 'createReactChat', 'createVueChat'],

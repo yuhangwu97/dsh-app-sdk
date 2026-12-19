@@ -6,6 +6,8 @@ In a generated directory, install dependencies with `npm install --ignore-script
 
 | Template | Command | Behavior |
 | --- | --- | --- |
+| hr, finance, inventory, procurement, sales, service | `npm start`, `npm start -- --reject`, `npm start -- --lost-reply` | Query, review and read a receipt for the selected domain. 六个独立业务模板，每个提供查询、审批和回执核对。 |
+| replenishment | `npm start` | Start the stock replenishment example. 跨部门补货，更多参数见生成的 README。 |
 | office | `npm start` or `npm start -- --reject` | Run leave, budget and inventory queries and approve or decline a reservation. 查看假期、预算和库存，仓管审批预留申请。 |
 | enterprise | `npm start` with `DSH_SESSION_TOKEN` | Local workbench and knowledge API. See the generated README for optional DeepSeek, business API and DSH plugins. 本机工作台与知识 API，模型和插件按需启用。 |
 | web | `npm start` | Open the printed local URL for offline cited Q&A. 本地浏览器问答、引用与取消。 |

@@ -27,6 +27,27 @@
 
 **DSH App SDK** 是基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 构建的开源**企业级 AI Agent 应用开发框架（SDK）**。它把大模型调用、知识检索、多轮记忆、业务 API 工具、工作流编排、前端流式传输和生产可观测收拢进一套轻量、类型安全的开发接口里，帮你直接把 AI 能力嵌入现有业务系统。
 
+### v0.8.0 开发预览 · 智能库存补货
+
+仅在 [main 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/main) 提供，当前稳定版仍为 v0.7.0。用 Node.js 24.9+ 在仓库根目录执行，确保 `restock-agent` 目录尚未创建。
+
+```sh
+npm ci --ignore-scripts
+npm run build
+node dist/cli.js init replenishment ./restock-agent
+cd restock-agent
+npm install --ignore-scripts
+npm start
+npm start -- purchase
+npm start -- chat
+```
+
+[下载可运行的补货 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-replenishment.zip) · [SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-replenishment.zip.sha256)
+
+`npm start` 演示仓管批准后跨仓调拨。`npm start -- purchase` 演示其他仓库无法满足缺口时，核对报价和预算，经采购、财务两级审批后提交采购申请。示例使用模拟数据与审批人，不调用真实企业服务。
+
+[补货流程与恢复](docs/replenishment.md) · [配置连接器](docs/connector-mapping.md) · [生成六类业务智能体](docs/business-templates.md) · [绑定员工身份和权限](docs/office-identity.md) · [审批与待办](docs/inbox.md)
+
 ### [v0.7.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.7.0) · 一个智能体接入六个业务场景
 
 员工说「我要出差，查一下假期、预算和库存，帮我预留两个转接头」。助手查三个系统，再把预留申请交给仓管。批准后库存从 12 件变成 10 件，回执为 `RES-001`。拒绝后库存仍为 12 件。

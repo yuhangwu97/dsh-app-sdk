@@ -5,7 +5,9 @@ import { create as tar } from 'tar'
 import { enterprisePilots, pilotFixture } from './pilots.js'
 import { AppError } from '../contracts/errors.js'
 
-const templates = ['knowledge', 'general', 'support', 'approval', 'returns', 'web', 'enterprise', 'office']
+const templates = ['knowledge', 'general', 'support', 'approval', 'returns', 'web', 'enterprise', 'office', 'replenishment']
+const domains = ['hr', 'finance', 'inventory', 'procurement', 'sales', 'service']
+const domainFiles = ['domain-app.mjs', 'domain-demo.mjs', 'domain-fixtures.json', 'domain-guide.md']
 const enterpriseFiles = [
   'extensions.mjs', 'studio-access.mjs', 'setup.mjs', 'serve-studio.mjs', 'compose.yaml', 'Dockerfile', 'Dockerfile.dockerignore',
   'enterprise.md', 'business.mjs', 'handbook.md', 'studio-host.mjs', 'onboarding.mjs',
@@ -70,6 +72,9 @@ async function snapshotRuntime(file: string) {
     'examples/templates/pilot.mjs',
     'examples/templates/office-demo.mjs',
     'examples/templates/office.md',
+    'examples/templates/replenishment-demo.mjs',
+    'examples/templates/replenishment.md',
+    ...domainFiles.map(name => 'examples/templates/' + name),
     'examples/templates/web.html',
     ...templates.map((name) => 'examples/templates/' + name + '.mjs'),
     ...dist
@@ -86,10 +91,11 @@ async function snapshotRuntime(file: string) {
 /** Create a standalone example under a new directory. Never modify an existing project. */
 export async function scaffoldApp(name: string, dir: string) {
   const pilot = enterprisePilots.find((item) => name === 'pilot-' + item.id)
-  if ((!pilot && !templates.includes(name)) || !dir?.trim()) throw new AppError('INVALID_INPUT')
+  const domain = domains.includes(name)
+  if ((!pilot && !domain && !templates.includes(name)) || !dir?.trim()) throw new AppError('INVALID_INPUT')
   const directory = resolve(dir)
   const source = new URL(
-    '../../examples/templates/' + (pilot ? 'pilot' : name) + '.mjs',
+    '../../examples/templates/' + (pilot ? 'pilot' : domain ? 'domain-app' : name) + '.mjs',
     import.meta.url,
   )
   const { name: sdk, version } = JSON.parse(
@@ -117,7 +123,10 @@ export async function scaffoldApp(name: string, dir: string) {
     ['package.json', JSON.stringify(pkg, null, 2) + '\n'],
     ['.gitignore', 'node_modules/\n.env*\n.studio/\n'],
   ]
-  if (name === 'office') files.push(['office-demo.mjs', await readFile(new URL('office-demo.mjs', source), 'utf8')])
+  if (name === 'office' || name === 'replenishment' || domain) {
+    const module = (domain ? 'domain' : name) + '-demo.mjs'
+    files.push([module, await readFile(new URL(module, source), 'utf8')])
+  }
   if (name === 'web') files.push(['web.html', await readFile(new URL('web.html', source), 'utf8')])
   if (name === 'enterprise') {
     for (const file of enterpriseFiles) {
@@ -128,6 +137,20 @@ export async function scaffoldApp(name: string, dir: string) {
       const asset = new URL('../../apps/enterprise-web/' + file, source)
       files.push(['web/' + file, await readFile(asset, 'utf8')])
     }
+  } else if (domain) {
+    const fixtures = JSON.parse(await readFile(new URL('domain-fixtures.json', source), 'utf8'))
+    const fixture = fixtures[name]
+    const { query, action } = fixture
+    const path = '/' + name + '/' + action
+    const operations = {
+      [query]: { path: '/' + name + '/' + query },
+      [action]: { path, receiptPath: path + '/receipts/{idempotencyKey}' },
+    }
+    files.push(
+      ['agent.config.json', JSON.stringify({ name: name + '-agent', domain: name, operations }, null, 2) + '\n'],
+      ['fixture.json', JSON.stringify(fixture, null, 2) + '\n'],
+      ['README.md', '# ' + name + ' · ' + fixture.title + '\n\n' + await readFile(new URL('domain-guide.md', source), 'utf8')],
+    )
   } else if (pilot) {
     files.push(
       [
@@ -166,7 +189,10 @@ export async function scaffoldApp(name: string, dir: string) {
         ].join('\n'),
       ],
     )
-  } else files.push(['README.md', await readFile(new URL(name === 'office' ? 'office.md' : './README.md', source), 'utf8')])
+  } else {
+    const guide = name === 'office' || name === 'replenishment' ? name + '.md' : 'README.md'
+    files.push(['README.md', await readFile(new URL(guide, source), 'utf8')])
+  }
   await mkdir(directory, { mode: 0o700 })
   try {
     if (name === 'enterprise') await mkdir(resolve(directory, 'web'), { mode: 0o700 })

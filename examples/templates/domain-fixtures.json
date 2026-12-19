@@ -1,0 +1,44 @@
+{
+  "hr": {
+    "title": "查询假期并申请两天年假", "reviewer": "hr-manager",
+    "query": "getLeaveBalance", "key": { "employeeId": "E01" },
+    "record": { "availableDays": 5, "revision": 1 },
+    "action": "requestLeave", "request": { "employeeId": "E01", "startDate": "2027-01-11", "endDate": "2027-01-12", "days": 2 },
+    "reference": "LEAVE-7"
+  },
+  "finance": {
+    "title": "查询销售部预算并申请报销", "reviewer": "controller",
+    "query": "getBudget", "key": { "costCenter": "SALES" },
+    "record": { "availableCents": 100000, "revision": 1 },
+    "action": "submitExpense", "request": { "costCenter": "SALES", "invoiceId": "INV-3", "amountCents": 26800 },
+    "reference": "EXP-3"
+  },
+  "inventory": {
+    "title": "查询库存并预留两个转接头", "reviewer": "keeper",
+    "query": "getStock", "key": { "warehouseId": "WH01", "sku": "USB-C" },
+    "record": { "available": 12, "revision": 1 },
+    "action": "reserveStock", "request": { "warehouseId": "WH01", "sku": "USB-C", "quantity": 2 },
+    "reference": "RES-1"
+  },
+  "sales": {
+    "title": "查询订单并申请退货", "reviewer": "sales-manager",
+    "query": "getSalesOrder", "key": { "orderId": "SO-8" },
+    "record": { "status": "已签收", "totalCents": 45000, "revision": 1 },
+    "action": "requestReturn", "request": { "orderId": "SO-8", "sku": "BAT-6", "quantity": 1 },
+    "reference": "RETURN-8"
+  },
+  "service": {
+    "title": "查询工单并指派给接单人", "reviewer": "dispatcher",
+    "query": "getTicket", "key": { "ticketId": "T-2" },
+    "record": { "status": "待处理", "revision": 1 },
+    "action": "assignTicket", "request": { "ticketId": "T-2", "assigneeId": "E13" },
+    "reference": "ASSIGN-2"
+  },
+  "procurement": {
+    "title": "核对采购单并按报价申请采购", "reviewer": "purchasing",
+    "query": "getPurchaseOrder", "key": { "orderId": "PO-3" },
+    "record": { "status": "报价已核实", "totalCents": 21000, "revision": 1 },
+    "action": "requestPurchase", "request": { "quoteId": "Q-3", "sku": "BAT-6", "quantity": 2, "costCenter": "SALES", "maxTotalCents": 22000 },
+    "reference": "PURCHASE-3"
+  }
+}

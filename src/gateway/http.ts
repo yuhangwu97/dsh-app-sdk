@@ -341,6 +341,10 @@ export function taskHttpHandler(action: TaskAction): RequestListener {
   return createListener(undefined, { maxBodyBytes: 70_000 }, new Set(['/v1/tasks']), undefined, action)
 }
 
+export function inboxHttpHandler(action: TaskAction): RequestListener {
+  return createListener(undefined, { maxBodyBytes: 12_000 }, new Set(['/v1/inbox']), undefined, action)
+}
+
 export function conversationHttpHandler(action: TaskAction): RequestListener {
   return createListener(undefined, { maxBodyBytes: 70_000 }, new Set(['/v1/conversations']), undefined, action)
 }

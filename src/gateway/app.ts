@@ -1,6 +1,14 @@
 import { createServer, type RequestListener, type Server } from 'node:http'
 import { once } from 'node:events'
-import { businessTools, type BusinessGateway, type BusinessOperations } from '../connectors/business.js'
+import { businessTools, businessBindings, type IdentityGateway, type BusinessOperations } from '../connectors/business.js'
+import { mergeBusinessFeatures, type BusinessFeature } from '../connectors/features.js'
+import type { EnterpriseIdentity } from '../governance/office-identity.js'
+import { createOfficeInbox, type InboxOptions } from './office-inbox.js'
+import { stockPlanner, type ReplenishmentOptions } from './replenishment.js'
+
+export { defineApproval, type InboxOptions } from './office-inbox.js'
+export { stockReplenishment, type ReplenishmentOptions, type StockRequest, type PurchaseDemand, type PurchaseQuote, type StockNotice } from './replenishment.js'
+export type * from '../contracts/inbox.js'
 import type { AppMode } from '../contracts/app.js'
 import { AppError } from '../contracts/errors.js'
 import type { CheckpointStore } from '../contracts/storage.js'
@@ -17,12 +25,17 @@ export type { ConversationOptions, ConversationContext, ConversationStep } from 
 export type * from './conversation-types.js'
 export type { AskForm, AskUser } from '../contracts/questions.js'
 
+type Office = ReturnType<typeof createOfficeInbox>
 type Tasks = ReturnType<typeof createAppTasks>
 export type IntegratedConfig = PresetConfig & {
   /** Shared checkpoint store. Model memory is a separate, opt-in policy. */
   storage?: CheckpointStore
   extensions?: ExtensionOptions
-  business?: BusinessOperations | BusinessGateway
+  business?: BusinessOperations | IdentityGateway
+  features?: readonly BusinessFeature[]
+  identity?: EnterpriseIdentity
+  inbox?: InboxOptions
+  replenishment?: ReplenishmentOptions
   tasks?: true | Partial<Pick<AppTaskOptions, 'name' | 'version' | 'store'>> &
     Omit<AppTaskOptions, 'name' | 'version' | 'store'>
   conversations?: true | ConversationOptions
@@ -32,6 +45,8 @@ export type PresetApp = ComposedApp & { listen(port?: number): Promise<Server> }
 
 export type IntegratedApp = PresetApp & ComposedRuntime & {
   close(): Promise<void>
+  inbox?: Office['service']
+  replenish?: Office['replenish']
   tasks?: Tasks
   conversations?: ReturnType<typeof conversations>
 }
@@ -44,25 +59,39 @@ async function fromPreset(input: IntegratedConfig): Promise<IntegratedApp> {
   if (![Object.prototype, null].includes(Object.getPrototypeOf(input)) ||
       Reflect.ownKeys(input).some(k => typeof k !== 'string' || !Object.prototype.propertyIsEnumerable.call(input, k)))
     invalid('config')
-  const { storage, extensions, business, tasks: jobs, conversations: history, ...base } = input
+  const { storage, extensions, business, features, identity, inbox, replenishment, tasks: jobs, conversations: history, ...base } = input
   const config = await resolvePreset(base)
-  if (business !== undefined) {
-    if (!business || typeof business !== 'object' || Array.isArray(business)) invalid('business')
-    const tools = businessTools('baseURL' in business
-      ? { ...business, tenant: config.tenant }
-      : { tenant: config.tenant, operations: business })
-    config.tools = [...config.tools ?? [], ...tools]
-    // On the office preset, an explicit app name and shared store also identify the approval workflow.
+  let office: Office | undefined
+  if (business !== undefined || features !== undefined) {
+    if (business !== undefined && (!business || typeof business !== 'object' || Array.isArray(business))) invalid('business')
+    const tenant = config.tenant
+    const options = business && ('baseURL' in business ? { ...business, tenant } : { tenant, operations: business })
+    const tools = features === undefined ? businessTools(options!, identity) : businessTools({
+      tenant, operations: mergeBusinessFeatures(features, options ? businessBindings(options, identity) : undefined),
+    }, identity)
     if (input.preset === 'office' && tools.some(tool => tool.requiresApproval) &&
         config.approvals === undefined && config.name && storage)
       config.approvals = { name: config.name, version: '1', store: storage }
+    let exposed = tools
+    if (inbox !== undefined) {
+      if (!identity || !config.approvals || config.approvals.router) invalid('inbox')
+      const planner = replenishment === undefined ? undefined : stockPlanner(replenishment, tools, identity)
+      office = createOfficeInbox(config, config.approvals, identity, inbox, tools, planner)
+      config.approvals = { ...config.approvals, router: office.router }
+      // While planning is enabled, only the host can construct either of these two writes.
+      if (planner) exposed = [...tools.filter(t => !['transferStock', 'requestPurchase'].includes(t.name)), planner.trigger]
+    }
+    config.tools = [...config.tools ?? [], ...exposed]
   }
+  if ((inbox !== undefined || replenishment !== undefined) && !office) invalid('inbox')
   if (extensions !== undefined) {
     const extra = await loadExtensions(extensions)
     config.tools = [...config.tools ?? [], ...extra.tools]
     config.skills = [...config.skills ?? [], ...extra.skills]
     config.plugins = [...config.plugins ?? [], ...extra.plugins]
   }
+  if (replenishment && config.tools?.flat().some(t => ['transferStock', 'requestPurchase'].includes(t.name)))
+    invalid('replenishment.tools')
   const core = createCore(config)
   const store = storage ?? memoryCheckpointStore()
   if (!store || typeof store.read !== 'function' || typeof store.compareAndSwap !== 'function' ||
@@ -82,12 +111,14 @@ async function fromPreset(input: IntegratedConfig): Promise<IntegratedApp> {
   let closing: Promise<void> | undefined
   const handler: RequestListener = (req, res) => {
     if (closing) return void res.writeHead(503).end()
+    if (req.url === '/v1/inbox' && office) return office.service.handler(req, res)
     if (req.url === '/v1/tasks' && tasks) return tasks.handler(req, res)
     if (req.url === '/v1/conversations' && chat) return chat.handler(req, res)
     return core.handler(req, res)
   }
   return {
-    ...core, handler, ...(tasks && { tasks }), ...(chat && { conversations: chat }),
+    ...core, handler, ...(office && { inbox: office.service }),
+    ...(office && replenishment && { replenish: office.replenish }), ...(tasks && { tasks }), ...(chat && { conversations: chat }),
     async listen(port = 0) {
       if (closing) throw new AppError('ABORTED')
       if (!Number.isInteger(port) || port < 0 || port > 65535) invalid('port')
@@ -111,6 +142,8 @@ async function fromPreset(input: IntegratedConfig): Promise<IntegratedApp> {
 export function createApp<C extends IntegratedConfig>(
   config: C & Record<Exclude<keyof C, keyof IntegratedConfig>, never>,
 ): Promise<IntegratedApp &
+  (C extends { inbox: InboxOptions } ? { inbox: Office['service'] } : {}) &
+  (C extends { replenishment: ReplenishmentOptions } ? { replenish: Office['replenish'] } : {}) &
   (C extends { tasks: NonNullable<IntegratedConfig['tasks']> } ? { tasks: Tasks } : {}) &
   (C extends { conversations: NonNullable<IntegratedConfig['conversations']> } ? { conversations: ReturnType<typeof conversations> } : {})>
 export function createApp(config: ComposedConfig & { mode?: never; preset?: never; approvals?: never }): ComposedRuntime<never>

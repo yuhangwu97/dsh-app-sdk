@@ -227,8 +227,14 @@ type Direct<I extends z.ZodObject, O extends z.ZodType> = Description<I, O> & {
 
 // Keep write handlers out of enumerable tool descriptors and model-visible schemas.
 // Agent snapshots copy the invoke function, preserving its identity.
+type Prepare = (owner: Principal, input: unknown) => Promise<unknown>
 type Policy = {
   name: string
+  prepare?: Prepare
+  executeResult?(input: unknown, context: ApprovalContext): Promise<unknown>
+  receiptResult?(context: ApprovalContext): Promise<
+    { status: 'completed'; output: unknown } | { status: 'failed' } | null
+  >
   check(owner: Principal, input: unknown): Promise<void>
   message(input: unknown): string
   reviewer(who: Principal, input: unknown, review: Review): MaybePromise<boolean>
@@ -240,6 +246,27 @@ type Policy = {
 const policies = new WeakMap<BusinessTool['invoke'], Policy>()
 export function approvalPolicy(tool: BusinessTool) {
   return policies.get(tool.invoke)
+}
+
+/** Resolve server-owned defaults before strict parsing and before an approval snapshot is stored.
+ * Only the initial request may be enriched. Recovery always checks the persisted full input. */
+export function bindToolInput(source: BusinessTool, defaults: readonly string[], prepare: Prepare): BusinessTool {
+  const parameters = structuredClone(source.parameters)
+  for (const key of defaults) {
+    const field = parameters[key]
+    if (isPlainRecord(field)) delete field.required
+  }
+  const policy = approvalPolicy(source)
+  const invoke: BusinessTool['invoke'] = policy
+    ? async () => { throw new AppError('NOT_CONFIGURED', 'approval') }
+    : async (args, context) => {
+        context.signal.throwIfAborted()
+        const owner = identity(context.principal)
+        const input = await prepare(owner, structuredClone(args))
+        return source.invoke(input, { ...context, principal: owner })
+      }
+  if (policy) policies.set(invoke, { ...policy, prepare })
+  return { ...source, parameters, invoke }
 }
 
 export function tool<I extends z.ZodObject, O extends z.ZodType>(spec: Write<I, O>): BusinessTool
@@ -286,24 +313,32 @@ export function tool<I extends z.ZodObject, O extends z.ZodType>(
       if (!isDeepStrictEqual(data, args)) throw new AppError('INVALID_INPUT', name)
       return data
     }
+    // Only the trusted orchestration layer may read projected results. The legacy
+    // tool approval workflow continues to persist a boolean success marker.
+    async function executeResult(args: unknown, context: ApprovalContext): Promise<unknown> {
+      await context.checkAccess()
+      return JSON.parse(encode(await execute(snapshot(args), context)))
+    }
+    async function receiptResult(context: ApprovalContext) {
+      const receipt = await readReceipt(context)
+      if (receipt === null || receipt.status === 'failed') return receipt
+      if (receipt.status !== 'completed') throw new AppError('INVALID_OUTPUT', name)
+      return { status: 'completed' as const, output: JSON.parse(encode(receipt.output)) as unknown }
+    }
     policies.set(invoke, {
-      name,
+      name, executeResult, receiptResult,
       async check(owner, args) {
         if ((await authorize(owner, snapshot(args))) !== true) throw new AppError('DENIED', name)
       },
       message: args => typeof message === 'function' ? message(snapshot(args)) : message,
       reviewer: (who, args, review) => reviewer(who, snapshot(args), review),
       async execute(args, context) {
-        await context.checkAccess()
-        encode(await execute(snapshot(args), context))
+        await executeResult(args, context)
         return true
       },
       async readReceipt(context) {
-        const receipt = await readReceipt(context)
-        if (receipt === null || receipt.status === 'failed') return receipt
-        if (receipt.status !== 'completed') throw new AppError('INVALID_OUTPUT', name)
-        encode(receipt.output)
-        return { status: 'completed', output: true }
+        const receipt = await receiptResult(context)
+        return receipt?.status === 'completed' ? { status: 'completed', output: true } : receipt
       },
     })
     return { name, description, parameters, requiresApproval: true, invoke }

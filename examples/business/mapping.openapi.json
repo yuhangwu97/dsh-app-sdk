@@ -1,0 +1,103 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "Warehouse adapter example", "version": "1.0.0" },
+  "paths": {
+    "/stock/{site}": {
+      "get": {
+        "operationId": "lookup",
+        "parameters": [
+          { "in": "path", "name": "site", "required": true, "schema": { "type": "string" } },
+          { "in": "query", "name": "product_code", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Available stock",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": { "type": "integer" },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "site": { "type": "string" },
+                              "product_code": { "type": "string" },
+                              "free_qty": { "type": "integer" },
+                              "revision": { "type": "integer" }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reservations": {
+      "post": {
+        "operationId": "reserve",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["site", "product_code", "qty", "revision"],
+                "properties": {
+                  "site": { "type": "string" },
+                  "product_code": { "type": "string" },
+                  "qty": { "type": "integer" },
+                  "revision": { "type": "integer" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Stock reserved",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "properties": { "doc_id": { "type": "string" } } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/receipts/{key}": {
+      "get": {
+        "operationId": "receipt",
+        "parameters": [
+          { "in": "path", "name": "key", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Receipt for the original idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": { "type": "string" },
+                    "output": { "type": "object", "properties": { "doc_id": { "type": "string" } } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

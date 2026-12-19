@@ -27,6 +27,27 @@
 
 **DSH App SDK** is an open-source **enterprise AI Agent application SDK** built on [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness). It brings model execution, knowledge retrieval, conversation memory, business API tools, workflow orchestration, browser streaming, and production observability together under one cohesive, strongly typed API.
 
+### v0.8.0 development preview · Inventory replenishment
+
+Available from [main](https://github.com/yuhangwu97/dsh-app-sdk/tree/main). The stable release is still v0.7.0. Run these commands from the repository root with Node.js 24.9+. The `restock-agent` directory must not exist yet.
+
+```sh
+npm ci --ignore-scripts
+npm run build
+node dist/cli.js init replenishment ./restock-agent
+cd restock-agent
+npm install --ignore-scripts
+npm start
+npm start -- purchase
+npm start -- chat
+```
+
+[Download the runnable ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-replenishment.zip) · [SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-replenishment.zip.sha256)
+
+`npm start` demonstrates a transfer approved by a warehouse reviewer. With `npm start -- purchase`, other warehouses cannot cover the shortage. The agent checks the quote and budget, then requests approval from procurement and finance before submitting the purchase request. Both demos use synthetic data and reviewers and never call live enterprise services.
+
+[Replenishment and recovery](docs/replenishment.en.md) · [Map connectors](docs/connector-mapping.en.md) · [Generate six domain agents](docs/business-templates.en.md) · [Bind identity and permissions](docs/office-identity.en.md) · [Approval inbox](docs/inbox.en.md)
+
 ### [v0.7.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.7.0) · One agent across six business domains
 
 “Check my leave balance, budget and stock for a trip, then reserve two adapters.” The agent queries three systems and requests a warehouse review. Approval reduces stock from 12 to 10 and returns receipt `RES-001`. Rejection leaves all 12 available.

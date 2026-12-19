@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { AppError } from '../contracts/errors.js'
-import { identity, type Principal } from '../contracts/principal.js'
+import { identity, type Context, type Principal } from '../contracts/principal.js'
 import type { CheckpointStore } from '../contracts/storage.js'
 import type { BusinessTool } from '../contracts/tool.js'
 import type { PendingApproval } from '../contracts/client-events.js'
@@ -10,7 +10,21 @@ import { durableWorkflow } from './durable.js'
 
 export type { PendingApproval } from '../contracts/client-events.js'
 
-export type ToolApprovalOptions = { name: string; version: string; store: CheckpointStore }
+export interface ApprovalDraft {
+  owner: Principal; tool: string; input: unknown
+  summary?: string; requestId?: string
+}
+
+/** Optional host integration. Approval scopes still interrupt a model turn before any write. */
+export interface ApprovalRouter {
+  receipt?(runId: string, who: Principal, check: Guard): Promise<string | undefined>
+  handles(name: string): boolean
+  plan?(input: unknown, context: Context): Promise<ApprovalDraft | string>
+  submit(draft: ApprovalDraft, check: Guard): Promise<PendingApproval>
+  status(runId: string, owner: Principal, check: Guard): Promise<ApprovalStatus | undefined>
+  resume(runId: string, actor: Principal, review: ToolReview, check: Guard): Promise<ToolApprovalResult | undefined>
+}
+export type ToolApprovalOptions = { name: string; version: string; store: CheckpointStore; router?: ApprovalRouter }
 export type ToolReview = { decision: 'approve' | 'reject' | 'reconcile'; signal?: AbortSignal }
 export type ToolApprovalResult = {
   runId: string
@@ -33,7 +47,7 @@ function invalid(): never {
 
 /** Bind one host application's tools. Never take an owner or a replacement payload from a reviewer. */
 export function createToolApprovals({
-  name, version, store, tools,
+  name, version, store, tools, router,
 }: ToolApprovalOptions & { tools: readonly BusinessTool[] }) {
   if (!identifier.safeParse(name).success || !identifier.safeParse(version).success ||
       typeof store?.read !== 'function' || typeof store.compareAndSwap !== 'function' ||
@@ -114,10 +128,24 @@ export function createToolApprovals({
 
   function scope(requiredTools: readonly string[] = []) {
     const completed = new Set<string>()
-    let draft: { owner: Principal; input: unknown; tool: string } | undefined
+    let draft: ApprovalDraft | undefined
     let finalized = false
     const scoped = inventory.map((tool): BusinessTool => {
       const policy = policies.get(tool.name)
+      if (router?.plan && tool.name === 'replenishStock') {
+        const plan = router.plan
+        return { ...tool, async invoke(args, context) {
+          if (requiredTools.some(name => name !== tool.name && !completed.has(name)))
+            throw new AppError('MISSING_RECEIPT')
+          const result = await plan(args, context)
+          if (typeof result === 'string') {
+            completed.add(tool.name)
+            return result
+          }
+          draft ??= result
+          throw new AppError('TOOL_FAILED')
+        } }
+      }
       if (!policy) {
         if (!requiredTools.includes(tool.name)) return tool
         return {
@@ -137,7 +165,7 @@ export function createToolApprovals({
           // A paused turn must not bypass the application's prerequisite tool receipts.
           if (requiredTools.some(name => name !== tool.name && !completed.has(name)))
             throw new AppError('MISSING_RECEIPT')
-          const input = structuredClone(args)
+          const input = policy.prepare ? await policy.prepare(owner, structuredClone(args)) : structuredClone(args)
           await policy.check(owner, input)
           await context.checkAccess?.()
           context.signal.throwIfAborted()
@@ -154,6 +182,7 @@ export function createToolApprovals({
       async finalize(checkAccess: Guard): Promise<PendingApproval> {
         if (!draft || finalized) return invalid()
         finalized = true
+        if (router?.handles(draft.tool)) return router.submit(draft, checkAccess)
         const { owner, input, tool } = draft
         const policy = policies.get(tool)!
         await checkAccess()
@@ -172,6 +201,8 @@ export function createToolApprovals({
     if (!z.uuid().safeParse(runId).success) invalid()
     const owner = identity(who)
     await checkAccess()
+    const routed = await router?.status(runId, owner, checkAccess)
+    if (routed) return routed
     const { tool, user } = unpack(await store.read(key(owner.tenant, runId)))
     if (user !== owner.user) throw new AppError('DENIED')
     const state = await workflow(owner, tool, runId, checkAccess).status(runId, owner)
@@ -188,6 +219,8 @@ export function createToolApprovals({
     const reviewer = identity(who)
     signal?.throwIfAborted()
     await checkAccess()
+    const routed = await router?.resume(runId, reviewer, review, checkAccess)
+    if (routed) return routed
     const { tool, user } = unpack(await store.read(key(reviewer.tenant, runId)))
     if (reviewer.user === user) throw new AppError('DENIED')
     const owner = identity({ tenant: reviewer.tenant, user })
