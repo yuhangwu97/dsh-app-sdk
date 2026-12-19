@@ -331,43 +331,125 @@ if (typeof tourDialog?.showModal === 'function') {
   const choices = tourDialog.querySelectorAll('[data-tour-select]')
   const hashFor = (link) => `#${link.id}`
   const tourLinkForHash = () => links.find((link) => hashFor(link) === location.hash)
-  let returnFocus, selected
+  let returnFocus, selected, releaseMedia
+
+  function loadMedia(media, status, playRequested, retry) {
+    const video = media.localName === 'video'
+    const events = new AbortController()
+    const { signal } = events
+    const listen = (name, handler) => media.addEventListener(name, handler, { signal })
+    const loading = video ? t('正在缓冲视频…', 'Buffering video…') : t('正在加载动图…', 'Loading GIF…')
+    let timer, failed = false
+
+    function clearWait() {
+      clearTimeout(timer)
+      timer = undefined
+    }
+
+    function showStatus(message, action) {
+      if (!status) return
+      status.replaceChildren(message)
+      if (action) status.append(' ', action)
+      status.hidden = !message
+    }
+
+    function clearStatus() {
+      clearWait()
+      if (!failed && status && !status.hidden) showStatus('')
+    }
+
+    function waitForMedia() {
+      if (!status || failed || timer !== undefined || status.textContent === loading || (video && media.paused)) return
+      timer = setTimeout(() => {
+        timer = undefined
+        if (!signal.aborted && (!video || !media.paused)) showStatus(loading)
+      }, 700)
+    }
+
+    function reportError() {
+      if (failed || !status) return
+      failed = true
+      clearWait()
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.textContent = t('重试', 'Retry')
+      button.addEventListener('click', retry, { signal })
+      const message = video
+        ? t('视频加载或播放失败。', 'Could not load or play this video.')
+        : t('动图加载失败。', 'Could not load this GIF.')
+      showStatus(message, button)
+    }
+
+    listen('error', reportError)
+    if (video) {
+      media.poster = media.dataset.poster
+      listen('play', () => {
+        clearStatus()
+        waitForMedia()
+      })
+      listen('waiting', waitForMedia)
+      listen('stalled', () => {
+        if (media.readyState < media.HAVE_FUTURE_DATA) waitForMedia()
+      })
+      for (const event of ['playing', 'pause', 'ended']) listen(event, clearStatus)
+    } else {
+      listen('load', clearStatus)
+      waitForMedia()
+    }
+    media.src = media.dataset.src
+    if (video && playRequested) {
+      media.play().catch((error) => {
+        if (signal.aborted || failed || error.name === 'AbortError') return
+        if (media.error || error.name === 'NotSupportedError') reportError()
+        else {
+          clearWait()
+          showStatus(t('请点击视频上的播放按钮。', 'Press Play on the video.'))
+        }
+      })
+    }
+
+    return () => {
+      events.abort()
+      clearWait()
+      if (video) {
+        media.pause()
+        media.removeAttribute('poster')
+      }
+      media.removeAttribute('src')
+      if (video) media.load()
+    }
+  }
 
   function unloadMedia() {
-    const media = panel.firstElementChild
-    if (media?.localName === 'video') {
-      media.pause()
-      media.removeAttribute('poster')
-      media.removeAttribute('src')
-      media.load()
-    } else {
-      media?.removeAttribute('src')
-    }
+    releaseMedia?.()
+    releaseMedia = undefined
     panel.replaceChildren()
     selected = undefined
   }
 
-  function selectMedia(key) {
-    if (selected === key) return
+  function selectMedia(link, playRequested) {
+    const key = link.dataset.tourOpen
     unloadMedia()
     const template = tourDialog.querySelector(`template[data-tour-panel="${key}"]`)
     panel.append(document.importNode(template.content, true))
-    const media = panel.firstElementChild
-    if (media.dataset.poster) media.poster = media.dataset.poster
-    media.src = media.dataset.src
     title.textContent = template.dataset.title
     for (const group of groups) group.hidden = group.dataset.tourGroup !== template.dataset.tourGroup
     selected = key
     for (const choice of choices) choice.setAttribute('aria-pressed', String(choice.dataset.tourSelect === key))
+    if (!tourDialog.open) {
+      closeMenus()
+      returnFocus = link
+      tourDialog.showModal()
+    }
+    releaseMedia = loadMedia(panel.firstElementChild, panel.querySelector('.tour-status'), playRequested, () => {
+      selectMedia(link, true)
+      tourDialog.querySelector('[data-tour-select][aria-pressed="true"]')?.focus({ preventScroll: true })
+    })
   }
 
-  function openTour(link) {
+  function openTour(link, playRequested = false) {
     if (dialog.open) dialog.close()
-    selectMedia(link.dataset.tourOpen)
-    if (tourDialog.open) return
-    closeMenus()
-    returnFocus = link
-    tourDialog.showModal()
+    if (selected !== link.dataset.tourOpen) selectMedia(link, playRequested)
   }
 
   function closeTour() {
@@ -392,8 +474,7 @@ if (typeof tourDialog?.showModal === 'function') {
       const hash = hashFor(link)
       if (!tourLinkForHash()) history.pushState({ ...history.state, dshTour: true, tourOrigin: location.hash }, '', hash)
       else if (location.hash !== hash) history.replaceState(history.state, '', hash)
-      openTour(link)
-      panel.querySelector('video')?.play().catch(() => {})
+      openTour(link, true)
     })
   }
   for (const choice of choices) choice.addEventListener('click', () => {
@@ -401,7 +482,7 @@ if (typeof tourDialog?.showModal === 'function') {
     if (key === selected) return
     const link = links.find((item) => item.dataset.tourOpen === key)
     history.replaceState(history.state, '', hashFor(link))
-    selectMedia(key)
+    selectMedia(link, true)
   })
   on('#tour-player [data-tour-close]', dismissTour)
   tourDialog.addEventListener('cancel', (e) => {

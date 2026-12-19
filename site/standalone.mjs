@@ -62,7 +62,7 @@ export function onlineKnowledge(html, base, icon) {
       <a lang="en" href="${base}en/preview/">Playground</a>
       <a href="${base}preview/knowledge/offline.html" download>离线原件</a>
       <span class="standalone-tours">${tourLinks(base + 'tours/#tour-knowledge', icon, '演示视频', '演示动图')}</span>
-      <a lang="en" href="${base}en/tours/#tour-knowledge" target="_blank" rel="noopener">English demo</a>
+      <span lang="en" class="standalone-tours">${tourLinks(base + 'en/tours/#tour-knowledge', icon, 'English video', 'English GIF')}</span>
     </nav>`,
   )
 }

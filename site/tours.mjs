@@ -24,6 +24,7 @@ export function homeTour({ t, base }) {
         title: t('介绍视频', 'Overview'),
         description: t('安装 SDK，再用一笔合成订单试跑退货工作流。', 'Install the SDK and run a return workflow with a synthetic order.'),
         icon: 'play',
+        duration: 36,
       },
       {
         key: 'order',
@@ -49,36 +50,54 @@ export function homeTour({ t, base }) {
 
 const videoLabel = (t) => t('视频', 'Video')
 const gifLabel = (t) => t('动图', 'GIF')
+const timedLabel = (t, label, duration) =>
+  t(`${label}（${duration} 秒视频）`, `${label} (${duration}-second video)`)
 
-function featureTour({ t, base }, id) {
+function featureTour(c, id) {
+  const { t, base } = c
+  const accessDemo = id === 'sdk-access'
+  if (id === 'sdk-overview' || accessDemo) {
+    const [overview, order, denied] = homeTour(c).items
+    const title = t('SDK 介绍', 'SDK overview')
+    const gif = accessDemo ? denied : order
+    return {
+      id,
+      title: accessDemo ? gif.title : title,
+      items: [
+        { ...overview, title, name: title },
+        { ...gif, name: t(`${gif.title}动图`, `${gif.title} GIF`) },
+      ],
+    }
+  }
   const topic = catalog[id]
   const asset = `${base}assets/tour/features/${id}-${t('zh', 'en')}`
   const description = t(...topic.summary)
   return {
     id,
-    title: t(...topic.title),
+    title: t(...(topic.demoTitle ?? topic.title)),
     items: [
-      { key: `${id}-video`, title: videoLabel(t), description, url: `${asset}.mp4`, poster: `${asset}.webp`, icon: 'play' },
+      { key: `${id}-video`, title: videoLabel(t), description, url: `${asset}.mp4`, poster: `${asset}.webp`, icon: 'play', duration: 16 },
       { key: `${id}-gif`, title: gifLabel(t), description, url: `${asset}.gif`, icon: 'film', width: 720, height: 405 },
     ],
   }
 }
 
-export function tourLink({ icon, esc }, item, id, { label = item.title, name, duration, className } = {}) {
+export function tourLink({ icon, esc }, item, id, { label = item.title, name, duration = item.duration, className } = {}) {
   return `<a id="${id}"${className ? ` class="${className}"` : ''} href="${esc(item.url)}" data-tour-open="${item.key}"${name ? ` aria-label="${esc(name)}"` : ''}>${icon(item.icon)} <span>${esc(label)}</span>${duration ? ` <time datetime="PT${duration}S">0:${duration}</time>` : ''}</a>`
 }
 
 export function featureTourLinks(c, id, { anchor = 'tour', showTitle = false } = {}) {
   const { t, esc } = c
   const { title, items: [video, gif] } = featureTour(c, id)
+  const label = video.name ? t(`观看 ${video.name}`, `Watch the ${video.name}`) : t('观看演示', 'Watch demo')
+  const context = id === 'docs' || id === 'articles' ? t('辅助演示', 'Supporting demo') : t('相关演示', 'Related demo')
   return `<div class="tour-links" role="group" aria-label="${esc(title)}">
-    ${showTitle ? `<span class="tour-label">${t('相关演示', 'Related demo')} · ${esc(title)}</span>` : ''}
+    ${showTitle ? `<span class="tour-label">${context} · ${esc(title)}</span>` : ''}
     ${tourLink(c, video, anchor, {
-      label: t('观看演示', 'Watch demo'),
-      name: t(`观看${title}演示（16 秒视频）`, `Watch ${title} demo (16-second video)`),
-      duration: 16,
+      label,
+      name: timedLabel(t, video.name ? label : `${label} · ${title}`, video.duration),
     })}
-    ${tourLink(c, gif, `${anchor}-gif`, { name: `${gif.title} · ${title}` })}
+    ${tourLink(c, gif, `${anchor}-gif`, { label: gif.name ?? gif.title, name: gif.name ?? `${gif.title} · ${title}` })}
   </div>`
 }
 
@@ -102,13 +121,14 @@ export function pageTourDialog(c, path) {
     <div class="tour-panel" id="tour-panel"></div>
     ${tours.map(({ id, title, items }) => items.map((item) => {
       const medium = item.poster ? videoLabel(t) : gifLabel(t)
-      const name = id === 'home' ? item.title : `${title} · ${medium}`
+      const name = item.name ?? (id === 'home' ? item.title : `${title} · ${medium}`)
       const original = item.poster ? t('打开原视频', 'Open video file') : t('打开原动图', 'Open GIF file')
       return `<template data-tour-panel="${item.key}" data-tour-group="${id}" data-title="${esc(id === 'home' ? title : name)}">
         ${item.poster
           ? `<video controls playsinline preload="none" data-src="${esc(item.url)}" data-poster="${esc(item.poster)}" width="1280" height="720" aria-label="${esc(name)}"></video>`
           : `<img data-src="${esc(item.url)}" width="${item.width}" height="${item.height}" alt="${esc(name)}">`}
         <div class="tour-meta">
+          <span class="tour-status" role="status" hidden></span>
           <p>${esc(item.description)}</p>
           <a href="${esc(item.url)}" target="_blank" rel="noopener">${original} ${icon('open')}</a>
         </div>
@@ -131,21 +151,21 @@ export function toursDirectory(c) {
           const topic = catalog[id]
           const href = (id === 'plugins' || id === 'knowledge' ? base : home) + topic.path
             + (id === 'plugins' ? '?lang=' + t('zh', 'en') : '')
-          const [video, gif] = featureTour(c, id).items
+          const { title: demoTitle, items: [video, gif] } = featureTour(c, id)
           const title = t(...topic.title)
           return `<li>
             <a class="tour-cover" id="${tourAnchor(id)}" data-tour-open="${video.key}" href="${esc(video.url)}"
-              aria-label="${esc(t(`观看${title}演示（16 秒视频）`, `Watch ${title} demo (16 seconds)`))}">
+              aria-label="${esc(timedLabel(t, t(`观看演示 · ${demoTitle}`, `Watch demo · ${demoTitle}`), video.duration))}">
               <img src="${esc(video.poster)}" alt="" width="1280" height="720" loading="lazy">
-              <time datetime="PT16S">${icon('play')} 0:16</time>
+              <time datetime="PT${video.duration}S">${icon('play')} 0:${video.duration}</time>
             </a>
             <h3>${esc(title)}</h3>
             <p>${esc(t(...topic.summary))}</p>
             <div class="tour-directory-actions">
-              ${tourLink(c, gif, tourAnchor(id) + '-gif', { className: 'tour-feature-link', label: t('查看动图', 'View GIF'), name: t(`查看${title}动图`, `View ${title} GIF`) })}
+              ${tourLink(c, gif, tourAnchor(id) + '-gif', { className: 'tour-feature-link', label: t('查看动图', 'View GIF'), name: t(`查看动图 · ${demoTitle}`, `View GIF · ${demoTitle}`) })}
               ${id === 'search'
                 ? `<a class="tour-feature-link" href="${esc(href)}" data-site-search aria-haspopup="dialog" aria-controls="find">${t('打开搜索', 'Open search')} ${icon('search')}</a>`
-                : `<a class="tour-feature-link" href="${esc(href)}" aria-label="${esc(t(`打开${title}`, `Open ${title}`))}">${t('打开功能', 'Open feature')} ${icon('arrow')}</a>`}
+                : `<a class="tour-feature-link" href="${esc(href)}" aria-label="${esc(t(`打开功能 · ${title}`, `Open feature · ${title}`))}">${t('打开功能', 'Open feature')} ${icon('arrow')}</a>`}
             </div>
           </li>`
         }).join('')}

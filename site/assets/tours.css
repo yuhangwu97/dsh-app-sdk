@@ -168,6 +168,16 @@
   font-size: 13px;
 }
 
+@media (max-width: 680px), (any-pointer: coarse) {
+  .tour-links a,
+  .sdk-films .sdk-tour-link,
+  .tour-feature-link,
+  .find-tour {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 @media (max-width: 680px) {
   .tour-directory-list {
     grid-template-columns: minmax(0, 1fr);
@@ -183,14 +193,20 @@ body:has(#tour-player[open]) {
 }
 
 #tour-player {
+  --tour-edge: 12px;
   --tour-gutter: clamp(12px, 2.5vw, 20px);
+  --tour-top: max(var(--tour-edge), env(safe-area-inset-top, 0px));
+  --tour-right: max(var(--tour-edge), env(safe-area-inset-right, 0px));
+  --tour-bottom: max(var(--tour-edge), env(safe-area-inset-bottom, 0px));
+  --tour-left: max(var(--tour-edge), env(safe-area-inset-left, 0px));
+  --tour-viewport-height: 100vh;
+  --tour-height: calc(var(--tour-viewport-height) - var(--tour-top) - var(--tour-bottom));
   position: fixed;
-  inset: 0;
-  width: min(820px, calc(100% - 24px));
+  inset: var(--tour-top) var(--tour-right) var(--tour-bottom) var(--tour-left);
+  width: min(820px, calc(100% - var(--tour-left) - var(--tour-right)));
   height: fit-content;
   max-width: none;
-  max-height: calc(100% - 24px);
-  max-height: calc(100dvh - 24px);
+  max-height: var(--tour-height);
   margin: auto;
   padding: 0;
   overflow: auto;
@@ -200,6 +216,10 @@ body:has(#tour-player[open]) {
   background: var(--bg-elevated);
   color: var(--ink);
   box-shadow: var(--shadow-lg);
+}
+
+@supports (height: 100dvh) {
+  #tour-player { --tour-viewport-height: 100dvh; }
 }
 
 #tour-player::backdrop {
@@ -220,6 +240,7 @@ body:has(#tour-player[open]) {
 }
 
 .tour-head h2 {
+  min-width: 0;
   margin: 0;
   font-size: 17px;
   overflow-wrap: anywhere;
@@ -258,6 +279,7 @@ body:has(#tour-player[open]) {
   color: var(--dim);
   font-size: 13px;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .tour-picker button[aria-pressed="true"] {
@@ -274,7 +296,7 @@ body:has(#tour-player[open]) {
   padding: var(--tour-gutter);
 }
 
-.tour-panel :is(video, img) {
+.tour-panel > :is(video, img) {
   display: block;
   width: 100%;
   height: auto;
@@ -292,10 +314,12 @@ body:has(#tour-player[open]) {
   gap: 2px 16px;
   margin-top: 10px;
   font-size: 14px;
+  overflow-wrap: anywhere;
 }
 
 .tour-meta p {
   flex: 1 1 260px;
+  min-width: 0;
   margin: 0;
 }
 
@@ -303,7 +327,148 @@ body:has(#tour-player[open]) {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 32px;
+  min-width: 44px;
+  min-height: 44px;
+  max-width: 100%;
   color: var(--accent);
   font-weight: 600;
+}
+
+.tour-status {
+  display: flex;
+  flex: 0 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  margin-bottom: 4px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--dim);
+}
+
+.tour-status[hidden] {
+  display: none;
+}
+
+.tour-status button {
+  min-width: 44px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  color: var(--accent);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.tour-status button:hover {
+  background: var(--tint);
+}
+
+@media (max-width: 680px) {
+  #tour-player {
+    --tour-edge: 6px;
+    --tour-gutter: 12px;
+  }
+
+  .tour-panel {
+    padding: 0 0 var(--tour-gutter);
+  }
+
+  .tour-panel > :is(video, img) {
+    border-radius: 0;
+  }
+
+  .tour-meta {
+    margin-inline: var(--tour-gutter);
+  }
+}
+
+@media (orientation: landscape) and (min-width: 480px) and (max-height: 640px) {
+  #tour-player {
+    --tour-edge: 8px;
+    --tour-gutter: 12px;
+    --tour-media-inset: 4px;
+    --tour-sidebar: clamp(192px, 24vw, 240px);
+    /* Size the media inside the frame and keep its corners clear of the dialog radius. */
+    --tour-media-width: calc((var(--tour-height) - 2px - 2 * var(--tour-media-inset)) * 16 / 9);
+    width: min(
+      calc(100% - var(--tour-left) - var(--tour-right)),
+      calc(var(--tour-media-width) + 2 * var(--tour-media-inset) + var(--tour-sidebar) + 2px)
+    );
+    height: var(--tour-height);
+    overflow: hidden;
+    background: var(--code-bg);
+  }
+
+  #tour-player[open] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--tour-sidebar);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas:
+      "media head"
+      "media picker"
+      "media meta";
+  }
+
+  .tour-head,
+  .tour-picker,
+  .tour-meta {
+    border-inline-start: 1px solid var(--line);
+    background: var(--bg-elevated);
+  }
+
+  .tour-head {
+    grid-area: head;
+    position: static;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 4px 6px 4px var(--tour-gutter);
+  }
+
+  .tour-head h2 {
+    align-self: center;
+    font-size: 15px;
+  }
+
+  .tour-picker {
+    grid-area: picker;
+    grid-auto-columns: minmax(min-content, 1fr);
+    padding-inline: 4px;
+  }
+
+  .tour-picker button {
+    min-width: 44px;
+    padding-inline: 3px;
+    font-size: 12px;
+    overflow-wrap: break-word;
+  }
+
+  .tour-panel {
+    display: contents;
+  }
+
+  .tour-panel > :is(video, img) {
+    grid-area: media;
+    place-self: center;
+    width: calc(100% - 2 * var(--tour-media-inset));
+    min-width: 0;
+    border-radius: 0;
+  }
+
+  .tour-meta {
+    grid-area: meta;
+    display: block;
+    margin: 0;
+    padding: 8px var(--tour-gutter);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    font-size: 13px;
+    line-height: 1.5;
+  }
 }
