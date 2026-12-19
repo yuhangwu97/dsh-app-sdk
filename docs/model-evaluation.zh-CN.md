@@ -1,6 +1,6 @@
 # 模型评测与智能路由
 
-**v0.10.0 未发布候选（`main` 源码）**。先用同一指令和样本手动盲评，再由管理员决定是否为应用配置主备路由。评测只比较模型直出，工作流、知识检索、插件和审批需另行验收。本文未做外部供应商实测。
+**v0.11.0 未发布候选（`main` 源码）**。先用同一指令和样本手动盲评，再由管理员决定是否为应用配置主备路由。盲评只比较模型直出，工作流、知识检索、插件和审批需另行验收。本文未做外部供应商实测。
 
 ## 先做同样本盲评
 
@@ -31,7 +31,7 @@
 
 ## 接口与历史
 
-管理员使用 `POST /api/evaluations`，只支持以下两个动作。额外字段会被拒绝。响应统一为 `{version, batch, answers?}`。服务端操作超时为 120 秒。运行中的批次满 120 秒后，历史按失败显示。
+管理员通过 `POST /api/evaluations` 提交盲评动作 `evaluate` 和 `score`。额外字段会被拒绝。盲评响应为 `{version, batch, answers?}`。服务端操作超时为 120 秒。运行中的盲评批次满 120 秒后，历史按失败显示。
 
 | 动作 | 请求 |
 | --- | --- |
@@ -40,7 +40,9 @@
 
 `answers` 只在 `evaluate` 响应中一次性返回，每项为 `{key, sample, text?, code?}`。`key` 是随机 UUID，`sample` 从 1 开始。失败项无 `text`，可能带错误码 `code`。
 
-管理员 `state.evaluations` 只保留最近 20 批的摘要，超出窗口的批次无法在历史中查找或评分。每批含 `id`、`app`、`at`、`actor` 和 `revision`（已发布应用版本，类型为 `number`，旧批次可能为 `null`）。`status` 为 `running`、`pending`、`scored` 或 `failed`。`samples`、`candidates`、`completed`、`failed` 分别是样本、候选、成功、失败数。`results` 仅在已评分或全部调用均返回失败明细时显示。
+回归评测动作 `regress` 用固定的脱敏评测集和确定性规则自动评分，用于比较 Prompt 版本。每批需手动确认或由获权 API 显式发起。应用发布仍由管理员单独操作。[回归评测协议](regressions.zh-CN.md)
+
+管理员 `state.evaluations` 只保留盲评和回归评测合计最近 20 批的摘要，超出窗口的批次无法在历史中查找或评分。盲评批次含 `id`、`app`、`at`、`actor` 和 `revision`（已发布应用版本，类型为 `number`，旧批次可能为 `null`）。`status` 为 `running`、`pending`、`scored` 或 `failed`。`samples`、`candidates`、`completed`、`failed` 分别是样本、候选、成功、失败数。`results` 仅在已评分或全部调用均返回失败明细时显示。
 
 `requestIds`（`string[]`）是该批所有预分配请求 UUID 的字典序列表。旧批次可能为空。中断或答复遗失后，按原批次号查历史，展开未评分批次的「核对预分配请求号」，用 `app`、`revision`、固定的 `nodeId`（`model-evaluation`）和请求号查账。预分配不表示已发出或已扣费，按原单核实，勿重发。当前页正在运行、盲评或提交评分的批次隐藏此入口。列表只用于核账，不含请求号与候选或匿名答案的对应关系。
 

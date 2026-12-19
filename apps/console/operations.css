@@ -32,8 +32,17 @@
 .ops-warn { background:#fff2ea; color:#973c20 }
 .ops-neutral { background:#eef4f2; color:#435653 }
 .ops-cell { display:grid; justify-items:start; gap:4px; min-width:0; overflow-wrap:anywhere }
+.ops-center td { overflow-wrap:anywhere }
+.ops-money { white-space:nowrap; font-variant-numeric:tabular-nums }
+.ops-versions th,.ops-versions td { padding-block:9px }
+.ops-center .ops-head select { max-width:100%; padding-block:6px }
+.ops-version-runs { max-width:min(32ch,70vw) }
+.ops-version-runs summary { cursor:pointer; color:var(--green); font-size:13px }
+.ops-traces { display:grid; gap:8px; list-style:none; margin:6px 0 0; padding:4px 6px 6px; max-height:250px; overflow:auto }
+.ops-traces li { border-top:1px solid var(--line); padding-top:7px }
 .ops-link { color:var(--green); font-size:13px; text-underline-offset:3px }
 .ops-note { margin:0; padding:10px 20px; font-size:12px; color:var(--muted) }
 .ops-signals .ops-note { padding:0 0 8px }
 @media (max-width:1100px) { .ops-grid { grid-template-columns:repeat(3,minmax(0,1fr)) } .ops-split { grid-template-columns:minmax(0,1fr) } }
 @media (max-width:680px) { .ops-grid { grid-template-columns:repeat(2,minmax(0,1fr)) } .ops-controls select { min-width:120px; max-width:none } .ops-head { gap:4px } .ops-controls .field { width:95px } }
+@media (max-width:420px) { .ops-stat:last-child { grid-column:1 / -1 } }

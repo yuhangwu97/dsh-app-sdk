@@ -2,6 +2,7 @@ const stamp = time => new Date(time).toLocaleString('zh-CN', { hour12: false })
 const count = value => value == null ? '—' : value.toLocaleString('zh-CN')
 const ms = value => value == null ? '—' : count(value) + ' ms'
 const percent = value => value == null ? '—' : value + '%'
+const amount = value => value == null ? '—' : value > 0 && value < 0.000001 ? '< ¥0.000001' : '¥' + value.toFixed(6)
 const failureAlert = (sample, threshold) => sample?.failed > 0 && sample.failed * 100 >= threshold * sample.total
 const labels = {
   errorRate: '失败率', slow: 'P95 耗时', backlog: '等待与重试', overdue: '超时积压',
@@ -18,6 +19,10 @@ export function operations({ state, node, button, field, table, runLink, observe
   const title = text => node('h2', '', text)
   const panel = (name, aside, content) => box('panel', box('ops-head', title(name), hint(aside)), content)
   const root = box('ops-center')
+  if (!['admin', 'auditor'].includes(state.role)) {
+    root.append(box('panel empty', '应用可观测中心仅向本企业管理员与审计员开放。'))
+    return root
+  }
   const body = box('ops-body')
   const picker = (label, options, selected) => {
     const select = node('select')
@@ -48,6 +53,7 @@ export function operations({ state, node, button, field, table, runLink, observe
     return anchor
   }
   let latest = 0
+  let selectedRevision = ''
   async function load() {
     if (!filters.reportValidity()) return
     const sequence = ++latest
@@ -85,8 +91,46 @@ export function operations({ state, node, button, field, table, runLink, observe
           count(usage?.total ?? 0) + ' / ' + count(usage?.paused ?? 0),
           percent(usage?.successRate) + ' / ' + count(usage?.failed ?? 0), ms(usage?.p95),
           flags.length ? box('ops-tags', ...flags.map(flag => pill(flag, 'warn'))) : '—',
-          usage ? runLink(row.id, usage.requestId) : '—']
+          usage ? runLink(row.id, usage.requestId, usage.traceId) : '—']
       })))
+  }
+  function versionPanel(data) {
+    const versions = data.versions.toSorted((a, b) => name(a.app).localeCompare(name(b.app), 'zh-CN') ||
+      a.app.localeCompare(b.app) || b.revision - a.revision)
+    const revisions = [...new Set(versions.map(row => row.revision))].sort((a, b) => b - a)
+    const revision = picker('运行版本', [['', '全部版本'], ...revisions.map(value => [value, 'v' + value])],
+      revisions.some(value => String(value) === selectedRevision) ? selectedRevision : '')
+    const content = box('ops-versions')
+    const rows = (state.runs ?? []).filter(row => {
+      const at = Date.parse(row.at)
+      return (!data.app || row.app === data.app) && at >= data.from && at <= data.now
+    })
+    const render = () => {
+      selectedRevision = revision.value
+      const visible = versions.filter(row => !selectedRevision || String(row.revision) === selectedRevision)
+      content.replaceChildren(table(['应用 / 版本', '成功 / 失败 / 暂停', '成功率 / P95', '已知 Token', '预估费用', '未知 / 模拟'], visible.map(row => {
+        const samples = rows.filter(run => run.app === row.app && run.revision === row.revision)
+        const drilldown = samples.length ? node('details', 'ops-version-runs',
+          node('summary', '', '查看 ' + count(samples.length) + ' 次执行'),
+          node('ul', 'ops-traces', ...samples.map(run => {
+            const status = run.status === 'paused' ? '暂停' : run.status === 'failed' ? '失败' : '成功'
+            const replay = runLink(run.app, run.requestId, run.traceId)
+            replay.setAttribute('aria-label', '回放请求 ' + run.requestId + ' · ' + (run.traceId ?? stamp(run.at)))
+            return node('li', 'ops-cell', hint(stamp(run.at) + ' · ' + status + ' · ' + ms(run.durationMs)),
+              replay, hint(run.traceId ?? '历史记录 · 无 trace ID'))
+          }))) : null
+        return [box('ops-cell', node('strong', '', name(row.app)), hint(row.app + ' · v' + row.revision), drilldown),
+          [row.total - row.failed, row.failed, row.paused].map(count).join(' / '),
+          box('ops-cell', percent(row.successRate), hint(ms(row.p95))), count(row.tokens),
+          node('span', 'ops-money', amount(row.estimate)),
+          box('ops-tags', pill('未知 ' + count(row.missing) + ' 次', row.missing ? 'warn' : 'neutral'),
+            pill('模拟 ' + count(row.demo) + ' 条', 'neutral'))]
+      })))
+    }
+    revision.onchange = render
+    render()
+    return box('panel', box('ops-head', title('版本对比'), revision), content,
+      node('p', 'ops-note', 'Token 与费用汇总已知真实回执，— 表示无可汇总值。未知含未完整归集的执行，模拟按回执计数。'))
   }
   function connectorPanel(connectors, thresholds) {
     const pending = connectors.filter(row => row.approval !== 'approved').length
@@ -107,14 +151,20 @@ export function operations({ state, node, button, field, table, runLink, observe
           hint('失败 ' + sample.failed + ' · 慢节点 ' + sample.slow),
           box('ops-tags', failureAlert(sample, thresholds.errorRate) ? pill('失败率达阈值', 'warn') : null,
             sample.p95 >= thresholds.slowMs ? pill('P95 达阈值', 'warn') : null)) : '无可归因样本',
-        source ? box('ops-cell', runLink(source.app, source.requestId),
+        source ? box('ops-cell', runLink(source.app, source.requestId, source.traceId),
           hint(name(source.app) + ' · v' + source.revision + ' · ' + source.node),
           hint(stamp(source.at) + ' · ' + ms(source.durationMs) + (source.code ? ' · ' + source.code : ''))) : '—']
       })) : box('empty', '当前应用范围内没有已配置的连接器。'),
       node('p', 'ops-note', '节点状态反映 SDK 执行记录。下游连通性未探测。')))
   }
   function draw(data) {
-    const { summary: s, trend, alerts, costs, health, issues, thresholds } = data
+    const { summary: s, trend, alerts, costs, health, issues, thresholds, versions } = data
+    const known = key => {
+      const values = versions.map(row => row[key]).filter(value => value != null)
+      const total = values.reduce((sum, value) => sum + value, 0)
+      const valid = key === 'tokens' ? Number.isSafeInteger(total) : Number.isFinite(total)
+      return values.length && valid ? total : null
+    }
     const high = Math.max(...trend.map(b => b.total), 1)
     const chart = box('ops-chart')
     const detail = box('ops-caption')
@@ -159,27 +209,29 @@ export function operations({ state, node, button, field, table, runLink, observe
         metric('运行次数', count(s.total), '暂停另计 ' + s.paused + ' 次'),
         metric('成功率', percent(s.successRate), '失败 ' + s.failed + ' 次'),
         metric('P95 耗时', ms(s.p95), '中位数 ' + ms(s.p50)),
-        metric('Token 用量', costs.samples > costs.unknownUsage ? count(costs.tokens) : '—',
-          '用量未知 ' + costs.unknownUsage + ' 条'),
-        metric('模型预估费用', costs.samples > costs.unpriced ? '¥' + costs.estimate.toFixed(6) : '—',
-          costs.samples + ' 条回执 · 未定价 ' + costs.unpriced)),
+        metric('Token 用量', versions ? count(known('tokens')) : count(costs.samples > costs.unknownUsage ? costs.tokens : null),
+          versions ? '已知真实回执' : '真实与模拟合计 · 用量未知 ' + costs.unknownUsage + ' 条'),
+        metric('模型预估费用', node('span', 'ops-money', amount(versions ? known('estimate')
+          : costs.samples > costs.unpriced ? costs.estimate : null)),
+          versions ? '已知真实回执 · 预估' : '真实与模拟合计 · 未定价 ' + costs.unpriced)),
       box('ops-split', panel('执行趋势', '绿色为成功 · 橙色为失败', box('', chart, detail)),
         panel('告警与积压', '队列与投递为当前快照', signals)),
+      versions ? versionPanel(data) : document.createDocumentFragment(),
       panel('异常运行', '来自运行记录 · 点击请求号回放节点', issues.length
         ? table(['发生时间', '应用 / 版本', '节点', '异常', '耗时', '请求号'], issues.map(r =>
           [stamp(r.at), name(r.app) + ' · v' + r.revision, r.node || '—',
             box('ops-cell', box('ops-tags', r.failed ? pill('失败', 'warn') : null, r.unknown ? pill('结果未知', 'warn') : null,
-              r.slow ? pill('慢请求', 'warn') : null), hint(r.code)), ms(r.durationMs), runLink(r.app, r.requestId)]))
+              r.slow ? pill('慢请求', 'warn') : null), hint(r.code)), ms(r.durationMs), runLink(r.app, r.requestId, r.traceId)]))
         : box('empty', '当前范围内没有失败、结果未知或慢请求。')),
       appPanel(data),
       state.role === 'admin' && data.connectors ? connectorPanel(data.connectors, thresholds) : document.createDocumentFragment(),
-      hint('按最近 100 条运行和 500 条模型回执分别统计。' +
-        (data.capped.runs || data.capped.receipts ? '已达到保留上限，所选时间范围可能不完整。' : '') +
+      hint((versions ? '版本指标基于最近 100 条运行记录。' : '按最近 100 条运行和 500 条模型回执分别统计。') +
+        (data.capped.runs || (!versions && data.capped.receipts) ? '已达到保留上限，所选时间范围可能不完整。' : '') +
         '费用仅汇总已定价的回执。阈值仅用于本次查看。'))
   }
   filters.onsubmit = event => { event.preventDefault(); load() }
   app.onchange = range.onchange = load
   root.append(filters, body)
-  load()
+  queueMicrotask(() => { if (root.isConnected) load() })
   return root
 }

@@ -1,3 +1,5 @@
+import { routeReasons } from './smart-routing.js'
+
 const kinds = {
   map: '变量映射', agent: 'Agent', team: '多 Agent', subflow: '子流程', review: '人工复核',
   plugin: '插件', retrieve: '知识检索', knowledgeAnswer: '受保护知识问答', branch: '条件分支',
@@ -17,6 +19,7 @@ const guidance = {
   INVALID_OUTPUT: '检查空输出与长度限制。多角色汇总也要为上下文及所有报告预留空间。',
   REVISION_CONFLICT: '核对最新的配置、审批单与原请求状态。请勿盲目重发。',
 }
+const count = value => value == null ? '未知' : value.toLocaleString('zh-CN')
 
 export function runs({ state, node, button, select, requestedRun }) {
   const box = (cls, ...children) => node('div', cls, ...children)
@@ -24,19 +27,37 @@ export function runs({ state, node, button, select, requestedRun }) {
   const empty = text => box('panel run-empty', text)
   if (!['admin', 'auditor'].includes(state.role)) return empty('运行记录仅向本企业管理员与审计员开放。')
   const rows = state.runs ?? []
-  if (!rows.length) return empty('暂无正式运行记录。请在员工页运行已发布应用后刷新，画布试运行不会记录。')
+  if (!rows.length && !requestedRun) return empty('暂无正式运行记录。请在员工页运行已发布应用后刷新，画布试运行不会记录。')
   const apps = new Map(state.apps.map(a => [a.id, a.name]))
   const title = item => (apps.get(item.app) ?? item.app) + ' · v' + item.revision
   const stamp = item => new Date(item.at).toLocaleString('zh-CN', { hour12: false })
-  const badge = item => node('span', 'run-result ' + item.status, item.code ?? (item.status === 'paused' ? '已暂停' : item.reused ? '已复用' : '成功'))
+  const badge = (item, reused = false) => node('span', 'run-result ' + item.status, item.code ?? (item.status === 'failed' ? '失败'
+    : item.status === 'paused' ? '已暂停' : reused ? '已复用' : '成功'))
   const query = node('input')
-  query.placeholder = '搜索应用、请求号、节点 ID 或错误码'
+  query.placeholder = '搜索请求号、trace ID、应用、节点或错误码'
   query.type = 'search'
-  query.value = requestedRun?.requestId ?? ''
+  query.value = requestedRun?.traceId ?? requestedRun?.requestId ?? ''
   query.setAttribute('aria-label', query.placeholder)
-  const status = node('select')
-  status.setAttribute('aria-label', '执行状态')
-  status.add(new Option('全部状态', ''))
+  const picker = (label, placeholder) => {
+    const el = node('select')
+    el.setAttribute('aria-label', label)
+    el.add(new Option(placeholder, ''))
+    return el
+  }
+  const app = picker('运行应用', '全部应用')
+  for (const id of new Set(rows.map(row => row.app))) {
+    app.add(new Option(apps.has(id) ? apps.get(id) + ' · ' + id : id, id))
+  }
+  if (requestedRun && rows.some(row => row.app === requestedRun.app)) app.value = requestedRun.app
+  const revision = picker('运行版本', '全部版本')
+  const pickRevisions = () => {
+    const previous = revision.value
+    revision.length = 1
+    const values = new Set(rows.filter(row => !app.value || row.app === app.value).map(row => row.revision))
+    for (const value of [...values].sort((a, b) => b - a)) revision.add(new Option('v' + value, value))
+    revision.value = values.has(Number(previous)) ? previous : ''
+  }
+  const status = picker('执行状态', '全部状态')
   status.add(new Option('执行成功', 'ok'))
   status.add(new Option('执行失败', 'failed'))
   status.add(new Option('断点暂停', 'paused'))
@@ -44,31 +65,71 @@ export function runs({ state, node, button, select, requestedRun }) {
   const list = box('run-list')
   const detail = box('panel run-detail')
   const found = small('')
+  found.setAttribute('role', 'status')
+  const requestMatches = button('查看同请求号', () => {
+    requestedRun = { app: requestedRun.app, requestId: requestedRun.requestId }
+    query.value = requestedRun.requestId
+    render()
+    query.focus()
+  }, 'compact')
   const root = box('run-center',
-    box('panel run-filter', query, status, found),
+    box('panel run-filter', query, app, revision, status, requestMatches, found),
     box('run-split', list, detail))
   query.oninput = () => { requestedRun = undefined; render() }
-  status.onchange = render
+  revision.onchange = status.onchange = render
+  app.onchange = () => { pickRevisions(); render() }
+  pickRevisions()
 
   function render() {
     const term = query.value.trim().toLowerCase()
-    const matches = rows.filter(row => (!requestedRun || (row.requestId === requestedRun.requestId && row.app === requestedRun.app)) &&
-      (status.value === 'checkpoint' ? row.checkpoint : !status.value || row.status === status.value) &&
-      [row.app, title(row), row.requestId, row.code, ...row.nodes.flatMap(n => [n.id, n.code])]
-        .join(' ').toLowerCase().includes(term))
+    const exactTrace = term && rows.find(row => row.traceId?.toLowerCase() === term)
+    const matches = rows.filter(row => {
+      if ((app.value && row.app !== app.value) || (revision.value && String(row.revision) !== revision.value)) return false
+      if (status.value === 'checkpoint' ? !row.checkpoint : status.value && row.status !== status.value) return false
+      if (requestedRun) return row.app === requestedRun.app && row.requestId === requestedRun.requestId &&
+        (!requestedRun.traceId || row.traceId === requestedRun.traceId)
+      if (exactTrace) return row === exactTrace
+      return [row.app, title(row), row.requestId, row.traceId, row.code, ...row.nodes.flatMap(n => [n.id, n.code])]
+        .join(' ').toLowerCase().includes(term)
+    })
+    requestMatches.hidden = !requestedRun?.traceId
     found.textContent = '匹配 ' + matches.length + ' / ' + rows.length + ' 次 · 最近 100 次'
     list.replaceChildren()
     if (!matches.length) {
-      detail.replaceChildren(box('run-empty', '没有匹配的运行记录。'))
+      detail.replaceChildren(box('run-empty', requestedRun?.traceId ? '当前范围内没有匹配的 trace。' : '没有匹配的运行记录。'))
       return
     }
     for (const item of matches) {
       const entry = button('', () => open(item, entry), 'run-entry panel')
+      entry.setAttribute('aria-pressed', 'false')
       entry.append(box('run-row', node('strong', '', title(item)), badge(item)),
-        small(stamp(item) + ' · ' + item.durationMs + ' ms'), node('code', '', item.requestId))
+        small(stamp(item) + ' · ' + item.durationMs + ' ms'), node('code', '', item.requestId),
+        item.traceId ? node('code', '', item.traceId) : small('历史记录 · 无 trace ID'))
       list.append(entry)
     }
-    open(matches[0], list.firstChild)
+    if (matches.length === 1 || (!term && !requestedRun)) open(matches[0], list.firstChild)
+    else detail.replaceChildren(box('run-empty', requestedRun && !requestedRun.traceId
+      ? '同一请求号对应多次执行，请按时间、版本或 trace ID 选择。'
+      : '匹配到多条执行，请选择一条回放。'))
+  }
+
+  function modelDetails(item) {
+    const completed = item.status === 'ok' && (!item.checkpoint || item.checkpoint.status === 'complete')
+    const models = completed ? item.nodes.filter(step => step.status === 'ok' && step.model && !step.reused) : []
+    if (!models.length) return box('run-models', small('当次无可归属的模型回执。用量与费用请按原请求号核查。'))
+    const entries = models.map(({ id, model: receipt }) => {
+      const { model, provider, demo, usage, estimate, routeReason } = receipt
+      const reason = routeReasons.get(routeReason) ?? '选择原因未记录'
+      const tokens = usage ? 'Token ' + count(usage.totalTokens) + ' · 输入 ' + count(usage.inputTokens) +
+        ' / 输出 ' + count(usage.outputTokens) + ' / 缓存读取 ' + count(usage.cacheReadTokens) : 'Token 未知'
+      const fee = (demo ? '模拟预估 ' : '费用预估 ') + (estimate == null ? '未知'
+        : estimate > 0 && estimate < 0.000001 ? '< ¥0.000001' : '¥' + estimate.toFixed(6))
+      return node('li', 'run-model',
+        box('run-row', node('strong', '', model), node('span', 'run-result' + (demo ? ' paused' : ''), demo ? '模拟回执' : '真实回执')),
+        node('code', '', id), small('路由 · ' + provider + ' · ' + reason),
+        box('run-model-usage', small(tokens), node('small', 'run-money', fee)))
+    })
+    return box('run-models', node('ul', 'run-model-list', ...entries), small('模拟不扣费，缺失项按原请求号核查。'))
   }
 
   function open(item, entry) {
@@ -76,11 +137,15 @@ export function runs({ state, node, button, select, requestedRun }) {
     const edit = node('a', 'link', '查看当前编排')
     edit.href = '#designer'
     edit.onclick = () => select(item.app)
+    const plugins = [...new Set(item.nodes.map(step => step.plugin).filter(Boolean))]
+    const head = box('run-head',
+      box('run-row', node('h2', '', title(item)), edit),
+      box('run-ids', small('请求号'), node('code', '', item.requestId), small('trace ID'),
+        item.traceId ? node('code', '', item.traceId) : small('历史记录 · 未记录')),
+      box('run-row', small(stamp(item) + ' · 耗时 ' + item.durationMs + ' ms · ' + item.nodes.length + ' 条记录'), badge(item)),
+      plugins.length ? small('工具插件 · ' + plugins.join('、')) : null)
     detail.replaceChildren(
-      box('run-head',
-        box('run-row', node('h2', '', title(item)), edit),
-        node('code', '', item.requestId),
-        box('run-row', small(stamp(item) + ' · ' + item.durationMs + ' ms · ' + item.nodes.length + ' 条记录'), badge(item))),
+      head, modelDetails(item),
     )
     if (item.checkpoint) {
       const { status, completed, pending } = item.checkpoint
@@ -101,6 +166,7 @@ export function runs({ state, node, button, select, requestedRun }) {
     }
     const timeline = box('run-timeline')
     const current = box('run-current')
+    current.tabIndex = -1
     current.setAttribute('aria-live', 'polite')
     const slider = node('input')
     slider.type = 'range'
@@ -111,10 +177,13 @@ export function runs({ state, node, button, select, requestedRun }) {
     slider.oninput = () => seek(Number(slider.value))
     const back = button('上一步', () => seek(Number(slider.value) - 1), 'compact')
     const next = button('下一步', () => seek(Number(slider.value) + 1), 'compact')
-    const jump = button('定位失败', () => seek(failed), 'compact')
-    const failed = item.nodes.findLastIndex(n => n.code && n.code !== 'ABORTED')
+    const cause = item.nodes.findLastIndex(n => n.status === 'failed' && n.code !== 'ABORTED')
+    const failed = cause >= 0 ? cause : item.nodes.findLastIndex(n => n.status === 'failed')
+    const slowest = item.nodes.reduce((index, step, i) => step.durationMs > item.nodes[index].durationMs ? i : index, 0)
+    const jump = (label, index) => button(label, () => { seek(index); current.focus() }, 'compact')
+    head.append(box('run-jumps', failed >= 0 ? jump('定位失败节点', failed) : null, jump('定位最耗时节点', slowest)))
     const playback = box('run-playback',
-      box('run-row', node('strong', '', '执行回放'), failed >= 0 ? jump : null),
+      node('strong', '', '执行回放'),
       current, box('run-controls', back, slider, next),
       small('按开始顺序查看历史路径，横条显示起止时间。回放不调用模型或插件。'))
     for (const [i, step] of item.nodes.entries()) {
@@ -139,8 +208,9 @@ export function runs({ state, node, button, select, requestedRun }) {
         marker.classList.toggle('run-later', i > index)
       })
       current.replaceChildren(
-        box('run-row', node('strong', '', (index + 1) + ' / ' + item.nodes.length + ' · ' + kinds[step.kind]), badge(step)),
+        box('run-row', node('strong', '', (index + 1) + ' / ' + item.nodes.length + ' · ' + kinds[step.kind]), badge(step, step.reused)),
         node('code', '', step.id), small('开始 +' + step.offsetMs + ' ms · 耗时 ' + step.durationMs + ' ms'))
+      if (step.plugin) current.append(small('工具插件 · ' + step.plugin))
       if (step.route) current.append(small('路径 · ' + routes[step.route]))
       if (step.code && step.code !== item.code && guidance[step.code]) current.append(small(guidance[step.code]))
     }

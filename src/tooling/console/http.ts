@@ -76,6 +76,10 @@ const files = new Map([
   ['/costs.css', ['costs.css', 'text/css']],
   ['/model-evaluation.js', ['model-evaluation.js', 'text/javascript']],
   ['/model-evaluation.css', ['model-evaluation.css', 'text/css']],
+  ['/prompts.js', ['prompts.js', 'text/javascript']],
+  ['/prompts.css', ['prompts.css', 'text/css']],
+  ['/regressions.js', ['regressions.js', 'text/javascript']],
+  ['/regressions.css', ['regressions.css', 'text/css']],
   ['/smart-routing.js', ['smart-routing.js', 'text/javascript']],
   ['/smart-routing.css', ['smart-routing.css', 'text/css']],
   ['/model-catalog.js', ['model-catalog.js', 'text/javascript']],
@@ -303,7 +307,7 @@ function handler(
       }
       if (write) {
         const input = await body(req)
-        if (input?.type === 'smartRoute') {
+        if (['smartRoute', 'promptSave', 'promptRestore', 'promptApply', 'suiteSave', 'suiteDelete'].includes(input?.type)) {
           if (req.headers.origin !== origin || !req.headersDistinct['x-console-tenant']) throw new AppError('DENIED')
           if ((await admin.view(who)).role !== 'admin') throw new AppError('DENIED')
           await guard()

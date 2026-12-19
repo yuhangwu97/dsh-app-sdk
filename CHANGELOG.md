@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-The unreleased v0.10.0 candidate includes all changes prepared for v0.9.0, which was never released. Install the candidate from a local checkout. [Client installation](docs/client-compatibility.md#choose-a-runtime)
+The unreleased v0.11.0 candidate includes the changes prepared for v0.9.0 and v0.10.0, both of which remain unreleased. Install the candidate from a local checkout. [Client installation](docs/client-compatibility.md#choose-a-runtime)
 
 **Upgrade** Go and Python task clients with the gateway from the same `main` commit and mount `POST /v1/tasks` explicitly.
 
@@ -16,6 +16,9 @@ The unreleased v0.10.0 candidate includes all changes prepared for v0.9.0, which
 
 ### Added
 
+- Manage named, versioned Prompts and apply a selected version to an Agent draft. Use the existing app canary, promotion and rollback workflow to release the change. [Prompt management](docs/prompt-center.zh-CN.md)
+- Compare Prompt versions with a fixed de-identified dataset and deterministic scoring rules. Each batch requires manual confirmation or an explicit authorized API request. Regression and blind evaluation share a history of the latest 20 batches. Release decisions stay in the manual publishing workflow. [Prompt regression evaluation](docs/regressions.zh-CN.md)
+- Inspect individual runs and model and tool node receipts in the App Observability Center. Review latency and usage, check cost estimates against applicable rates, and compare run metrics by published version. Gaps in historical data are marked. [App observability](docs/app-observability.zh-CN.md)
 - The Studio model evaluation center runs the same samples across routes, supports blind scoring, and compares quality and cost. [Model evaluation](docs/model-evaluation.zh-CN.md)
 - Smart routing supports configurable fallback routes per app.
 - Set `approvals.router.planRoute` to declare the planning trigger and keep target actions private to the host. Legacy replenishment routers that only supply `plan` keep the implicit `replenishStock` trigger. [Approval router guide](docs/tool-approval.md#由宿主规划待审批操作)

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
 import { identity, type Principal } from '../../contracts/principal.js'
 import { modelCostReceipt, registration, type StudioProvider } from './cost.js'
+import { suiteId, suiteName, type RegressionCase, type suiteData } from './regressions.js'
 
 const historyLimit = 20
 const callLimit = 12
@@ -15,7 +16,7 @@ const version = z.int().positive()
 const count = z.int().nonnegative()
 const scoreValue = z.literal([1, 2, 3, 4, 5])
 const sampleNumber = z.int().min(1).max(5)
-const candidateCount = z.int().min(2).max(4)
+const candidateCount = z.int().min(1).max(4)
 const amount = z.number().nonnegative().nullable()
 const distinct = (values: string[]) => new Set(values).size === values.length
 const promptLength = (value: string) => Array.from(value).length <= 1000
@@ -40,6 +41,11 @@ export const evaluationAction = z.discriminatedUnion('type', [
     confirm: z.literal(true),
   }).refine(cmd => cmd.providers.length * cmd.samples.length <= callLimit),
   z.strictObject({
+    type: z.literal('regress'), version, id: commandId, app: id,
+    suite: suiteId, suiteRevision: version, prompt: id, promptRevision: version,
+    providers: z.array(id).min(1).max(4).refine(distinct), confirm: z.literal(true),
+  }),
+  z.strictObject({
     type: z.literal('score'), version, id: commandId,
     scores: z.array(z.strictObject({ key: commandId, score: scoreValue })).min(1).max(callLimit)
       .refine(rows => distinct(rows.map(row => row.key))),
@@ -50,6 +56,7 @@ export type EvaluationAction = z.infer<typeof evaluationAction>
 const storedRow = z.strictObject({
   sample: sampleNumber, requestId: uuid,
   key: uuid.optional(), score: scoreValue.optional(), code: codeSchema.optional(),
+  reason: z.enum(['mismatch', 'missing', 'forbidden']).optional(),
 })
 const storedResult = z.strictObject({
   provider: id, model: registration.shape.model, demo: z.boolean(),
@@ -60,13 +67,19 @@ const storedResult = z.strictObject({
 const storedBatch = z.strictObject({
   id: uuid, app: id, at: z.iso.datetime(), actor: id,
   revision: version,
-  requestIds: z.array(uuid).min(2).max(callLimit).refine(distinct),
+  requestIds: z.array(uuid).min(1).max(callLimit).refine(distinct),
   scoreVersion: version.optional(),
   status: z.enum(['running', 'pending', 'scored', 'failed']),
   samples: sampleNumber, candidates: candidateCount, completed: count.max(callLimit), failed: count.max(callLimit),
-  results: z.array(storedResult).min(2).max(4).optional(),
+  results: z.array(storedResult).min(1).max(4).optional(),
+  regression: z.strictObject({
+    suite: suiteId, suiteRevision: version, suiteName, prompt: id, promptRevision: version,
+  }).optional(),
 }).refine(batch => batch.requestIds.length === batch.samples * batch.candidates &&
-  (batch.status !== 'pending' || batch.scoreVersion !== undefined))
+  (batch.regression
+    ? batch.status !== 'pending' && batch.scoreVersion === undefined
+    : batch.candidates >= 2 && (!batch.results || batch.results.length >= 2) &&
+      (batch.status !== 'pending' || batch.scoreVersion !== undefined)))
 export const evaluationData = z.array(storedBatch).max(historyLimit)
   .refine(batches => distinct(batches.map(batch => batch.id)))
 
@@ -85,6 +98,8 @@ type EvaluationReply = { version: number; batch: Batch; answers?: Answer[] }
 export interface EvaluationContext {
   version: number
   evaluations: z.infer<typeof evaluationData>
+  suites: z.infer<typeof suiteData>
+  prompt: (id: string, revision: number) => string
   revision: (app: string) => number
   route: (app: string, id: string) => Pick<StudioProvider, 'execute'> & { info: z.infer<typeof registration> }
   record: (action: 'evaluate' | 'evaluateDone' | 'score', app: string, id: string) => void
@@ -98,22 +113,25 @@ type Dependencies = {
 type Route = ReturnType<EvaluationContext['route']>
 type Measurement = { row: StoredRow; latencyMs: number | null; tokens: number | null; estimate: number | null }
 type Candidate = { route: Route; requestIds: string[]; measurements: Measurement[] }
+type Sample = { input: string; rule?: RegressionCase }
 
 function expired(batch: StoredBatch, now: number) {
   return batch.status === 'running' && now - Date.parse(batch.at) >= runningLifetimeMs
 }
 
 function publicBatch(entry: StoredBatch, now = Date.now()): Batch {
-  const { id, app, at, actor, revision, requestIds, samples, candidates, completed, failed } = entry
+  const { id, app, at, actor, revision, requestIds, samples, candidates, completed, failed, regression } = entry
   const status = expired(entry, now) ? 'failed' : entry.status
   const batch: Batch = {
     id, app, at, actor, revision, requestIds: requestIds.toSorted(), status, samples, candidates, completed, failed,
+    ...(regression && { regression: { ...regression } }),
   }
   if (entry.results && (status === 'scored' || (status === 'failed' && completed === 0 && failed === samples * candidates))) {
     batch.results = entry.results.map(result => {
       const { provider, model, demo, success, failed, avgScore, passRate, avgLatencyMs, tokens, estimate, costPerPass } = result
-      const rows = result.rows.map(({ sample, requestId, score, code }) => ({
+      const rows = result.rows.map(({ sample, requestId, score, code, reason }) => ({
         sample, requestId, ...(score !== undefined && { score }), ...(code !== undefined && { code }),
+        ...(reason !== undefined && { reason }),
       }))
       return { provider, model, demo, success, failed, avgScore, passRate, avgLatencyMs, tokens, estimate, costPerPass, rows }
     })
@@ -156,17 +174,35 @@ function sumKnown(values: (number | null)[]) {
   return Number.isFinite(total) ? total : null
 }
 
-function summarize({ route, measurements }: Candidate): StoredResult {
+function regressionReason({ exact, include, exclude }: RegressionCase, reply: string): StoredRow['reason'] {
+  const text = reply.trim()
+  if (exact !== undefined) return text === exact ? undefined : 'mismatch'
+  if (include.some(phrase => !text.includes(phrase))) return 'missing'
+  if (exclude.some(phrase => text.includes(phrase))) return 'forbidden'
+}
+
+function scoreMetrics(rows: StoredRow[], samples: number, estimate: number | null) {
+  const scores = rows.flatMap(({ score }) => score === undefined ? [] : [score])
+  const passes = scores.filter(score => score >= 4).length
+  return {
+    avgScore: scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : null,
+    passRate: passes / samples,
+    costPerPass: passes && estimate !== null ? estimate / passes : null,
+  }
+}
+
+function summarize({ route, measurements }: Candidate, samples: number): StoredResult {
   const { id: provider, model, demo } = route.info
   const latencies = measurements.flatMap(({ latencyMs }) => latencyMs === null ? [] : [latencyMs])
   const tokens = sumKnown(measurements.map(row => row.tokens))
   const success = latencies.length
+  const estimate = sumKnown(measurements.map(row => row.estimate))
+  const rows = measurements.map(({ row }) => row)
   return {
-    provider, model, demo, success, failed: measurements.length - success, avgScore: null, passRate: 0,
+    provider, model, demo, success, failed: measurements.length - success,
     avgLatencyMs: success ? latencies.reduce((sum, value) => sum + value, 0) / success : null,
     tokens: tokens !== null && Number.isSafeInteger(tokens) ? tokens : null,
-    estimate: sumKnown(measurements.map(row => row.estimate)), costPerPass: null,
-    rows: measurements.map(({ row }) => row),
+    estimate, rows, ...scoreMetrics(rows, samples, estimate),
   }
 }
 
@@ -174,22 +210,14 @@ function applyScores(batch: StoredBatch, entries: Extract<EvaluationAction, { ty
   if (!batch.results || entries.length !== batch.completed) throw new AppError('INVALID_INPUT')
   const remaining = new Map(entries.map(({ key, score }) => [key, score]))
   const results = batch.results.map(result => {
-    const scores: number[] = []
     const rows = result.rows.map(({ key, sample, requestId, code }) => {
       if (code !== undefined) return { sample, requestId, code }
       const score = key === undefined ? undefined : remaining.get(key)
       if (score === undefined || key === undefined) throw new AppError('INVALID_INPUT')
       remaining.delete(key)
-      scores.push(score)
       return { sample, requestId, score }
     })
-    const passes = scores.filter(score => score >= 4).length
-    return {
-      ...result, rows,
-      avgScore: scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : null,
-      passRate: passes / batch.samples,
-      costPerPass: passes && result.estimate !== null ? result.estimate / passes : null,
-    }
+    return { ...result, rows, ...scoreMetrics(rows, batch.samples, result.estimate) }
   })
   if (remaining.size) throw new AppError('INVALID_INPUT')
   batch.results = results
@@ -238,7 +266,8 @@ export async function evaluateModels(who: Principal, cmd: EvaluationAction, deps
         checkSignal()
         const batch = findBatch(ctx)
         if (!batch || batch.actor !== actor) throw new AppError('DENIED')
-        if (batch.status !== 'pending' || (command.version !== batch.scoreVersion && command.version !== ctx.version) ||
+        if (batch.regression || batch.status !== 'pending' ||
+            (command.version !== batch.scoreVersion && command.version !== ctx.version) ||
             ctx.revision(batch.app) !== batch.revision) throw new AppError('REVISION_CONFLICT')
         applyScores(batch, command.scores)
         ctx.record('score', batch.app, command.id)
@@ -248,8 +277,11 @@ export async function evaluateModels(who: Principal, cmd: EvaluationAction, deps
       return { version: committed, batch }
     }
 
-    const { id, app, instruction, samples, providers } = command
-    let claim!: { at: string; revision: number; candidates: Candidate[] }
+    const { id, app, providers } = command
+    let claim!: {
+      at: string; revision: number; candidates: Candidate[]; samples: Sample[]; instruction: string
+      regression?: StoredBatch['regression']
+    }
     const committed = await deps.save(ctx => {
       checkSignal()
       requireVersion(ctx, command.version)
@@ -258,6 +290,23 @@ export async function evaluateModels(who: Principal, cmd: EvaluationAction, deps
       if (ctx.evaluations.some(batch => batch.status === 'running' && !expired(batch, now)))
         throw new AppError('TENANT_BUSY')
       const revision = ctx.revision(app)
+      let samples: Sample[]
+      let instruction: string
+      let regression: StoredBatch['regression']
+      if (command.type === 'regress') {
+        const suite = ctx.suites.find(item => item.id === command.suite)
+        if (!suite || suite.revision !== command.suiteRevision) throw new AppError('REVISION_CONFLICT')
+        if (providers.length * suite.cases.length > callLimit) throw new AppError('INVALID_INPUT')
+        instruction = ctx.prompt(command.prompt, command.promptRevision)
+        samples = suite.cases.map(rule => ({ input: rule.input, rule }))
+        regression = {
+          suite: suite.id, suiteRevision: suite.revision, suiteName: suite.name,
+          prompt: command.prompt, promptRevision: command.promptRevision,
+        }
+      } else {
+        instruction = command.instruction
+        samples = command.samples.map(input => ({ input }))
+      }
       const candidates: Candidate[] = providers.map(provider => ({
         route: ctx.route(app, provider), requestIds: samples.map(() => randomUUID()), measurements: [],
       }))
@@ -275,13 +324,14 @@ export async function evaluateModels(who: Principal, cmd: EvaluationAction, deps
       ctx.evaluations.unshift({
         id, app, at, actor, revision, requestIds: candidates.flatMap(candidate => candidate.requestIds).sort(),
         status: 'running', samples: samples.length, candidates: candidates.length, completed: 0, failed: 0,
+        ...(regression && { regression }),
       })
       ctx.evaluations.splice(historyLimit)
       ctx.record('evaluate', app, id)
-      claim = { at, revision, candidates }
+      claim = { at, revision, candidates, samples, instruction, regression }
     })
     if (!claim) throw new AppError('RUNTIME_FAILED')
-    const { at, revision, candidates } = claim
+    const { at, revision, candidates, samples, instruction, regression } = claim
     function runningBatch(ctx: EvaluationContext) {
       const batch = findBatch(ctx)
       if (batch?.status === 'running' && batch.at === at && batch.actor === actor && batch.app === app &&
@@ -300,16 +350,16 @@ export async function evaluateModels(who: Principal, cmd: EvaluationAction, deps
     let failed = 0
     const answers: Answer[] = []
     try {
-      for (const [index, input] of samples.entries()) {
+      for (const [index, { input, rule }] of samples.entries()) {
         const sample = index + 1
         const sampleAnswers: Answer[] = []
         for (const { route, requestIds, measurements } of shuffle(candidates)) {
           await checkAccess()
           const requestId = requestIds[index]
-          const key = randomUUID()
+          const key = rule ? undefined : randomUUID()
           const started = performance.now()
           let measurement: Measurement
-          let answer: Answer
+          let answer: Answer | undefined
           try {
             const result = await route.execute({
               principal, app, requestId, nodeId, instruction, input, checkAccess, signal: deps.signal,
@@ -318,26 +368,34 @@ export async function evaluateModels(who: Principal, cmd: EvaluationAction, deps
             const text = replyText.safeParse(result?.text)
             if (!text.success) throw new AppError('INVALID_OUTPUT')
             const { usage, estimate } = modelCostReceipt(route.info, { app, revision, requestId, nodeId }, result.usage ?? null)
-            measurement = { row: { sample, requestId, key }, latencyMs, tokens: usage?.totalTokens ?? null, estimate }
-            answer = { key, sample, text: text.data }
+            const row: StoredRow = { sample, requestId }
+            if (rule) {
+              const reason = regressionReason(rule, text.data)
+              row.score = reason === undefined ? 5 : 1
+              if (reason !== undefined) row.reason = reason
+            } else if (key !== undefined) {
+              row.key = key
+              answer = { key, sample, text: text.data }
+            }
+            measurement = { row, latencyMs, tokens: usage?.totalTokens ?? null, estimate }
           } catch (error) {
             const code = errorCode(error)
             if (!isolatedFailures.has(code)) throw error
             measurement = { row: { sample, requestId, code }, latencyMs: null, tokens: null, estimate: null }
-            answer = { key, sample, code }
+            if (key !== undefined) answer = { key, sample, code }
           } finally {
             await checkAccess()
           }
           measurements.push(measurement)
-          sampleAnswers.push(answer)
-          if (answer.code === undefined) completed++
+          if (answer) sampleAnswers.push(answer)
+          if (measurement.row.code === undefined) completed++
           else failed++
         }
-        answers.push(...shuffle(sampleAnswers))
+        if (!regression) answers.push(...shuffle(sampleAnswers))
       }
 
-      const results = candidates.map(summarize)
-      const status = completed ? 'pending' : 'failed'
+      const results = candidates.map(candidate => summarize(candidate, samples.length))
+      const status = completed ? (regression ? 'scored' : 'pending') : 'failed'
       const settled = await deps.save(ctx => {
         checkSignal()
         requireVersion(ctx, committed)
@@ -349,7 +407,7 @@ export async function evaluateModels(who: Principal, cmd: EvaluationAction, deps
       })
       const batch = confirmed(await readCurrent(settled), status)
       checkSignal()
-      return { version: settled, batch, answers }
+      return { version: settled, batch, ...(!regression && { answers }) }
     } catch (error) {
       // A confirmed claim permits closing that record without dispatch or disclosure.
       // Leave any terminal outcome intact if the settlement acknowledgement was lost.

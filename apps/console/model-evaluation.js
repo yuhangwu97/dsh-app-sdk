@@ -44,7 +44,7 @@ export function modelEvaluation({ state, node, button, field, icon, evaluate, re
   const unavailable = (state.modelCatalog?.routes ?? []).filter(route => !routes.has(route.id))
   for (const route of unavailable) routes.set(route.id, { ...route, demo: false })
   const unregistered = new Set(unavailable.map(route => route.id))
-  const history = new Map((state.evaluations ?? []).map(batch => [batch.id, batch]))
+  const history = new Map((state.evaluations ?? []).filter(batch => !batch.regression).map(batch => [batch.id, batch]))
   let version = state.version
   let phase = 'draft'
   let batchId
@@ -105,12 +105,16 @@ export function modelEvaluation({ state, node, button, field, icon, evaluate, re
   Object.assign(search, { type: 'search', placeholder: '输入批次号', autocomplete: 'off' })
   const refreshButton = button('刷新历史', refreshHistory, 'compact', 'refresh')
   const historyList = box('mev-history')
+  const regressionLink = node('a', 'link', '前往自动化模型评测', icon('next'))
+  regressionLink.href = '#regressions'
   root.append(
     box('mev-notice', icon('alert'), node('p', '',
       '请在当前页完成评分。样本和回复只在本页临时显示，刷新或离开后历史只保留摘要，未评分批次无法恢复。')),
+    box('mev-actions', regressionLink),
     runForm, stage,
     node('section', 'panel mev-panel',
-      box('mev-actions mev-history-heading', node('h2', '', '最近 20 批评测'), refreshButton),
+      box('mev-actions mev-history-heading', node('h2', '', '人工盲评历史'), refreshButton),
+      note('人工盲评与自动化模型评测共用最近 20 批历史。'),
       field('按批次号查找', search), historyList))
 
   function routeIssue(route) {
@@ -408,7 +412,7 @@ export function modelEvaluation({ state, node, button, field, icon, evaluate, re
       details.open = batch.id === openId
       return details
     }))
-    if (!rows.length) historyList.append(note(term ? '最近 20 批中未找到匹配的批次。' : '暂无评测记录。'))
+    if (!rows.length) historyList.append(note(term ? '最近 20 批中未找到匹配的人工盲评。' : '暂无人工盲评记录。'))
   }
 
   function needsLeaveWarning() {

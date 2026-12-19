@@ -1,6 +1,6 @@
 # Model routing and cost
 
-**Unreleased v0.10.0 candidate (`main` source).** One SDK host can register different models for each tenant. Administrators can select a tenant default, enable or disable routes, and set an override or a primary and backup strategy for an installed app. Once model management is enabled, tenant administrators can manage dynamic vendors and models in 模型与成本. Usage records identify the route that ran at each node.
+**Unreleased v0.11.0 candidate (`main` source).** One SDK host can register different models for each tenant. Administrators can select a tenant default, enable or disable routes, and set an override or a primary and backup strategy for an installed app. Once model management is enabled, tenant administrators can manage dynamic vendors and models in 模型与成本. Usage records identify the route that ran at each node.
 
 ## Enable model management
 

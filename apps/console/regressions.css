@@ -1,0 +1,211 @@
+.reg-page,
+.reg-editor,
+.reg-stack {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+}
+
+.reg-page {
+  gap: 16px;
+}
+
+.reg-page .reg-panel {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+  padding: clamp(14px, 2vw, 24px);
+}
+
+.reg-page .reg-fields,
+.reg-editor :is(.reg-fields, .reg-rule-grid),
+.reg-page :is(.reg-choices, .reg-rule-grid) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.reg-page .field,
+.reg-editor .field {
+  min-width: 0;
+  margin: 0;
+}
+
+.reg-page .reg-actions,
+.reg-editor .reg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.reg-page .reg-actions h2 {
+  margin-right: auto;
+}
+
+.reg-page fieldset,
+.reg-editor fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.reg-page legend,
+.reg-editor legend {
+  margin-bottom: 5px;
+  padding: 0;
+  font-weight: 600;
+}
+
+.reg-page .reg-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.reg-page .reg-choice:has(input:checked) {
+  border-color: #78a99c;
+  background: var(--pale);
+}
+
+.reg-page .reg-confirm {
+  background: var(--bg);
+}
+
+.reg-page .reg-choice:has(input:disabled) {
+  cursor: default;
+}
+
+.reg-page input[type='checkbox'] {
+  flex: none;
+  margin: 2px 0 0;
+}
+
+.reg-page .reg-note,
+.reg-editor .reg-note {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.reg-warning {
+  padding: 9px 12px;
+  border: 1px solid #efdfbd;
+  border-radius: 8px;
+  color: #704b19;
+  background: #fff8e9;
+}
+
+#editor:has(.reg-editor) {
+  width: min(740px, 94vw);
+}
+
+.reg-editor .reg-case,
+.reg-page .reg-case {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.reg-editor .reg-case > legend {
+  margin-left: -3px;
+  padding: 0 3px;
+}
+
+.reg-editor .reg-phrase {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: start;
+}
+
+.reg-editor textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 10px;
+  resize: vertical;
+  border: 1px solid #cedbd7;
+  border-radius: 8px;
+  color: inherit;
+  background: white;
+  font: inherit;
+}
+
+.reg-page h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.reg-page :is(.reg-text, .reg-requests) {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.reg-page p.reg-text {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.reg-page ul:is(.reg-text, .reg-requests) {
+  padding-inline-start: 20px;
+}
+
+.reg-page .reg-details {
+  min-width: 0;
+  border-top: 1px solid var(--line);
+}
+
+.reg-page .reg-details > summary {
+  padding: 8px 0;
+  cursor: pointer;
+}
+
+.reg-page .reg-detail-body {
+  padding: 4px 0 10px;
+}
+
+.reg-page .reg-history-label {
+  display: inline-grid;
+  max-width: calc(100% - 20px);
+  gap: 1px;
+  vertical-align: top;
+}
+
+.reg-page .reg-table {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.reg-page .reg-table :is(th, td) {
+  padding: 8px 10px;
+  vertical-align: top;
+  font-size: 13px;
+}
+
+.reg-page .reg-table :is(th, td code) {
+  white-space: nowrap;
+}
+
+.reg-page .reg-table th {
+  border-top: 0;
+}
+
+.reg-page .reg-table td:first-child {
+  min-width: 100px;
+}
+
+@media (max-width: 640px) {
+  .reg-page :is(input[type='search'], select),
+  .reg-editor :is(input, select, textarea) {
+    font-size: 16px;
+  }
+}

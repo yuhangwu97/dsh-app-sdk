@@ -3,16 +3,25 @@
 .run-filter, .run-row, .run-controls { display:flex; gap:10px; align-items:center; justify-content:space-between }
 .run-filter { padding:14px 18px; flex-wrap:wrap }
 .run-filter input { flex:1 1 230px }
+.run-filter select { max-width:100%; text-overflow:ellipsis }
+.run-filter button[hidden] { display:none }
 .run-filter small { margin-left:auto }
 .run-split { grid-template-columns:minmax(240px, 31%) minmax(0, 1fr); align-items:start }
 .run-list { align-content:start; gap:8px; max-height:76vh; overflow:auto; padding-right:3px }
 .run-center code { display:block; color:var(--muted); font-size:12px; overflow-wrap:anywhere; white-space:normal }
 .run-center button.run-entry { display:grid; gap:6px; justify-content:stretch; text-align:left; padding:14px 15px; white-space:normal }
 .run-entry[aria-pressed=true] { background:#f2fbf8; border-color:#6cb9a5; box-shadow:inset 4px 0 var(--green) }
-.run-row { flex-wrap:wrap }
+.run-row { flex-wrap:wrap; min-width:0; overflow-wrap:anywhere }
 .run-result { font-size:12px; font-weight:600; background:var(--pale); color:var(--green); border-radius:6px; padding:2px 8px }
 .run-result.failed, .run-alert { color:#98352a; background:#fff2ee }
 .run-head, .run-playback { padding:18px 22px; gap:9px }
+.run-head, .run-current { overflow-wrap:anywhere }
+.run-ids { display:grid; grid-template-columns:max-content minmax(0,1fr); align-items:baseline; gap:4px 10px }
+.run-jumps, .run-model-usage { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:baseline }
+.run-models { padding:0 22px 14px; display:grid; gap:6px; min-width:0; overflow-wrap:anywhere }
+.run-model-list { display:grid; gap:6px; margin:0; padding:0; list-style:none }
+.run-model { display:grid; gap:3px; padding:8px 10px; background:#f7faf9; border:1px solid var(--line); border-radius:8px }
+.run-money { white-space:nowrap; font-variant-numeric:tabular-nums }
 .run-playback { background:#f7faf9; border-top:1px solid var(--line) }
 .run-alert { padding:12px 22px; font-size:13px }
 .run-current { gap:4px; padding:12px; border:1px solid var(--line); background:white; border-radius:9px }
@@ -25,7 +34,7 @@
 .run-marker[aria-pressed=true] { background:#e9f8f2; border-color:#d1ebe2 }
 .run-marker.run-later { background:#f8faf9; font-weight:400 }
 .run-seq { color:var(--muted); font-variant-numeric:tabular-nums }
-.run-time { text-align:right; font-variant-numeric:tabular-nums }
+.run-time { text-align:right; font-variant-numeric:tabular-nums; min-width:0; overflow-wrap:anywhere }
 .run-time small { color:#98352a }
 .run-bar { height:9px; border-radius:12px; background:#dbe8e4; overflow:hidden; position:relative }
 .run-bar span { position:absolute; height:100%; border-radius:12px; min-width:4px; background:var(--green) }
@@ -35,9 +44,10 @@
   .run-list { max-height:235px }
 }
 @media(max-width:550px) {
-  .run-center button.run-marker { grid-template-columns:20px 1fr minmax(0,1fr) }
+  .run-center button.run-marker { grid-template-columns:20px minmax(0,1fr) minmax(0,1fr) }
   .run-bar { grid-column:2/4; grid-row:2 }
   .run-head, .run-playback { padding:14px }
+  .run-models { padding-inline:14px }
 }
 
 .run-result.paused { color:#80500d; background:#fff3d9 }

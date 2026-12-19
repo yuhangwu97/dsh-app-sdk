@@ -1,6 +1,8 @@
 # DSH App SDK 中文开发指南
 
-**v0.10.0 未发布候选（`main` 源码）**。企业模型网关 `createModelGateway` 为 Studio 已发布应用提供非流式文本路由，支持按应用分配、启停和审计。平台启用后，租户管理员也可维护动态供应商和模型。模型中心新增费用试算、历史探测状态和路由变更预览。Studio 模型评测中心用同一批样本评测多条模型路由，支持匿名评分和质量、成本对比。智能路由支持按应用配置备用路由。通用 `createAgent` 由宿主选择 Harness 或进程内 `protocol: 'host'` 模型适配器。升级前先排空并核对旧队列。[更新日志](CHANGELOG.md#unreleased) · [企业模型网关](docs/model-gateway.zh-CN.md) · [模型管理候选功能](docs/model-center.zh-CN.md#v090-候选功能) · [模型评测](docs/model-evaluation.zh-CN.md) · [宿主模型运行时](docs/host-runtime.md#中文说明) · [手工验收](docs/sdk-rollout.md) · [产品方向建议](docs/product-directions.zh-CN.md)
+**v0.11.0 未发布候选（`main` 源码）**。企业模型网关 `createModelGateway` 为 Studio 已发布应用提供非流式文本路由，支持按应用分配、启停和审计。平台启用后，租户管理员也可维护动态供应商和模型。模型中心新增费用试算、历史探测状态和路由变更预览。Studio 模型评测中心用同一批样本评测多条模型路由，支持匿名评分和质量、成本对比。智能路由支持按应用配置备用路由。通用 `createAgent` 由宿主选择 Harness 或进程内 `protocol: 'host'` 模型适配器。升级前先排空并核对旧队列。[更新日志](CHANGELOG.md#unreleased) · [企业模型网关](docs/model-gateway.zh-CN.md) · [模型管理候选功能](docs/model-center.zh-CN.md#v090-候选功能) · [模型评测](docs/model-evaluation.zh-CN.md) · [宿主模型运行时](docs/host-runtime.md#中文说明) · [手工验收](docs/sdk-rollout.md) · [产品方向建议](docs/product-directions.zh-CN.md)
+
+[Prompt 管理](docs/prompt-center.zh-CN.md) · [Prompt 回归评测](docs/regressions.zh-CN.md) · [应用可观测中心](docs/app-observability.zh-CN.md)
 
 ## npm 0.8.0 · 智能库存补货
 

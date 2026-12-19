@@ -27,6 +27,8 @@ import { modelCenter, modelCostReceipt, modelData, smartRoutePolicy, type Studio
 import { catalogAction, createModelCatalog, modelCatalog, type ModelManagementOptions } from './model-catalog.js'
 export type { ModelManagementOptions } from './model-catalog.js'
 import { evaluationAction, evaluationData, evaluationView, evaluateModels, type EvaluationAction, type EvaluationContext } from './model-evaluation.js'
+import { promptActions, promptData, changePrompt, resolvePrompt } from './prompts.js'
+import { suiteActions, suiteData, changeSuite } from './regressions.js'
 export type { EvaluationAction } from './model-evaluation.js'
 import {
   studioRuntime, studioData, install, flow, grant as pluginGrant, preview, invocation,
@@ -70,6 +72,7 @@ const percent = z.int().min(1).max(99)
 const action = z.discriminatedUnion('type', [
   ...webhookActions, ...templateActions, saveDocument, removeDocument,
   install, flow, pluginGrant, ...extensionActions,
+  ...promptActions, ...suiteActions,
   z.strictObject({ type: z.literal('provider'), id, version }),
   z.strictObject({ type: z.literal('providerToggle'), id, enabled: z.boolean(), version }),
   z.strictObject({ type: z.literal('appProvider'), app: id, id: id.nullable(), version }),
@@ -116,6 +119,8 @@ const event = z.strictObject({
   locked: z.boolean().optional(),
   revision: version.optional(),
   sourceRevision: version.optional(),
+  promptApp: id.optional(),
+  promptIndex: z.int().min(0).max(15).optional(),
   percent: percent.optional(),
   recipient: id.optional(), enabled: z.boolean().optional(),
   provider: id.nullable().optional(),
@@ -130,6 +135,7 @@ const event = z.strictObject({
     'vendorCreate', 'vendorRename', 'vendorRotate', 'vendorRemove', 'modelCreate', 'modelUpdate', 'modelRemove',
     'modelProbe', 'modelProbeSuccess', 'modelProbeFailure',
     'evaluate', 'evaluateDone', 'score',
+    'promptSave', 'promptRestore', 'promptApply', 'suiteSave', 'suiteDelete',
     'member',
     'app',
     'approve',
@@ -167,6 +173,8 @@ const state = seed.extend({
   modelCatalog: modelCatalog.optional(),
   connectorVault: connectorVaultState.optional(),
   evaluations: evaluationData.optional(),
+  prompts: promptData.optional(),
+  suites: suiteData.optional(),
   studio: studioData.default({ grants: [], installed: [] }),
   report: z.unknown(),
 })
@@ -174,7 +182,7 @@ type Data = z.infer<typeof state>
 type RunWrite = { signal: AbortSignal; checkpoint?: Recovery }
 type Installation = Data['studio']['installed'][number]
 type Release = NonNullable<Installation['release']>
-type EventDetails = Pick<z.infer<typeof event>, 'pluginVersion' | 'pluginPin' | 'locked' | 'revision' | 'sourceRevision' | 'percent' | 'recipient' | 'enabled' | 'provider' | 'routePolicy' | 'keyId' | 'keyApp' | 'keyUser' | 'requestId' | 'code' | 'latencyMs'>
+type EventDetails = Pick<z.infer<typeof event>, 'pluginVersion' | 'pluginPin' | 'locked' | 'revision' | 'sourceRevision' | 'promptApp' | 'promptIndex' | 'percent' | 'recipient' | 'enabled' | 'provider' | 'routePolicy' | 'keyId' | 'keyApp' | 'keyUser' | 'requestId' | 'code' | 'latencyMs'>
 export type ConsolePolicy = z.infer<typeof policy>
 export type ConsoleSeed = z.input<typeof seed>
 export type ConsoleAction = z.input<typeof action>
@@ -452,6 +460,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       models: modelsFor(data).view(data.models),
       ...(role === 'admin' && catalog && { modelCatalog: catalog.view(data.modelCatalog ?? { vendors: [], routes: [] }) }),
       ...(role === 'admin' && { evaluations: evaluationView(data.evaluations ?? []) }),
+      ...(role === 'admin' && { prompts: data.prompts ?? [], suites: data.suites ?? [] }),
       studio: versionView(data, role === 'admin'),
       report: data.report === null ? null : checkedReport(data.report),
     }
@@ -586,6 +595,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       return {
         version: data.version,
         evaluations: data.evaluations ??= [],
+        suites: data.suites ?? [],
+        prompt: (id, revision) => resolvePrompt(data.prompts ?? [], id, revision),
         revision: app => publishedRevision(data, app),
         route: (app, id) => {
           publishedRevision(data, app)
@@ -788,6 +799,23 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         if (data.version !== cmd.version) conflict()
         const { studio, queries } = runtime(data)
         switch (cmd.type) {
+          case 'promptSave':
+          case 'promptRestore':
+          case 'promptApply':
+            requireRunning(data)
+            changePrompt(data.prompts ??= [], data.studio.installed, cmd, user.id, data.version + 1)
+            record(data, user.id, cmd.type, cmd.id, {
+              revision: data.version + 1,
+              ...(cmd.type !== 'promptSave' && { sourceRevision: cmd.revision }),
+              ...(cmd.type === 'promptApply' && { promptApp: cmd.app, promptIndex: cmd.index }),
+            })
+            break
+          case 'suiteSave':
+          case 'suiteDelete':
+            requireRunning(data)
+            changeSuite(data.suites ??= [], cmd, user.id, data.version + 1)
+            record(data, user.id, cmd.type, cmd.id, { revision: data.version + 1 })
+            break
           case 'webhookToggle':
           case 'webhookRetry':
           case 'webhookTest':
@@ -1335,7 +1363,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       await check()
       return { output: '', trace: [], revision: active.revision, approvalId: null, checkpoint: checkpoint.progress() }
     }
-    const log = beginRun(request.id, active.revision, request.requestId)
+    const log = beginRun(request.id, active.revision, request.requestId, meter?.records, active.steps)
     try {
       const result = await studio.bind(data.studio).run(active.steps, request, p, check, signal, false, meter?.execute,
         { library: libraryIndex(tenant, data.library, vectors, check, signal), log, checkpoint,

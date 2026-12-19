@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
 import type { EnterpriseConsole } from './console.js'
 import type { StudioQueue } from './queue.js'
+import { modelSpans, pluginBindings } from './runs.js'
 import type { StudioScheduler } from './schedules.js'
 
 const query = z.strictObject({
@@ -24,7 +25,7 @@ type ConnectorListing = Pick<Listing, 'title'> & {
   kind: Listing['kind'] | 'openapi'
   binding?: NonNullable<Listing['binding']> & { mapping?: { operationId?: unknown } }
 }
-type ConnectorSample = Pick<Run, 'app' | 'revision' | 'requestId' | 'at'> & {
+type ConnectorSample = Pick<Run, 'app' | 'revision' | 'requestId' | 'traceId' | 'at'> & {
   node: string
   status: Run['nodes'][number]['status']
   durationMs: number
@@ -44,26 +45,58 @@ function stats(rows: Pick<Run, 'status' | 'durationMs'>[]) {
   }
 }
 
+function versionStats(rows: Run[]) {
+  const groups = new Map<string, Run[]>()
+  for (const run of rows) {
+    const key = `${run.app}:${run.revision}`
+    const runs = groups.get(key) ?? []
+    runs.push(run)
+    groups.set(key, runs)
+  }
+  return Array.from(groups.values(), runs => {
+    const { app, revision } = runs[0]
+    const { total, failed, paused, successRate, p95 } = stats(runs)
+    let tokens: number | null = null
+    let estimate: number | null = null
+    let missing = 0
+    let demo = 0
+    for (const run of runs) {
+      if (!run.traceId || run.status !== 'ok' || (run.checkpoint && run.checkpoint.status !== 'complete')) {
+        missing++
+        continue
+      }
+      let incomplete = false
+      for (const node of modelSpans(run.nodes)) {
+        const model = node.kind === 'agent' && node.status === 'ok' && !node.reused ? node.model : undefined
+        if (!model) { incomplete = true; continue }
+        if (model.demo) { demo++; continue }
+        if (model.usage) tokens = (tokens ?? 0) + model.usage.totalTokens
+        if (model.estimate !== null) estimate = (estimate ?? 0) + model.estimate
+        if (!model.usage || model.estimate === null) incomplete = true
+      }
+      if (incomplete) missing++
+    }
+    return { app, revision, total, failed, paused, successRate, p95,
+      tokens: tokens !== null && Number.isSafeInteger(tokens) ? tokens : null,
+      estimate: estimate !== null && Number.isFinite(estimate) ? estimate : null, missing, demo }
+  }).sort((a, b) => a.app.localeCompare(b.app) || b.revision - a.revision)
+}
+
 function connectorHealth(snapshot: Snapshot, installed: Map<string, Installed>, rows: Run[], app: string | undefined, slowMs: number) {
   const samples = new Map<string, ConnectorSample[]>()
   for (const run of rows) {
     const flow = installed.get(run.app)
-    // Attribute an executed span only if its exact published revision still has current bindings.
     const steps = flow?.published && flow.revision === run.revision ? flow.publishedSteps
       : flow?.canary?.current && flow.canary.revision === run.revision ? flow.canary.steps : undefined
     if (!steps) continue
-    const plugins = new Map<string, string>()
-    steps.forEach((step, index) => {
-      const id = step.id ?? 'step-' + (index + 1)
-      if (step.kind === 'plugin') plugins.set(id, step.plugin)
-      if (step.kind === 'knowledgeAnswer' && step.lookup) plugins.set(id + '@lookup', step.lookup)
-    })
+    const plugins = pluginBindings(steps)
     for (const node of run.nodes) {
       if (node.kind !== 'plugin' || node.reused) continue
       const plugin = plugins.get(node.id)
-      if (!plugin) continue
+      if (!plugin || (node.plugin && node.plugin !== plugin)) continue
       const history = samples.get(plugin) ?? []
       history.push({ app: run.app, requestId: run.requestId, revision: run.revision, at: run.at,
+        ...(run.traceId && { traceId: run.traceId }),
         node: node.id, status: node.status, durationMs: node.durationMs, code: node.code ?? null })
       samples.set(plugin, history)
     }
@@ -109,7 +142,7 @@ export function studioMetrics(snapshot: Snapshot, input: StudioMetricsQuery = {}
     return { id, status, revision: flow?.revision ?? null,
       canaryPercent: status === 'published' && flow?.canary?.current ? flow.canary.percent : null } as const
   })
-  const receipts = snapshot.models.receipts.filter(within)
+  const receipts = snapshot.models.receipts.filter(r => r.nodeId !== 'catalog-probe' && within(r))
   const costs = {
     samples: receipts.length, unpriced: receipts.filter(r => r.estimate === null).length,
     unknownUsage: receipts.filter(r => !r.usage).length,
@@ -125,7 +158,8 @@ export function studioMetrics(snapshot: Snapshot, input: StudioMetricsQuery = {}
   })
   const apps = [...new Set(rows.map(r => r.app))].map(id => {
     const runs = rows.filter(r => r.app === id)
-    return { id, ...stats(runs), requestId: runs[0].requestId }
+    const { requestId, traceId } = runs[0]
+    return { id, ...stats(runs), requestId, ...(traceId && { traceId }) }
   }).sort((a, b) => b.failed - a.failed || b.total - a.total)
   const issues = rows.flatMap(r => {
     const failed = r.status === 'failed'
@@ -133,7 +167,8 @@ export function studioMetrics(snapshot: Snapshot, input: StudioMetricsQuery = {}
     const slow = r.status !== 'paused' && r.durationMs >= slowMs
     if (!failed && !unknown && !slow) return []
     const node = r.nodes.find(n => n.status === 'failed') ?? [...r.nodes].sort((a, b) => b.durationMs - a.durationMs)[0]
-    return [{ app: r.app, requestId: r.requestId, revision: r.revision, at: r.at, failed, unknown, slow,
+    return [{ app: r.app, requestId: r.requestId, ...(r.traceId && { traceId: r.traceId }),
+      revision: r.revision, at: r.at, failed, unknown, slow,
       durationMs: r.durationMs, status: r.status, code: r.code ?? (unknown ? 'RESULT_UNKNOWN' : failed ? 'RUNTIME_FAILED' : 'SLOW'),
       node: (unknown ? r.checkpoint?.pending : undefined) ?? node?.id ?? null }]
   })
@@ -159,7 +194,7 @@ export function studioMetrics(snapshot: Snapshot, input: StudioMetricsQuery = {}
   for (const [kind, value] of Object.entries(health))
     if (kind !== 'backlog' && value) alerts.push({ kind, value, threshold: 1 })
   return { tenant: snapshot.tenant, version: snapshot.version, app: app ?? null, window, from, now,
-    summary, trend, apps, appHealth, costs, issues, health, alerts, thresholds: { errorRate, slowMs },
+    summary, trend, apps, versions: versionStats(rows), appHealth, costs, issues, health, alerts, thresholds: { errorRate, slowMs },
     ...(admin ? { connectors: connectorHealth(snapshot, installed, rows, app, slowMs) } : {}),
     capped: { runs: snapshot.runs.length >= 100, receipts: snapshot.models.receipts.length >= 500 } }
 }

@@ -10,6 +10,8 @@ import { exchange } from './exchange.js'
 import { runs } from './runs.js'
 import { costs } from './costs.js'
 import { modelEvaluation } from './model-evaluation.js'
+import { promptCenter } from './prompts.js'
+import { regressions } from './regressions.js'
 import { directory } from './directory.js'
 import { market, plugins } from './market.js'
 import { tenancy } from './tenancy.js'
@@ -18,6 +20,7 @@ import { designer } from './designer.js'
 
 let selectedApp
 let requestedRun
+let pendingRegressionTarget
 // All API data is rendered as text. Tokens and tenant state live in this module only.
 const el = (id) => document.getElementById(id)
 const editor = el('editor')
@@ -36,6 +39,8 @@ const actions = {
   pluginInstall: '安装插件', pluginUpgrade: '升级插件', pluginRemove: '卸载插件', pluginLock: '修改版本锁',
   provider: '切换模型', providerToggle: '调整模型路由状态', appProvider: '调整应用模型路由',
   smartRoute: '调整智能路由', evaluate: '发起模型评测', evaluateDone: '完成模型评测', score: '保存评测评分',
+  promptSave: '保存 Prompt', promptRestore: '恢复 Prompt 版本', promptApply: '应用 Prompt',
+  suiteSave: '保存评测集', suiteDelete: '删除评测集',
   vendorCreate: '新增模型供应商', vendorRename: '重命名模型供应商',
   vendorRotate: '轮换供应商凭据', vendorRemove: '移除模型供应商',
   modelCreate: '新增模型', modelUpdate: '更新模型', modelRemove: '移除模型',
@@ -93,6 +98,8 @@ const paths = {
   directory: 'M9 3h6v6H9zM12 9v4H5v3m7-3h7v3M2 16h6v5H2zm14 0h6v5h-6z',
   costs: 'M3 3v18h18M8 16v-5m5 5V6m5 10V9',
   evaluations: 'M8 4H4v17h16V4h-4M8 2h8v5H8zM8 12h3m-3 4h3m2-1 2 2 3-4',
+  prompts: 'M4 3h11l5 5v13H4zM15 3v6h5M8 12h8m-8 4h6',
+  regressions: 'M9 3h6m-5 0v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M8 15h8',
   releases: 'M4 13v7h16v-7M12 16V3m-6 6 6-6 6 6',
   market: 'M3 10v11h18V10M2 10l2-7h16l2 7a3 3 0 0 1-5 2 4 4 0 0 1-5 0 4 4 0 0 1-5 0 3 3 0 0 1-5-2M9 21v-6h6v6',
   designer: 'M3 3h6v6H3zM15 15h6v6h-6zM9 6h6a3 3 0 0 1 3 3v6M15 18H9a3 3 0 0 1-3-3V9',
@@ -188,13 +195,15 @@ const canReview = (row) =>
   row.applicant !== state.actor &&
   ['admin', 'reviewer'].includes(state.role)
 const latest = () => [...state.events].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+const adminPages = new Set(['prompts', 'evaluations', 'regressions'])
 const program = {
   overview: ['工作总览', overview],
   market: ['应用市场', studioPage(market, '选择模板安装到当前企业，再配置步骤与发布版本。')],
   exchange: ['私有市场', studioPage(exchange, '将已保存的编排制成独立模板，在企业内复用或分发给指定企业。')],
   designer: ['Agent 编排', studioPage(designer, '拖动节点调整布局，用连线设置分支和并行路径。试运行不调用模型。')],
+  prompts: ['Prompt 管理中心', studioPage(promptCenter, '管理 Prompt 版本，并应用到指定应用的编排草稿。')],
   releases: ['发布中心', studioPage(releases, '管理灰度、全量发布和版本回滚，获取员工访问地址、API 和嵌入代码。')],
-  operations: ['可观测性中心', studioPage(operations, '按应用和时间范围核对成功率、耗时与模型用量，点击请求号查看执行路径。')],
+  operations: ['应用可观测中心', studioPage(operations, '按应用和时间范围核对成功率、耗时与模型用量，点击请求号查看执行路径。')],
   runs: ['运行调试', studioPage(runs, '查看员工应用的节点耗时与错误，按时间回放执行路径。')],
   library: ['企业知识库', studioPage(library, '管理知识文档与可见成员，预览分段并调试检索结果。')],
   connectors: ['连接器市场', studioPage(connectors, '按业务系统查找连接器，在企业服务端绑定凭据后按需授权给应用。')],
@@ -207,7 +216,8 @@ const program = {
   members: ['成员与权限', members],
   keys: ['API Key 管理', studioPage(keys, '为后端服务签发仅限指定企业、成员和已发布应用的密钥。')],
   costs: ['模型与成本', studioPage(costs, '管理企业默认模型和应用路由，预览变更影响，试算模型费用并核对实际用量。')],
-  evaluations: ['模型评测中心', studioPage(modelEvaluation, '选择应用和模型路由运行评测，查看批次结果并记录评分。')],
+  evaluations: ['模型评测中心', studioPage(modelEvaluation, '选择应用和模型路由运行人工盲评，为匿名回复评分。')],
+  regressions: ['自动化模型评测', studioPage(regressions, '管理评测集，运行回归评测并查看批次结果。')],
   apps: ['应用与预算', applications],
   approvals: ['审批收件箱', approvals],
   audit: ['操作审计', audit],
@@ -218,7 +228,7 @@ function route() {
   if (key === 'operations' && !state?.runs) return 'overview'
   if (['schedules', 'webhooks', 'queue', 'connectors'].includes(key) && !state?.[key]) return 'overview'
   if (key === 'keys' && !state?.apiKeys) return 'overview'
-  if (key === 'evaluations' && state?.role !== 'admin') return 'overview'
+  if (adminPages.has(key) && state?.role !== 'admin') return 'overview'
   return Object.hasOwn(program, key) ? key : 'overview'
 }
 function closeMenu() {
@@ -246,6 +256,7 @@ function logout(message = '') {
   session++
   selectedApp = undefined
   requestedRun = undefined
+  pendingRegressionTarget = undefined
   queries.clear()
   token = state = undefined
   editor.close()
@@ -283,6 +294,25 @@ async function request(credential, payload, path) {
   if (!response.ok) throw Error(result.code)
   return result
 }
+const writeHints = {
+  __proto__: null,
+  suiteSave: {
+    INVALID_INPUT: '请检查评测集的 ID、名称及 1 至 5 条用例，并确认每条用例的评分规则。',
+    QUOTA_EXCEEDED: '每个企业最多保存 20 个评测集。若未达到上限，请联系管理员核对企业配额。',
+  },
+  promptSave: {
+    INVALID_INPUT: '请检查 Prompt 的 ID、名称、指令和版本备注。指令须有 1 至 600 字。',
+    QUOTA_EXCEEDED: '每个企业最多保存 64 个 Prompt。若未达到上限，请联系管理员核对企业配额。',
+  },
+  promptRestore: {
+    INVALID_INPUT: '请核对所选的 Prompt 历史版本。版本备注最多 160 字。',
+    QUOTA_EXCEEDED: '企业配额已超出上限，暂时无法恢复 Prompt。请联系管理员核对配额。',
+  },
+  promptApply: {
+    INVALID_INPUT: '请检查目标应用，并在编排草稿中重新选择要写入的 Agent 节点。',
+    QUOTA_EXCEEDED: '企业配额已超出上限，暂时无法写入应用草稿。请联系管理员核对配额。',
+  },
+}
 async function load(credential, payload) {
   if (pending || !credential) return
   const current = session
@@ -306,6 +336,10 @@ async function load(credential, payload) {
     render()
     if (!first) flash(['install', 'installTemplate'].includes(payload?.type) ? '已安装应用，可进入 Agent 编排'
       : payload?.type === 'flow' ? (payload.publish ? '已发布新的流程版本' : '草稿已保存')
+      : payload?.type === 'suiteSave' ? `已保存评测集 v${payload.version + 1}。`
+      : payload?.type === 'promptSave' ? `已保存 Prompt v${payload.version + 1}。`
+      : payload?.type === 'promptRestore' ? `已将 Prompt v${payload.revision} 的指令恢复为新版本 v${payload.version + 1}。`
+      : payload?.type === 'promptApply' ? `已将 Prompt v${payload.revision} 的指令写入应用草稿，草稿尚未上线。`
       : payload?.type === 'unpublish' ? '已下线，草稿已保留'
       : payload?.type === 'provider' ? '已切换企业默认模型'
       : payload?.type === 'rollout' ? '灰度比例已更新'
@@ -329,9 +363,9 @@ async function load(credential, payload) {
       : e.message === 'DENIED'
         ? state?.policy.paused ? '当前企业已暂停业务，请核对权限或联系管理员。' : '当前账号没有操作权限。'
         : e.message === 'QUOTA_EXCEEDED'
-          ? '请核对企业席位、应用数和总预算上限。应用预算不能低于已用和预占之和。'
+          ? writeHints[payload?.type]?.QUOTA_EXCEEDED ?? '请核对企业席位、应用数和总预算上限。应用预算不能低于已用和预占之和。'
           : e.message === 'INVALID_INPUT'
-            ? '提交内容无效，请核对字段与业务约束。'
+            ? writeHints[payload?.type]?.INVALID_INPUT ?? '提交内容无效，请核对字段与业务约束。'
             : payload
               ? '未取得操作结果，请刷新并核对记录后再操作。'
               : '读取失败，请检查服务连接。'
@@ -345,11 +379,11 @@ async function load(credential, payload) {
     if (current === session) busy(false)
   }
 }
-function render(reset = false) {
+function render(reset = false, regressionTarget) {
   if (!state) return
   closeMenu()
   const key = route()
-  if (key === 'overview' && location.hash === '#evaluations') history.replaceState(null, '', '#overview')
+  if (key === 'overview' && adminPages.has(location.hash.slice(1))) history.replaceState(null, '', '#overview')
   el('signin').hidden = true
   el('shell').hidden = false
   el('identity').textContent = nameOf(state.actor)
@@ -365,7 +399,7 @@ function render(reset = false) {
     if (['schedules', 'webhooks', 'queue', 'connectors'].includes(id) && !state[id]) continue
     if (id === (state.queue ? 'queue' : state.schedules ? 'schedules' : 'webhooks')) nav.append(span('group-name', '自动化'))
     if (id === 'keys' && !state.apiKeys) continue
-    if (id === 'evaluations' && !admin()) continue
+    if (adminPages.has(id) && !admin()) continue
     if (id === 'tenants') nav.append(span('group-name', '企业管理'))
     if (id === 'audit') nav.append(span('group-name', '安全与合规'))
     const item = node('a', 'nav-item', icon(id), label)
@@ -381,7 +415,7 @@ function render(reset = false) {
   const main = el('main')
   main.replaceChildren()
   renderedVersion = state.version
-  draw(main, title)
+  draw(main, title, key === 'regressions' ? regressionTarget : undefined)
   requestedRun = undefined
   if (reset) {
     window.scrollTo(0, 0)
@@ -411,7 +445,7 @@ async function refreshEvaluationState(current, { actor, tenant }, version) {
 }
 
 function studioPage(draw, description) {
-  return (main, title) => {
+  return (main, title, regressionTarget) => {
     const current = session
     const rendered = state
     const version = rendered.version
@@ -515,13 +549,17 @@ function studioPage(draw, description) {
       edit: (title, fields, payload, submit) => edit(title, fields, payload, submit, version),
       state, flash, node, button, icon, money, admin, field, idInput, textInput, toUnits,
       badge, section, table, stat, switchTenant, demo, editMember, roles,
-      requestedRun,
-      runLink: (app, requestId) => {
-        if (!state.runs?.some(row => row.app === app && row.requestId === requestId))
+      requestedRun, regressionTarget,
+      selectRegression: ({ app, prompt, promptRevision }) => {
+        if (current === session) pendingRegressionTarget = { app, prompt, promptRevision }
+      },
+      runLink: (app, requestId, traceId) => {
+        if (!state.runs?.some(row => row.app === app && row.requestId === requestId &&
+            (traceId === undefined || row.traceId === traceId)))
           return node('code', '', requestId)
         const link = button(requestId, () => {
           if (current !== session) return
-          requestedRun = { app, requestId }
+          requestedRun = { app, requestId, traceId }
           location.hash = 'runs'
         }, 'run-link')
         link.title = '查看运行记录'
@@ -873,6 +911,7 @@ function audit(main, title) {
               e.provider,
               routeDetail(e),
               e.requestId,
+              e.promptApp,
               e.keyId ?? '', e.keyUser ?? '', e.keyApp ?? '',
               e.at,
               stamp(e.at),
@@ -884,10 +923,13 @@ function audit(main, title) {
           identity(nameOf(e.actor), e.actor),
           div('title', actionLabel(e), e.revision ? small([
             e.action === 'rollback' && e.sourceRevision && '从 v' + e.sourceRevision + ' 回滚至',
+            ['promptRestore', 'promptApply'].includes(e.action) && e.sourceRevision && '来源 v' + e.sourceRevision + ' ·',
             'v' + e.revision, e.percent && '· ' + e.percent + '%',
           ].filter(Boolean).join(' ')) : e.recipient ? small((e.enabled ? '分发至 ' : '撤回于 ') + e.recipient)
             : e.pluginVersion ? small('v' + e.pluginVersion + (e.locked == null ? '' : e.locked ? ' · 已锁定' : ' · 已解锁')) : null),
           div('title', node('code', '', e.target),
+            e.promptApp ? small('应用 ID · ' + e.promptApp +
+              (Number.isInteger(e.promptIndex) ? ` · 第 ${e.promptIndex + 1} 个节点` : '')) : null,
             e.keyId ? small('Key ID · ' + e.keyId) : e.keyUser ? small(e.keyUser + ' · ' + e.keyApp) : null,
             e.action === 'smartRoute' ? small(routeDetail(e)) : null,
             e.requestId ? small((['evaluate', 'evaluateDone', 'score'].includes(e.action) ? '评测批次 ID · ' : '请求 ID · ') + e.requestId) : null),
@@ -1159,12 +1201,14 @@ window.addEventListener('beforeunload', event => {
   }
 })
 window.addEventListener('hashchange', event => {
+  const regressionTarget = pendingRegressionTarget
+  pendingRegressionTarget = undefined
   if (!canLeave()) {
     history.replaceState(null, '', event.oldURL)
     return
   }
   if (editor.open && !pending) editor.close()
-  render(true)
+  render(true, regressionTarget)
 })
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') closeMenu()
