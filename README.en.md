@@ -82,6 +82,8 @@ npx --no-install dsh-app dev
 npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.8.0/yuhangwu97-dsh-app-client-0.8.0.tgz
 ```
 
+**v0.9.0 candidate (`main` source).** The enterprise `createModelGateway` provides non-streaming text routes for published Studio apps, with per-app assignment, route toggles, and audited changes. General-purpose `createAgent` uses Harness or a trusted in-process `protocol: 'host'` model adapter configured by the host. Drain and reconcile the old queue before upgrading. [Changelog](CHANGELOG.md#unreleased) · [Enterprise model gateway](docs/model-gateway.md) · [Host runtime](docs/host-runtime.md) · [Rollout checklist](docs/sdk-rollout.md)
+
 ### 1. Run a Complete Business Agent in 30 Seconds (Offline, Zero Keys)
 
 ```sh
@@ -262,8 +264,10 @@ print(res.text, res.receipts)  # Order A41 has 4 return days left. ['lookup_orde
 | Local agents and composed apps | In-process Node.js agents and `/v1/app` over JSON / SSE | In-process agents and `/v1/app` clients over JSON / SSE |
 | [Task HTTP API](docs/task-client.en.md) | `start`, `status`, `cancel`, `result`, plus client-side `watch` | The `main` source supports all four HTTP actions |
 | [Approval Inbox](docs/inbox.en.md) | `/v1/inbox` server and TypeScript client | The `main` source supports listing, fetching the original request, reviewing or reconciling, reassigning, and withdrawing |
-| [Conversations HTTP contract](docs/conversations.openapi.json) | `/v1/conversations` client | Check the [Go client README](clients/go/README.md) and [Python client README](clients/python/README.md) at your chosen commit for available `/v1/conversations` methods and card support. If the client lacks the wrapper you need, use the HTTP contract to call the API directly. |
+| [Conversations HTTP contract](docs/conversations.openapi.json) | `/v1/conversations` client | The `main` source supports `list`, `read`, `send`, `answer`, `cancel`, `review`, and opt-in business cards |
 | [React / Vue](docs/chat-ui.en.md) components | Provided by the TypeScript browser client | — |
+
+For conversations, use the Go or Python client and gateway from the same `main` commit and enable `conversations` on the preset app. Opt in to cards with `WithCards()` in Go or `cards=True` in the synchronous or `asyncio` Python client. [Conversations and cards](docs/client-compatibility.md#conversations-and-cards)
 
 Go and Python versions are independent of the npm release. See the [client compatibility matrix](docs/client-compatibility.md), [Go SDK](clients/go/README.md), and [Python SDK](clients/python/README.md). Other languages can use the [HTTP contract](docs/http.md).
 

@@ -6,7 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+The pending v0.9.0 candidate can be installed from a local checkout. [Client installation](docs/client-compatibility.md#choose-a-runtime)
+
 **Upgrade** Go and Python task clients with the gateway from the same `main` commit and mount `POST /v1/tasks` explicitly.
+
+**Studio upgrade** Pause submissions, drain the old queue with the previous workers, and reconcile unresolved jobs before upgrading. Old queue bindings and workflow checkpoints may no longer validate. For a failed or uncertain dispatch, reconcile the original request ID against the run, downstream receipt and provider bill. Do not resubmit the request. [Rollout checklist](docs/sdk-rollout.md)
 
 **升级说明**　库存补货保留旧路由入口，新审批路由可用 `planRoute` 声明入口和宿主私有操作。Go 和 Python（同步及 `asyncio`）可提交后台任务并按原任务 ID 恢复。Dify / RAGFlow 可选按 ID 回读证据，无插件的 `createAgent().run()` 可省去独立探测。
 
@@ -14,11 +18,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Set `approvals.router.planRoute` to declare the planning trigger and keep target actions private to the host. Legacy replenishment routers that only supply `plan` keep the implicit `replenishStock` trigger. [Approval router guide](docs/tool-approval.md#由宿主规划待审批操作)
 - Go and Python (`Client` and `AsyncDshClient`) can submit, check, cancel, and read background task results. Save the original `taskId` before submitting and use it to check status after a disconnect. [Task client guide](docs/task-client.en.md#go-and-python-http-clients)
+- Run an agent in-process with a trusted host model adapter using `protocol: 'host'`. The SDK dispatches registered tools and records their receipts. [Host runtime](docs/host-runtime.md)
+- Go and Python clients support all six conversation actions (`list`, `read`, `send`, `answer`, `cancel`, `review`), dynamic forms and opt-in business cards. [Conversation clients](docs/client-compatibility.md#conversations-and-cards)
+- Inbox writes can use `expectedRevision` to target the snapshot shown to the reviewer. Go and Python can reload the original approval and reconcile an uncertain dispatch. [Approval inbox](docs/inbox.en.md)
+- Bind versioned knowledge sources to specific applications. Recheck protected evidence before delivering synchronous answers and when restoring conversation or task results. [Application knowledge sources](docs/app-presets.md#引用已授权的知识源和模型)
+- Studio can reserve budget per model node and reconcile actual charges. Shared OIDC state supports login and session revocation across replicas. [Studio budgets](docs/studio-budget.zh-CN.md) · [Shared identity](docs/shared-sso.zh-CN.md)
+- The enterprise model gateway adds native non-streaming text routes for Claude (`anthropic`) and Gemini (`gemini`), and a fixed Zhipu (`zhipu`) preset. Qwen uses only the OpenAI-compatible `openai` route. [Enterprise model gateway](docs/model-gateway.md)
+- Tenant administrators can enable or disable registered routes, assign an allowed route per app or let the app inherit the tenant default. Changes use the current console `version` and record the actor and affected app or route in the audit log. [Model routing and cost](docs/model-center.md#instanceapply)
 
 ### Changed
 
 - Dify and RAGFlow adapters can use optional `reloadPassages` to revalidate all evidence by passage ID. Omit it to replay the original search where the query is available. [RAG adapter guide](docs/rag.md#reload-evidence-by-id)
 - Plugin-free `createAgent().run()` checks the full tool inventory before forwarding the first model request, saving a separate Harness probe. It still waits for any already-started `ready()` probe. [Load guide](docs/app-load.md#本机采样记录)
+- Studio queue jobs bind to the effective release and, for flows using a registered model route, to that route and its version at submission. Affected jobs cannot dispatch under a changed binding. Route changes also invalidate affected workflow checkpoints. [Queue](docs/queue.md) · [Model routing and cost](docs/model-center.md#instanceapply)
+- `createAgent()` with `protocol: 'host'` rechecks configured access before returning a result, within the run deadline. [Agent API](docs/agent-api.md)
+- `/v1/conversations` request bodies and serialized conversation snapshots are each limited to 512 KiB. [Conversation HTTP contract](docs/conversations.openapi.json)
 
 ---
 
@@ -253,7 +267,7 @@ Published [`@yuhangwu97/dsh-app-sdk@0.1.0`](https://www.npmjs.com/package/@yuhan
 
 - Multi-language workflow support across TypeScript/Node.js, Go, Python, and Java 17 / Spring Boot (removed in [0.2.0]), plus starter enterprise application templates ([`clients/go/README.md`](clients/go/README.md), [`clients/python/README.md`](clients/python/README.md)).
 
-[Unreleased]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.8.0...HEAD
 [0.7.0]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.4.0...v0.5.0

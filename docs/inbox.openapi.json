@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "DSH office approval inbox",
-    "version": "0.8.0",
+    "version": "0.9.0",
     "x-dsh-contract-version": "1.0.0",
     "description": "The 0.8.0 server baseline (ff655f8) already supports this opt-in JSON endpoint. Enable inbox on the office app. Upgrade the server before sending expectedRevision, and omit it when the item has no revision. TypeScript uses client.inbox. Go and Python inbox methods are main source additions. The HTTP contract version is independent of the package version."
   },

@@ -82,6 +82,8 @@ npx --no-install dsh-app dev
 npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.8.0/yuhangwu97-dsh-app-client-0.8.0.tgz
 ```
 
+**v0.9.0 候选（`main` 源码）**。企业模型网关 `createModelGateway` 为 Studio 已发布应用提供按应用分配、启停和审计的非流式文本路由。通用 `createAgent` 由宿主选择 Harness 或进程内 `protocol: 'host'` 模型适配器。升级前先排空并核对旧队列。[更新日志](CHANGELOG.md#unreleased) · [企业模型网关](docs/model-gateway.zh-CN.md) · [宿主模型运行时](docs/host-runtime.md#中文说明) · [手工验收](docs/sdk-rollout.md)
+
 ### 1. 30 秒体验完整业务智能体（零密钥离线运行）
 
 ```sh
@@ -262,8 +264,10 @@ print(res.text, res.receipts)  # 订单 A41 还剩 4 天可退。 ['lookup_order
 | 本地 Agent 与组合应用 | Node.js 进程内 Agent，`/v1/app` JSON / SSE | 进程内 Agent，`/v1/app` JSON / SSE 客户端 |
 | [任务 HTTP](docs/task-client.md) | `start`、`status`、`cancel`、`result`，另有客户端 `watch` | `main` 源码支持这四个 HTTP 动作 |
 | [审批待办 Inbox](docs/inbox.md) | `/v1/inbox` 服务端与 TypeScript 客户端 | `main` 源码支持列表、查原单、审批或核单、转交和撤回 |
-| [会话 HTTP 契约](docs/conversations.openapi.json) | `/v1/conversations` 客户端 | 查看所选提交的 [Go 客户端 README](clients/go/README.md) 和 [Python 客户端 README](clients/python/README.md)，核对 `/v1/conversations` 方法与卡片支持。缺少所需封装时，可按 HTTP 契约直接调用。 |
+| [会话 HTTP 契约](docs/conversations.openapi.json) | `/v1/conversations` 客户端 | `main` 源码支持 `list`、`read`、`send`、`answer`、`cancel`、`review` 和按需启用的业务卡片 |
 | [React / Vue](docs/chat-ui.md) 前端组件 | 由 TypeScript 浏览器客户端提供 | — |
+
+会话使用同一 `main` 提交的 Go 或 Python 客户端与网关，在预设应用中启用 `conversations`。Go 用 `WithCards()` 请求卡片，Python 同步和 `asyncio` 客户端用 `cards=True`。[会话与卡片](docs/client-compatibility.md#conversations-and-cards)
 
 Go 和 Python 版本独立于 npm 包。选型与升级时核对[客户端兼容性](docs/client-compatibility.md)、[Go SDK](clients/go/README.md)和 [Python SDK](clients/python/README.md)。其他语言可参考 [HTTP 契约](docs/http.md#中文说明)。
 

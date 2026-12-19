@@ -12,6 +12,8 @@ npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-
 
 Use the [v0.7.0 gateway](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.7.0) for task recovery, business cards and conversation history. To install offline, use the client TGZ and SHA256SUMS from the same [GitHub Release](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.7.0).
 
+To try the unreleased v0.9.0 candidate, run `npm ci --ignore-scripts` and `npm run pack:client` at the root of a local candidate checkout. Install the resulting archive in the frontend with `npm install --save-exact --ignore-scripts /path/to/yuhangwu97-dsh-app-client-0.9.0.tgz`. Use a gateway built from the same revision.
+
 ```ts
 import { createClient } from '@yuhangwu97/dsh-app-client'
 

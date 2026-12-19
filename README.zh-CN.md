@@ -1,5 +1,7 @@
 # DSH App SDK 中文开发指南
 
+**v0.9.0 候选（`main` 源码）**。企业模型网关 `createModelGateway` 为 Studio 已发布应用提供非流式文本路由，支持按应用分配、启停和审计。通用 `createAgent` 由宿主选择 Harness 或进程内 `protocol: 'host'` 模型适配器。升级前先排空并核对旧队列。[更新日志](CHANGELOG.md#unreleased) · [企业模型网关](docs/model-gateway.zh-CN.md) · [宿主模型运行时](docs/host-runtime.md#中文说明) · [手工验收](docs/sdk-rollout.md)
+
 ## npm 0.8.0 · 智能库存补货
 
 已发布的 [npm SDK 0.8.0](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.8.0) 包含连接器映射、智能补货和 TypeScript 审批待办。按应用绑定已授权知识源，以及回读受保护会话历史和任务结果前复核证据，需要使用当前 `main` 构建。各语言支持范围见[多语言 SDK](README.md#三语言能力一览)和[客户端兼容性](docs/client-compatibility.md)。
@@ -133,7 +135,7 @@ npm run studio -- --port 18874 --app-port 18875
 | 交付给员工 | [员工网页、API、门户嵌入、灰度与回滚](docs/publishing.zh-CN.md) |
 | 员工单点登录 | [登记 OIDC 客户端、绑定成员和撤销会话](docs/sso.zh-CN.md) |
 | 后端调用应用 | [签发、轮换和撤销限定成员与应用的 API Key](docs/api-keys.zh-CN.md) |
-| 接入模型网关 | [配置 DeepSeek 或 OpenAI 兼容服务、并发限制和用量回执](docs/model-gateway.zh-CN.md) |
+| 接入模型网关 | [配置模型路由、并发限制和用量回执](docs/model-gateway.zh-CN.md) |
 | 接入组织目录 | [PostgreSQL 开户、SSO 会话校验与组织目录](docs/onboarding.zh-CN.md) |
 | 排查与核算 | [定位失败节点与耗时](docs/runs.zh-CN.md) · [切换模型、核对 Token 与预估费用](docs/model-center.zh-CN.md) |
 | 管理企业 | [席位、应用数、预算上限与暂停恢复](docs/publishing.zh-CN.md#管理企业配额与暂停) |
@@ -223,7 +225,9 @@ npm start -- 差旅报销
 
 **TypeScript、Go、Python** 均支持**进程内直接调用**与**多租户 HTTP/SSE 网关**双模式。在网关模式下，企业服务验证登录身份，Node.js 宿主管理模型密钥、插件清单与知识来源，调用方仅传递业务会话，由宿主检查租户和操作权限。DSH 子进程通过回环代理调用宿主工具，默认禁用内置 Shell 和文件系统工具。第三方插件仍有所在进程的操作系统权限。
 
-下表列出三种语言的常用接入方式。组合应用的 HTTP v1 契约支持 JSON 和 SSE，结构化生成和审批恢复由宿主提供。查看所选提交的 [Go 客户端 README](clients/go/README.md) 和 [Python 客户端 README](clients/python/README.md)，核对 `/v1/conversations` 方法与卡片支持。缺少所需封装时，可按[会话 HTTP 契约](docs/conversations.openapi.json)直接调用。React / Vue 组件和任务 `watch` 由 TypeScript 提供。Go 和 Python 的 `main` 源码支持任务的 `start`、`status`、`cancel`、`result`，以及审批待办的列表、查原单、审批或核单、转交和撤回。方法与版本见[客户端兼容性](docs/client-compatibility.md#中文说明)。
+下表列出三种语言的常用接入方式。组合应用的 HTTP v1 契约支持 JSON 和 SSE，结构化生成和审批恢复由宿主提供。React / Vue 组件和任务 `watch` 由 TypeScript 提供。Go 和 Python 的 `main` 源码支持任务的 `start`、`status`、`cancel`、`result`，以及审批待办的列表、查原单、审批或核单、转交和撤回。[客户端兼容性](docs/client-compatibility.md#中文说明)
+
+Go 和 Python 支持 `/v1/conversations` 的 `list`、`read`、`send`、`answer`、`cancel`、`review`。会话使用同一 `main` 提交的客户端与网关，在预设应用中启用 `conversations`。Go 用 `WithCards()` 请求卡片，Python 同步和 `asyncio` 客户端用 `cards=True`。[会话与卡片](docs/client-compatibility.md#conversations-and-cards)
 
 | 技术栈 | 进程内直调 | 组合应用与网关 | 并发与持久化工作流 | 409 部分同步回执 | 健康 / 指标 / 追踪 | 接入文档与示例 |
 | --- | --- | --- | --- | --- | --- | --- |

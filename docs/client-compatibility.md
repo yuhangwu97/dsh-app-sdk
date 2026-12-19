@@ -6,6 +6,8 @@
 
 The composed-turn examples below target the **v0.7.0 source tag**. The SDK, [standalone browser client](light-client.en.md) and Python source use v0.7.0. Install Python from source and use the Go module tag v0.4.0. Check [distribution](distribution.md) for each package. The `/v1` path identifies the HTTP contract independently of package versions.
 
+For the unreleased v0.9.0 candidate, use the same local checkout for the client and gateway. Use a Go module replacement, install Python from source, or pack and install the browser tarball. [Go](../clients/go/README.md) · [Python](../clients/python/README.md) · [Browser](../clients/browser/README.md)
+
 The [office preset](business.en.md) adds eight queries and seven approval-backed actions on the v0.7.0 server. TypeScript, Go and Python callers use their existing `POST /v1/app` methods across all six domains. The gateway holds business credentials, checks access and handles review by a separate authorized user.
 
 Enable `conversations` on a v0.7.0 preset app for interactive questions, conversation recovery and approval receipts. The TypeScript client uses [POST /v1/conversations](conversations.openapi.json). See the [refund example](refund.en.md). At those release versions, Go and Python use `POST /v1/app` for composed turns.
@@ -112,6 +114,8 @@ The original six operations keep their existing response types and progress call
 ## 中文说明
 
 **版本选择**。上方组合应用示例中，主包、[独立客户端](light-client.md)和 Python 源码使用 v0.7.0，Go 使用模块标签 v0.4.0，Python 从源码安装。各语言发布状态见[分发记录](distribution.md#中文说明)。原有六项网关操作继续使用既有方法、结果和进度回调。组合入口仍使用 `POST /v1/app`。
+
+体验未发布的 v0.9.0 候选时，客户端与网关须使用同一份本地源码。Go 指向本地模块目录，Python 从源码安装，浏览器从本地 TGZ 安装。[Go](../clients/go/README.md#中文说明) · [Python](../clients/python/README.md#中文说明) · [浏览器](../clients/browser/README.md)
 
 **办公智能体**。v0.7.0 服务端在 [office 预设](business.md)中提供八个查询和七个审批写操作。TypeScript、Go 和 Python 客户端沿用 `POST /v1/app` 访问六个业务场景。网关持有业务凭据、校验权限，并由另一位获权用户审批。
 
