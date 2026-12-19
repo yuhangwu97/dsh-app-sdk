@@ -4,7 +4,7 @@
 
 ## 1. 准备 Host 包和独立 Registry
 
-按[本机归档手册](artifact-archive.md)第 1 节的「独立消费目录」打包并安装当前源码生成的 Host `.tgz`，保留 `SERVER_ENTRY` 和 `ARTIFACT_TGZ`。示例从 `@yuhangwu97/dsh-app-sdk/model-gateway` 导入 `createModelGateway`，从 `@yuhangwu97/dsh-app-sdk/app` 导入 `createReceiptConnector`。
+按[本机归档手册](artifact-archive.md)第 1 节的「独立消费目录」打包并安装当前源码生成的 Host `.tgz`，保留 `SERVER_ENTRY` 和 `ARTIFACT_TGZ`。示例从 `@yuhangwu97/dsh-app-sdk/tooling` 导入 `createModelGateway`，从 `@yuhangwu97/dsh-app-sdk/app` 导入 `createReceiptConnector`。精简 Host 包为兼容现有用法，额外提供 `@yuhangwu97/dsh-app-sdk/model-gateway` 快捷入口。
 
 接入时将连接器的 `execute` 和 `readReceipt` 用于审批工具。`journal` 以原单 `idempotencyKey` 和 `runId` 精确读写，用持久、原子的 `compareAndSwap`（CAS）抢占派发和更新回执，保留终态。`request` 从原审批生成不可变快照，固定原 `turnId`、目标库、制品、用途、路由及绑定。`preflight` 只读检查并准备输入，只有取得 CAS 派发权才调用一次 `dispatch`。`lookup` 回查原单，`verify` 对照快照和绑定验证外部回执。可选的 `findUnclaimed` 只在 journal 无记录时定位可唯一关联的原审批，由 CAS 标记失败，防止后续派发。派发后外部查询返回 HTTP `404` 时，结果仍未知，保留原单并继续核对，禁止自动重发。
 
