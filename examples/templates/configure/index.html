@@ -38,7 +38,7 @@
         <div class="heading"><span id="progress"></span><h1></h1><p id="intro"></p></div>
         <section id="manage" hidden></section>
         <section id="instance">
-          <p class="notice" id="connector-intro" hidden>导入业务系统的 OpenAPI 文档，配置单号、员工身份和返回字段。可先用样例核对结果，全程无需模型或知识库。</p>
+          <p class="notice" id="connector-intro" hidden>使用 OAuth2、签名或多步查询时，展开下方「在线连接器可访问的业务域名」添加可信来源，下一步选择在线设计。无需模型、知识库或预先提供业务令牌。</p>
           <div class="grid">
             <label class="full">部署方式<select id="mode"><option value="local">本机私有 · 独立访问令牌</option><option value="production">企业生产 · OIDC 单点登录</option></select></label>
             <label>企业 ID<input id="tenant" value="company" maxlength="64" spellcheck="false"></label>
@@ -68,6 +68,8 @@
           </div>
           <details id="trusted"><summary>在线连接器可访问的业务域名</summary>
             <label>额外许可来源（每行一个 HTTPS 来源）<textarea id="connectorOrigins" rows="2" placeholder="https://crm.example.org"></textarea></label>
+            <label>独立 OAuth2 服务（可选）<textarea id="connectorIssuers" rows="2" placeholder="https://crm.example.org https://id.example.org/oauth/token"></textarea></label>
+            <p class="hint">首次配置时，若令牌服务在其他域名，每行填一个已许可的业务来源和一个完整令牌地址，中间用空格分隔。令牌服务只接收换票请求。后续增删许可配对需更新宿主配置。</p>
             <p class="hint">当前向导配置的 OpenAPI 业务域名自动加入。上线后管理员可在许可范围内在线调整接口、映射、权限和凭据。扩展网络范围需单独更新宿主配置。</p>
           </details>
           <details id="ports"><summary>本机端口设置</summary>
@@ -80,10 +82,12 @@
         <section id="tools" hidden>
           <label>连接方式<select id="kind">
             <option value="">仅使用知识库</option>
+            <option value="online" hidden disabled>在线设计 · 先配置可信服务，部署后再接入</option>
             <option value="openapi">OpenAPI · 单条或列表查询</option>
             <option value="order">本人订单状态</option>
             <option value="expense">本人报销进度</option>
           </select></label>
+          <div id="online-note" class="notice" hidden>本次只设置服务访问范围和员工应用准入。部署后在「连接器市场」导入 OpenAPI、选择认证方式、编排步骤并发布，使用上一步的应用 ID。未配置可信来源时，请返回上一步补充。</div>
           <div id="business" hidden>
             <div id="mapping" hidden>
               <div id="builder"></div>
@@ -106,7 +110,7 @@
             <button class="secondary" id="probe">核验单条或列表首页</button>
             <p id="probe-result" role="status"></p>
           </div>
-          <p class="hint">请使用只读凭据并限制服务端网络出口。列表中每条单号都须获准。部署后可在连接器市场按员工或部门调整范围。先在 Studio 批准连接器，再安装单据查询应用或作为知识问答的附加查询。</p>
+          <p id="read-note" class="hint">请使用只读凭据并限制服务端网络出口。列表中每条单号都须获准。部署后可在连接器市场按员工或部门调整范围。先在 Studio 批准连接器，再安装单据查询应用或作为知识问答的附加查询。</p>
         </section>
         <section id="review" hidden>
           <dl></dl>

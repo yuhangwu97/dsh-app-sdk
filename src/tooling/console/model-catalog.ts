@@ -77,6 +77,8 @@ export interface ModelManagementOptions {
   openAIBaseURLs?: readonly string[]
   /** Trusted HTTPS origins for managed, server-side API connectors. */
   connectorOrigins?: readonly string[]
+  /** Only these API origins may exchange OAuth credentials at the paired issuer endpoint. */
+  connectorIssuers?: readonly { origin: string; endpoint: string }[]
   wrapProviders?: (providers: readonly StudioProvider[]) => readonly StudioProvider[]
 }
 

@@ -2,7 +2,7 @@
 
 Administrators can filter read-only integrations by category, name, field and approval status in 连接器市场. The backend fixes each destination, credential and resource policy. A workflow can use a provisioned single-record or list query.
 
-For multi-filter reads, two-step GET, approved writes and the DSH package directory, see the [HTTP designer and API contract](http-actions.zh-CN.md) in Chinese. Use 连接器市场 → 模板市场 to start with one of seven editable contracts. A published HTTP app exposes POST endpoints under `/api/apps/{app}` for `form`, `run` and write `status`. The following sections cover the read-only OpenAPI mode.
+For OAuth 2.0 client credentials, Basic, signed requests, conditional GET sequences, approved writes and the DSH package directory, see the [HTTP designer and API contract](http-actions.zh-CN.md) in Chinese. Use 连接器市场 → 模板市场 to start with one of eight contracts or a private template from a live HTTP connector. A published HTTP app exposes POST endpoints under `/api/apps/{app}` for `form`, `run` and write `status`. The following sections cover the read-only OpenAPI mode.
 
 ## Configure a read-only API in a running Studio
 
@@ -14,7 +14,7 @@ Open **连接器市场 → OpenAPI 查询** as an administrator. To try the feat
 4. Save a draft. A confirmed probe in a configured deployment makes a live read using the selected identity and reports only the record count. Check the diff before publishing. Check the explicit approval option to update published apps in the same commit. This preserves app drafts, and rejects a conflicting canary, missing grants or stale version. Otherwise dependent releases are withdrawn until reapproved and published. For a new app, choose **创建查询应用** and publish the reviewed draft.
 5. Use the previous version to roll back, or disable a binding. Rollback activates a fresh revision using the older settings and credential. Discard outstanding drafts before a rollback. Get a new employee link if the required input form changes.
 
-The designer accepts HTTP 200 JSON objects and arrays, including common nested envelopes. Pages are capped at 50 records. Writes, custom signing, OAuth token refresh and cursor pagination need a separate integration. Only single records can accompany grounded knowledge answers.
+The designer accepts HTTP 200 JSON objects and arrays, including common nested envelopes. Pages are capped at 50 records. Use the HTTP designer for writes, RFC 9421 HMAC and OAuth 2.0 client credentials. Other signature schemes, user refresh tokens and cursor pagination require an adapter. Only single records can accompany grounded knowledge answers.
 
 For first installation run `npm run connectors` and deploy after checking the destination and backups. Hosts share the tenant checkpoint store and the protected `modelManagement.key`. Use `modelManagement.connectorOrigins` to restrict destinations to specific HTTPS origins. If omitted, Studio infers them from provisioned OpenAPI bindings. Changing an online connector within this boundary requires no restart. Changing the host trust policy or app admission requires updating the host. Eligible single-reader wizard bindings remain static until first published or disabled online. After that, use the online controls for credential and access changes. See the [Chinese guide](connector-market.zh-CN.md).
 

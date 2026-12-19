@@ -1,3 +1,4 @@
+import { authFields, authLabel } from './http-auth.js'
 import { httpDesigner } from './http-designer.js'
 import { openHttpMarket } from './http-market.js'
 import { httpReview, probeFields } from './connector-review.js'
@@ -40,9 +41,9 @@ const manageErrors = {
 }
 
 export function sameConnectorContext(before, after) {
-  const snapshot = ({ tenant, actor, role, members, policy, apps, studio, connectors, connectorVault, connectorHosts }) =>
+  const snapshot = ({ tenant, actor, role, members, policy, apps, studio, connectors, connectorVault, connectorHosts, connectorSources, connectorIssuers }) =>
     JSON.stringify([tenant, actor, role, members, policy, apps.map(({ held, spent, ...app }) => app),
-      studio, connectors, connectorVault, connectorHosts])
+      studio, connectors, connectorVault, connectorHosts, connectorSources, connectorIssuers])
   return before.role === 'admin' && after.role === 'admin' && snapshot(before) === snapshot(after)
 }
 
@@ -51,8 +52,9 @@ function endpointLabel(config) {
   return req ? req.method + ' ' + req.path : 'GET ' + Object.keys(config.spec.paths)[0]
 }
 function isWrite(config) { return !!config?.plan && config.plan.request.method !== 'GET' }
+const preSteps = plan => plan?.steps ?? (plan?.before ? [plan.before] : [])
 function isList(config) {
-  if (config.plan) return config.plan.request.list
+  if (config.plan) return [...preSteps(config.plan), config.plan.request].some(s => s.list || s.when && !s.when.otherwise)
   if (config.array === true || config.pageSize !== undefined) return true
   let schema = Object.values(config.spec?.paths ?? {})[0]?.get?.responses?.['200']?.content?.['application/json']?.schema
   while (schema?.type === 'object') {
@@ -172,7 +174,7 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
         message.classList.add('error')
         message.textContent = accepted ? receipt + ' 请关闭窗口并刷新页面。'
           : code === 'REVISION_CONFLICT' ? reason
-          : (action.type === 'probe' ? '核验未通过。' : manageErrors[code] && code !== 'ABORTED' ? '操作未完成。' : '未能确认操作结果。') + reason
+          : (action.type === 'probe' ? (error.step ? '第 ' + error.step + ' 步核验未通过。' : '核验未通过。') : manageErrors[code] && code !== 'ABORTED' ? '操作未完成。' : '未能确认操作结果。') + reason
       } finally {
         busy = controls.disabled = close.disabled = false
         submit.disabled = accepted
@@ -198,16 +200,7 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
     base.maxLength = 2048
     base.placeholder = 'https://api.example.org'
     base.value = config?.baseURL ?? (demo ? demoOrigin : hosts.length === 1 ? hosts[0] : '')
-    const header = node('select', '', new Option('Authorization · Bearer', ''),
-      new Option('X-API-Key', 'X-API-Key'), new Option('X-Access-Token', 'X-Access-Token'))
-    header.value = [...header.options].find(option => option.value.toLowerCase() === (config?.authHeader ?? '').toLowerCase())?.value ?? ''
-    const token = node('input')
-    token.type = 'password'
-    token.maxLength = 8192
-    token.autocomplete = 'new-password'
-    const tokenHelp = hint('')
-    const tokenField = field('接口令牌', token)
-    tokenField.append(tokenHelp)
+    const auth = authFields({ node, field, button, config, prior, base, id, http, demo, grants: state.connectorSources, issuers: state.connectorIssuers })
     const mode = node('select', '', ...Object.entries(scopeNames).map(([value, label]) => new Option(label, value)))
     mode.value = config?.access.mode ?? 'self'
     const users = node('textarea')
@@ -244,24 +237,17 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
     })
     const values = text => [...new Set(text.trim().split(/[\s,，、]+/u).filter(Boolean))]
     const originOf = value => URL.canParse(value) ? new URL(value).origin : ''
-    const authHeader = () => header.value.toLowerCase() === (prior?.authHeader ?? '').toLowerCase()
-      ? prior?.authHeader : header.value || undefined
-    const needsToken = () => !prior || prior.baseURL !== base.value.trim() || prior.authHeader !== authHeader()
     function sync() {
-      const example = demo && originOf(base.value.trim()) === demoOrigin
-      tokenField.hidden = example
-      token.required = !example && needsToken()
-      tokenHelp.textContent = token.required ? '新建或更改地址、认证头时，请填写该接口的最小权限令牌。' : '留空沿用已保管的令牌。'
       userField.hidden = !['users', 'records'].includes(mode.value)
       idField.hidden = mode.value !== 'records'
       roleScope.hidden = mode.value !== 'members'
     }
-    base.oninput = header.onchange = mode.onchange = sync
+    mode.onchange = sync
     sync()
     const fields = node('section', 'cx-live-fields', node('h3', '', '在线接入配置'),
       box('cx-live-form-grid', field('连接器 ID', id), field('名称', name),
-        field('应用 ID', apps, '多个应用 ID 用逗号或空格分隔。'), field('服务地址', base, '只接受宿主许可的 HTTPS 地址。'),
-        field('认证头', header), tokenField),
+        field('应用 ID', apps, '多个应用 ID 用逗号或空格分隔。'), field('服务地址', base, '只接受宿主许可的 HTTPS 地址。')),
+      auth.fields,
       hosts.length ? hint('宿主许可来源 · ' + hosts.join('、')) : hint('宿主尚未配置许可来源。'),
       demo ? node('p', 'hint', http ? '本机演示仅处理合成记录，不发送网络请求。' : demoHint) : undefined,
       field('数据授权范围', mode), userField, idField, roleScope)
@@ -300,15 +286,12 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
         if (roleIds.length) access.roles = roleIds
         if (departments.length) access.departments = departments
       }
-      const credential = example ? '' : token.value
-      if (!example && needsToken() && !credential) throw Error('请填写接口令牌。')
-      if (credential && !/^[!-~]+$/.test(credential)) throw Error('接口令牌须使用无空格的可见 ASCII 字符。')
-      const auth = authHeader()
+      const { token: credential, metadata } = auth.read()
       return { type: 'draft', id: connectorId,
-        config: { kind: 'openapi', id: connectorId, name: title, apps: appIds, baseURL, ...mapping, access, ...(auth && { authHeader: auth }) },
+        config: { kind: 'openapi', id: connectorId, name: title, apps: appIds, baseURL, ...mapping, access, ...metadata },
         ...(credential && { token: credential }) }
     }
-    return { fields, config, draft, app: () => values(apps.value)[0] }
+    return { fields, config, draft, auth, app: () => values(apps.value)[0] }
   }
 
   function design(saved) {
@@ -370,7 +353,7 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
         }).finally(() => { controls.disabled = false })
     }
   }
-  function designHttp(saved, template) {
+  function designHttp(saved, template, focusAuth = false) {
     const dialog = node('dialog', 'cx-designer cx-http')
     const title = saved ? '编辑 HTTP 连接器' : '新建 HTTP 连接器'
     dialog.setAttribute('aria-label', title)
@@ -381,7 +364,7 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
     const message = node('p', 'hint cx-live-message')
     message.setAttribute('role', 'status')
     const editor = httpDesigner({ root: builder, plan: live.config?.plan ?? template?.plan,
-      onChange: () => { message.textContent = '' } })
+      onChange: () => { message.textContent = '' }, onDocument: live.auth.onDocument })
     const controls = node('fieldset', 'cx-live-controls', live.fields, builder,
       hint('保存不会调用上游。写操作发布后，员工提交申请，企业管理员逐笔审批。'))
     dialog.append(box('sheet', box('cx-header', node('h2', '', title), close), controls,
@@ -390,9 +373,10 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
       payload: () => live.draft({ plan: editor.read() }),
       success: () => 'HTTP 草稿已保存。请先核验，再批准发布。' })
     showDialog(dialog)
+    if (focusAuth) live.auth.focus()
   }
   const review = httpReview({ state, node, button, showDialog, manageConnector, refresh, flash })
-  const market = () => openHttpMarket({ node, button, showDialog, designConnector, apply: template => designHttp(undefined, template) })
+  const market = () => openHttpMarket({ node, button, showDialog, designConnector, vault: state.connectorVault, apply: template => designHttp(undefined, template) })
   if (online) root.append(liveList())
   else root.append(box('panel cx-intro', box('', node('strong', '', '接入已有业务系统'),
     hint('导入 OpenAPI，映射身份与输出字段，先用样例核对结果。')), button('设计连接器', () => design(), 'primary')))
@@ -421,9 +405,11 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
       ['名称', config => config.name],
       ['应用', config => config.apps.join('、')],
       ['服务地址', config => config.baseURL],
-      ['认证头', config => config.authHeader || 'Authorization · Bearer'],
+      ['接口认证', authLabel],
       ['目标接口', endpointLabel],
-      ['前置查询', c => c.plan?.before?.path, c => c.plan?.before],
+      ['前置查询', c => preSteps(c.plan).map(s => s.path).join(' → '), c => preSteps(c.plan)],
+      ['条件分支', c => c.plan && [...preSteps(c.plan), c.plan.request].map((s, i) =>
+        s.when && ('第 ' + (i + 1) + ' 步 · ' + s.when.field + ' / ' + s.when.op + ' · ' + (s.when.otherwise || '过滤'))).filter(Boolean).join('、')],
       ['回执查回', c => c.plan?.receiptPath],
       ['业务类型', config => isWrite(config) ? '审批后执行' : isList(config) ? '列表查询' + (config.pageSize ? ' · 每页 ' + config.pageSize + ' 条' : '') : '单条查询'],
       ['参数映射', c => mappingInputs(c.plan?.request.params ?? c.inputs), c => c.plan?.request.params ?? c.inputs],
@@ -463,7 +449,7 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
         : '以指定成员身份对已保存的草稿发起一次只读 GET。请确认允许访问该接口。') + '通过后仅显示通过归属校验的记录条数。',
     }
     if (isWrite(draft)) impacts.probe = '仅核对成员与业务参数，不发送写请求，不会创建审批单。'
-    else if (draft?.plan?.before && draft.baseURL !== demoOrigin) impacts.probe = '将依次执行前置与主请求两次 GET，仅返回核验通过的记录条数。'
+    else if (preSteps(draft?.plan).length && draft.baseURL !== demoOrigin) impacts.probe = '将执行 ' + (preSteps(draft.plan).length + 1) + ' 步查询，含列表展开时最多发起 24 次 GET。仅返回执行统计。'
     const unsettled = state.connectorWrites?.some(item => item.id === row.id && item.status === 'running')
     if (unsettled && ['publish', 'rollback', 'disable'].includes(type)) {
       flash('请先到「写入审批与回执」核对当前版本的未决请求，再切换版本。', true)
@@ -555,10 +541,29 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
         }
         return action
       },
-      success: result => result.dryRun ? '参数与成员核验通过。未执行写入。' : type === 'probe' ? '核验通过 · ' + result.count + ' 条记录'
+      success: result => result.dryRun ? '参数与成员核验通过。未执行写入。' : type === 'probe' ? '核验通过 · ' + result.count + ' 条记录' +
+          (result.trace?.length > 1 ? '。' + result.trace.map(t => '第 ' + t.step + ' 步 ' + t.calls + ' 次查询，' + t.records +
+            ' 条' + (t.filtered ? '，过滤 ' + t.filtered + ' 条' : '') + (t.alternate ? '，备用路径 ' + t.alternate + ' 次' : '')).join('。') : '')
         : activate.checked ? '已切换并批准新版本，已发布应用同步更新。' : receipts[type],
     })
     dialog.append(box('sheet', node('h2', '', title), controls, message, box('actions', close, submit)))
+    showDialog(dialog)
+  }
+
+  function authCenter() {
+    const dialog = node('dialog', 'cx-dialog cx-designer')
+    dialog.setAttribute('aria-label', '企业认证')
+    const entries = state.connectorVault.filter(row => (row.draft ?? row.live ?? row.previous).config.plan)
+    const rows = entries.map(row => {
+      const { config } = row.draft ?? row.live ?? row.previous
+      return box('cx-order-item', box('cx-meta', node('strong', '', config.name + ' · ' + row.id),
+        hint(config.baseURL), hint(authLabel(config)), hint(row.draft ? '草稿待发布' : row.live ? '在线' : '已停用')),
+        button('管理认证', () => { dialog.close(); designHttp(row, undefined, true) }, 'compact'))
+    })
+    dialog.append(box('sheet', box('cx-header', node('h2', '', '企业认证'), button('关闭', () => dialog.close(), 'compact')),
+      node('p', 'hint', '管理 HTTP 接口的认证方式。修改后先核验草稿，再在线发布。凭据不会返回浏览器。'),
+      ...rows, rows.length ? undefined : hint('还没有 HTTP 连接器，从模板或接口文档开始配置。'),
+      box('actions', button('新建 HTTP 连接器', () => { dialog.close(); designHttp(undefined, undefined, true) }, 'primary'))))
     showDialog(dialog)
   }
 
@@ -580,6 +585,7 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
       const badge = node('span', 'badge ' + (live ? 'enabled' : draft ? 'waiting' : 'disabled'), live ? '在线' : draft ? '待发布' : '已停用')
       return node('article', 'cx-live-row', box('cx-header', box('cx-name', node('h3', '', config.name), hint(id)), badge),
         box('cx-meta', hint(endpointLabel(config)),
+          config.plan ? hint(authLabel(config) + ' · ' + (preSteps(config.plan).length + 1) + ' 步') : undefined,
           hint('应用 · ' + config.apps.join('、')),
           ...versions.filter(([slot]) => row[slot]).map(([slot, label]) => hint(label + ' · ' + versionSummary(row[slot]))),
           previous && draft ? hint('发布或丢弃草稿后可回滚。') : undefined), actions)
@@ -587,7 +593,7 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
     return node('section', 'panel cx-live', box('cx-intro', box('', node('h2', '', '在线连接器'),
       hint('修改配置后在线发布，写入需逐笔审批。')),
       box('cx-actions', button('写入审批与回执' + (review.count ? ' · ' + review.count : ''), review.list),
-        button('OpenAPI 查询', () => design()), button('模板市场', market),
+        button('企业认证', authCenter), button('OpenAPI 查询', () => design()), button('模板市场', market),
         button('新建 HTTP 连接器', () => designHttp(), 'primary'))),
       liveFeedback, rows.length ? box('cx-live-grid', ...rows) : node('p', 'hint', '从模板市场选择业务场景，或新建 HTTP 连接器。需要分页和样例预览时，可使用 OpenAPI 查询。'))
   }

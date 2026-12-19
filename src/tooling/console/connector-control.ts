@@ -1,7 +1,9 @@
 import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
 import { invalid } from '../../connectors/base.js'
-import { httpPlan } from '../../connectors/http-plan.js'
+import { httpPlan, type HttpStepReport } from '../../connectors/http-plan.js'
+import { checkProfileSecret, checkIssuer, connectorProfile, oauthRoutes, type OAuthRoute } from './connector-auth.js'
+import { connectorSources, sourceId, type ConnectorSources } from './connector-sources.js'
 import { httpOperations, type HttpBinding, type SubmitWrite } from './connector-http.js'
 import { mappingFields } from '../../connectors/mapped.js'
 import { inspectConnectorApi } from '../../connectors/openapi.js'
@@ -17,7 +19,9 @@ const core = {
   apps: connectorFields.apps, baseURL: z.string().url().max(2048).regex(/^https:\/\/[^\\\s@?#]+$/),
   access: connectorAccess, authHeader: connectorAuthHeader,
 }
-const config = z.union([z.strictObject({ ...core, ...mappingFields }), z.strictObject({ ...core, plan: httpPlan })])
+const config = z.union([z.strictObject({ ...core, ...mappingFields }), z.strictObject({
+  ...core, plan: httpPlan, profile: connectorProfile.optional(), sourceId: sourceId.optional(),
+}).refine(row => !row.profile || !row.authHeader)])
 const demoOrigin = 'https://example.invalid'
 const subject = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
 const command = { id: connectorFields.id, version: z.int().positive() }
@@ -34,7 +38,7 @@ type Version = { config: Record<string, unknown>; token: string; revision: strin
 
 export function connectorControl(tenant: string, options: {
   studio?: StudioOptions; connectors?: readonly StudioConnectorBinding[]; demoConnectors?: boolean
-  connectorDemoKey?: string; modelManagement?: { key: string; connectorOrigins?: readonly string[] }
+  connectorDemoKey?: string; connectorSources?: ConnectorSources; modelManagement?: { key: string; connectorOrigins?: readonly string[]; connectorIssuers?: readonly OAuthRoute[] }
 }, submit: SubmitWrite) {
   const fixed = options.connectors ?? []
   const demo = options.demoConnectors === true
@@ -44,6 +48,11 @@ export function connectorControl(tenant: string, options: {
     fixed.flatMap(row => row.kind === 'openapi' ? [new URL(row.baseURL).origin] : []))
   if (hosts.size > 64 || [...hosts].some(url => typeof url !== 'string' || !url.startsWith('https://') ||
       !URL.canParse(url) || new URL(url).origin !== url || (!demo && url === demoOrigin))) invalid()
+  if (demo && options.connectorSources) invalid()
+  const parsedRoutes = oauthRoutes.safeParse(demo ? [] : options.modelManagement?.connectorIssuers ?? [])
+  if (!parsedRoutes.success || parsedRoutes.data.some(r => !hosts.has(r.origin))) invalid()
+  const routes = parsedRoutes.data
+  const sources = connectorSources(options.connectorSources, hosts)
   const vault = key ? createConnectorVault(tenant, key) : undefined
   // A wizard binding stays static until the administrator actually publishes or disables it.
   // Never flatten per-user ACLs or dynamic host callbacks into a broader rule.
@@ -74,11 +83,20 @@ export function connectorControl(tenant: string, options: {
     if (!original.has(row.id) && fixed.some(item => item.id === row.id)) throw new AppError('REVISION_CONFLICT')
     if (!hosts.has(new URL(row.baseURL).origin)) throw new AppError('DENIED')
     if (demo && (row.baseURL !== demoOrigin || (!('plan' in row) && !['getTicket', 'listTickets'].includes(row.operationId)))) invalid()
-    if (!row.authHeader && !/^[A-Za-z0-9._~+/-]+=*$/.test(snapshot.token)) invalid()
+    const external = 'plan' in row && row.sourceId
+    if (!external && !row.authHeader && !('plan' in row && row.profile) &&
+        !/^[A-Za-z0-9._~+/-]+=*$/.test(snapshot.token)) invalid()
     const policy = connectorPolicy(tenant, access, data.members)
     if ('plan' in row) {
       if (access.mode === 'records' && row.plan.request.method === 'POST') invalid()
-      return { ...row, policy, revision: snapshot.revision, token: snapshot.token }
+      if (!demo && !external && row.profile) checkProfileSecret(row.profile, snapshot.token)
+      // Removed grants must stop operations, without blocking the admin from repairing the draft.
+      return { ...row, policy, routes, revision: snapshot.revision, token: snapshot.token,
+        ...(external && { resolveSecret: async () => {
+          const resolve = sources.select(row)
+          if (!resolve) throw new AppError('DENIED')
+          return resolve()
+        } }) }
     }
     allowConnectorList(policy.authorize, policy.authorizeList)
     return { ...row, revision: snapshot.revision, token: () => snapshot.token, authorize: policy.authorize }
@@ -128,7 +146,12 @@ export function connectorControl(tenant: string, options: {
   }
   function pending(data: State, id: string) {
     const row = binding(available().pending(data.connectorVault, id), data)
-    if ('plan' in row) return { plugin: http.plugin(row, true).entry, app: row.apps[0], dryRun: row.plan.request.method !== 'GET' }
+    if ('plan' in row) {
+      checkIssuer(row.baseURL, row.profile, routes)
+      sources.select(row)
+      const trace: HttpStepReport[] = []
+      return { plugin: http.plugin(row, true, trace).entry, app: row.apps[0], dryRun: row.plan.request.method !== 'GET', trace }
+    }
     const { plugins } = createStudioConnectors({ tenant, bindings: [row], demo })
     const plugin = plugins.find(item => item.id === 'connector-' + id)
     if (!plugin) invalid()
@@ -148,7 +171,12 @@ export function connectorControl(tenant: string, options: {
         safe = { ...safe, spec: op.spec }
       }
       let token = demo ? 'studio-demo-placeholder' : command.token
-      if (!token && inherited && !previous?.draft) {
+      if ('plan' in safe && safe.sourceId) {
+        if (command.token || !sources.select(safe)) invalid()
+        // Only the source reference is stored. No value from DSH enters the checkpoint.
+        token = 'dsh-managed-reference'
+      }
+      if (!token && inherited && !previous?.draft && !('plan' in safe && safe.profile)) {
         const prior = available().active([inherited])[0]
         if (prior.config.baseURL === safe.baseURL && prior.config.authHeader === safe.authHeader) token = prior.token
       }
@@ -164,7 +192,11 @@ export function connectorControl(tenant: string, options: {
       if (type === 'publish' || type === 'rollback') {
         const next = available().active(data.connectorVault).find(row => row.config.id === id)
         if (!next) invalid()
-        binding(next, data)
+        const target = binding(next, data)
+        if ('plan' in target) {
+          checkIssuer(target.baseURL, target.profile, routes)
+          sources.select(target)
+        }
         runtime(data)
       }
     }
@@ -183,7 +215,7 @@ export function connectorControl(tenant: string, options: {
       if (current) current.live = item.live
       else rows.push(item)
     }
-    return { connectorVault: rows, connectorHosts: [...hosts] }
+    return { connectorVault: rows, connectorHosts: [...hosts], connectorSources: sources.view(), connectorIssuers: structuredClone(routes) }
   }
   return { runtime, view, change, pending, run: http.run }
 }

@@ -19,6 +19,10 @@ const text = z.string().min(1).max(4096).refine(s => !!s.trim() && !/[\p{Cc}\p{S
 const step = z.strictObject({
   method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
   path: route,
+  when: z.strictObject({
+    field: key, op: z.enum(['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'contains']),
+    value: text, otherwise: route.optional(),
+  }).optional(),
   params: z.array(z.strictObject({
     in: z.enum(['path', 'query', 'header', 'body']), name: field,
     from: z.enum(['tenant', 'user', 'input', 'constant', 'previous', 'idempotencyKey', 'runId']),
@@ -38,18 +42,28 @@ type Inputs = Record<string, Scalar>
 type Row = Record<string, unknown>
 type Stage = 'before' | 'request' | 'receipt'
 
+export type HttpStepReport = { step: number; calls: number; filtered: number; alternate: number; records: number }
+
 export interface HttpPlanContext {
+  /** No URLs, credentials, arguments or business data enter diagnostics. */
+  trace?: HttpStepReport[]
   principal: Principal
   baseURL: string
   token: string
   authHeader?: string
+  /** Server-side credential resolver. A 401 invalidates its credential, never replays the request. */
+  authorizeHttp?: (request: {
+    method: string; url: URL; headers: Headers; body?: string; signal: AbortSignal
+  }) => Promise<() => void>
   signal: AbortSignal
   checkAccess(): Promise<void>
   authorize(id: string): boolean | Promise<boolean>
   /** Supplied only by the host's approved write or receipt handler. */
   write?: { runId: string; idempotencyKey: string; lookup: boolean }
   /** Synthetic host responses for the isolated Studio demo. Receives no headers or credentials. */
-  demo?: (call: { step: Stage; method: string; path: string; params: Row; input: Inputs }) => unknown
+  demo?: (call: {
+    step: Stage; operation: Step; index: number; method: string; path: string; params: Row; input: Inputs
+  }) => unknown
 }
 
 const businessHeader = /^(?:x-(?:business-[a-z][a-z0-9-]*|app-[a-z][a-z0-9-]*|region|channel|locale|client-version|api-version)|accept-language|if-match)$/i
@@ -96,9 +110,10 @@ function fits(p: Param, v: Scalar) {
 }
 
 function validStep(s: Step, inputs: Map<string, Param['type']>, before?: Step) {
-  const { owner, outputs, params } = s
+  const { owner, outputs, params, when } = s
   const write = s.method !== 'GET'
-  if (!validRoute(s.path, params.filter(p => p.in === 'path').map(p => p.name)) ||
+  const pathNames = params.filter(p => p.in === 'path').map(p => p.name)
+  if (!validRoute(s.path, pathNames) ||
       !distinct(Object.values(owner)) || identityField(owner.tenant, owner) !== 'tenant' ||
       identityField(owner.user, owner) !== 'user' || identityField(owner.id, owner) ||
       !distinct(outputs.map(o => o.alias)) ||
@@ -106,7 +121,12 @@ function validStep(s: Step, inputs: Map<string, Param['type']>, before?: Step) {
       !distinct(params.map(p => p.in + ':' + p.name))) return false
   if (write && (s.list || !params.some(p => p.from === 'tenant') || !params.some(p => p.from === 'user') ||
       (s.method !== 'POST' && !params.some(p => target(s, p.name) && p.required)))) return false
-  if (before && !params.some(p => p.from === 'previous')) return false
+  if (before && !when && !params.some(p => p.from === 'previous')) return false
+  if (when) {
+    if (write || !before?.outputs.some(o => o.alias === when.field)) return false
+    if (when.otherwise && !validRoute(when.otherwise, pathNames)) return false
+    if (!['eq', 'ne', 'contains'].includes(when.op) && scalar(when.value, 'number') === undefined) return false
+  }
 
   for (const p of params) {
     const { name, from, value, type } = p
@@ -141,24 +161,41 @@ function validStep(s: Step, inputs: Map<string, Param['type']>, before?: Step) {
   return inputs.size <= 32 && distinct([...inputs.keys()])
 }
 
-/** Only one same-origin read may supply data to a second read. No mutable chain feeds a write. */
-export const httpPlan = z.strictObject({
-  before: step.optional(), request: step, receiptPath: route.optional(),
-}).refine(({ before, request, receiptPath }) => {
-  const inputs = new Map<string, Param['type']>()
-  if (before && (before.method !== 'GET' || before.list || request.method !== 'GET' || !validStep(before, inputs)))
-    return false
-  if (request.method === 'GET' ? receiptPath !== undefined :
-      !receiptPath || !validRoute(receiptPath, ['tenantId', 'userId', 'runId', 'idempotencyKey'], true)) return false
-  return validStep(request, inputs, before)
+const planShape = z.strictObject({
+  before: step.optional(), steps: z.array(step).min(1).max(5).optional(),
+  request: step, receiptPath: route.optional(),
 })
-export type HttpPlan = z.infer<typeof httpPlan>
+export type HttpPlan = z.infer<typeof planShape>
+
+/** Legacy two-step plans and the visual editor share a single execution order. */
+export function httpSteps(plan: HttpPlan) {
+  return [...(plan.steps ?? (plan.before ? [plan.before] : [])), plan.request]
+}
+
+/** A filtering branch can yield zero rows even if each endpoint returns a single object. */
+export function httpList(plan: HttpPlan) {
+  return httpSteps(plan).some(s => s.list || (s.when && !s.when.otherwise))
+}
+
+export const httpPlan = planShape.refine(plan => {
+  const { before, steps, request, receiptPath } = plan
+  const inputs = new Map<string, Param['type']>()
+  // Never allow a live read, condition or implicit repetition to change an approved write.
+  if (request.method !== 'GET') {
+    return !before && !steps && !!receiptPath &&
+      validRoute(receiptPath, ['tenantId', 'userId', 'runId', 'idempotencyKey'], true) &&
+      validStep(request, inputs)
+  }
+  if (receiptPath !== undefined || (before && (steps || before.list)) ||
+      (steps && steps.filter(s => s.list).length > 1)) return false
+  return httpSteps(plan).every((s, i, all) => s.method === 'GET' && validStep(s, inputs, all[i - 1]))
+})
 
 export function parseHttpInputs(plan: HttpPlan, input: unknown): Inputs {
   if (!input || typeof input !== 'object' || Array.isArray(input)) invalid()
   const values: Inputs = {}
   const supplied = new Set(Object.keys(input))
-  for (const p of [...(plan.before?.params ?? []), ...plan.request.params]) {
+  for (const p of httpSteps(plan).flatMap(s => s.params)) {
     if (p.from !== 'input') continue
     const name = p.value!
     const raw = Object.hasOwn(input, name) ? (input as Row)[name] : undefined
@@ -192,6 +229,26 @@ function targetId(s: Step, input: Inputs, previous?: Row) {
 
 function deny(): never { throw new AppError('DENIED') }
 function badResponse(): never { throw new AppError('INVALID_OUTPUT') }
+
+// Conditions consume only the preceding step's authorized projection. Missing or
+// incompatible values cannot take a fallback route (especially for "not equal").
+function matches(when: NonNullable<Step['when']>, previous: Row) {
+  const actual = previous[when.field]
+  const { op, value } = when
+  if (actual === undefined || actual === null) badResponse()
+  if (op === 'eq') return String(actual) === value
+  if (op === 'ne') return String(actual) !== value
+  if (op === 'contains') return typeof actual === 'string' ? actual.includes(value) : badResponse()
+  const left = scalar(actual, 'number')
+  const right = scalar(value, 'number')
+  if (typeof left !== 'number' || typeof right !== 'number') badResponse()
+  switch (op) {
+    case 'gt': return left > right
+    case 'gte': return left >= right
+    case 'lt': return left < right
+    case 'lte': return left <= right
+  }
+}
 
 function assign(body: Row, path: string, value: Scalar) {
   const fields = path.split('.')
@@ -240,7 +297,8 @@ function receipt(path: string, { principal, write }: HttpPlanContext) {
     headers: new Headers({ accept: 'application/json' }), body: {} }
 }
 
-async function send(stage: Stage, base: string, req: ReturnType<typeof build> | ReturnType<typeof receipt>,
+async function send(stage: Stage, operation: Step, index: number, base: string,
+  req: ReturnType<typeof build> | ReturnType<typeof receipt>,
   input: Inputs, ctx: HttpPlanContext, signal: AbortSignal) {
   const { write, authHeader, token } = ctx
   const { headers, method, query, params } = req
@@ -257,20 +315,32 @@ async function send(stage: Stage, base: string, req: ReturnType<typeof build> | 
   }
   await ctx.checkAccess()
   signal.throwIfAborted()
-  if (ctx.demo) return ctx.demo({ step: stage, method, path, params, input: { ...input } })
-  if (typeof token !== 'string' || token.length > 8192) deny()
-  if (authHeader !== undefined) {
-    if (!/^x-(api-key|access-token)$/i.test(authHeader) || !/^[!-~]+$/.test(token)) deny()
-    headers.set(authHeader, token)
+  if (ctx.demo) return ctx.demo({
+    step: stage, operation: structuredClone(operation), index, method, path, params, input: { ...input },
+  })
+  let invalidate: (() => void) | undefined
+  if (ctx.authorizeHttp !== undefined) {
+    invalidate = await ctx.authorizeHttp({ method, url: new URL(url), headers, body, signal })
+    if (typeof invalidate !== 'function') deny()
+    // A token exchange may outlive the release or the employee's grant.
+    await ctx.checkAccess()
+    signal.throwIfAborted()
   } else {
-    if (!/^[A-Za-z0-9._~+/-]+=*$/.test(token)) deny()
-    headers.set('authorization', 'Bearer ' + token)
+    if (typeof token !== 'string' || token.length > 8192) deny()
+    if (authHeader !== undefined) {
+      if (!/^x-(api-key|access-token)$/i.test(authHeader) || !/^[!-~]+$/.test(token)) deny()
+      headers.set(authHeader, token)
+    } else {
+      if (!/^[A-Za-z0-9._~+/-]+=*$/.test(token)) deny()
+      headers.set('authorization', 'Bearer ' + token)
+    }
   }
   const response = await fetch(url, {
     method, headers, body, signal, redirect: 'error', credentials: 'omit', cache: 'no-store',
   })
   if (!response.ok || (write && response.status === 202)) {
     await response.body?.cancel().catch(() => {})
+    if (response.status === 401) invalidate?.()
     if (write && (response.status === 202 || (stage === 'receipt' && response.status === 404)))
       throw new AppError('MISSING_RECEIPT')
     throw new AppError([401, 403, 404].includes(response.status) ? 'DENIED' : 'TOOL_FAILED')
@@ -304,8 +374,10 @@ function identifier(value: unknown) {
 
 /** Produced only for an authoritative terminal refusal with both keys and verified ownership. */
 export class FinalHttpRefusal extends Error {}
+const failedReceipt = Symbol('verified refusal')
 
-async function project(raw: unknown, s: Step, id: string | undefined, ctx: HttpPlanContext, signal: AbortSignal) {
+async function project(raw: unknown, s: Step, id: string | undefined, ctx: HttpPlanContext,
+  signal: AbortSignal): Promise<Row[] | typeof failedReceipt> {
   const { write, principal } = ctx
   let refused = false
   if (write) {
@@ -332,14 +404,13 @@ async function project(raw: unknown, s: Step, id: string | undefined, ctx: HttpP
     if (refused) {
       await ctx.checkAccess()
       signal.throwIfAborted()
-      throw new FinalHttpRefusal()
+      return failedReceipt
     }
     result.push(Object.fromEntries(outputs.map(o => [o.alias, transform(row[o.field], o.transform)])))
   }
-  if (JSON.stringify(result).length > 16000) badResponse()
   await ctx.checkAccess()
   signal.throwIfAborted()
-  return s.list ? result : result[0]
+  return result
 }
 
 export async function runHttpPlan(plan: HttpPlan, input: unknown, ctx: HttpPlanContext): Promise<Row | Row[]> {
@@ -347,7 +418,7 @@ export async function runHttpPlan(plan: HttpPlan, input: unknown, ctx: HttpPlanC
   ctx = { ...ctx, principal: { ...ctx.principal }, write: ctx.write && { ...ctx.write } }
   const parsed = httpPlan.safeParse(plan)
   if (!parsed.success) invalid()
-  const { request, before, receiptPath } = parsed.data
+  const { request, receiptPath } = parsed.data
   const values = parseHttpInputs(parsed.data, input)
   const { write, principal, demo } = ctx
   if (!idInput.safeParse(principal.tenant).success || !idInput.safeParse(principal.user).success ||
@@ -359,18 +430,48 @@ export async function runHttpPlan(plan: HttpPlan, input: unknown, ctx: HttpPlanC
     ? typeof demo !== 'function' || base !== 'https://example.invalid'
     : new URL(base).hostname === 'example.invalid')) deny()
 
-  return bounded(ctx.signal, 10000, async signal => {
-    async function execute(s: Step, stage: Stage, previous?: Row) {
-      const operation = build(s, values, ctx, previous)
-      if (operation.id !== undefined && await ctx.authorize(operation.id) !== true) deny()
-      // A receipt lookup must never fall back to the original request, even on a 404 or timeout.
-      const target = stage === 'receipt' ? receipt(receiptPath!, ctx) : operation
-      const raw = await send(stage, base, target, values, ctx, signal)
-      signal.throwIfAborted()
-      return project(raw, s, operation.id, ctx, signal)
+  const steps = httpSteps(parsed.data)
+  const result = await bounded<Row[] | typeof failedReceipt>(ctx.signal, 10000, async signal => {
+    let remaining = 24
+    let rows: Row[] = []
+    for (const [index, s] of steps.entries()) {
+      const stage = index < steps.length - 1 ? 'before' : write?.lookup ? 'receipt' : 'request'
+      // Resolve the entire branch set before issuing any calls for this step.
+      // Previous rows include only projected fields, never a raw API response.
+      const report = { step: index + 1, calls: 0, filtered: 0, alternate: 0, records: 0 }
+      ctx.trace?.push(report)
+      const calls = []
+      for (const previous of index === 0 ? [undefined] : rows) {
+        const alternate = s.when && !matches(s.when, previous!)
+        const path = alternate ? s.when!.otherwise : s.path
+        if (!path) report.filtered++
+        else if (alternate) report.alternate++
+        if (path) calls.push({ previous, operation: path === s.path ? s : { ...s, path } })
+      }
+      if (calls.length > remaining) throw new AppError('QUOTA_EXCEEDED')
+      remaining -= calls.length
+      rows = []
+      for (const { previous, operation } of calls) {
+        signal.throwIfAborted()
+        const req = build(operation, values, ctx, previous)
+        if (req.id !== undefined && await ctx.authorize(req.id) !== true) deny()
+        // A receipt lookup must never fall back to the original write.
+        const target = stage === 'receipt' ? receipt(receiptPath!, ctx) : req
+        const raw = await send(stage, operation, index, base, target, values, ctx, signal)
+        report.calls++
+        signal.throwIfAborted()
+        const batch = await project(raw, operation, req.id, ctx, signal)
+        if (batch === failedReceipt) return failedReceipt
+        rows.push(...batch)
+        report.records += batch.length
+        if (rows.length > 50 || JSON.stringify(rows).length > 16000) badResponse()
+      }
+      if (!rows.length) break
     }
-    const previous = before ? await execute(before, 'before') : undefined
-    if (Array.isArray(previous)) badResponse()
-    return execute(request, write?.lookup ? 'receipt' : 'request', previous)
+    return rows
   })
+  // bounded() sanitizes exceptions. Only a verified receipt may cross this
+  // boundary as a final refusal; an upstream transport failure is inconclusive.
+  if (result === failedReceipt) throw new FinalHttpRefusal()
+  return httpList(parsed.data) ? result : result[0]
 }

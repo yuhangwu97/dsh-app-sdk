@@ -52,7 +52,17 @@ function profile() {
   if (connectorOrigins.length > 64 || connectorOrigins.some(url => !url.startsWith('https://') ||
       URL.parse(url)?.origin !== url || url === 'https://example.invalid'))
     fail('请填写最多 64 个 HTTPS 来源，不含路径、末尾斜杠或演示域名。')
-  const data = { mode, port, appPort, tenant, admin, origin: '', publishOrigin: '', connectorOrigins }
+  const connectorIssuers = value('connectorIssuers').split(/\r?\n/).filter(s => s.trim()).map(line => {
+    const [origin, endpoint, extra] = line.trim().split(/\s+/)
+    const parsed = endpoint && URL.parse(endpoint)
+    if (extra || !origin.startsWith('https://') || URL.parse(origin)?.origin !== origin || !parsed ||
+        parsed.protocol !== 'https:' || parsed.origin + parsed.pathname !== endpoint || endpoint.length > 1024 ||
+        !parsed.pathname.slice(1).split('/').every(p => /^[\w-][\w.-]{0,127}$/.test(p)))
+      fail('每行请填写业务来源和完整 HTTPS 令牌地址，其中不能含参数。')
+    return { origin, endpoint }
+  })
+  if (connectorIssuers.length > 64) fail('最多允许 64 个换票地址。')
+  const data = { mode, port, appPort, tenant, admin, origin: '', publishOrigin: '', connectorOrigins, connectorIssuers }
   if (mode === 'production') {
     data.origin = value('origin')
     data.publishOrigin = value('publishOrigin')
@@ -76,6 +86,10 @@ function profile() {
 }
 function business() {
   const kind = value('kind')
+  if (kind === 'online') {
+    if (!info.fresh || !connectorOnly() || !value('connectorOrigins')) fail('请返回上一步，展开「在线连接器可访问的业务域名」并填写可信业务来源。')
+    return
+  }
   if (!kind) {
     if (connectorOnly()) fail('请选择业务连接方式。')
     return
@@ -98,7 +112,7 @@ function business() {
 function draft() {
   const { app, user } = context()
   const resources = connectorOnly() ? {} : { source: knowledge.read(), ...models.read() }
-  return { app, user, profile: profile(), ...resources, connector: business() }
+  return { app, user, profile: profile(), ...resources, connector: business(), ...(value('kind') === 'online' && { onlineOnly: true }) }
 }
 function error(message = '') {
   by('error').textContent = message
@@ -111,7 +125,7 @@ function show(step) {
   const flow = order()
   by('progress').textContent = step === 5 ? '配置已写入' : '步骤 ' + (flow.indexOf(step) + 1) + ' / ' + flow.length
   document.querySelector('h1').textContent = step === 3 ? '业务连接器设计器' : steps[step][1]
-  by('intro').textContent = step === 3 ? '只开放读取。导入接口后，选择参数来源、记录归属和员工可见字段。' : steps[step][2]
+  by('intro').textContent = step === 3 ? '选择在线设计，或在本机预先配置单条或列表查询。' : steps[step][2]
   by('journey').disabled = step !== 0
   by('connector-intro').hidden = !connectorOnly()
   by('manage').hidden = true
@@ -150,9 +164,10 @@ function review(data, { source, route, connector, budget }) {
       (rates.cachedInputPerMillion === undefined ? '' : ' · 缓存 ¥' + rates.cachedInputPerMillion)],
     budget && ['账期预算', budget.period + ' · 总额 ' + money(budget.ceiling) + ' · 单次预占 ' + money(budget.reserve) +
       (budget.limits ? ' · 应用限额 ' + money(budget.limits[0].max) : '')],
-    ['业务查询', connector ? connector.name + ' · connector-' + connector.id + ' · ' + connector.grants[0].ids.length + ' 张授权单据' : '未启用'],
+    ['业务接入', data.onlineOnly ? '部署后在线配置认证和业务接口' : connector ? connector.name + ' · connector-' + connector.id + ' · ' + connector.grants[0].ids.length + ' 张授权单据' : '未启用'],
     connector && ['业务系统', connector.baseURL + ' · ' + (connector.authHeader || 'Bearer')],
     data.hosts?.length && ['在线连接器许可来源', data.hosts.join('、')],
+    data.issuers?.length && ['独立令牌服务', data.issuers.map(r => r.origin + ' → ' + r.endpoint).join('、')],
     connector?.operationId && ['读取接口', 'GET ' + Object.keys(connector.spec.paths)[0] + ' · ' + connector.operationId],
     connector?.owner && ['归属字段', '企业 ' + connector.owner.tenant + ' · 员工 ' + connector.owner.user + ' · 单号 ' + connector.owner.id],
     connector?.outputs && ['员工可见字段', connector.outputs.map(row => row.field === row.alias ? row.alias : row.field + ' → ' + row.alias).join('、')],
@@ -167,6 +182,8 @@ function finish(data) {
     '运行 npm run deploy。仅在确认目标环境、数据库与配置后部署。',
     data.saved && '本次只更新了资源 ' + data.id + '。重新部署后请复核受影响应用的授权与版本。',
     !data.saved && (data.mode === 'local' ? '在 .studio/sessions.json 查看管理端 console 和员工端 app 令牌。' : '在管理端使用已绑定的企业账号登录，确认员工 ' + data.user + ' 已激活。'),
+    data.onlineOnly && '在「连接器市场」选择模板或新建 HTTP 连接器，填入应用 ID ' + data.app + '，配置认证、请求、返回字段和成员范围。',
+    data.onlineOnly && '核验并发布连接器，选择同时批准该版本，在已批准卡片上创建业务应用。',
     data.ref && '在应用市场安装「制度问答」，填写应用 ID ' + data.app + '。已有同名应用时直接打开。',
     data.ref && '安装窗口选择知识来源 ' + data.ref + ' 和模型路由 ' + data.route + '。已安装的应用可在「Agent 编排」和「模型与成本」调整。',
     data.connector && '到连接器市场批准 connector-' + data.connector +
@@ -186,7 +203,13 @@ async function advance() {
   if (busy) return
   error()
   try {
-    if (index === 0) profile()
+    if (index === 0) {
+      const p = profile()
+      if (connectorOnly() && p?.connectorOrigins.length && !by('kind').dataset.chosen) {
+        by('kind').value = 'online'
+        chooseBusiness()
+      }
+    }
     else if (index === 1) {
       const source = knowledge.read()
       if (info.refs?.includes(source.ref)) fail('此来源引用已存在，请更换引用。')
@@ -221,7 +244,9 @@ function chooseBusiness() {
   const type = value('kind')
   const order = type === 'order'
   clearPreview?.()
-  by('business').hidden = !type
+  by('online-note').hidden = type !== 'online'
+  by('read-note').hidden = type === 'online'
+  by('business').hidden = !type || type === 'online'
   by('mapping').hidden = type !== 'openapi'
   by('contract').hidden = type === 'openapi'
   if (type === 'openapi') {
@@ -278,6 +303,13 @@ async function changeJourney() {
   }
   by('manage').replaceChildren()
   by('kind').options[0].disabled = connectorOnly()
+  const online = by('kind').querySelector('option[value="online"]')
+  online.disabled = online.hidden = !info.fresh || !connectorOnly()
+  if (online.disabled && value('kind') === 'online') {
+    by('kind').value = ''
+    chooseBusiness()
+  }
+  by('trusted').open = info.fresh && connectorOnly()
   if (connectorOnly() && !value('kind')) {
     by('kind').value = 'openapi'
     chooseBusiness()
@@ -307,7 +339,7 @@ try {
   })
   by('journey').onchange = changeJourney
   by('mode').onchange = setup
-  by('kind').onchange = chooseBusiness
+  by('kind').onchange = () => { by('kind').dataset.chosen = 'yes'; chooseBusiness() }
   by('tools').oninput = by('instance').oninput = () => {
     probeVersion++
     if (!by('instance').hidden) clearPreview?.()

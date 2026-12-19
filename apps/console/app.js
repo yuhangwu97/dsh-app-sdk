@@ -291,7 +291,12 @@ async function request(credential, payload, path) {
   })
   if (response.status === 401) throw Error('LOGIN')
   const result = await response.json()
-  if (!response.ok) throw Error(result.code)
+  if (!response.ok) {
+    const error = Error(result.code)
+    if (path === '/api/connectors' && payload?.type === 'probe' && Number.isInteger(result.step))
+      error.step = result.step
+    throw error
+  }
   return result
 }
 const writeHints = {

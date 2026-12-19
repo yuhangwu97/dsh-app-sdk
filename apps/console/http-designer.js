@@ -13,6 +13,11 @@ const sourceNames = {
 }
 const transforms = { keep: '保留原值', string: '转文本', number: '转数字', boolean: '转布尔', trim: '去首尾空格', upper: '转大写', lower: '转小写' }
 const ownerLabels = { tenant: '企业归属字段', user: '员工归属字段', id: '业务单号字段' }
+const operators = { eq: '等于', ne: '不等于', contains: '包含', gt: '大于', gte: '大于等于', lt: '小于', lte: '小于等于' }
+const numeric = op => ['gt', 'gte', 'lt', 'lte'].includes(op)
+const decimal = value => /^-?(0|[1-9]\d*)(\.\d+)?$/.test(value) && Math.abs(Number(value)) <= Number.MAX_SAFE_INTEGER
+const usableText = value => value?.trim() && value.length <= 4096 && !/[\p{Cc}\p{Surrogate}]/u.test(value)
+const maxSteps = 6
 const namePattern = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/
 const refPattern = /^\{([A-Za-z_][A-Za-z0-9_-]{0,62})\}$/
 const references = path => path.split('/').map(segment => refPattern.exec(segment)?.[1]).filter(Boolean)
@@ -62,7 +67,7 @@ function remove(name, onclick) {
   return action
 }
 
-function importer(apply) {
+function importer(apply, onDocument) {
   const panel = element('details', 'hd-import')
   const text = Object.assign(document.createElement('textarea'), {
     rows: 3, placeholder: '粘贴已脱敏的 OpenAPI 3.0 / 3.1 JSON', spellcheck: false, maxLength: 1024 * 1024,
@@ -77,12 +82,21 @@ function importer(apply) {
   const matches = box('hd-row', operations)
   const search = input('搜索接口', '', '按方法、路径或操作 ID 搜索', filter)
   const results = box('hd-stack', search, matches)
+  let source, canAppend = false
   let options = []
   let fileVersion = 0
   function status(message, error = false) {
     info.textContent = message
     info.classList.toggle('hd-error', error)
   }
+  function selected() {
+    const op = options[operations.value]
+    append.disabled = !canAppend || op?.method !== 'GET'
+    replace.disabled = !op
+    if (op) onDocument?.(source, op.method, op.path)
+    else onDocument?.(null)
+  }
+  operations.onchange = selected
   function filter() {
     operations.replaceChildren()
     const term = search.value.trim().toLowerCase()
@@ -91,34 +105,42 @@ function importer(apply) {
       if (title.toLowerCase().includes(term)) operations.add(new Option(title, String(i)))
     })
     if (!operations.length) operations.add(new Option('没有匹配的操作', ''))
+    selected()
   }
   function clear() {
     ++fileVersion
+    if (source) onDocument?.(null)
+    source = undefined
     options = []
+    operations.replaceChildren()
     results.hidden = true
     status('')
   }
   function parse() {
     clear()
     try {
-      options = httpOperations(text.value)
+      options = httpOperations(text.value, doc => { source = doc })
       search.value = ''
       filter()
       results.hidden = false
-      status('找到 ' + options.length + ' 个操作。应用后将替换目标步骤的参数与响应映射。')
+      status('找到 ' + options.length + ' 个操作。可以继续选择其他接口追加到流程，写操作须独立配置。')
     } catch (error) { status(error.message, true) }
   }
-  matches.append(...['主请求', '前置查询'].map((name, index) => button('替换' + name, () => {
+  const replace = button('', () => use(false))
+  const append = button('追加 GET', () => use(true))
+  matches.append(replace, append)
+  function use(after) {
     const operation = options[operations.value]
     if (!operation) return status('请先选择操作。', true)
     try {
-      const imported = operation.read()
-      apply(imported, index === 1)
-      text.value = file.value = ''
-      clear()
-      panel.open = false
+      apply(operation.read(), after)
+      status('已导入 ' + operation.method + ' ' + operation.path + '。可继续添加其他操作。')
     } catch (error) { status(error.message, true) }
-  })))
+  }
+  function reset() {
+    text.value = file.value = ''
+    clear()
+  }
   text.oninput = () => { file.value = ''; clear() }
   file.onchange = async () => {
     clear()
@@ -134,11 +156,16 @@ function importer(apply) {
       parse()
     } catch { if (version === fileVersion) status('文件读取失败。', true) }
   }
-  clear()
+  reset()
   panel.append(element('summary', '', '从 OpenAPI JSON 导入'),
-    box('hd-stack', note('仅在浏览器读取文档，不导入服务器地址、凭据、示例或默认值。'),
-      text, box('hd-row', file, button('解析接口', parse)), results, info))
-  return panel
+    box('hd-stack', note('仅在浏览器读取文档，不导入凭据、示例或默认值。替换步骤会重设该步的参数和响应映射。'),
+      text, box('hd-row', file, button('解析接口', parse), button('清空文档', reset)), results, info))
+  function target(index, allowAppend) {
+    replace.textContent = '替换第 ' + (index + 1) + ' 步'
+    canAppend = allowAppend
+    append.disabled = !canAppend || options[operations.value]?.method !== 'GET'
+  }
+  return { panel, target, reset }
 }
 
 function syncPath(step) {
@@ -148,21 +175,32 @@ function syncPath(step) {
     suggest('path', name)), ...params]
 }
 
-function validate(plan) {
+function validate(chain, receiptPath) {
   const inputs = new Map()
-  function verify(step, before) {
+  function verify(step, index) {
+    const previous = chain[index - 1]
     const refs = references(step.path)
     if (!validPath(step.path) || new Set(refs).size !== refs.length) throw Error('请检查路径。每个占位符需独占一段且只出现一次。')
     const write = step.method !== 'GET'
-    if (before && (write || step.list)) throw Error('前置查询仅支持单条 GET。')
-    if (write && (plan.before || step.list)) throw Error('写操作仅支持单条响应，请关闭前置查询和列表模式。')
+    if (write && (chain.length > 1 || step.list)) throw Error('写操作仅支持独立请求和单条响应。')
+    if (step.list && index < chain.length - 1 && chain.slice(0, index).some(s => s.list))
+      throw Error('流程中只允许一个前置步骤返回列表。最后一步仍可返回列表。')
+    if (step.when) {
+      const { field, op, value, otherwise } = step.when
+      if (!previous?.outputs.some(output => output.alias === field)) throw Error('请选择有效的上一步输出作为条件字段。')
+      if (!usableText(value)) throw Error('请填写有效的条件比较值。')
+      if (numeric(op) && !decimal(value)) throw Error('大小比较请填写十进制数字。')
+      if (otherwise !== undefined && (!validPath(otherwise) ||
+          references(otherwise).sort().join(',') !== refs.sort().join(',')))
+        throw Error('备用路径必须使用与当前请求相同的路径参数，每个参数只出现一次。')
+    }
     const named = new Set()
     const compact = name => name.replace(/[_.-]/g, '').toLowerCase()
     const reserved = name => ['runid', 'idempotencykey'].includes(compact(name.split('.').at(-1)))
     const ids = ['id', compact(step.owner.id), compact(step.owner.id.split('.').at(-1))]
     const referencesId = row => ids.includes(compact(row.name))
-    if (!before && plan.before && !step.params.some(p => p.from === 'previous'))
-      throw Error('请将主请求的一个参数来源设置为「前置结果」，选择需要引用的输出。')
+    if (previous && !step.when && !step.params.some(p => p.from === 'previous'))
+      throw Error('请引用上一步输出，可将参数来源设为「前置结果」，或添加执行条件。')
     if (step.params.length > 64) throw Error('每个请求最多支持 64 个参数。')
     for (const row of step.params) {
       const key = row.in + ':' + row.name.toLowerCase()
@@ -189,11 +227,24 @@ function validate(plan) {
         if (!row.value || !namePattern.test(row.value) || !safePart(row.value)) throw Error('请填写员工输入名，仅使用英文字母、数字和下划线。')
         if (identity(row.value, step.owner) || reserved(row.value)) throw Error('身份字段、幂等键和运行编号不能作为员工填写的变量。')
         if (inputs.has(row.value) && inputs.get(row.value) !== row.type) throw Error('同名员工输入必须使用相同类型。')
+        if (!inputs.has(row.value) && [...inputs.keys()].some(key => key.toLowerCase() === row.value.toLowerCase()))
+          throw Error('请统一同名员工输入的大小写。')
         inputs.set(row.value, row.type)
         if (inputs.size > 32) throw Error('员工输入合计不能超过 32 项。')
       }
-      if (row.from === 'constant' && !row.value?.trim()) throw Error('请补充 ' + row.name + ' 的固定值。')
-      if (row.from === 'previous' && (before || !plan.before?.outputs.some(output => output.alias === row.value)))
+      if (row.from === 'constant') {
+        const { value, name, type } = row
+        if (!usableText(value)) throw Error('请补充 ' + name + ' 的固定值。')
+        if ((type === 'boolean' && !['true', 'false', '1', '0'].includes(value)) ||
+            (type === 'number' && !decimal(value)) ||
+            (type === 'integer' && (!decimal(value) || !Number.isSafeInteger(Number(value)) || String(Number(value)) !== value)))
+          throw Error(name + ' 的固定值与所选类型不符。')
+        if ((row.in === 'path' || referencesId(row)) && !/^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$/.test(value))
+          throw Error(name + ' 的固定值不符合路径段或单号格式。')
+        if (row.in === 'header' && (!/^[ -~]{1,512}$/.test(value) || value !== value.trim()))
+          throw Error(name + ' 的固定值应为不含首尾空格的可见 ASCII 文本，最多 512 个字符。')
+      }
+      if (row.from === 'previous' && !previous?.outputs.some(output => output.alias === row.value))
         throw Error('请检查 ' + row.name + ' 引用的前置查询输出别名。')
       if (['idempotencyKey', 'runId'].includes(row.from) && (!write || !['query', 'body'].includes(row.in)))
         throw Error('幂等键和运行编号仅可绑定到写操作的 Query 或 Body。')
@@ -215,16 +266,19 @@ function validate(plan) {
     if (write) {
       if (step.method !== 'POST' && !step.params.some(referencesId))
         throw Error('更新或删除时请提供与响应单号字段同名的必填参数，或使用 id。')
-      const keys = references(plan.receiptPath)
-      if (!validPath(plan.receiptPath) || new Set(keys).size !== keys.length || !keys.includes('idempotencyKey') ||
+      const keys = references(receiptPath)
+      if (!validPath(receiptPath) || new Set(keys).size !== keys.length || !keys.includes('idempotencyKey') ||
           keys.some(name => !['idempotencyKey', 'runId', 'tenantId', 'userId'].includes(name)))
         throw Error('请填写含 {idempotencyKey} 的回执 GET 路径。')
       if (!['tenant', 'user'].every(from => step.params.some(param => param.from === from)))
         throw Error('写操作必须同时绑定当前企业和当前员工。')
     }
   }
-  if (plan.before) verify(plan.before, true)
-  verify(plan.request, false)
+  if (chain.length > maxSteps) throw Error('一个流程最多支持 6 个步骤。')
+  chain.forEach((step, index) => {
+    try { verify(step, index) }
+    catch (error) { throw Object.assign(Error('第 ' + (index + 1) + ' 步 · ' + error.message), { index }) }
+  })
 }
 
 function parameterRow(row, step, previous, redraw, drop) {
@@ -237,6 +291,7 @@ function parameterRow(row, step, previous, redraw, drop) {
     delete sources.idempotencyKey
     delete sources.runId
   }
+  if (previous?.list) sources.previous = '前置结果 · 每项'
   if (!Object.hasOwn(sources, row.from)) sources[row.from] = sourceNames[row.from] + '（不可用）'
   const from = select(location + ' 参数来源', row.from, sources, value => {
     row.from = value
@@ -286,7 +341,8 @@ function responseEditor(step, fields, before, updateAliases) {
     return control
   }
   function paint() {
-    const list = !before && step.method === 'GET' ? check('列表响应', step.list, value => { step.list = value }) : null
+    const list = step.method === 'GET' ? check(before ? '列表响应 · 逐条执行后续步骤' : '列表响应', step.list,
+      value => { step.list = value }) : null
     const path = input('记录位置', step.responsePath, '留空取根对象，例如 data.records', value => { step.responsePath = value }, 256)
     const owners = box('hd-owners', ...Object.entries(ownerLabels).map(([key, caption]) =>
       label(caption, field(caption, step.owner[key], { user: 'userId', tenant: 'tenantId', id: 'id' }[key],
@@ -326,7 +382,7 @@ function responseEditor(step, fields, before, updateAliases) {
     const extract = button('替换响应映射', () => {
       try {
         const result = sampleFields(sample.value)
-        if (result.response.list && (before || step.method !== 'GET')) throw Error('请提供单条记录。')
+        if (result.response.list && step.method !== 'GET') throw Error('写操作请提供单条记录。')
         Object.assign(step, result.response)
         fields.splice(0, fields.length, ...result.fields)
         paint()
@@ -342,30 +398,163 @@ function responseEditor(step, fields, before, updateAliases) {
   return root
 }
 
-export function httpDesigner({ root, plan, onChange }) {
+function conditionEditor(step, previous, changed) {
+  const root = box('hd-stack hd-condition')
+  function draw() {
+    const rule = step.when
+    const mode = select('执行条件', !rule ? 'all' : rule.otherwise === undefined ? 'filter' : 'branch', {
+      all: '始终执行', filter: '满足条件时执行', branch: '按条件选择路径',
+    }, value => {
+      if (value === 'all') delete step.when
+      else {
+        step.when ??= { field: previous.outputs[0]?.alias ?? '', op: 'eq', value: '' }
+        if (value === 'branch') step.when.otherwise ??= ''
+        else delete step.when.otherwise
+      }
+      draw()
+      changed()
+    })
+    const line = box('hd-row', element('strong', '', '执行条件'), mode)
+    root.replaceChildren(line)
+    if (!rule) return
+    const aliases = previous.outputs.map(output => output.alias).filter(Boolean)
+    const options = { '': '选择前置别名', ...choices(aliases) }
+    if (rule.field && !aliases.includes(rule.field)) options[rule.field] = rule.field + '（已失效）'
+    const left = select('条件字段', rule.field, options, value => { rule.field = value })
+    const operator = select('条件运算', rule.op, operators, value => { rule.op = value; draw(); changed() })
+    const right = input('比较值', rule.value, numeric(rule.op) ? '例如 100' : '例如 open', value => { rule.value = value }, 4096)
+    root.append(box('hd-comparison', entry('上一步输出', left), entry('运算', operator), entry('比较值', right)))
+    const compare = numeric(rule.op) ? '按十进制数字比较。' : '按文本比较，区分大小写。'
+    if (rule.otherwise === undefined)
+      root.append(note(compare + '不匹配时跳过当前记录，不发送请求。最终以列表返回匹配结果。'))
+    else root.append(label('条件不成立时的备用路径', input('备用路径', rule.otherwise,
+      '/tenants/{tenantId}/archived', value => { rule.otherwise = value }, 2048)),
+      note(compare + '满足条件时使用上面的请求路径。两条路径共用参数、认证和响应映射。'))
+  }
+  draw()
+  return root
+}
+
+function flowTitle(step) {
+  const parts = step.path.split('/').filter(Boolean)
+  return parts.filter(p => !refPattern.test(p)).at(-1) || parts.at(-1) || '待配置'
+}
+
+export function httpDesigner({ root, plan, onChange, onDocument }) {
   const area = box('hd')
   const steps = box('hd-stack')
   const notice = note('')
   notice.setAttribute('role', 'status')
   const overview = box('hd-row hd-summary')
-  let request, before, receiptPath, enabled, mainRefresh
+  const outline = box('hd-outline')
+  const heading = element('strong', 'hd-kicker')
+  const summary = note('')
+  const diagnostic = note('')
+  diagnostic.setAttribute('role', 'status')
+  const rail = box('hd-flow hd-stack', box('hd-row', heading, summary), outline, diagnostic)
+  let chain, selected, receiptPath, legacy
   const fields = new WeakMap()
+  const locations = new WeakMap()
+
   function changed(notify = true) {
-    const chain = enabled ? [before, request] : [request]
     const names = [...new Set(chain.flatMap(step => step.params.filter(p => p.from === 'input' && p.value).map(p => p.value)))]
     overview.replaceChildren(element('strong', '', '员工填写'), ...(names.length ? names.map(key => element('code', '', key)) : [note('无需额外输入')]))
+    const write = chain[0].method !== 'GET'
+    const many = chain.some(s => s.list || (s.when && s.when.otherwise === undefined))
+    const limit = chain.length > 1 ? ' · 最多 24 次调用，任一步失败即停止' : ''
+    heading.textContent = write ? '写入请求' : '查询流程 · ' + chain.length + ' / ' + maxSteps
+    summary.textContent = write ? '独立提交，审批后执行' : '返回' + (many ? '列表' : '单条记录') + limit
+    docs.target(selected, !write && chain.length < maxSteps && !!chain[0].path)
+    let issue
+    try { validate(chain, receiptPath) } catch (error) { issue = error }
+    const empty = chain.length === 1 && !chain[0].path && !chain[0].params.length
+    diagnostic.textContent = empty ? '可先从 OpenAPI 导入接口，也可直接填写请求路径。' : issue?.message ?? ''
+    diagnostic.classList.toggle('hd-error', !empty && !!issue)
+    chain.forEach((step, i) => {
+      const branch = !step.when ? '' : step.when.otherwise === undefined ? ' · 过滤' : ' · 分支'
+      const shape = step.list && i < chain.length - 1 ? '逐项执行' : step.list ? '列表' : '单条'
+      const name = flowTitle(step)
+      const action = outline.children[i]
+      action.title = step.method + ' ' + step.path
+      action.setAttribute('aria-pressed', String(i === selected))
+      action.setAttribute('aria-label', '第 ' + (i + 1) + ' 步 ' + action.title)
+      action.classList.toggle('hd-invalid', !empty && issue?.index === i)
+      action.querySelector('strong').textContent = name
+      action.querySelector('small').textContent = step.method + ' · ' + shape + branch
+    })
     if (notify) onChange?.()
   }
-  function redraw() {
-    const chain = check('先执行一次 GET 查询', enabled, value => {
-      enabled = value
-      before ??= blank()
+
+  function insert(index, value = blank()) {
+    if (chain.length >= maxSteps || chain[0].method !== 'GET' || value.method !== 'GET')
+      throw Error('查询流程最多支持 6 个 GET 步骤，写入须独立配置。')
+    chain.splice(index, 0, value)
+    selected = index
+  }
+
+  function redraw(notify = true) {
+    const step = chain[selected]
+    // Keep navigation buttons in place when a field loses focus just before a click.
+    outline.replaceChildren(...chain.map((_, i) => {
+      const action = button('', () => {
+        selected = i
+        redraw(false)
+        outline.children[i].focus()
+      }, 'hd-node')
+      action.append(element('span', 'hd-ordinal', String(i + 1).padStart(2, '0')),
+        box('hd-caption', element('strong', ''), element('small', '')))
+      return action
+    }))
+    const write = step.method !== 'GET'
+    const last = selected === chain.length - 1
+    const controls = box('hd-row hd-toolbar', element('strong', 'hd-kicker',
+      '第 ' + (selected + 1) + ' 步 · ' + (last ? '主请求' : '前置查询')))
+    let pendingDelete = false
+    function update(command) {
+      command()
+      notice.textContent = '步骤已更新，请核对每一步引用的前置结果和条件。'
       redraw()
-      changed()
-    })
-    const write = request.method !== 'GET'
-    chain.hidden = write && !enabled
-    steps.replaceChildren(chain, ...(enabled ? [editor(before, true)] : []), editor(request, false))
+      outline.children[selected].focus()
+    }
+    function tool(label, disabled, action) {
+      const control = button(label, () => update(action), 'hd-action')
+      control.disabled = disabled
+      controls.append(control)
+    }
+    function move(delta) {
+      const [step] = chain.splice(selected, 1)
+      selected += delta
+      chain.splice(selected, 0, step)
+    }
+    if (!write) {
+      const full = chain.length >= maxSteps
+      tool('＋ 前插 GET', full, () => insert(selected))
+      tool('＋ 后接 GET', full, () => insert(selected + 1))
+      if (chain.length > 1) {
+        tool('前移', !selected, () => move(-1))
+        tool('后移', last, () => move(1))
+        const cancel = button('取消', () => {
+          pendingDelete = false
+          cancel.hidden = true
+          remove.textContent = '删除'
+        }, 'hd-action')
+        cancel.hidden = true
+        const remove = button('删除', () => {
+          if (!pendingDelete) {
+            pendingDelete = true
+            cancel.hidden = false
+            remove.textContent = '确认删除第 ' + (selected + 1) + ' 步'
+            return
+          }
+          update(() => {
+            chain.splice(selected, 1)
+            selected = Math.min(selected, chain.length - 1)
+          })
+        }, 'hd-action hd-remove-step')
+        controls.append(remove, cancel)
+      }
+    }
+    steps.replaceChildren(editor(step, controls))
     if (write) {
       const path = input('回执 GET 路径', receiptPath, '/receipts/{idempotencyKey}', value => { receiptPath = value }, 2048)
       steps.append(box('hd-stack hd-warning', element('strong', '', '写入审批与回执'),
@@ -373,18 +562,21 @@ export function httpDesigner({ root, plan, onChange }) {
         label('回执 GET 路径', path),
         note('路径中必须有 {idempotencyKey}，还可用 {tenantId}、{userId} 和 {runId}。写入响应及查回的回执顶层需包含原 idempotencyKey、runId 和完成标志 status = completed，业务结果使用相同映射。')))
     }
+    changed(notify)
   }
-  function editor(step, first) {
+
+  function editor(step, controls) {
     const panel = box('hd-step hd-stack')
-    let active = ['body', 'query', 'path', 'header'].find(key => step.params.some(row => row.in === key)) ?? 'path'
+    const previous = chain[selected - 1]
+    let active = locations.get(step) ?? ['body', 'query', 'path', 'header'].find(key => step.params.some(row => row.in === key)) ?? 'path'
     const method = select('请求方法', step.method, choices(methods), value => {
       step.method = value
       if (value !== 'GET') step.list = false
+      if (value === 'GET' && !step.params.some(row => row.in === 'body')) locations.delete(step)
       redraw()
-      changed()
     })
-    method.disabled = first
-    const path = input(first ? '前置查询路径' : '主请求路径', step.path,
+    method.disabled = chain.length > 1
+    const path = input(selected < chain.length - 1 ? '前置查询路径' : '主请求路径', step.path,
       '/tenants/{tenantId}/tickets/{ticketId}', value => {
         step.path = value
         syncPath(step)
@@ -401,7 +593,7 @@ export function httpDesigner({ root, plan, onChange }) {
     })
     const empty = note('')
     const buttons = Object.fromEntries(Object.keys(sections).map(key =>
-      [key, button('', () => { active = key; paint() }, 'hd-tab')]))
+      [key, button('', () => { active = key; locations.set(step, key); paint() }, 'hd-tab')]))
     tabs.append(...Object.values(buttons))
     function counts() {
       for (const [key, tab] of Object.entries(buttons)) {
@@ -419,50 +611,94 @@ export function httpDesigner({ root, plan, onChange }) {
       add.hidden = active === 'path' || (active === 'body' && step.method === 'GET')
       add.disabled = step.params.length >= 64
       add.textContent = '＋ ' + sections[active] + ' 参数'
-      rows.replaceChildren(...visible.map(row => parameterRow(row, step, !first && enabled ? before : null, paint,
+      rows.replaceChildren(...visible.map(row => parameterRow(row, step, previous, paint,
         () => { step.params.splice(step.params.indexOf(row), 1); paint() })))
     }
-    if (!first) mainRefresh = paint
     paint()
     if (!fields.has(step)) fields.set(step, [])
-    panel.append(element('strong', 'hd-kicker', first ? '01   前置查询 · 单条' : enabled ? '02   主请求' : '主请求'),
-      box('hd-url', method, path), tabs, hint, empty, rows, box('hd-row', add),
-      responseEditor(step, fields.get(step), first, () => { if (first) mainRefresh() }))
+    panel.append(controls, box('hd-url', method, path))
+    if (previous) {
+      const aliases = previous.outputs.map(output => output.alias).filter(Boolean)
+      const match = button('绑定同名输入', () => {
+        const matches = step.params.filter(p => p.from === 'input' && aliases.includes(p.name))
+        if (!matches.length) {
+          feedback.textContent = '没有与上一步输出同名的员工输入，请手动选择前置结果。'
+          return
+        }
+        for (const row of matches) {
+          row.from = 'previous'
+          row.value = row.name
+          row.required = true
+        }
+        active = matches[0].in
+        locations.set(step, active)
+        paint()
+        feedback.textContent = '已绑定 ' + matches.map(p => p.name).join('、') + '，请核对类型和用途。'
+        changed()
+      })
+      match.disabled = !aliases.length
+      const feedback = note('')
+      const bindings = box('hd-row hd-summary', element('strong', '',
+        '第 ' + selected + ' 步输出' + (previous.list ? ' · 逐项传入' : '')),
+        ...aliases.map(alias => element('code', '', alias)),
+        aliases.length ? match : note('请先配置上一步的输出别名。'))
+      panel.append(bindings, feedback, conditionEditor(step, previous, changed))
+    } else if (step.when) {
+      panel.append(box('hd-row hd-warning', note('第一步不能引用前置条件。请调整顺序或移除此条件。'),
+        button('移除执行条件', () => { delete step.when; redraw() })))
+    }
+    panel.append(tabs, hint, empty, rows, box('hd-row', add),
+      responseEditor(step, fields.get(step), selected < chain.length - 1, changed))
     return panel
   }
-  const docs = importer(({ step, fields: names, warnings }, first) => {
-    if (first && (step.method !== 'GET' || step.list || request.method !== 'GET'))
-      throw Error('只有 GET 主请求可以添加单条 GET 前置查询。')
-    if (!first && enabled && step.method !== 'GET') throw Error('导入写操作前请先关闭前置查询。')
+
+  const docs = importer(({ step, fields: names, warnings }, after) => {
+    if (chain.length > 1 && step.method !== 'GET') throw Error('多步查询仅支持 GET。请单独为写操作新建连接器。')
+    if (!validPath(step.path)) throw Error('路径必须由固定段和独占路径段的参数组成。')
     syncPath(step)
     fields.set(step, names)
-    if (first) { before = step; enabled = true }
-    else { request = step; receiptPath = '' }
-    notice.textContent = ['已导入，请核对身份绑定、归属与输出。', ...warnings].join(' ')
+    if (after) insert(chain.length, step)
+    else {
+      chain[selected] = step
+      receiptPath = ''
+    }
+    notice.textContent = ['已导入第 ' + (selected + 1) + ' 步，请核对参数、归属与输出。', ...warnings].join(' ')
     redraw()
-    changed()
-  })
+  }, onDocument)
+
   function load(value) {
-    const initialized = !!request
+    const initialized = !!chain
     const copy = structuredClone(value ?? { request: blank() })
-    request = copy.request
-    before = copy.before
-    enabled = !!before
+    if (copy.before && copy.steps) throw Error('不能同时使用两种前置查询格式。')
+    legacy = !!copy.before
+    chain = [...(copy.steps ?? (legacy ? [copy.before] : [])), copy.request]
+    selected = 0
     receiptPath = copy.receiptPath ?? ''
     notice.textContent = ''
-    redraw()
-    changed(initialized)
+    docs.reset()
+    redraw(initialized)
   }
   function read() {
-    const result = { ...(enabled && { before }), request, ...(request.method !== 'GET' && { receiptPath }) }
-    validate(result)
+    try { validate(chain, receiptPath) }
+    catch (error) {
+      if (error.index !== undefined) {
+        selected = error.index
+        redraw(false)
+        outline.children[selected].focus()
+      }
+      throw error
+    }
+    const request = chain.at(-1)
+    const result = { request, ...(request.method !== 'GET' && { receiptPath }) }
+    if (legacy && chain.length === 2 && !chain[0].list && !request.when) result.before = chain[0]
+    else if (chain.length > 1) result.steps = chain.slice(0, -1)
     return structuredClone(result)
   }
   // Changes from native controls bubble after each state update. Also account for row add/remove clicks.
   steps.addEventListener('input', event => { if (event.target.tagName === 'INPUT') changed() })
-  steps.addEventListener('change', changed)
+  steps.addEventListener('change', () => changed())
   steps.addEventListener('click', event => { if (event.target.closest('.hd-remove, .compact')) changed() })
-  area.append(docs, notice, steps, overview)
+  area.append(docs.panel, notice, rail, steps, overview)
   root.replaceChildren(area)
   load(plan)
   return { read, load }

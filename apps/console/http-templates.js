@@ -50,7 +50,22 @@ function write(method, resource, fields, outputs) {
   }
 }
 
+function ticketDetails() {
+  const { before, request: list } = tickets(true)
+  return {
+    steps: [before, list],
+    request: {
+      method: 'GET', path: prefix + '/tickets/{id}/priority',
+      params: [...scope(), { in: 'path', name: 'id', from: 'previous', value: 'id', type: 'string', required: true }],
+      when: { field: 'priority', op: 'eq', value: 'high', otherwise: prefix + '/tickets/{id}/standard' },
+      responsePath: 'data', list: false, owner: owner(),
+      outputs: [output('id'), output('title'), output('channel'), output('amount', 'number')],
+    },
+  }
+}
+
 export const httpTemplates = [
+  template('ticket_details', '工单分级处理', '客户服务', '查当前客户 → 筛选工单列表 → 逐单按优先级选择详情接口。留空查看两种通道。', ticketDetails()),
   template('tickets', '工单列表', '客户服务', '按状态和优先级筛选本人记录。可试填 open 和 high。', tickets()),
   template('customer_tickets', '客户工单联查', '客户服务', '先查本人当前客户，再按客户编号、状态和优先级查询工单。', tickets(true)),
   template('create_ticket', '创建工单', '客户服务', '填写工单标题，批准后返回工单号与受理状态。',

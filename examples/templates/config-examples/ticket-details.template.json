@@ -1,0 +1,192 @@
+{
+  "format": "dsh.http-template/1",
+  "name": "工单分级处理",
+  "revision": "90f1278c03ef078e35d4098b",
+  "plan": {
+    "steps": [
+      {
+        "method": "GET",
+        "path": "/tenants/{tenantId}/employees/{employeeId}/current-customer",
+        "params": [
+          {
+            "in": "path",
+            "name": "tenantId",
+            "from": "tenant",
+            "type": "string",
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "employeeId",
+            "from": "user",
+            "type": "string",
+            "required": true
+          }
+        ],
+        "responsePath": "data",
+        "list": false,
+        "owner": {
+          "tenant": "tenantId",
+          "user": "employeeId",
+          "id": "id"
+        },
+        "outputs": [
+          {
+            "field": "customerId",
+            "alias": "customerId",
+            "transform": "string"
+          }
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/tenants/{tenantId}/employees/{employeeId}/tickets",
+        "params": [
+          {
+            "in": "path",
+            "name": "tenantId",
+            "from": "tenant",
+            "type": "string",
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "employeeId",
+            "from": "user",
+            "type": "string",
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "customerId",
+            "from": "previous",
+            "value": "customerId",
+            "type": "string",
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "from": "input",
+            "value": "status",
+            "type": "string",
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "priority",
+            "from": "input",
+            "value": "priority",
+            "type": "string",
+            "required": false
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "from": "constant",
+            "value": "",
+            "type": "string",
+            "required": true
+          }
+        ],
+        "responsePath": "data.records",
+        "list": true,
+        "owner": {
+          "tenant": "tenantId",
+          "user": "employeeId",
+          "id": "id"
+        },
+        "outputs": [
+          {
+            "field": "id",
+            "alias": "id",
+            "transform": "keep"
+          },
+          {
+            "field": "status",
+            "alias": "status",
+            "transform": "upper"
+          },
+          {
+            "field": "priority",
+            "alias": "priority",
+            "transform": "keep"
+          },
+          {
+            "field": "customer.name",
+            "alias": "customerName",
+            "transform": "trim"
+          },
+          {
+            "field": "customerId",
+            "alias": "customerId",
+            "transform": "keep"
+          }
+        ]
+      }
+    ],
+    "request": {
+      "method": "GET",
+      "path": "/tenants/{tenantId}/employees/{employeeId}/tickets/{id}/priority",
+      "when": {
+        "field": "priority",
+        "op": "eq",
+        "value": "",
+        "otherwise": "/tenants/{tenantId}/employees/{employeeId}/tickets/{id}/standard"
+      },
+      "params": [
+        {
+          "in": "path",
+          "name": "tenantId",
+          "from": "tenant",
+          "type": "string",
+          "required": true
+        },
+        {
+          "in": "path",
+          "name": "employeeId",
+          "from": "user",
+          "type": "string",
+          "required": true
+        },
+        {
+          "in": "path",
+          "name": "id",
+          "from": "previous",
+          "value": "id",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "responsePath": "data",
+      "list": false,
+      "owner": {
+        "tenant": "tenantId",
+        "user": "employeeId",
+        "id": "id"
+      },
+      "outputs": [
+        {
+          "field": "id",
+          "alias": "id",
+          "transform": "keep"
+        },
+        {
+          "field": "title",
+          "alias": "title",
+          "transform": "keep"
+        },
+        {
+          "field": "channel",
+          "alias": "channel",
+          "transform": "keep"
+        },
+        {
+          "field": "amount",
+          "alias": "amount",
+          "transform": "number"
+        }
+      ]
+    }
+  }
+}

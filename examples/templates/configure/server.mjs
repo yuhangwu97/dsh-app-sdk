@@ -20,9 +20,10 @@ const profile = z.strictObject({
   mode: z.enum(['local', 'production']), tenant: id, admin: id, port, appPort: port,
   origin: z.string(), publishOrigin: z.string(), sso: z.unknown().optional(),
   connectorOrigins: z.array(z.string().max(2048)).max(64).optional(),
+  connectorIssuers: z.array(z.strictObject({ origin: z.string().max(2048), endpoint: z.string().max(1024) })).max(64).optional(),
 })
 const input = z.strictObject({
-  app: id, user: id, profile: profile.optional(), source: z.record(z.string(), z.unknown()).optional(),
+  app: id, user: id, onlineOnly: z.literal(true).optional(), profile: profile.optional(), source: z.record(z.string(), z.unknown()).optional(),
   route: z.record(z.string(), z.unknown()).optional(), existingRoute: id.optional(),
   budget: z.record(z.string(), z.unknown()).optional(),
   connector: z.record(z.string(), z.unknown()).optional(),
@@ -67,8 +68,14 @@ function overview() {
 }
 
 function prepare(value) {
-  const { app, user, profile: p, source, route, existingRoute, budget, connector } = input.parse(value)
-  if (!!current === !!p || (source ? !!route === !!existingRoute : !connector || route || existingRoute || budget)) fail('请重新打开向导，核对实例和路由。')
+  const { app, user, onlineOnly, profile: p, source, route, existingRoute, budget, connector } = input.parse(value)
+  if (!!current === !!p) fail('请重新打开向导，核对实例和路由。')
+  if (onlineOnly) {
+    if (!p?.connectorOrigins?.length || source || route || existingRoute || budget || connector)
+      fail('在线设计仅适用于首次设置可信来源和应用准入。')
+  } else if (source ? !!route === !!existingRoute : !connector || route || existingRoute || budget) {
+    fail('请重新打开向导，核对实例和路由。')
+  }
   const { tenant, admin, mode } = current?.settings ?? p
   const local = mode === 'local'
   if (user === admin || (local && user !== 'employee') || admin === 'employee')
@@ -118,11 +125,16 @@ function prepare(value) {
       ...connectors.filter(row => row.kind === 'openapi').map(row => new URL(row.baseURL).origin),
     ])]
   }
+  if (data.modelManagement && p?.connectorIssuers?.length) {
+    if (p.connectorIssuers.some(rule => !data.modelManagement.connectorOrigins?.includes(rule.origin)))
+      fail('独立 OAuth2 服务的业务来源须先加入在线连接器许可范围。')
+    data.modelManagement.connectorIssuers = p.connectorIssuers
+  }
   const previous = Object.hasOwn(data.grants, user) ? data.grants[user] : []
   data.grants = { ...data.grants, [user]: [...new Set([...previous, app])] }
   validate(settings, sessions)
   return { settings, sessions, ports: p, result: {
-    tenant, app, user, mode, hosts: data.modelManagement?.connectorOrigins, ref: source?.ref, route: route?.id ?? existingRoute, connector: connector?.id,
+    tenant, app, user, mode, onlineOnly, issuers: data.modelManagement?.connectorIssuers, hosts: data.modelManagement?.connectorOrigins, ref: source?.ref, route: route?.id ?? existingRoute, connector: connector?.id,
   } }
 }
 

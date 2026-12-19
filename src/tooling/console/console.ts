@@ -11,7 +11,8 @@ import { apiKeyAction, apiKeyId, apiKeyList, apiKeyStore, changeKey, readKey, re
 export type { ConsoleApiKeyAction } from './keys.js'
 import type { StudioConnectorBinding } from './connectors.js'
 import { connectorCommand, connectorControl } from './connector-control.js'
-import { FinalHttpRefusal } from '../../connectors/http-plan.js'
+import type { ConnectorSources } from './connector-sources.js'
+import { FinalHttpRefusal, httpList } from '../../connectors/http-plan.js'
 import { formFields, httpInput, type HttpBinding } from './connector-http.js'
 import { connectorWrites, type WriteRequest } from './connector-writes.js'
 import type { ReceiptConnectorContext } from '../../connectors/receipt-connector.js'
@@ -267,7 +268,7 @@ function checkedReport(input: unknown) {
 }
 
 /** One store-bound tenant. Only the trusted backend may bootstrap or supply a principal. */
-export function createEnterpriseConsole(options: { tenant: string; store: CheckpointStore; studio?: StudioOptions; providers?: readonly StudioProvider[]; modelManagement?: ModelManagementOptions; templateRecipients?: readonly string[]; apiKeys?: boolean; vectors?: LibraryVectorOptions; webhooks?: StudioWebhooks; localWebhookReceiver?: boolean; connectors?: readonly StudioConnectorBinding[]; demoConnectors?: boolean; connectorDemoKey?: string; connectorAllow?: (principal: Principal, app: string, signal: AbortSignal) => boolean | Promise<boolean> }) {
+export function createEnterpriseConsole(options: { tenant: string; store: CheckpointStore; studio?: StudioOptions; providers?: readonly StudioProvider[]; modelManagement?: ModelManagementOptions; templateRecipients?: readonly string[]; apiKeys?: boolean; vectors?: LibraryVectorOptions; webhooks?: StudioWebhooks; localWebhookReceiver?: boolean; connectors?: readonly StudioConnectorBinding[]; demoConnectors?: boolean; connectorDemoKey?: string; connectorSources?: ConnectorSources; connectorAllow?: (principal: Principal, app: string, signal: AbortSignal) => boolean | Promise<boolean> }) {
   const keysEnabled = options.apiKeys === true
   const tenant = valid(id, options.tenant)
   const targets = valid(recipients, options.templateRecipients ?? [])
@@ -369,7 +370,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     }
     await check()
     if (requestId === undefined) return { name: row.name, method: row.plan.request.method, revision: release,
-      fields: formFields(row.plan), list: row.plan.request.list }
+      fields: formFields(row.plan), list: httpList(row.plan) }
     const value = await writes.status(who, app, requestId, check)
     await check()
     return { requestId, status: value.status, runId: value.runId,
@@ -581,7 +582,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         return data
       }
       const snapshot = await checkAccess()
-      const { plugin, app, dryRun } = control.pending(snapshot, cmd.id)
+      const { plugin, app, dryRun, trace } = control.pending(snapshot, cmd.id)
       if (dryRun && !snapshot.members.some(m => m.id === cmd.user && m.role === 'member')) deny()
       const value = await plugin.execute({
         principal: { tenant, user: cmd.user }, app, input: cmd.input,
@@ -594,7 +595,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         if (user.role !== 'admin' || data.version !== cmd.version) conflict()
         record(data, user.id, 'connectorProbe', cmd.id)
       }, guard)
-      return { ok: true, version, dryRun, count: dryRun ? 0 : Array.isArray(row?.items) ? row.items.length : 1 }
+      return { ok: true, version, dryRun, ...(trace?.length && { trace }), count: dryRun ? 0 : Array.isArray(row?.items) ? row.items.length : 1 }
     }
     const version = await write(who, (data, user) => {
       if (user.role !== 'admin') deny()

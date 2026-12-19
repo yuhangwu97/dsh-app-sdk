@@ -3,7 +3,7 @@ const verbs = { approve: '批准并执行', reject: '拒绝申请', reconcile: '
 
 function inputFields(plan) {
   const fields = new Map()
-  for (const step of [plan.before, plan.request]) for (const p of step?.params ?? []) {
+  for (const step of [...(plan.steps ?? [plan.before]), plan.request]) for (const p of step?.params ?? []) {
     if (p.from === 'input') fields.set(p.value, { ...p, required: p.required || !!fields.get(p.value)?.required })
   }
   return [...fields.values()]

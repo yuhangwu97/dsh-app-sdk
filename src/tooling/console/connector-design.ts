@@ -4,6 +4,8 @@ import { requireDsh } from '../../runtime/dsh-dependencies.js'
 import { searchPlugins } from '../plugins/catalog.js'
 import { AppError } from '../../contracts/errors.js'
 import { inspectConnectorApi, previewMappedRecord } from '../../connectors/index.js'
+import { httpPlan, httpSteps } from '../../connectors/http-plan.js'
+import { sensitiveMappingKey } from '../../connectors/openapi.js'
 
 const text = z.string().min(1).max(1024 * 1024)
 const subject = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
@@ -51,9 +53,43 @@ const listSample = {
   } } },
 }
 
+// A template is an unbound request layout. No service origin, access policy,
+// application ID, credential source or business literal crosses this boundary.
+const portable = z.strictObject({
+  format: z.literal('dsh.http-template/1'),
+  name: z.string().trim().min(1).max(60).regex(/^[^\p{C}]+$/u),
+  revision: z.string().regex(/^[0-9a-f]{24}$/),
+  plan: httpPlan,
+})
+
+function httpTemplate(input: unknown) {
+  const { document } = z.object({ document: text }).parse(input)
+  if (Buffer.byteLength(document) > 256 * 1024) throw new AppError('QUOTA_EXCEEDED')
+  // Substitute only explicit empty slots during validation. '1' is valid
+  // for every scalar type, including path IDs and numeric comparisons.
+  const template = portable.parse(JSON.parse(document, (_, item) => {
+    if (item && typeof item === 'object' && (item.from === 'constant' || Object.hasOwn(item, 'op'))) {
+      if (item.value !== '') throw new AppError('INVALID_INPUT')
+      item.value = '1'
+    }
+    return item
+  }))
+  const paths = [template.plan.receiptPath]
+  for (const step of httpSteps(template.plan)) {
+    paths.push(step.path, step.when?.otherwise)
+    if (step.when) step.when.value = ''
+    for (const param of step.params) if (param.from === 'constant') param.value = ''
+  }
+  if (/:\/\/|(?:^|\s)(?:basic|bearer)\s/i.test(template.name) ||
+      paths.some(path => path?.split('/').some(segment => sensitiveMappingKey(segment))))
+    throw new AppError('INVALID_INPUT')
+  return { template }
+}
+
 /** Offline by construction. No endpoint, credentials, URL import or tool execution. */
 export function designConnector(method: string, input: unknown) {
   try {
+    if (method === 'httpTemplate') return httpTemplate(input)
     if (method === 'dshMarket') {
       const { document } = z.object({ document: text.optional() }).parse(input)
       const catalog = searchPlugins()

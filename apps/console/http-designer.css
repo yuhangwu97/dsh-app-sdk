@@ -1,3 +1,4 @@
+.cx-designer.cx-http { background: white; color: var(--ink) }
 .hd {
   --hd-surface: #f6faf8;
   --hd-border: #d8e5e0;
@@ -23,6 +24,24 @@
 .hd .hd-error { color: #9c3c2f }
 .hd .hd-import,.hd .hd-step { border: 1px solid var(--hd-border); border-radius: 12px; padding: 14px }
 .hd .hd-import { background: var(--hd-surface); color: var(--green) }
+.hd .hd-flow { border: 1px solid var(--hd-border); border-radius: 12px; padding: 12px; background: var(--hd-surface) }
+.hd .hd-outline { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(142px,100%),1fr)); gap: 9px }
+.hd .hd-node { display: grid; grid-template-columns: auto minmax(0,1fr); text-align: left; padding: 9px; gap: 8px;
+  background: white; border: 1px solid var(--hd-border); color: var(--deep); white-space: normal }
+.hd .hd-node:hover { border-color: var(--green) }
+.hd .hd-node[aria-pressed=true] { background: var(--pale); border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green) }
+.hd .hd-ordinal { color: var(--muted); font: 600 12px/26px ui-monospace,monospace; width: 26px; text-align: center;
+  background: var(--hd-surface); border-radius: 50% }
+.hd .hd-node[aria-pressed=true] .hd-ordinal { background: var(--green); color: white }
+.hd .hd-node.hd-invalid .hd-ordinal { color: #882d24; background: #fce4da }
+.hd .hd-caption strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.hd .hd-caption small { font-size: 11px; overflow-wrap: anywhere }
+.hd .hd-row.hd-toolbar { gap: 6px }
+.hd .hd-action { font-size: 12px; border-radius: 7px; color: var(--green); padding: 5px 9px }
+.hd .hd-remove-step { color: #94382a }
+.hd .hd-condition { padding: 10px 12px; border: 1px solid var(--hd-border); border-radius: 8px }
+.hd .hd-condition .hd-row > select { flex: 0 1 188px; padding-block: 6px }
+.hd .hd-comparison { display: grid; grid-template-columns: 1fr .8fr 1.2fr; gap: 8px }
 .hd details > summary { color: var(--green); cursor: pointer; font-weight: 600 }
 .hd details[open] > summary { margin-bottom: 10px }
 .hd .hd-step { gap: 10px }
@@ -52,13 +71,16 @@
 .hd .hd-summary code { background: white; padding: 2px 6px; border-radius: 5px; overflow-wrap: anywhere }
 @media (max-width: 745px) {
   .hd .hd-param,.hd .hd-output { grid-template-columns: repeat(2,minmax(0,1fr)) }
-  .hd .hd-owners { grid-template-columns: 1fr }
+  .hd .hd-owners,.hd .hd-comparison { grid-template-columns: 1fr }
   .hd .hd-url { grid-template-columns: 95px minmax(0,1fr) }
   .hd .hd-row > select,.hd .hd-row > input { flex-basis: 100% }
   .hd .hd-tab { font-size: 12px; padding: 7px 6px }
   .hd .hd-import,.hd .hd-step { padding: 10px }
 }
 @media (max-width: 420px) {
+  .hd .hd-outline { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .hd .hd-node { grid-template-columns: 1fr; gap: 4px }
+  .hd .hd-toolbar .hd-kicker { width: 100% }
   .hd .hd-url { grid-template-columns: 1fr }
   .hd .hd-tab { flex: 1 1 41% }
 }

@@ -42,7 +42,7 @@ npm start -- purchase
 
 | 你想做什么 | 从这里开始 |
 | --- | --- |
-| 接入模型或已有业务 API | [模型网关](docs/model-gateway.zh-CN.md) · [业务连接器](docs/connector-market.zh-CN.md) · [OpenAPI 工具](docs/openapi-tools.md) |
+| 接入模型或已有业务 API | [模型网关](docs/model-gateway.zh-CN.md) · [业务连接器](docs/connector-market.zh-CN.md) · [HTTP 认证与编排](docs/http-actions.zh-CN.md) · [OpenAPI 工具](docs/openapi-tools.md) |
 | 让多个实例安全处理同一笔申请 | [工具审批](docs/tool-approval.md) · [回执契约](docs/business-receipt-connector.md) · [Go 与 Python 联调](docs/artifact-registry.md) |
 | 管理预算与费用 | [模型成本账本](docs/model-ledger.zh-CN.md) · [对账接口](docs/model-costs.openapi.json) |
 

@@ -6,8 +6,36 @@ const matches = (values, terms) => {
   const text = values.join(' ').toLowerCase()
   return terms.every(term => text.includes(term))
 }
+const stepsOf = plan => [...(plan.steps ?? (plan.before ? [plan.before] : [])), plan.request]
+const format = 'dsh.http-template/1'
+// Reject settings files and literal values locally, before sending the
+// candidate to the workbench. The server still validates the entire plan.
+const fileKeys = new Set(('format name revision plan before steps request receiptPath method path when field op value ' +
+  'otherwise params in from type required responsePath list owner tenant user id outputs alias transform').split(' '))
+function readTemplate(document) {
+  const data = JSON.parse(document, (_, item) => {
+    if (item && typeof item === 'object' && !Array.isArray(item)) {
+      if (Object.keys(item).some(key => !fileKeys.has(key))) throw Error('FORMAT')
+      if (item.value !== undefined && item.value !== '' &&
+          (!['previous', 'input'].includes(item.from) || !/^[a-zA-Z_][a-zA-Z0-9_]{0,62}$/.test(item.value)))
+        throw Error('LITERAL')
+    }
+    return item
+  })
+  if (data?.format !== format) throw Error('FORMAT')
+  return JSON.stringify(data)
+}
 
-export function openHttpMarket({ node, button, showDialog, designConnector, apply }) {
+function portable({ name, revision, plan }) {
+  const copy = structuredClone(plan)
+  for (const step of stepsOf(copy)) {
+    for (const p of step.params) if (p.from === 'constant') p.value = ''
+    if (step.when) step.when.value = ''
+  }
+  return { format, name, revision, plan: copy }
+}
+
+export function openHttpMarket({ node, button, showDialog, designConnector, apply, vault = [] }) {
   const box = (cls, ...children) => node('div', cls, ...children)
   const caption = text => node('small', '', text)
   const dialog = node('dialog', 'hm')
@@ -21,8 +49,9 @@ export function openHttpMarket({ node, button, showDialog, designConnector, appl
   const results = box('hm-results')
   const count = caption('')
   count.setAttribute('role', 'status')
-  const templates = button('业务接口模板', () => switchTo(false))
-  const plugins = button('DSH 插件目录', () => switchTo(true))
+  const templates = button('业务接口模板', () => switchTo('builtin'))
+  const privateTab = button('企业私有模板', () => switchTo('private'))
+  const plugins = button('DSH 插件目录', () => switchTo('plugins'))
   const close = button('关闭', () => dialog.close(), 'compact', 'close')
   const info = caption('内置模板使用示例接口。选择后可修改路径、参数和响应，再绑定实际服务与凭据。')
   const notice = caption('')
@@ -40,26 +69,131 @@ export function openHttpMarket({ node, button, showDialog, designConnector, appl
     box('hm-line', node('strong', '', '导入 DSH 索引'), file, reset, management),
     caption('可选 DSH format 1 JSON，最大 1 MiB。文档发往当前工作台校验，仅读取目录信息，不访问索引中的网址。请勿上传凭据。'),
     caption('仅标记包名、版本和来源匹配的预置条目。安装与授权状态请到插件管理中心核对。'), notice)
+  const local = vault.filter(row => row.live?.config.plan).map(({ id, live, draft }) => ({
+    id, revision: live.revision, name: live.config.name, plan: live.config.plan,
+    category: live.config.plan.request.method === 'GET' ? '查询' : '写入',
+    summary: '在线版本 ' + live.revision + (draft ? ' · 另有未发布草稿' : ''),
+  }))
+  const upload = node('input')
+  upload.type = 'file'
+  upload.accept = '.json,application/json'
+  upload.setAttribute('aria-label', '选择 HTTP 模板 JSON')
+  const transferStatus = caption('')
+  transferStatus.setAttribute('role', 'status')
+  const transfer = box('hm-source',
+    box('hm-line', node('strong', '', '导入 HTTP 模板'), upload, caption(format + ' · 最大 256 KiB')),
+    caption('本企业已发布的 HTTP 连接器可直接另存。导入文件会发往当前工作台校验，请勿上传含凭据的文件。'),
+    transferStatus)
+  let viewingPrivate = false
+  let transferGeneration = 0
   let viewingPlugins = false
   let generation = 0
   let entries
   let limit = 24
   let loading = false
 
+  function preview(template, mode) {
+    transferGeneration++
+    transferStatus.textContent = ''
+    const { name, revision, plan } = template
+    const exporting = mode === 'export'
+    const importing = mode === 'import'
+    const title = exporting ? '导出模板' : importing ? '导入模板预览' : '另存为新连接器'
+    const review = node('dialog', 'hm hm-review-dialog')
+    review.setAttribute('aria-label', title)
+    const cancel = button('返回', () => review.close(), 'compact')
+    const steps = stepsOf(plan)
+    const content = box('hm-results')
+    for (const [i, step] of steps.entries()) {
+      const fixed = step.params.filter(p => p.from === 'constant').map(p => p.in + ' · ' + p.name)
+      content.append(box('hm-step',
+        node('code', '', (i + 1) + '. ' + step.method + ' ' + step.path),
+        step.when ? caption('条件 · ' + step.when.field + ' ' + step.when.op +
+          (step.when.otherwise ? '，否则请求 ' + step.when.otherwise : '，不匹配时跳过')) : null,
+        fixed.length ? caption('固定参数 · ' + fixed.join('、')) : null,
+        caption('输出 · ' + step.outputs.map(o => o.alias).join('、'))))
+    }
+    if (plan.receiptPath) content.append(node('code', 'hm-step', '回执 · GET ' + plan.receiptPath))
+    const confirm = button(exporting ? '确认下载 JSON' : '新建连接器副本', () => {
+      if (exporting) {
+        const link = node('a')
+        link.href = URL.createObjectURL(new Blob([JSON.stringify(template)], { type: 'application/json' }))
+        link.download = 'http-' + revision + '.template.json'
+        link.click()
+        setTimeout(() => URL.revokeObjectURL(link.href), 1500)
+        review.close()
+        return
+      }
+      const base = importing ? 'http_import' : template.id.slice(0, 40) + '_copy'
+      let id = base
+      for (let i = 2; vault.some(row => row.id === id); i++) id = base + '_' + i
+      review.close()
+      dialog.close()
+      apply({ id, app: '', name, plan: structuredClone(plan) })
+    }, 'primary')
+    const matching = importing && local.find(row => row.name === name)
+    review.append(box('hm-line hm-heading', node('h2', '', title), cancel),
+      box('', node('strong', '', name), caption('来源版本 · ' + revision)),
+      ...(matching ? [caption(matching.revision === revision ? '本企业已有同名同版本条目，将另存副本。'
+        : '已存在同名的其他版本 ' + matching.revision + '，请核对步骤后另存。')] : []),
+      content,
+      box('hm-source', caption('服务地址、凭据、应用绑定和授权范围均须重新配置。'),
+        caption(mode === 'copy' ? '副本会保留固定业务参数与条件值，请在设计器中复核。'
+          : '固定参数和条件比较值已清空，使用前须补填。'),
+        caption(exporting ? '文件含名称、版本、接口路径和字段映射。请确认其中没有敏感信息，再下载分享。'
+          : '请核对来源和所有路径。下一步仅打开设计器，需手动保存并发布，原版本保持不变。')),
+      box('hm-line hm-confirm', confirm))
+    showDialog(review)
+  }
+
+  async function validateTemplate(selected, template) {
+    const current = ++transferGeneration
+    const valid = () => current === transferGeneration && dialog.open && dialog.isConnected
+    upload.value = ''
+    transferStatus.classList.remove('hm-error')
+    transferStatus.textContent = '正在校验模板…'
+    try {
+      if (selected && (!selected.size || selected.size > 256 * 1024)) throw Error('SIZE')
+      const document = selected ? readTemplate(await selected.text()) : JSON.stringify(portable(template))
+      if (!valid()) return
+      const result = await designConnector({ method: 'httpTemplate', document })
+      if (!valid()) return
+      if (result?.template?.format !== format) throw Error('FORMAT')
+      preview(result.template, selected ? 'import' : 'export')
+    } catch (error) {
+      if (!valid()) return
+      transferStatus.classList.add('hm-error')
+      transferStatus.textContent = error.message === 'SIZE' ? '请选择非空且不超过 256 KiB 的 JSON 文件。'
+        : error.message === 'LITERAL' ? '请先清空固定参数与分支条件中的比较值。'
+        : error.message === 'FORMAT' ? '请选择本页导出的 HTTP 模板，文件中不得包含服务地址、凭据或授权配置。'
+        : error.message === 'DENIED' ? '请核对当前工作台的管理员权限。'
+        : '模板校验未通过。请使用本页导出的 ' + format + '，检查路径、字段映射及文件中是否含有固定值。'
+    }
+  }
+  upload.onchange = () => { if (upload.files[0]) validateTemplate(upload.files[0]) }
+
   function card(template) {
     const { category, name, summary, plan } = template
     const { method, path } = plan.request
     const write = method !== 'GET'
-    const action = button('使用模板', () => {
-      dialog.close()
-      apply(structuredClone(template))
-    }, 'compact', 'next')
-    action.setAttribute('aria-label', '使用模板 · ' + name)
+    const actions = box('hm-line hm-action')
+    if (viewingPrivate) {
+      actions.append(button('导出模板', () => validateTemplate(null, template), 'compact'),
+        button('查看并另存', () => preview(template, 'copy'), 'compact', 'next'))
+    } else {
+      const action = button('使用模板', () => {
+        dialog.close()
+        apply(structuredClone(template))
+      }, 'compact', 'next')
+      action.setAttribute('aria-label', '使用模板 · ' + name)
+      actions.append(caption(template.id), action)
+    }
+    const steps = stepsOf(plan)
     return node('article', 'hm-card',
       box('hm-line', node('span', 'hm-method hm-' + method, method), caption(category),
-        node('span', write ? 'hm-review' : 'hm-read', write ? '写入需审批' : plan.before ? '两步查询' : '只读')),
-      node('h3', '', name), node('p', '', summary), node('code', '', path),
-      box('hm-line hm-action', caption(template.id), action))
+        node('span', write ? 'hm-review' : 'hm-read', write ? '写入需审批' : steps.length > 1 ? steps.length + ' 步查询' : '只读')),
+      node('h3', '', name), viewingPrivate ? caption(template.id) : null,
+      node('p', '', summary), node('code', '', path), actions)
   }
 
   function plugin(row) {
@@ -83,10 +217,11 @@ export function openHttpMarket({ node, button, showDialog, designConnector, appl
       ? entries.filter(row =>
         (!scope.value || !!row.catalogId === (scope.value === 'known')) &&
         matches([row.name, row.version, row.summary, row.catalogId], terms))
-      : httpTemplates.filter(({ name, summary, category, id, plan: { before, request } }) =>
+      : (viewingPrivate ? local : httpTemplates).filter(({ name, summary, category, id, plan }) =>
         (!scope.value || category === scope.value) &&
-        matches([name, summary, category, id, request.method, request.path,
-          request.method === 'GET' ? '只读查询' : '业务写入 审批', before ? '串联 两步' : ''], terms))
+        matches([name, summary, category, id, plan.request.method, plan.receiptPath,
+          ...stepsOf(plan).flatMap(s => [s.path, s.when?.otherwise, s.when ? '条件' : '']),
+          plan.request.method === 'GET' ? '只读查询' : '业务写入 审批', plan.before || plan.steps ? '串联 多步' : ''], terms))
     count.textContent = '共 ' + rows.length + ' 项'
     if (!rows.length) {
       const clear = button('清除筛选', () => {
@@ -94,7 +229,8 @@ export function openHttpMarket({ node, button, showDialog, designConnector, appl
         update()
         search.focus()
       }, 'compact')
-      results.replaceChildren(box('hm-empty', '没有匹配的条目。', search.value || scope.value ? clear : null))
+      results.replaceChildren(box('hm-empty', viewingPrivate && !local.length
+        ? '发布 HTTP 连接器后即可在此复用。也可先导入模板文件。' : '没有匹配的条目。', search.value || scope.value ? clear : null))
       return
     }
     results.replaceChildren(...rows.slice(0, limit).map(viewingPlugins ? plugin : card))
@@ -107,11 +243,17 @@ export function openHttpMarket({ node, button, showDialog, designConnector, appl
     draw()
     results.scrollTop = 0
   }
-  function switchTo(usePlugins) {
+  function switchTo(tab) {
+    const usePlugins = tab === 'plugins'
     viewingPlugins = usePlugins
-    templates.setAttribute('aria-pressed', String(!usePlugins))
+    viewingPrivate = tab === 'private'
+    transferGeneration++
+    transferStatus.textContent = ''
+    transfer.hidden = !viewingPrivate
+    templates.setAttribute('aria-pressed', String(tab === 'builtin'))
+    privateTab.setAttribute('aria-pressed', String(viewingPrivate))
     plugins.setAttribute('aria-pressed', String(usePlugins))
-    info.hidden = usePlugins
+    info.hidden = tab !== 'builtin'
     source.hidden = !usePlugins
     search.value = ''
     search.placeholder = usePlugins ? '搜索包名、版本、简介或目录 ID' : '搜索名称、路径或 HTTP 方法'
@@ -119,7 +261,7 @@ export function openHttpMarket({ node, button, showDialog, designConnector, appl
     scope.setAttribute('aria-label', usePlugins ? '预置条目匹配' : '业务分类')
     scope.replaceChildren(...(usePlugins
       ? [new Option('全部条目', ''), new Option('匹配预置条目', 'known'), new Option('未匹配预置条目', 'unknown')]
-      : [new Option('全部分类', ''), ...Array.from(new Set(httpTemplates.map(t => t.category)), value => new Option(value, value))]))
+      : [new Option('全部分类', ''), ...Array.from(new Set((viewingPrivate ? local : httpTemplates).map(t => t.category)), value => new Option(value, value))]))
     if (usePlugins && !entries && !loading) loadPlugins()
     else update()
   }
@@ -162,8 +304,8 @@ export function openHttpMarket({ node, button, showDialog, designConnector, appl
   file.onchange = () => { if (file.files[0]) loadPlugins(file.files[0]) }
   search.oninput = scope.onchange = update
   dialog.append(box('hm-line hm-heading', node('h2', '', '连接器模板市场'), close),
-    box('hm-line hm-filters', box('hm-switch', templates, plugins), search, scope),
-    info, source, count, results)
-  switchTo(false)
+    box('hm-line hm-filters', box('hm-switch', templates, privateTab, plugins), search, scope),
+    info, source, transfer, count, results)
+  switchTo('builtin')
   showDialog(dialog)
 }

@@ -43,6 +43,10 @@ dialog.hm[open] {
 .hm .hm-management:hover { text-decoration: underline }
 .hm .hm-error { color: #983826 }
 .hm .hm-empty { grid-column: 1 / -1; padding: 28px; text-align: center; background: var(--bg); border-radius: 10px }
+dialog.hm.hm-review-dialog { width: min(94vw, 660px) }
+.hm .hm-step { padding: 10px 12px; border-radius: 8px; background: #f4f7f6 }
+.hm .hm-step small { margin-top: 4px }
+.hm .hm-confirm { justify-content: flex-end }
 @media (max-width: 845px) {
   .hm .hm-cards { grid-template-columns: repeat(2, minmax(0, 1fr)) }
   .hm .hm-switch { flex-basis: 100%; width: fit-content }

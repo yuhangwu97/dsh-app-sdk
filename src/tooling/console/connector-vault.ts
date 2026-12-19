@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
 import { safeMappingKey, sensitiveMappingKey } from '../../connectors/openapi.js'
@@ -146,7 +147,8 @@ export function createConnectorVault(tenant: string, master: string) {
         const encoded = row[from]
         if (!encoded) invalid()
         const prior = open(name, from, encoded)
-        if (prior.config.baseURL !== config.baseURL ||
+        if (prior.config.baseURL !== config.baseURL || prior.config.sourceId !== config.sourceId ||
+            !isDeepStrictEqual(prior.config.profile, config.profile) ||
             String(prior.config.authHeader).toLowerCase() !== String(config.authHeader).toLowerCase()) invalid()
         secret = prior.token
       }

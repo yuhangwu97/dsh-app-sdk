@@ -3,6 +3,7 @@ import { createServer, type RequestListener, type IncomingMessage } from 'node:h
 import { randomBytes } from 'node:crypto'
 import { createStudioQueue, type StudioQueue } from './queue.js'
 import { studioMetrics } from './operations.js'
+import { ProbeStepError } from './connector-http.js'
 import { designConnector } from './connector-design.js'
 import { createStudioScheduler, type StudioScheduler } from './schedules.js'
 import { once } from 'node:events'
@@ -99,6 +100,7 @@ const files = new Map([
   ['/connectors.js', ['connectors.js', 'text/javascript']],
   ['/connector-review.js', ['connector-review.js', 'text/javascript']],
   ['/http-designer.js', ['http-designer.js', 'text/javascript']],
+  ['/http-auth.js', ['http-auth.js', 'text/javascript']],
   ['/http-import.js', ['http-import.js', 'text/javascript']],
   ['/http-templates.js', ['http-templates.js', 'text/javascript']],
   ['/http-market.js', ['http-market.js', 'text/javascript']],
@@ -336,29 +338,30 @@ function handler(
       if (evaluations && error instanceof DOMException && error.name === 'TimeoutError')
         return reply(504, { code: 'ABORTED' })
       const code = error instanceof AppError ? error.code : 'RUNTIME_FAILED'
+      const details = error instanceof ProbeStepError ? { code, step: error.step } : { code }
       switch (code) {
         case 'DENIED':
-          return reply(403, { code })
+          return reply(403, details)
         case 'QUOTA_EXCEEDED':
         case 'REVISION_CONFLICT':
         case 'MISSING_RECEIPT':
         case 'PLUGIN_CAPABILITY_MISSING':
         case 'PLUGIN_CONFLICT':
-          return reply(409, { code })
+          return reply(409, details)
         case 'INVALID_INPUT':
-          return reply(400, { code })
+          return reply(400, details)
         case 'MODEL_LIMIT':
         case 'TENANT_BUSY':
-          return reply(429, { code })
+          return reply(429, details)
         case 'INSTALL_FAILED':
         case 'TOOL_FAILED':
         case 'MODEL_UNAVAILABLE':
         case 'INVALID_OUTPUT':
-          return reply(502, { code })
+          return reply(502, details)
         case 'NOT_CONFIGURED':
-          return reply(503, { code })
+          return reply(503, details)
         case 'ABORTED':
-          return reply(504, { code })
+          return reply(504, details)
         default:
           return reply(503, { code: 'RUNTIME_FAILED' })
       }

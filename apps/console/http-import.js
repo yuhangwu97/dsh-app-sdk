@@ -181,7 +181,7 @@ function importedStep(document, item, op, method, path) {
   return { step: { method, path, params: [...parameters.values()], ...mapping }, fields, warnings: [...warnings] }
 }
 
-export function httpOperations(text) {
+export function httpOperations(text, onDocument) {
   const doc = documentOf(text)
   if (!/^3\.[01]\.\d+$/.test(doc?.openapi) || !object(doc.paths)) throw Error('需要 OpenAPI 3.0 或 3.1 的 JSON 文档。')
   const operations = []
@@ -196,5 +196,6 @@ export function httpOperations(text) {
     }
   }
   if (!operations.length) throw Error('未找到支持的 HTTP 操作。')
+  onDocument?.(doc)
   return operations
 }

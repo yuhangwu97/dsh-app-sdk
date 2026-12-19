@@ -1,14 +1,21 @@
 import { AppError } from '../../contracts/errors.js'
 import type { Principal } from '../../contracts/principal.js'
+import { bounded } from '../../connectors/openapi.js'
 import { invalid } from '../../connectors/base.js'
-import { httpTargetId, parseHttpInputs, runHttpPlan, type HttpPlan, type HttpPlanContext } from '../../connectors/http-plan.js'
+import { checkIssuer, httpAuthorization, type ConnectorProfile, type OAuthRoute } from './connector-auth.js'
+import { httpList, httpSteps, httpTargetId, parseHttpInputs, runHttpPlan, type HttpPlan, type HttpPlanContext } from '../../connectors/http-plan.js'
 import type { StudioContext, StudioPlugin } from './studio.js'
 import type { StudioConnectorListing } from './connectors.js'
 import type { connectorPolicy } from './connector-policy.js'
 
+export class ProbeStepError extends AppError {
+  constructor(error: AppError, readonly step: number) { super(error.code) }
+}
+
 export type HttpBinding = {
   id: string; name: string; apps: string[]; revision: string; plan: HttpPlan
   baseURL: string; authHeader?: string; token: string
+  profile?: ConnectorProfile; routes?: readonly OAuthRoute[]; sourceId?: string; resolveSecret?: () => Promise<string>
   policy: ReturnType<typeof connectorPolicy>
 }
 
@@ -17,7 +24,7 @@ function deny(): never { throw new AppError('DENIED') }
 
 export function formFields(plan: HttpPlan) {
   const fields = new Map<string, { name: string; type: string; required: boolean }>()
-  for (const step of [plan.before, plan.request]) for (const p of step?.params ?? []) {
+  for (const step of httpSteps(plan)) for (const p of step?.params ?? []) {
     if (p.from !== 'input' || !p.value) continue
     const previous = fields.get(p.value)
     fields.set(p.value, { name: p.value, type: p.type, required: p.required || !!previous?.required })
@@ -40,13 +47,14 @@ export function httpInput(row: HttpBinding, principal: Principal, app: string, i
 // No URL is fetched and no production credential can enter the synthetic response.
 export function httpOperations(demo: boolean, submit: SubmitWrite) {
   const receipts = new Map<string, unknown>()
-  function run(row: HttpBinding, principal: Principal, app: string, input: string,
-    signal: AbortSignal, checkAccess: () => Promise<void>, write?: HttpPlanContext['write']) {
+  async function run(row: HttpBinding, principal: Principal, app: string, input: string,
+    signal: AbortSignal, checkAccess: () => Promise<void>, write?: HttpPlanContext['write'], trace?: HttpPlanContext['trace']) {
     const values = httpInput(row, principal, app, input)
     const identity = { tenantId: principal.tenant, employeeId: principal.user }
-    const simulate: NonNullable<HttpPlanContext['demo']> = ({ step, params }) => {
+    const simulate: NonNullable<HttpPlanContext['demo']> = ({ step, params, operation, path }) => {
       if (step === 'receipt') return write && receipts.get(write.idempotencyKey)
-      if (step === 'before') return { data: { ...identity, id: 'C42', customerId: 'C42' } }
+      if (step === 'before' && !operation.list && path.endsWith('/current-customer'))
+        return { data: { ...identity, id: 'C42', customerId: 'C42' } }
       if (write) {
         const { runId, idempotencyKey } = write
         const data = { ...identity, id: values.id ?? 'B-' + runId.slice(-8), status: 'accepted',
@@ -58,27 +66,42 @@ export function httpOperations(demo: boolean, submit: SubmitWrite) {
         return result
       }
       const items = ['open', 'closed', 'open'].map((status, i) => ({
-        ...identity, id: values.id ?? 'T' + (i + 1), status, priority: i === 1 ? 'normal' : 'high',
+        ...identity, id: 'T' + (i + 1), status, priority: i === 1 ? 'normal' : 'high',
         customer: { name: '  示例客户 ' + (i + 1) + '  ' }, customerId: params.customerId ?? 'C42',
         amount: String(120 + i), title: '工单 ' + (i + 1),
-      })).filter(item => (!values.status || item.status === values.status) &&
-        (!values.priority || item.priority === values.priority))
-      return { data: row.plan.request.list ? { records: items } : items[0] }
+        channel: path.endsWith('/standard') ? '普通通道' : '优先通道',
+      }))
+      const matches = items.filter(item => (!params.status || item.status === params.status) &&
+        (!params.priority || item.priority === params.priority))
+      if (operation.list) return { data: { records: matches } }
+      const id = params.id ?? values.id
+      const record = id ? matches.find(item => item.id === String(id)) : matches[0]
+      return { data: record ?? (id && matches.length ? { ...matches[0], id } : undefined) }
     }
+    await checkAccess()
+    signal.throwIfAborted()
+    checkIssuer(row.baseURL, row.profile, row.routes ?? [])
+    const token = row.resolveSecret ? await bounded(signal, 5000, row.resolveSecret) : row.token
+    signal.throwIfAborted()
+    const authorizeHttp = !demo && row.profile ? httpAuthorization({
+      tenant: principal.tenant, id: row.id, revision: row.revision, baseURL: row.baseURL, token, profile: row.profile, routes: row.routes,
+    }) : undefined
     return runHttpPlan(row.plan, values, {
-      principal, signal, checkAccess, write, baseURL: row.baseURL, token: row.token,
+      principal, signal, checkAccess, write, trace, baseURL: row.baseURL, token, authorizeHttp,
       authHeader: row.authHeader, authorize: id => row.policy.authorize(principal, id),
       ...(demo && { demo: simulate }),
     })
   }
 
-  function plugin(row: HttpBinding, probe = false) {
+  function plugin(row: HttpBinding, probe = false, trace?: HttpPlanContext['trace']) {
     const { id, name, revision, apps, plan } = row
-    const { method, path, list, outputs } = plan.request
+    const { method, path, outputs } = plan.request
+    const list = httpList(plan)
+    const count = httpSteps(plan).length
     const writing = method !== 'GET'
     const fields = formFields(plan).map(field => field.name)
     const summary = writing ? method + ' · 管理员批准后执行，按原请求号核对回执' :
-      (plan.before ? '两步 GET 查询，使用前一步选定的结果' : 'GET · 只读查询')
+      (count > 1 ? count + ' 步 GET 查询 · 逐步核验记录归属' : 'GET · 只读查询')
     const entry: StudioPlugin = {
       id: 'connector-' + id, name, version: '1.0.0-' + revision,
       summary, tools: ['http_' + id], refreshOnResume: !writing,
@@ -91,7 +114,10 @@ export function httpOperations(demo: boolean, submit: SubmitWrite) {
           if (probe) return JSON.stringify({ validated: true })
           return submit(row, ctx, JSON.stringify(args))
         }
-        const data = await run(row, principal, app, input, signal, checkAccess)
+        const data = await run(row, principal, app, input, signal, checkAccess, undefined, trace).catch(error => {
+          if (trace?.length && error instanceof AppError) throw new ProbeStepError(error, trace.length)
+          throw error
+        })
         await checkAccess()
         const text = JSON.stringify(Array.isArray(data) ? { items: data } : data)
         if (text.length > 16000) throw new AppError('INVALID_OUTPUT')
@@ -101,7 +127,7 @@ export function httpOperations(demo: boolean, submit: SubmitWrite) {
     const catalog: StudioConnectorListing = {
       kind: 'openapi', title: name, summary, category: writing ? '业务写入' : '业务查询',
       input: fields.join('、') || '无业务输入', output: outputs.map(column => column.alias),
-      binding: { name, apps, plugin: entry.id, revision, http: { method, path, list, fields, chained: !!plan.before } },
+      binding: { name, apps, plugin: entry.id, revision, http: { method, path, list, fields, chained: count > 1 } },
     }
     return { entry, catalog }
   }
