@@ -2,7 +2,7 @@
 
 组合式 [createApp](composed-app.md#createapp) 可以让模型提出申请，由另一位有权用户决定是否执行。SDK 在请求审批时中断本轮生成，审批通过后执行一次已保存的工具调用。恢复不会重新调用模型，也不会把写入结果自动加入聊天记忆。
 
-按组合式应用指南从 `v0.7.0` 源码构建后运行[退款示例](../examples/tool-approval.mjs)。三种路径都使用合成会话和进程内数据，重启后无法恢复。已有 OpenAPI 规范时也可以[生成受审批的 POST 工具](openapi-tools.md)。
+按组合式应用指南从当前源码构建后运行[退款示例](../examples/tool-approval.mjs)。三种路径都使用合成会话和进程内数据，重启后无法恢复。已有 OpenAPI 规范时也可以[生成受审批的 POST 工具](openapi-tools.md)。
 
 ```sh
 node examples/tool-approval.mjs approve
@@ -44,6 +44,22 @@ if (result.status === 'pending_approval') {
   await showReviewRequest(result.runId, result.approval)
 }
 ```
+
+## 由宿主规划待审批操作
+
+当用户只提供业务意图，由服务端决定具体写操作时，可以在组合应用的 `approvals.router` 中同时声明 `planRoute` 和 `plan`。当前源码的[补货策略](../src/gateway/replenishment.ts)就是一个例子。模型只看到补货入口，调拨或采购由服务端根据库存、报价和预算选择。使用[内置补货预设](replenishment.md)时 SDK 自动绑定路由。
+
+以下自定义路由用 `requestReturn` 接受退货申请，由审批服务处理退款或换货。
+
+```ts
+const planRoute = { trigger: 'requestReturn', targets: ['refundOrder', 'replaceItem'] } as const
+```
+
+- 将 `trigger` 对应的工具放入应用的 `tools`。入口本身没有写权限，不设置 `requiresApproval`，脱离审批环境时应拒绝执行。每个 `target` 只在宿主审批服务中注册，`router.handles(name)` 必须接受它。禁止把目标操作再次暴露给模型或原生插件。
+- `plan(input, context)` 校验输入和权限，读取真实业务数据。无需写入时返回可公开的字符串。需要审批时返回 `{ owner: context.principal, tool, input }`，`tool` 必须属于 `targets`，`input` 由服务端核定。规划阶段不得写入业务数据。
+- SDK 核对申请人和目标，满足前置工具回执要求后中断模型调用。宿主的 `submit(draft, check)` 负责复核会话与业务权限、持久化申请并返回待审批回执。用 `status` 和 `resume` 实现查询及恢复，并在执行时重新检查审批权限和业务版本。
+
+已有 v0.8.0 路由只提供 `plan` 时继续使用原来的 `replenishStock` 入口。新增业务请显式声明 `planRoute`。普通审批工具无需配置规划路由。
 
 ## app.approvalStatus
 

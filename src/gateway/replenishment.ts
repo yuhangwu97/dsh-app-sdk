@@ -44,7 +44,8 @@ export function stockPlanner(options: ReplenishmentOptions, tools: BusinessTool[
   const { warehouseId, minimum, sources, costCenter, quote: lookup, reserves } = stockReplenishment(options)
   const stock = tools.find(t => t.name === 'getStock')
   const budget = tools.find(t => t.name === 'getBudget')
-  if (!stock || !budget || !['transferStock', 'requestPurchase'].every(name => tools.some(t => t.name === name && t.requiresApproval)))
+  const targets = Object.freeze(['transferStock', 'requestPurchase'])
+  if (!stock || !budget || !targets.every(name => tools.some(t => t.name === name && t.requiresApproval)))
     throw new AppError('INVALID_INPUT', 'replenishment.operations')
 
   async function plan(args: unknown, ctx: Context): Promise<ApprovalDraft | StockNotice> {
@@ -93,7 +94,8 @@ export function stockPlanner(options: ReplenishmentOptions, tools: BusinessTool[
     parameters: { sku: { type: 'string', required: true } },
     async invoke() { throw new AppError('NOT_CONFIGURED', 'replenishment') },
   }
-  return { plan, trigger, warehouseId, async recheck(draft: ApprovalDraft, context: Context) {
+  const route = Object.freeze({ trigger: trigger.name, targets })
+  return { plan, trigger, route, warehouseId, async recheck(draft: ApprovalDraft, context: Context) {
     const stock = await plan({ sku: (draft.input as { sku: string }).sku }, context)
     if (!('tool' in stock) || stock.tool !== draft.tool || stock.summary !== draft.summary ||
         !isDeepStrictEqual(stock.input, draft.input)) throw new AppError('REVISION_CONFLICT')

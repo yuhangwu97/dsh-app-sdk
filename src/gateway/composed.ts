@@ -89,7 +89,7 @@ export function compose(config: ComposedConfig): ComposedRuntime {
   if (names.size !== tools.length || requiredTools?.some(name => !names.has(name))) invalid('config.tools')
   if (validateAnswer && !knowledge) invalid('config.validateAnswer')
   if (retain && !memory) invalid('config.retain')
-  if (tools.some(t => t.requiresApproval)) {
+  if (tools.some(t => t.requiresApproval) || approvals?.router?.plan) {
     if (!approvals) invalid('config.approvals')
     if (historicalSource) invalid('Protected knowledge history requires tools without approval handoffs')
   }
@@ -99,6 +99,10 @@ export function compose(config: ComposedConfig): ComposedRuntime {
   const agent = snapshotAgent({ model, tools, requiredTools, skills, plugins, timeoutMs, maxTokens, maxModelCalls })
   const collect = config.cards && cardCollector(config.cards, agent.tools ?? [])
   const reviews = approvals && createToolApprovals({ ...approvals, tools: agent.tools ?? [] })
+  // A native plugin must not re-expose a write reserved for a host planning route.
+  const route = approvals?.router?.planRoute
+  if (route && agent.plugins?.some(plugin => plugin.tools.some(name =>
+    name === route.trigger || route.targets.includes(name)))) invalid('config.approvals.router.planRoute')
   const { gateway, withScope, readApproval } = scopedTenantGateway<string>({
     authenticate,
     tenants: [{ tenant, agent, knowledge, validateAnswer, memory, retain, quota, audit, authorizeOperation, maxConcurrent }],

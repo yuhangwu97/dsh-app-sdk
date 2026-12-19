@@ -78,8 +78,8 @@ async function fromPreset(input: IntegratedConfig): Promise<IntegratedApp> {
       const planner = replenishment === undefined ? undefined : stockPlanner(replenishment, tools, identity)
       office = createOfficeInbox(config, config.approvals, identity, inbox, tools, planner)
       config.approvals = { ...config.approvals, router: office.router }
-      // While planning is enabled, only the host can construct either of these two writes.
-      if (planner) exposed = [...tools.filter(t => !['transferStock', 'requestPurchase'].includes(t.name)), planner.trigger]
+      // Only the planning trigger is model-facing. The inbox owns the actual writes.
+      if (planner) exposed = [...tools.filter(t => !planner.route.targets.includes(t.name)), planner.trigger]
     }
     config.tools = [...config.tools ?? [], ...exposed]
   }
@@ -90,8 +90,6 @@ async function fromPreset(input: IntegratedConfig): Promise<IntegratedApp> {
     config.skills = [...config.skills ?? [], ...extra.skills]
     config.plugins = [...config.plugins ?? [], ...extra.plugins]
   }
-  if (replenishment && config.tools?.flat().some(t => ['transferStock', 'requestPurchase'].includes(t.name)))
-    invalid('replenishment.tools')
   const core = createCore(config)
   const store = storage ?? memoryCheckpointStore()
   if (!store || typeof store.read !== 'function' || typeof store.compareAndSwap !== 'function' ||

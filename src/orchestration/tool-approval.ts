@@ -7,6 +7,7 @@ import type { BusinessTool } from '../contracts/tool.js'
 import type { PendingApproval } from '../contracts/client-events.js'
 import { approvalPolicy } from '../runtime/tool.js'
 import { durableWorkflow } from './durable.js'
+import { legacyPlanTrigger } from './legacy-approval.js'
 
 export type { PendingApproval } from '../contracts/client-events.js'
 
@@ -19,6 +20,8 @@ export interface ApprovalDraft {
 export interface ApprovalRouter {
   receipt?(runId: string, who: Principal, check: Guard): Promise<string | undefined>
   handles(name: string): boolean
+  /** Model-facing planning tool and its private, router-owned write operations. */
+  planRoute?: { readonly trigger: string; readonly targets: readonly string[] }
   plan?(input: unknown, context: Context): Promise<ApprovalDraft | string>
   submit(draft: ApprovalDraft, check: Guard): Promise<PendingApproval>
   status(runId: string, owner: Principal, check: Guard): Promise<ApprovalStatus | undefined>
@@ -45,6 +48,22 @@ function invalid(): never {
   throw new AppError('INVALID_INPUT', 'tool approval')
 }
 
+function bindPlan(router: ApprovalRouter | undefined, tools: readonly BusinessTool[]) {
+  const route = router?.planRoute
+  if (!router || (router.plan === undefined && route === undefined)) return
+  if (typeof router.plan !== 'function') invalid()
+  const plan = router.plan.bind(router)
+  if (route === undefined) return { trigger: legacyPlanTrigger, targets: undefined, plan }
+
+  const validName = (value: string) => typeof value === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(value)
+  if (!route || !validName(route.trigger) || !Array.isArray(route.targets) || !route.targets.length ||
+      !tools.some(tool => tool.name === route.trigger && !tool.requiresApproval && !approvalPolicy(tool))) invalid()
+  const targets = new Set<string>(route.targets)
+  if (targets.size !== route.targets.length || tools.some(tool => targets.has(tool.name))) invalid()
+  for (const name of targets) if (!validName(name) || router.handles(name) !== true) invalid()
+  return { trigger: route.trigger, targets, plan }
+}
+
 /** Bind one host application's tools. Never take an owner or a replacement payload from a reviewer. */
 export function createToolApprovals({
   name, version, store, tools, router,
@@ -54,6 +73,7 @@ export function createToolApprovals({
       !Array.isArray(tools) || new Set(tools.map(t => t.name)).size !== tools.length) invalid()
 
   const inventory = tools.map(tool => ({ ...tool }))
+  const planning = bindPlan(router, inventory)
   const policies = new Map<string, NonNullable<ReturnType<typeof approvalPolicy>>>()
   for (const tool of inventory) {
     const policy = approvalPolicy(tool)
@@ -132,17 +152,22 @@ export function createToolApprovals({
     let finalized = false
     const scoped = inventory.map((tool): BusinessTool => {
       const policy = policies.get(tool.name)
-      if (router?.plan && tool.name === 'replenishStock') {
-        const plan = router.plan
+      if (planning && tool.name === planning.trigger) {
         return { ...tool, async invoke(args, context) {
+          context.signal.throwIfAborted()
+          const owner = identity(context.principal)
           if (requiredTools.some(name => name !== tool.name && !completed.has(name)))
             throw new AppError('MISSING_RECEIPT')
-          const result = await plan(args, context)
+          const result = await planning.plan(args, context)
+          context.signal.throwIfAborted()
           if (typeof result === 'string') {
             completed.add(tool.name)
             return result
           }
-          draft ??= result
+          const proposed = structuredClone(result)
+          if (!proposed || proposed.owner?.tenant !== owner.tenant || proposed.owner.user !== owner.user ||
+              (planning.targets && !planning.targets.has(proposed.tool))) throw new AppError('DENIED')
+          draft ??= { ...proposed, owner }
           throw new AppError('TOOL_FAILED')
         } }
       }
@@ -184,7 +209,8 @@ export function createToolApprovals({
         finalized = true
         if (router?.handles(draft.tool)) return router.submit(draft, checkAccess)
         const { owner, input, tool } = draft
-        const policy = policies.get(tool)!
+        const policy = policies.get(tool)
+        if (!policy) throw new AppError('DENIED')
         await checkAccess()
         await policy.check(owner, input)
         const message = policy.message(input)

@@ -317,12 +317,12 @@ export function createOfficeInbox(config: ComposedConfig, approval: ToolApproval
       const item = await (await load(id, check))?.view(who, 'mine')
       return item?.reference ? item.message + ' · 业务回执 ' + item.reference : undefined
     },
-    ...(planner && { plan: async (args, ctx) => {
+    ...(planner && { planRoute: planner.route, plan: async (args, ctx) => {
       const result = await planner.plan(args, ctx)
       return 'tool' in result ? result : JSON.stringify(result)
     } }),
     async submit(draft, check) {
-      if (planner && !draft.summary && ['transferStock', 'requestPurchase'].includes(draft.tool)) denied()
+      if (planner && !draft.summary && planner.route.targets.includes(draft.tool)) denied()
       const id = draft.summary ? requestKey(prefix, draft.owner.user, "auto", draft.summary) : undefined
       const item = await submit(draft, check, id)
       if (item.status !== 'pending_approval') conflict()
