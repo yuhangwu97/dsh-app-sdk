@@ -1,3 +1,4 @@
+import { addAbortListener } from 'node:events'
 import { types } from 'node:util'
 import { AppError } from '../contracts/errors.js'
 import type { HostModel, HostStep, HostStepRequest, ModelUsage } from '../contracts/model.js'
@@ -141,8 +142,8 @@ async function callStep(
       reject(new AppError('ABORTED'))
       controller.abort()
     }
-    signal.addEventListener('abort', stop, { once: true })
   })
+  using listener = addAbortListener(signal, stop)
   try {
     // The callback receives its own signal, with no caller-provided abort reason.
     const pending = Promise.resolve().then(() => {
@@ -152,8 +153,6 @@ async function callStep(
     return await Promise.race([pending, cancelled])
   } catch {
     throw new AppError(signal.aborted ? 'ABORTED' : 'MODEL_UNAVAILABLE')
-  } finally {
-    signal.removeEventListener('abort', stop)
   }
 }
 
@@ -163,6 +162,7 @@ export async function runHost(
   prompt: string,
   context: Context,
   trace: ReturnType<typeof traceRun>,
+  finalize: (result: RuntimeResult) => void | Promise<void>,
 ): Promise<RuntimeResult> {
   const lifetime = new AbortController()
   const deadline = performance.now() + opts.timeoutMs
@@ -180,18 +180,30 @@ export async function runHost(
   function checkActive() {
     if (stopped()) throw new AppError('ABORTED')
   }
-  async function verifyAccess() {
+  async function waitForCheck(check?: () => void | Promise<void>) {
     checkActive()
-    await checkAccess?.()
+    if (!check) return
+    // Read-only checks have no signal parameter, so cancellation stops our wait.
+    let stop!: () => void
+    const cancelled = new Promise<never>((_, reject) => {
+      stop = () => reject(new AppError('ABORTED'))
+    })
+    using listener = addAbortListener(signal, stop)
+    const pending = Promise.resolve().then(() => {
+      checkActive()
+      return check()
+    })
+    await Promise.race([pending, cancelled])
     checkActive()
   }
+  const verifyAccess = () => waitForCheck(checkAccess)
+  const toolAccess = checkAccess && verifyAccess
   const operationStatus = (error: unknown) =>
     stopped() || (error instanceof AppError && error.code === 'ABORTED') ? 'cancelled' : 'failed'
 
-  const timer = setTimeout(() => lifetime.abort(), opts.timeoutMs)
-  try {
+  async function execute(): Promise<RuntimeResult> {
     await verifyAccess()
-    const questions = bindQuestions(signal, checkAccess)
+    const questions = bindQuestions(signal, toolAccess)
     if (opts.plugins.length || questions?.onUserQuestion) throw new AppError('INVALID_INPUT')
     const registered = new Map(opts.tools.map(tool => [tool.name, tool]))
     if (registered.size !== opts.tools.length) throw new AppError('INVALID_INPUT')
@@ -226,8 +238,10 @@ export async function runHost(
       }
 
       if (reply.text !== undefined) {
-        await verifyAccess()
-        if (opts.publicText === true && !tools.length) await emit?.({ type: 'text.delta', text: reply.text })
+        if (emit && opts.publicText === true && !tools.length) {
+          await verifyAccess()
+          await emit({ type: 'text.delta', text: reply.text })
+        }
         checkActive()
         const receipts = results.map(({ tool }) => tool)
         return {
@@ -250,7 +264,7 @@ export async function runHost(
         checkActive()
         // Keep the invocation in this run until it settles, including after cancellation.
         const result = await tool.invoke(invocationArgs, {
-          ...context, signal, checkAccess, ...(questions && { ask: questions.ask }),
+          ...context, signal, checkAccess: toolAccess, ...(questions && { ask: questions.ask }),
         })
         checkActive()
         if (typeof result !== 'string' || Buffer.byteLength(result) > maxResultBytes) invalidOutput()
@@ -265,9 +279,19 @@ export async function runHost(
       }
     }
     throw new AppError('MODEL_LIMIT')
+  }
+
+  const timer = setTimeout(() => lifetime.abort(), opts.timeoutMs)
+  try {
+    const result = await execute().catch(error => {
+      throw error instanceof AppError ? error : new AppError('RUNTIME_FAILED')
+    })
+    // Finalization checks tool receipts and revalidates access within the same deadline.
+    await waitForCheck(() => finalize(result))
+    return result
   } catch (error) {
     if (stopped()) throw new AppError('ABORTED')
-    throw error instanceof AppError ? error : new AppError('RUNTIME_FAILED')
+    throw error
   } finally {
     clearTimeout(timer)
     lifetime.abort()

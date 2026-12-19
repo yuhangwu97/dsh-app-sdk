@@ -1,10 +1,10 @@
 # Agent 与业务工具 API
 
-适用于 Node.js 服务端 SDK 0.8.0。先按 [Node.js 接入指南](node-api.zh-CN.md)安装 SDK。下文以单个 Agent 查询一笔订单为例，说明如何核对身份、工具、回执和用量。通过 HTTP 接入时，请看[网关协议](http.md#中文说明)。
+下文使用 Node.js 服务端 SDK 0.8.0 查询一笔订单，说明如何核对身份、工具、回执和用量。安装方式和 HTTP 接入分别见 [Node.js 接入指南](node-api.zh-CN.md)与[网关协议](http.md#中文说明)。
 
 ## createAgent
 
-`createAgent(config?: AgentOptions)` 同步返回包含 `ready` 和 `run` 的对象。构造阶段检查工具名、插件 ID、技能和调用限制。首次运行时再启动 DeepSeek Harness。宿主需要写入临时目录、监听回环端口和创建子进程的权限。
+`createAgent(config?: AgentOptions)` 同步返回包含 `ready` 和 `run` 的对象。构造阶段检查工具名、插件 ID、技能和调用限制。使用 DSH 时，探测或运行需要写入临时目录、监听回环端口和创建子进程的权限。选择 `protocol: 'host'` 时，SDK 在应用进程内运行。接入方式和适用的源码构建见[宿主运行时指南](host-runtime.md#中文说明)。
 
 **最小可运行示例**。将以下内容保存为 `order.mjs`，执行 `node order.mjs`。脚本模型指定调用步骤，实际执行本机 DSH 和业务工具。无需模型密钥。
 
@@ -54,29 +54,32 @@ completed lookup_order
 | 字段 | 类型与默认值 | 生效范围 |
 | --- | --- | --- |
 | `tools` | `readonly BusinessTool[]`，空数组 | 由宿主管理的业务工具。与插件工具共用名称空间 |
-| `plugins` | `readonly Plugin[]`，空数组 | 每项需声明工具或非空 `contextIncludes`。ID 唯一，保留 `business-tools` 和 `app-llm-pi-ai` |
+| `plugins` | `readonly Plugin[]`，空数组 | 仅 DSH 支持。每项需声明工具或非空 `contextIncludes`。ID 唯一，保留 `business-tools` 和 `app-llm-pi-ai` |
 | `skills` | `readonly Skill[]`，空数组 | 最多 8 个由 [loadSkill](skills.md#中文说明) 加载的不同名称的技能。指令会置于用户请求前，不授予工具权限 |
-| `model` | `Model`，默认无有效密钥 | 选择脚本、DeepSeek 或 OpenAI 兼容服务 |
+| `model` | `Model`，默认无有效密钥 | 选择本地脚本、DeepSeek、OpenAI 兼容服务或宿主适配器 |
 | `requiredTools` | `readonly string[]`，空数组 | 每次运行必须成功执行的业务工具名 |
 | `maxModelCalls` | 正安全整数，默认 8 | 单次运行的模型请求上限。示例中选取工具和生成结论各算一次 |
-| `maxTokens` | 正安全整数，默认未设置 | 向在线模型转发时覆盖每次请求的 `max_tokens`。整个任务的用量需单独汇总 |
-| `timeoutMs` | 整数 1 至 2,147,483,647，默认 60,000 | 本地能力检查与正式运行分别计时。首次调用可能包含两段等待 |
-| `checkAccess` | `() => Promise<void>`，默认无 | 正式请求中可多次复核会话。撤权时抛出 `new AppError('DENIED')`，返回布尔值不会拒绝请求 |
+| `maxTokens` | 正安全整数，默认未设置 | DSH 转发模型请求时覆盖每次请求的 `max_tokens`。宿主适配器每步收到该值，并据此限制输出 |
+| `timeoutMs` | 整数 1 至 2,147,483,647，默认 60,000 | DSH 的能力探测和运行分别计时。宿主模式的模型调用和 SDK 权限检查共用本轮时限，包括返回前复核 |
+| `checkAccess` | `() => Promise<void>`，默认无 | 运行中可多次执行的只读权限检查。撤权时抛出 `new AppError('DENIED')`，返回布尔值不会拒绝请求 |
 | `onTrace` | `TraceSink`，默认无 | 每次 `run` 结束后接收独立的 [RunTrace](#runtrace) 副本 |
 
 同名工具、未知的必调工具或越界预算会触发 `INVALID_INPUT`。已构造的 Agent 会保留配置快照。更换模型、技能或插件后，重新构造并检查新对象。
 
 ## Model
 
-三种配置任选一种。直接导入 SDK 时，宿主显式传入密钥，SDK 不会自动读取工作空间的环境变量。
+从下列配置中选择一种。直接导入 SDK 时，宿主显式传入密钥，SDK 不会自动读取工作空间的环境变量。
 
 | 配置 | 必填字段 | 可选字段与默认值 |
 | --- | --- | --- |
 | 本地脚本 | `script(request, index)` | 从第 0 次请求开始，同步返回文本或 `{ tool, args }`。可用示例中的 `scripted(...steps)` |
 | DeepSeek | 非空 `apiKey` | `protocol` 省略或填 `'deepseek'`，`name` 默认 `deepseek-v4-flash` |
 | OpenAI 兼容 | `protocol: 'openai'`、`baseURL`、`name`，非回环地址还需 `apiKey` | `contextWindow` 默认 32,768，最大 2,000,000。`maxTokens` 默认取 4,096 和窗口大小的较小值，最大 1,000,000 且不超过窗口 |
+| 宿主适配器 | `protocol: 'host'`、非空 `name` 和 `step` 函数 | 每步返回最终文本或一个已注册的工具调用请求，供应商连接和凭据由适配器管理 |
 
 兼容服务的窗口和输出限制均为正安全整数。这里的 `model.maxTokens` 描述模型条目，顶层 `AgentOptions.maxTokens` 控制实际转发的单次请求。请让两者符合服务端限制。
+
+宿主模式下，单次工具参数和结果各限 64,000 UTF-8 字节，最终文本限 4 MiB。DSH 插件与 `conversations.nativeQuestions` 仅在 DSH 模式可用。模型步骤、用量及动态表单见[宿主运行时指南](host-runtime.md#中文说明)。
 
 **切换到 DeepSeek**。在服务端注入密钥后，用下段代码替换示例中的 `const agent = ...`。模型会收到问题和工具结果，调用可能计费。
 
@@ -156,17 +159,17 @@ const reviewer = createAgent({ skills, model })
 
 ## agent.ready
 
-`await agent.ready()` 返回 `Promise<Report>` 解析后的报告。它使用本地脚本模型检查实际注册的工具和插件上下文，不请求在线模型，也不调用宿主业务工具。加载插件仍会执行第三方代码，先[审查并批准插件](community.zh-CN.md)。
+`await agent.ready()` 返回 `Promise<Report>` 解析后的报告。宿主模式直接读取本地配置的业务工具清单。DSH 模式用本地脚本探测实际注册的工具和插件上下文。加载插件会执行插件代码，请先[审查并批准插件](community.zh-CN.md)。
 
-同一实例的并发检查共享一个 Promise。成功报告会缓存，失败后可再次调用。单独创建的 Agent 首次运行时会自动检查。即使检查通过，在线密钥、模型连通性和实际业务授权仍需分别确认。
+同一实例的并发检查共享一个 Promise。成功报告会缓存，失败后可再次调用。独立的 DSH Agent 会复用已发起的 `ready()` 检查，配置了插件时会自动发起检查。无插件且未调用 `ready()` 时，DSH 直接启动，在转发首个模型请求前核对完整工具清单。宿主模式可直接运行。模型凭据、连通性和业务授权仍需分别确认。
 
 ## Report
 
 | 字段 | 类型 | 含义 |
 | --- | --- | --- |
-| `profile` | `'sdk-minimal'` | 本次使用的 Harness 配置 |
-| `tools` | `string[]` | 探测时观察到的业务及插件工具名，已排序 |
-| `plugins` | `string[]` | 已配置的插件 ID，按配置顺序排列 |
+| `profile` | `'sdk-minimal'` 或 `'host'` | DSH Harness 配置或进程内宿主运行时 |
+| `tools` | `string[]` | DSH 探测到的工具名或宿主模式注册的业务工具名，已排序 |
+| `plugins` | `string[]` | DSH 插件 ID，按配置顺序排列。宿主模式为空数组 |
 
 ## identity
 
@@ -174,13 +177,15 @@ const reviewer = createAgent({ skills, model })
 
 ## agent.run
 
-`agent.run(input, who, signal?)` 返回 Promise。每次运行使用新的 DSH 进程和临时目录，不自动继承对话历史。跨轮保留信息可使用[会话记忆](memory.md)。
+`agent.run(input, who, signal?)` 返回 Promise。DSH 每次运行使用新的进程和临时目录。宿主模式在应用进程内为每轮建立独立的工具历史。跨轮保留信息可使用[会话记忆](memory.md)。
 
 | 参数 | 要求 | 含义 |
 | --- | --- | --- |
 | `input` | 必填字符串 | 用户请求。拒绝空白内容和忽略前导空白后以 `/` 开头的输入 |
 | `who` | 必填 `Principal` | 从当前已验证会话取得的租户和用户 |
-| `signal` | 可选 `AbortSignal` | 默认使用未取消的信号。客户端断开时可取消。共享的首次能力检查可能先完成 |
+| `signal` | 可选 `AbortSignal` | 默认使用未取消的信号。客户端断开时可取消。已在进行的 DSH 共享探测可能先完成 |
+
+宿主模式下，取消或超时会停止等待模型和只读权限检查，返回 `ABORTED`。已启用公开文本的无工具运行会在发送文本前检查权限，并在返回前复核。权限回调应自行设置 I/O 超时。SDK 会等待已启动的业务工具结束，超时无法回滚已提交的业务操作。
 
 **成功返回值**
 
@@ -189,7 +194,7 @@ const reviewer = createAgent({ skills, model })
 | `text` | `string` | 最终回复。涉及写入时，另查业务记录 |
 | `runtimeStatus` | `string` | 当前实现只在 `completed` 且回复非空时返回成功 |
 | `receipts` | `string[]` | 宿主业务工具成功回执，按完成顺序记录 |
-| `executedTools` | `string[]` | 根据 DSH 调用和结果事件关联出的工具名，可包括插件工具 |
+| `executedTools` | `string[]` | DSH 根据调用与结果事件关联工具名，可包含插件工具。宿主模式下与 `receipts` 相同 |
 | `modelCalls` | `number` | 本轮实际模型请求次数，能力检查单独计算 |
 | `usage` | `ModelUsage` 或 `null` | 所有请求的汇总用量，缺失时不能按零计费 |
 | `trace` | `RunTrace` | 本次调用的追踪信息 |

@@ -147,6 +147,13 @@ export function scopedAgent(
     async run(input: string, who: Principal, signal = new AbortController().signal) {
       const trace = traceRun(scope)
       let usage: ModelUsage | null = null
+      function finalize(result: RuntimeResult) {
+        usage = result.usage
+        for (const name of required) {
+          if (!result.receipts.includes(name)) throw new AppError('MISSING_RECEIPT', name)
+        }
+        return (beforeReturn ?? opts.checkAccess)?.()
+      }
       try {
         const principal = identity(who)
         if (typeof input !== 'string' || !input.trim() || input.trimStart().startsWith('/'))
@@ -162,16 +169,12 @@ export function scopedAgent(
         const context = { principal, signal }
         let result: RuntimeResult
         if (host) {
-          result = await runHost(opts, host, prompt, context, trace)
+          result = await runHost(opts, host, prompt, context, trace, finalize)
         } else {
           const { runOnce } = await import('./runner.js')
           result = await runOnce(opts, prompt, context, false, trace)
+          await finalize(result)
         }
-        usage = result.usage
-        for (const name of required) {
-          if (!result.receipts.includes(name)) throw new AppError('MISSING_RECEIPT', name)
-        }
-        await (beforeReturn ?? opts.checkAccess)?.()
         if (signal.aborted) throw new AppError('ABORTED')
         return { ...result, trace: trace.end('succeeded', result.usage, sink) }
       } catch (error) {

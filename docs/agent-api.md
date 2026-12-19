@@ -1,10 +1,10 @@
 # Agent and business tool API
 
-Use this reference with the 0.8.0 Node.js SDK. Follow the [Node.js guide](node-api.md) to install it. The example below looks up one order and shows where to check identity, tool execution and token usage. For HTTP clients, see the [gateway protocol](http.md).
+The example uses the 0.8.0 Node.js SDK to look up one order and show where to check identity, tool execution and token usage. See the [Node.js guide](node-api.md) for installation and the [gateway protocol](http.md) for HTTP clients.
 
 ## createAgent
 
-`createAgent(config?: AgentOptions)` synchronously returns an object with `ready` and `run` methods. It checks tool names, plugin IDs, skills and call limits at construction. The first probe or run starts DeepSeek Harness. The host needs permission to write temporary files, listen on loopback and start child processes.
+`createAgent(config?: AgentOptions)` synchronously returns an object with `ready` and `run` methods. It checks tool names, plugin IDs, skills and call limits at construction. When using DSH, a probe or run needs permission to write temporary files, listen on loopback and start child processes. A model with `protocol: 'host'` uses an in-process runner. See the [host runtime guide](host-runtime.md) for setup and source-build availability.
 
 **Run a first lookup** by saving this example as `order.mjs` and running `node order.mjs`. The scripted model chooses the steps. DSH and the business tool run locally without a model key.
 
@@ -54,14 +54,14 @@ Every field is optional. Use `createAgent().ready()` to inspect an empty runtime
 | Field | Type and default | Behavior |
 | --- | --- | --- |
 | `tools` | `readonly BusinessTool[]`, empty | Host business tools share a namespace with plugin tools |
-| `plugins` | `readonly Plugin[]`, empty | Declare tools or a nonblank `contextIncludes`. IDs must be unique. The SDK reserves `business-tools` and `app-llm-pi-ai` |
+| `plugins` | `readonly Plugin[]`, empty | DSH only. Declare tools or a nonblank `contextIncludes`. IDs must be unique. The SDK reserves `business-tools` and `app-llm-pi-ai` |
 | `skills` | `readonly Skill[]`, empty | Up to eight distinct names from [loadSkill](skills.md). Instructions precede the request and grant no tool permissions |
-| `model` | `Model`, no usable key by default | Script, DeepSeek or an OpenAI-compatible service |
+| `model` | `Model`, no usable key by default | Local script, DeepSeek, OpenAI-compatible service or host adapter |
 | `requiredTools` | `readonly string[]`, empty | Host tools that must succeed on every run |
 | `maxModelCalls` | Positive safe integer, 8 | Per-run model request limit. Choosing a tool and generating the answer each cost one call in the example |
-| `maxTokens` | Positive safe integer, unset | Overrides `max_tokens` on each forwarded model request. Track total usage separately |
-| `timeoutMs` | Integer from 1 to 2,147,483,647, default 60,000 | Separate deadlines for the probe and run. The first request can wait for both |
-| `checkAccess` | `() => Promise<void>`, unset | Can run repeatedly during a request. Throw `new AppError('DENIED')` to revoke access. Returning a boolean has no effect |
+| `maxTokens` | Positive safe integer, unset | Overrides `max_tokens` on each forwarded DSH model request. Host adapters receive the value on each step and enforce it as an output limit |
+| `timeoutMs` | Integer from 1 to 2,147,483,647, default 60,000 | DSH uses separate deadlines for a probe and a run. Host uses one deadline for model steps and SDK access checks, including the final check |
+| `checkAccess` | `() => Promise<void>`, unset | Read-only check that can run repeatedly. Throw `new AppError('DENIED')` to revoke access. Returning a boolean has no effect |
 | `onTrace` | `TraceSink`, unset | Receives an isolated [RunTrace](#runtrace) copy when each run ends |
 
 Name collisions, unknown required tools and invalid limits trigger `INVALID_INPUT`. The agent snapshots its settings. Construct and probe a new agent after changing the model, skills or plugins.
@@ -75,8 +75,11 @@ Choose one configuration. When importing the SDK directly, pass the key from you
 | Local script | `script(request, index)` | Index starts at zero. Return text or `{ tool, args }` synchronously. The example uses `scripted(...steps)` |
 | DeepSeek | Nonblank `apiKey` | Omit `protocol` or use `'deepseek'`. The default `name` is `deepseek-v4-flash` |
 | OpenAI-compatible | `protocol: 'openai'`, `baseURL`, `name` and an `apiKey` outside loopback | `contextWindow` defaults to 32,768, maximum 2,000,000. `maxTokens` defaults to the smaller of 4,096 and the window size, maximum 1,000,000 and never above the window |
+| Host adapter | `protocol: 'host'`, nonblank `name` and `step` | Each call returns final text or one registered tool request. The adapter owns the provider connection and credentials |
 
 Both limits for a compatible model must be positive safe integers. The nested `model.maxTokens` describes the model entry. Top-level `AgentOptions.maxTokens` controls each forwarded request. Keep both within the provider's limits.
+
+Host mode allows up to 64,000 UTF-8 bytes each for tool arguments and tool results, and 4 MiB for final text. Plugins and `conversations.nativeQuestions` are available only in DSH mode. See the [host runtime guide](host-runtime.md) for the step contract, usage and interactive forms.
 
 **Switch to DeepSeek** by setting a key on the server and replacing the first example's agent declaration with this snippet. The model receives the prompt and tool results. Charges may apply.
 
@@ -156,17 +159,17 @@ A receipt records only the tool name. Bind the order in `authorize` and verify w
 
 ## agent.ready
 
-`agent.ready()` returns a `Promise<Report>`. A local script probes registered tools and plugin context without calling a hosted model or executing host business tools. Loading plugins still runs third-party code. [Review plugins](community.md) before allowing them.
+`agent.ready()` returns a `Promise<Report>`. In host mode it reads the configured business tool inventory locally. In DSH mode a local script probes the registered tools and plugin context. Loading plugins executes their code. [Review plugins](community.md) before allowing them.
 
-Concurrent checks on the same agent share a promise. Successful probes are cached. A failed probe can be retried. The first run probes automatically. Verify model credentials, provider connectivity and business permissions separately.
+Concurrent checks on the same agent share a promise. Successful reports are cached, and failed checks can be retried. A standalone DSH run reuses a requested `ready()` check and starts one automatically when plugins are configured. Without plugins or an earlier `ready()` call, DSH starts directly and verifies the full tool inventory before forwarding its first model request. Host runs can start directly. Verify model credentials, provider connectivity and business permissions separately.
 
 ## Report
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `profile` | `'sdk-minimal'` | Harness profile |
-| `tools` | `string[]` | Sorted business and plugin tool names observed by the probe |
-| `plugins` | `string[]` | Configured plugin IDs in configuration order |
+| `profile` | `'sdk-minimal'` or `'host'` | DSH Harness profile or in-process host runtime |
+| `tools` | `string[]` | Sorted tool names observed by the DSH probe or registered with the host runtime |
+| `plugins` | `string[]` | Configured DSH plugin IDs in configuration order. Empty for host |
 
 ## identity
 
@@ -174,13 +177,15 @@ Concurrent checks on the same agent share a promise. Successful probes are cache
 
 ## agent.run
 
-`agent.run(input, who, signal?)` returns a promise. Each run uses a fresh DSH process and temporary directory. Use [conversation memory](memory.md) to retain information across calls.
+`agent.run(input, who, signal?)` returns a promise. DSH uses a fresh process and temporary directory for each run. Host mode starts a fresh tool history in the application process. Use [conversation memory](memory.md) to retain information across calls.
 
 | Argument | Requirement | Meaning |
 | --- | --- | --- |
 | `input` | Required string | Rejects blank prompts and leading slashes after leading whitespace is removed |
 | `who` | Required `Principal` | Tenant and user from the verified session |
-| `signal` | Optional `AbortSignal` | Defaults to a fresh signal. Cancel on client disconnect. An in-flight shared probe may finish first |
+| `signal` | Optional `AbortSignal` | Defaults to a fresh signal. Cancel on client disconnect. An in-flight shared DSH probe may finish first |
+
+In host mode, cancellation or timeout ends waits for model steps and read-only access checks with `ABORTED`. The SDK checks access before emitting opted-in public text on tool-free runs and rechecks before returning. Access callbacks should set their own I/O timeouts. The SDK waits for a started business tool to settle and a timeout cannot roll back committed operations.
 
 **Successful result**
 
@@ -189,7 +194,7 @@ Concurrent checks on the same agent share a promise. Successful probes are cache
 | `text` | `string` | Final response. Verify writes against business records |
 | `runtimeStatus` | `string` | Success currently requires `completed` and a nonblank answer |
 | `receipts` | `string[]` | Successful host tools in completion order |
-| `executedTools` | `string[]` | Tool names correlated from DSH call and result events. May include plugin tools |
+| `executedTools` | `string[]` | DSH tool names correlated from call and result events, including plugin tools. In host mode this matches `receipts` |
 | `modelCalls` | `number` | Model requests for this run, excluding the probe |
 | `usage` | `ModelUsage` or `null` | Aggregate usage. Treat missing usage as unknown |
 | `trace` | `RunTrace` | Execution trace for this call |
