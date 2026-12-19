@@ -14,6 +14,7 @@ const profiles = {
   chat: [2, 8, 'Answer conversationally. Ask for missing details.'],
   knowledge: [2, 4, 'Use the supplied evidence and cite the sources for factual claims.'],
   'customer-service': [4, 6, 'Use authorized records and policy. Never promise an action without its receipt.'],
+  office: [8, 8, 'Use authorized company tools. Ask for missing details. Check current records before proposing changes. Report approval requests separately from confirmed receipts. Never infer identity, privileges, amounts or revisions.'],
   assistant: [6, 8, 'Help with the requested task and clearly identify unresolved steps.'],
   workflow: [8, 4, 'Follow the requested sequence. Report only actions confirmed by tools.'],
   research: [8, 4, 'Compare sources, cite evidence and explain disagreements.'],

@@ -1,5 +1,7 @@
 # 接口与方法总览
 
+**main 源码新增** · [办公智能体](business.md)可在一个预设中接入人事、财务、库存、采购、销售和工单。
+
 **v0.6.0 新增** · [订单退款全流程](refund.md)把[统一的预设应用入口](app-presets.md)、[主动追问与动态表单](chat-ui.md#会话恢复与动态表单)、[会话恢复](refund.md#clientconversations)、[审批回执](task-client.md#followapproval)和[自动生成的 React 或 Vue 组件](openapi-tools.md#生成-react-和-vue-业务界面)串在一起。
 
 网关使用 v0.6.0，前端使用同版的 `/client` 入口或[独立轻量客户端](light-client.md)。已有 v0.5.0 应用可继续使用原接口。

@@ -1,5 +1,7 @@
 # DSH App SDK 中文开发指南
 
+**main 源码新增** · [办公智能体](docs/business.md)将人事、财务、库存、采购、销售和工单汇入同一应用。用 `node dist/cli.js init office ./travel-agent` 生成带本地模拟网关的项目。
+
 **[v0.6.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.6.0) · [订单退款全流程](docs/refund.md)**
 
 在 [v0.6.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.6.0) 根目录用 Node.js 24.9+ 依次运行 `npm ci --ignore-scripts`、`npm run build:core` 和 `node examples/refund/server.mjs`。打开[本地示例](http://127.0.0.1:4321/)，选择订单 A41，填写退款原因后切换到主管审批。回到顾客会话可以查看 ¥299 和回执 `RET-A41-1`。示例使用脚本模型和模拟账本，无需密钥。

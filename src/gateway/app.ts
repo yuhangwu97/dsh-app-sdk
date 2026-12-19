@@ -1,5 +1,6 @@
 import { createServer, type RequestListener, type Server } from 'node:http'
 import { once } from 'node:events'
+import { businessTools, type BusinessGateway, type BusinessOperations } from '../connectors/business.js'
 import type { AppMode } from '../contracts/app.js'
 import { AppError } from '../contracts/errors.js'
 import type { CheckpointStore } from '../contracts/storage.js'
@@ -21,6 +22,7 @@ export type IntegratedConfig = PresetConfig & {
   /** Shared checkpoint store. Model memory is a separate, opt-in policy. */
   storage?: CheckpointStore
   extensions?: ExtensionOptions
+  business?: BusinessOperations | BusinessGateway
   tasks?: true | Partial<Pick<AppTaskOptions, 'name' | 'version' | 'store'>> &
     Omit<AppTaskOptions, 'name' | 'version' | 'store'>
   conversations?: true | ConversationOptions
@@ -42,8 +44,19 @@ async function fromPreset(input: IntegratedConfig): Promise<IntegratedApp> {
   if (![Object.prototype, null].includes(Object.getPrototypeOf(input)) ||
       Reflect.ownKeys(input).some(k => typeof k !== 'string' || !Object.prototype.propertyIsEnumerable.call(input, k)))
     invalid('config')
-  const { storage, extensions, tasks: jobs, conversations: history, ...base } = input
+  const { storage, extensions, business, tasks: jobs, conversations: history, ...base } = input
   const config = await resolvePreset(base)
+  if (business !== undefined) {
+    if (!business || typeof business !== 'object' || Array.isArray(business)) invalid('business')
+    const tools = businessTools('baseURL' in business
+      ? { ...business, tenant: config.tenant }
+      : { tenant: config.tenant, operations: business })
+    config.tools = [...config.tools ?? [], ...tools]
+    // On the office preset, an explicit app name and shared store also identify the approval workflow.
+    if (input.preset === 'office' && tools.some(tool => tool.requiresApproval) &&
+        config.approvals === undefined && config.name && storage)
+      config.approvals = { name: config.name, version: '1', store: storage }
+  }
   if (extensions !== undefined) {
     const extra = await loadExtensions(extensions)
     config.tools = [...config.tools ?? [], ...extra.tools]

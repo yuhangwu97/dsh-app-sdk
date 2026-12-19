@@ -32,6 +32,7 @@ const server = await app.listen(3000)
 | chat | 2 | 8 | Conversation and clarification |
 | knowledge | 2 | 4 | Cited answers, knowledge required |
 | customer-service | 4 | 6 | Answer from policy and receipts |
+| [office](business.en.md) (main) | 8 | 8 | Combine department tools with independent review |
 | assistant | 6 | 8 | Use multiple tools |
 | workflow | 8 | 4 | Follow and report steps |
 | research | 8 | 4 | Compare sources, knowledge required |

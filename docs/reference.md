@@ -1,5 +1,7 @@
 # API overview
 
+**On main** · [Office agents](business.en.md) connect HR, finance, inventory, procurement, sales and support through one preset.
+
 **New in v0.6.0** · [Complete a refund](refund.en.md) using a single [preset app](app-presets.en.md), [interactive questions and forms](chat-ui.en.md#persistent-chat-and-follow-up-forms), [conversation recovery](refund.en.md#clientconversations), [approval receipts](task-client.en.md#followapproval) and [generated React or Vue components](openapi-tools.en.md#generate-react-and-vue-views).
 
 Use the v0.6.0 gateway with its `/client` entry or the matching [standalone client](light-client.en.md). Existing v0.5.0 applications can keep using their original interfaces.

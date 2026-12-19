@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- The `office` preset connects 15 explicitly selected business operations across HR, finance, inventory, procurement, sales and support. Share a gateway policy or adapt individual HTTP routes and service callbacks.
+- Generate a runnable office agent with `dsh-app init office`, inspect operations with `dsh-app business` and try [department approvals and receipt recovery](docs/business.en.md).
+
 ## [0.6.0] - 2026-12-19
 
 **Upgrade** the Node.js 24.9+ gateway with `npm install --save-exact @yuhangwu97/dsh-app-sdk@0.6.0`. Use the [standalone browser client v0.6.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.6.0/yuhangwu97-dsh-app-client-0.6.0.tgz) or keep the SDK’s `/client` import. Enable `conversations` on the gateway and `persist` with a stable `thread` on the chat component. Existing synchronous `createApp` calls and HTTP v1 remain compatible. The Go module stays at v0.4.0 and Python v0.6.0 is available from source only.

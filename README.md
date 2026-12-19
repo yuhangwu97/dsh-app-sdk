@@ -27,6 +27,23 @@
 
 **DSH App SDK** 是基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 构建的开源**企业级 AI Agent 应用开发框架（SDK）**。它把大模型调用、知识检索、多轮记忆、业务 API 工具、工作流编排、前端流式传输和生产可观测收拢进一套轻量、类型安全的开发接口里，帮你直接把 AI 能力嵌入现有业务系统。
 
+### 一个智能体接入人事、财务和库存（main 源码）
+
+用 `createApp({ preset: 'office', business, ... })` 一次注册多个部门的操作。统一网关只需提供地址、身份令牌、操作清单和权限策略。也可分别接入现有 HR、ERP、WMS。内置六个场景、八个查询和七个需要审批的写操作。支持请假、报销、预留与调拨、采购申请、销售退货和工单指派。
+
+从源码根目录使用 Node.js 24.9+ 生成独立项目。脚手架自带配套 SDK，模拟网关无需密钥。该功能在 v0.6.0 之后加入。
+
+```sh
+npm ci --ignore-scripts
+npm run build
+node dist/cli.js init office ./travel-agent
+cd travel-agent
+npm install --ignore-scripts
+npm start
+```
+
+[办公智能体接入指南](docs/business.md) · [应用入口](examples/templates/office.mjs) · [三部门审批](examples/business/office.mjs) · [售后调度](examples/business/fulfillment.mjs)
+
 ### [v0.6.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.6.0) · 在原会话完成一笔订单退款
 
 顾客说「帮我申请退款」，助手追问订单号，展示订单卡片并收集原因。主管审批后，顾客在原消息看到退款金额和回执。刷新可继续办理，响应丢失时可以核对原单。

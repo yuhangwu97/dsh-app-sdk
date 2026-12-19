@@ -10,6 +10,7 @@ export const apiPages = [
 
 // These guides originally shipped in Chinese. Keep their existing GitHub links stable.
 export const applicationPages = [
+  ['business', '人事、财务与库存', 'HR, finance and inventory'],
   ['refund', '订单退款全流程', 'End-to-end refund'],
   ['app-presets', '从应用预设开始', 'Start with a preset'],
   ['light-client', '独立轻量客户端', 'Standalone browser client'],

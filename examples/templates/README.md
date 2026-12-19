@@ -6,6 +6,7 @@ In a generated directory, install dependencies with `npm install --ignore-script
 
 | Template | Command | Behavior |
 | --- | --- | --- |
+| office | `npm start` or `npm start -- --reject` | Run leave, budget and inventory queries and approve or decline a reservation. 查看假期、预算和库存，仓管审批预留申请。 |
 | enterprise | `npm start` with `DSH_SESSION_TOKEN` | Local workbench and knowledge API. See the generated README for optional DeepSeek, business API and DSH plugins. 本机工作台与知识 API，模型和插件按需启用。 |
 | web | `npm start` | Open the printed local URL for offline cited Q&A. 本地浏览器问答、引用与取消。 |
 | returns | `npm start -- lost-reply` | Reconcile a lost response by receipt. 也可传 pending、approve 或 reject。 |
@@ -19,6 +20,12 @@ The sample templates use synthetic users. The enterprise workbench requires a pr
 Knowledge and support use a scripted model by default. Only set USE_DEEPSEEK=1 with a server-side DEEPSEEK_API_KEY if you have approval to send the input and selected passages or tool results to the provider. Online runs may incur charges.
 
 每次启动创建独立样例。上线前应替换身份校验和存储，使用独立的审核人身份，保留幂等键。只有在允许向服务商发送问题、命中的文档或工具结果时，才同时设置 USE_DEEPSEEK=1 和服务端 DEEPSEEK_API_KEY。在线调用可能产生费用。
+
+## Office agent · 办公智能体
+
+`app.mjs` is the application entry. `office-demo.mjs` supplies a local scripted model, synthetic sessions and a loopback business service. Replace the demo module with your server-side authentication, model, durable storage and [gateway bindings](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/business/). Never carry the automatic demo approval into a real deployment.
+
+`app.mjs` 负责组装应用，`office-demo.mjs` 模拟现有业务系统和审批人。接入时用自己的模型、身份校验、持久化存储和[业务网关](https://yuhangwu97.github.io/dsh-app-sdk/docs/business/)替换演示模块。生产审批须由另一位有权用户明确决定。
 
 ## General agent · 通用 Agent
 

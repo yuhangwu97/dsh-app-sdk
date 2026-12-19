@@ -32,6 +32,7 @@ const server = await app.listen(3000)
 | chat | 2 | 8 | 对话和澄清问题 |
 | knowledge | 2 | 4 | 有证据的问答，必配知识源 |
 | customer-service | 4 | 6 | 结合政策和业务回执答复 |
+| [office](business.md)（main） | 8 | 8 | 多部门查询和审批，支持统一网关 |
 | assistant | 6 | 8 | 调用多项工具 |
 | workflow | 8 | 4 | 按步骤执行并报告结果 |
 | research | 8 | 4 | 比对来源，必配知识源 |

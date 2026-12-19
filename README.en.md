@@ -27,6 +27,21 @@
 
 **DSH App SDK** is an open-source **enterprise AI Agent application SDK** built on [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness). It brings model execution, knowledge retrieval, conversation memory, business API tools, workflow orchestration, browser streaming, and production observability together under one cohesive, strongly typed API.
 
+### One office agent for HR, finance and inventory (main source)
+
+Use `createApp({ preset: 'office', business, ... })` to connect a shared gateway or individual HR, ERP and warehouse services. Choose from eight queries and seven approval-backed actions across HR, finance, inventory, procurement, sales and support. The generated project includes the matching SDK and a loopback demo that needs no model key. These additions postdate v0.6.0.
+
+```sh
+npm ci --ignore-scripts
+npm run build
+node dist/cli.js init office ./travel-agent
+cd travel-agent
+npm install --ignore-scripts
+npm start
+```
+
+[Office agent guide](docs/business.en.md) · [App entry](examples/templates/office.mjs) · [Department approvals](examples/business/office.mjs) · [After-sales desk](examples/business/fulfillment.mjs)
+
 ### [v0.6.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.6.0) · Complete an order refund in chat
 
 The assistant asks for an order, displays a generated card and collects a reason. A manager reviews the request. The customer can reload and see the receipt in the original turn, even after reconciling a lost response.
