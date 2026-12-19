@@ -3,6 +3,11 @@ import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
 import { identity } from '../../contracts/principal.js'
 import { budgetEntryLimit, createModelCostAccount, estimateMicrounits, type BudgetOptions } from '../../governance/budget.js'
+import type { PostgresPool } from '../../contracts/storage.js'
+import { createPostgresModelCostAccount, postgresModelCostSchema } from '../../governance/postgres-model-cost.js'
+import { postgresBillSchema } from '../../governance/postgres-bill-schema.js'
+import { postgresCheckpointStore } from '../../knowledge/adapters/postgres.js'
+import { postgresBilling } from './model-bills.js'
 import { registration, usage, type StudioProvider } from './cost.js'
 import { modelLedgerView, reference, type StudioBudgetRef } from './model-ledger.js'
 import { readProviderEvidence, type ProviderEvidence } from './provider-evidence.js'
@@ -111,7 +116,29 @@ export function createModelLedger(options: LedgerOptions) {
   return meteredProviders(options, ledger, 0).modelLedger
 }
 
-function meteredProviders(options: LedgerOptions, ledger: ReturnType<typeof createModelCostAccount>,
+/** Apply once after the base checkpoint schema using the migration role. */
+export const postgresModelLedgerSchema = postgresModelCostSchema + postgresBillSchema
+
+/** Per-invocation PostgreSQL accounting, using the same pool for claims, receipts and bills. */
+export function createPostgresModelLedger(options: Omit<LedgerOptions, 'store'> & { pool: PostgresPool }) {
+  const { tenant, period, pool } = options
+  const account = createPostgresModelCostAccount({ tenant, period, pool })
+  const store = postgresCheckpointStore({ tenant, pool })
+  const { modelLedger, chargeId } = meteredProviders({ ...options, store }, account, 0)
+  const { reconcile, ...batches } = postgresBilling(account, tenant, period, chargeId)
+  return Object.freeze({
+    ...modelLedger, batches: Object.freeze(batches),
+    async reconcile(ref: StudioBudgetRef, bill: Parameters<typeof account.reconcileModel>[1], checkAccess?: () => Promise<void>) {
+      await reconcile(ref, bill, checkAccess)
+      const row = await modelLedger.receipt(ref)
+      if (!row) throw new AppError('MISSING_RECEIPT')
+      return row
+    },
+  })
+}
+
+function meteredProviders(options: LedgerOptions,
+  ledger: ReturnType<typeof createModelCostAccount> | ReturnType<typeof createPostgresModelCostAccount>,
   reserve: number, departments = new Map<string, string>(), requireDepartment = false) {
   const { tenant, store, period, providers = [] } = options
   const unpriced = z.array(registration.shape.id).max(32).safeParse(options.unpricedProviders ?? [])

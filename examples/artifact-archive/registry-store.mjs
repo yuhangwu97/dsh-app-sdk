@@ -5,8 +5,7 @@ const hexDigest = /^[0-9a-f]{64}$/
 const manifestDigest = /^sha256:[0-9a-f]{64}$/
 const artifactData = ({ name, bytes, sha256 }) => ({ name, bytes, sha256 })
 
-export function createRegistryStore(db, registry, { readArtifact, sameArtifact, reviewRequest, deferred, findTurn, stoppedRunId }) {
-  const { target } = registry
+function sqliteRecords(db, target) {
   db.exec('SAVEPOINT registry_store_schema')
   try {
     db.exec(`
@@ -60,6 +59,44 @@ export function createRegistryStore(db, registry, { readArtifact, sameArtifact, 
     FROM registry_dispatches d JOIN registry_requests r ON r.turnId = d.turnId
     WHERE d.runId = ? AND d.state = 'completed' AND r.target = ?`)
 
+  const dispatchKeys = db.prepare(`SELECT idempotencyKey, runId FROM registry_dispatches
+    WHERE turnId = ? AND binding IS ?`)
+
+  return {
+    insert({ turnId, name, bytes, sha256, bindings }) {
+      create.run(turnId, name, bytes, sha256, target, bindings)
+    },
+    confirm(turnId, purpose, routeId) {
+      return confirm.run(purpose, routeId, turnId, target, routeId).changes === 1
+    },
+    assess({ turnId, purpose, routeId }, assessment) {
+      return assess.run(assessment, turnId, target, purpose, routeId).changes === 1
+    },
+    request: turnId => byTurn.get(turnId),
+    dispatch: key => byDispatch.get(key.idempotencyKey, key.runId, target),
+    keys: request => dispatchKeys.get(request.turnId, request.binding),
+    failureCode: runId => failure.get(runId, target)?.failureCode,
+    result: runId => byRun.get(runId, target),
+    writeDispatch({ idempotencyKey, runId }, expected, next) {
+      const { turnId, binding, purpose, name, bytes, sha256, routeId, bindings, assessment } = next.request
+      if (expected === null && next.status !== 'completed') {
+        const state = next.status === 'running' ? 'unknown' : 'failed'
+        return claim.run(idempotencyKey, runId, new Date().toISOString(), state, binding, turnId,
+          target, purpose, name, bytes, sha256, routeId, bindings, assessment).changes === 1
+      }
+      if (expected?.status === 'running' && next.status === 'failed')
+        return fail.run(idempotencyKey, runId, turnId, binding).changes === 1
+      if (expected?.status === 'running' && next.status === 'completed')
+        return complete.run(next.output.receipt, idempotencyKey, runId, turnId, binding).changes === 1
+      return false
+    },
+  }
+}
+
+export function createRegistryStore(db, registry, { readArtifact, sameArtifact, reviewRequest, deferred, findTurn, stoppedRunId, records }) {
+  const { target } = registry
+  const journal = records ?? sqliteRecords(db, target)
+
   function verifiedDigest(artifact, receipt, binding) {
     if (!receipt || receipt.target !== target || receipt.bytes !== artifact.bytes ||
         receipt.blobDigest !== `sha256:${artifact.sha256}` || receipt.tag !== `sha256-${artifact.sha256}` ||
@@ -92,28 +129,26 @@ export function createRegistryStore(db, registry, { readArtifact, sameArtifact, 
     return { turnId, name, bytes, sha256, target, purpose, routeId, bindings, assessment, binding }
   }
 
-  function approvedRequest(turnId, context) {
-    const reviewed = reviewRequest(turnId)
+  async function approvedRequest(turnId, context) {
+    const reviewed = await reviewRequest(turnId)
     if (!reviewed || reviewed.turnId !== turnId || reviewed.target !== target) return null
-    const row = byTurn.get(turnId)
+    const row = await journal.request(turnId)
     if (!row || row.target !== target || row.scope !== 'registry' || !row.purpose ||
         row.purpose !== reviewed.purpose || row.routeId !== reviewed.routeId || !sameArtifact(row, reviewed)) return null
     if (row.routeId !== null &&
         routeBinding(JSON.parse(row.bindings), row.routeId) !== routeBinding(reviewed.bindings, row.routeId)) return null
-    const original = byDispatch.get(context.idempotencyKey, context.runId, target)
+    const original = await journal.dispatch(context)
     return snapshot(row, context, original?.turnId === turnId && original.dispatchBinding === null)
   }
 
   // Registry manifests carry a binding rather than the two private ledger
   // keys. Resolve both from the matching durable record, never from the caller.
-  const dispatchKeys = db.prepare(`SELECT idempotencyKey, runId FROM registry_dispatches
-    WHERE turnId = ? AND binding IS ?`)
   const bindingOf = request => request.binding ?? 'legacy:' + request.turnId + ':' + request.sha256
-  function normalize(request, receipt) {
+  async function normalize(request, receipt) {
     if (!receipt) return { status: 'unknown' }
     if (receipt.target !== target || receipt.binding !== request.binding)
       throw new AppError('INVALID_OUTPUT')
-    const keys = dispatchKeys.get(request.turnId, receipt.binding)
+    const keys = await journal.keys(request)
     if (!keys) throw new AppError('MISSING_RECEIPT')
     return {
       status: receipt.failure ? 'failed_final' : 'completed',
@@ -124,27 +159,15 @@ export function createRegistryStore(db, registry, { readArtifact, sameArtifact, 
   const connector = createBusinessReceiptConnector({
     binding: bindingOf,
     journal: {
-      read(key) {
-        const row = byDispatch.get(key.idempotencyKey, key.runId, target)
+      async read(key) {
+        const row = await journal.dispatch(key)
         if (!row) return null
         const request = snapshot(row, key, row.dispatchBinding === null)
         if (request.binding !== row.dispatchBinding) throw new AppError('REVISION_CONFLICT')
         if (row.state === 'completed') return { status: 'completed', request, output: { receipt: row.manifestDigest } }
         return { status: row.state === 'unknown' ? 'running' : 'failed', request }
       },
-      compareAndSwap({ idempotencyKey, runId }, expected, next) {
-        const { turnId, binding, purpose, name, bytes, sha256, routeId, bindings, assessment } = next.request
-        if (expected === null && next.status !== 'completed') {
-          const state = next.status === 'running' ? 'unknown' : 'failed'
-          return claim.run(idempotencyKey, runId, new Date().toISOString(), state, binding, turnId,
-            target, purpose, name, bytes, sha256, routeId, bindings, assessment).changes === 1
-        }
-        if (expected?.status === 'running' && next.status === 'failed')
-          return fail.run(idempotencyKey, runId, turnId, binding).changes === 1
-        if (expected?.status === 'running' && next.status === 'completed')
-          return complete.run(next.output.receipt, idempotencyKey, runId, turnId, binding).changes === 1
-        return false
-      },
+      compareAndSwap: journal.writeDispatch,
     },
     request({ turnId }, context) { return approvedRequest(turnId, context) },
     async preflight(request, { signal }) {
@@ -168,11 +191,11 @@ export function createRegistryStore(db, registry, { readArtifact, sameArtifact, 
     verify(request, receipt) {
       return { receipt: verifiedDigest(request, receipt, request.binding) }
     },
-    findUnclaimed(context) {
+    async findUnclaimed(context) {
       // A lookup can race another Host's read-only preflight. Only an operator
       // who has stopped that worker may fence one specific unclaimed run.
       if (context.runId !== stoppedRunId) return null
-      const turnId = findTurn(context.runId)
+      const turnId = await findTurn(context.runId)
       return typeof turnId === 'string' && turnId.length ? approvedRequest(turnId, context) : null
     },
   })
@@ -184,13 +207,13 @@ export function createRegistryStore(db, registry, { readArtifact, sameArtifact, 
       const routes = Object.fromEntries(Object.entries(bindings))
       if (Object.keys(routes).some(routeId => !routeId || routeBinding(routes, routeId) === null))
         throw new AppError('INVALID_INPUT')
-      create.run(turnId, name, bytes, sha256, target, JSON.stringify(routes))
+      return journal.insert({ turnId, name, bytes, sha256, target, bindings: JSON.stringify(routes) })
     },
     confirmRequest(turnId, purpose, routeId) {
-      return typeof routeId === 'string' && confirm.run(purpose, routeId, turnId, target, routeId).changes === 1
+      return typeof routeId === 'string' && journal.confirm(turnId, purpose, routeId)
     },
-    requestByTurn(turnId) {
-      const request = byTurn.get(turnId)
+    async requestByTurn(turnId) {
+      const request = await journal.request(turnId)
       if (request) {
         request.bindings = JSON.parse(request.bindings)
         request.assessment = JSON.parse(request.assessment)
@@ -199,15 +222,15 @@ export function createRegistryStore(db, registry, { readArtifact, sameArtifact, 
     },
     recordAssessment({ turnId, purpose, routeId }, assessment) {
       return (routeId === null || typeof routeId === 'string') &&
-        assess.run(JSON.stringify(assessment), turnId, target, purpose, routeId).changes === 1
+        journal.assess({ turnId, purpose, routeId }, JSON.stringify(assessment))
     },
     lookup,
     ...connector,
-    failureCode(runId) {
-      return failure.get(runId, target)?.failureCode === 'REGISTRY_READ_ONLY' ? 'REGISTRY_READ_ONLY' : null
+    async failureCode(runId) {
+      return await journal.failureCode(runId) === 'REGISTRY_READ_ONLY' ? 'REGISTRY_READ_ONLY' : null
     },
-    resultByRun(runId) {
-      const result = byRun.get(runId, target)
+    async resultByRun(runId) {
+      const result = await journal.result(runId)
       if (result) result.assessment = JSON.parse(result.assessment)
       return result
     },

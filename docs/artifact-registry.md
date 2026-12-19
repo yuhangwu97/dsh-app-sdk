@@ -52,13 +52,13 @@ DSH_ARCHIVE_ROUTES_FILE="$(realpath "$RUN_DIR/archive-routes.json")"
 
 路由文件须归服务运行用户所有，`DSH_ARCHIVE_ROUTES_FILE` 须为绝对规范路径。`apiKeyEnv` 写变量名。由私有运行环境向服务进程注入获权的 `DSH_MODEL_KEY_DEEPSEEK`，禁止在命令行粘贴密钥、回显凭据或写入路由文件。模型只接收制品文件名、公开用途和范围。提交表单前确认这三项可发送且云模型调用已获授权。
 
-示例的 `responseModels` 限定服务接受的响应模型标识。部署时请按获准路由核实并替换。需要启用预算时，在路由文件顶层增加 `"budget": {"period":"archive-01","ceiling":20000,"reserve":20000}`，并在每个路由上配置 `"rates": {"inputPerMillion":2,"outputPerMillion":4,"cachedInputPerMillion":1}`。这里使用演示费率，单位为元／百万 Token。周期额度和单次预占为百万分之一元。相同周期固定额度策略，原单恢复沿用原周期和同一 SQLite。
+示例的 `responseModels` 限定服务接受的响应模型标识。部署时请按获准路由核实并替换。需要启用预算时，在路由文件顶层增加 `"budget": {"period":"archive-01","ceiling":20000,"reserve":20000}`，并在每个路由上配置 `"rates": {"inputPerMillion":2,"outputPerMillion":4,"cachedInputPerMillion":1}`。这里使用演示费率，单位为元／百万 Token。周期额度和单次预占为百万分之一元。相同周期固定额度策略，原单恢复沿用原周期和同一数据库。
 
 如只记模型成本，在顶层设置 `"ledgerPeriod":"archive-01"`，与 `budget` 二选一。无单价的路由只保存用量，估算额为空。两项都省略时保留原有用量展示，不启用独立账本。使用任一账本模式后，可为两个实例注入相同的独立 `DSH_ACCOUNTING_SESSION`，启用第 6 节的后台接口。使用至少 32 个字符的随机 Bearer 凭据，禁止复用申请人、审批人会话。
 
 申请人用 Go 或 Python 读取会话的 `turn.metering`。预算与审批结果分别记录。模型请求尚未派发且确认失败时，预算会从 `held` 结为 `billed`，金额为 0，保留原请求号。可先在未注入模型密钥时提交一笔，再在同一数据库、同一周期配置密钥提交新申请，核对后一笔能预占全部额度。收到有效用量时按配置费率转为 `estimated`，实际结算以供应商账单为准。已经派发但结果不确定的请求保留待核金额。制品库拒绝归档不影响已经消耗的模型用量。
 
-按本机手册第 2 节生成两个会话文件和审批查询头。为本流程选定一个空闲的固定回环端口，执行 `read` 后输入该端口。使用独立的 SQLite 文件，记录服务实际打印的入口。
+按本机手册第 2 节生成两个会话文件和审批查询头。为本流程选定一个空闲的固定回环端口，执行 `read` 后输入该端口。以下命令使用独立 SQLite 文件。跨节点运行请改用[PostgreSQL 配置](#postgresql-跨节点归档)。
 
 ```sh
 read -r ARCHIVE_PORT
@@ -77,7 +77,7 @@ DSH_OCI_REGISTRY="$DSH_OCI_REGISTRY" DSH_OCI_REPOSITORY="$DSH_OCI_REPOSITORY" \
 
 ## 3. Go 和 Python 交叉申请
 
-按本机手册第 3、5 节分别打开申请人和审批人终端，两边均在 SDK 仓库根目录使用同一个服务入口。两边定义以下手工命令。第二组从第 1 节重新准备私有运行目录、SQLite 和独占目标仓库。每组从查验到重启复核都保留该组的原配置和标识。
+按本机手册第 3、5 节分别打开申请人和审批人终端，两边均在 SDK 仓库根目录使用同一个服务入口。两边定义以下手工命令。第二组从第 1 节重新准备私有运行目录、独立数据库和独占目标仓库。每组从查验到重启复核都保留该组的原配置和标识。
 
 ```sh
 goconv() (cd clients/go && go run ./examples/conversations --cards "$@")
@@ -116,8 +116,8 @@ JSON
 ## 4. 审批、重启和回执复核
 
 1. 按本机手册第 5 节以 `reviewer` 请求 `GET /v1/review`。在同一 `pending[]` 条目核对 `pending_approval`、`turnId`、`runId`、目标仓库、制品、用途、范围，以及 `summary`、`routeId`、`protocol`、`model`、`requestId` 和 `usage`。`usage` 来自供应商响应，`requestId` 是服务本地生成的关联 ID。供应商请求号和费用以供应商记录为准。按第 5 节确认目标 manifest 返回 HTTP `404` 后，由同一审批人决定是否批准。
-2. 在审批人终端执行 `read -r APPROVAL_TURN`，输入原 `turnId`。第一组执行 `pyconv review artifact-archive "$APPROVAL_TURN" applicant approve`，第二组使用 `goconv` 执行同一命令。审批接口返回的 `turns` 为空。手工回查 `/v1/review` 中原审批为 `running`，原申请仍为 `pending_approval`，尚未生成完成回执。按第 5 节确认同一 manifest 已可读取，SQLite 中该派发为 `unknown`。
-3. 等审批调用结束后，在服务终端按 `Ctrl+C`，退出后按第 2 节重启。保留同一 SQLite、Registry 仓库和数据、路由文件、原 `.tgz`、会话文件和固定端口。仅恢复回执时无需模型密钥。通过原入口回读同一 `turnId` 与 `runId`，确认审批仍为 `running`，再用原 `reviewer` 核对回执。第一组执行 `goconv review artifact-archive "$APPROVAL_TURN" applicant reconcile`，第二组使用 `pyconv`。核验读取原 manifest，校验绑定、配置 blob 和制品 blob。缺少匹配证据时先核对原单和库，保留未结状态。
+2. 在审批人终端执行 `read -r APPROVAL_TURN`，输入原 `turnId`。第一组执行 `pyconv review artifact-archive "$APPROVAL_TURN" applicant approve`，第二组使用 `goconv` 执行同一命令。审批接口返回的 `turns` 为空。手工回查 `/v1/review` 中原审批为 `running`，原申请仍为 `pending_approval`，尚未生成完成回执。按第 5 节确认同一 manifest 已可读取，数据库中该派发为 `unknown`。
+3. 等审批调用结束后，在服务终端按 `Ctrl+C`，退出后按第 2 节重启。保留同一数据库、Registry 仓库和数据、路由文件、原 `.tgz`、会话文件和固定端口。仅恢复回执时无需模型密钥。通过原入口回读同一 `turnId` 与 `runId`，确认审批仍为 `running`，再用原 `reviewer` 核对回执。第一组执行 `goconv review artifact-archive "$APPROVAL_TURN" applicant reconcile`，第二组使用 `pyconv`。核验读取原 manifest，校验绑定、配置 blob 和制品 blob。缺少匹配证据时先核对原单和库，保留未结状态。
 4. 用原申请人会话回读，确认同一回合为 `completed`，对照回执及第 5 节独立下载。完成后，用本组另一个客户端以同一审批人再发一次 `reconcile`，然后对同一原单重复 `approve`。再次回读，核对仍只有一条派发记录，幂等键、`runId`、`recordedAt`、绑定及 manifest 摘要均相同。
 
 ### 两个实例并发执行
@@ -127,6 +127,49 @@ JSON
 1. Go 和 Python 提交相同的线程、回合号和输入，读取同一表单。相同问题和答案只执行一次，字段顺序可不同，多选数组顺序须一致。示例 CLI 在提交前会重新读取当前问题，若另一端已经提交，直接读原会话。
 2. 同一审批人从两个实例同时批准同一回合。以原申请人回查进度，核对相同的 `runId`、幂等键和业务绑定。审批响应中空的 `turns` 只表示命令已被接受。
 3. 在延迟回执模式下，确认 Registry 已接收清单后停止两个 Host。重启后并发 `reconcile`，对照第 5 节。可写库应只有一笔清单 PUT，两个 blob 分别对应配置和制品。失败库按实际拒绝记录核对。使用原审批人重放已完成的决定不能增加写入。
+
+### PostgreSQL 跨节点归档
+
+这一模式将申请、审批、原单索引和派发回执保存在同一个 PostgreSQL 主库。两个 Host 可分别运行在不同机器或容器上，各自从同一版本的 SDK 和 [归档示例](../examples/artifact-archive/server.mjs) 启动。两个客户端分别设置各自的 `DSH_APP_URL`。无需共享 SQLite 文件或在节点间复制会话数据库。
+
+**准备数据库。** 在独立消费目录安装 `pg`，保留完整示例目录，包括 [postgres-store.mjs](../examples/artifact-archive/postgres-store.mjs)。空库使用下列脚本导出工作流表结构，管理员审阅后在目标库单独执行一次。已有 `dsh_app.bindings` 和 `dsh_app.checkpoints` 的实例先复核表结构、权限和行级安全策略，不要覆盖原表。
+
+```sh
+npm install --ignore-scripts --save-exact pg@8.23.1
+node --input-type=module -e "import { postgresConsoleSchema } from '@yuhangwu97/dsh-app-sdk/postgres'; process.stdout.write(postgresConsoleSchema)" > "$RUN_DIR/workflow.sql"
+```
+
+按[数据库权限说明](postgres.md#provision-a-database)配置工作流专用登录角色。本示例租户固定为 `local`，用途为 `workflow`。该角色需具备 `dsh_app` 的 USAGE、`bindings` 的 SELECT 及 `checkpoints` 的 SELECT、INSERT、UPDATE 权限。不要使用表所有者、超级用户、BYPASSRLS 或 SET ROLE。要按明细批量对账，选用第 2 节的 `ledgerPeriod`，按[PostgreSQL 成本与批量对账](postgres-model-ledger.zh-CN.md)部署账务表并授权。配置 `budget` 时仍使用原预算检查点。
+
+**启动两个节点。** 用私有环境分别注入 `DSH_ARCHIVE_DATABASE_URL`（含数据库名的 PostgreSQL 连接串）。沿用第 2 节的模型、制品及会话配置，两个节点提供同名同摘要的制品、相同的模型路由、账期、Registry 地址和仓库。不同节点须能访问同一个 Registry，跨主机访问使用受信任的 HTTPS 地址。第一次启动会绑定该租户的归档目标，目标不一致时拒绝启动。请使用专用数据库，不要为更换目标清除旧绑定。
+
+```sh
+unset DSH_ARTIFACT_DB
+export DSH_OCI_REGISTRY DSH_OCI_REPOSITORY DSH_ARCHIVE_ROUTES_FILE
+export DSH_ARTIFACT_FILE="$ARTIFACT_TGZ" DSH_ARCHIVE_RECEIPT_MODE=deferred
+export DSH_APPLICANT_SESSION="$(cat "$RUN_DIR/applicant.session")"
+export DSH_REVIEWER_SESSION="$(cat "$RUN_DIR/reviewer.session")"
+# 在第一个节点执行
+DSH_ARCHIVE_NODE_ID=archive-a PORT=8101 node "$SERVER_ENTRY"
+# 在第二个节点的独立终端完成相同环境配置后执行
+DSH_ARCHIVE_NODE_ID=archive-b PORT=8102 node "$SERVER_ENTRY"
+```
+
+两个数据库变量互斥。PostgreSQL 模式要求外部 Registry，连接失败不会回退到 SQLite。节点 ID 仅使用 1 至 48 位字母、数字、下划线或短横线，省略时随机生成。响应头 `X-DSH-Node` 便于核实请求落点。服务默认监听 `127.0.0.1`。隔离容器若需监听 `0.0.0.0`，设置 `DSH_ARCHIVE_LISTEN_HOST=0.0.0.0`，仅通过受控内网或 TLS 反向代理访问。
+
+**故障恢复。** 按第 3、4 节用原会话和原回合交叉申请、读卡、审批。确认 Registry 收到清单后停止派发节点。在存活节点先读原单，再用原审批人的 `reconcile` 核对，最后恢复原节点并复读。使用工作流角色在 `psql` 输入原 `turnId` 核对本次派发。
+
+```sql
+\prompt 'turnId ' turn_id
+SELECT value::jsonb AS dispatch
+FROM dsh_app.checkpoints
+WHERE tenant = 'local' AND key = 'artifact-archive.dispatch.v1.' || :'turn_id';
+```
+
+- `claimedBy` 和 `settledBy` 标明领取、核对节点。检查 `runId`、`idempotencyKey`、`dispatchBinding` 和 `recordedAt` 保持不变。在第 5 节用 `dispatchBinding` 核对清单绑定，并按外部日志确认只有一次清单 PUT。
+- 同一原单通过原子插入取得派发权。持久化索引只能绑定原单，不能单独证明已经发起或完成写入。查无派发记录时仍按下节排查预检。状态为 `unknown` 时只查外部回执，不能因节点失联或超时重新上传。
+- 这一保障依赖数据库保留已确认的写入。切换主库时须先隔离旧主库并确认新库没有丢失原单。多个独立数据库、异步副本或外部写入者不受同一个派发记录约束。
+- 联调结束后停止两个 Host，清除本次专用的数据库 URL、会话、模型及 Registry 凭据，保留检查点和回执。只清退本次创建且已无引用的容器，不删除共享数据库、数据卷或仍待核对的原单。
 
 ### 中断和明确拒绝
 
@@ -174,7 +217,7 @@ python3 -m json.tool "$RUN_DIR/registry-manifest.json"
 wc -c < "$RUN_DIR/registry-artifact.tgz"
 ```
 
-在有本组 SQLite 的终端，输入服务使用的 `DB_PATH` 后只读查询。
+PostgreSQL 使用第 4 节的[派发查询](#postgresql-跨节点归档)。SQLite 则在有本组文件的终端输入服务使用的 `DB_PATH` 后只读查询。
 
 ```sh
 IFS= read -r DB_PATH
@@ -185,9 +228,9 @@ FROM registry_dispatches d JOIN registry_requests r USING (turnId)
 '
 ```
 
-核对 manifest 的 `annotations["io.dsh.dispatch.sha256"]` 等于原派发的 `binding`。`reconcile` 后，派发应为 `completed`，原始 manifest 字节的 SHA-256 加 `sha256:` 前缀应与 SQLite 和申请人回执的 manifest digest 一致。核对 `layers` 中制品的 `digest`、`size`，将下载件的 SHA-256 和字节数与卡片及原文件比对。
+核对 manifest 的 `annotations["io.dsh.dispatch.sha256"]` 等于原派发的 `binding`（PostgreSQL 为 `dispatchBinding`）。`reconcile` 后，派发应为 `completed`，原始 manifest 字节的 SHA-256 加 `sha256:` 前缀应与数据库和申请人回执的 manifest digest 一致。核对 `layers` 中制品的 `digest`、`size`，将下载件的 SHA-256 和字节数与卡片及原文件比对。
 
-共享库中，制品摘要用于核对内容，写入归属须结合原单绑定与 Registry 审计记录确认。SQLite 的 CAS 只协调共享同一 journal 的执行者。同一标签的并发写入和覆盖须由 Registry 侧策略约束，例如按仓库隔离写入方并启用标签不可变策略。
+共享库中，制品摘要用于核对内容，写入归属须结合原单绑定与 Registry 审计记录确认。数据库的 CAS 只协调共享同一 journal 的执行者。同一标签的并发写入和覆盖须由 Registry 侧策略约束，例如按仓库隔离写入方并启用标签不可变策略。
 
 ## 6. 独立账务会话
 

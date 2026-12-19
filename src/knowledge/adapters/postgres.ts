@@ -8,7 +8,7 @@ import {
   type Passage,
 } from '../../contracts/knowledge.js'
 import { identity, type Principal } from '../../contracts/principal.js'
-import type { CheckpointStore, PostgresConnection, PostgresPool } from '../../contracts/storage.js'
+import { acquirePostgres, type CheckpointStore, type PostgresConnection, type PostgresPool } from '../../contracts/storage.js'
 import { keywords, splitDocument } from '../chunking.js'
 export { postgresSchema, postgresConsoleSchema, postgresKeywordIndex } from './postgres-schema.js'
 export type { PostgresPool } from '../../contracts/storage.js'
@@ -50,7 +50,7 @@ async function transaction<T>(
   purpose: 'read' | 'ingest' | 'workflow',
   action: (c: PostgresConnection) => Promise<T>,
 ): Promise<T> {
-  const c = await pool.connect()
+  const c = await acquirePostgres(pool)
   let destroy = false
   try {
     await c.query(purpose === 'read' ? 'BEGIN READ ONLY' : 'BEGIN')

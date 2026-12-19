@@ -3,7 +3,7 @@ import { constants } from 'node:fs'
 import { lstat, open, realpath } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { z } from '@yuhangwu97/dsh-app-sdk/app'
-import { createModelCostHandler, createModelGateway, createModelLedger, createStudioBudget } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { createModelCostHandler, createModelGateway, createModelLedger, createPostgresModelLedger, createStudioBudget } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const app = 'artifact-archive'
 const principal = Object.freeze({ tenant: 'local', user: 'applicant' })
@@ -148,23 +148,27 @@ export async function createArchiveModels() {
   }
 
   return {
-    connect(checkpoints) {
+    connect(checkpoints, pool) {
       if (store) throw new ArchiveModelError('already_connected')
       const options = { tenant: principal.tenant, store: checkpoints, providers: gateway.providers }
       if (budget) {
         budgetMeter = createStudioBudget({ ...options, budget })
         ledger = budgetMeter.modelLedger
-      } else if (ledgerPeriod) ledger = createModelLedger({
-        ...options, period: ledgerPeriod,
-        unpricedProviders: config.data.routes.filter(route => !route.rates).map(route => route.id),
-      })
+      } else if (ledgerPeriod) {
+        const settings = {
+          tenant: principal.tenant, providers: gateway.providers, period: ledgerPeriod,
+          unpricedProviders: config.data.routes.filter(route => !route.rates).map(route => route.id),
+        }
+        ledger = pool ? createPostgresModelLedger({ ...settings, pool }) : createModelLedger({ ...settings, store: checkpoints })
+      }
       if (ledger) for (const provider of ledger.providers) providers.set(provider.id, provider)
       store = checkpoints
     },
     accounting(verify) {
       if (!ledger) throw new ArchiveModelError('missing_ledger_period')
       return createModelCostHandler({
-        ledger, authorize: (token, scope) => verify(token) && (!scope.app || scope.app === app),
+        ledger, authorize: (token, scope) => verify(token) && (!scope.app || scope.app === app)
+          ? { actor: 'archive-accountant' } : false,
       })
     },
     async metering(turnId) {

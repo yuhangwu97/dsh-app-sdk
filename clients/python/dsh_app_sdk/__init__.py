@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import threading
 from collections.abc import Sequence
 from functools import partial
@@ -57,6 +56,15 @@ from ._inbox import (
     _inbox_item,
     _inbox_list,
 )
+from ._model_bills import (
+    ModelBillBatch,
+    ModelBillDecision,
+    ModelBillItem,
+    ModelBillLine,
+    _import_model_bills,
+    _read_model_bill_batch,
+    _resolve_model_difference,
+)
 from ._model_costs import (
     ModelCostRef,
     ModelCostRow,
@@ -85,6 +93,7 @@ from ._protocol import (
     _answer,
     _changes,
     _decode,
+    _encode_post_body,
     _endpoint,
     _extract_request_id,
     _failure,
@@ -96,7 +105,6 @@ from ._protocol import (
     _sync_report,
     _validate_client_config,
     _validate_metrics_token,
-    _validate_post_body,
     _validate_request_id,
 )
 from ._tasks import (
@@ -192,6 +200,10 @@ __all__ = [
     "QuestionFieldType",
     "QuestionOption",
     "validate_conversation_answers",
+    "ModelBillBatch",
+    "ModelBillDecision",
+    "ModelBillItem",
+    "ModelBillLine",
     "ModelCostRef",
     "ModelCostRow",
     "ModelCostSummary",
@@ -449,6 +461,32 @@ class Client:
         return self._post(
             *_reconcile_model_cost(period, ref, bill_id, billed, provider_request_id),
             request_id=request_id,
+        )
+
+    def import_model_bills(
+        self, period: str, app: str, batch_id: str, items: Sequence[ModelBillItem],
+        *, request_id: str | None = None,
+    ) -> ModelBillBatch:
+        """Submit a batch once using a dedicated backend accounting session."""
+        return self._post(
+            *_import_model_bills(period, app, batch_id, items), request_id=request_id,
+        )
+
+    def read_model_bill_batch(
+        self, period: str, app: str, batch_id: str, *, request_id: str | None = None,
+    ) -> ModelBillBatch:
+        """Read the current batch, including after an uncertain write."""
+        return self._post(
+            *_read_model_bill_batch(period, app, batch_id), request_id=request_id,
+        )
+
+    def resolve_model_difference(
+        self, period: str, app: str, batch_id: str, bill_id: str, decision: ModelBillDecision, note: str,
+        *, request_id: str | None = None,
+    ) -> ModelBillBatch:
+        """Accept or reject one difference with a trimmed note."""
+        return self._post(
+            *_resolve_model_difference(period, app, batch_id, bill_id, decision, note), request_id=request_id,
         )
 
     def list_inbox(
@@ -747,7 +785,7 @@ class Client:
         if callback is not None and not isinstance(callback, _AppStream) and not callable(callback):
             raise ValueError("Expected a status callback")
         checked_req_id = _validate_request_id(request_id)
-        _validate_post_body(path, body)
+        payload = _encode_post_body(path, body)
         headers: dict[str, str] = {
             "Authorization": "Bearer " + self._session,
             "Content-Type": "application/json",
@@ -757,10 +795,6 @@ class Client:
             headers["X-Request-Id"] = checked_req_id
         if self._cards and path in ("app", "conversations"):
             headers["X-DSH-App-Cards"] = "1"
-        try:
-            payload = json.dumps(body, ensure_ascii=False).encode("utf-8")
-        except UnicodeEncodeError:
-            raise ClientError(None, "INVALID_INPUT") from None
         self._local.last_request_id = None
         connection = HTTPSConnection if self._secure else HTTPConnection
         conn = connection(self._host, self._port, timeout=self._timeout)

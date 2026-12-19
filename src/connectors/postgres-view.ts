@@ -1,6 +1,6 @@
 import type { z } from 'zod'
 import { AppError } from '../contracts/errors.js'
-import type { PostgresPool } from '../contracts/storage.js'
+import { acquirePostgres, type PostgresPool } from '../contracts/storage.js'
 import type { BusinessTool } from '../contracts/tool.js'
 import { fields, invalid, readConnector, type ConnectorPolicy } from './base.js'
 
@@ -37,7 +37,7 @@ export function postgresLookupTool(options: PostgresLookupOptions): BusinessTool
   return readConnector({
     ...options,
     async read(id, { principal: { tenant, user }, signal }) {
-      const connection = await reader.connect()
+      const connection = await acquirePostgres(reader)
       let destroy = false
       try {
         signal.throwIfAborted()

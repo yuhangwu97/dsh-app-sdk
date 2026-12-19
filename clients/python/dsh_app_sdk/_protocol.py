@@ -126,6 +126,8 @@ _PUBLIC_CODES = frozenset("""
 _TOKEN_RE = re.compile(r"^[a-zA-Z0-9._~+/-]+=*$")
 _REQUEST_ID_RE = re.compile(r"^[a-zA-Z0-9._:/-]{1,128}$")
 _SURROGATE_RE = re.compile(r"[\ud800-\udfff]")
+_MODEL_COST_BODY_LIMIT = 8_192
+_MODEL_BILL_BODY_LIMIT = 512 * 1024
 _UUID = re.compile(
     r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}"
     r"|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff"
@@ -184,11 +186,12 @@ def _validate_client_config(timeout: float, max_response_bytes: int) -> None:
 
 def _validate_post_body(path: str, body: dict[str, Any]) -> None:
     nested = None
+    model_cost_op = body.get("op") if path == "model-costs" else None
     if path == "tasks" and body.get("action") == "start":
         nested = "request"
     elif path == "conversations" and body.get("op") == "answer":
         nested = "answers"
-    elif path == "model-costs" and body.get("op") in ("receipt", "reconcile"):
+    elif model_cost_op in ("receipt", "reconcile"):
         nested = "ref"
     for key, value in body.items():
         if path == "sync" and (
@@ -198,10 +201,28 @@ def _validate_post_body(path: str, body: dict[str, Any]) -> None:
             continue
         if key == "limit" and path in ("search", "inbox") and type(value) is int:
             continue
-        if path == "model-costs" and body.get("op") == "reconcile" and key == "billed" and type(value) is int:
+        if model_cost_op == "reconcile" and key == "billed" and type(value) is int:
+            continue
+        if model_cost_op == "import" and key == "items" and isinstance(value, list):
             continue
         if not isinstance(value, dict if key == nested else str):
             raise ClientError(None, "INVALID_INPUT")
+
+
+def _encode_post_body(path: str, body: dict[str, Any]) -> bytes:
+    _validate_post_body(path, body)
+    try:
+        payload = json.dumps(body, ensure_ascii=False).encode("utf-8")
+    except UnicodeEncodeError:
+        raise ClientError(None, "INVALID_INPUT") from None
+    if path == "model-costs":
+        limit = (
+            _MODEL_BILL_BODY_LIMIT if body.get("op") in ("import", "batch", "resolve")
+            else _MODEL_COST_BODY_LIMIT
+        )
+        if len(payload) > limit:
+            raise ClientError(None, "BODY_TOO_LARGE")
+    return payload
 
 
 def _utf16_length(value: str) -> int:
@@ -243,9 +264,16 @@ def _endpoint(base_url: str, session: str) -> tuple[str, int, str, bool]:
     return host, port or (443 if secure else 80), url.path.rstrip("/"), secure
 
 
+def _unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Duplicate response field")
+    return fields
+
+
 def _decode(raw: bytes | bytearray, status: int, *, request_id: str | None = None) -> Any:
     try:
-        return json.loads(raw.decode("utf-8"))
+        return json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_fields)
     except (ValueError, RecursionError):
         raise _failure(status, None, request_id=request_id) from None
 

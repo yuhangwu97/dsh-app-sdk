@@ -9,13 +9,26 @@ import { AppError, createApp, tool, z } from '@yuhangwu97/dsh-app-sdk/app'
 
 const { DSH_ARTIFACT_FILE: file, DSH_ARTIFACT_DB: database, DSH_APPLICANT_SESSION: applicantSession,
   DSH_REVIEWER_SESSION: reviewerSession, DSH_ACCOUNTING_SESSION: accountingSession,
-  DSH_ARCHIVE_STOPPED_RUN_ID: stoppedRunId, PORT = '0' } = process.env
+  DSH_ARCHIVE_STOPPED_RUN_ID: stoppedRunId, DSH_ARCHIVE_DATABASE_URL: databaseUrl,
+  DSH_ARCHIVE_NODE_ID: nodeId = randomUUID(), DSH_ARCHIVE_LISTEN_HOST: listenHost = '127.0.0.1',
+  PORT = '0' } = process.env
 if (process.env.DSH_ARCHIVE_MODEL)
   throw Error('Remove DSH_ARCHIVE_MODEL and configure model routes with DSH_ARCHIVE_ROUTES_FILE')
 const bearer = /^[A-Za-z0-9._~+/-]+=*$/
 if (!file || !isAbsolute(file) || !file.endsWith('.tgz')) throw Error('DSH_ARTIFACT_FILE must be an absolute .tgz path')
-if (!database?.trim() || database === ':memory:' || resolve(database) === resolve(file))
+let databasePassword
+if (databaseUrl !== undefined) {
+  if (database !== undefined) throw Error('Configure only one archive database')
+  try {
+    const url = new URL(databaseUrl)
+    if (!['postgresql:', 'postgres:'].includes(url.protocol) || !url.hostname || url.pathname.length < 2)
+      throw Error()
+    databasePassword = decodeURIComponent(url.password)
+  } catch { throw Error('DSH_ARCHIVE_DATABASE_URL must be a PostgreSQL connection URL') }
+} else if (!database?.trim() || database === ':memory:' || resolve(database) === resolve(file)) {
   throw Error('DSH_ARTIFACT_DB must identify a separate persistent SQLite file')
+}
+if (!['127.0.0.1', '0.0.0.0'].includes(listenHost)) throw Error('Invalid DSH_ARCHIVE_LISTEN_HOST')
 if ([applicantSession, reviewerSession].some(token => !token || token.length < 32 || !bearer.test(token)) ||
     applicantSession === reviewerSession) throw Error('Configure two different private bearer tokens of at least 32 characters')
 if (accountingSession !== undefined && (accountingSession.length < 32 || !bearer.test(accountingSession) ||
@@ -31,6 +44,9 @@ const { DSH_ARCHIVE_ROUTES_FILE: routesFile, DSH_OCI_REGISTRY: registryOrigin,
   DSH_OCI_REPOSITORY: repository, DSH_ARCHIVE_RECEIPT_MODE: receiptMode = 'inline' } = process.env
 const registryMode = routesFile !== undefined || Object.hasOwn(process.env, 'DSH_ARCHIVE_RECEIPT_MODE') ||
   Object.keys(process.env).some(key => key.startsWith('DSH_OCI_'))
+if (!/^[a-zA-Z0-9_-]{1,48}$/.test(nodeId) || !isPublicText(nodeId))
+  throw Error('DSH_ARCHIVE_NODE_ID must be a short public identifier')
+if (databaseUrl && !registryMode) throw Error('PostgreSQL requires external archive configuration')
 const routeIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
 const bindingPattern = /^[0-9a-f]{64}$/
 const routeOptionsSchema = z.array(z.strictObject({
@@ -91,7 +107,8 @@ function authenticate(token) {
 
 function isPublicText(text) {
   return !/(?:\b[a-z][a-z\d+.-]*:\/\/|\b(?:file|mailto|data):|\bwww\.|\bbearer\s+\S+|-----BEGIN [^-]*PRIVATE KEY-----)/iu.test(text) &&
-    ![applicantSession, reviewerSession, accountingSession, process.env.DSH_OCI_BEARER, file, resolve(database), routesFile]
+    ![applicantSession, reviewerSession, accountingSession, process.env.DSH_OCI_BEARER, file,
+      database && resolve(database), databaseUrl, databasePassword, routesFile]
       .some(privateValue => privateValue && text.includes(privateValue))
 }
 
@@ -134,60 +151,74 @@ function createLocalStore(db) {
   }
 }
 
-const db = new DatabaseSync(resolve(database))
-db.exec('PRAGMA busy_timeout = 5000; BEGIN IMMEDIATE;')
-let archiveStore
-try {
-  db.exec('CREATE TABLE IF NOT EXISTS checkpoints (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;')
-  const bindingKey = 'artifact-archive.registry-target.v1'
-  const binding = db.prepare('SELECT value FROM checkpoints WHERE key = ?').get(bindingKey)
-  if (registry) {
-    const localSchema = db.prepare("SELECT name FROM sqlite_schema WHERE name IN ('archive_requests', 'archive_results')").get()
-    if (localSchema || (binding && binding.value !== registry.target))
-      throw Error('DSH_ARTIFACT_DB must be dedicated to the configured registry target')
-    if (!binding) db.prepare('INSERT INTO checkpoints VALUES (?, ?)').run(bindingKey, registry.target)
-    archiveStore = createRegistryStore(db, registry, {
-      readArtifact, sameArtifact, reviewRequest, deferred: receiptMode === 'deferred', findTurn, stoppedRunId,
-    })
-  } else {
-    if (binding) throw Error('DSH_ARTIFACT_DB is bound to an external registry')
-    archiveStore = createLocalStore(db)
+const archiveOptions = { readArtifact, sameArtifact, reviewRequest, deferred: receiptMode === 'deferred', findTurn, stoppedRunId }
+
+function openSqliteArchive() {
+  const db = new DatabaseSync(resolve(database))
+  db.exec('PRAGMA busy_timeout = 5000; BEGIN IMMEDIATE;')
+  let archiveStore
+  try {
+    db.exec('CREATE TABLE IF NOT EXISTS checkpoints (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;')
+    const bindingKey = 'artifact-archive.registry-target.v1'
+    const binding = db.prepare('SELECT value FROM checkpoints WHERE key = ?').get(bindingKey)
+    if (registry) {
+      const localSchema = db.prepare("SELECT name FROM sqlite_schema WHERE name IN ('archive_requests', 'archive_results')").get()
+      if (localSchema || (binding && binding.value !== registry.target))
+        throw Error('DSH_ARTIFACT_DB must be dedicated to the configured registry target')
+      if (!binding) db.prepare('INSERT INTO checkpoints VALUES (?, ?)').run(bindingKey, registry.target)
+      archiveStore = createRegistryStore(db, registry, archiveOptions)
+    } else {
+      if (binding) throw Error('DSH_ARTIFACT_DB is bound to an external registry')
+      archiveStore = createLocalStore(db)
+    }
+    db.exec('COMMIT')
+  } catch (error) {
+    db.exec('ROLLBACK')
+    db.close()
+    throw error
   }
-  db.exec('COMMIT')
-} catch (error) {
-  db.exec('ROLLBACK')
-  db.close()
-  throw error
+
+  const readCheckpoint = db.prepare('SELECT value FROM checkpoints WHERE key = ?')
+  const createCheckpoint = db.prepare('INSERT INTO checkpoints VALUES (?, ?) ON CONFLICT DO NOTHING')
+  const updateCheckpoint = db.prepare('UPDATE checkpoints SET value = ? WHERE key = ? AND value = ?')
+  const store = {
+    tenant,
+    async read(key) { return readCheckpoint.get(key)?.value ?? null },
+    async compareAndSwap(key, expected, next) {
+      const write = expected === null ? createCheckpoint.run(key, next) : updateCheckpoint.run(next, key, expected)
+      return write.changes === 1
+    },
+  }
+  return { archiveStore, store, close: () => db.close() }
 }
 
-const readCheckpoint = db.prepare('SELECT value FROM checkpoints WHERE key = ?')
-const createCheckpoint = db.prepare('INSERT INTO checkpoints VALUES (?, ?) ON CONFLICT DO NOTHING')
-const updateCheckpoint = db.prepare('UPDATE checkpoints SET value = ? WHERE key = ? AND value = ?')
-const store = {
-  tenant,
-  async read(key) { return readCheckpoint.get(key)?.value ?? null },
-  async compareAndSwap(key, expected, next) {
-    const write = expected === null ? createCheckpoint.run(key, next) : updateCheckpoint.run(next, key, expected)
-    return write.changes === 1
-  },
+async function openArchive() {
+  if (!databaseUrl) return openSqliteArchive()
+  const { openPostgresArchive } = await import('./postgres-store.mjs')
+  const { store, pool, records } = await openPostgresArchive({
+    connectionString: databaseUrl, tenant, target: registry.target, nodeId,
+  })
+  const archiveStore = createRegistryStore(null, registry, { ...archiveOptions, records })
+  return { store, pool, archiveStore, close: () => pool.end() }
 }
 
-models?.connect(store)
+const { archiveStore, store, pool, close } = await openArchive()
+await models?.connect(store, pool)
 const accounting = accountingDigest && models?.accounting(token => timingSafeEqual(sessionDigest(token), accountingDigest))
 
 // The SDK v1 checkpoint binds approval runs to turns owned by the original applicant.
-function applicantTurns() {
-  const raw = readCheckpoint.get(conversationKey)?.value
-  if (raw === undefined) return []
+async function applicantTurns() {
+  const raw = await store.read(conversationKey)
+  if (raw === null) return []
   const checkpoint = JSON.parse(raw)
   if (checkpoint?.scope !== conversationKey || !Array.isArray(checkpoint.turns))
     throw new AppError('INVALID_OUTPUT')
   return checkpoint.turns
 }
 
-function findTurn(runId) {
+async function findTurn(runId) {
   if (typeof runId !== 'string' || !runId) return
-  const matches = applicantTurns().filter(turn => turn.runId === runId)
+  const matches = (await applicantTurns()).filter(turn => turn.runId === runId)
   const turn = matches[0]
   if (matches.length === 1 && turn.input === 'archive' && typeof turn.id === 'string' &&
       /^[A-Za-z0-9_-]{1,128}$/.test(turn.id))
@@ -258,8 +289,8 @@ function validPurpose(purpose) {
   return typeof purpose === 'string' && purpose.length > 0 && purpose.length <= 512 && purpose === purpose.trim()
 }
 
-function confirmedRequest(turnId) {
-  const draft = archiveStore.requestByTurn(turnId)
+async function confirmedRequest(turnId) {
+  const draft = await archiveStore.requestByTurn(turnId)
   if (validPurpose(draft?.purpose) && draft.scope === scope && (!registry || draft.target === registry.target)) return draft
 }
 
@@ -277,8 +308,8 @@ function assertRouteBinding(draft, routeId) {
   if (!expected || current !== expected) throw new AppError('REVISION_CONFLICT')
 }
 
-function reviewRequest(turnId) {
-  const draft = confirmedRequest(turnId)
+async function reviewRequest(turnId) {
+  const draft = await confirmedRequest(turnId)
   if (!registry) return draft
   const assessment = savedAssessmentSchema.safeParse(draft?.assessment)
   if (!assessment.success || assessment.data.action !== 'request_review') return
@@ -302,23 +333,32 @@ const inspect = tool({
   async execute(_, { signal }) { return inspection(await archiveStatus((await readArtifact()).data, signal)) },
 })
 
+// Approval messages are synchronous. Seal the text produced by the host in
+// the approved input and recheck it against the durable request on each use.
+function approvalText({ name, bytes, sha256: digest, purpose, target, assessment }) {
+  const details = `${registry ? publicText(name) : name} (${bytes} B) · SHA256 ${digest}\n用途 ${registry ? publicText(purpose) : purpose}\n范围 ${scope}`
+  return registry ? `${details}\n目标 ${target}\n${modelDescription(assessment)}` : details
+}
+
 const archive = tool({
   name: 'archive', description: 'Archive the artifact confirmed in a conversation and approved by a reviewer',
-  input: z.object({ turnId: z.string() }), output: z.object({ receipt: z.string() }),
-  authorize: (who, { turnId }) => isApplicant(who) && Boolean(reviewRequest(turnId)),
+  input: z.object({ turnId: z.string(), notice: z.string().max(2048).optional() }),
+  output: z.object({ receipt: z.string() }),
+  async authorize(who, { turnId, notice }) {
+    if (!isApplicant(who)) return false
+    const request = await reviewRequest(turnId)
+    // Previous SQLite releases persisted only the turn ID.
+    return Boolean(request && (notice === undefined ? !pool : notice === approvalText(request)))
+  },
   approval: {
     required: true,
     reviewer: (who, _, { owner }) => isReviewer(who) && isApplicant(owner),
-    message({ turnId }) {
-      const { name, bytes, sha256: digest, purpose, scope, target, assessment } = reviewRequest(turnId)
-      const details = `${registry ? publicText(name) : name} (${bytes} B) · SHA256 ${digest}\n用途 ${registry ? publicText(purpose) : purpose}\n范围 ${scope}`
-      return registry ? `${details}\n目标 ${target}\n${modelDescription(assessment)}` : details
-    },
+    message: ({ notice }) => notice ?? '请在审批队列核对制品归档详情',
   },
   async execute({ turnId }, context) {
     if (registry) return archiveStore.execute({ turnId }, context)
     const { idempotencyKey, runId, checkAccess, signal } = context
-    const draft = reviewRequest(turnId)
+    const draft = await reviewRequest(turnId)
     const previous = archiveStore.resultByKey.get(idempotencyKey)
     if (previous?.runId === runId && previous.receipt) return { receipt: previous.receipt }
     const current = await readArtifact().catch(() => null)
@@ -360,11 +400,11 @@ async function step({ input, results, signal }) {
     const draft = prepared.get(ticket)
     if (!draft || !prepared.delete(ticket)) throw new AppError('INVALID_INPUT')
     const { turnId, purpose, routeId } = draft
-    if (!registry) return { tool: archive.name, args: { turnId } }
+    if (!registry) return { tool: archive.name, args: { turnId, notice: approvalText(draft) } }
     const checkAccess = async () => {
       signal.throwIfAborted()
-      const current = confirmedRequest(turnId)
-      const turn = applicantTurns().find(item => item.id === turnId)
+      const current = await confirmedRequest(turnId)
+      const turn = (await applicantTurns()).find(item => item.id === turnId)
       if (!current || current.assessment != null || current.purpose !== purpose || current.routeId !== routeId ||
           !sameArtifact(draft, current) || savedBinding(draft, routeId) !== savedBinding(current, routeId) ||
           turn?.input !== 'archive' || turn.status !== 'running' || turn.runId || turn.taskId ||
@@ -378,11 +418,11 @@ async function step({ input, results, signal }) {
     if (!result.success || result.data.routeId !== routeId ||
         !isPublicText(result.data.model) || !isPublicText(result.data.summary)) throw new AppError('INVALID_OUTPUT')
     await checkAccess()
-    if (!archiveStore.recordAssessment({ turnId, purpose, routeId }, result.data)) throw new AppError('REVISION_CONFLICT')
+    if (!await archiveStore.recordAssessment({ turnId, purpose, routeId }, result.data)) throw new AppError('REVISION_CONFLICT')
     signal.throwIfAborted()
     const { action, summary, usage } = result.data
     if (action === 'hold') return { text: `申请暂缓。${modelDescription(result.data)}。模型建议 ${summary}`, usage }
-    return { tool: archive.name, args: { turnId }, usage }
+    return { tool: archive.name, args: { turnId, notice: approvalText({ ...draft, assessment: result.data }) }, usage }
   }
   throw new AppError('INVALID_INPUT')
 }
@@ -396,8 +436,8 @@ const app = await createApp({
   conversations: {
     version,
     authorize: (who, id) => isApplicant(who) && id === thread,
-    reviewer: (who, owner, id, turnId) => isReviewer(who) && isApplicant(owner) && id === thread &&
-      Boolean(reviewRequest(turnId)),
+    reviewer: async (who, owner, id, turnId) => isReviewer(who) && isApplicant(owner) && id === thread &&
+      Boolean(await reviewRequest(turnId)),
     async prepare({ input, answers, ask, turnId, signal }) {
       if (input === 'inspect') return
       if (input !== 'archive') throw new AppError('INVALID_INPUT')
@@ -410,7 +450,7 @@ const app = await createApp({
           const bindings = Object.fromEntries(modelOptions.map(({ value }) => [value, models.binding(value)]))
           if (Object.values(bindings).some(binding => typeof binding !== 'string' || !bindingPattern.test(binding)))
             throw new AppError('REVISION_CONFLICT')
-          archiveStore.createRequest(turnId, data, bindings)
+          await archiveStore.createRequest(turnId, data, bindings)
         } else {
           archiveStore.createRequest(turnId, data)
         }
@@ -429,11 +469,11 @@ const app = await createApp({
       if (!validPurpose(purpose) || answers.scope !== scope || answers.confirm !== 'true' ||
           (registry && (!isPublicText(purpose) || !routeIdSchema.safeParse(routeId).success)))
         throw new AppError('INVALID_INPUT')
-      const draft = archiveStore.requestByTurn(turnId)
+      const draft = await archiveStore.requestByTurn(turnId)
       if (!draft || !sameArtifact(draft, data) || status.archived !== false || (registry && draft.target !== registry.target))
         throw new AppError('REVISION_CONFLICT')
       if (registry) assertRouteBinding(draft, routeId)
-      if (!archiveStore.confirmRequest(turnId, purpose, routeId)) throw new AppError('REVISION_CONFLICT')
+      if (!await archiveStore.confirmRequest(turnId, purpose, routeId)) throw new AppError('REVISION_CONFLICT')
       const ticket = randomUUID()
       prepared.set(ticket, { ...draft, turnId, purpose, routeId })
       signal.addEventListener('abort', () => prepared.delete(ticket), { once: true })
@@ -448,8 +488,8 @@ const app = await createApp({
     failureCode(who, runId) {
       return isApplicant(who) && registry ? archiveStore.failureCode(runId) : null
     },
-    receipt(who, runId) {
-      const result = isApplicant(who) && archiveStore.resultByRun(runId)
+    async receipt(who, runId) {
+      const result = isApplicant(who) && await archiveStore.resultByRun(runId)
       if (!result) return null
       if (registry) {
         const assessment = savedAssessmentSchema.safeParse(result.assessment)
@@ -474,9 +514,9 @@ async function reviewQueue() {
   const current = await readArtifact().catch(() => null)
   const artifact = current ? await archiveStatus(current.data, lookupSignal) : null
   const signal = AbortSignal.timeout(timeoutMs)
-  for (const turn of applicantTurns()) {
+  for (const turn of await applicantTurns()) {
     if (turn.input !== 'archive' || turn.status !== 'pending_approval' || !turn.runId) continue
-    const request = reviewRequest(turn.id)
+    const request = await reviewRequest(turn.id)
     if (!request) continue
     const { status, canResume = false } = await app.approvalStatus(applicantSession, turn.runId, signal)
     if (status !== 'pending_approval' && status !== 'running') continue
@@ -498,6 +538,7 @@ function json(res, status, body) {
 }
 
 const server = createServer(async (req, res) => {
+  res.setHeader('X-DSH-Node', nodeId)
   if (req.url === '/v1/conversations') return app.handler(req, res)
   if (accounting && req.url === '/v1/model-costs') return accounting(req, res)
   if (req.url !== '/v1/review') return res.writeHead(404).end()
@@ -519,11 +560,11 @@ async function stop() {
   if (stopping) return
   stopping = true
   await Promise.all([new Promise(resolveClose => server.close(resolveClose)), app.close()])
-  db.close()
+  await close()
 }
 const shutdown = () => stop().catch(() => { process.exitCode = 1 })
 process.once('SIGINT', shutdown)
 process.once('SIGTERM', shutdown)
-server.listen(port, '127.0.0.1')
+server.listen(port, listenHost)
 await once(server, 'listening')
 console.log(`http://127.0.0.1:${server.address().port}`)

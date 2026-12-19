@@ -6,7 +6,6 @@ import asyncio
 import contextvars
 import email
 import inspect
-import json
 import re
 import ssl
 from collections.abc import Sequence
@@ -35,6 +34,14 @@ from ._conversations import (
     _conversation_request,
 )
 from ._inbox import InboxDecision, InboxItem, InboxPage, InboxView, _inbox_item, _inbox_list
+from ._model_bills import (
+    ModelBillBatch,
+    ModelBillDecision,
+    ModelBillItem,
+    _import_model_bills,
+    _read_model_bill_batch,
+    _resolve_model_difference,
+)
 from ._model_costs import (
     ModelCostRef,
     ModelCostRow,
@@ -54,6 +61,7 @@ from ._protocol import (
     _answer,
     _changes,
     _decode,
+    _encode_post_body,
     _endpoint,
     _extract_request_id,
     _failure,
@@ -65,7 +73,6 @@ from ._protocol import (
     _sync_report,
     _validate_client_config,
     _validate_metrics_token,
-    _validate_post_body,
     _validate_request_id,
 )
 from ._tasks import TaskResult, TaskSnapshot, _task_read, _task_result, _task_start
@@ -435,6 +442,32 @@ class AsyncDshClient:
             request_id=request_id,
         )
 
+    async def import_model_bills(
+        self, period: str, app: str, batch_id: str, items: Sequence[ModelBillItem],
+        *, request_id: str | None = None,
+    ) -> ModelBillBatch:
+        """Submit a batch once using a dedicated backend accounting session."""
+        return await self._post(
+            *_import_model_bills(period, app, batch_id, items), request_id=request_id,
+        )
+
+    async def read_model_bill_batch(
+        self, period: str, app: str, batch_id: str, *, request_id: str | None = None,
+    ) -> ModelBillBatch:
+        """Read the current batch, including after an uncertain write."""
+        return await self._post(
+            *_read_model_bill_batch(period, app, batch_id), request_id=request_id,
+        )
+
+    async def resolve_model_difference(
+        self, period: str, app: str, batch_id: str, bill_id: str, decision: ModelBillDecision, note: str,
+        *, request_id: str | None = None,
+    ) -> ModelBillBatch:
+        """Accept or reject one difference with a trimmed note."""
+        return await self._post(
+            *_resolve_model_difference(period, app, batch_id, bill_id, decision, note), request_id=request_id,
+        )
+
     async def list_inbox(
         self,
         *,
@@ -699,7 +732,7 @@ class AsyncDshClient:
         sync_context: _SyncContext | None = None,
     ) -> _Result:
         checked_req_id = _validate_request_id(request_id)
-        _validate_post_body(path, body)
+        payload = _encode_post_body(path, body)
         headers: dict[str, str] = {
             "Authorization": "Bearer " + self._session,
             "Content-Type": "application/json",
@@ -709,10 +742,6 @@ class AsyncDshClient:
             headers["X-Request-Id"] = checked_req_id
         if self._cards and path in ("app", "conversations"):
             headers["X-DSH-App-Cards"] = "1"
-        try:
-            payload = json.dumps(body, ensure_ascii=False).encode("utf-8")
-        except UnicodeEncodeError:
-            raise ClientError(None, "INVALID_INPUT") from None
         data = await self._send(
             "POST",
             self._prefix + "/v1/" + path,

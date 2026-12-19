@@ -1,0 +1,125 @@
+import { isDeepStrictEqual } from 'node:util'
+import { AppError } from '@yuhangwu97/dsh-app-sdk/app'
+import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
+
+// Loaded only for the PostgreSQL registry example. The workflow login must be
+// bound to this tenant. No schema-owner credentials or local SQLite fallback.
+export async function openPostgresArchive({ connectionString, tenant, target, nodeId }) {
+  let pool
+  try {
+    const { Pool } = await import('pg')
+    pool = new Pool({ connectionString, max: 8, connectionTimeoutMillis: 5000, statement_timeout: 10000,
+      application_name: 'dsh-archive-' + nodeId })
+    pool.on('error', () => console.error('[archive] Database connection closed'))
+    const store = postgresCheckpointStore({ tenant, pool })
+    const key = 'artifact-archive.registry-target.v1'
+    if (!await store.compareAndSwap(key, null, target) && await store.read(key) !== target)
+      throw new AppError('REVISION_CONFLICT')
+    return { store, pool, records: postgresRecords(store, target, nodeId) }
+  } catch {
+    await pool?.end().catch(() => {})
+    throw Error('Check pg installation, PostgreSQL workflow binding and archive target')
+  }
+}
+
+function postgresRecords(store, target, nodeId) {
+  const requestKey = id => 'artifact-archive.request.v1.' + id
+  const dispatchKey = id => 'artifact-archive.dispatch.v1.' + id
+  const runKey = id => 'artifact-archive.run.v1.' + id
+  const idempotencyKey = id => 'artifact-archive.idempotency.v1.' + id
+  const read = async key => JSON.parse(await store.read(key) ?? 'null')
+  const conflict = () => { throw new AppError('REVISION_CONFLICT') }
+
+  async function request(turnId) {
+    const row = await read(requestKey(turnId))
+    if (row && (row.turnId !== turnId || row.target !== target)) conflict()
+    return row
+  }
+
+  async function updateRequest(turnId, check, fields) {
+    const row = await request(turnId)
+    if (!row || !check(row)) return false
+    return store.compareAndSwap(requestKey(turnId), JSON.stringify(row), JSON.stringify({ ...row, ...fields }))
+  }
+
+  // An index can survive a stopped writer. It pins the original keys, but only
+  // a successful dispatch-record insert awards permission to call the registry.
+  async function bind(key, value) {
+    if (!await store.compareAndSwap(key, null, value) && await store.read(key) !== value) conflict()
+  }
+
+  async function byRun(runId) {
+    const index = await read(runKey(runId))
+    if (!index) return null
+    const row = await read(dispatchKey(index.turnId))
+    if (!row) return null
+    if (row.turnId !== index.turnId || row.runId !== runId || index.runId !== runId ||
+        row.idempotencyKey !== index.idempotencyKey || !['unknown', 'failed', 'completed'].includes(row.state))
+      conflict()
+    const original = await request(index.turnId)
+    if (!original) conflict()
+    return { ...original, ...row }
+  }
+
+  return {
+    request,
+    async insert(row) {
+      const draft = { ...row, purpose: null, scope: null, routeId: null, assessment: null }
+      if (!await store.compareAndSwap(requestKey(row.turnId), null, JSON.stringify(draft))) conflict()
+    },
+    confirm(turnId, purpose, routeId) {
+      return updateRequest(turnId, row => row.purpose === null && Object.hasOwn(JSON.parse(row.bindings), routeId),
+        { purpose, routeId, scope: 'registry' })
+    },
+    assess({ turnId, purpose, routeId }, assessment) {
+      return updateRequest(turnId, row => row.scope === 'registry' && row.purpose === purpose &&
+        row.routeId === routeId && row.assessment === null, { assessment })
+    },
+    async dispatch(key) {
+      const row = await byRun(key.runId)
+      if (row && row.idempotencyKey !== key.idempotencyKey) conflict()
+      return row
+    },
+    async keys({ turnId, binding }) {
+      const row = await read(dispatchKey(turnId))
+      return row?.turnId === turnId && row.dispatchBinding === binding ? row : null
+    },
+    async writeDispatch({ runId, idempotencyKey: id }, expected, next) {
+      const { binding, ...snapshot } = next.request
+      const { turnId } = snapshot
+      const slot = dispatchKey(turnId)
+      if (expected === null && next.status !== 'completed') {
+        // Both request updates are single-use CAS operations. Once assessed, the
+        // snapshot is immutable and may be read without holding a DB transaction.
+        const original = await request(turnId)
+        if (!binding || !original?.assessment || !isDeepStrictEqual(original, { ...snapshot, scope: 'registry' }))
+          conflict()
+        const identity = { turnId, runId, idempotencyKey: id }
+        const index = JSON.stringify(identity)
+        await bind(runKey(runId), index)
+        await bind(idempotencyKey(id), index)
+        const record = { ...identity, dispatchBinding: binding, recordedAt: new Date().toISOString(),
+          claimedBy: nodeId, state: next.status === 'running' ? 'unknown' : 'failed' }
+        return store.compareAndSwap(slot, null, JSON.stringify(record))
+      }
+      if (expected?.status !== 'running' || next.status === 'running') return false
+      const row = await read(slot)
+      if (row?.state !== 'unknown' || row.runId !== runId || row.idempotencyKey !== id ||
+          row.turnId !== turnId || row.dispatchBinding !== binding) return false
+      const result = next.status === 'failed'
+        ? { state: 'failed', failureCode: 'REGISTRY_READ_ONLY' }
+        : { state: 'completed', manifestDigest: next.output.receipt }
+      return store.compareAndSwap(slot, JSON.stringify(row), JSON.stringify({
+        ...row, ...result, settledBy: nodeId, settledAt: new Date().toISOString(),
+      }))
+    },
+    async failureCode(runId) {
+      const row = await byRun(runId)
+      return row?.state === 'failed' ? row.failureCode : null
+    },
+    async result(runId) {
+      const row = await byRun(runId)
+      return row?.state === 'completed' ? row : null
+    },
+  }
+}

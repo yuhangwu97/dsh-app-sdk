@@ -51,6 +51,8 @@ const entry = account.extend({
   billed: amount.nullable(),
   call: modelCall.optional(),
 })
+/** @internal Shared input and persisted row contracts for the PostgreSQL ledger. */
+export const modelCostValidation = Object.freeze({ label, account, route, invocation, observation, modelBill, entry })
 const ledger = z.strictObject({
   tenant: label,
   period: label,

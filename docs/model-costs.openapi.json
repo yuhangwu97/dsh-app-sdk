@@ -10,31 +10,37 @@
     "/v1/model-costs": {
       "post": {
         "operationId": "appModelCosts",
-        "summary": "Read, reconcile or summarize model costs / 查询、对账或汇总模型费用",
-        "description": "Uses the same bearer and UTF-8 JSON transport as /v1/conversations. Use exact field names and project responses from an explicit allowlist at every level. Reject malformed, incomplete or mismatched data. Never retry any operation automatically. After an uncertain reconcile, explicitly read the original receipt.\n\n沿用 /v1/conversations 的 Bearer 与 UTF-8 JSON 传输。字段名须精确匹配，响应逐层按白名单投影。拒绝畸形、缺失或错配的数据。任何操作均不得自动重试。对账结果不明时，显式查询原回执。",
+        "summary": "Read, reconcile or summarize model costs and manage bill batches / 查询、对账或汇总模型费用及处理账单批次",
+        "description": "Uses the same bearer and UTF-8 JSON transport as /v1/conversations. Use exact field names and project responses from an explicit allowlist at every level. Reject malformed, incomplete or mismatched data. Never retry any operation automatically. After an uncertain reconcile, explicitly read the original receipt.\n\nBatch operations (`import`, `batch`, `resolve`) use exact camelCase field names and require the production PostgreSQL dedicated ledger mode. If that mode is unconfigured, they return `NOT_CONFIGURED`. A batch is unique by the authenticated tenant, `period`, `app` and `batchId`. After an uncertain batch write, explicitly read the batch.\n\n沿用 /v1/conversations 的 Bearer 与 UTF-8 JSON 传输。字段名须精确匹配，响应逐层按白名单投影。拒绝畸形、缺失或错配的数据。任何操作均不得自动重试。对账结果不明时，显式查询原回执。\n\n批次操作（`import`、`batch`、`resolve`）严格使用 camelCase 字段名，仅在生产 PostgreSQL 独立账本模式下可用，未配置时返回 `NOT_CONFIGURED`。批次以鉴权所得租户、`period`、`app` 和 `batchId` 为唯一键。批次写入结果不明时，显式查询该批次。",
         "requestBody": {
-          "description": "At most 8,192 bytes. / 请求体最多 8,192 字节。",
+          "description": "The entire UTF-8 JSON request body is limited to 8,192 bytes for `receipt`, `reconcile` and `summary`, and 512 KiB (524,288 bytes) for `import`, `batch` and `resolve`. / `receipt`、`reconcile` 和 `summary` 的完整 UTF-8 JSON 请求体最多 8,192 字节，`import`、`batch` 和 `resolve` 最多 512 KiB（524,288 字节）。",
           "required": true,
           "content": {"application/json":{"schema":{"oneOf":[
             {"$ref":"#/components/schemas/Receipt"},
             {"$ref":"#/components/schemas/Reconcile"},
-            {"$ref":"#/components/schemas/Summary"}
+            {"$ref":"#/components/schemas/Summary"},
+            {"$ref":"#/components/schemas/Import"},
+            {"$ref":"#/components/schemas/ReadBatch"},
+            {"$ref":"#/components/schemas/Resolve"}
           ]}}}
         },
         "responses": {
           "200": {
-            "description": "Receipt and reconcile return the Row directly. Its period and ref must exactly match the request. Reconcile also requires status=billed, matching billId and billed, and the submitted providerRequestId or null if omitted. Summary returns the aggregate directly for the requested period and optional app.\n\n查询与对账直接返回 Row，period 和 ref 必须与请求完全一致。对账还须确认 status=billed，billId 与 billed 和请求一致，providerRequestId 为提交的原值，省略时返回 null。汇总按请求的账期及可选应用直接返回汇总对象。",
+            "description": "Receipt and reconcile return the Row directly. Its period and ref must exactly match the request. Reconcile also requires status=billed, matching billId and billed, and the submitted providerRequestId or null if omitted. Summary returns the aggregate directly for the requested period and optional app.\n\n`import`, `batch` and `resolve` return the current Batch directly. Clients must verify that `period`, `app` and `batchId` match the request, along with the operation-specific checks and all counts, amounts, deltas, nulls and enum values defined below.\n\n查询与对账直接返回 Row，period 和 ref 必须与请求完全一致。对账还须确认 status=billed，billId 与 billed 和请求一致，providerRequestId 为提交的原值，省略时返回 null。汇总按请求的账期及可选应用直接返回汇总对象。\n\n`import`、`batch` 和 `resolve` 直接返回当前 Batch。客户端须确认 `period`、`app` 和 `batchId` 与请求一致，执行各操作的专用校验，并按下述定义核对计数、金额、差额、空值和枚举值。",
             "headers": {"X-Request-Id":{"schema":{"type":"string"}}},
             "content": {"application/json":{"schema":{"oneOf":[
               {"$ref":"#/components/schemas/Row"},
-              {"$ref":"#/components/schemas/SummaryResult"}
+              {"$ref":"#/components/schemas/SummaryResult"},
+              {"$ref":"#/components/schemas/Batch"}
             ]}}}
           },
           "400": {"$ref":"#/components/responses/GatewayError","description":"INVALID_INPUT for malformed JSON or invalid fields. / JSON 畸形或字段无效。"},
           "401": {"$ref":"#/components/responses/GatewayError","description":"UNAUTHORIZED for a missing or malformed bearer credential. / Bearer 凭据缺失或格式无效。"},
           "403": {"$ref":"#/components/responses/GatewayError","description":"DENIED when the session lacks applicable accounting authorization. / 会话缺少适用的账务权限。"},
-          "409": {"$ref":"#/components/responses/GatewayError","description":"REVISION_CONFLICT for a conflict with the original record or recorded bill. / 与原记录或已登记账单冲突。"},
+          "409": {"$ref":"#/components/responses/GatewayError","description":"REVISION_CONFLICT for a conflict with the original record or recorded bill, an attempt to bypass PostgreSQL difference review, changed import content under the same batch key, or a changed decision or note for an already resolved line. / 与原记录或已登记账单冲突、绕过 PostgreSQL 差异复核、同一批次键下导入内容不同，或已处理明细的决定或备注不一致时返回 REVISION_CONFLICT。"},
+          "413": {"$ref":"#/components/responses/GatewayError","description":"BODY_TOO_LARGE when the request exceeds its byte limit. / 请求超过相应的字节上限时返回 BODY_TOO_LARGE。"},
           "502": {"$ref":"#/components/responses/GatewayError","description":"MISSING_RECEIPT when the receipt cannot be found. INVALID_OUTPUT for invalid or mismatched response data. / 查无回执时返回 MISSING_RECEIPT，响应数据畸形或错配时返回 INVALID_OUTPUT。"},
+          "503": {"$ref":"#/components/responses/GatewayError","description":"NOT_CONFIGURED for batch operations when the production PostgreSQL dedicated ledger mode is unconfigured. / 批次操作未配置生产 PostgreSQL 独立账本模式时返回 NOT_CONFIGURED。"},
           "default": {"$ref":"#/components/responses/GatewayError"}
         }
       }
@@ -93,7 +99,7 @@
         }
       },
       "Reconcile": {
-        "description": "Supply providerRequestId exactly as recorded on the original receipt when present. Omit it if the original has none. A legacy billed record with no billId can be backfilled at the same billed amount. Once recorded, the billId and billed amount must match on subsequent reconciliations.\n\n原回执有 providerRequestId 时须原样提交，无则省略。已记金额但无账单号的旧记录可按原金额补录账单号。补录后再次对账须使用相同单据编号和金额。",
+        "description": "Supply providerRequestId exactly as recorded on the original receipt when present. Omit it if the original has none. A legacy billed record with no billId can be backfilled at the same billed amount. Once recorded, the billId and billed amount must match on subsequent reconciliations. On a PostgreSQL dedicated ledger, a new settlement requires an exact estimate and no pending difference. Use import and resolve for discrepancies or missing estimates.\n\n原回执有 providerRequestId 时须原样提交，无则省略。已记金额但无账单号的旧记录可按原金额补录账单号。补录后再次对账须使用相同单据编号和金额。PostgreSQL 独立账本首次单笔核销要求金额等于估算且无待处理差异。估算缺失或金额不符时通过 import 和 resolve 复核。",
         "type":"object","additionalProperties":false,"required":["op","period","ref","billId","billed"],
         "properties": {
           "op":{"const":"reconcile"},
@@ -111,6 +117,103 @@
           "period":{"$ref":"#/components/schemas/Text160"},
           "app":{"$ref":"#/components/schemas/Identifier"}
         }
+      },
+      "Import": {
+        "description": "Import 1 to 200 bills. The sum of billed amounts must not exceed 9007199254740991. A ref.nodeId must not contain NUL. Each `ref.app` must equal the request `app`. Each `billId` and each complete `ref` must be unique within `items`. Repeating the same import returns the current batch. Clients must verify that the returned `items` have the same length and order and that each line echoes the submitted `ref`, `billId`, `billed` and `providerRequestId` (null if omitted).\n\nThe SDK methods are `ImportModelBills(ctx, period, app, batchID, items)` and `import_model_bills(period, app, batch_id, items)`. Run `import PERIOD APP BATCH_ID` in the example CLI and pass a JSON array on stdin.\n\n导入 1 至 200 笔账单。所有 billed 之和不得超过 9007199254740991，ref.nodeId 不能包含 NUL。每项 `ref.app` 必须等于请求的 `app`，同批每个 `billId` 和每个完整 `ref` 均须唯一。重复提交同一导入返回当前批次。客户端须核对返回的 `items` 长度和顺序，并逐项核对 `ref`、`billId`、`billed` 和 `providerRequestId`，请求省略供方请求编号时返回 null。\n\nSDK 方法为 `ImportModelBills` / `import_model_bills`，参数为 `(period, app, batchId, items)`。示例命令为 `import PERIOD APP BATCH_ID`，从标准输入读取 JSON 数组。",
+        "type":"object","additionalProperties":false,"required":["op","period","app","batchId","items"],
+        "properties": {
+          "op":{"const":"import"},
+          "period":{"$ref":"#/components/schemas/Text160"},
+          "app":{"$ref":"#/components/schemas/Identifier"},
+          "batchId":{"$ref":"#/components/schemas/ExternalId"},
+          "items":{"type":"array","minItems":1,"maxItems":200,"uniqueItems":true,"items":{"$ref":"#/components/schemas/ImportItem"}}
+        }
+      },
+      "ImportItem": {
+        "type":"object","additionalProperties":false,"required":["ref","billId","billed"],
+        "properties": {
+          "ref":{"$ref":"#/components/schemas/Ref","description":"The original ModelCostRef. / 原单 ModelCostRef。"},
+          "billId":{"$ref":"#/components/schemas/ExternalId"},
+          "billed":{"$ref":"#/components/schemas/Count"},
+          "providerRequestId":{"$ref":"#/components/schemas/ExternalId"}
+        }
+      },
+      "ReadBatch": {
+        "description": "Fetch a read-only snapshot of the current batch. The SDK methods are `ReadModelBillBatch(ctx, period, app, batchID)` and `read_model_bill_batch(period, app, batch_id)`. Run `batch PERIOD APP BATCH_ID` in the example CLI.\n\n只读查询当前批次。SDK 方法为 `ReadModelBillBatch` / `read_model_bill_batch`，参数为 `(period, app, batchId)`。示例命令为 `batch PERIOD APP BATCH_ID`。",
+        "type":"object","additionalProperties":false,"required":["op","period","app","batchId"],
+        "properties": {
+          "op":{"const":"batch"},
+          "period":{"$ref":"#/components/schemas/Text160"},
+          "app":{"$ref":"#/components/schemas/Identifier"},
+          "batchId":{"$ref":"#/components/schemas/ExternalId"}
+        }
+      },
+      "Resolve": {
+        "description": "Resolve a line in `difference` status. A rejection records the decision only on the batch line. Repeating the recorded decision with the same note returns the current batch. Clients must find the line by `billId` and verify that `accept` returns `accepted` or `reject` returns `rejected`, with the submitted note.\n\nThe SDK methods are `ResolveModelDifference(ctx, period, app, batchID, billID, decision, note)` and `resolve_model_difference(period, app, batch_id, bill_id, decision, note)`. Run `resolve PERIOD APP BATCH_ID BILL_ID accept|reject NOTE` in the example CLI.\n\n仅处理状态为 `difference` 的明细。拒绝只在批次明细登记决定。以相同备注再次提交已登记的决定时返回当前批次。客户端须按 `billId` 找到对应明细，核对 `accept` 对应 `accepted`、`reject` 对应 `rejected`，且备注与请求一致。\n\nSDK 方法为 `ResolveModelDifference` / `resolve_model_difference`，参数为 `(period, app, batchId, billId, decision, note)`。示例命令为 `resolve PERIOD APP BATCH_ID BILL_ID accept|reject NOTE`。",
+        "type":"object","additionalProperties":false,"required":["op","period","app","batchId","billId","decision","note"],
+        "properties": {
+          "op":{"const":"resolve"},
+          "period":{"$ref":"#/components/schemas/Text160"},
+          "app":{"$ref":"#/components/schemas/Identifier"},
+          "batchId":{"$ref":"#/components/schemas/ExternalId"},
+          "billId":{"$ref":"#/components/schemas/ExternalId"},
+          "decision":{"enum":["accept","reject"]},
+          "note":{"$ref":"#/components/schemas/ResolutionNote"}
+        }
+      },
+      "ResolutionNote": {
+        "type":"string","minLength":1,"maxLength":256,"x-max-utf16-units":256,"pattern":"^\\S(?:[\\s\\S]*\\S)?$",
+        "description":"A nonblank, already trimmed string of 1 to 256 UTF-16 code units with no NUL. Submit the trimmed value to the server. / 非空白字符串，不含 NUL，须先去除首尾空白再提交，长度为 1 至 256 个 UTF-16 代码单元。"
+      },
+      "Batch": {
+        "description": "`matched`, `differences`, `conflicts`, `accepted` and `rejected` count lines with status `matched`, `difference`, `conflict`, `accepted` and `rejected`, respectively. Their sum equals the length of `items`. `billed` is the batch snapshot total of the `billed` amounts for `matched` and `accepted` lines, including amounts from matched receipts already recorded in the ledger. Every line's `ref.app` equals the batch `app`.\n\n`matched`、`differences`、`conflicts`、`accepted` 和 `rejected` 分别统计 `matched`、`difference`、`conflict`、`accepted` 和 `rejected` 状态的明细，五项之和等于 `items` 的长度。`billed` 按批次快照汇总 `matched` 和 `accepted` 明细的 `billed`，包含匹配凭据先前已计入总账的金额。每条明细的 `ref.app` 均等于批次 `app`。",
+        "type":"object","additionalProperties":false,
+        "required":["period","app","batchId","matched","differences","conflicts","accepted","rejected","billed","items"],
+        "properties": {
+          "period":{"$ref":"#/components/schemas/Text160"},
+          "app":{"$ref":"#/components/schemas/Identifier"},
+          "batchId":{"$ref":"#/components/schemas/ExternalId"},
+          "matched":{"$ref":"#/components/schemas/Count"},
+          "differences":{"$ref":"#/components/schemas/Count"},
+          "conflicts":{"$ref":"#/components/schemas/Count"},
+          "accepted":{"$ref":"#/components/schemas/Count"},
+          "rejected":{"$ref":"#/components/schemas/Count"},
+          "billed":{"$ref":"#/components/schemas/Count"},
+          "items":{"type":"array","minItems":1,"maxItems":200,"items":{"$ref":"#/components/schemas/Line"}}
+        }
+      },
+      "Line": {
+        "description": "All fields are present. `matched` means the original receipt was already reconciled or the amounts agree and allow automatic reconciliation. When `estimated` is present as an amount, `delta` equals `billed - estimated`. When `estimated` is null, `delta` is null. Only `conflict` carries a reason and only `accepted` or `rejected` carries a note.\n\n所有字段均须出现。`matched` 表示原凭据已核销，或金额一致可自动核销。`estimated` 为金额时，`delta` 等于 `billed - estimated`，为 null 时 `delta` 也为 null。仅 `conflict` 带原因，仅 `accepted` 或 `rejected` 带备注。",
+        "type":"object","additionalProperties":false,
+        "required":["ref","billId","billed","providerRequestId","estimated","delta","status","reason","note"],
+        "properties": {
+          "ref":{"$ref":"#/components/schemas/Ref"},
+          "billId":{"$ref":"#/components/schemas/ExternalId"},
+          "billed":{"$ref":"#/components/schemas/Count"},
+          "providerRequestId":{"$ref":"#/components/schemas/NullableExternalId"},
+          "estimated":{"$ref":"#/components/schemas/NullableAmount"},
+          "delta":{"type":["integer","null"],"minimum":-9007199254740991,"maximum":9007199254740991},
+          "status":{"enum":["matched","difference","conflict","accepted","rejected"]},
+          "reason":{"enum":["MISSING_RECEIPT","NOT_DISPATCHED","IN_PROGRESS","PROVIDER_MISMATCH","BILL_CONFLICT","PENDING_DIFFERENCE",null]},
+          "note":{"oneOf":[{"$ref":"#/components/schemas/ResolutionNote"},{"type":"null"}]}
+        },
+        "allOf": [
+          {
+            "if":{"properties":{"estimated":{"type":"null"}}},
+            "then":{"properties":{"delta":{"type":"null"}}},
+            "else":{"properties":{"delta":{"type":"integer"}}}
+          },
+          {
+            "if":{"properties":{"status":{"const":"conflict"}}},
+            "then":{"properties":{"reason":{"type":"string"}}},
+            "else":{"properties":{"reason":{"type":"null"}}}
+          },
+          {
+            "if":{"properties":{"status":{"enum":["accepted","rejected"]}}},
+            "then":{"properties":{"note":{"type":"string"}}},
+            "else":{"properties":{"note":{"type":"null"}}}
+          }
+        ]
       },
       "Row": {
         "type":"object","additionalProperties":false,

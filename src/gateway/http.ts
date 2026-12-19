@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { AppError, type Code } from '../contracts/errors.js'
 import { syncInput } from '../knowledge/ingestion.js'
 import { SyncConflictError, type SyncReport } from '../knowledge/sync.js'
+import { parseModelCostJson } from './model-cost-json.js'
 import type { createTenantGateway } from './tenant.js'
 
 type TenantGateway = ReturnType<typeof createTenantGateway<string>>
@@ -284,9 +285,14 @@ async function readBody(
   }
   let body: unknown
   try {
-    body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)))
+    const source = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks))
+    body = req.url === '/v1/model-costs' ? parseModelCostJson(source) : JSON.parse(source)
   } catch {
     throw new AppError('INVALID_INPUT')
+  }
+  if (req.url === '/v1/model-costs' && size > 8192) {
+    const op = (body as { op?: unknown } | null)?.op
+    if (op !== 'import' && op !== 'batch' && op !== 'resolve') throw new HttpError(413, 'BODY_TOO_LARGE')
   }
   return { token, body }
 }
@@ -347,7 +353,7 @@ export function inboxHttpHandler(action: TaskAction): RequestListener {
 
 /** Dedicated accounting listener. Authentication and policy belong to the host. */
 export function modelCostHttpHandler(action: TaskAction): RequestListener {
-  return createListener(undefined, { maxBodyBytes: 8_192 }, new Set(['/v1/model-costs']), undefined, action)
+  return createListener(undefined, { maxBodyBytes: 512 * 1024 }, new Set(['/v1/model-costs']), undefined, action)
 }
 
 export function conversationHttpHandler(action: TaskAction): RequestListener {

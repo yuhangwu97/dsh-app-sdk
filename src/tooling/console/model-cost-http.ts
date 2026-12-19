@@ -1,11 +1,13 @@
 import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
 import { modelCostHttpHandler } from '../../gateway/http.js'
+import { importBills, readBatch, resolveBill, type postgresBilling } from './model-bills.js'
 import { reference, type ModelLedger } from './model-ledger.js'
 
 const period = z.string().min(1).max(160)
 const externalId = z.string().regex(/^[a-zA-Z0-9_.:-]{1,160}$/)
 const request = z.discriminatedUnion('op', [
+  importBills, readBatch, resolveBill,
   z.strictObject({ op: z.literal('summary'), period, app: reference.shape.app.optional() }),
   z.strictObject({ op: z.literal('receipt'), period, ref: reference }),
   z.strictObject({
@@ -24,8 +26,10 @@ export type ModelCostScope = Readonly<{
 }>
 
 export function createModelCostHandler({ ledger, authorize }: {
-  ledger: ModelLedger
-  authorize(session: string, scope: ModelCostScope, signal: AbortSignal): boolean | Promise<boolean>
+  ledger: ModelLedger & { batches?: Pick<ReturnType<typeof postgresBilling>, 'execute'> }
+  /** Batch operations require a stable, server-authenticated accounting identity. */
+  authorize(session: string, scope: ModelCostScope, signal: AbortSignal):
+    boolean | { actor: string } | Promise<boolean | { actor: string }>
 }) {
   if (!ledger || typeof authorize !== 'function') throw new AppError('INVALID_INPUT')
   return modelCostHttpHandler(async (session, body, signal) => {
@@ -34,15 +38,27 @@ export function createModelCostHandler({ ledger, authorize }: {
     const input = parsed.data
     const scope = Object.freeze({
       tenant: ledger.tenant, period: input.period, operation: input.op,
-      app: input.op === 'summary' ? input.app : input.ref.app,
+      app: 'ref' in input ? input.ref.app : input.app,
     })
+    let actor: string | undefined
     async function checkAccess() {
       signal.throwIfAborted()
-      if (await authorize(session, scope, signal) !== true) throw new AppError('DENIED')
+      const allowed = await authorize(session, scope, signal)
+      const current = typeof allowed === 'object' && allowed ? allowed.actor : undefined
+      if (allowed !== true && (typeof current !== 'string' || !current.trim())) throw new AppError('DENIED')
+      if (actor !== undefined && current !== actor) throw new AppError('DENIED')
+      actor = current
       signal.throwIfAborted()
     }
     await checkAccess()
     if (input.period !== ledger.period) throw new AppError('REVISION_CONFLICT')
+    if (input.op === 'import' || input.op === 'batch' || input.op === 'resolve') {
+      if (!ledger.batches) throw new AppError('NOT_CONFIGURED')
+      if (!actor) throw new AppError('DENIED')
+      const result = await ledger.batches.execute(input, actor, checkAccess)
+      await checkAccess()
+      return result
+    }
     if (input.op === 'summary') {
       const totals = await ledger.summary({ app: input.app })
       await checkAccess()
@@ -54,7 +70,7 @@ export function createModelCostHandler({ ledger, authorize }: {
     }
     const row = input.op === 'receipt' ? await ledger.receipt(input.ref) : await ledger.reconcile(input.ref, {
       billId: input.billId, billed: input.billed, providerRequestId: input.providerRequestId,
-    })
+    }, checkAccess)
     await checkAccess()
     if (!row) throw new AppError('MISSING_RECEIPT')
     const { ref, provider, model, status, reserve, usage, estimated, billed, billId, responseModel, providerRequestId } = row

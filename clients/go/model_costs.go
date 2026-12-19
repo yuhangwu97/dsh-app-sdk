@@ -100,9 +100,7 @@ func (c *Client) ReconcileModelCost(ctx context.Context, period string, ref Mode
 func (c *Client) modelCostRow(ctx context.Context, action modelCostAction) (ModelCostRow, error) {
 	clearResponseRequestID(ctx)
 	ref := *action.Ref
-	if !validModelCostText(action.Period, 160) || !modelCostKey.MatchString(ref.App) ||
-		!modelCostKey.MatchString(ref.RequestID) || !validModelCostText(ref.NodeID, 160) ||
-		ref.Revision <= 0 || ref.Revision > maxAppCount {
+	if !validModelCostText(action.Period, 160) || !validModelCostRef(ref) {
 		return ModelCostRow{}, &APIError{Code: "INVALID_INPUT"}
 	}
 	return post(ctx, c, modelCostsPath, action, nil, func(data []byte, out *ModelCostRow) bool {
@@ -125,6 +123,18 @@ func validModelCostAmount(value int64) bool {
 	return value >= 0 && value <= maxAppCount
 }
 
+func validModelCostRef(ref ModelCostRef) bool {
+	return modelCostKey.MatchString(ref.App) && modelCostKey.MatchString(ref.RequestID) &&
+		validModelCostText(ref.NodeID, 160) && ref.Revision > 0 && ref.Revision <= maxAppCount
+}
+
+func decodeModelCostRef(fields inboxFields, out *ModelCostRef) bool {
+	return json.Unmarshal(fields["app"], &out.App) == nil &&
+		json.Unmarshal(fields["requestId"], &out.RequestID) == nil &&
+		json.Unmarshal(fields["nodeId"], &out.NodeID) == nil &&
+		decodeAppCount(fields["revision"], &out.Revision) && validModelCostRef(*out)
+}
+
 func equalModelCostIDs(left, right *string) bool {
 	if left == nil || right == nil {
 		return left == right
@@ -137,10 +147,7 @@ func decodeModelCostRow(data []byte, period string, ref ModelCostRef, out *Model
 	if json.Unmarshal(data, &fields) != nil || fields["error"] != nil ||
 		json.Unmarshal(fields["period"], &out.Period) != nil || out.Period != period ||
 		json.Unmarshal(fields["ref"], &refFields) != nil ||
-		json.Unmarshal(refFields["app"], &out.Ref.App) != nil ||
-		json.Unmarshal(refFields["requestId"], &out.Ref.RequestID) != nil ||
-		json.Unmarshal(refFields["nodeId"], &out.Ref.NodeID) != nil ||
-		!decodeAppCount(refFields["revision"], &out.Ref.Revision) || out.Ref != ref ||
+		!decodeModelCostRef(refFields, &out.Ref) || out.Ref != ref ||
 		json.Unmarshal(fields["provider"], &out.Provider) != nil || !modelCostKey.MatchString(out.Provider) ||
 		json.Unmarshal(fields["model"], &out.Model) != nil || !validModelCostText(out.Model, 100) ||
 		json.Unmarshal(fields["status"], &out.Status) != nil || !decodeAppCount(fields["reserve"], &out.Reserve) {

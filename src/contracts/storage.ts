@@ -13,8 +13,28 @@ export interface CheckpointStore {
 export interface PostgresConnection {
   query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>
   release(destroy?: boolean): void
+  on?(event: 'error', listener: (error: Error) => void): unknown
+  removeListener?(event: 'error', listener: (error: Error) => void): unknown
 }
 
 export interface PostgresPool {
   connect(): Promise<PostgresConnection>
+}
+
+/** pg-pool removes its idle error listener during checkout. A dropped socket
+ * can then emit a fatal error in addition to rejecting the in-flight query.
+ * Discard the broken connection and let the caller reconcile uncertain writes. */
+export async function acquirePostgres(pool: PostgresPool): Promise<PostgresConnection> {
+  const client = await pool.connect()
+  let broken = false
+  function disconnected() { broken = true }
+  const watching = client.on && client.removeListener
+  if (watching) client.on!('error', disconnected)
+  return {
+    query: (sql, values) => client.query(sql, values),
+    release(destroy = false) {
+      if (watching) client.removeListener!('error', disconnected)
+      client.release(broken || destroy)
+    },
+  }
 }

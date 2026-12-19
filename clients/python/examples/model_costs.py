@@ -1,4 +1,4 @@
-"""Backend only. After an uncertain reconciliation, read the original receipt."""
+"""Backend only. After an uncertain write, read the receipt or batch."""
 
 import asyncio
 import json
@@ -7,16 +7,27 @@ import sys
 from collections.abc import Awaitable, Callable
 from inspect import isawaitable
 
-from dsh_app_sdk import AsyncDshClient, Client, ClientError, ModelCostRef, ModelCostRow, ModelCostSummary
+from dsh_app_sdk import (
+    AsyncDshClient,
+    Client,
+    ClientError,
+    ModelBillBatch,
+    ModelCostRef,
+    ModelCostRow,
+    ModelCostSummary,
+)
 
 USAGE = (
     "Usage: PYTHONPATH=clients/python python3 clients/python/examples/model_costs.py [--async] COMMAND\n"
     "  summary PERIOD [APP]\n"
     "  receipt PERIOD APP REQUEST_ID REVISION NODE_ID\n"
     "  reconcile PERIOD APP REQUEST_ID REVISION NODE_ID BILL_ID BILLED [PROVIDER_REQUEST_ID]\n"
+    "  import PERIOD APP BATCH_ID (JSON array on stdin, 1-200 bills, up to 512 KiB)\n"
+    "  batch PERIOD APP BATCH_ID\n"
+    "  resolve PERIOD APP BATCH_ID BILL_ID accept|reject NOTE\n"
     "Set DSH_APP_URL and DSH_ACCOUNTING_SESSION. BILLED is an integer in millionths of CNY."
 )
-Result = ModelCostRow | ModelCostSummary
+Result = ModelCostRow | ModelCostSummary | ModelBillBatch
 Command = Callable[[Client | AsyncDshClient], Result | Awaitable[Result]]
 
 
@@ -36,12 +47,35 @@ def count(value: str, minimum: int = 0) -> int:
     return number
 
 
+def unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise CommandError("INVALID_INPUT")
+    return fields
+
+
 def parse_command(args: list[str]) -> Command:
     match args:
         case ["summary", period]:
             return lambda client: client.summarize_model_costs(period)
         case ["summary", period, app]:
             return lambda client: client.summarize_model_costs(period, app=app)
+        case ["import", period, app, batch_id]:
+            try:
+                limit = 512 * 1024
+                data = sys.stdin.buffer.read(limit + 1)
+                if len(data) > limit:
+                    raise CommandError("INVALID_INPUT")
+                items = json.loads(data.decode("utf-8"), object_pairs_hook=unique_fields)
+            except (OSError, ValueError, RecursionError):
+                raise CommandError("INVALID_INPUT") from None
+            if not isinstance(items, list):
+                raise CommandError("INVALID_INPUT")
+            return lambda client: client.import_model_bills(period, app, batch_id, items)
+        case ["batch", period, app, batch_id]:
+            return lambda client: client.read_model_bill_batch(period, app, batch_id)
+        case ["resolve", period, app, batch_id, bill_id, ("accept" | "reject") as decision, note]:
+            return lambda client: client.resolve_model_difference(period, app, batch_id, bill_id, decision, note)
         case [op, period, app, request_id, revision, node_id, *bill] if op in ("receipt", "reconcile"):
             ref: ModelCostRef = {
                 "app": app, "requestId": request_id, "revision": count(revision, 1), "nodeId": node_id,

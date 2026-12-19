@@ -1,4 +1,4 @@
-// Backend only. After an uncertain reconciliation, read the original receipt.
+// Backend only. After an uncertain write, read the original receipt or batch.
 package main
 
 import (
@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strconv"
 
@@ -16,6 +17,9 @@ const usage = "Usage: go run ./examples/model-costs COMMAND\n" +
 	"  summary PERIOD [APP]\n" +
 	"  receipt PERIOD APP REQUEST_ID REVISION NODE_ID\n" +
 	"  reconcile PERIOD APP REQUEST_ID REVISION NODE_ID BILL_ID BILLED [PROVIDER_REQUEST_ID]\n" +
+	"  import PERIOD APP BATCH_ID  (JSON array on stdin, 1-200 bills, up to 512 KiB)\n" +
+	"  batch PERIOD APP BATCH_ID\n" +
+	"  resolve PERIOD APP BATCH_ID BILL_ID accept|reject NOTE\n" +
 	"Set DSH_APP_URL and DSH_ACCOUNTING_SESSION. BILLED is an integer in millionths of CNY."
 
 type commandError string
@@ -61,6 +65,8 @@ func run(args []string) error {
 		if len(args) == 3 {
 			app = &args[2]
 		}
+	case (op == "batch" || op == "import") && len(args) == 4, op == "resolve" && len(args) == 7:
+		// Batch commands use a batch ID in place of a single dispatch reference.
 	case op == "receipt" && len(args) == 6, op == "reconcile" && (len(args) == 8 || len(args) == 9):
 		revision, err := strconv.ParseUint(args[4], 10, 53)
 		if err != nil || revision == 0 {
@@ -97,6 +103,18 @@ func run(args []string) error {
 		result, err = client.ReadModelCostReceipt(ctx, period, ref)
 	case "reconcile":
 		result, err = client.ReconcileModelCost(ctx, period, ref, args[6], int64(billed), providerRequestID)
+	case "import":
+		const limit = 512 << 10
+		data, readErr := io.ReadAll(io.LimitReader(os.Stdin, limit+1))
+		var items []dshapp.ModelBillItem
+		if readErr != nil || len(data) > limit || json.Unmarshal(data, &items) != nil {
+			return commandError("INVALID_INPUT")
+		}
+		result, err = client.ImportModelBills(ctx, period, args[2], args[3], items)
+	case "batch":
+		result, err = client.ReadModelBillBatch(ctx, period, args[2], args[3])
+	case "resolve":
+		result, err = client.ResolveModelDifference(ctx, period, args[2], args[3], args[4], args[5], args[6])
 	}
 	if err != nil {
 		return err

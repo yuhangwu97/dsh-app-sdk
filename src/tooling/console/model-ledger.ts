@@ -1,10 +1,11 @@
 import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
 import type { ModelUsage } from '../../contracts/model.js'
+import type { createPostgresModelCostAccount } from '../../governance/postgres-model-cost.js'
 import type { createModelCostAccount } from '../../governance/budget.js'
 import { receipt, type StudioProvider } from './cost.js'
 
-type Account = ReturnType<typeof createModelCostAccount>
+type Account = ReturnType<typeof createModelCostAccount> | ReturnType<typeof createPostgresModelCostAccount>
 type Entry = NonNullable<Awaited<ReturnType<Account['modelReceipt']>>>
 export const reference = receipt.pick({ app: true, requestId: true, revision: true, nodeId: true })
 export type StudioBudgetRef = z.infer<typeof reference>
@@ -51,6 +52,7 @@ export function modelLedgerView(
   chargeId: (ref: StudioBudgetRef) => string,
 ) {
   async function entries(app?: string) {
+    if (!('modelEntries' in account)) throw new AppError('NOT_CONFIGURED')
     const entries = await account.modelEntries()
     return entries.filter(row => row.call && (!app || row.application === app))
   }
@@ -58,6 +60,10 @@ export function modelLedgerView(
     const parsed = pageQuery.safeParse(query)
     if (!parsed.success) throw new AppError('INVALID_INPUT')
     const { app, status, offset, limit } = parsed.data
+    if ('modelPage' in account) {
+      const { total, rows } = await account.modelPage(parsed.data)
+      return { period, total, offset, limit, rows: rows.map(project) }
+    }
     const rows: ModelLedgerRow[] = []
     let total = 0
     for (const row of (await entries(app)).reverse()) {
@@ -71,6 +77,7 @@ export function modelLedgerView(
   async function summary(query: z.input<typeof filter> = {}) {
     const parsed = filter.safeParse(query)
     if (!parsed.success) throw new AppError('INVALID_INPUT')
+    if ('modelSummary' in account) return account.modelSummary(parsed.data)
     const rows = await entries(parsed.data.app)
     const usage: ModelUsage = { inputTokens: 0, outputTokens: 0, totalTokens: 0, cacheReadTokens: 0 }
     const totals = {
@@ -104,7 +111,8 @@ export function modelLedgerView(
     async confirmInterrupted(ref: StudioBudgetRef) {
       return project(await account.observeModel(chargeId(ref), 'interrupted'))
     },
-    async reconcile(ref: StudioBudgetRef, bill: ModelBill) {
+    async reconcile(ref: StudioBudgetRef, bill: ModelBill, checkAccess?: () => Promise<void>) {
+      await checkAccess?.()
       return project(await account.reconcileModel(chargeId(ref), bill))
     },
   })

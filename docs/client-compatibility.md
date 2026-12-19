@@ -96,9 +96,12 @@ Use a separate backend client with a dedicated accounting session. The host must
 | --- | --- | --- |
 | 查原单 | `ReadModelCostReceipt(ctx, period, ref)` | `read_model_cost_receipt(period, ref)` |
 | 汇总 | `SummarizeModelCosts(ctx, period, app)` | `summarize_model_costs(period, app=app)` |
-| 核销 | `ReconcileModelCost(ctx, period, ref, billID, billed, providerRequestID)` | `reconcile_model_cost(period, ref, bill_id, billed, provider_request_id=provider_request_id)` |
+| PostgreSQL 批量导入 | `ImportModelBills(ctx, period, app, batchID, items)` | `import_model_bills(period, app, batch_id, items)` |
+| 查询批次 | `ReadModelBillBatch(ctx, period, app, batchID)` | `read_model_bill_batch(period, app, batch_id)` |
+| 复核差异 | `ResolveModelDifference(ctx, period, app, batchID, billID, decision, note)` | `resolve_model_difference(period, app, batch_id, bill_id, decision, note)` |
+| 单笔核销 | `ReconcileModelCost(ctx, period, ref, billID, billed, providerRequestID)` | `reconcile_model_cost(period, ref, bill_id, billed, provider_request_id=provider_request_id)` |
 
-`ref` 包含 `app`、`requestId`、`revision`、`nodeId`。省略应用筛选（Go 传 `nil`）时要求租户汇总权限。请用独立账务会话核对原记录，核销响应不明先查原单。参见[成本账本](model-ledger.zh-CN.md)和[制品归档联调](artifact-registry.md)。
+`ref` 包含 `app`、`requestId`、`revision`、`nodeId`。省略应用筛选（Go 传 `nil`）时要求租户汇总权限。请用独立账务会话核对原记录，单笔核销响应不明先查原单，批次操作响应不明用原批次号查回。见[PostgreSQL 批量对账](postgres-model-ledger.zh-CN.md)、[成本账本](model-ledger.zh-CN.md)和[制品归档联调](artifact-registry.md)。
 
 ## Verify a checkout
 
