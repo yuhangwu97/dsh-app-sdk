@@ -1,4 +1,4 @@
-import { DeepSeekHarness } from '@deepseek-ai/dsh-sdk-client'
+import type { DeepSeekHarness } from '@deepseek-ai/dsh-sdk-client'
 import { createServer, type IncomingMessage } from 'node:http'
 import { once } from 'node:events'
 import { randomUUID } from 'node:crypto'
@@ -12,30 +12,16 @@ import { Readable } from 'node:stream'
 import type { ReadableStream as WebReadableStream } from 'node:stream/web'
 import { AppError } from '../contracts/errors.js'
 import type { Context } from '../contracts/principal.js'
-import type { BusinessTool } from '../contracts/tool.js'
-import type { Model } from '../contracts/model.js'
-import type { Plugin } from '../contracts/plugin.js'
 import type { RunStatus } from '../contracts/trace.js'
-import { eventWriter, publicTextStream, type RuntimeEventSink } from './events.js'
+import { eventWriter, publicTextStream } from './events.js'
 import { bindQuestions } from './questions.js'
 import { frames } from './script-frames.js'
 import { modelTarget, openAiAdapter } from './model.js'
+import type { RuntimeOptions, RuntimeResult } from './run-types.js'
 import type { traceRun } from './trace.js'
 import { summarizeUsage } from './usage.js'
 
-export interface RuntimeOptions {
-  tools: readonly BusinessTool[]
-  plugins: readonly Plugin[]
-  timeoutMs: number
-  model: Model
-  maxModelCalls: number
-  checkAccess?: () => Promise<void>
-  /** Trusted observer. Keep request-specific consumers on a request-scoped agent. */
-  onEvent?: RuntimeEventSink
-  /** Opt into unverified text on public, tool-free prompts only. */
-  publicText?: boolean
-  maxTokens?: number
-}
+export type { RuntimeOptions } from './run-types.js'
 
 async function readJson(req: IncomingMessage, max: number) {
   const chunks: Buffer[] = []
@@ -181,8 +167,11 @@ export async function runOnce(
   context: Context,
   probe = false,
   trace?: ReturnType<typeof traceRun>,
-) {
+): Promise<RuntimeResult> {
   const { model } = opts
+  if ('protocol' in model && model.protocol === 'host') {
+    throw new AppError('INVALID_INPUT', 'Use the host runtime for a host model')
+  }
   const script = 'script' in model ? model.script : undefined
   const target = modelTarget(model)
   if (!script && !target?.openAI && (!('apiKey' in model) || !model.apiKey?.trim()))
@@ -319,6 +308,7 @@ export async function runOnce(
   let runtime: DeepSeekHarness | undefined
   const root = await mkdtemp(join(tmpdir(), 'dsh-app-'))
   try {
+    const { DeepSeekHarness } = await import('@deepseek-ai/dsh-sdk-client')
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')
     const addr = server.address()
@@ -382,7 +372,7 @@ export async function runOnce(
         text: result.finalResponse,
         receipts,
         executedTools,
-        runtimeStatus: result.finishReason,
+        runtimeStatus: 'completed',
         modelCalls,
         usage: summarizeUsage(result.events, modelCalls),
       }

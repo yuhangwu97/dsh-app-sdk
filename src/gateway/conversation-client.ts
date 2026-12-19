@@ -13,6 +13,10 @@ function invalid(): never { throw new ClientError('INVALID_RESPONSE') }
 function label(value: unknown) {
   return typeof value === 'string' && value.trim() ? value : invalid()
 }
+function formLabel(value: unknown) {
+  const text = label(value)
+  return text.length <= 512 ? text : invalid()
+}
 
 // Only allow known field types and display strings. Never spread server attributes into a DOM node.
 function projectQuestion(raw: unknown): ConversationQuestion {
@@ -23,7 +27,7 @@ function projectQuestion(raw: unknown): ConversationQuestion {
     const { name, type, required, options } = field
     if (!cardKey(name) || names.has(name) || (required !== undefined && typeof required !== 'boolean')) invalid()
     names.add(name)
-    const base = { name, label: label(field.label), required: required === true }
+    const base = { name, label: formLabel(field.label), required: required === true }
     switch (type) {
       case 'select':
       case 'multiselect': {
@@ -31,21 +35,23 @@ function projectQuestion(raw: unknown): ConversationQuestion {
         const values = new Set<string>()
         return { ...base, type, options: options.map((option: unknown) => {
           if (!record(option)) invalid()
-          const value = label(option.value)
+          const value = formLabel(option.value)
           if (values.has(value)) invalid()
           values.add(value)
-          return { value, label: label(option.label) }
+          return { value, label: formLabel(option.label) }
         }) }
       }
       case 'text':
       case 'textarea':
       case 'date':
       case 'file':
-      case 'confirm': return { ...base, type }
+      case 'confirm':
+        if (options !== undefined) invalid()
+        return { ...base, type }
       default: return invalid()
     }
   })
-  return { id: label(raw.id), title: label(raw.title), fields }
+  return { id: label(raw.id), title: formLabel(raw.title), fields }
 }
 
 function projectTurn(raw: unknown, cardsEnabled: boolean): ConversationTurn {
@@ -80,6 +86,7 @@ export function conversationMethods(post: Post, cards: boolean) {
     if (!identifier(thread) || (body.op !== 'read' && !turnKey(body.turnId))) throw new ClientError('INVALID_INPUT')
     const data = await post({ thread, ...body }, signal)
     if (!record(data) || 'error' in data || data.thread !== thread || !Array.isArray(data.turns) || data.turns.length > 32) invalid()
+    if (body.op === 'review' && data.turns.length !== 0) invalid()
     const turns = data.turns.map(row => projectTurn(row, cards))
     if (new Set(turns.map(t => t.id)).size !== turns.length) invalid()
     return { thread, turns }
@@ -96,7 +103,8 @@ export function conversationMethods(post: Post, cards: boolean) {
       return request(thread, { op: 'read' }, options?.signal)
     },
     async send(thread: string, input: string, options?: Options & { turnId?: string }) {
-      if (typeof input !== 'string' || !input.trim() || input.length > 4096) throw new ClientError('INVALID_INPUT')
+      if (typeof input !== 'string' || !input.trim() || input.length > 4096 || input.trimStart().startsWith('/'))
+        throw new ClientError('INVALID_INPUT')
       const turnId = options?.turnId ?? crypto.randomUUID()
       return request(thread, { op: 'send', turnId, input }, options?.signal)
     },

@@ -1,6 +1,6 @@
 import { AppError } from '../contracts/errors.js'
 import type { Script } from '../contracts/model.js'
-import { runOnce, type RuntimeOptions } from './runner.js'
+import type { RuntimeOptions } from './run-types.js'
 
 /** Local model only. Loading the selected DSH modules still runs their code. */
 export async function probeRuntime(opts: RuntimeOptions, signal: AbortSignal) {
@@ -11,6 +11,7 @@ export async function probeRuntime(opts: RuntimeOptions, signal: AbortSignal) {
     messages = JSON.stringify(request.messages)
     return 'ok'
   }
+  const { runOnce } = await import('./runner.js')
   await runOnce(
     { ...opts, model: { script } },
     'Check capability inventory.',

@@ -20,6 +20,7 @@ type AppRequest struct {
 
 type CompletedRun struct {
 	Text       string     `json:"text"`
+	Cards      []ChatCard `json:"cards,omitempty"`
 	Citations  []Citation `json:"citations"`
 	Receipts   []string   `json:"receipts"`
 	ModelCalls int64      `json:"modelCalls"`
@@ -85,7 +86,7 @@ func (c *Client) RunApp(ctx context.Context, request AppRequest, onEvent ...AppE
 		err = &APIError{Code: "INVALID_INPUT"}
 	} else {
 		result, err = post(ctx, c, "/v1/app", request, stream, func(data []byte, out *AppOutcome) bool {
-			return decodeApp(data, out) && (preview == "" || (out.CompletedRun != nil && out.Text == preview))
+			return decodeApp(data, out, c.cards) && (preview == "" || (out.CompletedRun != nil && out.Text == preview))
 		})
 	}
 	if notify != nil {
@@ -125,7 +126,7 @@ const maxAppCount = 1<<53 - 1
 
 // Decode by exact wire key. In particular, a missing usage or cacheReadTokens
 // field is not the same as an explicit JSON null.
-func decodeApp(data []byte, out *AppOutcome) bool {
+func decodeApp(data []byte, out *AppOutcome, cardsEnabled bool) bool {
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(data, &fields) != nil || fields["error"] != nil || fields["answer"] != nil ||
 		json.Unmarshal(fields["status"], &out.Status) != nil {
@@ -183,6 +184,9 @@ func decodeApp(data []byte, out *AppOutcome) bool {
 					return false
 				}
 			}
+		}
+		if cardsEnabled {
+			run.Cards, _ = decodeCards(fields["cards"], run.Receipts)
 		}
 		out.CompletedRun = run
 		return true

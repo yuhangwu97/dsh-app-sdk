@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module'
 import { AppError } from '../contracts/errors.js'
-import type { Model } from '../contracts/model.js'
+import type { HostModel, Model } from '../contracts/model.js'
 
 export type { Model } from '../contracts/model.js'
 
@@ -8,6 +8,29 @@ export const DEFAULT_OPENAI_CONTEXT_WINDOW = 32768
 export const DEFAULT_OPENAI_MAX_TOKENS = 4096
 export const MAX_OPENAI_CONTEXT_WINDOW = 2_000_000
 export const MAX_OPENAI_MAX_TOKENS = 1_000_000
+
+export function parseHostModel(value: unknown): HostModel | undefined {
+  if (value === null || typeof value !== 'object') return undefined
+  const { protocol } = value as Partial<HostModel>
+  if (protocol !== 'host' && !('step' in value)) return undefined
+
+  const prototype = Object.getPrototypeOf(value)
+  if (
+    (prototype !== Object.prototype && prototype !== null) ||
+    Reflect.ownKeys(value).some((key) => key !== 'protocol' && key !== 'name' && key !== 'step')
+  ) {
+    throw new AppError('INVALID_INPUT', 'Host model accepts only protocol, name and step')
+  }
+  const { name, step } = value as Partial<HostModel>
+  if (
+    protocol !== 'host' || !Object.hasOwn(value, 'protocol') ||
+    !Object.hasOwn(value, 'name') || typeof name !== 'string' || !name.trim() ||
+    !Object.hasOwn(value, 'step') || typeof step !== 'function'
+  ) {
+    throw new AppError('INVALID_INPUT', 'Host model requires protocol host, a nonblank name and a step function')
+  }
+  return { protocol, name, step }
+}
 
 function resolveOpenAiLimits(limits?: { contextWindow?: number; maxTokens?: number }) {
   const rawContext = limits?.contextWindow
@@ -38,7 +61,7 @@ function resolveOpenAiLimits(limits?: { contextWindow?: number; maxTokens?: numb
   return { contextWindow, maxTokens }
 }
 
-export function modelTarget(model: Model) {
+export function modelTarget(model: Exclude<Model, HostModel>) {
   if ('script' in model) {
     if (
       typeof model.script !== 'function' ||

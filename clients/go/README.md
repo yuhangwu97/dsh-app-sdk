@@ -116,6 +116,37 @@ If `Revision` is empty, use the original calls above. On HTTP `409 REVISION_CONF
 
 To keep paging, set `filter.Cursor = page.Cursor` and pass the same view and limit to `ListInbox` while the cursor is present, even on an empty page. `Limit: 0` uses the server default of 20. After a lost response, use `GetInbox(ctx, runID)` to check the original request. If execution was claimed and the original call has ended, the final reviewer can explicitly use `Decision: "reconcile"` to check the downstream receipt. Reconcile reads the receipt without resending the business write. The client sends each call once.
 
+### Conversations, forms, and cards
+
+Available from `main` source only. Build the client and gateway from the same commit and opt in to `conversations` on the host's preset app. Generate and save a unique `turnID` before calling `SendConversation(ctx, thread, turnID, input)`. After a disconnect or conflict, use `ReadConversation` with the original thread and locate that turn by ID. Avoid automatically resending writes. [Conversation HTTP contract](../../docs/conversations.openapi.json)
+
+Use `ListConversations(ctx)` to find recent threads visible to the current user and `CancelConversation(ctx, thread, turnID)` to request cancellation of an existing turn.
+
+`WithCards()` returns a copy that requests the host's approved card fields. Read `result.Cards` when `RunApp` returns `completed`, or `event.Result.Cards` on an SSE `run.finish` event. Both are filtered against receipts from that run. The gateway rechecks access to conversation cards before returning them in `turn.Cards`. When cards are disabled, the client ignores them. Render fields explicitly and keep sessions, form values, and card contents out of logs.
+
+In this example, `answers` is a `dshapp.ConversationAnswers` from the user's confirmed form, and `questionID` is the saved ID of that question.
+
+```go
+chat := client.WithCards()
+snapshot, err := chat.ReadConversation(ctx, thread)
+if err != nil {
+    return err
+}
+for _, turn := range snapshot.Turns {
+    if turn.ID != turnID || turn.Question == nil || turn.Question.ID != questionID {
+        continue
+    }
+    if err := turn.Question.ValidateAnswers(answers); err != nil {
+        return err
+    }
+    _, err := chat.AnswerConversation(ctx, thread, turn.ID, questionID, answers)
+    return err
+}
+return errors.New("refresh the conversation and ask the user to confirm the latest question")
+```
+
+The gateway validates the active question on submission. Omit empty optional fields, use string slices for multiple selections, and send authorized attachment references for file fields. An authorized reviewer uses a separate session and submits their confirmed `decision` with `reviewer.ReviewConversation(ctx, thread, turnID, applicantID, decision)`. A successful review returns an empty turn list. The applicant reads the original thread under their own session for the outcome.
+
 ### Try the support demo
 
 From the repository root, install the server dependencies with `npm ci --ignore-scripts --no-audit --no-fund` and run `npm run serve`. In a second terminal at the repository root, run the following.
@@ -291,6 +322,8 @@ go run ./examples/inprocess
 [组合应用示例](examples/composed/main.go)连接单独挂载的 `POST /v1/app`。调用 `client.RunApp(ctx, dshapp.AppRequest{Input: question})` 获取 JSON，末尾传入 `func(event dshapp.AppEvent)` 启用 SSE。先检查返回的错误，再按 `result.Status` 区分完成和待审批。收到 `pending_approval` 时将 `result.RunID` 交给宿主审批。详见[跨语言调用说明](../../docs/client-compatibility.md#中文说明)。
 
 长任务使用 `main` 同一提交的 Go 客户端和网关，并挂载 `POST /v1/tasks`。调用 `StartTask` 前保存 `taskId`，断线后用原 ID 调用 `TaskStatus`，客户端不会自动重发。持续观察使用 TypeScript 的 `watch`。见[长任务指南](../../docs/task-client.md)。
+
+会话、动态表单和业务卡片要求 Go 客户端与网关使用 `main` 的同一提交，会话需在宿主预设应用中启用 `conversations`，旧版 `v0.4.0` 不含这些新增方法。用 `ListConversations` 查看当前用户可见的近期会话，调用 `SendConversation` 前保存 `turnID`，断线后用 `ReadConversation` 回读原轮次，需要取消时调用 `CancelConversation`。遇到 `waiting_input` 时，收集用户确认的 `answers`，用 `ValidateAnswers` 校验后带当前问题 ID 调用 `AnswerConversation`。`WithCards()` 返回启用卡片的副本，`RunApp` 完成结果及 SSE `run.finish` 的 `Cards` 按本轮回执过滤，会话的 `turn.Cards` 经服务端复核，关闭时客户端忽略卡片。
 
 在仓库根目录执行 `npm ci --ignore-scripts --no-audit --no-fund` 和 `npm run serve`。另开一个终端进入 `clients/go`，执行 `go test ./...` 和 `go run ./examples/support`。示例默认连接 `http://127.0.0.1:8787`，仅在本机回环地址使用默认凭据 `demo-session`。可通过 `DSH_APP_URL` 和 `DSH_APP_SESSION` 覆盖。示例会检查订单工具、检索、引用、团队委派、两轮对话和缺少证据时的错误。
 

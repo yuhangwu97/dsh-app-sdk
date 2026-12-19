@@ -153,6 +153,36 @@ Start `node examples/app-server.mjs` from the built repository root. In another 
 
 For background tasks, use the Python client and gateway from the same `main` commit with `POST /v1/tasks` mounted. Save the `taskId` before `start_task` and use `task_status` with the original ID after a disconnect. `AsyncDshClient` uses the same methods with `await`. The clients never resend the submission automatically. TypeScript provides `watch` for polling. See the [task client guide](../../docs/task-client.en.md).
 
+### Conversations, forms, and business cards
+
+Use a gateway with `POST /v1/conversations` enabled. Both clients expose the same six methods and accept optional `request_id=`. Use `await` with `AsyncDshClient`. `list_conversations()` returns recent thread IDs in `threads`. Read, send, answer, cancel, and review return a `ConversationSnapshot` with `thread` and `turns`. Each call sends one request.
+
+```python
+from uuid import uuid4
+from dsh_app_sdk import Client, validate_conversation_answers
+
+client = Client(base_url, applicant_session, cards=True)
+thread, turn_id = "returns-A41", str(uuid4())
+# Persist both IDs before the first send.
+client.send_conversation(thread, "Apply for a refund", turn_id=turn_id)
+```
+
+After a disconnect or an uncertain write, refresh the original thread with `read_conversation(thread)`. When the user submits the displayed question, validate and send their answers once.
+
+```python
+snapshot = client.read_conversation(thread)
+
+def submit_form(turn_id, question, user_answers):
+    answers = validate_conversation_answers(question, user_answers)
+    return client.answer_conversation(thread, turn_id, answers, question_id=question["id"])
+```
+
+For a turn with status `waiting_input`, pass its `question` and the values the user entered to `submit_form`. Use a list for multiselect, `"true"` for a confirmed checkbox, and an attachment reference for a file. The gateway validates the current question and authorizes the submission. `cancel_conversation(thread, turn_id)` requests cancellation.
+
+A separate authorized reviewer can call `review_conversation(thread, turn_id, "approve", owner=applicant_id)` after confirming the decision. The gateway denies self-review and returns an empty `turns` list to the reviewer. The applicant can refresh the original thread with their own session.
+
+`cards=True` requests gateway-approved cards on conversations and `run_app`. Conversation turns, completed JSON results, and the SSE `run.finish` result can include `cards`. Each `run_app` card must match a tool receipt. The default is `cards=False`.
+
 ### Office inbox
 
 The `main` source supports `POST /v1/inbox` on a gateway with the office inbox enabled. Use the order's `runId`, for example from a `pending_approval` result of `run_app`. `Client` calls these methods directly. `AsyncDshClient` uses the same signatures with `await`. Each method accepts an optional keyword `request_id` for request correlation.

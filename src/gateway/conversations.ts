@@ -83,6 +83,8 @@ export function conversations(config: ComposedConfig, core: ComposedRuntime, tas
       (options.nativeQuestions !== undefined && typeof options.nativeQuestions !== 'boolean') ||
       callbacks.some(k => options[k] !== undefined && typeof options[k] !== 'function') ||
       !name.safeParse(options.version ?? '1').success) invalid()
+  if ('protocol' in config.model && config.model.protocol === 'host' && options.nativeQuestions === true)
+    throw new AppError('INVALID_INPUT', 'conversations.nativeQuestions is unavailable with model.protocol=host')
   const { authorize, prepare, reviewer, receipt, version = '1' } = options
   if (!authorize && (config.knowledge || config.memory || config.tools?.length || config.plugins?.length ||
     config.skills?.length || config.approvals || prepare)) invalid()
@@ -250,6 +252,9 @@ export function conversations(config: ComposedConfig, core: ComposedRuntime, tas
     async function acknowledged() {
       if (!accepted) return snapshot()
       await check()
+      const turn = accepted.turns.find(turn => turn.id === id)
+      if (!turn) denied()
+      await check(turn)
       return accepted
     }
     if (action.op === 'send') {
@@ -268,10 +273,10 @@ export function conversations(config: ComposedConfig, core: ComposedRuntime, tas
         await check(previous)
         if (!terminal(previous.status)) conflict()
       }
-      const submitted: Stored = { id, input: action.input, status: 'running', text: '', deadline }
-      turns.push(submitted)
+      const submitted: ConversationTurn = { id, input: action.input, status: 'running', text: '' }
+      turns.push({ ...submitted, deadline })
       if (accepted) {
-        accepted.turns.push(publicTurn(submitted))
+        accepted.turns.push(submitted)
         size(JSON.stringify(accepted))
       }
       await check()
@@ -283,10 +288,11 @@ export function conversations(config: ComposedConfig, core: ComposedRuntime, tas
         if (t.status !== 'waiting_input' || !t.question || t.question.id !== action.questionId ||
             (t.deadline && t.deadline < Date.now())) conflict()
         answers = validateAnswer(t.question, action.answers)
-        return { ...t, question: undefined, status: 'running', text: '',
+        return { ...t, question: undefined, cards: undefined, status: 'running', text: '',
           ...(t.live ? { response: answers } : { deadline }) }
       })
-      if (accepted) accepted.turns[accepted.turns.findIndex(turn => turn.id === id)] = publicTurn(ready)
+      if (accepted) accepted.turns[accepted.turns.findIndex(turn => turn.id === id)] =
+        { id, input: ready.input, status: 'running', text: '' }
       if (ready.live) return acknowledged()
     }
 

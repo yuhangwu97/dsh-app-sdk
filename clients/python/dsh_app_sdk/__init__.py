@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import threading
 from collections.abc import Sequence
+from functools import partial
 from http.client import HTTPConnection, HTTPException, HTTPResponse, HTTPSConnection, IncompleteRead
 from time import monotonic
 from typing import Any, Callable, TypeVar
@@ -15,6 +16,8 @@ from ._composed import (
     AppEventCallback,
     AppOutcome,
     AsyncAppEventCallback,
+    CardValue,
+    ChatCard,
     CompletedRun,
     PendingApproval,
     _AppStream,
@@ -22,6 +25,22 @@ from ._composed import (
     _app_outcome,
     _error_event,
     _final_events,
+    _validate_cards_option,
+)
+from ._conversations import (
+    ConversationAnswers,
+    ConversationDecision,
+    ConversationList,
+    ConversationQuestion,
+    ConversationSnapshot,
+    ConversationStatus,
+    ConversationTurn,
+    QuestionField,
+    QuestionFieldType,
+    QuestionOption,
+    _conversation_list,
+    _conversation_request,
+    validate_conversation_answers,
 )
 from ._inbox import (
     InboxAction,
@@ -65,6 +84,7 @@ from ._protocol import (
     _sync_report,
     _validate_client_config,
     _validate_metrics_token,
+    _validate_post_body,
     _validate_request_id,
 )
 from ._tasks import (
@@ -141,8 +161,21 @@ __all__ = [
     "AppEventCallback",
     "AppOutcome",
     "AsyncAppEventCallback",
+    "CardValue",
+    "ChatCard",
     "CompletedRun",
     "PendingApproval",
+    "ConversationAnswers",
+    "ConversationDecision",
+    "ConversationList",
+    "ConversationQuestion",
+    "ConversationSnapshot",
+    "ConversationStatus",
+    "ConversationTurn",
+    "QuestionField",
+    "QuestionFieldType",
+    "QuestionOption",
+    "validate_conversation_answers",
     "InboxAction",
     "InboxDecision",
     "InboxEvent",
@@ -280,9 +313,11 @@ class Client:
         *,
         timeout: float = 65.0,
         max_response_bytes: int = 4 * 1024 * 1024,
+        cards: bool = False,
     ):
         self._host, self._port, self._prefix, self._secure = _endpoint(base_url, session)
         _validate_client_config(timeout, max_response_bytes)
+        self._cards = _validate_cards_option(cards)
         self._session = session
         self._timeout = timeout
         self._limit = max_response_bytes
@@ -306,7 +341,8 @@ class Client:
         stream = _AppStream(on_event, self._limit) if on_event is not None else None
         try:
             result = self._post(
-                "app", _app_body(input, thread, query), stream, _app_outcome,
+                "app", _app_body(input, thread, query), stream,
+                partial(_app_outcome, cards_enabled=self._cards),
                 request_id=request_id,
             )
         except ClientError as exc:
@@ -317,6 +353,62 @@ class Client:
             for event in _final_events(result, bool(stream.preview)):
                 stream.emit(event)
         return result
+
+    def list_conversations(self, *, request_id: str | None = None) -> ConversationList:
+        """List recent threads visible to the current session."""
+        return self._post(*_conversation_list(), request_id=request_id)
+
+    def read_conversation(
+        self, thread: str, *, request_id: str | None = None,
+    ) -> ConversationSnapshot:
+        """Refresh the original thread after a disconnect or an uncertain write."""
+        return self._post(
+            *_conversation_request("read", thread, cards_enabled=self._cards), request_id=request_id,
+        )
+
+    def send_conversation(
+        self, thread: str, input: str, *, turn_id: str | None = None, request_id: str | None = None,
+    ) -> ConversationSnapshot:
+        """Send one turn. Supply a turn ID to record it before dispatch."""
+        return self._post(
+            *_conversation_request("send", thread, cards_enabled=self._cards, turn_id=turn_id, input=input),
+            request_id=request_id,
+        )
+
+    def answer_conversation(
+        self, thread: str, turn_id: str, answers: ConversationAnswers, *,
+        question_id: str, request_id: str | None = None,
+    ) -> ConversationSnapshot:
+        """Submit answers to the current question on the given turn."""
+        return self._post(
+            *_conversation_request(
+                "answer", thread, cards_enabled=self._cards, turn_id=turn_id,
+                question_id=question_id, answers=answers,
+            ),
+            request_id=request_id,
+        )
+
+    def cancel_conversation(
+        self, thread: str, turn_id: str, *, request_id: str | None = None,
+    ) -> ConversationSnapshot:
+        """Request cancellation of one turn."""
+        return self._post(
+            *_conversation_request("cancel", thread, cards_enabled=self._cards, turn_id=turn_id),
+            request_id=request_id,
+        )
+
+    def review_conversation(
+        self, thread: str, turn_id: str, decision: ConversationDecision, *,
+        owner: str, request_id: str | None = None,
+    ) -> ConversationSnapshot:
+        """Use a separate authorized reviewer session. The result has no turns."""
+        return self._post(
+            *_conversation_request(
+                "review", thread, cards_enabled=self._cards, turn_id=turn_id,
+                owner=owner, decision=decision,
+            ),
+            request_id=request_id,
+        )
 
     def list_inbox(
         self,
@@ -614,12 +706,7 @@ class Client:
         if callback is not None and not isinstance(callback, _AppStream) and not callable(callback):
             raise ValueError("Expected a status callback")
         checked_req_id = _validate_request_id(request_id)
-        task_start = path == "tasks" and body.get("action") == "start"
-        if path != "sync" and any(
-            not isinstance(v, dict if task_start and k == "request" else str)
-            for k, v in body.items() if k != "limit"
-        ):
-            raise ClientError(None, "INVALID_INPUT")
+        _validate_post_body(path, body)
         headers: dict[str, str] = {
             "Authorization": "Bearer " + self._session,
             "Content-Type": "application/json",
@@ -627,6 +714,8 @@ class Client:
         }
         if checked_req_id is not None:
             headers["X-Request-Id"] = checked_req_id
+        if self._cards and path in ("app", "conversations"):
+            headers["X-DSH-App-Cards"] = "1"
         try:
             payload = json.dumps(body, ensure_ascii=False).encode("utf-8")
         except UnicodeEncodeError:

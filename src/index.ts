@@ -10,7 +10,7 @@ export { workflow, type Workflow } from './orchestration/workflow.js'
 export type { Plugin } from './contracts/plugin.js'
 export { z } from 'zod'
 export { askKnowledge, type AnswerOptions } from './knowledge/answer.js'
-export type { Model } from './contracts/model.js'
+export type { Model, HostModel, HostStep, HostStepRequest, HostStepResult } from './contracts/model.js'
 export {
   markdownKnowledge,
   type MarkdownDocument,

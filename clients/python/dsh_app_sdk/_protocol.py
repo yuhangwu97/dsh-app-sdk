@@ -126,6 +126,15 @@ _PUBLIC_CODES = frozenset("""
 _TOKEN_RE = re.compile(r"^[a-zA-Z0-9._~+/-]+=*$")
 _REQUEST_ID_RE = re.compile(r"^[a-zA-Z0-9._:/-]{1,128}$")
 _SURROGATE_RE = re.compile(r"[\ud800-\udfff]")
+_UUID = re.compile(
+    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}"
+    r"|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff"
+)
+# ECMAScript whitespace used by the gateway's trim() and /\S/.
+_WHITESPACE = (
+    "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006"
+    "\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+)
 
 
 class _SyncContext(NamedTuple):
@@ -171,6 +180,28 @@ def _validate_client_config(timeout: float, max_response_bytes: int) -> None:
         raise ValueError("Expected a positive timeout in seconds")
     if type(max_response_bytes) is not int or not 0 < max_response_bytes < 2**63 - 1:
         raise ValueError("Expected a positive response limit in bytes")
+
+
+def _validate_post_body(path: str, body: dict[str, Any]) -> None:
+    nested = None
+    if path == "tasks" and body.get("action") == "start":
+        nested = "request"
+    elif path == "conversations" and body.get("op") == "answer":
+        nested = "answers"
+    for key, value in body.items():
+        if path == "sync" and (
+            (key == "changes" and isinstance(value, list))
+            or (key in ("dryRun", "reportPartial") and type(value) is bool)
+        ):
+            continue
+        if key == "limit" and path in ("search", "inbox") and type(value) is int:
+            continue
+        if not isinstance(value, dict if key == nested else str):
+            raise ClientError(None, "INVALID_INPUT")
+
+
+def _utf16_length(value: str) -> int:
+    return len(value.encode("utf-16-le", "surrogatepass")) // 2
 
 
 def _endpoint(base_url: str, session: str) -> tuple[str, int, str, bool]:

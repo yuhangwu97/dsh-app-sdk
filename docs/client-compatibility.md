@@ -1,6 +1,6 @@
 # Client compatibility · 客户端兼容性
 
-[中文说明](#中文说明) · [Composed OpenAPI](composed.openapi.json) · [Approval inbox](#approval-inbox) · [Background tasks](#background-tasks) · [Original gateway](http.md) · [Source and releases](distribution.md)
+[中文说明](#中文说明) · [Composed OpenAPI](composed.openapi.json) · [Approval inbox](#approval-inbox) · [Background tasks](#background-tasks) · [Conversations and cards](#conversations-and-cards) · [Original gateway](http.md) · [Source and releases](distribution.md)
 
 ## Choose a runtime
 
@@ -8,7 +8,7 @@ The composed-turn examples below target the **v0.7.0 source tag**. The SDK, [sta
 
 The [office preset](business.en.md) adds eight queries and seven approval-backed actions on the v0.7.0 server. TypeScript, Go and Python callers use their existing `POST /v1/app` methods across all six domains. The gateway holds business credentials, checks access and handles review by a separate authorized user.
 
-Enable `conversations` on a v0.7.0 preset app for interactive questions, conversation recovery and approval receipts. The TypeScript client uses [POST /v1/conversations](conversations.openapi.json). See the [refund example](refund.en.md). Existing Go and Python methods continue to use `POST /v1/app` for composed turns.
+Enable `conversations` on a v0.7.0 preset app for interactive questions, conversation recovery and approval receipts. The TypeScript client uses [POST /v1/conversations](conversations.openapi.json). See the [refund example](refund.en.md). At those release versions, Go and Python use `POST /v1/app` for composed turns.
 
 | Client | Minimum runtime | JSON for one composed turn | SSE for one composed turn |
 | --- | --- | --- | --- |
@@ -48,6 +48,25 @@ Use the client and gateway from the same `main` commit and explicitly mount `POS
 | `result` · 读结果 | `await tasks.result(taskId)` | `client.TaskResult(ctx, taskID)` | `client.task_result(task_id)` | `await async_client.task_result(task_id)` |
 
 Save the `taskId` before submitting. After a disconnect or timeout, check status with the original ID and the same authenticated identity. Clients never resend the submission automatically. For polling, use TypeScript’s `tasks.open(taskId).watch()` async iterator. Go and Python expose single status reads. See the [task client guide](task-client.en.md).
+
+## Conversations and cards
+
+The Go and Python additions in this table target **`main` source only**. The TypeScript column shows the existing `client.conversations` API. Use matching client and gateway source with `conversations` enabled. The six operations use JSON on `POST /v1/conversations`. See the [conversation contract](conversations.openapi.json) and the [in-process host runtime](host-runtime.md).
+
+| Operation · 操作 | TypeScript | Go `Client` | Python `Client` | Python `AsyncDshClient` |
+| --- | --- | --- | --- | --- |
+| List · 列出会话 | `client.conversations.list()` | `client.ListConversations(ctx)` | `client.list_conversations()` | `await async_client.list_conversations()` |
+| Read · 读取会话 | `client.conversations.read(thread)` | `client.ReadConversation(ctx, thread)` | `client.read_conversation(thread)` | `await async_client.read_conversation(thread)` |
+| Send · 发起本轮 | `client.conversations.send(thread, input, { turnId })` | `client.SendConversation(ctx, thread, turnID, input)` | `client.send_conversation(thread, input, turn_id=turn_id)` | `await async_client.send_conversation(thread, input, turn_id=turn_id)` |
+| Answer · 提交表单 | `client.conversations.answer(thread, turnId, answers, { questionId })` | `client.AnswerConversation(ctx, thread, turnID, questionID, answers)` | `client.answer_conversation(thread, turn_id, answers, question_id=question_id)` | `await async_client.answer_conversation(thread, turn_id, answers, question_id=question_id)` |
+| Cancel · 请求取消 | `client.conversations.cancel(thread, turnId)` | `client.CancelConversation(ctx, thread, turnID)` | `client.cancel_conversation(thread, turn_id)` | `await async_client.cancel_conversation(thread, turn_id)` |
+| Review · 审批或核单 | `client.conversations.review(thread, turnId, decision, { owner })` | `client.ReviewConversation(ctx, thread, turnID, owner, decision)` | `client.review_conversation(thread, turn_id, decision, owner=owner)` | `await async_client.review_conversation(thread, turn_id, decision, owner=owner)` |
+| Cards opt-in · 请求卡片 | `cards: true` in app-mode `createClient` | `client.WithCards()` returns an opted-in copy | `cards=True` on `Client` | `cards=True` on `AsyncDshClient` |
+
+- Save your turn ID before sending. TypeScript and Python can generate one when omitted. If a write is interrupted or times out, read the original turn with the same authorized identity before acting. Avoid automatic retries and keep session tokens, form answers and private file references out of logs.
+- Answer only the current `waiting_input` question using its `turn.question.id`. Stale or duplicate submissions can return 409. Go offers `question.ValidateAnswers(answers)` and Python offers `validate_conversation_answers(question, answers)` for local checks. The gateway validates each submission. Send option values, string arrays for multiselect, and the string `'true'` for a checked confirmation. Omit an optional unchecked confirmation. Upload files separately and send an opaque reference of up to 256 UTF-16 code units. Recheck access to the referenced file on the host.
+- A form confirmation records user input only. A separate authorized reviewer uses their own session and the applicant’s user ID as `owner`, with `approve`, `reject` or `reconcile` for the original approval. The review response omits the applicant’s history. Cancel requests stop eligible work without undoing committed actions.
+- The cards opt-in sends `X-DSH-App-Cards: 1` on `/v1/app` and `/v1/conversations`. A tool-result card requires a matching tool receipt from the same run and the server’s field and display policies. For protected conversations, configure `conversations.authorize` to check both the thread and the resources behind each turn. Restoration also rechecks `cards.*.authorize`. A card supplied by `prepare` alongside a form is display data only.
 
 ## Verify a checkout
 
@@ -96,7 +115,14 @@ The original six operations keep their existing response types and progress call
 
 **办公智能体**。v0.7.0 服务端在 [office 预设](business.md)中提供八个查询和七个审批写操作。TypeScript、Go 和 Python 客户端沿用 `POST /v1/app` 访问六个业务场景。网关持有业务凭据、校验权限，并由另一位获权用户审批。
 
-**会话扩展**。在 v0.7.0 的预设应用中启用 `conversations` 后，TypeScript 客户端可以经 [POST /v1/conversations](conversations.openapi.json) 处理追问、恢复会话并读取审批回执。见[完整退款示例](refund.md)。Go 与 Python 的组合应用入口继续调用 `/v1/app`。
+**会话扩展**。在 v0.7.0 的预设应用中启用 `conversations` 后，TypeScript 客户端可以经 [POST /v1/conversations](conversations.openapi.json) 处理追问、恢复会话并读取审批回执。见[完整退款示例](refund.md)。上述版本的 Go 与 Python 使用 `/v1/app` 处理组合应用单轮请求。
+
+**多语言动态表单与卡片**。Go 和 Python 的新增接口仅面向 `main` 源码构建。使用同一源码版本的客户端和网关，并在服务端启用 `conversations`。上方列出 [TypeScript、Go 和 Python 同步及异步的六项调用与卡片开关](#conversations-and-cards)。Go 的 `WithCards()` 返回已启用卡片的客户端副本。宿主进程内的接线见[宿主模型运行时](host-runtime.md#中文说明)。
+
+- 发送前保存 `turnId`。写入超时或断线后，先用同一获权身份回读原轮次，禁止自动重试。日志中避免记录会话令牌、表单答案和私有文件引用。
+- 仅对当前 `waiting_input` 的 `turn.question.id` 提交答案。过期或重复提交可能返回 409。Go 可用 `question.ValidateAnswers(answers)`，Python 可用 `validate_conversation_answers(question, answers)` 做本地预校验，网关仍会校验。选择题传选项值，多选传字符串数组，勾选确认传字符串 `'true'`，未勾选的可选确认字段省略。文件先单独上传，答案只提交最长 256 个 UTF-16 代码单元的不透明引用，宿主在使用前重新校验访问权限。
+- 表单确认仅记录用户输入。获权且独立的审批人用自己的会话发起 `approve`、`reject` 或 `reconcile`，`owner` 填申请人的用户 ID。审批响应省略申请人的对话历史。取消仅作用于可停止的工作，已提交的业务操作需走原业务流程。
+- 卡片开关在 `/v1/app` 和 `/v1/conversations` 请求中发送 `X-DSH-App-Cards: 1`。工具结果卡片须有同轮真实工具回执，并通过服务端字段筛选和展示授权。受保护的会话需配置 `conversations.authorize`，校验会话和每轮涉及的资源。恢复历史时还会重新检查 `cards.*.authorize`。`prepare` 随表单提供的卡片仅用于展示。
 
 **审批收件箱**。0.8.0 服务端已有 `POST /v1/inbox`，需在 office 应用中启用 `inbox`。TypeScript 在 app 模式下使用 `client.inbox`，对照表列出 Go 和 Python 在 `main` 源码中新增方法的目标接口。调用时使用原审批单的 `runId`，任务的 `taskId` 用于 `/v1/tasks`。即使 `items` 为空，只要还有 `cursor`，就用相同筛选条件继续翻页。见[三语言方法对照](#approval-inbox)、[使用说明](inbox.md)和 [OpenAPI 契约](inbox.openapi.json)。
 

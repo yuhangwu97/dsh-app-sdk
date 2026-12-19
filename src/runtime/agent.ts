@@ -2,8 +2,10 @@ import { AppError } from '../contracts/errors.js'
 import type { ModelUsage } from '../contracts/model.js'
 import { identity, type Principal } from '../contracts/principal.js'
 import type { RunScope, TraceSink } from '../contracts/trace.js'
+import { runHost } from './host-runner.js'
+import { parseHostModel } from './model.js'
 import { probeRuntime } from './probe.js'
-import { runOnce, type RuntimeOptions } from './runner.js'
+import type { RuntimeOptions, RuntimeResult } from './run-types.js'
 import { isSkill, type Skill } from './skills.js'
 import { traceRun } from './trace.js'
 
@@ -14,7 +16,7 @@ export type AgentOptions = Partial<RuntimeOptions> & {
   onTrace?: TraceSink
 }
 export interface Report {
-  profile: 'sdk-minimal'
+  profile: 'sdk-minimal' | 'host'
   tools: string[]
   plugins: string[]
 }
@@ -51,19 +53,28 @@ function instructionsFor(input: AgentOptions['skills']) {
   ].join('\n\n')
 }
 
+function selectedModel(config: AgentOptions) {
+  const host = parseHostModel(config.model)
+  const plugins = config.plugins
+  if (host && plugins !== undefined && (!Array.isArray(plugins) || plugins.length)) {
+    throw new AppError('INVALID_INPUT', 'Host model cannot use DSH plugins')
+  }
+  return host ?? (config.model && { ...config.model })
+}
+
 /** Copy only local policy, never inherit an access hook from an untrusted request. */
 export function snapshotAgent(config: AgentOptions) {
   return {
     ...config,
     skills: selectedSkills(config.skills),
-    model: config.model && { ...config.model },
+    model: selectedModel(config),
     plugins: structuredClone(config.plugins),
     requiredTools: config.requiredTools && [...config.requiredTools],
     tools: config.tools?.map((t) => ({ ...t, parameters: structuredClone(t.parameters) })),
   }
 }
 
-/** Used by teams to share one call budget across isolated DSH runtimes. */
+/** Used by teams to share one call budget across isolated agent runs. */
 export function scopedAgent(
   config: AgentOptions,
   scope?: RunScope,
@@ -71,6 +82,8 @@ export function scopedAgent(
 ) {
   const sink = config.onTrace
   const instructions = instructionsFor(config.skills)
+  const model = selectedModel(config) ?? { apiKey: '' }
+  const host = 'protocol' in model && model.protocol === 'host' ? model : undefined
   const opts: RuntimeOptions = {
     plugins: structuredClone(config.plugins ?? []),
     tools: (config.tools ?? []).map((t) => ({ ...t, parameters: structuredClone(t.parameters) })),
@@ -80,7 +93,7 @@ export function scopedAgent(
     maxModelCalls: config.maxModelCalls ?? 8,
     maxTokens: config.maxTokens,
     timeoutMs: config.timeoutMs ?? 60_000,
-    model: { ...(config.model ?? { apiKey: '' }) },
+    model,
   }
   const required = [...(config.requiredTools ?? [])]
   const expected = [...opts.tools.map((t) => t.name), ...opts.plugins.flatMap((p) => p.tools)]
@@ -106,6 +119,7 @@ export function scopedAgent(
     )
   }
   async function inspect(signal = new AbortController().signal): Promise<Report> {
+    if (host) return { profile: 'host', tools: [...expected].sort(), plugins: [] }
     const { observed, messages } = await probeRuntime(opts, signal)
     for (const p of opts.plugins) {
       const missing = p.tools.filter((t) => !observed!.includes(t))
@@ -144,13 +158,15 @@ export function scopedAgent(
           if (opts.plugins.length) await inspect(signal)
         } else if (opts.plugins.length || checked) await ready()
         if (signal.aborted) throw new AppError('ABORTED')
-        const result = await runOnce(
-          opts,
-          instructions + input,
-          { principal, signal },
-          false,
-          trace,
-        )
+        const prompt = instructions + input
+        const context = { principal, signal }
+        let result: RuntimeResult
+        if (host) {
+          result = await runHost(opts, host, prompt, context, trace)
+        } else {
+          const { runOnce } = await import('./runner.js')
+          result = await runOnce(opts, prompt, context, false, trace)
+        }
         usage = result.usage
         for (const name of required) {
           if (!result.receipts.includes(name)) throw new AppError('MISSING_RECEIPT', name)

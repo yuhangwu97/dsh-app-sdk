@@ -25,6 +25,7 @@ type Client struct {
 	session   string
 	http      *http.Client
 	lastReqID *atomic.Pointer[string]
+	cards     bool
 }
 
 type Usage struct {
@@ -137,6 +138,17 @@ func loopback(host string) bool {
 
 func (c Client) String() string   { return "dshapp.Client" }
 func (c Client) GoString() string { return c.String() }
+
+// WithCards returns a shallow copy that requests authorized business cards.
+// The copy shares LastRequestID state with the original client.
+func (c *Client) WithCards() *Client {
+	if c == nil {
+		return nil
+	}
+	derived := *c
+	derived.cards = true
+	return &derived
+}
 
 // LastRequestID returns the X-Request-Id header from the most recent HTTP
 // response received by this client, or empty if none was received. Safe for
@@ -409,6 +421,9 @@ func post[T any](ctx context.Context, c *Client, path string, body any, stream s
 	req.Header.Set("Authorization", "Bearer "+c.session)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
+	if c.cards && (path == "/v1/app" || path == conversationsPath) {
+		req.Header.Set("X-DSH-App-Cards", "1")
+	}
 	if stream != nil {
 		req.Header.Set("Accept", "text/event-stream")
 	}
@@ -450,7 +465,7 @@ func post[T any](ctx context.Context, c *Client, path string, body any, stream s
 			return zero, &APIError{Status: status, Code: "RESPONSE_TOO_LARGE", RequestID: reqID}
 		}
 		if status != 200 {
-			if path == "/v1/app" || path == inboxPath || path == tasksPath {
+			if path == "/v1/app" || path == conversationsPath || path == inboxPath || path == tasksPath {
 				return zero, appFailure(status, reqID, data)
 			}
 			return zero, apiError(status, reqID, data)

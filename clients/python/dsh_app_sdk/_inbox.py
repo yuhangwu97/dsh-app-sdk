@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import re
 from functools import partial
 from typing import Any, Callable, Literal, TypeVar, TypedDict, cast, get_args
 
 from ._composed import _app_count as _safe_count
-from ._protocol import ClientError, _items
+from ._protocol import ClientError, _items, _utf16_length, _UUID, _WHITESPACE
 
 InboxView = Literal["mine", "pending", "handled"]
 InboxDecision = Literal["approve", "reject", "reconcile"]
@@ -65,15 +64,6 @@ _DEFAULT_LIMIT = 20
 _MAX_LIMIT = 100
 _MAX_HISTORY = 128
 _MAX_REVISION = 128
-_UUID = re.compile(
-    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}"
-    r"|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff"
-)
-# Match the gateway's JavaScript /\S/ and UTF-16 string limits.
-_WHITESPACE = (
-    "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006"
-    "\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
-)
 
 
 def _invalid_input() -> ClientError:
@@ -91,7 +81,7 @@ def _bounded_text(
         not isinstance(value, str)
         or len(value) > limit
         or not value.strip(_WHITESPACE)
-        or len(value.encode("utf-16-le", "surrogatepass")) > 2 * limit
+        or _utf16_length(value) > limit
     ):
         raise invalid()
     return value

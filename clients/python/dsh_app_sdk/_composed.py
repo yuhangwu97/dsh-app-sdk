@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import Awaitable, Callable, Iterator
-from typing import Any, Literal, TypedDict
+from sys import float_info
+from typing import Any, Literal, TypeGuard, TypedDict
 
 from ._protocol import (
     Citation,
@@ -16,10 +17,23 @@ from ._protocol import (
     _failure,
     _items,
     _text,
+    _utf16_length,
 )
 
 
-class CompletedRun(TypedDict):
+CardValue = str | int | float | bool | None
+
+
+class ChatCard(TypedDict):
+    tool: str
+    data: dict[str, CardValue]
+
+
+class _CompletedFields(TypedDict, total=False):
+    cards: list[ChatCard]
+
+
+class CompletedRun(_CompletedFields):
     status: Literal["completed"]
     text: str
     citations: list[Citation]
@@ -64,8 +78,40 @@ class AppEvent(_EventFields):
 AppEventCallback = Callable[[AppEvent], None]
 AsyncAppEventCallback = Callable[[AppEvent], Awaitable[None] | None]
 _TOOL = re.compile(r"[a-zA-Z][a-zA-Z0-9_]{0,63}")
+_RESERVED_CARD_KEYS = frozenset(("constructor", "prototype", "toJSON"))
 _RUN_ID = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 _BREAK = re.compile(rb"\r\n|\r|\n")
+
+
+def _validate_cards_option(cards: bool) -> bool:
+    if type(cards) is not bool:
+        raise ValueError("Expected cards to be a bool")
+    return cards
+
+
+def _card_key(value: Any) -> TypeGuard[str]:
+    return isinstance(value, str) and bool(_TOOL.fullmatch(value)) and value not in _RESERVED_CARD_KEYS
+
+
+def _project_card(row: Any) -> ChatCard | None:
+    if not isinstance(row, dict):
+        return None
+    tool, fields = row.get("tool"), row.get("data")
+    if not _card_key(tool) or not isinstance(fields, dict) or not 1 <= len(fields) <= 16:
+        return None
+    data: dict[str, CardValue] = {}
+    for key, value in fields.items():
+        if not _card_key(key):
+            return None
+        if value is None or type(value) is bool:
+            data[key] = value
+        elif isinstance(value, str) and _utf16_length(value) <= 1024:
+            data[key] = value
+        elif type(value) in (int, float) and -float_info.max <= value <= float_info.max:
+            data[key] = value
+        else:
+            return None
+    return {"tool": tool, "data": data}
 
 
 def _app_body(input: str, thread: str | None, query: str | None) -> dict[str, Any]:
@@ -77,7 +123,7 @@ def _app_body(input: str, thread: str | None, query: str | None) -> dict[str, An
     if any(not isinstance(v, str) or not v.strip() for v in body.values()):
         raise ClientError(None, "INVALID_INPUT")
     # The host measures the limit in UTF-16 code units.
-    if thread is not None and len(thread.encode("utf-16-le", "surrogatepass")) > 512:
+    if thread is not None and _utf16_length(thread) > 256:
         raise ClientError(None, "INVALID_INPUT")
     return body
 
@@ -96,14 +142,14 @@ def _app_count(value: Any, minimum: int = 0) -> int:
     return n
 
 
-def _app_outcome(value: Any) -> AppOutcome:
+def _app_outcome(value: Any, *, cards_enabled: bool = False) -> AppOutcome:
     if not isinstance(value, dict) or "error" in value or "answer" in value:
         raise ClientError(200, "INVALID_RESPONSE")
     if value.get("status") == "pending_approval":
         run_id = _text(value["runId"])
         approval = value["approval"]
         message = _text(approval["message"])
-        if not _RUN_ID.fullmatch(run_id) or len(message.encode("utf-16-le", "surrogatepass")) > 4096:
+        if not _RUN_ID.fullmatch(run_id) or _utf16_length(message) > 2048:
             raise ClientError(200, "INVALID_RESPONSE")
         return {
             "status": "pending_approval",
@@ -122,7 +168,7 @@ def _app_outcome(value: Any) -> AppOutcome:
             "totalTokens": _app_count(usage["totalTokens"]),
             "cacheReadTokens": None if read is None else _app_count(read),
         }
-    return {
+    result: CompletedRun = {
         "status": "completed",
         "text": _text(value["text"]),
         "receipts": [_tool(name) for name in _items(value["receipts"])],
@@ -130,6 +176,17 @@ def _app_outcome(value: Any) -> AppOutcome:
         "modelCalls": _app_count(value["modelCalls"], 1),
         "usage": counts,
     }
+    if cards_enabled:
+        rows = value.get("cards")
+        if isinstance(rows, list) and len(rows) <= 8:
+            cards = []
+            for row in rows:
+                card = _project_card(row)
+                if card is not None and card["tool"] in result["receipts"]:
+                    cards.append(card)
+            if cards:
+                result["cards"] = cards
+    return result
 
 
 def _final_events(result: AppOutcome, previewed: bool) -> Iterator[AppEvent]:

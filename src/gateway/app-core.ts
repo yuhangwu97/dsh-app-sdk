@@ -12,7 +12,7 @@ import type { BusinessTool } from '../contracts/tool.js'
 import { openAudit } from '../governance/audit.js'
 import type { ConversationMemory } from '../governance/memory.js'
 import type { AgentOptions } from '../runtime/agent.js'
-import { modelTarget } from '../runtime/model.js'
+import { modelTarget, parseHostModel } from '../runtime/model.js'
 import { isSkill, type Skill } from '../runtime/skills.js'
 import { compose, type Common, type ComposedRuntime, type ComposedConfig } from './composed.js'
 import { createAppHttpHandler } from './http.js'
@@ -191,6 +191,8 @@ function parseFields<S extends z.ZodObject>(schema: S, value: unknown, path: str
 
 function parseModel(value: unknown): Model {
   if (!isRecord(value)) invalid('config.model')
+  const host = parseHostModel(value)
+  if (host) return host
   const schema = Object.hasOwn(value, 'script') ? models.script
     : value.protocol === 'openai' ? models.openai
     : models.deepseek

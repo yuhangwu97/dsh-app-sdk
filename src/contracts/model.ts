@@ -6,7 +6,28 @@ export interface ModelRequest {
 export type Step = string | { tool: string; args: Record<string, unknown> }
 export type Script = (request: ModelRequest, index: number) => Step
 
+export interface HostModel {
+  protocol: 'host'
+  name: string
+  step: HostStep
+}
+
+export type HostStep = (request: HostStepRequest) => HostStepResult | Promise<HostStepResult>
+
+export interface HostStepRequest {
+  input: string
+  tools: readonly { name: string; description: string; parameters: Record<string, unknown> }[]
+  results: readonly { tool: string; args: Record<string, unknown>; result: string }[]
+  signal: AbortSignal
+  maxTokens?: number
+}
+
+export type HostStepResult = (
+  { text: string } | { tool: string; args: Record<string, unknown> }
+) & { usage?: ModelUsage | null }
+
 export type Model =
+  | HostModel
   | { script: Script }
   | { apiKey: string; name?: string; protocol?: 'deepseek' }
   | {
