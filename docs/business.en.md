@@ -4,7 +4,9 @@ Use the [main source](https://github.com/yuhangwu97/dsh-app-sdk/tree/main) for `
 
 ## Start the office agent
 
-Use Node.js 24.9+ at the repository root and choose a new directory.
+[Download the office agent ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip) · [SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip.sha256). With Node.js 24.9+, unzip, open `dsh-office` and run `npm install --ignore-scripts` followed by `npm start`.
+
+To build from the repository root instead, choose a new directory.
 
 ```sh
 npm ci --ignore-scripts

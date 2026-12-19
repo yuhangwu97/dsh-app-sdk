@@ -4,7 +4,9 @@
 
 ## 五分钟跑通办公示例
 
-在仓库根目录使用 Node.js 24.9+，目标目录须为新目录。
+[下载办公智能体 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip) · [SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip.sha256)。使用 Node.js 24.9+，解压后进入 `dsh-office`，运行 `npm install --ignore-scripts` 和 `npm start`。
+
+也可从仓库根目录生成项目，目标目录须为新目录。
 
 ```sh
 npm ci --ignore-scripts

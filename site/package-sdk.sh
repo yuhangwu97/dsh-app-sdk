@@ -23,11 +23,15 @@ git rev-parse HEAD > "$out/SOURCE_COMMIT"
 # an installed CLI produce the same runtime digest for the same SDK revision.
 chmod 755 dist/cli.js
 node dist/cli.js init enterprise "$stage/dsh-workspace"
+node dist/cli.js init office "$stage/dsh-office"
 python3 - "$out" "$stage" <<'PY'
 from pathlib import Path
 from shutil import make_archive
 import sys
 
-make_archive(str(Path(sys.argv[1]).resolve() / 'dsh-workspace'), 'zip', sys.argv[2], 'dsh-workspace')
+for name in ('dsh-workspace', 'dsh-office'):
+    make_archive(str(Path(sys.argv[1]).resolve() / name), 'zip', sys.argv[2], name)
 PY
-(cd "$out" && shasum -a 256 dsh-workspace.zip > dsh-workspace.zip.sha256)
+(cd "$out" && for archive in dsh-workspace.zip dsh-office.zip; do
+  shasum -a 256 "$archive" > "$archive.sha256"
+done)

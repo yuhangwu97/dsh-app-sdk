@@ -31,16 +31,7 @@
 
 用 `createApp({ preset: 'office', business, ... })` 一次注册多个部门的操作。统一网关只需提供地址、身份令牌、操作清单和权限策略。也可分别接入现有 HR、ERP、WMS。内置六个场景、八个查询和七个需要审批的写操作。支持请假、报销、预留与调拨、采购申请、销售退货和工单指派。
 
-从源码根目录使用 Node.js 24.9+ 生成独立项目。脚手架自带配套 SDK，模拟网关无需密钥。该功能在 v0.6.0 之后加入。
-
-```sh
-npm ci --ignore-scripts
-npm run build
-node dist/cli.js init office ./travel-agent
-cd travel-agent
-npm install --ignore-scripts
-npm start
-```
+[下载办公智能体 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip) · [SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip.sha256)。使用 Node.js 24.9+，解压后进入 `dsh-office`，运行 `npm install --ignore-scripts` 和 `npm start`。项目自带配套 SDK 和模拟网关，无需模型密钥。该功能在 v0.6.0 之后加入。
 
 [办公智能体接入指南](docs/business.md) · [应用入口](examples/templates/office.mjs) · [三部门审批](examples/business/office.mjs) · [售后调度](examples/business/fulfillment.mjs)
 

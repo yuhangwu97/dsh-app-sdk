@@ -31,14 +31,7 @@
 
 Use `createApp({ preset: 'office', business, ... })` to connect a shared gateway or individual HR, ERP and warehouse services. Choose from eight queries and seven approval-backed actions across HR, finance, inventory, procurement, sales and support. The generated project includes the matching SDK and a loopback demo that needs no model key. These additions postdate v0.6.0.
 
-```sh
-npm ci --ignore-scripts
-npm run build
-node dist/cli.js init office ./travel-agent
-cd travel-agent
-npm install --ignore-scripts
-npm start
-```
+[Download the office agent ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip) · [SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip.sha256). With Node.js 24.9+, unzip, open `dsh-office` and run `npm install --ignore-scripts` followed by `npm start`.
 
 [Office agent guide](docs/business.en.md) · [App entry](examples/templates/office.mjs) · [Department approvals](examples/business/office.mjs) · [After-sales desk](examples/business/fulfillment.mjs)
 

@@ -69,6 +69,7 @@ async function snapshotRuntime(file: string) {
     'examples/templates/README.md',
     'examples/templates/pilot.mjs',
     'examples/templates/office-demo.mjs',
+    'examples/templates/office.md',
     'examples/templates/web.html',
     ...templates.map((name) => 'examples/templates/' + name + '.mjs'),
     ...dist
@@ -165,7 +166,7 @@ export async function scaffoldApp(name: string, dir: string) {
         ].join('\n'),
       ],
     )
-  } else files.push(['README.md', await readFile(new URL('./README.md', source), 'utf8')])
+  } else files.push(['README.md', await readFile(new URL(name === 'office' ? 'office.md' : './README.md', source), 'utf8')])
   await mkdir(directory, { mode: 0o700 })
   try {
     if (name === 'enterprise') await mkdir(resolve(directory, 'web'), { mode: 0o700 })

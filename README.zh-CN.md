@@ -1,6 +1,6 @@
 # DSH App SDK 中文开发指南
 
-**main 源码新增** · [办公智能体](docs/business.md)将人事、财务、库存、采购、销售和工单汇入同一应用。用 `node dist/cli.js init office ./travel-agent` 生成带本地模拟网关的项目。
+**main 源码新增** · [办公智能体](docs/business.md)将人事、财务、库存、采购、销售和工单汇入同一应用。[下载办公智能体 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip) · [SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip.sha256)。使用 Node.js 24.9+，解压后进入 `dsh-office`，运行 `npm install --ignore-scripts` 和 `npm start`。
 
 **[v0.6.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.6.0) · [订单退款全流程](docs/refund.md)**
 
