@@ -32,6 +32,46 @@ const tools = await createTools({ tenant, baseURL, authorize, headers })
 const app = createApp({ tenant, authenticate, model, tools })
 ```
 
+## 生成 React 和 Vue 业务界面
+
+`--ui` 随当前 `main` 源码提供。npm v0.5.0 的向导仍生成服务端工具。请在当前仓库根目录安装依赖并构建，用专用新目录生成界面。
+
+```sh
+npm ci --ignore-scripts
+npm run build:core
+node dist/cli.js add openapi examples/openapi-wizard/orders.json \
+  --select getOrder:id,status --select listOrders:id,status --ui --output orders-ui
+node examples/openapi-wizard/demo.mjs --ui
+```
+
+[离线预览](../examples/openapi-wizard/preview.mjs)把回环服务的查询结果渲染成 React 表格和 Vue 确认控件，在终端输出 HTML。订单 A41 只包含 `id`、`status`。向导生成的 `tools.mjs`、`tools.d.mts` 留在服务端。浏览器只需 `ui.mjs` 和类型声明 `ui.d.mts`，不携带 OpenAPI 原文、服务地址或凭据。未指定 `--ui` 时原有行为不变。
+
+```ts
+import * as React from 'react'
+import { createReactUI } from './orders-ui/ui.mjs'
+
+const { components, tables, forms } = createReactUI(React, {
+  labels: { id: '订单号', status: '状态' },
+  actions: {
+    getOrder: {
+      label: '申请退款', confirm: '确认提交',
+      onConfirm: row => requestReview(row.id),
+    },
+  },
+})
+```
+
+Vue 3 使用同一模块的 `createVueUI(Vue, options)`。宿主实现 `requestReview`，只发起申请，实际写入另走[授权与审批](tool-approval.md)。确认后当前按钮禁用。回调抛错或返回 `false` 时提示核对状态，不自动重发。可用 `sent`、`unknown` 定制提示，或传入 `actions.getOrder = row => …` 返回本地组件节点。
+
+| 导出 | 用法 |
+| --- | --- |
+| `fields` | 按操作列出选定字段。可在服务端用 `fields.getOrder` 配置卡片字段，展示权限须单独核验 |
+| `components` | 传给 [DshChat](chat-ui.md#dshchat) 的 `components`。服务端配置 `cards.getOrder` 和 `authorize`，客户端开启 `cards: true` |
+| `tables.listOrders` | 在宿主页面传入 `{ rows }` 渲染已授权的行数组。聊天协议的单张卡片仅支持单行 |
+| `forms.getOrder` | 用 `{ data }` 单独渲染确认区域。未配置该操作的 `actions` 时不显示 |
+
+每项操作需显式选择 1–16 个标量字段。操作 ID 和字段名遵循卡片规则，以英文字母开头，只能含英文字母、数字和下划线，最多 64 个字符，排除 `constructor`、`prototype`、`toJSON`。字段缺失、非标量或字符串超过 1024 个 UTF-16 单元时，不渲染该组件。显示和回调只使用所选字段。浏览器投影无法替代服务端授权，提交时要重新核验用户、资源版本和操作权限。
+
 ## 离线示例
 
 在仓库根目录完成构建后运行 `node examples/openapi-tools.mjs`。[示例](../examples/openapi-tools.mjs)启动临时回环服务，演示路径参数、查询参数、本地引用、两项操作和数组字段过滤。无需模型密钥。输出仅含订单的 id、status 和政策的 title。

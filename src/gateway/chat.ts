@@ -1,11 +1,16 @@
 import type { AppMode, AskResult, RunResult } from '../contracts/app.js'
+import type { ConversationClient } from './conversation-client.js'
+import type { ConversationTurn, ConversationSnapshot, ConversationAnswers } from './conversation-types.js'
 import type { AppOutcome, ChatCard } from './app-events.js'
 import { ClientError, type Client, type ComposedClient } from './chat-client.js'
 
 export interface ChatOptions {
-  client: ComposedClient | Client<AppMode>
+  client: (ComposedClient & { readonly conversations?: ConversationClient }) | Client<AppMode>
   thread?: string
   query?: string
+  /** Read the authenticated server thread on mount. Requires an app client and thread. */
+  persist?: boolean
+  intervalMs?: number
 }
 
 export interface ChatProps extends ChatOptions {
@@ -14,9 +19,15 @@ export interface ChatProps extends ChatOptions {
   placeholder?: string
   suggestions?: readonly string[]
   nonce?: string
+  /** Upload to an authorized host service and return an opaque reference. */
+  uploadFile?: (file: File, context: {
+    thread: string; turnId: string; questionId: string; field: string; signal: AbortSignal
+  }) => Promise<string>
   /** Local functional components keyed by an exact business tool name. */
   components?: Readonly<Record<string, (card: ChatCard) => unknown>>
 }
+
+type Attachments = { files: ReadonlyMap<string, File>; uploadFile: NonNullable<ChatProps['uploadFile']> }
 
 type Progress = 'processing' | 'knowledge.search' | 'tool.start' | 'tool.result' | 'text.delta'
 type Reply =
@@ -31,12 +42,19 @@ export type ChatMessage =
   | ({ id: number; role: 'assistant' } & Reply)
 
 export interface ChatState {
+  /** Persistent conversations expose authorized server turns separately from transient stream messages. */
+  readonly turns?: readonly ConversationTurn[]
+  readonly conversationError?: string
+  readonly uploadError?: boolean
   readonly messages: readonly ChatMessage[]
   readonly isLoading: boolean
   readonly input: string
 }
 
 export interface Chat extends ChatState {
+  refresh?(): boolean
+  answer?(turnId: string, answers: ConversationAnswers, questionId?: string, attachments?: Attachments): boolean
+  cancelTurn?(turnId: string): boolean
   setInput(value: string): void
   /** Returns immediately. False means no turn was started. */
   send(input?: string): boolean
@@ -45,7 +63,13 @@ export interface Chat extends ChatState {
   clear(): void
 }
 
-export function chatController({ client, thread, query }: ChatOptions) {
+export function chatController({ client, thread, query, persist, intervalMs = 1000 }: ChatOptions) {
+  if (persist) {
+    if (!('conversations' in client) || !client.conversations || !thread?.trim() || thread.length > 128 ||
+        query !== undefined || !Number.isSafeInteger(intervalMs) || intervalMs < 250 || intervalMs > 60_000)
+      throw new ClientError('INVALID_INPUT')
+    return persistentChat(client.conversations, thread, intervalMs)
+  }
   let state: ChatState = { messages: [], isLoading: false, input: '' }
   let active: AbortController | undefined
   let nextId = 0
@@ -151,5 +175,131 @@ export function chatController({ client, thread, query }: ChatOptions) {
     subscribe,
     snapshot: () => state,
     actions: { send, stop, clear, setInput: (input: string) => update({ input }) },
+  }
+}
+
+const ongoing = (turn: ConversationTurn) =>
+  turn.status === 'running' || turn.status === 'waiting_input' || turn.status === 'pending_approval'
+
+// Reads and writes are serialized within this view. Reconnecting never replays an action.
+function persistentChat(api: ConversationClient, thread: string, intervalMs: number) {
+  let state: ChatState = { messages: [], turns: [], conversationError: undefined, input: '', isLoading: true }
+  const listeners = new Set<() => void>()
+  let active: AbortController | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let failures = 0
+
+  function update(patch: Partial<ChatState>) {
+    state = { ...state, ...patch }
+    for (const notify of listeners) notify()
+  }
+
+  function disconnect() {
+    clearTimeout(timer)
+    active?.abort()
+    active = undefined
+  }
+
+  function schedule(delay: number) {
+    if (listeners.size) timer = setTimeout(refresh, delay)
+  }
+
+  type Action = (signal: AbortSignal) => Promise<ConversationSnapshot>
+  async function sync(write?: Action, clearInput = false) {
+    disconnect()
+    const request = active = new AbortController()
+    if (write) update({ isLoading: true, uploadError: false, ...(clearInput && { input: '' }) })
+    try {
+      const snapshot = await (write ? write(request.signal) : api.read(thread, { signal: request.signal }))
+      if (request !== active) return
+      active = undefined
+      failures = 0
+      const { turns } = snapshot
+      if (turns.some(ongoing)) schedule(intervalMs)
+      // Preserve partially filled forms and the user's scroll position during unchanged reads.
+      if (state.isLoading || state.conversationError || JSON.stringify(turns) !== JSON.stringify(state.turns))
+        update({ turns, isLoading: false, conversationError: undefined, uploadError: false })
+    } catch (error) {
+      if (request !== active) return
+      active = undefined
+      const code = error instanceof ClientError ? error.code : 'NETWORK_ERROR'
+      if (code === 'UPLOAD_FAILED') {
+        schedule(intervalMs)
+        update({ isLoading: false, uploadError: true })
+        return
+      }
+      const temporary = ['NETWORK_ERROR', 'TIMEOUT', 'TENANT_BUSY'].includes(code)
+      if (temporary && failures < 4) schedule(Math.min(60_000, intervalMs * 2 ** failures++))
+      else if (write && code === 'REVISION_CONFLICT') schedule(intervalMs)
+      // Clear protected projections on failed identity or access checks.
+      update({ isLoading: false, conversationError: code, ...(!temporary && { turns: [] }) })
+    }
+  }
+
+  function refresh() {
+    if (!listeners.size || active) return false
+    void sync()
+    return true
+  }
+  function write(action: Action, clearInput = false) {
+    if (!listeners.size || state.isLoading || state.conversationError) return false
+    void sync(action, clearInput)
+    return true
+  }
+  function send(value = state.input) {
+    const input = value.trim()
+    if (!input || state.turns?.some(ongoing)) return false
+    return write(signal => api.send(thread, input, { signal }), true)
+  }
+  function answer(turnId: string, answers: ConversationAnswers, questionId?: string, attachments?: Attachments) {
+    const question = state.turns?.find(t => t.id === turnId)?.question
+    if (!question || (questionId !== undefined && questionId !== question.id)) return false
+    return write(async signal => {
+      const values = { ...answers }
+      if (attachments) {
+        try {
+          for (const field of question.fields) {
+            if (field.type !== 'file') continue
+            const file = attachments.files.get(field.name)
+            if (!file) continue
+            signal.throwIfAborted()
+            const ref = await attachments.uploadFile(file, { thread, turnId, questionId: question.id, field: field.name, signal })
+            if (typeof ref !== 'string' || !ref.trim() || ref.length > 256 || /^data:/i.test(ref.trimStart()))
+              throw new ClientError('UPLOAD_FAILED')
+            values[field.name] = ref
+          }
+        } catch {
+          // Never surface provider details. No answer has been submitted yet.
+          throw new ClientError('UPLOAD_FAILED')
+        }
+      }
+      signal.throwIfAborted()
+      return api.answer(thread, turnId, values, { questionId: question.id, signal })
+    })
+  }
+  function cancelTurn(turnId: string) {
+    if (!state.turns?.some(t => t.id === turnId && (t.status === 'running' || t.status === 'waiting_input'))) return false
+    return write(signal => api.cancel(thread, turnId, { signal }))
+  }
+  function stop() {
+    disconnect()
+    update({ isLoading: false, conversationError: 'CLIENT_ABORTED' })
+  }
+  function clear() {
+    disconnect()
+    update({ turns: [], input: '', isLoading: false, conversationError: 'CLIENT_ABORTED' })
+  }
+
+  return {
+    snapshot: () => state,
+    actions: { send, stop, clear, refresh, answer, cancelTurn, setInput: (input: string) => update({ input }) },
+    subscribe(notify: () => void) {
+      listeners.add(notify)
+      if (listeners.size === 1) refresh()
+      return () => {
+        listeners.delete(notify)
+        if (!listeners.size) disconnect()
+      }
+    },
   }
 }

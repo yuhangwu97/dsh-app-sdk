@@ -22,6 +22,7 @@ export function docsHome(c) {
   const links = groups.flatMap(([, rows]) => rows)
   const title = id => t(...links.find(([key]) => key === id).slice(1, 3))
   const tasks = [
+    ['refund', '', '完成一笔订单退款', 'Complete a refund'],
     ['app-presets', 'createapp', '选择应用预设', 'Choose a preset'],
     ['light-client', '', '安装轻量客户端', 'Install the browser client'],
     ['openapi-tools', t('openapi-接入向导', 'openapi-setup-wizard'), '运行 OpenAPI 向导', 'Run the OpenAPI wizard'],
@@ -164,6 +165,7 @@ export const oldFragments = {
 // Method names are the reference pages' second-level headings. Reuse their URLs in both languages.
 export function methodIndex({ home, t, icon, source, lang, esc }, slug) {
   const commands = {
+    refund: ['client.conversations', 'POST /v1/conversations', 'ctx.ask', 'client.conversations.review'],
     'chat-ui': ['DshChat', 'createReactChat', 'createVueChat'],
     'dev-tools': ['dsh-app dev', 'dsh-app dev'],
     'app-worker': ['createAppTasks', 'tasks.start', 'tasks.status', 'tasks.cancel', 'tasks.resume', 'tasks.close'],

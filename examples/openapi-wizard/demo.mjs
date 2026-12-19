@@ -2,7 +2,11 @@
 // node dist/cli.js add openapi examples/openapi-wizard/orders.json --select listOrders:id,status --output orders-local
 import { once } from 'node:events'
 import { createServer } from 'node:http'
-import { createTools } from '../../orders-local/tools.mjs'
+
+const ui = process.argv.includes('--ui')
+const { createTools } = ui
+  ? await import('../../orders-ui/tools.mjs')
+  : await import('../../orders-local/tools.mjs')
 
 const server = createServer((req, res) => {
   if (req.method !== 'GET' || req.url !== '/orders') return res.writeHead(404).end()
@@ -21,9 +25,14 @@ try {
   })
   const list = tools.find(tool => tool.name === 'listOrders')
   if (!list) throw Error('Select listOrders:id,status when generating the integration')
-  console.log(await list.invoke({}, {
+  const output = await list.invoke({}, {
     principal: { tenant: 'shop', user: 'lin' }, signal: AbortSignal.timeout(5000),
-  }))
+  })
+  console.log(output)
+  if (ui) {
+    const { preview } = await import('./preview.mjs')
+    await preview(JSON.parse(output))
+  }
 } finally {
   server.close()
 }

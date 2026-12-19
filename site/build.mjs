@@ -72,7 +72,7 @@ for (const [name, file] of Object.entries(resources)) {
 }
 cpSync(join(repo, 'site/assets'), join(out, 'assets'), { recursive: true })
 cpSync(join(repo, 'docs/assets'), join(out, 'assets/docs'), { recursive: true })
-const specs = ['openapi.json', 'composed.openapi.json', 'app-live-results.json', 'app-load-results.json']
+const specs = ['openapi.json', 'composed.openapi.json', 'conversations.openapi.json', 'app-live-results.json', 'app-load-results.json']
 for (const file of specs) copyFileSync(join(repo, 'docs', file), join(out, file))
 await buildDemo(join(out, 'assets/demo.js'))
 await buildQuality(out)

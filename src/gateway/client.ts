@@ -1,8 +1,13 @@
 import type { AppMode, AppResult, AskResult, RunResult } from '../contracts/app.js'
 import { finalEvents, projectCard, type AppEvent, type AppOptions, type AppOutcome, type ProgressEvent } from './app-events.js'
 import { ClientError, type Client, type ClientEvent, type ComposedClient } from './chat-client.js'
+import { conversationMethods, type ConversationClient } from './conversation-client.js'
 import { taskMethods } from './task-client.js'
 
+export type { ConversationClient } from './conversation-client.js'
+export type {
+  ConversationList, ConversationAnswers, ConversationDecision, ConversationQuestion, ConversationTurn, ConversationSnapshot, QuestionField,
+} from './conversation-types.js'
 export type { TaskClient, TaskSnapshot, TaskSubmission, TaskWatchOptions, TaskViewOptions, TaskView } from './task-client.js'
 export { ClientError, type Client, type ClientEvent, type ComposedClient } from './chat-client.js'
 export { createReactChat } from './react.js'
@@ -38,7 +43,7 @@ const idleTimeoutMs = 90_000
 
 type Failure = (code: string) => ClientError
 
-function endpoint(baseURL: string, mode: ClientMode | 'tasks') {
+function endpoint(baseURL: string, mode: ClientMode | 'tasks' | 'conversations') {
   const invalid = () => new ClientError('INVALID_INPUT')
   if (
     typeof baseURL !== 'string' ||
@@ -58,7 +63,7 @@ function endpoint(baseURL: string, mode: ClientMode | 'tasks') {
   const local = ['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname)
   if ((url.protocol !== 'https:' && !(local && url.protocol === 'http:')) || url.username || url.password)
     throw invalid()
-  url.pathname = url.pathname.replace(/\/+$/, '') + (mode === 'tasks' ? '/v1/tasks' : paths[mode])
+  url.pathname = url.pathname.replace(/\/+$/, '') + (mode === 'tasks' || mode === 'conversations' ? '/v1/' + mode : paths[mode])
   return url.href
 }
 
@@ -420,21 +425,26 @@ function transport(url: string, token: ClientConfig['token'], cardsEnabled = fal
   }
 }
 
-export function createTaskClient(config: Pick<ClientConfig, 'baseURL' | 'token'>) {
+function jsonSender(config: Pick<ClientConfig, 'baseURL' | 'token'>, mode: 'tasks' | 'conversations', cards = false) {
   if (typeof config?.token !== 'function') throw new ClientError('INVALID_INPUT')
-  const post = transport(endpoint(config.baseURL, 'tasks'), config.token)
-  return taskMethods(async (body, signal) => {
+  const post = transport(endpoint(config.baseURL, mode), config.token, cards)
+  return async (body: Record<string, unknown>, signal?: AbortSignal) => {
     const { response, fail } = await post(body, 'application/json', signal)
     const data = await readJSON(response, fail, signal)
     checkAbort(signal, fail)
     return data
-  })
+  }
+}
+
+export function createTaskClient(config: Pick<ClientConfig, 'baseURL' | 'token'>) {
+  return taskMethods(jsonSender(config, 'tasks'))
 }
 
 /** Create a browser client for one gateway operation. */
-export function createClient(config: ClientConfig<'app'>): ComposedClient & { tasks: ReturnType<typeof createTaskClient> }
+export function createClient(config: ClientConfig<'app'>): ComposedClient & { conversations: ConversationClient; tasks: ReturnType<typeof createTaskClient> }
 export function createClient<M extends AppMode>(config: ClientConfig<M>): Client<M>
 export function createClient(config: ClientConfig<ClientMode>): {
+  conversations?: ConversationClient
   tasks?: ReturnType<typeof createTaskClient>
   run(input: string, options?: RequestOptions): Promise<AppResult<AppMode> | AppOutcome>
   stream(input: string, options?: RequestOptions): AsyncIterableIterator<ClientEvent<AppMode> | AppEvent>
@@ -451,7 +461,10 @@ export function createClient(config: ClientConfig<ClientMode>): {
   }
 
   return {
-    ...(mode === 'app' && { tasks: createTaskClient(config) }),
+    ...(mode === 'app' && {
+      tasks: createTaskClient(config),
+      conversations: conversationMethods(jsonSender(config, 'conversations', cardsEnabled), cardsEnabled),
+    }),
     async run(input: string, options?: RequestOptions) {
       const { response, fail, signal } = await send(input, options, 'application/json')
       const value = await readJSON(response, fail, signal)

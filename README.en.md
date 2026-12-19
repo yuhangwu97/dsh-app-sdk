@@ -27,6 +27,24 @@
 
 **DSH App SDK** is an open-source **enterprise AI Agent application SDK** built on [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness). It brings model execution, knowledge retrieval, conversation memory, business API tools, workflow orchestration, browser streaming, and production observability together under one cohesive, strongly typed API.
 
+### Complete an order refund in chat (main source)
+
+The assistant asks for an order, displays a generated card and collects a reason. A manager reviews the request. The customer can reload and see the receipt in the original turn, even after reconciling a lost response.
+
+[Walkthrough](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/refund/) · [Server](examples/refund/server.mjs) · [React UI](examples/refund/page.mjs) · [HTTP contract](docs/conversations.openapi.json)
+
+From the repo root on Node.js 24.9+, run `npm ci --ignore-scripts`, `npm run build:core` and `node examples/refund/server.mjs`. Open the [local example](http://127.0.0.1:4321/). The scripted model and simulated orders need no API key.
+
+| Addition | Entry points |
+| --- | --- |
+| One preset for extensions, storage, tasks and conversations | [createApp](docs/refund.en.md#createapp), `app.handler`, `app.close()` |
+| Interactive questions, forms and attachment references | `ctx.ask`, `conversations.prepare`, [uploadFile](docs/chat-ui.en.md) |
+| Recent threads and recovery after reload | [client.conversations](docs/refund.en.md#clientconversations), `DshChat` with `persist` |
+| Manager review and original receipts | [review](docs/tool-approval.en.md), [tasks.readResult](docs/task-client.en.md) |
+| React and Vue cards, tables and confirmation forms | [dsh-app add openapi --ui](docs/openapi-tools.en.md) |
+
+Build both sides from the same main revision for these additions. Released v0.5.0 features follow.
+
 ### Five additions in [v0.5.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.5.0)
 
 Install the [full SDK](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.5.0) on the server. Frontends that connect to an existing gateway only need the [standalone client](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.5.0). Existing `@yuhangwu97/dsh-app-sdk/client` imports still work.

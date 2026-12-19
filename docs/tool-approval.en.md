@@ -50,6 +50,25 @@ The SDK accepts the first pending call in a turn. Other `requiredTools` must alr
 - `message` can be static text or a function returning a redacted summary of up to 2,048 characters. It is visible to the requester. Render it as plain text.
 - Arguments must survive a JSON round trip unchanged. Avoid schemas that coerce or insert values. Protect stored arguments and review records with appropriate access, encryption and retention policies.
 
+## app.approvalStatus
+
+On `main`, the original requester can check progress on the server using the same application and approval store.
+
+```ts
+const progress = await app.approvalStatus(ownerSession, runId, signal)
+if (progress.status === 'completed') {
+  // Recheck order access and project only authorized fields in the host.
+  return orders.readReceiptFor(ownerSession, runId)
+}
+return progress
+```
+
+The method returns only `{ runId, status }`. It rechecks the requester's session and access to the original tool input, plus the original reviewer's permissions once a decision exists. Reads follow the application's `run` permission, concurrency and audit policies without consuming execution quota. To watch a background task, see [task polling](task-client.en.md#followapproval).
+
+- `pending_approval` requires an independent reviewer. The requester cannot self-approve.
+- `running` covers an approved request before the outcome is known. Reading progress never dispatches, retries or reconciles a write. The reviewer follows the recovery rules below.
+- `completed`, `rejected` and `failed` distinguish success, rejection and confirmed failure. Tool inputs, reviewer identity and receipt contents remain private.
+
 ## app.resume
 
 Authenticate the reviewer in a separate server request. Use the original `runId` and the reviewer's explicit decision.

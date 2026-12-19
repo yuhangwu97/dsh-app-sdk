@@ -334,11 +334,15 @@ export function composedHttpHandler(gateway: Gateway, run: Application, timeoutM
   return createListener(gateway, { timeoutMs }, new Set(['/v1/app']), run)
 }
 
-type TaskAction = (session: string, body: unknown, signal: AbortSignal) => Promise<unknown>
+type TaskAction = (session: string, body: unknown, signal: AbortSignal, cards: boolean) => Promise<unknown>
 
 /** Mounted explicitly by the host. This route never exposes worker resume or approvals. */
 export function taskHttpHandler(action: TaskAction): RequestListener {
   return createListener(undefined, { maxBodyBytes: 70_000 }, new Set(['/v1/tasks']), undefined, action)
+}
+
+export function conversationHttpHandler(action: TaskAction): RequestListener {
+  return createListener(undefined, { maxBodyBytes: 70_000 }, new Set(['/v1/conversations']), undefined, action)
 }
 
 function createListener(
@@ -410,7 +414,7 @@ function createListener(
       if (task) {
         const { token, body } = await readBody(req, maxBodyBytes, signal, allowedPaths)
         signal.throwIfAborted()
-        return { kind: 'json' as const, status: 200, body: await task(token, body, signal) }
+        return { kind: 'json' as const, status: 200, body: await task(token, body, signal, req.headers['x-dsh-app-cards'] === '1') }
       }
       if (!gateway) throw new AppError('NOT_CONFIGURED')
       const { token, input } = await readRequest(req, maxBodyBytes, signal, allowedPaths)

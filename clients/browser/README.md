@@ -1,11 +1,13 @@
 # DSH App Client
 
+**On main** · Use a matching gateway and client build for `client.conversations`, `DshChat` with `persist`, dynamic forms, attachment references and receipt recovery. See the [refund walkthrough](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/refund/). The v0.5.0 artifacts below predate these additions.
+
 A standalone ESM client for an existing DSH App SDK gateway. The package contains the same Fetch, JSON and SSE client as `@yuhangwu97/dsh-app-sdk/client`. It has no runtime dependencies. The application supplies React or Vue only if it needs the corresponding chat view.
 
 Install the client in your frontend project. Keep an existing `@yuhangwu97/dsh-app-sdk/client` import if you already depend on the full SDK.
 
 ```sh
-npm install --save-exact @yuhangwu97/dsh-app-client@0.5.0
+npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.5.0/yuhangwu97-dsh-app-client-0.5.0.tgz
 ```
 
 Use the [v0.5.0 gateway](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.5.0) for task recovery and business cards. To install offline, use the client TGZ and SHA256SUMS from the same [GitHub Release](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.5.0).

@@ -1,5 +1,7 @@
 # Integration quickstart
 
+**On main** · [Complete a refund](refund.en.md) with one preset, generated UI, interactive questions, persistent conversations and receipt reconciliation. Use a matching source build for both sides.
+
 **New in v0.5.0** · [Presets](app-presets.en.md) · [Standalone client](light-client.en.md) · [OpenAPI wizard](openapi-tools.en.md) · [Task recovery](task-client.en.md) · [Business cards](chat-ui.en.md#business-cards). Use matching npm versions on server and client.
 
 ## Try v0.5.0 with npm

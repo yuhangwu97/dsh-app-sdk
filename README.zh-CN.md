@@ -1,5 +1,7 @@
 # DSH App SDK 中文开发指南
 
+**main 源码示例** · [订单退款全流程](docs/refund.md)将预设应用、主动追问与表单、会话恢复、审批回执和 OpenAPI 生成的 React / Vue 组件串在一起。前后端请使用同一提交构建。
+
 [组合式应用与结构化输出](docs/composed-app.md) · [OpenAPI 工具](docs/openapi-tools.md) · [统一事件](docs/runtime-events.md) · [工具审批](docs/tool-approval.md)
 
 [统一加载扩展](docs/app-extensions.md) · [React 与 Vue](docs/chat-ui.md) · [本地调试器](docs/dev-tools.md) · [上下文、长任务与评测](docs/app-production.md) · [多语言契约](docs/client-compatibility.md#中文说明)

@@ -51,6 +51,27 @@ for await (const state of task.watch({ signal })) {
 
 `watch` 默认每秒查询，状态变更时才产出新值，可通过 `intervalMs` 设置 250 到 60000 毫秒。网络错误、超时或租户繁忙时最多退避重试四次，只重试状态读取。关闭订阅或中止本地信号不会取消服务端任务。显式调用 `await task.cancel()` 并检查返回状态。已经开始的外部写入无法撤回。
 
+## followApproval
+
+`main` 提供审批后的原单跟踪。网关和客户端都需要更新。默认的 `watch` 仍在待审批时结束。设置 `followApproval: true` 后，申请人可持续观察同一个任务号。React 和 Vue 的 `useDshTask` 也接受该选项。审批人通过独立的 [app.resume](tool-approval.md#appresume) 操作，浏览器订阅只能读取任务状态。
+
+```ts
+const task = client.tasks.open(savedTaskId)
+for await (const state of task.watch({ signal, followApproval: true })) {
+  if (state.status === 'pending_approval') {
+    showProgress(state.approvalStatus === 'running' ? '核对回执中' : '等待审批')
+  } else if (state.status === 'completed') {
+    showProgress((await task.result({ signal })).text)
+  } else if (state.status === 'failed') {
+    showProgress(state.approvalStatus === 'rejected' ? '审批已拒绝' : '执行失败')
+  }
+}
+```
+
+任务存储保留原 `runId`，每次查询均按当前权限读取审批检查点。对外仍只在 `pending_approval` 返回 `runId`。通过审批后结果未知时，状态保持 `pending_approval`，同时返回 `approvalStatus: 'running'`。申请人不能通过取消任务撤销已经移交的审批。只允许原审批人在核实原执行已停止后用原号核对回执。
+
+已完成的任务可通过服务端 `tasks.result(session, taskId, signal)` 或客户端 `task.result({ signal })` 读取 `{ text }`。两者都调用 `readResult({ owner, deliveryId, taskId, runId }, signal)`。审批完成后提供 `runId` 供宿主查询最终业务回执，普通任务省略此字段。宿主必须复验请求人与资源权限，不能用最初的待审摘要代替最终回执。状态查询不会再次调用模型、写入工具或 `scheduler.deliver`。
+
 ## useDshTask
 
 React 和 Vue 的聊天工厂均提供同名 Hook。组件卸载时自动停止本地查询。切换用户时清空已保存的任务号并更换客户端。Vue 通过响应式对象或 getter 提供变化的任务号。

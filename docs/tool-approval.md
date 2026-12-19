@@ -45,6 +45,25 @@ if (result.status === 'pending_approval') {
 }
 ```
 
+## app.approvalStatus
+
+`main` 新增申请人只读查询。使用同一应用配置与审批存储，在服务端传入原申请人当前会话和原单号。
+
+```ts
+const progress = await app.approvalStatus(ownerSession, runId, signal)
+if (progress.status === 'completed') {
+  // 由宿主在读取时再次校验订单权限并过滤回执字段。
+  return orders.readReceiptFor(ownerSession, runId)
+}
+return progress
+```
+
+此方法只返回 `{ runId, status }`。待审批时检查原工具参数的访问权限，决策后还会复核原审批人的权限。会话失效、跨租户、其他用户查询或权限撤回都会被拒绝。查询遵循应用的 `run` 权限、并发和审计策略，不消耗模型执行额度。持续观察后台任务可使用[任务客户端](task-client.md#followapproval)。
+
+- `pending_approval` 表示等待独立审批人。申请人不能自行批准。
+- `running` 表示已经通过审批，尚未确认执行结果。查询不会代替审批人执行、重发或核对写入。审批人按下文的恢复规则处理。
+- `completed`、`rejected`、`failed` 分别表示完成、拒绝和已确认失败。只读查询不包含工具参数、审批人身份或业务回执正文。
+
 ## app.resume
 
 `app.run` 和 `app.generate` 在需要审批时返回 `{ status: 'pending_approval', runId, approval: { tool, message } }`。[app.stream](runtime-events.md#appstream) 在 `approval.required` 事件的 `result` 中返回相同记录，本轮到此结束。

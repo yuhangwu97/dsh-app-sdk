@@ -13,8 +13,8 @@ interface ReactRuntime<Node> {
 
 /** Call once with React 18+ outside render. Keep client identity stable for one conversation. */
 export function createReactChat<Node>(React: ReactRuntime<Node>) {
-  function useDshChat({ client, thread, query }: ChatOptions): Chat {
-    const store = React.useMemo(() => chatController({ client, thread, query }), [client, thread, query])
+  function useDshChat({ client, thread, query, persist, intervalMs }: ChatOptions): Chat {
+    const store = React.useMemo(() => chatController({ client, thread, query, persist, intervalMs }), [client, thread, query, persist, intervalMs])
     const state = React.useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
     return { ...state, ...store.actions }
   }
@@ -24,13 +24,13 @@ export function createReactChat<Node>(React: ReactRuntime<Node>) {
     const log = React.useRef<HTMLElement>(null)
     React.useEffect(() => {
       if (log.current) log.current.scrollTop = log.current.scrollHeight
-    }, [chat.messages])
+    }, [chat.messages, chat.turns])
     return renderChat(React.createElement, props, chat, log, 'onChange')
   }
   function useDshTask(options: TaskViewOptions) {
-    const { tasks, taskId, intervalMs, readResult } = options
-    const store = React.useMemo(() => taskController({ tasks, taskId, intervalMs, readResult }),
-      [tasks, taskId, intervalMs, readResult])
+    const { tasks, taskId, intervalMs, readResult, followApproval } = options
+    const store = React.useMemo(() => taskController({ tasks, taskId, intervalMs, readResult, followApproval }),
+      [tasks, taskId, intervalMs, readResult, followApproval])
     return React.useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
   }
   return { useDshChat, DshChat, useDshTask }

@@ -5,7 +5,8 @@ import { identity, type Principal } from '../contracts/principal.js'
 import type { CheckpointStore } from '../contracts/storage.js'
 import type { TenantQuota } from '../governance/quota.js'
 import { taskHttpHandler } from './http.js'
-import { createApp } from './app.js'
+import { createCore as createApp } from './app-core.js'
+import { createToolApprovals, type ToolApprovalResult } from '../orchestration/tool-approval.js'
 import type { AppOutcome } from './app-events.js'
 import type { ComposedConfig } from './composed.js'
 import { createAppContext } from './production-context.js'
@@ -22,7 +23,7 @@ export interface AppTaskOptions {
   /** Optional separate admission budget for new queue entries. */
   submissionQuota?: TenantQuota
   /** Authorize the original resources and project a safe answer on each result read. */
-  readResult?: (ref: Pick<AppTaskRef, 'owner' | 'taskId' | 'deliveryId'>, signal: AbortSignal) =>
+  readResult?: (ref: Pick<AppTaskRef, 'owner' | 'taskId' | 'deliveryId'> & { runId?: string }, signal: AbortSignal) =>
     Promise<{ text: string } | null> | { text: string } | null
 }
 
@@ -68,6 +69,8 @@ export interface AppTaskStatus {
   status: Row['status']
   /** Reference for the separate, authenticated tool approval flow. */
   runId?: string
+  /** After a decision, the owner's live view of the linked approval. */
+  approvalStatus?: ToolApprovalResult['status']
 }
 
 export type AppTaskResult = AppTaskStatus & {
@@ -98,6 +101,13 @@ function decode(raw: string, scope: string, version: string) {
     // Never include a damaged row or a validation error in a response.
   }
   return denied()
+}
+
+// Private bridge used only after the conversation has authenticated a distinct reviewer.
+// The durable workflow independently verifies the actual reviewer and original tool inputs.
+const approvalLinks = new WeakMap<object, (owner: Principal, id: string) => Promise<string | undefined>>()
+export function taskApproval(tasks: object, owner: Principal, id: string) {
+  return approvalLinks.get(tasks)?.(owner, id)
 }
 
 /** One authenticated application per worker. Manual by default, with optional durable scheduling. */
@@ -150,6 +160,11 @@ export function createAppTasks(config: ComposedConfig, options: AppTaskOptions) 
   // session check also observes cancellation by another worker and any change of identity.
   const active = new Map<string, { controller: AbortController; verify(): Promise<Principal> }>()
   const app = createApp({ ...config, authenticate: key => active.get(key)?.verify() ?? null })
+  // Workers authenticate with ephemeral claim handles. Owner reads instead use bind()'s
+  // session guard and the same durable policy, without allocating a new model run or quota.
+  const approvals = config.approvals && createToolApprovals({
+    ...config.approvals, tools: config.tools?.flat() ?? [],
+  })
   const context = createAppContext(config.context)
   const group = digest([tenant, name, version])
 
@@ -180,9 +195,20 @@ export function createAppTasks(config: ComposedConfig, options: AppTaskOptions) 
         const review = row.status === 'running' && row.job?.review
         return { taskId, status: row.status, attempt: row.job.attempt, ...(review && { recovery: 'review' as const }) }
       }
-      return row.status === 'pending_approval'
-        ? { taskId, status: row.status, runId: row.runId }
-        : { taskId, status: row.status }
+      if (row.status !== 'pending_approval') return { taskId, status: row.status }
+      const { runId } = row
+      // Keep the original link on disk so later reads always observe revocation. This
+      // projection never executes the tool, delivers a second time or overwrites a receipt.
+      if (!approvals) return { taskId, status: row.status, runId }
+      let approvalStatus
+      try {
+        approvalStatus = (await host(() => approvals.status(runId, owner, check))).status
+      } catch (error) {
+        throw new AppError(error instanceof AppError ? error.code : 'RUNTIME_FAILED')
+      }
+      if (approvalStatus === 'pending_approval') return { taskId, status: row.status, runId }
+      if (approvalStatus === 'running') return { taskId, status: row.status, runId, approvalStatus }
+      return { taskId, status: approvalStatus === 'completed' ? 'completed' : 'failed', approvalStatus }
     }
 
     return { key, scope, owner, check, load, view }
@@ -318,7 +344,36 @@ export function createAppTasks(config: ComposedConfig, options: AppTaskOptions) 
 
   const pump = policy && taskPump(store, policy, group, dispatch)
   let closed = false
+  async function projectedResult(session: string, taskId: string, signal: AbortSignal) {
+    signal.throwIfAborted()
+    const { owner, scope, load, view, check } = await bind(session, taskId)
+    const { row } = await load()
+    const state = await view(row)
+    if (state.status !== 'completed') throw new AppError('REVISION_CONFLICT')
+    if (!readResult) throw new AppError('NOT_CONFIGURED')
+    signal.throwIfAborted()
+    const ref = { owner, taskId, deliveryId: scope, ...(row.status === 'pending_approval' && { runId: row.runId }) }
+    let result
+    try {
+      result = await host(async () => readResult(ref, signal))
+    } catch (error) {
+      throw new AppError(signal.aborted ? 'ABORTED' : error instanceof AppError ? error.code : 'RUNTIME_FAILED')
+    }
+    if (!result) denied()
+    const answer = text.safeParse(result.text)
+    if (!answer.success) throw new AppError('INVALID_OUTPUT')
+    if (row.status === 'pending_approval') {
+      if ((await view(row)).status !== 'completed') denied()
+    } else await check()
+    signal.throwIfAborted()
+    return { ...state, result: { text: answer.data } }
+  }
+
   const api = {
+    async result(session: string, taskId: string, signal = new AbortController().signal) {
+      return (await projectedResult(session, taskId, signal)).result
+    },
+
     /** Stop taking work and wait for current dispatches to settle. */
     async close() {
       closed = true
@@ -424,18 +479,16 @@ export function createAppTasks(config: ComposedConfig, options: AppTaskOptions) 
     if (parsed.data.action === 'start') return api.start(session, taskId, parsed.data.request)
     if (action === 'status') return api.status(session, taskId)
     if (action === 'cancel') return api.cancel(session, taskId)
-    const { owner, scope, load, view, check } = await bind(session, taskId)
-    const state = await view((await load()).row)
-    if (state.status !== 'completed') throw new AppError('REVISION_CONFLICT')
-    if (!readResult) throw new AppError('NOT_CONFIGURED')
-    signal.throwIfAborted()
-    const result = await host(async () => readResult({ owner, taskId, deliveryId: scope }, signal))
-    if (!result) denied()
-    const answer = text.safeParse(result.text)
-    if (!answer.success) throw new AppError('INVALID_OUTPUT')
-    await check()
-    return { ...state, result: { text: answer.data } }
+    return projectedResult(session, taskId, signal)
   })
 
-  return { ...api, handler }
+  const service = { ...api, handler }
+  approvalLinks.set(service, async (owner, taskId) => {
+    if (owner.tenant !== tenant) denied()
+    const scope = digest([tenant, name, owner.user, taskId])
+    const value = await read('app-task.v1.' + scope)
+    const row = value && decode(value, scope, version)
+    return row && row.status === 'pending_approval' ? row.runId : undefined
+  })
+  return service
 }

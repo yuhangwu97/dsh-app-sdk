@@ -1,5 +1,5 @@
 export * from './presets.js'
-export { createApp, type App, type AppConfig, type PresetApp } from './app.js'
+export * from './app.js'
 export type { AppMode, AppResult, AskResult, RunResult } from '../contracts/app.js'
 export { AppError } from '../contracts/errors.js'
 export { markdownKnowledge } from '../knowledge/adapters/memory.js'

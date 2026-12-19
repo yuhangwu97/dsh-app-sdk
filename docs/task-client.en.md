@@ -51,6 +51,27 @@ for await (const state of task.watch({ signal })) {
 
 Polling defaults to once per second. Set `intervalMs` between 250 and 60000. Only changes are emitted. Only status reads retry on network errors, timeouts or a busy tenant, with up to four backoff retries. Aborting a local subscription leaves the task running. Call `await task.cancel()` explicitly and inspect the returned status. This cannot undo external writes.
 
+## followApproval
+
+On `main`, upgrade both the gateway and client to follow the same task through a decision. By default, `watch` still stops at the approval handoff. Pass `followApproval: true` to `watch` or the React or Vue `useDshTask` hook to keep observing it. Only the independent reviewer uses [app.resume](tool-approval.en.md#appresume).
+
+```ts
+const task = client.tasks.open(savedTaskId)
+for await (const state of task.watch({ signal, followApproval: true })) {
+  if (state.status === 'pending_approval') {
+    showProgress(state.approvalStatus === 'running' ? 'Checking receipt' : 'Awaiting review')
+  } else if (state.status === 'completed') {
+    showProgress((await task.result({ signal })).text)
+  } else if (state.status === 'failed') {
+    showProgress(state.approvalStatus === 'rejected' ? 'Rejected' : 'Failed')
+  }
+}
+```
+
+The task keeps the original approval link and checks access to the approval on every read. Only `pending_approval` exposes `runId`. If the outcome is uncertain, the task stays in that phase with `approvalStatus: 'running'`. Cancelling a task cannot revoke a handoff. The original reviewer should reconcile the receipt after confirming the attempt has stopped.
+
+Read the final `{ text }` using server-side `tasks.result(session, taskId, signal)` or client-side `task.result({ signal })`. Both call `readResult({ owner, deliveryId, taskId, runId }, signal)`. For approved writes, use the optional `runId` to retrieve a freshly authorized business receipt. Ordinary tasks omit this field. Never present the original review summary as the final receipt. Polling cannot rerun the model, invoke the write or repeat `scheduler.deliver`.
+
 ## useDshTask
 
 Both chat factories expose this hook. Call it inside a component. Unmounting stops local polling. Clear saved IDs and recreate the client when switching users. Pass a reactive options object or getters for changing task IDs in Vue.

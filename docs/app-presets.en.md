@@ -1,5 +1,7 @@
 # Build an app from a preset
 
+**On main** · [Complete a refund](refund.en.md) with one preset, generated UI, interactive questions, persistent conversations and receipt reconciliation. Use a matching source build for both sides.
+
 Presets ship with [SDK v0.5.0](quickstart.md). Run the commands below in a [v0.5.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.5.0) with Node.js 24.9+. The offline example uses synthetic orders and a scripted model.
 
 ```sh

@@ -19,6 +19,8 @@ export interface DurableOptions {
   version: string
   store: CheckpointStore
   authorize: (access: Scope & { action: Action; step?: string }) => MaybePromise<boolean>
+  /** Optional resource check for status reads before a reviewer has made a decision. */
+  authorizePending?: (value: unknown, access: Scope & { step: string }) => MaybePromise<boolean>
 }
 
 export interface DurableContext extends Scope {
@@ -187,12 +189,13 @@ function validateCursor(row: Row, nodes: Node[]) {
 
 /** A linear workflow. Finalization always compares the exact persisted claim. */
 export function durableWorkflow<I>(options: DurableOptions): DurableWorkflow<I, I> {
-  const { name, version, store, authorize } = options
+  const { name, version, store, authorize, authorizePending } = options
   if (
     !id.safeParse(name).success ||
     !id.safeParse(version).success ||
     !store ||
-    typeof authorize !== 'function'
+    typeof authorize !== 'function' ||
+    (authorizePending !== undefined && typeof authorizePending !== 'function')
   )
     invalid()
 
@@ -246,6 +249,11 @@ export function durableWorkflow<I>(options: DurableOptions): DurableWorkflow<I, 
       async function access(row: Row, operation = action) {
         const step = nodes[row.index].name
         await check(operation, step)
+        if (operation === 'status' && row.status === 'pending' && authorizePending) {
+          if ((await authorizePending(structuredClone(row.state), { ...scope, step })) !== true)
+            throw new AppError('DENIED')
+          await check(operation, step)
+        }
         // Recheck prior decisions against the original reviewed snapshots, even after restart.
         for (const review of row.reviews) {
           const gate = nodes.find((n) => n.name === review.step)

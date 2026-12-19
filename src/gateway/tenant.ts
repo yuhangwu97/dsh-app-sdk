@@ -166,6 +166,9 @@ export function scopedTenantGateway<Session>(
     throw new AppError('DENIED')
   }
 
+  // Private capability for an owner-only progress read. Runtime options and HTTP
+  // input cannot opt out of execution quota by supplying a similarly named key.
+  const approvalRead = Symbol('read approval status')
   async function withScope<R>(
     operation: GatewayOperation,
     session: Session,
@@ -186,6 +189,7 @@ export function scopedTenantGateway<Session>(
       },
     ) => Promise<R>,
     runtime?: Pick<AgentOptions, 'tools' | 'onEvent' | 'publicText'>,
+    admission?: symbol,
   ) {
     signal?.throwIfAborted()
     const principal = await resolve(session, operation, signal)
@@ -232,7 +236,7 @@ export function scopedTenantGateway<Session>(
           throw new AppError('DENIED')
       }
       if (policy.authorizeOperation || audit) await checkSession()
-      if (policy.quota) {
+      if (policy.quota && admission !== approvalRead) {
         signal?.throwIfAborted()
         await policy.quota.consume(principal)
         await checkSession()
@@ -439,5 +443,12 @@ export function scopedTenantGateway<Session>(
       )
     },
   }
-  return { gateway, withScope }
+  function readApproval<R>(
+    session: Session, signal: AbortSignal | undefined,
+    read: (principal: Principal, checkAccess: () => Promise<void>) => Promise<R>,
+  ) {
+    return withScope('run', session, signal, (principal, _agent, _knowledge, access) =>
+      read(principal, access.checkAccess), undefined, approvalRead)
+  }
+  return { gateway, withScope, readApproval }
 }

@@ -16,11 +16,13 @@ export function createVueChat<Node>(Vue: VueRuntime<Node>) {
     const chat = Vue.shallowReactive({ ...store.snapshot(), ...store.actions })
     const sync = () => Object.assign(chat, store.snapshot())
     let unsubscribe = store.subscribe(sync)
-    Vue.watch(() => [options.client, options.thread, options.query], () => {
+    Vue.watch(() => [options.client, options.thread, options.query, options.persist, options.intervalMs], () => {
       unsubscribe()
       store = chatController(options)
       unsubscribe = store.subscribe(sync)
-      Object.assign(chat, store.snapshot(), store.actions)
+      Object.assign(chat, {
+        turns: undefined, conversationError: undefined, uploadError: undefined, refresh: undefined, answer: undefined, cancelTurn: undefined,
+      }, store.snapshot(), store.actions)
     }, { flush: 'sync' })
     Vue.onScopeDispose(() => unsubscribe())
     return chat
@@ -31,8 +33,9 @@ export function createVueChat<Node>(Vue: VueRuntime<Node>) {
     inheritAttrs: false,
     props: {
       client: { type: Object as () => ChatProps['client'], required: true as const },
-      thread: String, query: String, title: String, welcome: String, placeholder: String,
+      thread: String, query: String, persist: Boolean, intervalMs: Number, title: String, welcome: String, placeholder: String,
       suggestions: Array as () => string[], nonce: String,
+      uploadFile: Function as unknown as () => NonNullable<ChatProps['uploadFile']>,
       components: Object as () => NonNullable<ChatProps['components']>,
     },
     setup(options: Partial<ChatProps>) {
@@ -41,7 +44,7 @@ export function createVueChat<Node>(Vue: VueRuntime<Node>) {
       const chat = useDshChat(props)
       let log: HTMLElement | null = null
       const setLog = (node: HTMLElement | null) => { log = node }
-      Vue.watch(() => chat.messages, () => {
+      Vue.watch(() => chat.turns ?? chat.messages, () => {
         if (log) log.scrollTop = log.scrollHeight
       }, { flush: 'post' })
       return () => renderChat<Node>(
@@ -54,7 +57,7 @@ export function createVueChat<Node>(Vue: VueRuntime<Node>) {
     const view = Vue.shallowReactive({ ...store.snapshot() })
     const sync = () => Object.assign(view, store.snapshot())
     let unsubscribe = store.subscribe(sync)
-    Vue.watch(() => [options.tasks, options.taskId, options.intervalMs, options.readResult], () => {
+    Vue.watch(() => [options.tasks, options.taskId, options.intervalMs, options.readResult, options.followApproval], () => {
       unsubscribe()
       store = taskController(options)
       unsubscribe = store.subscribe(sync)

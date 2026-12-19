@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Preset applications can share extensions, storage, tasks, conversations and a Node handler with coordinated shutdown.
+- Foreground tools and optional Harness questions can request validated input. React and Vue support forms and host-managed file references.
+- Added opt-in conversation history, recent threads, reattachment after reload and cancellation through `POST /v1/conversations`.
+- Owner reads follow tool approvals and task receipts. A separate reviewer can approve, reject or reconcile the original request.
+- `dsh-app add openapi --ui` generates typed React and Vue cards, tables and confirmation forms. The [refund example](docs/refund.en.md) connects all five additions with a simulated ledger.
+
 ## [0.5.0] - 2026-12-19
 
 **Upgrade** the Node.js server with `npm install --save-exact @yuhangwu97/dsh-app-sdk@0.5.0`. Frontends can install `@yuhangwu97/dsh-app-client@0.5.0` independently. Existing synchronous `createApp` calls, HTTP v1 and SDK subpath imports remain compatible. Go keeps its v0.4.0 module tag. Python is available from v0.5.0 source with no PyPI release.

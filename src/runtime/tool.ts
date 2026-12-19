@@ -313,12 +313,32 @@ export function tool<I extends z.ZodObject, O extends z.ZodType>(
     name, description, parameters,
     async invoke(args, context) {
       context.signal.throwIfAborted()
+      const original = context.ask && structuredClone(args)
       const data = parse(args)
       const principal = identity(context.principal)
       if ((await spec.authorize(principal, data)) !== true) throw new AppError('DENIED', name)
       await context.checkAccess?.()
       context.signal.throwIfAborted()
-      const result = await spec.execute(data, { ...context, principal })
+      const execution: Context = { ...context, principal }
+      if (context.ask) {
+        const ask = context.ask
+        // A form may outlive access to the original object. Never reauthorize mutated arguments.
+        const recheck = async () => {
+          context.signal.throwIfAborted()
+          const input = parse(structuredClone(original))
+          if (!isDeepStrictEqual(input, data) || (await spec.authorize(principal, input)) !== true)
+            throw new AppError('DENIED', name)
+          context.signal.throwIfAborted()
+        }
+        execution.ask = async (form, signal) => {
+          await recheck()
+          const answers = await ask(form, signal)
+          await recheck()
+          signal?.throwIfAborted()
+          return answers
+        }
+      }
+      const result = await spec.execute(data, execution)
       context.signal.throwIfAborted()
       return encode(result)
     },

@@ -17,6 +17,7 @@ import type { Model } from '../contracts/model.js'
 import type { Plugin } from '../contracts/plugin.js'
 import type { RunStatus } from '../contracts/trace.js'
 import { eventWriter, publicTextStream, type RuntimeEventSink } from './events.js'
+import { bindQuestions } from './questions.js'
 import { frames } from './script-frames.js'
 import { modelTarget, openAiAdapter } from './model.js'
 import type { traceRun } from './trace.js'
@@ -52,6 +53,7 @@ async function patchFile(
   opts: RuntimeOptions,
   url: string,
   target?: ReturnType<typeof modelTarget>,
+  interactive = false,
 ) {
   const path = join(root, 'service.patch.yml')
   const tools = opts.tools.map(({ name, description, parameters }) => ({
@@ -66,6 +68,17 @@ async function patchFile(
         contextWindow: target.contextWindow,
         maxTokens: target.maxTokens,
       }),
+    )
+  }
+  if (interactive) {
+    // sdk-minimal omits both the service and the tool. Resolve only the versions
+    // distributed by this Harness, independent of the caller's cwd and plugins.
+    const client = createRequire(import.meta.url).resolve('@deepseek-ai/dsh-sdk-client/package.json')
+    const harness = createRequire(createRequire(client).resolve('@deepseek-ai/dsh/package.json'))
+    const tool = harness.resolve('@deepseek-ai/dsh-tool-ask-user')
+    insert.push(
+      { id: 'user-questions', name: createRequire(tool).resolve('@deepseek-ai/dsh-user-questions') },
+      { id: 'tool-ask-user', name: tool },
     )
   }
   if (tools.length)
@@ -181,7 +194,8 @@ export async function runOnce(
   const deadline = AbortSignal.timeout(opts.timeoutMs)
   const signal = AbortSignal.any([context.signal, deadline, done.signal])
   const emit = !probe && opts.onEvent ? eventWriter(opts.onEvent, signal) : undefined
-  const canPreview = emit && opts.publicText === true && !opts.plugins.length && !opts.tools.length
+  const questions = probe ? undefined : bindQuestions(signal, opts.checkAccess)
+  const canPreview = !questions?.onUserQuestion && emit && opts.publicText === true && !opts.plugins.length && !opts.tools.length
   let preview = ''
   async function deliver(text: string) {
     signal.throwIfAborted()
@@ -194,6 +208,11 @@ export async function runOnce(
     ...opts.tools.map((t) => t.name),
     ...opts.plugins.flatMap((p) => p.tools),
   ])
+  if (questions?.onUserQuestion) {
+    if (allowedTools.has('ask_user_question') || opts.plugins.some(p => ['tool-ask-user', 'user-questions'].includes(p.id)))
+      throw new AppError('INVALID_INPUT', 'Reserved question tool')
+    allowedTools.add('ask_user_question')
+  }
   const receipts: string[] = []
   let failure: AppError | undefined
   let step = 0
@@ -278,7 +297,9 @@ export async function runOnce(
         signal.throwIfAborted()
       }
       finish = trace?.begin(tool.name)
-      const text = await tool.invoke(args, { ...context, signal, checkAccess: opts.checkAccess })
+      const text = await tool.invoke(args, {
+        ...context, signal, checkAccess: opts.checkAccess, ...(questions && { ask: questions.ask }),
+      })
       signal.throwIfAborted()
       await opts.checkAccess?.()
       signal.throwIfAborted()
@@ -303,9 +324,10 @@ export async function runOnce(
     const addr = server.address()
     if (!addr || typeof addr === 'string') throw new AppError('RUNTIME_FAILED')
     const url = 'http://127.0.0.1:' + addr.port
-    const patch = await patchFile(root, opts, url, target)
+    const patch = await patchFile(root, opts, url, target, Boolean(questions?.onUserQuestion))
     runtime = new DeepSeekHarness({
       profile: 'sdk-minimal',
+      ...(questions?.onUserQuestion && { onUserQuestion: questions.onUserQuestion }),
       patches: [patch],
       cwd: root,
       processCwd: root,

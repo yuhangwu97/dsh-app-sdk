@@ -1,5 +1,7 @@
 # 企业接入快速开始
 
+**main 源码** · [订单退款全流程](refund.md)展示如何用一个预设接入生成的组件、动态追问、会话恢复和审批回执。前后端请从同一次提交构建。
+
 **v0.5.0 新增**　[应用预设](app-presets.md) · [独立轻量客户端](light-client.md) · [OpenAPI 接入向导](openapi-tools.md#openapi-接入向导) · [前端任务恢复](task-client.md) · [业务卡片](chat-ui.md#业务卡片)。前后端使用同版 npm 包。
 
 ## 用 npm 体验 v0.5.0

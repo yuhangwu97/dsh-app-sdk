@@ -97,6 +97,48 @@ const { DshChat, useDshChat } = createVueChat(Vue)
 
 组合模式可在配置知识源时传入固定检索词 `query`。已有单操作客户端也可以接入，`chat` 必传 `thread`，`ask` 可传 `query`，`run`、`lookup` 均省略这两个字段。单操作接口只提供处理状态和最终结果，详细契约见[应用事件](runtime-events.md)。
 
+## 会话恢复与动态表单
+
+**仅限当前 main 源码。** 前后端使用同一次提交构建。服务端在预设应用中配置 `conversations` 并挂载 `app.handler`。客户端将 `persist` 设为 `true`，传入当前用户可访问的稳定 `thread`，省略 `query`。若未开启持久模式，组件继续使用原来的流式请求和本地消息。
+
+```ts
+const client = createClient({
+  mode: 'app', baseURL: '/ai', token: getSessionToken, cards: true,
+})
+const chatProps = { client, thread: 'returns-A41', persist: true, intervalMs: 1000 }
+```
+
+React 使用 `<DshChat {...chatProps} />`，Vue 使用 `<DshChat v-bind="chatProps" />`。要在填写阶段同时展示订单卡片，按下文的[业务卡片](#业务卡片)配置 `components`。挂载时组件按线程读取服务端历史，后续进度在原消息内更新。轮询间隔默认 1000 毫秒，允许 250 至 60000 毫秒。
+
+| 阶段 | 组件行为 |
+| --- | --- |
+| `running` | 显示服务端已保存的进度或公开文本。点击「取消任务」向服务器提出取消请求 |
+| `waiting_input` | 显示单行文本、多行文本、单选、多选、日期、确认框或单文件上传。提交时携带本次问题编号。刷新会丢弃尚未提交的草稿 |
+| `pending_approval` | 等待另一位获权用户审批。原申请人可以刷新进度，不能在聊天窗口代为审批 |
+| `completed`、`rejected`、`cancelled`、`failed` | 展示最新授权结果，停止轮询。业务写入以服务端回执为准 |
+
+自定义界面调用 `useDshChat(chatProps)`，读取 `chat.turns` 中的原始轮次、问题、卡片、引用与状态。默认流式模式的 `chat.messages` 保持原类型。调用 `chat.answer?.(turn.id, answers, turn.question.id)` 回答当前问题，`chat.cancelTurn?.(turn.id)` 取消正在运行或等待填写的轮次，`chat.refresh?.()` 只读同步。网络失败时只重试读取，最多退避四次。若 `chat.conversationError` 仍有值，先查询原单，避免重复提交。
+
+直接使用 `client.conversations` 的应用可预先生成 `turnId` 并交给 `send(thread, input, { turnId })`。若回复丢失，用 `read(thread)` 查回同一轮。提交回答时调用 `answer(thread, turn.id, answers, { questionId: turn.question.id })`。多选值是字符串数组，勾选确认框传 `'true'`，空的可选字段省略。独立审批页面使用审批人自己的客户端，调用 `review(thread, turnId, decision, { owner })`，其中 `owner` 是申请人标识，决策为 `approve`、`reject` 或按回执核对的 `reconcile`。审批页不会收到申请人的会话历史。
+
+可用 `const { threads } = await client.conversations.list()` 读取当前身份获权的最近 32 个会话标识。选择后传给 `thread`，只读恢复时无需调用 `send`。HTTP 请求与返回字段见[会话契约](conversations.openapi.json)。
+
+### 业务附件
+
+每个 `file` 字段只能选择一个文件。将下面的 `uploadFile` 传给 `DshChat`，由宿主的附件服务负责鉴权、文件类型和大小限制、上传与清理。点击「提交回答」时，组件先调用宿主服务，成功后只把返回的附件引用随回答提交给 SDK。引用须为非空字符串，最多 256 个字符。不要传文件内容、Base64、数据网址或访问凭据。业务服务在使用引用时必须再次检查附件归属及当前访问权限。
+
+```ts
+const uploadFile: ChatProps['uploadFile'] = async (file, ctx) => {
+  const { thread, turnId, questionId, field, signal } = ctx
+  const receipt = await attachments.upload(file, { thread, turnId, questionId, field, signal })
+  return receipt.reference
+}
+```
+
+`ChatProps` 从 SDK 的 `/client` 入口按类型导入，`attachments` 由宿主提供。未配置上传函数时文件框禁用，并显示提示。必填附件不可跳过。上传失败时不提交回答，页面保留表单供手动重试。宿主应按问题与字段识别重复上传并清理未采用的附件。
+
+组件不向浏览器持久存储写入令牌、表单或历史。注销或切换账号时请卸载组件并更换客户端。页面关闭、`stop()` 和 `clear()` 仅停止本地同步，均不会撤销已提交的业务操作。跨进程重启恢复依赖服务端持久存储和有效的业务授权。会话历史和发送给模型的记忆分别管理。
+
 ## 业务卡片
 
 使用卡片时，服务端与客户端均使用 v0.5.0。v0.4.0 客户端仍可显示文本和引用。按本页的本地体验启动服务，点击订单查询，展开「查看计算依据」。React 和 Vue 使用[同一个订单组件](../examples/chat-ui/order-card.mjs)，展示工具确认的签收天数和退货期限。申请退款时只有审批提示。

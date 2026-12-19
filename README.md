@@ -27,6 +27,24 @@
 
 **DSH App SDK** 是基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 构建的开源**企业级 AI Agent 应用开发框架（SDK）**。它把大模型调用、知识检索、多轮记忆、业务 API 工具、工作流编排、前端流式传输和生产可观测收拢进一套轻量、类型安全的开发接口里，帮你直接把 AI 能力嵌入现有业务系统。
 
+### 在原会话完成一笔订单退款（main 源码）
+
+顾客说「帮我申请退款」，助手追问订单号，展示订单卡片并收集原因。主管审批后，顾客在原消息看到退款金额和回执。刷新可继续办理，响应丢失时可以核对原单。
+
+[在线实操指南](https://yuhangwu97.github.io/dsh-app-sdk/docs/refund/) · [服务端](examples/refund/server.mjs) · [React 页面](examples/refund/page.mjs) · [会话契约](docs/conversations.openapi.json)
+
+在仓库根目录使用 Node.js 24.9+，依次运行 `npm ci --ignore-scripts`、`npm run build:core`、`node examples/refund/server.mjs`，打开 [本地示例](http://127.0.0.1:4321/)。全程使用模拟订单和脚本模型，无需密钥。
+
+| 新能力 | 开发者入口 |
+| --- | --- |
+| 同一预设挂载扩展、存储、任务和会话 | [createApp](docs/refund.md#createapp)、`app.handler`、`app.close()` |
+| 工具主动追问、动态表单和附件引用 | `ctx.ask`、`conversations.prepare`、[uploadFile](docs/chat-ui.md) |
+| 会话列表和刷新恢复 | [client.conversations](docs/refund.md#clientconversations)、`DshChat` 的 `persist` |
+| 主管审批、拒绝和原单回执 | [review](docs/tool-approval.md)、[tasks.readResult](docs/task-client.md) |
+| 生成 React / Vue 订单卡片、列表和确认表单 | [dsh-app add openapi --ui](docs/openapi-tools.md) |
+
+以上新增功能需要从同一份 main 源码构建前后端。已发布的 v0.5.0 用法见下文。
+
 ### [v0.5.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.5.0) 的五项新能力
 
 服务端安装 [完整 SDK](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.5.0)。已有网关的前端项目只需 [独立客户端](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.5.0)。已使用 `@yuhangwu97/dsh-app-sdk/client` 的项目可以保留原导入。

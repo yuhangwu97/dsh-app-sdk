@@ -9,7 +9,7 @@ import { markdownKnowledge } from '../knowledge/adapters/memory.js'
 import { answerWithContext } from '../knowledge/answer.js'
 import {
   createToolApprovals, type PendingApproval, type ToolApprovalOptions,
-  type ToolApprovalResult, type ToolReview,
+  type ToolApprovalResult, type ToolReview, type ApprovalStatus,
 } from '../orchestration/tool-approval.js'
 import { snapshotAgent, type AgentOptions } from '../runtime/agent.js'
 import type { AppEvent, AppOptions, AppOutcome, CompletedRun, ProgressEvent } from './app-events.js'
@@ -18,6 +18,8 @@ import { composedHttpHandler } from './http.js'
 import { streamRun } from './stream.js'
 import { outputFormat, parseOutput } from './structured.js'
 import { scopedTenantGateway, type TenantConfig, type TenantOptions } from './tenant.js'
+
+export type { ApprovalStatus } from '../orchestration/tool-approval.js'
 
 export type Common = Pick<TenantOptions<string>, 'authenticate'> &
   Pick<TenantConfig, 'tenant' | 'authorizeOperation' | 'quota' | 'audit' | 'maxConcurrent'> &
@@ -46,6 +48,11 @@ export interface ComposedApp<P extends PendingApproval = PendingApproval> {
   resume(session: string, runId: string, review: ToolReview): Promise<ToolApprovalResult>
 }
 
+// Keep the v0.5 interface implementable by existing host adapters.
+export interface ComposedRuntime<P extends PendingApproval = PendingApproval> extends ComposedApp<P> {
+  approvalStatus(session: string, runId: string, signal?: AbortSignal): Promise<ApprovalStatus>
+}
+
 const text = z.string().regex(/\S/)
 const optionsSchema = z.strictObject({
   signal: z.custom<AbortSignal>(v => v instanceof AbortSignal).optional(),
@@ -66,7 +73,7 @@ function knowledgeSource(tenant: string, source: ComposedConfig['knowledge']): K
 
 type Emit = (part: ProgressEvent) => Promise<void>
 
-export function compose(config: ComposedConfig): ComposedApp {
+export function compose(config: ComposedConfig): ComposedRuntime {
   const {
     tenant, authenticate, memory, retain, validateAnswer, approvals, instructions,
     publicText, timeoutMs, model, maxTokens, maxModelCalls, skills, plugins, requiredTools,
@@ -87,7 +94,7 @@ export function compose(config: ComposedConfig): ComposedApp {
   const agent = snapshotAgent({ model, tools, requiredTools, skills, plugins, timeoutMs, maxTokens, maxModelCalls })
   const collect = config.cards && cardCollector(config.cards, agent.tools ?? [])
   const reviews = approvals && createToolApprovals({ ...approvals, tools: agent.tools ?? [] })
-  const { gateway, withScope } = scopedTenantGateway<string>({
+  const { gateway, withScope, readApproval } = scopedTenantGateway<string>({
     authenticate,
     tenants: [{ tenant, agent, knowledge, validateAnswer, memory, retain, quota, audit, authorizeOperation, maxConcurrent }],
   })
@@ -200,6 +207,12 @@ export function compose(config: ComposedConfig): ComposedApp {
         if (event.type === 'text.delta') yield event.text
         if (event.type === 'run.error') throw new AppError(event.code as Code)
       }
+    },
+    async approvalStatus(session, runId, signal) {
+      if (!reviews) throw new AppError('NOT_CONFIGURED')
+      if (!text.safeParse(session).success || !text.safeParse(runId).success) invalid('approval status')
+      return guarded(signal, () => readApproval(session, signal, (who, checkAccess) =>
+        reviews.status(runId, who, checkAccess)))
     },
     async resume(session, runId, review) {
       if (!reviews) throw new AppError('NOT_CONFIGURED')

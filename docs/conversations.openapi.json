@@ -1,0 +1,184 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "DSH application conversations",
+    "version": "0.5.0",
+    "x-dsh-contract-version": "1.0.0",
+    "description": "An opt-in preset app handler. The HTTP contract version is independent of the package version. Thread access is scoped to the authenticated tenant and user."
+  },
+  "security": [{"bearerSession": []}],
+  "paths": {
+    "/v1/conversations": {
+      "post": {
+        "operationId": "appConversation",
+        "summary": "List recent threads, read a conversation or act on a turn",
+        "description": "Use list to discover up to 32 authorized thread IDs. Reconnect with read and the original thread. Never resubmit a write to refresh its status. A reviewer uses a separate authorized session and cannot review their own request.",
+        "parameters": [{
+          "in": "header", "name": "X-DSH-App-Cards", "required": false,
+          "description": "Request approved card fields. The server rechecks access before display.",
+          "schema": {"type":"string","const":"1"}
+        }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {"$ref":"#/components/schemas/List"},
+                  {"$ref":"#/components/schemas/Read"},
+                  {"$ref":"#/components/schemas/Send"},
+                  {"$ref":"#/components/schemas/Answer"},
+                  {"$ref":"#/components/schemas/Cancel"},
+                  {"$ref":"#/components/schemas/Review"}
+                ]
+              },
+              "examples": {
+                "list": {"value":{"op":"list"}},
+                "read": {"value":{"op":"read","thread":"returns-A41"}},
+                "send": {"value":{"op":"send","thread":"returns-A41","turnId":"turn-1","input":"Apply for a refund"}},
+                "answer": {"value":{"op":"answer","thread":"returns-A41","turnId":"turn-1","questionId":"7719fea3-128d-49db-bb08-8c46dcc686ed","answers":{"reason":"damaged","confirm":"true"}}},
+                "cancel": {"value":{"op":"cancel","thread":"returns-A41","turnId":"turn-1"}},
+                "review": {"value":{"op":"review","thread":"returns-A41","turnId":"turn-1","owner":"lin","decision":"approve"}}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "List returns only recent thread IDs. Other operations return a snapshot. A successful review always returns an empty turns array. Read the applicant's thread under their own session to see the authorized result.",
+            "headers": {"X-Request-Id":{"schema":{"type":"string"}}},
+            "content": {"application/json":{"schema":{"oneOf":[
+              {"$ref":"#/components/schemas/ConversationList"},
+              {"$ref":"#/components/schemas/ConversationSnapshot"}
+            ]}}}
+          },
+          "default": {
+            "description": "Request failed. Read the original thread after a revision conflict or uncertain delivery.",
+            "content": {"application/json":{"schema":{"$ref":"./composed.openapi.json#/components/schemas/GatewayError"}}}
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerSession": {"type":"http","scheme":"bearer"}
+    },
+    "schemas": {
+      "Identifier": {"type":"string","minLength":1,"maxLength":128,"pattern":"\\S"},
+      "TurnId": {"type":"string","pattern":"^[a-zA-Z0-9_-]{1,128}$"},
+      "Input": {"type":"string","maxLength":4096,"pattern":"\\S","not":{"pattern":"^\\s*/"}},
+      "List": {
+        "type":"object","additionalProperties":false,"required":["op"],
+        "properties":{"op":{"const":"list"}}
+      },
+      "Read": {
+        "type":"object","additionalProperties":false,"required":["op","thread"],
+        "properties":{"op":{"const":"read"},"thread":{"$ref":"#/components/schemas/Identifier"}}
+      },
+      "Send": {
+        "description": "Choose a unique turnId before dispatch. Reuse with different input conflicts.",
+        "type":"object","additionalProperties":false,"required":["op","thread","turnId","input"],
+        "properties":{
+          "op":{"const":"send"},
+          "thread":{"$ref":"#/components/schemas/Identifier"},
+          "turnId":{"$ref":"#/components/schemas/TurnId"},
+          "input":{"$ref":"#/components/schemas/Input"}
+        }
+      },
+      "Answer": {
+        "description": "Supply the current question ID. The server checks required fields, names, option values and dates. Confirmations send the string true. A file field carries one authorized attachment reference up to 256 characters, never a data URL or file contents. Omit empty optional fields.",
+        "type":"object","additionalProperties":false,"required":["op","thread","turnId","questionId","answers"],
+        "properties":{
+          "op":{"const":"answer"},
+          "thread":{"$ref":"#/components/schemas/Identifier"},
+          "turnId":{"$ref":"#/components/schemas/TurnId"},
+          "questionId":{"type":"string","format":"uuid"},
+          "answers":{
+            "type":"object","maxProperties":16,
+            "propertyNames":{"$ref":"#/components/schemas/FieldName"},
+            "additionalProperties":{"oneOf":[
+              {"type":"string","maxLength":2048},
+              {"type":"array","maxItems":32,"uniqueItems":true,"items":{"$ref":"#/components/schemas/Label"}}
+            ]}
+          }
+        }
+      },
+      "Cancel": {
+        "description": "Request cancellation. This does not reverse external business actions.",
+        "type":"object","additionalProperties":false,"required":["op","thread","turnId"],
+        "properties":{
+          "op":{"const":"cancel"},
+          "thread":{"$ref":"#/components/schemas/Identifier"},
+          "turnId":{"$ref":"#/components/schemas/TurnId"}
+        }
+      },
+      "Review": {
+        "description": "Only a separate reviewer can decide. Owner identifies the applicant. Use reconcile to check an uncertain receipt.",
+        "type":"object","additionalProperties":false,"required":["op","thread","turnId","owner","decision"],
+        "properties":{
+          "op":{"const":"review"},
+          "thread":{"$ref":"#/components/schemas/Identifier"},
+          "turnId":{"$ref":"#/components/schemas/TurnId"},
+          "owner":{"$ref":"#/components/schemas/Identifier"},
+          "decision":{"enum":["approve","reject","reconcile"]}
+        }
+      },
+      "ConversationList": {
+        "type":"object","additionalProperties":false,"required":["threads"],
+        "properties":{"threads":{"type":"array","maxItems":32,"uniqueItems":true,"items":{"$ref":"#/components/schemas/Identifier"}}}
+      },
+      "ConversationSnapshot": {
+        "type":"object","additionalProperties":false,"required":["thread","turns"],
+        "properties":{
+          "thread":{"$ref":"#/components/schemas/Identifier"},
+          "turns":{"type":"array","maxItems":32,"items":{"$ref":"#/components/schemas/ConversationTurn"}}
+        }
+      },
+      "ConversationTurn": {
+        "type":"object","additionalProperties":false,"required":["id","input","status","text"],
+        "properties":{
+          "id":{"$ref":"#/components/schemas/TurnId"},
+          "input":{"$ref":"#/components/schemas/Input"},
+          "status":{"enum":["running","waiting_input","pending_approval","completed","cancelled","failed","rejected"]},
+          "text":{"type":"string"},
+          "question":{"$ref":"#/components/schemas/Question"},
+          "cards":{"type":"array","maxItems":8,"items":{"$ref":"./composed.openapi.json#/components/schemas/ChatCard"}},
+          "citations":{"type":"array","items":{"$ref":"./openapi.json#/components/schemas/Citation"}},
+          "runId":{"type":"string","format":"uuid"},
+          "taskId":{"type":"string","pattern":"\\S"}
+        },
+        "if":{"properties":{"status":{"const":"waiting_input"}}},
+        "then":{"required":["question"]},
+        "else":{"not":{"required":["question"]}}
+      },
+      "Label": {"type":"string","maxLength":512,"pattern":"\\S"},
+      "FieldName": {"type":"string","pattern":"^[a-zA-Z][a-zA-Z0-9_]{0,63}$","not":{"enum":["constructor","prototype","toJSON"]}},
+      "Question": {
+        "type":"object","additionalProperties":false,"required":["id","title","fields"],
+        "properties":{
+          "id":{"type":"string","format":"uuid"},
+          "title":{"$ref":"#/components/schemas/Label"},
+          "fields":{"type":"array","minItems":1,"maxItems":16,"items":{"$ref":"#/components/schemas/QuestionField"}}
+        }
+      },
+      "QuestionField": {
+        "description": "Field names are unique per question. Option values are unique per field.",
+        "type":"object","additionalProperties":false,"required":["name","label","type"],
+        "properties":{
+          "name":{"$ref":"#/components/schemas/FieldName"},
+          "label":{"$ref":"#/components/schemas/Label"},
+          "type":{"enum":["text","textarea","select","multiselect","date","confirm","file"]},
+          "required":{"type":"boolean"},
+          "options":{"type":"array","minItems":1,"maxItems":32,"items":{
+            "type":"object","additionalProperties":false,"required":["value","label"],
+            "properties":{"value":{"$ref":"#/components/schemas/Label"},"label":{"$ref":"#/components/schemas/Label"}}
+          }}
+        },
+        "if":{"properties":{"type":{"enum":["select","multiselect"]}}},
+        "then":{"required":["options"]},
+        "else":{"not":{"required":["options"]}}
+      }
+    }
+  }
+}

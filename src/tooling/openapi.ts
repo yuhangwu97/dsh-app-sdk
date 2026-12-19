@@ -4,10 +4,11 @@ import { mkdir, open, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { createInterface } from 'node:readline'
 import { inspectOpenApi, openapi } from '../connectors/openapi.js'
+import { generateUI } from './openapi-ui.js'
 import { AppError } from '../contracts/errors.js'
 
 type Catalog = ReturnType<typeof inspectOpenApi>
-const usage = 'add openapi <spec.json> [--list | --select id:field,field ...] [--output directory] [--json]'
+const usage = 'add openapi <spec.json> [--list | --select id:field,field ...] [--ui] [--output directory] [--json]'
 
 function fail(message = usage): never {
   throw new AppError('INVALID_INPUT', message)
@@ -105,10 +106,15 @@ async function readSpec(file: string) {
 export async function addOpenApi([file, ...args]: string[], json: boolean) {
   if (!file || file.startsWith('-')) fail()
   let list = false
+  let ui = false
   let output: string | undefined
   let choices: string[] = []
   for (let i = 0; i < args.length; i++) {
     const flag = args[i]
+    if (flag === '--ui' && !ui) {
+      ui = true
+      continue
+    }
     if (flag === '--list' && !list) {
       list = true
       continue
@@ -119,12 +125,13 @@ export async function addOpenApi([file, ...args]: string[], json: boolean) {
     else if (flag === '--output' && !output) output = value
     else fail()
   }
-  if (list && (output || choices.length)) fail()
+  if (list && (ui || output || choices.length)) fail()
   const bytes = await readSpec(file)
   const spec = JSON.parse(new TextDecoder('utf8', { fatal: true }).decode(bytes))
   const operations = inspectOpenApi(spec)
   if (!choices.length) {
     if (list || json || !process.stdin.isTTY || !operations.some(op => !('reason' in op))) {
+      if (ui) fail('Supply --select with --ui when not prompting')
       if (output) fail('Supply --select with --output when not prompting')
       return { operations }
     }
@@ -143,9 +150,18 @@ export async function addOpenApi([file, ...args]: string[], json: boolean) {
     createHash('sha256').update(bytes).digest('hex'),
     config,
   )
+  const views = ui && generateUI(config.fields)
   await mkdir(dirname(dir), { recursive: true })
   await mkdir(dir)
   await writeFile(join(dir, 'tools.d.mts'), declarations(config.include), { flag: 'wx' })
   await writeFile(join(dir, 'tools.mjs'), code, { flag: 'wx' })
-  return { output: relative(process.cwd(), join(dir, 'tools.mjs')), ...config, defaultAccess: 'denied' }
+  if (views) {
+    await writeFile(join(dir, 'ui.d.mts'), views.types, { flag: 'wx' })
+    await writeFile(join(dir, 'ui.mjs'), views.code, { flag: 'wx' })
+  }
+  return {
+    output: relative(process.cwd(), join(dir, 'tools.mjs')),
+    ...(views && { ui: relative(process.cwd(), join(dir, 'ui.mjs')) }),
+    ...config, defaultAccess: 'denied',
+  }
 }

@@ -36,7 +36,8 @@
               "taskId":{"type":"string"},
               "status":{"enum":["queued","running","completed","cancelled","pending_approval","failed"]},
               "attempt":{"type":"integer","minimum":0},"recovery":{"const":"review"},
-              "runId":{"type":"string"},
+              "runId":{"type":"string","description":"Present while waiting for approval or a downstream receipt."},
+              "approvalStatus":{"enum":["running","completed","failed","rejected"],"description":"Optional status after an approval decision. An unresolved receipt keeps status pending_approval. Rejection maps to status failed."},
               "result":{"type":"object","additionalProperties":false,"required":["text"],"properties":{"text":{"type":"string"}}}
             }
           }}}},

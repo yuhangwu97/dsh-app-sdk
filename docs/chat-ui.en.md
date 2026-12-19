@@ -64,6 +64,48 @@ For custom controls call `useDshChat({ client, thread })` inside React or Vue se
 - Changing the client, thread or query clears local messages and stops the old request. Remount or replace the client on login changes. A new token alone retains the view.
 - Pass a thread with memory and a query only with knowledge. For legacy modes, `chat` requires a thread, `ask` accepts a query, and `run` and `lookup` omit both. See [streaming events](runtime-events.en.md).
 
+## Persistent chat and follow-up forms
+
+**Available from the current main checkout.** Build the server and browser from the same commit. Enable `conversations` on a preset app and mount `app.handler`. Pass a stable, authorized `thread` and omit `query`. Without `persist`, the original streaming and local message behavior remains unchanged.
+
+```ts
+const client = createClient({
+  mode: 'app', baseURL: '/ai', token: getSessionToken, cards: true,
+})
+const chatProps = { client, thread: 'returns-A41', persist: true, intervalMs: 1000 }
+```
+
+Render `<DshChat {...chatProps} />` in React or `<DshChat v-bind="chatProps" />` in Vue. Register [business cards](#business-cards) through `components` to show order details alongside a question. The component reads the thread on mount, updates the same turn as it progresses and polls every 1000 ms by default. Allowed intervals range from 250 to 60000 ms.
+
+| Status | View |
+| --- | --- |
+| `running` | Saved progress or public text. The cancel button requests cancellation on the server |
+| `waiting_input` | A text field, textarea, single or multiple selection, date, confirmation or single file. Submissions include the current question ID. Reloading discards unfinished drafts |
+| `pending_approval` | Another authorized user reviews the request. The applicant can refresh progress |
+| `completed`, `rejected`, `cancelled`, `failed` | Displays the authorized outcome and stops polling. Use the business receipt to verify writes |
+
+For a custom UI, call `useDshChat(chatProps)` and render `chat.turns` with each turn's status, question, cards and citations. The default stream's `chat.messages` retains its original types. Use `chat.answer?.(turn.id, answers, turn.question.id)`, `chat.cancelTurn?.(turn.id)` and `chat.refresh?.()`. Refresh only reads. After transient failures the view retries reads up to four times with backoff. Check the original request if `chat.conversationError` persists.
+
+When using `client.conversations` directly, supply a unique `turnId` to `send(thread, input, { turnId })`. If the response is lost, call `read(thread)` to locate that turn. Call `answer(thread, turn.id, answers, { questionId: turn.question.id })` with the active question. A multiple selection is a string array, a checked confirmation sends `'true'`, and empty optional fields are omitted. On the separate reviewer page, use the reviewer's own client to call `review(thread, turnId, decision, { owner })` with the applicant's identifier. Decision values are `approve`, `reject` and `reconcile` for receipt lookup. The reviewer does not receive the applicant's thread history.
+
+Use `const { threads } = await client.conversations.list()` to retrieve up to 32 recent thread IDs authorized for the active identity. Pass the selected ID as `thread` to restore the view without sending another message. See the [conversation HTTP contract](conversations.openapi.json).
+
+### Business attachments
+
+Each `file` field accepts one file. Supply the following `uploadFile` prop to `DshChat`. The host attachment service handles permissions, file types, size limits, uploads and cleanup. On form submission, the component calls the host service and includes only the returned reference in the answer. Use a nonblank string of up to 256 characters. Never return file contents, Base64, data URLs or credentials. The business service must recheck ownership and access before using the reference.
+
+```ts
+const uploadFile: ChatProps['uploadFile'] = async (file, ctx) => {
+  const { thread, turnId, questionId, field, signal } = ctx
+  const receipt = await attachments.upload(file, { thread, turnId, questionId, field, signal })
+  return receipt.reference
+}
+```
+
+Import the `ChatProps` type from the SDK's `/client` entry. The host supplies `attachments`. Without an upload handler the file picker is disabled with a message, and a required file blocks submission. Upload failure keeps the form open without sending an answer. The host should deduplicate retries by question and field and clean up unused attachments.
+
+The component never writes tokens, answers or chat history to persistent browser storage. Replace the client and unmount the view when identity changes. Unmounting, `stop()` and `clear()` end local synchronization without reversing business actions. Restoring across server restarts requires persistent storage and valid access. The history displayed to users is separate from model memory.
+
 ## Business cards
 
 For cards, use v0.5.0 on both ends. Import the factories from the [standalone client](light-client.en.md) or the full SDK’s `/client` entry. The v0.4.0 client can still show text and citations. In the local demo, choose the order lookup and expand **查看计算依据**. Both [React](../examples/chat-ui/react.mjs) and [Vue](../examples/chat-ui/vue.mjs) render the [same order card](../examples/chat-ui/order-card.mjs) from the actual tool result. A refund request shows only the pending approval.

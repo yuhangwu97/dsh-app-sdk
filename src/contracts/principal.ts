@@ -1,9 +1,12 @@
+import type { AskUser } from './questions.js'
 import { AppError } from './errors.js'
 
 export type Principal = Readonly<{ tenant: string; user: string }>
 export type Context = {
   principal: Principal
   signal: AbortSignal
+  /** Available only in an interactive foreground conversation. */
+  ask?: AskUser
   checkAccess?: () => Promise<void>
 }
 

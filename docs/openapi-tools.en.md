@@ -41,6 +41,47 @@ const tools = await createTools({ tenant, baseURL, authorize, headers })
 const app = createApp({ tenant, authenticate, model, tools })
 ```
 
+## Generate React and Vue views
+
+Use the current `main` checkout for `--ui`. The npm v0.5.0 wizard generates server tools only. From the repository root, generate into a new directory.
+
+```sh
+npm ci --ignore-scripts
+npm run build:core
+node dist/cli.js add openapi examples/openapi-wizard/orders.json \
+  --select getOrder:id,status --select listOrders:id,status --ui --output orders-ui
+node examples/openapi-wizard/demo.mjs --ui
+```
+
+The [offline preview](../examples/openapi-wizard/preview.mjs) prints HTML for a React table and a Vue confirmation control using a loopback GET response. Only `id` and `status` appear for order A41. Keep `tools.mjs` and `tools.d.mts` on the server. Ship `ui.mjs` and its declarations `ui.d.mts` to the frontend. They contain no API document, service URL or credentials. Omitting `--ui` preserves the original output.
+
+```ts
+import * as React from 'react'
+import { createReactUI } from './orders-ui/ui.mjs'
+
+const { components, tables, forms } = createReactUI(React, {
+  labels: { id: 'Order', status: 'Status' },
+  actions: {
+    getOrder: {
+      label: 'Request a refund', confirm: 'Submit for review',
+      sent: 'Submitted', unknown: 'Check the request status',
+      onConfirm: row => requestReview(row.id),
+    },
+  },
+})
+```
+
+For Vue 3, call `createVueUI(Vue, options)` from the same module. The host supplies `requestReview` to start a request. Any write still requires separate [authorization and approval](tool-approval.en.md). Confirming disables the current button. If the callback throws or returns `false`, the control asks the user to check status without retrying. For a custom action, supply a local function returning a framework node as `actions.getOrder`.
+
+| Export | Use |
+| --- | --- |
+| `fields` | Selected columns by operation. Reuse `fields.getOrder` in a server card policy with a separate display permission check |
+| `components` | Pass to [DshChat](chat-ui.en.md#dshchat). Configure `cards.getOrder` with `authorize` on the server and enable `cards: true` on the client |
+| `tables.listOrders` | Pass `{ rows }` from an authorized list in your UI. Each chat card can carry only one row |
+| `forms.getOrder` | Pass `{ data }` for a standalone confirmation panel. It stays hidden until you configure the corresponding action |
+
+Select 1–16 scalar fields per operation. Operation IDs and columns start with an ASCII letter and contain up to 64 ASCII letters, digits or underscores, excluding `constructor`, `prototype` and `toJSON`. Missing columns, non-scalar data or strings longer than 1024 UTF-16 units suppress the view. Both rendering and callbacks receive only selected fields. Recheck identity, resource version and permissions on the server before processing an action.
+
 ## openapi
 
 Assume `GET /orders/{id}` and `GET /policies` expose the operation IDs below. The host supplies the model, authentication, permissions and token service.

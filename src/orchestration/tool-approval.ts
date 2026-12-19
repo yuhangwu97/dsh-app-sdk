@@ -17,6 +17,8 @@ export type ToolApprovalResult = {
   status: 'completed' | 'running' | 'failed' | 'rejected'
 }
 
+export type ApprovalStatus = ToolApprovalResult | { runId: string; status: 'pending_approval' }
+
 const identifier = z.string().max(256).regex(/\S/)
 const envelope = z.strictObject({ user: identifier, tool: identifier, row: z.string() })
 const reviewSpec = z.strictObject({
@@ -78,15 +80,22 @@ export function createToolApprovals({
     return durableWorkflow<unknown>({
       name: createHash('sha256').update(JSON.stringify(['tool', name, tool])).digest('hex'),
       version, store: bound,
+      authorizePending: async input => {
+        await policy.check(owner, input)
+        return true
+      },
       authorize: async () => {
         await checkAccess()
         return true
       },
     }).approval('review', async (input, review) => {
-      if (!reviewer || reviewer.tenant !== owner.tenant || reviewer.user === owner.user ||
-          reviewer.user !== review.reviewer.user) return false
+      // Owner status reads verify the original signed-in reviewer from the checkpoint.
+      // Decisions and reconciliation additionally require that reviewer's current session.
+      const original = review.reviewer
+      if (original.tenant !== owner.tenant || original.user === owner.user ||
+          (reviewer && (reviewer.tenant !== original.tenant || reviewer.user !== original.user))) return false
       await policy.check(owner, input)
-      return policy.reviewer(reviewer, input, { owner, runId, decision: review.decision })
+      return policy.reviewer(original, input, { owner, runId, decision: review.decision })
     }).step('dispatch', policy.execute, {
       reconcileOnError: true,
       readReceipt: policy.readReceipt,
@@ -158,6 +167,19 @@ export function createToolApprovals({
     }
   }
 
+  /** Read only the owner's progress. Never resume a ready claim or reconcile a running one. */
+  async function status(runId: string, who: Principal, checkAccess: Guard): Promise<ApprovalStatus> {
+    if (!z.uuid().safeParse(runId).success) invalid()
+    const owner = identity(who)
+    await checkAccess()
+    const { tool, user } = unpack(await store.read(key(owner.tenant, runId)))
+    if (user !== owner.user) throw new AppError('DENIED')
+    const state = await workflow(owner, tool, runId, checkAccess).status(runId, owner)
+    await checkAccess()
+    return { runId, status: state.status === 'pending' ? 'pending_approval'
+      : state.status === 'ready' ? 'running' : state.status }
+  }
+
   async function resume(
     runId: string, who: Principal, review: ToolReview, checkAccess: Guard,
   ): Promise<ToolApprovalResult> {
@@ -188,5 +210,5 @@ export function createToolApprovals({
     return { runId, status: state.status }
   }
 
-  return { scope, resume }
+  return { scope, resume, status }
 }

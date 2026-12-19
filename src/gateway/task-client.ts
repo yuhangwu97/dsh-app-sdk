@@ -6,8 +6,11 @@ export interface TaskSnapshot {
   attempt?: number
   recovery?: 'review'
   runId?: string
+  approvalStatus?: 'running' | 'completed' | 'failed' | 'rejected'
 }
 export interface TaskWatchOptions {
+  /** Keep polling the original task across an approval handoff. Defaults to false. */
+  followApproval?: boolean
   signal?: AbortSignal
   /** Interval for successful status reads. Transient failures use bounded backoff. */
   intervalMs?: number
@@ -31,11 +34,17 @@ function snapshot(id: string, data: unknown): TaskSnapshot {
       !['queued','running','completed','failed','cancelled','pending_approval'].includes(row.status) ||
       (row.attempt !== undefined && (!Number.isSafeInteger(row.attempt) || row.attempt < 0)) ||
       (row.recovery !== undefined && (row.status !== 'running' || row.recovery !== 'review')) ||
+      (row.approvalStatus !== undefined && !(
+        (row.status === 'pending_approval' && row.approvalStatus === 'running') ||
+        (row.status === 'completed' && row.approvalStatus === 'completed') ||
+        (row.status === 'failed' && (row.approvalStatus === 'rejected' || row.approvalStatus === 'failed'))
+      )) ||
       (row.status === 'pending_approval' ? !validId(row.runId) : row.runId !== undefined))
     throw new ClientError('INVALID_RESPONSE')
   return { taskId: id, status: row.status,
     ...(row.attempt !== undefined && { attempt: row.attempt }),
     ...(row.recovery && { recovery: row.recovery }),
+    ...(row.approvalStatus && { approvalStatus: row.approvalStatus }),
     ...(row.runId && { runId: row.runId }) }
 }
 
@@ -70,8 +79,8 @@ export function taskMethods(send: Send) {
     if (state.status !== 'completed' || typeof text !== 'string' || !text.trim() || text.length > 65_536) throw new ClientError('INVALID_RESPONSE')
     return { text }
   }
-  async function* watch(taskId: string, { signal, intervalMs = 1000 }: TaskWatchOptions = {}) {
-    if (!Number.isSafeInteger(intervalMs) || intervalMs < 250 || intervalMs > 60_000)
+  async function* watch(taskId: string, { signal, intervalMs = 1000, followApproval = false }: TaskWatchOptions = {}) {
+    if (typeof followApproval !== 'boolean' || !Number.isSafeInteger(intervalMs) || intervalMs < 250 || intervalMs > 60_000)
       throw new ClientError('INVALID_INPUT')
     let last = ''
     let retries = 0
@@ -88,7 +97,8 @@ export function taskMethods(send: Send) {
       }
       const key = JSON.stringify(state)
       if (key !== last) yield state
-      if (state.status !== 'queued' && state.status !== 'running') return
+      if (state.status !== 'queued' && state.status !== 'running' &&
+          !(followApproval && state.status === 'pending_approval')) return
       last = key
       await pause(intervalMs, signal)
     }
@@ -120,6 +130,7 @@ export interface TaskViewOptions {
   tasks: TaskClient
   taskId: string
   intervalMs?: number
+  followApproval?: boolean
   /** Read the host-authorized projection after completion. */
   readResult?: boolean
 }
@@ -133,7 +144,7 @@ export interface TaskView {
 }
 
 /** Shared external store. Unmounting aborts local reads, never the worker. */
-export function taskController({ tasks, taskId, intervalMs, readResult }: TaskViewOptions) {
+export function taskController({ tasks, taskId, intervalMs, readResult, followApproval }: TaskViewOptions) {
   const handle = tasks.open(taskId)
   const listeners = new Set<() => void>()
   let active: AbortController | undefined
@@ -144,7 +155,7 @@ export function taskController({ tasks, taskId, intervalMs, readResult }: TaskVi
   }
   async function consume(signal: AbortSignal) {
     try {
-      for await (const state of handle.watch({ signal, intervalMs })) {
+      for await (const state of handle.watch({ signal, intervalMs, followApproval })) {
         if (signal.aborted) return
         update({ state })
         if (readResult && state.status === 'completed') {
