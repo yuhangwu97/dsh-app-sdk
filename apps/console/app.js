@@ -32,7 +32,8 @@ const actions = {
   shareTemplate: '调整分发', removeTemplate: '移除模板',
   saveDocument: '保存文档', removeDocument: '移除文档',
   pluginInstall: '安装插件', pluginUpgrade: '升级插件', pluginRemove: '卸载插件', pluginLock: '修改版本锁',
-  provider: '切换模型', rollout: '设置灰度', promote: '全量发布', cancelRollout: '撤回灰度', rollback: '回滚版本',
+  provider: '切换模型', providerToggle: '调整模型路由状态', appProvider: '调整应用模型路由',
+  rollout: '设置灰度', promote: '全量发布', cancelRollout: '撤回灰度', rollback: '回滚版本',
   quota: '调整企业配额', pause: '暂停企业业务', resume: '恢复企业业务',
   install: '安装应用', draft: '保存草稿', publish: '发布编排', unpublish: '下线编排',
   grant: '批准插件', revoke: '撤销插件', run: '运行应用',
@@ -197,7 +198,7 @@ const program = {
   directory: ['组织目录', studioPage(directory, '按部门查看人员分布，管理企业成员与访问权限。')],
   members: ['成员与权限', members],
   keys: ['API Key 管理', studioPage(keys, '为后端服务签发仅限指定企业、成员和已发布应用的密钥。')],
-  costs: ['模型与成本', studioPage(costs, '选择本企业的默认模型，核对员工应用的 Token 用量和预估费用。')],
+  costs: ['模型与成本', studioPage(costs, '管理企业默认模型、应用选路和模型路由启停，并核对应用的 Token 用量和预估费用。')],
   apps: ['应用与预算', applications],
   approvals: ['审批收件箱', approvals],
   audit: ['操作审计', audit],
@@ -755,8 +756,18 @@ function approvals(main, title) {
   )
 }
 function audit(main, title) {
+  function actionLabel(e) {
+    if (e.action === 'providerToggle' && typeof e.enabled === 'boolean') {
+      return e.enabled ? '启用模型路由' : '停用模型路由'
+    }
+    if (e.action === 'appProvider') {
+      if (e.provider === null) return '恢复企业默认模型路由'
+      if (e.provider) return '应用模型路由设为 ' + e.provider
+    }
+    return actions[e.action] ?? e.action
+  }
   main.append(heading(title, '按发生时间从新到旧排列，时间显示为浏览器本地时间。'))
-  listing(main, '搜索操作人、动作或对象 ID', { all: '全部操作', ...actions }, (matches, action) =>
+  listing(main, '搜索操作人、动作、对象或路由 ID', { all: '全部操作', ...actions }, (matches, action) =>
     table(
       ['操作时间', '操作人', '动作', '对象'],
       latest()
@@ -767,7 +778,9 @@ function audit(main, title) {
               nameOf(e.actor),
               e.action,
               actions[e.action],
+              actionLabel(e),
               e.target,
+              e.provider,
               e.keyId ?? '', e.keyUser ?? '', e.keyApp ?? '',
               e.at,
               stamp(e.at),
@@ -777,7 +790,7 @@ function audit(main, title) {
         .map((e) => [
           stamp(e.at),
           identity(nameOf(e.actor), e.actor),
-          div('title', actions[e.action] ?? e.action, e.revision ? small([
+          div('title', actionLabel(e), e.revision ? small([
             e.action === 'rollback' && e.sourceRevision && '从 v' + e.sourceRevision + ' 回滚至',
             'v' + e.revision, e.percent && '· ' + e.percent + '%',
           ].filter(Boolean).join(' ')) : e.recipient ? small((e.enabled ? '分发至 ' : '撤回于 ') + e.recipient)

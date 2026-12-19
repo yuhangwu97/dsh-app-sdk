@@ -1,6 +1,6 @@
 # 模型路由与成本管理
 
-同一个 SDK 服务可以为不同企业注册不同模型。服务端保管密钥、模型地址和执行函数。管理员选择本企业获准的默认模型，按请求号查看各节点的用量。
+同一个 SDK 服务可以为不同企业注册不同模型。服务端保管密钥、模型地址和执行函数。管理员可以选择企业默认路由、停用或启用路由，也可以为已安装应用指定覆盖路由。用量记录标明各节点实际使用的路由。
 
 ## 先用本机数据核对一次
 
@@ -43,6 +43,8 @@ const providers = [
 | `name`、`model` | 公开的供应商与模型标识，各最多 100 字符。不要填写密钥、私有 URL 或个人信息 |
 | `rates` | 必填输入和输出单价，缓存读取单价可省略，默认与输入相同。所有单价为非负有限数 |
 | `demo` | 可选。模拟执行应设为 `true`，费用单独展示 |
+| `protocol` | 可选公开标识。控制台只公开 `deepseek`、`openai`、`anthropic`、`gemini` 或 `zhipu` |
+| `apps` | 可选应用授权名单，应用 ID 格式与 `id` 相同。省略时允许所有应用，空名单禁止所有应用 |
 | `execute(ctx)` | 返回 `{ text, usage }` 或对应的 Promise。用量未知时传 `null`。在发起调用前执行 `await ctx.checkAccess()`，向下游传递 `ctx.signal` |
 
 `ctx` 包含 `principal`、`app`、`requestId`、`nodeId`、`instruction` 和 `input`。同一请求可能包含并行节点、循环和子流程。宿主可结合租户、成员、应用、请求号与节点路径生成幂等键，例如对子流程的 `reviewer/step-1#2` 保留完整路径。请勿将密钥或敏感信息放进标识符。
@@ -65,7 +67,23 @@ const current = await instance.view(admin)
 console.log(current.models.provider, current.models.receipts.slice(0, 5))
 ```
 
-管理端也可通过 `POST /api/action` 提交相同命令，带管理员令牌和 `X-Console-Tenant`。暂停期间不能切换。并发变更返回 `REVISION_CONFLICT`，刷新并核对后再提交。切换影响正式和灰度流程，在途请求后续检查会拒绝继续执行。切换前发出的请求仍可能计费。已选供应商被移除时，Agent 步骤返回 `NOT_CONFIGURED`。从未选择且未注册供应商的租户可继续使用 `studio.agent`，旧接口只返回文本，无法统计用量。
+`provider` 修改企业默认路由。`providerToggle` 可以停用已注册的路由，包括正在使用的路由，设 `enabled: true` 可恢复。`appProvider` 为已安装应用选择启用且已授权的路由，设 `id: null` 可移除覆盖，让应用重新继承当前企业默认路由。
+
+```js
+const id = 'finance-ds-v1'
+const app = 'expense-review'
+await instance.apply(admin, { type: 'appProvider', app, id, version: (await instance.view(admin)).version })
+await instance.apply(admin, { type: 'providerToggle', id, enabled: false, version: (await instance.view(admin)).version })
+await instance.apply(admin, { type: 'appProvider', app, id: null, version: (await instance.view(admin)).version })
+```
+
+管理端可通过 `POST /api/action` 提交这些命令，带管理员令牌和 `X-Console-Tenant`。仅租户管理员可修改。每次写入都须提交控制台当前 `version`，由服务端执行 CAS 校验。收到 `REVISION_CONFLICT` 后先刷新并核对。租户暂停时仍可停用路由，启用或更改选择前须恢复租户。
+
+`models.provider` 是企业默认路由，`models.disabled` 列出已停用的路由 ID，`models.overrides` 以 `{ app, provider }` 列出显式覆盖。空列表省略。审计记录操作者、时间和受影响的 ID。`providerToggle` 记录 `enabled`，`appProvider` 记录选中的 `provider`，移除覆盖时记录 `null`。模型配置、地址和密钥保留在服务端。
+
+同一应用的正式和灰度流程使用相同路由。路由停用或不存在时，Agent 节点和团队节点返回 `NOT_CONFIGURED`。应用不在该路由的授权名单中时返回 `DENIED`。失效的覆盖会保留，直到管理员改选、移除覆盖或恢复对应路由。移除覆盖后，如果继承的路由也不可用，应用仍无法调用模型。租户没有默认选择且未注册路由时，未设覆盖的应用仍可用只返回文本的 `studio.agent`。
+
+路由变化后，受影响的在途请求在下次检查时停止，相应断点也会失效。已经发出的调用仍可能计费。受影响的受保护知识流程须在路由恢复可用后重新发布，以绑定最新路由版本。调整单个应用的覆盖只影响该应用。修改默认路由仅影响继承默认路由的应用，停用或启用路由仅影响选中该路由的应用。
 
 ## estimateTokenCost
 

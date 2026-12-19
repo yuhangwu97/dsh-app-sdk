@@ -55,6 +55,7 @@ console.log(receipt.requestId, receipt.status)
 
 - `id` is a tenant-scoped idempotency key with 1–64 letters, digits, underscores or hyphens. Repeat the same parameters as the same submitter to recover the receipt. Changing input or delay with the same ID returns 409. After a timeout, reconcile the original request before submitting anything new.
 - `input` accepts 1–2000 characters after trimming. Delay is 0–604800 seconds. Enqueue pins the stable or canary version for that member. Execution rechecks the owner, member, tenant, plugin and application grants. A changed release cannot silently replace the pinned version.
+- Published flows with `agent`, `team` or `knowledgeAnswer` steps, including inside a subflow, also pin the app's effective [model route](model-center.md), its version and any checkpoint binding. If the release is otherwise current, enqueue returns `NOT_CONFIGURED` for a disabled or missing route and `DENIED` for a route that disallows the app. A host using a custom `studio.agent` with no Model Center routes can still enqueue its agent flows.
 - Manual actions require `queueVersion`, separate from console `version`. On 409 refresh the queue and inspect the current state.
 
 | Command | Allowed state | Effect |
@@ -71,6 +72,12 @@ await queue.manage(admin, {
 ```
 
 Jobs in review cannot be replayed directly. Reconcile [checkpoints](recovery.md), runs, business records and provider invoices first. Perform any refund or correction idempotently against the original transaction in your business system. Recording the reference does not initiate a refund.
+
+## Upgrading with existing jobs
+
+Before upgrading, let queued model jobs finish once you verify their intended routes and reconcile any work still in flight. Jobs that used a Model Center route and were queued before the upgrade lack the route binding and can enter `review` when picked up after the upgrade. Workers recheck the original fingerprint before execution and checkpoint resumption. Switching an app's effective route or disabling and re-enabling it can invalidate queued jobs and checkpoints, even when the route ID is restored. A call already sent to a provider may still incur charges.
+
+Use the original task and request IDs to check the queue receipt, checkpoint, run, approval, business records and provider charges. Hold any resubmission until the original outcome is reconciled.
 
 ## queue.view
 

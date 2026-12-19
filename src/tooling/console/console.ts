@@ -64,6 +64,8 @@ const action = z.discriminatedUnion('type', [
   ...webhookActions, ...templateActions, saveDocument, removeDocument,
   install, flow, pluginGrant, ...extensionActions,
   z.strictObject({ type: z.literal('provider'), id, version }),
+  z.strictObject({ type: z.literal('providerToggle'), id, enabled: z.boolean(), version }),
+  z.strictObject({ type: z.literal('appProvider'), app: id, id: id.nullable(), version }),
   quotas.extend({ type: z.literal('quota'), version }),
   z.strictObject({ type: z.literal('pause'), version }),
   z.strictObject({ type: z.literal('resume'), version }),
@@ -102,12 +104,13 @@ const event = z.strictObject({
   sourceRevision: version.optional(),
   percent: percent.optional(),
   recipient: id.optional(), enabled: z.boolean().optional(),
+  provider: id.nullable().optional(),
   action: z.enum([
     'saveDocument', 'removeDocument', 'saveTemplate', 'importTemplate', 'installTemplate', 'shareTemplate', 'removeTemplate',
     'webhookToggle', 'webhookTest', 'webhookRetry', 'quota', 'pause', 'resume', 'keyCreate', 'keyRotate', 'keyRevoke',
     'bootstrap', 'install', 'draft', 'publish', 'grant', 'revoke', 'unpublish', 'run',
     'pluginInstall', 'pluginUpgrade', 'pluginRemove', 'pluginLock',
-    'provider', 'rollout', 'promote', 'cancelRollout', 'rollback',
+    'provider', 'providerToggle', 'appProvider', 'rollout', 'promote', 'cancelRollout', 'rollback',
     'member',
     'app',
     'approve',
@@ -148,7 +151,7 @@ const state = seed.extend({
 type Data = z.infer<typeof state>
 type Installation = Data['studio']['installed'][number]
 type Release = NonNullable<Installation['release']>
-type ReleaseEvent = Pick<z.infer<typeof event>, 'pluginVersion' | 'pluginPin' | 'locked' | 'revision' | 'sourceRevision' | 'percent' | 'recipient' | 'enabled' | 'keyId' | 'keyApp' | 'keyUser'>
+type ReleaseEvent = Pick<z.infer<typeof event>, 'pluginVersion' | 'pluginPin' | 'locked' | 'revision' | 'sourceRevision' | 'percent' | 'recipient' | 'enabled' | 'provider' | 'keyId' | 'keyApp' | 'keyUser'>
 export type ConsolePolicy = z.infer<typeof policy>
 export type ConsoleSeed = z.input<typeof seed>
 export type ConsoleAction = z.input<typeof action>
@@ -511,6 +514,17 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
             requireRunning(data)
             center.choose(data.models, cmd.id, data.version + 1)
             record(data, user.id, 'provider', cmd.id)
+            break
+          case 'providerToggle':
+            if (cmd.enabled) requireRunning(data)
+            center.toggle(data.models, cmd.id, cmd.enabled, data.version + 1)
+            record(data, user.id, cmd.type, cmd.id, { enabled: cmd.enabled })
+            break
+          case 'appProvider':
+            requireRunning(data)
+            if (!data.studio.installed.some(item => item.id === cmd.app)) throw new AppError('INVALID_INPUT')
+            center.chooseApp(data.models, cmd.app, cmd.id, data.version + 1)
+            record(data, user.id, cmd.type, cmd.app, { provider: cmd.id })
             break
           case 'quota': {
             const { maxApps, maxSeats, maxBudget } = cmd
@@ -879,9 +893,18 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     if (access(data, owner).role !== 'admin' || access(data, member).role !== 'member') deny()
     const release = publishedRelease(data, member, app)
     const item = data.studio.installed.find(i => i.id === app)!
+    function usesModel(step: Release['steps'][number]): boolean {
+      return step.kind === 'subflow' ? step.steps.some(usesModel)
+        : step.kind === 'agent' || step.kind === 'team' || step.kind === 'knowledgeAnswer'
+    }
+    const model = release.steps.some(usesModel) ? center.select(data.models, app) : undefined
+    const route = model?.route?.info ?? model?.error
+    if (model?.error) throw new AppError(model.error)
     const fingerprint = createHash('sha256').update(JSON.stringify([
       tenant, owner.user, member.user, app, release, item.lastDisabled, data.lastPause,
       data.lastRestrictions?.filter(row => row.id === owner.user || row.id === member.user),
+      // Keep the existing fingerprint for flows without a Model Center route.
+      ...(model && route !== undefined ? [[route, model.version, center.checkpointBinding(model, app)]] : []),
     ])).digest('hex')
     return { revision: release.revision, fingerprint }
   }
@@ -914,13 +937,17 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       : step.kind === 'retrieve' && step.source === 'library')
     if (request.lookupId && !active.steps.some(step => step.kind === 'knowledgeAnswer' && step.lookup))
       throw new AppError('INVALID_INPUT')
-    const meter = center.begin(data.models, active.revision, request.checkpoint)
+    const model = center.select(data.models, request.id)
+    const modelBinding = center.checkpointBinding(model, request.id)
+    const meter = center.begin(model, active.revision, request.checkpoint)
     const reviewing = active.steps.some(step => step.kind === 'review')
     if (request.checkpoint !== 'status' && reviewing && data.approvals.some(a => a.id === request.requestId)) conflict()
     // Brief revocations must still interrupt slow calls even if access was restored by the next check.
     const ensureCurrent = (next: Data) => {
       if (usesLibrary && next.library.revision !== data.library.revision) deny()
-      if (next.models.changedAtVersion !== data.models.changedAtVersion) deny()
+      const selected = center.select(next.models, request.id)
+      if (selected.version !== model.version || selected.route !== model.route || selected.error !== model.error ||
+          center.checkpointBinding(selected, request.id) !== modelBinding) deny()
       const item = next.studio.installed.find(i => i.id === request.id)
       const restricted = next.lastRestrictions?.find(m => m.id === p.user)
       if (next.lastPause !== data.lastPause || (item?.lastDisabled ?? 0) > data.version ||
@@ -936,7 +963,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       restriction: data.lastRestrictions?.find(m => m.id === p.user)?.version,
       disabled: data.studio.installed.find(item => item.id === request.id)?.lastDisabled,
       library: usesLibrary ? [data.library.revision, vectors.info] : undefined,
-      provider: meter?.provider, modelVersion: data.models.changedAtVersion,
+      provider: model.route?.info ?? (model.error ? null : undefined), modelVersion: model.version,
+      ...(modelBinding && { modelBinding }),
     }, meter?.records)
     if (checkpoint && request.checkpoint === 'status') {
       await check()
@@ -946,7 +974,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     try {
       const result = await studio.bind(data.studio).run(active.steps, request, p, check, signal, false, meter?.execute,
         { library: libraryIndex(tenant, data.library, vectors, check, signal), log, checkpoint,
-          protectedKnowledge, meteredAgent: meter?.provider ? meter.execute : undefined })
+          protectedKnowledge, meteredAgent: model.route ? meter?.execute : undefined })
       if (checkpoint && result.paused) {
         await check()
         await checkpoint.pause()

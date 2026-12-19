@@ -1,6 +1,6 @@
 # Model routing and cost
 
-One SDK host can register different models for each tenant. Keep credentials, endpoints and executors on the server. Administrators select an approved default for their enterprise and inspect token usage by request and node.
+One SDK host can register different models for each tenant. Keep credentials, endpoints and executors on the server. Administrators can select a tenant default, enable or disable routes, and set an override for an installed app. Usage records identify the route that actually ran at each node.
 
 ## Follow one local request
 
@@ -43,6 +43,8 @@ Register up to 32 providers per tenant. To use a custom inference service, imple
 | `name`, `model` | Public provider label and model name, up to 100 characters each. Keep credentials, private endpoints and personal data out |
 | `rates` | Nonnegative finite input and output prices. Cache reads default to the input price |
 | `demo` | Set to `true` for synthetic usage, which appears separately |
+| `protocol` | Optional public label. The console exposes only `deepseek`, `openai`, `anthropic`, `gemini` or `zhipu` |
+| `apps` | Optional list of authorized app IDs using the same ID syntax as `id`. An omitted list allows all apps. An empty list allows none |
 | `execute(ctx)` | Return `{ text, usage }` or a promise for that shape. Use `null` for missing usage. Call `await ctx.checkAccess()` before dispatch and forward `ctx.signal` |
 
 The context carries `principal`, `app`, `requestId`, `nodeId`, `instruction` and `input`. One request can span parallel nodes, iterations and subflows. When constructing an idempotency key, include tenant, actor, app, request ID and the full node path, such as `reviewer/step-1#2`. Keep secrets and sensitive data out of identifiers.
@@ -65,7 +67,23 @@ const current = await instance.view(admin)
 console.log(current.models.provider, current.models.receipts.slice(0, 5))
 ```
 
-The management service accepts the same command at `POST /api/action` with an administrator bearer token and `X-Console-Tenant`. Resume a paused tenant before switching. Refresh and review stale state on `REVISION_CONFLICT`. A switch applies to stable and canary releases. In-flight runs stop at their next check. Already dispatched calls may incur charges. Removing the selected provider causes Agent steps to fail with `NOT_CONFIGURED`. Tenants with no selection and no providers can keep using `studio.agent`, which returns only text and supplies no usage.
+`provider` changes the tenant default. Use `providerToggle` to disable a registered route even while an app uses it, and set `enabled: true` to restore the route. Use `appProvider` to select an enabled, authorized route for an installed app. Set `id: null` to remove its override and inherit the current tenant default.
+
+```js
+const id = 'finance-ds-v1'
+const app = 'expense-review'
+await instance.apply(admin, { type: 'appProvider', app, id, version: (await instance.view(admin)).version })
+await instance.apply(admin, { type: 'providerToggle', id, enabled: false, version: (await instance.view(admin)).version })
+await instance.apply(admin, { type: 'appProvider', app, id: null, version: (await instance.view(admin)).version })
+```
+
+The management service accepts these commands at `POST /api/action` with an administrator bearer token and `X-Console-Tenant`. Only tenant administrators may make these changes. Each write requires the current console `version` for compare-and-swap. Refresh and review stale state on `REVISION_CONFLICT`. A paused tenant still permits disabling a route. Resume it before enabling a route or changing a selection.
+
+`models.provider` is the tenant default. `models.disabled` lists disabled route IDs, and `models.overrides` lists explicit app selections as `{ app, provider }`. Empty lists are omitted. The audit records the actor, timestamp and affected ID. `providerToggle` includes `enabled`, and `appProvider` includes the chosen `provider` or `null` when the override was removed. Provider configuration, endpoints and credentials stay on the server.
+
+Stable and canary releases resolve the same route for an app. Agent and team nodes fail if that route is disabled or missing (`NOT_CONFIGURED`) or the app is outside its allowlist (`DENIED`). An unavailable override stays in effect until an administrator replaces or removes it, or restores the route. Clearing it leaves the app unavailable if the inherited route is also unavailable. Tenants with no selected route and no registered providers can still use the text-only `studio.agent` for apps without overrides.
+
+A change invalidates affected in-flight runs and checkpoints at their next check. Already dispatched requests may incur charges. Publish affected protected-knowledge flows again after the route is available to bind the new route version. An override change leaves other apps' bindings and checkpoints valid. A default change affects only apps that inherit it, and a toggle affects only apps that select that route.
 
 ## estimateTokenCost
 

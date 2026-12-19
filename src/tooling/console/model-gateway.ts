@@ -4,11 +4,13 @@ import { AppError } from '../../contracts/errors.js'
 import type { ModelUsage } from '../../contracts/model.js'
 import { readResponse } from '../../runtime/response-json.js'
 import { registration, type StudioProvider } from './cost.js'
+import { nativeModelProtocol, type ModelProtocol } from './model-protocols.js'
 
 type ReadKey = (signal: AbortSignal) => string | undefined | Promise<string | undefined>
 const secret = z.string().regex(/^[!-~]{1,4096}$/)
 const id = registration.shape.id
 const model = z.string().min(1).max(100).regex(/^[!-~]+$/)
+const geminiModel = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/)
 const fields = {
   id, model, name: registration.shape.name, rates: registration.shape.rates.strict(),
   apiKey: z.union([secret, z.custom<ReadKey>(value => typeof value === 'function')]),
@@ -19,6 +21,7 @@ const fields = {
   maxConcurrent: z.int().min(1).max(256).default(4),
   knowledgeJsonMode: z.boolean().optional(),
 }
+const nativeFields = { ...fields, knowledgeJsonMode: z.literal(false).optional() }
 const route = z.discriminatedUnion('protocol', [
   z.strictObject({ ...fields, protocol: z.literal('deepseek') }),
   z.strictObject({
@@ -32,6 +35,9 @@ const route = z.discriminatedUnion('protocol', [
     }),
     tokenField: z.enum(['max_completion_tokens', 'max_tokens']).default('max_completion_tokens'),
   }),
+  z.strictObject({ ...fields, protocol: z.literal('zhipu') }),
+  z.strictObject({ ...nativeFields, protocol: z.literal('anthropic') }),
+  z.strictObject({ ...nativeFields, protocol: z.literal('gemini'), model: geminiModel }),
 ])
 const options = z.strictObject({ tenant: id, routes: z.array(route).min(1).max(32).readonly() })
 
@@ -39,6 +45,8 @@ const options = z.strictObject({ tenant: id, routes: z.array(route).min(1).max(3
 export type ModelGatewayRoute = z.input<typeof route>
 export type ModelGatewayOptions = z.input<typeof options>
 type Route = z.output<typeof route>
+type CompletionRoute = Extract<Route, { protocol: 'deepseek' | 'openai' | 'zhipu' }>
+type GatewayProvider = StudioProvider & { readonly protocol: Route['protocol']; readonly apps?: readonly string[] }
 
 const count = z.int().nonnegative()
 const completion = z.object({
@@ -60,7 +68,7 @@ const completion = z.object({
   }).nullish(),
 })
 
-function parseCompletion(input: unknown, config: Route) {
+function parseCompletion(input: unknown, config: CompletionRoute) {
   const result = completion.safeParse(input)
   if (!result.success) throw new AppError('INVALID_OUTPUT')
   const { model, choices: [choice], usage } = result.data
@@ -80,6 +88,27 @@ function parseCompletion(input: unknown, config: Route) {
   return { text, usage: { inputTokens, outputTokens, totalTokens, cacheReadTokens } satisfies ModelUsage }
 }
 
+function completionProtocol(config: CompletionRoute, jsonMode: boolean): ModelProtocol {
+  const endpoint = config.protocol === 'deepseek' ? 'https://api.deepseek.com/chat/completions'
+    : config.protocol === 'zhipu' ? 'https://open.bigmodel.cn/api/paas/v4/chat/completions'
+    : config.baseURL.replace(/\/+$/, '') + '/chat/completions'
+  const field = config.protocol === 'openai' ? config.tokenField : 'max_tokens'
+  return {
+    endpoint,
+    request(key, instruction, input, responseFormat) {
+      return {
+        headers: { authorization: 'Bearer ' + key },
+        body: {
+          model: config.model, stream: false, [field]: config.maxOutputTokens,
+          ...(responseFormat === 'knowledge' && jsonMode && { response_format: { type: 'json_object' } }),
+          messages: [{ role: 'system', content: instruction }, { role: 'user', content: input }],
+        },
+      }
+    },
+    parse: input => parseCompletion(input, config),
+  }
+}
+
 // Bound asynchronous host lookups too. A late key must never resume an expired request.
 async function lookup<T>(signal: AbortSignal, read: () => T | Promise<T>) {
   signal.throwIfAborted()
@@ -92,19 +121,19 @@ async function lookup<T>(signal: AbortSignal, read: () => T | Promise<T>) {
   finally { signal.removeEventListener('abort', cancel) }
 }
 
-function bind(tenant: string, config: Route): StudioProvider {
-  const { id, name, model, rates, apps, apiKey, maxConcurrent, maxOutputTokens, timeoutMs } = config
-  const endpoint = config.protocol === 'deepseek' ? 'https://api.deepseek.com/chat/completions'
-    : config.baseURL.replace(/\/+$/, '') + '/chat/completions'
-  const field = config.protocol === 'deepseek' ? 'max_tokens' : config.tokenField
-  const jsonMode = config.knowledgeJsonMode ?? (config.protocol === 'deepseek')
+function bind(tenant: string, config: Route): GatewayProvider {
+  const { id, name, model, rates, apps, apiKey, maxConcurrent, timeoutMs, protocol } = config
+  const jsonMode = config.knowledgeJsonMode ?? (protocol === 'deepseek')
+  const adapter = protocol === 'anthropic' || protocol === 'gemini'
+    ? nativeModelProtocol(config)
+    : completionProtocol(config, jsonMode)
   const routeIdentity = createHash('sha256').update(JSON.stringify([
-    tenant, config.protocol, new URL(endpoint).href, model, jsonMode, apps?.toSorted(), config.responseModels?.toSorted(),
+    tenant, protocol, new URL(adapter.endpoint).href, model, jsonMode, apps?.toSorted(), config.responseModels?.toSorted(),
   ])).digest('hex')
   let active = 0
 
-  const provider: StudioProvider = {
-    id, name, model, rates: Object.freeze(rates),
+  const provider: GatewayProvider = {
+    id, name, model, rates: Object.freeze(rates), protocol, ...(apps && { apps }),
     knowledgeBinding: app => apps && !apps.includes(app) ? null : routeIdentity,
     async execute({ principal, app, instruction, input, signal: caller, checkAccess, responseFormat }) {
       if (principal.tenant !== tenant || (apps && !apps.includes(app))) throw new AppError('DENIED')
@@ -121,22 +150,20 @@ function bind(tenant: string, config: Route): StudioProvider {
         let key: string | undefined
         try { key = typeof apiKey === 'string' ? apiKey : await lookup(signal, () => apiKey(signal)) }
         catch { throw new AppError('NOT_CONFIGURED') }
-        if (!secret.safeParse(key).success) throw new AppError('NOT_CONFIGURED')
+        const checkedKey = secret.safeParse(key)
+        if (!checkedKey.success) throw new AppError('NOT_CONFIGURED')
         await verify()
-        const response = await fetch(endpoint, {
+        const { headers, body } = adapter.request(checkedKey.data, instruction, input, responseFormat)
+        const response = await fetch(adapter.endpoint, {
           method: 'POST', redirect: 'error', signal,
-          headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' },
-          body: JSON.stringify({
-            model, stream: false, [field]: maxOutputTokens,
-            ...(responseFormat === 'knowledge' && jsonMode && { response_format: { type: 'json_object' } }),
-            messages: [{ role: 'system', content: instruction }, { role: 'user', content: input }],
-          }),
+          headers: { ...headers, 'content-type': 'application/json' },
+          body: JSON.stringify(body),
         })
         if (response.status !== 200) {
           await response.body?.cancel().catch(() => {})
           throw new AppError(response.status === 429 ? 'MODEL_LIMIT' : 'MODEL_UNAVAILABLE')
         }
-        const result = parseCompletion(await readResponse(response, 512 * 1024), config)
+        const result = adapter.parse(await readResponse(response, 512 * 1024))
         await verify()
         return result
       } catch (error) {
