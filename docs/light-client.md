@@ -4,26 +4,30 @@
 
 ## 使用 npm 安装
 
-在前端项目安装 [v0.6.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.6.0)。使用[任务恢复](task-client.md)或[业务卡片](chat-ui.md#业务卡片)时，请在 v0.6.0 服务端启用对应能力。
+在前端项目安装 [v0.7.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.7.0)。使用[任务恢复](task-client.md)或[业务卡片](chat-ui.md#业务卡片)时，请在 v0.7.0 服务端启用对应能力。
 
 ```sh
-npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.6.0/yuhangwu97-dsh-app-client-0.6.0.tgz
+npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.7.0/yuhangwu97-dsh-app-client-0.7.0.tgz
 ```
 
-上面的命令直接安装 GitHub Release 的固定版本。若 `npm view @yuhangwu97/dsh-app-client@0.6.0 version` 已返回 `0.6.0`，也可以用包名安装 `npm install --save-exact @yuhangwu97/dsh-app-client@0.6.0`。
+上面的命令直接安装 GitHub Release 的固定版本。若 `npm view @yuhangwu97/dsh-app-client@0.7.0 version` 已返回 `0.7.0`，也可以用包名安装 `npm install --save-exact @yuhangwu97/dsh-app-client@0.7.0`。
 
 ## createClient
 
-假设业务网关通过同源 `/ai` 转发，宿主的 `getSessionToken` 返回当前会话令牌，不含 `Bearer ` 前缀。模型密钥只留在服务端。
+示例要求服务端在[办公智能体](business.md)中启用 `getStock` 和 `reserveStock`。假设应用网关通过同源 `/ai` 转发，宿主的 `getSessionToken` 返回当前会话令牌，不含 `Bearer ` 前缀。模型密钥只留在服务端。
 
 ```ts
 import { createClient } from '@yuhangwu97/dsh-app-client'
 
 const client = createClient({ mode: 'app', baseURL: '/ai', token: getSessionToken })
-const result = await client.run('签收后几天可以申请退货？')
+const result = await client.run('查 WH01 仓库的 USB-C 库存，申请预留两件。')
 if (result.status === 'completed') console.log(result.text)
-else console.log(result.runId)
+else console.log(result.runId, result.approval.message)
 ```
+
+同一个 `client` 可以访问服务端开放的人事、财务、库存、采购、销售和工单能力。服务端在 `business` 中选择操作、校验权限并持有下游凭据。前端只调用 `client.run` 或 `client.stream`，无需分别对接六套系统。
+
+收到 `pending_approval` 时展示申请摘要，把原 `runId` 交给宿主审批流程。另一位获权用户作出决定后，由服务端调用 `app.resume`。申请人通过宿主查询原单回执，确认库存是否已预留。响应丢失时按原单查回，避免重复提交。
 
 浏览器需要 Fetch、Streams 和 `AbortSignal.any`。在 Node.js 中传入完整的 HTTPS 基地址，本机回环可用 HTTP。基地址不用附加 `/v1/app`。仓库使用 TypeScript 5.9.3 编译，消费端需要 DOM 类型。服务端开启记忆时，为每次调用传入 `{ thread }`。
 
@@ -63,10 +67,10 @@ for await (const state of client.tasks.watch(taskId, { signal })) {
 
 ## 离线安装
 
-从 [GitHub Release v0.6.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.6.0) 下载客户端 TGZ 和同一版本的 `SHA256SUMS`，在文件所在目录执行以下命令。
+从 [GitHub Release v0.7.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.7.0) 下载客户端 TGZ 和同一版本的 `SHA256SUMS`，在文件所在目录执行以下命令。
 
 ```sh
-archive=yuhangwu97-dsh-app-client-0.6.0.tgz
+archive=yuhangwu97-dsh-app-client-0.7.0.tgz
 grep -F "  $archive" SHA256SUMS | shasum -a 256 -c - &&
   npm install --offline --ignore-scripts --no-fund --no-audit "./$archive"
 ```
@@ -75,14 +79,14 @@ grep -F "  $archive" SHA256SUMS | shasum -a 256 -c - &&
 
 ## 从源码打包
 
-在 [v0.6.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.6.0) 根目录用 Node.js 24.9+ 构建。已有构建依赖时可跳过第一条命令。
+在 [v0.7.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0) 根目录用 Node.js 24.9+ 构建。已有构建依赖时可跳过第一条命令。
 
 ```sh
 npm ci --ignore-scripts
 npm run pack:client
 ```
 
-第二条命令调用独立包的 `prepack` 编译入口，打包时需允许该脚本运行。根目录生成 `yuhangwu97-dsh-app-client-0.6.0.tgz`。分发时记录源码提交和归档校验值。前端项目只需要这个归档。
+第二条命令调用独立包的 `prepack` 编译入口，打包时需允许该脚本运行。根目录生成 `yuhangwu97-dsh-app-client-0.7.0.tgz`。分发时记录源码提交和归档校验值。前端项目只需要这个归档。
 
 ## 本地体验
 
@@ -97,10 +101,10 @@ node examples/app-server.mjs
 
 ```sh
 demo="$(mktemp -d)"
-cp examples/light-client.mjs yuhangwu97-dsh-app-client-0.6.0.tgz "$demo/"
+cp examples/light-client.mjs yuhangwu97-dsh-app-client-0.7.0.tgz "$demo/"
 cd "$demo"
 npm init -y
-npm install --offline --ignore-scripts --no-audit --no-fund ./yuhangwu97-dsh-app-client-0.6.0.tgz
+npm install --offline --ignore-scripts --no-audit --no-fund ./yuhangwu97-dsh-app-client-0.7.0.tgz
 node light-client.mjs
 node light-client.mjs --json
 ```

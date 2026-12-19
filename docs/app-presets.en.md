@@ -1,8 +1,10 @@
 # Build an app from a preset
 
+**New in v0.7.0** · [Office agents](business.en.md) connect HR, finance, inventory, procurement, sales and support through one `createApp` call. Select from eight queries and seven actions requiring approval.
+
 **New in v0.6.0** · [Complete a refund](refund.en.md) using a single preset app, [interactive questions and forms](chat-ui.en.md#persistent-chat-and-follow-up-forms), [conversation recovery](refund.en.md#clientconversations), [approval receipts](task-client.en.md#followapproval) and [generated React or Vue components](openapi-tools.en.md#generate-react-and-vue-views).
 
-[SDK v0.6.0](quickstart.md) extends the preset entry point introduced in v0.5.0. Run the commands below in a [v0.6.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.6.0) with Node.js 24.9+. The offline example uses synthetic orders and a scripted model.
+[SDK v0.7.0](quickstart.md) extends the preset entry point introduced in v0.5.0. Run the commands below in a [v0.7.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0) with Node.js 24.9+. The offline example uses synthetic orders and a scripted model.
 
 ```sh
 npm ci --ignore-scripts
@@ -32,7 +34,7 @@ const server = await app.listen(3000)
 | chat | 2 | 8 | Conversation and clarification |
 | knowledge | 2 | 4 | Cited answers, knowledge required |
 | customer-service | 4 | 6 | Answer from policy and receipts |
-| [office](business.en.md) (main) | 8 | 8 | Combine department tools with independent review |
+| [office](business.en.md) (v0.7.0) | 8 | 8 | Combine department tools with independent review |
 | assistant | 6 | 8 | Use multiple tools |
 | workflow | 8 | 4 | Follow and report steps |
 | research | 8 | 4 | Compare sources, knowledge required |

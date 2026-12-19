@@ -2,7 +2,7 @@
 
 A [composed application](composed-app.en.md) can save a proposed tool call and pause before writing. A second authorized user reviews the saved arguments. Resuming executes the approved action without calling the model again or appending the write result to conversation memory.
 
-Build the `v0.6.0` checkout with Node.js 24.9+ as described in the [application guide](composed-app.en.md). The [refund example](../examples/tool-approval.mjs) uses synthetic sessions and in-memory storage. Run each scenario separately.
+Build the `v0.7.0` checkout with Node.js 24.9+ as described in the [application guide](composed-app.en.md). The [refund example](../examples/tool-approval.mjs) uses synthetic sessions and in-memory storage. Run each scenario separately.
 
 ```sh
 node examples/tool-approval.mjs approve
@@ -52,7 +52,7 @@ The SDK accepts the first pending call in a turn. Other `requiredTools` must alr
 
 ## app.approvalStatus
 
-In v0.6.0, the original requester can check progress on the server using the same application and approval store.
+In v0.7.0, the original requester can check progress on the server using the same application and approval store.
 
 ```ts
 const progress = await app.approvalStatus(ownerSession, runId, signal)

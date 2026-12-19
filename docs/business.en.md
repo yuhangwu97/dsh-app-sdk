@@ -1,22 +1,20 @@
-# One agent for HR, finance and inventory
+# One agent across six business domains
 
-Use the [main source](https://github.com/yuhangwu97/dsh-app-sdk/tree/main) for `office` and `business`. These additions postdate v0.6.0. The project generator bundles an SDK archive from the same checkout.
+Starting with [v0.7.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.7.0), use the `office` preset and `business` option in `createApp` to connect HR, finance, inventory, procurement, sales and support. Select queries and writes on the server. Frontends can keep the existing [standalone client](light-client.en.md).
 
 ## Start the office agent
 
-[Download the office agent ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip) · [SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip.sha256). With Node.js 24.9+, unzip, open `dsh-office` and run `npm install --ignore-scripts` followed by `npm start`.
-
-To build from the repository root instead, choose a new directory.
+Use Node.js 24.9+ and choose a directory that does not exist yet. The generator creates it and bundles the matching SDK archive.
 
 ```sh
-npm ci --ignore-scripts
-npm run build
-node dist/cli.js init office ./travel-agent
+npx --package=@yuhangwu97/dsh-app-sdk@0.7.0 dsh-app init office ./travel-agent
 cd travel-agent
 npm install --ignore-scripts
 npm start
 npm start -- --reject
 ```
+
+[Download the office agent ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip) · [SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip.sha256). With Node.js 24.9+, unzip, open `dsh-office` and run `npm install --ignore-scripts` followed by `npm start`. The ZIP tracks the website. Use the commands above to pin v0.7.0.
 
 The employee asks about leave, budget and stock, then requests two adapters. A warehouse approval changes availability from 12 to 10 with receipt `RES-001`. The second run starts fresh. A rejection leaves 12 available. This loopback HTTP example uses synthetic records and a scripted model without an API key.
 
@@ -50,7 +48,7 @@ With the example base URL, stock queries use `GET /ai/inventory/getStock?warehou
 
 ## listBusinessOperations
 
-Run `node dist/cli.js business` for the entire catalog or `node dist/cli.js business inventory --json` for inventory paths, input and output fields, and approval requirements. Use `listBusinessOperations('inventory')` from code. Types include `BusinessInput<'getStock'>` and `BusinessResult<'getStock'>`.
+From `travel-agent` after installation, run `npx --no-install dsh-app business` for the entire catalog or `npx --no-install dsh-app business inventory --json` for inventory paths, input and output fields, and approval requirements. Use `listBusinessOperations('inventory')` from code. Types include `BusinessInput<'getStock'>` and `BusinessResult<'getStock'>`.
 
 | Domain | Queries | Require independent approval |
 | --- | --- | --- |
@@ -105,9 +103,11 @@ Return HTTP 200 or 201 and `{ "reference": "RES-001" }` on a committed write. Re
 
 Combine the same preset with [knowledge and memory](app-presets.en.md), [extensions and MCP](app-extensions.en.md), [background tasks](app-worker.en.md) or [conversation recovery, forms and receipts](refund.en.md). Supply `conversations.authorize` to check history access independently of execution rights. Keep service tokens on the server.
 
-Run these examples from the source root.
+Install and build in the [v0.7.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0), then choose one of the following examples.
 
 ```sh
+npm ci --ignore-scripts
+npm run build:core
 node examples/business/office.mjs
 node examples/business/office.mjs reject
 node examples/business/office.mjs lost-reply

@@ -1,22 +1,20 @@
-# 一个智能体接入人事、财务和库存
+# 一个智能体接入六个业务场景
 
-**适用版本为 [main 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/main)。** 已发布的 v0.6.0 尚未包含 `office` 和 `business`。从同一份源码生成项目，脚手架会附带配套 SDK 压缩包。
+从 [v0.7.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.7.0) 起，`createApp` 可通过 `office` 预设和 `business` 配置接入人事、财务、库存、采购、销售和工单。服务端选择所需的查询和写操作，前端可沿用原有的[独立客户端](light-client.md)。
 
 ## 五分钟跑通办公示例
 
-[下载办公智能体 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip) · [SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip.sha256)。使用 Node.js 24.9+，解压后进入 `dsh-office`，运行 `npm install --ignore-scripts` 和 `npm start`。
-
-也可从仓库根目录生成项目，目标目录须为新目录。
+使用 Node.js 24.9+，确保目标目录 `travel-agent` 尚未创建。脚手架会创建目录并附带与 CLI 版本一致的 SDK 压缩包。
 
 ```sh
-npm ci --ignore-scripts
-npm run build
-node dist/cli.js init office ./travel-agent
+npx --package=@yuhangwu97/dsh-app-sdk@0.7.0 dsh-app init office ./travel-agent
 cd travel-agent
 npm install --ignore-scripts
 npm start
 npm start -- --reject
 ```
+
+[下载办公智能体 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip) · [SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip.sha256)。使用 Node.js 24.9+，解压后进入 `dsh-office`，运行 `npm install --ignore-scripts` 和 `npm start`。该 ZIP 随站点更新，固定版本请使用上面的命令。
 
 员工申请出差，助手先查假期、预算和库存，再申请预留两个转接头。仓管同意后可用库存从 12 变为 10，生成回执 `RES-001`。第二次启动创建独立数据，拒绝后仍为 12。该示例通过本机回环 HTTP 调用模拟企业网关，使用脚本模型，无需模型密钥。
 
@@ -50,7 +48,7 @@ await app.listen(4321)
 
 ## listBusinessOperations
 
-从仓库根目录执行 `node dist/cli.js business` 列出全部操作，或执行 `node dist/cli.js business inventory --json` 查看库存操作的路径、输入、输出和审批要求。代码中使用 `listBusinessOperations('inventory')`。每项操作的输入输出类型可用 `BusinessInput<'getStock'>` 和 `BusinessResult<'getStock'>` 获取。
+进入已安装依赖的 `travel-agent` 目录，执行 `npx --no-install dsh-app business` 列出全部操作，或执行 `npx --no-install dsh-app business inventory --json` 查看库存操作的路径、输入、输出和审批要求。代码中使用 `listBusinessOperations('inventory')`。每项操作的输入输出类型可用 `BusinessInput<'getStock'>` 和 `BusinessResult<'getStock'>` 获取。
 
 | 领域 | 可查询 | 需要另一人审批 |
 | --- | --- | --- |
@@ -105,9 +103,11 @@ const tools = businessTools({
 
 在同一预设上按需启用[知识目录和记忆](app-presets.md)、[扩展及 MCP](app-extensions.md)、[后台任务](app-worker.md)和[会话、动态表单与回执](refund.md)。启用受保护会话时须提供 `conversations.authorize`，授权历史展示与实际执行应分别检查。前端无需持有业务服务令牌。
 
-从源码根目录运行下列独立示例。
+在 [v0.7.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0) 根目录安装和构建后，任选下列示例。
 
 ```sh
+npm ci --ignore-scripts
+npm run build:core
 node examples/business/office.mjs
 node examples/business/office.mjs reject
 node examples/business/office.mjs lost-reply

@@ -1,14 +1,14 @@
 # 接口与方法总览
 
-**main 源码新增** · [办公智能体](business.md)可在一个预设中接入人事、财务、库存、采购、销售和工单。
+**v0.7.0 新增** · [办公智能体](business.md)可在一个预设中接入人事、财务、库存、采购、销售和工单。
 
 **v0.6.0 新增** · [订单退款全流程](refund.md)把[统一的预设应用入口](app-presets.md)、[主动追问与动态表单](chat-ui.md#会话恢复与动态表单)、[会话恢复](refund.md#clientconversations)、[审批回执](task-client.md#followapproval)和[自动生成的 React 或 Vue 组件](openapi-tools.md#生成-react-和-vue-业务界面)串在一起。
 
-网关使用 v0.6.0，前端使用同版的 `/client` 入口或[独立轻量客户端](light-client.md)。已有 v0.5.0 应用可继续使用原接口。
+网关使用 v0.7.0，前端使用同版的 `/client` 入口或[独立轻量客户端](light-client.md)。已有 v0.5.0 应用可继续使用原接口。
 
 ## TypeScript 应用开发速查
 
-[安装 SDK v0.6.0](quickstart.zh-CN.md) 后即可使用以下入口。先在服务端创建一次应用，每个请求选择一种执行方式。已使用 `mode` 的项目可以继续用[单操作入口](app.md)。
+[安装 SDK v0.7.0](quickstart.zh-CN.md) 后即可使用以下入口。先在服务端创建一次应用，每个请求选择一种执行方式。已使用 `mode` 的项目可以继续用[单操作入口](app.md)。
 
 | 我要做什么 | 调用入口 | 结果和约束 |
 | --- | --- | --- |
@@ -33,7 +33,7 @@
 
 ## 应该调用哪个方法
 
-使用 Node.js 24.9+ 时，从 `@yuhangwu97/dsh-app-sdk` 导入所需方法。以下参考对应 `@yuhangwu97/dsh-app-sdk@0.6.0`，[安装说明](node-api.zh-CN.md#将包引入现有应用)包含 npm 安装与离线归档方式。
+使用 Node.js 24.9+ 时，从 `@yuhangwu97/dsh-app-sdk` 导入所需方法。以下参考对应 `@yuhangwu97/dsh-app-sdk@0.7.0`，[安装说明](node-api.zh-CN.md#将包引入现有应用)包含 npm 安装与离线归档方式。
 
 | 业务需求 | 调用顺序 | 怎样判断成功 |
 | --- | --- | --- |

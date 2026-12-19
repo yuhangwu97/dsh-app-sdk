@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.6.0"><img src="https://img.shields.io/badge/npm-v0.6.0-0ea5e9?style=flat-square" alt="npm v0.6.0"></a>
+  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.7.0"><img src="https://img.shields.io/badge/npm-v0.7.0-0ea5e9?style=flat-square" alt="npm v0.7.0"></a>
   <a href="#three-language-sdk"><img src="https://img.shields.io/badge/SDK-TS%20%C2%B7%20Go%20%C2%B7%20Python-10b981?style=flat-square" alt="TS · Go · Python"></a>
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/preview/"><img src="https://img.shields.io/badge/Playground-Live%20Demo-6366f1?style=flat-square" alt="Live Playground"></a>
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/articles/"><img src="https://img.shields.io/badge/Articles-9%20Deep--Dives-f59e0b?style=flat-square" alt="9 Engineering Deep-Dives"></a>
@@ -27,11 +27,31 @@
 
 **DSH App SDK** is an open-source **enterprise AI Agent application SDK** built on [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness). It brings model execution, knowledge retrieval, conversation memory, business API tools, workflow orchestration, browser streaming, and production observability together under one cohesive, strongly typed API.
 
-### One office agent for HR, finance and inventory (main source)
+### [v0.7.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.7.0) · One agent across six business domains
 
-Use `createApp({ preset: 'office', business, ... })` to connect a shared gateway or individual HR, ERP and warehouse services. Choose from eight queries and seven approval-backed actions across HR, finance, inventory, procurement, sales and support. The generated project includes the matching SDK and a loopback demo that needs no model key. These additions postdate v0.6.0.
+“Check my leave balance, budget and stock for a trip, then reserve two adapters.” The agent queries three systems and requests a warehouse review. Approval reduces stock from 12 to 10 and returns receipt `RES-001`. Rejection leaves all 12 available.
 
-[Download the office agent ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip) · [SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip.sha256). With Node.js 24.9+, unzip, open `dsh-office` and run `npm install --ignore-scripts` followed by `npm start`.
+Generate a new project with Node.js 24.9+. The local gateway and scripted model need no API key.
+
+```sh
+npx --package=@yuhangwu97/dsh-app-sdk@0.7.0 dsh-app init office ./travel-agent
+cd travel-agent
+npm install --ignore-scripts
+npm start
+```
+
+You can also [download the office agent ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip) ([SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip.sha256)), open the extracted `dsh-office` directory and run the last two commands. The ZIP tracks the website. Use the commands above to pin v0.7.0.
+
+| Domain | Queries | Actions requiring a separate reviewer |
+| --- | --- | --- |
+| HR | Employee details, leave balance | Request leave |
+| Finance | Available budget, expense report | Submit expenses |
+| Inventory | Available stock | Reserve or transfer stock |
+| Procurement | Purchase order | Request a purchase |
+| Sales | Sales order | Request a return |
+| Support | Ticket status | Assign a ticket |
+
+**Agent toolkit** · v0.7.0 adds the `office` preset and `business` configuration. Select from 8 queries and 7 writes in one `createApp` call. Your host supplies identity, access and review policies for a shared gateway or individual HR, ERP and warehouse services. Reuse existing [knowledge and memory](docs/app-presets.en.md), [extensions and MCP](docs/app-extensions.en.md), [background tasks](docs/app-worker.en.md), [React / Vue chat](docs/chat-ui.en.md) and the [local debugger](docs/dev-tools.en.md) as needed.
 
 [Office agent guide](docs/business.en.md) · [App entry](examples/templates/office.mjs) · [Department approvals](examples/business/office.mjs) · [After-sales desk](examples/business/fulfillment.mjs)
 
@@ -41,7 +61,7 @@ The assistant asks for an order, displays a generated card and collects a reason
 
 [Walkthrough](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/refund/) · [Server](examples/refund/server.mjs) · [React UI](examples/refund/page.mjs) · [HTTP contract](docs/conversations.openapi.json)
 
-From the [v0.6.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.6.0) on Node.js 24.9+, run `npm ci --ignore-scripts`, `npm run build:core` and `node examples/refund/server.mjs`. Open the [local example](http://127.0.0.1:4321/). The scripted model and simulated orders need no API key.
+From the [v0.7.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0) on Node.js 24.9+, run `npm ci --ignore-scripts`, `npm run build:core` and `node examples/refund/server.mjs`. Open the [local example](http://127.0.0.1:4321/). The scripted model and simulated orders need no API key.
 
 | Addition | Entry points |
 | --- | --- |
@@ -53,29 +73,29 @@ From the [v0.6.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.6.0
 
 Restart with `node examples/refund/server.mjs --lost-reply` to simulate a response lost after the refund is recorded. For A41, select 核对原单 as manager. The original customer message now shows receipt `RET-A41-1`.
 
-### Install v0.6.0
+### Install v0.7.0
 
-Use v0.6.0 on both sides for these five features. Install the [full SDK](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.6.0) on the server. Frontends that connect to an existing gateway only need the [standalone client](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.6.0). Existing `@yuhangwu97/dsh-app-sdk/client` imports still work.
+Install the [full SDK](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.7.0) on the server. Frontends that connect to an existing gateway only need the [standalone client](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.7.0). Existing `@yuhangwu97/dsh-app-sdk/client` imports still work.
 
 ```sh
 # Node.js 24.9+ server
-npm install --save-exact @yuhangwu97/dsh-app-sdk@0.6.0
+npm install --save-exact @yuhangwu97/dsh-app-sdk@0.7.0
 ```
 
 ```sh
 # Separate frontend project
-npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.6.0/yuhangwu97-dsh-app-client-0.6.0.tgz
+npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.7.0/yuhangwu97-dsh-app-client-0.7.0.tgz
 ```
 
 | Goal | Starting point |
 | --- | --- |
 | Connect a frontend to a gateway | [Standalone client](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/light-client/) with zero runtime dependencies and shared `/client` and `/vercel` entry points |
-| Answer from a policy directory | [Seven presets](docs/app-presets.en.md) with Markdown, selected Skills and optional memory |
+| Answer from a policy directory | [Eight presets](docs/app-presets.en.md) with Markdown, selected Skills and optional memory |
 | Connect an order API | [OpenAPI wizard](docs/openapi-tools.en.md) for read-only tools, field projections and type declarations. Add `--ui` to generate components |
 | Restore a task after reload | [Task client](docs/task-client.en.md) with `useDshTask` for React and Vue |
 | Render a tool result | [Business cards](docs/chat-ui.en.md#business-cards) with host-authorized fields and local components |
 
-Run these offline examples from the root of the [v0.6.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.6.0) with Node.js 24.9+.
+Run these offline examples from the root of the [v0.7.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0) with Node.js 24.9+.
 
 ```sh
 npm ci --ignore-scripts
@@ -85,9 +105,9 @@ node dist/cli.js add openapi examples/openapi-wizard/orders.json --list
 node examples/task-ui/server.mjs
 ```
 
-### Upgrading from v0.5.0
+### Upgrading from v0.6.0
 
-Existing synchronous `createApp` calls and HTTP v1 requests still work. Use `await` only when supplying a `preset`. The [v0.5.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.5.0) task and business card APIs remain available. [Go stays at v0.4.0 and Python installs from v0.6.0 source](docs/distribution.md#other-clients).
+The `office` preset and `business` option are opt-in. Existing synchronous `createApp` calls and HTTP v1 requests still work. Use `await` only when supplying a `preset`. The [v0.5.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.5.0) task and business card APIs remain available. [Go stays at v0.4.0 and Python installs from v0.7.0 source](docs/distribution.md#other-clients).
 
 To restore a conversation after reload, configure `conversations` on the preset and pass a stable `thread` with `persist` enabled to `DshChat`. Supply `conversations.authorize` to recheck access to protected resources. The example uses memory. Recovery across process restarts requires shared persistent storage.
 
@@ -141,7 +161,7 @@ The scheduler is opt-in. For a first run without model keys, follow the [quickst
 Requires **Node.js 24.9+** (offline tarballs & SHA-256 in [distribution guide](docs/distribution.md), modular subpaths in [architecture](docs/architecture.md)):
 
 ```sh
-npm install --save-exact @yuhangwu97/dsh-app-sdk@0.6.0
+npm install --save-exact @yuhangwu97/dsh-app-sdk@0.7.0
 npx --no-install dsh-app dev
 ```
 
@@ -323,7 +343,7 @@ npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}' 
 
 ### 3. Integrate and inspect an application
 
-Use the npm package to [debug your own app](docs/dev-tools.en.md) with `npx --no-install dsh-app dev ./debug.mjs`. Export `{ app, session }` as the default from a trusted local module. For the repository examples, check out [v0.6.0](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.6.0) and run `npm ci --ignore-scripts` followed by `npm run build`.
+Use the npm package to [debug your own app](docs/dev-tools.en.md) with `npx --no-install dsh-app dev ./debug.mjs`. Export `{ app, session }` as the default from a trusted local module. For the repository examples, check out [v0.7.0](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0) and run `npm ci --ignore-scripts` followed by `npm run build`.
 
 | Goal | Entry point | Example |
 | --- | --- | --- |

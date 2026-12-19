@@ -1,6 +1,6 @@
 # 应用市场与 Agent 编排
 
-从 9 个通用模板开始，在自由画布中配置执行路径。发布后可[打开员工网页、调用 API 或嵌入企业门户](publishing.zh-CN.md)。控制台随 `@yuhangwu97/dsh-app-sdk@0.6.0` 提供。安装后在本机运行，官网仅提供文档与下载。
+从 9 个通用模板开始，在自由画布中配置执行路径。发布后可[打开员工网页、调用 API 或嵌入企业门户](publishing.zh-CN.md)。控制台随 `@yuhangwu97/dsh-app-sdk@0.7.0` 提供。安装后在本机运行，官网仅提供文档与下载。
 
 ## 启动控制台
 
@@ -13,10 +13,10 @@ npm run studio -- --port 18874 --app-port 18875
 
 需保留应用、知识文档和运行记录时，请使用[持久化部署向导](studio-deploy.zh-CN.md)。
 
-已有 Node.js 项目可以直接从 npm 安装 [SDK 0.6.0](distribution.md#中文说明)，无需生成工作空间。
+已有 Node.js 项目可以直接从 npm 安装 [SDK 0.7.0](distribution.md#中文说明)，无需生成工作空间。
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.6.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.7.0
 npx --no-install dsh-app console --studio --port 18874 --app-port 18875
 ```
 

@@ -1,8 +1,10 @@
 # 从预设创建应用
 
+**v0.7.0 新增** · [办公智能体](business.md)用一个 `createApp` 接入人事、财务、库存、采购、销售和工单。按需选择 8 个查询和 7 个需审批的写操作。
+
 **v0.6.0 新增** · [订单退款全流程](refund.md)把统一的预设应用入口、[主动追问与动态表单](chat-ui.md#会话恢复与动态表单)、[会话恢复](refund.md#clientconversations)、[审批回执](task-client.md#followapproval)和[自动生成的 React 或 Vue 组件](openapi-tools.md#生成-react-和-vue-业务界面)串在一起。
 
-[SDK v0.6.0](quickstart.zh-CN.md) 扩展了 v0.5.0 的预设入口。在 [v0.6.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.6.0) 根目录使用 Node.js 24.9+ 执行以下命令。示例使用合成订单和脚本模型，无需密钥。
+[SDK v0.7.0](quickstart.zh-CN.md) 扩展了 v0.5.0 的预设入口。在 [v0.7.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0) 根目录使用 Node.js 24.9+ 执行以下命令。示例使用合成订单和脚本模型，无需密钥。
 
 ```sh
 npm ci --ignore-scripts
@@ -32,7 +34,7 @@ const server = await app.listen(3000)
 | chat | 2 | 8 | 对话和澄清问题 |
 | knowledge | 2 | 4 | 有证据的问答，必配知识源 |
 | customer-service | 4 | 6 | 结合政策和业务回执答复 |
-| [office](business.md)（main） | 8 | 8 | 多部门查询和审批，支持统一网关 |
+| [office](business.md)（v0.7.0） | 8 | 8 | 多部门查询和审批，支持统一网关 |
 | assistant | 6 | 8 | 调用多项工具 |
 | workflow | 8 | 4 | 按步骤执行并报告结果 |
 | research | 8 | 4 | 比对来源，必配知识源 |

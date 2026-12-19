@@ -4,26 +4,30 @@ Use `@yuhangwu97/dsh-app-client` to connect to an existing DSH App SDK gateway. 
 
 ## Install with npm
 
-Install [v0.6.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.6.0) in the frontend project. For [task recovery](task-client.en.md) and [business cards](chat-ui.en.md#business-cards), enable those features on the v0.6.0 server.
+Install [v0.7.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.7.0) in the frontend project. For [task recovery](task-client.en.md) and [business cards](chat-ui.en.md#business-cards), enable those features on the v0.7.0 server.
 
 ```sh
-npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.6.0/yuhangwu97-dsh-app-client-0.6.0.tgz
+npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.7.0/yuhangwu97-dsh-app-client-0.7.0.tgz
 ```
 
-The command above uses the fixed GitHub Release archive. Once `npm view @yuhangwu97/dsh-app-client@0.6.0 version` returns `0.6.0`, you can also install by name with `npm install --save-exact @yuhangwu97/dsh-app-client@0.6.0`.
+The command above uses the fixed GitHub Release archive. Once `npm view @yuhangwu97/dsh-app-client@0.7.0 version` returns `0.7.0`, you can also install by name with `npm install --save-exact @yuhangwu97/dsh-app-client@0.7.0`.
 
 ## createClient
 
-This example assumes a same-origin gateway under `/ai`. Supply `getSessionToken` to retrieve the current user’s raw session token without the `Bearer ` prefix. Keep provider keys on the server.
+Enable `getStock` and `reserveStock` on the [office agent](business.en.md) for this example. It assumes a same-origin gateway under `/ai`. Supply `getSessionToken` to retrieve the current user’s raw session token without the `Bearer ` prefix. Keep provider keys on the server.
 
 ```ts
 import { createClient } from '@yuhangwu97/dsh-app-client'
 
 const client = createClient({ mode: 'app', baseURL: '/ai', token: getSessionToken })
-const result = await client.run('How long is the return window?')
+const result = await client.run('Check USB-C stock in WH01 and request a reservation for two units.')
 if (result.status === 'completed') console.log(result.text)
-else console.log(result.runId)
+else console.log(result.runId, result.approval.message)
 ```
+
+Use one `client` for HR, finance, inventory, procurement, sales and support. The server selects the available operations in `business`, checks permissions and holds downstream credentials. The frontend calls `client.run` or `client.stream` for all six domains.
+
+On `pending_approval`, display the summary and pass the original `runId` to the host review flow. After another authorized user decides, the server calls `app.resume`. The applicant checks the original receipt through the host to confirm the reservation. Recover a lost response by looking up that receipt before considering any new request.
 
 Use a browser with Fetch, Streams and `AbortSignal.any`. Node.js clients need an absolute HTTPS URL. HTTP is allowed for loopback. Omit the `/v1/app` suffix. The build uses TypeScript 5.9.3. Include DOM types in TypeScript consumers. Supply `{ thread }` per call when the server enables memory.
 
@@ -63,10 +67,10 @@ To display business cards, opt in with `cards: true` when creating a composed cl
 
 ## Install offline
 
-Save the client TGZ and the matching `SHA256SUMS` from [GitHub Release v0.6.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.6.0) together and run the following commands there.
+Save the client TGZ and the matching `SHA256SUMS` from [GitHub Release v0.7.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.7.0) together and run the following commands there.
 
 ```sh
-archive=yuhangwu97-dsh-app-client-0.6.0.tgz
+archive=yuhangwu97-dsh-app-client-0.7.0.tgz
 grep -F "  $archive" SHA256SUMS | shasum -a 256 -c - &&
   npm install --offline --ignore-scripts --no-fund --no-audit "./$archive"
 ```
@@ -75,14 +79,14 @@ The [rolling TGZ](https://yuhangwu97.github.io/dsh-app-sdk/downloads/client/dsh-
 
 ## Pack from source
 
-From a [v0.6.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.6.0) with Node.js 24.9+, install build dependencies once and pack the client.
+From a [v0.7.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0) with Node.js 24.9+, install build dependencies once and pack the client.
 
 ```sh
 npm ci --ignore-scripts
 npm run pack:client
 ```
 
-Allow the second command to run the client’s `prepack` compilation step. It writes `yuhangwu97-dsh-app-client-0.6.0.tgz` in the repository root. Record the source revision and digest when distributing the archive. Consumers need only the TGZ.
+Allow the second command to run the client’s `prepack` compilation step. It writes `yuhangwu97-dsh-app-client-0.7.0.tgz` in the repository root. Record the source revision and digest when distributing the archive. Consumers need only the TGZ.
 
 ## Run locally
 
@@ -97,10 +101,10 @@ In another terminal at the same root, copy the [client example](../examples/ligh
 
 ```sh
 demo="$(mktemp -d)"
-cp examples/light-client.mjs yuhangwu97-dsh-app-client-0.6.0.tgz "$demo/"
+cp examples/light-client.mjs yuhangwu97-dsh-app-client-0.7.0.tgz "$demo/"
 cd "$demo"
 npm init -y
-npm install --offline --ignore-scripts --no-audit --no-fund ./yuhangwu97-dsh-app-client-0.6.0.tgz
+npm install --offline --ignore-scripts --no-audit --no-fund ./yuhangwu97-dsh-app-client-0.7.0.tgz
 node light-client.mjs
 node light-client.mjs --json
 ```

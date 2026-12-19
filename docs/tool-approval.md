@@ -2,7 +2,7 @@
 
 组合式 [createApp](composed-app.md#createapp) 可以让模型提出申请，由另一位有权用户决定是否执行。SDK 在请求审批时中断本轮生成，审批通过后执行一次已保存的工具调用。恢复不会重新调用模型，也不会把写入结果自动加入聊天记忆。
 
-按组合式应用指南从 `v0.6.0` 源码构建后运行[退款示例](../examples/tool-approval.mjs)。三种路径都使用合成会话和进程内数据，重启后无法恢复。已有 OpenAPI 规范时也可以[生成受审批的 POST 工具](openapi-tools.md)。
+按组合式应用指南从 `v0.7.0` 源码构建后运行[退款示例](../examples/tool-approval.mjs)。三种路径都使用合成会话和进程内数据，重启后无法恢复。已有 OpenAPI 规范时也可以[生成受审批的 POST 工具](openapi-tools.md)。
 
 ```sh
 node examples/tool-approval.mjs approve

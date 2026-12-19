@@ -6,10 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-19
+
+**Upgrade** the Node.js 24.9+ gateway with `npm install --save-exact @yuhangwu97/dsh-app-sdk@0.7.0`. Frontends can install the [standalone browser client v0.7.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.7.0/yuhangwu97-dsh-app-client-0.7.0.tgz) or keep the SDK’s `/client` import. The new business integrations run on the server. Existing synchronous `createApp` calls and HTTP v1 remain compatible.
+
+**升级说明**　通过 [办公智能体](docs/business.md) 将人事、财务、库存、采购、销售和工单接入同一个应用。新增 8 个查询和 7 个需要另一人审批的写操作。既有知识检索、记忆、扩展、长任务、会话恢复和 React / Vue 聊天组件可按需复用。示例使用本机模拟服务，正式接入时由宿主提供身份、授权、业务校验和持久化回执。
+
 ### Added
 
-- The `office` preset connects 15 explicitly selected business operations across HR, finance, inventory, procurement, sales and support. Share a gateway policy or adapt individual HTTP routes and service callbacks.
-- Generate a runnable office agent with `dsh-app init office`, inspect operations with `dsh-app business` and try [department approvals and receipt recovery](docs/business.en.md).
+- The `office` preset and `business` option connect 8 queries and 7 approval-backed writes across HR, finance, inventory, procurement, sales and support in one `createApp` call.
+- Choose a shared gateway or adapt existing services with `businessTools` and `businessHttp`. Select operations explicitly, return only authorized fields and reconcile lost replies with the original idempotency key.
+- Inspect contracts with `dsh-app business inventory --json` or `listBusinessOperations`. Generate a runnable project with `dsh-app init office ./travel-agent`. Try the [department approvals and after-sales examples](docs/business.en.md) with synthetic data.
 
 ## [0.6.0] - 2026-12-19
 
@@ -212,7 +219,8 @@ Published [`@yuhangwu97/dsh-app-sdk@0.1.0`](https://www.npmjs.com/package/@yuhan
 
 - Multi-language workflow support across TypeScript/Node.js, Go, Python, and Java 17 / Spring Boot (removed in [0.2.0]), plus starter enterprise application templates ([`clients/go/README.md`](clients/go/README.md), [`clients/python/README.md`](clients/python/README.md)).
 
-[Unreleased]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.3.0...v0.4.0

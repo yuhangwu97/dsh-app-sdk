@@ -6,7 +6,7 @@
 
 ## 本地体验
 
-在 [v0.6.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.6.0) 根目录用 Node.js 24.9+ 执行以下命令。已有依赖时可以跳过第一步。
+在 [v0.7.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0) 根目录用 Node.js 24.9+ 执行以下命令。已有依赖时可以跳过第一步。
 
 ```sh
 npm ci --ignore-scripts
@@ -99,7 +99,7 @@ const { DshChat, useDshChat } = createVueChat(Vue)
 
 ## 会话恢复与动态表单
 
-**v0.6.0 新增。** 网关和客户端均升级到 v0.6.0，可直接运行[订单退款示例](refund.md)。服务端在预设应用中配置 `conversations` 并挂载 `app.handler`。客户端将 `persist` 设为 `true`，传入当前用户可访问的稳定 `thread`，省略 `query`。若未开启持久模式，组件继续使用原来的流式请求和本地消息。
+**v0.6.0 新增。** 网关和客户端均升级到 v0.7.0，可直接运行[订单退款示例](refund.md)。服务端在预设应用中配置 `conversations` 并挂载 `app.handler`。客户端将 `persist` 设为 `true`，传入当前用户可访问的稳定 `thread`，省略 `query`。若未开启持久模式，组件继续使用原来的流式请求和本地消息。
 
 ```ts
 const client = createClient({

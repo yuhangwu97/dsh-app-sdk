@@ -397,11 +397,13 @@ export function landing(c) {
   ${languageBar(c)}
   ${npm.clientVersion ? `<section class="wrap compact sdk-section sdk-split sdk-workbench" id="browser">
     <div>
-      <span class="eyebrow">v0.6.0 · ${t('应用示例', 'APP EXAMPLE')}</span>
-      <h2>${t('在原会话完成订单退款', 'Complete a refund in chat')}</h2>
-      <p>${t('用 createApp 接入订单工具和后台任务，从 OpenAPI 生成订单卡片。助手追问订单号，顾客填表后可随时刷新查看进度。主管审批后，退款回执出现在原会话。', 'Connect order tools and tasks with createApp and generate cards from OpenAPI. The assistant asks which order to refund. Customers can reload the form, track approval and see the receipt in the same chat.')}</p>
-      <div class="buttons"><a class="btn primary" href="${home}docs/refund/">${t('运行完整退款示例', 'Run the refund example')} ${icon('arrow')}</a></div>
+      <span class="eyebrow">v0.7.0 · ${t('办公智能体', 'OFFICE AGENT')}</span>
+      <h2>${t('一个助手，连接六个业务场景', 'One agent for six business areas')}</h2>
+      <p>${t('用 createApp 接入人事、财务、库存、采购、销售和工单。打开出差示例，助手会查假期、预算和库存，等仓管批准后再预留物资。示例无需模型密钥。', 'Connect HR, finance, inventory, procurement, sales and support with createApp. In the travel demo, the agent checks leave, budget and stock before requesting approval to reserve supplies. No model key required.')}</p>
+      <div class="buttons"><a class="btn primary" href="${home}docs/business/">${t('接入业务系统', 'Integration guide')} ${icon('arrow')}</a>
+        <a class="btn" href="${base}downloads/dsh-office.zip">${icon('download')} ${t('下载办公示例', 'Office demo')} ZIP</a></div>
       <nav class="jump" aria-label="${t('应用开发指南', 'Application guides')}">
+        ${guide('docs/refund/', '订单退款示例', 'Refund example')}
         ${guide('docs/app-presets/', '应用预设', 'App presets')}
         ${guide('docs/openapi-tools/', 'OpenAPI 生成界面', 'UI from OpenAPI')}
         ${guide('docs/chat-ui/', '动态表单与会话恢复', 'Forms and chat recovery')}

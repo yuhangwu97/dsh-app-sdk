@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.6.0"><img src="https://img.shields.io/badge/npm-v0.6.0-0ea5e9?style=flat-square" alt="npm v0.6.0"></a>
+  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.7.0"><img src="https://img.shields.io/badge/npm-v0.7.0-0ea5e9?style=flat-square" alt="npm v0.7.0"></a>
   <a href="#三语言能力一览"><img src="https://img.shields.io/badge/SDK-TS%20%C2%B7%20Go%20%C2%B7%20Python-10b981?style=flat-square" alt="TS · Go · Python"></a>
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/preview/"><img src="https://img.shields.io/badge/Playground-Live%20Demo-6366f1?style=flat-square" alt="Live Playground"></a>
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/articles/"><img src="https://img.shields.io/badge/Articles-9%20Deep--Dives-f59e0b?style=flat-square" alt="9 Engineering Articles"></a>
@@ -27,11 +27,31 @@
 
 **DSH App SDK** 是基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 构建的开源**企业级 AI Agent 应用开发框架（SDK）**。它把大模型调用、知识检索、多轮记忆、业务 API 工具、工作流编排、前端流式传输和生产可观测收拢进一套轻量、类型安全的开发接口里，帮你直接把 AI 能力嵌入现有业务系统。
 
-### 一个智能体接入人事、财务和库存（main 源码）
+### [v0.7.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.7.0) · 一个智能体接入六个业务场景
 
-用 `createApp({ preset: 'office', business, ... })` 一次注册多个部门的操作。统一网关只需提供地址、身份令牌、操作清单和权限策略。也可分别接入现有 HR、ERP、WMS。内置六个场景、八个查询和七个需要审批的写操作。支持请假、报销、预留与调拨、采购申请、销售退货和工单指派。
+员工说「我要出差，查一下假期、预算和库存，帮我预留两个转接头」。助手查三个系统，再把预留申请交给仓管。批准后库存从 12 件变成 10 件，回执为 `RES-001`。拒绝后库存仍为 12 件。
 
-[下载办公智能体 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip) · [SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip.sha256)。使用 Node.js 24.9+，解压后进入 `dsh-office`，运行 `npm install --ignore-scripts` 和 `npm start`。项目自带配套 SDK 和模拟网关，无需模型密钥。该功能在 v0.6.0 之后加入。
+在 Node.js 24.9+ 中生成一个新项目。示例自带模拟网关和脚本模型，无需密钥。
+
+```sh
+npx --package=@yuhangwu97/dsh-app-sdk@0.7.0 dsh-app init office ./travel-agent
+cd travel-agent
+npm install --ignore-scripts
+npm start
+```
+
+也可[下载办公智能体 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip)（[SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip.sha256)），解压进入 `dsh-office` 后运行最后两条命令。ZIP 跟随网站更新，固定 v0.7.0 请使用上面的命令。
+
+| 业务场景 | 可查询 | 由另一位用户审批后执行 |
+| --- | --- | --- |
+| 人事 | 员工信息、假期余额 | 请假 |
+| 财务 | 可用预算、报销单 | 提交报销 |
+| 库存 | 仓库可用量 | 预留、跨仓调拨 |
+| 采购 | 采购单 | 申请采购 |
+| 销售 | 销售订单 | 申请退货 |
+| 工单 | 工单状态 | 指派处理人 |
+
+**智能体全家桶** · v0.7.0 新增 `office` 预设和 `business` 配置。调用一次 `createApp`，从 8 个查询和 7 个写操作里选出需要的能力。宿主提供身份、授权和审批策略，可连接统一网关，也可分别适配 HR、ERP、WMS。按需复用已有的[知识与记忆](docs/app-presets.md)、[扩展和 MCP](docs/app-extensions.md)、[长任务](docs/app-worker.md)、[React / Vue 聊天组件](docs/chat-ui.md)及[本地调试器](docs/dev-tools.md)。
 
 [办公智能体接入指南](docs/business.md) · [应用入口](examples/templates/office.mjs) · [三部门审批](examples/business/office.mjs) · [售后调度](examples/business/fulfillment.mjs)
 
@@ -41,7 +61,7 @@
 
 [在线实操指南](https://yuhangwu97.github.io/dsh-app-sdk/docs/refund/) · [服务端](examples/refund/server.mjs) · [React 页面](examples/refund/page.mjs) · [会话契约](docs/conversations.openapi.json)
 
-在 [v0.6.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.6.0) 根目录使用 Node.js 24.9+，依次运行 `npm ci --ignore-scripts`、`npm run build:core`、`node examples/refund/server.mjs`，打开 [本地示例](http://127.0.0.1:4321/)。全程使用模拟订单和脚本模型，无需密钥。
+在 [v0.7.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0) 根目录使用 Node.js 24.9+，依次运行 `npm ci --ignore-scripts`、`npm run build:core`、`node examples/refund/server.mjs`，打开 [本地示例](http://127.0.0.1:4321/)。全程使用模拟订单和脚本模型，无需密钥。
 
 | 新能力 | 开发者入口 |
 | --- | --- |
@@ -53,29 +73,29 @@
 
 用 `node examples/refund/server.mjs --lost-reply` 重启示例，为 A41 申请退款，模拟退款已入账、响应丢失。主管点击「核对原单」后，顾客在原会话看到回执 `RET-A41-1`。
 
-### 安装 v0.6.0
+### 安装 v0.7.0
 
-使用上述五项能力时，前后端配套使用 v0.6.0。服务端安装 [完整 SDK](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.6.0)。已有网关的前端项目只需 [独立客户端](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.6.0)。已使用 `@yuhangwu97/dsh-app-sdk/client` 的项目可以保留原导入。
+服务端安装 [完整 SDK](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.7.0)。已有网关的前端项目只需 [独立客户端](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.7.0)。已使用 `@yuhangwu97/dsh-app-sdk/client` 的项目可以保留原导入。
 
 ```sh
 # Node.js 24.9+ 服务端
-npm install --save-exact @yuhangwu97/dsh-app-sdk@0.6.0
+npm install --save-exact @yuhangwu97/dsh-app-sdk@0.7.0
 ```
 
 ```sh
 # 独立前端项目
-npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.6.0/yuhangwu97-dsh-app-client-0.6.0.tgz
+npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.7.0/yuhangwu97-dsh-app-client-0.7.0.tgz
 ```
 
 | 接入目标 | 最短路径 |
 | --- | --- |
 | 已有网关，只装前端 | [接入独立客户端](https://yuhangwu97.github.io/dsh-app-sdk/docs/light-client/)，零运行时依赖，保留 `/client` 与 `/vercel` |
-| 让助手读政策 | [七种应用预设](docs/app-presets.md)支持本地 Markdown、指定 Skill 和可选会话记忆 |
+| 让助手读政策 | [八种应用预设](docs/app-presets.md)支持本地 Markdown、指定 Skill 和可选会话记忆 |
 | 连接订单 API | [OpenAPI 向导](docs/openapi-tools.md#openapi-接入向导)生成只读工具、字段映射和类型声明，加 `--ui` 同时生成组件 |
 | 刷新后继续查看任务 | [任务客户端](docs/task-client.md)按原号恢复，React 与 Vue 可使用 `useDshTask` |
 | 将工具结果放到页面 | [业务卡片](docs/chat-ui.md#业务卡片)用本地组件渲染服务端授权字段 |
 
-在 [v0.6.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.6.0) 根目录使用 Node.js 24.9+。下面的示例使用本地合成数据，不需要模型密钥。
+在 [v0.7.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0) 根目录使用 Node.js 24.9+。下面的示例使用本地合成数据，不需要模型密钥。
 
 ```sh
 npm ci --ignore-scripts
@@ -85,9 +105,9 @@ node dist/cli.js add openapi examples/openapi-wizard/orders.json --list
 node examples/task-ui/server.mjs
 ```
 
-### 从 v0.5.0 升级
+### 从 v0.6.0 升级
 
-原有同步 `createApp` 调用和 HTTP v1 接口保持不变，只有指定 `preset` 时才需要 `await`。原有 [v0.5.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.5.0) 任务与卡片接口可继续使用。[Go 模块沿用 v0.4.0，Python 从 v0.6.0 源码安装](docs/distribution.md#中文说明)。
+`office` 和 `business` 均按需启用。原有同步 `createApp` 调用和 HTTP v1 接口保持不变，只有指定 `preset` 时才需要 `await`。原有 [v0.5.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.5.0) 任务与卡片接口可继续使用。[Go 模块沿用 v0.4.0，Python 从 v0.7.0 源码安装](docs/distribution.md#中文说明)。
 
 要在刷新后恢复对话，请在预设应用中配置 `conversations`，在 `DshChat` 中传入稳定的 `thread` 并开启 `persist`。涉及业务数据时，服务端须提供 `conversations.authorize` 复验访问权限。示例默认使用内存，跨进程恢复需使用共享持久化存储。
 
@@ -141,7 +161,7 @@ node examples/task-ui/server.mjs
 环境要求 **Node.js 24.9+**（离线归档与 SHA-256 见[分发说明](docs/distribution.md#中文说明)，按层子路径导入见[架构设计](docs/architecture.md)）：
 
 ```sh
-npm install --save-exact @yuhangwu97/dsh-app-sdk@0.6.0
+npm install --save-exact @yuhangwu97/dsh-app-sdk@0.7.0
 npx --no-install dsh-app dev
 ```
 
@@ -323,7 +343,7 @@ npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}' 
 
 ### 3. 从业务接入到本地调试
 
-安装 npm 包后，在可信的本地模块中默认导出 `{ app, session }`，执行 `npx --no-install dsh-app dev ./debug.mjs` 即可[调试自己的应用](docs/dev-tools.md)。运行仓库示例时，在 [v0.6.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.6.0) 根目录依次执行 `npm ci --ignore-scripts` 和 `npm run build`。
+安装 npm 包后，在可信的本地模块中默认导出 `{ app, session }`，执行 `npx --no-install dsh-app dev ./debug.mjs` 即可[调试自己的应用](docs/dev-tools.md)。运行仓库示例时，在 [v0.7.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0) 根目录依次执行 `npm ci --ignore-scripts` 和 `npm run build`。
 
 | 目标 | 最短接入方式 | 示例 |
 | --- | --- | --- |

@@ -1,6 +1,6 @@
 # 页面刷新后继续查看后台任务
 
-服务端安装 [SDK v0.6.0](quickstart.zh-CN.md)，前端可使用同版的[独立客户端](light-client.md)或完整 SDK 的 `/client` 入口。用 Node.js 24.9+ 在 [v0.6.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.6.0) 根目录启动[本地服务](../examples/task-ui/server.mjs)。
+服务端安装 [SDK v0.7.0](quickstart.zh-CN.md)，前端可使用同版的[独立客户端](light-client.md)或完整 SDK 的 `/client` 入口。用 Node.js 24.9+ 在 [v0.7.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0) 根目录启动[本地服务](../examples/task-ui/server.mjs)。
 
 ```sh
 npm ci --ignore-scripts
@@ -53,7 +53,7 @@ for await (const state of task.watch({ signal })) {
 
 ## followApproval
 
-网关和客户端都升级到 v0.6.0 后，可跨审批阶段跟踪原单。默认的 `watch` 仍在待审批时结束。设置 `followApproval: true` 后，申请人可持续观察同一个任务号。React 和 Vue 的 `useDshTask` 也接受该选项。审批人通过独立的 [app.resume](tool-approval.md#appresume) 操作，浏览器订阅只能读取任务状态。
+网关和客户端都升级到 v0.7.0 后，可跨审批阶段跟踪原单。默认的 `watch` 仍在待审批时结束。设置 `followApproval: true` 后，申请人可持续观察同一个任务号。React 和 Vue 的 `useDshTask` 也接受该选项。审批人通过独立的 [app.resume](tool-approval.md#appresume) 操作，浏览器订阅只能读取任务状态。
 
 ```ts
 const task = client.tasks.open(savedTaskId)

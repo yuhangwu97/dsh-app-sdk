@@ -8,7 +8,7 @@ Use Node.js 24.9+ and npm. Skip the first command in an existing project. For of
 
 ```sh
 npm init -y
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.6.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.7.0
 ```
 
 ## 2. Save the server

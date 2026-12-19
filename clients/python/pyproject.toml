@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dsh-app-sdk"
-version = "0.6.0"
+version = "0.7.0"
 description = "Python workflows, knowledge ingestion and HTTP/SSE for enterprise agents on DeepSeek Harness"
 readme = "README.md"
 license = "MIT"

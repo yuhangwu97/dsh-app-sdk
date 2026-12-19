@@ -4,9 +4,11 @@
 
 ## Choose a runtime
 
-These examples target the **v0.6.0 source tag**. The SDK, [standalone browser client](light-client.en.md) and Python source use v0.6.0. Install Python from source and use the Go module tag v0.4.0. Check [distribution](distribution.md) for each package. The `/v1` path identifies the HTTP contract independently of package versions.
+These examples target the **v0.7.0 source tag**. The SDK, [standalone browser client](light-client.en.md) and Python source use v0.7.0. Install Python from source and use the Go module tag v0.4.0. Check [distribution](distribution.md) for each package. The `/v1` path identifies the HTTP contract independently of package versions.
 
-Enable `conversations` on a v0.6.0 preset app for interactive questions, conversation recovery and approval receipts. The TypeScript client uses [POST /v1/conversations](conversations.openapi.json). See the [refund example](refund.en.md). Existing Go and Python methods continue to use `POST /v1/app` for composed turns.
+The [office preset](business.en.md) adds eight queries and seven approval-backed actions on the v0.7.0 server. TypeScript, Go and Python callers use their existing `POST /v1/app` methods across all six domains. The gateway holds business credentials, checks access and handles review by a separate authorized user.
+
+Enable `conversations` on a v0.7.0 preset app for interactive questions, conversation recovery and approval receipts. The TypeScript client uses [POST /v1/conversations](conversations.openapi.json). See the [refund example](refund.en.md). Existing Go and Python methods continue to use `POST /v1/app` for composed turns.
 
 | Client | Minimum runtime | JSON for one composed turn | SSE for one composed turn |
 | --- | --- | --- | --- |
@@ -60,9 +62,11 @@ The original six operations keep their existing response types and progress call
 
 ## 中文说明
 
-**版本选择**。主包、[独立客户端](light-client.md)和 Python 源码使用 v0.6.0，Go 使用模块标签 v0.4.0，Python 从源码安装。各语言发布状态见[分发记录](distribution.md#中文说明)。原有六项网关操作继续使用既有方法、结果和进度回调。组合入口仍使用 `POST /v1/app`。
+**版本选择**。主包、[独立客户端](light-client.md)和 Python 源码使用 v0.7.0，Go 使用模块标签 v0.4.0，Python 从源码安装。各语言发布状态见[分发记录](distribution.md#中文说明)。原有六项网关操作继续使用既有方法、结果和进度回调。组合入口仍使用 `POST /v1/app`。
 
-**会话扩展**。在 v0.6.0 的预设应用中启用 `conversations` 后，TypeScript 客户端可以经 [POST /v1/conversations](conversations.openapi.json) 处理追问、恢复会话并读取审批回执。见[完整退款示例](refund.md)。Go 与 Python 的组合应用入口继续调用 `/v1/app`。
+**办公智能体**。v0.7.0 服务端在 [office 预设](business.md)中提供八个查询和七个审批写操作。TypeScript、Go 和 Python 客户端沿用 `POST /v1/app` 访问六个业务场景。网关持有业务凭据、校验权限，并由另一位获权用户审批。
+
+**会话扩展**。在 v0.7.0 的预设应用中启用 `conversations` 后，TypeScript 客户端可以经 [POST /v1/conversations](conversations.openapi.json) 处理追问、恢复会话并读取审批回执。见[完整退款示例](refund.md)。Go 与 Python 的组合应用入口继续调用 `/v1/app`。
 
 **本机体验**。按[上方命令](#verify-a-checkout)启动服务，另开终端选择 Go、Python 同步或 Python 异步示例。每次仅发送一次请求，默认显示事件，加 `--json` 直接获取结果。示例使用本机回环服务和脚本模型，预期得到七天退货政策。审批、工具和引用需要另行配置。
 

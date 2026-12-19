@@ -1,12 +1,12 @@
 # React and Vue chat components
 
-Use [createTaskClient and useDshTask](task-client.en.md) to restore or cancel tasks after a page reload. In v0.6.0, enable [followApproval](task-client.en.md#followapproval) to keep tracking a task through approval.
+Use [createTaskClient and useDshTask](task-client.en.md) to restore or cancel tasks after a page reload. In v0.7.0, enable [followApproval](task-client.en.md#followapproval) to keep tracking a task through approval.
 
 Use a [browser client](composed-app.en.md#createclient) with a ready-made view or build your own. The factories accept your framework instance. The HTTP client works without either framework. The factories are available from [SDK v0.4.0](quickstart.md).
 
 ## Local demo
 
-Run the following commands at the root of a [v0.6.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.6.0).
+Run the following commands at the root of a [v0.7.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0).
 
 ```sh
 npm ci --ignore-scripts
@@ -66,7 +66,7 @@ For custom controls call `useDshChat({ client, thread })` inside React or Vue se
 
 ## Persistent chat and follow-up forms
 
-**New in v0.6.0.** Use the v0.6.0 gateway and client together. Try the [refund example](refund.en.md). Enable `conversations` on a preset app and mount `app.handler`. Pass a stable, authorized `thread` and omit `query`. Without `persist`, the original streaming and local message behavior remains unchanged.
+**New in v0.6.0.** Use the v0.7.0 gateway and client together. Try the [refund example](refund.en.md). Enable `conversations` on a preset app and mount `app.handler`. Pass a stable, authorized `thread` and omit `query`. Without `persist`, the original streaming and local message behavior remains unchanged.
 
 ```ts
 const client = createClient({

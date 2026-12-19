@@ -1,21 +1,32 @@
 # Integration quickstart
 
+**New in v0.7.0** · [Office agents](business.en.md) connect HR, finance, inventory, procurement, sales and support through one `createApp` call. Select from eight queries and seven actions requiring approval.
+
 **New in v0.6.0** · [Complete a refund](refund.en.md) using a single [preset app](app-presets.en.md), [interactive questions and forms](chat-ui.en.md#persistent-chat-and-follow-up-forms), [conversation recovery](refund.en.md#clientconversations), [approval receipts](task-client.en.md#followapproval) and [generated React or Vue components](openapi-tools.en.md#generate-react-and-vue-views).
 
-Use the v0.6.0 gateway with its `/client` entry or the matching [standalone client](light-client.en.md). Existing v0.5.0 applications can keep using their original interfaces.
+Use the v0.7.0 gateway with its `/client` entry or the matching [standalone client](light-client.en.md). Existing v0.5.0 applications can keep using their original interfaces.
 
-## Try v0.6.0 with npm
+## Try v0.7.0 with npm
 
-To connect to an existing gateway, run `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.6.0/yuhangwu97-dsh-app-client-0.6.0.tgz` in the frontend project and follow the [client guide](light-client.en.md). The commands below install the full SDK on the server.
+To connect to an existing gateway, run `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.7.0/yuhangwu97-dsh-app-client-0.7.0.tgz` in the frontend project and follow the [client guide](light-client.en.md). The commands below install the full SDK on the server.
 
 Use Node.js 24.9+ in an existing npm project. In an empty directory, run `npm init -y` first.
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.6.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.7.0
 npx --no-install dsh-app dev
 ```
 
 Open the printed loopback URL and click **运行应用** to inspect the tool call, policy citation and reply for order A41. The demo uses synthetic data and a scripted model without a key. Press Ctrl+C to stop. To [inspect your own app](dev-tools.en.md), pass a trusted local module.
+
+Generate an office agent in a new directory. Sample sessions, a simulated gateway and a scripted model are included. Approval reduces stock from 12 to 10.
+
+```sh
+npx --no-install dsh-app init office travel-agent
+cd travel-agent
+npm install --ignore-scripts
+npm start
+```
 
 | Next step | Where to start |
 | --- | --- |
@@ -29,7 +40,7 @@ Existing `mode` applications and manually claimed tasks keep their APIs. Go and 
 
 ## Run the order assistant from source
 
-Use Node.js 24.9+ in a [v0.6.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.6.0). The example uses synthetic data and a local scripted response. It needs no model key, database or Docker.
+Use Node.js 24.9+ in a [v0.7.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0). The example uses synthetic data and a local scripted response. It needs no model key, database or Docker.
 
 ```sh
 npm ci --ignore-scripts
@@ -132,10 +143,10 @@ The following paths are alternatives to the ZIP. Already running the workbench? 
 
 ### TypeScript
 
-Install `@yuhangwu97/dsh-app-sdk@0.6.0` directly from [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.6.0) in an existing npm project. In a fresh directory run `npm init -y` first. Offline archives and checksums are listed in [distribution](distribution.md).
+Install `@yuhangwu97/dsh-app-sdk@0.7.0` directly from [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.7.0) in an existing npm project. In a fresh directory run `npm init -y` first. Offline archives and checksums are listed in [distribution](distribution.md).
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.6.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.7.0
 ```
 
 For in-process search, save the following as `demo.mjs`. Running `node demo.mjs` should print the seven-day return policy. [Node.js API](node-api.md)
@@ -159,7 +170,7 @@ If you download the workspace ZIP or an offline TGZ instead of installing from n
 
 ## Start from a template
 
-Once the parent project has the 0.6.0 SDK installed, use the CLI to create the same project as the ZIP. Choose a directory that does not yet exist.
+Once the parent project has the 0.7.0 SDK installed, use the CLI to create the same project as the ZIP. Choose a directory that does not yet exist.
 
 ```sh
 npx --no-install dsh-app init enterprise my-service
