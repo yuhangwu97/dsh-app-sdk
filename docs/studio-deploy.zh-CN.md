@@ -36,6 +36,7 @@ docker compose --env-file .studio/config.env ps
 
 | 字段 | 配置与核验 |
 | --- | --- |
+| [knowledgeSources](#external-knowledge) | 从 Dify 或 RAGFlow 绑定已有数据集。使用应用 ID 和员工 ID 分别限制应用与读者 |
 | [queue](queue.zh-CN.md) | 配置独立的 `queue.key` 和 `recovery`，每个密钥单独执行一次 `openssl rand -hex 32`。多个消费者共享同一企业的 PostgreSQL 工作流存储，启动后核查[积压与死信](operations.zh-CN.md) |
 | [connectors](connector-market.zh-CN.md) | 仅在服务端填写连接器数组和授权范围，部署后到市场批准使用。PostgreSQL 视图需宿主注入专用只读池 |
 | [vectors](vectors.zh-CN.md) | `{"provider":"local","mode":"hybrid"}` 在本机使用词项哈希。语义模型需指定受信地址、密钥、模型及维度，评估资料出域和独立费用 |
@@ -44,6 +45,36 @@ docker compose --env-file .studio/config.env ps
 | [webhooks](webhooks.zh-CN.md) | 按指南填写 `sources` 和 `targets`。反向代理须保留签名头和原始正文，将 `/api/webhooks/` 转到员工服务 |
 
 部署脚本在两个服务监听成功后启动后台任务，收到 SIGTERM 时停止。若自行集成 `createStudioHost`，在租户参数中传 `vectors`、`queue`、`connectors`、`studio.recovery`、`schedules` 和 `webhooks`，调用 `const stop = host.startWorkers()`，关闭数据库前 `await stop()`。禁用配置前先暂停任务和端点，核对在途请求。已有数据使用原检查点存储，升级前备份，避免新旧版本交替写入。
+
+<a id="external-knowledge"></a>
+## 用已有 Dify 或 RAGFlow 数据集发布制度问答
+
+此功能随当前源码提供。使用包含本次改造的企业项目包，或在已安装依赖的源码目录运行 `npm run build`、`node dist/cli.js init enterprise ./policy-workspace` 生成新项目。保留该项目内的 SDK 压缩包。不要直接用旧工作区的同版本发布包替换。
+
+在生产模式下将以下字段合入服务端挂载的 `.studio/sessions.json`。只使用受信 HTTPS 服务根地址，可带反向代理前缀，去掉 `/v1` 或 `/api/v1` 后缀。服务端凭据应只读，限制网络出口。不要将私有配置上传到画布或提交到仓库。
+
+```json
+{
+  "knowledgeSources": [
+    {
+      "ref": "staff-policy", "name": "员工制度", "revision": 1,
+      "apps": ["policy"], "provider": "dify",
+      "baseURL": "https://kb.example.org", "datasetId": "staff",
+      "apiKey": "<dataset-read-key>", "scope": "dataset",
+      "readers": ["employee-17"]
+    }
+  ]
+}
+```
+
+1. `apps` 使用已安装应用的 ID。`readers` 使用映射后的本地成员 ID，每人还需在 `grants` 中获准访问这个应用。`scope: "dataset"` 表示每个列出的读者可看整个数据集。Dify 只支持这种登记方式，混合权限资料请先按授权分库。
+2. 整库使用 RAGFlow 时改 `provider`、服务根地址、凭据与数据集。需要文档限制时，设置 `"provider": "ragflow", "scope": "documents"`，删除 `readers`，换成 `"grants": [{"user":"employee-17","documents":["doc-1","doc-2"]}]`。每个成员填 1–100 个文档 ID。知识源内的授权与顶层应用授权同时生效。服务端在检索前限定范围，在交付前再次校验。详见[供应商适配](knowledge-providers.zh-CN.md)。
+3. 部署后在市场安装「制度问答」，应用 ID 用 `policy`。进入编排，选择「切换为受保护知识问答」，确认替换画布，选择来源，保存并发布。该节点须独立运行，不能导出为跨租户模板。画布预览不访问上游。实际问答在员工入口运行，使用当前已配置的模型并产生相应费用，返回答案和经校验的引用。
+4. 更换服务、数据集或授权配置时递增 `revision`，更新部署并重新发布。旧发布版本绑定来源摘要，变更后会拒绝运行。同权限密钥轮换不改变绑定。需要动态授权时，由宿主实现 [Knowledge 适配器](rag.md) 和 [注册表](app-presets.md)，交给 `studio.knowledgeRegistry`。
+5. 发布前必须选中已授权给该应用的模型。切换企业默认模型、修改网关地址或应用范围会使旧的受保护版本停止服务。核对接收资料的模型和员工授权后重新发布。自定义 `StudioProvider` 要用于受保护问答，须提供 `knowledgeBinding(app)`，对无权限的应用返回 `null`，对获准应用返回稳定的路由和策略标识。请勿使用密钥作为标识。
+6. 使用[单平台诊断](production-access.md#diagnose-a-single-deployment)核对专用凭据的允许和拒绝结果，再分别用有权和无权的员工登录应用。Dify 输入上限为 250 个 Unicode 码点。一次普通远程问答会先检索、生成一次、答复前复核、提交前再复核，只有搜索能力的来源通常收到三次检索。重排导致旧片段消失时也会拒绝交付。
+
+仅需体验界面时，在构建过的源码仓库运行 `node dist/cli.js console --studio`，到管理端安装 ID 为 `policy` 的应用，按第 3 步选择「员工制度（本机演示）」。员工提问“差旅报销”时，本机示例从已有资料中摘录文本并显示引用，不调用外部模型或知识库。
 
 ## access
 

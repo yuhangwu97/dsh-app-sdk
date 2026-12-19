@@ -12,5 +12,7 @@ export {
   type AuditRecord,
 } from './audit.js'
 export * from './governance.js'
+export { createKnowledgeRegistry } from './resources.js'
+export type { KnowledgeRegistry } from '../contracts/resources.js'
 export * from './otel.js'
 export * from './office-identity.js'

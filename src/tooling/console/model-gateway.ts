@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
 import type { ModelUsage } from '../../contracts/model.js'
@@ -16,6 +17,7 @@ const fields = {
   timeoutMs: z.int().min(100).max(120000).default(30000),
   maxOutputTokens: z.int().min(1).max(16000).default(2048),
   maxConcurrent: z.int().min(1).max(256).default(4),
+  knowledgeJsonMode: z.boolean().optional(),
 }
 const route = z.discriminatedUnion('protocol', [
   z.strictObject({ ...fields, protocol: z.literal('deepseek') }),
@@ -95,11 +97,16 @@ function bind(tenant: string, config: Route): StudioProvider {
   const endpoint = config.protocol === 'deepseek' ? 'https://api.deepseek.com/chat/completions'
     : config.baseURL.replace(/\/+$/, '') + '/chat/completions'
   const field = config.protocol === 'deepseek' ? 'max_tokens' : config.tokenField
+  const jsonMode = config.knowledgeJsonMode ?? (config.protocol === 'deepseek')
+  const routeIdentity = createHash('sha256').update(JSON.stringify([
+    tenant, config.protocol, new URL(endpoint).href, model, jsonMode, apps?.toSorted(), config.responseModels?.toSorted(),
+  ])).digest('hex')
   let active = 0
 
   const provider: StudioProvider = {
     id, name, model, rates: Object.freeze(rates),
-    async execute({ principal, app, instruction, input, signal: caller, checkAccess }) {
+    knowledgeBinding: app => apps && !apps.includes(app) ? null : routeIdentity,
+    async execute({ principal, app, instruction, input, signal: caller, checkAccess, responseFormat }) {
       if (principal.tenant !== tenant || (apps && !apps.includes(app))) throw new AppError('DENIED')
       if (caller.aborted) throw new AppError('ABORTED')
       if (active >= maxConcurrent) throw new AppError('TENANT_BUSY')
@@ -121,6 +128,7 @@ function bind(tenant: string, config: Route): StudioProvider {
           headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' },
           body: JSON.stringify({
             model, stream: false, [field]: maxOutputTokens,
+            ...(responseFormat === 'knowledge' && jsonMode && { response_format: { type: 'json_object' } }),
             messages: [{ role: 'system', content: instruction }, { role: 'user', content: input }],
           }),
         })

@@ -22,6 +22,25 @@ For local Docker deployment, use `npm run deploy`. Run `npm run setup` first to 
 
 Configure [OIDC](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/sso/), employee grants, [application API keys](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/api-keys/) and [provider routes](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/model-gateway/) in the protected `.studio/sessions.json`. Deploy and select the tenant model. Redeployment replaces the service and ends browser sessions.
 
+## 直接接入已有知识库 · Dify and RAGFlow
+
+在内存演示的应用市场安装「制度问答」，应用 ID 填 `policy`。在「Agent 编排」切换为受保护知识问答，选择员工制度样例并发布。在发布中心打开员工页，使用演示成员询问“差旅报销”，检查引用。演示只摘录本机资料。
+
+生产部署使用 `npm run setup` 生成的私有 `.studio/sessions.json`。沿用已配置的身份映射、员工应用授权与模型路由。在顶层 `knowledgeSources` 数组中登记来源。下例的 `employee-17` 须是映射后的成员 ID，填入的每个读者都能阅读完整数据集。密钥仅保存在服务端。需要限制文档时，使用 RAGFlow 的文档授权方式。
+
+```json
+{
+  "knowledgeSources": [{
+    "ref": "staff-policy", "name": "员工制度", "revision": 1,
+    "apps": ["policy"], "provider": "dify", "baseURL": "https://kb.example.org",
+    "datasetId": "staff", "apiKey": "<read-only-key>",
+    "scope": "dataset", "readers": ["employee-17"]
+  }]
+}
+```
+
+For RAGFlow, replace the provider, endpoint, dataset and key. For document-level grants, choose `"scope": "documents"` and replace `readers` with `"grants": [{"user":"employee-17","documents":["doc-1"]}]`. Use a trusted HTTPS root without an API version suffix. Confirm the default model is authorized to receive the retrieved passages. Increment `revision` after changing the source or policy, redeploy and republish. The designer preview is local. A published app uses the employee's permissions and can incur provider charges.
+
 ## 异步处理申请 · Async requests
 
 在 `npm run studio` 中发布「申请金额分流」为 `intake`。管理员从[任务队列](https://yuhangwu97.github.io/dsh-app-sdk/docs/queue/)为 `yan` 提交 `{"amount":1800}`，按请求号到[可观测性中心](https://yuhangwu97.github.io/dsh-app-sdk/docs/operations/)查看结果。接入真实制度和单据请参阅[文档导入](https://yuhangwu97.github.io/dsh-app-sdk/docs/library-import/)与[企业连接器](https://yuhangwu97.github.io/dsh-app-sdk/docs/connector-market/)。

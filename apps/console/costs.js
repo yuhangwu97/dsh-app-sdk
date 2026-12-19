@@ -16,7 +16,7 @@ export function costs({ state, admin, node, button, edit, table, icon }) {
     const { inputPerMillion, outputPerMillion, cachedInputPerMillion } = p.rates
     const select = button('设为默认', () => edit('切换企业默认模型', [
       node('p', '', '将本企业所有已发布应用的 Agent 步骤切换到 ' + p.name + ' · ' + p.model + '。未获此路由授权的应用将无法执行 Agent 步骤。'),
-      node('p', 'muted', '切换将中止在途应用的后续执行。已发出的模型请求仍可能计费。'),
+      node('p', 'muted', '切换将中止在途应用的后续执行。已发出的模型请求仍可能计费。受保护知识问答需要重新发布后才能使用新模型。'),
     ], () => ({ type: 'provider', id: p.id }), '确认切换'), 'compact')
     select.disabled = state.policy.paused
     cards.append(box('panel cost-route' + (p === active ? ' chosen' : ''),

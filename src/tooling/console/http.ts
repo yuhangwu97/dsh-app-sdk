@@ -11,6 +11,7 @@ import { createEnterpriseConsole, type EnterpriseConsole } from './console.js'
 import { memoryCheckpointStore } from '../../orchestration/checkpoint.js'
 import { createPublishedAppHandler } from './published.js'
 import { markdownKnowledge } from '../../knowledge/adapters/memory.js'
+import { createKnowledgeRegistry } from '../../governance/resources.js'
 import type { Passage } from '../../contracts/knowledge.js'
 import type { StudioProvider } from './cost.js'
 import type { StudioOptions } from './studio.js'
@@ -321,11 +322,17 @@ function demoProvider(compact: boolean): StudioProvider {
   return {
     id: compact ? 'compact' : 'echo', name: compact ? '本机简报' : '本机回显',
     model: compact ? 'compact-demo' : 'echo-demo', demo: true,
+    knowledgeBinding: () => compact ? 'compact' : 'echo',
     rates: { inputPerMillion: compact ? 1 : 2, outputPerMillion: compact ? 3 : 6 },
-    execute({ instruction, input }) {
-      const text = compact
+    execute({ instruction, input, responseFormat }) {
+      let text = compact
         ? '[本机演示 · 截取前 80 字，未调用模型] ' + Array.from(input).slice(0, 80).join('')
         : '[本机演示 · 提示词回显，未调用模型] ' + instruction + '\n' + input
+      if (responseFormat === 'knowledge') {
+        // The built-in demo quotes an authorized passage. It never calls a model or an external service.
+        const [first] = JSON.parse(input.slice(input.lastIndexOf('\n') + 1)).passages
+        text = JSON.stringify({ answer: '[本机演示 · 原文摘录，未调用模型] ' + first.text, citations: [first.number] })
+      }
       const inputTokens = Array.from(instruction + input).length
       const outputTokens = Array.from(text).length
       return { text, usage: { inputTokens, outputTokens, totalTokens: inputTokens + outputTokens, cacheReadTokens: 0 } }
@@ -339,6 +346,9 @@ function demoStudio(tenant: string, previewDocuments: Passage[]): StudioOptions 
     knowledge.upsert({ tenant, id: doc.id, revision: doc.revision, markdown: doc.text })
   return {
     recovery: true, previewDocuments, knowledge, extensions: demoExtensions(),
+    knowledgeRegistry: createKnowledgeRegistry({ tenant, sources: [{
+      ref: 'staff-policy', name: '员工制度（本机演示）', revision: 1, apps: ['policy'], knowledge,
+    }] }),
   }
 }
 

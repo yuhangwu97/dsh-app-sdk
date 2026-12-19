@@ -8,6 +8,25 @@ const input = byId('input')
 const output = byId('output')
 const status = byId('status')
 const receipt = byId('receipt')
+const citations = byId('citations')
+const citationList = byId('citation-list')
+function showCitations(entries) {
+  citationList.replaceChildren()
+  if (Array.isArray(entries)) {
+    for (const entry of entries) {
+      if (typeof entry?.id !== 'string' || !entry.id.trim() ||
+          typeof entry.revision !== 'string' || !entry.revision.trim()) continue
+      const row = document.createElement('li')
+      const id = document.createElement('bdi')
+      const revision = document.createElement('bdi')
+      id.textContent = entry.id
+      revision.textContent = entry.revision
+      row.append(id, ' · 资料版本 ', revision)
+      citationList.append(row)
+    }
+  }
+  citations.hidden = !citationList.childElementCount
+}
 function showReceipt(requestId, revision) {
   const id = document.createElement('code')
   id.textContent = requestId
@@ -44,7 +63,7 @@ const states = {
   expired: ['断点已过期', '该断点无法继续。请先联系管理员核对已执行的外部操作。'],
 }
 const messages = {
-  INVALID_INPUT: '请检查输入内容和企业 ID。',
+  INVALID_INPUT: '请检查输入内容和企业 ID。使用 Dify 知识库时，请把问题缩短到 250 个字符以内。',
   DENIED: '请确认账号可访问该企业和应用，且企业、应用和发布版本均可用。',
   REVISION_CONFLICT: '本次请求与已有记录冲突，请先按请求号确认原结果。',
   NOT_CONFIGURED: '该应用缺少服务端配置，请联系企业管理员。',
@@ -57,7 +76,7 @@ const messages = {
   MISSING_RECEIPT: '模型缺少用量回执，可能已计费。请先按请求号核对，勿重复提交。',
   ABORTED: '调用超时或中止，已发出的请求仍可能计费。请先按请求号核对。',
 }
-const kinds = { map: '变量映射', agent: 'Agent', plugin: '插件', retrieve: '检索', branch: '分支', team: '多 Agent', subflow: '子流程', review: '人工复核' }
+const kinds = { map: '变量映射', agent: 'Agent', plugin: '插件', retrieve: '检索', knowledgeAnswer: '受保护知识问答', branch: '分支', team: '多 Agent', subflow: '子流程', review: '人工复核' }
 
 byId('app').textContent = app
 document.title = app + ' · 企业应用'
@@ -70,6 +89,7 @@ function reset() {
   output.className = ''
   receipt.textContent = review.textContent = ''
   review.hidden = true
+  showCitations()
   trace.replaceChildren()
   token.value = input.value = original.value = ''
   setMode('')
@@ -117,6 +137,7 @@ byId('run').onsubmit = async event => {
   status.textContent = checkpoint === 'status' ? '查询中' : '运行中'
   output.textContent = checkpoint === 'status' ? '正在读取断点…' : '正在执行当前发布版本…'
   review.hidden = true
+  showCitations()
   trace.replaceChildren()
   showReceipt(requestId)
   try {
@@ -164,7 +185,8 @@ byId('run').onsubmit = async event => {
     output.textContent = result.output
     trace.replaceChildren(...result.trace.map(step => {
       const li = document.createElement('li')
-      li.textContent = step.label + ' · ' + (kinds[step.kind] || step.kind)
+      const kind = kinds[step.kind] || step.kind
+      li.textContent = step.label === kind ? kind : step.label + ' · ' + kind
       return li
     }))
     if (result.approvalId) {
@@ -172,6 +194,7 @@ byId('run').onsubmit = async event => {
       review.hidden = false
     }
     showReceipt(requestId, result.revision)
+    showCitations(result.citations)
   } catch {
     status.className = 'error'
     status.textContent = '结果未知'

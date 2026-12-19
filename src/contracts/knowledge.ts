@@ -9,6 +9,10 @@ export interface Passage {
 }
 
 export interface Knowledge {
+  /** Require a verified source manifest before reopening a saved knowledge answer. */
+  readonly revalidateHistory?: true
+  /** Stable identity of the source and its authorization scope for history revalidation. */
+  readonly bindingId?: string
   /** Optional direct reload by source ID. Enforce the same permissions as search. */
   reload?(ids: readonly string[], who: Principal): Promise<Passage[]>
   search(query: string, who: Principal, limit?: number): Promise<Passage[]>

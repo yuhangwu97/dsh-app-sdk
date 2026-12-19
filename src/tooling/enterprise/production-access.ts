@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
 import { z } from 'zod'
+import { AppError } from '../../contracts/errors.js'
 import { retrieveRagRows } from '../../knowledge/adapters/rag.js'
 import { readResponse } from '../../runtime/response-json.js'
+import { targetURL } from './production-reliability.js'
 
 const id = z
   .string()
@@ -184,6 +186,20 @@ const dataset = target
 export const externalKnowledgeSchema = z.strictObject({ dify: dataset, ragflow: dataset })
 export type ExternalKnowledgeCheck = z.input<typeof externalKnowledgeSchema>
 
+const providers = ['dify', 'ragflow'] as const
+type Provider = (typeof providers)[number]
+type ProviderCheck = { passed: boolean; metrics: { reads: number; denied: number } }
+
+export const externalKnowledgeDiagnosticSchema = z.strictObject({
+  provider: z.enum(providers),
+  config: dataset.refine((c) => targetURL.safeParse(c.baseURL).success),
+})
+export type ExternalKnowledgeDiagnosticInput = z.input<typeof externalKnowledgeDiagnosticSchema>
+export type ExternalKnowledgeDiagnosticResult = ProviderCheck & { scope: 'single-provider' } & (
+  | { provider: 'dify'; unverifiedProvider: 'ragflow' }
+  | { provider: 'ragflow'; unverifiedProvider: 'dify' }
+)
+
 // Do not turn an empty search, an expired key, or a backend error into an ACL pass.
 // A trusted translation at the provider boundary can normalize product-specific denials.
 const refused = z.union([
@@ -195,6 +211,81 @@ const refused = z.union([
   }),
 ])
 
+async function checkProvider(
+  provider: Provider,
+  config: z.output<typeof dataset>,
+  signal: AbortSignal,
+): Promise<ProviderCheck> {
+  const metrics = { reads: 0, denied: 0 }
+  const failed = { passed: false, metrics }
+  const { baseURL, apiKey, restrictedApiKey, control, timeoutMs } = config
+
+  async function request(doc: z.output<typeof target>, key: string) {
+    signal.throwIfAborted()
+    return retrieveRagRows(
+      provider,
+      {
+        baseURL: root(baseURL),
+        datasetId: doc.datasetId,
+        apiKey: key,
+        maxResponseBytes: 2 * 1024 * 1024,
+      },
+      doc.query,
+      5,
+      AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
+    )
+  }
+
+  async function positive(doc: z.output<typeof target>, key: string) {
+    const response = await request(doc, key)
+    if (!response.ok) {
+      await response.response.body?.cancel()
+      throw Error()
+    }
+    if (
+      !response.rows
+        .slice(0, 5)
+        .some(
+          (row) =>
+            row.documentId === doc.documentId && 'sha256:' + hash(row.content) === doc.revision,
+        )
+    )
+      throw Error()
+    metrics.reads++
+  }
+
+  try {
+    await positive(config, apiKey)
+    await positive(control, restrictedApiKey)
+    const negative = await request(config, restrictedApiKey)
+    if (negative.ok) return failed
+    const data = await readResponse(negative.response, 65536)
+    if (negative.response.status !== 403 || !refused.safeParse(data).success) return failed
+    metrics.denied++
+    // A key revoked during the negative case must not count as dataset isolation.
+    await positive(control, restrictedApiKey)
+    return { passed: true, metrics }
+  } catch {
+    return failed
+  }
+}
+
+/** Check one deployment-owned HTTPS target and report the scope of the evidence. */
+export async function diagnoseExternalKnowledge(
+  input: ExternalKnowledgeDiagnosticInput,
+  signal: AbortSignal,
+): Promise<ExternalKnowledgeDiagnosticResult> {
+  const parsed = externalKnowledgeDiagnosticSchema.safeParse(input)
+  if (!parsed.success)
+    throw new AppError('INVALID_INPUT', 'Invalid external knowledge diagnostic configuration')
+  const { provider, config } = parsed.data
+  const { passed, metrics } = await checkProvider(provider, config, signal)
+  const result = { scope: 'single-provider' as const, passed: passed && !signal.aborted, metrics }
+  return provider === 'dify'
+    ? { ...result, provider, unverifiedProvider: 'ragflow' }
+    : { ...result, provider, unverifiedProvider: 'dify' }
+}
+
 /** Check actual upstream credentials against a protected dataset and a separate control dataset. */
 export async function checkExternalKnowledge(
   input: ExternalKnowledgeCheck,
@@ -204,49 +295,11 @@ export async function checkExternalKnowledge(
   const failed = { passed: false, metrics }
   try {
     const config = externalKnowledgeSchema.parse(input)
-    for (const provider of ['dify', 'ragflow'] as const) {
-      const c = config[provider]
-      async function request(doc: z.output<typeof target>, apiKey: string) {
-        signal.throwIfAborted()
-        return retrieveRagRows(
-          provider,
-          {
-            baseURL: root(c.baseURL),
-            datasetId: doc.datasetId,
-            apiKey,
-            maxResponseBytes: 2 * 1024 * 1024,
-          },
-          doc.query,
-          5,
-          AbortSignal.any([signal, AbortSignal.timeout(c.timeoutMs)]),
-        )
-      }
-      async function positive(doc: z.output<typeof target>, apiKey: string) {
-        const response = await request(doc, apiKey)
-        if (!response.ok) {
-          await response.response.body?.cancel()
-          throw Error()
-        }
-        if (
-          !response.rows
-            .slice(0, 5)
-            .some(
-              (row) =>
-                row.documentId === doc.documentId && 'sha256:' + hash(row.content) === doc.revision,
-            )
-        )
-          throw Error()
-        metrics[provider === 'dify' ? 'difyReads' : 'ragflowReads']++
-      }
-      await positive(c, c.apiKey)
-      await positive(c.control, c.restrictedApiKey)
-      const negative = await request(c, c.restrictedApiKey)
-      if (negative.ok) return failed
-      const data = await readResponse(negative.response, 65536)
-      if (negative.response.status !== 403 || !refused.safeParse(data).success) return failed
-      metrics[provider === 'dify' ? 'difyDenied' : 'ragflowDenied']++
-      // A key revoked during the negative case must not count as dataset isolation.
-      await positive(c.control, c.restrictedApiKey)
+    for (const provider of providers) {
+      const result = await checkProvider(provider, config[provider], signal)
+      metrics[`${provider}Reads`] = result.metrics.reads
+      metrics[`${provider}Denied`] = result.metrics.denied
+      if (!result.passed) return failed
     }
     signal.throwIfAborted()
     return { passed: true, metrics }

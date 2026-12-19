@@ -6,8 +6,9 @@ import { flowSteps } from './studio.js'
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
 const name = z.string().trim().min(1).max(100).regex(/^[^\p{C}]+$/u)
 const version = z.int().positive()
+const portableSteps = flowSteps.refine((steps): boolean => steps.every(step => step.kind !== 'knowledgeAnswer'))
 const template = z.strictObject({
-  format: z.literal('dsh.studio/1'), name, steps: flowSteps,
+  format: z.literal('dsh.studio/1'), name, steps: portableSteps,
 })
 const checksum = (item: z.infer<typeof template>) =>
   createHash('sha256').update(JSON.stringify(item)).digest('hex')
@@ -36,7 +37,7 @@ export const templateActions = [
   z.strictObject({ type: z.literal('importTemplate'), version, id, packet: z.union([
     packet,
     // A direct export from the existing canvas carries no checksum. Always import as a new draft.
-    z.strictObject({ id, template: id, steps: flowSteps })
+    z.strictObject({ id, template: id, steps: portableSteps })
       .transform(flow => packStudioTemplate({ name: flow.id, steps: flow.steps })),
   ]) }),
   z.strictObject({ type: z.literal('shareTemplate'), version, id, recipient: id, enabled: z.boolean() }),

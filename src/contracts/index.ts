@@ -11,6 +11,7 @@ export {
   type SyncRecord,
   type SyncMetadataReader,
 } from './knowledge.js'
+export type { KnowledgeRegistry } from './resources.js'
 export type { Model, ModelUsage, ModelRequest, Step, Script } from './model.js'
 export type { Plugin } from './plugin.js'
 export type { RunStatus, RunTrace, TraceSink, TokenRates } from './trace.js'

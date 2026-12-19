@@ -7,6 +7,7 @@ import type { BusinessTool } from '../contracts/tool.js'
 import { createAppContext, type AppContextOptions } from './production-context.js'
 import { markdownKnowledge } from '../knowledge/adapters/memory.js'
 import { answerWithContext } from '../knowledge/answer.js'
+import { bindHistoryEvidence, historyKnowledge, resultEvidence, type KnowledgeEvidence } from '../knowledge/evidence.js'
 import {
   createToolApprovals, type PendingApproval, type ToolApprovalOptions,
   type ToolApprovalResult, type ToolReview, type ApprovalStatus,
@@ -82,12 +83,16 @@ export function compose(config: ComposedConfig): ComposedRuntime {
   const context = createAppContext(config.context)
   const prefix = [config.name && 'Application: ' + config.name, instructions].filter(Boolean).join('\n')
   const knowledge = knowledgeSource(tenant, config.knowledge)
+  const historicalSource = historyKnowledge(knowledge)
   const tools = config.tools?.flat() ?? []
   const names = new Set(tools.map(t => t.name))
   if (names.size !== tools.length || requiredTools?.some(name => !names.has(name))) invalid('config.tools')
   if (validateAnswer && !knowledge) invalid('config.validateAnswer')
   if (retain && !memory) invalid('config.retain')
-  if (tools.some(t => t.requiresApproval) && !approvals) invalid('config.approvals')
+  if (tools.some(t => t.requiresApproval)) {
+    if (!approvals) invalid('config.approvals')
+    if (historicalSource) invalid('Protected knowledge history requires tools without approval handoffs')
+  }
   if (approvals?.store.tenant !== undefined && approvals.store.tenant !== tenant) invalid('config.approvals.store')
   if (publicText && (knowledge || memory || approvals || tools.length || skills?.length || plugins?.length))
     invalid('config.publicText')
@@ -129,11 +134,14 @@ export function compose(config: ComposedConfig): ComposedRuntime {
         const snapshot = await memory.read(who, thread)
         let version = snapshot.version
         access.watch(() => memory.assertCurrent(who, thread, version))
-        prompt = context.prompt(snapshot, input)
+        prompt = context.prompt(historicalSource
+          ? { ...snapshot, turns: snapshot.turns.map(({ user }) => ({ user })) } : snapshot, input)
         if (retain) save = async text => {
-          const turn = await retain(Object.freeze({ thread, input, text }), who)
+          // A retention callback may derive user summaries. Withhold source-backed assistant text as well.
+          const turn = await retain(Object.freeze({ thread, input, text: historicalSource ? '' : text }), who)
           if (turn !== null) {
-            const saved = await memory.append(who, thread, version, turn, access.checkAccess)
+            const saved = await memory.append(who, thread, version,
+              historicalSource ? { user: turn.user } : turn, access.checkAccess)
             version = saved.version
           }
         }
@@ -142,15 +150,18 @@ export function compose(config: ComposedConfig): ComposedRuntime {
       let run: Awaited<ReturnType<typeof runtime.run>>
       let answer: string
       let citations: CompletedRun['citations'] = []
+      let evidence: KnowledgeEvidence | undefined
       try {
         if (knowledge) {
           await emit?.({ type: 'knowledge.search' })
+          if (historicalSource) bindHistoryEvidence(source, historicalSource)
           const result = await answerWithContext({
             agent: runtime, knowledge: source, query: query ?? input, question: input, signal, validateAnswer,
           }, who, { prompt, schema, tools: tools.length > 0 })
           run = result.run
           answer = result.answer
           citations = result.citations
+          evidence = resultEvidence.get(result)
           access.cite?.(citations)
         } else {
           if (schema) prompt = 'Return only JSON matching this schema: ' + schema + '\n' + prompt
@@ -170,10 +181,12 @@ export function compose(config: ComposedConfig): ComposedRuntime {
       const { receipts, modelCalls, usage } = run
       const cards = await collector?.publish(who, receipts)
       if (collector) await access.checkAccess()
-      return {
+      const completed = {
         status: 'completed' as const, text: answer, citations, receipts, modelCalls, usage, data,
         ...(cards?.length ? { cards } : {}),
       }
+      if (evidence) resultEvidence.set(completed, evidence)
+      return completed
     }, {
       ...(activeTools ? { tools: activeTools } : {}),
       onEvent: emit, publicText: Boolean(emit && publicText && !schema),
@@ -186,6 +199,8 @@ export function compose(config: ComposedConfig): ComposedRuntime {
     const result = await execute(session, input, options, emit, async () => undefined, undefined, withCards)
     if (result.status === 'pending_approval') return result
     const { data: _, ...completed } = result
+    const evidence = resultEvidence.get(result)
+    if (evidence) resultEvidence.set(completed, evidence)
     return completed
   }
 

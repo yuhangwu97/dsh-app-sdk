@@ -30,6 +30,11 @@ createServer(tasks.handler).listen(4320, '127.0.0.1')
 - `scheduler.deliver` 按 `deliveryId` 原子保存结果和回执。每次 `readResult` 都须复验业务对象和引用的当前权限，只返回允许展示的 `{ text }` 或返回 `null` 拒绝。任务记录不保存答案。未配置读取回调时返回 `NOT_CONFIGURED`，未完成时返回 `REVISION_CONFLICT`。不使用该路由时无需改变旧调用。
 - 状态包含任务号和阶段，调度中可带尝试次数。若 `recovery === 'review'`，等待宿主核对业务回执。若为 `pending_approval`，使用返回的 `runId` 转到独立审批流程。进程退出前调用 `await tasks.close()`。
 
+<a id="knowledge-history"></a>
+### 受保护知识的任务结果
+
+使用[注册知识源](app-presets.md)且来源仅提供 `search` 时，独立任务的 `readResult` 需在服务端返回 `{ text, query }`。自动调度时，`scheduler.deliver(ref, result, signal, knowledge)` 的第四个参数提供 `knowledge?.query`，请勿将它转发给客户端或写入日志。手动领取任务时由提交端留存检索词。以 `deliveryId` 关联宿主保存的原检索词，未指定 `query` 时取原始任务输入。保护该记录并设置保留期限。SDK 核对检索词摘要，按当前权限重检所有片段。检索词不会返回客户端。会话内的任务会优先尝试原始会话输入。支持 `reload` 的来源仍可只返回 `{ text }`。过期、缺少或无法核实的证据会阻止结果交付。
+
 ## createTaskClient
 
 ```ts

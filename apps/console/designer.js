@@ -3,6 +3,7 @@ const kinds = {
   map: ['变量映射', '将输入或上游字段填入文本模板。未选中的路径不可读取。', 'M3 4h6v5H3zM15 15h6v5h-6zM6 9v5q0 4 4 4h5M12 15l3 3-3 3M15 4h6M15 8h6'],
   branch: ['条件分支', '使用关键词或条件组判断当前输入。只执行命中和否则中的一条路径。', 'M12 2 22 12 12 22 2 12Z M9 10l3 3 3-3'],
   retrieve: ['知识检索', '默认用上一步输出检索。填写固定检索词后将改用该词，最多取 3 条。', 'M4 4h11v5M4 4v16h8M7 8h4M7 12h2m9 6 3 3m-1-7a4 4 0 1 1-8 0 4 4 0 0 1 8 0'],
+  knowledgeAnswer: ['受保护知识问答', '以员工的问题查询绑定的知识来源。正式运行按当前成员的阅读权限返回答案和引用。', 'M12 2 4 6v5q0 7 8 11 8-4 8-11V6Zm-2 7a2 2 0 1 1 3 2q-1 1-1 2m0 3h.01'],
   agent: ['Agent', '把上一步输出和节点指令组合成提示词。', 'M10 4q0 8 8 8-8 0-8 8 0-8-8-8 8 0 8-8Zm9-2v6m-3-3h6m-3 11v5m-2.5-2.5h5'],
   team: ['多 Agent', '将同一份上游输入交给不同角色，各自独立处理，再由汇总 Agent 整理。所有角色沿用当前成员的权限。', 'M8 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-6 8a6 6 0 0 1 12 0m2-16a4 4 0 0 1 0 8m1 2a6 6 0 0 1 5 6'],
   subflow: ['子流程', '复制其他应用已保存的检索、映射、条件或 Agent 步骤。副本只读，使用本应用的权限和预算，不随来源更新。', 'M2 3h14v4H2zM8 10h14v11H8zM4 7v9h4m4-2h6m-6 3h3'],
@@ -46,13 +47,34 @@ const limit = 16
 const clamp = v => Math.max(0, Math.min(4000, Math.round(v)))
 const routed = step => step.kind === 'branch' || step.onError
 const hasFallback = step => step.onError || step.steps?.some(hasFallback)
-const maxEdges = step => step.kind === 'review' ? 0 : routed(step) ? 2 : 4
+const terminal = step => step.kind === 'review' || step.kind === 'knowledgeAnswer'
+const maxEdges = step => terminal(step) ? 0 : routed(step) ? 2 : 4
 const executionLimit = list => list.reduce((total, step) => total + (step.repeat ?? 1)
   + (step.members?.length ?? 0) + (step.retries ?? 0) + (step.steps ? executionLimit(step.steps) : 0), 0)
 const edgeName = (step, i) => step.kind === 'branch' ? ['命中', '否则'][i] :
   step.onError ? ['成功', '异常'][i] : step.next.length > 1 ? '并行 ' + (i + 1) : '下一步'
 const byId = (list, id) => list.find(s => s.id === id)
 const incoming = (list, target) => list.filter(s => s.next.includes(target.id))
+
+export function hasKnowledgeAnswer(steps) {
+  return steps.some(step => step?.kind === 'knowledgeAnswer' ||
+    (Array.isArray(step?.steps) && hasKnowledgeAnswer(step.steps)))
+}
+
+export function appKnowledgeSources(studio, appId) {
+  return (studio.knowledgeSources ?? []).filter(source => source.ref && source.apps.includes(appId))
+}
+
+export function knowledgeFlowProblem(steps, sources) {
+  if (!hasKnowledgeAnswer(steps)) return ''
+  const [step] = steps
+  if (steps.length !== 1 || step.kind !== 'knowledgeAnswer' || step.next?.length)
+    return '受保护知识问答必须独立成一个节点，不能与其他节点连线或嵌入子流程。'
+  if (!step.knowledgeRef) return '请选择此应用可用的知识来源。'
+  if (!sources.some(source => source.ref === step.knowledgeRef))
+    return '原知识来源已失效或未授权给此应用。请选择可用来源。'
+  return ''
+}
 
 function arrange(list) {
   // Longest path places a join below all of its inputs, including skipped branches.
@@ -128,6 +150,13 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
   const name = app => state.apps.find(a => a.id === app.id)?.name ?? app.name
   let app = installed.find(item => item.id === selected) ?? installed[0]
   let steps, active, dirty, locked
+  const knowledgeSources = () => editable ? appKnowledgeSources(state.studio, app.id) : []
+  const knowledgeSource = step => knowledgeSources().find(source => source.ref === step.knowledgeRef)
+  const knowledgeDraft = () => hasKnowledgeAnswer(steps)
+  const bindingProblem = () => editable ? knowledgeFlowProblem(steps, knowledgeSources()) : ''
+  const sourceStatus = step => editable
+    ? knowledgeSource(step)?.name || (step.knowledgeRef ? '来源不可用' : '未选择知识来源')
+    : '受保护来源'
   const sources = () => installed.filter(item => item.id !== app.id &&
     item.steps.every(step => ['agent', 'retrieve', 'branch', 'map'].includes(step.kind)))
   function copySteps(target, source) {
@@ -154,14 +183,17 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
     clearTrace()
     trial.focus()
   }, 'plain')
-  const preview = button('试运行', simulate, 'compact')
-  preview.prepend(symbol('M6 4v16l14-8Z'))
+  const preview = button('', simulate, 'compact')
+  const previewLabel = document.createTextNode('试运行')
+  preview.append(symbol('M6 4v16l14-8Z'), previewLabel)
+  const previewHint = hint('')
   const save = button('保存草稿', () => submit(false))
   const publish = button('发布', () => submit(true), 'primary', 'check')
   const reset = button('撤销修改', () => {
     if (!dirty || window.confirm('放弃本次未保存的修改？')) open(app)
   }, 'plain')
   const download = button('导出 JSON', () => {
+    if (knowledgeDraft()) return
     const payload = { id: app.id, template: app.template, steps }
     const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }))
     const a = node('a')
@@ -176,7 +208,7 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
   const rail = div('fd-rail', inspector)
   if (editable) {
     rail.append(div('fd-preview', div('fd-row', node('h2', '', '运行预览'), div('fd-actions', sample, preview)), trial,
-      hint('使用当前画布。Agent 仅生成提示词，人工复核不发起审批。'), trace))
+      previewHint, trace))
   }
   const editor = node('fieldset', 'fd-editor panel', toolbar, div('fd-layout', board, rail))
   if (state.policy?.paused) toolbar.after(div('fd-paused', '当前企业已暂停，可继续保存草稿，恢复后再试运行或发布。'))
@@ -213,6 +245,7 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
         step.conditions && describeGroup(step.conditions), step.onlyOnError && '仅异常路径复核',
         step.repeat > 1 && '最多 ' + step.repeat + ' 轮', step.until && '包含「' + step.until + '」时结束',
         step.source === 'library' && '企业知识库',
+        step.kind === 'knowledgeAnswer' && sourceStatus(step),
         ...(step.members ?? []).map(m => m.id + ' · ' + m.role + ' · ' + m.task),
         step.retries && '重试 ' + step.retries + ' 次', ...outputs]
       rows.append(node('li', '', step.label, hint(settings.filter(Boolean).join(' · ')),
@@ -223,8 +256,9 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
 
   function publishedVersion() {
     if (!app.publishedSteps) return null
+    const pending = hasKnowledgeAnswer(app.publishedSteps) ? '知识来源或模型待核对' : '插件授权待核对'
     const release = node('details', 'fd-release',
-      node('summary', '', '发布版本 v' + app.revision + (app.published ? '' : ' · 插件授权待核对')))
+      node('summary', '', '发布版本 v' + app.revision + (app.published ? '' : ' · ' + pending)))
     release.append(snapshotRows(app.publishedSteps))
     if (editable) release.append(button('将此版本载入画布', () => {
       if (dirty && !window.confirm('载入发布版将放弃未保存的修改，是否继续？')) return
@@ -247,12 +281,23 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
     status.textContent = dirty ? '未保存' : !app.published ? (app.revision ? '授权待核对' : '草稿') : app.dirty ? '有新草稿' : '已发布'
     status.className = 'badge ' + (dirty || !released ? 'waiting' : 'enabled')
     reset.disabled = !dirty
-    save.disabled = !dirty
+    const protectedFlow = knowledgeDraft()
+    const invalidBinding = bindingProblem()
+    save.disabled = !dirty || !!invalidBinding
     undo.disabled = !history.length
     preview.disabled = !!state.policy?.paused
-    publish.disabled = preview.disabled || !enabled || !!app.canary || (!dirty && released)
-    problems.textContent = problem()[0] ?? ''
-    publish.title = app.canary ? '请先到发布中心全量发布或撤回灰度' : !enabled ? '先在应用与预算中启用应用' : '使用当前画布更新发布版本'
+    sample.hidden = trial.hidden = protectedFlow
+    previewLabel.data = protectedFlow ? '查看示意' : '试运行'
+    previewHint.textContent = protectedFlow ? '仅示意运行方式。不会查询知识来源、调用模型或生成真实引用。' :
+      '使用当前画布。Agent 仅生成提示词，人工复核不发起审批。'
+    const missingModel = protectedFlow && app.knowledgeModelReady === false
+      ? '请在「模型与成本」选择已授权给此应用的模型，再发布知识问答。' : ''
+    publish.disabled = preview.disabled || !enabled || !!app.canary || !!invalidBinding || !!missingModel || (!dirty && released)
+    problems.textContent = problem(invalidBinding)[0] ?? missingModel
+    publish.title = invalidBinding || missingModel || (app.canary ? '请先到发布中心全量发布或撤回灰度' :
+      !enabled ? '先在应用与预算中启用应用' : '使用当前画布更新发布版本')
+    download.disabled = protectedFlow
+    download.title = protectedFlow ? '受保护知识问答绑定当前应用，不能导出为可移植 JSON。' : ''
   }
 
   function clearTrace() {
@@ -290,7 +335,8 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
     steps = last.steps
     active = last.active
     missingTrue = last.missingTrue
-    changed()
+    dirty = last.dirty
+    clearTrace()
     refresh()
     fit()
   }, 'plain')
@@ -318,12 +364,12 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
   let factor = 1, left = 0, top = 0, origin, gesture
   const activeStep = () => steps[active]
   const idx = step => steps.indexOf(step) + 1
-  const canLink = (from, to) => from.next.length < maxEdges(from) &&
+  const canLink = (from, to) => to.kind !== 'knowledgeAnswer' && from.next.length < maxEdges(from) &&
     !from.next.includes(to.id) && !reachable(steps, to.id, from.id)
 
   function remember() {
     if (history.length >= 30) history.shift()
-    history.push({ steps: structuredClone(steps), active, missingTrue: new Set(missingTrue) })
+    history.push({ steps: structuredClone(steps), active, dirty, missingTrue: new Set(missingTrue) })
     undo.disabled = false
   }
 
@@ -401,8 +447,11 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
       const what = routed(origin) ? edgeName(origin, slotIndex(origin, origin.next.length)) : '下一步'
       mode.replaceChildren('选择「' + origin.label + '」的' + what + '目标', button('取消连线', () => linkMode(null), 'plain'))
     } else {
-      mode.replaceChildren(hint(editable ? '拖动节点布局，点击底部端点后选择目标。拖动画布平移。' : '只读模式 · 选择节点查看配置，拖动画布平移。'))
-      if (editable && !allowed.length) mode.append(link('插件授权', 'plugins'))
+      const protectedFlow = knowledgeDraft()
+      mode.replaceChildren(hint(protectedFlow ? '受保护知识问答以单节点运行。' :
+        editable ? '拖动节点布局，点击底部端点后选择目标。拖动画布平移。' : '只读模式 · 选择节点查看配置，拖动画布平移。'))
+      if (editable && protectedFlow) mode.append(button('切换为普通编排', switchToAgent, 'plain'))
+      if (editable && !protectedFlow && !allowed.length) mode.append(link('插件授权', 'plugins'))
     }
   }
 
@@ -471,9 +520,37 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
   }
   stage.onkeydown = e => { if (e.key === 'Escape') linkMode(null) }
 
+  function switchToAgent() {
+    if (!editable || locked || !knowledgeDraft()) return
+    if (!window.confirm('切换将清除草稿中的知识绑定和回答指令，保留一个空白 Agent 节点。已发布版本不受影响。继续切换？')) return
+    const { id, x, y } = activeStep()
+    changeSettings(() => {
+      steps = [{ id, x, y, next: [], kind: 'agent', label: '生成答复', instruction: '' }]
+      active = 0
+      missingTrue.clear()
+    })
+    fit()
+  }
+
+  function switchToKnowledge() {
+    if (!editable || locked || knowledgeDraft() || !knowledgeSources().length) return
+    const current = dirty ? '当前画布含未保存的修改。' : ''
+    if (!window.confirm(current + '切换将替换画布上的所有节点和连线。保存或发布前，可点「撤回」恢复原画布。继续切换？')) return
+    const { id, x, y } = activeStep()
+    remember()
+    steps = [{ id, x, y, next: [], kind: 'knowledgeAnswer', knowledgeRef: '',
+      label: kinds.knowledgeAnswer[0], instruction: '' }]
+    active = 0
+    missingTrue.clear()
+    changed()
+    refresh()
+    fit()
+    inspector.querySelector('.fd-source-select').focus()
+  }
+
   // Adding to a linear path preserves its successor. New split paths always join again.
   function append(kind) {
-    if (!editable || locked) return
+    if (!editable || locked || knowledgeDraft()) return
     if (kind === 'subflow' && !sources().length)
       return flash('请先安装另一款仅含 Agent、映射、检索或条件的应用，例如会议纪要。', true)
     const target = kind === 'review' ? steps.find(s => !s.next.length) : activeStep()
@@ -591,8 +668,9 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
   function paint() {
     const choices = { ...kinds, parallel: ['并行', '', 'M12 3v5M5 14v-4h14v4M5 14H2v6h6v-6H5m14 0h-3v6h6v-6h-3'] }
     palette.replaceChildren()
-    if (editable) {
+    if (editable && !knowledgeDraft()) {
       for (const [kind, [title,, path]] of Object.entries(choices)) {
+        if (kind === 'knowledgeAnswer') continue
         const add = button(title, () => append(kind), 'fd-add fd-' + kind)
         add.prepend(symbol(path))
         add.setAttribute('aria-label', '添加' + title)
@@ -602,6 +680,11 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
         add.disabled = !!reason
         add.title = reason || (['branch', 'parallel'].includes(kind) ? '插入两条示例路径，随后汇合' : '添加' + title)
         palette.append(add)
+      }
+      if (knowledgeSources().length) {
+        const action = button('切换为受保护知识问答', switchToKnowledge, 'fd-add fd-knowledgeAnswer')
+        action.prepend(symbol(kinds.knowledgeAnswer[2]))
+        palette.append(action)
       }
     }
     count.textContent = steps.length + ' / ' + limit + ' 节点 · 展开 ' + executionLimit(steps) + ' / 32 步'
@@ -645,7 +728,7 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
   function edges(step) {
     const group = div('fd-edges')
     if (incoming(steps, step).length > 1) group.append(hint('汇合时按节点编号合并实际执行的输入。'))
-    if (step.kind === 'review') return group
+    if (terminal(step)) return group
     group.append(node('strong', '', routed(step) ? '分支路径' : '输出连线'))
     for (const [i, id] of step.next.entries()) {
       const next = byId(steps, id)
@@ -688,7 +771,8 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
     return group
   }
 
-  function problem() {
+  function problem(invalidBinding = bindingProblem()) {
+    if (invalidBinding) return [invalidBinding]
     const missing = steps.find(step => !step.label.trim() ||
       (['agent', 'map', 'team', 'branch'].includes(step.kind) && !step.conditions && !step.instruction.trim()) ||
       (step.kind === 'plugin' && !allowed.some(p => p.id === step.plugin)))
@@ -730,6 +814,7 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
   }
 
   function description(step) {
+    if (step.kind === 'knowledgeAnswer') return sourceStatus(step)
     if (step.conditions) return describeGroup(step.conditions)
     if (step.onlyOnError) return '仅异常路径复核'
     if (step.kind === 'map') return (step.onError ? '带异常分支 · ' : '') + step.instruction
@@ -988,7 +1073,11 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
       instruction.rows = 3
       instruction.placeholder = '例如，申请金额 {{input.amount}} 元'
     }
-    const labels = { map: '输出模板', team: '汇总指令（必填）', branch: '输入包含（必填）', retrieve: '固定检索词（可选）', agent: '执行指令（必填）', plugin: '插件指令（可选）', review: '复核说明（可选）' }
+    const labels = {
+      map: '输出模板', team: '汇总指令（必填）', branch: '输入包含（必填）', retrieve: '固定检索词（可选）',
+      agent: '执行指令（必填）', plugin: '插件指令（可选）', review: '复核说明（可选）',
+      knowledgeAnswer: '回答指令（可选）',
+    }
     if (step.kind === 'retrieve') instruction.placeholder = '留空时使用上一步输出'
     if (step.kind === 'plugin') instruction.placeholder = '仅当宿主插件支持指令时生效'
     const field = (name, control) => node('label', 'field', name, control)
@@ -1013,6 +1102,26 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
       picker.value = allowed.some(p => p.id === step.plugin) ? step.plugin : ''
       picker.onchange = () => { step.plugin = picker.value; update() }
       inspector.append(field('已授权插件', picker), link('管理插件', 'plugins'))
+    }
+    if (step.kind === 'knowledgeAnswer' && editable) {
+      const source = node('select', 'fd-source-select')
+      const choices = knowledgeSources()
+      const empty = !choices.length ? '此应用暂无可用知识来源' :
+        step.knowledgeRef && !knowledgeSource(step) ? '原来源不可用，请重新选择' : '请选择知识来源'
+      source.add(new Option(empty, ''))
+      for (const choice of choices) {
+        const label = choices.some(other => other.ref !== choice.ref && other.name === choice.name)
+          ? choice.name + ' (' + choice.ref + ')' : choice.name
+        source.add(new Option(label + ' · 来源版本 v' + choice.revision, choice.ref))
+      }
+      source.value = knowledgeSource(step)?.ref ?? ''
+      source.disabled = !choices.length
+      source.onchange = () => {
+        changeSettings(() => { step.knowledgeRef = source.value })
+        inspector.querySelector('.fd-source-select').focus({ preventScroll: true })
+      }
+      inspector.append(field('知识来源', source),
+        node('small', '', '发布此流程后，可在', link('发布中心', 'releases'), '打开员工应用试用。'))
     }
     if (step.kind === 'team') inspector.append(assignments(step, update))
     if (step.kind === 'subflow') inspector.append(snapshotControls(step))
@@ -1052,13 +1161,30 @@ export function designer({ state, apply, run, flash, node, button, icon, admin, 
     }
   }
   function submit(publish) {
-    return request(() => apply({ type: 'flow', id: app.id, steps, publish }))
+    return request(() => {
+      if (publish && knowledgeDraft()) {
+        const source = knowledgeSource(steps[0])
+        const model = state.models.providers.find(item => item.id === state.models.provider)
+        if (app.knowledgeModelReady === false || !model) return
+        if (!window.confirm('将为「' + name(app) + '」发布新的应用版本，绑定「' + source.name +
+          '」v' + source.revision + '。检索到的片段会发送到「' + model.name + ' · ' + model.model + '」。继续发布？')) return
+      }
+      return apply({ type: 'flow', id: app.id, steps, publish })
+    })
   }
   function traceItem({ id, label, kind, output, children, route }, i) {
     return node('details', '', node('summary', '', (i + 1) + ' · ' + label + ' · ' + kinds[kind][0] + ' · ' + id + (route ? ' · ' + routes[route] : '')),
       node('p', '', output), ...(children ?? []).map(traceItem))
   }
   function simulate() {
+    if (knowledgeDraft()) {
+      const step = steps.find(item => item.kind === 'knowledgeAnswer')
+      trace.replaceChildren(node('strong', '', '受保护知识问答 · 运行示意'),
+        node('p', '', (step ? sourceStatus(step) + '。' : '') +
+          '员工提交问题后，已发布版本按成员权限读取资料。回答下方显示引用 ID 和资料版本。'))
+      trace.scrollIntoView({ block: 'nearest' })
+      return
+    }
     const input = trial.value.trim()
     if (!input) {
       trial.focus()

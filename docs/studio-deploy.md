@@ -36,6 +36,7 @@ Add any of the following top-level fields to the protected production `.studio/s
 
 | Field | Configuration and verification |
 | --- | --- |
+| [knowledgeSources](#external-knowledge) | Bind an existing Dify or RAGFlow dataset to selected applications and members |
 | [queue](queue.md) | Generate `queue.key` and `recovery` independently with `openssl rand -hex 32`. Workers share a tenant’s PostgreSQL workflow store. Check [backlog and dead letters](operations.md) after launch |
 | [connectors](connector-market.md) | Configure server-side bindings and scope in an array, then approve them in the marketplace. PostgreSQL views require an injected read-only pool |
 | [vectors](vectors.md) | Use `{"provider":"local","mode":"hybrid"}` for term hashing. Remote semantic models need a trusted URL, credentials, model and dimensions. Review data transfers and separate charges |
@@ -44,6 +45,35 @@ Add any of the following top-level fields to the protected production `.studio/s
 | [webhooks](webhooks.md) | Configure `sources` and `targets`. Forward `/api/webhooks/` to the employee origin with the signature headers and exact original request body |
 
 The deployment starts workers when both listeners are ready and stops them on SIGTERM. Custom `createStudioHost` callers supply `vectors`, `queue`, `connectors`, `studio.recovery`, `schedules` and `webhooks` per tenant. Call `const stop = host.startWorkers()` and `await stop()` before closing the database. Pause jobs and endpoints and reconcile in-flight work before removing configuration. Back up the checkpoint store before upgrading. Avoid mixing old and new writers.
+
+<a id="external-knowledge"></a>
+## Publish an application using Dify or RAGFlow
+
+Use a workspace that includes these source changes. From an installed source checkout, run `npm run build` and `node dist/cli.js init enterprise ./policy-workspace`. Keep the bundled SDK archive.
+
+Merge this section into the server-only `.studio/sessions.json` in production mode. Use an approved HTTPS service root without the API version suffix. Restrict network egress and keep credentials out of templates, browser requests and version control.
+
+```json
+{
+  "knowledgeSources": [
+    {
+      "ref": "staff-policy", "name": "员工制度", "revision": 1,
+      "apps": ["policy"], "provider": "dify",
+      "baseURL": "https://kb.example.org", "datasetId": "staff",
+      "apiKey": "<dataset-read-key>", "scope": "dataset",
+      "readers": ["employee-17"]
+    }
+  ]
+}
+```
+
+Use installed application IDs and local member IDs. Every reader must also have an application grant. Dataset scope permits each reader to see the entire dataset. For Dify, partition datasets by readership. For RAGFlow, select `"provider": "ragflow"` and set the service root, dataset and key. To scope access to individual documents, use `"scope": "documents"` and replace `readers` with `"grants": [{"user":"employee-17","documents":["doc-1","doc-2"]}]`. Allow 1–100 IDs per member.
+
+After deployment, install 制度问答 with ID `policy`. In the designer choose 切换为受保护知识问答, select the source, save and publish. This replaces the canvas with a single protected node. Preview never calls the live provider. Run the employee page to get a metered answer and verified citations. The node is excluded from portable templates. Increment `revision`, redeploy and republish after changing a target or grant. Rotating an equivalent credential leaves the binding intact. For dynamic policies, pass a [host registry](app-presets.en.md) as `studio.knowledgeRegistry`.
+
+Select a model authorized for the application before publishing. Changing the default model, gateway address or application scope invalidates the previous protected release. Review the route and republish. For protected answers a custom `StudioProvider` must supply `knowledgeBinding(app)` returning a stable, non-secret route identity or `null` to deny that app.
+
+Use [single-provider diagnostics](production-access.md#diagnose-a-single-deployment) for the service credentials and check both permitted and denied employee accounts separately. Dify limits queries to 250 Unicode code points. Search-only sources normally receive three searches per Studio answer, covering initial retrieval, verification after generation and verification before commit. A reranked result missing any earlier passage blocks delivery.
 
 ## access
 

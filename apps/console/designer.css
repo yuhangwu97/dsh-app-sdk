@@ -80,6 +80,7 @@
 .fd-branch { --tone: #a65031; --wash: #ffede6 }
 .fd-parallel { --tone: #3162a8; --wash: #e8f2ff }
 .fd-retrieve { --tone: #126ba0; --wash: #e1f2ff }
+.fd-knowledgeAnswer { --tone: #23548b; --wash: #e3eefb }
 .fd-agent { --tone: #7141b3; --wash: #f1eaff }
 .fd-plugin { --tone: #9b530e; --wash: #fff1da }
 .fd-review { --tone: var(--green); --wash: var(--pale) }

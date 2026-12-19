@@ -4,6 +4,7 @@ import { AppError } from '../contracts/errors.js'
 import { identity, type Principal } from '../contracts/principal.js'
 import type { CheckpointStore } from '../contracts/storage.js'
 import type { TenantQuota } from '../governance/quota.js'
+import { evidenceSchema, historyKnowledge, resultEvidence, verifyHistoryEvidence, type KnowledgeEvidence } from '../knowledge/evidence.js'
 import { taskHttpHandler } from './http.js'
 import { createCore as createApp } from './app-core.js'
 import { createToolApprovals, type ToolApprovalResult } from '../orchestration/tool-approval.js'
@@ -24,7 +25,13 @@ export interface AppTaskOptions {
   submissionQuota?: TenantQuota
   /** Authorize the original resources and project a safe answer on each result read. */
   readResult?: (ref: Pick<AppTaskRef, 'owner' | 'taskId' | 'deliveryId'> & { runId?: string }, signal: AbortSignal) =>
-    Promise<{ text: string } | null> | { text: string } | null
+    Promise<AppTaskProjection | null> | AppTaskProjection | null
+}
+
+type AppTaskProjection = {
+  text: string
+  /** Original query for strict knowledge sources that only support search. Kept out of the response. */
+  query?: string
 }
 
 const id = z.string().max(256).regex(/\S/)
@@ -52,11 +59,13 @@ const job = z.strictObject({
 const claim = job.extend({
   token: z.uuid(), retry: request.optional(), review: z.literal(true).optional(),
   delivering: z.literal(true).optional(), runId: z.uuid().optional(),
+  knowledgeEvidence: evidenceSchema.optional(),
 })
 const saved = z.discriminatedUnion('status', [
   envelope.extend({ status: z.literal('queued'), request, job: job.optional() }),
   envelope.extend({ status: z.literal('running'), job: claim.optional() }),
-  envelope.extend({ status: z.enum(['cancelled', 'completed', 'failed']) }),
+  envelope.extend({ status: z.enum(['cancelled', 'failed']) }),
+  envelope.extend({ status: z.literal('completed'), knowledgeEvidence: evidenceSchema.optional() }),
   envelope.extend({ status: z.literal('pending_approval'), runId: id }),
 ])
 type Row = z.infer<typeof saved>
@@ -110,10 +119,20 @@ export function taskApproval(tasks: object, owner: Principal, id: string) {
   return approvalLinks.get(tasks)?.(owner, id)
 }
 
+// A conversation can supply the persisted turn input as a candidate for query-only sources.
+const turnResultReaders = new WeakMap<object,
+  (session: string, taskId: string, signal: AbortSignal, query?: string) => Promise<{ text: string }>>()
+export function taskResultForTurn(tasks: object, session: string, taskId: string, input: string, signal: AbortSignal) {
+  const readResult = turnResultReaders.get(tasks)
+  if (!readResult) denied()
+  return readResult(session, taskId, signal, input)
+}
+
 /** One authenticated application per worker. Manual by default, with optional durable scheduling. */
 export function createAppTasks(config: ComposedConfig, options: AppTaskOptions) {
   const { name, version, store, submissionQuota, readResult } = options
   const { tenant, authenticate, authorizeOperation, memory, knowledge } = config
+  const historicalSource = historyKnowledge(knowledge)
   if ((readResult !== undefined && typeof readResult !== 'function') || !id.safeParse(name).success || !id.safeParse(version).success ||
       'mode' in config || 'preset' in config ||
       typeof authenticate !== 'function' || typeof store?.read !== 'function' ||
@@ -126,6 +145,19 @@ export function createAppTasks(config: ComposedConfig, options: AppTaskOptions) 
   const policy = options.scheduler === undefined ? undefined : schedulerPolicy(options.scheduler, store, !configHasActions)
   const runTimeout = Math.min(2_147_483_647, (config.timeoutMs ?? 60_000) + (policy?.callbackTimeoutMs ?? 0))
   const host = <T>(action: () => Promise<T>) => policy ? bounded(policy.callbackTimeoutMs, action) : action()
+
+  function runEvidence(result: AppOutcome) {
+    if (result.status !== 'completed' || !historicalSource) return
+    const evidence = resultEvidence.get(result)
+    if (!evidence) throw new AppError('INSUFFICIENT_EVIDENCE')
+    return evidence
+  }
+
+  function persisted(row: Row) {
+    const value = JSON.stringify(row)
+    if (Buffer.byteLength(value) > 70_000) throw new AppError('INVALID_OUTPUT')
+    return value
+  }
 
   // Checkpoint adapters may attach SQL parameters (including queued input) to exceptions.
   async function read(key: string) {
@@ -237,8 +269,11 @@ export function createAppTasks(config: ComposedConfig, options: AppTaskOptions) 
       ...base, status: 'queued', request: input, job: { ...routing, due: Date.now() + delay },
     })
     const token = randomUUID()
+    let knowledgeEvidence: KnowledgeEvidence | undefined = row.status === 'running' ? row.job?.knowledgeEvidence : undefined
     const review = () => JSON.stringify({
-      ...base, status: 'running', job: { ...routing, token, review: true, due: Date.now() + Math.max(delay, policy.pollMs) },
+      ...base, status: 'running', job: {
+        ...routing, token, review: true, due: Date.now() + Math.max(delay, policy.pollMs), knowledgeEvidence,
+      },
     })
     // Resolve a fresh owner session. It is never included in a checkpoint or event.
     const authorize = async () => {
@@ -269,8 +304,9 @@ export function createAppTasks(config: ComposedConfig, options: AppTaskOptions) 
       }
       let next = review()
       if (receipt != null) {
-        if (receipt.status === 'completed' || receipt.status === 'failed')
-          next = JSON.stringify({ ...base, status: receipt.status })
+        if (receipt.status === 'completed')
+          next = persisted({ ...base, status: 'completed', knowledgeEvidence })
+        else if (receipt.status === 'failed') next = failed
         else if (receipt.status === 'pending_approval' && z.uuid().safeParse(receipt.runId).success)
           next = JSON.stringify({ ...base, status: receipt.status, runId: receipt.runId })
         else throw new AppError('INVALID_OUTPUT')
@@ -313,16 +349,26 @@ export function createAppTasks(config: ComposedConfig, options: AppTaskOptions) 
       const { input, query, thread } = row.request
       const result = await bounded(runTimeout, () => app.run(token, input, { query, thread, signal: controller.signal }))
       approvalId = result.status === 'pending_approval' ? result.runId : undefined
+      const evidence = runEvidence(result)
+      const next = result.status === 'completed' ? persisted({ ...base, status: 'completed', knowledgeEvidence: evidence })
+        : JSON.stringify({ ...base, status: result.status, runId: approvalId })
       // A late cancellation must not erase a delivery receipt or an approval handoff.
-      if (!await lease.transition(until => JSON.stringify({
-        ...base, status: 'running', job: { ...routing, token, due: until, delivering: true, runId: approvalId },
+      if (!await lease.transition(until => persisted({
+        ...base, status: 'running', job: {
+          ...routing, token, due: until, delivering: true, runId: approvalId, knowledgeEvidence: evidence,
+        },
       }))) return
       delivering = true
+      knowledgeEvidence = evidence
+      if (evidence) await host(() => verifyHistoryEvidence(historicalSource, owner,
+        [{ evidence, queries: [query ?? input] }], controller.signal))
       await host(check)
       await host(verify)
       if (!lease.valid()) return
-      const next = JSON.stringify({ ...base, status: result.status, runId: approvalId })
-      await bounded(policy.callbackTimeoutMs, () => policy.deliver(ref, result, controller.signal))
+      const replayQuery = evidence && !historicalSource?.reload ? Object.freeze({ query: query ?? input }) : undefined
+      await bounded(policy.callbackTimeoutMs, () => replayQuery
+        ? policy.deliver(ref, result, controller.signal, replayQuery)
+        : policy.deliver(ref, result, controller.signal))
       await lease.finish(next)
     } catch (e) {
       const code = e instanceof AppError ? e.code : 'RUNTIME_FAILED'
@@ -344,13 +390,15 @@ export function createAppTasks(config: ComposedConfig, options: AppTaskOptions) 
 
   const pump = policy && taskPump(store, policy, group, dispatch)
   let closed = false
-  async function projectedResult(session: string, taskId: string, signal: AbortSignal) {
+  async function projectedResult(session: string, taskId: string, signal: AbortSignal, query?: string) {
     signal.throwIfAborted()
     const { owner, scope, load, view, check } = await bind(session, taskId)
     const { row } = await load()
     const state = await view(row)
     if (state.status !== 'completed') throw new AppError('REVISION_CONFLICT')
     if (!readResult) throw new AppError('NOT_CONFIGURED')
+    const evidence = row.status === 'completed' ? row.knowledgeEvidence : undefined
+    if (historicalSource && row.status === 'completed' && !evidence) throw new AppError('INSUFFICIENT_EVIDENCE')
     signal.throwIfAborted()
     const ref = { owner, taskId, deliveryId: scope, ...(row.status === 'pending_approval' && { runId: row.runId }) }
     let result
@@ -364,7 +412,11 @@ export function createAppTasks(config: ComposedConfig, options: AppTaskOptions) 
     if (!answer.success) throw new AppError('INVALID_OUTPUT')
     if (row.status === 'pending_approval') {
       if ((await view(row)).status !== 'completed') denied()
-    } else await check()
+    } else {
+      if (evidence) await host(() => verifyHistoryEvidence(historicalSource, owner,
+        [{ evidence, queries: [query, result.query] }], signal))
+      await check()
+    }
     signal.throwIfAborted()
     return { ...state, result: { text: answer.data } }
   }
@@ -453,8 +505,15 @@ export function createAppTasks(config: ComposedConfig, options: AppTaskOptions) 
       })
       const { input, thread, query } = row.request
       let result: AppOutcome
+      let terminal: Row
+      let encoded: string
       try {
         result = await app.run(key, input, { thread, query, signal: controller.signal })
+        const evidence = runEvidence(result)
+        terminal = result.status === 'pending_approval'
+          ? { ...base, status: result.status, runId: result.runId }
+          : { ...base, status: 'completed', knowledgeEvidence: evidence }
+        encoded = persisted(terminal)
       } catch (error) {
         const failed: Row = { ...base, status: 'failed' }
         if (await swap(key, running, JSON.stringify(failed)) !== true)
@@ -463,10 +522,7 @@ export function createAppTasks(config: ComposedConfig, options: AppTaskOptions) 
       } finally {
         active.delete(key)
       }
-      const terminal: Row = result.status === 'pending_approval'
-        ? { ...base, status: result.status, runId: result.runId }
-        : { ...base, status: 'completed' }
-      if (await swap(key, running, JSON.stringify(terminal)) !== true)
+      if (await swap(key, running, encoded) !== true)
         return view((await load()).row)
       return { ...await view(terminal), result }
     },
@@ -483,6 +539,8 @@ export function createAppTasks(config: ComposedConfig, options: AppTaskOptions) 
   })
 
   const service = { ...api, handler }
+  turnResultReaders.set(service, async (session, taskId, signal, query) =>
+    (await projectedResult(session, taskId, signal, query)).result)
   approvalLinks.set(service, async (owner, taskId) => {
     if (owner.tenant !== tenant) denied()
     const scope = digest([tenant, name, owner.user, taskId])

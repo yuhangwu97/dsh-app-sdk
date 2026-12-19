@@ -236,7 +236,7 @@ npm start -- 差旅报销
 
 | 已有资产 | 接入方式 | 可验证的结果 |
 | --- | --- | --- |
-| Dify、RAGFlow、自建 RAG | [知识检索](docs/rag.md#中文说明) | 按权限读取已有数据集，保留文档、片段与内容版本 |
+| Dify、RAGFlow、自建 RAG | [开发接入](docs/knowledge-providers.zh-CN.md) · [Studio 选库发布](docs/studio-deploy.zh-CN.md#external-knowledge) · [检索契约](docs/rag.md#中文说明) | 按权限读取已有数据集，保留文档、片段与内容版本 |
 | 企业 API、MCP Server | [业务工具](docs/node-api.zh-CN.md) · [MCP](docs/mcp.md#中文说明) | 显式声明对模型可见的工具，调用前校验业务权限并裁剪敏感输出 |
 | 团队操作规范 | [Agent Skills](docs/skills.md#中文说明) | 先列出名称与简介，仅加载宿主选中的技能正文，技能不改变调用权限 |
 | DSH 插件、原生工程 | [通用加载与原生入口](docs/dsh.md#中文说明) | 校验工具清单与版本锁定，复杂配置可交给上游原生客户端 |

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
-import type { Knowledge, Passage } from '../../contracts/knowledge.js'
+import type { Knowledge } from '../../contracts/knowledge.js'
 import { identity, type Principal } from '../../contracts/principal.js'
 import { readResponse } from '../../runtime/response-json.js'
 
@@ -14,7 +14,7 @@ export interface RagKnowledgeOptions {
   tenant: string
   /** Checked before retrieval and again before returning any documents. */
   authorize: (who: Principal) => boolean | Promise<boolean>
-  /** Omit only if all authorized users may read the entire dataset. */
+  /** Omit only if authorized users may read every document in the retrieval scope. */
   allowDocument?: (who: Principal, documentId: string) => boolean | Promise<boolean>
   /** Non-loopback HTTP exposes the key and data in transit. Prefer HTTPS. */
   allowInsecureHttp?: boolean
@@ -22,7 +22,14 @@ export interface RagKnowledgeOptions {
   maxResponseBytes?: number
 }
 
+export interface RagFlowKnowledgeOptions extends RagKnowledgeOptions {
+  /** Resolve 1–100 permitted raw document IDs before retrieval and again before returning. */
+  documentIds?: (who: Principal) => readonly string[] | Promise<readonly string[]>
+}
+
 type Provider = 'dify' | 'ragflow'
+const difyQueryMaxCharacters = 250
+const maxDocumentIds = 100
 const dataset = z.string().regex(/^[a-zA-Z0-9_-][a-zA-Z0-9._~-]{0,255}$/)
 const identifier = z
   .string()
@@ -56,10 +63,19 @@ const settings = z.strictObject({
     .max(16 * 1024 * 1024)
     .default(2 * 1024 * 1024),
 })
+const ragflowSettings = settings.extend({
+  documentIds: z
+    .custom<NonNullable<RagFlowKnowledgeOptions['documentIds']>>((fn) => typeof fn === 'function')
+    .optional(),
+})
 
-function configure(options: RagKnowledgeOptions) {
+function configure(provider: Provider, options: RagFlowKnowledgeOptions) {
   try {
-    const config = settings.parse(options)
+    if (provider === 'dify' && 'documentIds' in options) throw Error()
+    const config =
+      provider === 'dify'
+        ? { ...settings.parse(options), documentIds: undefined }
+        : ragflowSettings.parse(options)
     const url = new URL(config.baseURL)
     const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
     if (
@@ -72,6 +88,16 @@ function configure(options: RagKnowledgeOptions) {
   } catch {
     throw new AppError('INVALID_INPUT')
   }
+}
+
+function validateQuery(provider: Provider, query: string) {
+  if (
+    typeof query !== 'string' ||
+    query.length > 16_384 ||
+    !text.safeParse(query).success ||
+    (provider === 'dify' && Array.from(query).length > difyQueryMaxCharacters)
+  )
+    throw new AppError('INVALID_INPUT')
 }
 
 function sourceId(provider: Provider, datasetId: string, documentId: string, chunkId: string) {
@@ -177,15 +203,37 @@ async function permit(check: () => boolean | Promise<boolean>) {
   throw new AppError('DENIED')
 }
 
+async function resolveDocumentScope(
+  resolve: NonNullable<RagFlowKnowledgeOptions['documentIds']>,
+  principal: Principal,
+) {
+  try {
+    const ids = await resolve(principal)
+    const count = Array.isArray(ids) ? ids.length : 0
+    if (!Number.isInteger(count) || count < 1 || count > maxDocumentIds) throw Error()
+    const scope = new Set<string>()
+    for (let index = 0; index < count; index++) scope.add(identifier.parse(ids[index]))
+    return scope
+  } catch {
+    throw new AppError('DENIED')
+  }
+}
+
 // Internal transport shared by the ACL probe and the authorized Knowledge adapter.
-// Both callers validate the host configuration before dispatch. The caller owns an error body.
+// Callers validate host configuration and any document scope. The caller owns an error body.
 export async function retrieveRagRows(
   provider: Provider,
   config: Pick<z.output<typeof settings>, 'baseURL' | 'datasetId' | 'apiKey' | 'maxResponseBytes'>,
   query: string,
   limit: number,
   signal: AbortSignal,
+  scope?: ReadonlySet<string>,
 ) {
+  validateQuery(provider, query)
+  if (scope !== undefined) {
+    if (provider !== 'ragflow') throw new AppError('INVALID_INPUT')
+    if (scope.size < 1 || scope.size > maxDocumentIds) throw new AppError('DENIED')
+  }
   const { baseURL, datasetId, apiKey, maxResponseBytes } = config
   const path = provider === 'dify' ? '/v1/datasets/' + datasetId + '/retrieve' : '/api/v1/retrieval'
   const endpoint = baseURL + path
@@ -197,10 +245,12 @@ export async function retrieveRagRows(
       : {
           question: query,
           dataset_ids: [datasetId],
+          ...(scope ? { document_ids: [...scope] } : {}),
           page: 1,
           page_size: limit,
           include_knowledge_compilation: false,
         }
+  signal.throwIfAborted()
   const response = await fetch(endpoint, {
     method: 'POST',
     redirect: 'error',
@@ -214,61 +264,68 @@ export async function retrieveRagRows(
   })
   if (response.status !== 200) return { ok: false as const, response }
   const rows = passages(provider, datasetId, await readResponse(response, maxResponseBytes))
+  if (scope && rows.some(({ documentId }) => !scope.has(documentId)))
+    throw new AppError('INVALID_OUTPUT')
   return { ok: true as const, rows }
 }
 
-function remoteKnowledge(provider: Provider, options: RagKnowledgeOptions): Knowledge {
-  const config = configure(options)
-  const { tenant, authorize, allowDocument, timeoutMs } = config
+function remoteKnowledge(provider: Provider, options: RagFlowKnowledgeOptions): Knowledge {
+  const config = configure(provider, options)
+  const { tenant, authorize, allowDocument, documentIds, timeoutMs } = config
   return {
     async search(query, who, limit = 5) {
       const principal = identity(who)
       if (principal.tenant !== tenant) throw new AppError('DENIED')
-      if (
-        typeof query !== 'string' ||
-        query.length > 16_384 ||
-        !text.safeParse(query).success ||
-        !Number.isInteger(limit) ||
-        limit < 1 ||
-        limit > 50
-      )
+      validateQuery(provider, query)
+      if (!Number.isInteger(limit) || limit < 1 || limit > 50)
         throw new AppError('INVALID_INPUT')
 
       const controller = new AbortController()
       const { signal } = controller
-      async function check() {
-        if (
-          !(await permit(() => authorize(principal))) ||
-          who.tenant !== principal.tenant ||
-          who.user !== principal.user
-        )
+      function checkPrincipal() {
+        if (who.tenant !== principal.tenant || who.user !== principal.user)
           throw new AppError('DENIED')
         signal.throwIfAborted()
       }
+      async function check() {
+        if (!(await permit(() => authorize(principal)))) throw new AppError('DENIED')
+        checkPrincipal()
+      }
       async function retrieve() {
         await check()
-        const result = await retrieveRagRows(provider, config, query, limit, signal)
+        const scope = documentIds && (await resolveDocumentScope(documentIds, principal))
+        if (scope) checkPrincipal()
+        const result = await retrieveRagRows(provider, config, query, limit, signal, scope)
         if (!result.ok) {
           await result.response.body?.cancel().catch(() => {})
           throw new AppError('RUNTIME_FAILED')
         }
-        const rows = result.rows
         const allowed = new Map<string, boolean>()
-        const results: Passage[] = []
-        for (const { id, documentId, content } of rows) {
+        const selected: typeof result.rows = []
+        for (const row of result.rows) {
           signal.throwIfAborted()
+          const { documentId } = row
           if (allowDocument) {
             if (!allowed.has(documentId))
               allowed.set(documentId, await permit(() => allowDocument(principal, documentId)))
             if (!allowed.get(documentId)) continue
           }
-          const revision = 'sha256:' + createHash('sha256').update(content).digest('hex')
-          results.push({ id, revision, text: content })
-          if (results.length === limit) break
+          selected.push(row)
+          if (selected.length === limit) break
         }
         signal.throwIfAborted()
+        if (documentIds) {
+          const current = await resolveDocumentScope(documentIds, principal)
+          checkPrincipal()
+          if (selected.some(({ documentId }) => !current.has(documentId)))
+            throw new AppError('DENIED')
+        }
         await check()
-        return results
+        return selected.map(({ id, content }) => ({
+          id,
+          revision: 'sha256:' + createHash('sha256').update(content).digest('hex'),
+          text: content,
+        }))
       }
 
       // Bound the whole operation, including host checks and a stalled body.
@@ -294,11 +351,11 @@ function remoteKnowledge(provider: Provider, options: RagKnowledgeOptions): Know
 }
 
 /** Read internal Dify knowledge-base segments using a server-held knowledge API key. */
-export function difyKnowledge(options: RagKnowledgeOptions): Knowledge {
+export function difyKnowledge(options: RagKnowledgeOptions & { documentIds?: never }): Knowledge {
   return remoteKnowledge('dify', options)
 }
 
 /** Read ordinary RAGFlow chunks from one dataset. */
-export function ragflowKnowledge(options: RagKnowledgeOptions): Knowledge {
+export function ragflowKnowledge(options: RagFlowKnowledgeOptions): Knowledge {
   return remoteKnowledge('ragflow', options)
 }

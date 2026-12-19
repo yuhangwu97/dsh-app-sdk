@@ -1,12 +1,12 @@
 const kinds = {
   map: '变量映射', agent: 'Agent', team: '多 Agent', subflow: '子流程', review: '人工复核',
-  plugin: '插件', retrieve: '知识检索', branch: '条件分支',
+  plugin: '插件', retrieve: '知识检索', knowledgeAnswer: '受保护知识问答', branch: '条件分支',
 }
 const routes = { matched: '命中', otherwise: '否则', success: '成功路径', fallback: '异常路径', submitted: '进入复核', skipped: '无需复核' }
 const guidance = {
   INVALID_INPUT: '检查输入结构、映射字段和条件值。数值比较不接受空值或含单位的字符串。',
-  DENIED: '核对成员、企业状态、应用版本、模型路由范围和插件授权。执行期间的撤权也会中止任务。',
-  INSUFFICIENT_EVIDENCE: '检查检索来源、资料版本和当前成员的阅读权限。可在画布中配置无命中路径。',
+  DENIED: '核对成员、企业状态、应用版本、知识来源、模型路由范围和插件授权。执行期间的撤权也会中止任务。',
+  INSUFFICIENT_EVIDENCE: '检查检索来源、资料版本和当前成员的阅读权限。',
   NOT_CONFIGURED: '核对所选模型、企业知识库与宿主适配器的注册情况。',
   QUOTA_EXCEEDED: '核对应用预算、企业额度与未结算的预占记录。',
   MODEL_UNAVAILABLE: '核对模型服务可用性和供应商回执。',

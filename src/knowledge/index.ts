@@ -20,5 +20,6 @@ export {
   ragflowKnowledge,
   ragDocumentId,
   type RagKnowledgeOptions,
+  type RagFlowKnowledgeOptions,
 } from './adapters/rag.js'
 export * from './sync-batch.js'

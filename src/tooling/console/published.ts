@@ -66,6 +66,16 @@ async function readInput(req: IncomingMessage) {
   }
 }
 
+function runResponse(requestId: string, result: Awaited<ReturnType<EnterpriseConsole['runPublished']>>) {
+  const { output, trace, revision, approvalId, checkpoint, citations } = result
+  return {
+    requestId, output, revision, approvalId,
+    trace: trace.map(({ id, kind, label }) => ({ id, kind, label })),
+    ...(checkpoint && { checkpoint }),
+    ...(citations && { citations: citations.map(({ id, revision }) => ({ id, revision })) }),
+  }
+}
+
 /** Standalone application service. Public HTML contains no configuration or tenant metadata. */
 export function createPublishedAppHandler({
   tenants, origin, authenticate, allow, embedOrigins = [], demo = false,
@@ -162,7 +172,7 @@ export function createPublishedAppHandler({
         if (!admin || expected?.length !== 1 || expected[0] !== tenant)
           return reply(403, { code: 'DENIED' })
         const result = await admin.runWithApiKey(token, { id: app, ...input }, allow, signal)
-        return reply(200, { requestId: input.requestId, ...result })
+        return reply(200, runResponse(input.requestId, result))
       }
       const resolve = async () => {
         signal.throwIfAborted()
@@ -184,7 +194,7 @@ export function createPublishedAppHandler({
         input.checkpoint ? createHash('sha256').update(token).digest('hex') : undefined)
       if (!(await authorize())) return reply(403, { code: 'DENIED' })
       signal.throwIfAborted()
-      reply(200, { requestId: input.requestId, ...result })
+      reply(200, runResponse(input.requestId, result))
     } catch (error) {
       if (res.destroyed || res.headersSent) return
       const code = deadline.aborted ? 'ABORTED'

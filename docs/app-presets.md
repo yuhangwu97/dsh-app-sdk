@@ -48,6 +48,37 @@ const server = await app.listen(3000)
 - `skills: { directory: './skills', names: ['returns'] }` 只加载指定的本地 Skill。插件和 MCP 工具复用 [loadExtensions](app-extensions.md)。
 - 默认不保存历史。`memory: true` 会在进程内保存当前用户的输入，调用时必须提供 `thread`。处理敏感信息时显式配置 `retain` 做筛选，返回 `null` 跳过保存。也可以传入已有记忆适配器。
 
+## 引用已授权的知识源和模型
+
+本节使用当前源码构建的 SDK。服务端提供 `policySource`、`approvedModel` 和 `authenticate`。应用通过 `name` 匹配知识源的应用白名单，并显式选择知识源版本和模型。
+
+```ts
+import { createApp, createKnowledgeRegistry } from '@yuhangwu97/dsh-app-sdk/app'
+
+const registry = createKnowledgeRegistry({
+  tenant: 'shop',
+  sources: [{
+    ref: 'returns', name: '退货政策', revision: 1,
+    apps: ['support'], knowledge: policySource,
+  }],
+})
+const models = new Map([['approved', approvedModel]])
+const app = await createApp({
+  preset: 'customer-service', tenant: 'shop', name: 'support', authenticate,
+  knowledge: { ref: 'returns', revision: 1, registry },
+  model: { ref: 'approved', models },
+})
+```
+
+`registry.list('shop')` 返回知识源名称、引用、版本和应用白名单，适合用于服务端管理目录。`registry.resolve(tenant, app, ref)` 按租户和应用解析唯一版本，供服务端使用。遇到未知引用或版本不一致时，预设创建失败。引用解析在本地完成，实际检索沿用知识适配器的文档权限，注册来源默认启用历史证据复验。日常使用时，每个字段在已有直接配置和引用写法中选一种。
+
+### 已发布版本和历史记录
+
+- 使用 `createKnowledgeRegistry` 后，会话和任务在回读前按当前用户权限复核模型看过的**全部**片段，包括没有出现在最终引用中的片段。证据记录保存知识源绑定、检索词摘要、片段 ID、版本和内容摘要。该记录不额外保存片段正文，原有会话仍保存问答内容，存储和访问控制由宿主管理。
+- 有 `reload` 时按 ID 批量读取，只有 `search` 时按原检索词重查。重排导致找不齐旧片段、来源变更、旧数据缺少证据时，整个历史快照会被拒绝。继续发送和提交表单也要先通过复核。切换绑定时可为新会话和任务使用新版本号，保留原记录供核查。自定义适配器指向新的服务、数据集或授权规则时，务必递增 `revision` 或变更 `knowledge.bindingId`，并重新创建应用。
+- 严格模式仅用历史用户输入作为模型记忆。`retain` 收到空的助手文本，仅可保留 `user`。请用 `prepare` 在检索前收集补充信息。生成中的工具追问、原生追问和要求审批的工具暂不支持。仅支持搜索时，`prepare` 改写后的问题用于生成，检索仍使用原用户输入。独立任务的回读规则见[任务指南](task-client.md#knowledge-history)。
+- 直接传入普通 `Knowledge` 或本地目录仍沿用原行为。自定义来源可通过 `revalidateHistory: true` 和稳定的 `bindingId` 启用复核。宿主仍需提供 `conversations.authorize`，并控制所接工具和插件能否处理这批资料。
+
 ## 组合服务
 
 将 `extensions`、`storage`、`tasks` 和 `conversations` 直接传给预设，`app.handler` 自动转发到已启用的服务。`tasks: true` 启用手动领取，自动调度需配置 [tasks.scheduler](app-worker.md)。会话历史与模型记忆各自配置。见[退款流程中的存储和鉴权](refund.md#createapp)。

@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
 import { AppError } from '../contracts/errors.js'
+import { isResourceId, type KnowledgeRegistry } from '../contracts/resources.js'
 import { createMemory } from '../governance/memory.js'
 import { loadSkillSet } from '../runtime/skills.js'
 import type { ComposedConfig } from './composed.js'
@@ -23,18 +24,61 @@ const profiles = {
 
 export type AppPreset = keyof typeof profiles
 type Directory = string | URL
+type ModelReference = { ref: string; models: ReadonlyMap<string, ComposedConfig['model']> }
+type KnowledgeReference = { ref: string; revision: number; registry: KnowledgeRegistry }
 export type PresetConfig = Omit<ComposedConfig, 'model' | 'memory' | 'knowledge' | 'skills'> & {
   preset: AppPreset
   mode?: never
-  model: ComposedConfig['model'] | 'deepseek'
+  model: ComposedConfig['model'] | 'deepseek' | ModelReference
   /** Explicitly retain only the user's own input in process memory unless retain is supplied. */
   memory?: ComposedConfig['memory'] | true
-  knowledge?: ComposedConfig['knowledge'] | { directory: Directory; readers: 'tenant' | readonly string[] }
+  /** Registry references require an explicit application name and revision. */
+  knowledge?: ComposedConfig['knowledge'] | { directory: Directory; readers: 'tenant' | readonly string[] } | KnowledgeReference
   skills?: ComposedConfig['skills'] | { directory: Directory; names: readonly string[] }
 }
 
 function invalid(field: string): never {
   throw new AppError('INVALID_INPUT', 'preset.' + field)
+}
+
+function hasReferenceFields(value: object, fields: readonly string[]) {
+  return [Object.prototype, null].includes(Object.getPrototypeOf(value)) &&
+    Reflect.ownKeys(value).length === fields.length &&
+    fields.every(field => Object.prototype.propertyIsEnumerable.call(value, field))
+}
+
+function configuredModel(value: PresetConfig['model']): ComposedConfig['model'] {
+  if (value === 'deepseek') {
+    const apiKey = process.env.DEEPSEEK_API_KEY?.trim()
+    if (!apiKey) throw new AppError('NOT_CONFIGURED', 'DEEPSEEK_API_KEY')
+    return { apiKey }
+  }
+  if (value && typeof value === 'object' && ('ref' in value || 'models' in value)) {
+    if (!hasReferenceFields(value, ['ref', 'models'])) invalid('model')
+    const { ref, models } = value as ModelReference
+    if (!isResourceId(ref) || !(models instanceof Map)) invalid('model')
+    const model = Map.prototype.get.call(models, ref) as ComposedConfig['model'] | undefined
+    if (!model) throw new AppError('NOT_CONFIGURED', 'preset.model')
+    return model
+  }
+  return value
+}
+
+async function configuredKnowledge(value: PresetConfig['knowledge'], tenant: string, app?: string) {
+  if (value && ('registry' in value || ('ref' in value && !('search' in value)))) {
+    if (!hasReferenceFields(value, ['ref', 'revision', 'registry'])) invalid('knowledge')
+    const { ref, revision, registry } = value as KnowledgeReference
+    if (!isResourceId(tenant) || !isResourceId(app) || !isResourceId(ref) ||
+        !Number.isSafeInteger(revision) || revision < 1 ||
+        !registry || typeof registry.resolve !== 'function' || typeof registry.list !== 'function')
+      invalid('knowledge')
+    const result = registry.resolve(tenant, app, ref)
+    if (result?.ref !== ref) throw new AppError('DENIED', 'preset.knowledge')
+    if (result.revision !== revision) throw new AppError('REVISION_CONFLICT', 'preset.knowledge')
+    if (typeof result.knowledge?.search !== 'function') invalid('knowledge')
+    return result.knowledge
+  }
+  return value && 'directory' in value ? documents(value) : value
 }
 
 const directory = z.union([z.string().regex(/\S/), z.instanceof(URL)])
@@ -100,8 +144,7 @@ export async function resolvePreset(input: PresetConfig): Promise<ComposedConfig
   if (knowledge !== undefined && (!knowledge || typeof knowledge !== 'object')) invalid('knowledge')
   if (skills !== undefined && (!skills || typeof skills !== 'object')) invalid('skills')
   const [calls, turns, guidance] = profiles[preset]
-  const key = model === 'deepseek' ? process.env.DEEPSEEK_API_KEY?.trim() : undefined
-  if (model === 'deepseek' && !key) throw new AppError('NOT_CONFIGURED', 'DEEPSEEK_API_KEY')
+  const selectedModel = configuredModel(model)
   let selected: ComposedConfig['skills']
   if (skills && 'directory' in skills) {
     const spec = z.strictObject({ directory, names: z.array(z.string()).min(1).max(8) }).safeParse(skills)
@@ -110,11 +153,11 @@ export async function resolvePreset(input: PresetConfig): Promise<ComposedConfig
   } else selected = skills
   return {
     ...config,
-    model: model === 'deepseek' ? { apiKey: key! } : model,
+    model: selectedModel,
     instructions: config.instructions ?? guidance,
     maxModelCalls: config.maxModelCalls ?? calls,
     context: { maxTurns: turns, maxHistoryBytes: 8192, ...config.context },
-    knowledge: knowledge && 'directory' in knowledge ? await documents(knowledge) : knowledge,
+    knowledge: await configuredKnowledge(knowledge, config.tenant, config.name),
     skills: selected,
     memory: memory === true ? createMemory({ maxTurns: turns }) : memory,
     retain: memory === true && config.retain === undefined ? ({ input }) => ({ user: input }) : config.retain,

@@ -2,6 +2,8 @@ export { AppError, type Code } from './contracts/errors.js'
 export { identity, type Principal, type Context } from './contracts/principal.js'
 export type { BusinessTool } from './contracts/tool.js'
 export type { Passage, Knowledge } from './contracts/knowledge.js'
+export type { KnowledgeRegistry } from './contracts/resources.js'
+export { createKnowledgeRegistry } from './governance/resources.js'
 export { tool } from './runtime/tool.js'
 export { textKnowledge } from './knowledge/adapters/memory.js'
 export { workflow, type Workflow } from './orchestration/workflow.js'
@@ -56,6 +58,7 @@ export {
   ragflowKnowledge,
   ragDocumentId,
   type RagKnowledgeOptions,
+  type RagFlowKnowledgeOptions,
 } from './knowledge/adapters/rag.js'
 export * from './runtime/mcp.js'
 export * from './runtime/skills.js'
@@ -108,6 +111,7 @@ export * from './tooling/console/onboarding.js'
 export * from './tooling/console/sso.js'
 export * from './tooling/console/model-gateway.js'
 export * from './tooling/console/connectors.js'
+export { parseStudioKnowledgeSettings } from './tooling/console/knowledge-sources.js'
 export * from './tooling/console/queue.js'
 export * from './tooling/console/operations.js'
 export * from './tooling/console/schedules.js'

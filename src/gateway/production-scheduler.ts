@@ -20,7 +20,8 @@ export type AppTaskReceipt =
 type Awaitable<T> = T | Promise<T>
 export interface AppTaskScheduler {
   session(ref: AppTaskRef): Awaitable<string>
-  deliver(ref: AppTaskRef, result: AppOutcome, signal: AbortSignal): Awaitable<void>
+  /** Save the optional search-only query privately alongside the receipt. Never add it to logs or events. */
+  deliver(ref: AppTaskRef, result: AppOutcome, signal: AbortSignal, knowledge?: Readonly<{ query: string }>): Awaitable<void>
   /** Read an authoritative receipt. Never initiate another external action here. */
   reconcile?(ref: AppTaskRef): Awaitable<AppTaskReceipt>
   onError?(code: Code, ref?: AppTaskRef): void

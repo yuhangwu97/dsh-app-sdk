@@ -328,12 +328,15 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     return data.version
   }
   function current(data: Data, item: Installation, release: Release) {
+    if (release.knowledgePin && center.knowledgeBinding(data.models, item.id) !== release.knowledgePin.modelBinding)
+      return false
     return studio.current({ ...item, release }, data.studio)
   }
   function versionView(data: Data, admin: boolean) {
     const snapshot = studio.view(data.studio, data.apps)
     const installed = snapshot.installed.map((row, i) => {
       const item = data.studio.installed[i]
+      const modelBinding = center.knowledgeBinding(data.models, item.id)
       const describe = (release: Release) => ({
         revision: release.revision,
         steps: release.steps,
@@ -341,11 +344,13 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       })
       return {
         ...row,
+        published: row.published && (!item.release?.knowledgePin || modelBinding === item.release.knowledgePin.modelBinding),
+        ...(admin && options.studio?.knowledgeRegistry && { knowledgeModelReady: !!modelBinding }),
         canary: item.canary && { ...describe(item.canary), percent: item.canary.percent },
         history: admin ? (item.history ?? []).map(describe) : undefined,
       }
     })
-    return { ...snapshot, installed }
+    return { ...snapshot, installed, ...(admin && { knowledgeSources: studio.knowledgeSources() }) }
   }
   async function view(who: Principal) {
     const p = identity(who)
@@ -387,7 +392,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         requireApp(data, target.app)
         if (access(data, { tenant, user: target.user }).role !== 'member') deny()
         const item = data.studio.installed.find(i => i.id === target.app)
-        if (!item?.release || !studio.current(item, data.studio)) deny()
+        if (!item?.release || !current(data, item, item.release)) deny()
       })
       record(data, user.id, cmd.type, row.id, { keyApp: row.app, keyUser: row.user })
       receipt = secret ? { id: row.id, secret } : { id: row.id }
@@ -406,6 +411,20 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
   async function apply(who: Principal, input: ConsoleAction, guard?: () => Promise<void>) {
     const cmd = valid(action, input)
     let failed: string | undefined
+    let recheckRelease: (() => void) | undefined
+    function pinKnowledge(data: Data, app: string, steps: Installation['steps']) {
+      const source = studio.knowledgePin(steps, app)
+      if (!source) return
+      const modelBinding = center.knowledgeBinding(data.models, app)
+      if (!modelBinding) throw new AppError('NOT_CONFIGURED', 'Knowledge answer model route')
+      return { ...source, modelBinding }
+    }
+    function recheckPinnedRelease(data: Data, item: Installation, release: Release) {
+      if (!release.knowledgePin) return
+      recheckRelease = () => {
+        if (!current(data, item, release)) deny()
+      }
+    }
     if (cmd.type === 'webhookRetry') {
       if (access((await load()).data, who).role !== 'admin') deny()
       failed = await hooks.failed(cmd.id)
@@ -523,7 +542,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
             requireApp(data, cmd.id)
             const item = data.studio.installed.find(i => i.id === cmd.id)
             if (!item?.release) conflict()
-            if (!studio.current(item, data.studio)) deny()
+            if (!current(data, item, item.release)) deny()
             if (cmd.type === 'rollout') {
               if (item.canary) {
                 if (!current(data, item, item.canary)) deny()
@@ -534,8 +553,10 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
                 item.canary = {
                   revision: data.version + 1, percent: cmd.percent, steps: item.steps,
                   grants: studio.dependencies(item.steps, data.studio),
+                  knowledgePin: pinKnowledge(data, item.id, item.steps),
                 }
               }
+              recheckPinnedRelease(data, item, item.canary)
               record(data, user.id, cmd.type, item.id, { revision: item.canary.revision, percent: cmd.percent })
               break
             }
@@ -546,7 +567,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
             archive(item)
             // Promotion keeps the candidate's identity. A rollback always gets a fresh revision.
             const revision = cmd.type === 'promote' ? source.revision : data.version + 1
-            item.release = { revision, steps: source.steps, grants: source.grants }
+            item.release = { revision, steps: source.steps, grants: source.grants, knowledgePin: source.knowledgePin }
+            recheckPinnedRelease(data, item, item.release)
             record(data, user.id, cmd.type, item.id, { revision, sourceRevision: source.revision })
             break
           }
@@ -568,9 +590,14 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
               requireApp(data, item.id)
               if (item.canary) conflict()
               archive(item)
-              item.release = { steps: cmd.steps, revision: data.version + 1, grants: pins }
+              const knowledgePin = pinKnowledge(data, item.id, cmd.steps)
+              item.release = { steps: cmd.steps, revision: data.version + 1, grants: pins, knowledgePin }
+              recheckPinnedRelease(data, item, item.release)
               record(data, user.id, 'publish', cmd.id, { revision: item.release.revision })
-            } else record(data, user.id, 'draft', cmd.id)
+            } else {
+              studio.knowledgePin(cmd.steps, item.id)
+              record(data, user.id, 'draft', cmd.id)
+            }
             break
           }
           case 'pluginLock':
@@ -654,7 +681,10 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
             record(data, user.id, 'report', 'enterprise')
         }
       },
-      guard,
+      async () => {
+        await guard?.()
+        recheckRelease?.()
+      },
     )
   }
   function requireApp(data: Data, app: string) {
@@ -773,6 +803,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       if (access(data, p).role !== 'admin' || !data.studio.installed.some(i => i.id === request.id)) deny()
       if (data.version !== request.version) conflict()
       studio.dependencies(request.steps, data.studio)
+      studio.knowledgePin(request.steps, request.id)
       return data
     }
     const data = await check()
@@ -826,7 +857,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     requireApp(data, app)
     if (access(data, p).role === 'auditor') deny()
     const item = data.studio.installed.find(i => i.id === app)
-    if (!item?.release || !studio.current(item, data.studio)) deny()
+    if (!item?.release || !current(data, item, item.release)) deny()
     const candidate = item.canary
     if (candidate && bucket(tenant, item.id, p.user) < candidate.percent) {
       if (!current(data, item, candidate)) deny()
@@ -870,6 +901,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     await checkSession()
     const { data } = await load()
     const active = release(data)
+    const protectedKnowledge = studio.knowledgeSource(active.steps, request.id, active.knowledgePin)?.knowledge
     const usesLibrary = active.steps.some(step => step.kind === 'subflow'
       ? step.steps.some(s => s.kind === 'retrieve' && s.source === 'library')
       : step.kind === 'retrieve' && step.source === 'library')
@@ -904,7 +936,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     const log = beginRun(request.id, active.revision, request.requestId)
     try {
       const result = await studio.bind(data.studio).run(active.steps, request, p, check, signal, false, meter?.execute,
-        { library: libraryIndex(tenant, data.library, vectors, check, signal), log, checkpoint })
+        { library: libraryIndex(tenant, data.library, vectors, check, signal), log, checkpoint,
+          protectedKnowledge, meteredAgent: meter?.provider ? meter.execute : undefined })
       if (checkpoint && result.paused) {
         await check()
         await checkpoint.pause()
@@ -929,7 +962,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
           record(next, user.id, 'submit', request.requestId)
         }
         record(next, user.id, 'run', request.id, { revision: active.revision, ...(credential && { keyId: credential.id }) })
-      }, checkSession, checkpoint)
+      }, result.recheckEvidence ?? checkSession, checkpoint)
       // Once the tenant commit succeeds never fall through to failure diagnostics.
       // A lost final acknowledgement leaves the commit claim locked for reconciliation.
       if (checkpoint) await checkpoint.complete().catch(() => {})
@@ -939,6 +972,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         trace: result.trace.map(({ id, kind, label }) => ({ id, kind, label })),
         revision: active.revision,
         approvalId: result.reviewing ? request.requestId : null,
+        ...(result.citations && { citations: result.citations }),
         ...(checkpoint && { checkpoint: checkpoint.progress('complete') }),
       }
     } catch (error) {

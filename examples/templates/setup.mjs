@@ -50,7 +50,7 @@ async function configure() {
         app: { clientId: '', clientSecret: '', users: {} },
         sessionSeconds: 900,
       },
-      grants: {}, apiKeys: false, routes: [], connectors: [], schedules: false, webhooks: { sources: [], targets: [] },
+      grants: {}, apiKeys: false, routes: [], connectors: [], knowledgeSources: [], schedules: false, webhooks: { sources: [], targets: [] },
     }
     save('sessions.json', JSON.stringify(local ? { console: hex(), app: hex(), recovery: hex(), queueKey: hex() } : production, null, 2), local ? 0o444 : 0o644)
     save('settings.json', JSON.stringify({ mode, tenant, admin, origin, publishOrigin }, null, 2))

@@ -1,7 +1,12 @@
 // The console shows launch instructions. Business calls run on a separate origin with a member session.
+import { appKnowledgeSources, hasKnowledgeAnswer, knowledgeFlowProblem } from './designer.js'
+
 export function releases(ctx) {
   const { state, node, button, icon, admin, flash, select, selected, edit } = ctx
   const { installed } = state.studio
+  const bindingProblem = (app, steps) => admin() && hasKnowledgeAnswer(steps)
+    ? knowledgeFlowProblem(steps, appKnowledgeSources(state.studio, app.id)) ||
+      (app.knowledgeModelReady === false ? '请先选择已授权给此应用的模型。' : '') : ''
   const origin = state.publishOrigin
   const paused = state.policy?.paused
   const div = (cls, ...children) => node('div', cls, ...children)
@@ -139,6 +144,7 @@ export function releases(ctx) {
       const outputs = step.next?.map(id => labels.get(id)).join(' / ')
       const settings = [
         step.plugin, step.source === 'library' && '企业知识库', step.kind === 'map' && '变量映射',
+        step.kind === 'knowledgeAnswer' && '受保护知识问答',
         step.onlyOnError && '仅异常路径复核', step.onError && '成功 / 异常',
         step.conditions?.rules.map(r => [r.field, r.op, r.value].join(' ').trim()).join(step.conditions.mode === 'all' ? ' 且 ' : ' 或 '),
         ...((step.members ?? []).map(m => m.role + ' · ' + m.task)),
@@ -157,6 +163,8 @@ export function releases(ctx) {
   }
   function changeRollout(app) {
     const candidate = app.canary
+    const problem = bindingProblem(app, candidate?.steps ?? app.steps)
+    if (problem) return flash(problem, true)
     const action = candidate ? '调整比例' : '开始灰度'
     const input = node('input')
     input.type = 'number'
@@ -183,10 +191,11 @@ export function releases(ctx) {
       if (!admin() || !live(app)) return null
       const start = button('开始灰度', () => changeRollout(app), 'compact')
       const missing = app.steps.some(step => step.kind === 'plugin' && !state.studio.grants.includes(step.plugin))
-      start.disabled = !app.dirty || missing
+      const problem = bindingProblem(app, app.steps)
+      start.disabled = !app.dirty || missing || !!problem
       return div('rel-row rel-stage', div('', node('strong', '', '灰度发布'),
-        small(missing ? '请先核对草稿中的插件授权。' :
-          app.dirty ? '用已保存的草稿向部分成员开放新版本。' : '先在编排页修改流程并保存草稿。')), start)
+        small(problem || (missing ? '请先核对草稿中的插件授权。' :
+          app.dirty ? '用已保存的草稿向部分成员开放新版本。' : '先在编排页修改流程并保存草稿。'))), start)
     }
     const meter = node('progress')
     meter.max = 100
@@ -196,10 +205,13 @@ export function releases(ctx) {
       div('rel-row', node('strong', '', '灰度 v' + candidate.revision + ' · ' + candidate.percent + '%'),
         node('span', '', '正式 v' + app.revision + ' · ' + (100 - candidate.percent) + '%')),
       meter, snapshot(candidate.steps, '查看灰度版本'))
-    if (!candidate.current) panel.append(div('rel-note', '灰度插件授权已失效，命中灰度的调用会被拒绝。请撤回灰度。'))
+    const problem = bindingProblem(app, candidate.steps)
+    if (problem || !candidate.current) panel.append(div('rel-note', problem || (hasKnowledgeAnswer(candidate.steps)
+      ? '请核对灰度版本的知识来源、模型并撤回灰度。'
+      : '灰度插件授权已失效，命中灰度的调用会被拒绝。请撤回灰度。')))
     if (admin()) {
       const actions = div('rel-actions')
-      if (live(app) && candidate.current) {
+      if (live(app) && candidate.current && !problem) {
         actions.append(button('调整比例', () => changeRollout(app), 'compact'),
           button('全量发布', () => edit('全量发布', [
             target(app, '灰度 v' + candidate.revision),
@@ -222,17 +234,20 @@ export function releases(ctx) {
     for (const entry of app.history) {
       const event = state.events.find(e => e.target === app.id && e.revision === entry.revision &&
         ['publish', 'promote', 'rollback'].includes(e.action))
+      const problem = bindingProblem(app, entry.steps)
       const info = div('', snapshot(entry.steps, 'v' + entry.revision))
       if (event) info.append(small(new Date(event.at).toLocaleString('zh-CN') + ' · ' + event.actor +
         (event.action === 'rollback' ? ' · 从 v' + event.sourceRevision + ' 回滚' : '')))
-      if (!entry.current) info.append(small('原插件版本或授权不匹配，无法回滚。'))
+      if (problem || !entry.current) info.append(small(problem || (hasKnowledgeAnswer(entry.steps)
+        ? '原知识来源或模型待核对，无法回滚。' : '原插件版本或授权不匹配，无法回滚。')))
       const restore = button('回滚', () => edit('回滚发布版本', [
         target(app, '正式 v' + app.revision + ' → 历史 v' + entry.revision),
         snapshot(entry.steps, '目标版本'),
-        node('p', '', '重新核验插件授权后，以新版本号全量发布此快照。当前草稿保留，已完成的外部操作不会撤销。'),
+        node('p', '', (hasKnowledgeAnswer(entry.steps) ? '重新核验知识来源后' : '重新核验插件授权后') +
+          '，以新版本号全量发布此快照。当前草稿保留，已完成的外部操作不会撤销。'),
       ], () => ({ type: 'rollback', id: app.id, revision: entry.revision }), '确认回滚'), 'compact')
       restore.setAttribute('aria-label', '回滚至 v' + entry.revision)
-      restore.disabled = !entry.current || !live(app) || !!app.canary
+      restore.disabled = !!problem || !entry.current || !live(app) || !!app.canary
       panel.append(div('rel-revision', info, restore))
     }
     return panel
@@ -264,7 +279,9 @@ export function releases(ctx) {
     if (app.history?.length) detail.append(historyPanel(app))
     if (live(app) && origin) detail.append(channels(app))
     else if (!app.revision) detail.append(div('rel-note', '在编排页核对节点并发布后，即可获取访问方式。'))
-    else if (!app.published) detail.append(div('rel-note', '请复核插件授权并重新发布。', link('查看插件', '#plugins')))
+    else if (!app.published) detail.append(hasKnowledgeAnswer(steps)
+      ? div('rel-note', '请核对知识来源和当前默认模型，再到编排页重新发布。')
+      : div('rel-note', '请复核插件授权并重新发布。', link('查看插件', '#plugins')))
     else if (!apps.get(app.id)?.enabled) detail.append(div('rel-note', '该应用已停用。', link('查看应用与预算', '#apps')))
   }
 

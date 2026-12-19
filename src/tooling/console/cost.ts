@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
 import type { ModelUsage } from '../../contracts/model.js'
@@ -12,6 +13,8 @@ export interface StudioProvider {
   model: string
   rates: TokenRates
   demo?: boolean
+  /** Required for protected knowledge. Return a stable server-side route identity or null to deny this app. */
+  knowledgeBinding?(app: string): string | null
   execute(context: StudioContext): ProviderResult | Promise<ProviderResult>
 }
 
@@ -40,13 +43,19 @@ type ModelData = z.infer<typeof modelData>
 
 export function modelCenter(providers: readonly StudioProvider[] = []) {
   if (!Array.isArray(providers) || providers.length > 32) throw new AppError('INVALID_INPUT')
-  const directory = new Map<string, { info: z.infer<typeof registration>; execute: StudioProvider['execute'] }>()
+  const directory = new Map<string, {
+    info: z.infer<typeof registration>; execute: StudioProvider['execute']; binding?: StudioProvider['knowledgeBinding']
+  }>()
   for (const provider of providers) {
     // Allowlist public fields. Never serialize the host's credentials or executable.
     const result = registration.safeParse(provider)
     if (!result.success || directory.has(result.data.id) || typeof provider.execute !== 'function')
       throw new AppError('INVALID_INPUT')
-    directory.set(result.data.id, { info: result.data, execute: provider.execute.bind(provider) })
+    if (provider.knowledgeBinding !== undefined && typeof provider.knowledgeBinding !== 'function')
+      throw new AppError('INVALID_INPUT')
+    directory.set(result.data.id, {
+      info: result.data, execute: provider.execute.bind(provider), binding: provider.knowledgeBinding?.bind(provider),
+    })
   }
   function view(data: ModelData) {
     return {
@@ -59,6 +68,14 @@ export function modelCenter(providers: readonly StudioProvider[] = []) {
     if (data.provider === id) throw new AppError('REVISION_CONFLICT')
     data.provider = id
     data.changedAtVersion = version
+  }
+  function knowledgeBinding(data: ModelData, app: string) {
+    const route = data.provider && directory.get(data.provider)
+    if (!route) return
+    const { id, model, demo } = route.info
+    const scope = route.binding?.(app)
+    if (typeof scope !== 'string' || !scope.trim()) return
+    return createHash('sha256').update(JSON.stringify([id, model, demo, data.changedAtVersion, scope])).digest('hex')
   }
   // Buffer per invocation, including parallel branches. Commit only with the run record.
   function begin(data: ModelData, revision: number) {
@@ -84,5 +101,5 @@ export function modelCenter(providers: readonly StudioProvider[] = []) {
     }
     return { execute, commit, records, provider: selected ? selected.info : null }
   }
-  return { view, choose, begin, initial: directory.keys().next().value }
+  return { view, choose, begin, knowledgeBinding, initial: directory.keys().next().value }
 }

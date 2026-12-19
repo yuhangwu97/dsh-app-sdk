@@ -30,6 +30,11 @@ createServer(tasks.handler).listen(4320, '127.0.0.1')
 - Commit the result and receipt together under `deliveryId` in `scheduler.deliver`. On every read, authorize the underlying records and citations again. Return only public `{ text }` or `null` to deny access. Task rows never store answers. Reading an incomplete result returns `REVISION_CONFLICT`. A missing reader returns `NOT_CONFIGURED`.
 - Status includes a task ID, phase and optional attempt number. For `recovery: 'review'`, wait for receipt reconciliation. For `pending_approval`, hand off the run ID to the separate approval flow. Close workers with `await tasks.close()`.
 
+<a id="knowledge-history"></a>
+### Protected knowledge results
+
+When a [registered source](app-presets.en.md) only supports `search`, return `{ text, query }` from the server's `readResult` for standalone tasks. Scheduled workers receive the private query as `knowledge?.query` in the fourth argument of `scheduler.deliver(ref, result, signal, knowledge)`. Never log or forward that argument. For manual claims, retain the query at submission. Keep the original query, or the original task input if no query was supplied, under `deliveryId` in a protected store with a retention limit. The SDK checks the query digest and reruns retrieval under current permissions. The client receives only the text. Tasks inside conversations try the original turn input first. Sources supporting `reload` can keep returning `{ text }`. Missing, expired or unverifiable evidence blocks delivery.
+
 ## createTaskClient
 
 ```ts

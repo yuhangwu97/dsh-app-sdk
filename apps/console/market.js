@@ -1,5 +1,5 @@
 // Keep filters and all displayed tenant data scoped to the current render.
-const stepNames = { map: '变量映射', team: '多 Agent', branch: '条件分支', retrieve: '检索', agent: 'Agent', plugin: '插件', subflow: '子流程', review: '复核' }
+const stepNames = { map: '变量映射', team: '多 Agent', branch: '条件分支', retrieve: '检索', knowledgeAnswer: '受保护知识问答', agent: 'Agent', plugin: '插件', subflow: '子流程', review: '复核' }
 const appSymbols = {
   'connector-lookup': 'report', intake: 'money', triage: 'designer', brief: 'report',
   policy: 'report', support: 'members', expense: 'money',

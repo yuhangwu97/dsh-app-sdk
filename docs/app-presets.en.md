@@ -48,6 +48,37 @@ Override defaults via `instructions`, `maxModelCalls` or individual `context` fi
 - `skills: { directory: './skills', names: ['returns'] }` selects trusted local Skills. Use [loadExtensions](app-extensions.en.md) for plugins and MCP tools.
 - History is off by default. `memory: true` keeps the caller’s input in process memory and requires a thread. Use `retain` to redact or return `null` to skip a turn. Existing memory adapters are supported.
 
+## Reference authorized knowledge sources and models
+
+Use an SDK built from the current source for this section. The server supplies `policySource`, `approvedModel` and `authenticate`. The app uses `name` to match the source's application allowlist and explicitly selects the source revision and model.
+
+```ts
+import { createApp, createKnowledgeRegistry } from '@yuhangwu97/dsh-app-sdk/app'
+
+const registry = createKnowledgeRegistry({
+  tenant: 'shop',
+  sources: [{
+    ref: 'returns', name: 'Returns policy', revision: 1,
+    apps: ['support'], knowledge: policySource,
+  }],
+})
+const models = new Map([['approved', approvedModel]])
+const app = await createApp({
+  preset: 'customer-service', tenant: 'shop', name: 'support', authenticate,
+  knowledge: { ref: 'returns', revision: 1, registry },
+  model: { ref: 'approved', models },
+})
+```
+
+`registry.list('shop')` returns source names, references, revisions and application allowlists for a server-side catalog. `registry.resolve(tenant, app, ref)` resolves the sole registered revision for that tenant and application. Preset creation fails for unknown references or a revision mismatch. References resolve locally. Retrieval applies the adapter's document permissions, and registered sources revalidate historical evidence by default. Choose either direct configuration or a reference for each field.
+
+### Releases and history
+
+- With `createKnowledgeRegistry`, conversation and task reads recheck every passage shown to the model under the current user's permissions, including uncited passages. The manifest stores the source binding, query digest, passage IDs, revisions and content digests. It adds no passage bodies. The conversation store still holds questions and answers and requires host access controls.
+- Revalidation uses batched `reload` by ID or repeats the original search. Missing evidence, a changed binding or a search that no longer returns every passage blocks the entire snapshot. Sending and answering forms rechecks prior history first. Use a new conversation and task version when switching bindings. For custom adapters, bump `revision` or change `knowledge.bindingId` when changing the target or authorization policy and recreate the app.
+- Strict memory uses only user turns. The `retain` callback receives empty assistant text and only `user` can be retained. Collect follow-up information with `prepare` before retrieval. In-run questions, native questions and tools requiring approval are unsupported. For search-only sources, a prepared prompt goes to the model while the original user input remains the search query. See [task result reads](task-client.en.md#knowledge-history).
+- Direct adapters and directory snapshots retain their existing behavior. Custom adapters can opt in with `revalidateHistory: true` and a stable `bindingId`. Supply `conversations.authorize` and allow only tools and plugins approved to process the retrieved data.
+
 ## Integrated services
 
 Pass `extensions`, `storage`, `tasks` and `conversations` directly to the preset. `app.handler` routes requests to the enabled services. `tasks: true` enables manual claims. For automatic dispatch, configure [tasks.scheduler](app-worker.en.md). Conversation history and model memory have separate policies. The [refund walkthrough](refund.en.md#createapp) shows both authorization and storage.

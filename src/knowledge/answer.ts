@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { AppError } from '../contracts/errors.js'
 import type { Knowledge, Passage } from '../contracts/knowledge.js'
 import { identity, type Principal } from '../contracts/principal.js'
+import { captureEvidence } from './evidence.js'
 
 export interface AnswerOptions {
   knowledge: Knowledge
@@ -120,5 +121,7 @@ export async function answerWithContext<R extends { text: string }>(
     await recheck()
   }
   const citations = cited.map(({ id, revision }) => ({ id, revision }))
-  return { answer: parsed.data.answer, citations, run }
+  const result = { answer: parsed.data.answer, citations, run }
+  captureEvidence(result, knowledge, query, sources)
+  return result
 }

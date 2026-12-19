@@ -5,9 +5,10 @@ import { AppError } from '../contracts/errors.js'
 import { identity, type Principal } from '../contracts/principal.js'
 import type { CheckpointStore } from '../contracts/storage.js'
 import { withQuestions } from '../runtime/questions.js'
+import { evidenceSchema, historyKnowledge, resultEvidence, verifyHistoryEvidence, type EvidenceRead } from '../knowledge/evidence.js'
 import { projectCard, type ChatCard } from './app-events.js'
 import type { ComposedRuntime, ComposedConfig } from './composed.js'
-import { taskApproval, type createAppTasks } from './production-tasks.js'
+import { taskApproval, taskResultForTurn, type createAppTasks } from './production-tasks.js'
 import { conversationHttpHandler } from './http.js'
 import { makeQuestion, validateAnswer } from './conversation-form.js'
 import type { ConversationList, ConversationTurn, ConversationQuestion, ConversationAnswers, ConversationSnapshot } from './conversation-types.js'
@@ -54,6 +55,7 @@ const request = z.discriminatedUnion('op', [
     decision: z.enum(['approve', 'reject', 'reconcile']) }),
 ])
 type Stored = ConversationTurn & {
+  knowledgeEvidence?: EvidenceRead['evidence']
   deadline?: number
   live?: boolean
   response?: ConversationAnswers
@@ -84,6 +86,8 @@ export function conversations(config: ComposedConfig, core: ComposedRuntime, tas
   const { authorize, prepare, reviewer, receipt, version = '1' } = options
   if (!authorize && (config.knowledge || config.memory || config.tools?.length || config.plugins?.length ||
     config.skills?.length || config.approvals || prepare)) invalid()
+  const historicalSource = historyKnowledge(config.knowledge)
+  if (historicalSource && options.nativeQuestions) invalid()
   const active = new Map<string, { controller: AbortController; done: Promise<void> }>()
   let closed = false
 
@@ -171,7 +175,8 @@ export function conversations(config: ComposedConfig, core: ComposedRuntime, tas
           turn = { ...turn, runId: state.runId, status: 'pending_approval',
             text: state.approvalStatus === 'running' ? '正在核对原单回执' : '已提交，等待审批' }
         } else if (state.status === 'completed') {
-          const result = hasResultReader ? await tasks.result(session, row.taskId, signal) : { text: '任务已完成' }
+          const result = hasResultReader
+            ? await taskResultForTurn(tasks, session, row.taskId, row.input, signal) : { text: '任务已完成' }
           turn = { ...turn, status: 'completed', text: result.text }
         } else if (state.approvalStatus === 'rejected') turn = { ...turn, status: 'rejected', text: '申请已拒绝' }
         else if (state.status === 'failed' || state.status === 'cancelled') turn = { ...turn, status: state.status, text: state.status === 'failed' ? '任务失败' : '已取消' }
@@ -198,12 +203,21 @@ export function conversations(config: ComposedConfig, core: ComposedRuntime, tas
         }
         turn.cards = allowed
       }
-      await check(turn)
       return turn
     }
-    async function snapshot() {
+    async function snapshot(rows?: readonly Stored[]) {
       const turns: ConversationTurn[] = []
-      for (const item of (await load()).turns) turns.push(await project(item))
+      const evidence: EvidenceRead[] = []
+      for (const item of rows ?? (await load()).turns) {
+        turns.push(await project(item))
+        if (item.status !== 'completed' || item.taskId || item.runId ||
+          (!historicalSource && item.knowledgeEvidence === undefined)) continue
+        const manifest = evidenceSchema.safeParse(item.knowledgeEvidence)
+        if (!manifest.success) throw new AppError('INSUFFICIENT_EVIDENCE')
+        evidence.push({ evidence: manifest.data, queries: [item.input] })
+      }
+      await verifyHistoryEvidence(historicalSource, owner, evidence, signal)
+      for (const turn of turns) await check(turn)
       const response = { thread, turns }
       size(JSON.stringify(response))
       return response
@@ -230,7 +244,14 @@ export function conversations(config: ComposedConfig, core: ComposedRuntime, tas
 
     const timeout = config.timeoutMs ?? 60_000
     const deadline = Date.now() + timeout + 5000
+    const verifyPrior = historicalSource || turns.some(turn => turn.knowledgeEvidence !== undefined)
     let answers: ConversationAnswers | undefined
+    let accepted: Awaited<ReturnType<typeof snapshot>> | undefined
+    async function acknowledged() {
+      if (!accepted) return snapshot()
+      await check()
+      return accepted
+    }
     if (action.op === 'send') {
       if (original) {
         if (original.input !== action.input) conflict()
@@ -238,12 +259,26 @@ export function conversations(config: ComposedConfig, core: ComposedRuntime, tas
       }
       if (turns.length >= 32) throw new AppError('QUOTA_EXCEEDED')
       const last = turns.at(-1)
-      if (last && !terminal((await project(last)).status)) conflict()
-      turns.push({ id, input: action.input, status: 'running', text: '', deadline })
+      if (verifyPrior) {
+        accepted = await snapshot(turns)
+        const previous = accepted.turns.at(-1)
+        if (previous && !terminal(previous.status)) conflict()
+      } else if (last) {
+        const previous = await project(last)
+        await check(previous)
+        if (!terminal(previous.status)) conflict()
+      }
+      const submitted: Stored = { id, input: action.input, status: 'running', text: '', deadline }
+      turns.push(submitted)
+      if (accepted) {
+        accepted.turns.push(publicTurn(submitted))
+        size(JSON.stringify(accepted))
+      }
       await check()
       if (!await store.compareAndSwap(key, previous, size(JSON.stringify({ scope: key, turns })))) conflict()
     } else {
       if (!original) denied()
+      if (verifyPrior) accepted = await snapshot(turns)
       const ready = await update(id, t => {
         if (t.status !== 'waiting_input' || !t.question || t.question.id !== action.questionId ||
             (t.deadline && t.deadline < Date.now())) conflict()
@@ -251,7 +286,8 @@ export function conversations(config: ComposedConfig, core: ComposedRuntime, tas
         return { ...t, question: undefined, status: 'running', text: '',
           ...(t.live ? { response: answers } : { deadline }) }
       })
-      if (ready.live) return snapshot()
+      if (accepted) accepted.turns[accepted.turns.findIndex(turn => turn.id === id)] = publicTurn(ready)
+      if (ready.live) return acknowledged()
     }
 
     const controller = new AbortController()
@@ -269,6 +305,8 @@ export function conversations(config: ComposedConfig, core: ComposedRuntime, tas
       return update(id, t => ({ ...running(t), deadline: undefined, live: undefined, response: undefined, ...patch }))
     }
     async function ask(form: Form, interrupt?: AbortSignal) {
+      // Model-generated prompts could contain passages before the run has a verified manifest.
+      if (historicalSource) denied()
       const abort = interrupt ? AbortSignal.any([lifetime, interrupt]) : lifetime
       const question = makeQuestion(form)
       await check()
@@ -305,11 +343,14 @@ export function conversations(config: ComposedConfig, core: ComposedRuntime, tas
       const value = step?.input ?? prompt
       if (!input.safeParse(value).success) invalid()
       const memory = config.memory ? { thread } : {}
+      // Search-only sources must be able to replay the stored user input. The prepared input still goes to the model.
+      const runOptions = historicalSource && !historicalSource.reload && value !== prompt
+        ? { ...memory, query: prompt } : memory
       await check()
       if (step?.background) {
         if (!tasks) invalid()
         const taskId = digest(key, id)
-        await tasks.start(session, taskId, { input: value, ...memory })
+        await tasks.start(session, taskId, { input: value, ...runOptions })
         try { await finish({ taskId, text: '正在处理' }) }
         catch (error) {
           await tasks.cancel(session, taskId)
@@ -320,7 +361,7 @@ export function conversations(config: ComposedConfig, core: ComposedRuntime, tas
       await withQuestions(ask, async () => {
         let preview = ''
         let flushed = 0
-        for await (const event of core.stream(session, value, { ...memory, signal: lifetime })) {
+        for await (const event of core.stream(session, value, { ...runOptions, signal: lifetime })) {
           if (event.type === 'run.error') throw new AppError('RUNTIME_FAILED')
           if (event.type === 'text.delta' && config.publicText) {
             preview += event.text
@@ -335,7 +376,9 @@ export function conversations(config: ComposedConfig, core: ComposedRuntime, tas
           }
           if (event.type === 'run.finish') {
             const { text, cards, citations } = event.result
-            await finish({ status: 'completed', text, cards, citations })
+            const knowledgeEvidence = resultEvidence.get(event.result)
+            if (historicalSource && !knowledgeEvidence) throw new AppError('INSUFFICIENT_EVIDENCE')
+            await finish({ status: 'completed', text, cards, citations, knowledgeEvidence })
             return
           }
         }
@@ -352,7 +395,7 @@ export function conversations(config: ComposedConfig, core: ComposedRuntime, tas
     active.set(handle, { controller, done })
     // A failed secondary index must never replay or invalidate the accepted message.
     if (action.op === 'send') await remember().catch(() => {})
-    return snapshot()
+    return acknowledged()
   }
 
   return {

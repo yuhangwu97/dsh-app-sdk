@@ -1,8 +1,12 @@
+import { hasKnowledgeAnswer } from './designer.js'
+
 export function exchange({ state, node, icon, button, admin, field, textInput, idInput, edit, offers, select }) {
   const div = (cls, ...children) => node('div', cls, ...children)
   const hint = text => node('small', '', text)
   if (!admin()) return div('panel empty', '仅企业管理员可管理私有模板。')
   const { templates, templateRecipients, studio, policy } = state
+  const drafts = studio.installed.filter(app => !hasKnowledgeAnswer(app.steps))
+  const protectedFlow = '受保护知识问答绑定当前应用，不能通过私有模板复用。'
   const review = '请核对所有节点、角色任务和内嵌指令，移除敏感信息。模板不携带授权、模型配置或知识文档。'
   const entry = (label, onClick, primary = false) => {
     const result = button(label, onClick, primary ? 'primary' : 'compact')
@@ -22,10 +26,10 @@ export function exchange({ state, node, icon, button, admin, field, textInput, i
     return id
   }
   function create() {
-    const app = choose(studio.installed, a => a.name + ' · ' + a.id)
+    const app = choose(drafts, a => a.name + ' · ' + a.id)
     const id = idInput(), name = textInput(), preview = div('')
     app.onchange = () => {
-      const source = studio.installed.find(a => a.id === app.value)
+      const source = drafts.find(a => a.id === app.value)
       id.value = unique(source.id, templates)
       name.value = source.name
       preview.replaceChildren(inspect(source.steps))
@@ -43,6 +47,11 @@ export function exchange({ state, node, icon, button, admin, field, textInput, i
     file.accept = '.json,application/json'
     const preview = div('')
     function display(data) {
+      if (hasKnowledgeAnswer(data.template?.steps ?? data.steps)) {
+        packet = null
+        preview.replaceChildren(hint(protectedFlow))
+        return
+      }
       packet = data
       id.value = unique(data.sha256 ? 'app-' + data.sha256.slice(0, 8) : data.id, templates)
       preview.replaceChildren(hint(data.sha256 ? '请与发送方核对摘要，校验值不能证明来源。' : '画布草稿没有校验摘要，请核对来源。'), inspect(data))
@@ -121,7 +130,10 @@ export function exchange({ state, node, icon, button, admin, field, textInput, i
       row.shared?.length ? div('ex-actions', ...row.shared.map(t => button('撤回 · ' + t, () => distribute(row, t), 'compact'))) : null, actions)
   }
   const createButton = entry('从草稿创建', create, true)
-  if (!studio.installed.length) createButton.disabled = true
+  if (!drafts.length) {
+    createButton.disabled = true
+    if (studio.installed.length) createButton.title = protectedFlow
+  }
   const find = node('input', '')
   find.type = 'search'
   find.placeholder = '搜索名称或模板 ID'

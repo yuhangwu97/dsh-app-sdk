@@ -21,7 +21,7 @@ export type StudioRoute = z.infer<typeof route>
 const node = z.strictObject({
   route: route.optional(),
   id: z.string().regex(/^[a-zA-Z0-9_@/#-]{1,160}$/),
-  kind: z.enum(['map', 'agent', 'team', 'branch', 'plugin', 'review', 'retrieve', 'subflow']),
+  kind: z.enum(['map', 'agent', 'team', 'branch', 'plugin', 'review', 'retrieve', 'subflow', 'knowledgeAnswer']),
   offsetMs: ms,
   reused: z.literal(true).optional(),
   ...outcome,
