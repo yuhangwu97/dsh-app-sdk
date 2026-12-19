@@ -1,8 +1,8 @@
 # 从预设创建应用
 
-**main 源码** · [订单退款全流程](refund.md)展示如何用一个预设接入生成的组件、动态追问、会话恢复和审批回执。前后端请从同一次提交构建。
+**v0.6.0 新增** · [订单退款全流程](refund.md)把统一的预设应用入口、[主动追问与动态表单](chat-ui.md#会话恢复与动态表单)、[会话恢复](refund.md#clientconversations)、[审批回执](task-client.md#followapproval)和[自动生成的 React 或 Vue 组件](openapi-tools.md#生成-react-和-vue-业务界面)串在一起。
 
-预设随 [SDK v0.5.0](quickstart.zh-CN.md) 提供。在 [v0.5.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.5.0) 根目录使用 Node.js 24.9+ 执行以下命令。示例使用合成订单和脚本模型，无需密钥。
+[SDK v0.6.0](quickstart.zh-CN.md) 扩展了 v0.5.0 的预设入口。在 [v0.6.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.6.0) 根目录使用 Node.js 24.9+ 执行以下命令。示例使用合成订单和脚本模型，无需密钥。
 
 ```sh
 npm ci --ignore-scripts
@@ -25,7 +25,7 @@ const app = await createApp({
 const server = await app.listen(3000)
 ```
 
-`listen` 只监听本机，返回 Node HTTP Server，用完调用 `server.close()`。已有服务可直接挂载 `app.handler`。原有同步创建、单操作 `mode`、组合应用和 [HTTP v1](composed.openapi.json) 调用不变。不能同时设置 `mode` 与 `preset`。
+`listen` 只监听本机，返回 Node HTTP Server，退出时调用 `await app.close()`，一并关闭监听器、会话和后台调度。已有服务可直接挂载 `app.handler`，由宿主自行关闭 HTTP 服务。原有同步创建、单操作 `mode`、组合应用和 [HTTP v1](composed.openapi.json) 调用不变。不能同时设置 `mode` 与 `preset`。
 
 | 预设 | 默认模型调用上限 | 历史轮数上限 | 推荐用途 |
 | --- | --- | --- | --- |
@@ -37,11 +37,15 @@ const server = await app.listen(3000)
 | research | 8 | 4 | 比对来源，必配知识源 |
 | review | 3 | 2 | 指出问题、证据和不确定性 |
 
-预设设置指令、模型调用上限和历史预算。传入 `instructions`、`maxModelCalls`、`context` 可覆盖相应默认值。历史默认最多 8192 字节。预设不安装工具、不授予权限，也不启动工作进程。
+预设设置指令、模型调用上限和历史预算。传入 `instructions`、`maxModelCalls`、`context` 可覆盖相应默认值。历史默认最多 8192 字节。工具和后台调度均需显式配置，业务授权由宿主控制。
 
 - 知识目录只读顶层非隐藏 Markdown 文件，最多 128 个，单个 512 KiB，总计 4 MiB。文件名去掉扩展名作为 ID，内容摘要作为版本。拒绝文件链接。目录须由宿主管理，变更后重新创建应用。必须指定读者列表或明确使用 `readers: 'tenant'`。实时撤权场景请使用已有的 [Knowledge 适配器](knowledge-api.zh-CN.md)。
 - `skills: { directory: './skills', names: ['returns'] }` 只加载指定的本地 Skill。插件和 MCP 工具复用 [loadExtensions](app-extensions.md)。
 - 默认不保存历史。`memory: true` 会在进程内保存当前用户的输入，调用时必须提供 `thread`。处理敏感信息时显式配置 `retain` 做筛选，返回 `null` 跳过保存。也可以传入已有记忆适配器。
+
+## 组合服务
+
+将 `extensions`、`storage`、`tasks` 和 `conversations` 直接传给预设，`app.handler` 自动转发到已启用的服务。`tasks: true` 启用手动领取，自动调度需配置 [tasks.scheduler](app-worker.md)。会话历史与模型记忆各自配置。见[退款流程中的存储和鉴权](refund.md#createapp)。
 
 ## resolvePreset
 

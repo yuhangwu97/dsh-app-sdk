@@ -1,15 +1,18 @@
 # 接口与方法总览
 
-**main 源码** · [订单退款全流程](refund.md)展示如何用一个预设接入生成的组件、动态追问、会话恢复和审批回执。前后端请从同一次提交构建。
+**v0.6.0 新增** · [订单退款全流程](refund.md)把[统一的预设应用入口](app-presets.md)、[主动追问与动态表单](chat-ui.md#会话恢复与动态表单)、[会话恢复](refund.md#clientconversations)、[审批回执](task-client.md#followapproval)和[自动生成的 React 或 Vue 组件](openapi-tools.md#生成-react-和-vue-业务界面)串在一起。
 
-**v0.5.0 新增**　[应用预设](app-presets.md) · [独立轻量客户端](light-client.md) · [OpenAPI 接入向导](openapi-tools.md#openapi-接入向导) · [前端任务恢复](task-client.md) · [业务卡片](chat-ui.md#业务卡片)。前后端使用同版 npm 包。
+网关使用 v0.6.0，前端使用同版的 `/client` 入口或[独立轻量客户端](light-client.md)。已有 v0.5.0 应用可继续使用原接口。
 
 ## TypeScript 应用开发速查
 
-[安装 SDK v0.5.0](quickstart.zh-CN.md) 后即可使用以下入口。先在服务端创建一次应用，每个请求选择一种执行方式。已使用 `mode` 的项目可以继续用[单操作入口](app.md)。
+[安装 SDK v0.6.0](quickstart.zh-CN.md) 后即可使用以下入口。先在服务端创建一次应用，每个请求选择一种执行方式。已使用 `mode` 的项目可以继续用[单操作入口](app.md)。
 
 | 我要做什么 | 调用入口 | 结果和约束 |
 | --- | --- | --- |
+| 把会话、任务和扩展交给一个应用 | [预设入口](refund.md#createapp) → `app.handler` | 按需开启 `conversations` 和 `tasks`，退出时调用 `app.close()` |
+| 追问并在页面刷新后继续填写 | [ctx.ask 与会话恢复](refund.md#clientconversations) | 持久表单用 `prepare`，前台追问受当前运行时限约束 |
+| 让申请人看到审批后的原单回执 | [app.approvalStatus](tool-approval.md#appapprovalstatus) 和 [followApproval](task-client.md#followapproval) | 由服务端核验权限后提供回执 |
 | 一边查订单，一边引用退货政策 | [createApp](composed-app.md#createapp) → [app.run](composed-app.md#apprun) | 省略 `mode`，组合知识、记忆和工具。启用记忆时传 `thread` |
 | 把结果交给表单或业务代码 | [app.generate](composed-app.md#appgenerate) | 传入服务端 Zod 契约，经校验后使用 `data`。有审批时先判断 `status` |
 | 复用已有 OpenAPI 接口 | [openapi](openapi-tools.md#openapi) | 按操作 ID 和字段白名单生成工具，POST 另需写入授权与审批 |
@@ -28,7 +31,7 @@
 
 ## 应该调用哪个方法
 
-使用 Node.js 24.9+ 时，从 `@yuhangwu97/dsh-app-sdk` 导入所需方法。以下参考对应 `@yuhangwu97/dsh-app-sdk@0.5.0`，[安装说明](node-api.zh-CN.md#将包引入现有应用)包含 npm 安装与离线归档方式。
+使用 Node.js 24.9+ 时，从 `@yuhangwu97/dsh-app-sdk` 导入所需方法。以下参考对应 `@yuhangwu97/dsh-app-sdk@0.6.0`，[安装说明](node-api.zh-CN.md#将包引入现有应用)包含 npm 安装与离线归档方式。
 
 | 业务需求 | 调用顺序 | 怎样判断成功 |
 | --- | --- | --- |

@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-19
+
+**Upgrade** the Node.js 24.9+ gateway with `npm install --save-exact @yuhangwu97/dsh-app-sdk@0.6.0`. Use the [standalone browser client v0.6.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.6.0/yuhangwu97-dsh-app-client-0.6.0.tgz) or keep the SDK’s `/client` import. Enable `conversations` on the gateway and `persist` with a stable `thread` on the chat component. Existing synchronous `createApp` calls and HTTP v1 remain compatible. The Go module stays at v0.4.0 and Python v0.6.0 is available from source only.
+
+**升级说明**　主包和轻量客户端配套使用 v0.6.0。[订单退款示例](docs/refund.md)将统一预设入口、主动追问与动态表单、会话恢复、审批回执和 OpenAPI 生成的 React / Vue 组件串在一起。受保护的历史记录需逐轮复验权限。跨进程恢复依赖持久化存储，写入响应丢失时应按原单核对回执。
+
 ### Added
 
 - Preset applications can share extensions, storage, tasks, conversations and a Node handler with coordinated shutdown.
@@ -201,7 +207,8 @@ Published [`@yuhangwu97/dsh-app-sdk@0.1.0`](https://www.npmjs.com/package/@yuhan
 
 - Multi-language workflow support across TypeScript/Node.js, Go, Python, and Java 17 / Spring Boot (removed in [0.2.0]), plus starter enterprise application templates ([`clients/go/README.md`](clients/go/README.md), [`clients/python/README.md`](clients/python/README.md)).
 
-[Unreleased]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.2.0...v0.3.0

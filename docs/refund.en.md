@@ -1,6 +1,6 @@
 # Complete an order refund in the original conversation
 
-Build the gateway and client from the same [main revision](https://github.com/yuhangwu97/dsh-app-sdk/tree/main/examples/refund). Existing v0.5.0 interfaces remain available. The additions below require a matching source build on both sides.
+Use the [v0.6.0 refund example](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.6.0/examples/refund). Existing v0.5.0 interfaces remain available. For conversation recovery and approval receipts, install [SDK v0.6.0](quickstart.md) on the gateway and use its `/client` entry or the matching [standalone client](light-client.en.md) in the browser.
 
 ## Run locally
 

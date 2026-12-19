@@ -229,8 +229,8 @@ for (const lang of ['zh', 'en']) {
       : config.version === npm.version
         ? t('从 GitHub 下载 TGZ，npm 待发布', 'Download the GitHub TGZ, npm publication pending')
         : t('npm 待发布，使用源码构建', 'npm publication pending, build from source')) +
-      ' @yuhangwu97/dsh-app-sdk console GitHub Releases ' + version +
-      (npm.clientVersion ? ' @yuhangwu97/dsh-app-client@' + npm.clientVersion : ''),
+      ' @yuhangwu97/dsh-app-sdk console GitHub Releases v' + npm.version +
+      (npm.clientVersion ? ' @yuhangwu97/dsh-app-client@' + npm.clientVersion + (npm.clientPublished ? ' npm' : ' GitHub Release') : ''),
   )
   const starter = t('生成插件示例项目', 'Build a plugin starter')
   const intro = t(

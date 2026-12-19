@@ -4,7 +4,7 @@
 
 ## OpenAPI 接入向导
 
-在 [v0.5.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.5.0) 根目录构建并查看[订单规范](../examples/openapi-wizard/orders.json)的可选操作，再生成并运行[本地示例](../examples/openapi-wizard/demo.mjs)。示例使用 Node.js 24.9+，无需模型密钥。
+在 [v0.6.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.6.0) 根目录构建并查看[订单规范](../examples/openapi-wizard/orders.json)的可选操作，再生成并运行[本地示例](../examples/openapi-wizard/demo.mjs)。示例使用 Node.js 24.9+，无需模型密钥。
 
 ```sh
 npm ci --ignore-scripts
@@ -16,7 +16,7 @@ node examples/openapi-wizard/demo.mjs
 
 本机服务返回 `data.items`。生成的工具只返回 `[{"id":"A41","status":"shipped"}]`，不会把 `internalNote` 交给模型。示例的 `createOrder` 会列出手动审批要求，向导只生成 GET。
 
-在安装了 [SDK v0.5.0](quickstart.zh-CN.md) 的项目中运行 `npx --no-install dsh-app add openapi ./orders.json`，按提示输入 `listOrders:id,status getOrder:id,status`。请先确认所选操作确实只读。
+在安装了 [SDK v0.6.0](quickstart.zh-CN.md) 的项目中运行 `npx --no-install dsh-app add openapi ./orders.json`，按提示输入 `listOrders:id,status getOrder:id,status`。请先确认所选操作确实只读。
 
 - 用 `--list` 查看方法、路径、候选字段和不支持原因。非交互输入或传入 `--json` 时，未指定 `--select` 只列清单。向导读取最多 16 MiB 的本地 JSON 文件，不请求业务接口。
 - 脚本调用可重复使用 `--select 操作ID:字段1,字段2`。向导从 HTTP 200 的 `application/json` 响应 Schema 识别对象或对象数组，也识别 `data`、`items`、`data.items` 包装。缺少 Schema 时请按下文手动指定 `fields`。
@@ -34,7 +34,7 @@ const app = createApp({ tenant, authenticate, model, tools })
 
 ## 生成 React 和 Vue 业务界面
 
-`--ui` 随当前 `main` 源码提供。npm v0.5.0 的向导仍生成服务端工具。请在当前仓库根目录安装依赖并构建，用专用新目录生成界面。
+v0.6.0 新增 `--ui`。从 npm 安装后，可用 `npx --no-install dsh-app add openapi` 加上下方参数。使用源码时，在仓库根目录构建并用新目录生成界面。
 
 ```sh
 npm ci --ignore-scripts

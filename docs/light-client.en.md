@@ -4,13 +4,13 @@ Use `@yuhangwu97/dsh-app-client` to connect to an existing DSH App SDK gateway. 
 
 ## Install with npm
 
-Install [v0.5.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.5.0) in the frontend project. For [task recovery](task-client.en.md) and [business cards](chat-ui.en.md#business-cards), enable those features on the v0.5.0 server.
+Install [v0.6.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.6.0) in the frontend project. For [task recovery](task-client.en.md) and [business cards](chat-ui.en.md#business-cards), enable those features on the v0.6.0 server.
 
 ```sh
-npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.5.0/yuhangwu97-dsh-app-client-0.5.0.tgz
+npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.6.0/yuhangwu97-dsh-app-client-0.6.0.tgz
 ```
 
-The command above uses the fixed GitHub Release archive. Once `npm view @yuhangwu97/dsh-app-client@0.5.0 version` returns `0.5.0`, you can also install by name with `npm install --save-exact @yuhangwu97/dsh-app-client@0.5.0`.
+The command above uses the fixed GitHub Release archive. Once `npm view @yuhangwu97/dsh-app-client@0.6.0 version` returns `0.6.0`, you can also install by name with `npm install --save-exact @yuhangwu97/dsh-app-client@0.6.0`.
 
 ## createClient
 
@@ -34,6 +34,21 @@ Use a browser with Fetch, Streams and `AbortSignal.any`. Node.js clients need an
 
 Existing applications can keep the full SDK. If migrating, use one import source throughout the consumer so `instanceof ClientError` refers to the right class.
 
+## Restore a conversation
+
+Enable `conversations` on a preset gateway. Use the `client` above to retrieve an authorized thread for the current user.
+
+```ts
+const { threads } = await client.conversations.list()
+const [thread] = threads
+if (thread) {
+  const { turns } = await client.conversations.read(thread)
+  console.log(turns.at(-1)?.status)
+}
+```
+
+Pass a stable `thread` and `persist: true` to the [React or Vue chat component](chat-ui.en.md#persistent-chat-and-follow-up-forms) to restore questions, forms and pending approvals. Custom views can use [client.conversations](refund.en.md#clientconversations) to answer questions and retrieve receipts. For task subscriptions, enable [followApproval](task-client.en.md#followapproval) to observe the approval outcome.
+
 ## Resume a task and display cards
 
 When the gateway enables the task route, supply the original `taskId` and an abort `signal` for the observer. After a page reload, resume reading the same task. Do not resubmit writes.
@@ -48,10 +63,10 @@ To display business cards, opt in with `cards: true` when creating a composed cl
 
 ## Install offline
 
-Save the client TGZ and the matching `SHA256SUMS` from [GitHub Release v0.5.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.5.0) together and run the following commands there.
+Save the client TGZ and the matching `SHA256SUMS` from [GitHub Release v0.6.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.6.0) together and run the following commands there.
 
 ```sh
-archive=yuhangwu97-dsh-app-client-0.5.0.tgz
+archive=yuhangwu97-dsh-app-client-0.6.0.tgz
 grep -F "  $archive" SHA256SUMS | shasum -a 256 -c - &&
   npm install --offline --ignore-scripts --no-fund --no-audit "./$archive"
 ```
@@ -60,14 +75,14 @@ The [rolling TGZ](https://yuhangwu97.github.io/dsh-app-sdk/downloads/client/dsh-
 
 ## Pack from source
 
-From a [v0.5.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.5.0) with Node.js 24.9+, install build dependencies once and pack the client.
+From a [v0.6.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.6.0) with Node.js 24.9+, install build dependencies once and pack the client.
 
 ```sh
 npm ci --ignore-scripts
 npm run pack:client
 ```
 
-Allow the second command to run the client’s `prepack` compilation step. It writes `yuhangwu97-dsh-app-client-0.5.0.tgz` in the repository root. Record the source revision and digest when distributing the archive. Consumers need only the TGZ.
+Allow the second command to run the client’s `prepack` compilation step. It writes `yuhangwu97-dsh-app-client-0.6.0.tgz` in the repository root. Record the source revision and digest when distributing the archive. Consumers need only the TGZ.
 
 ## Run locally
 
@@ -82,10 +97,10 @@ In another terminal at the same root, copy the [client example](../examples/ligh
 
 ```sh
 demo="$(mktemp -d)"
-cp examples/light-client.mjs yuhangwu97-dsh-app-client-0.5.0.tgz "$demo/"
+cp examples/light-client.mjs yuhangwu97-dsh-app-client-0.6.0.tgz "$demo/"
 cd "$demo"
 npm init -y
-npm install --offline --ignore-scripts --no-audit --no-fund ./yuhangwu97-dsh-app-client-0.5.0.tgz
+npm install --offline --ignore-scripts --no-audit --no-fund ./yuhangwu97-dsh-app-client-0.6.0.tgz
 node light-client.mjs
 node light-client.mjs --json
 ```

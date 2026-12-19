@@ -4,7 +4,9 @@
 
 ## Choose a runtime
 
-The examples target the **v0.5.0 source tag**. The npm packages and Python source are at v0.5.0. For Go, use the v0.4.0 module tag. Browser task recovery and business cards are TypeScript additions. The `/v1` path identifies the HTTP contract. It does not indicate that a 1.0 package has shipped.
+These examples target the **v0.6.0 source tag**. The SDK, [standalone browser client](light-client.en.md) and Python source use v0.6.0. Install Python from source and use the Go module tag v0.4.0. Check [distribution](distribution.md) for each package. The `/v1` path identifies the HTTP contract independently of package versions.
+
+Enable `conversations` on a v0.6.0 preset app for interactive questions, conversation recovery and approval receipts. The TypeScript client uses [POST /v1/conversations](conversations.openapi.json). See the [refund example](refund.en.md). Existing Go and Python methods continue to use `POST /v1/app` for composed turns.
 
 | Client | Minimum runtime | JSON for one composed turn | SSE for one composed turn |
 | --- | --- | --- | --- |
@@ -58,7 +60,9 @@ The original six operations keep their existing response types and progress call
 
 ## 中文说明
 
-**版本选择**。本页按 `v0.5.0` 源码说明。npm 双包和 Python 源码版本为 v0.5.0，Go 使用模块标签 v0.4.0。前端任务恢复和业务卡片由 TypeScript 客户端提供。`/v1` 是 HTTP 路径版本，包版本和发布状态按各自的[分发记录](distribution.md)核对。v0.1.0 的六项网关操作继续使用原有方法、结果和进度回调。组合入口需要支持 `/v1/app` 的服务端与客户端。
+**版本选择**。主包、[独立客户端](light-client.md)和 Python 源码使用 v0.6.0，Go 使用模块标签 v0.4.0，Python 从源码安装。各语言发布状态见[分发记录](distribution.md#中文说明)。原有六项网关操作继续使用既有方法、结果和进度回调。组合入口仍使用 `POST /v1/app`。
+
+**会话扩展**。在 v0.6.0 的预设应用中启用 `conversations` 后，TypeScript 客户端可以经 [POST /v1/conversations](conversations.openapi.json) 处理追问、恢复会话并读取审批回执。见[完整退款示例](refund.md)。Go 与 Python 的组合应用入口继续调用 `/v1/app`。
 
 **本机体验**。按[上方命令](#verify-a-checkout)启动服务，另开终端选择 Go、Python 同步或 Python 异步示例。每次仅发送一次请求，默认显示事件，加 `--json` 直接获取结果。示例使用本机回环服务和脚本模型，预期得到七天退货政策。审批、工具和引用需要另行配置。
 

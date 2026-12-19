@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "DSH composed application",
-    "version": "0.5.0",
+    "version": "0.6.0",
     "x-dsh-contract-version": "1.0.0",
     "description": "The x-dsh-contract-version field identifies the HTTP contract independently of package versions. A createApp instance without mode serves /v1/app. Mount createAppTasks().handler separately for /v1/tasks. Generate and resume are trusted host methods."
   },

@@ -4,13 +4,13 @@
 
 ## 使用 npm 安装
 
-在前端项目安装 [v0.5.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.5.0)。使用[任务恢复](task-client.md)或[业务卡片](chat-ui.md#业务卡片)时，请在 v0.5.0 服务端启用对应能力。
+在前端项目安装 [v0.6.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.6.0)。使用[任务恢复](task-client.md)或[业务卡片](chat-ui.md#业务卡片)时，请在 v0.6.0 服务端启用对应能力。
 
 ```sh
-npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.5.0/yuhangwu97-dsh-app-client-0.5.0.tgz
+npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.6.0/yuhangwu97-dsh-app-client-0.6.0.tgz
 ```
 
-上面的命令直接安装 GitHub Release 的固定版本。若 `npm view @yuhangwu97/dsh-app-client@0.5.0 version` 已返回 `0.5.0`，也可以用包名安装 `npm install --save-exact @yuhangwu97/dsh-app-client@0.5.0`。
+上面的命令直接安装 GitHub Release 的固定版本。若 `npm view @yuhangwu97/dsh-app-client@0.6.0 version` 已返回 `0.6.0`，也可以用包名安装 `npm install --save-exact @yuhangwu97/dsh-app-client@0.6.0`。
 
 ## createClient
 
@@ -34,6 +34,21 @@ else console.log(result.runId)
 
 已有项目可继续沿用完整 SDK。迁移时在同一个应用内统一导入来源，避免混用两个包的 `ClientError` 做 `instanceof` 判断。
 
+## 恢复原会话
+
+在网关的预设应用启用 `conversations`，前端用上面的 `client` 读取当前用户有权访问的会话。
+
+```ts
+const { threads } = await client.conversations.list()
+const [thread] = threads
+if (thread) {
+  const { turns } = await client.conversations.read(thread)
+  console.log(turns.at(-1)?.status)
+}
+```
+
+使用 [React 或 Vue 聊天组件](chat-ui.md#会话恢复与动态表单)时，传入稳定的 `thread` 并设置 `persist: true` 即可恢复提问、表单和待审批状态。自建页面可调用 [client.conversations](refund.md#clientconversations) 提交回答或读取原单回执。查看任务时启用 [followApproval](task-client.md#followapproval) 可跨审批阶段继续订阅。
+
 ## 接续任务和呈现卡片
 
 当网关启用任务路由后，使用当前会话恢复已有任务。宿主提供原任务号 `taskId` 和用于停止观察的 `signal`。刷新后继续按原号读取，不要重新提交写入。
@@ -48,10 +63,10 @@ for await (const state of client.tasks.watch(taskId, { signal })) {
 
 ## 离线安装
 
-从 [GitHub Release v0.5.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.5.0) 下载客户端 TGZ 和同一版本的 `SHA256SUMS`，在文件所在目录执行以下命令。
+从 [GitHub Release v0.6.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.6.0) 下载客户端 TGZ 和同一版本的 `SHA256SUMS`，在文件所在目录执行以下命令。
 
 ```sh
-archive=yuhangwu97-dsh-app-client-0.5.0.tgz
+archive=yuhangwu97-dsh-app-client-0.6.0.tgz
 grep -F "  $archive" SHA256SUMS | shasum -a 256 -c - &&
   npm install --offline --ignore-scripts --no-fund --no-audit "./$archive"
 ```
@@ -60,14 +75,14 @@ grep -F "  $archive" SHA256SUMS | shasum -a 256 -c - &&
 
 ## 从源码打包
 
-在 [v0.5.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.5.0) 根目录用 Node.js 24.9+ 构建。已有构建依赖时可跳过第一条命令。
+在 [v0.6.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.6.0) 根目录用 Node.js 24.9+ 构建。已有构建依赖时可跳过第一条命令。
 
 ```sh
 npm ci --ignore-scripts
 npm run pack:client
 ```
 
-第二条命令调用独立包的 `prepack` 编译入口，打包时需允许该脚本运行。根目录生成 `yuhangwu97-dsh-app-client-0.5.0.tgz`。分发时记录源码提交和归档校验值。前端项目只需要这个归档。
+第二条命令调用独立包的 `prepack` 编译入口，打包时需允许该脚本运行。根目录生成 `yuhangwu97-dsh-app-client-0.6.0.tgz`。分发时记录源码提交和归档校验值。前端项目只需要这个归档。
 
 ## 本地体验
 
@@ -82,10 +97,10 @@ node examples/app-server.mjs
 
 ```sh
 demo="$(mktemp -d)"
-cp examples/light-client.mjs yuhangwu97-dsh-app-client-0.5.0.tgz "$demo/"
+cp examples/light-client.mjs yuhangwu97-dsh-app-client-0.6.0.tgz "$demo/"
 cd "$demo"
 npm init -y
-npm install --offline --ignore-scripts --no-audit --no-fund ./yuhangwu97-dsh-app-client-0.5.0.tgz
+npm install --offline --ignore-scripts --no-audit --no-fund ./yuhangwu97-dsh-app-client-0.6.0.tgz
 node light-client.mjs
 node light-client.mjs --json
 ```

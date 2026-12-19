@@ -1,28 +1,28 @@
 # Python SDK
 
-[中文说明](#中文说明) · [Gateway contract](https://github.com/yuhangwu97/dsh-app-sdk/blob/v0.5.0/docs/http.md) · [In-process example](https://github.com/yuhangwu97/dsh-app-sdk/blob/v0.5.0/clients/python/examples/inprocess.py) · [Gateway example](https://github.com/yuhangwu97/dsh-app-sdk/blob/v0.5.0/clients/python/examples/support.py)
+[中文说明](#中文说明) · [Gateway contract](https://github.com/yuhangwu97/dsh-app-sdk/blob/v0.6.0/docs/http.md) · [In-process example](https://github.com/yuhangwu97/dsh-app-sdk/blob/v0.6.0/clients/python/examples/inprocess.py) · [Gateway example](https://github.com/yuhangwu97/dsh-app-sdk/blob/v0.6.0/clients/python/examples/support.py)
 
-[DSH App SDK](https://github.com/yuhangwu97/dsh-app-sdk/blob/v0.5.0/README.md) is an open-source framework for enterprise AI agent applications built on DeepSeek Harness. The Python package targets **Python 3.10+** with **zero external runtime dependencies** (standard library only) and supports two first-class operating modes:
+[DSH App SDK](https://github.com/yuhangwu97/dsh-app-sdk/blob/v0.6.0/README.md) is an open-source framework for enterprise AI agent applications built on DeepSeek Harness. The Python package targets **Python 3.10+** with **zero external runtime dependencies** (standard library only) and supports two first-class operating modes:
 
 1. **In-Process Mode (zero Node.js, sync & `asyncio` + optional local DSH bridge)**: define strictly validated business tools, run a pure-Python tool-calling agent loop (`DeepSeekModel`, `OpenAIModel`, `ScriptedModel`), search tenant/ACL-scoped Markdown knowledge with Han bigram tokenization and TOCTOU-verified citations, and execute durable approval workflows with CAS checkpoints and receipt reconciliation—all directly in Python, plus an optional loopback `DSHBridgeServer` for isolated local DSH plugin subprocesses.
 2. **HTTP Gateway Mode**: connect synchronously (`Client`) or asynchronously (`AsyncDshClient`) to a running Node.js gateway over HTTPS/SSE with operational probes, partial-conflict knowledge sync, and `X-Request-Id` correlation.
 
-## Install v0.5.0
+## Install v0.6.0
 
 Install the Python client from the repository tag in your virtual environment. This release does not publish to PyPI.
 
 ```sh
-python3 -m pip install 'dsh-app-sdk @ git+https://github.com/yuhangwu97/dsh-app-sdk.git@v0.5.0#subdirectory=clients/python'
+python3 -m pip install 'dsh-app-sdk @ git+https://github.com/yuhangwu97/dsh-app-sdk.git@v0.6.0#subdirectory=clients/python'
 ```
 
 | Version | Capabilities | Required services | Examples |
 | --- | --- | --- | --- |
 | [v0.1.0](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.1.0/clients/python) | Sync and async HTTP/SSE clients, local workflow orchestration and gateway knowledge sync | Running DSH gateway for remote calls | [Support and publishing examples at the release tag](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.1.0/clients/python/examples) |
-| [v0.5.0](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.5.0/clients/python) | Includes `run_app`, `ask_question`, in-process tools, Agent, knowledge, durable workflows and the optional DSH bridge | Running gateway for HTTP calls. Scripted local agents run offline. Direct model adapters require a model endpoint. The bridge requires a local DSH subprocess. | [Gateway Q&A](examples/ask.py), [offline Agent](examples/inprocess.py) |
+| [v0.6.0](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.6.0/clients/python) | Includes `run_app`, `ask_question`, in-process tools, Agent, knowledge, durable workflows and the optional DSH bridge | Running gateway for HTTP calls. Scripted local agents run offline. Direct model adapters require a model endpoint. The bridge requires a local DSH subprocess. | [Gateway Q&A](examples/ask.py), [offline Agent](examples/inprocess.py) |
 
 ## Mode 1: In-Process Agent SDK
 
-From the root of a `v0.5.0` checkout, install the local package and run the offline example:
+From the root of a `v0.6.0` checkout, install the local package and run the offline example:
 
 ```sh
 python3 -m pip install ./clients/python
@@ -200,7 +200,7 @@ Each of the six original POST methods accepts `on_status` / `on_event` for SSE p
 
 ### Minimal knowledge Q&A
 
-Set `DSH_APP_URL` and `DSH_APP_SESSION` for a running gateway with access to your returns policy. From a `v0.5.0` checkout, install the source as shown above for the in-process example, then run the [Q&A example](examples/ask.py).
+Set `DSH_APP_URL` and `DSH_APP_SESSION` for a running gateway with access to your returns policy. From a `v0.6.0` checkout, install the source as shown above for the in-process example, then run the [Q&A example](examples/ask.py).
 
 ```sh
 python3 clients/python/examples/ask.py
@@ -248,19 +248,19 @@ cd clients/python && python3 -m unittest discover -s tests -v
 
 ## 中文说明
 
-[DSH App SDK](https://github.com/yuhangwu97/dsh-app-sdk/blob/v0.5.0/README.zh-CN.md) 是基于 DeepSeek Harness 的开源企业级 AI Agent 应用开发框架。Python SDK 面向 **Python 3.10+**，保持**零外部运行时依赖**（纯标准库），同时支持**进程内模式（In-Process Mode）**与**HTTP 网关模式（HTTP Gateway Mode）**：
+[DSH App SDK](https://github.com/yuhangwu97/dsh-app-sdk/blob/v0.6.0/README.zh-CN.md) 是基于 DeepSeek Harness 的开源企业级 AI Agent 应用开发框架。Python SDK 面向 **Python 3.10+**，保持**零外部运行时依赖**（纯标准库），同时支持**进程内模式（In-Process Mode）**与**HTTP 网关模式（HTTP Gateway Mode）**：
 
-在虚拟环境中从仓库 `v0.5.0` 标签安装 Python 客户端。本版未发布到 PyPI。
+在虚拟环境中从仓库 `v0.6.0` 标签安装 Python 客户端。本版未发布到 PyPI。
 
 ```sh
-python3 -m pip install 'dsh-app-sdk @ git+https://github.com/yuhangwu97/dsh-app-sdk.git@v0.5.0#subdirectory=clients/python'
+python3 -m pip install 'dsh-app-sdk @ git+https://github.com/yuhangwu97/dsh-app-sdk.git@v0.6.0#subdirectory=clients/python'
 ```
 
 ### 模式一：纯 Python 进程内 Agent SDK
 
-进程内工具、Agent、本地知识库、持久化工作流和可选 DSH 桥接适用于 `v0.5.0` 源码。离线脚本模型无需外部服务，直连模型需配置模型端点，桥接需本地 DSH 子进程。
+进程内工具、Agent、本地知识库、持久化工作流和可选 DSH 桥接适用于 `v0.6.0` 源码。离线脚本模型无需外部服务，直连模型需配置模型端点，桥接需本地 DSH 子进程。
 
-也可在 `v0.5.0` 源码根目录安装本地包并运行离线示例，无需启动网关。
+也可在 `v0.6.0` 源码根目录安装本地包并运行离线示例，无需启动网关。
 
 ```sh
 python3 -m pip install ./clients/python
@@ -280,5 +280,5 @@ python3 clients/python/examples/inprocess.py
 
 在仓库根目录启动 Node.js 网关（`npm ci --ignore-scripts --no-audit --no-fund && npm run serve`）后，可运行 `python3 clients/python/examples/support.py` 或 `DSH_APP_SESSION=demo-editor python3 clients/python/examples/workflow.py`：
 
-- **同步与异步网关客户端**。`v0.5.0` 保留 `run`、`chat`、`team`、`search`、`ask`、`sync`、`healthz`、`readyz`、`metrics`，支持 SSE 回调、`X-Request-Id` 关联、`SyncConflictError` 部分回执，拒绝重定向且非回环禁止明文 HTTP。同步 `Client` 与异步 `AsyncDshClient` 都支持 `ask_question(question, *, query=None)`。设置 `DSH_APP_URL` 和 `DSH_APP_SESSION` 后，可用 `v0.5.0` 源码运行 `python3 clients/python/examples/ask.py`。
+- **同步与异步网关客户端**。`v0.6.0` 保留 `run`、`chat`、`team`、`search`、`ask`、`sync`、`healthz`、`readyz`、`metrics`，支持 SSE 回调、`X-Request-Id` 关联、`SyncConflictError` 部分回执，拒绝重定向且非回环禁止明文 HTTP。同步 `Client` 与异步 `AsyncDshClient` 都支持 `ask_question(question, *, query=None)`。设置 `DSH_APP_URL` 和 `DSH_APP_SESSION` 后，可用 `v0.6.0` 源码运行 `python3 clients/python/examples/ask.py`。
 - **本地并行工作流**：`Workflow` 与 `AsyncWorkflow` 支持不可变链式 `.step(...)`、`.branch(...)`、`.parallel(tasks, concurrency=4)`，遇错级联取消并发出保留 `__cause__` 的 `StepError`。

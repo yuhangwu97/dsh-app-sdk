@@ -23,6 +23,10 @@ export function docsHome(c) {
   const title = id => t(...links.find(([key]) => key === id).slice(1, 3))
   const tasks = [
     ['refund', '', '完成一笔订单退款', 'Complete a refund'],
+    ['refund', 'clientconversations', '恢复原会话', 'Restore a conversation'],
+    ['chat-ui', t('会话恢复与动态表单', 'persistent-chat-and-follow-up-forms'), '收集表单和附件', 'Collect forms and files'],
+    ['openapi-tools', t('生成-react-和-vue-业务界面', 'generate-react-and-vue-views'), '生成 React / Vue 组件', 'Generate React / Vue components'],
+    ['task-client', 'followapproval', '跟踪审批回执', 'Follow approval receipts'],
     ['app-presets', 'createapp', '选择应用预设', 'Choose a preset'],
     ['light-client', '', '安装轻量客户端', 'Install the browser client'],
     ['openapi-tools', t('openapi-接入向导', 'openapi-setup-wizard'), '运行 OpenAPI 向导', 'Run the OpenAPI wizard'],
@@ -86,7 +90,7 @@ export function docsHome(c) {
       </div>
       <a href="${url('publishing')}" class="start-image"><img src="${base}assets/docs/studio-canvas.png" width="1440" height="1000" alt="${t('从自由画布到发布中心', 'From canvas to release center')}"></a>
     </section>
-    <div class="doc-release">${icon('layers')}<span>${t('核心 SDK', 'Core SDK')} <strong>@yuhangwu97/dsh-app-sdk@${npm.version}</strong> ${t('已发布至 npm。浏览器生成的模板仍使用', 'is live on npm. Browser-generated templates still use')} ${version}${t('。', '.')}</span> <a href="${url('distribution')}">${t('版本与校验', 'Versions & checksums')}${icon('next')}</a></div>
+    <div class="doc-release">${icon('layers')}<span>${t('核心 SDK', 'Core SDK')} <strong>@yuhangwu97/dsh-app-sdk@${npm.version}</strong> ${npm.published ? t('已发布至 npm。', 'is live on npm. ') : t('从 GitHub Release 安装。', 'is on GitHub Releases. ')}${t('浏览器生成的模板仍使用', 'Browser-generated templates still use')} ${version}${t('。', '.')}</span> <a href="${url('distribution')}">${t('版本与校验', 'Versions & checksums')}${icon('next')}</a></div>
     <section class="doc-languages">
       <h2>${t('用 TypeScript 构建应用', 'Build with TypeScript')}</h2>
       <p>${npm.clientVersion

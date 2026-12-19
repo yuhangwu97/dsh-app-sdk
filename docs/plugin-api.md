@@ -2,7 +2,7 @@
 
 To call an installed tool, select its approved package with [loadApprovedPlugins](#loadapprovedplugins) and pass the result to [callPluginTool](#callplugintool). To find a new plugin, start with [searchPluginDirectory](#searchplugindirectory), review the code and pin the source before installing.
 
-Use Node.js 24.9+ and SDK 0.5.0. Follow the [community plugin guide](community.md) to prepare both npm dependencies and `plugins.json`. Put this import at the top of an adjacent `.mjs` file. Examples using `approved` share the value from the second section.
+Use Node.js 24.9+ and SDK 0.6.0. Follow the [community plugin guide](community.md) to prepare both npm dependencies and `plugins.json`. Put this import at the top of an adjacent `.mjs` file. Examples using `approved` share the value from the second section.
 
 ```js
 import * as sdk from '@yuhangwu97/dsh-app-sdk'

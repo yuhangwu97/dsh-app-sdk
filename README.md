@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.5.0"><img src="https://img.shields.io/badge/npm-v0.5.0-0ea5e9?style=flat-square" alt="npm v0.5.0"></a>
+  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.6.0"><img src="https://img.shields.io/badge/npm-v0.6.0-0ea5e9?style=flat-square" alt="npm v0.6.0"></a>
   <a href="#三语言能力一览"><img src="https://img.shields.io/badge/SDK-TS%20%C2%B7%20Go%20%C2%B7%20Python-10b981?style=flat-square" alt="TS · Go · Python"></a>
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/preview/"><img src="https://img.shields.io/badge/Playground-Live%20Demo-6366f1?style=flat-square" alt="Live Playground"></a>
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/articles/"><img src="https://img.shields.io/badge/Articles-9%20Deep--Dives-f59e0b?style=flat-square" alt="9 Engineering Articles"></a>
@@ -27,13 +27,13 @@
 
 **DSH App SDK** 是基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 构建的开源**企业级 AI Agent 应用开发框架（SDK）**。它把大模型调用、知识检索、多轮记忆、业务 API 工具、工作流编排、前端流式传输和生产可观测收拢进一套轻量、类型安全的开发接口里，帮你直接把 AI 能力嵌入现有业务系统。
 
-### 在原会话完成一笔订单退款（main 源码）
+### [v0.6.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.6.0) · 在原会话完成一笔订单退款
 
 顾客说「帮我申请退款」，助手追问订单号，展示订单卡片并收集原因。主管审批后，顾客在原消息看到退款金额和回执。刷新可继续办理，响应丢失时可以核对原单。
 
 [在线实操指南](https://yuhangwu97.github.io/dsh-app-sdk/docs/refund/) · [服务端](examples/refund/server.mjs) · [React 页面](examples/refund/page.mjs) · [会话契约](docs/conversations.openapi.json)
 
-在仓库根目录使用 Node.js 24.9+，依次运行 `npm ci --ignore-scripts`、`npm run build:core`、`node examples/refund/server.mjs`，打开 [本地示例](http://127.0.0.1:4321/)。全程使用模拟订单和脚本模型，无需密钥。
+在 [v0.6.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.6.0) 根目录使用 Node.js 24.9+，依次运行 `npm ci --ignore-scripts`、`npm run build:core`、`node examples/refund/server.mjs`，打开 [本地示例](http://127.0.0.1:4321/)。全程使用模拟订单和脚本模型，无需密钥。
 
 | 新能力 | 开发者入口 |
 | --- | --- |
@@ -43,31 +43,31 @@
 | 主管审批、拒绝和原单回执 | [review](docs/tool-approval.md)、[tasks.readResult](docs/task-client.md) |
 | 生成 React / Vue 订单卡片、列表和确认表单 | [dsh-app add openapi --ui](docs/openapi-tools.md) |
 
-以上新增功能需要从同一份 main 源码构建前后端。已发布的 v0.5.0 用法见下文。
+用 `node examples/refund/server.mjs --lost-reply` 重启示例，为 A41 申请退款，模拟退款已入账、响应丢失。主管点击「核对原单」后，顾客在原会话看到回执 `RET-A41-1`。
 
-### [v0.5.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.5.0) 的五项新能力
+### 安装 v0.6.0
 
-服务端安装 [完整 SDK](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.5.0)。已有网关的前端项目只需 [独立客户端](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.5.0)。已使用 `@yuhangwu97/dsh-app-sdk/client` 的项目可以保留原导入。
+使用上述五项能力时，前后端配套使用 v0.6.0。服务端安装 [完整 SDK](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.6.0)。已有网关的前端项目只需 [独立客户端](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.6.0)。已使用 `@yuhangwu97/dsh-app-sdk/client` 的项目可以保留原导入。
 
 ```sh
 # Node.js 24.9+ 服务端
-npm install --save-exact @yuhangwu97/dsh-app-sdk@0.5.0
+npm install --save-exact @yuhangwu97/dsh-app-sdk@0.6.0
 ```
 
 ```sh
 # 独立前端项目
-npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.5.0/yuhangwu97-dsh-app-client-0.5.0.tgz
+npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.6.0/yuhangwu97-dsh-app-client-0.6.0.tgz
 ```
 
 | 接入目标 | 最短路径 |
 | --- | --- |
 | 已有网关，只装前端 | [接入独立客户端](https://yuhangwu97.github.io/dsh-app-sdk/docs/light-client/)，零运行时依赖，保留 `/client` 与 `/vercel` |
 | 让助手读政策 | [七种应用预设](docs/app-presets.md)支持本地 Markdown、指定 Skill 和可选会话记忆 |
-| 连接订单 API | [OpenAPI 向导](docs/openapi-tools.md#openapi-接入向导)生成只读工具、字段映射和类型声明 |
+| 连接订单 API | [OpenAPI 向导](docs/openapi-tools.md#openapi-接入向导)生成只读工具、字段映射和类型声明，加 `--ui` 同时生成组件 |
 | 刷新后继续查看任务 | [任务客户端](docs/task-client.md)按原号恢复，React 与 Vue 可使用 `useDshTask` |
 | 将工具结果放到页面 | [业务卡片](docs/chat-ui.md#业务卡片)用本地组件渲染服务端授权字段 |
 
-在 [v0.5.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.5.0) 根目录使用 Node.js 24.9+。下面的示例使用本地合成数据，不需要模型密钥。
+在 [v0.6.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.6.0) 根目录使用 Node.js 24.9+。下面的示例使用本地合成数据，不需要模型密钥。
 
 ```sh
 npm ci --ignore-scripts
@@ -77,9 +77,11 @@ node dist/cli.js add openapi examples/openapi-wizard/orders.json --list
 node examples/task-ui/server.mjs
 ```
 
-### 从 v0.4.0 升级
+### 从 v0.5.0 升级
 
-原有同步 `createApp` 调用和 HTTP v1 接口保持不变，只有指定 `preset` 时才需要 `await`。使用前端任务恢复和业务卡片时，请在服务端和前端使用 v0.5.0 并显式启用相应功能。[Go 模块沿用 v0.4.0，Python 从 v0.5.0 源码安装](docs/distribution.md#中文说明)。
+原有同步 `createApp` 调用和 HTTP v1 接口保持不变，只有指定 `preset` 时才需要 `await`。原有 [v0.5.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.5.0) 任务与卡片接口可继续使用。[Go 模块沿用 v0.4.0，Python 从 v0.6.0 源码安装](docs/distribution.md#中文说明)。
+
+要在刷新后恢复对话，请在预设应用中配置 `conversations`，在 `DshChat` 中传入稳定的 `thread` 并开启 `persist`。涉及业务数据时，服务端须提供 `conversations.authorize` 复验访问权限。示例默认使用内存，跨进程恢复需使用共享持久化存储。
 
 用 [`loadExtensions`](https://yuhangwu97.github.io/dsh-app-sdk/docs/app-extensions/) 一次接入 Skill、已安装的插件和 MCP 工具，在 [React 或 Vue](https://yuhangwu97.github.io/dsh-app-sdk/docs/chat-ui/) 挂载聊天组件，用[本地调试器](https://yuhangwu97.github.io/dsh-app-sdk/docs/dev-tools/) 查看每一步的事件和用量。上线前可以[限制上下文、对比评测结果](https://yuhangwu97.github.io/dsh-app-sdk/docs/app-production/)，按需开启[长任务自动调度与恢复](https://yuhangwu97.github.io/dsh-app-sdk/docs/app-worker/)。
 
@@ -131,7 +133,7 @@ node examples/task-ui/server.mjs
 环境要求 **Node.js 24.9+**（离线归档与 SHA-256 见[分发说明](docs/distribution.md#中文说明)，按层子路径导入见[架构设计](docs/architecture.md)）：
 
 ```sh
-npm install --save-exact @yuhangwu97/dsh-app-sdk@0.5.0
+npm install --save-exact @yuhangwu97/dsh-app-sdk@0.6.0
 npx --no-install dsh-app dev
 ```
 
@@ -313,7 +315,7 @@ npx --no-install dsh-app plugins call calc '{"expression":"15 + 27 * sqrt(9)"}' 
 
 ### 3. 从业务接入到本地调试
 
-安装 npm 包后，在可信的本地模块中默认导出 `{ app, session }`，执行 `npx --no-install dsh-app dev ./debug.mjs` 即可[调试自己的应用](docs/dev-tools.md)。运行仓库示例时，在 [v0.5.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.5.0) 根目录依次执行 `npm ci --ignore-scripts` 和 `npm run build`。
+安装 npm 包后，在可信的本地模块中默认导出 `{ app, session }`，执行 `npx --no-install dsh-app dev ./debug.mjs` 即可[调试自己的应用](docs/dev-tools.md)。运行仓库示例时，在 [v0.6.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.6.0) 根目录依次执行 `npm ci --ignore-scripts` 和 `npm run build`。
 
 | 目标 | 最短接入方式 | 示例 |
 | --- | --- | --- |

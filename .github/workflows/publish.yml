@@ -1,7 +1,7 @@
 name: Publish SDK packages
 on:
   push:
-    tags: ['v0.5.0']
+    tags: ['v0.6.0']
   workflow_dispatch:
     inputs:
       destination:
@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   github_release:
-    if: github.event_name == 'push' && github.event.created && github.repository == 'yuhangwu97/dsh-app-sdk' && github.ref == 'refs/tags/v0.5.0'
+    if: github.event_name == 'push' && github.event.created && github.repository == 'yuhangwu97/dsh-app-sdk' && github.ref == 'refs/tags/v0.6.0'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -126,6 +126,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     environment: npm
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [dsh-app-sdk, dsh-app-client]
     permissions:
       contents: read
       id-token: write
@@ -142,13 +146,25 @@ jobs:
         env:
           NPM_TAG: ${{ needs.verify.outputs.tag }}
           VERSION: ${{ needs.verify.outputs.version }}
+          PACKAGE: ${{ matrix.package }}
         run: |
           set -eu
           registry=https://registry.npmjs.org/
-          package=@yuhangwu97/dsh-app-sdk
-          archive="./packages/yuhangwu97-dsh-app-sdk-$VERSION.tgz"
+          package="@yuhangwu97/$PACKAGE"
+          archive="./packages/yuhangwu97-$PACKAGE-$VERSION.tgz"
           expected="sha512-$(openssl dgst -sha512 -binary "$archive" | openssl base64 -A)"
-          npm publish "$archive" --ignore-scripts --access public --tag "$NPM_TAG" --registry="$registry" --provenance
+          # A partial release may already have published one of the two packages.
+          status=$(curl -sS --max-time 25 -o metadata.json -w '%{http_code}' "${registry}@yuhangwu97%2f$PACKAGE/$VERSION")
+          case "$status" in
+            200)
+              test "$(jq -r .dist.integrity metadata.json)" = "$expected"
+              echo "Verified existing $package@$VERSION. Skipping upload."
+              ;;
+            404)
+              npm publish "$archive" --ignore-scripts --access public --tag "$NPM_TAG" --registry="$registry" --provenance
+              ;;
+            *) echo "Could not establish publication status for $package (HTTP $status)" >&2; exit 1 ;;
+          esac
           # The registry can take several minutes to expose a successful upload.
           # Retry only the reads. Never repeat the publish operation here.
           for delay in 3 10 20 30 60 60 60 60 60 60 60; do

@@ -1,15 +1,18 @@
 # API overview
 
-**On main** · [Complete a refund](refund.en.md) with one preset, generated UI, interactive questions, persistent conversations and receipt reconciliation. Use a matching source build for both sides.
+**New in v0.6.0** · [Complete a refund](refund.en.md) using a single [preset app](app-presets.en.md), [interactive questions and forms](chat-ui.en.md#persistent-chat-and-follow-up-forms), [conversation recovery](refund.en.md#clientconversations), [approval receipts](task-client.en.md#followapproval) and [generated React or Vue components](openapi-tools.en.md#generate-react-and-vue-views).
 
-**New in v0.5.0** · [Presets](app-presets.en.md) · [Standalone client](light-client.en.md) · [OpenAPI wizard](openapi-tools.en.md) · [Task recovery](task-client.en.md) · [Business cards](chat-ui.en.md#business-cards). Use matching npm versions on server and client.
+Use the v0.6.0 gateway with its `/client` entry or the matching [standalone client](light-client.en.md). Existing v0.5.0 applications can keep using their original interfaces.
 
 ## TypeScript application methods
 
-[Install SDK v0.5.0](quickstart.md) to use these application features. Create one server-side application and select one execution method per request. Existing [explicit modes](app.md) keep their routes and results.
+[Install SDK v0.6.0](quickstart.md) to use these application features. Create one server-side application and select one execution method per request. Existing [explicit modes](app.md) keep their routes and results.
 
 | Task | Entry points | What to expect |
 | --- | --- | --- |
+| Mount conversations, tasks and extensions together | [Preset entry point](refund.en.md#createapp) → `app.handler` | Enable `conversations` and `tasks` as needed. Call `app.close()` at shutdown |
+| Ask for input and restore a form after reload | [ctx.ask and conversation recovery](refund.en.md#clientconversations) | Use `prepare` for durable forms. Foreground questions share the original deadline |
+| Show the requester a receipt after review | [app.approvalStatus](tool-approval.en.md#appapprovalstatus) and [followApproval](task-client.en.md#followapproval) | Recheck permissions on the server before returning the receipt |
 | Check an order against a policy | [createApp](composed-app.en.md#createapp) → [app.run](composed-app.en.md#apprun) | Omit `mode` to combine knowledge, memory and tools. Pass `thread` when using memory. |
 | Fill a form with typed data | [app.generate](composed-app.en.md#appgenerate) | Supply a server-side Zod schema and consume validated `data`. Check `status` first if approvals are enabled. |
 | Turn business APIs into tools | [openapi](openapi-tools.en.md#openapi) | Allowlist operations and response fields. POST requires separate authorization and approval. |
@@ -28,7 +31,7 @@ The [POST /v1/app contract](composed.openapi.json) accepts input, a thread and a
 
 ## Choose a method
 
-Import the functions you need from `@yuhangwu97/dsh-app-sdk` with Node.js 24.9+. This reference covers `@yuhangwu97/dsh-app-sdk@0.5.0`. See [installation options](quickstart.md#choose-your-integration).
+Import the functions you need from `@yuhangwu97/dsh-app-sdk` with Node.js 24.9+. This reference covers `@yuhangwu97/dsh-app-sdk@0.6.0`. See [installation options](quickstart.md#choose-your-integration).
 
 | Goal | Call sequence | What to check |
 | --- | --- | --- |

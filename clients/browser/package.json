@@ -1,6 +1,6 @@
 {
   "name": "@yuhangwu97/dsh-app-client",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Dependency-free Fetch and SSE client for DSH App SDK gateways with React, Vue and Vercel AI SDK adapters.",
   "publishConfig": {
     "access": "public",

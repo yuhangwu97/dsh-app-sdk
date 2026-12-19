@@ -168,7 +168,7 @@ export function readingList(c) {
   return `<main class="wrap compact" id="main"><div class="intro"><span class="eyebrow">ENGINEERING / DSH · ${count} ${t('篇深潜', 'DEEP DIVES')}</span><h1>${t('技术文章', 'Engineering notes')}</h1><p>${t('沿着具体工程问题读源码：覆盖零信任运行时、TOCTOU 撤权、PostgreSQL FORCE RLS、持久化对账、5 层架构治理与多语言可观测性。', 'Explore the source code behind concrete engineering problems: zero-trust runtime, TOCTOU revocation, PostgreSQL FORCE RLS, durable receipts, 5-layer governance and polyglot observability.')}</p></div><div class="article-grid">${articles.map((a, i) => articleCard(c, a, i)).join('')}</div></main>`
 }
 
-// The Go submodule has its own tag. Python uses source from the core SDK tag.
+// The Go submodule has its own tag. Python is installed from source in the SDK tag.
 const goVersion = '0.4.0'
 const browserPackage = '@yuhangwu97/dsh-app-client'
 function browserDistribution({ github, npm }) {
@@ -180,6 +180,13 @@ function browserDistribution({ github, npm }) {
   return { source, url, install: 'npm install --save-exact --ignore-scripts ' + target }
 }
 const archiveName = (version) => 'yuhangwu97-dsh-app-sdk-' + version + '.tgz'
+
+function coreDistribution({ github, npm }) {
+  const target = npm.published
+    ? '@yuhangwu97/dsh-app-sdk@' + npm.version
+    : `${github}/releases/download/v${npm.version}/${archiveName(npm.version)}`
+  return { source: npm.published ? 'npm' : 'GitHub Release', install: 'npm install --save-exact --ignore-scripts ' + target }
+}
 
 export function sdkInstall({ t, home, github, version, npm }) {
   const pkg = '@yuhangwu97/dsh-app-sdk'
@@ -337,10 +344,11 @@ function architectureShowcase({ t, base, home }) {
 }
 
 function enterpriseInstall({ t, base, home, sourceVersion, github, npm }) {
+  const core = coreDistribution({ github, npm })
   const file = archiveName(sourceVersion.slice(1))
   const downloads = base + 'downloads/'
   const commands = `npm init -y
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@${npm.version}
+${core.install}
 npx --no-install dsh-app init enterprise my-service
 cd my-service
 npm install --ignore-scripts
@@ -357,7 +365,7 @@ npm install --ignore-scripts
       <p>${t('解压并安装依赖后，运行', 'After installing dependencies, run')} <code>npm run studio</code> ${t('体验', 'to explore the')} <a href="${home}docs/studio/">${t('应用市场、Agent 编排与多租户管理', 'app market, Agent editor and tenant settings')}</a>${t('。', '.')}</p>
     </div>
     <div class="downloads">
-      <p><strong>v${npm.version} · npm</strong> · ${t('下方 TGZ 是 main 滚动构建，按提交号和 SHA-256 核对。', 'The TGZ below is a rolling build of main. Check the commit and SHA-256.')}</p>
+      <p><strong>v${npm.version} · ${core.source}</strong> · ${t('下方 TGZ 是 main 滚动构建，按提交号和 SHA-256 核对。', 'The TGZ below is a rolling build of main. Check the commit and SHA-256.')}</p>
       <nav><a class="btn" href="${downloads + file}">${icon('download')}${t('下载 SDK', 'Get SDK')} · TGZ</a>
       <a class="btn" href="${downloads}SHA256SUMS">SHA-256</a><a class="btn" href="${downloads}SOURCE_COMMIT">Commit</a></nav>
       <div class="snippet"><div><span>Node.js 24.9+ · Bash</span><button class="copy" type="button">${icon('copy')}${t('复制', 'Copy')}</button></div><pre tabindex="0"><code>${commands}</code></pre></div>
@@ -375,7 +383,7 @@ export function landing(c) {
   <section class="sdk-intro" aria-labelledby="home-title">
     <div class="wrap compact sdk-split">
       <div class="sdk-copy">
-        <a class="sdk-release" href="${github}/releases/tag/v${npm.version}">${icon('boxes')} v${npm.version} · ${t('已发布至 npm', 'Live on npm')} ${icon('next')}</a>
+        <a class="sdk-release" href="${github}/releases/tag/v${npm.version}">${icon('boxes')} v${npm.version} · ${npm.published ? t('已发布至 npm', 'Live on npm') : 'GitHub Release'} ${icon('next')}</a>
         <h1 id="home-title">${t('把 <em>AI Agent</em><br>接入现有业务', 'Build <em>AI agents</em><br>for your stack')}</h1>
         <p>${t('基于 DeepSeek Harness 的开源 SDK。让智能体调用你的业务 API、检索企业知识库，直接复用 DSH 社区插件。', 'An open-source SDK built on DeepSeek Harness. Connect agents to your APIs and knowledge bases, and reuse DSH community plugins.')}</p>
         <div class="buttons">
@@ -389,18 +397,20 @@ export function landing(c) {
   ${languageBar(c)}
   ${npm.clientVersion ? `<section class="wrap compact sdk-section sdk-split sdk-workbench" id="browser">
     <div>
-      <h2>${t('用七种预设快速搭建应用', 'Start with one of seven app presets')}</h2>
-      <p>${t('以客服助手为例，选择预设，连接订单系统，再将查询进度和授权结果显示在页面上。', 'Build a support assistant, connect your order API, then show task progress and authorized results on the page.')}</p>
+      <span class="eyebrow">v0.6.0 · ${t('应用示例', 'APP EXAMPLE')}</span>
+      <h2>${t('在原会话完成订单退款', 'Complete a refund in chat')}</h2>
+      <p>${t('用 createApp 接入订单工具和后台任务，从 OpenAPI 生成订单卡片。助手追问订单号，顾客填表后可随时刷新查看进度。主管审批后，退款回执出现在原会话。', 'Connect order tools and tasks with createApp and generate cards from OpenAPI. The assistant asks which order to refund. Customers can reload the form, track approval and see the receipt in the same chat.')}</p>
+      <div class="buttons"><a class="btn primary" href="${home}docs/refund/">${t('运行完整退款示例', 'Run the refund example')} ${icon('arrow')}</a></div>
       <nav class="jump" aria-label="${t('应用开发指南', 'Application guides')}">
         ${guide('docs/app-presets/', '应用预设', 'App presets')}
-        ${guide('docs/openapi-tools/', 'OpenAPI 接入向导', 'OpenAPI wizard')}
-        ${guide('docs/task-client/', '刷新后恢复任务', 'Resume tasks on reload')}
-        ${guide('docs/chat-ui/', 'React / Vue 业务卡片', 'React / Vue cards')}
+        ${guide('docs/openapi-tools/', 'OpenAPI 生成界面', 'UI from OpenAPI')}
+        ${guide('docs/chat-ui/', '动态表单与会话恢复', 'Forms and chat recovery')}
+        ${guide('docs/task-client/#followapproval', '跟踪审批结果', 'Follow approvals')}
       </nav>
     </div>
     <div class="downloads">
       <h2>${t('已有网关？只装轻量客户端', 'Have a gateway? Install just the client')}</h2>
-      <p>${t('浏览器端支持 JSON、SSE 和任务恢复，运行时依赖为零。', 'Use JSON, SSE and task recovery in the browser with zero runtime dependencies.')}</p>
+      <p>${t('客户端运行时依赖为零。从 v0.6.0 起，配合同版本网关，React 和 Vue 组件可恢复待填表单、审批进度和回执。', 'The client has no runtime dependencies. Starting with v0.6.0, pair it with a matching gateway to restore forms, approvals and receipts in React and Vue.')}</p>
       <div class="snippet"><div><span>${browser.source} · v${npm.clientVersion}</span><button class="copy" type="button">${icon('copy')}${t('复制', 'Copy')}</button></div><pre tabindex="0"><code>${browser.install}</code></pre></div>
       <nav class="jump">${guide('docs/light-client/', '轻量客户端指南', 'Browser client guide')}<a href="${browser.url}">${browser.source} ${icon('open')}</a></nav>
     </div>
@@ -497,7 +507,7 @@ export function landing(c) {
       </div>
       <div>
         <h3>${t('接入企业环境', 'Connect your business systems')}</h3>
-        <p>${t(`核心 SDK（v${npm.version}）已发布至 npm。模板中心固定使用 GitHub 预览版归档，部署前请核对版本。`, `Core SDK (v${npm.version}) is live on npm. Browser templates use the pinned GitHub preview archive. Check your version before rollout.`)}</p>
+        <p>${t('模板中心固定使用历史预览版归档。部署前请核对生成项目的依赖版本。', 'Templates use a pinned preview archive. Check the generated project dependencies before deployment.')}</p>
         <nav class="jump">
           ${guide('docs/enterprise-guide/', '接入指南', 'Integration guide')}
           ${guide('preview/pilots/', '行业试点', 'Industry pilots')}
@@ -517,6 +527,7 @@ export function preview(c) {
   const suffix = version.slice(1)
   const whlName = 'dsh_app_sdk-' + suffix.replace('-dev.', '.dev') + '-py3-none-any.whl'
   const browser = browserDistribution(c)
+  const core = coreDistribution(c)
   const liveTagUrl = github + '/releases/tag/v' + npm.version
 
   const presets = [
@@ -711,12 +722,12 @@ print(run.output, run.citations, run.trace)`
     {
       id: 'ts',
       label: 'TypeScript',
-      runtime: 'Node.js 24.9+ · npm',
+      runtime: 'Node.js 24.9+ · ' + core.source,
       desc: t(
-        '直接安装已发布到 npm 的核心 SDK，零原生依赖，支持子路径按层导入。',
-        'Install the published core SDK directly from npm with modular subpath exports.',
+        '核心 SDK 支持按子路径导入。通过 createApp 统一接入业务工具、会话和后台任务。',
+        'Import the modules you need. Use createApp to connect business tools, conversations and background tasks.',
       ),
-      cmd: `npm install --save-exact @yuhangwu97/dsh-app-sdk@${npm.version}\nnpx --no-install dsh-app console --demo`,
+      cmd: `${core.install}\nnpx --no-install dsh-app console --demo`,
       links: [
         [home + 'docs/quickstart/', t('快速开始指南', 'Quickstart guide'), 'arrow'],
         [liveTagUrl, 'GitHub v' + npm.version, 'open'],
@@ -730,6 +741,7 @@ print(run.output, run.citations, run.trace)`
       cmd: browser.install,
       links: [
         [home + 'docs/light-client/', t('轻量客户端指南', 'Browser client guide'), 'arrow'],
+        [home + 'docs/refund/', t('完整退款示例', 'Refund example'), 'arrow'],
         [browser.url, browser.source + ' v' + npm.clientVersion, 'open'],
       ],
     }] : []),
@@ -767,7 +779,7 @@ print(run.output, run.citations, run.trace)`
   <section class="pg-hero" aria-labelledby="pg-hero-title">
     <div class="pg-hero-copy">
       <div class="pg-badges">
-        <a class="pg-badge pg-badge-live" href="${liveTagUrl}"><i></i><span>@yuhangwu97/dsh-app-sdk@${npm.version} · npm LIVE</span>${icon('open')}</a>
+        <a class="pg-badge pg-badge-live" href="${liveTagUrl}"><i></i><span>@yuhangwu97/dsh-app-sdk@${npm.version} · ${npm.published ? 'npm LIVE' : 'GitHub Release'}</span>${icon('open')}</a>
         <a class="pg-badge" href="${release}"><span>${t('预览资产', 'Preview assets')} ${version}</span>${icon('open')}</a>
         <span class="pg-badge">${icon('shield')}<span>${t('零 API Key · 浏览器真实执行', '0 API Keys · Real Browser DAG')}</span></span>
       </div>
@@ -1083,7 +1095,7 @@ print(run.output, run.citations, run.trace)`
       <div>
         <span class="eyebrow">INSTALL &amp; VERIFIED RELEASES</span>
         <h2 id="pg-downloads-title">${t('三语言 SDK 安装与校验归档', '3-Language SDK Install & Verified Archives')}</h2>
-        <p>${t(`Node.js 从 npm 安装 v${npm.version}，Go 使用子模块标签 v${goVersion}，Python 从 GitHub 源码安装。三种语言均可接入多租户网关。`, `Install Node.js SDK v${npm.version} from npm, Go from module tag v${goVersion} and Python from GitHub source. All three support the multi-tenant gateway.`)}</p>
+        <p>${t(`Node.js 从 ${core.source} 安装 v${npm.version}，Go 使用子模块标签 v${goVersion}，Python 从 GitHub 源码安装。三种语言均可接入多租户网关。`, `Install Node.js SDK v${npm.version} from ${core.source}, Go from module tag v${goVersion} and Python from GitHub source. All three support the multi-tenant gateway.`)}</p>
       </div>
       <a class="more" href="${home}docs/distribution/">${t('各语言安装与校验说明', 'Full installation guide')} ${icon('arrow')}</a>
     </div>

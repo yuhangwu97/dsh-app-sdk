@@ -1,6 +1,6 @@
 # Tenant gateway methods
 
-Use a tenant gateway to resolve a trusted identity from an application session. Call the gateway directly from Node.js or wrap it in a Node HTTP listener. Examples target SDK 0.5.0. See the [read-only server walkthrough](service.md) for installation and curl requests.
+Use a tenant gateway to resolve a trusted identity from an application session. Call the gateway directly from Node.js or wrap it in a Node HTTP listener. Examples target SDK 0.6.0. See the [read-only server walkthrough](service.md) for installation and curl requests.
 
 ## createTenantGateway
 
