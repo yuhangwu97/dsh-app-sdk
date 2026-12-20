@@ -24,6 +24,11 @@ function parse(message, focus, chain, recent, writeApps) {
   const rename = /^(?:人工)?审批(?:标题|名称)\s*(?:改为|改成|设为|换成|叫|为|是|[:：])\s*(.+)$/.exec(text)
   const addReview = /^(?:增加|添加|开启|启用|加入|发起|提交)(?:应用内)?(?:人工)?审批(?:节点)?$/.test(text)
   const removeReview = /^(?:取消|移除|去掉|关闭|删除)(?:应用内)?(?:人工)?审批(?:节点)?$/.test(text)
+  const repair = /^(开启|启用|允许|关闭|禁用)自动(?:适配|修复)\s*(?:GET\s*)?(?:响应|返回)层级$/i.exec(text)
+  if (repair) {
+    if (prefix) throw Error('响应层级自动适配适用于全部 GET 步骤，请去掉步骤编号。')
+    return { action: 'repairResponse', step: chain.length, enabled: !['关闭', '禁用'].includes(repair[1]) }
+  }
   const policy = policyEdit(text)
   if (policy) {
     if (prefix && step !== chain.length) throw Error('请在查询末尾配置审批级数和恢复方式。')
@@ -125,6 +130,12 @@ function change(plan, edit) {
     if (edit.count) target.retry = edit.count
     else delete target.retry
     return '异常重试 · ' + before + ' 次 → ' + edit.count + ' 次。仅 GET 返回 500、502、503 时重试，计入 24 次总预算。'
+  }
+  if (edit.action === 'repairResponse') {
+    if (edit.enabled) plan.autoRepairResponse = true
+    else delete plan.autoRepairResponse
+    return edit.enabled ? '全部 GET 步骤 · 开启响应层级自动适配，仅在唯一候选复验通过时采用。'
+      : '全部 GET 步骤 · 关闭响应层级自动适配，严格按配置的层级读取。'
   }
   if (edit.action === 'policy') {
     const after = plan.review?.after
@@ -265,7 +276,7 @@ export function httpDialogue({ state, writeApps = [], node, button, field, edito
     const detail = reverting ? '撤销此前的修改 · ' + edit.detail : change(after, edit)
     if (same(after)) throw Error('当前配置已经符合要求，无需修改。')
     editor.validate(after)
-    const label = '第 ' + edit.step + ' 步 · ' + detail
+    const label = edit.action === 'repairResponse' ? detail : '第 ' + edit.step + ' 步 · ' + detail
     const apply = button('应用修改', () => {
       try {
         if (!same(before)) throw Error('预览后流程已更改，已保留你的编辑。请重新预览。')
@@ -339,6 +350,7 @@ export function httpDialogue({ state, writeApps = [], node, button, field, edito
       if (!message) throw Error('请先描述需要修改的内容，勿填写密钥、个人信息、审批标题或比较值。')
       let local
       try { local = parse(message, focus, chain, recent, writeApps) } catch { /* The model may understand other phrasing. */ }
+      if (local?.action === 'repairResponse') throw Error('请点“预览修改”在本地核对整个流程的自动适配设置。')
       if (['continue', 'policy'].includes(local?.action) || /(?:审批|审核|复核)(?:通过|同意|成功)?后|补偿|自动恢复|自动续跑|级审批/.test(message))
         throw Error('请直接点“预览修改”在本地核对审批、写入、补偿和恢复设置。')
       if (local?.action === 'removeReview' || local?.action === 'limit' || local?.value !== undefined || local?.label ||
@@ -394,7 +406,8 @@ export function httpDialogue({ state, writeApps = [], node, button, field, edito
     row(ask, button('预览修改', () => submit(), 'compact'), routes.length ? button('AI 理解这句话', prepare, 'compact') : null, undo),
     hint('一次改一项。默认沿用上次对话的步骤，首次默认最后一步。例如“第4步只处理上一步 status 为 open 的记录”，再说“还要满足 priority 为 high”“改为任一条件满足”。'),
     hint('也可以说“第4步异常重试 2 次”“第4步取消重试”“遇到异常就终止”“增加人工审批”“审批标题改为工单升级审批”或“取消审批”。'),
-    hint('可说“两级审批通过后创建工单，再创建任务，失败时依次撤销任务、撤销工单”，再说“改为三级审批”“开启自动恢复”或“关闭自动恢复”。写入和补偿须选已发布应用。'),
+    hint('可说“两级审批通过后创建工单，再创建任务，失败时依次撤销任务、撤销工单”，再说“改为三级审批”“开启自动恢复”或“关闭自动恢复”。写入和补偿须选已核对的操作。'),
+    hint('也可说“开启自动适配响应层级”或“关闭自动适配响应层级”，应用于整个查询流程。'),
     feedback, preview, receipt)
   return box('hd', node('details', 'hd-import', node('summary', '', '对话式修改 · 字段、条件、循环、异常与审批'), controls))
 }

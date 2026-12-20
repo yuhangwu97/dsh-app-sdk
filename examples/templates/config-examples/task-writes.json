@@ -1,0 +1,100 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "任务中心 · 创建、按原单查回和撤销", "version": "1.0" },
+  "servers": [{ "url": "https://tasks.example.invalid" }],
+  "security": [{ "serviceKey": [] }],
+  "paths": {
+    "/tenants/{tenantId}/employees/{employeeId}/tasks": {
+      "post": {
+        "operationId": "createTask",
+        "summary": "创建任务",
+        "parameters": [
+          { "$ref": "#/components/parameters/tenant" },
+          { "$ref": "#/components/parameters/member" },
+          { "$ref": "#/components/parameters/key" },
+          { "$ref": "#/components/parameters/run" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "type": "object", "required": ["ticketId"], "properties": { "ticketId": { "type": "string" } } }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "创建任务回执",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/receipt" } } },
+            "links": {
+              "read": { "operationId": "taskReceipt", "parameters": { "idempotencyKey": "$response.body#/idempotencyKey" } },
+              "undo": { "operationId": "cancelTask", "parameters": { "id": "$response.body#/data/id" } }
+            }
+          }
+        }
+      }
+    },
+    "/tenants/{tenantId}/employees/{employeeId}/tasks/{id}": {
+      "delete": {
+        "operationId": "cancelTask",
+        "summary": "撤销任务",
+        "parameters": [
+          { "$ref": "#/components/parameters/tenant" },
+          { "$ref": "#/components/parameters/member" },
+          { "$ref": "#/components/parameters/key" },
+          { "$ref": "#/components/parameters/run" },
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "$ref": "#/components/responses/success" } }
+      }
+    },
+    "/tenants/{tenantId}/employees/{employeeId}/receipts/{idempotencyKey}": {
+      "get": {
+        "operationId": "taskReceipt",
+        "summary": "按原幂等键查回任务操作",
+        "parameters": [
+          { "$ref": "#/components/parameters/tenant" },
+          { "$ref": "#/components/parameters/member" },
+          { "name": "idempotencyKey", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "$ref": "#/components/responses/success" } }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": { "serviceKey": { "type": "apiKey", "in": "header", "name": "X-API-Key" } },
+    "parameters": {
+      "tenant": { "name": "tenantId", "in": "path", "required": true, "schema": { "type": "string" } },
+      "member": { "name": "employeeId", "in": "path", "required": true, "schema": { "type": "string" } },
+      "key": { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string" } },
+      "run": { "name": "X-Run-Id", "in": "header", "required": true, "schema": { "type": "string" } }
+    },
+    "responses": {
+      "success": {
+        "description": "按原幂等键返回操作结果",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/receipt" } } }
+      }
+    },
+    "schemas": {
+      "receipt": {
+        "type": "object",
+        "required": ["idempotencyKey", "runId", "status", "data"],
+        "properties": {
+          "idempotencyKey": { "type": "string" },
+          "runId": { "type": "string" },
+          "status": { "type": "string", "enum": ["completed", "failed_final"] },
+          "data": {
+            "type": "object",
+            "required": ["tenantId", "employeeId", "id", "status"],
+            "properties": {
+              "tenantId": { "type": "string" },
+              "employeeId": { "type": "string" },
+              "id": { "type": "string" },
+              "status": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

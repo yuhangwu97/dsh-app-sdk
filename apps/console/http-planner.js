@@ -98,7 +98,7 @@ export function canChain(left, right) {
   return Boolean(a && b && a !== b)
 }
 
-function linked(source, target) {
+export function linked(source, target) {
   // Link names and local JSON pointers have meaning only in their original document.
   if (evidence.get(source).doc !== evidence.get(target).doc) return []
   const { operationId, ref } = evidence.get(target)
@@ -131,7 +131,13 @@ function receiptFor(op, receipts) {
     const base = r.path.match(/^(.*?)\/receipts?\//i)?.[1]
     return base !== undefined && (base === route || route.startsWith(base + '/'))
   })
-  if (matches.length === 1) return matches[0].path
+  if (matches.length === 1) return matches[0]
+}
+
+// Keep the original GET local for contract and credential checks. Only the
+// normalized receipt path is serialized to the runtime plan.
+export function receiptOperation(op) {
+  return evidence.get(op).receipt?.operation
 }
 
 export function analyzeDocument(doc) {
@@ -171,8 +177,8 @@ export function analyzeDocument(doc) {
     }
   }
   for (const op of operations.filter(op => op.step.method !== 'GET')) {
-    const path = receiptFor(op, receipts)
-    if (path) evidence.get(op).receiptPath = path
+    const receipt = receiptFor(op, receipts)
+    if (receipt) evidence.get(op).receipt = receipt
     else op.warnings.push('未找到唯一匹配的回执 GET，请填写含 {idempotencyKey} 的回执路径。')
   }
   if (!operations.length) throw Error(warnings[0] ?? '未找到可作为业务请求的操作。')
@@ -207,6 +213,27 @@ function reason(from, to, row, column, refs) {
   if (wanted !== field && (field !== 'id' || wanted !== compact(from.path.split('/').at(-1)).replace(/s$/, '') + 'id')) return
   if (from.params.some(p => p.from === 'input' && compact(p.name) === wanted)) return
   return wanted === field ? '字段名匹配' : '资源名称与单号匹配'
+}
+
+// Extend the same document evidence to explicitly approved writes. Only
+// one type-compatible business field can prefill each required input.
+export function writeSource(source, target, input, available) {
+  if (!source || !target.operation || !evidence.has(source) || !evidence.has(target.operation))
+    return available.includes(input.name) ? input.name : undefined
+  const from = source.step
+  const to = target.plan.request
+  const params = to.params.filter(p => p.from === 'input' && p.value === input.name)
+  if (params.length !== 1) return
+  const param = params[0]
+  const refs = references(linked(source, target.operation), to, param)
+  const { types } = evidence.get(source)
+  const matches = from.outputs.filter((column, index) => {
+    if (!available.includes(column.alias) || identity(column.field, from.owner) || reserved(column.field)) return false
+    if (input.type !== types[index] && !(input.type === 'number' && types[index] === 'integer')) return false
+    if (refs.length) return !!reason(from, to, param, column, refs)
+    return input.name === column.alias || !!reason(from, to, param, column, refs)
+  })
+  if (matches.length === 1) return matches[0].alias
 }
 
 function matches(source, target, optional) {
@@ -366,7 +393,7 @@ export function compileFlow(operations, target, proposal) {
   const plan = { request }
   if (chain.length > 1) plan.steps = chain.slice(0, -1)
   if (request.method !== 'GET') {
-    plan.receiptPath = evidence.get(ops[0]).receiptPath ?? ''
+    plan.receiptPath = evidence.get(ops[0]).receipt?.path ?? ''
     if (plan.receiptPath) links.push('按幂等键核验回执 · GET ' + plan.receiptPath + '，请确认与写入响应结构一致。')
   }
   return { plan, warnings, links, systems }

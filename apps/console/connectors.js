@@ -1,6 +1,7 @@
 import { routeSummary, serviceFields } from './http-services.js'
 import { openHttpAssist } from './http-assist.js'
 import { authFields, authLabel } from './http-auth.js'
+import { pendingActions, actionCredentials, writeApplication, sandboxReport } from './http-bundle.js'
 import { openHttpDebug } from './http-debug.js'
 import { httpDialogue } from './http-dialogue.js'
 import { httpDesigner } from './http-designer.js'
@@ -115,20 +116,16 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
   })
   // Offer only independent, live, approved write actions. Bind by app identifier,
   // never by URL or draft connector. The server rechecks access and pins releases.
-  const writeApps = installed.flatMap(app => {
+  const publishedWrites = installed.flatMap(app => {
     const plugin = app.publishedSteps?.length === 1 && app.publishedSteps[0].plugin
     if (!app.published || app.canary || !plugin || !grants.includes(plugin) ||
         !state.apps.some(item => item.id === app.id && item.enabled)) return []
     const config = state.connectorVault?.find(row => 'connector-' + row.id === plugin)?.live?.config
     const step = config?.plan?.request
     if (!step || step.method === 'GET' || !config.plan.receiptPath || !config.apps.includes(app.id)) return []
-    const fields = new Map()
-    for (const p of step.params) if (p.from === 'input') fields.set(p.value, {
-      name: p.value, type: p.type, required: p.required || !!fields.get(p.value)?.required,
-    })
-    return [{ app: app.id, connector: config.id, name: config.name, method: step.method,
-      fields: [...fields.values()], outputs: step.outputs.map(o => o.alias) }]
+    return [writeApplication(config, app.id)]
   })
+  const writeApps = publishedWrites.filter(r => !r.flowOwner)
   const root = box('cx-market')
   const liveFeedback = node('p', 'cx-live-feedback')
   liveFeedback.setAttribute('role', 'status')
@@ -205,7 +202,8 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
       } catch (error) {
         const fallback = action.type === 'probe' ? '请核对成员权限、输入及接口状态。' : '请先刷新并核对最新配置后再操作。'
         const code = error?.code ?? error?.message
-        const reason = manageErrors[code] ?? fallback
+        const reason = error?.trace?.some(t => t.responseDrift) ? '未找到唯一可信的响应层级，请核对新版文档与记录归属。' :
+          manageErrors[code] ?? fallback
         message.classList.add('error')
         message.textContent = accepted ? receipt + ' 请关闭窗口并刷新页面。'
           : code === 'REVISION_CONFLICT' ? reason
@@ -323,7 +321,8 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
       }
       const { token: credential, metadata } = auth.read()
       return { type: 'draft', id: connectorId,
-        config: { kind: 'openapi', id: connectorId, name: title, apps: appIds, baseURL, ...mapping, access, ...metadata },
+        config: { kind: 'openapi', id: connectorId, name: title, apps: appIds, baseURL, ...mapping, access, ...metadata,
+          ...(config?.flowOwner && { flowOwner: config.flowOwner }) },
         ...(credential && { token: credential }) }
     }
     return { fields, config, prior, id, base, draft, auth, app: () => values(apps.value)[0] }
@@ -401,28 +400,47 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
     message.setAttribute('role', 'status')
     const systems = serviceFields({ state, node, field, button, live, template })
     const jump = button('配置系统与认证', () => live.fields.scrollIntoView({ block: 'start' }), 'compact')
+    const drafts = template?.drafts ?? []
+    const related = saved ? state.connectorVault.flatMap(r =>
+      r.draft?.config.flowOwner === saved.id && !r.live && !r.previous ? [writeApplication(r.draft.config, r.id)] : []) : []
+    const writeApps = [...publishedWrites.filter(a => !a.flowOwner || a.flowOwner === saved?.id), ...related, ...drafts]
+    const credentials = actionCredentials({ state, node, field, button, drafts })
+    let sandbox
+    const rehearse = button('流程沙箱', () => sandbox.panel.scrollIntoView({ block: 'center' }), 'compact')
+    function reset() {
+      message.textContent = ''
+      if (!sandbox) return
+      const current = editor.snapshot()
+      credentials.sync(current)
+      rehearse.hidden = !current.review?.after
+      sandbox.invalidate(!rehearse.hidden)
+    }
     const editor = httpDesigner({ root: builder, writeApps, services: systems.services, primaryLabel: systems.primaryLabel,
       onServicesChange: systems.onServicesChange, plan: live.config?.plan ?? template?.plan,
-      onChange: () => { message.textContent = '' }, onDocument: systems.onDocument })
+      onChange: reset, onDocument: systems.onDocument })
+    sandbox = sandboxReport({ node, button, designConnector, apps: writeApps, read: editor.read, snapshot: editor.snapshot })
+    reset()
     systems.bind(editor)
     const controls = node('fieldset', 'cx-live-controls',
       template?.auth ? node('p', 'hint', '来自文档 · ' + Object.values(template.systems).map(s => s.label + ' / ' + s.auth.label).join('，') +
         '。请核对实际服务地址、认证和授权应用。' + (template.auth.warnings.join(' '))) : null,
       httpDialogue({ state, writeApps, node, button, field, editor, designConnector }),
-      builder, live.fields, systems.panel,
+      builder, sandbox.panel, live.fields, systems.panel, credentials.panel,
       hint('保存不会调用上游。写操作发布后，员工提交申请，企业管理员逐笔审批。'))
     const rerun = Object.assign(node('input'), { type: 'checkbox' })
     if (check) {
       rerun.onchange = () => { save.textContent = rerun.checked ? '保存并复验' : '保存草稿' }
     }
-    dialog.append(box('sheet', box('cx-header', node('h2', '', title), box('actions', jump, close)), controls,
+    dialog.append(box('sheet', box('cx-header', node('h2', '', title), box('actions', rehearse, jump, close)), controls,
       box('cx-http-footer', box('', check ? node('label', 'cx-repair-consent', rerun,
         '用 ' + check.user + ' 的原调试参数复验第 ' + check.debugStep + ' 步和上游接口，仅调用 GET，不提审或发布。') : null, message), save)))
     managedSubmit({ dialog, controls, close, submit: save, message,
       retryProbe: () => rerun.checked ? check : undefined,
-      payload: () => systems.complete(live.draft({ plan: editor.read() })),
-      success: () => 'HTTP 草稿已保存。请先核验，再批准发布。' })
+      payload: () => credentials.complete(systems.complete(live.draft({ plan: editor.read() }))),
+      success: result => result.prepared?.length ? '已保存主流程和 ' + result.prepared.length +
+        ' 项专用操作。请选择「核验并发布整组」。' : 'HTTP 草稿已保存。请先核验，再批准发布。' })
     showDialog(dialog)
+    if (!sandbox.panel.hidden) sandbox.execute()
     if (focusAuth) live.auth.focus()
     else if (focusStep !== undefined) editor.selectStep(focusStep)
   }
@@ -597,6 +615,16 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
       type === 'probe' && !target.config.services?.length ? hint('目标接口 · ' + target.config.baseURL + ' · ' + endpointLabel(target.config)) : undefined,
       ['publish', 'rollback', 'disable'].includes(type) && apps.length ? box('detail', node('strong', '', '涉及已发布或灰度的应用'),
         ...apps.map(app => hint(app.name + ' · ' + app.id))) : undefined)
+    const pending = type === 'probe' ? pendingActions(state, row.id, draft?.plan) : []
+    const bundled = pending.length > 0
+    if (target.config.plan?.autoRepairResponse) controls.append(hint('已启用 GET 响应层级自动适配，原始配置保持不变。'))
+    if (bundled) controls.append(box('detail', node('strong', '', '同时核验以下专用操作 · ' + pending.length + ' 项'),
+      hint('将先在内存沙箱演练原单查回和逆序补偿。仅在确认发布后与主流程一起生效，禁止员工单独调用。'),
+      ...pending.flatMap(({ draft: { config: c } }) => [
+        hint(c.name + ' · ' + c.id + ' · ' + authLabel(c) + ' · ' + accessSummary(c.access)),
+        hint(c.plan.request.method + ' ' + c.baseURL + c.plan.request.path),
+        hint('查回 · GET ' + c.plan.receiptPath),
+      ])))
     const activate = node('input')
     activate.type = 'checkbox'
     const create = Object.assign(node('input'), { type: 'checkbox' })
@@ -634,6 +662,11 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
           : '不勾选时，依赖旧配置的应用会下线，需要重新批准和发布。'
         : '存在灰度版本或授权范围缩小，请先处理相关应用。'))
       if (first) controls.append(newApp)
+      if (bundled && eligible) {
+        activate.checked = true
+        activate.onchange()
+        if (first) create.checked = true
+      }
     }
     let user, query
     if (type === 'probe') {
@@ -670,6 +703,7 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
         const action = { type, id: row.id }
         if (activate.checked && combined) {
           action.publishAndActivate = true
+          if (bundled) action.publishActions = pending.map(r => ({ id: r.id, revision: r.draft.revision }))
           if (create.checked) action.createApp = draft.apps[0]
         }
         else if (activate.checked) action.activate = true
@@ -682,11 +716,12 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
         return action
       },
       success: result => result.dryRun ? '参数与成员核验通过。未执行写入。' : type === 'probe' ?
+          (result.publishedActions?.length ? '沙箱通过，已同步发布 ' + result.publishedActions.length + ' 项专用操作。' : '') +
           (result.createdApp ? '核验通过，已发布连接器和查询应用 ' + result.createdApp + ' · ' :
             result.activated ? '核验通过，已发布并批准。' + (apps.length ? '正式应用已同步' : '尚未关联正式应用，请创建或发布业务应用') + ' · ' :
             result.activated === false ? '主路径未全部查到数据，保留草稿，未发布 · ' : '核验通过 · ') + result.count + ' 条记录' +
           (result.trace?.length ? '。' + result.trace.map(t => '第 ' + t.step + ' 步' + (t.service ? '（系统 ' + t.service.slice(-1) + '）' : ' ') + t.calls + ' 次查询，' + t.records +
-            ' 条' + (t.retries ? '，重试 ' + t.retries + ' 次' : '') + (t.filtered ? '，过滤 ' + t.filtered + ' 条' : '') + (t.omitted ? '，超出上限 ' + t.omitted + ' 条' : '') + (t.skippedErrors ? '，跳过异常 ' + t.skippedErrors + ' 条' : '') +
+            ' 条' + (t.responseRepair ? '，自动适配到 ' + t.responseRepair : t.responseDrift ? '，响应结构需核对' : '') + (t.retries ? '，重试 ' + t.retries + ' 次' : '') + (t.filtered ? '，过滤 ' + t.filtered + ' 条' : '') + (t.omitted ? '，超出上限 ' + t.omitted + ' 条' : '') + (t.skippedErrors ? '，跳过异常 ' + t.skippedErrors + ' 条' : '') +
             (t.alternate ? '，备用路径 ' + t.alternate + ' 次' : '')).join('。') : '')
         : activate.checked ? '已切换并批准新版本，已发布应用同步更新。' : receipts[type],
     })
@@ -727,11 +762,27 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
           member: probeMember(draft.config),
           verify: () => liveAction(row, 'probe'), edit: index => designHttp(row, undefined, false, index),
         }), 'compact'))
-      if (draft) actions.append(action('核验草稿', 'probe'), action('发布草稿', 'publish', 'primary'), action('丢弃草稿', 'discard'))
+      if (draft) {
+        if (pendingActions(state, row.id, draft.config.plan).length)
+          actions.append(action('核验并发布整组', 'probe', 'primary'))
+        else if (draft.config.flowOwner && !live && !previous)
+          actions.append(hint('随 ' + draft.config.flowOwner + ' 核验并发布'))
+        else actions.append(action('核验草稿', 'probe'), action('发布草稿', 'publish', 'primary'))
+        actions.append(action('丢弃草稿', 'discard'))
+      }
       if (live?.config.plan) {
+        actions.append(button('核对新版文档', async () => {
+          try {
+            const { reviewChanges } = await import('./http-maintenance.js')
+            if (root.isConnected) reviewChanges({ row, state, node, button, field, showDialog, designConnector,
+              editPlan: (plan, index) => designHttp({ ...row, live: { ...live, config: { ...live.config, plan } } }, undefined, false, index),
+            })
+          } catch { flash('未能打开文档对比，请刷新后重试。', true) }
+        }, 'compact'))
         actions.append(button('复用在线模板', () => market(id), 'compact'))
         const entry = entries.find(item => item.binding?.plugin === 'connector-' + id)
-        if (entry?.status === '已批准') {
+        if (live.config.flowOwner) actions.append(hint('仅供流程 ' + live.config.flowOwner + ' 使用'))
+        else if (entry?.status === '已批准') {
           const available = entry.binding.apps.filter(key => !state.apps.some(app => app.id === key))
           if (available.length && !state.policy.paused)
             actions.append(button('创建业务应用', () => install(entry.binding, available), 'primary'))

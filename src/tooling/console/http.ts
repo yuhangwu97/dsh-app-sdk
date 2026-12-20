@@ -118,6 +118,12 @@ const files = new Map([
   ['/http-irregular.js', ['http-irregular.js', 'text/javascript']],
   ['/http-planner.js', ['http-planner.js', 'text/javascript']],
   ['/http-document.js', ['http-document.js', 'text/javascript']],
+  ['/ticket-writes.json', ['../../examples/templates/config-examples/ticket-writes.json', 'application/json']],
+  ['/task-writes.json', ['../../examples/templates/config-examples/task-writes.json', 'application/json']],
+  ['/http-discovery.js', ['http-discovery.js', 'text/javascript']],
+  ['/http-maintenance.js', ['http-maintenance.js', 'text/javascript']],
+  ['/http-action-choice.js', ['http-action-choice.js', 'text/javascript']],
+  ['/http-bundle.js', ['http-bundle.js', 'text/javascript']],
   ['/http-assist.js', ['http-assist.js', 'text/javascript']],
   ['/http-assist.css', ['http-assist.css', 'text/css']],
   ['/tickets-api.md', ['../../examples/templates/config-examples/tickets-api.md', 'text/plain']],
@@ -262,7 +268,10 @@ function handler(
           else if (input.method === 'httpAssist') {
             signal = AbortSignal.any([AbortSignal.timeout(75_000), controller.signal])
             result = await admin.generateConnector(who, input, guard, signal)
-          } else result = designConnector(input.method, { ...input, tenant: who.tenant })
+          } else {
+            if (input.method === 'httpSandbox' && snapshot.policy.paused) throw new AppError('DENIED')
+            result = await designConnector(input.method, { ...input, tenant: who.tenant })
+          }
         } else {
           if (!binding.billing) throw new AppError('DENIED')
           if (input.page !== undefined) {

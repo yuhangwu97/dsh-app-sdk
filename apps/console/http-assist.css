@@ -55,3 +55,13 @@
 .ha .ha-rule-result,.ha .ha-warning{color:#963c17}
 .ha .ha-rule{background:#fff;border:1px solid #d4e6df;border-radius:8px;padding:7px 10px 2px;margin-bottom:6px}
 @media(max-width:600px){.ha .ha-pair,.ha .ha-rule .ha-pair{grid-template-columns:1fr;gap:0}.ha .ha-rule button{justify-self:start}}
+.ha-discovery,.cx-sim{background:#f2f9f6;border:1px solid #c6e3d9;border-radius:10px;padding:14px 16px;margin:14px 0;color:#143c31}
+.ha-discovery details,.cx-sim details{background:#fff;padding:9px 12px;border-radius:7px;font-size:13px;margin:6px 0;overflow-wrap:anywhere}
+.ha-discovery>small,.cx-sim small{display:block;color:#44645c;line-height:1.65;overflow-wrap:anywhere}
+.ha-discovery summary,.cx-sim summary{cursor:pointer;font-weight:600}
+.cx-sim .error,.cx-sim-warn summary{color:#943e18}
+.cx-sim[hidden],.cx-systems[hidden],.cx-systems section[hidden]{display:none}
+.cx-sim-paths{display:grid;grid-template-columns:repeat(auto-fit,minmax(156px,1fr));gap:10px;margin:10px 0}
+.cx-sim-paths label{display:grid;gap:5px;min-width:0}
+.cx-sim-paths select{width:100%;min-width:0}
+.ha .ha-purpose textarea{resize:vertical;min-height:66px;font:inherit;font-weight:500;line-height:1.5}

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { progressSchema } from './recovery.js'
 import { AppError } from '../../contracts/errors.js'
-import type { HttpStepReport } from '../../connectors/http-plan.js'
+import { httpResponseEnvelopes, type HttpStepReport } from '../../connectors/http-plan.js'
 import { receipt } from './cost.js'
 
 // Never persist exceptions, plugin-provided messages, model text or caller input.
@@ -30,16 +30,18 @@ const httpSteps = z.array(z.strictObject({
   skippedErrors: z.int().nonnegative().optional(), elapsedMs: ms.optional(), failed: z.literal(true).optional(),
   retries: z.int().min(1).max(24).optional(), httpStatus: z.int().min(100).max(599).optional(),
   failure: z.enum(['http', 'request', 'response', 'transport']).optional(),
+  responseRepair: z.enum(httpResponseEnvelopes).optional(),
+  responseDrift: z.literal('unverified').optional(),
 })).min(1).max(6)
 
 // The connector fills the trace *after* dispatch. Snapshot it at commit and
-// keep only counters, status codes and failure stages. Probe hints stay transient.
+// keep counters and closed diagnostics only. Probe hints stay transient.
 function httpSummary(trace?: HttpStepReport[]) {
   if (!trace?.length) return
   const summary = httpSteps.safeParse(trace.map(({ step, dependsOn, calls, filtered, alternate,
-    records, omitted, skippedErrors, elapsedMs, failed, retries, httpStatus, failure }) =>
+    records, omitted, skippedErrors, elapsedMs, failed, retries, httpStatus, failure, responseRepair, responseDrift }) =>
     ({ step, dependsOn, calls, filtered, alternate, records, omitted, skippedErrors, elapsedMs, failed,
-      retries, httpStatus, failure })))
+      retries, httpStatus, failure, responseRepair, responseDrift })))
   return summary.success ? summary.data : undefined
 }
 const node = z.strictObject({

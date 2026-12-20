@@ -20,8 +20,10 @@ const core = {
   access: connectorAccess, authHeader: connectionFields.authHeader,
 }
 const config = z.union([z.strictObject({ ...core, ...mappingFields }), z.strictObject({
-  ...core, plan: httpPlan, profile: connectionFields.profile, sourceId: sourceId.optional(), services: connectorServices.optional(),
+  ...core, plan: httpPlan, flowOwner: connectorFields.id.optional(), profile: connectionFields.profile, sourceId: sourceId.optional(), services: connectorServices.optional(),
 }).refine(row => {
+  if (row.flowOwner && (row.flowOwner === row.id || row.plan.request.method === 'GET' ||
+      row.apps.length !== 1 || row.apps[0] !== row.id)) return false
   if (row.profile && row.authHeader) return false
   const slots = new Set(httpSteps(row.plan).flatMap(step => step.service ? [step.service] : []))
   const services = row.services ?? []
@@ -44,12 +46,17 @@ export const connectorCommand = z.union([
   z.strictObject({ version: command.version, type: z.literal('reviewWrite'), runId: z.string().min(1).max(200),
     decision: z.enum(['approve', 'reject', 'reconcile']) }),
   z.strictObject({ ...command, type: z.literal('draft'), config, token: z.string().max(8192).optional(),
-    serviceTokens: serviceTokens.optional() }),
+    serviceTokens: serviceTokens.optional(),
+    actions: z.array(z.strictObject({ config, token: z.string().max(8192).optional() })).min(1).max(6).optional() }),
   z.strictObject({ ...command, type: z.literal('probe'), user: subject, input: z.string().min(1).max(2000),
     debugStep: stepNumber.optional(), trial: trial.optional(),
+    publishActions: z.array(z.strictObject({
+      id: command.id, revision: z.string().regex(/^[0-9a-f]{24}$/),
+    })).min(1).max(6).optional(),
     publishAndActivate: z.literal(true).optional(), createApp: subject.optional() })
     .refine(cmd => !cmd.debugStep || !(cmd.publishAndActivate || cmd.createApp))
     .refine(cmd => !cmd.trial || !!cmd.debugStep)
+    .refine(cmd => !cmd.publishActions || cmd.publishAndActivate === true)
     .refine(cmd => !cmd.createApp || cmd.publishAndActivate === true),
   z.strictObject({ ...command, type: z.enum(['publish', 'rollback']), activate: z.boolean().optional() }),
   z.strictObject({ ...command, type: z.enum(['discard', 'disable']) }),
@@ -223,6 +230,11 @@ export function connectorControl(tenant: string, options: {
     if (command.type === 'draft') {
       // Never retain unrelated paths, credentials, examples, extensions or document metadata.
       let safe = command.config
+      if (previous) {
+        const existing = available().view([previous])[0]
+        const owner = (existing.draft ?? existing.live ?? existing.previous)?.config.flowOwner
+        if (owner !== ('flowOwner' in safe ? safe.flowOwner : undefined)) throw new AppError('REVISION_CONFLICT')
+      }
       if (!('plan' in safe)) {
         const operations = inspectConnectorApi(safe.spec)
         const op = operations[0]

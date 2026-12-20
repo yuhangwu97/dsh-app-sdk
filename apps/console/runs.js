@@ -65,6 +65,8 @@ export function runs({ state, node, button, select, requestedRun }) {
   status.add(new Option('含断点记录', 'checkpoint'))
   status.add(new Option('含 HTTP 调用记录', 'http'))
   status.add(new Option('HTTP 已重试', 'retries'))
+  status.add(new Option('HTTP 响应层级已适配', 'responseRepair'))
+  status.add(new Option('HTTP 响应变化待核对', 'responseDrift'))
   status.add(new Option('HTTP 异常跳过', 'skippedErrors'))
   status.add(new Option('HTTP 超出循环上限', 'omitted'))
   const list = box('run-list')
@@ -93,14 +95,14 @@ export function runs({ state, node, button, select, requestedRun }) {
       const filter = status.value
       if (filter === 'checkpoint') {
         if (!row.checkpoint) return false
-      } else if (['http', 'retries', 'skippedErrors', 'omitted'].includes(filter)) {
+      } else if (['http', 'retries', 'skippedErrors', 'omitted', 'responseRepair', 'responseDrift'].includes(filter)) {
         if (!row.nodes.some(n => n.http?.some(t => filter === 'http' || t[filter]))) return false
       } else if (filter && row.status !== filter) return false
       if (requestedRun) return row.app === requestedRun.app && row.requestId === requestedRun.requestId &&
         (!requestedRun.traceId || row.traceId === requestedRun.traceId)
       if (exactTrace) return row === exactTrace
       return [row.app, title(row), row.requestId, row.traceId, row.code, ...row.nodes.flatMap(n => [n.id, n.code,
-        ...(n.http ?? []).flatMap(t => [t.httpStatus && 'HTTP ' + t.httpStatus, failureStage[t.failure]])])]
+        ...(n.http ?? []).flatMap(t => [t.httpStatus && 'HTTP ' + t.httpStatus, failureStage[t.failure], t.responseRepair, t.responseDrift])])]
         .join(' ').toLowerCase().includes(term)
     })
     requestMatches.hidden = !requestedRun?.traceId
@@ -119,6 +121,8 @@ export function runs({ state, node, button, select, requestedRun }) {
       const traces = item.nodes.flatMap(n => n.http ?? [])
       const retries = traces.reduce((sum, t) => sum + (t.retries ?? 0), 0)
       if (retries) entry.append(node('small', 'run-http-retry', 'HTTP 已重试 ' + retries + ' 次'))
+      if (traces.some(t => t.responseDrift)) entry.append(node('small', 'run-http-warning', 'HTTP 响应变化待核对'))
+      if (traces.some(t => t.responseRepair)) entry.append(node('small', 'run-http-retry', '本次已适配 HTTP 响应层级'))
       if (traces.some(t => t.skippedErrors || t.omitted)) {
         entry.append(node('small', 'run-http-warning', traces.some(t => t.skippedErrors)
           ? 'HTTP 异常跳过，结果不完整' : '按循环上限截取'))
@@ -164,7 +168,9 @@ export function runs({ state, node, button, select, requestedRun }) {
       if (t.alternate) metrics.push('备用路径 ' + t.alternate + ' 条')
       if (t.omitted) metrics.push('超出上限 ' + t.omitted + ' 条')
       if (t.skippedErrors) metrics.push('异常跳过 ' + t.skippedErrors + ' 条')
-      const severity = t.failed ? ' failed' : t.skippedErrors || t.omitted ? ' run-http-warning'
+      if (t.responseRepair) metrics.push('本次复验通过并采用 ' + t.responseRepair + '，已发布配置未变')
+      if (t.responseDrift === 'unverified') metrics.push('响应变化未通过复验，请在连接器市场核对新版文档')
+      const severity = t.failed ? ' failed' : t.skippedErrors || t.omitted || t.responseDrift ? ' run-http-warning'
         : t.retries ? ' run-http-retry' : ''
       details.append(box('run-http-step' + severity,
         box('', node('strong', '', '第 ' + t.step + ' 步' + (t.failed ? ' 失败' : '')), via ? small(via) : null),

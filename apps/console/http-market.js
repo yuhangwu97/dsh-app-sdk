@@ -14,7 +14,7 @@ const format = 'dsh.http-template/1'
 // Reject settings files and literal values locally, before sending the
 // candidate to the workbench. The server still validates the entire plan.
 const fileKeys = new Set(('format name revision plan before steps request receiptPath service independent sourceStep method path when field op value ' +
-  'otherwise review label retry eachLimit onError mode extra params in from type required responsePath list owner tenant user id outputs alias transform').split(' '))
+  'otherwise autoRepairResponse review label retry eachLimit onError mode extra params in from type required responsePath list owner tenant user id outputs alias transform').split(' '))
 function readTemplate(document) {
   const data = JSON.parse(document, (_, item) => {
     if (item && typeof item === 'object' && !Array.isArray(item)) {
@@ -126,6 +126,7 @@ export function openHttpMarket({ node, button, showDialog, designConnector, appl
         fixed.length ? caption('固定参数 · ' + fixed.join('、')) : null,
         caption('输出 · ' + step.outputs.map(o => o.alias).join('、'))))
     }
+    if (plan.autoRepairResponse) content.append(node('div', 'hm-step', '已开启 GET 响应层级自动适配'))
     if (plan.review) content.append(node('div', 'hm-step', '结果审批 · ' + plan.review.label))
     if (plan.review?.after) content.append(caption(afterSummary(plan.review.after)))
     if (plan.receiptPath) content.append(node('code', 'hm-step', '回执 · GET ' + plan.receiptPath))
@@ -156,6 +157,7 @@ export function openHttpMarket({ node, button, showDialog, designConnector, appl
         else if (JSON.stringify(current[i], keys) !== JSON.stringify(steps[i], keys)) differences.push('第 ' + (i + 1) + ' 步配置变化')
       }
       if (Boolean(matching.plan.review) !== Boolean(plan.review)) differences.push('结果审批变化')
+      if (!!matching.plan.autoRepairResponse !== !!plan.autoRepairResponse) differences.push('响应层级自动适配设置变化')
       if (matching.plan.receiptPath !== plan.receiptPath) differences.push('回执路径变化')
     }
     review.append(box('hm-line hm-heading', node('h2', '', title), cancel),

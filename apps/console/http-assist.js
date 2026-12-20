@@ -1,6 +1,8 @@
 import { documentEvidence } from './http-recognize.js'
 import { compileDocuments, documentError, maxSources, readUpload, textSize } from './http-sources.js'
 import { canChain, compileFlow, modelOutline, operationService, suggestFlow } from './http-planner.js'
+import { discoverWrites } from './http-discovery.js'
+import { actionChoice } from './http-action-choice.js'
 import { inferAuth } from './http-auth.js'
 import { askIntent, exampleGoal, exampleContinuation, exampleStages, targetWeight } from './http-intent.js'
 
@@ -92,6 +94,8 @@ export function openHttpAssist({ state, writeApps, node, field, button, showDial
     return { text: await response.text() }
   } })), true), 'compact')
   const multi = example('载入多文档示例', 'crm-api.md', 'benefits-api.md', 'tickets-api-brief.md')
+  const bundle = example('载入跨系统写入示例', 'crm-api.md', 'benefits-api.md', 'tickets-api-brief.md',
+    'ticket-writes.json', 'task-writes.json')
   const cross = example('载入跨系统示例', 'cross-system.md')
   const sample = example('载入三步工单示例', 'tickets-api.md')
   const add = button('追加正文', () => {
@@ -130,12 +134,15 @@ export function openHttpAssist({ state, writeApps, node, field, button, showDial
     tabs, issue, attachment, field('接口正文 · 选择上方文档逐份修正', source),
     field('为本份文档补充缺失的服务地址', base),
     line(line(add, remove, discardAI), analyze), recognize,
-    hint('载入示例将替换当前全部文档。'), line(multi, cross, sample))
+    hint('载入示例将替换当前全部文档。'), line(bundle, multi, cross, sample))
   const preview = box('ha-preview')
-  const goal = Object.assign(node('input'), { maxLength: 120, autocomplete: 'off',
+  const goal = Object.assign(node('textarea'), { rows: 2, maxLength: 120, autocomplete: 'off',
     placeholder: '例如，逐条查询未关闭的工单，服务异常时跳过该条，提交升级审批' })
   goal.setAttribute('aria-label', '一句话业务需求')
   const compose = button('按需求编排', null, 'compact')
+  goal.addEventListener('input', () => {
+    if (/[\r\n]/.test(goal.value)) goal.value = goal.value.replace(/[\r\n]+/g, ' ')
+  })
   const fill = (label, text) => button(label, () => {
     goal.value = text
     goal.oninput?.()
@@ -289,6 +296,13 @@ export function openHttpAssist({ state, writeApps, node, field, button, showDial
   }
 
   function render({ provenance, format, operations, warnings }) {
+    const discovered = discoverWrites({ operations, provenance, state })
+    for (const row of discovered) {
+      if (state.connectorVault?.some(v => v.id === row.id) || state.apps.some(a => a.id === row.app))
+        row.issues.push('操作编号已存在。请修改文档中的 operationId，或移除此份写入文档后选择已有操作。')
+    }
+    const drafts = discovered.filter(row => !row.issues.length)
+    const choices = [...writeApps.filter(a => !discovered.some(d => d.app === a.app)), ...drafts]
     const names = op => provenance.get(op).sources.map(s => (items.indexOf(s) + 1) + '. ' + s.name).join('、')
     const target = node('select')
     let manualTarget = false
@@ -329,7 +343,9 @@ export function openHttpAssist({ state, writeApps, node, field, button, showDial
         prepare()
         recognize.scrollIntoView({ block: 'center' })
       }, 'compact') : null
-    const summary = line(node('strong', '', format + ' · 识别到 ' + operations.length + ' 个接口'), line(retry, change))
+    const receipts = new Set(discovered.filter(r => r.plan.receiptPath).map(r => r.baseURL + r.plan.receiptPath))
+    const summary = line(node('strong', '', format + ' · ' + operations.length + ' 个可选操作' +
+      (receipts.size ? ' · ' + receipts.size + ' 个回执查询' : '')), line(retry, change))
     const footer = box('ha-footer', hint('下一步可修改认证和每个步骤。此处不调用业务接口。'), use)
     const files = box('ha-sources', ...sourceButtons(edit))
     preview.replaceChildren(summary, files, hint('点击来源可更正正文或单独使用 AI 识别，然后重新生成。'),
@@ -353,7 +369,7 @@ export function openHttpAssist({ state, writeApps, node, field, button, showDial
       const notes = [...new Set([...warnings, ...generated.warnings])]
       const used = new Set(proposal.order.flatMap(i => provenance.get(ops[i]).sources))
       for (const [i, item] of items.entries()) {
-        if (!used.has(item)) notes.push((i + 1) + '. ' + item.name + ' 未参与当前流程，请核对目标、服务地址、认证和依赖字段。')
+        if (!used.has(item) && !discovered.some(d => d.sources.includes(item.name))) notes.push((i + 1) + '. ' + item.name + ' 未参与当前流程，请核对目标、服务地址、认证和依赖字段。')
       }
       for (const [i, op] of generated.systems.entries()) {
         const key = i ? 'service' + (i + 1) : 'main'
@@ -399,16 +415,40 @@ export function openHttpAssist({ state, writeApps, node, field, button, showDial
       let candidate = plan
       const text = goal.value.trim()
       const questions = plan.request.method === 'GET' && (text || intent) ? askIntent({
-        node, field, button, goal: text, plan, ordered: proposal.order.map(i => ops[i]), operations, intent, demo, writeApps,
+        node, field, button, goal: text, plan, ordered: proposal.order.map(i => ops[i]), operations, intent, demo, writeApps: choices,
         onChange: value => {
           candidate = value
           use.disabled = !candidate
         },
       }) : null
       if (questions) candidate = null
+      const selection = drafts.length && text && plan.request.method === 'GET' ? actionChoice({
+        node, field, button, goal: text, apps: drafts, routes: state.policy.paused ? [] : routes, designConnector,
+        onChoose(value) {
+          if (value.length > goal.maxLength) return status('建议太长，请精简前置需求后再试。', true)
+          goal.value = value
+          goal.oninput()
+          compose.click()
+        },
+      }) : null
+      const actions = discovered.length ? box('ha-discovery',
+        node('strong', '', '写入与补偿 · ' + drafts.length + ' / ' + discovered.length + ' 项可用'),
+        hint('仅随流程保存选中的操作。查回接口复用写入认证，正式执行前须通过业务审批。'),
+        ...discovered.map(row => {
+          const undo = drafts.find(d => d.app === row.compensate)
+          const detail = node('details', row.issues.length ? 'ha-warning' : '',
+            node('summary', '', [row.name, row.method, row.issues.length ? '需补充' : '已匹配回执',
+              undo && '失败时可' + undo.name].filter(Boolean).join(' · ')),
+            node('code', '', row.baseURL + row.plan.request.path),
+            hint('来源 · ' + row.sources.join('、') + ' · ' + row.auth.label),
+            row.plan.receiptPath ? node('code', '', 'GET ' + row.plan.receiptPath) : null,
+            ...row.issues.map(hint), ...row.warnings.map(hint))
+          detail.open = !!row.issues.length
+          return detail
+        }), selection) : null
       mode.textContent = origin + ' · ' + generated.systems.length + ' 个系统 · ' + steps.length + ' 步'
       body.replaceChildren(line(mode, line(origin !== '本地推断' ? local : null, steps.length > 1 ? single : null)),
-        ...(questions ? [questions] : []),
+        actions, ...(questions ? [questions] : []),
         box('ha-info', node('strong', '', generated.systems.length > 1 ? '各系统独立认证' : auth.label), hint('身份绑定 ' + identities + ' 处 · 参数依赖 ' + proposal.bindings.length + ' 处')),
         cards, ...(dependencies.length ? [box('ha-links', ...dependencies)] : []),
         ...(notes.length ? [notesPanel] : []))
@@ -422,7 +462,7 @@ export function openHttpAssist({ state, writeApps, node, field, button, showDial
       use.onclick = () => {
         if (busy || !candidate) return
         dialog.close()
-        apply({ id, app: demo ? id : '', name: care ? '客户权益工单' : example ? '跨系统客户工单' : (op.name || id).slice(0, 60), plan: candidate, auth, systems })
+        apply({ id, app: demo || drafts.length ? id : '', drafts: candidate.review?.after ? drafts : [], name: care ? '客户权益工单' : example ? '跨系统客户工单' : (op.name || id).slice(0, 60), plan: candidate, auth, systems })
       }
     }
     function draw() {
@@ -442,7 +482,7 @@ export function openHttpAssist({ state, writeApps, node, field, button, showDial
         return
       }
       if (operations[index].step.method !== 'GET') {
-        assist.append(hint('写操作只生成独立草稿，需复核幂等键和回执。员工提交后由管理员逐笔审批。'))
+        assist.append(hint('此目标将生成独立写入草稿。要跨系统编排，请把目标改为提供业务数据的 GET，填写审批后的写入需求。'))
         return
       }
       const model = node('details', 'ha-model', node('summary', '', 'AI 辅助编排'))

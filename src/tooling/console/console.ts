@@ -11,6 +11,7 @@ import { apiKeyAction, apiKeyId, apiKeyList, apiKeyStore, changeKey, readKey, re
 export type { ConsoleApiKeyAction } from './keys.js'
 import type { StudioConnectorBinding } from './connectors.js'
 import { assistConnector, httpAssist } from './connector-assist.js'
+import { httpSandbox } from './connector-sandbox.js'
 import { connectorCommand, connectorControl } from './connector-control.js'
 import type { ConnectorSources } from './connector-sources.js'
 import { FinalHttpRefusal, httpList, httpSteps, type HttpStepReport } from '../../connectors/http-plan.js'
@@ -343,6 +344,14 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     return { row, release: release.revision }
   }
 
+  // A generated action belongs to one source connector. It may never be
+  // requested as a standalone tool or reused by a different workflow.
+  function flowHttp(data: Data, principal: Principal, owner: string, app: string) {
+    const active = activeHttp(data, principal, app)
+    if (active.row.flowOwner && active.row.flowOwner !== owner) deny()
+    return active
+  }
+
   // The principal is freshly created for this one run. Bind only an opaque fingerprint
   // to a service-key submission, never the credential or a live authorization closure.
   const writeKeys = new WeakMap<Principal, string>()
@@ -376,7 +385,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     const who = { tenant, user: task.applicant }
     const live = activeHttp(data, who, task.app)
     if (live.release !== task.flow.revision || live.row.id !== task.flow.connector) conflict()
-    const resolve = (app: string) => activeHttp(data, who, app)
+    const resolve = (app: string) => flowHttp(data, who, live.row.id, app)
     verifyContinuation(task.execution, live.row.plan, resolve)
     return { who, resolve }
   }
@@ -395,6 +404,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     const { row, release } = activeHttp(data, principal, req.app)
     if (row.id !== req.id || row.revision !== req.revision || release !== req.release ||
         row.plan.request.method === 'GET' || access(data, principal).role !== 'member') deny()
+    if (row.flowOwner && !data.approvals.some(task => task.id === req.parent && task.status === 'approved' &&
+        task.applicant === req.user && task.flow?.connector === row.flowOwner)) deny()
     httpInput(row, principal, req.app, req.input)
     if (!options.connectorAllow || (await options.connectorAllow(principal, req.app, AbortSignal.timeout(5000))) !== true) deny()
   }
@@ -456,7 +467,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
   }
   async function submitWrite(row: HttpBinding, ctx: StudioContext, input: string): Promise<string> {
     const live = activeHttp((await load()).data, ctx.principal, ctx.app)
-    if (live.row.revision !== row.revision || live.row.id !== row.id) deny()
+    if (live.row.flowOwner || live.row.revision !== row.revision || live.row.id !== row.id) deny()
     const binding = writeKeys.get(ctx.principal)
     const result = await writes.submit({ user: ctx.principal.user, app: ctx.app, id: row.id,
       ...(binding && { keyBinding: binding }),
@@ -470,6 +481,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     const data = (await load()).data
     const who = typeof caller === 'string' ? { tenant, user: readKey(tenant, data.apiKeys, caller, app).user } : identity(caller)
     const { row, release } = activeHttp(data, who, app)
+    if (row.flowOwner) deny()
     const check = async () => {
       signal.throwIfAborted()
       if ((await authorize(who, app, signal)) !== true) deny()
@@ -697,6 +709,25 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       if ((await writes.view()).some(o => o.id === cmd.id && o.status === 'running'))
         throw new AppError('MISSING_RECEIPT')
     }
+    if (cmd.type === 'draft' && cmd.actions) {
+      const { config, actions } = cmd
+      const after = 'plan' in config && config.plan.review?.after
+      if (!after) throw new AppError('INVALID_INPUT')
+      const targets = destinationApps(after)
+      const version = await write(who, (data, user) => {
+        if (user.role !== 'admin') deny()
+        requireRunning(data)
+        for (const item of actions) {
+          const { config: child } = item
+          if (!('plan' in child) || child.flowOwner !== cmd.id || !targets.includes(child.id) ||
+              !child.plan.receiptPath || child.services?.length) throw new AppError('INVALID_INPUT')
+          if (data.apps.some(a => a.id === child.id) || control.view(data).connectorVault?.some(c => c.id === child.id)) conflict()
+          changeConnector(data, user, { type: 'draft', version: cmd.version, id: child.id, ...item })
+        }
+        changeConnector(data, user, cmd)
+      }, guard)
+      return { ok: true, version, prepared: actions.map(item => item.config.id) }
+    }
     if (cmd.type === 'probe') {
       const checkAccess = async () => {
         await guard?.()
@@ -714,6 +745,23 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       }
       if (cmd.publishAndActivate && (dryRun || !trace)) throw new AppError('INVALID_INPUT')
       if ((dryRun || review) && !snapshot.members.some(m => m.id === cmd.user && m.role === 'member')) deny()
+      const targets = review?.after ? destinationApps(review.after) : []
+      const linked = (targets.length ? control.view(snapshot).connectorVault ?? [] : []).flatMap(row =>
+        row.draft?.config.flowOwner === cmd.id && targets.includes(row.id) && !row.live && !row.previous
+          ? [{ id: row.id, revision: row.draft.revision }] : [])
+      const confirmed = cmd.publishActions ?? []
+      if (cmd.publishAndActivate && (linked.length !== confirmed.length ||
+          !linked.every(row => confirmed.some(c => c.id === row.id && c.revision === row.revision)))) conflict()
+      // Resolve a complete release on a private snapshot first. No credential,
+      // grant, install or version change can escape until the final CAS succeeds.
+      const stageActions = (data: Data, user: ConsoleMember) => {
+        for (const { id } of linked) {
+          const { plugin } = control.pending(data, id)
+          changeConnector(data, user, { type: 'publish', id, version: cmd.version, activate: true })
+          publishNewConnector(data, user, id, plugin.name, plugin.id)
+        }
+      }
+      if (linked.length) stageActions(snapshot, access(snapshot, who))
       const value = await plugin.execute({
         principal: { tenant, user: cmd.user }, app, input: cmd.input,
         requestId: randomUUID(), nodeId: 'connector-probe', instruction: '',
@@ -724,7 +772,12 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       const count = dryRun ? 0 : Array.isArray(row?.items) ? row.items.length : 1
       if (plan && review?.after && (!cmd.debugStep || cmd.debugStep === httpSteps(plan).length)) {
         const employee = { tenant, user: cmd.user }
-        const resolve = (id: string) => activeHttp(snapshot, employee, id)
+        const resolve = (id: string) => flowHttp(snapshot, employee, cmd.id, id)
+        if (linked.length || targets.some(app => resolve(app).row.flowOwner)) {
+          const sandbox = await httpSandbox({ method: 'httpSandbox', plan,
+            actions: targets.map(app => ({ app, plan: resolve(app).row.plan })) })
+          if (!sandbox.ok) throw new AppError('INVALID_INPUT')
+        }
         prepareContinuation(plan, httpList(plan) ? row.items : [row], employee, resolve)
         availableReviewers(snapshot, review.after.levels ?? 1)
         await allowDestinations(employee, destinationApps(review.after),
@@ -738,23 +791,43 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         if (user.role !== 'admin' || data.version !== cmd.version) conflict()
         record(data, user.id, 'connectorProbe', cmd.id, cmd.debugStep ? { debugStep: cmd.debugStep } : undefined)
         if (!publish) return
+        stageActions(data, user)
         changeConnector(data, user, { type: 'publish', id: cmd.id, version: cmd.version, activate: true })
         if (cmd.createApp) {
           // Create only a new, single-connector query in the same versioned write.
           // Never replace an existing app or publish any of its unrelated draft steps.
-          const item = installConnector(data, user, { id: cmd.createApp, name: plugin.name, budget: 0 }, plugin.id)
-          requireApp(data, item.id)
-          item.release = { steps: item.steps, revision: data.version + 1,
-            grants: runtime(data).studio.dependencies(item.steps, data.studio) }
-          if (!current(data, item, item.release)) deny()
-          record(data, user.id, 'publish', item.id, { revision: item.release.revision })
+          publishNewConnector(data, user, cmd.createApp, plugin.name, plugin.id)
         }
       }, guard)
       return { ok: true, version, dryRun, ...(review && { reviewPreview: review }), ...(cmd.debugStep && { debugStep: cmd.debugStep }), ...(trace?.length && { trace }), count,
-        ...(cmd.publishAndActivate && { activated: Boolean(publish) }), ...(publish && cmd.createApp && { createdApp: cmd.createApp }) }
+        ...(cmd.publishAndActivate && { activated: Boolean(publish) }), ...(publish && linked.length && { publishedActions: linked.map(a => a.id) }), ...(publish && cmd.createApp && { createdApp: cmd.createApp }) }
     }
-    const version = await write(who, (data, user) => changeConnector(data, user, cmd), guard)
+    const version = await write(who, (data, user) => {
+      if (user.role !== 'admin') deny()
+      if (cmd.type === 'publish') {
+        const vault = control.view(data).connectorVault ?? []
+        const row = vault.find(r => r.id === cmd.id)
+        if (row?.draft?.config.flowOwner && !row.live && !row.previous) conflict()
+        if (row?.draft?.config.plan) {
+          const { review } = control.pending(data, cmd.id)
+          if (review?.after) {
+            const targets = destinationApps(review.after)
+            if (vault.some(r => targets.includes(r.id) && r.draft?.config.flowOwner === cmd.id && !r.live && !r.previous)) conflict()
+          }
+        }
+      }
+      changeConnector(data, user, cmd)
+    }, guard)
     return { ok: true, version }
+  }
+
+  function publishNewConnector(data: Data, user: ConsoleMember, id: string, name: string, plugin: string) {
+    const item = installConnector(data, user, { id, name, budget: 0 }, plugin)
+    requireApp(data, item.id)
+    item.release = { steps: item.steps, revision: data.version + 1,
+      grants: runtime(data).studio.dependencies(item.steps, data.studio) }
+    if (!current(data, item, item.release)) deny()
+    record(data, user.id, 'publish', item.id, { revision: item.release.revision })
   }
 
   function installConnector(data: Data, user: ConsoleMember, app: { id: string; name: string; budget: number }, plugin: string) {
@@ -1710,6 +1783,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     const { studio, plans } = runtime(data)
     const only = active.steps.length === 1 ? active.steps[0] : undefined
     const http = only?.kind === 'plugin' ? plans.get(only.plugin) : undefined
+    if (http?.flowOwner) deny()
     const review = http?.plan.review
     if (!!review?.after !== !!request.confirmExecution) throw new AppError('INVALID_INPUT')
     if (review) {
@@ -1788,7 +1862,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       const submit = result.reviewing || sendForReview
       let execution: Continuation | undefined
       if (review?.after && sendForReview && batch && http) {
-        execution = prepareContinuation(http.plan, batch.rows, p, app => activeHttp(data, p, app))
+        execution = prepareContinuation(http.plan, batch.rows, p, app => flowHttp(data, p, http.id, app))
         await allowDestinations(p, destinationApps(review.after), signal)
       }
       await write(p, (next, user) => {
@@ -1800,7 +1874,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
           if (next.approvals.some(a => a.id === request.requestId)) conflict()
           if (execution && http) {
             availableReviewers(next, execution.levels ?? 1)
-            verifyContinuation(execution, http.plan, app => activeHttp(next, p, app))
+            verifyContinuation(execution, http.plan, app => flowHttp(next, p, http.id, app))
           }
           next.approvals.unshift({
             ...(execution && { execution }),

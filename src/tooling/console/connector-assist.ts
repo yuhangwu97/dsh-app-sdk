@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { httpPlan } from '../../connectors/http-plan.js'
 import { dialogue, dialogueInstruction, dialogueProposal, safeLabel, goal } from './connector-dialogue.js'
+import { actionChoice, actionInstruction, actionProposal } from './connector-action-choice.js'
 import { repair, repairInstruction, repairProposal } from './connector-repair.js'
 import { AppError } from '../../contracts/errors.js'
 import type { Principal } from '../../contracts/principal.js'
@@ -69,7 +70,7 @@ const extraction = base.extend({
   fragments: z.array(fragment).min(1).max(16),
 }).refine(({ fragments }) => Buffer.byteLength(JSON.stringify(fragments)) <= 48 * 1024 &&
   fragments.every(f => new Set(f.fields.map(item => item.name)).size === f.fields.length))
-export const httpAssist = z.union([planning, extraction, base.extend({ dialogue }), base.extend({ repair })])
+export const httpAssist = z.union([planning, extraction, base.extend({ dialogue }), base.extend({ repair }), base.extend({ actionChoice })])
 export type HttpAssist = z.infer<typeof httpAssist>
 
 const evidenceIndex = z.int().min(0).max(63)
@@ -211,7 +212,8 @@ export async function assistConnector(cmd: HttpAssist, deps: Dependencies) {
   const extract = 'fragments' in cmd
   const edit = 'dialogue' in cmd
   const diagnose = 'repair' in cmd
-  const input = diagnose ? { repair: cmd.repair } : edit ? cmd.dialogue :
+  const choose = 'actionChoice' in cmd
+  const input = choose ? cmd.actionChoice : diagnose ? { repair: cmd.repair } : edit ? cmd.dialogue :
     extract ? { fragments: cmd.fragments } : { target: cmd.target, goal: cmd.goal, operations: cmd.operations }
   if (route.info.id !== cmd.provider || (route.info.apps && !route.info.apps.includes(app)))
     throw new AppError('DENIED')
@@ -228,11 +230,12 @@ export async function assistConnector(cmd: HttpAssist, deps: Dependencies) {
     if (signal.aborted) throw new AppError('ABORTED')
     const result = await Promise.race([route.execute({
       principal, app, requestId, nodeId, responseFormat: 'json',
-      instruction: diagnose ? repairInstruction : edit ? dialogueInstruction : extract ? recognizeInstruction : instruction,
+      instruction: choose ? actionInstruction : diagnose ? repairInstruction : edit ? dialogueInstruction : extract ? recognizeInstruction : instruction,
       input: JSON.stringify(input), checkAccess, signal,
     }, { revision, id: randomUUID() }), aborted])
     const receipt = modelCostReceipt(route.info, { app, revision, requestId, nodeId }, result?.usage ?? null)
-    const proposal = diagnose ? repairProposal(cmd.repair, result?.text) : edit ? dialogueProposal(cmd.dialogue, result?.text) :
+    const proposal = choose ? actionProposal(cmd.actionChoice, result?.text) :
+      diagnose ? repairProposal(cmd.repair, result?.text) : edit ? dialogueProposal(cmd.dialogue, result?.text) :
       extract ? recognition(cmd, result?.text) : suggestion(cmd, result?.text)
     return { receipt, proposal }
   } catch (error) {

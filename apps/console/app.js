@@ -326,7 +326,7 @@ async function request(credential, payload, path) {
     const error = Error(result.code)
     if (path === '/api/connectors' && payload?.type === 'probe' && Number.isInteger(result.step))
       error.step = result.step
-    if (error.step && payload?.debugStep && Array.isArray(result.trace)) error.trace = result.trace
+    if (error.step && Array.isArray(result.trace)) error.trace = result.trace
     throw error
   }
   return result
@@ -509,7 +509,9 @@ function studioPage(draw, description) {
       const requestedState = state
       let result
       try {
-        const input = { ...data, version: evaluation ? data?.version ?? state.version : version }
+        // An offline rehearsal consumes only the supplied plans, never the current release.
+        const sandbox = path === '/api/connector-design' && data?.method === 'httpSandbox'
+        const input = sandbox ? data : { ...data, version: evaluation ? data?.version ?? state.version : version }
         const assist = path === '/api/connector-design' && data?.method === 'httpAssist'
         if (path === '/api/connectors' || assist) {
           // Employee reads also advance the tenant version. Check for actual changes

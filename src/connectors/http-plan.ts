@@ -20,7 +20,8 @@ const route = z.string().max(2048).regex(/^\//)
 const text = z.string().min(1).max(4096).refine(s => !!s.trim() && !/[\p{Cc}\p{Surrogate}]/u.test(s))
 // An unbound document/template may refer to a slot, never a URL or a credential.
 export const httpServiceId = z.string().regex(/^service[2-6]$/)
-export const demoHttpOrigins = Object.freeze(['https://example.invalid', 'https://crm.example.invalid', 'https://tickets.example.invalid', 'https://benefits.example.invalid'])
+export const demoHttpOrigins = Object.freeze(['https://example.invalid', 'https://crm.example.invalid', 'https://tickets.example.invalid',
+  'https://benefits.example.invalid', 'https://tasks.example.invalid'])
 export function isDemoHttpHost(url: URL) {
   return /(^|\.)example\.invalid\.?$/.test(url.hostname)
 }
@@ -69,6 +70,9 @@ export type HttpStepReport = {
   httpStatus?: number; failure?: 'http' | 'response' | 'transport' | 'request'
   /** Only an allowlisted envelope name confirmed by a read-only node probe. */
   responseHint?: string
+  /** The effective, verified envelope for this invocation only. No raw keys. */
+  responseRepair?: ResponseEnvelope
+  responseDrift?: 'unverified'
 }
 
 export type HttpConnection = {
@@ -98,7 +102,7 @@ export interface HttpPlanContext extends HttpConnection {
   write?: { runId: string; idempotencyKey: string; lookup: boolean }
   /** Synthetic host responses for the isolated Studio demo. Receives no headers or credentials. */
   demo?: (call: {
-    step: Stage; operation: Step; index: number; method: string; path: string; params: Row; input: Inputs
+    step: Stage; operation: Step; index: number; method: string; path: string; params: Row; input: Inputs; recordId?: string
   }) => unknown
 }
 
@@ -223,6 +227,8 @@ const stage = action.extend({ compensate: action.optional() })
 const planShape = z.strictObject({
   before: step.optional(), steps: z.array(step).min(1).max(5).optional(),
   request: step, receiptPath: route.optional(),
+  /** Allow a missing standard GET response wrapper to move within the closed list below. */
+  autoRepairResponse: z.boolean().optional(),
   review: z.strictObject({
     label: reviewLabel,
     after: stage.extend({
@@ -293,7 +299,7 @@ export const httpPlan = planShape.refine(plan => {
   const inputs = new Map<string, Param['type']>()
   // Never allow a live read, condition or implicit repetition to change an approved write.
   if (request.method !== 'GET') {
-    return !before && !steps && !plan.review && !request.service && !!receiptPath &&
+    return !before && !steps && !plan.review && !plan.autoRepairResponse && !request.service && !!receiptPath &&
       validRoute(receiptPath, ['tenantId', 'userId', 'runId', 'idempotencyKey'], true) &&
       validStep(request, inputs)
   }
@@ -448,6 +454,7 @@ async function send(stage: Stage, operation: Step, index: number, connection: Ht
     report.calls++
     return ctx.demo({
       step: stage, operation: structuredClone(operation), index, method, path, params, input: { ...input },
+      ...('id' in req && req.id !== undefined && { recordId: req.id }),
     })
   }
   if (retry && connection.refreshCredential) {
@@ -573,11 +580,26 @@ async function project(raw: unknown, s: Step, id: string | undefined, ctx: HttpP
 export const httpResponseEnvelopes = Object.freeze([
   'data', 'data.records', 'data.items', 'data.rows', 'items', 'records', 'rows', 'result', 'payload',
 ] as const)
-async function responseHint(raw: unknown, s: Step, id: string | undefined, ctx: HttpPlanContext, signal: AbortSignal) {
+type ResponseEnvelope = typeof httpResponseEnvelopes[number]
+
+// An application-level refusal must not be interpreted as a wrapper rename.
+function validEnvelopeParent(value: unknown): value is Row {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const obj = value as Row
+  return (!Object.hasOwn(obj, 'success') || obj.success === true) && (!Object.hasOwn(obj, 'ok') || obj.ok === true) &&
+    obj.error == null && obj.errors == null &&
+    (!Object.hasOwn(obj, 'status') || [200, '200', 'success', 'SUCCESS', 'ok', 'OK'].some(v => obj.status === v)) &&
+    (!Object.hasOwn(obj, 'code') || [0, '0', 200, '200', 'success', 'SUCCESS', 'ok', 'OK'].some(v => obj.code === v))
+}
+
+async function responseCandidate(raw: unknown, s: Step, id: string | undefined, ctx: HttpPlanContext, signal: AbortSignal,
+  strict = false) {
   const fields = [...Object.values(s.owner), ...s.outputs.map(o => o.field)]
+  const present: string[] = []
   const candidates = httpResponseEnvelopes.filter(path => {
     try {
       const value = columns(raw, [path])[path]
+      present.push(path)
       if (Array.isArray(value) !== s.list) return false
       const rows = Array.isArray(value) ? value : [value]
       if (!rows.length || rows.length > 50) return false
@@ -587,8 +609,14 @@ async function responseHint(raw: unknown, s: Step, id: string | undefined, ctx: 
   })
   if (candidates.length !== 1 || candidates[0] === s.responsePath) return
   const responsePath = candidates[0]
+  // An administrator can inspect a suggested path. Runtime adaptation is
+  // stricter: the original standard wrapper must be missing, never malformed
+  // or null. Even an empty competing wrapper requires manual review.
+  if (strict && (!httpResponseEnvelopes.some(path => path === s.responsePath) || present.includes(s.responsePath) ||
+      present.some(path => path !== responsePath && !responsePath.startsWith(path + '.')) ||
+      !validEnvelopeParent(raw) || (responsePath.startsWith('data.') && !validEnvelopeParent(raw.data)))) return
   const rows = await project(raw, { ...s, responsePath }, id, ctx, signal)
-  if (rows !== failedReceipt && JSON.stringify(rows).length <= 16000) return responsePath
+  if (rows !== failedReceipt && JSON.stringify(rows).length <= 16000) return { responsePath, rows }
 }
 
 export async function runHttpPlan(plan: HttpPlan, input: unknown, ctx: HttpPlanContext): Promise<Row | Row[]> {
@@ -596,7 +624,7 @@ export async function runHttpPlan(plan: HttpPlan, input: unknown, ctx: HttpPlanC
   ctx = { ...ctx, principal: { ...ctx.principal }, write: ctx.write && { ...ctx.write } }
   const parsed = httpPlan.safeParse(plan)
   if (!parsed.success) invalid()
-  const { request, receiptPath } = parsed.data
+  const { request, receiptPath, autoRepairResponse } = parsed.data
   const { write, principal, demo, debugStep, trace } = ctx
   if (debugStep !== undefined && !Array.isArray(trace)) invalid()
   const values = parseHttpInputs(parsed.data, input, debugStep)
@@ -669,6 +697,9 @@ export async function runHttpPlan(plan: HttpPlan, input: unknown, ctx: HttpPlanC
         if (calls.length > remaining) throw new AppError('QUOTA_EXCEEDED')
         remaining -= calls.length
         const rows: Row[] = []
+        // A whole node must agree on one shape, including empty batches.
+        let batches = 0
+        let repaired: ResponseEnvelope | undefined
         for (const { previous, operation } of calls) {
           // Retry the current item, never the whole DAG node or earlier rows.
           // A write or its receipt can never produce transientRead.
@@ -699,16 +730,35 @@ export async function runHttpPlan(plan: HttpPlan, input: unknown, ctx: HttpPlanC
               report.skippedErrors = (report.skippedErrors ?? 0) + 1
               break
             }
+            let replacement: ResponseEnvelope | undefined
             const batch = await project(raw, operation, req.id, ctx, signal).catch(async error => {
-              if (!signal.aborted) report.failure = 'response'
-              if (debugStep !== undefined && !write && !signal.aborted && !rows.length &&
-                  error instanceof AppError && error.code === 'INVALID_OUTPUT') {
-                const hint = await responseHint(raw, operation, req.id, ctx, signal)
-                if (hint) report.responseHint = hint
+              if (signal.aborted) throw error
+              report.failure = 'response'
+              if (write || !(error instanceof AppError) || error.code !== 'INVALID_OUTPUT') throw error
+              if (debugStep !== undefined && !rows.length) {
+                const hint = await responseCandidate(raw, operation, req.id, ctx, signal)
+                if (hint) report.responseHint = hint.responsePath
+              } else if (debugStep === undefined && autoRepairResponse) {
+                report.responseDrift = 'unverified'
+                // Re-project the very same GET result under the original
+                // grants, transforms and record IDs. Never replay the request.
+                const candidate = await responseCandidate(raw, operation, req.id, ctx, signal, true)
+                if (!candidate) throw error
+                delete report.failure
+                delete report.responseDrift
+                replacement = candidate.responsePath
+                return candidate.rows
               }
               throw error
             })
             if (batch === failedReceipt) return failedReceipt
+            if (batches && replacement !== repaired) {
+              report.responseDrift = 'unverified'
+              report.failure = 'response'
+              badResponse()
+            }
+            repaired = replacement
+            batches++
             rows.push(...batch)
             report.records += batch.length
             if (rows.length > 50 || JSON.stringify(rows).length > 16000) {
@@ -718,6 +768,7 @@ export async function runHttpPlan(plan: HttpPlan, input: unknown, ctx: HttpPlanC
             break
           }
         }
+        if (repaired) report.responseRepair = repaired
         return rows
       }
       return { name, dependencies: dependsOn.map(nameOf), execute }

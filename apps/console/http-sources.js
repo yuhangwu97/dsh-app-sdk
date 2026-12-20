@@ -1,5 +1,5 @@
 import { normalizeDocument } from './http-document.js'
-import { analyzeDocument } from './http-planner.js'
+import { analyzeDocument, receiptOperation } from './http-planner.js'
 import { httpOperations, reader } from './http-import.js'
 
 const limit = 1024 * 1024
@@ -264,6 +264,8 @@ export async function compileDocuments(items) {
         if (shared) op.name = op.name.replace(/^doc\d+_/, '')
         const sources = shared ? origin.get(id) : [first.item]
         for (const item of sources) item.count++
+        const receipt = receiptOperation(op)
+        if (receipt) provenance.set(receipt, { doc, sources: shared ? origin.get('get ' + receipt.step.path) : sources })
         provenance.set(op, { doc, sources })
         operations.push(op)
       }

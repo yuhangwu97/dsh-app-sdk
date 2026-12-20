@@ -6,6 +6,7 @@ import { AppError } from '../../contracts/errors.js'
 import { inspectConnectorApi, previewMappedRecord } from '../../connectors/index.js'
 import { httpPlan, httpSteps } from '../../connectors/http-plan.js'
 import { sensitiveMappingKey } from '../../connectors/openapi.js'
+import { httpSandbox } from './connector-sandbox.js'
 
 const text = z.string().min(1).max(1024 * 1024)
 const subject = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
@@ -87,9 +88,10 @@ function httpTemplate(input: unknown) {
   return { template }
 }
 
-/** Offline by construction. No endpoint, credentials, URL import or tool execution. */
+/** Offline by construction. No external endpoint, credentials or URL import. */
 export function designConnector(method: string, input: unknown) {
   try {
+    if (method === 'httpSandbox') return httpSandbox(input)
     if (method === 'httpTemplate') return httpTemplate(input)
     if (method === 'dshMarket') {
       const { document } = z.object({ document: text.optional() }).parse(input)

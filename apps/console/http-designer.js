@@ -561,6 +561,10 @@ export function httpDesigner({ root, plan, onChange, onDocument, writeApps = [],
   diagnostic.setAttribute('role', 'status')
   let chain, selected, receiptPath, legacy, lastServices, undoEdit, review
   let linking = false
+  const repair = check('自动适配 GET 响应层级', false, () => changed())
+  const allowRepair = repair.querySelector('input')
+  const maintenance = box('hd-row hd-maintenance', repair,
+    note('仅当原层级缺失且唯一替代路径通过字段与归属复验时，本次查询才会采用新路径。原配置保持不变。'))
   const title = input('审批标题', '', '例如 工单升级审批', value => {
     review.label = value
     changed()
@@ -619,13 +623,14 @@ export function httpDesigner({ root, plan, onChange, onDocument, writeApps = [],
     selected = undoEdit.selected
     receiptPath = undoEdit.receiptPath
     review = undoEdit.review
+    allowRepair.checked = undoEdit.allowRepair
     approval.hidden = true
     linking = false
     notice.textContent = '已恢复上一步的流程结构。'
     redraw()
     canvas.focus(selected, false)
   }, 'hd-action')
-  const rail = box('hd-flow hd-stack', box('hd-row', heading, summary, configure, undo), canvas.panel, approval, diagnostic)
+  const rail = box('hd-flow hd-stack', box('hd-row', heading, summary, configure, undo), canvas.panel, approval, maintenance, diagnostic)
   const fields = new WeakMap()
   const locations = new WeakMap()
 
@@ -655,7 +660,8 @@ export function httpDesigner({ root, plan, onChange, onDocument, writeApps = [],
     const many = chain.some(s => s.list || (s.when && s.when.otherwise === undefined))
     const limit = chain.length > 1 ? ' · 最多 24 次调用' + (chain.some(s => s.onError === 'skip') ? ' · 已设异常跳过' : '') : ''
     const count = new Set(chain.map(step => step.service ?? '')).size
-    configure.hidden = write
+    configure.hidden = maintenance.hidden = write
+    if (write) allowRepair.checked = false
     if (!review) approval.hidden = true
     if (review && title.value !== review.label) title.value = review.label
     removeReview.textContent = review?.after ? '移除审批和后续操作' : '移除审批'
@@ -683,7 +689,7 @@ export function httpDesigner({ root, plan, onChange, onDocument, writeApps = [],
 
   function restructure(change) {
     const before = chain.slice()
-    const saved = { chain: structuredClone(chain), selected, receiptPath, review: structuredClone(review) }
+    const saved = { chain: structuredClone(chain), selected, receiptPath, review: structuredClone(review), allowRepair: allowRepair.checked }
     saved.chain.forEach((copy, i) => {
       for (const map of [fields, locations]) if (map.has(before[i])) map.set(copy, map.get(before[i]))
     })
@@ -928,6 +934,7 @@ export function httpDesigner({ root, plan, onChange, onDocument, writeApps = [],
     selected = 0
     linking = false
     review = copy.review
+    allowRepair.checked = copy.autoRepairResponse === true
     approval.hidden = true
     receiptPath = copy.receiptPath ?? ''
     notice.textContent = ''
@@ -959,6 +966,7 @@ export function httpDesigner({ root, plan, onChange, onDocument, writeApps = [],
   function snapshot() {
     const request = chain.at(-1)
     const result = { request, ...(request.method !== 'GET' && { receiptPath }), ...(review && { review }) }
+    if (request.method === 'GET' && allowRepair.checked) result.autoRepairResponse = true
     if (legacy && chain.length === 2 && !chain[0].list && !request.when) result.before = chain[0]
     else if (chain.length > 1) result.steps = chain.slice(0, -1)
     return structuredClone(result)
