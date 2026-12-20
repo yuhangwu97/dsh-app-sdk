@@ -3,7 +3,7 @@ import { constants } from 'node:fs'
 import { lstat, open, realpath } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { z } from '@yuhangwu97/dsh-app-sdk/app'
-import { createModelCostHandler, createModelGateway, createModelLedger, createPostgresModelLedger, createStudioBudget } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { createSupplierStatement, createModelCostHandler, createModelGateway, createModelLedger, createPostgresModelLedger, createStudioBudget } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const app = 'artifact-archive'
 const principal = Object.freeze({ tenant: 'local', user: 'applicant' })
@@ -117,6 +117,25 @@ async function readRoutesFile() {
   return parseJson(text, 'invalid_routes_config')
 }
 
+// Only host operators select the source. Never use an attachment or client digest here.
+async function settlementConfig() {
+  const { DSH_SETTLEMENT_SUPPLIER: supplier, DSH_SETTLEMENT_ACCOUNT: account,
+    DSH_SETTLEMENT_FILE: source, DSH_SETTLEMENT_SHA256: sha256 } = process.env
+  if (!supplier || !account) throw new ArchiveModelError('missing_settlement_scope')
+  if (source === undefined && sha256 === undefined) return { supplier, account }
+  if (!source || !isAbsolute(source) || !sha256) throw new ArchiveModelError('invalid_statement')
+  const file = await open(source, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+  try {
+    const info = await file.stat()
+    if (!info.isFile() || info.size > 8 * 1024 * 1024 || (info.mode & 0o022)) throw new ArchiveModelError('invalid_statement')
+    const bytes = await file.readFile()
+    const statement = createSupplierStatement({ bytes, sha256, supplier, account })
+    return { supplier, account, statement }
+  } finally {
+    await file.close()
+  }
+}
+
 export async function createArchiveModels() {
   const config = routesSchema.safeParse(await readRoutesFile())
   if (!config.success) throw new ArchiveModelError('invalid_routes_config')
@@ -148,7 +167,8 @@ export async function createArchiveModels() {
   }
 
   return {
-    connect(checkpoints, pool) {
+    async connect(checkpoints, pool, formal = false) {
+      if (formal && (!pool || !ledgerPeriod)) throw new ArchiveModelError('missing_ledger_period')
       if (store) throw new ArchiveModelError('already_connected')
       const options = { tenant: principal.tenant, store: checkpoints, providers: gateway.providers }
       if (budget) {
@@ -159,7 +179,9 @@ export async function createArchiveModels() {
           tenant: principal.tenant, providers: gateway.providers, period: ledgerPeriod,
           unpricedProviders: config.data.routes.filter(route => !route.rates).map(route => route.id),
         }
-        ledger = pool ? createPostgresModelLedger({ ...settings, pool }) : createModelLedger({ ...settings, store: checkpoints })
+        ledger = pool ? createPostgresModelLedger({
+          ...settings, pool, settlement: formal ? await settlementConfig() : undefined,
+        }) : createModelLedger({ ...settings, store: checkpoints })
       }
       if (ledger) for (const provider of ledger.providers) providers.set(provider.id, provider)
       store = checkpoints
@@ -167,8 +189,7 @@ export async function createArchiveModels() {
     accounting(verify) {
       if (!ledger) throw new ArchiveModelError('missing_ledger_period')
       return createModelCostHandler({
-        ledger, authorize: (token, scope) => verify(token) && (!scope.app || scope.app === app)
-          ? { actor: 'archive-accountant' } : false,
+        ledger, authorize: (token, scope) => (!scope.app || scope.app === app) && verify(token),
       })
     },
     async metering(turnId) {

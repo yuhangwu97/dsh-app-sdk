@@ -5,6 +5,7 @@ import { identity } from '../contracts/principal.js'
 import { acquirePostgres, type PostgresConnection, type PostgresPool } from '../contracts/storage.js'
 import { estimateMicrounits, modelCostValidation as fields, type createModelCostAccount } from './budget.js'
 
+import { settlementPeriod, type SettlementScope } from './postgres-settlement.js'
 export { postgresModelCostSchema } from './postgres-model-schema.js'
 
 type Entry = z.infer<typeof fields.entry>
@@ -69,11 +70,11 @@ function entry(row: Record<string, unknown>): Entry {
 }
 
 const keyFor = (parts: string[]) => createHash('sha256').update(JSON.stringify(parts)).digest('hex')
-const marker = JSON.stringify({ postgresModelCosts: 1 })
 
 /** Cost-only storage. Share the existing workflow database, tenant and period.
  * Use a new period when moving from a checkpoint ledger. No model credentials are required for reads. */
-export function createPostgresModelCostAccount({ tenant, period, pool }: {
+export function createPostgresModelCostAccount({ tenant, period, pool, settlement }: {
+  settlement?: SettlementScope
   tenant: string
   period: string
   pool: PostgresPool
@@ -81,13 +82,13 @@ export function createPostgresModelCostAccount({ tenant, period, pool }: {
   validate(fields.label, tenant)
   validate(fields.label, period)
   if (typeof pool?.connect !== 'function') throw new AppError('INVALID_INPUT')
-  const periodKey = 'budget.v1.' + keyFor([tenant, period])
+  const { key: periodKey, value: marker } = settlementPeriod(tenant, period, settlement)
 
   // The original ledger and this one race for the same immutable period key.
   // A read of a new period must not pre-empt the host's choice of budget policy.
   async function checkPeriod(c: PostgresConnection, write: boolean) {
     const check = () => c.query(
-      'SELECT value=$3 AS compatible FROM dsh_app.checkpoints WHERE tenant=$1 AND key=$2',
+      'SELECT value=$3 AS compatible FROM dsh_app.checkpoints WHERE tenant=$1 AND key=$2' + (write ? ' FOR SHARE' : ''),
       [tenant, periodKey, marker])
     let { rows } = await check()
     if (!rows.length) {

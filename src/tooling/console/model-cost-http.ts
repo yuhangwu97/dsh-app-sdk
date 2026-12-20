@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
 import { modelCostHttpHandler } from '../../gateway/http.js'
-import { importBills, readBatch, resolveBill, type postgresBilling } from './model-bills.js'
+import { importBills, readBatch, resolveBill, type postgresBilling, type SettlementRole } from './model-bills.js'
 import { reference, type ModelLedger } from './model-ledger.js'
 
 const period = z.string().min(1).max(160)
@@ -26,10 +26,10 @@ export type ModelCostScope = Readonly<{
 }>
 
 export function createModelCostHandler({ ledger, authorize }: {
-  ledger: ModelLedger & { batches?: Pick<ReturnType<typeof postgresBilling>, 'execute'> }
+  ledger: ModelLedger & { batches?: Pick<ReturnType<typeof postgresBilling>, 'execute' | 'requiresSettlementRole'> }
   /** Batch operations require a stable, server-authenticated accounting identity. */
   authorize(session: string, scope: ModelCostScope, signal: AbortSignal):
-    boolean | { actor: string } | Promise<boolean | { actor: string }>
+    boolean | { actor: string; role?: SettlementRole } | Promise<boolean | { actor: string; role?: SettlementRole }>
 }) {
   if (!ledger || typeof authorize !== 'function') throw new AppError('INVALID_INPUT')
   return modelCostHttpHandler(async (session, body, signal) => {
@@ -41,13 +41,19 @@ export function createModelCostHandler({ ledger, authorize }: {
       app: 'ref' in input ? input.ref.app : input.app,
     })
     let actor: string | undefined
+    let role: SettlementRole | undefined
     async function checkAccess() {
       signal.throwIfAborted()
       const allowed = await authorize(session, scope, signal)
       const current = typeof allowed === 'object' && allowed ? allowed.actor : undefined
       if (allowed !== true && (typeof current !== 'string' || !current.trim())) throw new AppError('DENIED')
-      if (actor !== undefined && current !== actor) throw new AppError('DENIED')
+      const currentRole = typeof allowed === 'object' && allowed ? allowed.role : undefined
+      if (ledger.batches?.requiresSettlementRole && (!current || current !== current.trim() ||
+          current.length > 256 || /[\0\p{Cs}]/u.test(current) || (currentRole !== 'maker' && currentRole !== 'checker')))
+        throw new AppError('DENIED')
+      if (actor !== undefined && (current !== actor || currentRole !== role)) throw new AppError('DENIED')
       actor = current
+      role = currentRole
       signal.throwIfAborted()
     }
     await checkAccess()
@@ -55,7 +61,7 @@ export function createModelCostHandler({ ledger, authorize }: {
     if (input.op === 'import' || input.op === 'batch' || input.op === 'resolve') {
       if (!ledger.batches) throw new AppError('NOT_CONFIGURED')
       if (!actor) throw new AppError('DENIED')
-      const result = await ledger.batches.execute(input, actor, checkAccess)
+      const result = await ledger.batches.execute(input, actor, checkAccess, role)
       await checkAccess()
       return result
     }

@@ -30,21 +30,53 @@ type ModelBillLine struct {
 	Status            string       `json:"status"`
 	Reason            *string      `json:"reason"`
 	Note              *string      `json:"note"`
+	ReviewedBy        *string      `json:"reviewedBy,omitempty"`
 }
 
 // ModelBillBatch is a snapshot in import order. Billed sums matched and
 // accepted lines, including bills already reconciled before this request.
+// In two-person settlement, ImportedBy identifies the maker. StatementSHA256
+// binds every line to the original supplier export. PendingReview counts
+// matching estimates that still need an independent decision.
 type ModelBillBatch struct {
-	Period      string          `json:"period"`
-	App         string          `json:"app"`
-	BatchID     string          `json:"batchId"`
-	Matched     int64           `json:"matched"`
-	Differences int64           `json:"differences"`
-	Conflicts   int64           `json:"conflicts"`
-	Accepted    int64           `json:"accepted"`
-	Rejected    int64           `json:"rejected"`
-	Billed      int64           `json:"billed"`
-	Items       []ModelBillLine `json:"items"`
+	Period          string          `json:"period"`
+	App             string          `json:"app"`
+	BatchID         string          `json:"batchId"`
+	ImportedBy      string          `json:"importedBy,omitempty"`
+	StatementSHA256 string          `json:"statementSha256,omitempty"`
+	Supplier        string          `json:"supplier,omitempty"`
+	Account         string          `json:"account,omitempty"`
+	Currency        string          `json:"currency,omitempty"`
+	PendingReview   int64           `json:"pendingReview,omitempty"`
+	Matched         int64           `json:"matched"`
+	Differences     int64           `json:"differences"`
+	Conflicts       int64           `json:"conflicts"`
+	Accepted        int64           `json:"accepted"`
+	Rejected        int64           `json:"rejected"`
+	Billed          int64           `json:"billed"`
+	Items           []ModelBillLine `json:"items"`
+}
+
+// MarshalJSON retains explicit zero counts and null reviewers in a two-person
+// batch while keeping legacy snapshots free of review fields.
+func (b ModelBillBatch) MarshalJSON() ([]byte, error) {
+	type batch ModelBillBatch
+	if b.ImportedBy == "" {
+		return json.Marshal(batch(b))
+	}
+	type line struct {
+		ModelBillLine
+		ReviewedBy *string `json:"reviewedBy"`
+	}
+	items := make([]line, len(b.Items))
+	for i, item := range b.Items {
+		items[i] = line{item, item.ReviewedBy}
+	}
+	return json.Marshal(struct {
+		batch
+		PendingReview int64  `json:"pendingReview"`
+		Items         []line `json:"items"`
+	}{batch(b), b.PendingReview, items})
 }
 
 type modelBillAction struct {
@@ -92,19 +124,19 @@ func (c *Client) ReadModelBillBatch(ctx context.Context, period, app, batchID st
 	return c.modelBillBatch(ctx, modelBillAction{Op: "batch", Period: period, App: app, BatchID: batchID})
 }
 
-// ResolveModelDifference records an "accept" or "reject" decision on a pending
-// difference. A rejection leaves the model receipt unchanged.
+// ResolveModelDifference records an "accept" or "reject" decision on a difference
+// or a pending review. The server determines the reviewer from the session.
 func (c *Client) ResolveModelDifference(ctx context.Context, period, app, batchID, billID, decision, note string) (ModelBillBatch, error) {
 	clearResponseRequestID(ctx)
 	note = strings.TrimFunc(note, taskSpace)
-	if !modelCostBillKey.MatchString(billID) || (decision != "accept" && decision != "reject") || !validModelBillNote(note) {
+	if !modelCostBillKey.MatchString(billID) || (decision != "accept" && decision != "reject") || !validModelBillText(note, 256) {
 		return ModelBillBatch{}, &APIError{Code: "INVALID_INPUT"}
 	}
 	return c.modelBillBatch(ctx, modelBillAction{Op: "resolve", Period: period, App: app, BatchID: batchID, BillID: billID, Decision: decision, Note: note})
 }
 
-func validModelBillNote(note string) bool {
-	return validModelCostText(note, 256) && !strings.ContainsRune(note, 0) && strings.TrimFunc(note, taskSpace) == note
+func validModelBillText(value string, limit int) bool {
+	return validModelCostText(value, limit) && !strings.ContainsRune(value, 0) && strings.TrimFunc(value, taskSpace) == value
 }
 
 func (c *Client) modelBillBatch(ctx context.Context, action modelBillAction) (ModelBillBatch, error) {
@@ -191,7 +223,7 @@ func (b *ModelBillItem) UnmarshalJSON(data []byte) error {
 
 func (fields modelBillObject) bill(out *ModelBillItem, input bool) bool {
 	var ref modelBillObject
-	if json.Unmarshal(fields["ref"], &ref) != nil || !decodeModelCostRef(inboxFields(ref), &out.Ref) ||
+	if json.Unmarshal(fields["ref"], &ref) != nil || !decodeModelCostRef(inboxFields(ref), &out.Ref) || strings.ContainsRune(out.Ref.NodeID, 0) ||
 		json.Unmarshal(fields["billId"], &out.BillID) != nil || !modelCostBillKey.MatchString(out.BillID) ||
 		!decodeAppCount(fields["billed"], &out.Billed) {
 		return false
@@ -212,7 +244,7 @@ func (fields modelBillObject) bill(out *ModelBillItem, input bool) bool {
 		(out.ProviderRequestID == nil || modelCostBillKey.MatchString(*out.ProviderRequestID))
 }
 
-func (fields modelBillObject) line(out *ModelBillLine) bool {
+func (fields modelBillObject) line(out *ModelBillLine, importedBy string) bool {
 	var item ModelBillItem
 	if !fields.bill(&item, false) || json.Unmarshal(fields["status"], &out.Status) != nil ||
 		json.Unmarshal(fields["estimated"], &out.Estimated) != nil || json.Unmarshal(fields["delta"], &out.Delta) != nil ||
@@ -224,15 +256,27 @@ func (fields modelBillObject) line(out *ModelBillLine) bool {
 		(out.Estimated != nil && (!validModelCostAmount(*out.Estimated) || *out.Delta != out.Billed-*out.Estimated)) {
 		return false
 	}
-	if (out.Status == "conflict") != (out.Reason != nil) ||
-		(out.Status == "accepted" || out.Status == "rejected") != (out.Note != nil) {
+	decided := out.Status == "accepted" || out.Status == "rejected"
+	if (out.Status == "conflict") != (out.Reason != nil) || decided != (out.Note != nil) {
+		return false
+	}
+	if importedBy != "" {
+		if out.ProviderRequestID == nil || json.Unmarshal(fields["reviewedBy"], &out.ReviewedBy) != nil || decided != (out.ReviewedBy != nil) ||
+			(decided && (!validModelBillText(*out.ReviewedBy, 256) || *out.ReviewedBy == importedBy)) {
+			return false
+		}
+	} else if fields["reviewedBy"] != nil {
 		return false
 	}
 	switch out.Status {
-	case "matched", "difference":
+	case "matched":
 		return true
+	case "pending_review":
+		return importedBy != "" && out.Delta != nil && *out.Delta == 0
+	case "difference":
+		return out.Delta == nil || *out.Delta != 0
 	case "accepted", "rejected":
-		return validModelBillNote(*out.Note)
+		return validModelBillText(*out.Note, 256)
 	case "conflict":
 		switch *out.Reason {
 		case "MISSING_RECEIPT", "NOT_DISPATCHED", "IN_PROGRESS", "PROVIDER_MISMATCH", "BILL_CONFLICT", "PENDING_DIFFERENCE":
@@ -242,10 +286,25 @@ func (fields modelBillObject) line(out *ModelBillLine) bool {
 	return false
 }
 
+var statementSHA256 = regexp.MustCompile(`^[a-f0-9]{64}$`)
+
+func (fields modelBillObject) audit(out *ModelBillBatch) bool {
+	if fields["importedBy"] == nil {
+		return fields["pendingReview"] == nil && fields["statementSha256"] == nil &&
+			fields["supplier"] == nil && fields["account"] == nil && fields["currency"] == nil
+	}
+	return json.Unmarshal(fields["importedBy"], &out.ImportedBy) == nil && validModelBillText(out.ImportedBy, 256) &&
+		json.Unmarshal(fields["statementSha256"], &out.StatementSHA256) == nil && statementSHA256.MatchString(out.StatementSHA256) &&
+		json.Unmarshal(fields["supplier"], &out.Supplier) == nil && validModelBillText(out.Supplier, 160) &&
+		json.Unmarshal(fields["account"], &out.Account) == nil && validModelBillText(out.Account, 160) &&
+		json.Unmarshal(fields["currency"], &out.Currency) == nil && out.Currency == "CNY" &&
+		decodeAppCount(fields["pendingReview"], &out.PendingReview)
+}
+
 func decodeModelBillBatch(data []byte, action modelBillAction, out *ModelBillBatch) bool {
 	var fields modelBillObject
 	var rows []modelBillObject
-	if hasUnpairedBillSurrogate(data) || json.Unmarshal(data, &fields) != nil || fields["error"] != nil ||
+	if !utf8.Valid(data) || hasUnpairedBillSurrogate(data) || json.Unmarshal(data, &fields) != nil || fields["error"] != nil ||
 		json.Unmarshal(fields["period"], &out.Period) != nil || out.Period != action.Period ||
 		json.Unmarshal(fields["app"], &out.App) != nil || out.App != action.App ||
 		json.Unmarshal(fields["batchId"], &out.BatchID) != nil || out.BatchID != action.BatchID ||
@@ -253,16 +312,20 @@ func decodeModelBillBatch(data []byte, action modelBillAction, out *ModelBillBat
 		(action.Op == "import" && len(rows) != len(action.Items)) {
 		return false
 	}
+	if !fields.audit(out) {
+		return false
+	}
 	var seen modelBillKeys
-	var billed int64
+	var billed, total int64
 	counts := make(map[string]int64)
 	resolved := false
 	out.Items = make([]ModelBillLine, len(rows))
 	for i, fields := range rows {
 		line := &out.Items[i]
-		if !fields.line(line) || !seen.add(action.App, line.Ref, line.BillID) {
+		if !fields.line(line, out.ImportedBy) || !seen.add(action.App, line.Ref, line.BillID) || line.Billed > maxAppCount-total {
 			return false
 		}
+		total += line.Billed
 		if action.Op == "import" {
 			item := action.Items[i]
 			if line.Ref != item.Ref || line.BillID != item.BillID || line.Billed != item.Billed ||
@@ -279,6 +342,7 @@ func decodeModelBillBatch(data []byte, action modelBillAction, out *ModelBillBat
 		}
 	}
 	return (action.Op != "resolve" || resolved) &&
+		out.PendingReview == counts["pending_review"] &&
 		decodeAppCount(fields["matched"], &out.Matched) && out.Matched == counts["matched"] &&
 		decodeAppCount(fields["differences"], &out.Differences) && out.Differences == counts["difference"] &&
 		decodeAppCount(fields["conflicts"], &out.Conflicts) && out.Conflicts == counts["conflict"] &&

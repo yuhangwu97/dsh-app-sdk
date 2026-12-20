@@ -9,6 +9,7 @@ import { AppError, createApp, tool, z } from '@yuhangwu97/dsh-app-sdk/app'
 
 const { DSH_ARTIFACT_FILE: file, DSH_ARTIFACT_DB: database, DSH_APPLICANT_SESSION: applicantSession,
   DSH_REVIEWER_SESSION: reviewerSession, DSH_ACCOUNTING_SESSION: accountingSession,
+  DSH_ACCOUNTING_CHECKER_SESSION: checkerSession, DSH_ARCHIVE_HA: haConfig,
   DSH_ARCHIVE_STOPPED_RUN_ID: stoppedRunId, DSH_ARCHIVE_DATABASE_URL: databaseUrl,
   DSH_ARCHIVE_NODE_ID: nodeId = randomUUID(), DSH_ARCHIVE_LISTEN_HOST: listenHost = '127.0.0.1',
   PORT = '0' } = process.env
@@ -34,6 +35,11 @@ if ([applicantSession, reviewerSession].some(token => !token || token.length < 3
 if (accountingSession !== undefined && (accountingSession.length < 32 || !bearer.test(accountingSession) ||
     [applicantSession, reviewerSession].includes(accountingSession)))
   throw Error('Configure a separate private accounting token of at least 32 characters')
+const formal = checkerSession !== undefined || Object.keys(process.env).some(key => key.startsWith('DSH_SETTLEMENT_'))
+if (haConfig !== undefined && !databaseUrl) throw Error('HA requires a PostgreSQL URL template')
+if (formal && (!databaseUrl || !accountingSession || !checkerSession || checkerSession.length < 32 ||
+    !bearer.test(checkerSession) || [applicantSession, reviewerSession, accountingSession].includes(checkerSession)))
+  throw Error('Settlement needs PostgreSQL and separate maker and checker tokens')
 if (stoppedRunId !== undefined && !z.uuid().safeParse(stoppedRunId).success)
   throw Error('DSH_ARCHIVE_STOPPED_RUN_ID must identify one confirmed stopped approval')
 const port = Number(PORT)
@@ -94,6 +100,13 @@ const sessionDigest = token => createHash('sha256').update(token).digest()
 const applicantDigest = sessionDigest(applicantSession)
 const reviewerDigest = sessionDigest(reviewerSession)
 const accountingDigest = accountingSession && sessionDigest(accountingSession)
+const checkerDigest = checkerSession && sessionDigest(checkerSession)
+function accountant(token) {
+  const digest = sessionDigest(token)
+  if (checkerDigest && timingSafeEqual(digest, checkerDigest)) return { actor: 'archive-checker', role: 'checker' }
+  if (timingSafeEqual(digest, accountingDigest)) return { actor: 'archive-accountant', role: 'maker' }
+  return false
+}
 const isApplicant = who => who.tenant === tenant && who.user === applicant
 const isReviewer = who => who.tenant === tenant && who.user === reviewer
 
@@ -107,7 +120,7 @@ function authenticate(token) {
 
 function isPublicText(text) {
   return !/(?:\b[a-z][a-z\d+.-]*:\/\/|\b(?:file|mailto|data):|\bwww\.|\bbearer\s+\S+|-----BEGIN [^-]*PRIVATE KEY-----)/iu.test(text) &&
-    ![applicantSession, reviewerSession, accountingSession, process.env.DSH_OCI_BEARER, file,
+    ![applicantSession, reviewerSession, accountingSession, checkerSession, process.env.DSH_OCI_BEARER, file,
       database && resolve(database), databaseUrl, databasePassword, routesFile]
       .some(privateValue => privateValue && text.includes(privateValue))
 }
@@ -197,14 +210,15 @@ async function openArchive() {
   const { openPostgresArchive } = await import('./postgres-store.mjs')
   const { store, pool, records } = await openPostgresArchive({
     connectionString: databaseUrl, tenant, target: registry.target, nodeId,
+    ha: haConfig === undefined ? undefined : JSON.parse(haConfig),
   })
   const archiveStore = createRegistryStore(null, registry, { ...archiveOptions, records })
   return { store, pool, archiveStore, close: () => pool.end() }
 }
 
 const { archiveStore, store, pool, close } = await openArchive()
-await models?.connect(store, pool)
-const accounting = accountingDigest && models?.accounting(token => timingSafeEqual(sessionDigest(token), accountingDigest))
+await models?.connect(store, pool, formal)
+const accounting = accountingDigest && models?.accounting(accountant)
 
 // The SDK v1 checkpoint binds approval runs to turns owned by the original applicant.
 async function applicantTurns() {

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from collections.abc import Sequence
 from functools import partial
@@ -35,13 +36,17 @@ class ModelBillItem(_BillFields, total=False):
     providerRequestId: str
 
 
-class ModelBillLine(_BillFields):
+class _LineReview(TypedDict, total=False):
+    reviewedBy: str | None
+
+
+class ModelBillLine(_BillFields, _LineReview):
     """Current reconciliation outcome for one imported bill."""
 
     providerRequestId: str | None
     estimated: int | None
     delta: int | None
-    status: Literal["matched", "difference", "conflict", "accepted", "rejected"]
+    status: Literal["matched", "pending_review", "difference", "conflict", "accepted", "rejected"]
     reason: Literal[
         "MISSING_RECEIPT", "NOT_DISPATCHED", "IN_PROGRESS",
         "PROVIDER_MISMATCH", "BILL_CONFLICT", "PENDING_DIFFERENCE",
@@ -49,7 +54,18 @@ class ModelBillLine(_BillFields):
     note: str | None
 
 
-class ModelBillBatch(TypedDict):
+class _BatchReview(TypedDict, total=False):
+    """Read-only metadata required together for two-person settlement."""
+
+    importedBy: str
+    pendingReview: int
+    statementSha256: str
+    supplier: str
+    account: str
+    currency: Literal["CNY"]
+
+
+class ModelBillBatch(_BatchReview):
     """Batch totals and outcomes, with billed counting matched and accepted lines."""
 
     period: str
@@ -99,14 +115,20 @@ def _bill_item(raw: Any, app: str) -> ModelBillItem:
     return item
 
 
-def _project_bill_line(raw: Any, app: str) -> ModelBillLine:
+def _bill_text(value: Any, limit: int = 256) -> bool:
+    return _cost_text(value, limit) and "\0" not in value and value == value.strip(_WHITESPACE)
+
+
+def _project_bill_line(raw: Any, app: str, imported_by: str | None) -> ModelBillLine:
     if not isinstance(raw, dict):
         raise _invalid_response()
     ref = _project_ref(raw.get("ref"))
     bill_id, provider_request_id = raw["billId"], raw["providerRequestId"]
     if (
         ref["app"] != app
+        or "\0" in ref["nodeId"]
         or not _matches(bill_id, _BILL_KEY)
+        or (imported_by is not None and provider_request_id is None)
         or (provider_request_id is not None and not _matches(provider_request_id, _BILL_KEY))
     ):
         raise _invalid_response()
@@ -120,7 +142,11 @@ def _project_bill_line(raw: Any, app: str) -> ModelBillLine:
         raise _invalid_response()
 
     status, reason, note = raw["status"], raw["reason"], raw["note"]
-    if status not in ("matched", "difference", "conflict", "accepted", "rejected"):
+    if status not in ("matched", "pending_review", "difference", "conflict", "accepted", "rejected"):
+        raise _invalid_response()
+    if status == "pending_review" and (imported_by is None or delta != 0):
+        raise _invalid_response()
+    if status == "difference" and delta == 0:
         raise _invalid_response()
     if status == "conflict":
         if reason not in (
@@ -130,13 +156,11 @@ def _project_bill_line(raw: Any, app: str) -> ModelBillLine:
             raise _invalid_response()
     elif reason is not None:
         raise _invalid_response()
-    if status in ("accepted", "rejected"):
-        if not _cost_text(note, 256) or "\0" in note or note != note.strip(_WHITESPACE):
-            raise _invalid_response()
-    elif note is not None:
+    decided = status in ("accepted", "rejected")
+    if (decided and not _bill_text(note)) or (not decided and note is not None):
         raise _invalid_response()
 
-    return {
+    line: ModelBillLine = {
         "ref": ref,
         "billId": bill_id,
         "billed": billed,
@@ -147,6 +171,16 @@ def _project_bill_line(raw: Any, app: str) -> ModelBillLine:
         "reason": reason,
         "note": note,
     }
+    if imported_by is not None:
+        reviewer = raw["reviewedBy"]
+        if decided and (not _bill_text(reviewer) or reviewer == imported_by):
+            raise _invalid_response()
+        if not decided and reviewer is not None:
+            raise _invalid_response()
+        line["reviewedBy"] = reviewer
+    elif "reviewedBy" in raw:
+        raise _invalid_response()
+    return line
 
 
 def _project_bill_batch(raw: Any, *, body: dict[str, Any]) -> ModelBillBatch:
@@ -157,14 +191,26 @@ def _project_bill_batch(raw: Any, *, body: dict[str, Any]) -> ModelBillBatch:
     rows = raw.get("items")
     if not isinstance(rows, list) or not 1 <= len(rows) <= 200:
         raise _invalid_response()
-    items = [_project_bill_line(row, body["app"]) for row in rows]
-    if not _unique_bills(items):
+    imported_by = raw.get("importedBy")
+    if raw.keys() & {"importedBy", "pendingReview", "statementSha256", "supplier", "account", "currency"}:
+        if (
+            not _bill_text(imported_by)
+            or not _bill_text(raw.get("supplier"), 160)
+            or not _bill_text(raw.get("account"), 160)
+            or not isinstance(raw.get("statementSha256"), str)
+            or not re.fullmatch(r"[a-f0-9]{64}", raw["statementSha256"])
+            or raw.get("currency") != "CNY"
+        ):
+            raise _invalid_response()
+    items = [_project_bill_line(row, body["app"], imported_by) for row in rows]
+    if not _unique_bills(items) or sum(item["billed"] for item in items) > 2**53 - 1:
         raise _invalid_response()
 
     counts = Counter(item["status"] for item in items)
     billed = sum(item["billed"] for item in items if item["status"] in ("matched", "accepted"))
     if (
         _app_count(raw.get("matched")) != counts["matched"]
+        or (imported_by is not None and _app_count(raw.get("pendingReview")) != counts["pending_review"])
         or _app_count(raw.get("differences")) != counts["difference"]
         or _app_count(raw.get("conflicts")) != counts["conflict"]
         or _app_count(raw.get("accepted")) != counts["accepted"]
@@ -191,7 +237,7 @@ def _project_bill_batch(raw: Any, *, body: dict[str, Any]) -> ModelBillBatch:
         ):
             raise _invalid_response()
 
-    return {
+    batch: ModelBillBatch = {
         "period": body["period"],
         "app": body["app"],
         "batchId": body["batchId"],
@@ -203,6 +249,14 @@ def _project_bill_batch(raw: Any, *, body: dict[str, Any]) -> ModelBillBatch:
         "billed": billed,
         "items": items,
     }
+    if imported_by is not None:
+        batch["importedBy"] = imported_by
+        batch["pendingReview"] = counts["pending_review"]
+        batch["statementSha256"] = raw["statementSha256"]
+        batch["supplier"] = raw["supplier"]
+        batch["account"] = raw["account"]
+        batch["currency"] = "CNY"
+    return batch
 
 
 def _batch_body(

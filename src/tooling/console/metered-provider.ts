@@ -7,7 +7,8 @@ import type { PostgresPool } from '../../contracts/storage.js'
 import { createPostgresModelCostAccount, postgresModelCostSchema } from '../../governance/postgres-model-cost.js'
 import { postgresBillSchema } from '../../governance/postgres-bill-schema.js'
 import { postgresCheckpointStore } from '../../knowledge/adapters/postgres.js'
-import { postgresBilling } from './model-bills.js'
+import { postgresSettlementMigration } from '../../governance/postgres-settlement.js'
+import { postgresBilling, type PostgresSettlement } from './model-bills.js'
 import { registration, usage, type StudioProvider } from './cost.js'
 import { modelLedgerView, reference, type StudioBudgetRef } from './model-ledger.js'
 import { readProviderEvidence, type ProviderEvidence } from './provider-evidence.js'
@@ -117,15 +118,21 @@ export function createModelLedger(options: LedgerOptions) {
 }
 
 /** Apply once after the base checkpoint schema using the migration role. */
-export const postgresModelLedgerSchema = postgresModelCostSchema + postgresBillSchema
+export { postgresSettlementMigration, settlementPeriod } from '../../governance/postgres-settlement.js'
+export const postgresModelLedgerSchema = postgresModelCostSchema + postgresBillSchema + postgresSettlementMigration
+
+export type { PostgresSettlement } from './model-bills.js'
 
 /** Per-invocation PostgreSQL accounting, using the same pool for claims, receipts and bills. */
-export function createPostgresModelLedger(options: Omit<LedgerOptions, 'store'> & { pool: PostgresPool }) {
+export function createPostgresModelLedger(options: Omit<LedgerOptions, 'store'> & {
+  pool: PostgresPool; settlement?: PostgresSettlement
+}) {
   const { tenant, period, pool } = options
-  const account = createPostgresModelCostAccount({ tenant, period, pool })
+  const settlement = options.settlement === undefined ? undefined : Object.freeze({ ...options.settlement })
+  const account = createPostgresModelCostAccount({ tenant, period, pool, settlement })
   const store = postgresCheckpointStore({ tenant, pool })
   const { modelLedger, chargeId } = meteredProviders({ ...options, store }, account, 0)
-  const { reconcile, ...batches } = postgresBilling(account, tenant, period, chargeId)
+  const { reconcile, ...batches } = postgresBilling(account, tenant, period, chargeId, settlement)
   return Object.freeze({
     ...modelLedger, batches: Object.freeze(batches),
     async reconcile(ref: StudioBudgetRef, bill: Parameters<typeof account.reconcileModel>[1], checkAccess?: () => Promise<void>) {

@@ -98,10 +98,20 @@ Use a separate backend client with a dedicated accounting session. The host must
 | 汇总 | `SummarizeModelCosts(ctx, period, app)` | `summarize_model_costs(period, app=app)` |
 | PostgreSQL 批量导入 | `ImportModelBills(ctx, period, app, batchID, items)` | `import_model_bills(period, app, batch_id, items)` |
 | 查询批次 | `ReadModelBillBatch(ctx, period, app, batchID)` | `read_model_bill_batch(period, app, batch_id)` |
-| 复核差异 | `ResolveModelDifference(ctx, period, app, batchID, billID, decision, note)` | `resolve_model_difference(period, app, batch_id, bill_id, decision, note)` |
-| 单笔核销 | `ReconcileModelCost(ctx, period, ref, billID, billed, providerRequestID)` | `reconcile_model_cost(period, ref, bill_id, billed, provider_request_id=provider_request_id)` |
+| 复核金额或差异 | `ResolveModelDifference(ctx, period, app, batchID, billID, decision, note)` | `resolve_model_difference(period, app, batch_id, bill_id, decision, note)` |
+| 单笔核销（旧模式） | `ReconcileModelCost(ctx, period, ref, billID, billed, providerRequestID)` | `reconcile_model_cost(period, ref, bill_id, billed, provider_request_id=provider_request_id)` |
 
 `ref` 包含 `app`、`requestId`、`revision`、`nodeId`。省略应用筛选（Go 传 `nil`）时要求租户汇总权限。请用独立账务会话核对原记录，单笔核销响应不明先查原单，批次操作响应不明用原批次号查回。见[PostgreSQL 批量对账](postgres-model-ledger.zh-CN.md)、[成本账本](model-ledger.zh-CN.md)和[制品归档联调](artifact-registry.md)。
+
+#### Two-person settlement · 财务双人复核
+
+Use the same request bodies and methods with separate authenticated sessions. The maker imports and reads. A different checker reads and decides on each new settlement, including exact matches. Only the original checker may replay a decision with its original note. Both roles are barred from single-bill settlement.
+
+1. 制单人 `maker` 仅可导入和查询。每行的供方请求号及微元金额须与[可信供方明细](supplier-statement.zh-CN.md)一致。缺凭证、漏传请求号或提交内容与凭证不符，整批返回 HTTP 422 `INSUFFICIENT_EVIDENCE`。若提交与凭证一致，但原单的模型、用量或请求号不符，仅对应行返回 `conflict` 和 `PROVIDER_MISMATCH`。
+2. 另一名复核人 `checker` 仅可查询和复核。金额相等的新单进入 `pending_review`，估算不同或缺失进入 `difference`。两种状态均须用 `resolve` 明确接受或拒绝。正式模式的 `matched` 表示已核销原单重放。自审、角色越权和单笔核销均返回 HTTP 403 `DENIED`。仅原复核人可按原决定和备注重放，更换复核人、改变决定或备注返回 HTTP 409 `REVISION_CONFLICT`。
+3. 正式批次返回 `importedBy`、`pendingReview`、`supplier`、`account`、`currency`（`CNY`）和原文件摘要 `statementSha256`。每行必须有 `providerRequestId` 和 `reviewedBy`。已接受或拒绝的行须显示与制单人不同的复核人，其他行的复核人为 null。身份、角色和凭证来源均由宿主确定，客户端不得写入请求体。
+
+Go 字段依次为 `ImportedBy`、`PendingReview`、`Supplier`、`Account`、`Currency`、`StatementSHA256`，明细复核人为 `ReviewedBy`。Python 同步和异步客户端使用原 JSON 字段名。旧批次省略上述审计字段，待复核数按零计，仍可自动匹配等额账单。两种模式的批次金额均只统计 `matched` 和 `accepted`，跨批合计请用 `summary`。
 
 ## Verify a checkout
 

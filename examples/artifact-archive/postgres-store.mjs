@@ -1,24 +1,81 @@
+import { constants } from 'node:fs'
+import { lstat, open } from 'node:fs/promises'
+import { isAbsolute } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { AppError } from '@yuhangwu97/dsh-app-sdk/app'
-import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
+import { AppError, z } from '@yuhangwu97/dsh-app-sdk/app'
+import { postgresCheckpointStore, postgresHaPool } from '@yuhangwu97/dsh-app-sdk/postgres'
+
+const nodeName = z.string().regex(/^[a-z][a-z0-9_]{0,62}$/)
+const haConfig = z.strictObject({
+  nodes: z.record(nodeName, z.string().max(253).regex(/^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*$/)),
+  authorityFile: z.string().refine(isAbsolute),
+})
+const route = z.strictObject({
+  epoch: z.int().positive(), primary: nodeName, standby: nodeName, expiresAt: z.iso.datetime({ offset: true }),
+})
+
+// Exercise only. Mount a trusted directory read-only and have the controller
+// atomically rename each lease into place after fencing. Never cache a lease.
+async function localAuthority({ authorityFile, nodes }) {
+  const file = await open(authorityFile, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+  let lease
+  try {
+    const info = await file.stat({ bigint: true })
+    if (!info.isFile() || (info.mode & 0o022n) || info.size > 4096n) return null
+    const bytes = Buffer.alloc(4097)
+    const { bytesRead } = await file.read(bytes, 0, bytes.length, 0)
+    const current = await lstat(authorityFile, { bigint: true })
+    if (BigInt(bytesRead) !== info.size || current.dev !== info.dev || current.ino !== info.ino ||
+        current.ctimeNs !== info.ctimeNs) return null
+    const source = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, bytesRead))
+    // Exactly four scalar members, with no shadowed duplicate keys.
+    if (source.match(/"(?:[^"\\]|\\.)*"\s*:/g)?.length !== 4) return null
+    lease = route.parse(JSON.parse(source))
+  } finally {
+    await file.close()
+  }
+  if (!(Date.parse(lease.expiresAt) > Date.now()) ||
+      !Object.hasOwn(nodes, lease.primary) || !Object.hasOwn(nodes, lease.standby)) return null
+  return lease
+}
+
+function routedPool(connectionString, raw, createPool) {
+  const config = haConfig.parse(raw)
+  const entries = Object.entries(config.nodes)
+  const url = new URL(connectionString)
+  if (entries.length < 2 || new Set(Object.values(config.nodes)).size !== entries.length ||
+      url.searchParams.has('host') || url.searchParams.has('hostaddr')) throw new AppError('INVALID_INPUT')
+  const nodes = Object.fromEntries(entries.map(([name, host]) => {
+    url.hostname = host
+    if (url.hostname !== host) throw new AppError('INVALID_INPUT')
+    return [name, createPool(url.href)]
+  }))
+  const pool = postgresHaPool({ nodes, authority: () => localAuthority(config) })
+  return { connect: pool.connect, end: () => Promise.all(Object.values(nodes).map(node => node.end())) }
+}
 
 // Loaded only for the PostgreSQL registry example. The workflow login must be
 // bound to this tenant. No schema-owner credentials or local SQLite fallback.
-export async function openPostgresArchive({ connectionString, tenant, target, nodeId }) {
-  let pool
+export async function openPostgresArchive({ connectionString, tenant, target, nodeId, ha }) {
+  const opened = []
   try {
     const { Pool } = await import('pg')
-    pool = new Pool({ connectionString, max: 8, connectionTimeoutMillis: 5000, statement_timeout: 10000,
-      application_name: 'dsh-archive-' + nodeId })
-    pool.on('error', () => console.error('[archive] Database connection closed'))
+    function createPool(url) {
+      const pool = new Pool({ connectionString: url, max: 8, connectionTimeoutMillis: 5000, statement_timeout: 10000,
+        application_name: 'dsh-archive-' + nodeId })
+      pool.on('error', () => console.error('[archive] Database connection closed'))
+      opened.push(pool)
+      return pool
+    }
+    const pool = ha === undefined ? createPool(connectionString) : routedPool(connectionString, ha, createPool)
     const store = postgresCheckpointStore({ tenant, pool })
     const key = 'artifact-archive.registry-target.v1'
     if (!await store.compareAndSwap(key, null, target) && await store.read(key) !== target)
       throw new AppError('REVISION_CONFLICT')
     return { store, pool, records: postgresRecords(store, target, nodeId) }
   } catch {
-    await pool?.end().catch(() => {})
-    throw Error('Check pg installation, PostgreSQL workflow binding and archive target')
+    await Promise.allSettled(opened.map(pool => pool.end()))
+    throw Error('Check pg installation, PostgreSQL workflow binding, HA route and archive target')
   }
 }
 
