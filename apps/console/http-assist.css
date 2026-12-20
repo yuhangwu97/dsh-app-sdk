@@ -27,3 +27,9 @@
 .ha .cx-live-message{overflow-wrap:anywhere}
 @media(max-height:760px){.ha .sheet{padding:14px 22px}.ha .field{margin:6px 0}.ha-step{padding:6px 12px}.ha-links,.ha-model,.ha-notes{margin:6px 0;padding:5px 10px}.ha-footer{margin-top:6px;padding:6px 0}}
 @media(max-width:560px){.ha .sheet{padding:16px}.ha .ha-step{padding:9px;gap:5px;grid-template-columns:22px minmax(0,1fr)}.ha-step>small{grid-column:2;justify-self:start}.ha-footer button{width:100%}}
+.ha-url{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end}
+.ha-url .field{margin-bottom:0}
+.ha .ha-url+small{margin-top:5px}
+.ha .ha-step code{display:block}
+.ha .ha-step details,.ha-model summary,.ha-notes summary{cursor:pointer}
+@media(max-width:560px){.ha-url{grid-template-columns:minmax(0,1fr)}}

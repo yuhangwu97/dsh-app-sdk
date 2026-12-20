@@ -64,7 +64,20 @@ function ticketDetails() {
   }
 }
 
+function crossSystemTickets() {
+  const plan = ticketDetails()
+  const list = plan.steps[1]
+  // The separate ticketing API accepts only the customer ID and the caller's identity.
+  list.service = 'service2'
+  list.params = list.params.filter(p => p.in === 'path' || p.from === 'previous')
+  list.outputs = [output('id'), output('status'), output('priority'), output('customerId')]
+  plan.request.service = 'service2'
+  delete plan.request.when
+  return plan
+}
+
 export const httpTemplates = [
+  template('crm_tickets', '跨系统客户工单', '客户服务', '主系统查询当前客户，系统 2 按客户编号查工单，再逐条读取详情。请分别选择两套系统的凭据。', crossSystemTickets()),
   template('ticket_details', '工单分级处理', '客户服务', '查当前客户 → 筛选工单列表 → 逐单按优先级选择详情接口。留空查看两种通道。', ticketDetails()),
   template('tickets', '工单列表', '客户服务', '按状态和优先级筛选本人记录。可试填 open 和 high。', tickets()),
   template('customer_tickets', '客户工单联查', '客户服务', '先查本人当前客户，再按客户编号、状态和优先级查询工单。', tickets(true)),

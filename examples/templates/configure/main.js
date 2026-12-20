@@ -50,8 +50,12 @@ function profile() {
     fail('请填写两个不同的本机端口，范围为 1024–65535。')
   const connectorOrigins = [...new Set(value('connectorOrigins').split(/\s+/).filter(Boolean))]
   if (connectorOrigins.length > 64 || connectorOrigins.some(url => !url.startsWith('https://') ||
-      URL.parse(url)?.origin !== url || url === 'https://example.invalid'))
+      URL.parse(url)?.origin !== url || /(^|\.)example\.invalid\.?$/.test(new URL(url).hostname)))
     fail('请填写最多 64 个 HTTPS 来源，不含路径、末尾斜杠或演示域名。')
+  const connectorDocumentOrigins = [...new Set(value('connectorDocumentOrigins').split(/\s+/).filter(Boolean))]
+  if (connectorDocumentOrigins.length > 64 || connectorDocumentOrigins.some(url =>
+      !url.startsWith('https://') || URL.parse(url)?.origin !== url || url.length > 2048))
+    fail('文档站点最多 64 个，请填写 HTTPS 来源，不含路径或末尾斜杠。')
   const connectorIssuers = value('connectorIssuers').split(/\r?\n/).filter(s => s.trim()).map(line => {
     const [origin, endpoint, extra] = line.trim().split(/\s+/)
     const parsed = endpoint && URL.parse(endpoint)
@@ -62,7 +66,7 @@ function profile() {
     return { origin, endpoint }
   })
   if (connectorIssuers.length > 64) fail('最多允许 64 个换票地址。')
-  const data = { mode, port, appPort, tenant, admin, origin: '', publishOrigin: '', connectorOrigins, connectorIssuers }
+  const data = { mode, port, appPort, tenant, admin, origin: '', publishOrigin: '', connectorOrigins, connectorDocumentOrigins, connectorIssuers }
   if (mode === 'production') {
     data.origin = value('origin')
     data.publishOrigin = value('publishOrigin')
@@ -167,6 +171,7 @@ function review(data, { source, route, connector, budget }) {
     ['业务接入', data.onlineOnly ? '部署后在线配置认证和业务接口' : connector ? connector.name + ' · connector-' + connector.id + ' · ' + connector.grants[0].ids.length + ' 张授权单据' : '未启用'],
     connector && ['业务系统', connector.baseURL + ' · ' + (connector.authHeader || 'Bearer')],
     data.hosts?.length && ['在线连接器许可来源', data.hosts.join('、')],
+    data.documentHosts?.length && ['文档网址许可来源', data.documentHosts.join('、')],
     data.issuers?.length && ['独立令牌服务', data.issuers.map(r => r.origin + ' → ' + r.endpoint).join('、')],
     connector?.operationId && ['读取接口', 'GET ' + Object.keys(connector.spec.paths)[0] + ' · ' + connector.operationId],
     connector?.owner && ['归属字段', '企业 ' + connector.owner.tenant + ' · 员工 ' + connector.owner.user + ' · 单号 ' + connector.owner.id],

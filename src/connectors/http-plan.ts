@@ -16,7 +16,14 @@ function validPath(path: string, depth: number) {
 const field = z.string().max(128).refine(s => validPath(s, 5))
 const route = z.string().max(2048).regex(/^\//)
 const text = z.string().min(1).max(4096).refine(s => !!s.trim() && !/[\p{Cc}\p{Surrogate}]/u.test(s))
+// An unbound document/template may refer to a slot, never a URL or a credential.
+export const httpServiceId = z.string().regex(/^service[2-6]$/)
+export const demoHttpOrigins = Object.freeze(['https://example.invalid', 'https://crm.example.invalid', 'https://tickets.example.invalid'])
+export function isDemoHttpHost(url: URL) {
+  return /(^|\.)example\.invalid\.?$/.test(url.hostname)
+}
 const step = z.strictObject({
+  service: httpServiceId.optional(),
   method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
   path: route,
   when: z.strictObject({
@@ -42,12 +49,9 @@ type Inputs = Record<string, Scalar>
 type Row = Record<string, unknown>
 type Stage = 'before' | 'request' | 'receipt'
 
-export type HttpStepReport = { step: number; calls: number; filtered: number; alternate: number; records: number }
+export type HttpStepReport = { step: number; service?: string; calls: number; filtered: number; alternate: number; records: number }
 
-export interface HttpPlanContext {
-  /** No URLs, credentials, arguments or business data enter diagnostics. */
-  trace?: HttpStepReport[]
-  principal: Principal
+export type HttpConnection = {
   baseURL: string
   token: string
   authHeader?: string
@@ -55,6 +59,14 @@ export interface HttpPlanContext {
   authorizeHttp?: (request: {
     method: string; url: URL; headers: Headers; body?: string; signal: AbortSignal
   }) => Promise<() => void>
+}
+
+export interface HttpPlanContext extends HttpConnection {
+  /** No URLs, credentials, arguments or business data enter diagnostics. */
+  trace?: HttpStepReport[]
+  principal: Principal
+  /** Host-owned bindings only. A missing slot must never inherit the main credential. */
+  services?: ReadonlyMap<string, HttpConnection>
   signal: AbortSignal
   checkAccess(): Promise<void>
   authorize(id: string): boolean | Promise<boolean>
@@ -182,13 +194,14 @@ export const httpPlan = planShape.refine(plan => {
   const inputs = new Map<string, Param['type']>()
   // Never allow a live read, condition or implicit repetition to change an approved write.
   if (request.method !== 'GET') {
-    return !before && !steps && !!receiptPath &&
+    return !before && !steps && !request.service && !!receiptPath &&
       validRoute(receiptPath, ['tenantId', 'userId', 'runId', 'idempotencyKey'], true) &&
       validStep(request, inputs)
   }
   if (receiptPath !== undefined || (before && (steps || before.list)) ||
       (steps && steps.filter(s => s.list).length > 1)) return false
-  return httpSteps(plan).every((s, i, all) => s.method === 'GET' && validStep(s, inputs, all[i - 1]))
+  const chain = httpSteps(plan)
+  return chain.some(s => !s.service) && chain.every((s, i, all) => s.method === 'GET' && validStep(s, inputs, all[i - 1]))
 })
 
 export function parseHttpInputs(plan: HttpPlan, input: unknown): Inputs {
@@ -297,10 +310,11 @@ function receipt(path: string, { principal, write }: HttpPlanContext) {
     headers: new Headers({ accept: 'application/json' }), body: {} }
 }
 
-async function send(stage: Stage, operation: Step, index: number, base: string,
+async function send(stage: Stage, operation: Step, index: number, connection: HttpConnection,
   req: ReturnType<typeof build> | ReturnType<typeof receipt>,
   input: Inputs, ctx: HttpPlanContext, signal: AbortSignal) {
-  const { write, authHeader, token } = ctx
+  const { write } = ctx
+  const { baseURL: base, authHeader, token, authorizeHttp } = connection
   const { headers, method, query, params } = req
   const path = req.path.replace(/\{([^}]+)\}/g, (_, key: string) => String((req.pathParams as Inputs)[key]))
   const url = new URL(base + path)
@@ -319,8 +333,8 @@ async function send(stage: Stage, operation: Step, index: number, base: string,
     step: stage, operation: structuredClone(operation), index, method, path, params, input: { ...input },
   })
   let invalidate: (() => void) | undefined
-  if (ctx.authorizeHttp !== undefined) {
-    invalidate = await ctx.authorizeHttp({ method, url: new URL(url), headers, body, signal })
+  if (authorizeHttp !== undefined) {
+    invalidate = await authorizeHttp({ method, url: new URL(url), headers, body, signal })
     if (typeof invalidate !== 'function') deny()
     // A token exchange may outlive the release or the employee's grant.
     await ctx.checkAccess()
@@ -425,12 +439,20 @@ export async function runHttpPlan(plan: HttpPlan, input: unknown, ctx: HttpPlanC
       typeof ctx.authorize !== 'function' || typeof ctx.checkAccess !== 'function') deny()
   if ((request.method !== 'GET') !== !!write || (write && (typeof write.lookup !== 'boolean' ||
       !idInput.safeParse(write.runId).success || !idInput.safeParse(write.idempotencyKey).success))) deny()
-  const base = endpoint(ctx.baseURL)
-  if (!base.startsWith('https://') || (demo !== undefined
-    ? typeof demo !== 'function' || base !== 'https://example.invalid'
-    : new URL(base).hostname === 'example.invalid')) deny()
-
   const steps = httpSteps(parsed.data)
+  const required = new Set(steps.flatMap(s => s.service ? [s.service] : []))
+  if ((ctx.services?.size ?? 0) !== required.size) deny()
+  // Snapshot every destination before any I/O, including targets of conditional steps.
+  const connections = steps.map(({ service }): HttpConnection => {
+    const target = service ? ctx.services?.get(service) : ctx
+    if (!target) deny()
+    const baseURL = endpoint(target.baseURL)
+    if (!baseURL.startsWith('https://') || (demo !== undefined
+      ? typeof demo !== 'function' || !demoHttpOrigins.includes(baseURL)
+      : isDemoHttpHost(new URL(baseURL)))) deny()
+    const { token, authHeader, authorizeHttp } = target
+    return { baseURL, token, authHeader, authorizeHttp }
+  })
   const result = await bounded<Row[] | typeof failedReceipt>(ctx.signal, 10000, async signal => {
     let remaining = 24
     let rows: Row[] = []
@@ -438,7 +460,7 @@ export async function runHttpPlan(plan: HttpPlan, input: unknown, ctx: HttpPlanC
       const stage = index < steps.length - 1 ? 'before' : write?.lookup ? 'receipt' : 'request'
       // Resolve the entire branch set before issuing any calls for this step.
       // Previous rows include only projected fields, never a raw API response.
-      const report = { step: index + 1, calls: 0, filtered: 0, alternate: 0, records: 0 }
+      const report = { step: index + 1, ...(s.service && { service: s.service }), calls: 0, filtered: 0, alternate: 0, records: 0 }
       ctx.trace?.push(report)
       const calls = []
       for (const previous of index === 0 ? [undefined] : rows) {
@@ -457,7 +479,7 @@ export async function runHttpPlan(plan: HttpPlan, input: unknown, ctx: HttpPlanC
         if (req.id !== undefined && await ctx.authorize(req.id) !== true) deny()
         // A receipt lookup must never fall back to the original write.
         const target = stage === 'receipt' ? receipt(receiptPath!, ctx) : req
-        const raw = await send(stage, operation, index, base, target, values, ctx, signal)
+        const raw = await send(stage, operation, index, connections[index], target, values, ctx, signal)
         report.calls++
         signal.throwIfAborted()
         const batch = await project(raw, operation, req.id, ctx, signal)

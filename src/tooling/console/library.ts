@@ -66,16 +66,23 @@ function segments(markdown: string) {
 
 // Share a bounded number of parser slots across tenants in this process.
 const parsing = new Set<string>()
-async function extract(tenant: string, filename: string, base64: string, caller?: AbortSignal) {
-  const data = Buffer.from(base64, 'base64')
-  if (!data.length || data.length > maxFile || data.toString('base64') !== base64)
+type DocumentJob = { filename: string; base64: string; connector?: boolean } | { html: string }
+function workerInput(job: DocumentJob) {
+  if ('html' in job) return job
+  const data = Buffer.from(job.base64, 'base64')
+  const limit = job.connector ? 10 * 1024 * 1024 : maxFile
+  if (!data.length || data.length > limit || data.toString('base64') !== job.base64)
     throw new AppError('INVALID_INPUT')
+  return { filename: job.filename, data, connector: job.connector }
+}
+
+export async function parseDocumentInWorker(tenant: string, job: DocumentJob, caller?: AbortSignal) {
   if (parsing.has(tenant) || parsing.size >= 2) throw new AppError('TENANT_BUSY')
   if (caller?.aborted) throw new AppError('ABORTED')
   const deadline = AbortSignal.timeout(30000)
   const signal = caller ? AbortSignal.any([caller, deadline]) : deadline
   const worker = new Worker(new URL('./imports.js', import.meta.url), {
-    workerData: { filename, data }, execArgv: [], env: {},
+    workerData: workerInput(job), execArgv: [], env: {},
     resourceLimits: { maxOldGenerationSizeMb: 128 },
   })
   parsing.add(tenant)
@@ -84,6 +91,7 @@ async function extract(tenant: string, filename: string, base64: string, caller?
       const fail = () => reject(new AppError('INVALID_INPUT'))
       worker.once('message', message => {
         if (message?.code === 'NOT_CONFIGURED') reject(new AppError('NOT_CONFIGURED'))
+        else if (message?.code === 'QUOTA_EXCEEDED') reject(new AppError('QUOTA_EXCEEDED'))
         else if (typeof message?.markdown === 'string') resolve(message.markdown)
         else fail()
       })
@@ -91,6 +99,7 @@ async function extract(tenant: string, filename: string, base64: string, caller?
       worker.once('exit', fail)
       signal.addEventListener('abort', () => reject(new AppError('ABORTED')), { once: true })
     })
+    if ('html' in job || job.connector) return value
     if (Buffer.byteLength(value) > 32768) throw new AppError('QUOTA_EXCEEDED')
     if (!markdown.safeParse(value).success) throw new AppError('INVALID_INPUT')
     return value
@@ -176,7 +185,7 @@ export async function inspectLibrary(
     const doc = cmd.compare && data.library.documents.find(d => d.id === cmd.compare?.id)
     if (cmd.compare && doc?.revision !== cmd.compare.expectedRevision) throw new AppError('REVISION_CONFLICT')
     const text = cmd.type === 'preview' ? cmd.markdown :
-      await extract(data.tenant, cmd.filename, cmd.base64, signal)
+      await parseDocumentInWorker(data.tenant, cmd, signal)
     const passages = segments(text)
     return { version: data.version, passages, ...(doc && { delta: changes(doc, passages) }),
       ...(cmd.type === 'extract' && { markdown: text }) }

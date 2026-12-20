@@ -68,6 +68,8 @@
           </div>
           <details id="trusted"><summary>在线连接器可访问的业务域名</summary>
             <label>额外许可来源（每行一个 HTTPS 来源）<textarea id="connectorOrigins" rows="2" placeholder="https://crm.example.org"></textarea></label>
+            <label>文档网址许可来源（可选，每行一个 HTTPS 来源）<textarea id="connectorDocumentOrigins" rows="2" placeholder="https://docs.example.org"></textarea></label>
+            <p class="hint">仅用于匿名读取接口文档。请填可信的文档站点，不含路径，留空时只允许上传或粘贴。不会向文档站点发送业务凭据。</p>
             <label>独立 OAuth2 服务（可选）<textarea id="connectorIssuers" rows="2" placeholder="https://crm.example.org https://id.example.org/oauth/token"></textarea></label>
             <p class="hint">首次配置时，若令牌服务在其他域名，每行填一个已许可的业务来源和一个完整令牌地址，中间用空格分隔。令牌服务只接收换票请求。后续增删许可配对需更新宿主配置。</p>
             <p class="hint">当前向导配置的 OpenAPI 业务域名自动加入。上线后管理员可在许可范围内在线调整接口、映射、权限和凭据。扩展网络范围需单独更新宿主配置。</p>

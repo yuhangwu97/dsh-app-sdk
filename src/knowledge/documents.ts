@@ -69,28 +69,34 @@ async function pdfText(data: Uint8Array, append: (body: string, title: string) =
 
 /** Extract text from a trusted document. This is neither a sandbox nor an HTML sanitizer. */
 export async function documentToMarkdown(file: DocumentSource): Promise<string> {
+  return extractDocumentText(file, false)
+}
+
+/** Internal variant for interface documents. Keep code fences and Word parameter rows intact. */
+export async function extractDocumentText(file: DocumentSource, connector: boolean): Promise<string> {
   const parsed = source.safeParse(file)
   if (!parsed.success) invalid()
   const filename = parsed.data.filename.toLowerCase()
   // PDF.js may transfer the backing buffer. Snapshot all bytes before any async work.
   const data = new Uint8Array(parsed.data.data)
   const parts: string[] = []
+  const separator = connector ? '\n' : '\n\n'
   let length = 0
   let heading = ''
   function append(text: string, section = '') {
     // A literal heading or fence in the source must stay part of the searchable body.
     if (text.length > maxText) invalid()
-    const body = text
+    const body = connector ? text.replace(/\r\n?/g, '\n').trimEnd() : text
       .split(/[\r\n]+/)
       .map((line) => line.trim())
       .filter(Boolean)
       .join('\n')
       .replace(/^[#`~]/gm, '\\$&')
     if (!body) return
-    const title = section.replace(/\s+/g, ' ').trim()
+    const title = connector ? '' : section.replace(/\s+/g, ' ').trim()
     const prefix = title && title !== heading ? '# ' + title + '\n' : ''
     heading = title
-    length += prefix.length + body.length + (parts.length ? 2 : 0)
+    length += prefix.length + body.length + (parts.length ? separator.length : 0)
     if (length > maxText || parts.length >= 5_000 || body.includes('\0')) invalid()
     parts.push(prefix + body)
   }
@@ -104,14 +110,14 @@ export async function documentToMarkdown(file: DocumentSource): Promise<string> 
       const { officeText } = await import('./document-office.js').catch(() => {
         throw new AppError('NOT_CONFIGURED', 'Install fflate and saxes')
       })
-      officeText(data, filename.endsWith('.docx') ? 'docx' : 'xlsx', append, maxText)
+      officeText(data, filename.endsWith('.docx') ? 'docx' : 'xlsx', append, maxText, connector)
     }
   } catch (error) {
     if (error instanceof AppError) throw error
     invalid()
   }
   if (!parts.length) invalid()
-  return parts.join('\n\n')
+  return parts.join(separator)
 }
 
 /** Write only after successful extraction. The store owns tenant, revision and ACL enforcement. */

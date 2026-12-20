@@ -72,6 +72,22 @@ export function sameService(left, right) {
     sharedOAuth(a.doc, a.security, b.security))
 }
 
+// A document can hint at a service. Only the host's explicit allowlist can enable it.
+export function operationService(op) {
+  const { servers } = evidence.get(op)
+  const url = Array.isArray(servers) && servers.length === 1 && servers[0]?.url
+  if (typeof url !== 'string' || !/^https:\/\/[^\s@?#\\{}]+$/.test(url)) return ''
+  const parsed = URL.parse(url)
+  return parsed && (parsed.href === url || parsed.origin === url) ? parsed.href.replace(/\/$/, '') : ''
+}
+
+export function canChain(left, right) {
+  if (sameService(left, right)) return true
+  if (left.step.method !== 'GET' || right.step.method !== 'GET' || evidence.get(left).doc !== evidence.get(right).doc) return false
+  const a = operationService(left), b = operationService(right)
+  return Boolean(a && b && a !== b)
+}
+
 function linked(source, target) {
   const { operationId, ref } = evidence.get(target)
   return evidence.get(source).links.filter(link => {
@@ -183,7 +199,7 @@ function reason(from, to, row, column, refs) {
 
 function matches(source, target, optional) {
   const from = source.step, to = target.step
-  if (from.method !== 'GET' || to.method !== 'GET' || !sameService(source, target)) return []
+  if (from.method !== 'GET' || to.method !== 'GET' || !canChain(source, target)) return []
   const { types } = evidence.get(source)
   const links = linked(source, target)
   const found = []
@@ -194,6 +210,7 @@ function matches(source, target, optional) {
     for (const [output, column] of from.outputs.entries()) {
       if (row.type !== types[output] && !(row.type === 'number' && types[output] === 'integer')) continue
       const why = reason(from, to, row, column, refs)
+      if (!sameService(source, target) && !refs.length && compact(row.name) === 'id') continue
       if (!why || identity(column.field, from.owner) || identity(column.alias, from.owner) ||
           !safePart(column.alias) || reserved(column.alias) || reserved(column.field)) continue
       found.push({ param, output, why })
@@ -246,6 +263,15 @@ export function compileFlow(operations, target, proposal) {
     throw Error('流程包含无效步骤、未知配置或改变了目标接口。')
   const ops = order.map(i => operations[i])
   const chain = ops.map(op => structuredClone(op.step))
+  const systems = []
+  for (const [i, op] of ops.entries()) {
+    let slot = systems.findIndex(source => sameService(source, op))
+    if (slot === -1) {
+      if (systems.some(source => !canChain(source, op))) throw Error('不同系统必须有唯一的 HTTPS 地址，请分别核对各系统的认证。')
+      slot = systems.push(op) - 1
+    }
+    if (slot) chain[i].service = 'service' + (slot + 1)
+  }
   const request = chain.at(-1)
   if (chain.length > 1 && chain.some(s => s.method !== 'GET')) throw Error('写操作必须独立配置。')
   if (chain.slice(0, -1).filter(s => s.list).length > 1) throw Error('只允许一个前置列表。')
@@ -281,11 +307,11 @@ export function compileFlow(operations, target, proposal) {
     plan.receiptPath = evidence.get(ops[0]).receiptPath ?? ''
     if (plan.receiptPath) links.push('按幂等键核验回执 · GET ' + plan.receiptPath + '，请确认与写入响应结构一致。')
   }
-  return { plan, warnings, links }
+  return { plan, warnings, links, systems }
 }
 
 // Match connector-assist's structural allowlist before any upload. Preserve indices or fail the whole outline.
-const safeLabel = text => safePart(compact(text)) &&
+export const safeLabel = text => safePart(compact(text)) &&
   !/(?:email|phone|mobile|address|idcard|identitynumber|ssn|bankaccount|creditcard|internalnote)/i.test(compact(text)) &&
   !/(?:^sk[-_]|^gh[pousr]_|^eyJ|^[a-f\d-]{32,}$|\d{6}|bearer|oauth|^basic$|signature|clientkey|session|accessticket)/i.test(text)
 

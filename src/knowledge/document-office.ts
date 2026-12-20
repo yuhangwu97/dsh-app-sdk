@@ -43,7 +43,13 @@ function xml(
   parser.write(new TextDecoder('utf-8', { fatal: true }).decode(bytes)).close()
 }
 
-function word(bytes: Uint8Array, append: Append) {
+function word(bytes: Uint8Array, append: Append, tables: boolean) {
+  const rows: string[][] = []
+  function write(text: string) {
+    const row = rows.at(-1)
+    if (!row?.length) return append(text)
+    row[row.length - 1] += ' ' + text
+  }
   let body = false
   let reading = false
   let paragraph = ''
@@ -53,6 +59,12 @@ function word(bytes: Uint8Array, append: Append) {
     (name) => {
       if (name === 'body') body = true
       if (!body) return
+      if (tables && name === 'tr') rows.push([])
+      if (tables && name === 'tc') {
+        const row = rows.at(-1)
+        if (!row || row.length >= 512) malformed()
+        row.push('')
+      }
       if (name === 't') reading = true
       if (name === 'tab') paragraph += '\t'
       if (name === 'br' || name === 'cr') paragraph += '\n'
@@ -61,8 +73,15 @@ function word(bytes: Uint8Array, append: Append) {
       if (name === 't') reading = false
       if (name === 'body') body = false
       if (name === 'p' && body) {
-        append(paragraph)
+        write(paragraph)
         paragraph = ''
+      }
+      if (tables && body && name === 'tr') {
+        const row = rows.pop()
+        if (row?.some((cell) => cell.trim())) {
+          const cells = row.map((cell) => cell.trim().replace(/\s+/g, ' ').replaceAll('|', '\\|'))
+          write('| ' + cells.join(' | ') + ' |')
+        }
       }
     },
     (text) => {
@@ -183,7 +202,9 @@ function spreadsheet(files: Unzipped, append: Append, maxText: number) {
 
 const worksheet = /^xl\/worksheets\/[A-Za-z0-9_-]+\.xml$/
 
-export function officeText(data: Uint8Array, format: 'docx' | 'xlsx', append: Append, maxText: number) {
+export function officeText(
+  data: Uint8Array, format: 'docx' | 'xlsx', append: Append, maxText: number, tables = false,
+) {
   const main = format === 'docx' ? 'word/document.xml' : 'xl/workbook.xml'
   const selected = new Set(['[Content_Types].xml', main])
   if (format === 'xlsx') {
@@ -213,6 +234,6 @@ export function officeText(data: Uint8Array, format: 'docx' | 'xlsx', append: Ap
     }
   })
   if (!found) malformed()
-  if (format === 'docx') word(files[main], append)
+  if (format === 'docx') word(files[main], append, tables)
   else spreadsheet(files, append, maxText)
 }

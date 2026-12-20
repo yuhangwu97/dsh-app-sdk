@@ -2,13 +2,17 @@ import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEq
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
+import { httpServiceId } from '../../connectors/http-plan.js'
 import { safeMappingKey, sensitiveMappingKey } from '../../connectors/openapi.js'
+import { connectorServices } from './connector-sources.js'
 
 const identity = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
 const id = z.string().regex(/^[a-z][a-z0-9_]{0,47}$/).refine(v => v !== 'demo' && safeMappingKey(v))
 const token = z.string().regex(/^[!-~]{1,8192}$/)
+export const serviceTokens = z.record(httpServiceId, z.union([token, z.literal('')]))
 const action = z.union([
-  z.strictObject({ type: z.literal('draft'), id, config: z.unknown(), token: z.union([token, z.literal('')]).optional() }),
+  z.strictObject({ type: z.literal('draft'), id, config: z.unknown(), token: z.union([token, z.literal('')]).optional(),
+    serviceTokens: serviceTokens.optional() }),
   z.strictObject({ type: z.enum(['publish', 'disable', 'rollback', 'discard']), id }),
 ])
 const maxBytes = 128 * 1024
@@ -23,7 +27,7 @@ export const connectorVaultState = z.array(entry).max(48).refine(rows =>
 type State = z.infer<typeof connectorVaultState>
 type Slot = 'draft' | 'live' | 'previous'
 type Config = Record<string, unknown>
-type Snapshot = { config: Config; token: string; revision: string; actor: string; time: number }
+type Snapshot = { config: Config; token: string; serviceTokens?: Record<string, string>; revision: string; actor: string; time: number }
 
 function invalid(): never { throw new AppError('INVALID_INPUT') }
 function conflict(): never { throw new AppError('REVISION_CONFLICT') }
@@ -115,8 +119,8 @@ export function createConnectorVault(tenant: string, master: string) {
   }
 
   function binding(name: string, slot: Slot, encoded: string) {
-    const { config, token, revision } = open(name, slot, encoded)
-    return { config, token, revision }
+    const { config, token, serviceTokens, revision } = open(name, slot, encoded)
+    return { config, token, serviceTokens, revision }
   }
   function active(state?: State) {
     return read(state).flatMap(row => row.live ? [binding(row.id, 'live', row.live)] : [])
@@ -141,20 +145,32 @@ export function createConnectorVault(tenant: string, master: string) {
     const stamp = { revision: randomBytes(12).toString('hex'), time: Date.now(), actor }
     if (cmd.type === 'draft') {
       const config = configuration(cmd.config, name)
-      let secret = cmd.token
-      if (!secret) {
-        const from = row.draft ? 'draft' : 'live'
-        const encoded = row[from]
-        if (!encoded) invalid()
-        const prior = open(name, from, encoded)
-        if (prior.config.baseURL !== config.baseURL || prior.config.sourceId !== config.sourceId ||
-            !isDeepStrictEqual(prior.config.profile, config.profile) ||
-            String(prior.config.authHeader).toLowerCase() !== String(config.authHeader).toLowerCase()) invalid()
-        secret = prior.token
+      const services = connectorServices.safeParse(config.services ?? [])
+      if (!services.success || Object.keys(cmd.serviceTokens ?? {}).some(key => !services.data.some(s => s.id === key))) invalid()
+      const from = row.draft ? 'draft' : 'live'
+      const encoded = row[from]
+      const prior = encoded ? open(name, from, encoded) : undefined
+      function checked(secret: string | undefined) {
+        if (!secret || (/^[a-f0-9]{64}$/i.test(secret) && timingSafeEqual(root, Buffer.from(secret, 'hex')))) invalid()
+        checkJson(config, secret)
+        return secret
       }
-      if (/^[a-f0-9]{64}$/i.test(secret) && timingSafeEqual(root, Buffer.from(secret, 'hex'))) invalid()
-      checkJson(config, secret)
-      row.draft = seal(name, 'draft', { config, token: secret, ...stamp })
+      if (!cmd.token && (!prior || prior.config.baseURL !== config.baseURL || prior.config.sourceId !== config.sourceId ||
+          !isDeepStrictEqual(prior.config.profile, config.profile) ||
+          String(prior.config.authHeader).toLowerCase() !== String(config.authHeader).toLowerCase())) invalid()
+      const main = checked(cmd.token || prior?.token)
+      const previous = connectorServices.safeParse(prior?.config.services ?? [])
+      if (!previous.success) invalid()
+      const extras: Record<string, string> = {}
+      for (const service of services.data) {
+        // Reordering steps cannot move credentials between slots. Changing a host,
+        // base path, auth scheme or credential source requires an explicit new value.
+        const supplied = cmd.serviceTokens?.[service.id]
+        if (!supplied && !isDeepStrictEqual(previous.data.find(s => s.id === service.id), service)) invalid()
+        extras[service.id] = checked(supplied || prior?.serviceTokens?.[service.id])
+      }
+      row.draft = seal(name, 'draft', { config, token: main,
+        ...(services.data.length && { serviceTokens: extras }), ...stamp })
     } else if (cmd.type === 'discard') {
       if (!row.draft) conflict()
       delete row.draft

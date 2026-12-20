@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { createStudioQueue, type StudioQueue } from './queue.js'
 import { studioMetrics } from './operations.js'
 import { ProbeStepError } from './connector-http.js'
+import { readConnectorDocument } from './connector-document.js'
 import { designConnector } from './connector-design.js'
 import { createStudioScheduler, type StudioScheduler } from './schedules.js'
 import { once } from 'node:events'
@@ -101,6 +102,11 @@ const files = new Map([
   ['/connector-review.js', ['connector-review.js', 'text/javascript']],
   ['/http-designer.js', ['http-designer.js', 'text/javascript']],
   ['/http-auth.js', ['http-auth.js', 'text/javascript']],
+  ['/http-services.js', ['http-services.js', 'text/javascript']],
+  ['/http-canvas.js', ['http-canvas.js', 'text/javascript']],
+  ['/http-recognize.js', ['http-recognize.js', 'text/javascript']],
+  ['/cross-system.md', ['../../examples/templates/config-examples/cross-system.md', 'text/plain']],
+  ['/http-irregular.js', ['http-irregular.js', 'text/javascript']],
   ['/http-planner.js', ['http-planner.js', 'text/javascript']],
   ['/http-document.js', ['http-document.js', 'text/javascript']],
   ['/http-assist.js', ['http-assist.js', 'text/javascript']],
@@ -194,7 +200,8 @@ function handler(
       const queue = req.url === '/api/queue' && req.method === 'POST'
       const metrics = req.url === '/api/observability' && req.method === 'POST'
       const management = req.url === '/api/connectors' && req.method === 'POST'
-      const design = management || (req.url === '/api/connector-design' && req.method === 'POST')
+      const document = req.url === '/api/connector-document' && req.method === 'POST'
+      const design = management || document || (req.url === '/api/connector-design' && req.method === 'POST')
       const budget = req.url === '/api/budget' && req.method === 'POST'
       if (!design && !budget && !metrics && !queue && !fileImport && !schedule && !keys && !write && !run && !inspect && !offers && !models && !evaluations && !(req.url === '/api/state' && req.method === 'GET'))
         return reply(404, { code: 'NOT_FOUND' })
@@ -203,7 +210,7 @@ function handler(
         ? authHeaders[0].match(/^Bearer ([a-zA-Z0-9._~+/-]{1,8192}=*)$/i)?.[1]
         : undefined
       if (!token || token.startsWith(keyPrefix)) return reply(401, { code: 'DENIED' })
-      const deadline = AbortSignal.timeout(evaluations ? 125000 : write ? 190000 : schedule || inspect || fileImport ? 65000 : 15000)
+      const deadline = AbortSignal.timeout(evaluations ? 125000 : write ? 190000 : schedule || inspect || fileImport || document ? 65000 : 15000)
       const controller = new AbortController()
       let signal = AbortSignal.any([deadline, controller.signal])
       res.on('close', () => controller.abort())
@@ -232,13 +239,17 @@ function handler(
           throw new AppError('DENIED')
       }
       if (budget || design) {
-        if ((await admin.view(who)).role !== 'admin') throw new AppError('DENIED')
-        const input = await body(req, design ? 2 * 1024 * 1024 : 65536)
+        const snapshot = await admin.view(who)
+        if (snapshot.role !== 'admin' || (design && req.headers.origin !== origin)) throw new AppError('DENIED')
+        if (document && snapshot.policy.paused) throw new AppError('DENIED')
+        const input = await body(req, document ? 14 * 1024 * 1024 : design ? 2 * 1024 * 1024 : 65536)
         if (!input || typeof input !== 'object' || Array.isArray(input)) throw new AppError('INVALID_INPUT')
         let result
         if (design) {
-          if (req.headers.origin !== origin) throw new AppError('DENIED')
-          if (management) result = await admin.manageConnector(who, input, guard, signal)
+          if (document) {
+            await guard()
+            result = await readConnectorDocument(input, 'connectorDocumentOrigins' in snapshot ? snapshot.connectorDocumentOrigins : [], signal, who.tenant)
+          } else if (management) result = await admin.manageConnector(who, input, guard, signal)
           else if (input.method === 'httpAssist') {
             signal = AbortSignal.any([AbortSignal.timeout(75_000), controller.signal])
             result = await admin.generateConnector(who, input, guard, signal)

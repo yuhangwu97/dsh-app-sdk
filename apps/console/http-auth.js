@@ -130,7 +130,7 @@ export function authFields({ node, field, button, config, prior, base, id, http,
   const path = input(1024, '/oauth/token')
   const trusted = () => trustedFor(base.value.trim(), issuers)
   const endpoints = node('datalist')
-  endpoints.id = 'cx-oauth-endpoints'
+  endpoints.id = 'cx-oauth-' + crypto.randomUUID()
   path.setAttribute('list', endpoints.id)
   const scope = input(1024, '例如 orders.read tickets.read')
   const mode = node('select', '', new Option('client_secret_basic', 'basic'), new Option('client_secret_post', 'post'))

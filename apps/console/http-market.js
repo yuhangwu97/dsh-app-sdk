@@ -7,15 +7,17 @@ const matches = (values, terms) => {
   return terms.every(term => text.includes(term))
 }
 const stepsOf = plan => [...(plan.steps ?? (plan.before ? [plan.before] : [])), plan.request]
+const systemLabel = step => step.service ? '系统 ' + step.service.slice(-1) : '主系统'
 const format = 'dsh.http-template/1'
 // Reject settings files and literal values locally, before sending the
 // candidate to the workbench. The server still validates the entire plan.
-const fileKeys = new Set(('format name revision plan before steps request receiptPath method path when field op value ' +
+const fileKeys = new Set(('format name revision plan before steps request receiptPath service method path when field op value ' +
   'otherwise params in from type required responsePath list owner tenant user id outputs alias transform').split(' '))
 function readTemplate(document) {
   const data = JSON.parse(document, (_, item) => {
     if (item && typeof item === 'object' && !Array.isArray(item)) {
       if (Object.keys(item).some(key => !fileKeys.has(key))) throw Error('FORMAT')
+      if (Object.hasOwn(item, 'service') && (typeof item.service !== 'string' || !/^service[2-6]$/.test(item.service))) throw Error('FORMAT')
       if (item.value !== undefined && item.value !== '' &&
           (!['previous', 'input'].includes(item.from) || !/^[a-zA-Z_][a-zA-Z0-9_]{0,62}$/.test(item.value)))
         throw Error('LITERAL')
@@ -103,11 +105,14 @@ export function openHttpMarket({ node, button, showDialog, designConnector, appl
     review.setAttribute('aria-label', title)
     const cancel = button('返回', () => review.close(), 'compact')
     const steps = stepsOf(plan)
+    const multi = steps.some(step => step.service)
     const content = box('hm-results')
     for (const [i, step] of steps.entries()) {
       const fixed = step.params.filter(p => p.from === 'constant').map(p => p.in + ' · ' + p.name)
+      const bindings = step.params.filter(p => p.from === 'previous').map(p => p.value + ' → ' + p.in + '.' + p.name)
       content.append(box('hm-step',
-        node('code', '', (i + 1) + '. ' + step.method + ' ' + step.path),
+        node('code', '', (i + 1) + '. ' + (multi ? systemLabel(step) + ' · ' : '') + step.method + ' ' + step.path),
+        bindings.length ? caption('上一步传入 · ' + bindings.join('、')) : null,
         step.when ? caption('条件 · ' + step.when.field + ' ' + step.when.op +
           (step.when.otherwise ? '，否则请求 ' + step.when.otherwise : '，不匹配时跳过')) : null,
         fixed.length ? caption('固定参数 · ' + fixed.join('、')) : null,
@@ -137,7 +142,8 @@ export function openHttpMarket({ node, button, showDialog, designConnector, appl
       ...(matching ? [caption(matching.revision === revision ? '本企业已有同名同版本条目，将另存副本。'
         : '已存在同名的其他版本 ' + matching.revision + '，请核对步骤后另存。')] : []),
       content,
-      box('hm-source', caption('服务地址、凭据、应用绑定和授权范围均须重新配置。'),
+      box('hm-source', caption(multi ? '模板只保留系统编号。请逐个配置地址和凭据，并重新设置应用绑定和授权范围。'
+        : '服务地址、凭据、应用绑定和授权范围均须重新配置。'),
         caption(mode === 'copy' ? '副本会保留固定业务参数与条件值，请在设计器中复核。'
           : '固定参数和条件比较值已清空，使用前须补填。'),
         caption(exporting ? '文件含名称、版本、接口路径和字段映射。请确认其中没有敏感信息，再下载分享。'
@@ -193,7 +199,8 @@ export function openHttpMarket({ node, button, showDialog, designConnector, appl
       box('hm-line', node('span', 'hm-method hm-' + method, method), caption(category),
         node('span', write ? 'hm-review' : 'hm-read', write ? '写入需审批' : steps.length > 1 ? steps.length + ' 步查询' : '只读')),
       node('h3', '', name), viewingPrivate ? caption(template.id) : null,
-      node('p', '', summary), node('code', '', path), actions)
+      node('p', '', summary), steps.some(s => s.service) ? caption(steps.map(systemLabel).join(' → ')) : null,
+      node('code', '', path), actions)
   }
 
   function plugin(row) {
@@ -220,7 +227,7 @@ export function openHttpMarket({ node, button, showDialog, designConnector, appl
       : (viewingPrivate ? local : httpTemplates).filter(({ name, summary, category, id, plan }) =>
         (!scope.value || category === scope.value) &&
         matches([name, summary, category, id, plan.request.method, plan.receiptPath,
-          ...stepsOf(plan).flatMap(s => [s.path, s.when?.otherwise, s.when ? '条件' : '']),
+          ...stepsOf(plan).flatMap(s => [s.path, s.when?.otherwise, s.when ? '条件' : '', s.service ? '跨系统 ' + systemLabel(s) : '主系统']),
           plan.request.method === 'GET' ? '只读查询' : '业务写入 审批', plan.before || plan.steps ? '串联 多步' : ''], terms))
     count.textContent = '共 ' + rows.length + ' 项'
     if (!rows.length) {

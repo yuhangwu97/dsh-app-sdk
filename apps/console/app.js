@@ -285,7 +285,7 @@ async function request(credential, payload, path) {
     body: payload ? JSON.stringify(payload) : undefined,
     signal: AbortSignal.timeout(payload?.method === 'httpAssist' ? 82000 : path === '/api/evaluations' || (path === '/api/models' && payload?.type === 'modelProbe') ? 135000 :
       ['pluginInstall', 'pluginUpgrade'].includes(payload?.type) ? 200000 :
-      ['/api/library/inspect', '/api/library/import', '/api/schedules'].includes(path) ? 70000 : 20000),
+      ['/api/connector-document', '/api/library/inspect', '/api/library/import', '/api/schedules'].includes(path) ? 70000 : 20000),
     cache: 'no-store',
     redirect: 'error',
     credentials: 'same-origin',
@@ -494,7 +494,7 @@ function studioPage(draw, description) {
           })[error.message]
           throw Error((hint ?? '评测操作结果未确认。') + '请按批次 ID 核对操作审计，确认前请勿重发。')
         }
-        if (path === '/api/connectors' || path === '/api/connector-design') throw error
+        if (path === '/api/connectors' || path === '/api/connector-design' || path === '/api/connector-document') throw error
         if (path === '/api/models') {
           const hint = ({
             __proto__: null,
@@ -552,7 +552,7 @@ function studioPage(draw, description) {
       return result
     }
     main.append(heading(title, description), draw({
-      designConnector: query('/api/connector-design'),
+      designConnector: data => query(data?.method === 'httpDocument' ? '/api/connector-document' : '/api/connector-design')(data),
       manageConnector: query('/api/connectors'),
       loadBudget: query('/api/budget'), parseFile: query('/api/library/import'), observe: query('/api/observability'), manageQueue: query('/api/queue'),
       manageSchedule: query('/api/schedules'), manageKey: query('/api/keys'), refresh: () => current === session && load(token),

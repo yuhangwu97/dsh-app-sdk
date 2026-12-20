@@ -139,7 +139,9 @@
     "@deepseek-ai/dsh-llm-pi-ai": "0.2.2-rc.5",
     "@deepseek-ai/dsh-plugin-market-index": "0.2.2-rc.5",
     "@deepseek-ai/dsh-sdk-client": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-tools": "0.2.2-rc.5"
+    "@deepseek-ai/dsh-tool-web": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-web-fetch-http": "0.2.2-rc.5"
   },
   "devDependencies": {
     "@deepseek-ai/dsh-client-ui-chat": "0.2.2-rc.5",

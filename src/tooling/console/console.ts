@@ -293,6 +293,9 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
   }
   const store = options.store
   const control = connectorControl(tenant, options, submitWrite)
+  const connectorDocumentOrigins = valid(z.array(z.string().max(2048).refine(value =>
+    value.startsWith('https://') && URL.parse(value)?.origin === value)).max(64),
+    options.demoConnectors ? [] : options.modelManagement?.connectorDocumentOrigins ?? [])
   const { runtime } = control
 
   // A plugin can enqueue a proposal only for an explicitly published single-action app.
@@ -541,7 +544,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       apps: totals(data),
       runs: role === 'admin' || role === 'auditor' ? data.runs : undefined,
       connectors: role === 'admin' ? runtime(data).connectors.catalog : undefined,
-      ...(role === 'admin' ? control.view(data) : {}),
+      ...(role === 'admin' && { ...control.view(data), connectorDocumentOrigins: [...connectorDocumentOrigins] }),
       ...(role === 'admin' && data.connectorVault && { connectorWrites: await writes.view() }),
       library: role === 'admin' ? { ...data.library, vectors: vectors.info } : undefined,
       ...(hooks.enabled && role === 'admin' ? { webhooks: await hooks.view(data.webhooks) } : {}),
@@ -582,7 +585,11 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         return data
       }
       const snapshot = await checkAccess()
-      const { plugin, app, dryRun, trace } = control.pending(snapshot, cmd.id)
+      const { plugin, app, singleApp, dryRun, trace } = control.pending(snapshot, cmd.id)
+      if (cmd.createApp) {
+        if (!singleApp || cmd.createApp !== app || dryRun || !trace) throw new AppError('INVALID_INPUT')
+        if (snapshot.apps.some(a => a.id === app)) conflict()
+      }
       if (cmd.publishAndActivate && (dryRun || !trace)) throw new AppError('INVALID_INPUT')
       if (dryRun && !snapshot.members.some(m => m.id === cmd.user && m.role === 'member')) deny()
       const value = await plugin.execute({
@@ -595,18 +602,44 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       const count = dryRun ? 0 : Array.isArray(row?.items) ? row.items.length : 1
       const publish = cmd.publishAndActivate && count > 0 && trace?.length &&
         trace.every(step => step.calls > 0 && step.records > 0 && !step.alternate)
-      if (publish && (await writes.view()).some(o => o.id === cmd.id && o.status === 'running'))
+      if (publish && (await writes.view()).some(o => (o.id === cmd.id || o.app === cmd.createApp) && o.status === 'running'))
         throw new AppError('MISSING_RECEIPT')
       const version = await write(who, (data, user) => {
         if (user.role !== 'admin' || data.version !== cmd.version) conflict()
         record(data, user.id, 'connectorProbe', cmd.id)
-        if (publish) changeConnector(data, user, { type: 'publish', id: cmd.id, version: cmd.version, activate: true })
+        if (!publish) return
+        changeConnector(data, user, { type: 'publish', id: cmd.id, version: cmd.version, activate: true })
+        if (cmd.createApp) {
+          // Create only a new, single-connector query in the same versioned write.
+          // Never replace an existing app or publish any of its unrelated draft steps.
+          const item = installConnector(data, user, { id: cmd.createApp, name: plugin.name, budget: 0 }, plugin.id)
+          requireApp(data, item.id)
+          item.release = { steps: item.steps, revision: data.version + 1,
+            grants: runtime(data).studio.dependencies(item.steps, data.studio) }
+          if (!current(data, item, item.release)) deny()
+          record(data, user.id, 'publish', item.id, { revision: item.release.revision })
+        }
       }, guard)
       return { ok: true, version, dryRun, ...(trace?.length && { trace }), count,
-        ...(cmd.publishAndActivate && { activated: Boolean(publish) }) }
+        ...(cmd.publishAndActivate && { activated: Boolean(publish) }), ...(publish && cmd.createApp && { createdApp: cmd.createApp }) }
     }
     const version = await write(who, (data, user) => changeConnector(data, user, cmd), guard)
     return { ok: true, version }
+  }
+
+  function installConnector(data: Data, user: ConsoleMember, app: { id: string; name: string; budget: number }, plugin: string) {
+    requireRunning(data)
+    const { studio, queries, writes } = runtime(data)
+    if (data.apps.some(a => a.id === app.id)) conflict()
+    const scope = queries.get(plugin)
+    if (!scope || (scope !== 'demo' && !scope.includes(app.id))) deny()
+    const steps = [{ kind: 'plugin' as const, plugin, label: writes.has(plugin) ? '申请业务写入' : '查询单据', instruction: '' }]
+    studio.dependencies(steps, data.studio)
+    data.apps.push({ id: app.id, name: app.name, enabled: true, budget: app.budget })
+    const item: Installation = { id: app.id, template: 'connector-lookup', steps }
+    data.studio.installed.push(item)
+    record(data, user.id, 'install', app.id)
+    return item
   }
 
   function changeConnector(data: Data, user: ConsoleMember, cmd: Parameters<typeof control.change>[1]) {
@@ -981,7 +1014,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       (data, user) => {
         if (user.role !== 'admin' && !(user.role === 'reviewer' && cmd.type === 'review')) deny()
         if (data.version !== cmd.version) conflict()
-        const { studio, queries } = runtime(data)
+        const { studio } = runtime(data)
         switch (cmd.type) {
           case 'promptSave':
           case 'promptRestore':
@@ -1147,15 +1180,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
           case 'install': {
             if (data.apps.some(a => a.id === cmd.id)) conflict()
             if (cmd.connector) {
-              requireRunning(data)
-              const scope = queries.get(cmd.connector)
-              if (cmd.template !== 'connector-lookup' || cmd.knowledge || !scope ||
-                (scope !== 'demo' && !scope.includes(cmd.id))) deny()
-              const steps = [{ kind: 'plugin' as const, plugin: cmd.connector, label: runtime(data).writes.has(cmd.connector) ? '申请业务写入' : '查询单据', instruction: '' }]
-              studio.dependencies(steps, data.studio)
-              data.apps.push({ id: cmd.id, name: cmd.name, enabled: true, budget: cmd.budget })
-              data.studio.installed.push({ id: cmd.id, template: cmd.template, steps })
-              record(data, user.id, 'install', cmd.id)
+              if (cmd.template !== 'connector-lookup' || cmd.knowledge) deny()
+              installConnector(data, user, cmd, cmd.connector)
               break
             }
             const template = studio.catalog.find(t => t.id === cmd.template)

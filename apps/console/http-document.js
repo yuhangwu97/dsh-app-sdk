@@ -1,3 +1,4 @@
+import { documentLines, fieldRow, tableSchema } from './http-irregular.js'
 import { identity, methods, safeHeader, safePart, sampleSchema, types } from './http-import.js'
 
 const string = value => typeof value === 'string' ? value : ''
@@ -85,7 +86,11 @@ function* postman(folder, inherited, warnings) {
     let url = string(target) || string(target?.raw)
     if (!url && target?.path) {
       const parts = target.path
-      url = '/' + (Array.isArray(parts) ? parts.map(p => string(p?.value ?? p)).join('/') : string(parts).replace(/^\//, ''))
+      const host = Array.isArray(target.host) ? target.host.join('.') : string(target.host)
+      const port = string(target.port)
+      const base = /^(?:http|https)$/i.test(target.protocol) && /^[\w.-]+$/.test(host) && (!port || /^\d+$/.test(port))
+        ? target.protocol + '://' + host + (port ? ':' + port : '') : ''
+      url = base + '/' + (Array.isArray(parts) ? parts.map(p => string(p?.value ?? p)).join('/') : string(parts).replace(/^\//, ''))
     }
     const body = req.body?.disabled ? null : req.body
     if (body?.mode && body.mode !== 'raw') {
@@ -113,28 +118,22 @@ function* markdown(text) {
   const defaults = { headers: [], auth: {} }
   let current = defaults
   let section = ''
-  let fence = ''
-  const lines = text.split(/\r?\n/)
+  const lines = documentLines(text)
   for (let i = 0; i < lines.length; i++) {
-    const raw = lines[i].trim()
-    const marker = raw.match(/^(?:\x60{3}|~~~)\s*(\w*)/)
-    if (marker) {
-      fence = fence ? '' : /^(?:json|http|text|plaintext)?$/i.test(marker[1]) ? 'data' : 'skip'
-      continue
-    }
-    if (fence === 'skip') continue
-    let line = raw.replace(/^[#>*|\s-]+/, '').replace(/\x60|\*\*/g, '').trim()
+    let line = lines[i]
     const heading = line.match(/^(?:\d+[.)、]\s*)?(?:接口\s*[:：]?\s*)?([a-z]+)\s+((?:\/|https?:\/\/|\{\{[\w.-]+\}\}\/)[^\s|]*)/i)
     if (heading) {
       if (current.url) yield current
-      current = { method: heading[1], url: heading[2], headers: [...defaults.headers], auth: { ...defaults.auth }, queryFields: [] }
+      current = { method: heading[1], url: heading[2], headers: [...defaults.headers], auth: { ...defaults.auth }, queryFields: [], responseFields: [] }
       section = ''
       continue
     }
-    const label = line.match(/^(响应|返回|response|请求体|请求|request(?: body)?|body|query|查询参数|headers?|请求头)(?:\s*(?:参数|示例|样例|数据|body|example|json))?\s*(?:[:：]\s*|$)/i)
+    const label = line.match(/^(响应|返回|出参|response|output|请求体|请求参数|入参|请求|request(?: body| parameters?)?|body|query|查询参数|headers?|请求头)(?:\s*(?:参数|示例|样例|数据|字段|结果|说明|示例值|参数表|字段表|body|example|fields?|parameters?|params?|json))?\s*(?:[:：|]\s*|(?=\[|\{)|$)/i)
     if (label) {
-      section = /^(响应|返回|response)/i.test(label[1]) ? 'response' :
-        /^(header|请求头)/i.test(label[1]) ? 'headers' : /^(query|查询参数)/i.test(label[1]) ? 'query' : 'body'
+      const query = /^(query|查询参数)/i.test(label[1]) || current.method?.toUpperCase() === 'GET' &&
+        /^(请求参数|入参|request parameters?)$/i.test(label[1])
+      section = /^(响应|返回|出参|response|output)/i.test(label[1]) ? 'response' :
+        /^(header|请求头)/i.test(label[1]) ? 'headers' : query ? 'query' : 'body'
       line = line.slice(label[0].length)
     }
     if (current.url && /^[\[{]/.test(line)) {
@@ -154,9 +153,16 @@ function* markdown(text) {
       section = ''
       continue
     }
-    if (section === 'query' && current.url) {
-      const param = line.match(/^([\w-]+)\s*(?:\(|\||:|：|\s)\s*(string|integer|number|boolean)\b(.*)/i)
-      if (param) current.queryFields.push({ key: param[1], type: param[2].toLowerCase(), description: param[3] })
+    const param = current.url && fieldRow(line)
+    if (param) {
+      const location = section === 'response' ? 'response' : param.where || section
+      const fields = location === 'response' ? current.responseFields :
+        location === 'query' ? current.queryFields : ['header', 'headers'].includes(location) ? current.headers : null
+      if (fields) {
+        if (fields.length >= 256) throw Error('字段表过长，请仅保留需要映射的字段。')
+        fields.push(param)
+        continue
+      }
     }
     const header = headerLines(line)[0]
     if (header && (section === 'headers' || /^(?:authorization|x-api-key|x-access-token)$/i.test(header.key))) {
@@ -221,7 +227,10 @@ function operation(request, schemes, warnings) {
     op.requestBody = json(body)
   }
   if (response?.trim()) op.responses['200'] = { description: '成功', ...json(response) }
-  else warnings.add('缺少成功响应样例，请补充含归属字段和业务字段的 JSON。')
+  else if (request.responseFields?.length) {
+    const schema = tableSchema(request.responseFields, warnings)
+    op.responses['200'] = { description: '成功', content: { 'application/json': { schema } } }
+  } else warnings.add('缺少成功响应样例，请补充含归属字段和业务字段的 JSON。')
   return { method: method.toLowerCase(), path, op }
 }
 
@@ -244,15 +253,23 @@ export function normalizeDocument(text) {
     if (!result) continue
     const { method, path, op } = result
     const host = request.url.match(origin)?.[0] ?? ''
-    if (!services.has(host)) services.set(host, services.size + 1)
-    op.servers = [{ url: '/service-' + services.get(host) }]
+    // Retain a canonical HTTPS origin as a local hint only. Host permissions and
+    // credentials come from Studio, never from the imported document.
+    if (/^https?:\/\//i.test(host) && /[@%\p{C}]/u.test(host))
+      throw Error('请先移除地址中的凭据和特殊字符，再导入。')
+    const absolute = /^https:\/\//i.test(host) && !/[{}]/.test(host)
+    const endpoint = absolute ? URL.parse(host) : null
+    if (absolute && !endpoint) throw Error('请核对接口的 HTTPS 地址。')
+    const key = endpoint?.origin ?? host
+    if (!services.has(key)) services.set(key, services.size + 1)
+    op.servers = [{ url: endpoint?.origin ?? '/service-' + services.get(key) }]
     const item = paths[path] ??= {}
     if (item[method]) throw Error('同一个方法和路径存在多个定义，请保留一份再导入。')
     if (++count > 500) throw Error('请将文档精简到 500 个操作以内。')
     item[method] = op
   }
   if (!count) throw Error('未识别到接口。请按 GET /tickets/{id} 这样的格式逐行写出方法和路径，再附 JSON 响应示例。')
-  if (services.size > 1) warnings.add('文档包含多个服务或地址变量，仅推断同一来源内的依赖。请分别核对服务地址。')
+  if (services.size > 1) warnings.add('文档包含多个服务或地址变量，请分别核对服务地址、凭据和跨系统字段映射。')
   const doc = { openapi: '3.0.3', paths, components: { securitySchemes } }
   return { doc, format: source ? 'Postman' : 'Markdown / 文本', warnings: [...warnings] }
 }

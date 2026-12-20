@@ -2,17 +2,25 @@ import { isDeepStrictEqual } from 'node:util'
 import type { CredentialProvider } from '@deepseek-ai/dsh-credentials'
 import { z } from 'zod'
 import { invalid } from '../../connectors/base.js'
+import { httpServiceId } from '../../connectors/http-plan.js'
 import { AppError } from '../../contracts/errors.js'
 import { requireDsh } from '../../runtime/dsh-dependencies.js'
 import { connectorProfile, type ConnectorProfile } from './connector-auth.js'
 import { connectorAuthHeader } from './connector-policy.js'
 
 export const sourceId = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
+export const connectionFields = {
+  baseURL: z.string().url().max(2048).regex(/^https:\/\/(?!\/)[^\\\s@?#\p{C}]+$/u),
+  profile: connectorProfile.optional(), authHeader: connectorAuthHeader,
+}
+export const connectorServices = z.array(z.strictObject({
+  id: httpServiceId, ...connectionFields, sourceId: sourceId.optional(),
+}).refine(s => !s.profile || !s.authHeader)).max(5).refine(items => new Set(items.map(s => s.id)).size === items.length)
+
 const grant = z.strictObject({
   alias: sourceId, ref: z.string().min(1).max(256),
   connectors: z.array(z.string().regex(/^[a-z][a-z0-9_]{0,47}$/)).min(1).max(48),
-  baseURL: z.string().url().max(2048).regex(/^https:\/\/[^\\\s@?#]+$/),
-  profile: connectorProfile.optional(), authHeader: connectorAuthHeader,
+  ...connectionFields,
 }).refine(g => !g.profile || !g.authHeader)
 
 export interface ConnectorSources {

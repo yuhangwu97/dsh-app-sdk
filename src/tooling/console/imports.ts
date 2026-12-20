@@ -2,15 +2,17 @@
 // request loop. It is not an untrusted-file sandbox.
 import { parentPort, workerData } from 'node:worker_threads'
 import { AppError } from '../../contracts/errors.js'
-import { documentToMarkdown } from '../../knowledge/documents.js'
+import { extractDocumentText } from '../../knowledge/documents.js'
 
 if (parentPort) {
   try {
-    const markdown = await documentToMarkdown(workerData)
+    const markdown = 'html' in workerData
+      ? (await import('./connector-document-html.js')).htmlToMarkdown(workerData.html)
+      : await extractDocumentText({ filename: workerData.filename, data: workerData.data }, workerData.connector === true)
     parentPort.postMessage({ markdown })
   } catch (error) {
-    parentPort.postMessage({
-      code: error instanceof AppError && error.code === 'NOT_CONFIGURED' ? 'NOT_CONFIGURED' : 'INVALID_INPUT',
-    })
+    const code = error instanceof AppError && ['NOT_CONFIGURED', 'QUOTA_EXCEEDED'].includes(error.code)
+      ? error.code : 'INVALID_INPUT'
+    parentPort.postMessage({ code })
   }
 }

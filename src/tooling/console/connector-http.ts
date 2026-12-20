@@ -3,7 +3,7 @@ import type { Principal } from '../../contracts/principal.js'
 import { bounded } from '../../connectors/openapi.js'
 import { invalid } from '../../connectors/base.js'
 import { checkIssuer, httpAuthorization, type ConnectorProfile, type OAuthRoute } from './connector-auth.js'
-import { httpList, httpSteps, httpTargetId, parseHttpInputs, runHttpPlan, type HttpPlan, type HttpPlanContext } from '../../connectors/http-plan.js'
+import { httpList, httpSteps, httpTargetId, parseHttpInputs, runHttpPlan, type HttpConnection, type HttpPlan, type HttpPlanContext } from '../../connectors/http-plan.js'
 import type { StudioContext, StudioPlugin } from './studio.js'
 import type { StudioConnectorListing } from './connectors.js'
 import type { connectorPolicy } from './connector-policy.js'
@@ -12,10 +12,14 @@ export class ProbeStepError extends AppError {
   constructor(error: AppError, readonly step: number) { super(error.code) }
 }
 
-export type HttpBinding = {
-  id: string; name: string; apps: string[]; revision: string; plan: HttpPlan
-  baseURL: string; authHeader?: string; token: string
-  profile?: ConnectorProfile; routes?: readonly OAuthRoute[]; sourceId?: string; resolveSecret?: () => Promise<string>
+export type HttpService = {
+  id: string; baseURL: string; authHeader?: string; token: string
+  profile?: ConnectorProfile; sourceId?: string; resolveSecret?: () => Promise<string>
+}
+
+export type HttpBinding = HttpService & {
+  name: string; apps: string[]; revision: string; plan: HttpPlan
+  routes?: readonly OAuthRoute[]; services?: readonly HttpService[]
   policy: ReturnType<typeof connectorPolicy>
 }
 
@@ -80,15 +84,25 @@ export function httpOperations(demo: boolean, submit: SubmitWrite) {
     }
     await checkAccess()
     signal.throwIfAborted()
-    checkIssuer(row.baseURL, row.profile, row.routes ?? [])
-    const token = row.resolveSecret ? await bounded(signal, 5000, row.resolveSecret) : row.token
-    signal.throwIfAborted()
-    const authorizeHttp = !demo && row.profile ? httpAuthorization({
-      tenant: principal.tenant, id: row.id, revision: row.revision, baseURL: row.baseURL, token, profile: row.profile, routes: row.routes,
-    }) : undefined
+    // Resolve all grants before the first business call. Do not combine headers,
+    // OAuth leases, URLs or credentials from distinct bindings.
+    async function connection(service: HttpService): Promise<HttpConnection> {
+      const { baseURL, profile, authHeader, resolveSecret } = service
+      checkIssuer(baseURL, profile, row.routes ?? [])
+      const token = resolveSecret ? await bounded(signal, 5000, resolveSecret) : service.token
+      signal.throwIfAborted()
+      const authorizeHttp = !demo && profile ? httpAuthorization({
+        tenant: principal.tenant, id: service === row ? row.id : row.id + ':' + service.id,
+        revision: row.revision, baseURL, token, profile, routes: row.routes,
+      }) : undefined
+      return { baseURL, token, authHeader, authorizeHttp }
+    }
+    const extra = row.services ?? []
+    const [primary, ...others] = await Promise.all([row, ...extra].map(connection))
+    const services = new Map(extra.map((service, index) => [service.id, others[index]]))
     return runHttpPlan(row.plan, values, {
-      principal, signal, checkAccess, write, trace, baseURL: row.baseURL, token, authorizeHttp,
-      authHeader: row.authHeader, authorize: id => row.policy.authorize(principal, id),
+      principal, signal, checkAccess, write, trace, ...primary, services,
+      authorize: id => row.policy.authorize(principal, id),
       ...(demo && { demo: simulate }),
     })
   }
@@ -100,8 +114,9 @@ export function httpOperations(demo: boolean, submit: SubmitWrite) {
     const count = httpSteps(plan).length
     const writing = method !== 'GET'
     const fields = formFields(plan).map(field => field.name)
+    const systems = row.services?.length ? (row.services.length + 1) + ' 个服务 · ' : ''
     const summary = writing ? method + ' · 管理员批准后执行，按原请求号核对回执' :
-      (count > 1 ? count + ' 步 GET 查询 · 逐步核验记录归属' : 'GET · 只读查询')
+      (count > 1 ? systems + count + ' 步 GET 查询 · 逐步核验记录归属' : 'GET · 只读查询')
     const entry: StudioPlugin = {
       id: 'connector-' + id, name, version: '1.0.0-' + revision,
       summary, tools: ['http_' + id], refreshOnResume: !writing,

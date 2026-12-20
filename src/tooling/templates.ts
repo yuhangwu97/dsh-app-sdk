@@ -15,6 +15,7 @@ const enterpriseFiles = [
   'configure/preview.js', 'configure/manage.js', 'configure/manage.mjs', 'configure/manual-api.js',
   'config-examples/create-ticket.openapi.yaml',
   'config-examples/tickets.postman_collection.json', 'config-examples/tickets-api.md',
+  'config-examples/cross-system.md', 'config-examples/cross-system.pdf', 'config-examples/cross-system.docx',
   'config-examples/oauth-tickets.openapi.json', 'config-examples/ticket-details.template.json',
   'config-examples/dify.json', 'config-examples/ragflow.json', 'config-examples/claims.json', 'config-examples/access-cases.json',
   'enterprise.md', 'business.mjs', 'handbook.md', 'studio-host.mjs', 'onboarding.mjs',
@@ -42,7 +43,7 @@ async function snapshotRuntime(file: string) {
     'apps/console/connector-review.js',
     'apps/console/http-designer.js',
     'apps/console/http-auth.js',
-    'apps/console/http-planner.js',
+    'apps/console/http-planner.js', 'apps/console/http-services.js', 'apps/console/http-canvas.js', 'apps/console/http-recognize.js', 'apps/console/http-irregular.js',
     'apps/console/http-document.js',
     'apps/console/http-assist.js',
     'apps/console/http-assist.css',
@@ -151,7 +152,7 @@ export async function scaffoldApp(name: string, dir: string) {
     },
     dependencies: { ...(name === 'enterprise' ? { pg: '8.23.1', 'pdfjs-dist': '6.5.438', fflate: '0.8.4', saxes: '6.0.0' } : {}), [sdk]: 'file:./' + archive },
   }
-  const files = [
+  const files: Array<[string, string | Buffer]> = [
     ['app.mjs', await readFile(source, 'utf8')],
     ['package.json', JSON.stringify(pkg, null, 2) + '\n'],
     ['.gitignore', 'node_modules/\n.env*\n.studio/\n'],
@@ -164,7 +165,7 @@ export async function scaffoldApp(name: string, dir: string) {
   if (name === 'enterprise') {
     for (const file of enterpriseFiles) {
       const target = file === 'enterprise.md' ? 'README.md' : file
-      files.push([target, await readFile(new URL(file, source), 'utf8')])
+      files.push([target, await readFile(new URL(file, source))])
     }
     for (const file of workbench) {
       const asset = new URL('../../apps/enterprise-web/' + file, source)

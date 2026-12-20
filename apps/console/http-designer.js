@@ -1,3 +1,4 @@
+import { httpCanvas } from './http-canvas.js'
 import { httpOperations, identity, methods, safeHeader, safePart, sampleFields, suggest, types } from './http-import.js'
 
 const sections = { path: 'Path', query: 'Query', header: 'Header', body: 'Body' }
@@ -175,13 +176,16 @@ function syncPath(step) {
     suggest('path', name)), ...params]
 }
 
-function validate(chain, receiptPath) {
+function validate(chain, receiptPath, systems) {
   const inputs = new Map()
   function verify(step, index) {
     const previous = chain[index - 1]
     const refs = references(step.path)
     if (!validPath(step.path) || new Set(refs).size !== refs.length) throw Error('请检查路径。每个占位符需独占一段且只出现一次。')
     const write = step.method !== 'GET'
+    if (step.service && !Object.hasOwn(systems, step.service)) throw Error('请选择可用的业务系统。')
+    if (write && step.service) throw Error('写操作须在主系统独立配置。')
+    if (!index && chain.every(item => item.service)) throw Error('请至少保留一个使用主系统的查询步骤。')
     if (write && (chain.length > 1 || step.list)) throw Error('写操作仅支持独立请求和单条响应。')
     if (step.list && index < chain.length - 1 && chain.slice(0, index).some(s => s.list))
       throw Error('流程中只允许一个前置步骤返回列表。最后一步仍可返回列表。')
@@ -435,53 +439,80 @@ function conditionEditor(step, previous, changed) {
   return root
 }
 
-function flowTitle(step) {
-  const parts = step.path.split('/').filter(Boolean)
-  return parts.filter(p => !refPattern.test(p)).at(-1) || parts.at(-1) || '待配置'
-}
-
-export function httpDesigner({ root, plan, onChange, onDocument }) {
+export function httpDesigner({ root, plan, onChange, onDocument, services = [], primaryLabel = '主系统', onServicesChange }) {
+  const systems = Object.fromEntries([['', primaryLabel], ...services.map(({ id, label }) => [id, label || id])])
   const area = box('hd')
   const steps = box('hd-stack')
   const notice = note('')
   notice.setAttribute('role', 'status')
   const overview = box('hd-row hd-summary')
-  const outline = box('hd-outline')
   const heading = element('strong', 'hd-kicker')
   const summary = note('')
   const diagnostic = note('')
   diagnostic.setAttribute('role', 'status')
-  const rail = box('hd-flow hd-stack', box('hd-row', heading, summary), outline, diagnostic)
-  let chain, selected, receiptPath, legacy
+  let chain, selected, receiptPath, legacy, lastServices, undoEdit
+  let linking = false
+  const canvas = httpCanvas({
+    element, box, button, note, select, sections, operators, systems,
+    onSelect(i, edge) {
+      linking = edge && !(linking && selected === i)
+      selected = i
+      redraw(false)
+      canvas.focus(selected, linking)
+    },
+    onMove: move,
+    onLink(i, row, alias) {
+      if (alias === undefined) {
+        row.from = 'input'
+        row.value = row.name.replace(/[.-]/g, '_').slice(0, 63)
+      } else {
+        row.from = 'previous'
+        row.value = alias
+        row.required = true
+      }
+      locations.set(chain[i], row.in)
+      notice.textContent = '第 ' + (i + 1) + ' 步 · ' + sections[row.in] + '.' + row.name +
+        (alias ? ' 已绑定上一步的 ' + alias : ' 已改为员工填写')
+      redraw()
+    },
+  })
+  const undo = button('撤销结构调整', () => {
+    if (!undoEdit) return
+    chain = undoEdit.chain
+    selected = undoEdit.selected
+    linking = false
+    notice.textContent = '已恢复上一步的流程结构。'
+    redraw()
+    canvas.focus(selected, false)
+  }, 'hd-action')
+  const rail = box('hd-flow hd-stack', box('hd-row', heading, summary, undo), canvas.panel, diagnostic)
   const fields = new WeakMap()
   const locations = new WeakMap()
 
   function changed(notify = true) {
+    if (notify) undoEdit = undefined
+    undo.hidden = !undoEdit
+    const used = [...new Set(chain.map(step => step.service).filter(Boolean))].sort()
+    const signature = used.join(',')
+    if (lastServices !== signature) {
+      lastServices = signature
+      onServicesChange?.(used)
+    }
     const names = [...new Set(chain.flatMap(step => step.params.filter(p => p.from === 'input' && p.value).map(p => p.value)))]
     overview.replaceChildren(element('strong', '', '员工填写'), ...(names.length ? names.map(key => element('code', '', key)) : [note('无需额外输入')]))
     const write = chain[0].method !== 'GET'
     const many = chain.some(s => s.list || (s.when && s.when.otherwise === undefined))
     const limit = chain.length > 1 ? ' · 最多 24 次调用，任一步失败即停止' : ''
-    heading.textContent = write ? '写入请求' : '查询流程 · ' + chain.length + ' / ' + maxSteps
+    const count = new Set(chain.map(step => step.service ?? '')).size
+    heading.textContent = write ? '写入请求' : '查询流程 · ' + chain.length + ' / ' + maxSteps + (count > 1 ? ' · ' + count + ' 个系统' : '')
     summary.textContent = write ? '独立提交，审批后执行' : '返回' + (many ? '列表' : '单条记录') + limit
     docs.target(selected, !write && chain.length < maxSteps && !!chain[0].path)
     let issue
-    try { validate(chain, receiptPath) } catch (error) { issue = error }
+    try { validate(chain, receiptPath, systems) } catch (error) { issue = error }
     const empty = chain.length === 1 && !chain[0].path && !chain[0].params.length
     diagnostic.textContent = empty ? '可先从 OpenAPI 导入接口，也可直接填写请求路径。' : issue?.message ?? ''
     diagnostic.classList.toggle('hd-error', !empty && !!issue)
-    chain.forEach((step, i) => {
-      const branch = !step.when ? '' : step.when.otherwise === undefined ? ' · 过滤' : ' · 分支'
-      const shape = step.list && i < chain.length - 1 ? '逐项执行' : step.list ? '列表' : '单条'
-      const name = flowTitle(step)
-      const action = outline.children[i]
-      action.title = step.method + ' ' + step.path
-      action.setAttribute('aria-pressed', String(i === selected))
-      action.setAttribute('aria-label', '第 ' + (i + 1) + ' 步 ' + action.title)
-      action.classList.toggle('hd-invalid', !empty && issue?.index === i)
-      action.querySelector('strong').textContent = name
-      action.querySelector('small').textContent = step.method + ' · ' + shape + branch
-    })
+    canvas.draw(chain, selected, linking, empty ? undefined : issue?.index)
     if (notify) onChange?.()
   }
 
@@ -492,47 +523,45 @@ export function httpDesigner({ root, plan, onChange, onDocument }) {
     selected = index
   }
 
+  function restructure(change) {
+    const snapshot = { chain: chain.slice(), selected }
+    change()
+    linking = false
+    notice.textContent = '步骤已更新，请核对每一步引用的前置结果和条件。'
+    redraw()
+    undoEdit = snapshot
+    undo.hidden = false
+    canvas.focus(selected, false)
+  }
+
+  function move(from, to) {
+    if (from === to || !chain[from] || !chain[to]) return
+    restructure(() => {
+      const [step] = chain.splice(from, 1)
+      chain.splice(to, 0, step)
+      selected = to
+    })
+  }
+
   function redraw(notify = true) {
     const step = chain[selected]
-    // Keep navigation buttons in place when a field loses focus just before a click.
-    outline.replaceChildren(...chain.map((_, i) => {
-      const action = button('', () => {
-        selected = i
-        redraw(false)
-        outline.children[i].focus()
-      }, 'hd-node')
-      action.append(element('span', 'hd-ordinal', String(i + 1).padStart(2, '0')),
-        box('hd-caption', element('strong', ''), element('small', '')))
-      return action
-    }))
     const write = step.method !== 'GET'
     const last = selected === chain.length - 1
     const controls = box('hd-row hd-toolbar', element('strong', 'hd-kicker',
       '第 ' + (selected + 1) + ' 步 · ' + (last ? '主请求' : '前置查询')))
     let pendingDelete = false
-    function update(command) {
-      command()
-      notice.textContent = '步骤已更新，请核对每一步引用的前置结果和条件。'
-      redraw()
-      outline.children[selected].focus()
-    }
     function tool(label, disabled, action) {
-      const control = button(label, () => update(action), 'hd-action')
+      const control = button(label, action, 'hd-action')
       control.disabled = disabled
       controls.append(control)
     }
-    function move(delta) {
-      const [step] = chain.splice(selected, 1)
-      selected += delta
-      chain.splice(selected, 0, step)
-    }
     if (!write) {
       const full = chain.length >= maxSteps
-      tool('＋ 前插 GET', full, () => insert(selected))
-      tool('＋ 后接 GET', full, () => insert(selected + 1))
+      tool('＋ 前插 GET', full, () => restructure(() => insert(selected)))
+      tool('＋ 后接 GET', full, () => restructure(() => insert(selected + 1)))
       if (chain.length > 1) {
-        tool('前移', !selected, () => move(-1))
-        tool('后移', last, () => move(1))
+        tool('前移', !selected, () => move(selected, selected - 1))
+        tool('后移', last, () => move(selected, selected + 1))
         const cancel = button('取消', () => {
           pendingDelete = false
           cancel.hidden = true
@@ -546,7 +575,7 @@ export function httpDesigner({ root, plan, onChange, onDocument }) {
             remove.textContent = '确认删除第 ' + (selected + 1) + ' 步'
             return
           }
-          update(() => {
+          restructure(() => {
             chain.splice(selected, 1)
             selected = Math.min(selected, chain.length - 1)
           })
@@ -571,7 +600,10 @@ export function httpDesigner({ root, plan, onChange, onDocument }) {
     let active = locations.get(step) ?? ['body', 'query', 'path', 'header'].find(key => step.params.some(row => row.in === key)) ?? 'path'
     const method = select('请求方法', step.method, choices(methods), value => {
       step.method = value
-      if (value !== 'GET') step.list = false
+      if (value !== 'GET') {
+        step.list = false
+        delete step.service
+      }
       if (value === 'GET' && !step.params.some(row => row.in === 'body')) locations.delete(step)
       redraw()
     })
@@ -616,7 +648,14 @@ export function httpDesigner({ root, plan, onChange, onDocument }) {
     }
     paint()
     if (!fields.has(step)) fields.set(step, [])
-    panel.append(controls, box('hd-url', method, path))
+    const service = step.method === 'GET' && services.length
+      ? select('本步骤业务系统', step.service ?? '', systems, id => {
+        if (id) step.service = id
+        else delete step.service
+        notice.textContent = '已更改第 ' + (selected + 1) + ' 步所属系统，请核对该系统的服务地址、认证与字段授权。'
+        changed()
+      }) : null
+    panel.append(controls, box('hd-url' + (service ? ' hd-with-service' : ''), service, method, path))
     if (previous) {
       const aliases = previous.outputs.map(output => output.alias).filter(Boolean)
       const match = button('绑定同名输入', () => {
@@ -657,14 +696,16 @@ export function httpDesigner({ root, plan, onChange, onDocument }) {
     if (!validPath(step.path)) throw Error('路径必须由固定段和独占路径段的参数组成。')
     syncPath(step)
     fields.set(step, names)
+    linking = false
     if (after) insert(chain.length, step)
     else {
+      if (step.method === 'GET' && chain[selected].service) step.service = chain[selected].service
       chain[selected] = step
       receiptPath = ''
     }
     notice.textContent = ['已导入第 ' + (selected + 1) + ' 步，请核对参数、归属与输出。', ...warnings].join(' ')
     redraw()
-  }, onDocument)
+  }, (doc, method, path) => onDocument?.(doc, method, path, chain?.[selected]?.service))
 
   function load(value) {
     const initialized = !!chain
@@ -673,18 +714,20 @@ export function httpDesigner({ root, plan, onChange, onDocument }) {
     legacy = !!copy.before
     chain = [...(copy.steps ?? (legacy ? [copy.before] : [])), copy.request]
     selected = 0
+    linking = false
     receiptPath = copy.receiptPath ?? ''
     notice.textContent = ''
     docs.reset()
     redraw(initialized)
   }
   function read() {
-    try { validate(chain, receiptPath) }
+    try { validate(chain, receiptPath, systems) }
     catch (error) {
       if (error.index !== undefined) {
         selected = error.index
+        linking = false
         redraw(false)
-        outline.children[selected].focus()
+        canvas.focus(selected, false)
       }
       throw error
     }
@@ -701,5 +744,11 @@ export function httpDesigner({ root, plan, onChange, onDocument }) {
   area.append(docs.panel, notice, rail, steps, overview)
   root.replaceChildren(area)
   load(plan)
-  return { read, load }
+  function updateSystems(labels) {
+    Object.assign(systems, labels)
+    const select = steps.querySelector('.hd-with-service select')
+    if (select) for (const option of select.options) option.textContent = systems[option.value]
+    changed(false)
+  }
+  return { read, load, updateSystems }
 }

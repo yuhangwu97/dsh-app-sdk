@@ -20,6 +20,8 @@ const profile = z.strictObject({
   mode: z.enum(['local', 'production']), tenant: id, admin: id, port, appPort: port,
   origin: z.string(), publishOrigin: z.string(), sso: z.unknown().optional(),
   connectorOrigins: z.array(z.string().max(2048)).max(64).optional(),
+  connectorDocumentOrigins: z.array(z.string().max(2048).refine(url =>
+    url.startsWith('https://') && URL.parse(url)?.origin === url)).max(64).optional(),
   connectorIssuers: z.array(z.strictObject({ origin: z.string().max(2048), endpoint: z.string().max(1024) })).max(64).optional(),
 })
 const input = z.strictObject({
@@ -125,6 +127,8 @@ function prepare(value) {
       ...connectors.filter(row => row.kind === 'openapi').map(row => new URL(row.baseURL).origin),
     ])]
   }
+  if (data.modelManagement && p?.connectorDocumentOrigins?.length)
+    data.modelManagement.connectorDocumentOrigins = p.connectorDocumentOrigins
   if (data.modelManagement && p?.connectorIssuers?.length) {
     if (p.connectorIssuers.some(rule => !data.modelManagement.connectorOrigins?.includes(rule.origin)))
       fail('独立 OAuth2 服务的业务来源须先加入在线连接器许可范围。')
@@ -134,7 +138,7 @@ function prepare(value) {
   data.grants = { ...data.grants, [user]: [...new Set([...previous, app])] }
   validate(settings, sessions)
   return { settings, sessions, ports: p, result: {
-    tenant, app, user, mode, onlineOnly, issuers: data.modelManagement?.connectorIssuers, hosts: data.modelManagement?.connectorOrigins, ref: source?.ref, route: route?.id ?? existingRoute, connector: connector?.id,
+    tenant, app, user, mode, onlineOnly, documentHosts: data.modelManagement?.connectorDocumentOrigins, issuers: data.modelManagement?.connectorIssuers, hosts: data.modelManagement?.connectorOrigins, ref: source?.ref, route: route?.id ?? existingRoute, connector: connector?.id,
   } }
 }
 
