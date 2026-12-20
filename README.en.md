@@ -72,32 +72,53 @@
 
 ## Quickstart
 
-These commands pin **npm SDK 0.11.0** and the matching GitHub browser client. The server requires **Node.js 24.9+**. See the [distribution guide](docs/distribution.md), [changelog](CHANGELOG.md), and [knowledge source configuration](docs/app-presets.en.md).
+Use **Node.js 24.9+** and an internet connection for the initial install. The replenishment and office demos use [npm 0.11.0](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.11.0), simulated inventory and reviewers, and a scripted model. No API key is required.
+
+For [single-turn reads](docs/client-compatibility.md#conversations-and-cards) or [PostgreSQL usage recovery](docs/postgres-model-ledger.zh-CN.md), build the gateway and clients from the same `main` commit. Before upgrading Studio, pause submissions, drain the old queue and reconcile outstanding requests. See the [rollout checklist](docs/sdk-rollout.md).
+
+<a id="1-run-a-complete-business-agent-in-30-seconds-offline-zero-keys"></a>
+
+### 1. Run a purchase approval
 
 ```sh
-# 1) Server SDK + local loopback debugger (offline scripted model, zero keys)
+npx --package=@yuhangwu97/dsh-app-sdk@0.11.0 dsh-app init replenishment ./restock-agent
+cd restock-agent
+npm install --ignore-scripts
+npm start -- purchase
+```
+
+The east warehouse needs eight units. The west warehouse cannot spare enough stock, so the agent checks the quote and the budget. After the purchasing and finance reviewers approve, look for purchase request **`PO-001`** in the terminal.
+
+Run `npm start -- lost-reply` to simulate a connection dropping after a stock transfer. The ledger shows `writeCalls: 1` and `receiptQueries: 1`. The agent looked up the receipt without repeating the write. [More scenarios](docs/replenishment.en.md)
+
+<details>
+<summary>Other ways to get started</summary>
+
+**Office agent.** From a separate directory, create an app for HR, finance, inventory, procurement, sales and support.
+
+```sh
+npx --package=@yuhangwu97/dsh-app-sdk@0.11.0 dsh-app init office ./travel-agent
+cd travel-agent
+npm install --ignore-scripts
+npm start
+```
+
+**Existing Node.js app.** Install the SDK and launch the [local debugger](docs/dev-tools.en.md).
+
+```sh
 npm install --save-exact @yuhangwu97/dsh-app-sdk@0.11.0
 npx --no-install dsh-app dev
+```
 
-# 2) Standalone browser client (zero runtime deps for existing gateways)
+**Existing gateway.** Install the [standalone browser client](docs/light-client.en.md) in your frontend project.
+
+```sh
 npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.11.0/yuhangwu97-dsh-app-client-0.11.0.tgz
 ```
 
-**Highlights in v0.11.0**: enterprise `createModelGateway` (Claude / Gemini / Zhipu / OpenAI-compatible routes, dynamic vendors & key rotation, per-app assignment and fallback routing), versioned [Prompt management](docs/prompt-center.zh-CN.md) & [regression evaluation](docs/regressions.zh-CN.md), Studio [blind model evaluation & cost comparison](docs/model-evaluation.zh-CN.md), [App Observability Center](docs/app-observability.zh-CN.md), visual OpenAPI/HTTP connector & action designer with version rollback, multi-host approval coordination with model cost and external receipt reconciliation, in-process `protocol: 'host'` runtime, and full Go/Python background task, conversation form/card, and approval inbox clients. Drain and reconcile existing Studio queues before upgrading. [Changelog](CHANGELOG.md#0110---2026-12-20) · [Enterprise model gateway](docs/model-gateway.md) · [Enterprise model management](docs/model-center.md#enable-model-management) · [Host runtime](docs/host-runtime.md) · [Rollout checklist](docs/sdk-rollout.md)
+[Replenishment ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-replenishment.zip) ([SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-replenishment.zip.sha256)) · [Office Agent ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip) ([SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip.sha256))
 
-### 1. Run a Complete Business Agent in 30 Seconds (Offline, Zero Keys)
-
-```sh
-# Intelligent inventory replenishment (warehouse transfer + 2-stage procurement/finance approval + inbox)
-npx --package=@yuhangwu97/dsh-app-sdk@0.11.0 dsh-app init replenishment ./restock-agent
-cd restock-agent && npm install --ignore-scripts && npm start
-
-# 6-domain Office Agent (HR, Finance, Inventory, Procurement, Sales, Support)
-npx --package=@yuhangwu97/dsh-app-sdk@0.11.0 dsh-app init office ./travel-agent
-cd travel-agent && npm install --ignore-scripts && npm start
-```
-
-> Or download ready-to-run ZIPs: [Replenishment ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-replenishment.zip) ([SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-replenishment.zip.sha256)) · [Office Agent ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip) ([SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip.sha256)). More CLI commands: `dsh-app init web`, `dsh-app init returns`, `dsh-app add business`, `dsh-app add openapi --ui`.
+</details>
 
 ### 2. Code Integration: One `createApp()` Across Server & HTTP (`/app`)
 
@@ -268,7 +289,7 @@ print(res.text, res.receipts)  # Order A41 has 4 return days left. ['lookup_orde
 | [Conversations HTTP contract](docs/conversations.openapi.json) | `/v1/conversations` client | `v0.11.0` source supports `list`, `read`, `send`, `answer`, `cancel`, `review`, multilingual forms, and opt-in business cards |
 | [React / Vue](docs/chat-ui.en.md) components | Provided by the TypeScript browser client | — |
 
-For conversations and tasks, use the Go or Python client and gateway from the same `v0.11.0` commit and enable `conversations` on the preset app. Opt in to cards with `WithCards()` in Go or `cards=True` in the synchronous or `asyncio` Python client. [Conversations and cards](docs/client-compatibility.md#conversations-and-cards)
+For the released API, use the Go or Python client and gateway from the same `v0.11.0` commit. Enable `conversations` on the preset app. For single-turn reads, build both from the same `main` commit. Opt in to cards with `WithCards()` in Go or `cards=True` in the synchronous or `asyncio` Python client. [Conversations and cards](docs/client-compatibility.md#conversations-and-cards)
 
 Go and Python versions are independent of the npm release. See the [client compatibility matrix](docs/client-compatibility.md), [Go SDK](clients/go/README.md), and [Python SDK](clients/python/README.md). Other languages can use the [HTTP contract](docs/http.md).
 

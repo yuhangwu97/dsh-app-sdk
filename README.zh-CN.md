@@ -1,38 +1,52 @@
 # DSH App SDK 中文开发指南
 
-**v0.11.0 未发布候选（`main` 源码）**。企业模型网关 `createModelGateway` 为 Studio 已发布应用提供非流式文本路由，支持按应用分配、启停和审计。平台启用后，租户管理员也可维护动态供应商和模型。模型中心新增费用试算、历史探测状态和路由变更预览。Studio 模型评测中心用同一批样本评测多条模型路由，支持匿名评分和质量、成本对比。智能路由支持按应用配置备用路由。通用 `createAgent` 由宿主选择 Harness 或进程内 `protocol: 'host'` 模型适配器。升级前先排空并核对旧队列。[更新日志](CHANGELOG.md#unreleased) · [企业模型网关](docs/model-gateway.zh-CN.md) · [模型管理候选功能](docs/model-center.zh-CN.md#v090-候选功能) · [模型评测](docs/model-evaluation.zh-CN.md) · [宿主模型运行时](docs/host-runtime.md#中文说明) · [手工验收](docs/sdk-rollout.md) · [产品方向建议](docs/product-directions.zh-CN.md)
+[项目首页](README.md) · [接入方式](#选择服务端接入方式) · [企业工作台](#创建企业工作台) · [业务示例](#从一个业务场景开始) · [插件](#复用-deepseek-harness-插件) · [部署](#验证与部署边界) · [English](README.en.md)
 
-[Prompt 管理](docs/prompt-center.zh-CN.md) · [Prompt 回归评测](docs/regressions.zh-CN.md) · [应用可观测中心](docs/app-observability.zh-CN.md)
+## 选择版本
 
-## npm 0.8.0 · 智能库存补货
+- **体验库存补货或办公审批**，使用下方 [npm 0.11.0](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.11.0) 示例。复现旧版示例时，按各节标注的版本安装。
+- **按会话和轮次查原单，或恢复 PostgreSQL 计量记录**，请从 `main` 的同一提交构建网关和客户端。见[三语言接口对照](docs/client-compatibility.md#conversations-and-cards)和[计量恢复](docs/postgres-model-ledger.zh-CN.md#查看计量恢复进度)。
+- **升级已有 Studio 实例**，先暂停提交，用旧版本处理完队列并核对未决原单。见[更新日志](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CHANGELOG.md)和[升级清单](docs/sdk-rollout.md)。
 
-已发布的 [npm SDK 0.8.0](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.8.0) 包含连接器映射、智能补货和 TypeScript 审批待办。按应用绑定已授权知识源，以及回读受保护会话历史和任务结果前复核证据，需要使用当前 `main` 构建。各语言支持范围见[多语言 SDK](README.md#三语言能力一览)和[客户端兼容性](docs/client-compatibility.md)。
+### 模型与应用管理
+
+- [模型网关](docs/model-gateway.zh-CN.md) · [供应商与路由](docs/model-center.zh-CN.md) · [宿主模型运行时](docs/host-runtime.md#中文说明)
+- [Prompt 管理](docs/prompt-center.zh-CN.md) · [回归评测](docs/regressions.zh-CN.md) · [多模型对比](docs/model-evaluation.zh-CN.md) · [应用可观测中心](docs/app-observability.zh-CN.md) · [产品方向](docs/product-directions.zh-CN.md)
+
+<a id="npm-080--智能库存补货"></a>
+
+## 智能库存补货
 
 用 Node.js 24.9+ 在工作目录执行，确保 `restock-agent` 尚未创建。
 
 ```sh
-npx --package=@yuhangwu97/dsh-app-sdk@0.8.0 dsh-app init replenishment ./restock-agent
+npx --package=@yuhangwu97/dsh-app-sdk@0.11.0 dsh-app init replenishment ./restock-agent
 cd restock-agent
 npm install --ignore-scripts
-npm start
 npm start -- purchase
-npm start -- chat
 ```
 
 [下载可运行的补货 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-replenishment.zip) · [SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-replenishment.zip.sha256)
 
-`npm start` 演示仓管批准后跨仓调拨。`npm start -- purchase` 演示其他仓库无法满足缺口时，核对报价和预算，经采购、财务两级审批后提交采购申请。示例使用模拟数据与审批人，不调用真实企业服务。
+在 `restock-agent` 目录中任选下列命令。每次启动都会重置模拟数据，使用本地服务和模拟审批人，无需模型密钥。
+
+| 命令 | 你会看到什么 |
+| --- | --- |
+| `npm start` | 仓管批准跨仓调拨，返回 `TRANSFER-001` |
+| `npm start -- purchase` | 调拨不足，核对报价和预算后，经采购和财务审批生成申请 `PO-001` |
+| `npm start -- lost-reply` | 调拨成功后断线，按原单查回执，台账只记录一次写入 |
+| `npm start -- chat` | 在原会话查看审批结果和回执 |
 
 [补货流程与恢复](docs/replenishment.md) · [配置连接器](docs/connector-mapping.md) · [生成六类业务智能体](docs/business-templates.md) · [绑定员工身份和权限](docs/office-identity.md) · [审批与待办](docs/inbox.md)
 
-**[办公智能体](docs/business.md)**
+## 办公智能体
 
-用一次 `createApp({ preset: 'office', business, ... })` 调用，从人事、财务、库存、采购、销售和工单中选择需要的操作。8 个查询按记录验权，7 个写操作须由另一位用户审批。现有知识库、记忆、长任务和 React / Vue 聊天组件可按需组合。
+通过 `createApp({ preset: 'office', business, ... })` 启用[办公应用预设](docs/business.md)，从人事、财务、库存、采购、销售和工单中选择需要的操作。8 个查询按记录验权，7 个写操作须由另一位用户审批。现有知识库、记忆、长任务和 React / Vue 聊天组件可按需组合。
 
 使用 Node.js 24.9+，生成一个带本机模拟网关的新项目，无需模型密钥。
 
 ```sh
-npx --package=@yuhangwu97/dsh-app-sdk@0.8.0 dsh-app init office ./travel-agent
+npx --package=@yuhangwu97/dsh-app-sdk@0.11.0 dsh-app init office ./travel-agent
 cd travel-agent
 npm install --ignore-scripts
 npm start
@@ -40,7 +54,9 @@ npm start
 
 [下载跟随站点更新的 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip) · [SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip.sha256) · [三部门审批](examples/business/office.mjs) · [售后调度](examples/business/fulfillment.mjs)
 
-**[v0.6.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.6.0) · [订单退款全流程](docs/refund.md)**
+## 订单退款与旧版接入示例
+
+[订单退款全流程](docs/refund.md) 自 [v0.6.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.6.0) 起提供。
 
 在 [v0.7.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0) 根目录用 Node.js 24.9+ 依次运行 `npm ci --ignore-scripts`、`npm run build:core` 和 `node examples/refund/server.mjs`。打开[本地示例](http://127.0.0.1:4321/)，选择订单 A41，填写退款原因后切换到主管审批。回到顾客会话可以查看 ¥299 和回执 `RET-A41-1`。示例使用脚本模型和模拟账本，无需密钥。
 
@@ -66,16 +82,18 @@ v0.5.0 新增 [独立客户端](docs/light-client.md)、[应用预设](docs/app-
 
 v0.2.0 的[单操作应用](docs/app.md)支持知识问答、获权查询、多轮对话和普通任务。v0.3.0 引入组合应用、OpenAPI 工具、统一事件和工具审批。[v0.4.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.4.0) 保留这些接口，新增统一扩展加载、React 和 Vue 聊天组件、本地调试器、上下文预算、长任务调度和评测。此前的跨语言示例使用 Go v0.4.0 和 Python v0.7.0 源码，两者均可连接 `POST /v1/app`。
 
-搭配 0.8.0 网关的前端应用可安装同版独立客户端。已使用完整 SDK 的项目可以保留原导入。
+## 在现有项目中安装
+
+搭配 0.11.0 网关的前端应用可安装同版独立客户端。已使用完整 SDK 的项目可以保留原导入。
 
 ```sh
-npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.8.0/yuhangwu97-dsh-app-client-0.8.0.tgz
+npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.11.0/yuhangwu97-dsh-app-client-0.11.0.tgz
 ```
 
 在已有 Node.js 24.9+ 项目中安装 SDK，启动离线调试器。
 
 ```sh
-npm install --save-exact @yuhangwu97/dsh-app-sdk@0.8.0
+npm install --save-exact @yuhangwu97/dsh-app-sdk@0.11.0
 npx --no-install dsh-app dev
 ```
 
@@ -234,7 +252,7 @@ Go 和 Python 支持 `/v1/conversations` 的 `list`、`read`、`send`、`answer`
 
 | 技术栈 | 进程内直调 | 组合应用与网关 | 并发与持久化工作流 | 409 部分同步回执 | 健康 / 指标 / 追踪 | 接入文档与示例 |
 | --- | --- | --- | --- | --- | --- | --- |
-| **TypeScript / Node.js** | `tool` / `createAgent` / `askKnowledge` / `durableWorkflow` / DSH 桥 | `app.handler` + 原生 SSE | `dag()` + `durableWorkflow()` | `reportPartial` | `/healthz` `/readyz` `/metrics` + OTel | [Node.js SDK](docs/node-api.zh-CN.md) · [插件调用示例](README.md#10-秒看懂代码) |
+| **TypeScript / Node.js** | `tool` / `createAgent` / `askKnowledge` / `durableWorkflow` / DSH 桥 | `app.handler` + 原生 SSE | `dag()` + `durableWorkflow()` | `reportPartial` | `/healthz` `/readyz` `/metrics` + OTel | [Node.js SDK](docs/node-api.zh-CN.md) · [插件调用示例](docs/node-api.zh-CN.md#引入社区插件) |
 | **Go (1.22+)** | `NewTool` / `NewAgent` / `AskKnowledge` / `NewDurableWorkflow` / `StartDSHBridge` | `RunApp` + 原六个操作 + 回调 SSE | `Workflow` + `Parallel` + `NewDurableWorkflow` | `ReportPartial` + `AsSyncConflict` | `Healthz/Readyz/Metrics` + `WithRequestID` | [Go SDK](clients/go/README.md) · [进程内示例](clients/go/examples/inprocess/main.go) · [网关示例](clients/go/examples/workflow/main.go) |
 | **Python (3.10+)** | `tool` / `create_agent` / `ask_knowledge` / `durable_workflow` / `DSHBridgeServer` | `run_app`（`Client` / `AsyncDshClient`）+ SSE | `Workflow` / `AsyncWorkflow` + `durable_workflow` | `report_partial` + `SyncConflictError` | `healthz/readyz/metrics` + `request_id` | [Python SDK](clients/python/README.md) · [进程内示例](clients/python/examples/inprocess.py) · [网关示例](clients/python/examples/workflow.py) |
 | **其他语言（HTTP）** | 不适用 | [OpenAPI 3.1](docs/openapi.json) + `Accept: text/event-stream` | 宿主另行提供审批 API | `reportPartial: true` | `GET /healthz` `/readyz` `/metrics` | [接口约定](docs/http.md#中文说明) · [兼容矩阵](docs/client-compatibility.md) |
