@@ -104,6 +104,8 @@ const files = new Map([
   ['/http-auth.js', ['http-auth.js', 'text/javascript']],
   ['/http-sources.js', ['http-sources.js', 'text/javascript']],
   ['/http-intent.js', ['http-intent.js', 'text/javascript']],
+  ['/http-after.js', ['http-after.js', 'text/javascript']],
+  ['/http-repair.js', ['http-repair.js', 'text/javascript']],
   ['/http-debug.js', ['http-debug.js', 'text/javascript']],
   ['/http-dialogue.js', ['http-dialogue.js', 'text/javascript']],
   ['/http-services.js', ['http-services.js', 'text/javascript']],
@@ -348,7 +350,7 @@ function handler(
           if ((await admin.view(who)).role !== 'admin') throw new AppError('DENIED')
           await guard()
         }
-        await admin.apply(who, input, guard)
+        await admin.apply(who, input, guard, signal)
       }
       const query = metrics ? await body(req) : undefined
       const snapshot = await admin.view(who)

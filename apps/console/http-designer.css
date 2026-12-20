@@ -103,7 +103,25 @@
 .hd .hd-review-node .hd-review-title { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .hd .hd-review-kind,.hd .hd-review-note { font-size: 11px; line-height: 16px }
 .hd .hd-review-note { font-weight: 400 }
+.hd .hd-after-node { border-color: #7bb4a0; background: #eefaf4; color: #12604c }
+.hd .hd-after-node:hover,.hd .hd-after-node[aria-expanded=true] { box-shadow: inset 0 0 0 1px currentColor }
+.hd .hd-compensate-node { border-color: #d49988; background: #fff4f0; color: #963e28 }
+.hd .hd-compensate-node:hover,.hd .hd-compensate-node[aria-expanded=true] { box-shadow: inset 0 0 0 1px currentColor }
 .hd .hd-review-arrow { fill: #a46b18 }
+.hd .hd-approve-link { color: #12604c; font-size: 12px }
+.hd .hd-failure-link { color: #963e28; font-size: 12px }
+.hd .hd-failure-link path:first-child { stroke-dasharray: 5 3 }
+.hd .hd-after-pair { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 10px }
+.hd .hd-after-step { padding: 10px 12px; background: white; color: var(--deep); border: 1px solid #cee3da; border-radius: 8px }
+.hd .hd-after-step + .hd-after-step { border-color: #eac6bb }
+.hd .hd-after-step > label { display: grid; gap: 6px; font-weight: 600 }
+.hd .hd-after-step select { width: 100%; padding-block: 6px; text-overflow: ellipsis }
+.hd .hd-after-step select[aria-invalid=true] { border-color: #bd6b52 }
+.hd .hd-after-step .hd-binding { grid-template-columns: minmax(0,1.2fr) auto minmax(0,1fr); gap: 6px }
+.hd .hd-after-step .hd-binding code { font-size: 12px }
+.hd .hd-retry { background: var(--hd-surface); border-radius: 8px; padding: 8px 12px }
+.hd .hd-retry > select { flex: 0 0 136px; padding-block: 5px }
+.hd .hd-retry .hd-note { flex: 1 1 300px }
 .hd .hd-review-wire { fill: none; stroke: #a46b18; stroke-width: 2 }
 .hd details > summary { color: var(--green); cursor: pointer; font-weight: 600 }
 .hd details[open] > summary { margin-bottom: 10px }
@@ -148,6 +166,7 @@
   .hd .hd-broken .hd-wire { border-width: 0 0 0 2px }
   .hd .hd-wire::before { top: -4px; left: -5px }
   .hd .hd-wire::after { bottom: 0; top: auto; left: -6px; border: 0; border-top: 8px solid currentColor; border-inline: 5px solid transparent }
+  .hd .hd-after-pair,.hd .hd-after-step .hd-binding { grid-template-columns: 1fr }
   .hd .hd-binding { gap: 4px; grid-template-columns: 1fr }
   .hd .hd-binding code { order: -1 }
   .hd .hd-direction { display: none }

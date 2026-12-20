@@ -64,7 +64,7 @@ function svg(tag, attrs) {
 
 // Level layout for up to six requests. Long edges have their own lanes above
 // the cards, so a reference that skips a step cannot appear to pass through it.
-function layout(board, nodes, edges, incoming, terminal) {
+function layout(board, nodes, edges, incoming, terminals) {
   const levels = [], groups = []
   for (const [i, ids] of incoming.entries()) {
     const level = ids.length ? 1 + Math.max(...ids.map(n => levels[n])) : 0
@@ -72,8 +72,9 @@ function layout(board, nodes, edges, incoming, terminal) {
     groups[level] ??= []
     groups[level].push(i)
   }
-  // Keep the final decision directly under the last request. It cannot be
-  // dragged or bound to an HTTP input, and never counts as an API call.
+  // Keep a standalone decision below its request. With follow-up writes,
+  // put all approval actions on their own row, outside the draggable GETs.
+  const terminal = terminals.length === 1 ? terminals[0] : null
   if (terminal) groups[levels.at(-1)].push(nodes.length)
   const width = 218, height = 110, gap = 130, row = 132
   const positions = []
@@ -81,26 +82,52 @@ function layout(board, nodes, edges, incoming, terminal) {
   const margin = arcs.length * 48
   const connections = groups.map((_, col) => edges.filter(e => levels[e.from] === col && levels[e.to] === col + 1))
   const band = Math.max(...groups.map(group => group.length * row), ...connections.map(paths => paths.length * 48))
-  const total = groups.length * (width + gap) - gap
+  const queryWidth = groups.length * (width + gap) - gap
+  const actionGap = 84, actionHeight = 80
+  const actionWidth = terminals.length * (width + actionGap) - actionGap
+  const total = Math.max(queryWidth, actionWidth)
+  const boardHeight = margin + band + (terminals.length > 1 ? actionHeight + 45 : 0)
   board.style.width = total + 'px'
-  board.style.height = margin + band + 'px'
-  const wires = svg('svg', { width: total, height: margin + band, 'aria-hidden': 'true' })
+  board.style.height = boardHeight + 'px'
+  const wires = svg('svg', { width: total, height: boardHeight, 'aria-hidden': 'true' })
   board.append(wires)
   for (const [col, group] of groups.entries()) {
     for (const [index, i] of group.entries()) {
-      const x = col * (width + gap), y = margin + (index + .5) * band / group.length
+      const x = (total - queryWidth) / 2 + col * (width + gap), y = margin + (index + .5) * band / group.length
       positions[i] = { x, y }
       const card = nodes[i]?.card ?? terminal
-      const h = card === terminal ? 80 : height
+      const h = card === terminal ? actionHeight : height
       Object.assign(card.style, { left: x + 'px', top: (y - h / 2) + 'px', width: width + 'px', height: h + 'px' })
       board.append(card)
     }
   }
   if (terminal) {
     const { x, y } = positions.at(-1)
-    const center = x + width / 2, start = positions.at(-2).y + height / 2, end = y - 40
+    const center = x + width / 2, start = positions.at(-2).y + height / 2, end = y - actionHeight / 2
     wires.append(svg('path', { d: 'M' + center + ',' + start + ' V' + end, class: 'hd-review-wire' }),
       svg('path', { d: 'M' + center + ',' + end + ' l-4,-7 h8 Z', class: 'hd-review-arrow' }))
+  }
+  if (terminals.length > 1) {
+    const last = positions.at(-1)
+    const left = (total - actionWidth) / 2, top = margin + band + 35
+    const center = left + width / 2
+    wires.append(svg('path', {
+      d: 'M' + (last.x + width / 2) + ',' + (last.y + height / 2) + ' V' + (top - 22) + ' H' + center + ' V' + top,
+      class: 'hd-review-wire',
+    }), svg('path', { d: 'M' + center + ',' + top + ' l-4,-7 h8 Z', class: 'hd-review-arrow' }))
+    for (const [i, card] of terminals.entries()) {
+      const x = left + i * (width + actionGap)
+      Object.assign(card.style, { left: x + 'px', top: top + 'px', width: width + 'px', height: actionHeight + 'px' })
+      board.append(card)
+      if (!i) continue
+      const y = top + actionHeight / 2
+      const wire = svg('g', { class: i === 1 ? 'hd-approve-link' : 'hd-failure-link' })
+      const meaning = svg('text', { x: x - actionGap / 2, y: y - 7, 'text-anchor': 'middle', fill: 'currentColor' })
+      meaning.textContent = i === 1 ? '批准' : '明确失败'
+      wire.append(svg('path', { d: 'M' + (x - actionGap) + ',' + y + ' H' + x, stroke: 'currentColor', 'stroke-width': 2 }),
+        svg('path', { d: 'M' + x + ',' + y + ' l-7,-4 v8 Z', fill: 'currentColor' }), meaning)
+      wires.append(wire)
+    }
   }
   for (const edge of edges) {
     const { from, to, control } = edge
@@ -137,7 +164,7 @@ function layout(board, nodes, edges, incoming, terminal) {
 
 
 export function httpCanvas({ element, box, button, note, select, sections, operators, systems,
-  onSelect, onMove, onLink, onReview }) {
+  onSelect, onMove, onLink, onReview, writeApps }) {
   const canvas = box('hd-outline')
   canvas.setAttribute('role', 'group')
   canvas.setAttribute('aria-label', '接口流程画布')
@@ -146,9 +173,27 @@ export function httpCanvas({ element, box, button, note, select, sections, opera
   const panel = box('hd-stack', canvas, guide, inspector)
   const span = (cls, value = '') => element('span', cls, value)
   const reviewTitle = element('strong', 'hd-review-title')
-  const reviewCard = button('', onReview, 'hd-review-node')
+  const reviewCard = button('', () => onReview(), 'hd-review-node')
   reviewCard.append(span('hd-review-kind', '人工审批 · 结果非空且无异常'), reviewTitle,
     span('hd-review-note', '空结果或跳过异常时结束'))
+  function actionNode(type, caption) {
+    const card = button('', () => onReview(type), 'hd-review-node hd-' + type + '-node')
+    const title = element('strong', 'hd-review-title')
+    const info = span('hd-review-note')
+    card.append(span('hd-review-kind', caption), title, info)
+    return {
+      card,
+      update(action, expanded) {
+        const item = writeApps.find(entry => entry.app === action.app)
+        title.textContent = item ? item.name : (action.app || '待绑定写操作')
+        info.textContent = item ? item.method + ' · ' + action.bindings.length + ' 项映射' : '请选择已发布应用'
+        card.title = caption + ' · ' + (item ? item.name + '（' + item.app + '）' : '待配置')
+        card.setAttribute('aria-expanded', String(expanded))
+      },
+    }
+  }
+  const write = actionNode('after', '批准后 · 逐条写入')
+  const compensate = actionNode('compensate', '已成功记录 · 逆序补偿')
   let nodes = [], edges = [], order = [], moving
   let linkState, topology
 
@@ -240,7 +285,8 @@ export function httpCanvas({ element, box, button, note, select, sections, opera
   function draw(chain, active, linking, invalid, review, editingReview) {
     const incoming = chain.map(parents)
     const streams = streamInputs(chain)
-    const signature = JSON.stringify([incoming, !!review])
+    const terminals = [review && reviewCard, review?.after && write.card, review?.after?.compensate && compensate.card].filter(Boolean)
+    const signature = JSON.stringify([incoming, terminals.length])
     const linear = !review && incoming.slice(1).every((ids, i) => ids.length === 1 && ids[0] === i)
     if (topology !== signature || chain.some((step, i) => order[i] !== step)) {
       topology = signature
@@ -252,7 +298,7 @@ export function httpCanvas({ element, box, button, note, select, sections, opera
       if (linear) canvas.replaceChildren(...nodes.flatMap(({ card }, i) => i ? [edges[i - 1].control, card] : [card]))
       else {
         const board = box('hd-board')
-        layout(board, nodes, edges, incoming, review && reviewCard)
+        layout(board, nodes, edges, incoming, terminals)
         canvas.replaceChildren(board)
       }
     }
@@ -260,9 +306,12 @@ export function httpCanvas({ element, box, button, note, select, sections, opera
       reviewTitle.textContent = review.label || '请填写审批标题'
       reviewCard.title = '编辑审批 · ' + reviewTitle.textContent
       reviewCard.setAttribute('aria-expanded', String(editingReview))
+      if (review.after) write.update(review.after, editingReview)
+      if (review.after?.compensate) compensate.update(review.after.compensate, editingReview)
     }
     guide.textContent = (chain.length > 1 ? '点选节点配置请求，点击连线调整字段。可拖动排序。' +
-      (linear ? '' : '同列查询可并行，蓝线跨系统。') : '') + (review ? '人工审批位于流程末尾，不写入外部系统。' : '')
+      (linear ? '' : '同列查询可并行，蓝线跨系统。') : '') + (review?.after ?
+        '点选审批、写入或补偿节点调整映射。回执不明时须先核对原单。' : review ? '当前只记录审批决定，点选审批节点可配置后续写入。' : '')
     for (const [i, step] of chain.entries()) {
       const { card, system, title, shape, meta, condition } = nodes[i]
       const service = systems[step.service ?? ''] ?? '未知系统'
@@ -276,9 +325,10 @@ export function httpCanvas({ element, box, button, note, select, sections, opera
         step.list ? '列表' : step.method === 'GET' ? '单条' : '审批')
       title.textContent = step.method + '  ' + shortPath(step.path)
       const fields = step.params.length + ' 个参数  ·  ' + step.outputs.length + ' 个输出'
-      meta.textContent = (loop ? (step.onError === 'skip' ? '500 / 502 / 503 跳过当条' : '逐条查询 · 遇错停止') : fields) +
+      const retry = step.retry ? '重试 ' + step.retry + ' 次 · ' : ''
+      meta.textContent = retry + (loop ? (step.onError === 'skip' ? '服务异常跳过当条' : '失败停止') : fields) +
         (invalid === i ? '  ·  待修正' : '')
-      meta.title = fields
+      meta.title = fields + (step.retry || step.onError ? ' · 仅 500 / 502 / 503 可重试或跳过' : '')
       condition.hidden = !rule
       const clauses = rule ? [rule, ...(rule.extra ?? [])] : []
       const comparisons = clauses.map(c => (c.field || '待选择') + ' ' + (signs[c.op] ?? operators[c.op]) + ' ' + (c.value || '待填写'))

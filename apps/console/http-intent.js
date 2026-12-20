@@ -1,7 +1,9 @@
 import { parents, streamInputs, upstreamFields } from './http-canvas.js'
+import { afterEditor, validateAfter } from './http-after.js'
 import { outputChoices, sameService } from './http-planner.js'
 
 export const exampleGoal = '并行查询客户和权益，逐条读取未关闭的工单，最多处理 10 条，服务异常时跳过该条，提交升级审批'
+export const exampleContinuation = '并行查询客户和权益，逐条读取未关闭的工单，最多处理 10 条，服务异常重试 1 次，审批通过后创建工单，失败时撤销工单'
 const loopCue = /逐一|逐条|逐笔|逐个|每(?:一)?[条个笔张]|循环|遍历|依次|批量|for each|\beach\b/i
 const reviewCue = /审批|审核|复核|人工确认|approve|approval|review/i
 const operators = { eq: '等于', ne: '不等于', contains: '包含', gt: '大于', gte: '大于等于', lt: '小于', lte: '小于等于' }
@@ -64,9 +66,29 @@ function alternatives(op, operations) {
     sameService(op, other) && shape(other) === original)
 }
 
+// Only explicit local text can nominate a published write. The model receives
+// neither the tenant's write catalog nor the selected action and its mappings.
+export function suggestAfter(goal, apps, request) {
+  const action = /(?:审批|审核|复核)(?:通过|同意|成功)?后[，,]?\s*(?:自动|逐条|执行|调用|再)*([^，,。；;]+)/.exec(goal)
+  if (!action || /(?:无需|不必|禁止|不要|不再|取消审批)/.test(goal)) return
+  const compensation = /(?:失败|补偿)(?:时|后)?[，,]?\s*(?:自动|逆序|执行|调用|补偿)*([^，,。；;]+)/.exec(goal.slice(action.index + action[0].length))
+  const match = text => {
+    const list = apps.filter(item => [item.app, item.name].includes(text?.trim()))
+    return list.length === 1 ? list[0] : undefined
+  }
+  const bind = (item, outputs) => ({ app: item.app, bindings: item.fields
+    .filter(f => f.required && outputs.includes(f.name)).map(f => ({ param: f.name, field: f.name })) })
+  const write = match(action[1])
+  const undo = match(compensation?.[1])
+  const after = write && bind(write, upstreamFields([request]).map(o => o.alias))
+  if (after && undo && write.app !== undo.app && write.connector !== undo.connector)
+    after.compensate = bind(undo, write.outputs)
+  return { after, needsUndo: !!compensation && !after?.compensate, title: write && write.name + '审批' }
+}
+
 // Rebuild from a clean, validated plan on every confirmation. Changing an
 // answer invalidates the previous candidate. No draft is saved here.
-export function askIntent({ node, field, button, goal, plan, ordered, operations, intent, demo, onChange }) {
+export function askIntent({ node, field, button, goal, plan, ordered, operations, intent, demo, writeApps = [], onChange }) {
   const box = (cls, ...children) => node('div', cls, ...children)
   const hint = text => node('small', '', text)
   const select = (entries, chosen) => {
@@ -86,8 +108,12 @@ export function askIntent({ node, field, button, goal, plan, ordered, operations
   const needsFailure = pending.has('onError')
   const needsCondition = pending.has('condition')
   const needsReview = pending.has('review')
+  const retries = /(?:重试|retry)\s*(?:上限|最多|为|设为)?\s*(\d+|一|二|两)?/i.exec(goal)
+  const retryCount = /(?:不(?:再|需要|要)?|禁止|无需|取消)重试/.test(goal) ? 0 :
+    retries ? Number(({ 一: 1, 二: 2, 两: 2 })[retries[1]] ?? retries[1]) : intent?.retry ?? 0
+  const needsRetry = pending.has('retry') || ![0, 1, 2].includes(retryCount)
   const unresolvedStep = needsLimit || needsFailure || needsCondition
-  const amount = goal.match(/(?:最多|上限|限制|前|至多|不超过|top|limit)\s*(?:处理|读取|查询|取|为)?\s*(\d+)\s*(?:条|个|笔|张|项|行|records?)?/i)?.[1]
+  const amount = goal.match(/(?:最多|上限|限制|前|至多|不超过|top|limit)\s*(?:处理|读取|查询|取|为)?\s*(\d+)(?!\d|\s*次)\s*(?:条|个|笔|张|项|行|records?)?/i)?.[1]
   const skip = intent?.onError === 'skip' || !/不(?:要|能)?跳过/.test(goal) &&
     /(?:异常|失败|报错|错误|故障|5\d\d)[^。；]{0,12}(?:跳过|继续)|(?:跳过|忽略)(?:单条|失败|异常|故障|错误)|skip(?: on)? error/i.test(goal)
   const wantsLoop = loopCue.test(goal) || !!amount || !!intent?.eachLimit || skip
@@ -108,27 +134,64 @@ export function askIntent({ node, field, button, goal, plan, ordered, operations
   const answers = box('ha-answers')
   const result = node('small', 'ha-rule-result')
   result.setAttribute('role', 'status')
-  const reviewTitle = /工单/.test(goal) && /升级/.test(goal) ? '工单升级审批' : ''
+  const suggested = suggestAfter(goal, writeApps, plan.request)
+  const reviewTitle = suggested?.title ?? (/工单/.test(goal) && /升级/.test(goal) ? '工单升级审批' : '')
   const title = input(reviewTitle, 60)
   title.placeholder = '例如，订单金额复核'
   const submit = select([...(needsReview ? [['', '请选择处理方式']] : []), ['none', '只返回查询结果'],
     ['review', '员工提交一张应用内审批']], needsReview ? '' : review ? 'review' : 'none')
   const titleField = field('审批标题', title)
-  const reviewHelp = hint('员工明确提交、结果非空且未跳过异常时才发起审批。审批通过不会写入外部系统。')
-  const toggleReview = () => { titleField.hidden = reviewHelp.hidden = submit.value !== 'review' }
+  const reviewHelp = hint('员工明确提交、结果非空且未跳过异常时才发起审批。可选已发布写操作，默认只记录审批决定。')
+  const choice = { after: suggested?.after }
+  const consent = Object.assign(node('input'), { type: 'checkbox' })
+  const confirmation = node('label', 'ha-confirm', consent)
+  const editor = afterEditor({
+    element: node, box, label: field, note: hint, button, apps: writeApps,
+    select(name, value, choices, change) {
+      const picker = select(Object.entries(choices), value)
+      picker.setAttribute('aria-label', name)
+      picker.onchange = () => change(picker.value)
+      return picker
+    },
+    changed() { updateActions(); reset() },
+  })
+  function updateActions() {
+    editor.draw(choice, plan.request)
+    consent.checked = false
+    confirmation.hidden = !choice.after && !suggested
+    confirmation.replaceChildren(consent, choice.after
+      ? (choice.after.compensate ? '确认上述写入与补偿设置' : '确认批准后写入，不做失败补偿')
+      : '确认仅记录决定，不执行后续写入或补偿')
+  }
+  const actions = box('hd', editor.panel, confirmation)
+  const toggleReview = () => {
+    titleField.hidden = reviewHelp.hidden = actions.hidden = submit.value !== 'review'
+    if (!actions.hidden) updateActions()
+  }
   submit.onchange = toggleReview
   toggleReview()
   const warnings = []
   if (pending.size) {
-    const topics = { condition: '筛选条件', limit: '循环上限', onError: '异常处理', review: '是否提交审批' }
+    const topics = { condition: '筛选条件', limit: '循环上限', onError: '异常处理', review: '是否提交审批', retry: '重试次数' }
     warnings.push('请补充' + [...pending].map(topic => topics[topic]).join('、') + '。回答只用于本地草稿，不会再次发送给模型。')
   }
   if (wantsLoop && !loops.length) warnings.push('当前流程没有由列表驱动的后续请求。请选择详情接口或补充上下游映射，暂不生成循环。')
   if ((requested.length || intent?.field !== undefined) && !adjacent.length)
     warnings.push('未找到可筛选的相邻上游输出。请检查目标或补充字段，暂不生成条件。')
-  if (/重试|回滚|补偿|自动写入|修改订单|创建工单|发送通知|retry|rollback/i.test(goal))
-    warnings.push('此处只生成只读请求和应用内审批。重试、外部写入及通知须另行配置。')
+  if (suggested && (!suggested.after || suggested.needsUndo))
+    warnings.push('未匹配到唯一的已发布写入或补偿应用。请在下方选择，或先配置并发布独立写操作及回执。')
+  else if (!suggested && /回滚|补偿|自动写入|修改订单|创建工单|发送通知|rollback/i.test(goal))
+    warnings.push('如需写入，请先选择员工提交审批，再指定批准后执行的应用和失败补偿。')
+  if (needsRetry) warnings.push('请确认重试次数。仅对 GET 的 500、502、503 最多重试两次。')
   if (requested.length > 4) warnings.push('本次仅提取前 4 个条件，请核对或拆分需求。')
+  const specified = goal.match(/第\s*(\d+)\s*步[^，,。；;]*重试/)?.[1]
+  const retryStep = select(steps.map((s, i) => [i, '第 ' + (i + 1) + ' 步 · ' + s.path]),
+    specified ? Number(specified) - 1 : (intent?.retry || pending.has('retry')) ? intent.step : initial ?? steps.length - 1)
+  const retry = select([...(needsRetry ? [['', '请选择重试次数']] : []),
+    [0, '不重试'], [1, '重试 1 次'], [2, '重试 2 次']], needsRetry ? '' : retryCount)
+  const retryPanel = box('', box('ha-pair', field('重试哪一步？', retryStep), field('服务异常时重试几次？', retry)),
+    hint('仅 GET 返回 500、502、503 时重试，共享 24 次调用预算。写操作和回执不会自动重发。'))
+  retryPanel.hidden = !retries && !intent?.retry && !needsRetry
   let configure
   function render() {
     answers.replaceChildren()
@@ -261,6 +324,14 @@ export function askIntent({ node, field, button, goal, plan, ordered, operations
     try {
       const candidate = structuredClone(plan)
       const parts = configure(candidate)
+      if (!retryPanel.hidden) {
+        if (!retry.value || !retryStep.value) throw Error('请选择重试步骤及次数。')
+        if (Number(retry.value)) {
+          const target = [...(candidate.steps ?? []), candidate.request][Number(retryStep.value)]
+          target.retry = Number(retry.value)
+          parts.push('第 ' + (Number(retryStep.value) + 1) + ' 步重试 ' + retry.value + ' 次')
+        }
+      }
       if (!submit.value) throw Error('请选择是否提交人工审批。')
       if (submit.value === 'review') {
         const label = title.value.trim()
@@ -270,6 +341,12 @@ export function askIntent({ node, field, button, goal, plan, ordered, operations
           throw Error('请填写简短审批标题，勿包含地址、个人信息或凭据。')
         candidate.review = { label }
         parts.push('提交' + label)
+        validateAfter(choice.after, candidate.request, writeApps)
+        if (!confirmation.hidden && !consent.checked) throw Error('请先核对并勾选确认审批后的处理方式。')
+        if (choice.after) {
+          candidate.review.after = structuredClone(choice.after)
+          parts.push('批准后执行 ' + choice.after.app, choice.after.compensate ? '失败补偿 ' + choice.after.compensate.app : '不做补偿')
+        }
       } else parts.push('只读查询')
       summary.textContent = '已确认 · ' + parts.join(' · ')
       result.textContent = ''
@@ -284,7 +361,7 @@ export function askIntent({ node, field, button, goal, plan, ordered, operations
   panel.oninput = panel.onchange = reset
   panel.append(...[summary, ...warnings.map(s => node('small', 'ha-warning', s)),
     options.length ? field('在哪一步应用业务规则？', target) : null,
-    answers, box('ha-pair', field('查询完成后怎么办？', submit), titleField), reviewHelp,
+    answers, retryPanel, box('ha-pair', field('查询完成后怎么办？', submit), titleField), reviewHelp, actions,
     box('ha-line', result, confirm)].filter(Boolean))
   render()
   return panel

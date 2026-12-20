@@ -177,7 +177,7 @@ export function connectorControl(tenant: string, options: {
     if ('plan' in row) {
       validateConnections(row)
       const trace: HttpStepReport[] = []
-      return { plugin: http.plugin(row, true, trace, debugStep).entry, review: row.plan.review, app: row.apps[0], singleApp: row.apps.length === 1, dryRun: row.plan.request.method !== 'GET', trace }
+      return { plugin: http.plugin(row, true, trace, debugStep).entry, plan: row.plan, review: row.plan.review, app: row.apps[0], singleApp: row.apps.length === 1, dryRun: row.plan.request.method !== 'GET', trace }
     }
     const { plugins } = createStudioConnectors({ tenant, bindings: [row], demo })
     const plugin = plugins.find(item => item.id === 'connector-' + id)

@@ -706,6 +706,46 @@ dialog::backdrop,
   border-radius: 10px;
   margin: 14px 0;
 }
+#editor:has(.exec-review) {
+  width: min(680px, 94vw);
+}
+.exec-review,
+.exec-target,
+.exec-items > div {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.exec-target,
+.exec-items > div {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.exec-target summary {
+  color: var(--green);
+  cursor: pointer;
+}
+.exec-items {
+  max-height: 28vh;
+  overflow: auto;
+}
+.exec-consent {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  background: #fff6e5;
+  color: #704212;
+  padding: 12px;
+  border-radius: 9px;
+  margin-top: 12px;
+  cursor: pointer;
+}
+.exec-consent input {
+  flex-shrink: 0;
+  margin: 2px 0 0;
+}
 #notice {
   position: fixed;
   z-index: 9;

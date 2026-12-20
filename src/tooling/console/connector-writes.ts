@@ -28,7 +28,7 @@ const output = z.string().max(16000).refine(businessData)
 const request = z.strictObject({
   user: id, app: id, id, revision: z.string().regex(/^[a-zA-Z0-9_.-]{1,128}$/),
   release: z.int().positive(), requestId: id, input: payload,
-  keyBinding: z.hash('sha256').optional(),
+  keyBinding: z.hash('sha256').optional(), parent: id.optional(),
 })
 export type WriteRequest = z.infer<typeof request>
 const checkpoint = z.strictObject({ key: z.string().max(256), value: z.string().max(65536) })
@@ -294,13 +294,13 @@ export function connectorWrites(options: Options) {
   }
 
   async function review(who: Principal, runId: string, decision: Decision, guard?: Guard,
-    signal?: AbortSignal): Promise<WriteView> {
+    signal?: AbortSignal, parent?: string): Promise<WriteView> {
     const actor = identity(who)
     if (actor.tenant !== tenant || !id.safeParse(actor.user).success) denied()
     if (!z.uuid().safeParse(runId).success || !['approve', 'reject', 'reconcile'].includes(decision)) invalid()
     await guard?.()
     const row = (await readInbox()).rows.find(entry => entry.runId === runId)
-    if (!row || row.request.user === actor.user || (row.reviewer && actor.user !== row.reviewer)) denied()
+    if (!row || row.request.parent !== parent || row.request.user === actor.user || (row.reviewer && actor.user !== row.reviewer)) denied()
     if (terminal(row) || (decision === 'reconcile' ? row.status !== 'running' || row.canResume
       : row.status !== 'pending_approval' && !(decision === 'approve' && row.canResume))) conflict()
     const { approvals, check } = bind(row.request, guard, signal, { actor, decision, runId })

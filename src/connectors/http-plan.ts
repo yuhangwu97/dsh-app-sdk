@@ -1,3 +1,4 @@
+import { setTimeout as wait } from 'node:timers/promises'
 import { z } from 'zod'
 import { AppError } from '../contracts/errors.js'
 import type { Principal } from '../contracts/principal.js'
@@ -31,6 +32,7 @@ const step = z.strictObject({
   independent: z.literal(true).optional(),
   method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
   path: route,
+  retry: z.union([z.literal(1), z.literal(2)]).optional(),
   // These controls apply to an incoming stream, never to a write or its receipt.
   eachLimit: z.int().min(1).max(50).optional(),
   onError: z.literal('skip').optional(),
@@ -63,13 +65,18 @@ type Stage = 'before' | 'request' | 'receipt'
 export type HttpStepReport = {
   step: number; service?: string; calls: number; filtered: number; alternate: number; records: number
   dependsOn?: number[]; elapsedMs?: number; failed?: true
-  omitted?: number; skippedErrors?: number
+  omitted?: number; skippedErrors?: number; retries?: number
+  httpStatus?: number; failure?: 'http' | 'response' | 'transport' | 'request'
+  /** Only an allowlisted envelope name confirmed by a read-only node probe. */
+  responseHint?: string
 }
 
 export type HttpConnection = {
   baseURL: string
   token: string
   authHeader?: string
+  /** Resolve the same credential grant again without rebinding the destination or header. */
+  refreshCredential?: (signal: AbortSignal) => Promise<Pick<HttpConnection, 'token' | 'authorizeHttp'>>
   /** Server-side credential resolver. A 401 invalidates its credential, never replays the request. */
   authorizeHttp?: (request: {
     method: string; url: URL; headers: Headers; body?: string; signal: AbortSignal
@@ -148,7 +155,7 @@ function validStep(s: Step, inputs: Map<string, Param['type']>, index = 0, steps
       !distinct(outputs.map(o => o.alias)) ||
       outputs.some(o => identityField(o.field, owner) || identityField(o.alias, owner) || reserved(o.field) || reserved(o.alias)) ||
       !distinct(params.map(p => p.in + ':' + p.name))) return false
-  if (write && (s.list || s.eachLimit || s.onError ||
+  if (write && (s.list || s.eachLimit || s.onError || s.retry ||
       !params.some(p => p.from === 'tenant') || !params.some(p => p.from === 'user') ||
       (s.method !== 'POST' && !params.some(p => target(s, p.name) && p.required)))) return false
   const linked = !!when || params.some(p => p.from === 'previous')
@@ -203,10 +210,22 @@ const reviewLabel = z.string().min(1).max(60)
   .refine(label => label === label.trim() && /[\p{Script=Han}A-Za-z]/u.test(label) &&
     !sensitiveMappingKey(label.replace(/ /g, '')) &&
     !/(?:密码|密钥|口令|凭证|令牌|凭据|秘钥|验证码|bearer|basic\s|\bsk[-_]|gh[pousr]_|[a-z\d_-]{32,}|\d{6})/i.test(label))
+// Approval can only forward an existing projection to a published app.
+// Never bind identity, idempotency fields, credential keys or arbitrary paths.
+const businessKey = key.refine(name => !reserved(name) &&
+  !identityField(name, { tenant: 'tenantId', user: 'employeeId', id: 'id' }))
+const action = z.strictObject({
+  app: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),
+  bindings: z.array(z.strictObject({ param: businessKey, field: businessKey })).max(16)
+    .refine(items => distinct(items.map(item => item.param))),
+})
 const planShape = z.strictObject({
   before: step.optional(), steps: z.array(step).min(1).max(5).optional(),
   request: step, receiptPath: route.optional(),
-  review: z.strictObject({ label: reviewLabel }).optional(),
+  review: z.strictObject({
+    label: reviewLabel,
+    after: action.extend({ compensate: action.optional() }).optional(),
+  }).optional(),
 })
 export type HttpPlan = z.infer<typeof planShape>
 
@@ -274,6 +293,9 @@ export const httpPlan = planShape.refine(plan => {
   }
   if (receiptPath !== undefined || (before && (steps || before.list)) ||
       (steps && steps.filter(s => s.list).length > 1)) return false
+  const after = plan.review?.after
+  if (after && (after.app === after.compensate?.app ||
+      after.bindings.some(binding => !request.outputs.some(o => o.alias === binding.field)))) return false
   const chain = httpSteps(plan)
   return chain.some(s => !s.service) &&
     chain.every((s, i, all) => s.method === 'GET' && validStep(s, inputs, i, all)) && validGraph(chain)
@@ -394,13 +416,13 @@ function receipt(path: string, { principal, write }: HttpPlanContext) {
 
 // Only an explicit response from the business endpoint can mark a recoverable
 // read. Transport exceptions, auth failures and projection errors stay fatal.
-const skippedRead = Symbol('skipped list item')
+const transientRead = Symbol('transient GET failure')
 
 async function send(stage: Stage, operation: Step, index: number, connection: HttpConnection,
   req: ReturnType<typeof build> | ReturnType<typeof receipt>,
-  input: Inputs, ctx: HttpPlanContext, signal: AbortSignal, report: HttpStepReport) {
+  input: Inputs, ctx: HttpPlanContext, signal: AbortSignal, report: HttpStepReport, retry: boolean) {
   const { write } = ctx
-  const { baseURL: base, authHeader, token, authorizeHttp } = connection
+  const { baseURL: base, authHeader } = connection
   const { headers, method, query, params } = req
   const path = req.path.replace(/\{([^}]+)\}/g, (_, key: string) => String((req.pathParams as Inputs)[key]))
   const url = new URL(base + path)
@@ -421,6 +443,16 @@ async function send(stage: Stage, operation: Step, index: number, connection: Ht
       step: stage, operation: structuredClone(operation), index, method, path, params, input: { ...input },
     })
   }
+  if (retry && connection.refreshCredential) {
+    const fresh = await connection.refreshCredential(signal)
+    // Connections are private copies for this node. Later list items must
+    // not revert to the old credential if it rotated during the backoff.
+    connection.token = fresh.token
+    connection.authorizeHttp = fresh.authorizeHttp
+    await ctx.checkAccess()
+    signal.throwIfAborted()
+  }
+  const { token, authorizeHttp } = connection
   let invalidate: (() => void) | undefined
   if (authorizeHttp !== undefined) {
     invalidate = await authorizeHttp({ method, url: new URL(url), headers, body, signal })
@@ -441,19 +473,27 @@ async function send(stage: Stage, operation: Step, index: number, connection: Ht
   // Count attempted business requests, including failures, but not a rejected
   // authorization check or a failed credential exchange.
   report.calls++
+  if (retry) report.retries = (report.retries ?? 0) + 1
   const response = await fetch(url, {
     method, headers, body, signal, redirect: 'error', credentials: 'omit', cache: 'no-store',
+  }).catch(error => {
+    if (!signal.aborted) report.failure = 'transport'
+    throw error
   })
   if (!response.ok || (write && response.status === 202)) {
+    report.httpStatus = response.status
     await response.body?.cancel().catch(() => {})
     if (response.status === 401) invalidate?.()
     if (write && (response.status === 202 || (stage === 'receipt' && response.status === 404)))
       throw new AppError('MISSING_RECEIPT')
-    if (!write && method === 'GET' && operation.onError === 'skip' && [500, 502, 503].includes(response.status))
-      return skippedRead
+    if (!write && method === 'GET' && [500, 502, 503].includes(response.status)) return transientRead
+    report.failure = 'http'
     throw new AppError([401, 403, 404].includes(response.status) ? 'DENIED' : 'TOOL_FAILED')
   }
-  return readResponse(response, 256 * 1024)
+  return readResponse(response, 256 * 1024).catch(error => {
+    if (!signal.aborted) report.failure = 'response'
+    throw error
+  })
 }
 
 function transform(value: unknown, how: Step['outputs'][number]['transform']) {
@@ -521,6 +561,27 @@ async function project(raw: unknown, s: Step, id: string | undefined, ctx: HttpP
   return result
 }
 
+// Never derive a path from arbitrary response keys. A single plausible envelope
+// must pass the same ownership, authorization and projection checks as a real read.
+const envelopes = ['data', 'data.records', 'data.items', 'data.rows', 'items', 'records', 'rows', 'result', 'payload']
+async function responseHint(raw: unknown, s: Step, id: string | undefined, ctx: HttpPlanContext, signal: AbortSignal) {
+  const fields = [...Object.values(s.owner), ...s.outputs.map(o => o.field)]
+  const candidates = envelopes.filter(path => {
+    try {
+      const value = columns(raw, [path])[path]
+      if (Array.isArray(value) !== s.list) return false
+      const rows = Array.isArray(value) ? value : [value]
+      if (!rows.length || rows.length > 50) return false
+      for (const row of rows) columns(row, fields)
+      return true
+    } catch { return false }
+  })
+  if (candidates.length !== 1 || candidates[0] === s.responsePath) return
+  const responsePath = candidates[0]
+  const rows = await project(raw, { ...s, responsePath }, id, ctx, signal)
+  if (rows !== failedReceipt && JSON.stringify(rows).length <= 16000) return responsePath
+}
+
 export async function runHttpPlan(plan: HttpPlan, input: unknown, ctx: HttpPlanContext): Promise<Row | Row[]> {
   // Snapshot host-owned fields before yielding to authorization or demo callbacks.
   ctx = { ...ctx, principal: { ...ctx.principal }, write: ctx.write && { ...ctx.write } }
@@ -546,12 +607,12 @@ export async function runHttpPlan(plan: HttpPlan, input: unknown, ctx: HttpPlanC
     if (!baseURL.startsWith('https://') || (demo !== undefined
       ? typeof demo !== 'function' || !demoHttpOrigins.includes(baseURL)
       : isDemoHttpHost(new URL(baseURL)))) deny()
-    const { token, authHeader, authorizeHttp } = target
-    return { baseURL, token, authHeader, authorizeHttp }
+    const { token, authHeader, authorizeHttp, refreshCredential } = target
+    return { baseURL, token, authHeader, authorizeHttp, refreshCredential }
   })
 
   const detailed = debugStep !== undefined || !!parsed.data.review || nodes.some(({ operation: s }) =>
-    s.independent || s.eachLimit || s.onError || s.when?.extra?.length || s.params.some(p => p.sourceStep !== undefined))
+    s.independent || s.eachLimit || s.onError || s.retry || s.when?.extra?.length || s.params.some(p => p.sourceStep !== undefined))
   const nameOf = (step: number) => 'step' + step
   type Batch = Row[] | typeof failedReceipt
   const result = await bounded<Batch>(ctx.signal, 10000, async deadline => {
@@ -595,29 +656,58 @@ export async function runHttpPlan(plan: HttpPlan, input: unknown, ctx: HttpPlanC
           if (path) calls.push({ previous, operation: path === s.path ? s : { ...s, path } })
         }
         // Reserve synchronously before yielding, so parallel branches share
-        // one request limit. Never retry a write or a partially completed read.
+        // one request limit. Each retry reserves one more call from that pool.
         if (calls.length > remaining) throw new AppError('QUOTA_EXCEEDED')
         remaining -= calls.length
         const rows: Row[] = []
         for (const { previous, operation } of calls) {
-          signal.throwIfAborted()
-          const req = build(operation, values, ctx, previous)
-          if (req.id !== undefined && await ctx.authorize(req.id) !== true) deny()
-          const target = stage === 'receipt' ? receipt(receiptPath!, ctx) : req
-          const raw = await send(stage, operation, index, connections[position], target, values, ctx, signal, report)
-          signal.throwIfAborted()
-          if (raw === skippedRead) {
-            // A skipped item bypasses project(), which normally rechecks grants.
-            await ctx.checkAccess()
+          // Retry the current item, never the whole DAG node or earlier rows.
+          // A write or its receipt can never produce transientRead.
+          for (let attempt = 0; ; attempt++) {
             signal.throwIfAborted()
-            report.skippedErrors = (report.skippedErrors ?? 0) + 1
-            continue
+            if (attempt) {
+              if (!remaining) throw new AppError('QUOTA_EXCEEDED')
+              remaining--
+              await wait(100 * 2 ** (attempt - 1), undefined, { signal })
+              signal.throwIfAborted()
+            }
+            // Rebuild parameters and headers before re-authorizing, including
+            // a new signature for a signed request. Recheck record access too.
+            const req = build(operation, values, ctx, previous)
+            if (req.id !== undefined && await ctx.authorize(req.id) !== true) deny()
+            const target = stage === 'receipt' ? receipt(receiptPath!, ctx) : req
+            const raw = await send(stage, operation, index, connections[position], target, values, ctx, signal, report, attempt > 0)
+            signal.throwIfAborted()
+            if (raw === transientRead) {
+              if (attempt < (operation.retry ?? 0)) continue
+              if (operation.onError !== 'skip') {
+                report.failure = 'http'
+                throw new AppError('TOOL_FAILED')
+              }
+              // A skipped item bypasses project(), which normally rechecks grants.
+              await ctx.checkAccess()
+              signal.throwIfAborted()
+              report.skippedErrors = (report.skippedErrors ?? 0) + 1
+              break
+            }
+            const batch = await project(raw, operation, req.id, ctx, signal).catch(async error => {
+              if (!signal.aborted) report.failure = 'response'
+              if (debugStep !== undefined && !write && !signal.aborted && !rows.length &&
+                  error instanceof AppError && error.code === 'INVALID_OUTPUT') {
+                const hint = await responseHint(raw, operation, req.id, ctx, signal)
+                if (hint) report.responseHint = hint
+              }
+              throw error
+            })
+            if (batch === failedReceipt) return failedReceipt
+            rows.push(...batch)
+            report.records += batch.length
+            if (rows.length > 50 || JSON.stringify(rows).length > 16000) {
+              report.failure = 'response'
+              badResponse()
+            }
+            break
           }
-          const batch = await project(raw, operation, req.id, ctx, signal)
-          if (batch === failedReceipt) return failedReceipt
-          rows.push(...batch)
-          report.records += batch.length
-          if (rows.length > 50 || JSON.stringify(rows).length > 16000) badResponse()
         }
         return rows
       }
@@ -636,7 +726,10 @@ export async function runHttpPlan(plan: HttpPlan, input: unknown, ctx: HttpPlanC
           const report = reports.get(item.name)
           if (!report) continue
           if (detailed) report.elapsedMs = item.durationMs
-          if (item.status === 'failed') report.failed = true
+          if (item.status === 'failed') {
+            report.failed = true
+            report.failure ??= 'request'
+          }
         }
         if (error.code === 'RUNTIME_FAILED') throw new AppError('TOOL_FAILED')
       }

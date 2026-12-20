@@ -106,3 +106,13 @@
 .cx-debug-fields{display:contents}
 .cx-debug .error{color:#97352f}
 @media(max-width:600px){.cx-debug-route,.cx-debug-report{grid-template-columns:1fr}.cx-debug-route code,.cx-debug-route .hint{grid-column:1}}
+.cx-repair-card{display:grid;gap:9px;margin:12px 0;padding:14px;background:#f5faf8;border:1px solid #cde5db;border-radius:10px;font-size:14px}
+.cx-repair-card>*{min-width:0;overflow-wrap:anywhere}
+.cx-repair-card .hint,.cx-repair-card .field{margin:0}
+.cx-repair-card details{border-top:1px solid #d3e6df;padding-top:10px}
+.cx-repair-card summary{color:#00654d;cursor:pointer;font-weight:600}
+.cx-repair-card .field{margin-top:10px}
+.cx-repair-card pre{font-size:12px;max-height:172px;overflow:auto;padding:10px;background:#fff}
+.cx-designer .cx-repair-consent{display:flex;align-items:center;gap:6px;font-size:13px}
+.cx-designer .cx-repair-consent input{flex-shrink:0;width:16px;height:16px;margin:0}
+.cx-repair-preview:empty,.cx-repair-card .hint:empty{display:none}

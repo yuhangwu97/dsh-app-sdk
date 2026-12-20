@@ -13,8 +13,10 @@ import type { StudioConnectorBinding } from './connectors.js'
 import { assistConnector, httpAssist } from './connector-assist.js'
 import { connectorCommand, connectorControl } from './connector-control.js'
 import type { ConnectorSources } from './connector-sources.js'
-import { FinalHttpRefusal, httpList, type HttpStepReport } from '../../connectors/http-plan.js'
+import { FinalHttpRefusal, httpList, httpSteps, type HttpStepReport } from '../../connectors/http-plan.js'
 import { formFields, httpInput, type HttpBinding } from './connector-http.js'
+import { continuation, continueApproved, prepareContinuation, progress, resumable, verifyContinuation,
+  type Continuation } from './connector-continuation.js'
 import { connectorWrites, type WriteRequest } from './connector-writes.js'
 import type { ReceiptConnectorContext } from '../../connectors/receipt-connector.js'
 import type { StudioContext } from './studio.js'
@@ -64,7 +66,7 @@ function httpBatch(http: HttpBinding, reports: HttpStepReport[] | undefined, out
   const request = http.plan.request
   const ref = http.plan.review && request.outputs.find(o => o.field === request.owner.id && o.transform === 'keep')
   const references = ref ? rows.map(row => String(row[ref.alias])) : []
-  return { count: rows.length, filtered: sum('filtered'), omitted: sum('omitted'), skippedErrors: sum('skippedErrors'),
+  return { rows, count: rows.length, filtered: sum('filtered'), omitted: sum('omitted'), skippedErrors: sum('skippedErrors'),
     references: references.every(value => /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$/.test(value)) ? references : [] }
 }
 const member = z.strictObject({
@@ -84,7 +86,7 @@ const flowReview = z.strictObject({
 const approval = submission.extend({
   // This can only be produced from a published, authenticated read in the
   // server transaction. The general submission schema cannot mint this field.
-  flow: flowReview.optional(),
+  flow: flowReview.optional(), execution: continuation.optional(),
   sourceKey: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   applicant: id,
   status: z.enum(['pending', 'approved', 'rejected']),
@@ -121,8 +123,9 @@ const action = z.discriminatedUnion('type', [
     version,
     type: z.literal('review'),
     id,
-    decision: z.enum(['approve', 'reject']),
+    decision: z.enum(['approve', 'reject']), confirmExecution: z.literal(true).optional(),
   }),
+  z.strictObject({ type: z.literal('continueFlow'), id, version, confirmExecution: z.literal(true) }),
   z.strictObject({ version, type: z.literal('report'), report: z.unknown() }),
 ])
 const charge = z.strictObject({
@@ -170,6 +173,7 @@ const event = z.strictObject({
     'member',
     'app',
     'approve',
+    'continueFlow',
     'reject',
     'submit',
     'reserve',
@@ -344,6 +348,22 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       key.digest && key.user === user && key.app === app && Date.parse(key.expiresAt) > Date.now() &&
       keyBinding(key.id, key.digest) === binding))) deny()
   }
+  function checkContinuation(data: Data, task: Data['approvals'][number], actor: Principal) {
+    if (access(data, actor).role !== 'admin' || actor.user === task.applicant || !task.flow || !task.execution) deny()
+    requireSourceKey(data, task.sourceKey, task.applicant, task.app)
+    const who = { tenant, user: task.applicant }
+    const live = activeHttp(data, who, task.app)
+    if (live.release !== task.flow.revision || live.row.id !== task.flow.connector) conflict()
+    const resolve = (app: string) => activeHttp(data, who, app)
+    verifyContinuation(task.execution, live.row.plan, resolve)
+    return { who, resolve }
+  }
+  async function allowDestinations(who: Principal, apps: string[], signal: AbortSignal) {
+    for (const app of apps) {
+      signal.throwIfAborted()
+      if (!options.connectorAllow || await options.connectorAllow(who, app, signal) !== true) deny()
+    }
+  }
   async function checkWrite(req: WriteRequest, reviewer?: Principal, decision?: string) {
     const { data } = await load()
     if (reviewer && (access(data, reviewer).role !== 'admin' || reviewer.user === req.user)) deny()
@@ -374,6 +394,34 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     dispatch: (request, ctx) => performWrite(request, ctx, false),
     lookup: (request, ctx) => performWrite(request, ctx, true),
   })
+  async function executeContinuation(actor: Principal, id: string, expected: number,
+    guard?: () => Promise<void>, signal = AbortSignal.timeout(55000)) {
+    const { data } = await load()
+    const locate = (snapshot: Data) => {
+      const task = snapshot.approvals.find(a => a.id === id)
+      if (!task?.execution || task.status !== 'approved' || task.reviewer !== actor.user) deny()
+      const { who, resolve } = checkContinuation(snapshot, task, actor)
+      return { task, who, resolve, execution: task.execution }
+    }
+    const { task, who, execution, resolve } = locate(data)
+    if (!resumable(execution) || expected !== data.version) conflict()
+    const apps = [task.app, execution.action.app, ...(execution.compensate ? [execution.compensate.app] : [])]
+    const recheck = async () => {
+      signal.throwIfAborted()
+      await guard?.()
+      locate((await load()).data)
+      await allowDestinations(who, apps, signal)
+    }
+    return continueApproved(execution, expected, {
+      id, who, actor, writes, signal, resolve, guard: recheck,
+      save: (before, next) => write(actor, snapshot => {
+        const current = locate(snapshot)
+        if (JSON.stringify(current.execution) !== JSON.stringify(before)) conflict()
+        current.task.execution = next
+        record(snapshot, actor.user, 'continueFlow', id)
+      }, recheck, { signal }),
+    })
+  }
   async function submitWrite(row: HttpBinding, ctx: StudioContext, input: string): Promise<string> {
     const live = activeHttp((await load()).data, ctx.principal, ctx.app)
     if (live.row.revision !== row.revision || live.row.id !== row.id) deny()
@@ -406,7 +454,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       const task = data.approvals.find(item => item.app === app && item.applicant === who.user && item.id === requestId)
       if (!task?.flow || task.flow.connector !== row.id) deny()
       await check()
-      return { requestId, approvalId: task.id, status: task.status, revision: task.flow.revision, count: task.flow.count }
+      return { requestId, approvalId: task.id, status: task.status, revision: task.flow.revision, count: task.flow.count,
+        ...(task.execution && { execution: progress(task.execution) }) }
     }
     const value = await writes.status(who, app, requestId, check)
     await check()
@@ -570,8 +619,10 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       actor,
       role,
       version,
-      approvals: approvals.map(({ sourceKey: _sourceKey, ...task }) => role === 'auditor' && task.flow
-        ? { ...task, flow: { ...task.flow, references: [] } } : task),
+      approvals: approvals.map(({ sourceKey: _sourceKey, execution, ...task }) => ({
+        ...task, ...(role === 'auditor' && task.flow && { flow: { ...task.flow, references: [] } }),
+        ...(execution && { execution: role === 'admin' ? execution : progress(execution) }),
+      })),
       members,
       events,
       policy: data.policy,
@@ -579,7 +630,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       runs: role === 'admin' || role === 'auditor' ? data.runs : undefined,
       connectors: role === 'admin' ? runtime(data).connectors.catalog : undefined,
       ...(role === 'admin' && { ...control.view(data), connectorDocumentOrigins: [...connectorDocumentOrigins] }),
-      ...(role === 'admin' && data.connectorVault && { connectorWrites: await writes.view() }),
+      ...(role === 'admin' && data.connectorVault && { connectorWrites: (await writes.view()).filter(order => !order.parent) }),
       library: role === 'admin' ? { ...data.library, vectors: vectors.info } : undefined,
       ...(hooks.enabled && role === 'admin' ? { webhooks: await hooks.view(data.webhooks) } : {}),
       templates: role === 'admin' ? data.templates : undefined,
@@ -619,7 +670,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         return data
       }
       const snapshot = await checkAccess()
-      const { plugin, app, singleApp, dryRun, trace, review } = control.pending(snapshot, cmd.id, cmd.debugStep)
+      const { plugin, app, singleApp, dryRun, trace, review, plan } = control.pending(snapshot, cmd.id, cmd.debugStep)
       if (cmd.createApp) {
         if (!singleApp || cmd.createApp !== app || dryRun || !trace) throw new AppError('INVALID_INPUT')
         if (snapshot.apps.some(a => a.id === app)) conflict()
@@ -634,6 +685,13 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       await checkAccess()
       const row = JSON.parse(value)
       const count = dryRun ? 0 : Array.isArray(row?.items) ? row.items.length : 1
+      if (plan && review?.after && (!cmd.debugStep || cmd.debugStep === httpSteps(plan).length)) {
+        const employee = { tenant, user: cmd.user }
+        const resolve = (id: string) => activeHttp(snapshot, employee, id)
+        prepareContinuation(plan, httpList(plan) ? row.items : [row], employee, resolve)
+        await allowDestinations(employee, [review.after.app, ...(review.after.compensate ? [review.after.compensate.app] : [])],
+          signal ?? AbortSignal.timeout(5000))
+      }
       const publish = cmd.publishAndActivate && count > 0 && trace?.length &&
         trace.every(step => step.calls > 0 && step.records > 0 && !step.alternate && !step.skippedErrors)
       if (publish && (await writes.view()).some(o => (o.id === cmd.id || o.app === cmd.createApp) && o.status === 'running'))
@@ -676,11 +734,24 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     return item
   }
 
+  // A release switch must not strand an outstanding receipt or replace
+  // an approved compensation. Draft edits and emergency revocation remain available.
+  function requireSettled(data: Data, id: string, kind: 'app' | 'connector') {
+    if (data.approvals.some(task => {
+      const execution = task.execution
+      if (!execution || task.status !== 'approved' || !resumable(execution)) return false
+      return (kind === 'app' ? task.app : task.flow?.connector) === id ||
+        execution.action[kind] === id || execution.compensate?.[kind] === id
+    })) throw new AppError('MISSING_RECEIPT')
+  }
   function changeConnector(data: Data, user: ConsoleMember, cmd: Parameters<typeof control.change>[1]) {
     const pluginId = 'connector-' + cmd.id
     if (user.role !== 'admin') deny()
     if (data.version !== cmd.version) conflict()
-    if (cmd.type === 'publish' || cmd.type === 'rollback') requireRunning(data)
+    if (cmd.type === 'publish' || cmd.type === 'rollback') {
+      requireRunning(data)
+      requireSettled(data, cmd.id, 'connector')
+    }
     const activate = 'activate' in cmd && cmd.activate
     const uses = (release?: Release) => release?.grants.some(grant => grant.id === pluginId)
     const affected = data.studio.installed.filter(item => uses(item.release) || uses(item.canary))
@@ -1004,11 +1075,13 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     }
   }
 
-  async function apply(who: Principal, input: ConsoleAction, guard?: () => Promise<void>) {
+  async function apply(who: Principal, input: ConsoleAction, guard?: () => Promise<void>, signal?: AbortSignal) {
     const cmd = valid(action, input)
+    if (cmd.type === 'continueFlow') return executeContinuation(who, cmd.id, cmd.version, guard, signal)
+    let approvedFlow: string | undefined
     let failed: string | undefined
     let recheckRelease: (() => void) | undefined
-    let approvalScope: { principal: Principal; app: string } | undefined
+    let approvalScope: { principal: Principal; apps: string[] } | undefined
     function pinKnowledge(data: Data, app: string, steps: Installation['steps']) {
       const source = runtime(data).studio.knowledgePin(steps, app)
       if (!source) return
@@ -1044,11 +1117,13 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       await guard?.()
       await runtime(data).studio.extensions.prepare(data.studio, cmd)
     }
-    return write(
+    const committed = await write(
       who,
       (data, user) => {
         if (user.role !== 'admin' && !(user.role === 'reviewer' && cmd.type === 'review')) deny()
         if (data.version !== cmd.version) conflict()
+        if ((cmd.type === 'flow' && cmd.publish) || cmd.type === 'rollout' || cmd.type === 'promote' ||
+            cmd.type === 'rollback' || cmd.type === 'cancelRollout') requireSettled(data, cmd.id, 'app')
         const { studio } = runtime(data)
         switch (cmd.type) {
           case 'promptSave':
@@ -1325,7 +1400,14 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
                 const live = activeHttp(data, applicant, task.app)
                 if (!live.row.plan.review || live.row.id !== task.flow.connector || live.release !== task.flow.revision)
                   conflict()
-                approvalScope = { principal: applicant, app: task.app }
+                if (task.execution) {
+                  if (!cmd.confirmExecution) throw new AppError('INVALID_INPUT')
+                  checkContinuation(data, task, who)
+                  approvedFlow = task.id
+                } else if (cmd.confirmExecution) conflict()
+                approvalScope = { principal: applicant, apps: [task.app,
+                  ...(task.execution ? [task.execution.action.app] : []),
+                  ...(task.execution?.compensate ? [task.execution.compensate.app] : [])] }
               }
             }
             task.reviewer = user.id
@@ -1341,10 +1423,14 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       async () => {
         await guard?.()
         recheckRelease?.()
-        if (approvalScope && (!options.connectorAllow ||
-            await options.connectorAllow(approvalScope.principal, approvalScope.app, AbortSignal.timeout(5000)) !== true)) deny()
+        if (approvalScope) await allowDestinations(approvalScope.principal, approvalScope.apps, AbortSignal.timeout(5000))
       },
     )
+    if (!approvedFlow) return committed
+    // Approval is already durable. An interruption leaves a visible, resumable
+    // record instead of presenting an ambiguous failure of the approval itself.
+    try { return await executeContinuation(who, approvedFlow, committed, guard, signal) }
+    catch { return (await load()).data.version }
   }
   function requireApp(data: Data, app: string) {
     requireRunning(data)
@@ -1369,7 +1455,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       (item) => item.id === requestId && item.app === app && item.applicant === p.user,
     )
     if (!task) deny()
-    return { ...task }
+    const { sourceKey: _, execution, ...safe } = task
+    return { ...safe, ...(execution && { execution: progress(execution) }) }
   }
   /** Bind an existing operation policy. Both checks are mandatory. */
   function grant(
@@ -1580,10 +1667,10 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     const only = active.steps.length === 1 ? active.steps[0] : undefined
     const http = only?.kind === 'plugin' ? plans.get(only.plugin) : undefined
     const review = http?.plan.review
+    if (!!review?.after !== !!request.confirmExecution) throw new AppError('INVALID_INPUT')
     if (review) {
       if (!request.confirmReview || !request.expectedRevision || request.checkpoint) throw new AppError('INVALID_INPUT')
       activeHttp(data, p, request.id)
-      if (data.approvals.some(a => a.id === request.requestId)) conflict()
     } else if (request.confirmReview) throw new AppError('INVALID_INPUT')
     const protectedKnowledge = studio.knowledgeSource(active.steps, request.id, active.knowledgePin)?.knowledge
     const usesLibrary = active.steps.some(step => step.kind === 'subflow'
@@ -1655,6 +1742,11 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       const batch = http?.plan.request.method === 'GET' ? httpBatch(http, reports, result.output) : undefined
       const sendForReview = !!(review && batch?.count && !batch.skippedErrors)
       const submit = result.reviewing || sendForReview
+      let execution: Continuation | undefined
+      if (review?.after && sendForReview && batch && http) {
+        execution = prepareContinuation(http.plan, batch.rows, p, app => activeHttp(data, p, app))
+        await allowDestinations(p, [review.after.app, ...(review.after.compensate ? [review.after.compensate.app] : [])], signal)
+      }
       await write(p, (next, user) => {
         ensureCurrent(next)
         log.commit(next.runs, undefined, checkpoint?.progress('complete'))
@@ -1662,7 +1754,9 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         meter?.commit(next.models)
         if (submit) {
           if (next.approvals.some(a => a.id === request.requestId)) conflict()
+          if (execution && http) verifyContinuation(execution, http.plan, app => activeHttp(next, p, app))
           next.approvals.unshift({
+            ...(execution && { execution }),
             id: request.requestId, app: request.id, applicant: p.user, amount: 0, status: 'pending',
             summary: review && batch ? review.label + ' · ' + batch.count + ' 条 · v' + active.revision :
               `应用 ${request.id} · 版本 ${active.revision} · 结果复核`,

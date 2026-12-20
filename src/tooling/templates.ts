@@ -44,6 +44,7 @@ async function snapshotRuntime(file: string) {
     'apps/console/connector-review.js',
     'apps/console/http-designer.js',
     'apps/console/http-auth.js',
+    'apps/console/http-after.js', 'apps/console/http-repair.js',
     'apps/console/http-intent.js', 'apps/console/http-sources.js', 'apps/console/http-debug.js', 'apps/console/http-dialogue.js',
     'apps/console/http-planner.js', 'apps/console/http-services.js', 'apps/console/http-canvas.js', 'apps/console/http-recognize.js', 'apps/console/http-irregular.js',
     'apps/console/http-document.js',

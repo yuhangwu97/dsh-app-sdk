@@ -288,7 +288,12 @@ function resetHttp() {
 
 function httpMode(history) {
   const write = httpForm.method !== 'GET' || !!httpForm.review
-  byId('http-consent').querySelector('span').textContent = httpForm.review
+  const after = httpForm.review?.after
+  byId('http-consent').querySelector('span').textContent = after
+    ? '确认提交「' + httpForm.review.label + '」。管理员批准后将逐条调用 ' + after.app + ' 写入业务系统，每批最多 10 条。' +
+      (after.compensate ? '若明确失败，将调用 ' + after.compensate.app + ' 逆序补偿已成功的记录。'
+        : '本流程未配置补偿，已成功的写入不会自动撤销。')
+    : httpForm.review
     ? '确认将符合条件的记录合并提交「' + httpForm.review.label + '」。审批人可核对条数和已输出的记录编号。通过后只记录决定，不会写入业务系统。'
     : '已核对以上内容，确认提交审批。另一位管理员批准后才会执行业务操作。'
   checking = history
@@ -348,13 +353,35 @@ function renderHttpForm(form) {
   httpMode((form.method !== 'GET' || !!form.review) && !!httpRequest.value)
 }
 
+const executionPhases = {
+  ready: ['待启动', '管理员已批准，尚未确认写入进度。请按原申请查询。'],
+  running: ['写入待完成', '部分记录尚未确认结果。请保留请求号，稍后查询。'],
+  waiting_receipt: ['待查原回执', '业务系统尚未确认结果。请联系原审批管理员核对回执，勿重复提交。'],
+  compensating: ['正在补偿', '写入失败，正在逆序处理已成功的记录。请按原申请查询。'],
+  completed: ['写入完成', '已收到全部记录的成功回执。'],
+  failed: ['写入失败', '后续写入已停止，请联系管理员核对结果。'],
+  compensated: ['已补偿', '写入失败，先前已成功的记录均已补偿。'],
+  compensation_failed: ['补偿失败', '部分已写入记录未能成功补偿，请联系管理员处理。'],
+}
 function showDecision(data, requestId) {
   const names = { pending: '待审批', approved: '已通过', rejected: '已驳回' }
   if (data.requestId !== requestId || data.approvalId !== requestId || !Object.hasOwn(names, data.status)) throw Error()
   status.textContent = names[data.status]
   status.className = data.status === 'pending' ? 'pending' : data.status === 'rejected' ? 'error' : ''
   output.className = 'ready'
-  output.textContent = '应用内审批 · v' + data.revision + ' · ' + data.count + ' 条记录。审批决定不会触发外部写入。'
+  const exec = data.execution
+  const title = '应用版本 v' + data.revision + ' · ' + data.count + ' 条记录'
+  if (exec && data.status === 'approved') {
+    const [phase, detail] = executionPhases[exec.phase]
+    status.textContent = phase
+    status.className = ['failed', 'compensation_failed'].includes(exec.phase) ? 'error' : exec.phase === 'completed' ? '' : 'pending'
+    output.textContent = ['审批已通过 · ' + title,
+      '写入应用 ' + exec.app + ' · 已成功 ' + exec.completed + ' / ' + exec.total + ' 条',
+      ...(exec.compensationApp ? ['补偿应用 ' + exec.compensationApp + ' · 已补偿 ' + exec.compensated + ' 条'] : []),
+      detail].join('\n')
+  } else if (exec) {
+    output.textContent = title + '。' + (data.status === 'pending' ? '等待管理员审批，尚未调用 ' + exec.app + ' 写入。' : '申请已驳回，未写入业务系统。')
+  } else output.textContent = title + '。审批决定不会触发外部写入。'
   review.textContent = '审批单号 ' + requestId
   review.hidden = false
   showReceipt(requestId, data.revision)
@@ -373,6 +400,7 @@ function showBatch(result) {
   if (httpForm.review) {
     if (result.approvalId) {
       details.push('已提交「' + httpForm.review.label + '」，审批单号 ' + result.approvalId)
+      if (httpForm.review.after) details.push('尚未写入，请按原请求号查询审批和执行进度')
       status.textContent = '待审批'
       status.className = 'pending'
     } else {
@@ -422,6 +450,7 @@ async function httpCall(action) {
     }
     body.expectedRevision = httpForm.revision
     if (httpForm.review) body.confirmReview = true
+    if (httpForm.review?.after) body.confirmExecution = true
   }
   // Keep only the request ID for follow-up. Even if the response is lost,
   // pressing Enter again can only ask for progress, never repeat the write.
@@ -448,6 +477,8 @@ async function httpCall(action) {
         MISSING_RECEIPT: '尚未确认业务回执，请按原请求号查询。',
         INVALID_OUTPUT: '业务接口返回的内容未通过校验，请联系管理员。',
         ABORTED: '请求已中止，请按原请求号核对处理状态。',
+        QUOTA_EXCEEDED: httpForm?.review?.after
+          ? '请缩小处理范围。每批最多 10 条，且流程不能超出调用上限。' : messages.QUOTA_EXCEEDED,
       }
       status.className = 'error'
       status.textContent = '未完成'

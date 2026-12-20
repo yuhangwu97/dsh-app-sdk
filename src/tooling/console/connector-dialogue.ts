@@ -47,6 +47,7 @@ const proposal = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('mode'), step, mode: condition.mode.unwrap() }),
   z.strictObject({ action: z.literal('limit'), step }),
   z.strictObject({ action: z.literal('errors'), step, skip: z.boolean() }),
+  z.strictObject({ action: z.literal('retry'), step, retry: z.union([z.literal(0), httpPlan.shape.request.shape.retry.unwrap()]) }),
   z.strictObject({ action: z.literal('review'), step }),
   z.strictObject({ action: z.literal('clear'), step }),
 ])
@@ -64,6 +65,7 @@ export function dialogueProposal({ nodes }: z.infer<typeof dialogue>, text: stri
   if (edit.action === 'bind') return edit.source < edit.step && target.params.includes(edit.param) &&
     nodes[edit.source - 1].outputs.includes(edit.output) ? edit : null
   if (edit.action === 'review') return edit.step === nodes.length ? edit : null
+  if (edit.action === 'retry') return edit
   if (edit.step === 1) return null
   if (edit.action === 'limit' || edit.action === 'errors') return target.stream ? edit : null
   if (edit.action === 'mode') return (target.conditions ?? 0) > 1 ? edit : null
@@ -85,4 +87,5 @@ step 和 source 对应 nodes 中从 1 开始的步骤编号，未指定步骤时
 {"action":"clear","step":3} 仅清除 mode 为 filter 且只有一项条件的步骤的过滤。
 {"action":"limit","step":3} 限制逐条查询的数量，stream 必须为 true，具体上限由用户本地填。
 {"action":"errors","step":3,"skip":true} stream 必须为 true，HTTP 500、502、503 时跳过本条为 true，终止流程为 false。
+{"action":"retry","step":3,"retry":1} 当前 GET 遇到 HTTP 500、502、503 时的额外重试次数。只允许明确要求的 0、1 或 2，0 表示取消。禁止为写入或补偿配置重试。
 {"action":"review","step":3} 在查询末尾增加应用内人工审批或修改其标题，step 必须为最后一步，用户本地填写标题。`

@@ -28,15 +28,18 @@ const httpSteps = z.array(z.strictObject({
   calls: z.int().min(0).max(24), filtered: z.int().nonnegative(), alternate: z.int().nonnegative(),
   records: z.int().nonnegative(), omitted: z.int().nonnegative().optional(),
   skippedErrors: z.int().nonnegative().optional(), elapsedMs: ms.optional(), failed: z.literal(true).optional(),
+  retries: z.int().min(1).max(24).optional(), httpStatus: z.int().min(100).max(599).optional(),
+  failure: z.enum(['http', 'request', 'response', 'transport']).optional(),
 })).min(1).max(6)
 
 // The connector fills the trace *after* dispatch. Snapshot it at commit and
-// whitelist numeric diagnostics only, even if reports gain new fields later.
+// keep only counters, status codes and failure stages. Probe hints stay transient.
 function httpSummary(trace?: HttpStepReport[]) {
   if (!trace?.length) return
   const summary = httpSteps.safeParse(trace.map(({ step, dependsOn, calls, filtered, alternate,
-    records, omitted, skippedErrors, elapsedMs, failed }) =>
-    ({ step, dependsOn, calls, filtered, alternate, records, omitted, skippedErrors, elapsedMs, failed })))
+    records, omitted, skippedErrors, elapsedMs, failed, retries, httpStatus, failure }) =>
+    ({ step, dependsOn, calls, filtered, alternate, records, omitted, skippedErrors, elapsedMs, failed,
+      retries, httpStatus, failure })))
   return summary.success ? summary.data : undefined
 }
 const node = z.strictObject({

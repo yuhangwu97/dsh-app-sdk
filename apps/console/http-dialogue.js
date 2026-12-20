@@ -1,4 +1,5 @@
 import { httpAssistRoutes } from './http-assist.js'
+import { suggestAfter } from './http-intent.js'
 import { bindOutput, parents, sourceIndex, streamInputs, upstreamFields } from './http-canvas.js'
 import { identity, safePart } from './http-import.js'
 
@@ -15,7 +16,7 @@ const eligible = s => s.params.filter(p => ['path', 'query'].includes(p.in) && [
 const rules = when => when ? [when, ...(when.extra ?? [])] : []
 const reviewAction = action => action === 'review' || action === 'removeReview'
 
-function parse(message, focus, chain, recent) {
+function parse(message, focus, chain, recent, writeApps) {
   let text = message.replace(/[。！]$/, '').replace(/^(?:请|再|然后|把|将|帮我)\s*/, '')
   const prefix = /^(?:第\s*([1-6一二三四五六])\s*步|最后一步|这一步|这步)\s*(?:的|[，,：:])?\s*/.exec(text)
   const step = prefix?.[1] ? number(prefix[1]) : text.startsWith('最后一步') ? chain.length : focus
@@ -23,11 +24,21 @@ function parse(message, focus, chain, recent) {
   const rename = /^(?:人工)?审批(?:标题|名称)\s*(?:改为|改成|设为|换成|叫|为|是|[:：])\s*(.+)$/.exec(text)
   const addReview = /^(?:增加|添加|开启|启用|加入|发起|提交)(?:应用内)?(?:人工)?审批(?:节点)?$/.test(text)
   const removeReview = /^(?:取消|移除|去掉|关闭|删除)(?:应用内)?(?:人工)?审批(?:节点)?$/.test(text)
+  if (/^(?:审批|审核|复核)(?:通过|同意|成功)?后/.test(text)) {
+    if (prefix && step !== chain.length) throw Error('请在查询末尾配置审批后执行的写入应用。')
+    const suggestion = suggestAfter(text, writeApps, chain.at(-1))
+    if (!suggestion?.after || suggestion.needsUndo)
+      throw Error('未找到唯一匹配的写入或补偿应用。请在画布的人工审批中选择已发布应用，并核对字段映射。')
+    return { action: 'continue', step: chain.length, after: suggestion.after, label: suggestion.title }
+  }
   if (rename || addReview || removeReview) {
     if (prefix && step !== chain.length) throw Error('人工审批只能放在整个查询流程的末尾。')
     return { action: removeReview ? 'removeReview' : 'review', step: chain.length,
       ...(rename && { label: rename[1].trim() }) }
   }
+  const retry = /^(?:遇到|发生|出现)?(?:服务)?(?:异常|失败|报错|错误)?(?:时|就)?\s*(?:最多|自动)?重试(?:次数)?(?:改成|改为|设为|为)?\s*(\d+|一|二|两)\s*次?$/.exec(text)
+  if (retry) return { action: 'retry', step, count: Number(({ 一: 1, 二: 2, 两: 2 })[retry[1]] ?? retry[1]) }
+  if (/^(?:不再|不|取消|关闭|禁止)(?:异常|自动)?重试$/.test(text)) return { action: 'retry', step, count: 0 }
   const limit = /^(?:最多(?:处理|循环|执行|读取|查)?|(?:只)?(?:处理|取|读取)前|(?:循环|逐条处理)上限(?:为|改为|改成|设为)?)\s*(\d+)\s*条?$/.exec(text)
   if (limit) return { action: 'limit', step, count: Number(limit[1]) }
   if (/^(?:去掉|取消|清除)(?:循环|处理|逐条处理)(?:上限|限制)$/.test(text))
@@ -104,11 +115,30 @@ function change(plan, edit) {
   const index = edit.step - 1
   const target = chain[index]
   if (!target) throw Error('没有对应的步骤。过滤需要一个下游步骤来处理匹配的记录。')
+  if (edit.action === 'retry') {
+    if (![0, 1, 2].includes(edit.count)) throw Error('GET 异常重试次数只允许 0、1 或 2。')
+    const before = target.retry ?? 0
+    if (edit.count) target.retry = edit.count
+    else delete target.retry
+    return '异常重试 · ' + before + ' 次 → ' + edit.count + ' 次。仅 GET 返回 500、502、503 时重试，计入 24 次总预算。'
+  }
+  if (edit.action === 'continue') {
+    const previous = plan.review?.after
+    if (previous && previous.app !== edit.after.app) throw Error('变更已有写入应用请在画布中重新核对字段和补偿。')
+    if (previous?.compensate && previous.compensate.app !== edit.after.compensate?.app)
+      throw Error('更换或移除已有补偿应用，请在画布中核对并调整。')
+    const describeAction = action => action.app + '（' + (action.bindings.map(b => b.field + ' → ' + b.param).join('、') || '无映射') + '）'
+    const describeAfter = action => action ? describeAction(action) +
+      (action.compensate ? '，失败补偿 ' + describeAction(action.compensate) : '，无补偿') : '无后续写入'
+    const after = { ...edit.after, ...previous }
+    plan.review = { label: plan.review?.label ?? edit.label, after }
+    return '审批后执行 · ' + describeAfter(previous) + ' → ' + describeAfter(after)
+  }
   if (reviewAction(edit.action)) {
     if (target !== plan.request) throw Error('人工审批只能放在整个查询流程的末尾。')
     const before = plan.review?.label ?? '关闭'
     if (edit.action === 'removeReview') delete plan.review
-    else plan.review = { label: edit.label }
+    else plan.review = { ...plan.review, label: edit.label }
     return '应用内人工审批 · ' + before + ' → ' + (plan.review?.label ?? '关闭')
   }
   if (edit.action === 'limit' || edit.action === 'errors') return iteration(chain, index, edit)
@@ -167,7 +197,7 @@ function change(plan, edit) {
       target.when ? '（不匹配时跳过）' : '（所有记录都执行）')
 }
 
-export function httpDialogue({ state, node, button, field, editor, designConnector }) {
+export function httpDialogue({ state, writeApps = [], node, button, field, editor, designConnector }) {
   const box = (cls, ...children) => node('div', cls, ...children)
   const row = (...children) => box('hd-row', ...children)
   const hint = text => node('small', 'hd-note', text)
@@ -229,12 +259,19 @@ export function httpDialogue({ state, node, button, field, editor, designConnect
         feedback.textContent = '已更新画布，尚未保存。' + (stack.length ? '可以继续修改第 ' + stack.at(-1).step + ' 步。' : '')
       } catch (error) { fail(error) }
     }, 'primary')
-    const reviewChanged = before.review?.label !== after.review?.label
-    const reviewImpact = reviewChanged || (after.review && (edit.action === 'errors' || edit.action === 'limit'))
+    const reviewChanged = JSON.stringify(before.review) !== JSON.stringify(after.review)
+    const reviewImpact = reviewChanged || !!after.review?.after || (after.review && (edit.action === 'errors' || edit.action === 'limit'))
+    const write = after.review?.after
+    const removed = before.review?.after && !write
     preview.append(box((reviewImpact ? 'hd-warning' : 'hd-summary') + ' hd-stack', node('strong', '', label),
       reviewImpact ? hint(after.review ?
-        '审批「' + after.review.label + '」仅在员工明确提交、查询有匹配结果且未跳过异常时创建。审批通过只记录决定，不写入外部系统。' :
+        '审批「' + after.review.label + '」仅在员工明确提交、查询有匹配结果且未跳过异常时创建。' +
+          (write ? '管理员批准后逐条执行 ' + write.app + '，每批最多 10 条。' +
+            (write.compensate ? '明确失败时逆序补偿 ' + write.compensate.app + '。' : '未配置失败补偿。') :
+            '审批通过只记录决定，不写入外部系统。') :
         '发布后将移除人工审批节点，新查询不再提交审批。') : null,
+      removed ? hint('同时移除后续写入 ' + before.review.after.app +
+        (before.review.after.compensate ? ' 和失败补偿 ' + before.review.after.compensate.app : '') + '。') : null,
       row(hint('仅更改当前画布，保存后仍需核验。'), button('取消修改', reset, 'compact'), apply)))
   }
   // Only the shape of the change comes from AI. Literals stay on this device.
@@ -243,7 +280,7 @@ export function httpDialogue({ state, node, button, field, editor, designConnect
     const key = compare ? 'value' : edit.action === 'review' ? 'label' : edit.action === 'limit' ? 'count' : null
     if (!key || edit[key] !== undefined) return propose(before, edit)
     const title = compare ? '本地比较值 · 第 ' + edit.step + ' 步根据上一步 ' + edit.field + ' ' + readable[edit.op] + ' 筛选' :
-      key === 'label' ? '本地审批标题 · 仅应用内审批' : '第 ' + edit.step + ' 步循环上限 · 1 至 50 条'
+      key === 'label' ? '本地审批标题 · 保留已有后续操作' : '第 ' + edit.step + ' 步循环上限 · 1 至 50 条'
     const input = Object.assign(node('input'), { maxLength: compare ? 4096 : key === 'label' ? 60 : 2, autocomplete: 'off' })
     if (key === 'label') input.value = before.review?.label ?? '人工审批'
     if (key === 'count') input.inputMode = 'numeric'
@@ -263,7 +300,7 @@ export function httpDialogue({ state, node, button, field, editor, designConnect
         const last = stack.at(-1)
         if (!last || !same(last.after)) throw Error('当前画布与上次修改不同，无法安全撤销。')
         propose(before, last, true)
-      } else offer(before, parse(message, focus, chain, recent))
+      } else offer(before, parse(message, focus, chain, recent, writeApps))
     } catch (error) { fail(error) }
   }
 
@@ -275,7 +312,9 @@ export function httpDialogue({ state, node, button, field, editor, designConnect
       const { before, chain, message, focus, recent } = current()
       if (!message) throw Error('请先描述需要修改的内容，勿填写密钥、个人信息、审批标题或比较值。')
       let local
-      try { local = parse(message, focus, chain, recent) } catch { /* The model may understand other phrasing. */ }
+      try { local = parse(message, focus, chain, recent, writeApps) } catch { /* The model may understand other phrasing. */ }
+      if (local?.action === 'continue' || /(?:审批|审核|复核)(?:通过|同意|成功)?后|补偿/.test(message))
+        throw Error('请直接点“预览修改”在本地核对写入与补偿应用。')
       if (local?.action === 'removeReview' || local?.action === 'limit' || local?.value !== undefined || local?.label ||
           localOnly(message, before, chain))
         throw Error('审批标题、比较值、循环上限和取消审批请直接点“预览修改”在本地处理。')
@@ -302,9 +341,10 @@ export function httpDialogue({ state, node, button, field, editor, designConnect
           if (result.requestId !== id || !result.proposal) throw Error()
           receipt.textContent = 'AI 请求号 ' + id + (result.usage ? ' · ' + result.usage.totalTokens + ' tokens' : '')
           if (!valid()) return fail(Error('流程或描述已更改，未采用旧版本的建议。'))
-          if (result.proposal.action === 'removeReview' ||
+          if (['removeReview', 'continue'].includes(result.proposal.action) || Object.hasOwn(result.proposal, 'after') ||
               ['label', 'value', 'count', 'all'].some(key => Object.hasOwn(result.proposal, key))) throw Error()
-          try { offer(before, result.proposal) } catch (error) { fail(error) }
+          const edit = result.proposal
+          try { offer(before, edit.action === 'retry' ? { ...edit, count: edit.retry } : edit) } catch (error) { fail(error) }
         } catch (error) {
           receipt.textContent = '请按请求号核对调用与费用 · ' + id
           fail(Error(error.message === 'INVALID_INPUT' ? '请检查字段和描述是否包含敏感信息或不支持的字符。' :
@@ -327,7 +367,8 @@ export function httpDialogue({ state, node, button, field, editor, designConnect
   const controls = node('fieldset', 'cx-live-controls hd-stack', history,
     row(ask, button('预览修改', () => submit(), 'compact'), routes.length ? button('AI 理解这句话', prepare, 'compact') : null, undo),
     hint('一次改一项。默认沿用上次对话的步骤，首次默认最后一步。例如“第4步只处理上一步 status 为 open 的记录”，再说“还要满足 priority 为 high”“改为任一条件满足”。'),
-    hint('也可以说“第4步异常时跳过该条”“遇到异常就终止”“增加人工审批”“审批标题改为工单升级审批”或“取消审批”。'),
+    hint('也可以说“第4步异常重试 2 次”“第4步取消重试”“遇到异常就终止”“增加人工审批”“审批标题改为工单升级审批”或“取消审批”。'),
+    hint('发布独立写入应用后，可说“审批通过后创建工单，失败时撤销工单”。只有确认应用修改才会更新草稿。'),
     feedback, preview, receipt)
   return box('hd', node('details', 'hd-import', node('summary', '', '对话式修改 · 字段、条件、循环、异常与审批'), controls))
 }

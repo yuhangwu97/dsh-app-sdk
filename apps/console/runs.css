@@ -31,6 +31,8 @@
 .run-http-step small { display:block; font-size:12px }
 .run-http-step.failed { color:#98352a; background:#fff2ee }
 .run-center .run-http-warning { color:#80500d; background:#fff3d9 }
+.run-center .run-http-retry { color:#224c87; background:#eef5ff }
+.run-http-step span { overflow-wrap:anywhere }
 .run-controls input { flex:1; accent-color:var(--green) }
 .run-timeline { padding:8px 12px 15px }
 .run-center button.run-marker {

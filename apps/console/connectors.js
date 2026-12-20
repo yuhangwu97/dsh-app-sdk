@@ -4,6 +4,7 @@ import { authFields, authLabel } from './http-auth.js'
 import { openHttpDebug } from './http-debug.js'
 import { httpDialogue } from './http-dialogue.js'
 import { httpDesigner } from './http-designer.js'
+import { httpTemplates } from './http-templates.js'
 import { openHttpMarket } from './http-market.js'
 import { httpReview, probeFields } from './connector-review.js'
 import { connectorDesigner } from './connector-designer.js'
@@ -39,7 +40,7 @@ const manageErrors = {
   REVISION_CONFLICT: '版本冲突。请刷新并核对连接器、成员权限与应用发布状态后再操作。',
   NOT_CONFIGURED: '请联系服务管理员核对在线连接器配置。',
   QUOTA_EXCEEDED: '连接器配置超出容量限制。',
-  MISSING_RECEIPT: '还有写入结果待核对。请先到「写入审批与回执」查询原回执。',
+  MISSING_RECEIPT: '还有业务流程或回执待核对。请到「审批收件箱」继续原流程，独立写入请到「写入审批与回执」查回。',
   TOOL_FAILED: '请核对接口状态和读取权限。',
   ABORTED: '请求超时，请刷新并核对结果后再操作。',
 }
@@ -99,7 +100,7 @@ function sample(kind) {
   }, null, 2)
 }
 
-export function connectors({ state, admin, node, button, edit, textInput, field, idInput, designConnector, manageConnector, refresh, flash, roles }) {
+export function connectors({ state, admin, node, button, edit, textInput, field, idInput, designConnector, manageConnector, probeSaved, demoStep, refresh, flash, roles }) {
   const box = (cls, ...children) => node('div', cls, ...children)
   const hint = text => node('small', '', text)
   const online = Array.isArray(state.connectorVault)
@@ -111,6 +112,22 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
     const uses = steps => plugin && steps?.some(step => (step.plugin ?? step.lookup) === plugin.id)
     const affected = installed.filter(app => uses(app.publishedSteps) || uses(app.canary?.steps))
     return { ...row, plugin, status, affected }
+  })
+  // Offer only independent, live, approved write actions. Bind by app identifier,
+  // never by URL or draft connector. The server rechecks access and pins releases.
+  const writeApps = installed.flatMap(app => {
+    const plugin = app.publishedSteps?.length === 1 && app.publishedSteps[0].plugin
+    if (!app.published || app.canary || !plugin || !grants.includes(plugin) ||
+        !state.apps.some(item => item.id === app.id && item.enabled)) return []
+    const config = state.connectorVault?.find(row => 'connector-' + row.id === plugin)?.live?.config
+    const step = config?.plan?.request
+    if (!step || step.method === 'GET' || !config.plan.receiptPath || !config.apps.includes(app.id)) return []
+    const fields = new Map()
+    for (const p of step.params) if (p.from === 'input') fields.set(p.value, {
+      name: p.value, type: p.type, required: p.required || !!fields.get(p.value)?.required,
+    })
+    return [{ app: app.id, connector: config.id, name: config.name, method: step.method,
+      fields: [...fields.values()], outputs: step.outputs.map(o => o.alias) }]
   })
   const root = box('cx-market')
   const liveFeedback = node('p', 'cx-live-feedback')
@@ -140,7 +157,7 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
     dialog.showModal()
   }
 
-  function managedSubmit({ dialog, controls, close, submit, message, payload, success }) {
+  function managedSubmit({ dialog, controls, close, submit, message, payload, success, retryProbe }) {
     let busy = false
     let accepted = false
     dialog.addEventListener('cancel', event => { if (busy) event.preventDefault() })
@@ -158,12 +175,26 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
       busy = controls.disabled = close.disabled = submit.disabled = true
       message.textContent = action.type === 'probe' ? '正在核验已保存的草稿…' : '正在提交…'
       let receipt
+      const check = retryProbe?.()
       try {
         const result = await manageConnector({ ...action, version: state.version })
         if (result?.ok === false || (action.type === 'probe' &&
             (result?.ok !== true || !Number.isSafeInteger(result.count) || result.count < 0))) throw Error()
         receipt = success(result)
         accepted = true
+        if (check) {
+          message.textContent = '已保存，正在复验第 ' + check.debugStep + ' 步及上游依赖…'
+          try {
+            const report = await probeSaved(check, result.version)
+            const skipped = report.trace.reduce((n, item) => n + (item.skippedErrors ?? 0), 0)
+            const count = report.trace.reduce((n, item) => n + item.calls, 0)
+            receipt = '修复草稿已保存。第 ' + check.debugStep + ' 步复验返回 ' + report.count + ' 条，共调用 ' + count + ' 次。' +
+              (skipped ? '跳过异常 ' + skipped + ' 条，请继续核对。' : '发布前仍需核验完整流程。')
+          } catch (error) {
+            receipt = '修复草稿已保存。' + (error.message === 'REVISION_CONFLICT' ? '版本已变化，未确认复验结果。' :
+              (error.step ? '第 ' + error.step + ' 步未通过复验。' : '未确认复验结果。')) + '请打开逐节点调试检查。'
+          }
+        }
         message.textContent = '操作已完成，正在刷新配置…'
         await refresh()
         const stale = root.isConnected
@@ -357,7 +388,7 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
         }).finally(() => { controls.disabled = false })
     }
   }
-  function designHttp(saved, template, focusAuth = false, focusStep) {
+  function designHttp(saved, template, focusAuth = false, focusStep, check) {
     const dialog = node('dialog', 'cx-designer cx-http')
     const title = saved ? '编辑 HTTP 连接器' : '新建 HTTP 连接器'
     dialog.setAttribute('aria-label', title)
@@ -370,19 +401,25 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
     message.setAttribute('role', 'status')
     const systems = serviceFields({ state, node, field, button, live, template })
     const jump = button('配置系统与认证', () => live.fields.scrollIntoView({ block: 'start' }), 'compact')
-    const editor = httpDesigner({ root: builder, services: systems.services, primaryLabel: systems.primaryLabel,
+    const editor = httpDesigner({ root: builder, writeApps, services: systems.services, primaryLabel: systems.primaryLabel,
       onServicesChange: systems.onServicesChange, plan: live.config?.plan ?? template?.plan,
       onChange: () => { message.textContent = '' }, onDocument: systems.onDocument })
     systems.bind(editor)
     const controls = node('fieldset', 'cx-live-controls',
       template?.auth ? node('p', 'hint', '来自文档 · ' + Object.values(template.systems).map(s => s.label + ' / ' + s.auth.label).join('，') +
         '。请核对实际服务地址、认证和授权应用。' + (template.auth.warnings.join(' '))) : null,
-      httpDialogue({ state, node, button, field, editor, designConnector }),
+      httpDialogue({ state, writeApps, node, button, field, editor, designConnector }),
       builder, live.fields, systems.panel,
       hint('保存不会调用上游。写操作发布后，员工提交申请，企业管理员逐笔审批。'))
+    const rerun = Object.assign(node('input'), { type: 'checkbox' })
+    if (check) {
+      rerun.onchange = () => { save.textContent = rerun.checked ? '保存并复验' : '保存草稿' }
+    }
     dialog.append(box('sheet', box('cx-header', node('h2', '', title), box('actions', jump, close)), controls,
-      box('cx-http-footer', message, save)))
+      box('cx-http-footer', box('', check ? node('label', 'cx-repair-consent', rerun,
+        '用 ' + check.user + ' 的原调试参数复验第 ' + check.debugStep + ' 步和上游接口，仅调用 GET，不提审或发布。') : null, message), save)))
     managedSubmit({ dialog, controls, close, submit: save, message,
+      retryProbe: () => rerun.checked ? check : undefined,
       payload: () => systems.complete(live.draft({ plan: editor.read() })),
       success: () => 'HTTP 草稿已保存。请先核验，再批准发布。' })
     showDialog(dialog)
@@ -390,7 +427,50 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
     else if (focusStep !== undefined) editor.selectStep(focusStep)
   }
   const review = httpReview({ state, node, button, showDialog, manageConnector, refresh, flash })
-  const generate = () => openHttpAssist({ state, node, field, button, showDialog, designConnector,
+  // An opt-in shortcut for the in-memory Studio only. Each step uses the
+  // normal versioned admin command. Never replace an existing app or draft.
+  const sampleActions = demoStep && state.connectorHosts?.includes(demoOrigin) && !state.policy.paused
+    ? httpTemplates.filter(t => ['create_ticket', 'cancel_ticket'].includes(t.id) &&
+      !state.connectorVault?.some(row => row.id === t.id) && !state.apps.some(app => app.id === t.app)) : []
+  function prepareExample() {
+    const dialog = node('dialog', 'cx-dialog')
+    const close = button('取消', () => dialog.close())
+    const status = node('p', 'hint', '仅在当前演示租户创建、批准并发布下列独立应用。不会访问外部系统，不会发出工单。')
+    const submit = button('确认创建并发布', async () => {
+      if (submit.disabled) return
+      submit.disabled = close.disabled = true
+      let version = state.version, failed = false
+      async function step(path, data) {
+        const result = await demoStep(path, { ...data, version })
+        if (result.version !== version + 1) throw Error('REVISION_CONFLICT')
+        version = result.version
+        return result
+      }
+      try {
+        for (const { id, name, plan } of sampleActions) {
+          status.textContent = '正在配置演示应用 · ' + name
+          await step('/api/connectors', { type: 'draft', id, config: {
+            kind: 'openapi', id, name, apps: [id], baseURL: demoOrigin, access: { mode: 'self' }, plan,
+          } })
+          await step('/api/connectors', { type: 'publish', id, activate: true })
+          const saved = await step('/api/action', { type: 'install', id, template: 'connector-lookup',
+            connector: 'connector-' + id, name, budget: 0 })
+          const app = saved.studio.installed.find(a => a.id === id)
+          await step('/api/action', { type: 'flow', id, steps: app.steps, publish: true })
+        }
+      } catch { failed = true }
+      dialog.close()
+      await refresh()
+      flash(failed ? '演示配置未全部完成，请核对已保存的草稿和应用。' :
+        '演示操作已发布。请点「从文档生成 → 载入多文档示例 → 填入审批续跑示例」。', failed)
+    }, 'primary')
+    dialog.addEventListener('cancel', event => { if (submit.disabled) event.preventDefault() })
+    dialog.append(box('sheet', node('h2', '', '准备审批续跑示例'), status,
+      ...sampleActions.map(t => node('p', '', t.name + ' · ' + t.plan.request.method + ' · ' + t.app)),
+      box('actions', close, submit)))
+    showDialog(dialog)
+  }
+  const generate = () => openHttpAssist({ state, writeApps, node, field, button, showDialog, designConnector,
     apply: template => designHttp(undefined, template) })
   const market = privateId => openHttpMarket({ node, button, showDialog, designConnector, privateId,
     vault: state.connectorVault, apply: template => designHttp(undefined, template) })
@@ -434,7 +514,10 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
       ['逐条处理', c => c.plan && [...preSteps(c.plan), c.plan.request].map((s, i) =>
         (s.eachLimit || s.onError) && ('第 ' + (i + 1) + ' 步 · ' + (s.eachLimit ? '前 ' + s.eachLimit + ' 条' : '全部') +
           (s.onError ? ' · 跳过 500 / 502 / 503' : ' · 异常终止'))).filter(Boolean).join('、')],
-      ['应用内审批', c => c.plan?.review?.label],
+      ['异常重试', c => c.plan && [...preSteps(c.plan), c.plan.request].flatMap((s, i) =>
+        s.retry ? ['第 ' + (i + 1) + ' 步 · 最多重试 ' + s.retry + ' 次'] : []).join('、')],
+      ['审批标题', c => c.plan?.review?.label],
+      ['批准后执行', c => c.plan?.review?.after && JSON.stringify(c.plan.review.after)],
       ['回执查回', c => c.plan?.receiptPath],
       ['业务类型', config => isWrite(config) ? '审批后执行' : isList(config) ? '列表查询' + (config.pageSize ? ' · 每页 ' + config.pageSize + ' 条' : '') : '单条查询'],
       ['参数映射', c => c.plan ? [...preSteps(c.plan), c.plan.request].map((s, i) =>
@@ -508,7 +591,10 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
       hint('目标版本 · ' + versionSummary(target)), hint('配置应用 · ' + target.config.apps.join('、')),
       ...routeSummary(target.config).map(hint),
       target.config.plan?.review ? hint('人工审批 · ' + target.config.plan.review.label +
-        '。核验不发起审批。发布后员工须确认送审，审批只记录决定，不会写入外部系统。') : undefined,
+        (target.config.plan.review.after ? '。核验只检查映射。员工提交、管理员确认通过后执行 ' +
+          target.config.plan.review.after.app + (target.config.plan.review.after.compensate ?
+            '，明确失败后逆序补偿 ' + target.config.plan.review.after.compensate.app : '，未配置补偿') + '。'
+          : '。核验不发起审批。发布后员工须确认送审，审批只记录决定，不会写入外部系统。')) : undefined,
       type === 'probe' && !target.config.services?.length ? hint('目标接口 · ' + target.config.baseURL + ' · ' + endpointLabel(target.config)) : undefined,
       ['publish', 'rollback', 'disable'].includes(type) && apps.length ? box('detail', node('strong', '', '涉及已发布或灰度的应用'),
         ...apps.map(app => hint(app.name + ' · ' + app.id))) : undefined)
@@ -600,8 +686,8 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
           (result.createdApp ? '核验通过，已发布连接器和查询应用 ' + result.createdApp + ' · ' :
             result.activated ? '核验通过，已发布并批准。' + (apps.length ? '正式应用已同步' : '尚未关联正式应用，请创建或发布业务应用') + ' · ' :
             result.activated === false ? '主路径未全部查到数据，保留草稿，未发布 · ' : '核验通过 · ') + result.count + ' 条记录' +
-          (result.trace?.length > 1 ? '。' + result.trace.map(t => '第 ' + t.step + ' 步' + (t.service ? '（系统 ' + t.service.slice(-1) + '）' : ' ') + t.calls + ' 次查询，' + t.records +
-            ' 条' + (t.filtered ? '，过滤 ' + t.filtered + ' 条' : '') + (t.omitted ? '，超出上限 ' + t.omitted + ' 条' : '') + (t.skippedErrors ? '，跳过异常 ' + t.skippedErrors + ' 条' : '') +
+          (result.trace?.length ? '。' + result.trace.map(t => '第 ' + t.step + ' 步' + (t.service ? '（系统 ' + t.service.slice(-1) + '）' : ' ') + t.calls + ' 次查询，' + t.records +
+            ' 条' + (t.retries ? '，重试 ' + t.retries + ' 次' : '') + (t.filtered ? '，过滤 ' + t.filtered + ' 条' : '') + (t.omitted ? '，超出上限 ' + t.omitted + ' 条' : '') + (t.skippedErrors ? '，跳过异常 ' + t.skippedErrors + ' 条' : '') +
             (t.alternate ? '，备用路径 ' + t.alternate + ' 次' : '')).join('。') : '')
         : activate.checked ? '已切换并批准新版本，已发布应用同步更新。' : receipts[type],
     })
@@ -637,7 +723,9 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
       const action = (label, type, cls = 'compact') => button(label, () => liveAction(row, type), cls)
       if (draft?.config.plan?.request.method === 'GET')
         actions.append(button('逐节点调试', () => openHttpDebug({
-          row, node, button, field, showDialog, manageConnector, member: probeMember(draft.config),
+          row, state, designConnector, node, button, field, showDialog, manageConnector,
+          editPlan: (plan, index, check) => designHttp({ ...row, draft: { ...draft, config: { ...draft.config, plan } } }, undefined, false, index, check),
+          member: probeMember(draft.config),
           verify: () => liveAction(row, 'probe'), edit: index => designHttp(row, undefined, false, index),
         }), 'compact'))
       if (draft) actions.append(action('核验草稿', 'probe'), action('发布草稿', 'publish', 'primary'), action('丢弃草稿', 'discard'))
@@ -671,6 +759,8 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
       box('cx-actions', button('写入审批与回执' + (review.count ? ' · ' + review.count : ''), review.list),
         button('企业认证', authCenter), button('OpenAPI 查询', () => design()), button('模板市场', () => market()),
         button('新建 HTTP 连接器', () => designHttp()), button('从文档生成', generate, 'primary'))),
+      sampleActions.length ? box('cx-actions', button('准备审批续跑示例', prepareExample, 'compact'),
+        hint('一键准备演示写入和补偿应用，已有同名配置不受影响。')) : null,
       liveFeedback, rows.length ? box('cx-live-grid', ...rows) : node('p', 'hint', '从模板市场选择业务场景，或新建 HTTP 连接器。需要分页和样例预览时，可使用 OpenAPI 查询。'))
   }
 

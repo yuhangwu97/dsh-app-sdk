@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { httpPlan } from '../../connectors/http-plan.js'
 import { dialogue, dialogueInstruction, dialogueProposal, safeLabel, goal } from './connector-dialogue.js'
+import { repair, repairInstruction, repairProposal } from './connector-repair.js'
 import { AppError } from '../../contracts/errors.js'
 import type { Principal } from '../../contracts/principal.js'
 import { modelCostReceipt, registration, type Route } from './cost.js'
@@ -68,7 +69,7 @@ const extraction = base.extend({
   fragments: z.array(fragment).min(1).max(16),
 }).refine(({ fragments }) => Buffer.byteLength(JSON.stringify(fragments)) <= 48 * 1024 &&
   fragments.every(f => new Set(f.fields.map(item => item.name)).size === f.fields.length))
-export const httpAssist = z.union([planning, extraction, base.extend({ dialogue })])
+export const httpAssist = z.union([planning, extraction, base.extend({ dialogue }), base.extend({ repair })])
 export type HttpAssist = z.infer<typeof httpAssist>
 
 const evidenceIndex = z.int().min(0).max(63)
@@ -120,9 +121,10 @@ const intent = z.strictObject({
   field: z.int().min(0).max(15).optional(),
   op: step.when.unwrap().shape.op.optional(),
   eachLimit: step.eachLimit,
+  retry: step.retry,
   onError: step.onError,
   review: z.literal(true).optional(),
-  ask: z.array(z.enum(['condition', 'limit', 'onError', 'review'])).min(1).max(4)
+  ask: z.array(z.enum(['condition', 'limit', 'onError', 'review', 'retry'])).min(1).max(5)
     .refine(items => new Set(items).size === items.length).optional(),
 })
 const answer = z.strictObject({
@@ -166,8 +168,9 @@ function suggestion({ target, operations, goal }: z.infer<typeof planning>, text
   }
   const rule = parsed.data.intent
   if (rule) {
-    const { step, field, op, eachLimit, onError, review, ask = [] } = rule
-    if (!goal || !chain[step] || !(review || op || eachLimit || onError || ask.length) ||
+    const { step, field, op, eachLimit, onError, retry, review, ask = [] } = rule
+    if (!goal || !chain[step] || !(review || op || eachLimit || onError || retry || ask.length) ||
+        (ask.includes('retry') && retry) ||
         (ask.includes('condition') && !parents[step].has(step - 1)) ||
         (ask.includes('limit') && eachLimit) || (ask.includes('onError') && onError) || (ask.includes('review') && review) ||
         (field !== undefined) !== !!op ||
@@ -186,8 +189,9 @@ step 和 source 是 order 中的位置，source 必须小于 step。param 是 st
 system 是系统编号，允许跨系统传递明确的业务标识。优先使用同名的业务标识或资源名称与标识对应的字段。泛称 id 只在同一资源从列表到详情的路径中对应，不能靠类型猜测关联。
 允许多个独立查询并行，汇合时允许参数来自多个上游，最多一条上游带列表。除目标以外的每步结果都要被后续消费。每个参数只能绑定一次。不得修改身份或请求头。
 优先选择满足目标的最短且依赖明确的链。缺乏可靠依赖时只返回目标下标，bindings 为空数组。
-当且仅当 goal 明确要求条件、逐条上限、异常跳过或提交人工审批，才附上 intent。格式示例 {"step":3,"field":2,"op":"ne","eachLimit":10,"onError":"skip","review":true}。只写明确要求的字段，不要照抄示例。
-需求提及某项规则但信息不足时，主动用 intent.ask 标记需要用户回答的项目。示例 {"step":3,"ask":["condition","limit","onError","review"]}。只列有歧义的项目，不得输出追问原文。condition 追问相邻上游的筛选字段或比较值，limit 追问列表上限，onError 追问单条服务异常策略，review 追问是否人工审批。已追问的 limit、onError、review 不得再填推断值。limit 和 onError 必须有上游列表。
+当且仅当 goal 明确要求条件、逐条上限、GET 重试、异常跳过或提交人工审批，才附上 intent。格式示例 {"step":3,"field":2,"op":"ne","eachLimit":10,"onError":"skip","review":true}。只写明确要求的字段，不要照抄示例。
+retry 仅适用于当前 GET 的 500、502、503，只能填明确要求的 1 或 2。次数不确定时在 ask 中添加 "retry"，不要同时设置 retry。授权写入及补偿须在本地另行确认，禁止生成写操作、应用标识或参数映射。
+需求提及某项规则但信息不足时，主动用 intent.ask 标记需要用户回答的项目。示例 {"step":3,"ask":["condition","limit","onError","review","retry"]}。只列有歧义的项目，不得输出追问原文。condition 追问相邻上游的筛选字段或比较值，limit 追问列表上限，onError 追问单条服务异常策略，review 追问是否人工审批，retry 追问 GET 重试次数。已追问的 limit、onError、review、retry 不得再填推断值。limit 和 onError 必须有上游列表。
 step 为业务规则作用于 order 中的零基步骤。field 是已有参数依赖的相邻前一步输出下标，须与 op 成对出现。op 为 eq、ne、contains、lt、lte、gt、gte，比较值由用户本地确认。eachLimit 取 1 到 50 的整数，onError 只允许 skip，二者仅限上游列表驱动的步骤。review 只代表整个流程末尾一次内部审批，不具备外部写入能力。`
 
 type Dependencies = {
@@ -206,7 +210,9 @@ export async function assistConnector(cmd: HttpAssist, deps: Dependencies) {
   const { app } = cmd
   const extract = 'fragments' in cmd
   const edit = 'dialogue' in cmd
-  const input = edit ? cmd.dialogue : extract ? { fragments: cmd.fragments } : { target: cmd.target, goal: cmd.goal, operations: cmd.operations }
+  const diagnose = 'repair' in cmd
+  const input = diagnose ? { repair: cmd.repair } : edit ? cmd.dialogue :
+    extract ? { fragments: cmd.fragments } : { target: cmd.target, goal: cmd.goal, operations: cmd.operations }
   if (route.info.id !== cmd.provider || (route.info.apps && !route.info.apps.includes(app)))
     throw new AppError('DENIED')
   if (route.info.demo) throw new AppError('NOT_CONFIGURED')
@@ -221,11 +227,14 @@ export async function assistConnector(cmd: HttpAssist, deps: Dependencies) {
     await Promise.race([checkAccess(), aborted])
     if (signal.aborted) throw new AppError('ABORTED')
     const result = await Promise.race([route.execute({
-      principal, app, requestId, nodeId, instruction: edit ? dialogueInstruction : extract ? recognizeInstruction : instruction, responseFormat: 'json',
+      principal, app, requestId, nodeId, responseFormat: 'json',
+      instruction: diagnose ? repairInstruction : edit ? dialogueInstruction : extract ? recognizeInstruction : instruction,
       input: JSON.stringify(input), checkAccess, signal,
     }, { revision, id: randomUUID() }), aborted])
     const receipt = modelCostReceipt(route.info, { app, revision, requestId, nodeId }, result?.usage ?? null)
-    return { receipt, proposal: edit ? dialogueProposal(cmd.dialogue, result?.text) : extract ? recognition(cmd, result?.text) : suggestion(cmd, result?.text) }
+    const proposal = diagnose ? repairProposal(cmd.repair, result?.text) : edit ? dialogueProposal(cmd.dialogue, result?.text) :
+      extract ? recognition(cmd, result?.text) : suggestion(cmd, result?.text)
+    return { receipt, proposal }
   } catch (error) {
     throw new AppError(signal.aborted ? 'ABORTED' : error instanceof AppError ? error.code : 'MODEL_UNAVAILABLE')
   } finally {

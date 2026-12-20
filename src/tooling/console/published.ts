@@ -192,7 +192,7 @@ export function createPublishedAppHandler({
         if (!structured || !input) return
         if (input.checkpoint || input.lookupId || !app) throw new AppError('INVALID_INPUT')
         const form = await admin.inspectHttp(caller, app, undefined, check, signal)
-        if (!form.revision) throw new AppError('DENIED')
+        if (!('revision' in form) || !form.revision) throw new AppError('DENIED')
         if ('review' in form && form.review && !input.expectedRevision) throw new AppError('INVALID_INPUT')
         input.expectedRevision ??= form.revision
       }

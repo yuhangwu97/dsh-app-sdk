@@ -127,11 +127,16 @@ export function httpReview({ state, node, button, showDialog, manageConnector, r
         ' -H "Authorization: Bearer $DSH_APP_TOKEN" -H "Content-Type: application/json" -H "X-Console-Tenant: ' +
         state.tenant + '" --data ' + "'" + JSON.stringify(body) + "'"
       const requestId = crypto.randomUUID()
+      const after = config.plan.review?.after
       content.append(node('strong', '', app.name + ' · v' + app.revision), hint('读取表单定义'), node('pre', '', request('form', {})),
-        hint(config.plan.review ? '确认提交「' + config.plan.review.label + '」后调用。审批只记录决定，不触发外部写入。' : '调用应用'),
+        hint(after ? '请先取得员工明确同意。管理员批准后逐条调用 ' + after.app + ' 写入业务系统。' +
+          (after.compensate ? '若明确失败，调用 ' + after.compensate.app + ' 逆序补偿已成功的记录。' : '未配置自动补偿。')
+          : config.plan.review ? '确认提交「' + config.plan.review.label + '」后调用。审批只记录决定，不触发外部写入。' : '调用应用'),
         node('pre', '', request('run', { requestId, input: example, expectedRevision: app.revision,
-          ...(config.plan.review && { confirmReview: true }) })))
-      if (binding.http.method !== 'GET' || config.plan.review) content.append(hint('查询审批状态和回执'), node('pre', '', request('status', { requestId })))
+          ...(config.plan.review && { confirmReview: true }), ...(after && { confirmExecution: true }) })))
+      if (binding.http.method !== 'GET' || config.plan.review) content.append(
+        hint(after ? '按原请求号查询。status 表示审批决定，execution.phase 为 completed 才表示全部写入成功。' : '查询审批状态和回执'),
+        node('pre', '', request('status', { requestId })))
     }
     content.append(box('actions', button('关闭', () => dialog.close())))
     dialog.append(content)

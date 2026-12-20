@@ -104,6 +104,8 @@ export const httpTemplates = [
   template('customer_tickets', '客户工单联查', '客户服务', '先查本人当前客户，再按客户编号、状态和优先级查询工单。', tickets(true)),
   template('create_ticket', '创建工单', '客户服务', '填写工单标题，批准后返回工单号与受理状态。',
     write('POST', 'tickets', [input('body', 'title')], [output('title')])),
+  template('cancel_ticket', '撤销工单', '客户服务', '按已创建的工单编号撤销，适用于创建工单后的失败补偿。需业务系统提供对应接口及回执。',
+    write('DELETE', 'tickets', [], [])),
   template('expense_claim', '提交报销', '财务', '填写事由与金额。请按财务系统要求确认金额单位与精度。',
     write('POST', 'expenses', [input('body', 'reason'), input('body', 'amount', 'number')], [output('amount', 'number')])),
   template('approval', '发起审批', '办公协作', '填写标题和申请事由，批准后向业务系统创建审批单。',

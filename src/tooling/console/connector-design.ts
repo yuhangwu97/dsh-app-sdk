@@ -74,7 +74,7 @@ function httpTemplate(input: unknown) {
     }
     return item
   }))
-  if (template.plan.review) template.plan.review.label = '业务结果审批'
+  if (template.plan.review) template.plan.review = { label: '业务结果审批' }
   const paths = [template.plan.receiptPath]
   for (const step of httpSteps(template.plan)) {
     paths.push(step.path, step.when?.otherwise)

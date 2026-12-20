@@ -2,7 +2,7 @@ import { documentEvidence } from './http-recognize.js'
 import { compileDocuments, documentError, maxSources, readUpload, textSize } from './http-sources.js'
 import { canChain, compileFlow, modelOutline, operationService, suggestFlow } from './http-planner.js'
 import { inferAuth } from './http-auth.js'
-import { askIntent, exampleGoal, targetWeight } from './http-intent.js'
+import { askIntent, exampleGoal, exampleContinuation, targetWeight } from './http-intent.js'
 
 const limit = 1024 * 1024
 const labels = { tenant: '当前企业', user: '当前员工', idempotencyKey: '幂等键', runId: '运行编号' }
@@ -26,7 +26,7 @@ export function httpAssistRoutes(state) {
   return routes
 }
 
-export function openHttpAssist({ state, node, field, button, showDialog, designConnector, apply }) {
+export function openHttpAssist({ state, writeApps, node, field, button, showDialog, designConnector, apply }) {
   const box = (cls, ...children) => node('div', cls, ...children)
   const hint = text => node('small', '', text)
   const line = (...children) => box('ha-line', ...children)
@@ -136,13 +136,14 @@ export function openHttpAssist({ state, node, field, button, showDialog, designC
     placeholder: '例如，逐条查询未关闭的工单，服务异常时跳过该条，提交升级审批' })
   goal.setAttribute('aria-label', '一句话业务需求')
   const compose = button('按需求编排', null, 'compact')
+  const fill = (label, text) => button(label, () => {
+    goal.value = text
+    goal.oninput?.()
+    goal.focus()
+  }, 'compact')
   const purpose = box('ha-purpose', field('一句话业务需求（可选）', goal),
     line(hint('不要填写敏感信息。先本地分析，确认后才发送给模型。'),
-      line(button('填入示例需求', () => {
-        goal.value = exampleGoal
-        goal.oninput?.()
-        goal.focus()
-      }, 'compact'), compose)))
+      line(fill('填入示例需求', exampleGoal), fill('填入审批续跑示例', exampleContinuation), compose)))
   compose.hidden = true
   goal.onkeydown = event => {
     if (event.key === 'Enter' && !event.isComposing && !compose.hidden) {
@@ -397,7 +398,7 @@ export function openHttpAssist({ state, node, field, button, showDialog, designC
       let candidate = plan
       const text = goal.value.trim()
       const questions = plan.request.method === 'GET' && (text || intent) ? askIntent({
-        node, field, button, goal: text, plan, ordered: proposal.order.map(i => ops[i]), operations, intent, demo,
+        node, field, button, goal: text, plan, ordered: proposal.order.map(i => ops[i]), operations, intent, demo, writeApps,
         onChange: value => {
           candidate = value
           use.disabled = !candidate

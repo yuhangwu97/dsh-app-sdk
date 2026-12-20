@@ -53,6 +53,7 @@ const actions = {
   member: '更新成员',
   app: '更新应用',
   approve: '通过审批',
+  continueFlow: '推进审批后业务',
   reject: '驳回审批',
   report: '导入报告',
   submit: '提交审批',
@@ -194,7 +195,25 @@ const awaiting = () => state.approvals.filter((row) => row.status === 'pending')
 const canReview = (row) =>
   row.status === 'pending' &&
   row.applicant !== state.actor &&
-  ['admin', 'reviewer'].includes(state.role)
+  (admin() || (!row.execution && state.role === 'reviewer'))
+const phases = {
+  ready: ['待启动', 'pending'], running: ['写入待完成', 'pending'], waiting_receipt: ['待查原回执', 'pending'],
+  compensating: ['补偿待完成', 'pending'], completed: ['写入完成', 'approved'], failed: ['写入失败', 'failed'],
+  compensated: ['写入失败，已补偿', 'waiting'], compensation_failed: ['补偿失败', 'failed'],
+}
+const phaseOf = row => row?.status === 'approved' && row.execution && phases[row.execution.phase]
+const unfinished = row => phaseOf(row)?.[1] === 'pending'
+const canContinue = row => unfinished(row) && admin() && row.reviewer === state.actor
+function executionCount(exec) {
+  const done = exec.completed ?? exec.items.filter(item => item.result?.status === 'completed').length
+  const reversed = exec.compensated ?? exec.items.filter(item => item.undo?.status === 'completed').length
+  return '已写入 ' + done + '/' + (exec.total ?? exec.items.length) + (reversed ? ' · 已补偿 ' + reversed : '')
+}
+function approvalState(row) {
+  const phase = phaseOf(row)
+  if (!phase) return badge(row.status)
+  return div('title', span('badge ' + phase[1], phase[0]), small('已批准 · ' + executionCount(row.execution)))
+}
 const latest = () => [...state.events].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
 const adminPages = new Set(['prompts', 'evaluations', 'regressions'])
 const program = {
@@ -284,7 +303,7 @@ async function request(credential, payload, path) {
     method: payload ? 'POST' : 'GET',
     body: payload ? JSON.stringify(payload) : undefined,
     signal: AbortSignal.timeout(payload?.method === 'httpAssist' ? 82000 : path === '/api/evaluations' || (path === '/api/models' && payload?.type === 'modelProbe') ? 135000 :
-      ['pluginInstall', 'pluginUpgrade'].includes(payload?.type) ? 200000 :
+      ['pluginInstall', 'pluginUpgrade'].includes(payload?.type) || payload?.confirmExecution ? 200000 :
       ['/api/connector-document', '/api/library/inspect', '/api/library/import', '/api/schedules'].includes(path) ? 70000 : 20000),
     cache: 'no-store',
     redirect: 'error',
@@ -341,6 +360,13 @@ async function load(credential, payload) {
     editor.replaceChildren()
     if (payload) queries.delete(route())
     render()
+    if (payload?.confirmExecution) {
+      const row = state.approvals.find(item => item.id === payload.id)
+      const phase = phaseOf(row)
+      if (phase) flash('审批已通过 · ' + phase[0] + ' · ' + executionCount(row.execution), phase[1] !== 'approved')
+      else flash('请刷新审批收件箱，按原单核对执行进度。', true)
+      return
+    }
     if (!first) flash(['install', 'installTemplate'].includes(payload?.type) ? '已安装应用，可进入 Agent 编排'
       : payload?.type === 'flow' ? (payload.publish ? '已发布新的流程版本' : '草稿已保存')
       : payload?.type === 'suiteSave' ? `已保存评测集 v${payload.version + 1}。`
@@ -360,7 +386,11 @@ async function load(credential, payload) {
       return logout(first ? '登录失败，请核对访问令牌。' : '登录已失效，请重新登录。')
     if (!payload && e.message === 'DENIED') return logout('当前账号没有控制台访问权限。')
     const conflict = e.message === 'REVISION_CONFLICT'
-    const message = conflict
+    const message = payload?.confirmExecution
+      ? conflict ? '记录或应用版本已变化，请关闭窗口并刷新，按原单核对进度。'
+        : e.message === 'DENIED' ? '申请人、审批人或目标应用授权已变化，请先核对原单及访问权限。'
+        : '未确认最终执行结果。请关闭窗口并刷新审批收件箱，按原单查询，勿重新发起申请。'
+      : conflict
       ? '数据已变更，请刷新后核对再操作。'
       : e.message === 'INSTALL_FAILED' ? '安装未完成，请核对服务端制品和依赖锁文件。'
       : e.message === 'PLUGIN_CONFLICT' ? '当前版本已锁定或发生变化，请刷新确认后再操作。'
@@ -555,6 +585,19 @@ function studioPage(draw, description) {
     main.append(heading(title, description), draw({
       designConnector: data => query(data?.method === 'httpDocument' ? '/api/connector-document' : '/api/connector-design')(data),
       manageConnector: query('/api/connectors'),
+      demoStep: demo ? async (path, data) => {
+        if (pending || current !== session || state !== rendered || !admin() ||
+            !rendered.connectorHosts?.includes('https://example.invalid')) throw Error('REVISION_CONFLICT')
+        return request(token, data, path)
+      } : undefined,
+      // Pin the exact version returned by this save. Never rebase this read
+      // onto an intervening edit or repeat a possibly successful operation.
+      async probeSaved({ id, user, input, debugStep }, version) {
+        if (pending || current !== session || state !== rendered || !Number.isSafeInteger(version)) throw Error('REVISION_CONFLICT')
+        const result = await request(token, { type: 'probe', id, user, input, debugStep, version }, '/api/connectors')
+        if (current !== session || state !== rendered || !result?.ok || result.debugStep !== debugStep) throw Error('REVISION_CONFLICT')
+        return result
+      },
       loadBudget: query('/api/budget'), parseFile: query('/api/library/import'), observe: query('/api/observability'), manageQueue: query('/api/queue'),
       manageSchedule: query('/api/schedules'), manageKey: query('/api/keys'), refresh: () => current === session && load(token),
       run: query('/api/studio/run'), inspect: query('/api/library/inspect'), offers: query('/api/templates/offers'),
@@ -860,29 +903,33 @@ function applications(main, title) {
   )
 }
 function approvals(main, title) {
-  main.append(heading(title, '待审批 ' + awaiting().length + ' 项。审批人不能处理自己的申请。'))
+  const waiting = state.approvals.filter(unfinished).length
+  main.append(heading(title, '待审批 ' + awaiting().length + ' 项 · 已批准待完成 ' + waiting + ' 项。审批人不能处理自己的申请。'))
   listing(
     main,
     '搜索申请、编号、申请人或应用',
-    { all: '全部状态', pending: '待审批', approved: '已通过', rejected: '已驳回' },
+    { all: '全部状态', pending: '待审批', approved: '审批已通过', unfinished: '已批准待完成', rejected: '已驳回' },
     (matches, status) =>
       table(
-        ['申请事项', '申请人', '应用', '金额', '状态', '审批人', '操作'],
+        ['申请事项', '申请人', '应用', '金额 / 条数', '状态', '审批人', '操作'],
         state.approvals
           .filter(
             (a) =>
-              matches(a.id, a.summary, a.applicant, nameOf(a.applicant), a.app, appName(a.app)) &&
-              (status === 'all' || status === a.status),
+              matches(a.id, a.summary, a.applicant, nameOf(a.applicant), a.app, appName(a.app),
+                a.execution?.action?.app, a.execution?.app, phaseOf(a)?.[0]) &&
+              (status === 'all' || status === a.status || (status === 'unfinished' && unfinished(a))),
           )
           .map((a) => [
             div('title', a.summary, small(a.id)),
             nameOf(a.applicant),
             appName(a.app),
             a.flow ? a.flow.count + ' 条' : money(a.amount),
-            badge(a.status),
+            approvalState(a),
             a.reviewer ? nameOf(a.reviewer) : '—',
             canReview(a)
               ? button('处理', () => review(a), 'compact')
+              : a.execution
+                ? button(canContinue(a) ? '核对并继续' : '执行详情', () => review(a), 'compact')
               : a.status === 'pending' && a.applicant === state.actor
                 ? '本人申请'
                 : '只读',
@@ -1033,13 +1080,13 @@ function edit(title, fields, payload, submit = '保存', version = renderedVersi
     error,
     div(
       'actions',
-      button('取消', () => editor.close()),
-      save,
+      button(payload ? '取消' : '关闭', () => editor.close()),
+      payload ? save : null,
     ),
   )
   form.onsubmit = async (event) => {
     event.preventDefault()
-    if (pending) return
+    if (pending || !payload) return
     const current = session
     try {
       const data = await payload()
@@ -1146,7 +1193,54 @@ function editApp(item) {
     },
   )
 }
+function executionTarget(target, undo) {
+  const live = state.connectorVault?.find(item => item.id === target.connector)?.live
+  const config = live?.revision === target.revision ? live.config : undefined
+  const title = undo ? '失败补偿' : '批准后逐条写入'
+  const source = undo ? '写入回执' : '查询结果'
+  const params = config?.plan?.request.params ?? []
+  return div('exec-target',
+    node('strong', '', title + ' · ' + target.app + ' · v' + target.release),
+    node('code', '', target.method + ' ' + (config?.baseURL ?? '') + target.path),
+    small('连接器 ' + target.connector + ' · 版本 ' + target.revision),
+    ...target.bindings.map(b => div('', source + '.' + b.field + ' → ' + b.param)),
+    !config ? small('连接器已下线或版本已变化，请核对原申请。') : null,
+    params.length ? node('details', '', node('summary', '', '请求参数和固定值'),
+      ...params.map(p => small(p.in + '.' + p.name + ' ← ' + p.from + (p.value ? ' · ' + p.value : '')))) : null)
+}
+function executionDetails(row) {
+  const exec = row.execution
+  const note = row.status === 'pending' ? '仅企业管理员可批准并执行此申请。'
+    : row.status === 'rejected' ? '已驳回，未执行业务写入。'
+    : exec.phase === 'waiting_receipt' ? '执行结果待核对。原审批管理员可查回原回执，确认后再继续。请勿另开新单。'
+    : unfinished(row) ? '流程尚未结束。请先刷新核对进度，只有原审批管理员可以继续。'
+    : exec.phase === 'compensation_failed' ? '补偿失败，请根据回执人工核对仍然生效的记录。'
+    : exec.phase === 'failed' ? '写入已经停止，请核对已成功的记录。'
+    : exec.phase === 'compensated' ? '写入失败，之前成功的记录已逆序补偿。' : '所有记录均已写入。'
+  const body = div('exec-review', approvalState(row), small(note))
+  if (!exec.items) {
+    body.append(div('', '写入应用 · ' + exec.app))
+    if (exec.compensationApp) body.append(div('', '补偿应用 · ' + exec.compensationApp))
+    return body
+  }
+  const receiptLine = (label, receipt) => {
+    if (!receipt) return null
+    const status = { running: '待核对', completed: '已完成', failed: '已失败' }[receipt.status]
+    return small(label + status + ' · ' + receipt.runId)
+  }
+  body.append(executionTarget(exec.action, false))
+  if (exec.compensate) body.append(executionTarget(exec.compensate, true))
+  body.append(node('strong', '', '业务输入与执行回执 · ' + exec.items.length + ' 条'),
+    div('exec-items', ...exec.items.map((item, i) => div('',
+      node('strong', '', '第 ' + (i + 1) + ' 条' + (row.flow.references[i] ? ' · ' + row.flow.references[i] : '')),
+      node('code', '', item.input),
+      receiptLine('写入', item.result), receiptLine('补偿', item.undo)))))
+  return body
+}
 function review(row) {
+  const reviewing = canReview(row)
+  const continuing = canContinue(row)
+  const execution = row.execution
   const canApprove =
     state.apps.some((a) => a.id === row.app && a.enabled) &&
     state.members.some((m) => m.id === row.applicant && m.active)
@@ -1155,8 +1249,20 @@ function review(row) {
   if (canApprove) decision.add(new Option('通过', 'approve'))
   decision.add(new Option('驳回', 'reject'))
   decision.required = true
+  const confirm = node('input', '')
+  confirm.type = 'checkbox'
+  const consent = node('label', 'exec-consent', confirm, continuing
+    ? '我已核对原单和进度，同意核对已有回执并按原批准内容继续执行。'
+    : '我已核对目标、参数和版本，同意批准后逐条写入。' + (execution?.compensate
+      ? '若明确失败，将对已成功的记录逆序执行补偿。' : '未配置补偿，已写入的记录不会自动撤销。'))
+  decision.onchange = () => {
+    confirm.checked = false
+    confirm.required = !!execution && (continuing || decision.value === 'approve')
+    consent.hidden = !confirm.required
+  }
+  decision.onchange()
   edit(
-    '处理审批',
+    reviewing ? '处理审批' : continuing ? '核对并继续执行' : '执行详情',
     [
       div(
         'detail',
@@ -1167,17 +1273,24 @@ function review(row) {
           small('来自连接器 ' + row.flow.connector + ' · 应用版本 v' + row.flow.revision),
           div('', '匹配 ' + row.flow.count + ' 条 · 过滤 ' + row.flow.filtered + ' 条 · 超出循环上限 ' + row.flow.omitted + ' 条'),
           div('', row.flow.references.length ? '记录编号 ' + row.flow.references.join('、') : '该批次未提供可显示的记录编号'),
-          small('此审批只记录决定，不会调用外部写接口。原版本失效后仅可驳回。'))
+          !execution ? small('此审批只记录决定，不会调用外部写接口。原版本失效后仅可驳回。') : null)
           : node('strong', 'numeric', money(row.amount)),
       ),
-      field(
+      execution ? executionDetails(row) : null,
+      reviewing ? field(
         '审批决定',
         decision,
         canApprove ? '提交后无法重复审批。' : '申请人或应用已停用，当前仅可驳回。',
-      ),
+      ) : null,
+      execution && (reviewing || continuing) ? consent : null,
     ],
-    () => ({ type: 'review', id: row.id, decision: decision.value }),
-    '确认提交',
+    !reviewing && !continuing ? null : () => {
+      const execute = !!execution && (continuing || decision.value === 'approve')
+      if (execute && !confirm.checked) throw Error('请先核对并确认本次业务执行。')
+      if (continuing) return { type: 'continueFlow', id: row.id, confirmExecution: true }
+      return { type: 'review', id: row.id, decision: decision.value, ...(execute && { confirmExecution: true }) }
+    },
+    continuing ? '按原单继续' : '确认提交',
   )
 }
 function importReport() {

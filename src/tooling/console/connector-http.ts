@@ -98,14 +98,17 @@ export function httpOperations(demo: boolean, submit: SubmitWrite) {
     // OAuth leases, URLs or credentials from distinct bindings.
     async function connection(service: HttpService): Promise<HttpConnection> {
       const { baseURL, profile, authHeader, resolveSecret } = service
-      checkIssuer(baseURL, profile, row.routes ?? [])
-      const token = resolveSecret ? await bounded(signal, 5000, resolveSecret) : service.token
-      signal.throwIfAborted()
-      const authorizeHttp = !demo && profile ? httpAuthorization({
-        tenant: principal.tenant, id: service === row ? row.id : row.id + ':' + service.id,
-        revision: row.revision, baseURL, token, profile, routes: row.routes,
-      }) : undefined
-      return { baseURL, token, authHeader, authorizeHttp }
+      async function credential(scope: AbortSignal) {
+        checkIssuer(baseURL, profile, row.routes ?? [])
+        const token = resolveSecret ? await bounded(scope, 5000, resolveSecret) : service.token
+        scope.throwIfAborted()
+        const authorizeHttp = !demo && profile ? httpAuthorization({
+          tenant: principal.tenant, id: service === row ? row.id : row.id + ':' + service.id,
+          revision: row.revision, baseURL, token, profile, routes: row.routes,
+        }) : undefined
+        return { token, authorizeHttp }
+      }
+      return { baseURL, authHeader, ...await credential(signal), refreshCredential: credential }
     }
     const used = new Set(httpExecutionSteps(row.plan, debugStep).map(s => s.service))
     const extra = (row.services ?? []).filter(s => used.has(s.id))
