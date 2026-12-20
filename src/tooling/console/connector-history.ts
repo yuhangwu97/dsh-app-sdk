@@ -35,12 +35,15 @@ type Options = {
   signal?: AbortSignal
 }
 
-// A read may change its retry budget or move under another verified standard
-// envelope. Everything else (joins, filters, owners, transforms, etc.) is
-// part of the approved query. The raw response must never be archived.
+// Keep older signatures valid across verified spelling-only wire changes.
+// Plan validation proves the field still belongs to its original family.
+// Joins, filters, owners, aliases and transforms remain part of the signature.
 export function historySignature(plan: HttpPlan) {
   const steps = httpSteps(httpPlan.parse(plan)).map(({ retry, responsePath, ...step }) => ({
-    ...step, responsePath: httpResponseEnvelopes.some(path => path === responsePath) ? null : responsePath,
+    ...step, outputs: step.outputs.map(({ contract, ...output }) => ({
+      ...output, field: contract?.original ?? output.field,
+    })),
+    responsePath: httpResponseEnvelopes.some(path => path === responsePath) ? null : responsePath,
   }))
   return createHash('sha256').update(JSON.stringify(['connector-query-v1', steps])).digest('hex')
 }

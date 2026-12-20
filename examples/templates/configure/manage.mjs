@@ -72,7 +72,7 @@ function describe(kind, row) {
   if (!row) return
   if (kind === 'staging') return {
     name: row.alias, type: 'staging', host: new URL(row.baseURL).host,
-    auth: row.authHeader ?? 'Bearer', connectors: row.connectors,
+    auth: row.authHeader ?? 'Bearer', connectors: row.connectors, ...(row.trialWrite && { trialWrite: true }),
   }
   const users = row.readers ?? row.grants.map(grant => grant.user)
   return {

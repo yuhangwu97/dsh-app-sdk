@@ -153,6 +153,7 @@ npm run studio -- --port 18874 --app-port 18875
 | 编排应用 | [自由画布、分支、循环与子流程](docs/studio.zh-CN.md) · [多 Agent 分工与汇总](docs/runs.zh-CN.md) |
 | 准备知识与工具 | [上传文档、预览分段、调试检索](docs/library.zh-CN.md) · [安装、升级和锁定插件](docs/extensions.zh-CN.md) |
 | 复用模板 | [私有市场、JSON 导入导出与跨企业分发](docs/exchange.zh-CN.md) |
+| 联调与发布业务连接器 | [测试写入与自动清理、契约修复、历史回归、整组灰度与回滚](docs/http-actions.zh-CN.md#用测试凭据联调再用历史回执灰度发布) |
 | 交付给员工 | [员工网页、API、门户嵌入、灰度与回滚](docs/publishing.zh-CN.md) |
 | 员工单点登录 | [登记 OIDC 客户端、绑定成员和撤销会话](docs/sso.zh-CN.md) |
 | 后端调用应用 | [签发、轮换和撤销限定成员与应用的 API Key](docs/api-keys.zh-CN.md) |

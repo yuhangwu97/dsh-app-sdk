@@ -14,7 +14,7 @@ const format = 'dsh.http-template/1'
 // Reject settings files and literal values locally, before sending the
 // candidate to the workbench. The server still validates the entire plan.
 const fileKeys = new Set(('format name revision plan before steps request receiptPath service independent sourceStep method path when field op value ' +
-  'otherwise autoRepairResponse review label retry eachLimit onError mode extra params in from type required responsePath list owner tenant user id outputs alias transform').split(' '))
+  'otherwise autoRepairResponse review label retry eachLimit onError mode extra params in from type required responsePath list owner tenant user id outputs alias transform contract original').split(' '))
 function readTemplate(document) {
   const data = JSON.parse(document, (_, item) => {
     if (item && typeof item === 'object' && !Array.isArray(item)) {

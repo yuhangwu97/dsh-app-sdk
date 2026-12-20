@@ -2,6 +2,8 @@ import { routeSummary, serviceFields } from './http-services.js'
 import { openHttpAssist } from './http-assist.js'
 import { authFields, authLabel } from './http-auth.js'
 import { pendingActions, actionCredentials, writeApplication, sandboxReport } from './http-bundle.js'
+import { groupDialog } from './http-group.js'
+import { trialPanel } from './http-trial.js'
 import { httpStaging } from './http-staging.js'
 import { openHttpDebug } from './http-debug.js'
 import { httpDialogue } from './http-dialogue.js'
@@ -394,6 +396,7 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
         }).finally(() => { controls.disabled = false })
     }
   }
+  const trials = trialPanel({ state, node, button, field, showDialog, manageConnector, refresh, probeMember })
   const staging = httpStaging({ state, node, button, field, showDialog, manageConnector, designConnector, refresh, flash, probeMember })
   function designHttp(saved, template, focusAuth = false, focusStep, check) {
     const dialog = node('dialog', 'cx-designer cx-http')
@@ -775,6 +778,8 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
       const action = (label, type, cls = 'compact') => button(label, () => liveAction(row, type), cls)
       if (draft?.config.plan?.request.method === 'GET' || live?.config.plan?.request.method === 'GET')
         actions.append(button(live ? '联调与灰度' : '测试环境联调', () => staging.open(row), 'compact'))
+      const trial = trials.action(row)
+      if (trial) actions.append(trial)
       if (draft?.config.plan?.request.method === 'GET')
         actions.append(button('逐节点调试', () => openHttpDebug({
           row, state, designConnector, node, button, field, showDialog, manageConnector,
@@ -827,6 +832,7 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
     return node('section', 'panel cx-live', box('cx-intro', box('', node('h2', '', '在线连接器'),
       hint('修改配置后在线发布，写入前需核对审批范围。')),
       box('cx-actions', button('写入审批与回执' + (review.count ? ' · ' + review.count : ''), review.list),
+        trials.history, button('整组发布', () => groupDialog({ state, node, button, field, showDialog, manageConnector, refresh })),
         button('企业认证', authCenter), button('OpenAPI 查询', () => design()), button('模板市场', () => market()),
         button('新建 HTTP 连接器', () => designHttp()), button('从文档生成', generate, 'primary'))),
       sampleActions.length ? box('cx-actions', button('准备审批续跑示例', prepareExample, 'compact'),

@@ -19,6 +19,7 @@ export const connectorServices = z.array(z.strictObject({
 
 const grant = z.strictObject({
   alias: sourceId, ref: z.string().min(1).max(256),
+  trialWrite: z.literal(true).optional(),
   connectors: z.array(z.string().regex(/^[a-z][a-z0-9_]{0,47}$/)).min(1).max(48),
   ...connectionFields,
 }).refine(g => !g.profile || !g.authHeader)

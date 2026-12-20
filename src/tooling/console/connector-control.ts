@@ -1,4 +1,7 @@
 import { z } from 'zod'
+import type { Principal } from '../../contracts/principal.js'
+import type { CheckpointStore } from '../../contracts/storage.js'
+import { connectorTrials, type trialCommand } from './connector-trial.js'
 import { AppError } from '../../contracts/errors.js'
 import { invalid } from '../../connectors/base.js'
 import { demoHttpOrigins, isDemoHttpHost, httpPlan, httpResponseEnvelopes, httpSteps, type HttpStepReport } from '../../connectors/http-plan.js'
@@ -71,6 +74,7 @@ type Command = z.infer<typeof connectorCommand>
 type Version = { config: Record<string, unknown>; token: string; serviceTokens?: Record<string, string>; revision: string }
 
 export function connectorControl(tenant: string, options: {
+  store: CheckpointStore; connectorAllow?: (who: Principal, app: string, signal: AbortSignal) => boolean | Promise<boolean>
   studio?: StudioOptions; connectors?: readonly StudioConnectorBinding[]; demoConnectors?: boolean
   connectorDemoKey?: string; connectorSources?: ConnectorSources; connectorStagingSources?: ConnectorSources; modelManagement?: { key: string; connectorOrigins?: readonly string[]; connectorIssuers?: readonly OAuthRoute[] }
 }, submit: SubmitWrite) {
@@ -85,7 +89,7 @@ export function connectorControl(tenant: string, options: {
   function allowedService(url: unknown) {
     return typeof url === 'string' && URL.canParse(url) && hosts.has(new URL(url).origin) && (!demo || hosts.has(url))
   }
-  if (demo && options.connectorSources) invalid()
+  if ((demo && options.connectorSources) || options.connectorSources?.grants.some(g => g?.trialWrite)) invalid()
   const parsedRoutes = oauthRoutes.safeParse(demo ? [] : options.modelManagement?.connectorIssuers ?? [])
   if (!parsedRoutes.success || parsedRoutes.data.some(r => !hosts.has(r.origin) || isDemoHttpHost(new URL(r.endpoint)))) invalid()
   const routes = parsedRoutes.data
@@ -285,6 +289,18 @@ export function connectorControl(tenant: string, options: {
       }
     }
   }
+  const trials = connectorTrials({ tenant, demo, store: options.store, staging, vault: available, http, allow: options.connectorAllow })
+  function stageWrite(data: State, cmd: z.infer<typeof trialCommand>, owner: string, signal: AbortSignal, check: () => Promise<void>) {
+    const rows = available().view(data.connectorVault)
+    return trials.run((id, slot, revision) => {
+      const snapshot = rows.find(row => row.id === id)?.[slot]
+      if (!snapshot || snapshot.revision !== revision) throw new AppError('REVISION_CONFLICT')
+      const saved = config.safeParse(snapshot.config)
+      if (!saved.success || !('plan' in saved.data) || saved.data.id !== id) invalid()
+      const { apps, access, name, plan, flowOwner } = saved.data
+      return { id, revision, apps, name, plan, flowOwner, policy: connectorPolicy(tenant, access, data.members) }
+    }, cmd, owner, signal, check)
+  }
   async function stage(data: State, target: StagingTarget, signal: AbortSignal, check: () => Promise<void>) {
     const parsed = stagingTarget.safeParse(target)
     if (!parsed.success) invalid()
@@ -322,5 +338,5 @@ export function connectorControl(tenant: string, options: {
     }
     return { connectorVault: rows, connectorHosts: [...hosts], connectorSources: sources.view(), connectorStagingSources: staging.view(), connectorIssuers: structuredClone(routes) }
   }
-  return { runtime, invalidate: (data: State) => snapshots.delete(data), view, change, pending, stage, stagePreview, run: http.run, observe: http.observe }
+  return { runtime, invalidate: (data: State) => snapshots.delete(data), view, change, pending, stage, stagePreview, stageWrite, viewTrials: trials.viewTrials, run: http.run, observe: http.observe }
 }

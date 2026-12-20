@@ -66,7 +66,7 @@ export function httpOperations(demo: boolean, submit: SubmitWrite) {
   const receipts = new Map<string, unknown>()
   async function run(row: HttpBinding, principal: Principal, app: string, input: string,
     signal: AbortSignal, checkAccess: () => Promise<void>, write?: HttpPlanContext['write'], trace?: HttpPlanContext['trace'],
-    debugStep?: number, demoChange = false) {
+    debugStep?: number, demoChange = false, repairFields = false) {
     const values = httpInput(row, principal, app, input, debugStep)
     const identity = { tenantId: principal.tenant, employeeId: principal.user }
     const simulate: NonNullable<HttpPlanContext['demo']> = ({ step, params, operation, path, index }) => {
@@ -126,7 +126,7 @@ export function httpOperations(demo: boolean, submit: SubmitWrite) {
     ])
     const services = new Map(extra.map((service, index) => [service.id, others[index]]))
     return runHttpPlan(row.plan, values, {
-      principal, signal, checkAccess, write, trace, debugStep, ...primary, services,
+      principal, signal, checkAccess, write, trace, debugStep, repairFields, ...primary, services,
       authorize: id => row.policy.authorize(principal, id),
       ...(demo && { demo: simulate }),
     })

@@ -30,7 +30,7 @@ const operation = z.strictObject({
     in: z.enum(['path', 'query', 'header']), from: z.enum(['input', 'tenant', 'user']),
     name: parameter.shape.name.refine(safeLabel),
   })).max(64),
-  outputs: z.array(step.outputs.element.omit({ transform: true }).extend({
+  outputs: z.array(step.outputs.element.omit({ transform: true, contract: true }).extend({
     type: scalar, field: step.outputs.element.shape.field.refine(safeLabel),
     alias: step.outputs.element.shape.alias.refine(safeLabel),
   })).min(1).max(16),

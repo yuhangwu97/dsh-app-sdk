@@ -17,8 +17,9 @@ const entry = z.strictObject({
   claim: z.uuid().optional(), lastAt: time.optional(), code: id.optional(),
 })
 const unique = (rows: { id: string }[]) => new Set(rows.map(row => row.id)).size === rows.length
-const tasks = z.array(task).max(48).refine(unique)
-const journal = z.strictObject({ tenant: id, rows: z.array(entry).max(48).refine(unique) })
+// The tenant can have up to 48 connector watches and 24 pending trial cleanups.
+const tasks = z.array(task).max(72).refine(unique)
+const journal = z.strictObject({ tenant: id, rows: z.array(entry).max(72).refine(unique) })
 type Task = z.infer<typeof task>
 type Entry = z.infer<typeof entry>
 type Directory = (owner: Principal, signal: AbortSignal) => boolean | Promise<boolean>
@@ -35,7 +36,8 @@ const matches = (a: Task, b: Task) => a.id === b.id && a.owner === b.owner &&
   a.revision === b.revision && a.intervalMs === b.intervalMs
 const busy = (rows: Entry[], now: number) => rows.some(row => row.claim && row.nextAt > now)
 
-/** Recurring, read-only probes. The SDK scheduler's published invocation would
+/** Schedule read-only probes and opt-in receipt reconciliation for isolated
+ * test creations. The SDK scheduler's published invocation would
  * run the app as an employee. This worker never dispatches a published run.
  * The checkpoint contains timing and fencing metadata only. */
 export function connectorWatch({ tenant, store, pending, execute }: Options) {

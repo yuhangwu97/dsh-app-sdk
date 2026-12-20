@@ -131,6 +131,59 @@ export function repairRound(plan, trace, error, tried) {
   }
 }
 
+// Only materialize changes the staging service already verified. Keep the
+// alias and original field pin stable across later spelling changes.
+export function verifiedPlan(plan, edits) {
+  const copy = structuredClone(plan)
+  const steps = chain(copy)
+  for (const { step, responsePath, fields } of edits) {
+    const target = steps[step - 1]
+    if (target?.method !== 'GET') throw Error('INVALID_OUTPUT')
+    if (responsePath !== undefined) {
+      if (!envelopes.has(responsePath) || !envelopes.has(target.responsePath)) throw Error('INVALID_OUTPUT')
+      target.responsePath = responsePath
+    }
+    for (const { alias, from, to, type } of fields ?? []) {
+      const output = target.outputs.find(o => o.alias === alias)
+      if (!output || output.field !== from || from === to || (output.contract && output.contract.type !== type))
+        throw Error('INVALID_OUTPUT')
+      output.contract ??= { original: from, type }
+      output.field = to
+    }
+  }
+  return copy
+}
+
+// A stable pair of traces is required both before asking the model and after
+// its decision. Do not silently adopt a second drift discovered in between.
+export function stableContract({ ok, rounds, count }, baseline) {
+  if (!ok || !count || rounds.length !== 2 || !rounds[0].length || rounds[0].length !== rounds[1].length ||
+      (baseline && (baseline.count !== count || baseline.rounds[1].length !== rounds[1].length))) return false
+  const strict = baseline?.rounds[1] ?? rounds[1]
+  return rounds.every((trace, round) => trace.every((t, i) => {
+    const ref = strict[i]
+    return t.calls && t.records && !t.failed && !t.failure && !t.alternate && !t.responseDrift &&
+      !t.omitted && !t.skippedErrors && t.step === ref.step && t.records === ref.records &&
+      t.filtered === ref.filtered && ((!round && !baseline) || (!t.responseRepair && !t.fieldRepairs))
+  }))
+}
+
+export function contractReview(plan, { repairs, rounds }) {
+  const steps = chain(plan)
+  // Never send field names, aliases, paths, business values or credentials.
+  const nodes = repairs.map(({ step, responsePath, fields = [] }) => {
+    const target = steps[step - 1]
+    const { records, filtered = 0 } = rounds[1].find(t => t.step === step)
+    const retries = Math.max(...rounds.map(trace => trace.find(t => t.step === step).retries ?? 0))
+    return { step, records, filtered, retries, envelope: !!responsePath,
+      fields: fields.map(({ alias, from, to, type }) => ({
+        type, pinned: !!target.outputs.find(o => o.alias === alias)?.contract,
+        style: from.toLowerCase() === to.toLowerCase() ? 'case' : 'separator',
+      })) }
+  })
+  return { issue: 'contract', choices: ['verifyContract', 'checkResponse'], nodes, writes: !!plan.review?.after }
+}
+
 export async function requestRepair(designConnector, { app, provider }, id, repair) {
   const result = await designConnector({ method: 'httpAssist', id, confirm: true, app, provider, repair })
   const choice = result.proposal?.choice

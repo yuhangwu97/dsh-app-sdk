@@ -408,7 +408,10 @@ function responseEditor(step, fields, before, updateAliases) {
       amount.textContent = step.outputs.length + ' / 16'
       add.disabled = step.outputs.length >= 16
       rows.replaceChildren(...step.outputs.map((row, i) => {
-        const property = field('响应字段', row.field, 'customer.name', value => { row.field = value })
+        const property = field('响应字段', row.field, 'customer.name', value => {
+          if (row.field !== value) delete row.contract
+          row.field = value
+        })
         const alias = input('输出别名', row.alias, 'customer_name', value => { row.alias = value; updateAliases() }, 63)
         property.onchange = () => {
           if (!alias.value) {
@@ -801,6 +804,7 @@ export function httpDesigner({ root, plan, onChange, onDocument, writeApps = [],
     const method = select('请求方法', step.method, choices(methods), value => {
       step.method = value
       if (value !== 'GET') {
+        for (const output of step.outputs) delete output.contract
         step.list = false
         delete step.service
         delete step.retry

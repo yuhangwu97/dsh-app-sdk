@@ -96,6 +96,16 @@ function addStaging() {
   const row = by('staging-row').content.firstElementChild.cloneNode(true)
   const app = value('app')
   if (/^[a-z][a-z0-9_]{0,47}$/.test(app) && app !== 'demo') row.querySelector('[name="connectors"]').value = app
+  const purpose = row.querySelector('[name="purpose"]')
+  purpose.onchange = () => {
+    const write = purpose.value === 'write'
+    row.querySelector('[data-write-guidance]').hidden = !write
+    row.querySelector('[data-token-name]').textContent = write ? '创建与清理专用测试令牌' : '只读测试令牌'
+    const ids = row.querySelector('[name="connectors"]')
+    ids.placeholder = write ? 'create_ticket, cancel_ticket' : 'customer_care'
+    ids.value = write || !/^[a-z][a-z0-9_]{0,47}$/.test(app) || app === 'demo' ? '' : app
+    row.querySelector('[name="token"]').value = ''
+  }
   row.querySelector('button').onclick = () => {
     row.querySelector('[name="token"]').value = ''
     row.remove()
@@ -117,14 +127,18 @@ function stagingCredentials() {
     if (!connectors.length || connectors.length > 48 ||
         connectors.some(id => !/^[a-z][a-z0-9_]{0,47}$/.test(id) || id === 'demo'))
       fail(prefix + '需要 1–48 个连接器 ID，以小写字母开头，最多 48 位小写字母、数字或下划线。')
+    const trialWrite = field('purpose') === 'write'
+    if (trialWrite && connectors.length < 2) fail(prefix + '需同时授权创建和清理的子连接器 ID。')
     const url = URL.parse(baseURL)
     if (!url || !/^https:\/\/(?!\/)[^\\\s@?#\p{C}]+$/u.test(baseURL) ||
         value('connectorOrigins').split(/\s+/).includes(url.origin))
       fail(prefix + '需要与正式来源隔离的 HTTPS 服务地址，不能带账号、参数或锚点。')
     if (!(authHeader ? /^[!-~]+$/ : /^[a-zA-Z0-9._~+/-]+=*$/).test(token))
-      fail(prefix + '需要只读测试凭据，去掉空格和 Bearer 前缀。')
-    return { alias, baseURL, connectors, token, ...(authHeader && { authHeader }) }
+      fail(prefix + '需要有效测试凭据，去掉空格和 Bearer 前缀。')
+    return { alias, baseURL, connectors, token, ...(trialWrite && { trialWrite }), ...(authHeader && { authHeader }) }
   })
+  if (rows.some(row => row.trialWrite && rows.some(other => !other.trialWrite && other.token === row.token)))
+    fail('请分别配置只读账号和创建清理专用账号，两者不能共用令牌。')
   if (!rows.length && (!info.fresh || !value('connectorOrigins')))
     fail('请添加测试系统。首次配置正式服务时，也可以返回上一步填写可信业务来源。')
   return rows.length ? rows : undefined
@@ -212,8 +226,8 @@ function review(data, { source, route, connector, budget, stagingCredentials = [
     budget && ['账期预算', budget.period + ' · 总额 ' + money(budget.ceiling) + ' · 单次预占 ' + money(budget.reserve) +
       (budget.limits ? ' · 应用限额 ' + money(budget.limits[0].max) : '')],
     ['业务接入', data.stagingOnly ? '仅追加测试系统，员工与应用授权保持不变' : data.onlineOnly ? '部署后在线配置认证和业务接口' : connector ? connector.name + ' · connector-' + connector.id + ' · ' + connector.grants[0].ids.length + ' 张授权单据' : '未启用'],
-    ...stagingCredentials.map(({ alias, baseURL, connectors, authHeader }) =>
-      ['测试凭据 · ' + alias, baseURL + ' · ' + (authHeader || 'Bearer') + ' · ' + connectors.join('、')]),
+    ...stagingCredentials.map(({ alias, baseURL, connectors, authHeader, trialWrite }) =>
+      [(trialWrite ? '测试创建与清理 · ' : '只读测试凭据 · ') + alias, baseURL + ' · ' + (authHeader || 'Bearer') + ' · ' + connectors.join('、')]),
     connector && ['业务系统', connector.baseURL + ' · ' + (connector.authHeader || 'Bearer')],
     data.hosts?.length && ['在线连接器许可来源', data.hosts.join('、')],
     data.documentHosts?.length && ['文档网址许可来源', data.documentHosts.join('、')],
@@ -238,6 +252,7 @@ function finish(data) {
       : '本次只更新了资源 ' + data.id + '。重新部署后请复核受影响应用的授权与版本。'),
     !data.saved && !data.stagingOnly && (data.mode === 'local' ? '在 .studio/sessions.json 查看管理端 console 和员工端 app 令牌。' : '在管理端使用已绑定的企业账号登录，确认员工 ' + data.user + ' 已激活。'),
     staged && '在「连接器市场」导入接口文档，核对主流程连接器 ID，在测试联调时按系统选择已授权的凭据别名。',
+    checkedDraft?.stagingCredentials?.some(row => row.trialWrite) && '在主流程点击「测试写入与清理」。请确认测试成员已获所需应用授权，逐项核对创建与清理范围。',
     data.onlineOnly && '在「连接器市场」选择模板或新建 HTTP 连接器，填入应用 ID ' + data.app + '，配置认证、请求、返回字段和成员范围。',
     data.onlineOnly && !data.hosts?.length && '当前只配置了测试系统。发布前仍需由宿主许可正式来源并配置独立的正式凭据。',
     data.onlineOnly && data.hosts?.length && '核验并发布连接器，选择同时批准该版本，在已批准卡片上创建业务应用。',

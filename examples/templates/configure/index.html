@@ -92,12 +92,17 @@
           <div id="online-note" class="notice" hidden>配置可信业务来源或下方测试凭据后，可在「连接器市场」导入文档、生成流程并联调。初次安装时使用上一步填写的员工和应用 ID。</div>
           <div id="staging" hidden>
             <h3>测试环境凭据</h3>
-            <p class="hint">每个系统使用独立的测试地址和只读令牌。授权填写主流程的连接器 ID，多个 ID 用逗号分隔。Studio 只显示别名与授权范围。这里不会向业务系统发请求。</p>
+            <p class="hint">使用独立的测试地址与测试账号。查询凭据授权主流程 ID，创建与清理凭据授权对应的子连接器 ID。两类凭据不能使用同一令牌。这里不会向业务系统发请求。</p>
             <div id="staging-rows"></div>
             <template id="staging-row">
               <fieldset>
                 <legend>测试系统</legend>
                 <div class="grid">
+                  <label class="full">测试用途<select name="purpose">
+                    <option value="read">仅查询 · 测试联调与持续监测</option>
+                    <option value="write">创建、查回执与逆序清理 · 仅限测试数据</option>
+                  </select></label>
+                  <p class="full notice" data-write-guidance hidden>请用同一别名授权本阶段创建和清理两个子连接器 ID，以逗号分隔。ID 可从 Studio 主流程的「测试写入与清理」查看。请使用专属测试账号，并先确认测试环境允许创建和删除临时记录。</p>
                   <label>凭据别名<input name="alias" placeholder="crm_test" maxlength="64" spellcheck="false"></label>
                   <label>授权连接器 ID<input name="connectors" placeholder="customer_care" spellcheck="false"></label>
                   <label class="full">测试服务根地址（HTTPS）<input type="url" name="baseURL" maxlength="2048" placeholder="https://test-crm.example.org/api"></label>
@@ -105,7 +110,7 @@
                     <option value="">Authorization · Bearer</option>
                     <option>X-API-Key</option><option>X-Access-Token</option>
                   </select></label>
-                  <label>只读测试令牌<input name="token" type="password" autocomplete="new-password" maxlength="8192" placeholder="不含 Bearer 前缀"></label>
+                  <label><span data-token-name>只读测试令牌</span><input name="token" type="password" autocomplete="new-password" maxlength="8192" placeholder="不含 Bearer 前缀"></label>
                 </div>
                 <button type="button" class="secondary">移除本行</button>
               </fieldset>

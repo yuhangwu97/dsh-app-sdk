@@ -23,6 +23,7 @@ export async function managePanel({ root, request, done }) {
     const detail = el('dl')
     if (row.type === 'staging') {
       detail.append(el('dt', '测试服务'), el('dd', row.host + ' · ' + row.auth),
+        el('dt', '用途'), el('dd', row.trialWrite ? '创建、查回执与逆序清理' : '仅查询与监测'),
         el('dt', '授权连接器'), el('dd', row.connectors.join('、')))
       parent.append(detail)
       return
@@ -100,8 +101,10 @@ export async function managePanel({ root, request, done }) {
     if (action === 'remove') instruction = '此资源将从部署配置移除，所有员工失去相关读取权限。上游数据不会删除。'
     if (action === 'restore') instruction = '将恢复上次备份中的此项资源及其授权。' +
       (changedKey ? '将同时恢复备份凭据，请确认该凭据仍可使用。' : '') + '其他资源及应用级授权保持不变。'
-    if (action === 'rotate') instruction = '请使用权限相同的只读凭据。原凭据需在上游单独停用。'
-    if (action === 'remove' && kind === 'staging') instruction = '将移除此别名，使用它的测试联调及巡检将失效。上游令牌需单独停用。'
+    if (action === 'rotate') instruction = current.trialWrite
+      ? '请使用同一测试账号的创建与清理凭据，保留查回执和删除本次测试记录的权限。'
+      : '请使用权限相同的只读凭据。原凭据需在上游单独停用。'
+    if (action === 'remove' && kind === 'staging') instruction = '请先核对所有关联测试记录已清理。移除后使用该别名的联调及巡检将失效。上游令牌需单独停用。'
     const liveChange = kind === 'staging' && data.liveStaging && action !== 'restore'
     note.textContent = instruction + (liveChange ? '宿主将在下次读取时按新配置执行。已经发出的请求不受影响。'
       : kind !== 'staging' && (action === 'remove' || action === 'revoke' && current.users.length === 1)
@@ -115,7 +118,8 @@ export async function managePanel({ root, request, done }) {
     user = credential = undefined
     editor.replaceChildren()
     if (operation.value === 'rotate') {
-      credential = field(editor, kind === 'knowledge' ? '新的知识库 API 密钥' : '新的只读令牌（不含 Bearer 前缀）', el('input'))
+      credential = field(editor, kind === 'knowledge' ? '新的知识库 API 密钥'
+        : current.trialWrite ? '新的创建与清理令牌（不含 Bearer 前缀）' : '新的只读令牌（不含 Bearer 前缀）', el('input'))
       credential.type = 'password'
       credential.autocomplete = 'new-password'
       credential.maxLength = 8192

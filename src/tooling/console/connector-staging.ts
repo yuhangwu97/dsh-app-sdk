@@ -2,7 +2,9 @@ import { z } from 'zod'
 import { AppError, type Code } from '../../contracts/errors.js'
 import { invalid } from '../../connectors/base.js'
 import { bounded } from '../../connectors/openapi.js'
-import { demoHttpOrigins, httpSteps, isDemoHttpHost, type HttpPlan, type HttpStepReport } from '../../connectors/http-plan.js'
+import {
+  applyHttpRepairs, demoHttpOrigins, httpSteps, isDemoHttpHost, type httpRepairs, type HttpPlan, type HttpStepReport,
+} from '../../connectors/http-plan.js'
 import type { OAuthRoute } from './connector-auth.js'
 import type { httpOperations, HttpBinding, HttpService } from './connector-http.js'
 import { connectorSources, sourceId, type ConnectorSources } from './connector-sources.js'
@@ -20,7 +22,7 @@ export interface StagingResult {
   ok: boolean
   plan: HttpPlan
   rounds: HttpStepReport[][]
-  repairs: { step: number; responsePath: NonNullable<HttpStepReport['responseRepair']> }[]
+  repairs: z.infer<typeof httpRepairs>
   count: number
   code?: Code
 }
@@ -44,6 +46,7 @@ export function connectorStaging(tenant: string, demo: boolean, http: ReturnType
     }
     for (const grant of staging.grants) {
       if (!grant || production?.grants.some(g => g.alias === grant.alias || g.ref === grant.ref)) invalid()
+      if (grant.trialWrite && staging.grants.some(g => !g?.trialWrite && g?.ref === grant.ref)) invalid()
       const origin = checked(grant.baseURL)
       hosts.add(origin)
       if (grant.profile?.kind === 'oauth2' && !grant.profile.path.startsWith('/')) {
@@ -54,6 +57,15 @@ export function connectorStaging(tenant: string, demo: boolean, http: ReturnType
   }
   const grants = connectorSources(staging, hosts)
   const allowed = grants.view()
+  function serviceFor(id: string, alias: string | undefined, write: boolean): HttpService {
+    if (demo && !alias) return { id, baseURL: demoHttpOrigins[0], token: '' }
+    const grant = allowed.find(g => g.alias === alias)
+    if (!grant || !!grant.trialWrite !== write) denied()
+    const { baseURL, authHeader, profile, alias: sourceId } = grant
+    const resolveSecret = grants.select({ id, baseURL, profile, authHeader, sourceId })
+    if (!resolveSecret) denied()
+    return { id, baseURL, authHeader, profile, sourceId, resolveSecret, token: '' }
+  }
   type Read = Pick<HttpBinding, 'name' | 'apps' | 'policy' | 'plan'>
   async function stage({ name, apps, policy, plan }: Read, target: StagingTarget,
     signal: AbortSignal, check: () => Promise<void>, reverify = false): Promise<StagingResult> {
@@ -64,13 +76,7 @@ export function connectorStaging(tenant: string, demo: boolean, http: ReturnType
     if (Object.keys(sources).length !== (demo ? 0 : slots.length + 1)) invalid()
     function service(slot: string): HttpService {
       const serviceId = slot === 'primary' ? id : slot
-      if (demo) return { id: serviceId, baseURL: demoHttpOrigins[0], token: '' }
-      const grant = allowed.find(g => g.alias === sources[slot])
-      if (!grant) denied()
-      const { baseURL, authHeader, profile, alias: sourceId } = grant
-      const resolveSecret = grants.select({ id, baseURL, profile, authHeader, sourceId })
-      if (!resolveSecret) denied()
-      return { id: serviceId, baseURL, authHeader, profile, sourceId, resolveSecret, token: '' }
+      return { ...serviceFor(id, sources[slot], false), id: serviceId }
     }
     // Build every binding from scratch. Nothing from the production credential
     // vault, including its URLs, auth settings or refresh callbacks, is copied.
@@ -85,7 +91,7 @@ export function connectorStaging(tenant: string, demo: boolean, http: ReturnType
           const trace: HttpStepReport[] = []
           rounds.push(trace)
           const result = await http.run({ ...binding, plan: { ...current, autoRepairResponse: adaptive } },
-            principal, apps[0], input, deadline, check, undefined, trace, undefined, demoChange)
+            principal, apps[0], input, deadline, check, undefined, trace, undefined, demoChange, adaptive)
           await check()
           deadline.throwIfAborted()
           const count = Array.isArray(result) ? result.length : 1
@@ -98,13 +104,16 @@ export function connectorStaging(tenant: string, demo: boolean, http: ReturnType
         // One adaptive run, then verify the candidate end-to-end with repair
         // disabled. Do not return a partial patch or change runtime policy.
         const count = await read(plan, true)
-        const repairs = rounds[0].flatMap(t =>
-          t.responseRepair ? [{ step: t.step, responsePath: t.responseRepair }] : [])
+        const repairs = rounds[0].flatMap(t => t.responseRepair || t.fieldRepairs ? [{
+          step: t.step, ...(t.responseRepair && { responsePath: t.responseRepair }),
+          ...(t.fieldRepairs && { fields: t.fieldRepairs }),
+        }] : [])
         if (!repairs.length && !reverify) return { ok: true, plan, rounds, repairs, count }
-        const candidate = structuredClone(plan)
-        const nodes = httpSteps(candidate)
-        for (const change of repairs) nodes[change.step - 1].responsePath = change.responsePath
+        const candidate = applyHttpRepairs(plan, repairs)
         const verified = await read(candidate, false)
+        if (verified !== count || rounds[0].some((t, i) => t.records !== rounds[1][i].records ||
+            t.filtered !== rounds[1][i].filtered || t.omitted !== rounds[1][i].omitted))
+          throw new AppError('INSUFFICIENT_EVIDENCE')
         return { ok: true, plan: candidate, rounds, repairs, count: verified }
       })
     } catch (error) {
@@ -113,5 +122,5 @@ export function connectorStaging(tenant: string, demo: boolean, http: ReturnType
       return { ok: false, plan, rounds, repairs: [], count: 0, code: error.code }
     }
   }
-  return { stage, view: grants.view }
+  return { stage, view: grants.view, serviceFor, routes }
 }

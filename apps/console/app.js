@@ -38,7 +38,7 @@ const actions = {
   saveDocument: '保存文档', removeDocument: '移除文档',
   pluginInstall: '安装插件', pluginUpgrade: '升级插件', pluginRemove: '卸载插件', pluginLock: '修改版本锁',
   provider: '切换模型', providerToggle: '调整模型路由状态', appProvider: '调整应用模型路由',
-  connectorStage: '测试环境联调', connectorWatch: '设置接口监测', connectorStop: '停止监测与灰度',
+  connectorGroup: '设置整组发布', connectorStage: '测试环境联调', connectorWatch: '设置接口监测', connectorStop: '停止监测与灰度',
   connectorCanary: '连接器灰度发布', connectorRevert: '连接器异常回滚', connectorPromote: '连接器全量发布',
   connectorProbe: '核验连接器', connectorDraft: '保存连接器草稿', connectorPublish: '发布连接器',
   connectorRollback: '回滚连接器', connectorDisable: '停用连接器', connectorDiscard: '丢弃连接器草稿',

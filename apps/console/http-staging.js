@@ -1,6 +1,6 @@
 import { probeFields } from './connector-review.js'
 import { httpAssistRoutes } from './http-assist.js'
-import { repairRound, requestRepair } from './http-repair.js'
+import { contractReview, repairRound, requestRepair, stableContract, verifiedPlan } from './http-repair.js'
 
 const statuses = {
   healthy: '联调通过', blocked: '未通过核验', repaired: '已生成修复草稿', drift: '发现响应变化',
@@ -22,12 +22,13 @@ const errors = {
   NO_HISTORY: '缺少可供回归的历史记录，未启用灰度。',
   PROBE_CHANGED: '复查时响应再次变化，已撤回灰度。',
   RELEASE_CHANGED: '关联应用版本或授权已变化，已撤回灰度。',
+  GROUP_REVERTED: '管理员已撤回整组发布，自动放量已暂停。',
   CANARY_FAILED: '灰度请求未通过，已恢复原查询配置。',
   ACTIVATION_BLOCKED: '全量发布条件不再满足，灰度已撤回。',
   POST_RELEASE_FAILED: '全量观察期间发现异常，已恢复上一版本。',
   ROLLBACK_BLOCKED: '版本或待办冲突，暂时无法自动回滚，请人工核对。',
   STAGING_CHANGED: '测试环境配置已变化，请重新核验测试来源和授权。',
-  MISSING_RECEIPT: '请先在审批收件箱核对原单和待完成的业务。',
+  MISSING_RECEIPT: '请先在测试写入记录或审批收件箱核对原单和待完成的业务。',
   INSUFFICIENT_EVIDENCE: '未取得完整核验依据，请检查主路径、查询数据和原单回执。',
   TOOL_FAILED: '测试接口未正常响应，请核对服务状态和访问范围。',
   ABORTED: '请求已中断，请刷新核对当前状态。',
@@ -43,15 +44,17 @@ const describe = history => history.basis === 'query' ?
   '历史回归' + (history.status === 'passed' ? '通过' : '未通过') + ' · ' +
   history.passed + '/' + history.checked + ' 张原单 · ' + history.receipts + ' 笔回执' +
   (reasons[history.reason] ? ' · ' + reasons[history.reason] : '')
-const changes = edits => edits.map(e => '第 ' + e.step + ' 步 → ' + e.responsePath).join(' · ')
+const changes = edits => edits.map(e => '第 ' + e.step + ' 步 · ' + [
+  ...(e.responsePath ? ['响应层级 → ' + e.responsePath] : []),
+  ...(e.fields ?? []).map(f => f.from + ' → ' + f.to + '（' + f.type + '）'),
+].join('，')).join(' · ')
 
-// Keep the staging model's authority narrower than the draft debugger. Only
-// observed transient GET failures qualify. A failed peer, an unknown outcome
-// or a permission check must halt the entire round, including parallel GETs.
+// Only retry transient GET failures. A failed peer, a partial field repair or
+// a permission check must halt retries, including parallel GETs.
 function retrySuggestion(plan, result, tried) {
   if (result.ok !== false || !['TOOL_FAILED', 'INSUFFICIENT_EVIDENCE'].includes(result.code)) return
   const transient = status => [500, 502, 503].includes(status)
-  if (result.rounds.some(trace => trace.some(t => t.responseDrift || t.alternate ||
+  if (result.rounds.some(trace => trace.some(t => t.responseDrift || t.fieldRepairs || t.alternate ||
       (t.httpStatus !== undefined && !transient(t.httpStatus)) ||
       ((t.failed || t.failure || t.skippedErrors) && (!transient(t.httpStatus) ||
         (t.failure !== 'http' && !t.skippedErrors)))))) return
@@ -72,9 +75,10 @@ export function httpStaging({ state, node, button, field, showDialog, manageConn
     const current = release(id)
     if (!current) return
     const { last, watch, schedule, canary, observation, lastRollback } = current
+    const manual = last.code === 'GROUP_REVERTED'
     const alarm = last.status === 'blocked' || last.status === 'rolled_back' || last.code === 'ROLLBACK_BLOCKED' || schedule?.failures
     return box('cx-stage-state' + (alarm ? ' cx-stage-alert' : ''),
-      node('strong', '', (last.code === 'ROLLBACK_BLOCKED' ? '回滚受阻' : statuses[last.status]) +
+      node('strong', '', (manual ? '已整组撤回' : last.code === 'ROLLBACK_BLOCKED' ? '回滚受阻' : statuses[last.status]) +
         ' · ' + (last.slot === 'live' ? '在线版' : '草稿')),
       hint(time(last.at) + ' · ' + last.count + ' 条记录'),
       last.repairs.length ? hint(changes(last.repairs)) : null,
@@ -84,6 +88,7 @@ export function httpStaging({ state, node, button, field, showDialog, manageConn
         ? hint('上次回滚 · ' + time(lastRollback.at) + ' · ' + (errors[lastRollback.code] ?? '灰度异常')) : null,
       canary ? hint('灰度 ' + canary.percent + '% · 成功样本 ' + canary.successes + '/' + canary.minSuccess) : null,
       observation ? hint('全量观察中 · 通过 ' + observation.successes + '/' + observation.minSuccess + ' 次，异常自动回滚') : null,
+      watch?.group ? hint('发布组 · ' + watch.group.members.join('、') + '。请在「整组发布」中调整监测或撤回。') : null,
       watch ? hint('持续监测 · ' + (watch.autoCanary ? '允许自动灰度' : '只监测') +
         (schedule?.running ? ' · 正在检查' : schedule?.nextAt ? ' · 下次 ' + time(schedule.nextAt) : ' · 等待调度')) : null,
       schedule?.failures ? hint('连续失败 ' + schedule.failures + ' 次 · ' + (errors[schedule.code] ?? '已延后重试。')) : null)
@@ -92,6 +97,7 @@ export function httpStaging({ state, node, button, field, showDialog, manageConn
   function open(row, preview) {
     const { id } = row
     const current = preview ? undefined : release(id)
+    const grouped = !!current?.watch?.group
     const dialog = node('dialog', 'cx-designer cx-dialog cx-stage')
     const title = preview || !isGet(row.live) ? '测试环境联调' : '联调与灰度'
     dialog.setAttribute('aria-label', title)
@@ -107,9 +113,9 @@ export function httpStaging({ state, node, button, field, showDialog, manageConn
     receipts.setAttribute('role', 'status')
     const ai = models.length ? box('cx-stage-options',
       field('AI 修复 · 授权应用与模型', route),
-      hint('仅在 GET 返回 500、502、503 时，发送步骤、状态、计数、循环及重试设置和备选动作。最多 2 次模型调用，按用量计费。最多 3 次联调，每次含复验不超过 48 次 GET。'),
-      node('label', 'cx-repair-consent', consent, '同意本次由 AI 选择重试 1 次、2 次或停止，并在副本中复验')) :
-      preview ? hint('本地自动核验响应层级。配置并授权正式模型后可选用 AI 调整 GET 重试。') : null
+      hint('仅发送步骤、计数、状态、循环与重试设置、字段类型和变化类别、下游是否写入及备选动作。最多 2 次模型调用，按用量计费。最多 3 次联调，每次含复验不超过 48 次 GET。'),
+      node('label', 'cx-repair-consent', consent, '同意本次由 AI 选择 GET 重试或核对契约修复。复验通过的契约修改自动填入画布，不保存或发布')) :
+      preview ? hint('自动核验响应层级和字段改名。配置并授权模型后可由 AI 判断是否复验回填。') : null
     let stopped = false
     const stopTrials = button('停止后续调用', () => {
       stopped = true
@@ -126,10 +132,53 @@ export function httpStaging({ state, node, button, field, showDialog, manageConn
     const target = field('联调版本', source)
     target.hidden = source.length < 2
     controls.append(target, body)
-    let busy = false, changed = false
+    let busy = false, changed = false, applied = false
     const fail = text => report.replaceChildren(node('p', 'cx-live-message error', text))
+    async function askModel(model, repair) {
+      const requestId = crypto.randomUUID()
+      const receipt = hint('AI 请求号 ' + requestId)
+      receipts.append(receipt)
+      let answer
+      try { answer = await requestRepair(designConnector, model, requestId, repair) }
+      catch {
+        receipts.append(hint('未取得可信的模型建议。请按请求号核对授权和用量。'))
+        return
+      }
+      if (!answer.usage) {
+        receipts.append(hint('缺少模型用量回执，已停止。请核对原请求。'))
+        return
+      }
+      receipt.textContent += ' · ' + answer.usage.totalTokens + ' tokens'
+      if (active()) return answer.choice
+    }
+    async function reviewContract(model, candidate, result, remaining) {
+      if (!remaining || !stableContract(result)) {
+        receipts.append(hint(remaining ? '缺少完整稳定的复验依据，请人工核对。' : '本次模型调用额度已用完，请人工核对契约变化。'))
+        return false
+      }
+      const copy = verifiedPlan(candidate.config.plan, result.repairs)
+      preview.validate(copy)
+      receipts.append(hint('已确认唯一候选 · ' + changes(result.repairs)))
+      report.replaceChildren(hint('正在请求 AI 核对契约修复证据…'))
+      const choice = await askModel(model, contractReview(candidate.config.plan, result))
+      if (choice !== 0) {
+        if (choice === 1) receipts.append(hint('AI 建议人工核对契约变化。'))
+        return false
+      }
+      report.replaceChildren(hint('AI 建议采用候选，正在对修改后的完整流程复验…'))
+      const checked = await manageConnector({ ...candidate, config: { ...candidate.config, plan: copy }, reverify: true })
+      if (!active()) return false
+      if (checked.repairs?.length || !stableContract(checked, result)) {
+        receipts.append(hint('复验未通过或接口再次变化。请重新联调。'))
+        return false
+      }
+      if (JSON.stringify(preview.snapshot()) !== JSON.stringify(row.draft.config.plan)) throw Error('REVISION_CONFLICT')
+      preview.load(copy)
+      receipts.append(hint('AI 复验通过 · ' + checked.count + ' 条记录，整条流程未再发生适配。'))
+      return true
+    }
     async function send(action, onResult) {
-      if (busy || changed) return
+      if (busy || changed || applied) return
       const model = consent.checked && action.type === 'stagePreview' ? models[route.selectedIndex] : undefined
       consent.checked = false
       stopped = false
@@ -144,23 +193,11 @@ export function httpStaging({ state, node, button, field, showDialog, manageConn
         while (model && active() && tried.length < 2) {
           const fix = retrySuggestion(candidate.config.plan, result, tried)
           if (!fix) break
-          const requestId = crypto.randomUUID()
-          const receipt = hint('AI 请求号 ' + requestId)
-          receipts.append(hint('第 ' + (fix.index + 1) + ' 步 · ' + fix.reason), receipt)
+          receipts.append(hint('第 ' + (fix.index + 1) + ' 步 · ' + fix.reason))
           report.replaceChildren(hint('正在请求 AI 判断是否重试…'))
-          let answer
-          try { answer = await requestRepair(designConnector, model, requestId, fix.repair) }
-          catch {
-            receipts.append(hint('未取得可信的模型建议。请按请求号核对授权和用量。'))
-            break
-          }
-          if (!answer.usage) {
-            receipts.append(hint('缺少模型用量回执，已停止。请核对原请求。'))
-            break
-          }
-          receipt.textContent += ' · ' + answer.usage.totalTokens + ' tokens'
-          if (!active()) break
-          const choice = fix.choices[answer.choice]
+          const selected = await askModel(model, fix.repair)
+          if (selected === undefined) break
+          const choice = fix.choices[selected]
           receipts.append(hint('AI · ' + choice.text))
           if (!['retryOnce', 'retryTwice'].includes(choice.action)) break
           fix.apply(choice)
@@ -169,18 +206,24 @@ export function httpStaging({ state, node, button, field, showDialog, manageConn
           report.replaceChildren(hint('正在第 ' + tried.length + ' 次复验重试设置…'))
           result = await manageConnector(candidate)
         }
+        const reviewed = model && active() && result.ok && result.repairs?.length
+          ? await reviewContract(model, candidate, result, 2 - tried.length) : undefined
         if (!active()) {
           report.replaceChildren(hint('联调已停止，画布未修改。'))
           return
         }
         changed = action.type === 'stopStage' || action.type === 'stage' && action.mode !== 'inspect'
-        onResult(result, candidate.config?.plan, tried.length)
+        onResult(result, candidate.config?.plan, tried.length, reviewed)
+        if (reviewed) {
+          applied = true
+          close.textContent = '返回画布核对'
+        }
         if (changed) close.textContent = '关闭并刷新'
       } catch (error) {
         fail(errors[error.message] ?? '未能确认结果，请刷新后核对。')
       } finally {
         busy = close.disabled = false
-        controls.disabled = changed
+        controls.disabled = changed || applied
         stopTrials.hidden = true
         if (dialog.open) report.scrollIntoView({ block: 'nearest' })
       }
@@ -202,7 +245,7 @@ export function httpStaging({ state, node, button, field, showDialog, manageConn
       if ([...user.options].some(o => o.value === preferred)) user.value = preferred
       const params = box('cx-debug-form', field('核验成员', user))
       const input = probeFields(plan, params, { node, field })
-      const grants = (state.connectorStagingSources ?? []).filter(g => g.connectors.includes(id))
+      const grants = (state.connectorStagingSources ?? []).filter(g => !g.trialWrite && g.connectors.includes(id))
       const addresses = box('cx-stage-sources')
       const pick = new Map()
       const simulate = Object.assign(node('input'), { type: 'checkbox', checked: !!watch?.demoChange })
@@ -223,9 +266,9 @@ export function httpStaging({ state, node, button, field, showDialog, manageConn
       }
 
       const mode = node('select', '', new Option('仅核验并查看修复建议', 'inspect'))
-      if (!preview && !(live && row.draft) && !current?.canary && !current?.observation)
+      if (!preview && !grouped && !(live && row.draft) && !current?.canary && !current?.observation)
         mode.add(new Option(live ? '修复后生成草稿' : '修复并更新当前草稿', 'repair'))
-      if (live && !current?.canary && !current?.observation) {
+      if (live && !grouped && !current?.canary && !current?.observation) {
         // Canary traffic always starts from an approved live version.
         mode.add(new Option(watch ? '更新持续监测' : '开启持续监测', 'watch'))
         if (!row.draft) mode.add(new Option('核验通过后灰度发布', 'canary'))
@@ -244,9 +287,9 @@ export function httpStaging({ state, node, button, field, showDialog, manageConn
       const percent = number(99, watch?.percent ?? (demo ? 50 : 10))
       const minSuccess = number(100, watch?.minSuccess ?? 3)
       const rollout = box('cx-stage-options', box('cx-live-form-grid', field('灰度员工比例（%）', percent), field('全量发布前的成功样本数', minSuccess)),
-        hint('仅对通过历史回归的 GET 响应层级变更按员工分流。写入须等审批和回执完成才计成功。达标且无待办后自动全量发布，灰度及全量观察期间异常自动回滚。'))
+        hint('仅对通过历史回归的 GET 响应层级或字段拼写变更按员工分流。写入须等审批和回执完成才计成功。达标且无待办后自动全量发布，灰度及全量观察期间异常自动回滚。'))
       const choices = box('cx-stage-modes', field('核验后操作', mode), monitor, rollout)
-      choices.hidden = !!preview
+      choices.hidden = !!preview || grouped
       const submit = button('', () => {
         let values
         try { values = input() } catch { return fail('请检查测试输入中的必填项和数值格式。') }
@@ -264,30 +307,32 @@ export function httpStaging({ state, node, button, field, showDialog, manageConn
           : { type: 'stage', id, revision, slot, mode: mode.value, ...shared,
               ...(!monitor.hidden && { intervalMs: Number(interval.value), autoCanary: automatic.checked }),
               ...(!rollout.hidden && { percent: Number(percent.value), minSuccess: Number(minSuccess.value) }) }
-        send(action, (result, candidate, retried) => {
+        send(action, (result, candidate, retried, reviewed) => {
           const { rounds = [], result: last = result } = result
           const { count, repairs = [], code } = last
           const history = last.history ?? result.history
-          const blocked = !result.ok || last.status === 'blocked' || last.status === 'rolled_back'
-          const status = statuses[last.status] ?? (blocked ? '联调未通过' : '联调通过')
+          const blocked = !result.ok || reviewed === false || last.status === 'blocked' || last.status === 'rolled_back'
+          const status = reviewed === false ? '候选需人工核对' : statuses[last.status] ?? (blocked ? '联调未通过' : '联调通过')
           report.replaceChildren(node('strong', blocked ? 'error' : '', status + ' · ' + (count ?? 0) + ' 条记录'))
           if (code) report.append(hint(errors[code] ?? '请核对测试数据及历史业务回执。'))
           if (history) report.append(hint(describe(history)))
           if (action.mode === 'watch') report.append(hint('已保存持续监测设置，请关闭窗口并刷新查看调度状态。'))
-          if (action.mode === 'canary' && last.status === 'healthy') report.append(hint('未检测到响应层级变更，未开启灰度。'))
-          if (repairs.length) report.append(hint('响应路径 · ' + changes(repairs)))
+          if (action.mode === 'canary' && last.status === 'healthy') report.append(hint('未检测到可修复的契约变更，未开启灰度。'))
+          if (repairs.length) report.append(hint('契约变更 · ' + changes(repairs)))
           for (const [i, trace] of rounds.entries()) {
             report.append(node('strong', '', i === 0 ? '逐步联调' : '关闭自动适配后复验'),
               ...trace.map(t => hint('第 ' + t.step + ' 步 · ' + t.calls + ' 次 GET · ' + t.records + ' 条' +
-                (t.responseRepair ? ' · 调整为 ' + t.responseRepair : t.failed || t.failure ? ' · 未通过' : t.skippedErrors || t.alternate ? ' · 主路径未覆盖' : ''))))
+                (t.responseRepair ? ' · 调整为 ' + t.responseRepair : t.failed || t.failure ? ' · 未通过' : t.skippedErrors || t.alternate ? ' · 主路径未覆盖' : '') +
+                (t.fieldRepairs?.length ? ' · ' + t.fieldRepairs.length + ' 项字段改名' : ''))))
           }
-          if (preview && result.ok && (retried || repairs.length)) {
+          if (reviewed !== undefined) {
+            report.append(node('strong', reviewed ? '' : 'error', reviewed
+              ? '已回填当前画布，核对后可保存草稿。' : '暂未回填画布。请核对上方诊断，再决定是否单独联调。'))
+          } else if (preview && result.ok && (retried || repairs.length)) {
             report.append(button('将修复应用到画布', () => {
               try {
                 if (JSON.stringify(preview.snapshot()) !== JSON.stringify(plan)) return fail('画布已改变，请重新联调。')
-                const copy = structuredClone(candidate)
-                const nodes = steps(copy)
-                for (const edit of repairs) nodes[edit.step - 1].responsePath = edit.responsePath
+                const copy = verifiedPlan(candidate, repairs)
                 preview.validate(copy)
                 preview.load(copy)
                 dialog.close()
@@ -320,7 +365,7 @@ export function httpStaging({ state, node, button, field, showDialog, manageConn
       node('p', 'hint', demo ? '只访问演示数据，不发送外部请求。' :
         '只在测试环境调用 GET，每轮最多 24 次，发现可确认的变化后再复验一轮。不会提审或写入业务系统。'),
       current ? summary(id) : null, controls, receipts, stopTrials, report))
-    if (current?.watch || current?.canary || current?.observation) {
+    if (!grouped && (current?.watch || current?.canary || current?.observation)) {
       const stopLabel = current.observation ? (current.watch ? '停止监测并结束全量观察' : '结束全量观察')
         : current.canary ? (current.watch ? '停止监测并撤销灰度' : '撤销灰度') : '停止监测'
       if (current.observation) controls.append(hint('结束观察会保留全量版本，停止自动回滚。'))

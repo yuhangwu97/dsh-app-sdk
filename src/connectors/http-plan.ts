@@ -16,6 +16,9 @@ function validPath(path: string, depth: number) {
   return parts.length <= depth && safeName(path) && parts.every(p => part.test(p) && safeName(p))
 }
 const field = z.string().max(128).refine(s => validPath(s, 5))
+const wireType = z.enum(['string', 'number', 'boolean'])
+const httpFieldRepair = z.strictObject({ alias: key, from: field, to: field, type: wireType })
+type FieldRepair = z.infer<typeof httpFieldRepair>
 const route = z.string().max(2048).regex(/^\//)
 const text = z.string().min(1).max(4096).refine(s => !!s.trim() && !/[\p{Cc}\p{Surrogate}]/u.test(s))
 // An unbound document/template may refer to a slot, never a URL or a credential.
@@ -54,6 +57,8 @@ const step = z.strictObject({
   owner: z.strictObject({ tenant: field, user: field, id: field }),
   outputs: z.array(z.strictObject({
     field, alias: key, transform: z.enum(['keep', 'string', 'number', 'boolean', 'trim', 'upper', 'lower']),
+    // Retain the original projection for regression and pin the verified wire type.
+    contract: z.strictObject({ original: field, type: wireType }).optional(),
   })).min(1).max(16),
 })
 type Step = z.infer<typeof step>
@@ -72,6 +77,8 @@ export type HttpStepReport = {
   responseHint?: string
   /** The effective, verified envelope for this invocation only. No raw keys. */
   responseRepair?: ResponseEnvelope
+  /** Staging only. These spellings are derived solely from the approved projection. */
+  fieldRepairs?: FieldRepair[]
   responseDrift?: 'unverified'
 }
 
@@ -88,6 +95,8 @@ export type HttpConnection = {
 }
 
 export interface HttpPlanContext extends HttpConnection {
+  /** Host-only staging capability. Enabling live envelope adaptation never enables this. */
+  repairFields?: boolean
   /** No URLs, credentials, arguments or business data enter diagnostics. */
   trace?: HttpStepReport[]
   /** One-based GET target for an administrator's probe. Includes its ancestors only. */
@@ -128,6 +137,44 @@ function target(step: Step, name: string) {
   return field === 'id' || field === compact(step.owner.id) || field === compact(step.owner.id.split('.').at(-1)!)
 }
 
+// Build a closed vocabulary from the original leaf alone. Never enumerate
+// upstream keys, move between parents, infer a synonym or rewrite a record ID.
+function spellings(s: Step, original: string, alias: string) {
+  const prefix = original.slice(0, original.lastIndexOf('.') + 1)
+  const leaf = original.slice(prefix.length)
+  const guarded = (name: string) => identityField(name, s.owner) || reserved(name) ||
+    target(s, name) || /(?:id|uuid|key)$/i.test(compact(name))
+  if (s.method !== 'GET' || guarded(original) || guarded(alias) || !/^[A-Za-z][A-Za-z0-9]*(?:[-_][A-Za-z0-9]+)*$/.test(leaf))
+    return []
+  const words = leaf.replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2').replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .toLowerCase().split(/[-_]/)
+  const caps = words.map(w => w[0].toUpperCase() + w.slice(1))
+  const names = new Set([leaf, words[0] + caps.slice(1).join(''), caps.join(''),
+    words.join('_'), words.join('_').toUpperCase(), words.join('-'), words.join('-').toUpperCase()])
+  return [...names].map(n => prefix + n).filter(n => n.length <= 128 && validPath(n, 5) && !guarded(n))
+}
+
+function compatible(s: Step, output: Step['outputs'][number]) {
+  const { field, alias, contract } = output
+  if (!contract) return true
+  return spellings(s, contract.original, alias).includes(field) &&
+    !s.outputs.some(other => other !== output && compact(other.field) === compact(field))
+}
+
+/** Applied only to a private candidate, never the live object. */
+function applyFieldRepairs(s: Step, edits: FieldRepair[]) {
+  const seen = new Set<string>()
+  for (const { alias, from, to, type } of edits) {
+    const output = s.outputs.find(o => o.alias === alias)
+    if (!output || output.field !== from || from === to || seen.has(alias) ||
+        (output.contract && output.contract.type !== type)) invalid()
+    seen.add(alias)
+    output.contract ??= { original: from, type }
+    output.field = to
+    if (!compatible(s, output)) invalid()
+  }
+}
+
 function scalar(value: unknown, type: Param['type']): Scalar | undefined {
   if (type === 'string') return text.safeParse(value).success ? value as string : undefined
   if (type === 'boolean') {
@@ -157,7 +204,8 @@ function validStep(s: Step, inputs: Map<string, Param['type']>, index = 0, steps
       !distinct(Object.values(owner)) || identityField(owner.tenant, owner) !== 'tenant' ||
       identityField(owner.user, owner) !== 'user' || identityField(owner.id, owner) ||
       !distinct(outputs.map(o => o.alias)) ||
-      outputs.some(o => identityField(o.field, owner) || identityField(o.alias, owner) || reserved(o.field) || reserved(o.alias)) ||
+      outputs.some(o => identityField(o.field, owner) || identityField(o.alias, owner) || reserved(o.field) || reserved(o.alias) ||
+        !compatible(s, o)) ||
       !distinct(params.map(p => p.in + ':' + p.name))) return false
   if (write && (s.list || s.eachLimit || s.onError || s.retry ||
       !params.some(p => p.from === 'tenant') || !params.some(p => p.from === 'user') ||
@@ -528,6 +576,15 @@ function columns(row: unknown, names: string[]) {
   return projectOpenApiRow(row, paths, names)
 }
 
+function matchingFields(record: unknown, s: Step, output: Step['outputs'][number]) {
+  const original = output.contract?.original ?? output.field
+  const dot = original.lastIndexOf('.')
+  const prefix = original.slice(0, dot)
+  const parent = dot < 0 ? record : columns(record, [prefix])[prefix]
+  if (!parent || typeof parent !== 'object' || Array.isArray(parent)) badResponse()
+  return spellings(s, original, output.alias).filter(name => Object.hasOwn(parent, name.slice(dot + 1)))
+}
+
 function identifier(value: unknown) {
   if (typeof value === 'number' && Number.isSafeInteger(value)) return String(value)
   if (typeof value !== 'string' || !idInput.safeParse(value).success) deny()
@@ -568,6 +625,12 @@ async function project(raw: unknown, s: Step, id: string | undefined, ctx: HttpP
       signal.throwIfAborted()
       return failedReceipt
     }
+    // Enforce the same unambiguous spelling and scalar type on every record,
+    // including later iterations, the strict replay, canary and full release.
+    for (const o of outputs) if (o.contract) {
+      const matches = matchingFields(record, s, o)
+      if (matches.length !== 1 || matches[0] !== o.field || typeof row[o.field] !== o.contract.type) badResponse()
+    }
     result.push(Object.fromEntries(outputs.map(o => [o.alias, transform(row[o.field], o.transform)])))
   }
   await ctx.checkAccess()
@@ -582,6 +645,33 @@ export const httpResponseEnvelopes = Object.freeze([
 ] as const)
 type ResponseEnvelope = typeof httpResponseEnvelopes[number]
 
+export const httpRepairs = z.array(z.strictObject({
+  step: z.int().min(1).max(6), responsePath: z.enum(httpResponseEnvelopes).optional(),
+  fields: z.array(httpFieldRepair).min(1).max(16).optional(),
+}).refine(edit => !!(edit.responsePath || edit.fields))).max(6)
+  .refine(edits => new Set(edits.map(edit => edit.step)).size === edits.length)
+
+export function applyHttpRepairs(plan: HttpPlan, edits: z.infer<typeof httpRepairs>, strict = false) {
+  const candidate = structuredClone(plan)
+  const steps = httpSteps(candidate)
+  const changes = httpRepairs.safeParse(edits)
+  if (!changes.success) invalid()
+  for (const change of changes.data) {
+    const step = steps[change.step - 1]
+    if (step?.method !== 'GET') invalid()
+    if (change.responsePath) {
+      if (!httpResponseEnvelopes.some(path => path === step.responsePath)) invalid()
+      step.responsePath = change.responsePath
+    }
+    if (change.fields) applyFieldRepairs(step, change.fields)
+  }
+  // A fallback must not turn a failing canary into positive evidence.
+  if (strict) candidate.autoRepairResponse = false
+  const parsed = httpPlan.safeParse(candidate)
+  if (!parsed.success) invalid()
+  return parsed.data
+}
+
 // An application-level refusal must not be interpreted as a wrapper rename.
 function validEnvelopeParent(value: unknown): value is Row {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
@@ -592,31 +682,57 @@ function validEnvelopeParent(value: unknown): value is Row {
     (!Object.hasOwn(obj, 'code') || [0, '0', 200, '200', 'success', 'SUCCESS', 'ok', 'OK'].some(v => obj.code === v))
 }
 
+// Infer from one record, then project the whole batch using the unchanged
+// identity/ACL/transform checks. A conflicting second record rejects it all.
+function renamedFields(record: unknown, s: Step): FieldRepair[] {
+  const edits: FieldRepair[] = []
+  for (const output of s.outputs) {
+    const { field: from, alias } = output
+    try { columns(record, [from]); continue } catch { /* only missing paths qualify */ }
+    const names = matchingFields(record, s, output)
+    if (names.length !== 1 || names[0] === from) badResponse()
+    const to = names[0]
+    const kind = wireType.safeParse(typeof columns(record, [to])[to])
+    if (!kind.success || (output.contract && output.contract.type !== kind.data)) badResponse()
+    edits.push({ alias, from, to, type: kind.data })
+  }
+  return edits
+}
+
 async function responseCandidate(raw: unknown, s: Step, id: string | undefined, ctx: HttpPlanContext, signal: AbortSignal,
   strict = false) {
+  const staging = strict && ctx.repairFields && !ctx.write && s.method === 'GET'
   const fields = [...Object.values(s.owner), ...s.outputs.map(o => o.field)]
   const present: string[] = []
-  const candidates = httpResponseEnvelopes.filter(path => {
+  const standard = httpResponseEnvelopes.find(path => path === s.responsePath)
+  // A custom record path can keep its position, but can never be inferred.
+  const paths = staging && !standard ? [s.responsePath] : httpResponseEnvelopes
+  const candidates = paths.flatMap(path => {
     try {
-      const value = columns(raw, [path])[path]
+      const value = path ? columns(raw, [path])[path] : raw
       present.push(path)
-      if (Array.isArray(value) !== s.list) return false
+      if (Array.isArray(value) !== s.list) return []
       const rows = Array.isArray(value) ? value : [value]
-      if (!rows.length || rows.length > 50) return false
-      for (const row of rows) columns(row, fields)
-      return true
-    } catch { return false }
+      if (!rows.length || rows.length > 50) return []
+      const edits = staging ? renamedFields(rows[0], s) : []
+      if (!edits.length) for (const row of rows) columns(row, fields)
+      return [{ path, edits }]
+    } catch { return [] }
   })
-  if (candidates.length !== 1 || candidates[0] === s.responsePath) return
-  const responsePath = candidates[0]
-  // An administrator can inspect a suggested path. Runtime adaptation is
-  // stricter: the original standard wrapper must be missing, never malformed
-  // or null. Even an empty competing wrapper requires manual review.
-  if (strict && (!httpResponseEnvelopes.some(path => path === s.responsePath) || present.includes(s.responsePath) ||
-      present.some(path => path !== responsePath && !responsePath.startsWith(path + '.')) ||
-      !validEnvelopeParent(raw) || (responsePath.startsWith('data.') && !validEnvelopeParent(raw.data)))) return
-  const rows = await project(raw, { ...s, responsePath }, id, ctx, signal)
-  if (rows !== failedReceipt && JSON.stringify(rows).length <= 16000) return { responsePath, rows }
+  if (candidates.length !== 1) return
+  const { path, edits } = candidates[0]
+  const responsePath = httpResponseEnvelopes.find(p => p === path && p !== s.responsePath)
+  if (!responsePath && !edits.length) return
+  // To move a wrapper, the original must be missing, never malformed or
+  // null. Even an empty competing wrapper requires manual review.
+  if (strict && ((responsePath && (!standard || present.includes(s.responsePath))) ||
+      present.some(p => p !== path && !path.startsWith(p + '.')) ||
+      (path && (!validEnvelopeParent(raw) || (path.startsWith('data.') && !validEnvelopeParent(raw.data)))))) return
+  const candidate = structuredClone(s)
+  candidate.responsePath = path
+  if (edits.length) applyFieldRepairs(candidate, edits)
+  const rows = await project(raw, candidate, id, ctx, signal)
+  if (rows !== failedReceipt && JSON.stringify(rows).length <= 16000) return { responsePath, edits, rows }
 }
 
 export async function runHttpPlan(plan: HttpPlan, input: unknown, ctx: HttpPlanContext): Promise<Row | Row[]> {
@@ -700,6 +816,7 @@ export async function runHttpPlan(plan: HttpPlan, input: unknown, ctx: HttpPlanC
         // A whole node must agree on one shape, including empty batches.
         let batches = 0
         let repaired: ResponseEnvelope | undefined
+        let fieldRepairs: FieldRepair[] | undefined
         for (const { previous, operation } of calls) {
           // Retry the current item, never the whole DAG node or earlier rows.
           // A write or its receipt can never produce transientRead.
@@ -731,6 +848,7 @@ export async function runHttpPlan(plan: HttpPlan, input: unknown, ctx: HttpPlanC
               break
             }
             let replacement: ResponseEnvelope | undefined
+            let renamed: FieldRepair[] | undefined
             const batch = await project(raw, operation, req.id, ctx, signal).catch(async error => {
               if (signal.aborted) throw error
               report.failure = 'response'
@@ -747,17 +865,19 @@ export async function runHttpPlan(plan: HttpPlan, input: unknown, ctx: HttpPlanC
                 delete report.failure
                 delete report.responseDrift
                 replacement = candidate.responsePath
+                if (candidate.edits.length) renamed = candidate.edits
                 return candidate.rows
               }
               throw error
             })
             if (batch === failedReceipt) return failedReceipt
-            if (batches && replacement !== repaired) {
+            if (batches && (replacement !== repaired || JSON.stringify(renamed) !== JSON.stringify(fieldRepairs))) {
               report.responseDrift = 'unverified'
               report.failure = 'response'
               badResponse()
             }
             repaired = replacement
+            fieldRepairs = renamed
             batches++
             rows.push(...batch)
             report.records += batch.length
@@ -769,6 +889,7 @@ export async function runHttpPlan(plan: HttpPlan, input: unknown, ctx: HttpPlanC
           }
         }
         if (repaired) report.responseRepair = repaired
+        if (fieldRepairs) report.fieldRepairs = fieldRepairs
         return rows
       }
       return { name, dependencies: dependsOn.map(nameOf), execute }

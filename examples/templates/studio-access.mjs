@@ -18,9 +18,12 @@ export const stagingCredentials = z.array(z.strictObject({
   connectors: z.array(z.string().regex(/^[a-z][a-z0-9_]{0,47}$/).refine(id => id !== 'demo'))
     .min(1).max(48).refine(ids => new Set(ids).size === ids.length),
   authHeader: z.enum(['X-API-Key', 'X-Access-Token']).optional(),
+  trialWrite: z.literal(true).optional(),
   token: z.string().max(8192).regex(/^[!-~]+$/),
 }).refine(row => row.authHeader || /^[a-zA-Z0-9._~+/-]+=*$/.test(row.token))).max(64)
   .refine(rows => new Set(rows.map(r => r.alias)).size === rows.length)
+  .refine(rows => rows.every(row => !row.trialWrite || (row.connectors.length >= 2 &&
+    !rows.some(other => !other.trialWrite && other.token === row.token))))
 
 function stagingSources(settings, sessionSecrets, loadStaging) {
   const parsed = stagingCredentials.safeParse(settings.stagingCredentials)
@@ -55,6 +58,7 @@ function stagingSources(settings, sessionSecrets, loadStaging) {
           if (!next.success) return
           const live = next.data.find(row => row.alias === pinned.alias)
           if (!live || live.baseURL !== pinned.baseURL || live.authHeader !== pinned.authHeader ||
+              live.trialWrite !== pinned.trialWrite ||
               live.connectors.length !== pinned.connectors.length ||
               live.connectors.some((id, i) => pinned.connectors[i] !== id) || protectedSecrets.has(live.token)) return
           return { value: live.token, source: 'studio-staging' }

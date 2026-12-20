@@ -121,6 +121,8 @@ const files = new Map([
   ['/ticket-writes.json', ['../../examples/templates/config-examples/ticket-writes.json', 'application/json']],
   ['/task-writes.json', ['../../examples/templates/config-examples/task-writes.json', 'application/json']],
   ['/http-discovery.js', ['http-discovery.js', 'text/javascript']],
+  ['/http-trial.js', ['http-trial.js', 'text/javascript']],
+  ['/http-group.js', ['http-group.js', 'text/javascript']],
   ['/http-staging.js', ['http-staging.js', 'text/javascript']],
   ['/http-maintenance.js', ['http-maintenance.js', 'text/javascript']],
   ['/http-action-choice.js', ['http-action-choice.js', 'text/javascript']],
@@ -266,7 +268,7 @@ function handler(
             await guard()
             result = await readConnectorDocument(input, 'connectorDocumentOrigins' in snapshot ? snapshot.connectorDocumentOrigins : [], signal, who.tenant)
           } else if (management) {
-            if (input.type === 'stage' || input.type === 'stagePreview')
+            if (input.type === 'stage' || input.type === 'stagePreview' || input.type === 'stageWrite' || input.type === 'stageGroup')
               signal = AbortSignal.any([AbortSignal.timeout(55000), controller.signal])
             result = await admin.manageConnector(who, input, guard, signal)
           }
