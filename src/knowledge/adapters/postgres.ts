@@ -12,7 +12,8 @@ import { acquirePostgres, type CheckpointStore, type PostgresConnection, type Po
 import { keywords, splitDocument } from '../chunking.js'
 export { postgresSchema, postgresConsoleSchema, postgresKeywordIndex } from './postgres-schema.js'
 export type { PostgresPool } from '../../contracts/storage.js'
-export { postgresHaPool, postgresHaSchema, type PostgresHaRoute } from './postgres-ha.js'
+export { postgresHaPool, postgresHaSchema, postgresPatroniSchema, type PostgresHaRoute } from './postgres-ha.js'
+export { patroniEtcdAuthority, type PatroniEtcdOptions } from './postgres-patroni.js'
 
 export interface EmbeddingModel {
   /** Include the model revision and preprocessing version. */

@@ -130,7 +130,7 @@ JSON
 
 ### PostgreSQL 跨节点归档
 
-需要同步备库与旧主库隔离时先完成[主从切换配置](postgres-ha.zh-CN.md)。对接真实供应商原件时配置[独立制单与财务复核](postgres-model-ledger.zh-CN.md#正式结算)，此时下文单笔核销命令不可用。
+需要自动选主时，先按[三机部署手册](../deploy/postgres-ha/README.zh-CN.md)配置 Patroni 和 etcd，再为两个宿主配置[同步复制守卫与仲裁读取](postgres-ha.zh-CN.md)。Go 和 Python 沿用原业务地址与会话。对接真实供应商原件时配置[独立制单与财务复核](postgres-model-ledger.zh-CN.md#正式结算)，此时下文单笔核销命令不可用。
 
 这一模式将申请、审批、原单索引和派发回执保存在同一个 PostgreSQL 主库。两个 Host 可分别运行在不同机器或容器上，各自从同一版本的 SDK 和 [归档示例](../examples/artifact-archive/server.mjs) 启动。两个客户端分别设置各自的 `DSH_APP_URL`。无需共享 SQLite 文件或在节点间复制会话数据库。
 

@@ -1,56 +1,113 @@
 import { constants } from 'node:fs'
-import { lstat, open } from 'node:fs/promises'
+import { lstat, open, realpath } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { AppError, z } from '@yuhangwu97/dsh-app-sdk/app'
-import { postgresCheckpointStore, postgresHaPool } from '@yuhangwu97/dsh-app-sdk/postgres'
+import { patroniEtcdAuthority, postgresCheckpointStore, postgresHaPool } from '@yuhangwu97/dsh-app-sdk/postgres'
 
 const nodeName = z.string().regex(/^[a-z][a-z0-9_]{0,62}$/)
-const haConfig = z.strictObject({
-  nodes: z.record(nodeName, z.string().max(253).regex(/^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*$/)),
-  authorityFile: z.string().refine(isAbsolute),
+const hosts = z.record(nodeName, z.string().max(253).regex(/^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*$/))
+const filePath = z.string().refine(isAbsolute)
+const patroniConfig = z.strictObject({
+  endpoints: z.array(z.string()).min(1),
+  prefix: z.string(),
+  clusterId: z.string(),
+  systemIdentifier: z.string(),
+  timeoutMs: z.int().positive().optional(),
+  tls: z.strictObject({ ca: filePath, cert: filePath, key: filePath }).optional(),
+  auth: z.strictObject({ username: z.string().min(1), passwordFile: filePath }).optional(),
+  allowInsecure: z.boolean().optional(),
 })
+const haConfig = z.union([
+  z.strictObject({ nodes: hosts, authorityFile: filePath }),
+  z.strictObject({ nodes: hosts, patroni: patroniConfig }),
+])
 const route = z.strictObject({
   epoch: z.int().positive(), primary: nodeName, standby: nodeName, expiresAt: z.iso.datetime({ offset: true }),
 })
 
-// Exercise only. Mount a trusted directory read-only and have the controller
-// atomically rename each lease into place after fencing. Never cache a lease.
-async function localAuthority({ authorityFile, nodes }) {
-  const file = await open(authorityFile, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
-  let lease
+async function readControlled(path, limit, secret = false) {
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
   try {
     const info = await file.stat({ bigint: true })
-    if (!info.isFile() || (info.mode & 0o022n) || info.size > 4096n) return null
-    const bytes = Buffer.alloc(4097)
-    const { bytesRead } = await file.read(bytes, 0, bytes.length, 0)
-    const current = await lstat(authorityFile, { bigint: true })
-    if (BigInt(bytesRead) !== info.size || current.dev !== info.dev || current.ino !== info.ino ||
-        current.ctimeNs !== info.ctimeNs) return null
-    const source = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, bytesRead))
-    // Exactly four scalar members, with no shadowed duplicate keys.
-    if (source.match(/"(?:[^"\\]|\\.)*"\s*:/g)?.length !== 4) return null
-    lease = route.parse(JSON.parse(source))
+    if (!info.isFile() || info.size < 1n || info.size > BigInt(limit) ||
+        (info.mode & (secret ? 0o7177n : 0o022n))) throw new AppError('INVALID_INPUT')
+    const bytes = Buffer.alloc(Number(info.size) + 1)
+    let length = 0
+    while (length < bytes.length) {
+      const { bytesRead } = await file.read(bytes, length, bytes.length - length, null)
+      if (!bytesRead) break
+      length += bytesRead
+    }
+    const current = await lstat(path, { bigint: true })
+    if (BigInt(length) !== info.size || current.dev !== info.dev || current.ino !== info.ino ||
+        current.ctimeNs !== info.ctimeNs) throw new AppError('INVALID_INPUT')
+    return bytes.subarray(0, length)
   } finally {
     await file.close()
   }
+}
+
+// Exercise only. Mount a trusted directory read-only and have the controller
+// atomically rename each lease into place after fencing. Never cache a lease.
+async function localAuthority({ authorityFile, nodes }) {
+  const source = new TextDecoder('utf-8', { fatal: true }).decode(await readControlled(authorityFile, 4096))
+  // Exactly four scalar members, with no shadowed duplicate keys.
+  if (source.match(/"(?:[^"\\]|\\.)*"\s*:/g)?.length !== 4) return null
+  const lease = route.parse(JSON.parse(source))
   if (!(Date.parse(lease.expiresAt) > Date.now()) ||
       !Object.hasOwn(nodes, lease.primary) || !Object.hasOwn(nodes, lease.standby)) return null
   return lease
 }
 
-function routedPool(connectionString, raw, createPool) {
+async function selectAuthority(config) {
+  if ('authorityFile' in config) return () => localAuthority(config)
+  const { tls: files, auth, ...options } = config.patroni
+  const nodes = Object.keys(config.nodes)
+  if (!files) {
+    if (auth || options.allowInsecure !== true) throw new AppError('INVALID_INPUT')
+    return patroniEtcdAuthority({ ...options, nodes })
+  }
+  if (options.allowInsecure || options.endpoints.some(endpoint => new URL(endpoint).protocol !== 'https:'))
+    throw new AppError('INVALID_INPUT')
+  const tls = {}
+  for (const [name, path] of Object.entries(files)) {
+    if (await realpath(path) !== path) throw new AppError('INVALID_INPUT')
+    tls[name] = await readControlled(path, 1024 * 1024, name === 'key')
+  }
+  if (auth) {
+    if (await realpath(auth.passwordFile) !== auth.passwordFile) throw new AppError('INVALID_INPUT')
+    const bytes = await readControlled(auth.passwordFile, 4096, true)
+    try {
+      const password = new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/\r?\n$/, '')
+      if (!password || /[\0\r\n]/.test(password)) throw new AppError('INVALID_INPUT')
+      options.auth = { username: auth.username, password }
+    } finally {
+      bytes.fill(0)
+    }
+  }
+  return patroniEtcdAuthority({ ...options, nodes, tls })
+}
+
+async function routedPool(connectionString, raw, createPool) {
   const config = haConfig.parse(raw)
   const entries = Object.entries(config.nodes)
   const url = new URL(connectionString)
-  if (entries.length < 2 || new Set(Object.values(config.nodes)).size !== entries.length ||
-      url.searchParams.has('host') || url.searchParams.has('hostaddr')) throw new AppError('INVALID_INPUT')
+  if (entries.length < 2 || new Set(entries.map(([, host]) => host.toLowerCase())).size !== entries.length ||
+      ['host', 'hostaddr', 'query_timeout', 'statement_timeout', 'connectionTimeoutMillis'].some(k => url.searchParams.has(k)))
+    throw new AppError('INVALID_INPUT')
+  // Automatic production routes also authenticate the physical database host.
+  if (config.patroni && !config.patroni.allowInsecure &&
+      (!config.patroni.auth || url.searchParams.getAll('sslmode').length !== 1 ||
+       url.searchParams.get('sslmode') !== 'verify-full' || url.searchParams.has('ssl')))
+    throw new AppError('INVALID_INPUT')
+  const authority = await selectAuthority(config)
   const nodes = Object.fromEntries(entries.map(([name, host]) => {
     url.hostname = host
     if (url.hostname !== host) throw new AppError('INVALID_INPUT')
     return [name, createPool(url.href)]
   }))
-  const pool = postgresHaPool({ nodes, authority: () => localAuthority(config) })
+  const pool = postgresHaPool({ nodes, authority })
   return { connect: pool.connect, end: () => Promise.all(Object.values(nodes).map(node => node.end())) }
 }
 
@@ -61,13 +118,15 @@ export async function openPostgresArchive({ connectionString, tenant, target, no
   try {
     const { Pool } = await import('pg')
     function createPool(url) {
+      // The server-side statement timeout cannot stop a wait on a broken link.
       const pool = new Pool({ connectionString: url, max: 8, connectionTimeoutMillis: 5000, statement_timeout: 10000,
+        ...(ha !== undefined && { query_timeout: 12000 }),
         application_name: 'dsh-archive-' + nodeId })
       pool.on('error', () => console.error('[archive] Database connection closed'))
       opened.push(pool)
       return pool
     }
-    const pool = ha === undefined ? createPool(connectionString) : routedPool(connectionString, ha, createPool)
+    const pool = ha === undefined ? createPool(connectionString) : await routedPool(connectionString, ha, createPool)
     const store = postgresCheckpointStore({ tenant, pool })
     const key = 'artifact-archive.registry-target.v1'
     if (!await store.compareAndSwap(key, null, target) && await store.read(key) !== target)

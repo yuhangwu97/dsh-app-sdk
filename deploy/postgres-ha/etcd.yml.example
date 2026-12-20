@@ -1,0 +1,22 @@
+# Render before use. Each voter has its own private IPv4 address and local disk.
+name: "__NODE__"
+data-dir: /var/lib/etcd/dshha
+listen-peer-urls: "https://__IP__:2380"
+initial-advertise-peer-urls: "https://__IP__:2380"
+listen-client-urls: "https://__IP__:2379"
+advertise-client-urls: "https://__IP__:2379"
+initial-cluster: "ha_a=https://__A__:2380,ha_b=https://__B__:2380,ha_c=https://__C__:2380"
+initial-cluster-token: "__UNIQUE_CLUSTER_TOKEN__"
+initial-cluster-state: new
+strict-reconfig-check: true
+enable-pprof: false
+client-transport-security:
+  cert-file: /etc/etcd/pki/server.crt
+  key-file: /etc/etcd/pki/server.key
+  client-cert-auth: true
+  trusted-ca-file: /etc/etcd/pki/client-ca.crt
+peer-transport-security:
+  cert-file: /etc/etcd/pki/peer.crt
+  key-file: /etc/etcd/pki/peer.key
+  client-cert-auth: true
+  trusted-ca-file: /etc/etcd/pki/peer-ca.crt

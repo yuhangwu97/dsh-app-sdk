@@ -4,7 +4,70 @@
 
 **责任边界**　运维控制面负责选主、隔离旧主库、提升备库和发布新路由。SDK 不持有数据库管理员权限，不能单独隔离主机。不要根据一次探活超时自动提升备库。
 
-## 配置数据库
+## 自动仲裁接入
+
+按[物理机部署手册](../deploy/postgres-ha/README.zh-CN.md)配置三个故障域、Patroni、三成员 etcd 和独立硬件看门狗。Go 和 Python 只调用宿主的业务 API。选主由 Patroni 办理，SDK 只读 etcd。失联时能否物理隔离旧写入者，取决于实际部署的看门狗和带外控制。跨机验收前须验证真实断网、卡死、断电及回切。
+
+### 安装数据库守卫
+
+先部署[基础工作流表](artifact-registry.md#postgresql-跨节点归档)。每个节点在本机配置独立的 `dsh.ha_node`，与 Patroni 成员名相同。Patroni 管理同步备库名。迁移角色需要读取复制状态和执行 `pg_catalog.pg_control_system()` 的权限。连接应用库执行一次以下增量，给实际工作流角色授权。
+
+```sh
+node --input-type=module -e "import { postgresPatroniSchema } from '@yuhangwu97/dsh-app-sdk/postgres'; process.stdout.write(postgresPatroniSchema)" > patroni.sql
+psql -X -v ON_ERROR_STOP=1 --single-transaction -f patroni.sql
+```
+
+```sql
+GRANT EXECUTE ON FUNCTION dsh_app.patroni_writable(text,text,boolean,text) TO dshw;
+SELECT system_identifier::text FROM pg_catalog.pg_control_system();
+```
+
+从可信管理端分别取得 PostgreSQL 系统标识和 `etcdctl endpoint status -w json` 中的 `Status.header.cluster_id`。两个标识都用原始十进制字符串保存，避免经过浮点数转换。核对三成员一致后固定到部署配置。切勿从未验证的业务请求或故障中的候选节点自动学习标识。
+
+### 归档示例配置
+
+`DSH_ARCHIVE_DATABASE_URL` 使用带 `sslmode=verify-full` 的 PostgreSQL 连接模板，示例为 `postgresql://dshw@db-a.internal/archive?sslmode=verify-full&sslrootcert=/run/dsh/pg-ca.pem`。通过私有环境注入数据库凭据。宿主会替换主机名，各节点的证书必须覆盖各自的连接地址。不要在查询参数中覆盖地址、TLS 校验与超时。将下面的 JSON 填入 `DSH_ARCHIVE_HA`，替换示例标识、地址、路径与账号。自动模式和文件模式互斥。
+
+```json
+{
+  "nodes": {"ha_a": "db-a.internal", "ha_b": "db-b.internal", "ha_c": "db-c.internal"},
+  "patroni": {
+    "endpoints": ["https://db-a.internal:2379", "https://db-b.internal:2379", "https://db-c.internal:2379"],
+    "prefix": "/service/dshha",
+    "clusterId": "12345678901234567890",
+    "systemIdentifier": "1234567890123456789",
+    "timeoutMs": 3000,
+    "tls": {"ca": "/run/dsh/ca.pem", "cert": "/run/dsh/client.pem", "key": "/run/dsh/client.key"},
+    "auth": {"username": "dsh_route_reader", "passwordFile": "/run/dsh/etcd.password"}
+  }
+}
+```
+
+文件以绝对路径只读挂载，禁止软链接和组或其他用户写入。私钥和单行口令仅允许运行身份读取，使用 0400 或 0600。SDK 从启动时的配置读取凭据，轮换证书或口令后逐台重启宿主。隔离演练才可显式设置 `allowInsecure: true` 使用无凭据 HTTP，禁止用于跨机部署。
+
+### 自定义宿主
+
+```ts
+import { patroniEtcdAuthority, postgresHaPool } from '@yuhangwu97/dsh-app-sdk/postgres'
+
+const nodes = { ha_a: poolA, ha_b: poolB, ha_c: poolC }
+const authority = patroniEtcdAuthority({
+  nodes: Object.keys(nodes), endpoints, prefix: '/service/dshha',
+  clusterId, systemIdentifier, timeoutMs: 3000,
+  tls: { ca, cert, key }, // 从私有文件读取的 Buffer
+  auth: { username: 'dsh_route_reader', password },
+})
+const pool = postgresHaPool({ nodes, authority })
+```
+
+将同一个池传给检查点和账本。每次授权用一次 [etcd v3 线性一致范围读取](https://etcd.io/docs/v3.6/dev-guide/api_grpc_gateway/)，核对集群、数据库、主锁租约、同步成员和策略。以主锁、同步状态和配置的最新修改版本标记代次。更换主锁租约、同步副本或策略会使旧事务失去授权。连接复用不会缓存选主结果。授权超时由所有端点分摊，仅在传输失败或网关不可用时切换端点。专用作用域最多 256 个键、响应最多 1 MiB。读取令牌在使用两分钟后刷新。部署时核对令牌有效期。
+
+- 自动模式要求未暂停、关闭 `failsafe_mode`、严格同步且只有一个指定同步备库。仲裁无多数派、尚无同步备库、数据库身份或同步状态不符时，业务读写都暂停。出现 `TENANT_BUSY` 时应等待拓扑稳定，按原单号查回。提交结果未知时也须查回，禁止自动重放外部操作。
+- 故障恢复及回切按[运维步骤](../deploy/postgres-ha/README.zh-CN.md#故障恢复与计划回切)办理。旧主重新上线后先以备库追平。计划回切通过 Patroni 发起。下文的手动提升流程仅用于自行实现控制面的部署。
+
+## 自建控制面与手动切换
+
+### 配置数据库
 
 1. 使用独立的复制身份和受限的复制网络，为每个数据库实例设置不同的 `cluster_name`。备库以同名 `application_name` 连接主库。仅允许受信任的物理备库使用对应名称和凭据。
 2. 主库示例为 `cluster_name='ha_a'`、`synchronous_commit='remote_apply'`、`synchronous_standby_names='FIRST 1 (ha_b)'`。节点名使用小写字母、数字、下划线，以字母开头。守卫按上述格式精确核对。为下一任主库预先配置它的同步备库名。复制状态上报间隔建议不超过一秒。
@@ -21,7 +84,7 @@ GRANT EXECUTE ON FUNCTION dsh_app.ha_writable(text,text,boolean) TO dshw;
 SELECT dsh_app.ha_writable('ha_a','ha_b',false);
 ```
 
-## 接入宿主
+### 接入宿主
 
 ```ts
 import { postgresCheckpointStore, postgresHaPool } from '@yuhangwu97/dsh-app-sdk/postgres'
@@ -50,7 +113,7 @@ const ledger = createPostgresModelLedger({ tenant, period, pool, settlement })
 
 路由文件只有 `epoch`、`primary`、`standby` 和 `expiresAt` 四项，最后一项为带时区的 ISO 时间。写入 JSON 值 `null` 可暂停该示例的授权。
 
-## 切换顺序
+### 切换顺序
 
 | 阶段 | 必须核实的事实 |
 | --- | --- |

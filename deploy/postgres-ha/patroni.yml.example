@@ -1,0 +1,102 @@
+# Render locally, owned by postgres with mode 0600. Never commit a rendered file.
+scope: dshha
+namespace: /service/
+name: "__NODE__"
+
+etcd3:
+  hosts: ["__A__:2379", "__B__:2379", "__C__:2379"]
+  protocol: https
+  cacert: /etc/patroni/pki/etcd-ca.crt
+  cert: /etc/patroni/pki/etcd-client.crt
+  key: /etc/patroni/pki/etcd-client.key
+  username: "__DCS_USER__"
+  password: "__DCS_PASSWORD__"
+
+restapi:
+  listen: "__IP__:8008"
+  connect_address: "__IP__:8008"
+  cafile: /etc/patroni/pki/rest-ca.crt
+  certfile: /etc/patroni/pki/rest-server.crt
+  keyfile: /etc/patroni/pki/rest-server.key
+  verify_client: required
+  allowlist: ["__OPS_CIDR__"]
+  allowlist_include_members: true
+  authentication:
+    username: patroni_operator
+    password: "__REST_PASSWORD__"
+ctl:
+  insecure: false
+  cacert: /etc/patroni/pki/rest-ca.crt
+  certfile: /etc/patroni/pki/rest-client.crt
+  keyfile: /etc/patroni/pki/rest-client.key
+
+watchdog:
+  mode: required
+  device: /dev/watchdog
+  safety_margin: -1
+
+bootstrap:
+  initdb:
+    - encoding: UTF8
+    - data-checksums
+    - auth-host: scram-sha-256
+    - auth-local: peer
+  dcs:
+    ttl: 40
+    loop_wait: 5
+    retry_timeout: 5
+    primary_start_timeout: 0
+    primary_stop_timeout: 5
+    check_timeline: true
+    failsafe_mode: false
+    synchronous_mode: true
+    synchronous_mode_strict: true
+    synchronous_node_count: 1
+    postgresql:
+      use_slots: true
+      use_pg_rewind: true
+      remove_data_directory_on_rewind_failure: false
+      remove_data_directory_on_diverged_timelines: false
+      parameters:
+        wal_level: replica
+        wal_log_hints: "on"
+        synchronous_commit: remote_apply
+        password_encryption: scram-sha-256
+        ssl: "on"
+        ssl_min_protocol_version: TLSv1.2
+        ssl_cert_file: /etc/patroni/pki/postgres.crt
+        ssl_key_file: /etc/patroni/pki/postgres.key
+      pg_hba:
+        - "local all postgres peer"
+        - "hostssl replication dsh_repl __A__/32 scram-sha-256"
+        - "hostssl replication dsh_repl __B__/32 scram-sha-256"
+        - "hostssl replication dsh_repl __C__/32 scram-sha-256"
+        - "hostssl postgres dsh_rewind __A__/32 scram-sha-256"
+        - "hostssl postgres dsh_rewind __B__/32 scram-sha-256"
+        - "hostssl postgres dsh_rewind __C__/32 scram-sha-256"
+        - "hostssl __APP_DB__ dshw __APP_CIDR__ scram-sha-256"
+
+postgresql:
+  listen: "__IP__:5432"
+  connect_address: "__IP__:5432"
+  data_dir: /var/lib/postgresql/17/dshha
+  bin_dir: /usr/lib/postgresql/17/bin
+  pgpass: /var/lib/postgresql/.pgpass-dshha
+  use_unix_socket: true
+  parameters:
+    unix_socket_directories: /run/postgresql
+    dsh.ha_node: "__NODE__"
+  authentication:
+    superuser:
+      username: postgres
+      password: "__PG_ADMIN_PASSWORD__"
+    replication:
+      username: dsh_repl
+      password: "__PG_REPL_PASSWORD__"
+      sslmode: verify-full
+      sslrootcert: /etc/patroni/pki/postgres-ca.crt
+    rewind:
+      username: dsh_rewind
+      password: "__PG_REWIND_PASSWORD__"
+      sslmode: verify-full
+      sslrootcert: /etc/patroni/pki/postgres-ca.crt

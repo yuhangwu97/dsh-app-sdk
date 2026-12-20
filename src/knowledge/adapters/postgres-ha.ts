@@ -3,19 +3,30 @@ import { acquirePostgres, type PostgresConnection, type PostgresPool } from '../
 
 /** Install in one transaction after the base schema. The owner needs access
  * to replication statistics. Grant only EXECUTE to each application role. */
-export const postgresHaSchema = `
-CREATE FUNCTION dsh_app.ha_writable(expected_primary text, expected_standby text, read_only_tx boolean)
+function writerGuard(patroni: boolean) {
+  // Patroni controls cluster_name and renders a single named sync standby.
+  // Pin both the local member name and the database system identifier from DCS.
+  const name = patroni ? 'patroni_writable' : 'ha_writable'
+  const member = patroni
+    ? `current_setting('dsh.ha_node', true) IS DISTINCT FROM expected_primary
+     OR (SELECT system_identifier::text FROM pg_catalog.pg_control_system()) IS DISTINCT FROM expected_system`
+    : "current_setting('cluster_name') <> expected_primary"
+  const sync = patroni
+    ? "current_setting('synchronous_standby_names') NOT IN (expected_standby, '\"' || expected_standby || '\"')"
+    : "current_setting('synchronous_standby_names') <> 'FIRST 1 (' || expected_standby || ')'"
+  return `
+CREATE FUNCTION dsh_app.${name}(expected_primary text, expected_standby text, read_only_tx boolean${patroni ? ', expected_system text' : ''})
 RETURNS pg_lsn LANGUAGE plpgsql VOLATILE STRICT SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $ha$
 DECLARE
   replayed pg_lsn;
 BEGIN
   IF pg_is_in_recovery()
-     OR current_setting('cluster_name') <> expected_primary
+     OR ${member}
      OR current_setting('default_transaction_read_only') <> 'off'
      OR current_setting('transaction_read_only') <> (CASE WHEN read_only_tx THEN 'on' ELSE 'off' END)
      OR current_setting('synchronous_commit') <> 'remote_apply'
-     OR current_setting('synchronous_standby_names') <> 'FIRST 1 (' || expected_standby || ')'
+     OR ${sync}
   THEN RETURN NULL;
   END IF;
 
@@ -28,10 +39,21 @@ BEGIN
   RETURN replayed;
 END;
 $ha$;
-REVOKE ALL ON FUNCTION dsh_app.ha_writable(text, text, boolean) FROM PUBLIC;
+REVOKE ALL ON FUNCTION dsh_app.${name}(text, text, boolean${patroni ? ', text' : ''}) FROM PUBLIC;
 `
+}
 
-export type PostgresHaRoute = Readonly<{ epoch: number; primary: string; standby: string }>
+export const postgresHaSchema = writerGuard(false)
+/** Apply once after the base schema. The owner also needs pg_control_system(). */
+export const postgresPatroniSchema = writerGuard(true)
+
+export type PostgresHaRoute = Readonly<{
+  epoch: number
+  primary: string
+  standby: string
+  /** Required for Patroni. The authority must pin the expected database cluster. */
+  systemIdentifier?: string
+}>
 
 const nodeName = /^[a-z][a-z0-9_]{0,62}$/
 function unavailable(): never { throw new AppError('TENANT_BUSY') }
@@ -53,11 +75,14 @@ export function postgresHaPool({ nodes, authority }: {
   async function route() {
     const next = await Promise.resolve().then(authority).catch(unavailable)
     if (!next) unavailable()
-    const { epoch, primary, standby } = next
+    const { epoch, primary, standby, systemIdentifier } = next
+    if (systemIdentifier !== undefined &&
+        (typeof systemIdentifier !== 'string' || !/^[1-9][0-9]{0,19}$/.test(systemIdentifier))) unavailable()
+    if (current && systemIdentifier !== current.systemIdentifier) unavailable()
     if (!Number.isSafeInteger(epoch) || epoch < 1 || typeof primary !== 'string' || typeof standby !== 'string' ||
         !nodeName.test(primary) || !nodeName.test(standby) || primary === standby) unavailable()
     if (!current || epoch > current.epoch) {
-      current = { epoch, primary, standby }
+      current = { epoch, primary, standby, systemIdentifier }
       disputed = false
     } else if (epoch < current.epoch) unavailable()
     else if (primary !== current.primary || standby !== current.standby) disputed = true
@@ -74,10 +99,14 @@ export function postgresHaPool({ nodes, authority }: {
 
     async function check(readOnlyTx: boolean, watermark?: string) {
       if (current !== pinned || disputed) unavailable()
+      const args: unknown[] = [pinned.primary, pinned.standby, readOnlyTx, watermark ?? null]
+      const guard = pinned.systemIdentifier
+        ? 'dsh_app.patroni_writable($1, $2, $3, $5)'
+        : 'dsh_app.ha_writable($1, $2, $3)'
+      if (pinned.systemIdentifier) args.push(pinned.systemIdentifier)
       const { rows } = await client.query(
         `SELECT replayed IS NOT NULL AS healthy, replayed >= $4::pg_lsn AS applied
-         FROM dsh_app.ha_writable($1, $2, $3) AS guard(replayed)`,
-        [pinned.primary, pinned.standby, readOnlyTx, watermark ?? null])
+         FROM ${guard} AS guard(replayed)`, args)
       if (rows[0]?.healthy !== true || await route() !== pinned) unavailable()
       return rows[0].applied === true
     }
