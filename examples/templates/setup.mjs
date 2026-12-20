@@ -1,7 +1,7 @@
 // Run from the generated enterprise workspace. No credentials in argv or console output.
 import { execFileSync } from 'node:child_process'
 import { provision } from './provision.mjs'
-import { existsSync, readFileSync, lstatSync } from 'node:fs'
+import { existsSync, readFileSync, lstatSync, readdirSync, mkdirSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 
 const dir = '.studio'
@@ -46,6 +46,20 @@ for (const key of ['config.env', 'settings.json', 'sessions.json', 'workflow', '
   if (!lstatSync(dir + '/' + key).isFile()) throw Error('部署配置不完整，请恢复原配置。')
 const config = JSON.parse(readFileSync(dir + '/settings.json', 'utf8'))
 if (deploy) {
+  // Legacy instances have no separate staging file. Provision an empty bind
+  // target instead of allowing Docker to create a directory as root.
+  const staging = dir + '/staging'
+  if (!existsSync(staging) && config.stagingFile !== true) mkdirSync(staging, { mode: 0o755 })
+  const folder = lstatSync(staging)
+  if (!folder.isDirectory() || (process.platform !== 'win32' &&
+      (folder.uid !== process.getuid() || folder.mode & 0o022))) throw Error('请核对测试凭据目录及其所有者。')
+  const names = readdirSync(staging)
+  if (config.stagingFile === true) {
+    if (names.length !== 1 || names[0] !== 'credentials.json') throw Error('测试凭据目录只允许 credentials.json。')
+    const file = lstatSync(staging + '/credentials.json')
+    if (!file.isFile() || file.nlink !== 1 || (process.platform !== 'win32' &&
+        (file.uid !== process.getuid() || file.mode & 0o022))) throw Error('请核对测试凭据文件及其所有者。')
+  } else if (names.length) throw Error('旧版配置需要空的测试凭据目录。')
   const compose = (...params) => execFileSync('docker', ['compose', '--env-file', file, '-f', 'compose.yaml', ...params],
     { stdio: 'inherit' })
   compose('config', '--quiet')

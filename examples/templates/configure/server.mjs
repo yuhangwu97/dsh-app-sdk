@@ -1,19 +1,21 @@
 // Run only on the deployment host. Existing credentials never cross the browser boundary.
 import { createServer } from 'node:http'
 import { randomBytes } from 'node:crypto'
-import { existsSync, lstatSync, readFileSync, writeFileSync, renameSync, unlinkSync, openSync, closeSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync, writeFileSync, renameSync, unlinkSync, openSync, closeSync, chmodSync } from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
 import { once } from 'node:events'
 import {
   z, checkKnowledgeReadiness, createEnterpriseConsole, memoryCheckpointStore,
   parseStudioConnectorSettings, createStudioConnectors, designConnector,
 } from '@yuhangwu97/dsh-app-sdk'
 import { freshSessions, provision } from '../provision.mjs'
-import { access, bindResources } from '../studio-access.mjs'
+import { access, bindResources, stagingCredentials } from '../studio-access.mjs'
 import { backupName, manageResources } from './manage.mjs'
 
 const dir = '.studio'
 const sessionsFile = dir + '/sessions.json'
 const settingsFile = dir + '/settings.json'
+const stagingFile = dir + '/staging/credentials.json'
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
 const port = z.int().min(1024).max(65535)
 const profile = z.strictObject({
@@ -29,6 +31,7 @@ const input = z.strictObject({
   route: z.record(z.string(), z.unknown()).optional(), existingRoute: id.optional(),
   budget: z.record(z.string(), z.unknown()).optional(),
   connector: z.record(z.string(), z.unknown()).optional(),
+  stagingCredentials: stagingCredentials.optional(),
 })
 const secret = randomBytes(32).toString('hex')
 const fail = message => { throw new UserError(message) }
@@ -46,7 +49,15 @@ function readCurrent() {
   const sessions = JSON.parse(raw)
   const resources = settings.mode === 'local' ? sessions.resources : sessions
   if (!resources) fail('已有本机演示实例。请在新解压的企业目录运行接入向导，原实例保持不变。')
-  return { config, raw, settings, sessions, resources }
+  let staging
+  if (settings.stagingFile === true) {
+    if (!lstatSync(dir + '/staging').isDirectory() || resources.stagingCredentials !== undefined) fail('请检查测试凭据目录。')
+    const file = lstatSync(stagingFile)
+    if (!file.isFile() || file.nlink !== 1 || file.size > 2 * 1024 * 1024) fail('请检查测试凭据文件。')
+    staging = readFileSync(stagingFile, 'utf8')
+    resources.stagingCredentials = stagingCredentials.parse(JSON.parse(staging))
+  }
+  return { config, raw, settings, sessions, resources, staging }
 }
 
 let current
@@ -65,17 +76,19 @@ function overview() {
     routes: (resources.routes ?? []).map(({ id, name, model, protocol, apps, rates }) => ({ id, name, model, protocol, apps, rates })),
     refs: (resources.knowledgeSources ?? []).map(({ ref }) => ref),
     connectors: (resources.connectors ?? []).map(({ id }) => id),
+    stagingAliases: (resources.stagingCredentials ?? []).map(({ alias }) => alias),
+    canStage: !!resources.modelManagement,
     hasBudget: resources.budget !== undefined,
   }
 }
 
 function prepare(value) {
-  const { app, user, onlineOnly, profile: p, source, route, existingRoute, budget, connector } = input.parse(value)
+  const { app, user, onlineOnly, profile: p, source, route, existingRoute, budget, connector, stagingCredentials: staging } = input.parse(value)
   if (!!current === !!p) fail('请重新打开向导，核对实例和路由。')
   if (onlineOnly) {
-    if (!p?.connectorOrigins?.length || source || route || existingRoute || budget || connector)
-      fail('在线设计仅适用于首次设置可信来源和应用准入。')
-  } else if (source ? !!route === !!existingRoute : !connector || route || existingRoute || budget) {
+    if ((!p?.connectorOrigins?.length && !staging?.length) || source || route || existingRoute || budget || connector)
+      fail('请配置可信业务来源或独立测试凭据。')
+  } else if (staging || (source ? !!route === !!existingRoute : !connector || route || existingRoute || budget)) {
     fail('请重新打开向导，核对实例和路由。')
   }
   const { tenant, admin, mode } = current?.settings ?? p
@@ -100,6 +113,18 @@ function prepare(value) {
   if (local && !current) sessions.resources = { grants: {}, modelManagement: { key: randomBytes(32).toString('hex') } }
   const data = local ? sessions.resources : sessions
   if (current && !overview().users.includes(user)) fail('仅可为已有映射的员工新增配置。')
+  if (staging?.length) {
+    if (!data.modelManagement) fail('此实例尚未启用在线连接器，请先配置宿主密钥。')
+    const rows = data.stagingCredentials ??= []
+    if (rows.length + staging.length > 64 || staging.some(grant => rows.some(row => row.alias === grant.alias)))
+      fail('请使用未占用的测试凭据别名，合计最多 64 个。')
+    rows.push(...staging)
+  }
+  if (onlineOnly && current) {
+    // Adding a testing grant must not create any employee or live application access.
+    validate(settings, sessions)
+    return { settings, sessions, result: { tenant, mode, stagingOnly: true } }
+  }
   const scoped = row => Array.isArray(row.apps) && row.apps.length === 1 && row.apps[0] === app
   const oneUser = rows => Array.isArray(rows) && rows.length === 1 && rows[0]?.user === user
   if (source && (!scoped(source) || (source.scope === 'documents' ? !oneUser(source.grants)
@@ -152,7 +177,8 @@ function validate(settings, sessions) {
     : access({ ...settings, store, settings: sessions })
   // Use production parsers and registration rules. Nothing is published or invoked.
   createEnterpriseConsole({ tenant, store, studio: hooks.studio, providers: hooks.providers,
-    connectors: hooks.connectors, modelManagement: hooks.modelManagement })
+    connectors: hooks.connectors, modelManagement: hooks.modelManagement,
+    connectorStagingSources: hooks.connectorStagingSources })
 }
 
 function save({ settings, sessions, ports }) {
@@ -166,13 +192,32 @@ function save({ settings, sessions, ports }) {
   try {
     const same = () => {
       const now = readCurrent()
-      if (now?.raw !== current.raw || now.config !== current.config) fail('部署文件已改变，请重新打开向导。')
+      if (now?.raw !== current.raw || now.config !== current.config || now.staging !== current.staging)
+        fail('部署文件已改变，请重新打开向导。')
     }
     same()
-    writeFileSync(tmp, JSON.stringify(sessions, null, 2) + '\n', { flag: 'wx', mode: lstatSync(sessionsFile).mode & 0o777 })
-    writeFileSync(backupName(current, sessions), current.raw, { flag: 'wx', mode: 0o600 })
+    const resources = settings.mode === 'local' ? sessions.resources : sessions
+    const staging = resources.stagingCredentials
+    if (current.staging) delete resources.stagingCredentials
+    const changeStaging = current.staging && !isDeepStrictEqual(staging, current.resources.stagingCredentials)
+    if (changeStaging && !isDeepStrictEqual(sessions, JSON.parse(current.raw)))
+      fail('请分开保存测试凭据和其他资源。')
+    const contents = changeStaging ? staging : sessions
+    const target = changeStaging ? stagingFile : sessionsFile
+    // Build outside the read-only mount. Never expose temporary files or
+    // session backups to the credentials reader. Only the selected file moves.
+    writeFileSync(tmp, JSON.stringify(contents, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
+    chmodSync(tmp, changeStaging ? 0o444 : lstatSync(sessionsFile).mode & 0o777)
+    if (changeStaging) {
+      const previous = current.resources.stagingCredentials.filter(row =>
+        !staging.some(next => isDeepStrictEqual(row, next)))
+      if (previous.length) {
+        const backup = JSON.stringify(previous, null, 2) + '\n'
+        writeFileSync(backupName(current, staging, backup), backup, { flag: 'wx', mode: 0o600 })
+      }
+    } else writeFileSync(backupName(current, sessions), current.raw, { flag: 'wx', mode: 0o600 })
     same()
-    renameSync(tmp, sessionsFile)
+    renameSync(tmp, target)
   } finally {
     if (existsSync(tmp)) unlinkSync(tmp)
     closeSync(fd)

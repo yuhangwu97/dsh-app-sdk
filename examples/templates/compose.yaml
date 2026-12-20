@@ -38,6 +38,7 @@ services:
     build: .
     restart: unless-stopped
     secrets: [settings, sessions, workflow]
+    volumes: ["./.studio/staging:/run/studio-staging:ro"]
     ports:
       - "127.0.0.1:${DSH_ADMIN_PORT:?}:8080"
       - "127.0.0.1:${DSH_APP_PORT:?}:8081"

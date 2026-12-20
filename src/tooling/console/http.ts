@@ -121,6 +121,7 @@ const files = new Map([
   ['/ticket-writes.json', ['../../examples/templates/config-examples/ticket-writes.json', 'application/json']],
   ['/task-writes.json', ['../../examples/templates/config-examples/task-writes.json', 'application/json']],
   ['/http-discovery.js', ['http-discovery.js', 'text/javascript']],
+  ['/http-staging.js', ['http-staging.js', 'text/javascript']],
   ['/http-maintenance.js', ['http-maintenance.js', 'text/javascript']],
   ['/http-action-choice.js', ['http-action-choice.js', 'text/javascript']],
   ['/http-bundle.js', ['http-bundle.js', 'text/javascript']],
@@ -264,7 +265,11 @@ function handler(
           if (document) {
             await guard()
             result = await readConnectorDocument(input, 'connectorDocumentOrigins' in snapshot ? snapshot.connectorDocumentOrigins : [], signal, who.tenant)
-          } else if (management) result = await admin.manageConnector(who, input, guard, signal)
+          } else if (management) {
+            if (input.type === 'stage' || input.type === 'stagePreview')
+              signal = AbortSignal.any([AbortSignal.timeout(55000), controller.signal])
+            result = await admin.manageConnector(who, input, guard, signal)
+          }
           else if (input.method === 'httpAssist') {
             signal = AbortSignal.any([AbortSignal.timeout(75_000), controller.signal])
             result = await admin.generateConnector(who, input, guard, signal)
@@ -642,7 +647,8 @@ export async function startConsoleDemo(port = 0, studioOnly = false, appPort = 0
       const stop = scheduler.start()
       const closeHooks = instance.startWebhooks()
       const stopRecovery = instance.startFlowRecovery()
-      server.once('close', () => { void stopQueue(); void stop(); void closeHooks(); void stopRecovery() })
+      const stopWatch = instance.startConnectorWatch()
+      server.once('close', () => { void stopQueue(); void stop(); void closeHooks(); void stopRecovery(); void stopWatch() })
       return { scheduler, queue }
     }
     server.on('request', multiTenantHandler({

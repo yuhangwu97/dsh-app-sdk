@@ -1,7 +1,7 @@
 // Production, one tenant per deployment. Secrets are mounted at runtime only.
 // For a live directory, replace client.resolveUser and allow with current host lookups.
 import {
-  AppError, createEnterpriseSso, createSharedEnterpriseSso, createStudioBudget, createModelGateway, parseStudioConnectorSettings, parseStudioKnowledgeSettings,
+  z, AppError, createEnterpriseSso, createSharedEnterpriseSso, createStudioBudget, createModelGateway, parseStudioConnectorSettings, parseStudioKnowledgeSettings,
 } from '@yuhangwu97/dsh-app-sdk'
 
 function invalid() { throw new AppError('INVALID_INPUT') }
@@ -11,6 +11,61 @@ function entries(value) {
 }
 const valid = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(value)
 
+// This template owns the private file. Only named DSH grants leave the host.
+export const stagingCredentials = z.array(z.strictObject({
+  alias: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+  baseURL: z.string().max(2048).regex(/^https:\/\/(?!\/)[^\\\s@?#\p{C}]+$/u).url(),
+  connectors: z.array(z.string().regex(/^[a-z][a-z0-9_]{0,47}$/).refine(id => id !== 'demo'))
+    .min(1).max(48).refine(ids => new Set(ids).size === ids.length),
+  authHeader: z.enum(['X-API-Key', 'X-Access-Token']).optional(),
+  token: z.string().max(8192).regex(/^[!-~]+$/),
+}).refine(row => row.authHeader || /^[a-zA-Z0-9._~+/-]+=*$/.test(row.token))).max(64)
+  .refine(rows => new Set(rows.map(r => r.alias)).size === rows.length)
+
+function stagingSources(settings, sessionSecrets, loadStaging) {
+  const parsed = stagingCredentials.safeParse(settings.stagingCredentials)
+  if (!parsed.success || !settings.modelManagement) invalid()
+  const { modelManagement, recovery, queue, sharedSso, sso, vectors, connectors, routes, knowledgeSources, webhooks } = settings
+  const protectedSecrets = new Set([...sessionSecrets, modelManagement.key, recovery, queue?.key, sharedSso?.key,
+    sso?.console?.clientSecret, sso?.app?.clientSecret, vectors?.apiKey])
+  for (const [rows, field] of [[routes, 'apiKey'], [knowledgeSources, 'apiKey'], [connectors, 'token'],
+    [webhooks?.sources, 'secret'], [webhooks?.targets, 'secret']])
+    for (const row of rows ?? []) protectedSecrets.add(row[field])
+  const values = new Map()
+  const grants = parsed.data.map(({ token, ...grant }, index) => {
+    if (protectedSecrets.has(token)) invalid()
+    const ref = 'STUDIO_STAGING_' + index
+    if (!loadStaging) values.set(ref, token)
+    return { ...grant, ref }
+  })
+  for (const { alias, baseURL, connectors } of grants) {
+    if ([alias, baseURL, ...connectors].some(field =>
+      parsed.data.some(({ token }) => field === token || (token.length >= 12 && field.includes(token))))) invalid()
+  }
+  return {
+    grants,
+    provider: {
+      async resolve(ref) {
+        if (loadStaging) {
+          // No fallback to the initial file, even if the credential vanished
+          // or the operator changed its destination, scheme or connector scope.
+          const pinned = grants.find(row => row.ref === ref)
+          if (!pinned) return
+          const next = stagingCredentials.safeParse(await loadStaging())
+          if (!next.success) return
+          const live = next.data.find(row => row.alias === pinned.alias)
+          if (!live || live.baseURL !== pinned.baseURL || live.authHeader !== pinned.authHeader ||
+              live.connectors.length !== pinned.connectors.length ||
+              live.connectors.some((id, i) => pinned.connectors[i] !== id) || protectedSecrets.has(live.token)) return
+          return { value: live.token, source: 'studio-staging' }
+        }
+        const value = values.get(ref)
+        if (value) return { value, source: 'studio-staging' }
+      },
+    },
+  }
+}
+
 function client(settings, origin) {
   const { users, ...config } = settings ?? {}
   const members = new Map(entries(users))
@@ -19,7 +74,7 @@ function client(settings, origin) {
   return { ...config, origin, resolveUser: subject => members.get(subject) ?? null }
 }
 
-export function bindResources(settings, sessionSecrets = []) {
+export function bindResources(settings, sessionSecrets = [], loadStaging) {
   const { tenant, store, routes = [], budget, connectors = [], knowledgeSources = [], recovery } = settings
   if (!Array.isArray(routes)) invalid()
   const modelManagement = bindModelManagement(settings, sessionSecrets)
@@ -29,6 +84,9 @@ export function bindResources(settings, sessionSecrets = []) {
   return {
     providers: billing?.providers ?? providers, billing,
     ...(modelManagement && { modelManagement }),
+    ...(settings.stagingCredentials !== undefined && {
+      connectorStagingSources: stagingSources(settings, sessionSecrets, loadStaging),
+    }),
     connectors: parseStudioConnectorSettings(connectors),
     studio: { recovery, knowledgeRegistry: parseStudioKnowledgeSettings(tenant, knowledgeSources) },
   }
@@ -62,10 +120,10 @@ function bindModelManagement(settings, sessionSecrets) {
   }
 }
 
-export function access({ tenant, origin, publishOrigin, store, settings }) {
+export function access({ tenant, origin, publishOrigin, store, settings, loadStaging }) {
   const { sso: identity, sharedSso, budget, grants, routes = [], apiKeys = false,
     schedules = false, queue, connectors = [], knowledgeSources = [], recovery, vectors, webhooks,
-    modelManagement, ...unknown } = settings ?? {}
+    modelManagement, stagingCredentials, ...unknown } = settings ?? {}
   if (Object.keys(unknown).length || !Array.isArray(routes) || typeof apiKeys !== 'boolean') invalid()
   if (typeof schedules !== 'boolean' || (recovery !== undefined &&
       (typeof recovery !== 'string' || !/^[a-f0-9]{64}$/.test(recovery)))) invalid()
@@ -88,7 +146,7 @@ export function access({ tenant, origin, publishOrigin, store, settings }) {
   return {
     vectors, webhooks, schedules, queue,
     ...bindResources({ tenant, store, routes, budget, connectors, knowledgeSources, recovery,
-      modelManagement, queue, sharedSso, sso: identity, vectors, webhooks }),
+      modelManagement, stagingCredentials, queue, sharedSso, sso: identity, vectors, webhooks }, [], loadStaging),
     consoleUsers: [...new Set(Object.values(consoleClient.users))],
     sso, sharedSsoEnabled: sharedSso !== undefined, authenticate: sso.authenticate, authenticateApp: sso.authenticateApp, apiKeys,
     allow: (who, app, signal) => !signal.aborted && who.tenant === tenant && allowed.get(who.user)?.has(app) === true,

@@ -5,7 +5,7 @@ import { z } from '@yuhangwu97/dsh-app-sdk'
 
 const dir = '.studio'
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
-const target = { kind: z.enum(['connector', 'knowledge']), id, confirmed: z.literal(true) }
+const target = { kind: z.enum(['connector', 'knowledge', 'staging']), id, confirmed: z.literal(true) }
 const change = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('list') }),
   z.strictObject({ ...target, type: z.literal('revoke'), user: id }),
@@ -14,9 +14,14 @@ const change = z.discriminatedUnion('type', [
   z.strictObject({ ...target, type: z.literal('restore'), preview: z.string().regex(/^[a-f0-9]{32}$/) }),
 ])
 const previews = new WeakMap()
-const keyOf = (kind, row) => kind === 'connector' ? row.id : row.ref
-const collection = kind => kind === 'connector' ? 'connectors' : 'knowledgeSources'
-const secretOf = kind => kind === 'connector' ? 'token' : 'apiKey'
+const resources = {
+  connector: { list: 'connectors', key: 'id', secret: 'token' },
+  knowledge: { list: 'knowledgeSources', key: 'ref', secret: 'apiKey' },
+  staging: { list: 'stagingCredentials', key: 'alias', secret: 'token' },
+}
+const keyOf = (kind, row) => row[resources[kind].key]
+const collection = kind => resources[kind].list
+const secretOf = kind => resources[kind].secret
 const resourcesOf = (settings, sessions) => settings.mode === 'local' ? sessions.resources : sessions
 const reject = () => { throw Error('Invalid resource change') }
 
@@ -29,16 +34,20 @@ function stamp(current, time, previous, next) {
     .update(JSON.stringify(['studio.backup.v1', realpathSync(dir), current.config, time, previous, next]))
     .digest('hex')
 }
-export function backupName(current, sessions) {
+export function backupName(current, sessions, stagingBackup) {
   const time = String(Date.now())
-  const tag = stamp(current, time, current.raw, JSON.stringify(sessions, null, 2) + '\n')
-  return dir + '/sessions.previous-' + time + (tag ? '-' + tag : '') + '.json'
+  const next = JSON.stringify(sessions, null, 2) + '\n'
+  const tag = stagingBackup === undefined
+    ? stamp(current, time, current.raw, next)
+    : stamp(current, time, stagingBackup, [current.raw, next])
+  const kind = stagingBackup === undefined ? 'sessions' : 'staging'
+  return dir + '/' + kind + '.previous-' + time + (tag ? '-' + tag : '') + '.json'
 }
 function predecessor(current) {
-  const latest = readdirSync(dir).filter(name => /^sessions\.previous-\d{13}(?:-[a-f0-9]{64})?\.json$/.test(name))
-    .sort().at(-1)
+  const latest = readdirSync(dir).filter(name => /^(?:sessions|staging)\.previous-\d{13}(?:-[a-f0-9]{64})?\.json$/.test(name))
+    .sort((a, b) => a.slice(a.indexOf('.')).localeCompare(b.slice(b.indexOf('.')))).at(-1)
   if (!latest) return
-  const match = /^sessions\.previous-(\d{13})-([a-f0-9]{64})\.json$/.exec(latest)
+  const match = /^(?:sessions|staging)\.previous-(\d{13})-([a-f0-9]{64})\.json$/.exec(latest)
   if (!match) return
   const path = dir + '/' + latest
   const file = lstatSync(path)
@@ -49,8 +58,11 @@ function predecessor(current) {
     const opened = fstatSync(fd)
     if (!opened.isFile() || opened.dev !== file.dev || opened.ino !== file.ino) return
     const raw = readFileSync(fd, 'utf8')
-    if (stamp(current, match[1], raw, current.raw) !== match[2]) return
-    return { latest, time: Number(match[1]), resources: resourcesOf(current.settings, JSON.parse(raw)) }
+    const staging = latest.startsWith('staging.')
+    if (staging && !current.staging) return
+    if (stamp(current, match[1], raw, staging ? [current.raw, current.staging] : current.raw) !== match[2]) return
+    const resources = staging ? { stagingCredentials: JSON.parse(raw) } : resourcesOf(current.settings, JSON.parse(raw))
+    return { latest, time: Number(match[1]), resources }
   } finally { closeSync(fd) }
 }
 
@@ -58,6 +70,10 @@ function predecessor(current) {
 // user subjects, file names or file content to the browser.
 function describe(kind, row) {
   if (!row) return
+  if (kind === 'staging') return {
+    name: row.alias, type: 'staging', host: new URL(row.baseURL).host,
+    auth: row.authHeader ?? 'Bearer', connectors: row.connectors,
+  }
   const users = row.readers ?? row.grants.map(grant => grant.user)
   return {
     name: row.name, type: row.kind ?? row.provider, revision: row.revision, apps: row.apps, users,
@@ -76,7 +92,7 @@ function list(current) {
   let previous
   try { previous = predecessor(current) } catch { /* an unreadable backup cannot be restored */ }
   const items = []
-  for (const kind of ['connector', 'knowledge']) {
+  for (const kind of Object.keys(resources)) {
     const index = resources => new Map((resources?.[collection(kind)] ?? []).map(row => [keyOf(kind, row), row]))
     const active = index(current.resources)
     const history = index(previous?.resources)
@@ -89,9 +105,10 @@ function list(current) {
   }
   const preview = randomBytes(16).toString('hex')
   previews.set(current, { preview, latest: previous?.latest })
-  return { items, preview, time: previous?.time }
+  return { items, preview, time: previous?.time, liveStaging: !!current.staging }
 }
 function bump(kind, row, prior) {
+  if (kind === 'staging') return
   // Never revive a release or connector approval just by restoring an old snapshot.
   if (kind === 'connector') row.revision = randomBytes(12).toString('hex')
   else row.revision = Math.max(row.revision, prior?.revision ?? 0) + 1
@@ -124,6 +141,7 @@ export function manageResources({ current, action, validate, save }) {
       if (active[key] === cmd.credential) reject()
       active[key] = cmd.credential
     } else if (cmd.type === 'revoke') {
+      if (kind === 'staging') reject()
       const grants = active.readers ?? active.grants
       const slot = grants.findIndex(item => (active.readers ? item : item.user) === cmd.user)
       if (slot < 0) reject()
@@ -139,5 +157,5 @@ export function manageResources({ current, action, validate, save }) {
   validate(sessions)
   save({ settings: current.settings, sessions })
   previews.delete(current)
-  return { saved: true, operation: cmd.type, kind, id, removed: !row }
+  return { saved: true, operation: cmd.type, kind, id, removed: !row, liveStaging: kind === 'staging' && !!current.staging }
 }

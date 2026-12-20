@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import { setTimeout as wait } from 'node:timers/promises'
 import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
@@ -12,9 +13,13 @@ export type { ConsoleApiKeyAction } from './keys.js'
 import type { StudioConnectorBinding } from './connectors.js'
 import { assistConnector, httpAssist } from './connector-assist.js'
 import { httpSandbox } from './connector-sandbox.js'
-import { connectorCommand, connectorControl } from './connector-control.js'
+import { connectorWatch } from './connector-watch.js'
+import { historySignature, regressConnector, regressQueries, type HistoryReport } from './connector-history.js'
+import { applyPaths, completeTrace, connectorReleases, stageCommand, stopCommand, stopRelease,
+  type Candidate, type ConnectorRelease, type StageCommand, type StageReport } from './connector-release.js'
+import { connectorCommand, connectorControl, stagingPreview } from './connector-control.js'
 import type { ConnectorSources } from './connector-sources.js'
-import { FinalHttpRefusal, httpList, httpSteps, type HttpStepReport } from '../../connectors/http-plan.js'
+import { FinalHttpRefusal, httpList, httpSteps, type HttpStepReport, type HttpPlan } from '../../connectors/http-plan.js'
 import { formFields, httpInput, type HttpBinding } from './connector-http.js'
 import { flowRecovery } from './flow-recovery.js'
 import { continuation, continuationTargets, destinationApps, continueApproved, prepareContinuation, progress, resumable, verifyContinuation,
@@ -22,7 +27,7 @@ import { continuation, continuationTargets, destinationApps, continueApproved, p
 import { connectorWrites, type WriteRequest } from './connector-writes.js'
 import type { ReceiptConnectorContext } from '../../connectors/receipt-connector.js'
 import type { StudioContext } from './studio.js'
-import { connectorVaultState } from './connector-vault.js'
+import { connectorVaultState, createConnectorVault } from './connector-vault.js'
 import { extensionActions } from './extensions.js'
 import { createLibraryVectors, type LibraryVectorOptions } from './vectors.js'
 export { createLibraryVectors, type LibraryVectorOptions } from './vectors.js'
@@ -81,6 +86,7 @@ const member = z.strictObject({
 const application = z.strictObject({ id, name: label, enabled: z.boolean(), budget: amount })
 const submission = z.strictObject({ id, app: id, summary: label, amount })
 const flowReview = z.strictObject({
+  signature: z.string().regex(/^[a-f0-9]{64}$/).optional(), canary: z.uuid().optional(),
   revision: version, connector: id, count: z.int().min(1).max(50),
   references: z.array(z.string().regex(/^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$/)).max(50),
   filtered: amount, omitted: amount,
@@ -169,6 +175,7 @@ const event = z.strictObject({
     'bootstrap', 'install', 'draft', 'publish', 'grant', 'revoke', 'unpublish', 'run',
     'pluginInstall', 'pluginUpgrade', 'pluginRemove', 'pluginLock',
     'connectorDraft', 'connectorPublish', 'connectorRollback', 'connectorDisable', 'connectorDiscard', 'connectorProbe',
+    'connectorStage', 'connectorWatch', 'connectorStop', 'connectorCanary', 'connectorRevert', 'connectorPromote',
     'provider', 'providerToggle', 'appProvider', 'smartRoute', 'rollout', 'promote', 'cancelRollout', 'rollback',
     'vendorCreate', 'vendorRename', 'vendorRotate', 'vendorRemove', 'modelCreate', 'modelUpdate', 'modelRemove',
     'modelProbe', 'modelProbeSuccess', 'modelProbeFailure',
@@ -212,7 +219,7 @@ const state = seed.extend({
   templates: shelf.default([]),
   models: modelData.default({ changedAtVersion: 0, receipts: [] }),
   modelCatalog: modelCatalog.optional(),
-  connectorVault: connectorVaultState.optional(),
+  connectorVault: connectorVaultState.optional(), connectorReleases: connectorReleases.optional(),
   evaluations: evaluationData.optional(),
   prompts: promptData.optional(),
   suites: suiteData.optional(),
@@ -303,7 +310,7 @@ function checkedReport(input: unknown) {
 }
 
 /** One store-bound tenant. Only the trusted backend may bootstrap or supply a principal. */
-export function createEnterpriseConsole(options: { tenant: string; store: CheckpointStore; studio?: StudioOptions; providers?: readonly StudioProvider[]; modelManagement?: ModelManagementOptions; templateRecipients?: readonly string[]; apiKeys?: boolean; vectors?: LibraryVectorOptions; webhooks?: StudioWebhooks; localWebhookReceiver?: boolean; connectors?: readonly StudioConnectorBinding[]; demoConnectors?: boolean; connectorDemoKey?: string; connectorSources?: ConnectorSources; connectorAllow?: (principal: Principal, app: string, signal: AbortSignal) => boolean | Promise<boolean> }) {
+export function createEnterpriseConsole(options: { tenant: string; store: CheckpointStore; studio?: StudioOptions; providers?: readonly StudioProvider[]; modelManagement?: ModelManagementOptions; templateRecipients?: readonly string[]; apiKeys?: boolean; vectors?: LibraryVectorOptions; webhooks?: StudioWebhooks; localWebhookReceiver?: boolean; connectors?: readonly StudioConnectorBinding[]; demoConnectors?: boolean; connectorDemoKey?: string; connectorSources?: ConnectorSources; connectorStagingSources?: ConnectorSources; connectorAllow?: (principal: Principal, app: string, signal: AbortSignal) => boolean | Promise<boolean> }) {
   const keysEnabled = options.apiKeys === true
   const tenant = valid(id, options.tenant)
   const targets = valid(recipients, options.templateRecipients ?? [])
@@ -461,6 +468,9 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         const current = locate(snapshot)
         if (JSON.stringify(current.execution) !== JSON.stringify(before)) conflict()
         current.task.execution = next
+        const flow = current.task.flow
+        if (flow?.canary && (!resumable(next) || next.phase === 'compensating'))
+          observeCandidate(snapshot, flow.connector, flow.canary, id, next.phase === 'completed')
         record(snapshot, actor.user, background ? 'recoverFlow' : 'continueFlow', id)
       }, recheck, { signal }),
     })
@@ -506,6 +516,322 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     await check()
     return { requestId, status: value.status, runId: value.runId,
       ...(value.output && { result: JSON.parse(value.output) }) }
+  }
+  const watchKey = options.demoConnectors ? options.connectorDemoKey : options.modelManagement?.key
+  const watchVault = watchKey && createConnectorVault(tenant, watchKey)
+  // A host may rotate a secret, but replacing a grant with another URL,
+  // scheme or team must not send the old scheduled input to its new owner.
+  function sourcePin(data: Data, sources: StageCommand['sources']) {
+    const grants = control.view(data).connectorStagingSources ?? []
+    const selected = Object.keys(sources).sort().map(key => {
+      const grant = grants.find(g => g.alias === sources[key])
+      if (!grant) deny()
+      return [key, grant]
+    })
+    return createHash('sha256').update(JSON.stringify(selected)).digest('hex')
+  }
+  const watch = connectorWatch({
+    tenant, store,
+    async pending() {
+      const { data } = await load()
+      if (data.policy.paused) return []
+      return (data.connectorReleases ?? []).flatMap(({ id, owner, watch }) => watch &&
+        data.members.some(m => m.id === owner && m.active && m.role === 'admin')
+        ? [{ id, owner, revision: watch.revision, intervalMs: watch.intervalMs }] : [])
+    },
+    async execute(job, guard, signal) {
+      const { data } = await load()
+      const entry = data.connectorReleases?.find(r => r.id === job.id)
+      const cfg = entry?.watch
+      if (!watchVault || !cfg || cfg.revision !== job.revision || entry?.owner !== job.owner) conflict()
+      const { sealed, revision, live, binding, ...params } = cfg
+      if (binding !== sourcePin(data, cfg.sources)) deny()
+      const result = await runStage({ tenant, user: job.owner }, {
+        ...params, type: 'stage', version: data.version, id: job.id, mode: 'watch', slot: 'live',
+        revision: live, input: watchVault.readInput(job.id, revision, sealed),
+      }, guard, signal, revision)
+      if (!result.ok) throw new AppError('INVALID_OUTPUT')
+    },
+  })
+  async function releaseView(data: Data) {
+    const rows = data.connectorReleases ?? []
+    const schedule = rows.some(r => r.watch) ? await watch.view() : undefined
+    return rows.map(({ id, owner, last, watch, canary, observation, lastRollback }) => {
+      const timing = schedule?.get(id)
+      const { sealed: _input, binding: _binding, ...settings } = watch ?? { sealed: '', binding: '' }
+      return { id, owner, last, lastRollback, ...(watch && { watch: settings }),
+        ...(watch && timing?.revision === watch.revision && { schedule: timing }),
+        ...(observation && { observation: { successes: observation.successes, minSuccess: observation.minSuccess } }),
+        ...(canary && { canary: { revision: canary.revision, percent: canary.percent, successes: canary.successes,
+          minSuccess: canary.minSuccess } }) }
+    })
+  }
+
+  async function manageStage(who: Principal, payload: object & Record<'type', unknown>,
+    guard?: () => Promise<void>, signal = AbortSignal.timeout(55000)) {
+    if (payload.type === 'stopStage') {
+      const cmd = valid(stopCommand, payload)
+      const version = await write(who, (data, user) => {
+        if (user.role !== 'admin') deny()
+        const entry = data.connectorReleases?.find(item => item.id === cmd.id)
+        if (cmd.version !== data.version || !entry) conflict()
+        stopRelease(entry)
+        record(data, user.id, 'connectorStop', cmd.id)
+      }, guard)
+      return { ok: true, version }
+    }
+    if (payload.type === 'stagePreview') {
+      const { version: expected, type: _type, ...raw } = payload as Record<string, unknown>
+      const input = valid(stagingPreview, raw)
+      const check = async () => {
+        signal.throwIfAborted()
+        await guard?.()
+        const { data } = await load()
+        if (access(data, who).role !== 'admin' || access(data, { tenant, user: input.user }).role !== 'member') deny()
+        if (data.version !== expected) conflict()
+        requireRunning(data)
+        return data
+      }
+      const snapshot = await check()
+      const { plan: _plan, ...report } = await control.stagePreview(snapshot, input, signal, async () => { await check() })
+      await check()
+      return { ...report, version: expected }
+    }
+    return runStage(who, valid(stageCommand, payload), guard, signal)
+  }
+
+  async function runStage(who: Principal, cmd: StageCommand, guard: (() => Promise<void>) | undefined,
+    signal: AbortSignal, generation?: string) {
+    const { id, slot, revision, user, input, sources, demoChange, percent, minSuccess, mode } = cmd
+    const employee = { tenant, user }
+    const select = (data: Data) => control.view(data).connectorVault?.find(row => row.id === id)
+    const check = async () => {
+      signal.throwIfAborted()
+      await guard?.()
+      const { data } = await load()
+      if (!watchVault || access(data, who).role !== 'admin' || access(data, employee).role !== 'member') deny()
+      if (!generation && data.version !== cmd.version) conflict()
+      requireRunning(data)
+      const row = select(data)?.[slot]
+      if (!row || row.revision !== revision) conflict()
+      if (slot === 'live') {
+        const binding = runtime(data).plans.get('connector-' + id)
+        if (!binding || binding.apps.length !== 1 || activeHttp(data, employee, binding.apps[0]).row.id !== id) deny()
+        await allowDestinations(employee, binding.apps, signal)
+      }
+      return data
+    }
+    if (mode === 'watch' && !options.demoConnectors && cmd.intervalMs < 60000) throw new AppError('INVALID_INPUT')
+    const snapshot = await check()
+    const prior = snapshot.connectorReleases?.find(r => r.id === id)
+    if (!generation && (prior?.canary || prior?.observation) && mode !== 'inspect') conflict()
+    const saved = select(snapshot)!
+    const main = runtime(snapshot).plans.get('connector-' + id)
+    const target = { id, slot, revision, user, input, sources, demoChange }
+    const trial = await control.stage(snapshot, target, signal, async () => { await check() })
+    const report: StageReport = { at: Date.now(), slot, count: trial.count, repairs: trial.repairs,
+      status: !trial.ok ? 'blocked' : trial.repairs.length ? 'drift' : 'healthy', code: trial.code }
+    const history = trial.ok && main && main.apps.length === 1
+      ? await replay(snapshot, main, trial.plan, signal) : undefined
+    report.history = history
+    if (history?.status === 'failed') {
+      report.status = 'blocked'
+      report.code = 'REGRESSION_FAILED'
+    }
+    const wantsCanary = mode === 'canary' || cmd.autoCanary
+    if (trial.ok && trial.repairs.length && wantsCanary && report.status !== 'blocked') {
+      if (saved.draft || history?.status !== 'passed') {
+        report.code = saved.draft ? 'DRAFT_EXISTS' : 'NO_HISTORY'
+        report.status = 'blocked'
+      }
+    }
+    await check()
+    // Heartbeats belong to the lease journal. An unchanged probe must not
+    // invalidate an administrator's open form or an employee's pending review.
+    if (generation && prior) {
+      const unchanged = isDeepStrictEqual({ ...prior.last, at: 0 }, JSON.parse(JSON.stringify({ ...report, at: 0 })))
+      const observing = prior.canary && report.status === 'drift' &&
+        JSON.stringify(report.repairs) === JSON.stringify(prior.canary.changes)
+      if (unchanged || observing || (prior.observation && report.status === 'healthy'))
+        return { ok: report.status !== 'blocked', result: report, rounds: trial.rounds, history, version: snapshot.version }
+    }
+    const version = await write(who, (data, actor) => {
+      if (actor.role !== 'admin' || access(data, employee).role !== 'member') deny()
+      requireRunning(data)
+      const rows = data.connectorReleases ??= []
+      const existing = rows.find(r => r.id === id)
+      const stored = select(data)
+      if ((!generation && data.version !== cmd.version) || !stored || stored[slot]?.revision !== revision ||
+          (generation && (existing?.watch?.revision !== generation || existing.owner !== who.user))) conflict()
+      record(data, actor.id, mode === 'watch' && !generation ? 'connectorWatch' : 'connectorStage', id)
+      if (mode === 'inspect' && (existing?.canary || existing?.observation || existing?.watch)) return
+      const item: ConnectorRelease = existing ?? { id, owner: actor.id, last: report }
+      if (!existing) rows.push(item)
+      if (mode === 'watch' && !generation) {
+        if (!watchVault) deny()
+        const key = randomUUID()
+        item.owner = actor.id
+        item.watch = { revision: key, live: revision, user, sources, demoChange,
+          intervalMs: cmd.intervalMs, autoCanary: cmd.autoCanary, percent, minSuccess,
+          binding: sourcePin(data, sources), sealed: watchVault.sealInput(id, key, input) }
+      }
+      if (item.observation) {
+        // Staging drifting again is not proof that production failed.
+        // Surface the alert but never stack an unverified second release.
+        if (report.status !== 'healthy') item.last = report
+        return
+      }
+      if (item.canary) {
+        // A second change or failed probe during the observation period removes
+        // the overlay. Keep the proven stable release and require fresh consent.
+        if (report.status !== 'drift' || JSON.stringify(report.repairs) !== JSON.stringify(item.canary.changes)) {
+          item.last = report
+          cancelCandidate(data, item, report.code ?? 'PROBE_CHANGED')
+        }
+        return
+      }
+      item.last = report
+      if (report.status !== 'drift') return
+      if (mode === 'repair') {
+        if (slot === 'live' && stored.draft) conflict()
+        saveRepair(data, actor, id, stored[slot]!.config, trial.plan)
+        report.status = 'repaired'
+      } else if (wantsCanary) {
+        if (!main || main.revision !== revision || stored.draft || data.version !== snapshot.version) conflict()
+        const candidate = propose(data, main, employee, report.repairs, percent, minSuccess)
+        item.canary = candidate
+        item.owner = actor.id
+        report.status = 'canary'
+        record(data, actor.id, 'connectorCanary', id, { percent, revision: candidate.release })
+      }
+    }, guard, { signal })
+    return { ok: report.status !== 'blocked', version, rounds: trial.rounds, result: report, history }
+  }
+
+  async function replay(data: Data, main: HttpBinding, plan: HttpPlan, signal: AbortSignal): Promise<HistoryReport> {
+    const [app] = main.apps
+    if (!main.plan.review && !plan.review) {
+      const release = data.studio.installed.find(i => i.id === app)?.release
+      if (release) return regressQueries(data.runs, main, release.revision, plan)
+    }
+    return regressConnector({ tenant, id: main.id, app, plan, baseline: main.plan,
+      approvals: data.approvals, writes, signal,
+      resolve: (who, target) => flowHttp(data, who, main.id, target),
+      authorize: (who, apps, key) => {
+        requireSourceKey(data, key, who.user, app)
+        return allowDestinations(who, apps, signal)
+      },
+    })
+  }
+  function saveRepair(data: Data, actor: ConsoleMember, id: string, config: Record<string, unknown>, plan: HttpPlan) {
+    const cmd = valid(connectorCommand, { type: 'draft', version: data.version, id, config: { ...config, plan } })
+    if (cmd.type !== 'draft') deny()
+    changeConnector(data, actor, cmd)
+  }
+  function propose(data: Data, main: HttpBinding, who: Principal, changes: Candidate['changes'],
+    percent: number, minSuccess: number): Candidate {
+    const [app] = main.apps
+    const { release } = activeHttp(data, who, app)
+    const uses = data.studio.installed.filter(i => [i.release, i.canary].some(r =>
+      r?.grants.some(g => g.id === 'connector-' + main.id)))
+    if (uses.length !== 1 || uses[0].id !== app || uses[0].canary || !changes.length) conflict()
+    applyPaths(main.plan, changes, true)
+    const targets = main.plan.review?.after ? destinationApps(main.plan.review.after).map(name => {
+      const pin = flowHttp(data, who, main.id, name)
+      return { id: pin.row.id, app: name, revision: pin.row.revision, release: pin.release }
+    }) : []
+    return { revision: randomUUID(), live: main.revision, app, release, changes,
+      percent, minSuccess, targets, successes: 0, samples: [] }
+  }
+  function validCandidate(data: Data, item: ConnectorRelease, candidate: Candidate) {
+    if (!data.members.some(m => m.id === item.owner && m.role === 'admin' && m.active)) return false
+    const { plans } = runtime(data)
+    const targets = [...candidate.targets, { id: item.id, app: candidate.app, release: candidate.release, revision: candidate.live }]
+    return targets.every(target => {
+      const install = data.studio.installed.find(row => row.id === target.app)
+      return !install?.canary && install?.release?.revision === target.release &&
+        data.apps.some(a => a.id === target.app && a.enabled) && current(data, install, install.release) &&
+        plans.get('connector-' + target.id)?.revision === target.revision
+    })
+  }
+  function cancelCandidate(data: Data, item: ConnectorRelease, reason: string) {
+    if (!item.canary) return
+    record(data, item.owner, 'connectorRevert', item.id, { revision: item.canary.release })
+    stopRelease(item, reason)
+  }
+  // A sample is a complete, distinct request. For workflows with side effects
+  // it is counted only after the last approved stage's receipt is durable.
+  function observeCandidate(data: Data, id: string, revision: string, requestId: string, success: boolean) {
+    const item = data.connectorReleases?.find(row => row.id === id)
+    if (item?.observation?.revision === revision)
+      return observePromotion(data, item, item.observation, requestId, success)
+    const candidate = item?.canary
+    if (!item || !candidate || candidate.revision !== revision) return
+    if (!success || !validCandidate(data, item, candidate))
+      return cancelCandidate(data, item, success ? 'RELEASE_CHANGED' : 'CANARY_FAILED')
+    const sample = createHash('sha256').update(requestId).digest('hex')
+    if (candidate.samples.length < candidate.minSuccess && !candidate.samples.includes(sample)) {
+      candidate.samples.push(sample)
+      candidate.successes++
+    }
+    if (candidate.successes < candidate.minSuccess || data.approvals.some(task =>
+      task.flow?.connector === id && (task.status === 'pending' ||
+      (task.status === 'approved' && task.execution && resumable(task.execution))))) return
+    // Activation is prepared in isolation. A failed activation must never
+    // erase the employee's successful transaction or leave a partial grant.
+    try {
+      const copy = structuredClone(data)
+      const actor = access(copy, { tenant, user: item.owner })
+      const stored = control.view(copy).connectorVault?.find(row => row.id === id)
+      if (!stored?.live || stored.draft || stored.live.revision !== candidate.live) conflict()
+      const plan = runtime(copy).plans.get('connector-' + id)!.plan
+      saveRepair(copy, actor, id, stored.live.config, applyPaths(plan, candidate.changes))
+      changeConnector(copy, actor, { type: 'publish', id, version: copy.version, activate: true })
+      const activated = control.view(copy).connectorVault?.find(row => row.id === id)?.live
+      if (!activated) conflict()
+      data.connectorVault = copy.connectorVault
+      control.invalidate(data)
+      data.studio = copy.studio
+      data.events = copy.events
+      if (item.watch) item.watch.live = activated.revision
+      delete item.canary
+      item.observation = { ...candidate, revision: randomUUID(), live: activated.revision,
+        release: data.version + 1, successes: 0, samples: [] }
+      item.last = { ...item.last, at: Date.now(), status: 'promoted', code: undefined }
+      record(data, item.owner, 'connectorPromote', id, { revision: data.version + 1 })
+    } catch { cancelCandidate(data, item, 'ACTIVATION_BLOCKED') }
+  }
+  function observePromotion(data: Data, item: ConnectorRelease, observation: Candidate, requestId: string, success: boolean) {
+    if (success) {
+      const key = createHash('sha256').update(requestId).digest('hex')
+      if (!observation.samples.includes(key)) observation.samples.push(key)
+      observation.successes = observation.samples.length
+      if (observation.successes >= observation.minSuccess) delete item.observation
+      return
+    }
+    try {
+      // Never abandon a pending business approval, or silently replace a newer
+      // release, operator draft or unrelated grant to restore an old revision.
+      if (!validCandidate(data, item, observation) || data.approvals.some(task =>
+        task.flow?.connector === item.id && task.status === 'pending')) conflict()
+      const copy = structuredClone(data)
+      const actor = access(copy, { tenant, user: item.owner })
+      changeConnector(copy, actor, { type: 'rollback', id: item.id, version: copy.version, activate: true })
+      const restored = control.view(copy).connectorVault?.find(row => row.id === item.id)?.live
+      if (!restored) conflict()
+      data.connectorVault = copy.connectorVault
+      control.invalidate(data)
+      data.studio = copy.studio
+      data.events = copy.events
+      if (item.watch) item.watch.live = restored.revision
+      stopRelease(item, 'POST_RELEASE_FAILED')
+      record(data, actor.id, 'connectorRevert', item.id, { revision: observation.release })
+    } catch {
+      delete item.observation
+      if (item.watch) item.watch.autoCanary = false
+      item.last = { ...item.last, status: 'blocked', code: 'ROLLBACK_BLOCKED', at: Date.now() }
+      record(data, item.owner, 'connectorStop', item.id, { revision: observation.release })
+    }
   }
   const vectors = createLibraryVectors(options.vectors)
   const hooks = webhookCenter(tenant, store, options.webhooks, options.localWebhookReceiver)
@@ -581,6 +907,15 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         const { raw, data } = await load()
         run?.signal.throwIfAborted()
         apply(data)
+        for (const entry of data.connectorReleases ?? []) {
+          const active = entry.canary ?? entry.observation
+          if ((active && !validCandidate(data, entry, active)) || (entry.watch &&
+            (!data.members.some(m => m.active && m.id === entry.owner && m.role === 'admin') ||
+              !data.members.some(m => m.active && m.id === entry.watch?.user && m.role === 'member')))) {
+            stopRelease(entry)
+            record(data, entry.owner, 'connectorStop', entry.id)
+          }
+        }
         data.version++
         const next = JSON.stringify(valid(state, data))
         if (checkpoint && !claimed) {
@@ -678,7 +1013,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       apps: totals(data),
       runs: role === 'admin' || role === 'auditor' ? data.runs : undefined,
       connectors: role === 'admin' ? runtime(data).connectors.catalog : undefined,
-      ...(role === 'admin' && { ...control.view(data), connectorDocumentOrigins: [...connectorDocumentOrigins] }),
+      ...(role === 'admin' && { ...control.view(data), connectorReleases: await releaseView(data), connectorDocumentOrigins: [...connectorDocumentOrigins] }),
       ...(role === 'admin' && data.connectorVault && { connectorWrites: (await writes.view()).filter(order => !order.parent) }),
       library: role === 'admin' ? { ...data.library, vectors: vectors.info } : undefined,
       ...(hooks.enabled && role === 'admin' ? { webhooks: await hooks.view(data.webhooks) } : {}),
@@ -694,6 +1029,10 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     }
   }
   async function manageConnector(who: Principal, payload: unknown, guard?: () => Promise<void>, signal?: AbortSignal) {
+    if (payload && typeof payload === 'object' && 'type' in payload) {
+      if (payload.type === 'stage' || payload.type === 'stagePreview' || payload.type === 'stopStage')
+        return manageStage(who, payload, guard, signal)
+    }
     const cmd = valid(connectorCommand, payload)
     if (cmd.type === 'reviewWrite') {
       const checkAdmin = async () => {
@@ -870,6 +1209,12 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     // Never publish an app draft, revive a withdrawn release or silently replace a canary.
     if (activate && affected.some(item => item.canary || !item.release || !current(data, item, item.release))) conflict()
     control.change(data, cmd, user.id)
+    // New credentials, grants and plans always need a fresh staging authorization.
+    const release = data.connectorReleases?.find(item => item.id === cmd.id)
+    if (release && (cmd.type === 'publish' || cmd.type === 'disable' || cmd.type === 'rollback' ||
+        (cmd.type === 'draft' && (release.canary || release.observation)))) stopRelease(release)
+    if (!data.connectorVault?.some(row => row.id === cmd.id) && release)
+      data.connectorReleases = data.connectorReleases?.filter(item => item !== release)
     const actions = {
       draft: 'connectorDraft', publish: 'connectorPublish', rollback: 'connectorRollback',
       disable: 'connectorDisable', discard: 'connectorDiscard',
@@ -1790,6 +2135,15 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       if (!request.confirmReview || !request.expectedRevision || request.checkpoint) throw new AppError('INVALID_INPUT')
       activeHttp(data, p, request.id)
     } else if (request.confirmReview) throw new AppError('INVALID_INPUT')
+    const lane = http && data.connectorReleases?.find(r => r.id === http.id)
+    const candidate = lane?.canary && !request.checkpoint && http?.plan.request.method === 'GET' &&
+      lane.canary.app === request.id && lane.canary.release === active.revision &&
+      bucket(tenant, request.id, p.user) < lane.canary.percent && validCandidate(data, lane, lane.canary)
+      ? lane.canary : undefined
+    const observation = !candidate && lane?.observation && !request.checkpoint &&
+      lane.observation.app === request.id && lane.observation.release === active.revision &&
+      validCandidate(data, lane, lane.observation) ? lane.observation : undefined
+    const sample = candidate ?? observation
     const protectedKnowledge = studio.knowledgeSource(active.steps, request.id, active.knowledgePin)?.knowledge
     const usesLibrary = active.steps.some(step => step.kind === 'subflow'
       ? step.steps.some(s => s.kind === 'retrieve' && s.source === 'library')
@@ -1804,6 +2158,10 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     if (request.checkpoint !== 'status' && reviewing && data.approvals.some(a => a.id === request.requestId)) conflict()
     // Brief revocations must still interrupt slow calls even if access was restored by the next check.
     const ensureCurrent = (next: Data) => {
+      if (candidate && http) {
+        const entry = next.connectorReleases?.find(r => r.id === http.id)
+        if (entry?.canary?.revision !== candidate.revision || !validCandidate(next, entry, candidate)) conflict()
+      }
       if (usesLibrary && next.library.revision !== data.library.revision) deny()
       const nextCenter = modelsFor(next)
       const selected = nextCenter.select(next.models, request.id)
@@ -1838,7 +2196,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     control.observe(p, (nodeId, trace) => {
       if (http) reports = trace
       log.http(nodeId, trace)
-    })
+    }, candidate && http ? { id: http.id, revision: http.revision, plan: applyPaths(http.plan, candidate.changes, true) } : undefined)
     try {
       const result = await studio.bind(data.studio).run(active.steps, request, p, check, signal, false, meter?.execute,
         { library: libraryIndex(tenant, data.library, vectors, check, signal), log, checkpoint,
@@ -1858,6 +2216,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       // Approval is part of the same CAS as the completed run. Checkpoints,
       // previews and connector probes cannot submit a batch for review.
       const batch = http?.plan.request.method === 'GET' ? httpBatch(http, reports, result.output) : undefined
+      if (candidate && http && !completeTrace(reports, http.plan)) throw new AppError('INSUFFICIENT_EVIDENCE')
       const sendForReview = !!(review && batch?.count && !batch.skippedErrors)
       const submit = result.reviewing || sendForReview
       let execution: Continuation | undefined
@@ -1883,10 +2242,13 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
               `应用 ${request.id} · 版本 ${active.revision} · 结果复核`,
             ...(review && credential && { sourceKey: writeKeys.get(p) }),
             ...(review && batch && http && { flow: { revision: active.revision, connector: http.id, count: batch.count,
+              signature: historySignature(http.plan), ...(sample && { canary: sample.revision }),
               references: batch.references, filtered: batch.filtered, omitted: batch.omitted } }),
           })
           record(next, user.id, 'submit', request.requestId)
         }
+        if (sample && http && !execution && completeTrace(reports, http.plan))
+          observeCandidate(next, http.id, sample.revision, request.requestId, true)
         record(next, user.id, 'run', request.id, { revision: active.revision, ...(credential && { keyId: credential.id }) })
       }, result.recheckEvidence ?? checkSession, { signal, checkpoint })
       // Once the tenant commit succeeds never fall through to failure diagnostics.
@@ -1913,6 +2275,9 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       try {
         const aborted = signal.aborted
         await commitSnapshot(after => {
+          if (sample && http && reports?.length && (candidate || reports.some(t =>
+            t.failure === 'response' || t.failure === 'transport' || (t.httpStatus ?? 0) >= 500)))
+            observeCandidate(after, http.id, sample.revision, request.requestId, false)
           log.commit(after.runs, { error, aborted }, checkpoint?.progress())
           hooks.enqueue(after, after.runs[0])
         }, undefined, aborted ? undefined : { signal })
@@ -1959,7 +2324,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       await active
     }
   }
-  return Object.freeze({ tenant, queueScope, startFlowRecovery: auto.start, recoverFlows: auto.tick,
+  return Object.freeze({ tenant, queueScope, startConnectorWatch: watch.start, pollConnectorWatch: watch.tick,
+    startFlowRecovery: auto.start, recoverFlows: auto.tick,
     recoveryEnabled: !!options.studio?.recovery, startWebhooks, receiveWebhook, flushWebhooks, bootstrap, inspect, sharedTemplates, view, apply, submit, decision, grant, reserve, settle, runStudio, runPublished, manageApiKey, manageModel, manageConnector, generateConnector, inspectHttp, runWithApiKey, evaluate })
 }
 export type EnterpriseConsole = ReturnType<typeof createEnterpriseConsole>

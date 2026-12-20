@@ -27,6 +27,18 @@ export function provision(settings, port, appPort, sessions = freshSessions(sett
   }
   save('postgres', hex())
   save('workflow', hex())
+  // Keep the parent 0700. Only this subdirectory is mounted read-only for
+  // the unprivileged Studio container, so replacement by rename stays visible.
+  mkdirSync(dir + '/staging', { mode: 0o755 })
+  chmodSync(dir + '/staging', 0o755)
+  const data = settings.mode === 'local' ? sessions.resources : sessions
+  if (data?.modelManagement) {
+    sessions = structuredClone(sessions)
+    const resources = settings.mode === 'local' ? sessions.resources : sessions
+    save('staging/credentials.json', JSON.stringify(resources.stagingCredentials ?? [], null, 2))
+    delete resources.stagingCredentials
+    settings = { ...settings, stagingFile: true }
+  }
   save('sessions.json', JSON.stringify(sessions, null, 2), settings.mode === 'local' ? 0o444 : 0o644)
   save('settings.json', JSON.stringify(settings, null, 2))
   save('config.env', ['COMPOSE_PROJECT_NAME=dsh-' + hex().slice(0, 12), 'DSH_ADMIN_PORT=' + port,

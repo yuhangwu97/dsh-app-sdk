@@ -55,21 +55,28 @@ export function httpOperations(demo: boolean, submit: SubmitWrite) {
   // The callback sees counters and closed diagnostics, never query or record values.
   type Report = NonNullable<HttpPlanContext['trace']>
   const observers = new WeakMap<Principal, (nodeId: string, reports: Report) => void>()
-  function observe(principal: Principal, collect: (nodeId: string, reports: Report) => void) {
+  // A release candidate is scoped to this one authenticated invocation. It
+  // cannot change credentials, origins, identity, authorizers or write plans.
+  const candidates = new WeakMap<Principal, Pick<HttpBinding, 'id' | 'revision' | 'plan'>>()
+  function observe(principal: Principal, collect: (nodeId: string, reports: Report) => void,
+    candidate?: Pick<HttpBinding, 'id' | 'revision' | 'plan'>) {
     observers.set(principal, collect)
+    if (candidate) candidates.set(principal, candidate)
   }
   const receipts = new Map<string, unknown>()
   async function run(row: HttpBinding, principal: Principal, app: string, input: string,
     signal: AbortSignal, checkAccess: () => Promise<void>, write?: HttpPlanContext['write'], trace?: HttpPlanContext['trace'],
-    debugStep?: number) {
+    debugStep?: number, demoChange = false) {
     const values = httpInput(row, principal, app, input, debugStep)
     const identity = { tenantId: principal.tenant, employeeId: principal.user }
-    const simulate: NonNullable<HttpPlanContext['demo']> = ({ step, params, operation, path }) => {
+    const simulate: NonNullable<HttpPlanContext['demo']> = ({ step, params, operation, path, index }) => {
+      const moved = demoChange && !write && index === 0
+      const single = (data: unknown) => moved ? { result: data } : { data }
       if (step === 'receipt') return write && receipts.get(write.idempotencyKey)
       if (!write && !operation.list && path.endsWith('/current-plan'))
-        return { data: { ...identity, id: 'P42', planId: 'P42' } }
+        return single({ ...identity, id: 'P42', planId: 'P42' })
       if (!write && !operation.list && path.endsWith('/current-customer'))
-        return { data: { ...identity, id: 'C42', customerId: 'C42' } }
+        return single({ ...identity, id: 'C42', customerId: 'C42' })
       if (write) {
         const { runId, idempotencyKey } = write
         const data = { ...identity, id: (operation.method === 'POST' ? undefined : values.id) ?? 'B-' + runId.slice(-8), status: 'accepted',
@@ -88,10 +95,10 @@ export function httpOperations(demo: boolean, submit: SubmitWrite) {
       }))
       const matches = items.filter(item => (!params.status || item.status === params.status) &&
         (!params.priority || item.priority === params.priority))
-      if (operation.list) return { data: { records: matches } }
+      if (operation.list) return moved ? { items: matches } : { data: { records: matches } }
       const id = params.id ?? values.id
       const record = id ? matches.find(item => item.id === String(id)) : matches[0]
-      return { data: record ?? (id && matches.length ? { ...matches[0], id } : undefined) }
+      return single(record ?? (id && matches.length ? { ...matches[0], id } : undefined))
     }
     await checkAccess()
     signal.throwIfAborted()
@@ -151,7 +158,10 @@ export function httpOperations(demo: boolean, submit: SubmitWrite) {
         }
         const reports = trace ?? []
         if (!probe) observers.get(principal)?.(ctx.nodeId, reports)
-        const data = await run(row, principal, app, input, signal, checkAccess, undefined, reports, debugStep).catch(error => {
+        const candidate = !probe && candidates.get(principal)
+        const target = candidate && candidate.id === id && candidate.revision === revision
+          ? { ...row, plan: candidate.plan } : row
+        const data = await run(target, principal, app, input, signal, checkAccess, undefined, reports, debugStep).catch(error => {
           if (trace?.length && error instanceof AppError) throw new ProbeStepError(error,
             trace.find(t => t.failed)?.step ?? trace.at(-1)!.step,
             debugStep || trace.some(t => t.responseDrift) ? trace : undefined)

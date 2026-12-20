@@ -48,20 +48,24 @@ export function modelProvider({ id, name, model, rates }) {
 
 // tenants: [{ tenant, name, store, studio, providers }]. Bootstrap each tenant once at provisioning time.
 // authenticate(token, signal) must look up the current session. allow must check the app entitlement.
-// An external directory can supply allowReviewer(principal, signal) for unattended approval recovery.
+// An external directory can supply allowReviewer(principal, signal) to recheck
+// reviewers during recovery and administrators during unattended connector probes.
 export function createStudioHost({
   tenants, origin, sso, authenticate = sso?.authenticate, allow, allowReviewer, publishOrigin, authenticateApp = sso?.authenticateApp, embedOrigins,
 }) {
   if (typeof allow !== 'function' || (allowReviewer !== undefined && typeof allowReviewer !== 'function'))
     throw new AppError('INVALID_INPUT')
   const slots = tenants.map(({ name, tenant, store, studio, providers, billing, apiKeys, templateRecipients,
-    vectors, webhooks, schedules, queue: config, connectors, connectorSources, demoConnectors, localWebhookReceiver, modelManagement }) => {
+    vectors, webhooks, schedules, queue: config, connectors, connectorSources, connectorStagingSources,
+    demoConnectors, localWebhookReceiver, modelManagement }) => {
     const instance = createEnterpriseConsole({ tenant, store, studio, providers, apiKeys, modelManagement, connectorAllow: allow,
-      templateRecipients, vectors, webhooks, connectors, connectorSources, demoConnectors, localWebhookReceiver })
+      templateRecipients, vectors, webhooks, connectors, connectorSources, connectorStagingSources,
+      demoConnectors, localWebhookReceiver })
     const onError = error => console.error('Studio worker', tenant, error.code)
     const scheduler = schedules === true ? createStudioScheduler({ console: instance, store, allow, onError }) : undefined
     const queue = config === undefined ? undefined : createStudioQueue({ console: instance, store, config, allow, onError })
-    return { name, console: instance, billing, scheduler, queue, notify: !!webhooks?.targets?.length, onError }
+    const watch = demoConnectors === true || !!connectorStagingSources?.grants?.length
+    return { name, console: instance, billing, scheduler, queue, watch, notify: !!webhooks?.targets?.length, onError }
   })
   let running = false
   function startWorkers() {
@@ -71,6 +75,7 @@ export function createStudioHost({
       slot.scheduler?.start(),
       slot.queue?.start(),
       slot.console.startFlowRecovery(slot.onError, allowReviewer),
+      slot.watch && slot.console.startConnectorWatch(slot.onError, allowReviewer),
       slot.notify && slot.console.startWebhooks(slot.onError),
     ]).filter(Boolean)
     return async () => {

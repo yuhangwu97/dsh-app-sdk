@@ -76,9 +76,9 @@ export function createConnectorVault(tenant: string, master: string) {
   // Follow shared-sso's key separation and model-catalog's authenticated envelope.
   const root = Buffer.from(master, 'hex')
   const key = createHmac('sha256', root).update(JSON.stringify(['studio.connector-vault.v1', tenant])).digest()
-  const aad = (name: string, slot: Slot) => Buffer.from(JSON.stringify([tenant, name, slot]))
+  const aad = (name: string, slot: Slot | 'watch') => Buffer.from(JSON.stringify([tenant, name, slot]))
 
-  function seal(name: string, slot: Slot, snapshot: Snapshot) {
+  function seal(name: string, slot: Slot | 'watch', snapshot: Snapshot) {
     const raw = JSON.stringify(snapshot)
     if (Buffer.byteLength(raw) > maxBytes) throw new AppError('QUOTA_EXCEEDED')
     const nonce = randomBytes(12)
@@ -88,7 +88,7 @@ export function createConnectorVault(tenant: string, master: string) {
     return Buffer.concat([nonce, cipher.getAuthTag(), body]).toString('base64')
   }
 
-  function open(name: string, slot: Slot, encoded: string): Snapshot {
+  function open(name: string, slot: Slot | 'watch', encoded: string): Snapshot {
     try {
       const bytes = Buffer.from(encoded, 'base64')
       if (bytes.toString('base64') !== encoded) invalid()
@@ -193,5 +193,15 @@ export function createConnectorVault(tenant: string, master: string) {
     return next.data
   }
 
-  return { view, active, pending, apply }
+  // A scheduled staging input may include a private test record identifier.
+  // Bind it to the exact monitor generation, separately from any release slot.
+  function sealInput(id: string, generation: string, input: string) {
+    return seal(id, 'watch', { config: {}, revision: generation, token: input, actor: 'system', time: Date.now() })
+  }
+  function readInput(id: string, generation: string, value: string) {
+    const saved = open(id, 'watch', value)
+    if (saved.revision !== generation) conflict()
+    return saved.token
+  }
+  return { view, active, pending, apply, sealInput, readInput }
 }

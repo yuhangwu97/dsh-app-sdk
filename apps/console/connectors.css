@@ -125,3 +125,23 @@
 .hd .hd-stage-head strong{color:#78531b}
 .hd .hd-outline.hd-graph.hd-staged{max-height:min(68vh,570px)}
 .hd .hd-staged .hd-review-note,.hd .hd-staged .hd-review-kind{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+
+/* The same staging panel serves the unsaved canvas and the release list. */
+.cx-stage{width:min(94vw,680px)}
+.cx-stage .cx-header{flex-wrap:wrap}
+.cx-stage h2{font-size:19px;overflow-wrap:anywhere}
+.cx-stage [hidden]{display:none!important}
+.cx-stage .cx-live-controls,.cx-stage-body,.cx-stage-options,.cx-stage-report,.cx-stage-state{display:grid;gap:10px;min-width:0}
+.cx-stage .field,.cx-stage .cx-live-form-grid{margin:0}
+.cx-stage .cx-live-controls{margin-top:16px}
+.cx-stage-sources,.cx-stage-modes{display:grid;gap:12px}
+.cx-stage-sources,.cx-stage-state,.cx-stage-report{padding:12px;border-radius:10px;background:#eff7f4;overflow-wrap:anywhere;font-size:13px;line-height:1.5}
+.cx-stage-state{gap:3px;color:#10533e}
+.cx-stage-report{margin-top:16px;gap:5px}
+.cx-stage-report:empty{display:none}
+.cx-stage .error,.cx-stage-alert{color:#98352c}
+.cx-stage-alert{background:#fff2eb}
+.cx-stage-options{padding:12px;background:#f6f8f8;border-radius:8px}
+.cx-stage .cx-tools{justify-content:end;margin-top:6px}
+.cx-stage .cx-revoke{justify-self:start;color:#97352f}
+.cx-http .cx-header>.actions{flex-wrap:wrap}

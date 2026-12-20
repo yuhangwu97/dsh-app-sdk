@@ -2,6 +2,7 @@ import { routeSummary, serviceFields } from './http-services.js'
 import { openHttpAssist } from './http-assist.js'
 import { authFields, authLabel } from './http-auth.js'
 import { pendingActions, actionCredentials, writeApplication, sandboxReport } from './http-bundle.js'
+import { httpStaging } from './http-staging.js'
 import { openHttpDebug } from './http-debug.js'
 import { httpDialogue } from './http-dialogue.js'
 import { httpDesigner } from './http-designer.js'
@@ -47,9 +48,12 @@ const manageErrors = {
 }
 
 export function sameConnectorContext(before, after) {
-  const snapshot = ({ tenant, actor, role, members, policy, apps, studio, connectors, connectorVault, connectorHosts, connectorDocumentOrigins, connectorSources, connectorIssuers }) =>
+  const snapshot = ({ tenant, actor, role, members, policy, apps, studio, connectors, connectorVault, connectorHosts, connectorDocumentOrigins, connectorSources, connectorIssuers, connectorStagingSources, connectorReleases }) =>
     JSON.stringify([tenant, actor, role, members, policy, apps.map(({ held, spent, ...app }) => app),
-      studio, connectors, connectorVault, connectorHosts, connectorDocumentOrigins, connectorSources, connectorIssuers])
+      studio, connectors, connectorVault, connectorHosts, connectorDocumentOrigins, connectorSources, connectorIssuers, connectorStagingSources,
+      // Ignore changing counters and polling times, but never replace another
+      // administrator's monitor or canary under a stale dialog.
+      connectorReleases?.filter(r => r.watch || r.canary || r.observation).map(r => [r.id, r.owner, r.watch, r.canary?.revision, !!r.observation])])
   return before.role === 'admin' && after.role === 'admin' && snapshot(before) === snapshot(after)
 }
 
@@ -284,20 +288,20 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
       hosts.length ? hint('宿主许可来源 · ' + hosts.join('、')) : hint('宿主尚未配置许可来源。'),
       demo ? node('p', 'hint', http ? '本机演示仅处理合成记录，不发送网络请求。' : demoHint) : undefined,
       field('数据授权范围', mode), userField, idField, roleScope)
-    function draft(mapping) {
+    function draft(mapping, preview = false) {
       const connectorId = id.value.trim()
       if (!/^[a-z][a-z0-9_]{0,47}$/.test(connectorId) || connectorId === 'demo')
         throw Error('连接器 ID 须以小写字母开头，只能包含小写字母、数字和下划线，最多 48 位。')
       if (!saved && state.connectorVault.some(row => row.id === connectorId)) throw Error('此连接器 ID 已存在，请在在线列表中编辑。')
       const title = name.value.trim()
       if (!title) throw Error('请填写连接器名称。')
-      const appIds = values(apps.value)
+      const appIds = values(preview && !apps.value.trim() ? connectorId : apps.value)
       if (!appIds.length || appIds.some(value => !/^[a-zA-Z0-9_-]{1,64}$/.test(value))) throw Error('请填写有效的应用 ID。')
-      const baseURL = base.value.trim()
+      const baseURL = preview ? '' : base.value.trim()
       const origin = originOf(baseURL)
-      if (!/^https:\/\/[^\\\s@?#]+$/.test(baseURL) || !hosts.includes(origin)) throw Error('请填写宿主许可的 HTTPS 地址。')
+      if (!preview && (!/^https:\/\/[^\\\s@?#]+$/.test(baseURL) || !hosts.includes(origin))) throw Error('请填写宿主许可的 HTTPS 地址。')
       const example = origin === demoOrigin
-      if (example && (baseURL !== demoOrigin || !mapping.plan && !['getTicket', 'listTickets'].includes(mapping.operationId)))
+      if (!preview && example && (baseURL !== demoOrigin || !mapping.plan && !['getTicket', 'listTickets'].includes(mapping.operationId)))
         throw Error('请使用 ' + demoOrigin + ' 和内置样例 getTicket 或 listTickets。')
       if (mode.value === 'records' && mapping.plan?.request.method === 'POST')
         throw Error('新建记录没有已有单号，请按成员或部门授权。')
@@ -319,6 +323,9 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
         if (roleIds.length) access.roles = roleIds
         if (departments.length) access.departments = departments
       }
+      // A staging preview reads only the public plan and its access policy.
+      // Production endpoints and every credential control stay untouched.
+      if (preview) return { kind: 'openapi', id: connectorId, name: title, apps: appIds, ...mapping, access }
       const { token: credential, metadata } = auth.read()
       return { type: 'draft', id: connectorId,
         config: { kind: 'openapi', id: connectorId, name: title, apps: appIds, baseURL, ...mapping, access, ...metadata,
@@ -387,6 +394,7 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
         }).finally(() => { controls.disabled = false })
     }
   }
+  const staging = httpStaging({ state, node, button, field, showDialog, manageConnector, designConnector, refresh, flash, probeMember })
   function designHttp(saved, template, focusAuth = false, focusStep, check) {
     const dialog = node('dialog', 'cx-designer cx-http')
     const title = saved ? '编辑 HTTP 连接器' : '新建 HTTP 连接器'
@@ -405,6 +413,15 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
       r.draft?.config.flowOwner === saved.id && !r.live && !r.previous ? [writeApplication(r.draft.config, r.id)] : []) : []
     const writeApps = [...publishedWrites.filter(a => !a.flowOwner || a.flowOwner === saved?.id), ...related, ...drafts]
     const credentials = actionCredentials({ state, node, field, button, drafts })
+    const previewTest = button('测试环境联调', () => {
+      try {
+        const config = live.draft({ plan: editor.read() }, true)
+        staging.preview(config, editor)
+      } catch (error) {
+        message.classList.add('error')
+        message.textContent = error.message
+      }
+    }, 'compact')
     let sandbox
     const rehearse = button('流程沙箱', () => sandbox.panel.scrollIntoView({ block: 'center' }), 'compact')
     function reset() {
@@ -412,6 +429,7 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
       if (!sandbox) return
       const current = editor.snapshot()
       credentials.sync(current)
+      previewTest.hidden = current.request.method !== 'GET'
       rehearse.hidden = !current.review?.after
       sandbox.invalidate(!rehearse.hidden)
     }
@@ -431,7 +449,7 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
     if (check) {
       rerun.onchange = () => { save.textContent = rerun.checked ? '保存并复验' : '保存草稿' }
     }
-    dialog.append(box('sheet', box('cx-header', node('h2', '', title), box('actions', rehearse, jump, close)), controls,
+    dialog.append(box('sheet', box('cx-header', node('h2', '', title), box('actions', previewTest, rehearse, jump, close)), controls,
       box('cx-http-footer', box('', check ? node('label', 'cx-repair-consent', rerun,
         '用 ' + check.user + ' 的原调试参数复验第 ' + check.debugStep + ' 步和上游接口，仅调用 GET，不提审或发布。') : null, message), save)))
     managedSubmit({ dialog, controls, close, submit: save, message,
@@ -755,6 +773,8 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
       const actions = box('cx-actions', button('查看配置差异', () => showDiff(row), 'compact'),
         button(draft ? '编辑草稿' : '编辑配置', () => config.plan ? designHttp(row) : design(row), 'compact'))
       const action = (label, type, cls = 'compact') => button(label, () => liveAction(row, type), cls)
+      if (draft?.config.plan?.request.method === 'GET' || live?.config.plan?.request.method === 'GET')
+        actions.append(button(live ? '联调与灰度' : '测试环境联调', () => staging.open(row), 'compact'))
       if (draft?.config.plan?.request.method === 'GET')
         actions.append(button('逐节点调试', () => openHttpDebug({
           row, state, designConnector, node, button, field, showDialog, manageConnector,
@@ -802,7 +822,7 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
           config.plan ? hint((config.services?.length ? (config.services.length + 1) + ' 个系统 · 独立认证' : authLabel(config)) + ' · ' + (preSteps(config.plan).length + 1) + ' 步') : undefined,
           hint('应用 · ' + config.apps.join('、')),
           ...versions.filter(([slot]) => row[slot]).map(([slot, label]) => hint(label + ' · ' + versionSummary(row[slot]))),
-          previous && draft ? hint('发布或丢弃草稿后可回滚。') : undefined), actions)
+          previous && draft ? hint('发布或丢弃草稿后可回滚。') : undefined), staging.summary(id), actions)
     })
     return node('section', 'panel cx-live', box('cx-intro', box('', node('h2', '', '在线连接器'),
       hint('修改配置后在线发布，写入前需核对审批范围。')),

@@ -1,13 +1,14 @@
 import { createServer, get } from 'node:http'
 import { once } from 'node:events'
 import { createHash, randomBytes } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { readFile, open } from 'node:fs/promises'
+import { constants } from 'node:fs'
 import { Pool } from 'pg'
 import { checkKnowledgeReadiness, createEnterpriseConsole, memoryCheckpointStore, postgresCheckpointStore, postgresConsoleSchema } from '@yuhangwu97/dsh-app-sdk'
 import { createStudioHost } from './studio-host.mjs'
 
 const secret = async key => (await readFile('/run/secrets/' + key, 'utf8')).trim()
-const { tenant, admin, mode, origin, publishOrigin, firstMember } = JSON.parse(await secret('settings'))
+const { tenant, admin, mode, origin, publishOrigin, firstMember, stagingFile } = JSON.parse(await secret('settings'))
 const local = mode === 'local'
 if (!['local','production'].includes(mode) || ![tenant, admin].every(v => /^[a-zA-Z0-9_-]{1,64}$/.test(v)) ||
     origin === publishOrigin || ![origin, publishOrigin].every(value => {
@@ -74,16 +75,31 @@ async function checkModelManagementKey(key) {
     throw Error('Model management requires a separate deployment secret')
 }
 
+async function readStaging() {
+  const file = await open('/run/studio-staging/credentials.json', constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+  try {
+    const meta = await file.stat()
+    if (!meta.isFile() || meta.nlink !== 1 || meta.size > 2 * 1024 * 1024) throw Error()
+    return JSON.parse(await file.readFile('utf8'))
+  } finally { await file.close() }
+}
+
 async function authorization(store) {
+  const keys = JSON.parse(await secret('sessions'))
+  const loadStaging = stagingFile === true ? readStaging : undefined
+  if (loadStaging) {
+    const resources = local ? keys.resources : keys
+    if (!resources || resources.stagingCredentials !== undefined) throw Error()
+    resources.stagingCredentials = await loadStaging()
+  }
   if (!local) {
     const { access } = await import('./studio-access.mjs')
-    const hooks = await access({ tenant, admin, origin, publishOrigin, store, settings: JSON.parse(await secret('sessions')) })
+    const hooks = await access({ tenant, admin, origin, publishOrigin, store, settings: keys, loadStaging })
     if (!['authenticate', 'authenticateApp', 'allow'].every(key => typeof hooks?.[key] === 'function'))
       throw Error('Missing session or authorization adapter')
     await checkModelManagementKey(hooks.modelManagement?.key)
     return hooks
   }
-  const keys = JSON.parse(await secret('sessions'))
   if (![keys.console, keys.app].every(k => /^[a-f0-9]{64}$/.test(k)) || keys.console === keys.app)
     throw Error('Invalid local credentials')
   // A newly configured private instance has scoped real routes and no synthetic fallback.
@@ -91,7 +107,7 @@ async function authorization(store) {
     const { bindResources } = await import('./studio-access.mjs')
     const allowed = new Set(keys.resources.grants.employee)
     const resources = bindResources({ ...keys.resources, tenant, store, recovery: keys.recovery },
-      [keys.console, keys.app, keys.queueKey])
+      [keys.console, keys.app, keys.queueKey], loadStaging)
     await checkModelManagementKey(resources.modelManagement?.key)
     return {
       ...resources,
@@ -148,14 +164,16 @@ async function health(port, url) {
 }
 function host(store, access) {
   const { sso, authenticate, authenticateApp, allow, studio, providers, billing, apiKeys,
-    vectors, webhooks, schedules, queue, connectors, connectorSources, demoConnectors, localWebhookReceiver, modelManagement } = access
+    vectors, webhooks, schedules, queue, connectors, connectorSources, connectorStagingSources,
+    demoConnectors, localWebhookReceiver, modelManagement } = access
   const users = local ? [admin] : access.consoleUsers
   const allowReviewer = access.allowReviewer ?? ((who, signal) =>
     !signal.aborted && who.tenant === tenant && Array.isArray(users) && users.includes(who.user))
   return createStudioHost({
     origin, publishOrigin, sso, authenticate, authenticateApp, allow, allowReviewer,
     tenants: [{ name: tenant, tenant, store, studio, providers, billing, apiKeys, modelManagement,
-      vectors, webhooks, schedules, queue, connectors, connectorSources, demoConnectors, localWebhookReceiver }],
+      vectors, webhooks, schedules, queue, connectors, connectorSources, connectorStagingSources,
+      demoConnectors, localWebhookReceiver }],
   })
 }
 // Only accessible from an operator shell. Keep receipts and identity data off the public routes.

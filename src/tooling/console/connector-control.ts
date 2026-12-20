@@ -5,6 +5,7 @@ import { demoHttpOrigins, isDemoHttpHost, httpPlan, httpResponseEnvelopes, httpS
 import { checkProfileSecret, checkIssuer, oauthRoutes, type OAuthRoute } from './connector-auth.js'
 import { connectionFields, connectorServices, connectorSources, sourceId, type ConnectorSources } from './connector-sources.js'
 import { httpOperations, type HttpBinding, type HttpService, type SubmitWrite } from './connector-http.js'
+import { connectorStaging, stagingTarget, type StagingTarget } from './connector-staging.js'
 import { mappingFields } from '../../connectors/mapped.js'
 import { inspectConnectorApi } from '../../connectors/openapi.js'
 import { connectorAccess, connectorPolicy } from './connector-policy.js'
@@ -29,6 +30,11 @@ const config = z.union([z.strictObject({ ...core, ...mappingFields }), z.strictO
   const services = row.services ?? []
   return slots.size === services.length && services.every(service => slots.has(service.id))
 })])
+// A preview may carry the same public HTTP plan as a draft but no token
+// fields, credential values, write operations or release identifiers.
+export const stagingPreview = stagingTarget.omit({ id: true, slot: true, revision: true })
+  .extend({ config, reverify: z.literal(true).optional() })
+  .refine(value => 'plan' in value.config && value.config.plan.request.method === 'GET')
 const [demoOrigin] = demoHttpOrigins
 const subject = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
 const command = { id: connectorFields.id, version: z.int().positive() }
@@ -66,7 +72,7 @@ type Version = { config: Record<string, unknown>; token: string; serviceTokens?:
 
 export function connectorControl(tenant: string, options: {
   studio?: StudioOptions; connectors?: readonly StudioConnectorBinding[]; demoConnectors?: boolean
-  connectorDemoKey?: string; connectorSources?: ConnectorSources; modelManagement?: { key: string; connectorOrigins?: readonly string[]; connectorIssuers?: readonly OAuthRoute[] }
+  connectorDemoKey?: string; connectorSources?: ConnectorSources; connectorStagingSources?: ConnectorSources; modelManagement?: { key: string; connectorOrigins?: readonly string[]; connectorIssuers?: readonly OAuthRoute[] }
 }, submit: SubmitWrite) {
   const fixed = options.connectors ?? []
   const demo = options.demoConnectors === true
@@ -84,6 +90,8 @@ export function connectorControl(tenant: string, options: {
   if (!parsedRoutes.success || parsedRoutes.data.some(r => !hosts.has(r.origin) || isDemoHttpHost(new URL(r.endpoint)))) invalid()
   const routes = parsedRoutes.data
   const sources = connectorSources(options.connectorSources, hosts)
+  const staging = connectorStaging(tenant, demo, http, options.connectorStagingSources, options.connectorSources,
+    [...hosts, ...routes.map(r => r.endpoint), ...fixed.flatMap(row => 'baseURL' in row ? [row.baseURL] : [])])
   const vault = key ? createConnectorVault(tenant, key) : undefined
   // A wizard binding stays static until the administrator actually publishes or disables it.
   // Never flatten per-user ACLs or dynamic host callbacks into a broader rule.
@@ -277,6 +285,27 @@ export function connectorControl(tenant: string, options: {
       }
     }
   }
+  async function stage(data: State, target: StagingTarget, signal: AbortSignal, check: () => Promise<void>) {
+    const parsed = stagingTarget.safeParse(target)
+    if (!parsed.success) invalid()
+    const { id, slot, revision } = parsed.data
+    const snapshot = available().view(data.connectorVault?.filter(row => row.id === id))[0]?.[slot]
+    if (!snapshot || snapshot.revision !== revision) throw new AppError('REVISION_CONFLICT')
+    const saved = config.safeParse(snapshot.config)
+    if (!saved.success || !('plan' in saved.data) || saved.data.id !== id) invalid()
+    const { apps, access, name, plan } = saved.data
+    const policy = connectorPolicy(tenant, access, data.members)
+    return staging.stage({ apps, name, plan, policy }, parsed.data, signal, check)
+  }
+  async function stagePreview(data: State, input: unknown, signal: AbortSignal, check: () => Promise<void>) {
+    const parsed = stagingPreview.safeParse(input)
+    if (!parsed.success || !('plan' in parsed.data.config)) invalid()
+    const { config: row, reverify, ...target } = parsed.data
+    const { id, apps, access, name, plan } = row
+    const policy = connectorPolicy(tenant, access, data.members)
+    return staging.stage({ apps, name, plan, policy },
+      { id, slot: 'draft', revision: 'preview', ...target }, signal, check, reverify)
+  }
   function view(data: State) {
     if (!vault) return {}
     const rows = vault.view(data.connectorVault)
@@ -291,7 +320,7 @@ export function connectorControl(tenant: string, options: {
       if (current) current.live = item.live
       else rows.push(item)
     }
-    return { connectorVault: rows, connectorHosts: [...hosts], connectorSources: sources.view(), connectorIssuers: structuredClone(routes) }
+    return { connectorVault: rows, connectorHosts: [...hosts], connectorSources: sources.view(), connectorStagingSources: staging.view(), connectorIssuers: structuredClone(routes) }
   }
-  return { runtime, view, change, pending, run: http.run, observe: http.observe }
+  return { runtime, invalidate: (data: State) => snapshots.delete(data), view, change, pending, stage, stagePreview, run: http.run, observe: http.observe }
 }

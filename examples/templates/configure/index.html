@@ -38,7 +38,7 @@
         <div class="heading"><span id="progress"></span><h1></h1><p id="intro"></p></div>
         <section id="manage" hidden></section>
         <section id="instance">
-          <p class="notice" id="connector-intro" hidden>使用 OAuth2、签名或多步查询时，展开下方「在线连接器可访问的业务域名」添加可信来源，下一步选择在线设计。无需模型、知识库或预先提供业务令牌。</p>
+          <p class="notice" id="connector-intro" hidden>只做联调时，下一步选择「在线设计」并添加测试凭据。正式接入时，先在下方配置允许访问的业务域名。不要将测试地址加入正式许可来源。</p>
           <div class="grid">
             <label class="full">部署方式<select id="mode"><option value="local">本机私有 · 独立访问令牌</option><option value="production">企业生产 · OIDC 单点登录</option></select></label>
             <label>企业 ID<input id="tenant" value="company" maxlength="64" spellcheck="false"></label>
@@ -84,12 +84,34 @@
         <section id="tools" hidden>
           <label>连接方式<select id="kind">
             <option value="">仅使用知识库</option>
-            <option value="online" hidden disabled>在线设计 · 先配置可信服务，部署后再接入</option>
+            <option value="online" hidden disabled>在线设计 · 配置测试凭据或可信业务来源</option>
             <option value="openapi">OpenAPI · 单条或列表查询</option>
             <option value="order">本人订单状态</option>
             <option value="expense">本人报销进度</option>
           </select></label>
-          <div id="online-note" class="notice" hidden>本次只设置服务访问范围和员工应用准入。部署后在「连接器市场」导入 OpenAPI、选择认证方式、编排步骤并发布，使用上一步的应用 ID。未配置可信来源时，请返回上一步补充。</div>
+          <div id="online-note" class="notice" hidden>配置可信业务来源或下方测试凭据后，可在「连接器市场」导入文档、生成流程并联调。初次安装时使用上一步填写的员工和应用 ID。</div>
+          <div id="staging" hidden>
+            <h3>测试环境凭据</h3>
+            <p class="hint">每个系统使用独立的测试地址和只读令牌。授权填写主流程的连接器 ID，多个 ID 用逗号分隔。Studio 只显示别名与授权范围。这里不会向业务系统发请求。</p>
+            <div id="staging-rows"></div>
+            <template id="staging-row">
+              <fieldset>
+                <legend>测试系统</legend>
+                <div class="grid">
+                  <label>凭据别名<input name="alias" placeholder="crm_test" maxlength="64" spellcheck="false"></label>
+                  <label>授权连接器 ID<input name="connectors" placeholder="customer_care" spellcheck="false"></label>
+                  <label class="full">测试服务根地址（HTTPS）<input type="url" name="baseURL" maxlength="2048" placeholder="https://test-crm.example.org/api"></label>
+                  <label>认证方式<select name="authHeader">
+                    <option value="">Authorization · Bearer</option>
+                    <option>X-API-Key</option><option>X-Access-Token</option>
+                  </select></label>
+                  <label>只读测试令牌<input name="token" type="password" autocomplete="new-password" maxlength="8192" placeholder="不含 Bearer 前缀"></label>
+                </div>
+                <button type="button" class="secondary">移除本行</button>
+              </fieldset>
+            </template>
+            <button type="button" class="secondary" id="add-staging">＋ 添加测试系统</button>
+          </div>
           <div id="business" hidden>
             <div id="mapping" hidden>
               <div id="builder"></div>

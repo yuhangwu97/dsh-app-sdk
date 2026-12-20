@@ -18,9 +18,15 @@ export async function managePanel({ root, request, done }) {
     node.value = value
     select.append(node)
   }
-  const label = kind => kind === 'connector' ? '连接器' : '知识来源'
+  const label = kind => ({ connector: '连接器', knowledge: '知识来源', staging: '测试凭据' })[kind]
   function summary(parent, row) {
     const detail = el('dl')
+    if (row.type === 'staging') {
+      detail.append(el('dt', '测试服务'), el('dd', row.host + ' · ' + row.auth),
+        el('dt', '授权连接器'), el('dd', row.connectors.join('、')))
+      parent.append(detail)
+      return
+    }
     const inputs = { tenant: '登录企业', user: '登录员工', id: '单号', constant: '固定值（隐藏）' }
     const scope = row.scope === 'dataset' ? '整库' : row.scope === 'documents'
       ? '指定文档 · ' + row.count + ' 项授权' : row.count + ' 项单号或记录授权'
@@ -68,7 +74,8 @@ export async function managePanel({ root, request, done }) {
   const apply = el('button')
   apply.type = 'button'
   root.replaceChildren(grid, detail, editor, note, confirm, message,
-    el('p', '每次只修改所选资源。保存时备份当前配置，并关闭向导。部署前原服务仍按原配置运行。', 'hint'), apply)
+    el('p', data.liveStaging ? '每次只修改所选资源。同名测试凭据轮换和移除在下次读取时生效。新增授权及其他资源变更仍需更新宿主配置。'
+      : '每次只修改所选资源。保存时备份当前配置，并关闭向导。部署前原服务仍按原配置运行。', 'hint'), apply)
   const item = () => data.items[resource.selectedIndex]
   const options = {
     rotate: '轮换凭据', revoke: '撤销员工授权', remove: '停用并移除', restore: '恢复上一版本',
@@ -83,7 +90,8 @@ export async function managePanel({ root, request, done }) {
     reset()
     const { current, kind, id, changedKey } = item()
     const action = operation.value
-    const impact = kind === 'connector' ? '重新部署后，需重新批准该连接器并发布相关应用。' : '重新部署后，需核对来源并重新发布相关应用。'
+    const impact = kind === 'connector' ? '重新部署后，需重新批准该连接器并发布相关应用。'
+      : kind === 'staging' ? '更新宿主配置后，检查该别名对应的测试联调和巡检。' : '重新部署后，需核对来源并重新发布相关应用。'
     let instruction = ''
     if (action === 'revoke') {
       instruction = '将撤销 ' + user.value + ' 对此资源的全部读取权限。'
@@ -93,7 +101,10 @@ export async function managePanel({ root, request, done }) {
     if (action === 'restore') instruction = '将恢复上次备份中的此项资源及其授权。' +
       (changedKey ? '将同时恢复备份凭据，请确认该凭据仍可使用。' : '') + '其他资源及应用级授权保持不变。'
     if (action === 'rotate') instruction = '请使用权限相同的只读凭据。原凭据需在上游单独停用。'
-    note.textContent = instruction + (action === 'remove' || action === 'revoke' && current.users.length === 1
+    if (action === 'remove' && kind === 'staging') instruction = '将移除此别名，使用它的测试联调及巡检将失效。上游令牌需单独停用。'
+    const liveChange = kind === 'staging' && data.liveStaging && action !== 'restore'
+    note.textContent = instruction + (liveChange ? '宿主将在下次读取时按新配置执行。已经发出的请求不受影响。'
+      : kind !== 'staging' && (action === 'remove' || action === 'revoke' && current.users.length === 1)
       ? '重新部署后请处理依赖此资源的应用。' : impact)
     declaration.textContent = '我已核对 ' + id + ' 的授权范围，确认' + options[action]
     apply.textContent = '备份并' + options[action]
@@ -104,7 +115,7 @@ export async function managePanel({ root, request, done }) {
     user = credential = undefined
     editor.replaceChildren()
     if (operation.value === 'rotate') {
-      credential = field(editor, kind === 'connector' ? '新的只读令牌（不含 Bearer 前缀）' : '新的知识库 API 密钥', el('input'))
+      credential = field(editor, kind === 'knowledge' ? '新的知识库 API 密钥' : '新的只读令牌（不含 Bearer 前缀）', el('input'))
       credential.type = 'password'
       credential.autocomplete = 'new-password'
       credential.maxLength = 8192
@@ -128,7 +139,9 @@ export async function managePanel({ root, request, done }) {
     detail.append(el('p', prior ? '选择「恢复上一版本」核对上次备份中的权限。'
       : '上次备份中没有可恢复的变更。旧版或不匹配的备份仅供手工核对。', 'hint'))
     operation.replaceChildren()
-    if (current) for (const key of ['rotate', 'revoke', 'remove']) option(operation, key, options[key])
+    if (current) for (const key of ['rotate', 'revoke', 'remove']) {
+      if (key !== 'revoke' || current.type !== 'staging') option(operation, key, options[key])
+    }
     if (prior) option(operation, 'restore', options.restore)
     renderAction()
   }

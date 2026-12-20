@@ -322,5 +322,20 @@ export function connectorWrites(options: Options) {
     return project(row)
   }
 
-  return { submit, review, status, async view() { return (await readInbox()).rows.map(project) } }
+  // Internal, read-only access for regression after the caller has rechecked
+  // application grants and pinned releases. A closed order can migrate out
+  // of the bounded inbox, but it can never change its original parent.
+  async function history(scope: string) {
+    if (scope !== tenant) denied()
+    const { rows } = await readInbox()
+    return async (ref: Ref & { parent: string; reviewer: string; runId: string }) => {
+      const row = await read(ref, rows)
+      if (!row || !ref.parent || row.request.parent !== ref.parent || row.reviewer !== ref.reviewer ||
+          row.runId !== ref.runId || !row.proof || row.proof.status !== row.status ||
+          !(row.status === 'completed' || row.status === 'failed')) denied()
+      return project(row)
+    }
+  }
+
+  return { submit, review, status, history, async view() { return (await readInbox()).rows.map(project) } }
 }

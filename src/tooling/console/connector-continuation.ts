@@ -155,6 +155,17 @@ function cursor(execution: Continuation) {
 
 export function resumable(execution: Continuation) { return cursor(execution).index !== undefined }
 
+// The read-only regression walker follows the same ordering and uses the
+// same input mapping as the worker, without obtaining submit/review handles.
+export { cursor as continuationCursor, mapped as continuationInput }
+
+export function continuationRequestId(who: Principal, id: string, stage: number, index: number, undo: boolean) {
+  // Stage zero must keep the exact v1 claim, including after a rolling upgrade.
+  const key = stage === 0 ? ['studio-after-v1', who.tenant, id, index, undo]
+    : ['studio-after-v2', who.tenant, id, stage, index, undo]
+  return createHash('sha256').update(JSON.stringify(key)).digest('hex')
+}
+
 type Context = {
   id: string; who: Principal; actor: Principal; signal: AbortSignal
   writes: ReturnType<typeof connectorWrites>
@@ -167,12 +178,6 @@ type Context = {
 // revisit the same child, including when recovering a compensation receipt.
 export async function continueApproved(original: Continuation, version: number, context: Context) {
   const { id, who, actor, signal, writes, guard, resolve, save } = context
-  function requestId(stage: number, index: number, undo: boolean) {
-    // Stage zero must keep the exact v1 claim, including after a rolling upgrade.
-    const key = stage === 0 ? ['studio-after-v1', who.tenant, id, index, undo]
-      : ['studio-after-v2', who.tenant, id, stage, index, undo]
-    return createHash('sha256').update(JSON.stringify(key)).digest('hex')
-  }
   let current = original
   for (let remaining = current.items.length * stages(current).length * 2; remaining > 0; remaining--) {
     const step = cursor(current)
@@ -186,14 +191,14 @@ export async function continueApproved(original: Continuation, version: number, 
     if (undo || stage > 0) {
       const from = undo ? stage : stage - 1
       const source = chain[from].action
-      const done = await writes.status(who, source.app, requestId(from, index, false), guard)
+      const done = await writes.status(who, source.app, continuationRequestId(who, id, from, index, false), guard)
       if (done.status !== 'completed' || done.parent !== id || done.runId !== chain[from].items[index].result?.runId ||
           done.id !== source.connector || done.revision !== source.revision || done.release !== source.release ||
           !done.output) conflict()
       input = mapped(target, JSON.parse(done.output), who, resolve)
     }
     const request: WriteRequest = {
-      app: target.app, user: who.user, requestId: requestId(stage, index, undo), parent: id,
+      app: target.app, user: who.user, requestId: continuationRequestId(who, id, stage, index, undo), parent: id,
       id: target.connector, revision: target.revision, release: target.release, input,
     }
     let order: WriteView = await writes.submit(request, guard, signal)

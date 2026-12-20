@@ -38,6 +38,10 @@ const actions = {
   saveDocument: '保存文档', removeDocument: '移除文档',
   pluginInstall: '安装插件', pluginUpgrade: '升级插件', pluginRemove: '卸载插件', pluginLock: '修改版本锁',
   provider: '切换模型', providerToggle: '调整模型路由状态', appProvider: '调整应用模型路由',
+  connectorStage: '测试环境联调', connectorWatch: '设置接口监测', connectorStop: '停止监测与灰度',
+  connectorCanary: '连接器灰度发布', connectorRevert: '连接器异常回滚', connectorPromote: '连接器全量发布',
+  connectorProbe: '核验连接器', connectorDraft: '保存连接器草稿', connectorPublish: '发布连接器',
+  connectorRollback: '回滚连接器', connectorDisable: '停用连接器', connectorDiscard: '丢弃连接器草稿',
   connectorAssist: '发起 AI 编排', connectorAssistDone: 'AI 返回候选编排', connectorAssistFailed: 'AI 编排失败',
   smartRoute: '调整智能路由', evaluate: '发起模型评测', evaluateDone: '完成模型评测', score: '保存评测评分',
   promptSave: '保存 Prompt', promptRestore: '恢复 Prompt 版本', promptApply: '应用 Prompt',
@@ -315,6 +319,7 @@ async function request(credential, payload, path) {
     body: payload ? JSON.stringify(payload) : undefined,
     signal: AbortSignal.timeout(payload?.method === 'httpAssist' ? 82000 : path === '/api/evaluations' || (path === '/api/models' && payload?.type === 'modelProbe') ? 135000 :
       ['pluginInstall', 'pluginUpgrade'].includes(payload?.type) || payload?.confirmExecution ? 200000 :
+      path === '/api/connectors' ? 65000 :
       ['/api/connector-document', '/api/library/inspect', '/api/library/import', '/api/schedules'].includes(path) ? 70000 : 20000),
     cache: 'no-store',
     redirect: 'error',
