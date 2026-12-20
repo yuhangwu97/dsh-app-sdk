@@ -1,4 +1,11 @@
 .cx-designer.cx-http { background: white; color: var(--ink) }
+.cx-debug .cx-debug-title { position: sticky; top: 0; z-index: 1; background: white; flex-wrap: wrap; padding-block: 6px }
+.cx-debug .cx-debug-title h2 { margin-right: auto; overflow-wrap: anywhere }
+.cx-debug .cx-trial-history { display: grid; gap: 8px; font-size: 13px }
+.cx-debug .cx-trial-record { border: 1px solid #d5e5df; border-radius: 10px; padding: 12px; overflow-wrap: anywhere }
+.cx-debug .cx-trial-record summary { color: var(--green) }
+.cx-debug .cx-trial-record .hint { margin: 6px 0 0 }
+.cx-debug .cx-trial-record .cx-debug-results,.cx-debug .cx-repair-card .cx-debug-form { margin-bottom: 0 }
 .hd {
   --hd-surface: #f6faf8;
   --hd-border: #d8e5e0;

@@ -148,11 +148,14 @@ async function health(port, url) {
 }
 function host(store, access) {
   const { sso, authenticate, authenticateApp, allow, studio, providers, billing, apiKeys,
-    vectors, webhooks, schedules, queue, connectors, demoConnectors, localWebhookReceiver, modelManagement } = access
+    vectors, webhooks, schedules, queue, connectors, connectorSources, demoConnectors, localWebhookReceiver, modelManagement } = access
+  const users = local ? [admin] : access.consoleUsers
+  const allowReviewer = access.allowReviewer ?? ((who, signal) =>
+    !signal.aborted && who.tenant === tenant && Array.isArray(users) && users.includes(who.user))
   return createStudioHost({
-    origin, publishOrigin, sso, authenticate, authenticateApp, allow,
+    origin, publishOrigin, sso, authenticate, authenticateApp, allow, allowReviewer,
     tenants: [{ name: tenant, tenant, store, studio, providers, billing, apiKeys, modelManagement,
-      vectors, webhooks, schedules, queue, connectors, demoConnectors, localWebhookReceiver }],
+      vectors, webhooks, schedules, queue, connectors, connectorSources, demoConnectors, localWebhookReceiver }],
   })
 }
 // Only accessible from an operator shell. Keep receipts and identity data off the public routes.

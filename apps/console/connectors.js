@@ -6,7 +6,7 @@ import { httpDialogue } from './http-dialogue.js'
 import { httpDesigner } from './http-designer.js'
 import { httpTemplates } from './http-templates.js'
 import { openHttpMarket } from './http-market.js'
-import { httpReview, probeFields } from './connector-review.js'
+import { afterSummary, httpReview, probeFields } from './connector-review.js'
 import { connectorDesigner } from './connector-designer.js'
 import { mountPreview } from './connector-preview.js'
 
@@ -430,7 +430,7 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
   // An opt-in shortcut for the in-memory Studio only. Each step uses the
   // normal versioned admin command. Never replace an existing app or draft.
   const sampleActions = demoStep && state.connectorHosts?.includes(demoOrigin) && !state.policy.paused
-    ? httpTemplates.filter(t => ['create_ticket', 'cancel_ticket'].includes(t.id) &&
+    ? httpTemplates.filter(t => ['create_ticket', 'cancel_ticket', 'create_task', 'cancel_task'].includes(t.id) &&
       !state.connectorVault?.some(row => row.id === t.id) && !state.apps.some(app => app.id === t.app)) : []
   function prepareExample() {
     const dialog = node('dialog', 'cx-dialog')
@@ -591,9 +591,8 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
       hint('目标版本 · ' + versionSummary(target)), hint('配置应用 · ' + target.config.apps.join('、')),
       ...routeSummary(target.config).map(hint),
       target.config.plan?.review ? hint('人工审批 · ' + target.config.plan.review.label +
-        (target.config.plan.review.after ? '。核验只检查映射。员工提交、管理员确认通过后执行 ' +
-          target.config.plan.review.after.app + (target.config.plan.review.after.compensate ?
-            '，明确失败后逆序补偿 ' + target.config.plan.review.after.compensate.app : '，未配置补偿') + '。'
+        (target.config.plan.review.after ? '。核验只检查映射。员工提交并通过审批后执行。' +
+          afterSummary(target.config.plan.review.after)
           : '。核验不发起审批。发布后员工须确认送审，审批只记录决定，不会写入外部系统。')) : undefined,
       type === 'probe' && !target.config.services?.length ? hint('目标接口 · ' + target.config.baseURL + ' · ' + endpointLabel(target.config)) : undefined,
       ['publish', 'rollback', 'disable'].includes(type) && apps.length ? box('detail', node('strong', '', '涉及已发布或灰度的应用'),
@@ -755,7 +754,7 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
           previous && draft ? hint('发布或丢弃草稿后可回滚。') : undefined), actions)
     })
     return node('section', 'panel cx-live', box('cx-intro', box('', node('h2', '', '在线连接器'),
-      hint('修改配置后在线发布，写入需逐笔审批。')),
+      hint('修改配置后在线发布，写入前需核对审批范围。')),
       box('cx-actions', button('写入审批与回执' + (review.count ? ' · ' + review.count : ''), review.list),
         button('企业认证', authCenter), button('OpenAPI 查询', () => design()), button('模板市场', () => market()),
         button('新建 HTTP 连接器', () => designHttp()), button('从文档生成', generate, 'primary'))),

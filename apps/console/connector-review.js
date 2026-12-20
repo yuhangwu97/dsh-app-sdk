@@ -1,6 +1,13 @@
 const states = { pending_approval: '待审批', running: '待核对', completed: '已完成', rejected: '已拒绝', failed: '已失败' }
 const verbs = { approve: '批准并执行', reject: '拒绝申请', reconcile: '查询原回执' }
 
+export function afterSummary(after) {
+  const stages = [after, ...(after.next ?? [])].map(s =>
+    s.app + (s.compensate ? '（补偿 ' + s.compensate.app + '）' : '（无补偿）'))
+  return (after.levels ?? 1) + ' 级审批 · ' + stages.join(' → ') +
+    (after.autoResume ? ' · 中断后自动恢复' : ' · 中断后人工恢复') + '。明确失败后按逆序补偿已配置的操作。'
+}
+
 function inputFields(plan) {
   const fields = new Map()
   for (const step of [...(plan.steps ?? [plan.before]), plan.request]) for (const p of step?.params ?? []) {
@@ -129,8 +136,7 @@ export function httpReview({ state, node, button, showDialog, manageConnector, r
       const requestId = crypto.randomUUID()
       const after = config.plan.review?.after
       content.append(node('strong', '', app.name + ' · v' + app.revision), hint('读取表单定义'), node('pre', '', request('form', {})),
-        hint(after ? '请先取得员工明确同意。管理员批准后逐条调用 ' + after.app + ' 写入业务系统。' +
-          (after.compensate ? '若明确失败，调用 ' + after.compensate.app + ' 逆序补偿已成功的记录。' : '未配置自动补偿。')
+        hint(after ? '请先取得员工明确同意。' + afterSummary(after)
           : config.plan.review ? '确认提交「' + config.plan.review.label + '」后调用。审批只记录决定，不触发外部写入。' : '调用应用'),
         node('pre', '', request('run', { requestId, input: example, expectedRevision: app.revision,
           ...(config.plan.review && { confirmReview: true }), ...(after && { confirmExecution: true }) })))

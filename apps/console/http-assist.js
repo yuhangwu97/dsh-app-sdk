@@ -2,7 +2,7 @@ import { documentEvidence } from './http-recognize.js'
 import { compileDocuments, documentError, maxSources, readUpload, textSize } from './http-sources.js'
 import { canChain, compileFlow, modelOutline, operationService, suggestFlow } from './http-planner.js'
 import { inferAuth } from './http-auth.js'
-import { askIntent, exampleGoal, exampleContinuation, targetWeight } from './http-intent.js'
+import { askIntent, exampleGoal, exampleContinuation, exampleStages, targetWeight } from './http-intent.js'
 
 const limit = 1024 * 1024
 const labels = { tenant: '当前企业', user: '当前员工', idempotencyKey: '幂等键', runId: '运行编号' }
@@ -143,7 +143,8 @@ export function openHttpAssist({ state, writeApps, node, field, button, showDial
   }, 'compact')
   const purpose = box('ha-purpose', field('一句话业务需求（可选）', goal),
     line(hint('不要填写敏感信息。先本地分析，确认后才发送给模型。'),
-      line(fill('填入示例需求', exampleGoal), fill('填入审批续跑示例', exampleContinuation), compose)))
+      line(fill('填入示例需求', exampleGoal), fill('填入审批续跑示例', exampleContinuation),
+        fill('填入多阶段示例', exampleStages), compose)))
   compose.hidden = true
   goal.onkeydown = event => {
     if (event.key === 'Enter' && !event.isComposing && !compose.hidden) {

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
 import { invalid } from '../../connectors/base.js'
-import { demoHttpOrigins, isDemoHttpHost, httpPlan, httpSteps, type HttpStepReport } from '../../connectors/http-plan.js'
+import { demoHttpOrigins, isDemoHttpHost, httpPlan, httpResponseEnvelopes, httpSteps, type HttpStepReport } from '../../connectors/http-plan.js'
 import { checkProfileSecret, checkIssuer, oauthRoutes, type OAuthRoute } from './connector-auth.js'
 import { connectionFields, connectorServices, connectorSources, sourceId, type ConnectorSources } from './connector-sources.js'
 import { httpOperations, type HttpBinding, type HttpService, type SubmitWrite } from './connector-http.js'
@@ -30,15 +30,26 @@ const config = z.union([z.strictObject({ ...core, ...mappingFields }), z.strictO
 const [demoOrigin] = demoHttpOrigins
 const subject = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
 const command = { id: connectorFields.id, version: z.int().positive() }
+// Only the two reversible, read-only adjustments supported by the automatic
+// debugger. Never accept a replacement plan, destination or credential here.
+const stepNumber = z.int().min(1).max(6)
+const trial = z.strictObject({
+  revision: z.string().regex(/^[0-9a-f]{24}$/),
+  edits: z.array(z.union([
+    z.strictObject({ step: stepNumber, responsePath: z.enum(httpResponseEnvelopes) }),
+    z.strictObject({ step: stepNumber, retry: z.union([z.literal(1), z.literal(2)]) }),
+  ])).max(3),
+})
 export const connectorCommand = z.union([
   z.strictObject({ version: command.version, type: z.literal('reviewWrite'), runId: z.string().min(1).max(200),
     decision: z.enum(['approve', 'reject', 'reconcile']) }),
   z.strictObject({ ...command, type: z.literal('draft'), config, token: z.string().max(8192).optional(),
     serviceTokens: serviceTokens.optional() }),
   z.strictObject({ ...command, type: z.literal('probe'), user: subject, input: z.string().min(1).max(2000),
-    debugStep: z.int().min(1).max(6).optional(),
+    debugStep: stepNumber.optional(), trial: trial.optional(),
     publishAndActivate: z.literal(true).optional(), createApp: subject.optional() })
     .refine(cmd => !cmd.debugStep || !(cmd.publishAndActivate || cmd.createApp))
+    .refine(cmd => !cmd.trial || !!cmd.debugStep)
     .refine(cmd => !cmd.createApp || cmd.publishAndActivate === true),
   z.strictObject({ ...command, type: z.enum(['publish', 'rollback']), activate: z.boolean().optional() }),
   z.strictObject({ ...command, type: z.enum(['discard', 'disable']) }),
@@ -170,11 +181,32 @@ export function connectorControl(tenant: string, options: {
       sources.select({ ...service, id: row.id })
     }
   }
-  function pending(data: State, id: string, debugStep?: number) {
+  function pending(data: State, id: string, debugStep?: number, preview?: z.infer<typeof trial>) {
     const row = binding(available().pending(data.connectorVault, id), data)
     if (debugStep !== undefined && (!('plan' in row) || row.plan.request.method !== 'GET' ||
         debugStep > httpSteps(row.plan).length)) invalid()
     if ('plan' in row) {
+      if (preview) {
+        if (row.revision !== preview.revision) throw new AppError('REVISION_CONFLICT')
+        // binding() parsed a private copy of the saved draft. A probe never
+        // writes its edits back to the vault or changes the published release.
+        const steps = httpSteps(row.plan)
+        if (debugStep !== steps.length) invalid()
+        const paths = new Set<number>()
+        for (const edit of preview.edits) {
+          const step = steps[edit.step - 1]
+          if (!step || step.method !== 'GET') invalid()
+          if ('responsePath' in edit) {
+            if (paths.has(edit.step) || step.responsePath === edit.responsePath) invalid()
+            paths.add(edit.step)
+            step.responsePath = edit.responsePath
+          } else {
+            if ((step.retry ?? 0) >= edit.retry) invalid()
+            step.retry = edit.retry
+          }
+        }
+        if (!httpPlan.safeParse(row.plan).success) invalid()
+      }
       validateConnections(row)
       const trace: HttpStepReport[] = []
       return { plugin: http.plugin(row, true, trace, debugStep).entry, plan: row.plan, review: row.plan.review, app: row.apps[0], singleApp: row.apps.length === 1, dryRun: row.plan.request.method !== 'GET', trace }

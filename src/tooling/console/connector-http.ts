@@ -71,7 +71,7 @@ export function httpOperations(demo: boolean, submit: SubmitWrite) {
         return { data: { ...identity, id: 'C42', customerId: 'C42' } }
       if (write) {
         const { runId, idempotencyKey } = write
-        const data = { ...identity, id: values.id ?? 'B-' + runId.slice(-8), status: 'accepted',
+        const data = { ...identity, id: (operation.method === 'POST' ? undefined : values.id) ?? 'B-' + runId.slice(-8), status: 'accepted',
           title: values.title ?? values.reason ?? '已受理', amount: values.amount ?? 0 }
         const result = { runId, idempotencyKey, status: 'completed', data }
         if (receipts.size >= 512) throw new AppError('QUOTA_EXCEEDED')

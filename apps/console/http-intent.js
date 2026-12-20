@@ -4,8 +4,10 @@ import { outputChoices, sameService } from './http-planner.js'
 
 export const exampleGoal = '并行查询客户和权益，逐条读取未关闭的工单，最多处理 10 条，服务异常时跳过该条，提交升级审批'
 export const exampleContinuation = '并行查询客户和权益，逐条读取未关闭的工单，最多处理 10 条，服务异常重试 1 次，审批通过后创建工单，失败时撤销工单'
+export const exampleStages = '并行查询客户和权益，逐条读取未关闭的工单，最多处理 10 条，服务异常重试 1 次，两级审批通过后创建工单，再创建任务，失败时依次撤销任务、撤销工单，中断后自动恢复'
 const loopCue = /逐一|逐条|逐笔|逐个|每(?:一)?[条个笔张]|循环|遍历|依次|批量|for each|\beach\b/i
 const reviewCue = /审批|审核|复核|人工确认|approve|approval|review/i
+const noReview = /(?:无需|不必|禁止|不要|不用|不需要|不再|取消|跳过)(?:发起|提交)?(?:\s*(?:\d+|[一二两三多])级)?(?:人工)?(?:审批|审核|复核)/
 const operators = { eq: '等于', ne: '不等于', contains: '包含', gt: '大于', gte: '大于等于', lt: '小于', lte: '小于等于' }
 const names = { 状态: ['status', 'state'], 优先级: ['priority'], 金额: ['amount', 'total'], 数量: ['count', 'quantity', 'qty'] }
 const signal = {
@@ -66,24 +68,80 @@ function alternatives(op, operations) {
     sameService(op, other) && shape(other) === original)
 }
 
-// Only explicit local text can nominate a published write. The model receives
-// neither the tenant's write catalog nor the selected action and its mappings.
+const levelNumber = key => ({ 一: 1, 二: 2, 两: 2, 三: 3 })[key] ?? Number(key)
+const levelsError = '目前支持 1 至 3 级审批，请明确审批级数。'
+const recoveryCommand = /^(?:运行)?(?:中断后|中断时|服务重启后|重启后)?(?:允许|开启|打开|启用|需要|支持)?自动(?:恢复|续跑)$/
+const disabledRecovery = /^(?:运行)?(?:中断后|中断时|服务重启后|重启后)?(?:(?:不|不要|不需要|无需|禁止|关闭|禁用|取消)自动(?:恢复|续跑)|(?:改为)?人工(?:恢复|续跑))$/
+
+export function policyEdit(message) {
+  const text = message.replace(/\s/g, '')
+  const level = /^(?:审批(?:级数|层级|流程)?)?(?:改为|改成|设为|调整为|采用|启用|开启)?(\d+|[一二两三四五六七八九十多]+)级(?:审批|审核|复核)?$/.exec(text)
+  if (level) {
+    const levels = levelNumber(level[1])
+    if (![1, 2, 3].includes(levels)) throw Error(levelsError)
+    return { levels }
+  }
+  if (recoveryCommand.test(text)) return { autoResume: true }
+  if (disabledRecovery.test(text)) return { autoResume: false }
+}
+
+// Resolve the whole chain locally. A missing or ambiguous application must
+// never turn a multi-stage request into an executable prefix.
 export function suggestAfter(goal, apps, request) {
-  const action = /(?:审批|审核|复核)(?:通过|同意|成功)?后[，,]?\s*(?:自动|逐条|执行|调用|再)*([^，,。；;]+)/.exec(goal)
-  if (!action || /(?:无需|不必|禁止|不要|不再|取消审批)/.test(goal)) return
-  const compensation = /(?:失败|补偿)(?:时|后)?[，,]?\s*(?:自动|逆序|执行|调用|补偿)*([^，,。；;]+)/.exec(goal.slice(action.index + action[0].length))
-  const match = text => {
-    const list = apps.filter(item => [item.app, item.name].includes(text?.trim()))
+  const action = /(?:(\d+|[一二两三四五六七八九十多]+)\s*级\s*)?(?:审批|审核|复核)(?:通过|同意|成功)?后[，,]?\s*/.exec(goal)
+  if (!action || noReview.test(goal)) return
+  const levels = action[1] && levelNumber(action[1])
+  if (action[1] && ![1, 2, 3].includes(levels)) return { warning: levelsError }
+  const recovery = new Set()
+  const splitClauses = text => text.split(/[，,。；;]/).map(s => s.trim()).filter(s => {
+    const compact = s.replace(/\s/g, '')
+    if (recoveryCommand.test(compact)) recovery.add(true)
+    else if (disabledRecovery.test(compact)) recovery.add(false)
+    else return !!compact
+    return false
+  })
+  const before = splitClauses(goal.slice(0, action.index))
+  const fragments = splitClauses(goal.slice(action.index + action[0].length))
+  if (recovery.size > 1 || before.some(s => /自动恢复|自动续跑/.test(s)))
+    return { warning: '中断恢复需求不明确，请在下方逐阶段确认操作和恢复方式。' }
+  const [resume] = recovery
+  if (!fragments.length) return { warning: '请先选择审批通过后执行的业务应用。' }
+  const undoAt = fragments.findIndex(s => /^(?:若|如|如果)?(?:写入|执行|操作)?(?:失败|补偿)/.test(s))
+  const split = parts => parts.join('，').split(/[，、]|(?:然后|接着|之后再|并且|→|->)/).map(s => s.trim())
+  const names = split(undoAt < 0 ? fragments : fragments.slice(0, undoAt))
+  let undoNames = []
+  if (undoAt >= 0) {
+    const undo = fragments.slice(undoAt)
+    undo[0] = undo[0].replace(/^(?:若|如|如果)?(?:写入|执行|操作)?(?:失败|补偿)(?:时|后)?[：:]?\s*/, '')
+    if (!undo[0]) undo.shift()
+    if (names.length > 1 && !/^(?:自动)?(?:依次|逆序|依序|按顺序)/.test(undo[0] ?? ''))
+      return { warning: '多个补偿应用需要明确撤销顺序。请说“失败时依次撤销任务、撤销工单”，或逐阶段选择。' }
+    undoNames = split(undo)
+    if (undoNames.length !== names.length || !undoNames.every(Boolean))
+      return { warning: '请按撤销顺序列出每一项补偿，或在下方逐阶段指定补偿应用。' }
+  }
+  if (names.length > 3) return { warning: '最多串联三个写入阶段。请拆分需求，或在下方逐阶段选择操作。' }
+  const match = name => {
+    const plain = name.replace(/^(?:自动|逐条|依次|逆序|依序|按顺序|执行|调用|再|先|并|补偿)+\s*/, '')
+    const list = apps.filter(item => [item.app, item.name].some(key => key === name || key === plain))
     return list.length === 1 ? list[0] : undefined
   }
+  const writes = names.map(match)
+  // The user describes the undo operations in the order they will run.
+  const undos = undoNames.map(match).reverse()
+  if ([...writes, ...undos].some(app => !app) || writes.some((write, i) =>
+      undos[i] && (write.app === undos[i].app || (write.connector && write.connector === undos[i].connector))))
+    return { warning: '请使用唯一的已发布应用名称或 ID。未自动绑定，需逐阶段核对写入与补偿。' }
   const bind = (item, outputs) => ({ app: item.app, bindings: item.fields
     .filter(f => f.required && outputs.includes(f.name)).map(f => ({ param: f.name, field: f.name })) })
-  const write = match(action[1])
-  const undo = match(compensation?.[1])
-  const after = write && bind(write, upstreamFields([request]).map(o => o.alias))
-  if (after && undo && write.app !== undo.app && write.connector !== undo.connector)
-    after.compensate = bind(undo, write.outputs)
-  return { after, needsUndo: !!compensation && !after?.compensate, title: write && write.name + '审批' }
+  const [after, ...next] = writes.map((write, i) => ({
+    ...bind(write, i ? writes[i - 1].outputs : upstreamFields([request]).map(o => o.alias)),
+    ...(undos[i] && { compensate: bind(undos[i], write.outputs) }),
+  }))
+  if (next.length) after.next = next
+  if (levels) after.levels = levels
+  if (resume !== undefined) after.autoResume = resume
+  return { after, title: writes[0].name + '审批' }
 }
 
 // Rebuild from a clean, validated plan on every confirmation. Changing an
@@ -117,7 +175,7 @@ export function askIntent({ node, field, button, goal, plan, ordered, operations
   const skip = intent?.onError === 'skip' || !/不(?:要|能)?跳过/.test(goal) &&
     /(?:异常|失败|报错|错误|故障|5\d\d)[^。；]{0,12}(?:跳过|继续)|(?:跳过|忽略)(?:单条|失败|异常|故障|错误)|skip(?: on)? error/i.test(goal)
   const wantsLoop = loopCue.test(goal) || !!amount || !!intent?.eachLimit || skip
-  const review = !!intent?.review || reviewCue.test(goal) && !/无需审批|不(?:需要|用|要)?(?:发起|提交)?(?:审批|复核|审核)/.test(goal)
+  const review = !noReview.test(goal) && (!!intent?.review || reviewCue.test(goal))
   const preferred = adjacent.filter(i => requested.some(r => steps[i - 1].outputs.some(o => matches(o, r.name))))
   if (intent && (!Number.isInteger(intent.step) || !steps[intent.step] ||
       (intent.field !== undefined && !adjacent.includes(intent.step)) ||
@@ -160,7 +218,10 @@ export function askIntent({ node, field, button, goal, plan, ordered, operations
     consent.checked = false
     confirmation.hidden = !choice.after && !suggested
     confirmation.replaceChildren(consent, choice.after
-      ? (choice.after.compensate ? '确认上述写入与补偿设置' : '确认批准后写入，不做失败补偿')
+      ? (choice.after.next || choice.after.levels || choice.after.autoResume
+        ? '确认 ' + (choice.after.levels ?? 1) + ' 级审批、' + (1 + (choice.after.next?.length ?? 0)) +
+          ' 个写入阶段及补偿设置，' + (choice.after.autoResume ? '同意中断后按原单自动恢复' : '中断后人工恢复')
+        : choice.after.compensate ? '确认上述写入与补偿设置' : '确认批准后写入，不做失败补偿')
       : '确认仅记录决定，不执行后续写入或补偿')
   }
   const actions = box('hd', editor.panel, confirmation)
@@ -178,8 +239,9 @@ export function askIntent({ node, field, button, goal, plan, ordered, operations
   if (wantsLoop && !loops.length) warnings.push('当前流程没有由列表驱动的后续请求。请选择详情接口或补充上下游映射，暂不生成循环。')
   if ((requested.length || intent?.field !== undefined) && !adjacent.length)
     warnings.push('未找到可筛选的相邻上游输出。请检查目标或补充字段，暂不生成条件。')
-  if (suggested && (!suggested.after || suggested.needsUndo))
-    warnings.push('未匹配到唯一的已发布写入或补偿应用。请在下方选择，或先配置并发布独立写操作及回执。')
+  if (suggested?.warning) warnings.push(suggested.warning)
+  else if (!suggested && /级审批|自动恢复|自动续跑/.test(goal))
+    warnings.push('请先指定审批后执行的写入应用，再选择审批级数和中断恢复方式。')
   else if (!suggested && /回滚|补偿|自动写入|修改订单|创建工单|发送通知|rollback/i.test(goal))
     warnings.push('如需写入，请先选择员工提交审批，再指定批准后执行的应用和失败补偿。')
   if (needsRetry) warnings.push('请确认重试次数。仅对 GET 的 500、502、503 最多重试两次。')
@@ -345,7 +407,10 @@ export function askIntent({ node, field, button, goal, plan, ordered, operations
         if (!confirmation.hidden && !consent.checked) throw Error('请先核对并勾选确认审批后的处理方式。')
         if (choice.after) {
           candidate.review.after = structuredClone(choice.after)
-          parts.push('批准后执行 ' + choice.after.app, choice.after.compensate ? '失败补偿 ' + choice.after.compensate.app : '不做补偿')
+          const stages = [choice.after, ...(choice.after.next ?? [])]
+          parts.push((choice.after.levels ?? 1) + ' 级审批', ...stages.map(s =>
+            s.app + (s.compensate ? '（失败补偿 ' + s.compensate.app + '）' : '（不补偿）')),
+            choice.after.autoResume ? '自动恢复' : '人工恢复')
         }
       } else parts.push('只读查询')
       summary.textContent = '已确认 · ' + parts.join(' · ')

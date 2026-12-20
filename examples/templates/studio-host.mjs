@@ -48,10 +48,12 @@ export function modelProvider({ id, name, model, rates }) {
 
 // tenants: [{ tenant, name, store, studio, providers }]. Bootstrap each tenant once at provisioning time.
 // authenticate(token, signal) must look up the current session. allow must check the app entitlement.
+// An external directory can supply allowReviewer(principal, signal) for unattended approval recovery.
 export function createStudioHost({
-  tenants, origin, sso, authenticate = sso?.authenticate, allow, publishOrigin, authenticateApp = sso?.authenticateApp, embedOrigins,
+  tenants, origin, sso, authenticate = sso?.authenticate, allow, allowReviewer, publishOrigin, authenticateApp = sso?.authenticateApp, embedOrigins,
 }) {
-  if (typeof allow !== 'function') throw new AppError('INVALID_INPUT')
+  if (typeof allow !== 'function' || (allowReviewer !== undefined && typeof allowReviewer !== 'function'))
+    throw new AppError('INVALID_INPUT')
   const slots = tenants.map(({ name, tenant, store, studio, providers, billing, apiKeys, templateRecipients,
     vectors, webhooks, schedules, queue: config, connectors, connectorSources, demoConnectors, localWebhookReceiver, modelManagement }) => {
     const instance = createEnterpriseConsole({ tenant, store, studio, providers, apiKeys, modelManagement, connectorAllow: allow,
@@ -68,6 +70,7 @@ export function createStudioHost({
     const stops = slots.flatMap(slot => [
       slot.scheduler?.start(),
       slot.queue?.start(),
+      slot.console.startFlowRecovery(slot.onError, allowReviewer),
       slot.notify && slot.console.startWebhooks(slot.onError),
     ]).filter(Boolean)
     return async () => {

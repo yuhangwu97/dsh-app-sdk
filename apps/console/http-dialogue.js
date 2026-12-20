@@ -1,5 +1,5 @@
 import { httpAssistRoutes } from './http-assist.js'
-import { suggestAfter } from './http-intent.js'
+import { suggestAfter, policyEdit } from './http-intent.js'
 import { bindOutput, parents, sourceIndex, streamInputs, upstreamFields } from './http-canvas.js'
 import { identity, safePart } from './http-import.js'
 
@@ -24,11 +24,15 @@ function parse(message, focus, chain, recent, writeApps) {
   const rename = /^(?:人工)?审批(?:标题|名称)\s*(?:改为|改成|设为|换成|叫|为|是|[:：])\s*(.+)$/.exec(text)
   const addReview = /^(?:增加|添加|开启|启用|加入|发起|提交)(?:应用内)?(?:人工)?审批(?:节点)?$/.test(text)
   const removeReview = /^(?:取消|移除|去掉|关闭|删除)(?:应用内)?(?:人工)?审批(?:节点)?$/.test(text)
-  if (/^(?:审批|审核|复核)(?:通过|同意|成功)?后/.test(text)) {
+  const policy = policyEdit(text)
+  if (policy) {
+    if (prefix && step !== chain.length) throw Error('请在查询末尾配置审批级数和恢复方式。')
+    return { action: 'policy', step: chain.length, policy }
+  }
+  if (/^(?:(?:\d+|[一二两三四五六七八九十多]+)\s*级\s*)?(?:审批|审核|复核)(?:通过|同意|成功)?后/.test(text)) {
     if (prefix && step !== chain.length) throw Error('请在查询末尾配置审批后执行的写入应用。')
     const suggestion = suggestAfter(text, writeApps, chain.at(-1))
-    if (!suggestion?.after || suggestion.needsUndo)
-      throw Error('未找到唯一匹配的写入或补偿应用。请在画布的人工审批中选择已发布应用，并核对字段映射。')
+    if (!suggestion?.after) throw Error(suggestion?.warning ?? '请在画布的人工审批中选择已发布应用，并核对字段映射。')
     return { action: 'continue', step: chain.length, after: suggestion.after, label: suggestion.title }
   }
   if (rename || addReview || removeReview) {
@@ -122,15 +126,36 @@ function change(plan, edit) {
     else delete target.retry
     return '异常重试 · ' + before + ' 次 → ' + edit.count + ' 次。仅 GET 返回 500、502、503 时重试，计入 24 次总预算。'
   }
+  if (edit.action === 'policy') {
+    const after = plan.review?.after
+    if (!after) throw Error('请先在人工审批节点选择批准后执行的应用。')
+    if (edit.policy.levels) {
+      const before = after.levels ?? 1
+      after.levels = edit.policy.levels
+      return '审批级数 · ' + before + ' 级 → ' + after.levels + ' 级，每级由不同的人处理，管理员终审。'
+    }
+    const mode = value => value ? '按原单自动恢复' : '人工核对后继续'
+    const before = mode(after.autoResume)
+    after.autoResume = edit.policy.autoResume
+    return '中断恢复 · ' + before + ' → ' + mode(after.autoResume)
+  }
   if (edit.action === 'continue') {
     const previous = plan.review?.after
-    if (previous && previous.app !== edit.after.app) throw Error('变更已有写入应用请在画布中重新核对字段和补偿。')
-    if (previous?.compensate && previous.compensate.app !== edit.after.compensate?.app)
-      throw Error('更换或移除已有补偿应用，请在画布中核对并调整。')
+    const stages = value => value ? [value, ...(value.next ?? [])] : []
+    const prior = stages(previous)
+    const proposed = stages(edit.after)
+    if (prior.some((s, i) => s.app !== proposed[i]?.app ||
+        (s.compensate && s.compensate.app !== proposed[i]?.compensate?.app)))
+      throw Error('更换或移除已有写入、补偿应用，请在画布中核对并调整。')
     const describeAction = action => action.app + '（' + (action.bindings.map(b => b.field + ' → ' + b.param).join('、') || '无映射') + '）'
-    const describeAfter = action => action ? describeAction(action) +
-      (action.compensate ? '，失败补偿 ' + describeAction(action.compensate) : '，无补偿') : '无后续写入'
-    const after = { ...edit.after, ...previous }
+    const describeAfter = action => action ? (action.levels ?? 1) + ' 级审批，' + stages(action).map(s =>
+      describeAction(s) + (s.compensate ? '，失败补偿 ' + describeAction(s.compensate) : '，无补偿')).join(' → ') +
+      (action.autoResume ? '，中断后自动恢复' : '，中断后人工恢复') : '无后续写入'
+    // Extending a chain preserves the mappings already reviewed on the canvas.
+    const [after, ...next] = proposed.map((s, i) => ({ ...s, ...prior[i] }))
+    if (next.length) after.next = next
+    if (edit.after.levels !== undefined) after.levels = edit.after.levels
+    if (edit.after.autoResume !== undefined) after.autoResume = edit.after.autoResume
     plan.review = { label: plan.review?.label ?? edit.label, after }
     return '审批后执行 · ' + describeAfter(previous) + ' → ' + describeAfter(after)
   }
@@ -266,12 +291,13 @@ export function httpDialogue({ state, writeApps = [], node, button, field, edito
     preview.append(box((reviewImpact ? 'hd-warning' : 'hd-summary') + ' hd-stack', node('strong', '', label),
       reviewImpact ? hint(after.review ?
         '审批「' + after.review.label + '」仅在员工明确提交、查询有匹配结果且未跳过异常时创建。' +
-          (write ? '管理员批准后逐条执行 ' + write.app + '，每批最多 10 条。' +
-            (write.compensate ? '明确失败时逆序补偿 ' + write.compensate.app + '。' : '未配置失败补偿。') :
+          (write ? (write.levels ?? 1) + ' 级审批，管理员终审后按序执行 ' + [write, ...(write.next ?? [])].map(s =>
+            s.app + (s.compensate ? '（补偿 ' + s.compensate.app + '）' : '（无补偿）')).join(' → ') +
+            '，每批最多 10 条。' + (write.autoResume ? '已开启中断后自动恢复。' : '中断后人工恢复。') :
             '审批通过只记录决定，不写入外部系统。') :
         '发布后将移除人工审批节点，新查询不再提交审批。') : null,
-      removed ? hint('同时移除后续写入 ' + before.review.after.app +
-        (before.review.after.compensate ? ' 和失败补偿 ' + before.review.after.compensate.app : '') + '。') : null,
+      removed ? hint('同时移除所有写入和补偿应用 ' + [before.review.after, ...(before.review.after.next ?? [])]
+        .flatMap(s => s.compensate ? [s.app, s.compensate.app] : [s.app]).join('、') + '。') : null,
       row(hint('仅更改当前画布，保存后仍需核验。'), button('取消修改', reset, 'compact'), apply)))
   }
   // Only the shape of the change comes from AI. Literals stay on this device.
@@ -313,8 +339,8 @@ export function httpDialogue({ state, writeApps = [], node, button, field, edito
       if (!message) throw Error('请先描述需要修改的内容，勿填写密钥、个人信息、审批标题或比较值。')
       let local
       try { local = parse(message, focus, chain, recent, writeApps) } catch { /* The model may understand other phrasing. */ }
-      if (local?.action === 'continue' || /(?:审批|审核|复核)(?:通过|同意|成功)?后|补偿/.test(message))
-        throw Error('请直接点“预览修改”在本地核对写入与补偿应用。')
+      if (['continue', 'policy'].includes(local?.action) || /(?:审批|审核|复核)(?:通过|同意|成功)?后|补偿|自动恢复|自动续跑|级审批/.test(message))
+        throw Error('请直接点“预览修改”在本地核对审批、写入、补偿和恢复设置。')
       if (local?.action === 'removeReview' || local?.action === 'limit' || local?.value !== undefined || local?.label ||
           localOnly(message, before, chain))
         throw Error('审批标题、比较值、循环上限和取消审批请直接点“预览修改”在本地处理。')
@@ -341,8 +367,8 @@ export function httpDialogue({ state, writeApps = [], node, button, field, edito
           if (result.requestId !== id || !result.proposal) throw Error()
           receipt.textContent = 'AI 请求号 ' + id + (result.usage ? ' · ' + result.usage.totalTokens + ' tokens' : '')
           if (!valid()) return fail(Error('流程或描述已更改，未采用旧版本的建议。'))
-          if (['removeReview', 'continue'].includes(result.proposal.action) || Object.hasOwn(result.proposal, 'after') ||
-              ['label', 'value', 'count', 'all'].some(key => Object.hasOwn(result.proposal, key))) throw Error()
+          if (['removeReview', 'continue', 'policy'].includes(result.proposal.action) ||
+              ['label', 'value', 'count', 'all', 'after', 'policy', 'levels', 'autoResume'].some(key => Object.hasOwn(result.proposal, key))) throw Error()
           const edit = result.proposal
           try { offer(before, edit.action === 'retry' ? { ...edit, count: edit.retry } : edit) } catch (error) { fail(error) }
         } catch (error) {
@@ -368,7 +394,7 @@ export function httpDialogue({ state, writeApps = [], node, button, field, edito
     row(ask, button('预览修改', () => submit(), 'compact'), routes.length ? button('AI 理解这句话', prepare, 'compact') : null, undo),
     hint('一次改一项。默认沿用上次对话的步骤，首次默认最后一步。例如“第4步只处理上一步 status 为 open 的记录”，再说“还要满足 priority 为 high”“改为任一条件满足”。'),
     hint('也可以说“第4步异常重试 2 次”“第4步取消重试”“遇到异常就终止”“增加人工审批”“审批标题改为工单升级审批”或“取消审批”。'),
-    hint('发布独立写入应用后，可说“审批通过后创建工单，失败时撤销工单”。只有确认应用修改才会更新草稿。'),
+    hint('可说“两级审批通过后创建工单，再创建任务，失败时依次撤销任务、撤销工单”，再说“改为三级审批”“开启自动恢复”或“关闭自动恢复”。写入和补偿须选已发布应用。'),
     feedback, preview, receipt)
   return box('hd', node('details', 'hd-import', node('summary', '', '对话式修改 · 字段、条件、循环、异常与审批'), controls))
 }

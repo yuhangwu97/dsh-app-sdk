@@ -1,5 +1,5 @@
 import { httpAssistRoutes } from './http-assist.js'
-import { bindOutput, sourceIndex, upstreamFields } from './http-canvas.js'
+import { bindOutput, sourceIndex, streamInputs, upstreamFields } from './http-canvas.js'
 import { identity } from './http-import.js'
 import { safeLabel } from './http-planner.js'
 
@@ -106,6 +106,39 @@ function diagnose(steps, loops, trace, row, code) {
   return { index, reason, choices, repair }
 }
 
+// Parameter changes, business limits and valid empty reads require a human.
+// Never change filters, stage bindings, approvals or permissions in a trial.
+export function repairRound(plan, trace, error, tried) {
+  const steps = chain(plan)
+  const row = error ? trace.find(t => t.failed && t.step === error.step) : trace.find(t => t.skippedErrors)
+  if (!row || trace.some(t => [401, 403, 404].includes(t.httpStatus))) return
+  const report = diagnose(steps, streamInputs(steps), trace, row, error?.message)
+  if (!report?.repair || !['response', 'unavailable'].includes(report.repair.issue)) return
+  const { index, choices, repair } = report
+  const safe = choices.filter(c => !c.apply ||
+    (['responsePath', 'retryOnce', 'retryTwice'].includes(c.action) &&
+      !tried.some(item => item.step === row.step && item.action === c.action)))
+  if (!safe.some(c => c.apply)) return
+  return {
+    index, reason: report.reason, choices: safe,
+    repair: { ...repair, tried: [...tried], choices: safe.map(c => c.action) },
+    apply(choice) {
+      const step = steps[index]
+      choice.apply(step)
+      return choice.action === 'responsePath' ? { step: row.step, responsePath: step.responsePath } :
+        { step: row.step, retry: step.retry }
+    },
+  }
+}
+
+export async function requestRepair(designConnector, { app, provider }, id, repair) {
+  const result = await designConnector({ method: 'httpAssist', id, confirm: true, app, provider, repair })
+  const choice = result.proposal?.choice
+  if (result.requestId !== id || !Number.isInteger(choice) || !repair.choices[choice] ||
+      Object.keys(result.proposal).length !== 1) throw Error('INVALID_OUTPUT')
+  return { choice, usage: result.usage }
+}
+
 export function repairPanel({ node, button, field, plan, loops, trace, error, state, designConnector, busy, apply }) {
   if (!trace.length || error?.message === 'REVISION_CONFLICT') return
   const steps = chain(plan)
@@ -158,19 +191,15 @@ export function repairPanel({ node, button, field, plan, loops, trace, error, st
     receipt.setAttribute('role', 'status')
     const request = button('请求 AI 修复建议', async () => {
       if (!consent.checked || !panel.isConnected || request.disabled) return
-      const { app, provider } = routes[route.selectedIndex]
       const id = crypto.randomUUID()
       busy(true)
       receipt.classList.remove('error')
       receipt.textContent = '请求中 · ' + id
       try {
-        const result = await designConnector({ method: 'httpAssist', id, confirm: true, app, provider, repair })
-        const choice = result.proposal?.choice
-        if (result.requestId !== id || !Number.isInteger(choice) || !choices[choice] ||
-            Object.keys(result.proposal).length !== 1) throw Error('INVALID_OUTPUT')
+        const { choice, usage } = await requestRepair(designConnector, routes[route.selectedIndex], id, repair)
         if (!panel.isConnected) return
         display(choice, true)
-        receipt.textContent = 'AI 请求号 ' + id + (result.usage ? ' · ' + result.usage.totalTokens + ' tokens' : '')
+        receipt.textContent = 'AI 请求号 ' + id + (usage ? ' · ' + usage.totalTokens + ' tokens' : '')
       } catch (e) {
         receipt.classList.add('error')
         receipt.textContent = (e.message === 'REVISION_CONFLICT' ? '配置已变化，请刷新后重新调试。' :

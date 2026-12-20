@@ -53,7 +53,9 @@ const actions = {
   member: '更新成员',
   app: '更新应用',
   approve: '通过审批',
+  signoff: '完成前置审批',
   continueFlow: '推进审批后业务',
+  recoverFlow: '后台恢复审批后业务',
   reject: '驳回审批',
   report: '导入报告',
   submit: '提交审批',
@@ -192,27 +194,36 @@ const nameOf = (id) => state.members.find((member) => member.id === id)?.name ??
 const appName = (id) => state.apps.find((app) => app.id === id)?.name ?? id
 const admin = () => state.role === 'admin'
 const awaiting = () => state.approvals.filter((row) => row.status === 'pending')
-const canReview = (row) =>
-  row.status === 'pending' &&
-  row.applicant !== state.actor &&
-  (admin() || (!row.execution && state.role === 'reviewer'))
+const level = row => (row.signoffs?.length ?? 0) + 1
+const earlyReview = row => level(row) < (row.execution?.levels ?? 1)
+const alreadySigned = row => row.signoffs?.some(s => s.user === state.actor)
+const canReview = row => row.status === 'pending' && row.applicant !== state.actor &&
+  (admin() || state.role === 'reviewer' && (!row.execution || earlyReview(row) && !alreadySigned(row)))
 const phases = {
   ready: ['待启动', 'pending'], running: ['写入待完成', 'pending'], waiting_receipt: ['待查原回执', 'pending'],
   compensating: ['补偿待完成', 'pending'], completed: ['写入完成', 'approved'], failed: ['写入失败', 'failed'],
+  partially_compensated: ['部分补偿，待人工核对', 'failed'],
   compensated: ['写入失败，已补偿', 'waiting'], compensation_failed: ['补偿失败', 'failed'],
 }
 const phaseOf = row => row?.status === 'approved' && row.execution && phases[row.execution.phase]
 const unfinished = row => phaseOf(row)?.[1] === 'pending'
 const canContinue = row => unfinished(row) && admin() && row.reviewer === state.actor
 function executionCount(exec) {
-  const done = exec.completed ?? exec.items.filter(item => item.result?.status === 'completed').length
-  const reversed = exec.compensated ?? exec.items.filter(item => item.undo?.status === 'completed').length
-  return '已写入 ' + done + '/' + (exec.total ?? exec.items.length) + (reversed ? ' · 已补偿 ' + reversed : '')
+  const items = exec.items ? [exec, ...(exec.next ?? [])].flatMap(s => s.items) : []
+  const done = exec.completed ?? items.filter(item => item.result?.status === 'completed').length
+  const reversed = exec.compensated ?? items.filter(item => item.undo?.status === 'completed').length
+  return '已写入 ' + done + '/' + (exec.total ?? items.length) + (reversed ? ' · 已补偿 ' + reversed : '')
 }
 function approvalState(row) {
   const phase = phaseOf(row)
+  if (row.status === 'pending' && row.execution?.levels > 1)
+    return div('title', span('badge pending', '第 ' + level(row) + '/' + row.execution.levels + ' 级待批'),
+      small(earlyReview(row) ? '前置审批' : '需管理员终审'))
   if (!phase) return badge(row.status)
-  return div('title', span('badge ' + phase[1], phase[0]), small('已批准 · ' + executionCount(row.execution)))
+  const recovery = row.recovery
+  return div('title', span('badge ' + phase[1], phase[0]), small('已批准 · ' + executionCount(row.execution)),
+    unfinished(row) && row.execution.autoResume ? small(recovery?.manual ? '自动恢复已停止，需人工核对'
+      : recovery?.running ? '正在按原单恢复' : recovery?.nextAt ? '自动恢复 · ' + stamp(new Date(recovery.nextAt).toISOString()) : '已授权自动恢复') : null)
 }
 const latest = () => [...state.events].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
 const adminPages = new Set(['prompts', 'evaluations', 'regressions'])
@@ -363,7 +374,8 @@ async function load(credential, payload) {
     if (payload?.confirmExecution) {
       const row = state.approvals.find(item => item.id === payload.id)
       const phase = phaseOf(row)
-      if (phase) flash('审批已通过 · ' + phase[0] + ' · ' + executionCount(row.execution), phase[1] !== 'approved')
+      if (row?.status === 'pending') flash('已完成第 ' + (level(row) - 1) + ' 级审批，等待下一位审批人，尚未写入。')
+      else if (phase) flash('审批已通过 · ' + phase[0] + ' · ' + executionCount(row.execution), phase[1] !== 'approved')
       else flash('请刷新审批收件箱，按原单核对执行进度。', true)
       return
     }
@@ -925,7 +937,7 @@ function approvals(main, title) {
             appName(a.app),
             a.flow ? a.flow.count + ' 条' : money(a.amount),
             approvalState(a),
-            a.reviewer ? nameOf(a.reviewer) : '—',
+            [...(a.signoffs ?? []).map(s => nameOf(s.user)), ...(a.reviewer ? [nameOf(a.reviewer)] : [])].join(' → ') || '—',
             canReview(a)
               ? button('处理', () => review(a), 'compact')
               : a.execution
@@ -1193,11 +1205,11 @@ function editApp(item) {
     },
   )
 }
-function executionTarget(target, undo) {
+function executionTarget(target, undo, stage) {
   const live = state.connectorVault?.find(item => item.id === target.connector)?.live
   const config = live?.revision === target.revision ? live.config : undefined
-  const title = undo ? '失败补偿' : '批准后逐条写入'
-  const source = undo ? '写入回执' : '查询结果'
+  const title = '阶段 ' + stage + (undo ? ' 失败补偿' : ' 逐条写入')
+  const source = undo ? '本阶段回执' : stage > 1 ? '上阶段回执' : '查询结果'
   const params = config?.plan?.request.params ?? []
   return div('exec-target',
     node('strong', '', title + ' · ' + target.app + ' · v' + target.release),
@@ -1210,17 +1222,28 @@ function executionTarget(target, undo) {
 }
 function executionDetails(row) {
   const exec = row.execution
-  const note = row.status === 'pending' ? '仅企业管理员可批准并执行此申请。'
+  const note = row.status === 'pending' ? earlyReview(row) ? '不同人依次审批。当前为前置审批，本次通过不触发写入。'
+    : '需由未参与前置审批的管理员终审。批准后开始写入。'
     : row.status === 'rejected' ? '已驳回，未执行业务写入。'
+    : exec.phase === 'partially_compensated' ? '部分操作未配置补偿，请核对仍然生效的记录。'
+    : row.recovery?.manual ? '自动恢复已停止。请先核对权限及业务回执，原审批管理员可继续。'
+    : unfinished(row) && exec.autoResume ? '已授权系统按原审批内容自动查回并继续。请勿另开新单。'
     : exec.phase === 'waiting_receipt' ? '执行结果待核对。原审批管理员可查回原回执，确认后再继续。请勿另开新单。'
     : unfinished(row) ? '流程尚未结束。请先刷新核对进度，只有原审批管理员可以继续。'
     : exec.phase === 'compensation_failed' ? '补偿失败，请根据回执人工核对仍然生效的记录。'
     : exec.phase === 'failed' ? '写入已经停止，请核对已成功的记录。'
     : exec.phase === 'compensated' ? '写入失败，之前成功的记录已逆序补偿。' : '所有记录均已写入。'
   const body = div('exec-review', approvalState(row), small(note))
+  for (const [i, entry] of (row.signoffs ?? []).entries()) {
+    body.append(small('第 ' + (i + 1) + ' 级 · ' + nameOf(entry.user) + ' 通过 · ' + stamp(entry.at)))
+  }
+  if (row.recovery) body.append(small('自动恢复已尝试 ' + row.recovery.attempts + ' 次' +
+    (row.recovery.code ? ' · ' + row.recovery.code : '') +
+    (row.recovery.manual ? '。请先核对授权、原版本和回执，再手动继续。' : '')))
   if (!exec.items) {
-    body.append(div('', '写入应用 · ' + exec.app))
-    if (exec.compensationApp) body.append(div('', '补偿应用 · ' + exec.compensationApp))
+    for (const stage of exec.stages ?? [exec]) body.append(div('', '写入应用 · ' + stage.app +
+      (stage.compensationApp ? ' · 失败补偿 ' + stage.compensationApp : ' · 未配置补偿')))
+    if (exec.autoResume) body.append(small('终审通过后允许按原单自动恢复。'))
     return body
   }
   const receiptLine = (label, receipt) => {
@@ -1228,20 +1251,29 @@ function executionDetails(row) {
     const status = { running: '待核对', completed: '已完成', failed: '已失败' }[receipt.status]
     return small(label + status + ' · ' + receipt.runId)
   }
-  body.append(executionTarget(exec.action, false))
-  if (exec.compensate) body.append(executionTarget(exec.compensate, true))
-  body.append(node('strong', '', '业务输入与执行回执 · ' + exec.items.length + ' 条'),
+  const stages = [exec, ...(exec.next ?? [])]
+  for (const [i, stage] of stages.entries()) {
+    body.append(executionTarget(stage.action, false, i + 1))
+    body.append(stage.compensate ? executionTarget(stage.compensate, true, i + 1)
+      : small('阶段 ' + (i + 1) + ' 未配置补偿。后续失败时将保留这一步的成功写入。'))
+  }
+  body.append(node('strong', '', '首步业务输入与各阶段回执 · ' + exec.items.length + ' 条'),
     div('exec-items', ...exec.items.map((item, i) => div('',
       node('strong', '', '第 ' + (i + 1) + ' 条' + (row.flow.references[i] ? ' · ' + row.flow.references[i] : '')),
       node('code', '', item.input),
-      receiptLine('写入', item.result), receiptLine('补偿', item.undo)))))
+      ...stages.flatMap(stage => [
+        receiptLine(stage.action.app + ' 写入', stage.items[i].result),
+        receiptLine((stage.compensate?.app ?? '') + ' 补偿', stage.items[i].undo),
+      ])))))
   return body
 }
 function review(row) {
   const reviewing = canReview(row)
   const continuing = canContinue(row)
   const execution = row.execution
-  const canApprove =
+  const reserveAdmin = earlyReview(row) && !state.members.some(m => m.active && m.role === 'admin' &&
+    m.id !== state.actor && !row.signoffs?.some(s => s.user === m.id))
+  const canApprove = !alreadySigned(row) && !reserveAdmin &&
     state.apps.some((a) => a.id === row.app && a.enabled) &&
     state.members.some((m) => m.id === row.applicant && m.active)
   const decision = node('select', '')
@@ -1253,8 +1285,9 @@ function review(row) {
   confirm.type = 'checkbox'
   const consent = node('label', 'exec-consent', confirm, continuing
     ? '我已核对原单和进度，同意核对已有回执并按原批准内容继续执行。'
-    : '我已核对目标、参数和版本，同意批准后逐条写入。' + (execution?.compensate
-      ? '若明确失败，将对已成功的记录逆序执行补偿。' : '未配置补偿，已写入的记录不会自动撤销。'))
+    : (earlyReview(row) ? '我已核对业务范围，同意转交下一级审批。' :
+        '我已核对各阶段目标、参数和版本，同意按顺序写入。明确失败时仅对有补偿的操作逆序撤销。') +
+        (execution?.autoResume ? '同意终审通过后按原单自动恢复。' : ''))
   decision.onchange = () => {
     confirm.checked = false
     confirm.required = !!execution && (continuing || decision.value === 'approve')
@@ -1280,7 +1313,8 @@ function review(row) {
       reviewing ? field(
         '审批决定',
         decision,
-        canApprove ? '提交后无法重复审批。' : '申请人或应用已停用，当前仅可驳回。',
+        canApprove ? '同一人仅可通过一级。' : alreadySigned(row) ? '你已完成前置审批，请交由其他人审核。'
+          : reserveAdmin ? '需保留一名管理员终审，请先由其他审批员处理。' : '申请人或应用已停用，当前仅可驳回。',
       ) : null,
       execution && (reviewing || continuing) ? consent : null,
     ],

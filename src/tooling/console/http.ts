@@ -632,7 +632,8 @@ export async function startConsoleDemo(port = 0, studioOnly = false, appPort = 0
       const stopQueue = queue.start()
       const stop = scheduler.start()
       const closeHooks = instance.startWebhooks()
-      server.once('close', () => { void stopQueue(); void stop(); void closeHooks() })
+      const stopRecovery = instance.startFlowRecovery()
+      server.once('close', () => { void stopQueue(); void stop(); void closeHooks(); void stopRecovery() })
       return { scheduler, queue }
     }
     server.on('request', multiTenantHandler({

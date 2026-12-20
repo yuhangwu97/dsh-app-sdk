@@ -116,3 +116,12 @@
 .cx-designer .cx-repair-consent{display:flex;align-items:center;gap:6px;font-size:13px}
 .cx-designer .cx-repair-consent input{flex-shrink:0;width:16px;height:16px;margin:0}
 .cx-repair-preview:empty,.cx-repair-card .hint:empty{display:none}
+
+/* Shared by the document confirmation form and the HTTP canvas. */
+.hd .hd-stage-policy{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:8px 14px}
+.hd .hd-stage-policy label{display:grid;gap:5px;font-weight:600}
+.hd .hd-stage-policy select{width:100%;padding-block:7px;text-overflow:ellipsis}
+.hd .hd-stage-head{padding-top:8px;border-top:1px solid #e3dccb}
+.hd .hd-stage-head strong{color:#78531b}
+.hd .hd-outline.hd-graph.hd-staged{max-height:min(68vh,570px)}
+.hd .hd-staged .hd-review-note,.hd .hd-staged .hd-review-kind{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}

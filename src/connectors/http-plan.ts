@@ -219,12 +219,18 @@ const action = z.strictObject({
   bindings: z.array(z.strictObject({ param: businessKey, field: businessKey })).max(16)
     .refine(items => distinct(items.map(item => item.param))),
 })
+const stage = action.extend({ compensate: action.optional() })
 const planShape = z.strictObject({
   before: step.optional(), steps: z.array(step).min(1).max(5).optional(),
   request: step, receiptPath: route.optional(),
   review: z.strictObject({
     label: reviewLabel,
-    after: action.extend({ compensate: action.optional() }).optional(),
+    after: stage.extend({
+      // Each following stage consumes the previous stage's verified projection.
+      next: z.array(stage).min(1).max(2).optional(),
+      levels: z.int().min(1).max(3).optional(),
+      autoResume: z.boolean().optional(),
+    }).optional(),
   }).optional(),
 })
 export type HttpPlan = z.infer<typeof planShape>
@@ -295,6 +301,7 @@ export const httpPlan = planShape.refine(plan => {
       (steps && steps.filter(s => s.list).length > 1)) return false
   const after = plan.review?.after
   if (after && (after.app === after.compensate?.app ||
+      after.next?.some(step => !step.bindings.length || step.app === step.compensate?.app) ||
       after.bindings.some(binding => !request.outputs.some(o => o.alias === binding.field)))) return false
   const chain = httpSteps(plan)
   return chain.some(s => !s.service) &&
@@ -563,10 +570,12 @@ async function project(raw: unknown, s: Step, id: string | undefined, ctx: HttpP
 
 // Never derive a path from arbitrary response keys. A single plausible envelope
 // must pass the same ownership, authorization and projection checks as a real read.
-const envelopes = ['data', 'data.records', 'data.items', 'data.rows', 'items', 'records', 'rows', 'result', 'payload']
+export const httpResponseEnvelopes = Object.freeze([
+  'data', 'data.records', 'data.items', 'data.rows', 'items', 'records', 'rows', 'result', 'payload',
+] as const)
 async function responseHint(raw: unknown, s: Step, id: string | undefined, ctx: HttpPlanContext, signal: AbortSignal) {
   const fields = [...Object.values(s.owner), ...s.outputs.map(o => o.field)]
-  const candidates = envelopes.filter(path => {
+  const candidates = httpResponseEnvelopes.filter(path => {
     try {
       const value = columns(raw, [path])[path]
       if (Array.isArray(value) !== s.list) return false

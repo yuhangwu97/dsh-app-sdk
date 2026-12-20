@@ -289,10 +289,11 @@ function resetHttp() {
 function httpMode(history) {
   const write = httpForm.method !== 'GET' || !!httpForm.review
   const after = httpForm.review?.after
+  const stages = after ? [after, ...(after.next ?? [])] : []
   byId('http-consent').querySelector('span').textContent = after
-    ? '确认提交「' + httpForm.review.label + '」。管理员批准后将逐条调用 ' + after.app + ' 写入业务系统，每批最多 10 条。' +
-      (after.compensate ? '若明确失败，将调用 ' + after.compensate.app + ' 逆序补偿已成功的记录。'
-        : '本流程未配置补偿，已成功的写入不会自动撤销。')
+    ? '确认提交「' + httpForm.review.label + '」。' + (after.levels ?? 1) + ' 级审批，管理员终审通过后依次写入，每批最多 10 条。' +
+      stages.map(stage => stage.app + (stage.compensate ? '（失败补偿 ' + stage.compensate.app + '）' : '（无补偿）')).join(' → ') +
+      '。明确失败后按相反顺序处理已配置的补偿。' + (after.autoResume ? '中断后允许系统按原单自动恢复。' : '')
     : httpForm.review
     ? '确认将符合条件的记录合并提交「' + httpForm.review.label + '」。审批人可核对条数和已输出的记录编号。通过后只记录决定，不会写入业务系统。'
     : '已核对以上内容，确认提交审批。另一位管理员批准后才会执行业务操作。'
@@ -361,6 +362,7 @@ const executionPhases = {
   completed: ['写入完成', '已收到全部记录的成功回执。'],
   failed: ['写入失败', '后续写入已停止，请联系管理员核对结果。'],
   compensated: ['已补偿', '写入失败，先前已成功的记录均已补偿。'],
+  partially_compensated: ['部分补偿', '部分操作没有配置补偿。请联系管理员核对仍然生效的记录。'],
   compensation_failed: ['补偿失败', '部分已写入记录未能成功补偿，请联系管理员处理。'],
 }
 function showDecision(data, requestId) {
@@ -374,13 +376,14 @@ function showDecision(data, requestId) {
   if (exec && data.status === 'approved') {
     const [phase, detail] = executionPhases[exec.phase]
     status.textContent = phase
-    status.className = ['failed', 'compensation_failed'].includes(exec.phase) ? 'error' : exec.phase === 'completed' ? '' : 'pending'
+    status.className = ['failed', 'compensation_failed', 'partially_compensated'].includes(exec.phase) ? 'error' : exec.phase === 'completed' ? '' : 'pending'
     output.textContent = ['审批已通过 · ' + title,
-      '写入应用 ' + exec.app + ' · 已成功 ' + exec.completed + ' / ' + exec.total + ' 条',
-      ...(exec.compensationApp ? ['补偿应用 ' + exec.compensationApp + ' · 已补偿 ' + exec.compensated + ' 条'] : []),
-      detail].join('\n')
+      ...(exec.stages ?? [exec]).map((stage, i) => '阶段 ' + (i + 1) + ' · ' + stage.app + ' 已写入 ' +
+        stage.completed + '/' + stage.total + (stage.compensationApp ? ' · ' + stage.compensationApp + ' 已补偿 ' + stage.compensated : '')),
+      exec.autoResume && ['waiting_receipt', 'ready', 'running', 'compensating'].includes(exec.phase)
+        ? '已授权按原单自动恢复。请稍后按原号查回，若一直未完成请联系管理员，勿重复提交。' : detail].join('\n')
   } else if (exec) {
-    output.textContent = title + '。' + (data.status === 'pending' ? '等待管理员审批，尚未调用 ' + exec.app + ' 写入。' : '申请已驳回，未写入业务系统。')
+    output.textContent = title + '。' + (data.status === 'pending' ? '等待第 ' + ((data.approvedLevels ?? 0) + 1) + '/' + (exec.levels ?? 1) + ' 级审批，尚未写入。' : '申请已驳回，未写入业务系统。')
   } else output.textContent = title + '。审批决定不会触发外部写入。'
   review.textContent = '审批单号 ' + requestId
   review.hidden = false

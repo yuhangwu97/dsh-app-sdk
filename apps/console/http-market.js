@@ -1,3 +1,4 @@
+import { afterSummary } from './connector-review.js'
 import { parents } from './http-canvas.js'
 import { httpTemplates } from './http-templates.js'
 
@@ -126,8 +127,7 @@ export function openHttpMarket({ node, button, showDialog, designConnector, appl
         caption('输出 · ' + step.outputs.map(o => o.alias).join('、'))))
     }
     if (plan.review) content.append(node('div', 'hm-step', '结果审批 · ' + plan.review.label))
-    if (plan.review?.after) content.append(caption('批准后执行 ' + plan.review.after.app +
-      (plan.review.after.compensate ? '，失败补偿 ' + plan.review.after.compensate.app : '，无补偿')))
+    if (plan.review?.after) content.append(caption(afterSummary(plan.review.after)))
     if (plan.receiptPath) content.append(node('code', 'hm-step', '回执 · GET ' + plan.receiptPath))
     const confirm = button(exporting ? '确认下载 JSON' : '新建连接器副本', () => {
       if (exporting) {

@@ -15,7 +15,8 @@ import { connectorCommand, connectorControl } from './connector-control.js'
 import type { ConnectorSources } from './connector-sources.js'
 import { FinalHttpRefusal, httpList, httpSteps, type HttpStepReport } from '../../connectors/http-plan.js'
 import { formFields, httpInput, type HttpBinding } from './connector-http.js'
-import { continuation, continueApproved, prepareContinuation, progress, resumable, verifyContinuation,
+import { flowRecovery } from './flow-recovery.js'
+import { continuation, continuationTargets, destinationApps, continueApproved, prepareContinuation, progress, resumable, verifyContinuation,
   type Continuation } from './connector-continuation.js'
 import { connectorWrites, type WriteRequest } from './connector-writes.js'
 import type { ReceiptConnectorContext } from '../../connectors/receipt-connector.js'
@@ -91,6 +92,8 @@ const approval = submission.extend({
   applicant: id,
   status: z.enum(['pending', 'approved', 'rejected']),
   reviewer: id.optional(),
+  // Only preliminary reviews are stored here. reviewer remains the final decision maker.
+  signoffs: z.array(z.strictObject({ user: id, at: z.iso.datetime() })).max(2).optional(),
 })
 // maxBudget caps the sum of all assigned application budgets, in integer micro-units.
 const quotas = z.strictObject({
@@ -173,7 +176,9 @@ const event = z.strictObject({
     'member',
     'app',
     'approve',
+    'signoff',
     'continueFlow',
+    'recoverFlow',
     'reject',
     'submit',
     'reserve',
@@ -348,8 +353,25 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       key.digest && key.user === user && key.app === app && Date.parse(key.expiresAt) > Date.now() &&
       keyBinding(key.id, key.digest) === binding))) deny()
   }
-  function checkContinuation(data: Data, task: Data['approvals'][number], actor: Principal) {
-    if (access(data, actor).role !== 'admin' || actor.user === task.applicant || !task.flow || !task.execution) deny()
+  function availableReviewers(data: Data, count: number, excluded: string[] = []) {
+    if (count < 1) return
+    const eligible = data.members.filter(m => m.active && (m.role === 'admin' || m.role === 'reviewer') &&
+      !excluded.includes(m.id))
+    if (eligible.length < count || !eligible.some(m => m.role === 'admin')) deny()
+  }
+  function checkContinuation(data: Data, task: Data['approvals'][number], actor: Principal, preliminary = false) {
+    if (actor.user === task.applicant || !task.flow || !task.execution) deny()
+    const role = access(data, actor).role
+    if (role !== 'admin' && !(preliminary && role === 'reviewer')) deny()
+    const signed = (task.signoffs ?? []).map(s => s.user)
+    const levels = task.execution.levels ?? 1
+    if (signed.length >= levels || preliminary !== (signed.length + 1 < levels) ||
+        new Set([...signed, actor.user, task.applicant]).size !== signed.length + 2) deny()
+    for (const user of signed) {
+      const signer = access(data, { tenant, user })
+      if (signer.role !== 'admin' && signer.role !== 'reviewer') deny()
+    }
+    if (preliminary) availableReviewers(data, levels - signed.length - 1, [...signed, actor.user, task.applicant])
     requireSourceKey(data, task.sourceKey, task.applicant, task.app)
     const who = { tenant, user: task.applicant }
     const live = activeHttp(data, who, task.app)
@@ -394,8 +416,18 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     dispatch: (request, ctx) => performWrite(request, ctx, false),
     lookup: (request, ctx) => performWrite(request, ctx, true),
   })
+  const auto = flowRecovery({
+    tenant, store, execute: executeContinuation,
+    async pending() {
+      const { data } = await load()
+      if (data.policy.paused) return []
+      return data.approvals.flatMap(task => task.status === 'approved' && task.reviewer &&
+        task.execution?.autoResume && resumable(task.execution)
+        ? [{ id: task.id, reviewer: task.reviewer, signers: task.signoffs?.map(s => s.user), version: data.version }] : [])
+    },
+  })
   async function executeContinuation(actor: Principal, id: string, expected: number,
-    guard?: () => Promise<void>, signal = AbortSignal.timeout(55000)) {
+    guard?: () => Promise<void>, signal = AbortSignal.timeout(55000), background = false) {
     const { data } = await load()
     const locate = (snapshot: Data) => {
       const task = snapshot.approvals.find(a => a.id === id)
@@ -405,7 +437,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     }
     const { task, who, execution, resolve } = locate(data)
     if (!resumable(execution) || expected !== data.version) conflict()
-    const apps = [task.app, execution.action.app, ...(execution.compensate ? [execution.compensate.app] : [])]
+    const apps = [task.app, ...continuationTargets(execution).map(t => t.app)]
     const recheck = async () => {
       signal.throwIfAborted()
       await guard?.()
@@ -418,7 +450,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         const current = locate(snapshot)
         if (JSON.stringify(current.execution) !== JSON.stringify(before)) conflict()
         current.task.execution = next
-        record(snapshot, actor.user, 'continueFlow', id)
+        record(snapshot, actor.user, background ? 'recoverFlow' : 'continueFlow', id)
       }, recheck, { signal }),
     })
   }
@@ -455,7 +487,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       if (!task?.flow || task.flow.connector !== row.id) deny()
       await check()
       return { requestId, approvalId: task.id, status: task.status, revision: task.flow.revision, count: task.flow.count,
-        ...(task.execution && { execution: progress(task.execution) }) }
+        ...(task.execution && { execution: progress(task.execution) }),
+        ...(task.execution?.levels && { approvedLevels: (task.signoffs?.length ?? 0) + Number(task.status === 'approved') }) }
     }
     const value = await writes.status(who, app, requestId, check)
     await check()
@@ -614,6 +647,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     const { role, id: actor } = access(data, p)
     if (role === 'member') deny()
     const { version, approvals, events, members } = data
+    const recoveries = role === 'admin' && approvals.some(a => a.status === 'approved' &&
+      a.execution?.autoResume && resumable(a.execution)) ? await auto.view() : undefined
     return {
       tenant,
       actor,
@@ -622,6 +657,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       approvals: approvals.map(({ sourceKey: _sourceKey, execution, ...task }) => ({
         ...task, ...(role === 'auditor' && task.flow && { flow: { ...task.flow, references: [] } }),
         ...(execution && { execution: role === 'admin' ? execution : progress(execution) }),
+        ...(recoveries && execution?.autoResume && task.status === 'approved' && resumable(execution) &&
+          { recovery: recoveries.get(task.id) }),
       })),
       members,
       events,
@@ -670,7 +707,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         return data
       }
       const snapshot = await checkAccess()
-      const { plugin, app, singleApp, dryRun, trace, review, plan } = control.pending(snapshot, cmd.id, cmd.debugStep)
+      const { plugin, app, singleApp, dryRun, trace, review, plan } = control.pending(snapshot, cmd.id, cmd.debugStep, cmd.trial)
       if (cmd.createApp) {
         if (!singleApp || cmd.createApp !== app || dryRun || !trace) throw new AppError('INVALID_INPUT')
         if (snapshot.apps.some(a => a.id === app)) conflict()
@@ -689,7 +726,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         const employee = { tenant, user: cmd.user }
         const resolve = (id: string) => activeHttp(snapshot, employee, id)
         prepareContinuation(plan, httpList(plan) ? row.items : [row], employee, resolve)
-        await allowDestinations(employee, [review.after.app, ...(review.after.compensate ? [review.after.compensate.app] : [])],
+        availableReviewers(snapshot, review.after.levels ?? 1)
+        await allowDestinations(employee, destinationApps(review.after),
           signal ?? AbortSignal.timeout(5000))
       }
       const publish = cmd.publishAndActivate && count > 0 && trace?.length &&
@@ -741,7 +779,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       const execution = task.execution
       if (!execution || task.status !== 'approved' || !resumable(execution)) return false
       return (kind === 'app' ? task.app : task.flow?.connector) === id ||
-        execution.action[kind] === id || execution.compensate?.[kind] === id
+        continuationTargets(execution).some(target => target[kind] === id)
     })) throw new AppError('MISSING_RECEIPT')
   }
   function changeConnector(data: Data, user: ConsoleMember, cmd: Parameters<typeof control.change>[1]) {
@@ -1077,7 +1115,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
 
   async function apply(who: Principal, input: ConsoleAction, guard?: () => Promise<void>, signal?: AbortSignal) {
     const cmd = valid(action, input)
-    if (cmd.type === 'continueFlow') return executeContinuation(who, cmd.id, cmd.version, guard, signal)
+    if (cmd.type === 'continueFlow') return auto.run(who, cmd.id, cmd.version, guard, signal)
     let approvedFlow: string | undefined
     let failed: string | undefined
     let recheckRelease: (() => void) | undefined
@@ -1391,6 +1429,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
             const task = data.approvals.find((row) => row.id === cmd.id)
             if (!task || task.applicant === user.id) deny()
             if (task.status !== 'pending') conflict()
+            const preliminary = !!task.execution && (task.signoffs?.length ?? 0) + 1 < (task.execution.levels ?? 1)
+            if (task.execution && user.role !== 'admin' && (!preliminary || task.signoffs?.some(s => s.user === user.id))) deny()
             if (cmd.decision === 'approve') {
               requireApp(data, task.app)
               const applicant = { tenant, user: task.applicant }
@@ -1402,12 +1442,16 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
                   conflict()
                 if (task.execution) {
                   if (!cmd.confirmExecution) throw new AppError('INVALID_INPUT')
-                  checkContinuation(data, task, who)
-                  approvedFlow = task.id
+                  checkContinuation(data, task, who, preliminary)
+                  if (!preliminary) approvedFlow = task.id
                 } else if (cmd.confirmExecution) conflict()
                 approvalScope = { principal: applicant, apps: [task.app,
-                  ...(task.execution ? [task.execution.action.app] : []),
-                  ...(task.execution?.compensate ? [task.execution.compensate.app] : [])] }
+                  ...(task.execution ? continuationTargets(task.execution).map(t => t.app) : [])] }
+                if (preliminary) {
+                  task.signoffs = [...(task.signoffs ?? []), { user: user.id, at: new Date().toISOString() }]
+                  record(data, user.id, 'signoff', cmd.id)
+                  break
+                }
               }
             }
             task.reviewer = user.id
@@ -1429,7 +1473,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     if (!approvedFlow) return committed
     // Approval is already durable. An interruption leaves a visible, resumable
     // record instead of presenting an ambiguous failure of the approval itself.
-    try { return await executeContinuation(who, approvedFlow, committed, guard, signal) }
+    try { return await auto.run(who, approvedFlow, committed, guard, signal) }
     catch { return (await load()).data.version }
   }
   function requireApp(data: Data, app: string) {
@@ -1745,7 +1789,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       let execution: Continuation | undefined
       if (review?.after && sendForReview && batch && http) {
         execution = prepareContinuation(http.plan, batch.rows, p, app => activeHttp(data, p, app))
-        await allowDestinations(p, [review.after.app, ...(review.after.compensate ? [review.after.compensate.app] : [])], signal)
+        await allowDestinations(p, destinationApps(review.after), signal)
       }
       await write(p, (next, user) => {
         ensureCurrent(next)
@@ -1754,7 +1798,10 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         meter?.commit(next.models)
         if (submit) {
           if (next.approvals.some(a => a.id === request.requestId)) conflict()
-          if (execution && http) verifyContinuation(execution, http.plan, app => activeHttp(next, p, app))
+          if (execution && http) {
+            availableReviewers(next, execution.levels ?? 1)
+            verifyContinuation(execution, http.plan, app => activeHttp(next, p, app))
+          }
           next.approvals.unshift({
             ...(execution && { execution }),
             id: request.requestId, app: request.id, applicant: p.user, amount: 0, status: 'pending',
@@ -1838,6 +1885,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       await active
     }
   }
-  return Object.freeze({ tenant, queueScope, recoveryEnabled: !!options.studio?.recovery, startWebhooks, receiveWebhook, flushWebhooks, bootstrap, inspect, sharedTemplates, view, apply, submit, decision, grant, reserve, settle, runStudio, runPublished, manageApiKey, manageModel, manageConnector, generateConnector, inspectHttp, runWithApiKey, evaluate })
+  return Object.freeze({ tenant, queueScope, startFlowRecovery: auto.start, recoverFlows: auto.tick,
+    recoveryEnabled: !!options.studio?.recovery, startWebhooks, receiveWebhook, flushWebhooks, bootstrap, inspect, sharedTemplates, view, apply, submit, decision, grant, reserve, settle, runStudio, runPublished, manageApiKey, manageModel, manageConnector, generateConnector, inspectHttp, runWithApiKey, evaluate })
 }
 export type EnterpriseConsole = ReturnType<typeof createEnterpriseConsole>

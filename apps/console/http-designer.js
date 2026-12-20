@@ -566,14 +566,14 @@ export function httpDesigner({ root, plan, onChange, onDocument, writeApps = [],
     changed()
   }, 60)
   const after = afterEditor({ element, box, label, note, select, button, apps: writeApps, changed })
-  function toggleReview(action) {
+  function toggleReview(action, index) {
     if (!review) {
       restructure(() => { review = { label: '业务审批' } })
       notice.textContent = '已添加人工审批，请核对审批标题与审批后动作。'
       approval.hidden = false
     } else approval.hidden = action ? false : !approval.hidden
     changed(false)
-    if (action) after.focus(action)
+    if (action) after.focus(action, index)
     else if (!approval.hidden) {
       title.focus({ preventScroll: true })
       title.select()
@@ -586,7 +586,7 @@ export function httpDesigner({ root, plan, onChange, onDocument, writeApps = [],
     notice.textContent = '已移除人工审批，流程仅返回查询结果。'
   }, 'hd-action hd-remove-step')
   const approval = box('hd-stack hd-approval', box('hd-row', element('strong', '', '审批标题'), title, removeReview),
-    note('员工确认后，整批查询结果提交一次审批。若末步原样输出业务单号，审批单将列出有效单号。空结果或跳过异常记录时不提交。'),
+    note('整批结果共用一张审批单。末步原样输出的业务单号会列在单据中。空结果或跳过异常记录时不提交。'),
     after.panel)
   approval.hidden = true
   const canvas = httpCanvas({
@@ -712,7 +712,8 @@ export function httpDesigner({ root, plan, onChange, onDocument, writeApps = [],
     if (review?.after && before.at(-1) !== chain.at(-1)) {
       // Reordering must not silently redirect an approved write to another
       // query whose projection happens to contain the same alias.
-      review.after = { app: '', bindings: [] }
+      const { levels, autoResume } = review.after
+      review.after = { app: '', bindings: [], ...(levels && { levels }), ...(autoResume && { autoResume }) }
       invalid.push('审批后写入与补偿操作')
     }
     linking = false

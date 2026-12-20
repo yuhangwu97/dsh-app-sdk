@@ -5,6 +5,7 @@ import { identity, type Principal } from '../../contracts/principal.js'
 import type { CheckpointStore } from '../../contracts/storage.js'
 import type { EnterpriseConsole } from './console.js'
 import { input } from './invocation.js'
+import { studioWorker } from './worker.js'
 
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
 const digest = z.string().regex(/^[0-9a-f]{64}$/)
@@ -304,31 +305,8 @@ export function createStudioQueue({ console: instance, store, allow, config, onE
       return r.value
     })
   }
-  let started = false
-  function start(intervalMs = 2000) {
-    if (started) conflict()
-    if (!Number.isSafeInteger(intervalMs) || intervalMs < 500 || intervalMs > 60000) throw new AppError('INVALID_INPUT')
-    started = true
-    let pending: Promise<unknown> | undefined
-    const controller = new AbortController()
-    function poll() {
-      if (pending || controller.signal.aborted) return
-      pending = tick(controller.signal).catch(async () => {
-        if (!controller.signal.aborted) try { await onError?.(new AppError('RUNTIME_FAILED')) } catch {}
-      }).finally(() => { pending = undefined })
-    }
-    const timer = setInterval(poll, intervalMs)
-    timer.unref()
-    poll()
-    let stopped: Promise<void> | undefined
-    return () => {
-      if (stopped) return stopped
-      clearInterval(timer)
-      controller.abort()
-      stopped = (pending ?? Promise.resolve()).then(() => { started = false })
-      return stopped
-    }
-  }
+  const poll = studioWorker(tick)
+  const start = (intervalMs = 2000) => poll(intervalMs, onError)
   return Object.freeze({ tenant, view, manage, tick, start })
 }
 export type StudioQueue = ReturnType<typeof createStudioQueue>
