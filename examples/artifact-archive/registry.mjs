@@ -68,6 +68,13 @@ function describeManifest({ name, bytes, blobDigest }, binding) {
   return { manifest, manifestDigest: digestOf(manifest), binding };
 }
 
+// Rebuild the exact OCI document when serving a previously verified receipt.
+// A later tag update cannot change the digest of the original dispatch.
+export function expectedManifestDigest(artifact, binding) {
+  if (binding !== null && !isDispatchBinding(binding)) throw new Error('Invalid dispatch binding');
+  return describeManifest(describeArtifact(artifact), binding).manifestDigest;
+}
+
 function requireStatus(response, expected, operation) {
   if (response.status !== expected) {
     throw new Error(`OCI registry ${operation} returned HTTP ${response.status}`);

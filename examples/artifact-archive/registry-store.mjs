@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { AppError, createBusinessReceiptConnector } from '@yuhangwu97/dsh-app-sdk/app'
+import { expectedManifestDigest } from './registry.mjs'
 
 const hexDigest = /^[0-9a-f]{64}$/
 const manifestDigest = /^sha256:[0-9a-f]{64}$/
@@ -129,6 +130,14 @@ export function createRegistryStore(db, registry, { readArtifact, sameArtifact, 
     return { turnId, name, bytes, sha256, target, purpose, routeId, bindings, assessment, binding }
   }
 
+  function dispatchSnapshot(row, key) {
+    const request = snapshot(row, key, row.dispatchBinding === null)
+    if (request.binding !== row.dispatchBinding ||
+        (row.state === 'completed' && row.manifestDigest !== expectedManifestDigest(request, request.binding)))
+      throw new AppError('REVISION_CONFLICT')
+    return request
+  }
+
   async function approvedRequest(turnId, context) {
     const reviewed = await reviewRequest(turnId)
     if (!reviewed || reviewed.turnId !== turnId || reviewed.target !== target) return null
@@ -162,8 +171,7 @@ export function createRegistryStore(db, registry, { readArtifact, sameArtifact, 
       async read(key) {
         const row = await journal.dispatch(key)
         if (!row) return null
-        const request = snapshot(row, key, row.dispatchBinding === null)
-        if (request.binding !== row.dispatchBinding) throw new AppError('REVISION_CONFLICT')
+        const request = dispatchSnapshot(row, key)
         if (row.state === 'completed') return { status: 'completed', request, output: { receipt: row.manifestDigest } }
         return { status: row.state === 'unknown' ? 'running' : 'failed', request }
       },
@@ -231,7 +239,11 @@ export function createRegistryStore(db, registry, { readArtifact, sameArtifact, 
     },
     async resultByRun(runId) {
       const result = await journal.result(runId)
-      if (result) result.assessment = JSON.parse(result.assessment)
+      if (result) {
+        // PostgreSQL also returns the two keys and complete approved snapshot.
+        if (records) dispatchSnapshot(result, result)
+        result.assessment = JSON.parse(result.assessment)
+      }
       return result
     },
   }

@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { AppError } from '../contracts/errors.js'
 import { identity } from '../contracts/principal.js'
 import { acquirePostgres, type PostgresConnection, type PostgresPool } from '../contracts/storage.js'
 import { estimateMicrounits, modelCostValidation as fields, type createModelCostAccount } from './budget.js'
 
+import { observationJournal, type ObservationJournalConfig } from './model-observation-journal.js'
 import { settlementPeriod, type SettlementScope } from './postgres-settlement.js'
 export { postgresModelCostSchema } from './postgres-model-schema.js'
 
@@ -73,8 +75,9 @@ const keyFor = (parts: string[]) => createHash('sha256').update(JSON.stringify(p
 
 /** Cost-only storage. Share the existing workflow database, tenant and period.
  * Use a new period when moving from a checkpoint ledger. No model credentials are required for reads. */
-export function createPostgresModelCostAccount({ tenant, period, pool, settlement }: {
+export function createPostgresModelCostAccount({ tenant, period, pool, settlement, observationJournal: config }: {
   settlement?: SettlementScope
+  observationJournal?: ObservationJournalConfig
   tenant: string
   period: string
   pool: PostgresPool
@@ -144,6 +147,7 @@ export function createPostgresModelCostAccount({ tenant, period, pool, settlemen
     const chosen = validate(owner, route)
     const call = validate(fields.invocation, input)
     if (/[\0\p{Cs}]/u.test(call.nodeId)) throw new AppError('INVALID_INPUT')
+    if (journal) await journal.ready()
     return session(true, async c => {
       const { rows } = await c.query(
         `INSERT INTO dsh_app.model_costs (tenant,period,charge_id,application,department,actor,provider,
@@ -156,7 +160,7 @@ export function createPostgresModelCostAccount({ tenant, period, pool, settlemen
     })
   }
 
-  const observeModel: Account['observeModel'] = async (id, input) => {
+  async function observe(id: string, input: Parameters<Account['observeModel']>[1], replay = false) {
     const interrupted = input === 'interrupted'
     const observation = interrupted ? { usage: null, providerRequestId: null, responseModel: null }
       : validate(fields.observation, input)
@@ -164,7 +168,12 @@ export function createPostgresModelCostAccount({ tenant, period, pool, settlemen
       const row = await receipt(c, id, true)
       if (!row?.call) throw new AppError('MISSING_RECEIPT')
       if (interrupted && row.call.interruptedAt) return row
-      if (row.call.observation !== undefined) throw new AppError('REVISION_CONFLICT')
+      if (row.call.observation !== undefined) {
+        // Recovery may race the original writer, including a lost COMMIT reply.
+        // Preserve manual interruption decisions and never overwrite a mismatch.
+        if (replay && !row.call.interruptedAt && isDeepStrictEqual(row.call.observation, observation)) return row
+        throw new AppError('REVISION_CONFLICT')
+      }
       const evidence = observation === 'not_dispatched' ? null : observation
       const usage = evidence?.usage
       let estimated = null
@@ -187,6 +196,11 @@ export function createPostgresModelCostAccount({ tenant, period, pool, settlemen
       return entry(rows[0])
     })
   }
+
+  const journal = config === undefined ? undefined : observationJournal(config,
+    JSON.stringify([tenant, period, marker]), (id, observation) => observe(id, observation, true))
+  const observeModel: Account['observeModel'] = (id, input) =>
+    journal && input !== 'interrupted' ? journal.observe(id, input) : observe(id, input)
 
   async function reconcile(c: PostgresConnection, id: string, bill: Parameters<Account['reconcileModel']>[1]) {
     const { billId, billed, providerRequestId } = validate(fields.modelBill, bill)
@@ -274,7 +288,7 @@ export function createPostgresModelCostAccount({ tenant, period, pool, settlemen
   }
 
   return Object.freeze({
-    reserveModel, observeModel, modelPage, modelSummary, transaction,
+    reserveModel, observeModel, modelPage, modelSummary, transaction, recoverObservations: journal?.recover,
     modelReceipt: (id: string) => session(false, c => receipt(c, id, false)),
     reconcileModel: (id: string, bill: Parameters<Account['reconcileModel']>[1]) =>
       transaction(tx => tx.reconcileModel(id, bill)),

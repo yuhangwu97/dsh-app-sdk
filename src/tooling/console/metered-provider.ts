@@ -5,13 +5,14 @@ import { identity } from '../../contracts/principal.js'
 import { budgetEntryLimit, createModelCostAccount, estimateMicrounits, type BudgetOptions } from '../../governance/budget.js'
 import type { PostgresPool } from '../../contracts/storage.js'
 import { createPostgresModelCostAccount, postgresModelCostSchema } from '../../governance/postgres-model-cost.js'
+import type { ObservationJournalConfig } from '../../governance/model-observation-journal.js'
 import { postgresBillSchema } from '../../governance/postgres-bill-schema.js'
 import { postgresCheckpointStore } from '../../knowledge/adapters/postgres.js'
 import { postgresSettlementMigration } from '../../governance/postgres-settlement.js'
 import { postgresBilling, type PostgresSettlement } from './model-bills.js'
 import { registration, usage, type StudioProvider } from './cost.js'
 import { modelLedgerView, reference, type StudioBudgetRef } from './model-ledger.js'
-import { readProviderEvidence, type ProviderEvidence } from './provider-evidence.js'
+import { readProviderEvidence, withProviderObserver, type ProviderEvidence } from './provider-evidence.js'
 import { bindStudioDispatch } from './studio-dispatch.js'
 export type { ModelLedger, ModelLedgerRow, ModelBill, StudioBudgetRef } from './model-ledger.js'
 export { withStudioDispatch, type StudioDispatchProvider } from './studio-dispatch.js'
@@ -121,20 +122,24 @@ export function createModelLedger(options: LedgerOptions) {
 export { postgresSettlementMigration, settlementPeriod } from '../../governance/postgres-settlement.js'
 export const postgresModelLedgerSchema = postgresModelCostSchema + postgresBillSchema + postgresSettlementMigration
 
+export type { ObservationJournalConfig }
 export type { PostgresSettlement } from './model-bills.js'
 
 /** Per-invocation PostgreSQL accounting, using the same pool for claims, receipts and bills. */
 export function createPostgresModelLedger(options: Omit<LedgerOptions, 'store'> & {
   pool: PostgresPool; settlement?: PostgresSettlement
+  /** Optional, signed write-ahead observations. Call recoverObservations on
+   * startup and periodically on each host that has access to the journal. */
+  observationJournal?: ObservationJournalConfig
 }) {
   const { tenant, period, pool } = options
   const settlement = options.settlement === undefined ? undefined : Object.freeze({ ...options.settlement })
-  const account = createPostgresModelCostAccount({ tenant, period, pool, settlement })
+  const account = createPostgresModelCostAccount({ tenant, period, pool, settlement, observationJournal: options.observationJournal })
   const store = postgresCheckpointStore({ tenant, pool })
   const { modelLedger, chargeId } = meteredProviders({ ...options, store }, account, 0)
   const { reconcile, ...batches } = postgresBilling(account, tenant, period, chargeId, settlement)
   return Object.freeze({
-    ...modelLedger, batches: Object.freeze(batches),
+    ...modelLedger, batches: Object.freeze(batches), recoverObservations: account.recoverObservations,
     async reconcile(ref: StudioBudgetRef, bill: Parameters<typeof account.reconcileModel>[1], checkAccess?: () => Promise<void>) {
       await reconcile(ref, bill, checkAccess)
       const row = await modelLedger.receipt(ref)
@@ -195,20 +200,24 @@ function meteredProviders(options: LedgerOptions,
         await ledger.reserveModel(who, charge, { application: app, department: department ?? 'unassigned' },
           { model: id, reserve }, { requestId, revision, nodeId, model, rates: prices })
         let dispatched = false
+        let pending: ReturnType<typeof ledger.observeModel> | undefined
+        const context = 'recoverObservations' in ledger && ledger.recoverObservations
+          ? withProviderObserver(ctx, value => pending ??= ledger.observeModel(charge, evidence(value)))
+          : ctx
         let result
         try {
           await ctx.checkAccess()
           signal.throwIfAborted()
-          result = await execute(ctx, run, () => { dispatched = true })
+          result = await execute(context, run, () => { dispatched = true })
         } catch (error) {
           // Only this invocation's marker is authoritative. Keep the original claim and row.
-          await ledger.observeModel(charge, dispatched ? evidence(readProviderEvidence(error)) : 'not_dispatched')
+          await (pending ?? ledger.observeModel(charge, dispatched ? evidence(readProviderEvidence(error)) : 'not_dispatched'))
           throw error
         }
 
         // Persist usage before any further access check, business parsing or console commit.
         const observed = evidence(result)
-        const row = await ledger.observeModel(charge, observed)
+        const row = await (pending ?? ledger.observeModel(charge, observed))
         if (!observed.usage) throw new AppError(result?.usage == null ? 'MISSING_RECEIPT' : 'INVALID_OUTPUT')
         if (reserve && row.estimated === null) throw new AppError('MISSING_RECEIPT')
         await ctx.checkAccess()

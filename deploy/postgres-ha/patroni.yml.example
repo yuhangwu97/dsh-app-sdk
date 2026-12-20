@@ -32,7 +32,7 @@ ctl:
 
 watchdog:
   mode: required
-  device: /dev/watchdog
+  device: /dev/__WATCHDOG__
   safety_margin: -1
 
 bootstrap:
@@ -77,6 +77,8 @@ bootstrap:
         - "hostssl __APP_DB__ dshw __APP_CIDR__ scram-sha-256"
 
 postgresql:
+  # Always install the root-owned inventory and guard before initial bootstrap.
+  pre_promote: "/usr/bin/python3 -I -B /usr/local/libexec/dsh-ha/hardware_guard.py pre-promote __NODE__ --address __IP__ --device /dev/__WATCHDOG__"
   listen: "__IP__:5432"
   connect_address: "__IP__:5432"
   data_dir: /var/lib/postgresql/17/dshha

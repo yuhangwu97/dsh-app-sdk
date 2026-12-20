@@ -374,6 +374,12 @@ export function postgresKnowledge(options: PostgresOptions): PostgresKnowledge {
   return index
 }
 
+export interface PostgresCheckpointStore extends CheckpointStore {
+  /** Insert a new record and reserve its immutable indexes in one transaction.
+   * An existing record returns false. A mismatched index aborts the whole claim. */
+  createWithBindings(key: string, value: string, bindings: Readonly<Record<string, string>>): Promise<boolean>
+}
+
 /** Supply a workflow-only pool. Checkpoint keys and values stay opaque to storage. */
 export function postgresCheckpointStore({
   tenant,
@@ -381,8 +387,14 @@ export function postgresCheckpointStore({
 }: {
   tenant: string
   pool: PostgresPool
-}): CheckpointStore {
+}): PostgresCheckpointStore {
   if (!nonempty(tenant)) throw new AppError('INVALID_INPUT')
+  function insert(c: PostgresConnection, key: string, value: string) {
+    return c.query(
+      'INSERT INTO dsh_app.checkpoints (tenant,key,value) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING RETURNING 1',
+      [tenant, key, value],
+    )
+  }
   return {
     tenant,
     scanApprovals(prefix, after, limit) {
@@ -417,15 +429,32 @@ export function postgresCheckpointStore({
       return transaction(pool, tenant, 'workflow', async (c) => {
         const result =
           expected === null
-            ? await c.query(
-                'INSERT INTO dsh_app.checkpoints (tenant,key,value) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING RETURNING 1',
-                [tenant, key, next],
-              )
+            ? await insert(c, key, next)
             : await c.query(
                 'UPDATE dsh_app.checkpoints SET value=$3 WHERE tenant=$1 AND key=$2 AND value=$4 RETURNING 1',
                 [tenant, key, next, expected],
               )
         return result.rows.length === 1
+      })
+    },
+    createWithBindings(key, value, bindings) {
+      if (!nonempty(key) || typeof value !== 'string' || !bindings ||
+          ![Object.prototype, null].includes(Object.getPrototypeOf(bindings))) throw new AppError('INVALID_INPUT')
+      const entries = Object.entries(bindings).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+      if (!entries.length || entries.some(([id, v]) => !nonempty(id) || id === key || typeof v !== 'string'))
+        throw new AppError('INVALID_INPUT')
+      return transaction(pool, tenant, 'workflow', async c => {
+        if (!(await insert(c, key, value)).rows.length) return false
+        for (const [id, binding] of entries) {
+          // Older writers could commit a matching index before the claim.
+          const { rows } = await c.query(
+            `INSERT INTO dsh_app.checkpoints AS pin (tenant,key,value) VALUES ($1,$2,$3)
+             ON CONFLICT (tenant,key) DO UPDATE SET value=EXCLUDED.value
+             WHERE pin.value=EXCLUDED.value RETURNING 1`,
+            [tenant, id, binding])
+          if (!rows.length) throw new AppError('REVISION_CONFLICT')
+        }
+        return true
       })
     },
   }

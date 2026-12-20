@@ -83,9 +83,8 @@ function parseJson(text, reason) {
   catch { throw new ArchiveModelError(reason) }
 }
 
-async function readRoutesFile() {
-  const path = process.env.DSH_ARCHIVE_ROUTES_FILE
-  if (!path || !isAbsolute(path)) throw new ArchiveModelError('invalid_routes_file')
+async function readPrivate(path, limit, reason) {
+  if (!path || !isAbsolute(path)) throw new ArchiveModelError(reason)
 
   let text
   try {
@@ -94,11 +93,11 @@ async function readRoutesFile() {
     try {
       const info = await file.stat({ bigint: true })
       if (!info.isFile() || info.uid !== BigInt(process.getuid()) || (info.mode & 0o7177n) ||
-          info.size > BigInt(maxRoutesBytes)) throw new Error()
+          info.size > BigInt(limit)) throw new Error()
       const current = await lstat(path, { bigint: true })
       if (current.dev !== info.dev || current.ino !== info.ino || await realpath(path) !== path) throw new Error()
 
-      const buffer = Buffer.allocUnsafe(maxRoutesBytes + 1)
+      const buffer = Buffer.allocUnsafe(limit + 1)
       let size = 0
       while (size < buffer.length) {
         const { bytesRead } = await file.read(buffer, size, buffer.length - size, null)
@@ -106,15 +105,50 @@ async function readRoutesFile() {
         size += bytesRead
       }
       const after = await file.stat({ bigint: true })
-      if (size > maxRoutesBytes || BigInt(size) !== info.size || after.ctimeNs !== info.ctimeNs) throw new Error()
+      if (size > limit || BigInt(size) !== info.size || after.ctimeNs !== info.ctimeNs) throw new Error()
       text = new TextDecoder('utf-8', { fatal: true }).decode(buffer.subarray(0, size))
     } finally {
       await file.close()
     }
   } catch {
-    throw new ArchiveModelError('invalid_routes_file')
+    throw new ArchiveModelError(reason)
   }
+  return text
+}
+
+async function readRoutesFile() {
+  const text = await readPrivate(process.env.DSH_ARCHIVE_ROUTES_FILE, maxRoutesBytes, 'invalid_routes_file')
   return parseJson(text, 'invalid_routes_config')
+}
+
+async function observationJournalConfig(enabled) {
+  const { DSH_ARCHIVE_METER_DIR: directory, DSH_ARCHIVE_METER_KEY_FILE: path } = process.env
+  if (directory === undefined && path === undefined) return
+  if (!enabled || !directory || !isAbsolute(directory) || !path || !isAbsolute(path) ||
+      path.startsWith(directory + '/')) throw new ArchiveModelError('invalid_meter_config')
+  const text = await readPrivate(path, 66, 'invalid_meter_key')
+  if (!/^[0-9a-f]{64}(?:\r?\n)?$/i.test(text)) throw new ArchiveModelError('invalid_meter_key')
+  return { directory, key: Buffer.from(text.slice(0, 64), 'hex') }
+}
+
+async function resumeObservations(recover) {
+  const initial = await recover()
+  if (initial.rejected) throw new ArchiveModelError('unverified_meter_entries')
+  if (initial.recovered) console.info('[archive-meter] acknowledged', initial.recovered)
+  let running = false, unhealthy = false
+  setInterval(async () => {
+    if (running) return
+    running = true
+    try {
+      const { recovered, rejected } = await recover()
+      if (recovered) console.info('[archive-meter] acknowledged', recovered)
+      if (rejected && !unhealthy) console.error('[archive-meter] entries require verification', rejected)
+      unhealthy = rejected > 0
+    } catch {
+      if (!unhealthy) console.error('[archive-meter] recovery pending')
+      unhealthy = true
+    } finally { running = false }
+  }, 2000).unref()
 }
 
 // Only host operators select the source. Never use an attachment or client digest here.
@@ -170,6 +204,7 @@ export async function createArchiveModels() {
     async connect(checkpoints, pool, formal = false) {
       if (formal && (!pool || !ledgerPeriod)) throw new ArchiveModelError('missing_ledger_period')
       if (store) throw new ArchiveModelError('already_connected')
+      const observationJournal = await observationJournalConfig(pool && ledgerPeriod)
       const options = { tenant: principal.tenant, store: checkpoints, providers: gateway.providers }
       if (budget) {
         budgetMeter = createStudioBudget({ ...options, budget })
@@ -180,9 +215,10 @@ export async function createArchiveModels() {
           unpricedProviders: config.data.routes.filter(route => !route.rates).map(route => route.id),
         }
         ledger = pool ? createPostgresModelLedger({
-          ...settings, pool, settlement: formal ? await settlementConfig() : undefined,
+          ...settings, pool, observationJournal, settlement: formal ? await settlementConfig() : undefined,
         }) : createModelLedger({ ...settings, store: checkpoints })
       }
+      if (ledger?.recoverObservations) await resumeObservations(ledger.recoverObservations)
       if (ledger) for (const provider of ledger.providers) providers.set(provider.id, provider)
       store = checkpoints
     },

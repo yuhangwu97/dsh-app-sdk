@@ -128,6 +128,7 @@ export async function openPostgresArchive({ connectionString, tenant, target, no
     }
     const pool = ha === undefined ? createPool(connectionString) : await routedPool(connectionString, ha, createPool)
     const store = postgresCheckpointStore({ tenant, pool })
+    if (typeof store.createWithBindings !== 'function') throw new AppError('NOT_CONFIGURED')
     const key = 'artifact-archive.registry-target.v1'
     if (!await store.compareAndSwap(key, null, target) && await store.read(key) !== target)
       throw new AppError('REVISION_CONFLICT')
@@ -158,19 +159,16 @@ function postgresRecords(store, target, nodeId) {
     return store.compareAndSwap(requestKey(turnId), JSON.stringify(row), JSON.stringify({ ...row, ...fields }))
   }
 
-  // An index can survive a stopped writer. It pins the original keys, but only
-  // a successful dispatch-record insert awards permission to call the registry.
-  async function bind(key, value) {
-    if (!await store.compareAndSwap(key, null, value) && await store.read(key) !== value) conflict()
-  }
-
   async function byRun(runId) {
     const index = await read(runKey(runId))
     if (!index) return null
+    if (index.runId !== runId || typeof index.turnId !== 'string' || !index.turnId ||
+        typeof index.idempotencyKey !== 'string' || !index.idempotencyKey) conflict()
     const row = await read(dispatchKey(index.turnId))
     if (!row) return null
-    if (row.turnId !== index.turnId || row.runId !== runId || index.runId !== runId ||
-        row.idempotencyKey !== index.idempotencyKey || !['unknown', 'failed', 'completed'].includes(row.state))
+    if (row.turnId !== index.turnId || row.runId !== runId || row.idempotencyKey !== index.idempotencyKey ||
+        !['unknown', 'failed', 'completed'].includes(row.state) ||
+        !isDeepStrictEqual(await read(idempotencyKey(index.idempotencyKey)), index))
       conflict()
     const original = await request(index.turnId)
     if (!original) conflict()
@@ -212,11 +210,13 @@ function postgresRecords(store, target, nodeId) {
           conflict()
         const identity = { turnId, runId, idempotencyKey: id }
         const index = JSON.stringify(identity)
-        await bind(runKey(runId), index)
-        await bind(idempotencyKey(id), index)
         const record = { ...identity, dispatchBinding: binding, recordedAt: new Date().toISOString(),
           claimedBy: nodeId, state: next.status === 'running' ? 'unknown' : 'failed' }
-        return store.compareAndSwap(slot, null, JSON.stringify(record))
+        // Only an acknowledged commit grants permission to send. A lost reply
+        // is resolved through the original run and its matching reverse index.
+        return store.createWithBindings(slot, JSON.stringify(record), {
+          [runKey(runId)]: index, [idempotencyKey(id)]: index,
+        })
       }
       if (expected?.status !== 'running' || next.status === 'running') return false
       const row = await read(slot)

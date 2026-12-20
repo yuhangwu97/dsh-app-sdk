@@ -5,7 +5,7 @@ import type { ModelUsage } from '../../contracts/model.js'
 import { readResponse } from '../../runtime/response-json.js'
 import { registration } from './cost.js'
 import { nativeModelProtocol, type ModelProtocol } from './model-protocols.js'
-import { recordProviderEvidence, type ProviderEvidence } from './provider-evidence.js'
+import { providerObserver, recordProviderEvidence, type ProviderEvidence } from './provider-evidence.js'
 import { withStudioDispatch, type StudioDispatchProvider } from './studio-dispatch.js'
 
 type ReadKey = (signal: AbortSignal) => string | undefined | Promise<string | undefined>
@@ -146,7 +146,8 @@ function bind(tenant: string, config: Route): GatewayProvider {
   return withStudioDispatch({
     id, name, model, rates: Object.freeze(rates), protocol, ...(apps && { apps }),
     knowledgeBinding: app => apps && !apps.includes(app) ? null : routeIdentity,
-    async execute({ principal, app, instruction, input, signal: caller, checkAccess, responseFormat }, _run, markDispatched) {
+    async execute(context, _run, markDispatched) {
+      const { principal, app, instruction, input, signal: caller, checkAccess, responseFormat } = context
       if (principal.tenant !== tenant || (apps && !apps.includes(app))) throw new AppError('DENIED')
       if (caller.aborted) throw new AppError('ABORTED')
       if (active >= maxConcurrent) throw new AppError('TENANT_BUSY')
@@ -194,6 +195,10 @@ function bind(tenant: string, config: Route): GatewayProvider {
         const resolved = meta.success && (protocol === 'gemini' ? meta.data.modelVersion : meta.data.model)
         if (typeof resolved === 'string') evidence.responseModel = resolved
         evidence.usage = result.usage
+        // A final authorization check can itself depend on a failing database.
+        // Preserve only metering evidence first. Never return text without rechecking.
+        const observe = providerObserver(context)
+        if (observe) await observe(evidence)
         await verify()
         return { ...evidence, ...result }
       } catch (error) {

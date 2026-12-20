@@ -130,7 +130,7 @@ JSON
 
 ### PostgreSQL 跨节点归档
 
-需要自动选主时，先按[三机部署手册](../deploy/postgres-ha/README.zh-CN.md)配置 Patroni 和 etcd，再为两个宿主配置[同步复制守卫与仲裁读取](postgres-ha.zh-CN.md)。Go 和 Python 沿用原业务地址与会话。对接真实供应商原件时配置[独立制单与财务复核](postgres-model-ledger.zh-CN.md#正式结算)，此时下文单笔核销命令不可用。
+需要在数据库切换期间保留模型用量时，配置[计量暂存与恢复](postgres-model-ledger.zh-CN.md#供应商回包期间切换主库)。需要自动选主时，先按[三机部署手册](../deploy/postgres-ha/README.zh-CN.md)配置 Patroni 和 etcd，再为两个宿主配置[同步复制守卫与仲裁读取](postgres-ha.zh-CN.md)。Go 和 Python 沿用原业务地址与会话。对接真实供应商原件时配置[独立制单与财务复核](postgres-model-ledger.zh-CN.md#正式结算)，此时下文单笔核销命令不可用。
 
 这一模式将申请、审批、原单索引和派发回执保存在同一个 PostgreSQL 主库。两个 Host 可分别运行在不同机器或容器上，各自从同一版本的 SDK 和 [归档示例](../examples/artifact-archive/server.mjs) 启动。两个客户端分别设置各自的 `DSH_APP_URL`。无需共享 SQLite 文件或在节点间复制会话数据库。
 
@@ -169,7 +169,7 @@ WHERE tenant = 'local' AND key = 'artifact-archive.dispatch.v1.' || :'turn_id';
 ```
 
 - `claimedBy` 和 `settledBy` 标明领取、核对节点。检查 `runId`、`idempotencyKey`、`dispatchBinding` 和 `recordedAt` 保持不变。在第 5 节用 `dispatchBinding` 核对清单绑定，并按外部日志确认只有一次清单 PUT。
-- 同一原单通过原子插入取得派发权。持久化索引只能绑定原单，不能单独证明已经发起或完成写入。查无派发记录时仍按下节排查预检。状态为 `unknown` 时只查外部回执，不能因节点失联或超时重新上传。
+- PostgreSQL 模式由 `createWithBindings` 在同一事务内写入派发记录、`runId` 索引和幂等键索引。新示例和含该方法的 SDK 配套升级。只有确认取得派发权后才能开始上传。恢复时核对双向索引，用原制品、原审批绑定重新计算清单摘要。持久化索引只能绑定原单，不能单独证明已经发起或完成写入。查无派发记录时仍按下节排查预检。状态为 `unknown` 时只查外部回执，不能因节点失联或超时重新上传。
 - 这一保障依赖数据库保留已确认的写入。切换主库时须先隔离旧主库并确认新库没有丢失原单。多个独立数据库、异步副本或外部写入者不受同一个派发记录约束。
 - 联调结束后停止两个 Host，清除本次专用的数据库 URL、会话、模型及 Registry 凭据，保留检查点和回执。只清退本次创建且已无引用的容器，不删除共享数据库、数据卷或仍待核对的原单。
 

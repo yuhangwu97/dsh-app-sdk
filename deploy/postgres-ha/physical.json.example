@@ -1,0 +1,38 @@
+{
+  "ha_a": {
+    "address": "__A__",
+    "power": "__A_POWER_DOMAIN__",
+    "uplink": "__A_UPLINK_DOMAIN__",
+    "machineSha256": "__A_MACHINE_SHA256__",
+    "uuid": "__A_CHASSIS_UUID__",
+    "bmc": "__A_MANAGEMENT_IP__",
+    "systemPath": "__A_REDFISH_SYSTEM_PATH__",
+    "watchdog": "__A_WATCHDOG__",
+    "driver": "__A_WATCHDOG_DRIVER__",
+    "identity": "__A_WATCHDOG_IDENTITY__"
+  },
+  "ha_b": {
+    "address": "__B__",
+    "power": "__B_POWER_DOMAIN__",
+    "uplink": "__B_UPLINK_DOMAIN__",
+    "machineSha256": "__B_MACHINE_SHA256__",
+    "uuid": "__B_CHASSIS_UUID__",
+    "bmc": "__B_MANAGEMENT_IP__",
+    "systemPath": "__B_REDFISH_SYSTEM_PATH__",
+    "watchdog": "__B_WATCHDOG__",
+    "driver": "__B_WATCHDOG_DRIVER__",
+    "identity": "__B_WATCHDOG_IDENTITY__"
+  },
+  "ha_c": {
+    "address": "__C__",
+    "power": "__C_POWER_DOMAIN__",
+    "uplink": "__C_UPLINK_DOMAIN__",
+    "machineSha256": "__C_MACHINE_SHA256__",
+    "uuid": "__C_CHASSIS_UUID__",
+    "bmc": "__C_MANAGEMENT_IP__",
+    "systemPath": "__C_REDFISH_SYSTEM_PATH__",
+    "watchdog": "__C_WATCHDOG__",
+    "driver": "__C_WATCHDOG_DRIVER__",
+    "identity": "__C_WATCHDOG_IDENTITY__"
+  }
+}
