@@ -54,7 +54,7 @@
 }
 .hd .hd-shape { flex: none; margin-left: auto; color: var(--muted); font-size: 11px }
 .hd .hd-caption { font: 600 13px/21px ui-monospace,monospace }
-.hd .hd-counts { font-weight: 400; color: var(--muted); font-size: 12px }
+.hd .hd-counts { font-weight: 400; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .hd .hd-node.hd-invalid { border-color: #c2593a }
 .hd .hd-node.hd-invalid .hd-counts { color: #9c3c2f }
 .hd .hd-rule { background: #fff6df; color: #75532d; font-size: 11px; padding: 2px 6px; border-radius: 4px }
@@ -84,7 +84,27 @@
 .hd .hd-remove-step { color: #94382a }
 .hd .hd-condition { padding: 10px 12px; border: 1px solid var(--hd-border); border-radius: 8px }
 .hd .hd-condition .hd-row > select { flex: 0 1 188px; padding-block: 6px }
-.hd .hd-comparison { display: grid; grid-template-columns: 1fr .8fr 1.2fr; gap: 8px }
+.hd .hd-comparison { display: grid; grid-template-columns: 1fr .8fr 1.2fr; gap: 8px; align-items: end }
+.hd .hd-comparison:has(.hd-remove) { grid-template-columns: 1fr .8fr 1.2fr auto }
+.hd .hd-approval[hidden],.hd .hd-loop[hidden],.hd .hd-action[hidden] { display: none }
+.hd .hd-loop,.hd .hd-approval { padding: 10px 12px; gap: 5px; border-radius: 8px }
+.hd .hd-loop { border: 1px solid #d3def6; background: #f6f8ff; color: #324d92 }
+.hd .hd-loop label { display: flex; align-items: center; gap: 7px; white-space: nowrap }
+.hd .hd-loop label input[type=number] { width: 85px }
+.hd .hd-loop label select { width: auto }
+.hd .hd-loop label input,.hd .hd-loop label select { padding-block: 5px }
+.hd .hd-approval { border: 1px solid #ebd3a1; background: #fffaf0; color: #794c16 }
+.hd .hd-review-node {
+  position: absolute; display: grid; grid-template-columns: minmax(0,1fr); align-content: center;
+  justify-items: start; gap: 3px; padding: 9px 12px; border: 1px solid #d7b26e; border-radius: 11px;
+  box-sizing: border-box; background: #fffaf0; text-align: left; color: #774b13;
+}
+.hd .hd-review-node:hover,.hd .hd-review-node[aria-expanded=true] { box-shadow: inset 0 0 0 1px #b67a22 }
+.hd .hd-review-node .hd-review-title { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.hd .hd-review-kind,.hd .hd-review-note { font-size: 11px; line-height: 16px }
+.hd .hd-review-note { font-weight: 400 }
+.hd .hd-review-arrow { fill: #a46b18 }
+.hd .hd-review-wire { fill: none; stroke: #a46b18; stroke-width: 2 }
 .hd details > summary { color: var(--green); cursor: pointer; font-weight: 600 }
 .hd details[open] > summary { margin-bottom: 10px }
 .hd .hd-step { gap: 10px }
@@ -116,7 +136,9 @@
 .hd .hd-summary code { background: white; padding: 2px 6px; border-radius: 5px; overflow-wrap: anywhere }
 @media (max-width: 745px) {
   .hd .hd-param,.hd .hd-output { grid-template-columns: repeat(2,minmax(0,1fr)) }
-  .hd .hd-owners,.hd .hd-comparison { grid-template-columns: 1fr }
+  .hd .hd-owners,.hd .hd-comparison,.hd .hd-comparison:has(.hd-remove) { grid-template-columns: 1fr }
+  .hd .hd-loop label { display: grid; width: 100% }
+  .hd .hd-loop label select,.hd .hd-loop label input[type=number] { width: 100% }
   .hd .hd-url,.hd .hd-url.hd-with-service { grid-template-columns: 95px minmax(0,1fr) }
   .hd .hd-url.hd-with-service select:first-child { grid-column: 1 / -1 }
   .hd .hd-outline { flex-direction: column; max-height: min(58vh, 470px); padding: 12px 16px }

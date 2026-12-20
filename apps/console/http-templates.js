@@ -89,7 +89,14 @@ function customerCare() {
   return plan
 }
 
+function ticketEscalation() {
+  const plan = customerCare()
+  Object.assign(plan.request, { when: { field: 'status', op: 'ne', value: 'closed' }, eachLimit: 10, onError: 'skip' })
+  return { ...plan, review: { label: '工单升级审批' } }
+}
+
 export const httpTemplates = [
+  template('ticket_escalation', '工单升级审批', '客户服务', '并行查客户与权益，取前 10 条工单，逐条读未关闭的详情。若跳过服务异常，则不提审。', ticketEscalation()),
   template('customer_care', '客户权益工单', '客户服务', '并行查询客户和权益方案，汇合后查工单列表，再逐条取详情。请配置三套系统的认证。', customerCare()),
   template('crm_tickets', '跨系统客户工单', '客户服务', '主系统查询当前客户，系统 2 按客户编号查工单，再逐条读取详情。请分别选择两套系统的凭据。', crossSystemTickets()),
   template('ticket_details', '工单分级处理', '客户服务', '查当前客户 → 筛选工单列表 → 逐单按优先级选择详情接口。留空查看两种通道。', ticketDetails()),

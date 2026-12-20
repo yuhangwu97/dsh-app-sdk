@@ -45,7 +45,12 @@ function inspect(doc, operation) {
     if (step.responsePath) schema = step.responsePath.split('.').reduce(property, schema)
     if (step.list) schema = resolve(schema.items)
   }
-  const types = step.outputs.map(o => scalarType(o.field.split('.').reduce(property, schema)))
+  const projected = step.outputs.map(o => o.field.split('.').reduce(property, schema))
+  const types = projected.map(scalarType)
+  // Enumerations can help an administrator choose the actual wire value.
+  // Keep them alongside the local evidence, never in the model outline.
+  const choices = projected.map(field => Array.isArray(field.enum) ? field.enum.slice(0, 64)
+    .filter(x => ['string', 'number', 'boolean'].includes(typeof x) && /^[\p{L}\p{N} _.+-]{1,48}$/u.test(String(x))).map(String) : [])
   const links = []
   if (plain(response?.links)) {
     for (const raw of Object.values(response.links).slice(0, 64)) {
@@ -57,11 +62,16 @@ function inspect(doc, operation) {
     }
   }
   return {
-    doc, types, links, operationId: op.operationId,
+    doc, types, choices, links, operationId: op.operationId,
     ref: '#/paths/' + step.path.replaceAll('~', '~0').replaceAll('/', '~1') + '/' + step.method.toLowerCase(),
     security: Object.hasOwn(op, 'security') ? op.security : doc.security,
     servers: op.servers ?? path.servers ?? doc.servers,
   }
+}
+
+export function outputChoices(operation, alias) {
+  const index = operation.step.outputs.findIndex(o => o.alias === alias)
+  return evidence.get(operation)?.choices[index] ?? []
 }
 
 export function sameService(left, right) {

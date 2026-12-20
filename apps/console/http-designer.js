@@ -1,4 +1,4 @@
-import { bindOutput, httpCanvas, outputOptions, parents, sourceIndex, upstreamFields } from './http-canvas.js'
+import { bindOutput, httpCanvas, outputOptions, parents, sourceIndex, streamInputs, upstreamFields } from './http-canvas.js'
 import { httpOperations, identity, methods, safeHeader, safePart, sampleFields, suggest, types } from './http-import.js'
 
 const sections = { path: 'Path', query: 'Query', header: 'Header', body: 'Body' }
@@ -176,7 +176,16 @@ function syncPath(step) {
     suggest('path', name)), ...params]
 }
 
-function validate(chain, receiptPath, systems) {
+function validate(chain, receiptPath, systems, review) {
+  if (review !== undefined) {
+    if (chain.some(step => step.method !== 'GET')) throw Error('人工审批节点仅适用于查询流程。写操作使用独立审批。')
+    const title = review?.label
+    if (typeof title !== 'string' || title.length > 60 || title.trim() !== title ||
+        !/^[\p{Script=Han}A-Za-z0-9 _，、·（）()-]+$/u.test(title) || !/[\p{Script=Han}A-Za-z]/u.test(title) ||
+        /密码|密钥|口令|凭证|令牌|凭据|秘钥|验证码|bearer|basic\s|\bsk[-_]|gh[pousr]_|[a-z\d_-]{32,}|\d{6}/i.test(title) ||
+        /password|passwd|passphrase|secret|apikey|accesskey|privatekey|token|credential|authentication|authorization|cookie|sessionid|^auth$|pwd(?:id|hash|key|value)?$/i.test(title.replace(/[ _-]/g, '')))
+      throw Error('请填写 1 至 60 字的审批标题。使用简短的中英文业务名称，移除编号、网址、敏感信息和首尾空格。')
+  }
   const inputs = new Map()
   function verify(step, index) {
     const previous = chain[index - 1]
@@ -190,10 +199,16 @@ function validate(chain, receiptPath, systems) {
     if (step.list && index < chain.length - 1 && chain.slice(0, index).some(s => s.list))
       throw Error('流程中只允许一个前置步骤返回列表。最后一步仍可返回列表。')
     if (step.when) {
-      const { field, op, value, otherwise } = step.when
-      if (!previous?.outputs.some(output => output.alias === field)) throw Error('请选择有效的上一步输出作为条件字段。')
-      if (!usableText(value)) throw Error('请填写有效的条件比较值。')
-      if (numeric(op) && !decimal(value)) throw Error('大小比较请填写十进制数字。')
+      const { mode = 'all', extra = [], otherwise } = step.when
+      if (!['all', 'any'].includes(mode) || !Array.isArray(extra) || extra.length > 3)
+        throw Error('每步最多 4 个条件，支持全部满足或任一满足。')
+      for (const [i, { field, op, value }] of [step.when, ...extra].entries()) {
+        const prefix = '条件 ' + (i + 1) + ' · '
+        if (!field || !previous?.outputs.some(output => output.alias === field))
+          throw Error(prefix + '请选择有效的上一步输出。')
+        if (!Object.hasOwn(operators, op) || !usableText(value)) throw Error(prefix + '请核对比较方式与比较值。')
+        if (numeric(op) && !decimal(value)) throw Error(prefix + '大小比较请填写十进制数字。')
+      }
       if (otherwise !== undefined && (!validPath(otherwise) ||
           references(otherwise).sort().join(',') !== refs.sort().join(',')))
         throw Error('备用路径必须使用与当前请求相同的路径参数，每个参数只出现一次。')
@@ -287,13 +302,16 @@ function validate(chain, receiptPath, systems) {
     }
   }
   if (chain.length > maxSteps) throw Error('一个流程最多支持 6 个步骤。')
-  const multi = [], incoming = chain.map(parents)
+  const streams = streamInputs(chain), incoming = chain.map(parents)
   chain.forEach((step, index) => {
     try {
       verify(step, index)
-      const sources = incoming[index].filter(id => multi[id])
-      if (sources.length > 1) throw Error('汇合时最多可引用一条逐项处理的分支，其余分支须返回单条记录。')
-      multi[index] = step.list || !!sources.length
+      if (streams[index].length > 1) throw Error('汇合时最多可引用一条逐项处理的分支，其余分支须返回单条记录。')
+      if ((step.eachLimit !== undefined || step.onError !== undefined) && !streams[index].length)
+        throw Error('循环设置需要列表输入，请重新选择上游字段或清除循环设置。')
+      if (step.eachLimit !== undefined && (!Number.isInteger(step.eachLimit) || step.eachLimit < 1 || step.eachLimit > 50))
+        throw Error('循环上限请填写 1 至 50 的整数，或留空。')
+      if (step.onError !== undefined && step.onError !== 'skip') throw Error('请选择有效的异常处理方式。')
     } catch (error) { throw Object.assign(Error('第 ' + (index + 1) + ' 步 · ' + error.message), { index }) }
   })
   const used = new Set([chain.length - 1])
@@ -445,13 +463,42 @@ function conditionEditor(step, previous, changed) {
     root.replaceChildren(line)
     if (!rule) return
     const aliases = previous.outputs.map(output => output.alias).filter(Boolean)
-    const options = { '': '选择前置别名', ...choices(aliases) }
-    if (rule.field && !aliases.includes(rule.field)) options[rule.field] = rule.field + '（已失效）'
-    const left = select('条件字段', rule.field, options, value => { rule.field = value })
-    const operator = select('条件运算', rule.op, operators, value => { rule.op = value; draw(); changed() })
-    const right = input('比较值', rule.value, numeric(rule.op) ? '例如 100' : '例如 open', value => { rule.value = value }, 4096)
-    root.append(box('hd-comparison', entry('上一步输出', left), entry('运算', operator), entry('比较值', right)))
-    const compare = numeric(rule.op) ? '按十进制数字比较。' : '按文本比较，区分大小写。'
+    const clauses = [rule, ...(rule.extra ?? [])]
+    if (clauses.length > 1)
+      line.append(select('条件组合方式', rule.mode ?? 'all', { all: '全部满足（AND）', any: '任一满足（OR）' },
+        value => { rule.mode = value }))
+    const add = button('＋ 添加条件', () => {
+      if (clauses.length >= 4) return
+      const field = aliases.find(name => !clauses.some(c => c.field === name)) ?? aliases[0] ?? ''
+      rule.extra ??= []
+      rule.extra.push({ field, op: 'eq', value: '' })
+      draw()
+      changed()
+      root.querySelector('.hd-comparison:last-of-type input')?.focus()
+    }, 'hd-action')
+    add.disabled = clauses.length >= 4
+    line.append(add)
+    for (const [i, clause] of clauses.entries()) {
+      const options = { '': '选择前置别名', ...choices(aliases) }
+      if (clause.field && !aliases.includes(clause.field)) options[clause.field] = clause.field + '（已失效）'
+      const suffix = i ? ' ' + (i + 1) : ''
+      const left = select('条件字段' + suffix, clause.field, options, value => { clause.field = value })
+      const operator = select('条件运算' + suffix, clause.op, operators, value => { clause.op = value; draw(); changed() })
+      const right = input('比较值' + suffix, clause.value, numeric(clause.op) ? '例如 100' : '例如 open',
+        value => { clause.value = value }, 4096)
+      const drop = clauses.length > 1 ? remove('条件 ' + (i + 1), () => {
+        if (!i) Object.assign(rule, rule.extra.shift())
+        else rule.extra.splice(i - 1, 1)
+        if (!rule.extra.length) {
+          delete rule.mode
+          delete rule.extra
+        }
+        draw()
+        changed()
+      }) : null
+      root.append(box('hd-comparison', entry('上一步输出', left), entry('运算', operator), entry('比较值', right), drop))
+    }
+    const compare = '大小按数字比较，文本区分大小写。'
     if (rule.otherwise === undefined)
       root.append(note(compare + '不匹配时跳过当前记录，不发送请求。最终以列表返回匹配结果。'))
     else root.append(label('条件不成立时的备用路径', input('备用路径', rule.otherwise,
@@ -459,6 +506,30 @@ function conditionEditor(step, previous, changed) {
       note(compare + '满足条件时使用上面的请求路径。两条路径共用参数、认证和响应映射。'))
   }
   draw()
+  return root
+}
+
+function loopEditor(step, redraw) {
+  const limit = input('循环上限', step.eachLimit ?? '', '全部', value => {
+    if (limit.validity.badInput) step.eachLimit = NaN
+    else if (!value) delete step.eachLimit
+    else step.eachLimit = Number(value)
+  })
+  Object.assign(limit, { type: 'number', min: '1', max: '50', step: '1' })
+  const errors = select('异常处理', step.onError ?? 'stop', {
+    stop: '遇错停止', skip: '遇 500 / 502 / 503 跳过当条',
+  }, value => {
+    if (value === 'skip') step.onError = value
+    else delete step.onError
+  })
+  const clear = button('清除循环设置', () => {
+    delete step.eachLimit
+    delete step.onError
+    redraw()
+  }, 'hd-action')
+  const root = box('hd-stack hd-loop', box('hd-row', element('strong', '', '逐条循环'),
+    label('只取前 N 条', limit), label('异常处理', errors), clear),
+    note('先取前 1–50 条，再逐条判断条件。留空处理所有记录，流程共用 24 次调用额度。权限、超时或响应校验失败始终停止。'))
   return root
 }
 
@@ -473,16 +544,43 @@ export function httpDesigner({ root, plan, onChange, onDocument, services = [], 
   const summary = note('')
   const diagnostic = note('')
   diagnostic.setAttribute('role', 'status')
-  let chain, selected, receiptPath, legacy, lastServices, undoEdit
+  let chain, selected, receiptPath, legacy, lastServices, undoEdit, review
   let linking = false
+  const title = input('审批标题', '', '例如 工单升级审批', value => {
+    review.label = value
+    changed()
+  }, 60)
+  function toggleReview() {
+    if (!review) {
+      restructure(() => { review = { label: '业务审批' } })
+      notice.textContent = '已添加末尾人工审批，请核对审批标题与最后一步的结果。'
+      approval.hidden = false
+    } else approval.hidden = !approval.hidden
+    changed(false)
+    if (!approval.hidden) {
+      title.focus({ preventScroll: true })
+      title.select()
+      approval.scrollIntoView({ block: 'nearest' })
+    }
+  }
+  const configure = button('＋ 人工审批', toggleReview, 'hd-action')
+  const removeReview = button('移除审批', () => {
+    restructure(() => { review = undefined })
+    notice.textContent = '已移除人工审批，流程仅返回查询结果。'
+  }, 'hd-action hd-remove-step')
+  const approval = box('hd-stack hd-approval', box('hd-row', element('strong', '', '审批标题'), title, removeReview),
+    note('员工确认后，整批结果提交应用内审批。若末步原样输出业务单号，审批单将列出有效单号。空结果或跳过异常记录时不提交。审批决定不会写入外部系统。'))
+  approval.hidden = true
   const canvas = httpCanvas({
     element, box, button, note, select, sections, operators, systems,
     onSelect(i, edge) {
+      approval.hidden = true
       linking = edge && linking !== edge ? edge : false
       selected = i
       redraw(false)
       canvas.focus(selected, linking)
     },
+    onReview: toggleReview,
     onMove: move,
     onLink(i, row, output) {
       if (output) bindOutput(chain[i], row, i, output)
@@ -502,12 +600,14 @@ export function httpDesigner({ root, plan, onChange, onDocument, services = [], 
     chain = undoEdit.chain
     selected = undoEdit.selected
     receiptPath = undoEdit.receiptPath
+    review = undoEdit.review
+    approval.hidden = true
     linking = false
     notice.textContent = '已恢复上一步的流程结构。'
     redraw()
     canvas.focus(selected, false)
   }, 'hd-action')
-  const rail = box('hd-flow hd-stack', box('hd-row', heading, summary, undo), canvas.panel, diagnostic)
+  const rail = box('hd-flow hd-stack', box('hd-row', heading, summary, configure, undo), canvas.panel, approval, diagnostic)
   const fields = new WeakMap()
   const locations = new WeakMap()
 
@@ -520,6 +620,11 @@ export function httpDesigner({ root, plan, onChange, onDocument, services = [], 
       independence.checked = !!current.independent
       independence.disabled = !current.independent && (!!current.when || current.params.some(p => p.from === 'previous'))
     }
+    const loop = steps.querySelector('.hd-loop')
+    if (loop) {
+      const current = chain[selected]
+      loop.hidden = !streamInputs(chain)[selected].length && current.eachLimit === undefined && current.onError === undefined
+    }
     const used = [...new Set(chain.map(step => step.service).filter(Boolean))].sort()
     const signature = used.join(',')
     if (lastServices !== signature) {
@@ -530,17 +635,22 @@ export function httpDesigner({ root, plan, onChange, onDocument, services = [], 
     overview.replaceChildren(element('strong', '', '员工填写'), ...(names.length ? names.map(key => element('code', '', key)) : [note('无需额外输入')]))
     const write = chain[0].method !== 'GET'
     const many = chain.some(s => s.list || (s.when && s.when.otherwise === undefined))
-    const limit = chain.length > 1 ? ' · 最多 24 次调用，任一步失败即停止' : ''
+    const limit = chain.length > 1 ? ' · 最多 24 次调用' + (chain.some(s => s.onError === 'skip') ? ' · 已设异常跳过' : '') : ''
     const count = new Set(chain.map(step => step.service ?? '')).size
+    configure.hidden = write
+    if (!review) approval.hidden = true
+    if (review && title.value !== review.label) title.value = review.label
+    configure.textContent = !review ? '＋ 人工审批' : approval.hidden ? '配置人工审批' : '收起审批设置'
+    configure.setAttribute('aria-expanded', String(!approval.hidden))
     heading.textContent = write ? '写入请求' : '查询流程 · ' + chain.length + ' / ' + maxSteps + (count > 1 ? ' · ' + count + ' 个系统' : '')
     summary.textContent = write ? '独立提交，审批后执行' : '返回' + (many ? '列表' : '单条记录') + limit
     docs.target(selected, !write && chain.length < maxSteps && !!chain[0].path)
     let issue
-    try { validate(chain, receiptPath, systems) } catch (error) { issue = error }
+    try { validate(chain, receiptPath, systems, review) } catch (error) { issue = error }
     const empty = chain.length === 1 && !chain[0].path && !chain[0].params.length
     diagnostic.textContent = empty ? '可先从 OpenAPI 导入接口，也可直接填写请求路径。' : issue?.message ?? ''
     diagnostic.classList.toggle('hd-error', !empty && !!issue)
-    canvas.draw(chain, selected, linking, empty ? undefined : issue?.index)
+    canvas.draw(chain, selected, linking, empty ? undefined : issue?.index, review, !approval.hidden)
     if (notify) onChange?.()
   }
 
@@ -553,7 +663,7 @@ export function httpDesigner({ root, plan, onChange, onDocument, services = [], 
 
   function restructure(change) {
     const before = chain.slice()
-    const saved = { chain: structuredClone(chain), selected, receiptPath }
+    const saved = { chain: structuredClone(chain), selected, receiptPath, review: structuredClone(review) }
     saved.chain.forEach((copy, i) => {
       for (const map of [fields, locations]) if (map.has(before[i])) map.set(copy, map.get(before[i]))
     })
@@ -573,7 +683,7 @@ export function httpDesigner({ root, plan, onChange, onDocument, services = [], 
         if (source < 0 || source >= index) invalid.push('第 ' + (index + 1) + ' 步的 ' + row.name)
       }
       if (step.when && before[old - 1] !== chain[index - 1]) {
-        step.when.field = ''
+        for (const clause of [step.when, ...(step.when.extra ?? [])]) clause.field = ''
         invalid.push('第 ' + (index + 1) + ' 步的执行条件')
       }
       if (!index) delete step.independent
@@ -664,7 +774,8 @@ export function httpDesigner({ root, plan, onChange, onDocument, services = [], 
       if (value === 'GET' && !step.params.some(row => row.in === 'body')) locations.delete(step)
       redraw()
     })
-    method.disabled = chain.length > 1
+    method.disabled = chain.length > 1 || !!review
+    if (review) method.title = '含人工审批的查询不能改为写操作，请单独配置写入。'
     const path = input(selected < chain.length - 1 ? '前置查询路径' : '主请求路径', step.path,
       '/tenants/{tenantId}/tickets/{ticketId}', value => {
         step.path = value
@@ -713,6 +824,7 @@ export function httpDesigner({ root, plan, onChange, onDocument, services = [], 
         changed()
       }) : null
     panel.append(controls, box('hd-url' + (service ? ' hd-with-service' : ''), service, method, path))
+    if (step.method === 'GET') panel.append(loopEditor(step, redraw))
     if (previous) {
       const match = button('绑定同名输入', () => {
         const matched = [], ambiguous = []
@@ -762,6 +874,7 @@ export function httpDesigner({ root, plan, onChange, onDocument, services = [], 
   }
 
   const docs = importer(({ step, fields: names, warnings }, after) => {
+    if (review && step.method !== 'GET') throw Error('含人工审批的查询不能替换为写操作，请单独配置写入。')
     if (chain.length > 1 && step.method !== 'GET') throw Error('多步查询仅支持 GET。请单独为写操作新建连接器。')
     if (!validPath(step.path)) throw Error('路径必须由固定段和独占路径段的参数组成。')
     syncPath(step)
@@ -786,20 +899,22 @@ export function httpDesigner({ root, plan, onChange, onDocument, services = [], 
     chain = [...(copy.steps ?? (legacy ? [copy.before] : [])), copy.request]
     selected = 0
     linking = false
+    review = copy.review
+    approval.hidden = true
     receiptPath = copy.receiptPath ?? ''
     notice.textContent = ''
     docs.reset()
     redraw(initialized)
   }
   function read() {
-    try { validate(chain, receiptPath, systems) }
+    try { validate(chain, receiptPath, systems, review) }
     catch (error) {
       if (error.index !== undefined) {
         selected = error.index
         linking = false
         redraw(false)
         canvas.focus(selected, false)
-      }
+      } else if (review && approval.hidden) toggleReview()
       throw error
     }
     return snapshot()
@@ -808,13 +923,14 @@ export function httpDesigner({ root, plan, onChange, onDocument, services = [], 
     if (!Number.isInteger(index) || !chain[index]) return false
     selected = index
     linking = false
+    approval.hidden = true
     redraw(false)
     canvas.focus(selected, false)
     return true
   }
   function snapshot() {
     const request = chain.at(-1)
-    const result = { request, ...(request.method !== 'GET' && { receiptPath }) }
+    const result = { request, ...(request.method !== 'GET' && { receiptPath }), ...(review && { review }) }
     if (legacy && chain.length === 2 && !chain[0].list && !request.when) result.before = chain[0]
     else if (chain.length > 1) result.steps = chain.slice(0, -1)
     return structuredClone(result)
@@ -834,7 +950,7 @@ export function httpDesigner({ root, plan, onChange, onDocument, services = [], 
   }
   function validatePlan(value) {
     if (value.before && value.steps) throw Error('不能同时使用两种前置查询格式。')
-    validate([...(value.steps ?? (value.before ? [value.before] : [])), value.request], value.receiptPath ?? '', systems)
+    validate([...(value.steps ?? (value.before ? [value.before] : [])), value.request], value.receiptPath ?? '', systems, value.review)
   }
   return { read, snapshot, load, selectStep, updateSystems, validate: validatePlan }
 }

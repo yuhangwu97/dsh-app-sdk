@@ -25,6 +25,12 @@
 .run-playback { background:#f7faf9; border-top:1px solid var(--line) }
 .run-alert { padding:12px 22px; font-size:13px }
 .run-current { gap:4px; padding:12px; border:1px solid var(--line); background:white; border-radius:9px }
+.run-http { margin-top:5px; font-size:13px; font-variant-numeric:tabular-nums }
+.run-http summary { padding-block:5px; color:var(--green); font-weight:600; cursor:pointer }
+.run-http-step { display:grid; grid-template-columns:82px minmax(0,1fr) auto; gap:6px 12px; align-items:center; padding:7px 8px; border-top:1px solid var(--line) }
+.run-http-step small { display:block; font-size:12px }
+.run-http-step.failed { color:#98352a; background:#fff2ee }
+.run-center .run-http-warning { color:#80500d; background:#fff3d9 }
 .run-controls input { flex:1; accent-color:var(--green) }
 .run-timeline { padding:8px 12px 15px }
 .run-center button.run-marker {
@@ -44,6 +50,8 @@
   .run-list { max-height:235px }
 }
 @media(max-width:550px) {
+  .run-http-step { grid-template-columns:1fr auto }
+  .run-http-step span { grid-column:1/-1; grid-row:2 }
   .run-center button.run-marker { grid-template-columns:20px minmax(0,1fr) minmax(0,1fr) }
   .run-bar { grid-column:2/4; grid-row:2 }
   .run-head, .run-playback { padding:14px }

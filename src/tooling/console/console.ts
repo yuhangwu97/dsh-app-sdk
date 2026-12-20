@@ -13,7 +13,7 @@ import type { StudioConnectorBinding } from './connectors.js'
 import { assistConnector, httpAssist } from './connector-assist.js'
 import { connectorCommand, connectorControl } from './connector-control.js'
 import type { ConnectorSources } from './connector-sources.js'
-import { FinalHttpRefusal, httpList } from '../../connectors/http-plan.js'
+import { FinalHttpRefusal, httpList, type HttpStepReport } from '../../connectors/http-plan.js'
 import { formFields, httpInput, type HttpBinding } from './connector-http.js'
 import { connectorWrites, type WriteRequest } from './connector-writes.js'
 import type { ReceiptConnectorContext } from '../../connectors/receipt-connector.js'
@@ -53,6 +53,20 @@ const label = z
   .refine((s) => !/[\p{C}]/u.test(s))
 const amount = z.int().nonnegative()
 const version = z.int().positive()
+// Only an explicitly projected record ID may be included in the inbox.
+function httpBatch(http: HttpBinding, reports: HttpStepReport[] | undefined, output: string) {
+  if (!reports?.length) throw new AppError('INVALID_OUTPUT')
+  const data = JSON.parse(output)
+  const rows: Record<string, unknown>[] = httpList(http.plan) ? data.items : [data]
+  if (!Array.isArray(rows)) throw new AppError('INVALID_OUTPUT')
+  const sum = (key: 'filtered' | 'omitted' | 'skippedErrors') =>
+    reports.reduce((n, row) => n + (row[key] ?? 0), 0)
+  const request = http.plan.request
+  const ref = http.plan.review && request.outputs.find(o => o.field === request.owner.id && o.transform === 'keep')
+  const references = ref ? rows.map(row => String(row[ref.alias])) : []
+  return { count: rows.length, filtered: sum('filtered'), omitted: sum('omitted'), skippedErrors: sum('skippedErrors'),
+    references: references.every(value => /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$/.test(value)) ? references : [] }
+}
 const member = z.strictObject({
   id,
   name: label,
@@ -62,7 +76,16 @@ const member = z.strictObject({
 })
 const application = z.strictObject({ id, name: label, enabled: z.boolean(), budget: amount })
 const submission = z.strictObject({ id, app: id, summary: label, amount })
+const flowReview = z.strictObject({
+  revision: version, connector: id, count: z.int().min(1).max(50),
+  references: z.array(z.string().regex(/^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$/)).max(50),
+  filtered: amount, omitted: amount,
+})
 const approval = submission.extend({
+  // This can only be produced from a published, authenticated read in the
+  // server transaction. The general submission schema cannot mint this field.
+  flow: flowReview.optional(),
+  sourceKey: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   applicant: id,
   status: z.enum(['pending', 'approved', 'rejected']),
   reviewer: id.optional(),
@@ -307,7 +330,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     if (release.steps.length !== 1 || step.kind !== 'plugin') deny()
     const row = runtime(data).plans.get(step.plugin)
     if (!row || !row.apps.includes(app) || !row.policy.authorizeList(principal)) deny()
-    if (row.plan.request.method !== 'GET' && access(data, principal).role !== 'member') deny()
+    if ((row.plan.request.method !== 'GET' || row.plan.review) && access(data, principal).role !== 'member') deny()
     return { row, release: release.revision }
   }
 
@@ -316,13 +339,16 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
   const writeKeys = new WeakMap<Principal, string>()
   const keyBinding = (id: string, digest: string) => createHash('sha256')
     .update(JSON.stringify(['connector-auth', tenant, id, digest])).digest('hex')
+  function requireSourceKey(data: Data, binding: string | undefined, user: string, app: string) {
+    if (binding && (!keysEnabled || !data.apiKeys.some(key =>
+      key.digest && key.user === user && key.app === app && Date.parse(key.expiresAt) > Date.now() &&
+      keyBinding(key.id, key.digest) === binding))) deny()
+  }
   async function checkWrite(req: WriteRequest, reviewer?: Principal, decision?: string) {
     const { data } = await load()
     if (reviewer && (access(data, reviewer).role !== 'admin' || reviewer.user === req.user)) deny()
     if (decision === 'reject') return
-    if (req.keyBinding && decision === 'approve' && (!keysEnabled || !data.apiKeys.some(key =>
-      key.digest && key.user === req.user && key.app === req.app && Date.parse(key.expiresAt) > Date.now() &&
-      keyBinding(key.id, key.digest) === req.keyBinding))) deny()
+    if (decision === 'approve') requireSourceKey(data, req.keyBinding, req.user, req.app)
     const principal = { tenant, user: req.user }
     const { row, release } = activeHttp(data, principal, req.app)
     if (row.id !== req.id || row.revision !== req.revision || release !== req.release ||
@@ -375,7 +401,13 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     }
     await check()
     if (requestId === undefined) return { name: row.name, method: row.plan.request.method, revision: release,
-      fields: formFields(row.plan), list: httpList(row.plan) }
+      fields: formFields(row.plan), list: httpList(row.plan), ...(row.plan.review && { review: row.plan.review }) }
+    if (row.plan.review) {
+      const task = data.approvals.find(item => item.app === app && item.applicant === who.user && item.id === requestId)
+      if (!task?.flow || task.flow.connector !== row.id) deny()
+      await check()
+      return { requestId, approvalId: task.id, status: task.status, revision: task.flow.revision, count: task.flow.count }
+    }
     const value = await writes.status(who, app, requestId, check)
     await check()
     return { requestId, status: value.status, runId: value.runId,
@@ -538,7 +570,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       actor,
       role,
       version,
-      approvals,
+      approvals: approvals.map(({ sourceKey: _sourceKey, ...task }) => role === 'auditor' && task.flow
+        ? { ...task, flow: { ...task.flow, references: [] } } : task),
       members,
       events,
       policy: data.policy,
@@ -586,13 +619,13 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         return data
       }
       const snapshot = await checkAccess()
-      const { plugin, app, singleApp, dryRun, trace } = control.pending(snapshot, cmd.id, cmd.debugStep)
+      const { plugin, app, singleApp, dryRun, trace, review } = control.pending(snapshot, cmd.id, cmd.debugStep)
       if (cmd.createApp) {
         if (!singleApp || cmd.createApp !== app || dryRun || !trace) throw new AppError('INVALID_INPUT')
         if (snapshot.apps.some(a => a.id === app)) conflict()
       }
       if (cmd.publishAndActivate && (dryRun || !trace)) throw new AppError('INVALID_INPUT')
-      if (dryRun && !snapshot.members.some(m => m.id === cmd.user && m.role === 'member')) deny()
+      if ((dryRun || review) && !snapshot.members.some(m => m.id === cmd.user && m.role === 'member')) deny()
       const value = await plugin.execute({
         principal: { tenant, user: cmd.user }, app, input: cmd.input,
         requestId: randomUUID(), nodeId: 'connector-probe', instruction: '',
@@ -602,7 +635,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       const row = JSON.parse(value)
       const count = dryRun ? 0 : Array.isArray(row?.items) ? row.items.length : 1
       const publish = cmd.publishAndActivate && count > 0 && trace?.length &&
-        trace.every(step => step.calls > 0 && step.records > 0 && !step.alternate)
+        trace.every(step => step.calls > 0 && step.records > 0 && !step.alternate && !step.skippedErrors)
       if (publish && (await writes.view()).some(o => (o.id === cmd.id || o.app === cmd.createApp) && o.status === 'running'))
         throw new AppError('MISSING_RECEIPT')
       const version = await write(who, (data, user) => {
@@ -621,7 +654,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
           record(data, user.id, 'publish', item.id, { revision: item.release.revision })
         }
       }, guard)
-      return { ok: true, version, dryRun, ...(cmd.debugStep && { debugStep: cmd.debugStep }), ...(trace?.length && { trace }), count,
+      return { ok: true, version, dryRun, ...(review && { reviewPreview: review }), ...(cmd.debugStep && { debugStep: cmd.debugStep }), ...(trace?.length && { trace }), count,
         ...(cmd.publishAndActivate && { activated: Boolean(publish) }), ...(publish && cmd.createApp && { createdApp: cmd.createApp }) }
     }
     const version = await write(who, (data, user) => changeConnector(data, user, cmd), guard)
@@ -630,11 +663,11 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
 
   function installConnector(data: Data, user: ConsoleMember, app: { id: string; name: string; budget: number }, plugin: string) {
     requireRunning(data)
-    const { studio, queries, writes } = runtime(data)
+    const { studio, queries, writes, plans } = runtime(data)
     if (data.apps.some(a => a.id === app.id)) conflict()
     const scope = queries.get(plugin)
     if (!scope || (scope !== 'demo' && !scope.includes(app.id))) deny()
-    const steps = [{ kind: 'plugin' as const, plugin, label: writes.has(plugin) ? '申请业务写入' : '查询单据', instruction: '' }]
+    const steps = [{ kind: 'plugin' as const, plugin, label: plans.get(plugin)?.plan.review ? '查询并送审' : writes.has(plugin) ? '申请业务写入' : '查询单据', instruction: '' }]
     studio.dependencies(steps, data.studio)
     data.apps.push({ id: app.id, name: app.name, enabled: true, budget: app.budget })
     const item: Installation = { id: app.id, template: 'connector-lookup', steps }
@@ -975,6 +1008,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     const cmd = valid(action, input)
     let failed: string | undefined
     let recheckRelease: (() => void) | undefined
+    let approvalScope: { principal: Principal; app: string } | undefined
     function pinKnowledge(data: Data, app: string, steps: Installation['steps']) {
       const source = runtime(data).studio.knowledgePin(steps, app)
       if (!source) return
@@ -1284,7 +1318,15 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
             if (task.status !== 'pending') conflict()
             if (cmd.decision === 'approve') {
               requireApp(data, task.app)
-              if (access(data, { tenant, user: task.applicant }).role === 'auditor') deny()
+              const applicant = { tenant, user: task.applicant }
+              if (access(data, applicant).role === 'auditor') deny()
+              if (task.flow) {
+                requireSourceKey(data, task.sourceKey, task.applicant, task.app)
+                const live = activeHttp(data, applicant, task.app)
+                if (!live.row.plan.review || live.row.id !== task.flow.connector || live.release !== task.flow.revision)
+                  conflict()
+                approvalScope = { principal: applicant, app: task.app }
+              }
             }
             task.reviewer = user.id
             task.status = cmd.decision === 'approve' ? 'approved' : 'rejected'
@@ -1299,6 +1341,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       async () => {
         await guard?.()
         recheckRelease?.()
+        if (approvalScope && (!options.connectorAllow ||
+            await options.connectorAllow(approvalScope.principal, approvalScope.app, AbortSignal.timeout(5000)) !== true)) deny()
       },
     )
   }
@@ -1532,7 +1576,15 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     const active = release(data)
     if (credential) writeKeys.set(p, keyBinding(credential.id, credential.digest))
     if (request.expectedRevision !== undefined && request.expectedRevision !== active.revision) conflict()
-    const { studio } = runtime(data)
+    const { studio, plans } = runtime(data)
+    const only = active.steps.length === 1 ? active.steps[0] : undefined
+    const http = only?.kind === 'plugin' ? plans.get(only.plugin) : undefined
+    const review = http?.plan.review
+    if (review) {
+      if (!request.confirmReview || !request.expectedRevision || request.checkpoint) throw new AppError('INVALID_INPUT')
+      activeHttp(data, p, request.id)
+      if (data.approvals.some(a => a.id === request.requestId)) conflict()
+    } else if (request.confirmReview) throw new AppError('INVALID_INPUT')
     const protectedKnowledge = studio.knowledgeSource(active.steps, request.id, active.knowledgePin)?.knowledge
     const usesLibrary = active.steps.some(step => step.kind === 'subflow'
       ? step.steps.some(s => s.kind === 'retrieve' && s.source === 'library')
@@ -1543,7 +1595,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     const model = center.select(data.models, request.id)
     const modelBinding = center.checkpointBinding(model, request.id)
     const meter = center.begin(model, active.revision, request.checkpoint)
-    const reviewing = active.steps.some(step => step.kind === 'review')
+    const reviewing = !!review || active.steps.some(step => step.kind === 'review')
     if (request.checkpoint !== 'status' && reviewing && data.approvals.some(a => a.id === request.requestId)) conflict()
     // Brief revocations must still interrupt slow calls even if access was restored by the next check.
     const ensureCurrent = (next: Data) => {
@@ -1577,6 +1629,11 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       return { output: '', trace: [], revision: active.revision, approvalId: null, checkpoint: checkpoint.progress() }
     }
     const log = beginRun(request.id, active.revision, request.requestId, meter?.records, active.steps)
+    let reports: HttpStepReport[] | undefined
+    control.observe(p, (nodeId, trace) => {
+      if (http) reports = trace
+      log.http(nodeId, trace)
+    })
     try {
       const result = await studio.bind(data.studio).run(active.steps, request, p, check, signal, false, meter?.execute,
         { library: libraryIndex(tenant, data.library, vectors, check, signal), log, checkpoint,
@@ -1593,16 +1650,25 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         catch { throw new CommitUncertain() }
         return { output: '', trace: [], revision: active.revision, approvalId: null, checkpoint: progress }
       }
+      // Approval is part of the same CAS as the completed run. Checkpoints,
+      // previews and connector probes cannot submit a batch for review.
+      const batch = http?.plan.request.method === 'GET' ? httpBatch(http, reports, result.output) : undefined
+      const sendForReview = !!(review && batch?.count && !batch.skippedErrors)
+      const submit = result.reviewing || sendForReview
       await write(p, (next, user) => {
         ensureCurrent(next)
         log.commit(next.runs, undefined, checkpoint?.progress('complete'))
         hooks.enqueue(next, next.runs[0])
         meter?.commit(next.models)
-        if (result.reviewing) {
+        if (submit) {
           if (next.approvals.some(a => a.id === request.requestId)) conflict()
           next.approvals.unshift({
             id: request.requestId, app: request.id, applicant: p.user, amount: 0, status: 'pending',
-            summary: `应用 ${request.id} · 版本 ${active.revision} · 结果复核`,
+            summary: review && batch ? review.label + ' · ' + batch.count + ' 条 · v' + active.revision :
+              `应用 ${request.id} · 版本 ${active.revision} · 结果复核`,
+            ...(review && credential && { sourceKey: writeKeys.get(p) }),
+            ...(review && batch && http && { flow: { revision: active.revision, connector: http.id, count: batch.count,
+              references: batch.references, filtered: batch.filtered, omitted: batch.omitted } }),
           })
           record(next, user.id, 'submit', request.requestId)
         }
@@ -1616,7 +1682,10 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         output: result.output,
         trace: result.trace.map(({ id, kind, label }) => ({ id, kind, label })),
         revision: active.revision,
-        approvalId: result.reviewing ? request.requestId : null,
+        approvalId: submit ? request.requestId : null,
+        ...(batch && (review || batch.skippedErrors || batch.omitted) && { httpOutcome: {
+          count: batch.count, skippedErrors: batch.skippedErrors, filtered: batch.filtered, omitted: batch.omitted,
+        } }),
         ...(result.citations && { citations: result.citations }),
         ...(result.businessReceipt && { businessReceipt: result.businessReceipt }),
         ...(checkpoint && { checkpoint: checkpoint.progress('complete') }),

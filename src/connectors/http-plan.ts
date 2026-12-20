@@ -23,14 +23,21 @@ export const demoHttpOrigins = Object.freeze(['https://example.invalid', 'https:
 export function isDemoHttpHost(url: URL) {
   return /(^|\.)example\.invalid\.?$/.test(url.hostname)
 }
+const condition = z.strictObject({
+  field: key, op: z.enum(['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'contains']), value: text,
+})
 const step = z.strictObject({
   service: httpServiceId.optional(),
   independent: z.literal(true).optional(),
   method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
   path: route,
-  when: z.strictObject({
-    field: key, op: z.enum(['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'contains']),
-    value: text, otherwise: route.optional(),
+  // These controls apply to an incoming stream, never to a write or its receipt.
+  eachLimit: z.int().min(1).max(50).optional(),
+  onError: z.literal('skip').optional(),
+  when: condition.extend({
+    mode: z.enum(['all', 'any']).optional(),
+    extra: z.array(condition).max(3).optional(),
+    otherwise: route.optional(),
   }).optional(),
   params: z.array(z.strictObject({
     in: z.enum(['path', 'query', 'header', 'body']), name: field,
@@ -56,6 +63,7 @@ type Stage = 'before' | 'request' | 'receipt'
 export type HttpStepReport = {
   step: number; service?: string; calls: number; filtered: number; alternate: number; records: number
   dependsOn?: number[]; elapsedMs?: number; failed?: true
+  omitted?: number; skippedErrors?: number
 }
 
 export type HttpConnection = {
@@ -140,14 +148,17 @@ function validStep(s: Step, inputs: Map<string, Param['type']>, index = 0, steps
       !distinct(outputs.map(o => o.alias)) ||
       outputs.some(o => identityField(o.field, owner) || identityField(o.alias, owner) || reserved(o.field) || reserved(o.alias)) ||
       !distinct(params.map(p => p.in + ':' + p.name))) return false
-  if (write && (s.list || !params.some(p => p.from === 'tenant') || !params.some(p => p.from === 'user') ||
+  if (write && (s.list || s.eachLimit || s.onError ||
+      !params.some(p => p.from === 'tenant') || !params.some(p => p.from === 'user') ||
       (s.method !== 'POST' && !params.some(p => target(s, p.name) && p.required)))) return false
   const linked = !!when || params.some(p => p.from === 'previous')
   if (s.independent ? !index || linked : index && !linked) return false
   if (when) {
-    if (write || !steps[index - 1]?.outputs.some(o => o.alias === when.field)) return false
-    if (when.otherwise && !validRoute(when.otherwise, pathNames)) return false
-    if (!['eq', 'ne', 'contains'].includes(when.op) && scalar(when.value, 'number') === undefined) return false
+    if (write || (when.otherwise && !validRoute(when.otherwise, pathNames))) return false
+    for (const rule of [when, ...(when.extra ?? [])]) {
+      if (!steps[index - 1]?.outputs.some(o => o.alias === rule.field)) return false
+      if (!['eq', 'ne', 'contains'].includes(rule.op) && scalar(rule.value, 'number') === undefined) return false
+    }
   }
 
   for (const p of params) {
@@ -185,9 +196,17 @@ function validStep(s: Step, inputs: Map<string, Param['type']>, index = 0, steps
   return inputs.size <= 32 && distinct([...inputs.keys()])
 }
 
+// The review label is shown in the approval inbox. Keep it a short business
+// title, not an expression, URL, credential or opaque identifier.
+const reviewLabel = z.string().min(1).max(60)
+  .regex(/^[\p{Script=Han}A-Za-z0-9 _，、·（）()-]+$/u)
+  .refine(label => label === label.trim() && /[\p{Script=Han}A-Za-z]/u.test(label) &&
+    !sensitiveMappingKey(label.replace(/ /g, '')) &&
+    !/(?:密码|密钥|口令|凭证|令牌|凭据|秘钥|验证码|bearer|basic\s|\bsk[-_]|gh[pousr]_|[a-z\d_-]{32,}|\d{6})/i.test(label))
 const planShape = z.strictObject({
   before: step.optional(), steps: z.array(step).min(1).max(5).optional(),
   request: step, receiptPath: route.optional(),
+  review: z.strictObject({ label: reviewLabel }).optional(),
 })
 export type HttpPlan = z.infer<typeof planShape>
 
@@ -233,7 +252,7 @@ function validGraph(steps: Step[]) {
     const streams = dependsOn.filter(parent => plural.has(parent))
     // A single list can drive a join with scalar context. Never join different
     // lists or branch lineages by position, or silently multiply their rows.
-    if (streams.length > 1) return false
+    if (streams.length > 1 || (!streams.length && (operation.eachLimit || operation.onError))) return false
     if (operation.list || streams.length) plural.add(step)
   }
   return used.size === steps.length - 1
@@ -249,7 +268,7 @@ export const httpPlan = planShape.refine(plan => {
   const inputs = new Map<string, Param['type']>()
   // Never allow a live read, condition or implicit repetition to change an approved write.
   if (request.method !== 'GET') {
-    return !before && !steps && !request.service && !!receiptPath &&
+    return !before && !steps && !plan.review && !request.service && !!receiptPath &&
       validRoute(receiptPath, ['tenantId', 'userId', 'runId', 'idempotencyKey'], true) &&
       validStep(request, inputs)
   }
@@ -304,8 +323,13 @@ function badResponse(): never { throw new AppError('INVALID_OUTPUT') }
 // Conditions consume only the preceding step's authorized projection. Missing or
 // incompatible values cannot take a fallback route (especially for "not equal").
 function matches(when: NonNullable<Step['when']>, previous: Row) {
-  const actual = previous[when.field]
-  const { op, value } = when
+  // Evaluate every comparison before combining results. A short circuit must
+  // not mask a missing field or malformed number on another predicate.
+  const results = [when, ...(when.extra ?? [])].map(rule => compare(rule, previous[rule.field]))
+  return when.mode === 'any' ? results.some(Boolean) : results.every(Boolean)
+}
+
+function compare({ op, value }: z.infer<typeof condition>, actual: unknown) {
   if (actual === undefined || actual === null) badResponse()
   if (op === 'eq') return String(actual) === value
   if (op === 'ne') return String(actual) !== value
@@ -368,9 +392,13 @@ function receipt(path: string, { principal, write }: HttpPlanContext) {
     headers: new Headers({ accept: 'application/json' }), body: {} }
 }
 
+// Only an explicit response from the business endpoint can mark a recoverable
+// read. Transport exceptions, auth failures and projection errors stay fatal.
+const skippedRead = Symbol('skipped list item')
+
 async function send(stage: Stage, operation: Step, index: number, connection: HttpConnection,
   req: ReturnType<typeof build> | ReturnType<typeof receipt>,
-  input: Inputs, ctx: HttpPlanContext, signal: AbortSignal) {
+  input: Inputs, ctx: HttpPlanContext, signal: AbortSignal, report: HttpStepReport) {
   const { write } = ctx
   const { baseURL: base, authHeader, token, authorizeHttp } = connection
   const { headers, method, query, params } = req
@@ -387,9 +415,12 @@ async function send(stage: Stage, operation: Step, index: number, connection: Ht
   }
   await ctx.checkAccess()
   signal.throwIfAborted()
-  if (ctx.demo) return ctx.demo({
-    step: stage, operation: structuredClone(operation), index, method, path, params, input: { ...input },
-  })
+  if (ctx.demo) {
+    report.calls++
+    return ctx.demo({
+      step: stage, operation: structuredClone(operation), index, method, path, params, input: { ...input },
+    })
+  }
   let invalidate: (() => void) | undefined
   if (authorizeHttp !== undefined) {
     invalidate = await authorizeHttp({ method, url: new URL(url), headers, body, signal })
@@ -407,6 +438,9 @@ async function send(stage: Stage, operation: Step, index: number, connection: Ht
       headers.set('authorization', 'Bearer ' + token)
     }
   }
+  // Count attempted business requests, including failures, but not a rejected
+  // authorization check or a failed credential exchange.
+  report.calls++
   const response = await fetch(url, {
     method, headers, body, signal, redirect: 'error', credentials: 'omit', cache: 'no-store',
   })
@@ -415,6 +449,8 @@ async function send(stage: Stage, operation: Step, index: number, connection: Ht
     if (response.status === 401) invalidate?.()
     if (write && (response.status === 202 || (stage === 'receipt' && response.status === 404)))
       throw new AppError('MISSING_RECEIPT')
+    if (!write && method === 'GET' && operation.onError === 'skip' && [500, 502, 503].includes(response.status))
+      return skippedRead
     throw new AppError([401, 403, 404].includes(response.status) ? 'DENIED' : 'TOOL_FAILED')
   }
   return readResponse(response, 256 * 1024)
@@ -514,8 +550,8 @@ export async function runHttpPlan(plan: HttpPlan, input: unknown, ctx: HttpPlanC
     return { baseURL, token, authHeader, authorizeHttp }
   })
 
-  const detailed = debugStep !== undefined || nodes.some(({ operation: s }) =>
-    s.independent || s.params.some(p => p.sourceStep !== undefined))
+  const detailed = debugStep !== undefined || !!parsed.data.review || nodes.some(({ operation: s }) =>
+    s.independent || s.eachLimit || s.onError || s.when?.extra?.length || s.params.some(p => p.sourceStep !== undefined))
   const nameOf = (step: number) => 'step' + step
   type Batch = Row[] | typeof failedReceipt
   const result = await bounded<Batch>(ctx.signal, 10000, async deadline => {
@@ -540,8 +576,13 @@ export async function runHttpPlan(plan: HttpPlan, input: unknown, ctx: HttpPlanC
           trace.push(report)
           trace.sort((a, b) => a.step - b.step)
         }
+        // The bound applies to the original, authorized input order. Filtering
+        // or a failed read never causes a later item to enter the batch.
+        const incoming = Math.max(1, ...sizes)
+        const limit = Math.min(incoming, s.eachLimit ?? incoming)
+        if (limit < incoming) report.omitted = incoming - limit
         const calls = []
-        for (let i = 0; i < Math.max(1, ...sizes); i++) {
+        for (let i = 0; i < limit; i++) {
           const row = (parent: number) => {
             const batch = parents.get(parent)!
             return batch[batch.length === 1 ? 0 : i]
@@ -563,9 +604,15 @@ export async function runHttpPlan(plan: HttpPlan, input: unknown, ctx: HttpPlanC
           const req = build(operation, values, ctx, previous)
           if (req.id !== undefined && await ctx.authorize(req.id) !== true) deny()
           const target = stage === 'receipt' ? receipt(receiptPath!, ctx) : req
-          const raw = await send(stage, operation, index, connections[position], target, values, ctx, signal)
-          report.calls++
+          const raw = await send(stage, operation, index, connections[position], target, values, ctx, signal, report)
           signal.throwIfAborted()
+          if (raw === skippedRead) {
+            // A skipped item bypasses project(), which normally rechecks grants.
+            await ctx.checkAccess()
+            signal.throwIfAborted()
+            report.skippedErrors = (report.skippedErrors ?? 0) + 1
+            continue
+          }
           const batch = await project(raw, operation, req.id, ctx, signal)
           if (batch === failedReceipt) return failedReceipt
           rows.push(...batch)

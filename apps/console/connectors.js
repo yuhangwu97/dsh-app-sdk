@@ -427,8 +427,14 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
       ['目标接口', endpointLabel],
       ['前置查询', c => preSteps(c.plan).map((s, i) =>
         '第 ' + (i + 1) + ' 步' + (s.independent ? '（独立起点）' : '') + ' · ' + s.path).join('；'), c => preSteps(c.plan)],
-      ['条件分支', c => c.plan && [...preSteps(c.plan), c.plan.request].map((s, i) =>
-        s.when && ('第 ' + (i + 1) + ' 步 · ' + s.when.field + ' / ' + s.when.op + ' · ' + (s.when.otherwise || '过滤'))).filter(Boolean).join('、')],
+      ['条件分支', c => c.plan && [...preSteps(c.plan), c.plan.request].map(({ when }, i) =>
+        when && ('第 ' + (i + 1) + ' 步 · ' + [when, ...(when.extra ?? [])].map(r => r.field + ' / ' + r.op)
+          .join(when.mode === 'any' ? ' 或 ' : ' 且 ') + ' · ' + (when.otherwise || '过滤'))).filter(Boolean).join('、'),
+        c => c.plan && [...preSteps(c.plan), c.plan.request].map(s => s.when)],
+      ['逐条处理', c => c.plan && [...preSteps(c.plan), c.plan.request].map((s, i) =>
+        (s.eachLimit || s.onError) && ('第 ' + (i + 1) + ' 步 · ' + (s.eachLimit ? '前 ' + s.eachLimit + ' 条' : '全部') +
+          (s.onError ? ' · 跳过 500 / 502 / 503' : ' · 异常终止'))).filter(Boolean).join('、')],
+      ['应用内审批', c => c.plan?.review?.label],
       ['回执查回', c => c.plan?.receiptPath],
       ['业务类型', config => isWrite(config) ? '审批后执行' : isList(config) ? '列表查询' + (config.pageSize ? ' · 每页 ' + config.pageSize + ' 条' : '') : '单条查询'],
       ['参数映射', c => c.plan ? [...preSteps(c.plan), c.plan.request].map((s, i) =>
@@ -459,7 +465,7 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
   }
 
   function probeMember(draft) {
-    const members = (state.members ?? []).filter(member => member.active !== false && (isWrite(draft) ? member.role === 'member' : member.role !== 'auditor'))
+    const members = (state.members ?? []).filter(member => member.active !== false && (isWrite(draft) || draft.plan?.review ? member.role === 'member' : member.role !== 'auditor'))
     const candidates = members.filter(member => draft.access.users ? draft.access.users.includes(member.id)
       : draft.access.roles ? draft.access.roles.includes(member.role) : true)
     return candidates.find(item => item.role === 'member' && (!draft.access.departments || draft.access.departments.includes(item.department))) ?? candidates[0]
@@ -501,6 +507,8 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
     const controls = node('fieldset', 'cx-live-controls', node('p', '', impacts[type]),
       hint('目标版本 · ' + versionSummary(target)), hint('配置应用 · ' + target.config.apps.join('、')),
       ...routeSummary(target.config).map(hint),
+      target.config.plan?.review ? hint('人工审批 · ' + target.config.plan.review.label +
+        '。核验不发起审批。发布后员工须确认送审，审批只记录决定，不会写入外部系统。') : undefined,
       type === 'probe' && !target.config.services?.length ? hint('目标接口 · ' + target.config.baseURL + ' · ' + endpointLabel(target.config)) : undefined,
       ['publish', 'rollback', 'disable'].includes(type) && apps.length ? box('detail', node('strong', '', '涉及已发布或灰度的应用'),
         ...apps.map(app => hint(app.name + ' · ' + app.id))) : undefined)
@@ -537,7 +545,7 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
       }
       if (combined && apps.length) controls.append(hint('涉及已发布的应用 · ' + apps.map(a => a.name + ' · ' + a.id).join('、')))
       controls.append(box('cx-role-picker', choice), hint(eligible
-        ? combined ? '每步主路径须查到数据。勾选后将同步切换正式应用，在途请求可能中止。未勾选只核验。'
+        ? combined ? '每步主路径须查到数据，走备用路径或跳过异常的批次无法直接发布。勾选后将同步切换正式应用，在途请求可能中止。未勾选只核验。'
           : '不勾选时，依赖旧配置的应用会下线，需要重新批准和发布。'
         : '存在灰度版本或授权范围缩小，请先处理相关应用。'))
       if (first) controls.append(newApp)
@@ -593,7 +601,8 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
             result.activated ? '核验通过，已发布并批准。' + (apps.length ? '正式应用已同步' : '尚未关联正式应用，请创建或发布业务应用') + ' · ' :
             result.activated === false ? '主路径未全部查到数据，保留草稿，未发布 · ' : '核验通过 · ') + result.count + ' 条记录' +
           (result.trace?.length > 1 ? '。' + result.trace.map(t => '第 ' + t.step + ' 步' + (t.service ? '（系统 ' + t.service.slice(-1) + '）' : ' ') + t.calls + ' 次查询，' + t.records +
-            ' 条' + (t.filtered ? '，过滤 ' + t.filtered + ' 条' : '') + (t.alternate ? '，备用路径 ' + t.alternate + ' 次' : '')).join('。') : '')
+            ' 条' + (t.filtered ? '，过滤 ' + t.filtered + ' 条' : '') + (t.omitted ? '，超出上限 ' + t.omitted + ' 条' : '') + (t.skippedErrors ? '，跳过异常 ' + t.skippedErrors + ' 条' : '') +
+            (t.alternate ? '，备用路径 ' + t.alternate + ' 次' : '')).join('。') : '')
         : activate.checked ? '已切换并批准新版本，已发布应用同步更新。' : receipts[type],
     })
     dialog.append(box('sheet', node('h2', '', title), controls, message, box('actions', close, submit)))

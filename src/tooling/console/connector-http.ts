@@ -50,6 +50,13 @@ export function httpInput(row: HttpBinding, principal: Principal, app: string, i
 // Local Studio uses the very same request binding, projection and receipt validation as HTTPS.
 // No URL is fetched and no production credential can enter the synthetic response.
 export function httpOperations(demo: boolean, submit: SubmitWrite) {
+  // One principal object per invocation, shared only by its trusted SDK nodes.
+  // The callback sees counters, never request parameters or response data.
+  type Report = NonNullable<HttpPlanContext['trace']>
+  const observers = new WeakMap<Principal, (nodeId: string, reports: Report) => void>()
+  function observe(principal: Principal, collect: (nodeId: string, reports: Report) => void) {
+    observers.set(principal, collect)
+  }
   const receipts = new Map<string, unknown>()
   async function run(row: HttpBinding, principal: Principal, app: string, input: string,
     signal: AbortSignal, checkAccess: () => Promise<void>, write?: HttpPlanContext['write'], trace?: HttpPlanContext['trace'],
@@ -123,7 +130,8 @@ export function httpOperations(demo: boolean, submit: SubmitWrite) {
     const fields = formFields(plan).map(field => field.name)
     const systems = row.services?.length ? (row.services.length + 1) + ' 个服务 · ' : ''
     const summary = writing ? method + ' · 管理员批准后执行，按原请求号核对回执' :
-      (count > 1 ? systems + count + ' 步 GET 查询 · 逐步核验记录归属' : 'GET · 只读查询')
+      (count > 1 ? systems + count + ' 步 GET 查询 · 逐步核验记录归属' : 'GET · 只读查询') +
+      (plan.review ? ' · ' + plan.review.label + '（应用内审批）' : '')
     const entry: StudioPlugin = {
       id: 'connector-' + id, name, version: '1.0.0-' + revision,
       summary, tools: ['http_' + id], refreshOnResume: !writing,
@@ -136,7 +144,9 @@ export function httpOperations(demo: boolean, submit: SubmitWrite) {
           if (probe) return JSON.stringify({ validated: true })
           return submit(row, ctx, JSON.stringify(args))
         }
-        const data = await run(row, principal, app, input, signal, checkAccess, undefined, trace, debugStep).catch(error => {
+        const reports = trace ?? []
+        if (!probe) observers.get(principal)?.(ctx.nodeId, reports)
+        const data = await run(row, principal, app, input, signal, checkAccess, undefined, reports, debugStep).catch(error => {
           if (trace?.length && error instanceof AppError) throw new ProbeStepError(error,
             trace.find(t => t.failed)?.step ?? trace.at(-1)!.step, debugStep ? trace : undefined)
           throw error
@@ -154,5 +164,5 @@ export function httpOperations(demo: boolean, submit: SubmitWrite) {
     }
     return { entry, catalog }
   }
-  return { plugin, run }
+  return { plugin, run, observe }
 }

@@ -728,7 +728,7 @@ function overview(main, title) {
               div(
                 'approval-item',
                 div('title', row.summary, small(nameOf(row.applicant) + ' · ' + appName(row.app))),
-                node('strong', 'numeric', money(row.amount)),
+                node('strong', 'numeric', row.flow ? row.flow.count + ' 条' : money(row.amount)),
                 canReview(row)
                   ? button('处理', () => review(row), 'compact')
                   : jump('详情', 'approvals'),
@@ -878,7 +878,7 @@ function approvals(main, title) {
             div('title', a.summary, small(a.id)),
             nameOf(a.applicant),
             appName(a.app),
-            money(a.amount),
+            a.flow ? a.flow.count + ' 条' : money(a.amount),
             badge(a.status),
             a.reviewer ? nameOf(a.reviewer) : '—',
             canReview(a)
@@ -1163,7 +1163,12 @@ function review(row) {
         node('strong', '', row.summary),
         small('编号 ' + row.id),
         div('', nameOf(row.applicant) + ' · ' + appName(row.app)),
-        node('strong', 'numeric', money(row.amount)),
+        row.flow ? div('',
+          small('来自连接器 ' + row.flow.connector + ' · 应用版本 v' + row.flow.revision),
+          div('', '匹配 ' + row.flow.count + ' 条 · 过滤 ' + row.flow.filtered + ' 条 · 超出循环上限 ' + row.flow.omitted + ' 条'),
+          div('', row.flow.references.length ? '记录编号 ' + row.flow.references.join('、') : '该批次未提供可显示的记录编号'),
+          small('此审批只记录决定，不会调用外部写接口。原版本失效后仅可驳回。'))
+          : node('strong', 'numeric', money(row.amount)),
       ),
       field(
         '审批决定',

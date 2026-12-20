@@ -103,6 +103,7 @@ const files = new Map([
   ['/http-designer.js', ['http-designer.js', 'text/javascript']],
   ['/http-auth.js', ['http-auth.js', 'text/javascript']],
   ['/http-sources.js', ['http-sources.js', 'text/javascript']],
+  ['/http-intent.js', ['http-intent.js', 'text/javascript']],
   ['/http-debug.js', ['http-debug.js', 'text/javascript']],
   ['/http-dialogue.js', ['http-dialogue.js', 'text/javascript']],
   ['/http-services.js', ['http-services.js', 'text/javascript']],

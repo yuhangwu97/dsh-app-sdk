@@ -77,6 +77,7 @@ function runResponse(requestId: string, result: Awaited<ReturnType<EnterpriseCon
     ...(structured && { data: JSON.parse(output) }),
     trace: trace.map(({ id, kind, label }) => ({ id, kind, label })),
     ...(checkpoint && { checkpoint }),
+    ...('httpOutcome' in result && { httpOutcome: result.httpOutcome }),
     ...(businessReceipt && { businessReceipt }),
     ...(citations && { citations: citations.map(({ id, revision }) => ({ id, revision })) }),
   }
@@ -192,6 +193,7 @@ export function createPublishedAppHandler({
         if (input.checkpoint || input.lookupId || !app) throw new AppError('INVALID_INPUT')
         const form = await admin.inspectHttp(caller, app, undefined, check, signal)
         if (!form.revision) throw new AppError('DENIED')
+        if ('review' in form && form.review && !input.expectedRevision) throw new AppError('INVALID_INPUT')
         input.expectedRevision ??= form.revision
       }
       const expected = headers['x-console-tenant']

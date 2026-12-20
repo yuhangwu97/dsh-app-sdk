@@ -74,10 +74,11 @@ function httpTemplate(input: unknown) {
     }
     return item
   }))
+  if (template.plan.review) template.plan.review.label = '业务结果审批'
   const paths = [template.plan.receiptPath]
   for (const step of httpSteps(template.plan)) {
     paths.push(step.path, step.when?.otherwise)
-    if (step.when) step.when.value = ''
+    if (step.when) for (const rule of [step.when, ...step.when.extra ?? []]) rule.value = ''
     for (const param of step.params) if (param.from === 'constant') param.value = ''
   }
   if (/:\/\/|(?:^|\s)(?:basic|bearer)\s/i.test(template.name) ||

@@ -62,6 +62,9 @@ export function runs({ state, node, button, select, requestedRun }) {
   status.add(new Option('执行失败', 'failed'))
   status.add(new Option('断点暂停', 'paused'))
   status.add(new Option('含断点记录', 'checkpoint'))
+  status.add(new Option('含 HTTP 调用记录', 'http'))
+  status.add(new Option('HTTP 异常跳过', 'skippedErrors'))
+  status.add(new Option('HTTP 超出循环上限', 'omitted'))
   const list = box('run-list')
   const detail = box('panel run-detail')
   const found = small('')
@@ -85,7 +88,12 @@ export function runs({ state, node, button, select, requestedRun }) {
     const exactTrace = term && rows.find(row => row.traceId?.toLowerCase() === term)
     const matches = rows.filter(row => {
       if ((app.value && row.app !== app.value) || (revision.value && String(row.revision) !== revision.value)) return false
-      if (status.value === 'checkpoint' ? !row.checkpoint : status.value && row.status !== status.value) return false
+      const filter = status.value
+      if (filter === 'checkpoint') {
+        if (!row.checkpoint) return false
+      } else if (filter === 'http' || filter === 'skippedErrors' || filter === 'omitted') {
+        if (!row.nodes.some(n => n.http?.some(t => filter === 'http' || t[filter]))) return false
+      } else if (filter && row.status !== filter) return false
       if (requestedRun) return row.app === requestedRun.app && row.requestId === requestedRun.requestId &&
         (!requestedRun.traceId || row.traceId === requestedRun.traceId)
       if (exactTrace) return row === exactTrace
@@ -105,6 +113,11 @@ export function runs({ state, node, button, select, requestedRun }) {
       entry.append(box('run-row', node('strong', '', title(item)), badge(item)),
         small(stamp(item) + ' · ' + item.durationMs + ' ms'), node('code', '', item.requestId),
         item.traceId ? node('code', '', item.traceId) : small('历史记录 · 无 trace ID'))
+      const traces = item.nodes.flatMap(n => n.http ?? [])
+      if (traces.some(t => t.skippedErrors || t.omitted)) {
+        entry.append(node('small', 'run-http-warning', traces.some(t => t.skippedErrors)
+          ? 'HTTP 异常跳过，结果不完整' : '按循环上限截取'))
+      }
       list.append(entry)
     }
     if (matches.length === 1 || (!term && !requestedRun)) open(matches[0], list.firstChild)
@@ -130,6 +143,26 @@ export function runs({ state, node, button, select, requestedRun }) {
         box('run-model-usage', small(tokens), node('small', 'run-money', fee)))
     })
     return box('run-models', node('ul', 'run-model-list', ...entries), small('模拟不扣费，缺失项按原请求号核查。'))
+  }
+
+  function httpDetails(trace) {
+    const calls = trace.reduce((n, t) => n + t.calls, 0)
+    const details = node('details', 'run-http',
+      node('summary', '', 'HTTP 请求 · 已进入 ' + trace.length + ' 步 · 共 ' + calls + ' 次调用'))
+    details.open = true
+    for (const t of trace) {
+      const via = t.dependsOn && (t.dependsOn.length ? '依赖 ' + t.dependsOn.join('、') : '起点')
+      const metrics = [t.calls + ' 次调用', '返回 ' + t.records + ' 条']
+      if (t.filtered) metrics.push('过滤 ' + t.filtered + ' 条')
+      if (t.alternate) metrics.push('备用路径 ' + t.alternate + ' 条')
+      if (t.omitted) metrics.push('超出上限 ' + t.omitted + ' 条')
+      if (t.skippedErrors) metrics.push('异常跳过 ' + t.skippedErrors + ' 条')
+      const severity = t.failed ? ' failed' : t.skippedErrors || t.omitted ? ' run-http-warning' : ''
+      details.append(box('run-http-step' + severity,
+        box('', node('strong', '', '第 ' + t.step + ' 步' + (t.failed ? ' 失败' : '')), via ? small(via) : null),
+        node('span', '', metrics.join(' · ')), small(Number.isFinite(t.elapsedMs) ? t.elapsedMs + ' ms' : '')))
+    }
+    return details
   }
 
   function open(item, entry) {
@@ -181,7 +214,9 @@ export function runs({ state, node, button, select, requestedRun }) {
     const failed = cause >= 0 ? cause : item.nodes.findLastIndex(n => n.status === 'failed')
     const slowest = item.nodes.reduce((index, step, i) => step.durationMs > item.nodes[index].durationMs ? i : index, 0)
     const jump = (label, index) => button(label, () => { seek(index); current.focus() }, 'compact')
-    head.append(box('run-jumps', failed >= 0 ? jump('定位失败节点', failed) : null, jump('定位最耗时节点', slowest)))
+    const partial = item.nodes.findIndex(n => n.http?.some(t => t.skippedErrors || t.omitted))
+    head.append(box('run-jumps', failed >= 0 ? jump('定位失败节点', failed) : null,
+      partial >= 0 ? jump('定位跳过或截取', partial) : null, jump('定位最耗时节点', slowest)))
     const playback = box('run-playback',
       node('strong', '', '执行回放'),
       current, box('run-controls', back, slider, next),
@@ -213,6 +248,7 @@ export function runs({ state, node, button, select, requestedRun }) {
       if (step.plugin) current.append(small('工具插件 · ' + step.plugin))
       if (step.route) current.append(small('路径 · ' + routes[step.route]))
       if (step.code && step.code !== item.code && guidance[step.code]) current.append(small(guidance[step.code]))
+      if (step.http?.length) current.append(httpDetails(step.http))
     }
     seek(failed >= 0 ? failed : 0)
   }

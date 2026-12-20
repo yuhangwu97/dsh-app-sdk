@@ -128,8 +128,10 @@ export function httpReview({ state, node, button, showDialog, manageConnector, r
         state.tenant + '" --data ' + "'" + JSON.stringify(body) + "'"
       const requestId = crypto.randomUUID()
       content.append(node('strong', '', app.name + ' · v' + app.revision), hint('读取表单定义'), node('pre', '', request('form', {})),
-        hint('调用应用'), node('pre', '', request('run', { requestId, input: example, expectedRevision: app.revision })))
-      if (binding.http.method !== 'GET') content.append(hint('查询审批状态和回执'), node('pre', '', request('status', { requestId })))
+        hint(config.plan.review ? '确认提交「' + config.plan.review.label + '」后调用。审批只记录决定，不触发外部写入。' : '调用应用'),
+        node('pre', '', request('run', { requestId, input: example, expectedRevision: app.revision,
+          ...(config.plan.review && { confirmReview: true }) })))
+      if (binding.http.method !== 'GET' || config.plan.review) content.append(hint('查询审批状态和回执'), node('pre', '', request('status', { requestId })))
     }
     content.append(box('actions', button('关闭', () => dialog.close())))
     dialog.append(content)

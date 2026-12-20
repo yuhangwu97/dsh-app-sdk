@@ -2,6 +2,7 @@ import { documentEvidence } from './http-recognize.js'
 import { compileDocuments, documentError, maxSources, readUpload, textSize } from './http-sources.js'
 import { canChain, compileFlow, modelOutline, operationService, suggestFlow } from './http-planner.js'
 import { inferAuth } from './http-auth.js'
+import { askIntent, exampleGoal, targetWeight } from './http-intent.js'
 
 const limit = 1024 * 1024
 const labels = { tenant: '当前企业', user: '当前员工', idempotencyKey: '幂等键', runId: '运行编号' }
@@ -131,7 +132,25 @@ export function openHttpAssist({ state, node, field, button, showDialog, designC
     line(line(add, remove, discardAI), analyze), recognize,
     hint('载入示例将替换当前全部文档。'), line(multi, cross, sample))
   const preview = box('ha-preview')
-  const controls = node('fieldset', 'cx-live-controls', upload, preview)
+  const goal = Object.assign(node('input'), { maxLength: 120, autocomplete: 'off',
+    placeholder: '例如，逐条查询未关闭的工单，服务异常时跳过该条，提交升级审批' })
+  goal.setAttribute('aria-label', '一句话业务需求')
+  const compose = button('按需求编排', null, 'compact')
+  const purpose = box('ha-purpose', field('一句话业务需求（可选）', goal),
+    line(hint('不要填写敏感信息。先本地分析，确认后才发送给模型。'),
+      line(button('填入示例需求', () => {
+        goal.value = exampleGoal
+        goal.oninput?.()
+        goal.focus()
+      }, 'compact'), compose)))
+  compose.hidden = true
+  goal.onkeydown = event => {
+    if (event.key === 'Enter' && !event.isComposing && !compose.hidden) {
+      event.preventDefault()
+      compose.click()
+    }
+  }
+  const controls = node('fieldset', 'cx-live-controls', purpose, upload, preview)
   let busy = false
   function lock(value) { busy = controls.disabled = close.disabled = value }
   function status(text = '', error = false) {
@@ -252,11 +271,13 @@ export function openHttpAssist({ state, node, field, button, showDialog, designC
       render(await compileDocuments(items))
       status()
       upload.hidden = true
+      compose.hidden = false
       dialog.scrollTop = 0
       return true
     } catch (error) {
       preview.replaceChildren()
       upload.hidden = false
+      compose.hidden = true
       const i = items.findIndex(d => d.error)
       select(i < 0 ? active : i)
       if (source.value && routes.length && !items[active].ai) recognize.open = true
@@ -268,20 +289,29 @@ export function openHttpAssist({ state, node, field, button, showDialog, designC
   function render({ provenance, format, operations, warnings }) {
     const names = op => provenance.get(op).sources.map(s => (items.indexOf(s) + 1) + '. ' + s.name).join('、')
     const target = node('select')
-    let longest = 0
+    let manualTarget = false
     for (const [i, operation] of operations.entries()) {
       const { name, step } = operation
       target.add(new Option([step.method + ' ' + step.path, name, items.length > 1 ? names(operation) : ''].filter(Boolean).join(' · '), String(i)))
-      if (step.method !== 'GET') continue
-      const length = items.length > 1 && operations.length <= 24 ? suggestFlow(operations, i).order.length : 1
-      if (length >= longest) {
-        longest = length
-        target.selectedIndex = i
+    }
+    function chooseTarget() {
+      if (manualTarget) return
+      let best = 0
+      const text = goal.value.trim()
+      for (const [i, op] of operations.entries()) {
+        if (op.step.method !== 'GET') continue
+        const flow = operations.length <= 24 && (text || items.length > 1) ? suggestFlow(operations, i) : undefined
+        const score = targetWeight(text, op, flow, operations)
+        if (score >= best) {
+          best = score
+          target.selectedIndex = i
+        }
       }
     }
     function edit(index) {
       preview.replaceChildren()
       upload.hidden = false
+      compose.hidden = true
       select(index)
       source.focus()
     }
@@ -308,6 +338,12 @@ export function openHttpAssist({ state, node, field, button, showDialog, designC
     const fallback = demo ? 'https://example.invalid' : hosts.length === 1 ? hosts[0] : ''
     const vault = state.connectorVault ?? []
     function show(ops, index, proposal, origin) {
+      let intent
+      if (origin === 'AI 建议' && proposal && Object.hasOwn(proposal, 'intent')) {
+        const { intent: suggested, ...graph } = proposal
+        proposal = graph
+        intent = suggested
+      }
       const generated = compileFlow(ops, index, proposal)
       const plan = generated.plan
       const steps = [...(plan.steps ?? []), plan.request]
@@ -354,12 +390,23 @@ export function openHttpAssist({ state, node, field, button, showDialog, designC
         status()
         show(ops, index, { order: [index], bindings: [] }, '仅目标')
       }, 'compact')
-      mode.textContent = origin + ' · ' + generated.systems.length + ' 个系统 · ' + steps.length + ' 步'
       const notesPanel = node('details', 'ha-notes', node('summary', '', notes.length + ' 项需要核对'),
         ...notes.map(hint))
       notesPanel.open = notes.some(n => /缺少|补齐|没有|未找到|冲突|多个候选|跳过|未获准|未参与|未明确/.test(n))
       const dependencies = generated.links.map(link => hint(link))
+      let candidate = plan
+      const text = goal.value.trim()
+      const questions = plan.request.method === 'GET' && (text || intent) ? askIntent({
+        node, field, button, goal: text, plan, ordered: proposal.order.map(i => ops[i]), operations, intent, demo,
+        onChange: value => {
+          candidate = value
+          use.disabled = !candidate
+        },
+      }) : null
+      if (questions) candidate = null
+      mode.textContent = origin + ' · ' + generated.systems.length + ' 个系统 · ' + steps.length + ' 步'
       body.replaceChildren(line(mode, line(origin !== '本地推断' ? local : null, steps.length > 1 ? single : null)),
+        ...(questions ? [questions] : []),
         box('ha-info', node('strong', '', generated.systems.length > 1 ? '各系统独立认证' : auth.label), hint('身份绑定 ' + identities + ' 处 · 参数依赖 ' + proposal.bindings.length + ' 处')),
         cards, ...(dependencies.length ? [box('ha-links', ...dependencies)] : []),
         ...(notes.length ? [notesPanel] : []))
@@ -369,11 +416,11 @@ export function openHttpAssist({ state, node, field, button, showDialog, designC
       const care = demo && plan.request.path.endsWith('/priority') && ['crm', 'benefits', 'tickets'].every(host =>
         Object.values(systems).some(s => s.baseURL === 'https://' + host + '.example.invalid'))
       const id = identifier(care ? 'customer_care' : example ? 'crm_tickets' : op.name || op.step.path.split('/').at(-1), vault)
-      use.disabled = false
+      use.disabled = !candidate
       use.onclick = () => {
-        if (busy) return
+        if (busy || !candidate) return
         dialog.close()
-        apply({ id, app: demo ? id : '', name: care ? '客户权益工单' : example ? '跨系统客户工单' : (op.name || id).slice(0, 60), plan, auth, systems })
+        apply({ id, app: demo ? id : '', name: care ? '客户权益工单' : example ? '跨系统客户工单' : (op.name || id).slice(0, 60), plan: candidate, auth, systems })
       }
     }
     function draw() {
@@ -431,7 +478,6 @@ export function openHttpAssist({ state, node, field, button, showDialog, designC
         for (const { check } of candidates) check.checked = true
       let reads, position, outline
       const route = node('select', '', ...routes.map((r, i) => new Option(r.label, String(i))))
-      const goal = Object.assign(node('input'), { maxLength: 120, placeholder: '例如，按客户找出本人工单，逐条获取详情' })
       const consent = Object.assign(node('input'), { type: 'checkbox' })
       const call = button('请求 AI 建议', propose, 'compact')
       const payload = node('pre')
@@ -452,10 +498,10 @@ export function openHttpAssist({ state, node, field, button, showDialog, designC
         summary.classList.toggle('ha-excess', tooMany)
       }
       reset()
-      options.onchange = route.onchange = goal.oninput = reset
+      options.onchange = route.onchange = reset
       consent.onchange = () => { call.disabled = !consent.checked }
       model.append(field('授权应用与模型路由', route, '使用该应用的模型调用权限，可能产生费用。'),
-        field('业务目标（可选）', goal, '请先移除密钥、个人信息和真实单号。'),
+        hint('仅发送页面顶部的需求和下方勾选的接口结构。AI 建议将替换当前规则，请先核对发送内容。'),
         scope, node('details', '', node('summary', '', '查看发送给模型的数据'), payload),
         node('label', 'ha-confirm', consent, '同意发送上述接口结构与目标给所选模型'), call)
       async function propose() {
@@ -485,7 +531,17 @@ export function openHttpAssist({ state, node, field, button, showDialog, designC
         } finally { reset(); lock(false) }
       }
     }
-    target.onchange = draw
+    target.onchange = () => { manualTarget = true; draw() }
+    goal.oninput = () => {
+      if (!upload.hidden) return
+      use.disabled = true
+      use.onclick = null
+      assist.replaceChildren()
+      body.replaceChildren(hint('业务需求已更改，请点「按需求编排」重新生成。'))
+      status()
+    }
+    compose.onclick = () => { chooseTarget(); draw() }
+    chooseTarget()
     draw()
   }
   dialog.append(box('sheet', box('cx-header', node('h2', '', '从文档生成连接器'), close),

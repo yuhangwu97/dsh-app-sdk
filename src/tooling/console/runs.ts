@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { progressSchema } from './recovery.js'
 import { AppError } from '../../contracts/errors.js'
+import type { HttpStepReport } from '../../connectors/http-plan.js'
 import { receipt } from './cost.js'
 
 // Never persist exceptions, plugin-provided messages, model text or caller input.
@@ -21,6 +22,23 @@ const outcome = {
 const route = z.enum(['matched', 'otherwise', 'success', 'fallback', 'submitted', 'skipped'])
 export type StudioRoute = z.infer<typeof route>
 const model = receipt.pick({ provider: true, model: true, demo: true, usage: true, estimate: true, routeReason: true })
+const httpStep = z.int().min(1).max(6)
+const httpSteps = z.array(z.strictObject({
+  step: httpStep, dependsOn: z.array(httpStep).max(5).optional(),
+  calls: z.int().min(0).max(24), filtered: z.int().nonnegative(), alternate: z.int().nonnegative(),
+  records: z.int().nonnegative(), omitted: z.int().nonnegative().optional(),
+  skippedErrors: z.int().nonnegative().optional(), elapsedMs: ms.optional(), failed: z.literal(true).optional(),
+})).min(1).max(6)
+
+// The connector fills the trace *after* dispatch. Snapshot it at commit and
+// whitelist numeric diagnostics only, even if reports gain new fields later.
+function httpSummary(trace?: HttpStepReport[]) {
+  if (!trace?.length) return
+  const summary = httpSteps.safeParse(trace.map(({ step, dependsOn, calls, filtered, alternate,
+    records, omitted, skippedErrors, elapsedMs, failed }) =>
+    ({ step, dependsOn, calls, filtered, alternate, records, omitted, skippedErrors, elapsedMs, failed })))
+  return summary.success ? summary.data : undefined
+}
 const node = z.strictObject({
   route: route.optional(),
   id: z.string().regex(/^[a-zA-Z0-9_@/#-]{1,160}$/),
@@ -29,6 +47,7 @@ const node = z.strictObject({
   reused: z.literal(true).optional(),
   plugin: key.optional(),
   model: model.optional(),
+  http: httpSteps.optional(),
   ...outcome,
 })
 const capacity = 100
@@ -109,6 +128,7 @@ export function beginRun(app: string, revision: number, requestId: string,
   const at = new Date().toISOString()
   const start = performance.now()
   const nodes: Row[] = []
+  const reports = new Map<Row, HttpStepReport[]>()
   const plugins = pluginBindings(steps)
   function enter(id: string, kind: Row['kind'], reused = false) {
     const now = performance.now()
@@ -127,7 +147,8 @@ export function beginRun(app: string, revision: number, requestId: string,
     const observed = nodes.map(row => {
       const plugin = row.kind === 'plugin' && !row.reused ? plugins.get(row.id) : undefined
       const model = models?.get(row)
-      return { ...row, ...(plugin && { plugin }), ...(model && { model }) }
+      const http = httpSummary(reports.get(row))
+      return { ...row, ...(plugin && { plugin }), ...(model && { model }), ...(http && { http }) }
     })
     history.unshift({ app, revision, requestId, traceId, at, ...result(start, failure), nodes: observed,
       ...(paused && { status: 'paused' as const }), ...(checkpoint && { checkpoint }) })
@@ -135,6 +156,10 @@ export function beginRun(app: string, revision: number, requestId: string,
   }
   return {
     enter,
+    http: (nodeId: string, trace: HttpStepReport[]) => {
+      const row = nodes.findLast(step => step.id === nodeId && step.kind === 'plugin' && !step.reused)
+      if (row) reports.set(row, trace)
+    },
     route: (id: string, value: StudioRoute) => {
       const row = nodes.findLast(step => step.id === id)
       if (row) row.route = value

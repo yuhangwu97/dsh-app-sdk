@@ -37,7 +37,7 @@ export function serviceFields({ state, node, field, button, live, template }) {
     const item = template?.systems?.[id]
     const label = slotName(id)
     const base = Object.assign(node('input'), { type: 'url', maxLength: 2048,
-      value: config?.baseURL ?? item?.baseURL ?? (demo ? template?.id === 'customer_care' && id === 'service2'
+      value: config?.baseURL ?? item?.baseURL ?? (demo ? ['customer_care', 'ticket_escalation'].includes(template?.id) && id === 'service2'
         ? 'https://benefits.example.invalid' : 'https://tickets.example.invalid' : ''),
       placeholder: 'https://api.example.org' })
     base.setAttribute('list', choices.id)

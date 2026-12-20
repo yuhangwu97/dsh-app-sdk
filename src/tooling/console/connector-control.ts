@@ -131,7 +131,7 @@ export function connectorControl(tenant: string, options: {
       if (!('plan' in row)) continue
       const { entry, catalog } = http.plugin(row)
       plans.set(entry.id, row)
-      if (row.plan.request.method !== 'GET') writes.add(entry.id)
+      if (row.plan.request.method !== 'GET' || row.plan.review) writes.add(entry.id)
       connectors.plugins.push(entry)
       connectors.catalog.unshift(catalog)
     }
@@ -177,7 +177,7 @@ export function connectorControl(tenant: string, options: {
     if ('plan' in row) {
       validateConnections(row)
       const trace: HttpStepReport[] = []
-      return { plugin: http.plugin(row, true, trace, debugStep).entry, app: row.apps[0], singleApp: row.apps.length === 1, dryRun: row.plan.request.method !== 'GET', trace }
+      return { plugin: http.plugin(row, true, trace, debugStep).entry, review: row.plan.review, app: row.apps[0], singleApp: row.apps.length === 1, dryRun: row.plan.request.method !== 'GET', trace }
     }
     const { plugins } = createStudioConnectors({ tenant, bindings: [row], demo })
     const plugin = plugins.find(item => item.id === 'connector-' + id)
@@ -249,5 +249,5 @@ export function connectorControl(tenant: string, options: {
     }
     return { connectorVault: rows, connectorHosts: [...hosts], connectorSources: sources.view(), connectorIssuers: structuredClone(routes) }
   }
-  return { runtime, view, change, pending, run: http.run }
+  return { runtime, view, change, pending, run: http.run, observe: http.observe }
 }

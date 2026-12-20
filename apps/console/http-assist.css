@@ -42,3 +42,16 @@
 .ha .ha-error:not(:empty){padding:8px 10px;border-radius:6px}
 .ha .ha-notes[open]{max-height:200px;overflow:auto}
 .ha .ha-source>.ha-line{margin-top:8px}
+.ha .ha-purpose{border-radius:10px;padding:10px 12px;background:#f3f8f6;margin:12px 0}
+.ha .ha-purpose .field{margin:0 0 6px}
+.ha .ha-intent{padding:11px 14px;margin:9px 0;border:1px solid #b9ded2;border-radius:10px;background:#f5fbf8}
+.ha .ha-intent summary{color:#075c48;overflow-wrap:anywhere}
+.ha .ha-intent .field{margin:7px 0;font-size:13px}
+.ha .ha-intent input,.ha .ha-intent select{font-size:13px}
+.ha .ha-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:start}
+.ha .ha-rule .ha-pair{grid-template-columns:repeat(3,minmax(0,1fr)) auto;align-items:end}
+.ha .ha-rule button{margin-bottom:7px}
+.ha .ha-intent>.ha-line{margin-top:8px;gap:8px}
+.ha .ha-rule-result,.ha .ha-warning{color:#963c17}
+.ha .ha-rule{background:#fff;border:1px solid #d4e6df;border-radius:8px;padding:7px 10px 2px;margin-bottom:6px}
+@media(max-width:600px){.ha .ha-pair,.ha .ha-rule .ha-pair{grid-template-columns:1fr;gap:0}.ha .ha-rule button{justify-self:start}}

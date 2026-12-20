@@ -1,4 +1,4 @@
-import { parents } from './http-canvas.js'
+import { parents, streamInputs } from './http-canvas.js'
 import { probeFields } from './connector-review.js'
 
 // For the preview only. The server derives the dependency closure from the saved draft.
@@ -7,6 +7,7 @@ export function openHttpDebug({ row, member, node, button, field, showDialog, ma
   const plan = config.plan
   if (plan.request.method !== 'GET') return
   const steps = [...(plan.steps ?? (plan.before ? [plan.before] : [])), plan.request]
+  const loops = streamInputs(steps)
   const box = (cls, ...children) => node('div', cls, ...children)
   const hint = text => node('p', 'hint', text)
   const dialog = node('dialog', 'cx-designer cx-debug')
@@ -50,10 +51,18 @@ export function openHttpDebug({ row, member, node, button, field, showDialog, ma
     routes.replaceChildren(...selected.map(({ step, i }) => {
       const target = step.service ? config.services.find(s => s.id === step.service) : config
       const deps = parents(step, i).map(n => n + 1)
+      const info = [deps.length ? '依赖步骤 ' + deps.join('、') : '独立起点',
+        '输出 ' + step.outputs.map(o => o.alias).join('、')]
+      if (loops[i].length) info.push('逐条处理' + (step.eachLimit ? '前 ' + step.eachLimit + ' 条' : ''))
+      if (step.when) {
+        const rules = [step.when, ...(step.when.extra ?? [])]
+        info.push((rules.length > 1 ? (step.when.mode === 'any' ? '任一' : '全部') : '') +
+          '条件匹配后请求，不匹配则' + (step.when.otherwise ? '走备用路径 ' + step.when.otherwise : '过滤'))
+      }
+      if (step.onError === 'skip') info.push('仅 500、502、503 跳过该条')
       return box('cx-debug-route', node('strong', '', '第 ' + (i + 1) + ' 步' + (i === index ? ' · 目标' : '')),
         node('code', '', 'GET ' + target.baseURL + step.path),
-        hint((deps.length ? '依赖步骤 ' + deps.join('、') : '独立起点') + ' · 输出 ' +
-          step.outputs.map(o => o.alias).join('、') + (step.when?.otherwise ? ' · 备用路径 ' + step.when.otherwise : '')))
+        hint(info.join(' · ')))
     }))
     fields.replaceChildren()
     read = probeFields({ steps: selected.slice(0, -1).map(s => s.step), request: steps[index] }, fields, {
@@ -71,7 +80,9 @@ export function openHttpDebug({ row, member, node, button, field, showDialog, ma
       return box('cx-debug-report' + (t?.failed ? ' error' : ''),
         node('strong', '', '第 ' + (i + 1) + ' 步'),
         node('span', '', !t ? '未执行' : (t.failed ? '失败 · ' : '') +
-          t.calls + ' 次调用 · ' + t.records + ' 条记录 · 过滤 ' + t.filtered + ' · 备用 ' + t.alternate),
+          t.calls + ' 次调用 · ' + t.records + ' 条记录 · 过滤 ' + t.filtered + ' · 备用 ' + t.alternate +
+          (t.omitted ? ' · 超出上限 ' + t.omitted + ' 条' : '') +
+          (t.skippedErrors ? ' · 异常跳过 ' + t.skippedErrors + ' 条' : '')),
         node('span', '', Number.isFinite(t?.elapsedMs) ? t.elapsedMs + ' ms' : ''))
     }))
   }
@@ -90,8 +101,20 @@ export function openHttpDebug({ row, member, node, button, field, showDialog, ma
       const trace = result.trace ?? []
       showTrace(trace)
       const target = trace.find(t => t.step === index + 1)
-      status.textContent = !target ? '上游未返回记录，所选节点未执行。' :
-        target.calls ? '调试完成，目标节点返回 ' + target.records + ' 条记录。' : '所有记录均被条件过滤，未请求目标接口。'
+      const calls = trace.reduce((n, t) => n + t.calls, 0)
+      const skipped = trace.reduce((n, t) => n + (t.skippedErrors ?? 0), 0)
+      status.textContent = '共 ' + calls + ' 次调用。' + (!target ? '上游未返回记录，所选节点未执行。' :
+        target.calls ? '目标节点返回 ' + target.records + ' 条记录。' : '处理范围内的记录均被过滤，未请求目标接口。')
+      if (skipped) {
+        status.classList.add('error')
+        status.textContent += '跳过 ' + skipped + ' 条异常记录，结果不完整，无法直接发布。'
+      }
+      if (result.reviewPreview && index === steps.length - 1) {
+        const summary = skipped ? '结果不完整，不满足提审条件' :
+          result.count ? '正式运行时需员工确认提交 ' + result.count + ' 条' : '无匹配记录，无需审批'
+        results.append(box('cx-debug-report', node('strong', '', '审批预览'),
+          node('span', '', result.reviewPreview.label + ' · ' + summary), node('span', '', '未提交')))
+      }
     } catch (error) {
       if (error.trace) showTrace(error.trace)
       status.classList.add('error')
@@ -104,7 +127,7 @@ export function openHttpDebug({ row, member, node, button, field, showDialog, ma
   }
   dialog.addEventListener('cancel', event => { if (busy) event.preventDefault() })
   dialog.append(box('sheet', box('cx-header', node('h2', '', '逐节点调试 · ' + config.name), close),
-    hint('每次调试会重新请求以下接口，只显示统计信息。调试不会发布，请在完整核验时确认发布。'), controls))
+    hint('每次调试会重新请求以下接口，只显示统计信息。调试不会发布或提交审批。请在完整核验时确认发布。'), controls))
   select(0)
   showDialog(dialog)
 }

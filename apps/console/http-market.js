@@ -13,7 +13,7 @@ const format = 'dsh.http-template/1'
 // Reject settings files and literal values locally, before sending the
 // candidate to the workbench. The server still validates the entire plan.
 const fileKeys = new Set(('format name revision plan before steps request receiptPath service independent sourceStep method path when field op value ' +
-  'otherwise params in from type required responsePath list owner tenant user id outputs alias transform').split(' '))
+  'otherwise review label eachLimit onError mode extra params in from type required responsePath list owner tenant user id outputs alias transform').split(' '))
 function readTemplate(document) {
   const data = JSON.parse(document, (_, item) => {
     if (item && typeof item === 'object' && !Array.isArray(item)) {
@@ -33,8 +33,9 @@ function portable({ name, revision, plan }) {
   const copy = structuredClone(plan)
   for (const step of stepsOf(copy)) {
     for (const p of step.params) if (p.from === 'constant') p.value = ''
-    if (step.when) step.when.value = ''
+    if (step.when) for (const rule of [step.when, ...step.when.extra ?? []]) rule.value = ''
   }
+  if (copy.review) copy.review.label = '业务结果审批'
   return { format, name, revision, plan: copy }
 }
 
@@ -116,11 +117,14 @@ export function openHttpMarket({ node, button, showDialog, designConnector, appl
       content.append(box('hm-step',
         node('code', '', (i + 1) + '. ' + (multi ? systemLabel(step) + ' · ' : '') + step.method + ' ' + step.path),
         bindings.length ? caption(bindings.join('、')) : step.independent ? caption('独立起点') : null,
-        step.when ? caption('条件 · ' + step.when.field + ' ' + step.when.op +
+        step.eachLimit ? caption('最多处理前 ' + step.eachLimit + ' 条') : null,
+        step.onError === 'skip' ? caption('跳过单条服务异常（500、502、503）') : null,
+        step.when ? caption('条件 · ' + [step.when, ...step.when.extra ?? []].map(c => c.field + ' ' + c.op).join(step.when.mode === 'any' ? ' 或 ' : ' 且 ') +
           (step.when.otherwise ? '，否则请求 ' + step.when.otherwise : '，不匹配时跳过')) : null,
         fixed.length ? caption('固定参数 · ' + fixed.join('、')) : null,
         caption('输出 · ' + step.outputs.map(o => o.alias).join('、'))))
     }
+    if (plan.review) content.append(node('div', 'hm-step', '结果审批 · ' + plan.review.label))
     if (plan.receiptPath) content.append(node('code', 'hm-step', '回执 · GET ' + plan.receiptPath))
     const confirm = button(exporting ? '确认下载 JSON' : '新建连接器副本', () => {
       if (exporting) {
@@ -148,6 +152,7 @@ export function openHttpMarket({ node, button, showDialog, designConnector, appl
         if (!current[i] || !steps[i]) differences.push((steps[i] ? '新增' : '移除') + '第 ' + (i + 1) + ' 步')
         else if (JSON.stringify(current[i], keys) !== JSON.stringify(steps[i], keys)) differences.push('第 ' + (i + 1) + ' 步配置变化')
       }
+      if (Boolean(matching.plan.review) !== Boolean(plan.review)) differences.push('结果审批变化')
       if (matching.plan.receiptPath !== plan.receiptPath) differences.push('回执路径变化')
     }
     review.append(box('hm-line hm-heading', node('h2', '', title), cancel),
@@ -159,7 +164,7 @@ export function openHttpMarket({ node, button, showDialog, designConnector, appl
       box('hm-source', caption(multi ? '模板只保留系统编号。请逐个配置地址和凭据，并重新设置应用绑定和授权范围。'
         : '服务地址、凭据、应用绑定和授权范围均须重新配置。'),
         caption(mode === 'copy' ? '副本会保留固定业务参数与条件值，请在设计器中复核。'
-          : '固定参数和条件比较值已清空，使用前须补填。'),
+          : '固定参数和条件比较值已清空，使用前须补填。' + (plan.review ? '审批标题已重置，请核对。' : '')),
         caption(exporting ? '文件含名称、版本、接口路径和字段映射。请确认其中没有敏感信息，再下载分享。'
           : '请核对来源和所有路径。下一步仅打开设计器，需手动保存并发布，原版本保持不变。')),
       box('hm-line hm-confirm', confirm))
@@ -211,7 +216,7 @@ export function openHttpMarket({ node, button, showDialog, designConnector, appl
     const steps = stepsOf(plan)
     return node('article', 'hm-card',
       box('hm-line', node('span', 'hm-method hm-' + method, method), caption(category),
-        node('span', write ? 'hm-review' : 'hm-read', write ? '写入需审批' : steps.length > 1 ? steps.length + ' 步查询' : '只读')),
+        node('span', write ? 'hm-review' : 'hm-read', write ? '写入需审批' : plan.review ? '结果需审批' : steps.length > 1 ? steps.length + ' 步查询' : '只读')),
       node('h3', '', name), viewingPrivate ? caption(template.id) : null,
       node('p', '', summary), steps.some(s => s.independent)
         ? caption(steps.filter((s, i) => !parents(s, i).length).length + ' 个并行起点 · ' +
@@ -244,7 +249,8 @@ export function openHttpMarket({ node, button, showDialog, designConnector, appl
       : (viewingPrivate ? local : httpTemplates).filter(({ name, summary, category, id, plan }) =>
         (!scope.value || category === scope.value) &&
         matches([name, summary, category, id, plan.request.method, plan.receiptPath,
-          ...stepsOf(plan).flatMap(s => [s.path, s.independent ? '并行 汇合' : '', ...s.params.map(p => p.name), s.when?.otherwise, s.when ? '条件' : '', s.service ? '跨系统 ' + systemLabel(s) : '主系统']),
+          plan.review ? '人工审批 ' + plan.review.label : '',
+          ...stepsOf(plan).flatMap(s => [s.path, s.eachLimit ? '循环' : '', s.onError === 'skip' ? '跳过异常' : '', s.independent ? '并行 汇合' : '', ...s.params.map(p => p.name), s.when?.otherwise, s.when ? '条件' : '', s.service ? '跨系统 ' + systemLabel(s) : '主系统']),
           plan.request.method === 'GET' ? '只读查询' : '业务写入 审批', plan.before || plan.steps ? '串联 多步' : ''], terms))
     count.textContent = '共 ' + rows.length + ' 项'
     if (!rows.length) {

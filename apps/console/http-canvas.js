@@ -3,6 +3,7 @@ import { identity, safePart } from './http-import.js'
 // Both the canvas and the form edit the same plan. Only wire references use 1-based steps.
 const stepNumber = i => String(i + 1).padStart(2, '0')
 const shortPath = path => path.split('/').filter(p => p && !p.startsWith('{')).at(-1) || path || '待配置'
+const signs = { eq: '=', ne: '≠', gt: '>', gte: '≥', lt: '<', lte: '≤' }
 const bindingName = p => p.in === 'header' ? p.name.replace(/^x-(?:business|app)-/i, '') : p.name
 const business = (name, owner) => safePart(name) && !identity(name, owner) &&
   !/^(idempotencykey|runid)$/i.test(name.replace(/[_-]/g, ''))
@@ -12,6 +13,17 @@ export function parents(step, index) {
   const ids = step.params.filter(p => p.from === 'previous' && p.value).map(p => sourceIndex(p, index))
   if (step.when?.field) ids.push(index - 1)
   return [...new Set(ids)].filter(n => Number.isInteger(n) && n >= 0 && n < index).sort((a, b) => a - b)
+}
+
+// An intermediate detail lookup still carries its input list downstream.
+// Use the actual edges, not the position of a list elsewhere in the plan.
+export function streamInputs(chain) {
+  const multiple = []
+  return chain.map((step, i) => {
+    const inputs = parents(step, i).filter(id => multiple[id])
+    multiple.push(step.list || inputs.length > 0)
+    return inputs
+  })
 }
 
 export function upstreamFields(upstream, systems) {
@@ -52,7 +64,7 @@ function svg(tag, attrs) {
 
 // Level layout for up to six requests. Long edges have their own lanes above
 // the cards, so a reference that skips a step cannot appear to pass through it.
-function layout(board, nodes, edges, incoming) {
+function layout(board, nodes, edges, incoming, terminal) {
   const levels = [], groups = []
   for (const [i, ids] of incoming.entries()) {
     const level = ids.length ? 1 + Math.max(...ids.map(n => levels[n])) : 0
@@ -60,6 +72,9 @@ function layout(board, nodes, edges, incoming) {
     groups[level] ??= []
     groups[level].push(i)
   }
+  // Keep the final decision directly under the last request. It cannot be
+  // dragged or bound to an HTTP input, and never counts as an API call.
+  if (terminal) groups[levels.at(-1)].push(nodes.length)
   const width = 218, height = 110, gap = 130, row = 132
   const positions = []
   const arcs = edges.filter(e => levels[e.to] > levels[e.from] + 1)
@@ -75,10 +90,17 @@ function layout(board, nodes, edges, incoming) {
     for (const [index, i] of group.entries()) {
       const x = col * (width + gap), y = margin + (index + .5) * band / group.length
       positions[i] = { x, y }
-      const card = nodes[i].card
-      Object.assign(card.style, { left: x + 'px', top: (y - height / 2) + 'px', width: width + 'px', height: height + 'px' })
+      const card = nodes[i]?.card ?? terminal
+      const h = card === terminal ? 80 : height
+      Object.assign(card.style, { left: x + 'px', top: (y - h / 2) + 'px', width: width + 'px', height: h + 'px' })
       board.append(card)
     }
+  }
+  if (terminal) {
+    const { x, y } = positions.at(-1)
+    const center = x + width / 2, start = positions.at(-2).y + height / 2, end = y - 40
+    wires.append(svg('path', { d: 'M' + center + ',' + start + ' V' + end, class: 'hd-review-wire' }),
+      svg('path', { d: 'M' + center + ',' + end + ' l-4,-7 h8 Z', class: 'hd-review-arrow' }))
   }
   for (const edge of edges) {
     const { from, to, control } = edge
@@ -115,7 +137,7 @@ function layout(board, nodes, edges, incoming) {
 
 
 export function httpCanvas({ element, box, button, note, select, sections, operators, systems,
-  onSelect, onMove, onLink }) {
+  onSelect, onMove, onLink, onReview }) {
   const canvas = box('hd-outline')
   canvas.setAttribute('role', 'group')
   canvas.setAttribute('aria-label', '接口流程画布')
@@ -123,6 +145,10 @@ export function httpCanvas({ element, box, button, note, select, sections, opera
   const guide = note('')
   const panel = box('hd-stack', canvas, guide, inspector)
   const span = (cls, value = '') => element('span', cls, value)
+  const reviewTitle = element('strong', 'hd-review-title')
+  const reviewCard = button('', onReview, 'hd-review-node')
+  reviewCard.append(span('hd-review-kind', '人工审批 · 结果非空且无异常'), reviewTitle,
+    span('hd-review-note', '空结果或跳过异常时结束'))
   let nodes = [], edges = [], order = [], moving
   let linkState, topology
 
@@ -211,10 +237,11 @@ export function httpCanvas({ element, box, button, note, select, sections, opera
   }
 
   // Update text in place. Replacing a focused node on input blur can swallow the click.
-  function draw(chain, active, linking, invalid) {
+  function draw(chain, active, linking, invalid, review, editingReview) {
     const incoming = chain.map(parents)
-    const signature = JSON.stringify(incoming)
-    const linear = incoming.slice(1).every((ids, i) => ids.length === 1 && ids[0] === i)
+    const streams = streamInputs(chain)
+    const signature = JSON.stringify([incoming, !!review])
+    const linear = !review && incoming.slice(1).every((ids, i) => ids.length === 1 && ids[0] === i)
     if (topology !== signature || chain.some((step, i) => order[i] !== step)) {
       topology = signature
       order = chain.slice()
@@ -225,12 +252,17 @@ export function httpCanvas({ element, box, button, note, select, sections, opera
       if (linear) canvas.replaceChildren(...nodes.flatMap(({ card }, i) => i ? [edges[i - 1].control, card] : [card]))
       else {
         const board = box('hd-board')
-        layout(board, nodes, edges, incoming)
+        layout(board, nodes, edges, incoming, review && reviewCard)
         canvas.replaceChildren(board)
       }
     }
-    guide.textContent = chain.length > 1 ? '点选节点配置请求，点击连线调整字段。可拖动排序。' +
-      (linear ? '' : '同列为同层查询，蓝线跨系统。请将所有分支汇入最后一步。') : ''
+    if (review) {
+      reviewTitle.textContent = review.label || '请填写审批标题'
+      reviewCard.title = '编辑审批 · ' + reviewTitle.textContent
+      reviewCard.setAttribute('aria-expanded', String(editingReview))
+    }
+    guide.textContent = (chain.length > 1 ? '点选节点配置请求，点击连线调整字段。可拖动排序。' +
+      (linear ? '' : '同列查询可并行，蓝线跨系统。') : '') + (review ? '人工审批位于流程末尾，不写入外部系统。' : '')
     for (const [i, step] of chain.entries()) {
       const { card, system, title, shape, meta, condition } = nodes[i]
       const service = systems[step.service ?? ''] ?? '未知系统'
@@ -239,16 +271,25 @@ export function httpCanvas({ element, box, button, note, select, sections, opera
       system.textContent = service
       system.title = service
       const kind = step.independent ? '独立起点 · ' : incoming[i].length > 1 ? '汇合 · ' : ''
-      shape.textContent = kind + (step.list ? (i === chain.length - 1 ? '列表' : '逐项') : step.method === 'GET' ? '单条' : '审批')
+      const loop = streams[i].length > 0
+      shape.textContent = kind + (loop ? '循环' + (step.eachLimit ? ' · 前 ' + step.eachLimit + ' 条' : '') :
+        step.list ? '列表' : step.method === 'GET' ? '单条' : '审批')
       title.textContent = step.method + '  ' + shortPath(step.path)
-      meta.textContent = step.params.length + ' 个参数  ·  ' + step.outputs.length + ' 个输出' + (invalid === i ? '  ·  待修正' : '')
+      const fields = step.params.length + ' 个参数  ·  ' + step.outputs.length + ' 个输出'
+      meta.textContent = (loop ? (step.onError === 'skip' ? '500 / 502 / 503 跳过当条' : '逐条查询 · 遇错停止') : fields) +
+        (invalid === i ? '  ·  待修正' : '')
+      meta.title = fields
       condition.hidden = !rule
-      condition.textContent = rule ? branch + ' · ' + (rule.field || '待选择') + ' ' + operators[rule.op] +
-        (rule.otherwise === undefined ? ' · 不匹配则跳过' : ' · 否则 ' + shortPath(rule.otherwise)) : ''
-      condition.title = condition.textContent
+      const clauses = rule ? [rule, ...(rule.extra ?? [])] : []
+      const comparisons = clauses.map(c => (c.field || '待选择') + ' ' + (signs[c.op] ?? operators[c.op]) + ' ' + (c.value || '待填写'))
+      const summary = clauses.length > 1 ? clauses.length + ' 项' + (rule.mode === 'any' ? '任一满足' : '全部满足') : comparisons[0]
+      condition.textContent = rule ? branch + ' · ' + summary +
+        (rule.otherwise === undefined ? '' : ' · 否则 ' + shortPath(rule.otherwise)) : ''
+      condition.title = rule ? comparisons.join(rule.mode === 'any' ? ' 或 ' : ' 且 ') +
+        (rule.otherwise === undefined ? ' · 否则跳过' : ' · 否则 ' + rule.otherwise) : ''
       card.title = step.method + ' ' + step.path
       card.setAttribute('aria-label', '第 ' + (i + 1) + ' 步 ' + service + ' ' + card.title + ' · ' + shape.textContent +
-        (rule ? ' · ' + condition.textContent : '') + (invalid === i ? ' · 待修正' : ''))
+        (rule ? ' · ' + condition.textContent : '') + ' · ' + meta.textContent)
       card.setAttribute('aria-pressed', String(active === i))
       card.classList.toggle('hd-invalid', invalid === i)
       card.classList.toggle('hd-secondary', !!step.service)
@@ -259,12 +300,13 @@ export function httpCanvas({ element, box, button, note, select, sections, opera
       const refs = step.params.filter(p => p.from === 'previous' && p.value && sourceIndex(p, to) === from)
       const first = refs[0]
       const missing = alias => !chain[from].outputs.some(o => o.alias && o.alias === alias)
-      const broken = refs.some(p => missing(p.value)) || !!(rule && missing(rule.field))
+      const clauses = rule ? [rule, ...(rule.extra ?? [])] : []
+      const broken = refs.some(p => missing(p.value)) || clauses.some(c => missing(c.field))
       source.textContent = (first?.value || rule?.field || '待绑定') + (refs.length > 1 ? ' +' + (refs.length - 1) : '')
       target.textContent = linear ? (first ? sections[first.in] + '.' + first.name : '执行条件') :
         stepNumber(from) + ' → ' + stepNumber(to)
       const transfers = refs.map(p => (p.value || '待选择') + ' → ' + sections[p.in] + '.' + p.name)
-      if (rule) transfers.push('条件 · ' + rule.field)
+      for (const clause of clauses) transfers.push('条件 · ' + (clause.field || '待选择'))
       control.title = '第 ' + (from + 1) + ' 步到第 ' + (to + 1) + ' 步的映射 · ' + transfers.join('\n')
       control.setAttribute('aria-label', '编辑' + control.title)
       control.setAttribute('aria-expanded', String(active === to && linking === key))

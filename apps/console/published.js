@@ -287,7 +287,10 @@ function resetHttp() {
 }
 
 function httpMode(history) {
-  const write = httpForm.method !== 'GET'
+  const write = httpForm.method !== 'GET' || !!httpForm.review
+  byId('http-consent').querySelector('span').textContent = httpForm.review
+    ? '确认将符合条件的记录合并提交「' + httpForm.review.label + '」。审批人可核对条数和已输出的记录编号。通过后只记录决定，不会写入业务系统。'
+    : '已核对以上内容，确认提交审批。另一位管理员批准后才会执行业务操作。'
   checking = history
   byId('http-tabs').hidden = !write
   byId('http-editor').disabled = byId('http-editor').hidden = history
@@ -298,7 +301,7 @@ function httpMode(history) {
   confirmWrite.required = write && !history
   confirmWrite.checked = false
   byId('http-help').textContent = ''
-  submit.textContent = history ? '查询审批进度' : write ? '提交审批申请' : '查询记录'
+  submit.textContent = history ? '查询审批进度' : httpForm.review ? '查询并提交审批' : write ? '提交审批申请' : '查询记录'
 }
 function renderHttpForm(form) {
   if (!form?.name || !Number.isSafeInteger(form.revision) || form.revision < 1 ||
@@ -342,7 +345,44 @@ function renderHttpForm(form) {
   document.title = form.name + ' · 企业应用'
   byId('http-version').textContent = form.method + ' · ' + app + ' · 版本 v' + form.revision
   byId('http-refresh').hidden = false
-  httpMode(form.method !== 'GET' && !!httpRequest.value)
+  httpMode((form.method !== 'GET' || !!form.review) && !!httpRequest.value)
+}
+
+function showDecision(data, requestId) {
+  const names = { pending: '待审批', approved: '已通过', rejected: '已驳回' }
+  if (data.requestId !== requestId || data.approvalId !== requestId || !Object.hasOwn(names, data.status)) throw Error()
+  status.textContent = names[data.status]
+  status.className = data.status === 'pending' ? 'pending' : data.status === 'rejected' ? 'error' : ''
+  output.className = 'ready'
+  output.textContent = '应用内审批 · v' + data.revision + ' · ' + data.count + ' 条记录。审批决定不会触发外部写入。'
+  review.textContent = '审批单号 ' + requestId
+  review.hidden = false
+  showReceipt(requestId, data.revision)
+}
+
+function showBatch(result) {
+  const batch = result.httpOutcome
+  if (!batch) return
+  const details = []
+  if (batch.omitted) details.push('达到循环上限，另有 ' + batch.omitted + ' 条未处理')
+  if (batch.skippedErrors) {
+    details.push('上游异常跳过 ' + batch.skippedErrors + ' 条，本次为部分结果')
+    status.textContent = '部分完成'
+    status.className = 'pending'
+  }
+  if (httpForm.review) {
+    if (result.approvalId) {
+      details.push('已提交「' + httpForm.review.label + '」，审批单号 ' + result.approvalId)
+      status.textContent = '待审批'
+      status.className = 'pending'
+    } else {
+      details.push(batch.skippedErrors ? '结果不完整，未发起审批' : '没有匹配记录，未发起审批')
+      httpRequest.value = ''
+      httpMode(false)
+    }
+  }
+  review.textContent = details.join('。')
+  review.hidden = !details.length
 }
 
 function showWrite(data, requestId) {
@@ -366,7 +406,7 @@ async function httpCall(action) {
   if (!session) return token.focus()
   const turn = ++generation
   const requestId = action === 'form' ? undefined : action === 'status' ? httpRequest.value : crypto.randomUUID()
-  const write = action === 'run' && httpForm.method !== 'GET'
+  const write = action === 'run' && (httpForm.method !== 'GET' || !!httpForm.review)
   const body = { requestId }
   if (action === 'run') {
     if (write && (checking || !confirmWrite.checked)) return
@@ -381,6 +421,7 @@ async function httpCall(action) {
       return
     }
     body.expectedRevision = httpForm.revision
+    if (httpForm.review) body.confirmReview = true
   }
   // Keep only the request ID for follow-up. Even if the response is lost,
   // pressing Enter again can only ask for progress, never repeat the write.
@@ -419,15 +460,19 @@ async function httpCall(action) {
       renderHttpForm(result)
       status.textContent = '表单已加载'
       output.textContent = checking ? '使用原请求号查询审批进度。'
-        : result.method === 'GET' ? '查询后在这里查看业务数据。' : '提交后在这里查看原请求号和审批进度。'
-    } else if (action === 'status') showWrite(result, requestId)
+        : result.review ? '只在查询有匹配记录且没有跳过异常时提交审批。' : result.method === 'GET' ? '查询后在这里查看业务数据。' : '提交后在这里查看原请求号和审批进度。'
+    } else if (action === 'status') {
+      if (httpForm.review) showDecision(result, requestId)
+      else showWrite(result, requestId)
+    }
     else {
       if (result.requestId !== requestId || result.revision !== httpForm.revision) throw Error()
-      if (write) showWrite(JSON.parse(result.output), requestId)
+      if (write && !httpForm.review) showWrite(JSON.parse(result.output), requestId)
       else {
         status.textContent = '已完成'
         output.className = 'ready'
         showOutput(result)
+        showBatch(result)
       }
       showReceipt(requestId, result.revision)
     }
