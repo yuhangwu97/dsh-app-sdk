@@ -296,6 +296,7 @@ async function request(credential, payload, path) {
     const error = Error(result.code)
     if (path === '/api/connectors' && payload?.type === 'probe' && Number.isInteger(result.step))
       error.step = result.step
+    if (error.step && payload?.debugStep && Array.isArray(result.trace)) error.trace = result.trace
     throw error
   }
   return result

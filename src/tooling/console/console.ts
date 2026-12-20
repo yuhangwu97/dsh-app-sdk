@@ -131,6 +131,7 @@ const event = z.strictObject({
   percent: percent.optional(),
   recipient: id.optional(), enabled: z.boolean().optional(),
   provider: id.nullable().optional(),
+  debugStep: z.int().min(1).max(6).optional(),
   requestId: id.optional(), code: probeCode.optional(), latencyMs: amount.optional(),
   action: z.enum([
     'saveDocument', 'removeDocument', 'saveTemplate', 'importTemplate', 'installTemplate', 'shareTemplate', 'removeTemplate',
@@ -189,7 +190,7 @@ type Data = z.infer<typeof state>
 type RunWrite = { signal: AbortSignal; checkpoint?: Recovery }
 type Installation = Data['studio']['installed'][number]
 type Release = NonNullable<Installation['release']>
-type EventDetails = Pick<z.infer<typeof event>, 'pluginVersion' | 'pluginPin' | 'locked' | 'revision' | 'sourceRevision' | 'promptApp' | 'promptIndex' | 'percent' | 'recipient' | 'enabled' | 'provider' | 'routePolicy' | 'keyId' | 'keyApp' | 'keyUser' | 'requestId' | 'code' | 'latencyMs'>
+type EventDetails = Pick<z.infer<typeof event>, 'pluginVersion' | 'pluginPin' | 'locked' | 'revision' | 'sourceRevision' | 'promptApp' | 'promptIndex' | 'percent' | 'recipient' | 'enabled' | 'provider' | 'routePolicy' | 'keyId' | 'keyApp' | 'keyUser' | 'requestId' | 'code' | 'latencyMs' | 'debugStep'>
 export type ConsolePolicy = z.infer<typeof policy>
 export type ConsoleSeed = z.input<typeof seed>
 export type ConsoleAction = z.input<typeof action>
@@ -585,7 +586,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         return data
       }
       const snapshot = await checkAccess()
-      const { plugin, app, singleApp, dryRun, trace } = control.pending(snapshot, cmd.id)
+      const { plugin, app, singleApp, dryRun, trace } = control.pending(snapshot, cmd.id, cmd.debugStep)
       if (cmd.createApp) {
         if (!singleApp || cmd.createApp !== app || dryRun || !trace) throw new AppError('INVALID_INPUT')
         if (snapshot.apps.some(a => a.id === app)) conflict()
@@ -606,7 +607,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         throw new AppError('MISSING_RECEIPT')
       const version = await write(who, (data, user) => {
         if (user.role !== 'admin' || data.version !== cmd.version) conflict()
-        record(data, user.id, 'connectorProbe', cmd.id)
+        record(data, user.id, 'connectorProbe', cmd.id, cmd.debugStep ? { debugStep: cmd.debugStep } : undefined)
         if (!publish) return
         changeConnector(data, user, { type: 'publish', id: cmd.id, version: cmd.version, activate: true })
         if (cmd.createApp) {
@@ -620,7 +621,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
           record(data, user.id, 'publish', item.id, { revision: item.release.revision })
         }
       }, guard)
-      return { ok: true, version, dryRun, ...(trace?.length && { trace }), count,
+      return { ok: true, version, dryRun, ...(cmd.debugStep && { debugStep: cmd.debugStep }), ...(trace?.length && { trace }), count,
         ...(cmd.publishAndActivate && { activated: Boolean(publish) }), ...(publish && cmd.createApp && { createdApp: cmd.createApp }) }
     }
     const version = await write(who, (data, user) => changeConnector(data, user, cmd), guard)

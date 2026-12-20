@@ -1,19 +1,54 @@
-import { documentLines } from './http-irregular.js'
+import { declarations, documentLines, fieldRow, fieldSection } from './http-irregular.js'
 import { normalizeDocument } from './http-document.js'
 import { safePart } from './http-import.js'
 import { analyzeDocument, safeLabel } from './http-planner.js'
 
 const clues = {
-  query: /query|查询参数|入参|请求参数|传入/i, response: /response|返回|出参|响应|结果字段/i,
-  required: /\brequired\b|必填|必须/i, optional: /optional|可选|非必填/i,
+  query: /\bquery\b|查询参数|入参|请求参数|传入/i, response: /\bresponse\b|返回|出参|响应|结果字段/i,
+  required: /\brequired\b|必填|必须|必选/i, optional: /\b(?:optional|not required)\b|可选|非必填|不必填/i,
   list: /列表|数组|逐条|\[\]|\barray\b/i, string: /文本|字符|\b(string|text)\b/i,
-  integer: /整数|整型|\b(int|integer|long)\b/i, number: /数值|数字|\b(number|double|float)\b/i,
-  boolean: /布尔|\bbool(ean)?\b/i, tenant: /租户|企业|组织/, employee: /用户|员工|成员/,
-  customer: /客户/, ticket: /工单/, identifier: /编号|标识|单号/, status: /状态/, amount: /金额/,
-  title: /标题/, date: /日期|时间/,
+  integer: /整数|整型|\b(int(?:32|64)?|integer|long)\b/i, number: /数值|数字|\b(number|double|float|decimal)\b/i,
+  boolean: /布尔|\bbool(ean)?\b/i, tenant: /租户|企业|组织|\btenant\b/i, employee: /用户|员工|成员|\b(employee|user|member|staff)\b/i,
+  customer: /客户|\bcustomer\b/i, ticket: /工单|\bticket\b/i, identifier: /编号|标识|单号|\b(id|identifier|uuid)\b/i,
+  status: /状态|\bstatus\b/i, amount: /金额|\bamount\b/i, title: /标题|\btitle\b/i, date: /日期|时间|\b(date|time|timestamp)\b/i,
 }
 const wrapper = /^(?:data|items|records|payload|result|rows|list|results|content|page)$/
 const clean = name => safePart(name) && safeLabel(name) && !/^(?:true|false|null|runId|idempotencyKey)$/i.test(name)
+const reserved = /^(?:string|int(?:32|64)?|integer|long|number|decimal|float|double|boolean|bool|json|text|request|response|query|headers?|body|path|fields?|parameters?|optional|required|example|default|type|description)$/i
+const hints = text => Object.keys(clues).filter(key => clues[key].test(text))
+
+// Delimited names are accepted only as a complete list under a field label.
+// Comments, defaults and literal values are never tokenized into field names.
+function fieldClues(line, section, add) {
+  if (!line || line.length > 2048) return
+  const declaration = line.split(/(?:示例|样例|例如|默认|\bexample\b|\bdefault\b|=)/i)[0].trim()
+  const names = declaration.split(/\s*[,，、;；]\s*/u)
+  const allNames = section && names.length > 1 && names.every(n => /^[A-Za-z_][\w-]*(?:\[\])?(?:\.[A-Za-z_][\w-]*(?:\[\])?)*$/.test(n))
+  for (const item of allNames ? names : declarations(declaration)) {
+    const row = fieldRow(item)
+    const key = row?.key ?? item.match(/^(?:字段名?|参数名?|输出|输入|入参|出参|返回字段|查询参数|Query\b|Response\b)?[\s|:：]*([A-Za-z_][\w-]*(?:\[\])?(?:\.[A-Za-z_][\w-]*(?:\[\])?)*)(?=$|[\s|:：,，、（(])/i)?.[1]
+      ?? item.match(/[\p{Script=Han}][(（\s:：【]+([a-zA-Z_][\w-]*)[）)\s，,。】]*$/u)?.[1]
+    if (!key || reserved.test(key) || /^(?:name|key)\s*\|?\s+type\b/i.test(item)) continue
+    const labels = new Set(hints(item))
+    if (!row && !labels.size && item !== key && !/[（()）|]/.test(item)) continue
+    const where = section === 'response' ? section : row?.where || section
+    if (where && !['query', 'response'].includes(where)) continue
+    if (where) {
+      labels.delete(where === 'query' ? 'response' : 'query')
+      labels.add(where)
+    }
+    if (row?.description === 'required') labels.add('required')
+    if (labels.has('optional')) labels.delete('required')
+    if (!labels.size) continue
+    const parts = key.split('.')
+    for (const [i, part] of parts.entries()) {
+      const name = part.replace(/\[\]$/, '')
+      // Do not attribute leaf semantics (e.g. employee ID) to a wrapper.
+      if (i === parts.length - 1) add(name, labels)
+      else if (wrapper.test(name)) add(name, ['response', ...(part.endsWith('[]') ? ['list'] : [])])
+    }
+  }
+}
 
 // Send only field names and a fixed vocabulary. Keep hosts and local auth evidence out of the model.
 export function documentEvidence(text) {
@@ -21,12 +56,13 @@ export function documentEvidence(text) {
     throw Error('仅用于文字描述的查询接口，请粘贴带有 GET 路径和字段说明的片段。')
   const blocks = [], systems = new Map()
   const defaults = []
-  let block, section
+  let block, section, sample
   for (const line of documentLines(text)) {
     const route = line.match(/^(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)\s+(\S+)/i)
     if (route) {
       block = undefined
       section = ''
+      sample = false
       if (route[1].toUpperCase() !== 'GET') continue
       const split = route[2].match(/^(https:\/\/[^/?#@\\]+)?(\/[^?#\\]+)(?:\?([^#]*))?$/i)
       if (!split) throw Error('请只保留 HTTPS 或相对路径，并移除凭据和片段。')
@@ -46,29 +82,31 @@ export function documentEvidence(text) {
       continue
     }
     if (!block || /密码|密钥|凭据|令牌|bearer\s|cookie|authorization|password|secret|token|api[-_]?key|signature/i.test(line)) continue
-    const labels = Object.keys(clues).filter(key => clues[key].test(line))
-    if (labels.includes('optional') && labels.includes('required')) labels.splice(labels.indexOf('required'), 1)
-    if (labels.includes('response')) section = 'response'
-    else if (labels.includes('query')) section = 'query'
-    if (section && !labels.includes(section)) labels.push(section)
+    const label = fieldSection(line, 'GET')
+    if (label) {
+      section = label.section
+      sample = label.sample
+    }
+    const rest = label?.rest ?? line
     // Read JSON keys but never JSON values, sample literals or raw prose.
-    if (/["{}]/.test(line)) {
-      for (const [, key, array] of line.matchAll(/"([A-Za-z_][\w-]*)"\s*:\s*(\[)?/g))
-        add(key, ['response', ...(array ? ['list'] : [])])
+    if (/["{}]/.test(rest)) {
+      if (section && section !== 'response') continue
+      for (const [, key, first] of rest.matchAll(/"([A-Za-z_][\w-]*)"\s*:\s*(\[|"|true\b|false\b|-?\d)?/g)) {
+        const type = first === '[' ? 'list' : first === '"' ? 'string' :
+          first === 'true' || first === 'false' ? 'boolean' : first ? 'number' : ''
+        add(key, ['response', ...(type ? [type] : [])])
+      }
       continue
     }
-    if (!labels.length) continue
-    const declaration = line.split(/(?:示例|样例|例如|默认|example|default|=)/i)[0]
-    const key = declaration.match(/^(?:字段名?|参数名?|输出|输入|入参|出参|返回字段|查询参数|Query|Response)?[\s|:：]*([A-Za-z_][\w-]*(?:\[\])?(?:\.[A-Za-z_][\w-]*(?:\[\])?)*)/i)?.[1]
-      ?? declaration.match(/[\p{Script=Han}]【?[(（\s:：]+([a-zA-Z_][\w-]*)[）)\s，,。】]*$/u)?.[1]
-    if (!key || /^(?:string|int|integer|number|boolean|bool|json|text|request|response|query|headers?|body|path|field|name\s+type|parameters?)$/i.test(key)) continue
-    for (const name of key.replaceAll('[]', '').split('.')) add(name, labels)
+    if (!sample) fieldClues(rest, section, add)
   }
   function add(name, labels) {
     if (!clean(name)) return
     if (!block.fields.has(name)) block.fields.set(name, new Set())
     const set = block.fields.get(name)
+    const words = name.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]/g, ' ')
     for (const label of labels) set.add(label)
+    for (const h of hints(words)) if (!['query', 'response', 'required', 'optional', 'string', 'boolean', 'integer', 'number', 'list'].includes(h)) set.add(h)
     if (block.fields.size > 64) throw Error('单个接口最多 64 个字段，请缩小范围。')
   }
   if (!blocks.length || blocks.some(b => !b.fields.size))

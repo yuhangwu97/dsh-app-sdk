@@ -1,6 +1,8 @@
 import { routeSummary, serviceFields } from './http-services.js'
 import { openHttpAssist } from './http-assist.js'
 import { authFields, authLabel } from './http-auth.js'
+import { openHttpDebug } from './http-debug.js'
+import { httpDialogue } from './http-dialogue.js'
 import { httpDesigner } from './http-designer.js'
 import { openHttpMarket } from './http-market.js'
 import { httpReview, probeFields } from './connector-review.js'
@@ -355,7 +357,7 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
         }).finally(() => { controls.disabled = false })
     }
   }
-  function designHttp(saved, template, focusAuth = false) {
+  function designHttp(saved, template, focusAuth = false, focusStep) {
     const dialog = node('dialog', 'cx-designer cx-http')
     const title = saved ? '编辑 HTTP 连接器' : '新建 HTTP 连接器'
     dialog.setAttribute('aria-label', title)
@@ -375,6 +377,7 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
     const controls = node('fieldset', 'cx-live-controls',
       template?.auth ? node('p', 'hint', '来自文档 · ' + Object.values(template.systems).map(s => s.label + ' / ' + s.auth.label).join('，') +
         '。请核对实际服务地址、认证和授权应用。' + (template.auth.warnings.join(' '))) : null,
+      httpDialogue({ state, node, button, field, editor, designConnector }),
       builder, live.fields, systems.panel,
       hint('保存不会调用上游。写操作发布后，员工提交申请，企业管理员逐笔审批。'))
     dialog.append(box('sheet', box('cx-header', node('h2', '', title), box('actions', jump, close)), controls,
@@ -384,6 +387,7 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
       success: () => 'HTTP 草稿已保存。请先核验，再批准发布。' })
     showDialog(dialog)
     if (focusAuth) live.auth.focus()
+    else if (focusStep !== undefined) editor.selectStep(focusStep)
   }
   const review = httpReview({ state, node, button, showDialog, manageConnector, refresh, flash })
   const generate = () => openHttpAssist({ state, node, field, button, showDialog, designConnector,
@@ -411,22 +415,25 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
     dialog.setAttribute('aria-label', title)
     const snapshots = versions.filter(([slot]) => row[slot]).map(([slot, label]) => ({ label, ...row[slot] }))
     const visible = value => value || '—'
-    const mappingInputs = inputs => inputs.map(p => (p.in ? p.in + ' · ' : '') + p.name + ' ← ' +
-      (sources[p.from] ?? ({ input: '员工输入', previous: '前置结果' })[p.from] ?? p.from) +
+    const mappingInputs = (inputs, index) => inputs.map(p => (p.in ? p.in + ' · ' : '') + p.name + ' ← ' +
+      (p.from === 'previous' ? '第 ' + (p.sourceStep ?? index) + ' 步' : sources[p.from] ?? (p.from === 'input' ? '员工输入' : p.from)) +
       (['input', 'previous'].includes(p.from) ? ' ' + p.value : '')).join('、')
     const attributes = [
       ['名称', config => config.name],
       ['应用', config => config.apps.join('、')],
       ['服务地址', config => config.baseURL],
       ['接口认证', authLabel],
-      ['跨系统调用', c => routeSummary(c).join(' → '), c => [c.services, routeSummary(c)]],
+      ['跨系统调用', c => routeSummary(c).join('；'), c => [c.services, routeSummary(c)]],
       ['目标接口', endpointLabel],
-      ['前置查询', c => preSteps(c.plan).map(s => s.path).join(' → '), c => preSteps(c.plan)],
+      ['前置查询', c => preSteps(c.plan).map((s, i) =>
+        '第 ' + (i + 1) + ' 步' + (s.independent ? '（独立起点）' : '') + ' · ' + s.path).join('；'), c => preSteps(c.plan)],
       ['条件分支', c => c.plan && [...preSteps(c.plan), c.plan.request].map((s, i) =>
         s.when && ('第 ' + (i + 1) + ' 步 · ' + s.when.field + ' / ' + s.when.op + ' · ' + (s.when.otherwise || '过滤'))).filter(Boolean).join('、')],
       ['回执查回', c => c.plan?.receiptPath],
       ['业务类型', config => isWrite(config) ? '审批后执行' : isList(config) ? '列表查询' + (config.pageSize ? ' · 每页 ' + config.pageSize + ' 条' : '') : '单条查询'],
-      ['参数映射', c => mappingInputs(c.plan?.request.params ?? c.inputs), c => c.plan?.request.params ?? c.inputs],
+      ['参数映射', c => c.plan ? [...preSteps(c.plan), c.plan.request].map((s, i) =>
+        '第 ' + (i + 1) + ' 步 · ' + mappingInputs(s.params, i)).join('；') : mappingInputs(c.inputs),
+        c => c.plan ? [...preSteps(c.plan), c.plan.request].map(s => s.params) : c.inputs],
       ['归属核对', c => Object.values(c.plan?.request.owner ?? c.owner).join(' / ')],
       ['可见字段', c => c.plan ? c.plan.request.outputs.map(p => p.field + ' → ' + p.alias + ' · ' + p.transform).join('、') : outputNames(c).join('、')],
       ['授权范围', config => accessSummary(config.access)],
@@ -449,6 +456,13 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
       node('p', 'hint', '可核对接口、映射和授权范围。固定值仅标记差异，令牌由服务端保管。'),
       box('cx-diff-table', table), box('actions', button('关闭', () => dialog.close()))))
     showDialog(dialog)
+  }
+
+  function probeMember(draft) {
+    const members = (state.members ?? []).filter(member => member.active !== false && (isWrite(draft) ? member.role === 'member' : member.role !== 'auditor'))
+    const candidates = members.filter(member => draft.access.users ? draft.access.users.includes(member.id)
+      : draft.access.roles ? draft.access.roles.includes(member.role) : true)
+    return candidates.find(item => item.role === 'member' && (!draft.access.departments || draft.access.departments.includes(item.department))) ?? candidates[0]
   }
 
   function liveAction(row, type) {
@@ -530,10 +544,7 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
     }
     let user, query
     if (type === 'probe') {
-      const members = (state.members ?? []).filter(member => member.active !== false && (isWrite(draft) ? member.role === 'member' : member.role !== 'auditor'))
-      const candidates = members.filter(member => draft.access.users ? draft.access.users.includes(member.id)
-        : draft.access.roles ? draft.access.roles.includes(member.role) : true)
-      const member = candidates.find(item => item.role === 'member' && (!draft.access.departments || draft.access.departments.includes(item.department))) ?? candidates[0]
+      const member = probeMember(draft)
       const list = isList(draft)
       user = textInput(member?.id ?? '')
       controls.append(field('核验成员 ID', user, '填写当前租户获权成员的 ID。'))
@@ -615,6 +626,11 @@ export function connectors({ state, admin, node, button, edit, textInput, field,
       const actions = box('cx-actions', button('查看配置差异', () => showDiff(row), 'compact'),
         button(draft ? '编辑草稿' : '编辑配置', () => config.plan ? designHttp(row) : design(row), 'compact'))
       const action = (label, type, cls = 'compact') => button(label, () => liveAction(row, type), cls)
+      if (draft?.config.plan?.request.method === 'GET')
+        actions.append(button('逐节点调试', () => openHttpDebug({
+          row, node, button, field, showDialog, manageConnector, member: probeMember(draft.config),
+          verify: () => liveAction(row, 'probe'), edit: index => designHttp(row, undefined, false, index),
+        }), 'compact'))
       if (draft) actions.append(action('核验草稿', 'probe'), action('发布草稿', 'publish', 'primary'), action('丢弃草稿', 'discard'))
       if (live?.config.plan) {
         actions.append(button('复用在线模板', () => market(id), 'compact'))

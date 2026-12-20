@@ -1,3 +1,4 @@
+import { parents } from './http-canvas.js'
 import { httpTemplates } from './http-templates.js'
 
 // Metadata is displayed as text. A market index never supplies navigation, executable code or installation targets.
@@ -11,7 +12,7 @@ const systemLabel = step => step.service ? '系统 ' + step.service.slice(-1) : 
 const format = 'dsh.http-template/1'
 // Reject settings files and literal values locally, before sending the
 // candidate to the workbench. The server still validates the entire plan.
-const fileKeys = new Set(('format name revision plan before steps request receiptPath service method path when field op value ' +
+const fileKeys = new Set(('format name revision plan before steps request receiptPath service independent sourceStep method path when field op value ' +
   'otherwise params in from type required responsePath list owner tenant user id outputs alias transform').split(' '))
 function readTemplate(document) {
   const data = JSON.parse(document, (_, item) => {
@@ -71,11 +72,13 @@ export function openHttpMarket({ node, button, showDialog, designConnector, appl
     box('hm-line', node('strong', '', '导入 DSH 索引'), file, reset, management),
     caption('可选 DSH format 1 JSON，最大 1 MiB。文档发往当前工作台校验，仅读取目录信息，不访问索引中的网址。请勿上传凭据。'),
     caption('仅标记包名、版本和来源匹配的预置条目。安装与授权状态请到插件管理中心核对。'), notice)
-  const local = vault.filter(row => row.live?.config.plan).map(({ id, live, draft }) => ({
-    id, revision: live.revision, name: live.config.name, plan: live.config.plan,
-    category: live.config.plan.request.method === 'GET' ? '查询' : '写入',
-    summary: '在线版本 ' + live.revision + (draft ? ' · 另有未发布草稿' : ''),
-  }))
+  const local = vault.filter(row => row.live?.config.plan).flatMap(({ id, live, draft, previous }) =>
+    [live, previous].filter(slot => slot?.config.plan).map(slot => ({
+      id, revision: slot.revision, name: slot.config.name, plan: slot.config.plan,
+      category: slot.config.plan.request.method === 'GET' ? '查询' : '写入',
+      summary: slot === live ? '在线版本 ' + live.revision + (draft ? ' · 另有未发布草稿' : '')
+        : '上一版本 ' + slot.revision + ' · 可另存，不影响当前应用',
+    })))
   const upload = node('input')
   upload.type = 'file'
   upload.accept = '.json,application/json'
@@ -109,10 +112,10 @@ export function openHttpMarket({ node, button, showDialog, designConnector, appl
     const content = box('hm-results')
     for (const [i, step] of steps.entries()) {
       const fixed = step.params.filter(p => p.from === 'constant').map(p => p.in + ' · ' + p.name)
-      const bindings = step.params.filter(p => p.from === 'previous').map(p => p.value + ' → ' + p.in + '.' + p.name)
+      const bindings = step.params.filter(p => p.from === 'previous').map(p => '第 ' + (p.sourceStep ?? i) + ' 步 ' + p.value + ' → ' + p.in + '.' + p.name)
       content.append(box('hm-step',
         node('code', '', (i + 1) + '. ' + (multi ? systemLabel(step) + ' · ' : '') + step.method + ' ' + step.path),
-        bindings.length ? caption('上一步传入 · ' + bindings.join('、')) : null,
+        bindings.length ? caption(bindings.join('、')) : step.independent ? caption('独立起点') : null,
         step.when ? caption('条件 · ' + step.when.field + ' ' + step.when.op +
           (step.when.otherwise ? '，否则请求 ' + step.when.otherwise : '，不匹配时跳过')) : null,
         fixed.length ? caption('固定参数 · ' + fixed.join('、')) : null,
@@ -137,10 +140,21 @@ export function openHttpMarket({ node, button, showDialog, designConnector, appl
       apply({ id, app: '', name, plan: structuredClone(plan) })
     }, 'primary')
     const matching = importing && local.find(row => row.name === name)
+    const differences = []
+    if (matching) {
+      const current = stepsOf(portable(matching).plan)
+      const keys = [...fileKeys].sort()
+      for (let i = 0; i < Math.max(current.length, steps.length); i++) {
+        if (!current[i] || !steps[i]) differences.push((steps[i] ? '新增' : '移除') + '第 ' + (i + 1) + ' 步')
+        else if (JSON.stringify(current[i], keys) !== JSON.stringify(steps[i], keys)) differences.push('第 ' + (i + 1) + ' 步配置变化')
+      }
+      if (matching.plan.receiptPath !== plan.receiptPath) differences.push('回执路径变化')
+    }
     review.append(box('hm-line hm-heading', node('h2', '', title), cancel),
       box('', node('strong', '', name), caption('来源版本 · ' + revision)),
       ...(matching ? [caption(matching.revision === revision ? '本企业已有同名同版本条目，将另存副本。'
         : '已存在同名的其他版本 ' + matching.revision + '，请核对步骤后另存。')] : []),
+      differences.length ? caption('与本地同名在线模板比较 · ' + differences.join('、')) : null,
       content,
       box('hm-source', caption(multi ? '模板只保留系统编号。请逐个配置地址和凭据，并重新设置应用绑定和授权范围。'
         : '服务地址、凭据、应用绑定和授权范围均须重新配置。'),
@@ -199,7 +213,10 @@ export function openHttpMarket({ node, button, showDialog, designConnector, appl
       box('hm-line', node('span', 'hm-method hm-' + method, method), caption(category),
         node('span', write ? 'hm-review' : 'hm-read', write ? '写入需审批' : steps.length > 1 ? steps.length + ' 步查询' : '只读')),
       node('h3', '', name), viewingPrivate ? caption(template.id) : null,
-      node('p', '', summary), steps.some(s => s.service) ? caption(steps.map(systemLabel).join(' → ')) : null,
+      node('p', '', summary), steps.some(s => s.independent)
+        ? caption(steps.filter((s, i) => !parents(s, i).length).length + ' 个并行起点 · ' +
+          steps.filter((s, i) => parents(s, i).length > 1).length + ' 个汇合节点')
+        : steps.some(s => s.service) ? caption(steps.map(systemLabel).join(' → ')) : null,
       node('code', '', path), actions)
   }
 
@@ -227,7 +244,7 @@ export function openHttpMarket({ node, button, showDialog, designConnector, appl
       : (viewingPrivate ? local : httpTemplates).filter(({ name, summary, category, id, plan }) =>
         (!scope.value || category === scope.value) &&
         matches([name, summary, category, id, plan.request.method, plan.receiptPath,
-          ...stepsOf(plan).flatMap(s => [s.path, s.when?.otherwise, s.when ? '条件' : '', s.service ? '跨系统 ' + systemLabel(s) : '主系统']),
+          ...stepsOf(plan).flatMap(s => [s.path, s.independent ? '并行 汇合' : '', ...s.params.map(p => p.name), s.when?.otherwise, s.when ? '条件' : '', s.service ? '跨系统 ' + systemLabel(s) : '主系统']),
           plan.request.method === 'GET' ? '只读查询' : '业务写入 审批', plan.before || plan.steps ? '串联 多步' : ''], terms))
     count.textContent = '共 ' + rows.length + ' 项'
     if (!rows.length) {

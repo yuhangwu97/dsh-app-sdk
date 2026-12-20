@@ -12,7 +12,7 @@ function clean(raw) {
   let line = raw.trim()
   if (line.startsWith('|') && line.endsWith('|')) line = line.slice(1, -1).trim().replaceAll('\\|', '|')
   if (/^["\[{}\]]/.test(line)) return line
-  return line.replace(/^[#>*\s-]+/, '').replace(/\x60|\*\*/g, '').trim()
+  return line.replace(/^[#>*\s•●-]+/, '').replace(/\x60|\*\*/g, '').trim()
 }
 
 function continuation(url, next) {
@@ -77,6 +77,14 @@ export function documentLines(text) {
     if (row) {
       result.push(row.method.toUpperCase() + ' ' + row.url)
       i = row.index
+    } else if (/^[A-Za-z_][\w.\[\]-]{0,127}$/.test(lines[i]) &&
+      scalar.has(lines[i + 1]?.toLowerCase()) && !verb.test(lines[i]) && !fieldSection(lines[i], 'GET')) {
+      // PDF table cells may be separated by line breaks. Join only an explicit
+      // identifier, a known scalar and an optional standalone requirement.
+      const name = lines[i]
+      const type = lines[++i]
+      const flag = /^(?:required|optional|必填|非必填|可选|是|否|yes|no)$/i.test(lines[i + 1]) ? lines[++i] : ''
+      result.push([name, type, flag].join(' ').trim())
     } else result.push(lines[i].replace(pair, '$1：$2'))
   }
   return result
@@ -84,23 +92,44 @@ export function documentLines(text) {
 
 const scalar = new Map([
   ['string', 'string'], ['text', 'string'], ['字符串', 'string'], ['文本', 'string'],
-  ['integer', 'integer'], ['int', 'integer'], ['long', 'integer'], ['整数', 'integer'], ['整型', 'integer'],
-  ['number', 'number'], ['float', 'number'], ['double', 'number'], ['数字', 'number'], ['数值', 'number'],
+  ['integer', 'integer'], ['int', 'integer'], ['int32', 'integer'], ['int64', 'integer'], ['long', 'integer'], ['整数', 'integer'], ['整型', 'integer'],
+  ['number', 'number'], ['decimal', 'number'], ['float', 'number'], ['double', 'number'], ['数字', 'number'], ['数值', 'number'],
   ['boolean', 'boolean'], ['bool', 'boolean'], ['布尔', 'boolean'], ['布尔值', 'boolean'],
 ])
 
+// Shared section boundaries keep a response column out of Query, and vice versa.
+export function fieldSection(line, method) {
+  const label = line.match(/^(响应|返回|出参|输出|response|output|请求体|请求参数|入参|输入|请求|request(?: body| parameters?| params?)?|body|query|查询参数|查询条件|headers?|请求头|路径参数|path)(?:\s*(?:参数|示例|样例|数据|字段|结果|说明|示例值|参数表|字段表|字段说明|参数说明|字段列表|参数列表|body|example|fields?|parameters?|params?|json)){0,2}\s*(?:[:：|]\s*|(?=\[|\{)|$)/i)
+  if (!label) return
+  const query = /^(query|查询参数|查询条件)/i.test(label[1]) || method?.toUpperCase() === 'GET' &&
+    /^(请求参数|入参|输入|request (?:parameters?|params?))$/i.test(label[1])
+  const section = /^(响应|返回|出参|输出|response|output)/i.test(label[1]) ? 'response' :
+    /^(header|请求头)/i.test(label[1]) ? 'headers' : /^(path|路径参数)/i.test(label[1]) ? 'path' : query ? 'query' : 'body'
+  return { section, sample: /示例|样例|example/i.test(label[0]), rest: line.slice(label[0].length) }
+}
+
 export function fieldRow(line) {
   if (line.length > 2048) return
-  const cells = line.split(/[\s|()（）、,，:：]+/u).filter(Boolean)
+  const cells = line.split(/[\s|()（）、,，:：;；]+/u).filter(Boolean)
   if (cells.length < 2) return
   const location = cells.slice(0, 2).findIndex(c => /^(query|header|path)$/i.test(c))
   const where = location < 0 ? '' : cells.splice(location, 1)[0].toLowerCase()
+  // A description may precede a parenthesized API name, e.g. 客户编号（customerId）.
+  if (/^[\p{Script=Han}]+[（(][a-z_]/iu.test(line)) cells.shift()
   const key = cells.shift()
   const values = cells.slice(0, 2)
   const type = values.map(c => scalar.get(c.toLowerCase())).find(Boolean)
   if (!type || !/^[a-z_][\w.\-\[\]]{0,127}$/i.test(key)) return
   const mandatory = values.some(c => /^(?:是|y|yes|true|1)$/i.test(c))
   return { key, type, where, description: mandatory ? 'required' : values.join(' ') }
+}
+
+// Split only complete declarations. Punctuation inside "id (string, required)"
+// belongs to the same field. Never split an example value into extra fields.
+export function declarations(line) {
+  if (line.length > 2048 || /[|"={}]/.test(line)) return [line]
+  const pieces = line.split(/[;；,，、]\s*(?=(?:[A-Za-z_][\w.\[\]-]*\s*(?:[（(:：]|\s)|[\p{Script=Han}]+[（(][a-z_]))/iu)
+  return pieces.length > 1 && pieces.every(item => fieldRow(item)) ? pieces : [line]
 }
 
 // Reconstruct schema from explicit field names only. No values, comments or
@@ -126,4 +155,24 @@ export function tableSchema(fields, warnings) {
   }
   warnings.add('根据字段表还原响应结构，请确认响应根路径、列表层级和记录归属。')
   return root
+}
+
+// A sample can contain empty arrays or null leaves. Only replace a hole when
+// an explicit, matching field path documents its shape. Never guess a wrapper.
+export function completeSample(schema, fields, warnings) {
+  const described = tableSchema(fields, warnings)
+  function visit(sample, table) {
+    if (sample.type === 'null' || (!sample.type && table.type === 'array')) {
+      warnings.add('已按字段表补充示例中的空数组或空值，请确认字段类型和层级。')
+      return table
+    }
+    if (sample.type === 'array' && table.type === 'array') sample.items = visit(sample.items, table.items)
+    if (sample.type === 'object' && table.type === 'object') {
+      for (const [key, child] of Object.entries(table.properties)) {
+        if (Object.hasOwn(sample.properties, key)) sample.properties[key] = visit(sample.properties[key], child)
+      }
+    }
+    return sample
+  }
+  return visit(schema, described)
 }

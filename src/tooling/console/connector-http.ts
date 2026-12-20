@@ -3,13 +3,13 @@ import type { Principal } from '../../contracts/principal.js'
 import { bounded } from '../../connectors/openapi.js'
 import { invalid } from '../../connectors/base.js'
 import { checkIssuer, httpAuthorization, type ConnectorProfile, type OAuthRoute } from './connector-auth.js'
-import { httpList, httpSteps, httpTargetId, parseHttpInputs, runHttpPlan, type HttpConnection, type HttpPlan, type HttpPlanContext } from '../../connectors/http-plan.js'
+import { httpExecutionSteps, httpList, httpSteps, httpTargetId, parseHttpInputs, runHttpPlan, type HttpConnection, type HttpPlan, type HttpPlanContext } from '../../connectors/http-plan.js'
 import type { StudioContext, StudioPlugin } from './studio.js'
 import type { StudioConnectorListing } from './connectors.js'
 import type { connectorPolicy } from './connector-policy.js'
 
 export class ProbeStepError extends AppError {
-  constructor(error: AppError, readonly step: number) { super(error.code) }
+  constructor(error: AppError, readonly step: number, readonly trace?: HttpPlanContext['trace']) { super(error.code) }
 }
 
 export type HttpService = {
@@ -36,11 +36,11 @@ export function formFields(plan: HttpPlan) {
   return [...fields.values()]
 }
 
-export function httpInput(row: HttpBinding, principal: Principal, app: string, input: string) {
+export function httpInput(row: HttpBinding, principal: Principal, app: string, input: string, debugStep?: number) {
   if (!row.apps.includes(app) || !row.policy.authorizeList(principal)) deny()
   let raw: unknown
   try { raw = JSON.parse(input) } catch { invalid() }
-  const parsed = parseHttpInputs(row.plan, raw)
+  const parsed = parseHttpInputs(row.plan, raw, debugStep)
   const { method } = row.plan.request
   const id = method === 'GET' ? undefined : httpTargetId(row.plan, parsed)
   if (method !== 'GET' && id !== undefined && !row.policy.authorize(principal, String(id))) deny()
@@ -52,12 +52,15 @@ export function httpInput(row: HttpBinding, principal: Principal, app: string, i
 export function httpOperations(demo: boolean, submit: SubmitWrite) {
   const receipts = new Map<string, unknown>()
   async function run(row: HttpBinding, principal: Principal, app: string, input: string,
-    signal: AbortSignal, checkAccess: () => Promise<void>, write?: HttpPlanContext['write'], trace?: HttpPlanContext['trace']) {
-    const values = httpInput(row, principal, app, input)
+    signal: AbortSignal, checkAccess: () => Promise<void>, write?: HttpPlanContext['write'], trace?: HttpPlanContext['trace'],
+    debugStep?: number) {
+    const values = httpInput(row, principal, app, input, debugStep)
     const identity = { tenantId: principal.tenant, employeeId: principal.user }
     const simulate: NonNullable<HttpPlanContext['demo']> = ({ step, params, operation, path }) => {
       if (step === 'receipt') return write && receipts.get(write.idempotencyKey)
-      if (step === 'before' && !operation.list && path.endsWith('/current-customer'))
+      if (!write && !operation.list && path.endsWith('/current-plan'))
+        return { data: { ...identity, id: 'P42', planId: 'P42' } }
+      if (!write && !operation.list && path.endsWith('/current-customer'))
         return { data: { ...identity, id: 'C42', customerId: 'C42' } }
       if (write) {
         const { runId, idempotencyKey } = write
@@ -97,17 +100,21 @@ export function httpOperations(demo: boolean, submit: SubmitWrite) {
       }) : undefined
       return { baseURL, token, authHeader, authorizeHttp }
     }
-    const extra = row.services ?? []
-    const [primary, ...others] = await Promise.all([row, ...extra].map(connection))
+    const used = new Set(httpExecutionSteps(row.plan, debugStep).map(s => s.service))
+    const extra = (row.services ?? []).filter(s => used.has(s.id))
+    const [primary, ...others] = await Promise.all([
+      used.has(undefined) ? connection(row) : { baseURL: row.baseURL, token: '' },
+      ...extra.map(connection),
+    ])
     const services = new Map(extra.map((service, index) => [service.id, others[index]]))
     return runHttpPlan(row.plan, values, {
-      principal, signal, checkAccess, write, trace, ...primary, services,
+      principal, signal, checkAccess, write, trace, debugStep, ...primary, services,
       authorize: id => row.policy.authorize(principal, id),
       ...(demo && { demo: simulate }),
     })
   }
 
-  function plugin(row: HttpBinding, probe = false, trace?: HttpPlanContext['trace']) {
+  function plugin(row: HttpBinding, probe = false, trace?: HttpPlanContext['trace'], debugStep?: number) {
     const { id, name, revision, apps, plan } = row
     const { method, path, outputs } = plan.request
     const list = httpList(plan)
@@ -129,8 +136,9 @@ export function httpOperations(demo: boolean, submit: SubmitWrite) {
           if (probe) return JSON.stringify({ validated: true })
           return submit(row, ctx, JSON.stringify(args))
         }
-        const data = await run(row, principal, app, input, signal, checkAccess, undefined, trace).catch(error => {
-          if (trace?.length && error instanceof AppError) throw new ProbeStepError(error, trace.length)
+        const data = await run(row, principal, app, input, signal, checkAccess, undefined, trace, debugStep).catch(error => {
+          if (trace?.length && error instanceof AppError) throw new ProbeStepError(error,
+            trace.find(t => t.failed)?.step ?? trace.at(-1)!.step, debugStep ? trace : undefined)
           throw error
         })
         await checkAccess()

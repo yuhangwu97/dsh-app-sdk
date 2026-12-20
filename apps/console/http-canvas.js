@@ -1,12 +1,118 @@
 import { identity, safePart } from './http-import.js'
 
-// Render the executor's ordered steps directly. An edge always connects adjacent
-// steps and edits their existing parameter model, with no second graph to persist.
+// Both the canvas and the form edit the same plan. Only wire references use 1-based steps.
 const stepNumber = i => String(i + 1).padStart(2, '0')
 const shortPath = path => path.split('/').filter(p => p && !p.startsWith('{')).at(-1) || path || '待配置'
 const bindingName = p => p.in === 'header' ? p.name.replace(/^x-(?:business|app)-/i, '') : p.name
 const business = (name, owner) => safePart(name) && !identity(name, owner) &&
   !/^(idempotencykey|runid)$/i.test(name.replace(/[_-]/g, ''))
+
+export const sourceIndex = (param, index) => (param.sourceStep ?? index) - 1
+export function parents(step, index) {
+  const ids = step.params.filter(p => p.from === 'previous' && p.value).map(p => sourceIndex(p, index))
+  if (step.when?.field) ids.push(index - 1)
+  return [...new Set(ids)].filter(n => Number.isInteger(n) && n >= 0 && n < index).sort((a, b) => a - b)
+}
+
+export function upstreamFields(upstream, systems) {
+  return upstream.flatMap((step, i) => step.outputs
+    .filter(o => business(o.alias, step.owner) && !identity(o.field, step.owner))
+    .map(({ field, alias }) => ({
+      index: i, field, alias,
+      label: '第 ' + (i + 1) + ' 步 · ' + alias + (field !== alias ? ' ← ' + field : '') +
+        (step.list ? '（逐项）' : '') + (systems ? ' · ' + (systems[step.service ?? ''] ?? '未知系统') : ''),
+    })))
+}
+
+export function bindOutput(step, row, target, output) {
+  delete row.sourceStep
+  row.value = output?.alias ?? ''
+  if (output && output.index !== target - 1) row.sourceStep = output.index + 1
+  row.from = 'previous'
+  row.required = true
+  delete step.independent
+}
+
+export function outputOptions(options, outputs, row, target) {
+  let current = ''
+  for (const [j, output] of outputs.entries()) {
+    options['out' + j] = output.label
+    if (output.index === sourceIndex(row, target) && output.alias === row.value) current = 'out' + j
+  }
+  if (row.from !== 'previous') return 'input'
+  if (row.value && !current) options.unset = row.value + '（来源已失效，请重新选择）'
+  return current || (row.value ? 'unset' : '')
+}
+
+function svg(tag, attrs) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag)
+  for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value)
+  return el
+}
+
+// Level layout for up to six requests. Long edges have their own lanes above
+// the cards, so a reference that skips a step cannot appear to pass through it.
+function layout(board, nodes, edges, incoming) {
+  const levels = [], groups = []
+  for (const [i, ids] of incoming.entries()) {
+    const level = ids.length ? 1 + Math.max(...ids.map(n => levels[n])) : 0
+    levels[i] = level
+    groups[level] ??= []
+    groups[level].push(i)
+  }
+  const width = 218, height = 110, gap = 130, row = 132
+  const positions = []
+  const arcs = edges.filter(e => levels[e.to] > levels[e.from] + 1)
+  const margin = arcs.length * 48
+  const connections = groups.map((_, col) => edges.filter(e => levels[e.from] === col && levels[e.to] === col + 1))
+  const band = Math.max(...groups.map(group => group.length * row), ...connections.map(paths => paths.length * 48))
+  const total = groups.length * (width + gap) - gap
+  board.style.width = total + 'px'
+  board.style.height = margin + band + 'px'
+  const wires = svg('svg', { width: total, height: margin + band, 'aria-hidden': 'true' })
+  board.append(wires)
+  for (const [col, group] of groups.entries()) {
+    for (const [index, i] of group.entries()) {
+      const x = col * (width + gap), y = margin + (index + .5) * band / group.length
+      positions[i] = { x, y }
+      const card = nodes[i].card
+      Object.assign(card.style, { left: x + 'px', top: (y - height / 2) + 'px', width: width + 'px', height: height + 'px' })
+      board.append(card)
+    }
+  }
+  for (const edge of edges) {
+    const { from, to, control } = edge
+    const siblings = edges.filter(e => e.from === from)
+    const offset = (list, n) => 56 * ((list.indexOf(n) + 1) / (list.length + 1) - .5)
+    const x = positions[from].x + width, y = positions[from].y + offset(siblings, edge)
+    const end = positions[to].x, ty = positions[to].y + offset(incoming[to], from)
+    const center = (x + end) / 2
+    let path, top
+    const arc = arcs.indexOf(edge)
+    if (arc !== -1) {
+      top = arc * 48 + 24
+      const lane = 12 + 3 * arc
+      path = 'M' + x + ',' + y + ' h' + lane + ' V' + top + ' H' + (end - lane) + ' V' + ty + ' H' + end
+    } else {
+      const peers = connections[levels[from]]
+        .sort((a, b) => positions[a.from].y - positions[b.from].y || positions[a.to].y - positions[b.to].y)
+      top = margin + (peers.indexOf(edge) + .5) * band / peers.length
+      path = 'M' + x + ',' + y + ' C' + (x + 18) + ',' + y + ' ' + (x + 12) + ',' + top + ' ' + center + ',' + top +
+        ' S' + (end - 18) + ',' + ty + ' ' + end + ',' + ty
+    }
+    const line = svg('g', {})
+    line.append(svg('path', { d: path, class: 'hd-stroke' }),
+      svg('path', { d: path, class: 'hd-hit' }),
+      svg('circle', { cx: x, cy: y, r: 3 }),
+      svg('path', { d: 'M' + end + ',' + ty + ' l-7,-4 v8 Z', fill: 'currentColor' }))
+    line.addEventListener('click', () => control.click())
+    wires.append(line)
+    edge.line = line
+    Object.assign(control.style, { left: center + 'px', top: top + 'px' })
+    board.append(control)
+  }
+}
+
 
 export function httpCanvas({ element, box, button, note, select, sections, operators, systems,
   onSelect, onMove, onLink }) {
@@ -18,7 +124,7 @@ export function httpCanvas({ element, box, button, note, select, sections, opera
   const panel = box('hd-stack', canvas, guide, inspector)
   const span = (cls, value = '') => element('span', cls, value)
   let nodes = [], edges = [], order = [], moving
-  let linkState
+  let linkState, topology
 
   function cancelDrag() {
     moving = undefined
@@ -64,57 +170,67 @@ export function httpCanvas({ element, box, button, note, select, sections, opera
     return { card, system, title, shape, meta, condition }
   }
 
-  function edge(i) {
-    const control = button('', () => onSelect(i, true), 'hd-edge')
+  function edge(from, to) {
+    const key = from + '-' + to
+    const control = button('', () => onSelect(to, key), 'hd-edge')
     const source = span('hd-edge-name')
     const target = span('hd-edge-end')
     control.append(source, span('hd-wire'), target)
-    return { control, source, target }
+    return { from, to, key, control, source, target }
   }
 
-  function bindings(chain, i) {
-    const step = chain[i], previous = chain[i - 1]
-    const outputs = previous.outputs.filter(o => business(o.alias, previous.owner))
+  function bindings(chain, i, linking) {
+    const step = chain[i]
+    const outputs = upstreamFields(chain.slice(0, i), systems)
     const params = step.params.filter(p => ['input', 'previous'].includes(p.from) &&
       business(bindingName(p), step.owner))
-    const key = JSON.stringify([i, previous.list, previous.service, step.service,
-      outputs.map(o => [o.alias, o.field, o.transform]), params.map(p => [p.in, p.name, p.type, p.from, p.value])])
+    const key = JSON.stringify([i, linking, outputs, params.map(p => [p.in, p.name, p.type, p.from, p.value, p.sourceStep])])
     if (linkState === key) return
     linkState = key
-    const caption = '第 ' + i + ' 步输出 → 第 ' + (i + 1) + ' 步参数'
+    const caption = '第 ' + (i + 1) + ' 步 · 上游参数映射'
     const close = button('收起映射', () => onSelect(i, false), 'hd-action')
     inspector.replaceChildren(box('hd-row', element('strong', '', caption), close),
-      note((previous.list ? '对每条记录逐一传入。' : '') + '仅可引用已选业务字段。变更立即反映到下方请求配置。'))
+      note('按步骤选择上游业务字段，可同时引用多个系统。列表会逐项传入，执行条件只读上一步。'))
     if (!params.length) inspector.append(note('本步暂无可绑定的业务输入，请先添加参数或使用执行条件。'))
-    if (!outputs.length) inspector.append(note('请先在第 ' + i + ' 步响应映射中添加有效的业务输出别名。'))
+    if (!outputs.length) inspector.append(note('请先在上游请求的响应映射中添加有效的业务输出别名。'))
     for (const p of params) {
       const name = sections[p.in] + ' · ' + p.name + ' (' + p.type + ')'
-      const current = p.from === 'previous' ? outputs.findIndex(o => o.alias === p.value) : -1
-      const options = { input: '员工填写' + (p.from === 'input' && p.value ? ' · ' + p.value : '') }
-      for (const [j, o] of outputs.entries())
-        options['out' + j] = o.alias + (o.alias !== o.field ? ' ← ' + o.field : '')
-      if (p.from === 'previous' && current < 0) options.unset = '请选择有效的前置字段'
-      const source = select('绑定到第 ' + (i + 1) + ' 步 ' + name,
-        current >= 0 ? 'out' + current : p.from === 'input' ? 'input' : 'unset', options, value => {
-          if (value === 'unset') return
-          onLink(i, p, value === 'input' ? undefined : outputs[Number(value.slice(3))].alias)
-          inspector.querySelectorAll('select')[params.indexOf(p)]?.focus({ preventScroll: true })
-        })
+      const options = { input: '员工填写' + (p.from === 'input' && p.value ? ' · ' + p.value : ''), '': '请选择有效的上游字段' }
+      const current = outputOptions(options, outputs, p, i)
+      const source = select('绑定到第 ' + (i + 1) + ' 步 ' + name, current, options, value => {
+        if (!value || value === 'unset') return
+        onLink(i, p, value === 'input' ? undefined : outputs[Number(value.slice(3))])
+        inspector.querySelectorAll('select')[params.indexOf(p)]?.focus({ preventScroll: true })
+      })
+      source.options[1].disabled = true
       if (options.unset) source.lastChild.disabled = true
-      inspector.append(box('hd-binding', source, span('hd-direction', '→'), element('code', '', name)))
+      const row = box('hd-binding', source, span('hd-direction', '→'), element('code', '', name))
+      row.classList.toggle('hd-linked', p.from === 'previous' && linking === sourceIndex(p, i) + '-' + i)
+      inspector.append(row)
     }
   }
 
   // Update text in place. Replacing a focused node on input blur can swallow the click.
   function draw(chain, active, linking, invalid) {
-    if (chain.length !== order.length || chain.some((step, i) => order[i] !== step)) {
+    const incoming = chain.map(parents)
+    const signature = JSON.stringify(incoming)
+    const linear = incoming.slice(1).every((ids, i) => ids.length === 1 && ids[0] === i)
+    if (topology !== signature || chain.some((step, i) => order[i] !== step)) {
+      topology = signature
       order = chain.slice()
       linkState = undefined
       nodes = chain.map((_, i) => node(i, chain.length > 1))
-      edges = chain.map((_, i) => i && edge(i))
-      canvas.replaceChildren(...nodes.flatMap(({ card }, i) => i ? [edges[i].control, card] : [card]))
+      edges = incoming.flatMap((ids, to) => ids.map(from => edge(from, to)))
+      canvas.classList.toggle('hd-graph', !linear)
+      if (linear) canvas.replaceChildren(...nodes.flatMap(({ card }, i) => i ? [edges[i - 1].control, card] : [card]))
+      else {
+        const board = box('hd-board')
+        layout(board, nodes, edges, incoming)
+        canvas.replaceChildren(board)
+      }
     }
-    guide.textContent = chain.length > 1 ? '选择节点配置请求，点击连线调整字段映射。可拖动节点或使用前移、后移调整执行顺序。' : ''
+    guide.textContent = chain.length > 1 ? '点选节点配置请求，点击连线调整字段。可拖动排序。' +
+      (linear ? '' : '同列为同层查询，蓝线跨系统。请将所有分支汇入最后一步。') : ''
     for (const [i, step] of chain.entries()) {
       const { card, system, title, shape, meta, condition } = nodes[i]
       const service = systems[step.service ?? ''] ?? '未知系统'
@@ -122,7 +238,8 @@ export function httpCanvas({ element, box, button, note, select, sections, opera
       const branch = !rule ? '' : rule.otherwise === undefined ? '过滤' : '分支'
       system.textContent = service
       system.title = service
-      shape.textContent = step.list ? (i === chain.length - 1 ? '列表' : '逐项') : step.method === 'GET' ? '单条' : '审批'
+      const kind = step.independent ? '独立起点 · ' : incoming[i].length > 1 ? '汇合 · ' : ''
+      shape.textContent = kind + (step.list ? (i === chain.length - 1 ? '列表' : '逐项') : step.method === 'GET' ? '单条' : '审批')
       title.textContent = step.method + '  ' + shortPath(step.path)
       meta.textContent = step.params.length + ' 个参数  ·  ' + step.outputs.length + ' 个输出' + (invalid === i ? '  ·  待修正' : '')
       condition.hidden = !rule
@@ -130,36 +247,40 @@ export function httpCanvas({ element, box, button, note, select, sections, opera
         (rule.otherwise === undefined ? ' · 不匹配则跳过' : ' · 否则 ' + shortPath(rule.otherwise)) : ''
       condition.title = condition.textContent
       card.title = step.method + ' ' + step.path
-      card.setAttribute('aria-label', '第 ' + (i + 1) + ' 步 ' + service + ' ' + card.title + (branch ? ' · ' + branch : ''))
+      card.setAttribute('aria-label', '第 ' + (i + 1) + ' 步 ' + service + ' ' + card.title + ' · ' + shape.textContent +
+        (rule ? ' · ' + condition.textContent : '') + (invalid === i ? ' · 待修正' : ''))
       card.setAttribute('aria-pressed', String(active === i))
       card.classList.toggle('hd-invalid', invalid === i)
       card.classList.toggle('hd-secondary', !!step.service)
-      if (!i) continue
-      const { source, target, control } = edges[i]
-      const from = step.params.filter(p => p.from === 'previous')
-      const first = from[0]
-      const missing = from.some(p => !chain[i - 1].outputs.some(o => o.alias && o.alias === p.value)) ||
-        (!!rule && !chain[i - 1].outputs.some(o => o.alias && o.alias === rule.field))
-      const broken = missing || (!first && !rule)
-      source.textContent = (first?.value || rule?.field || '待绑定') + (from.length > 1 ? ' +' + (from.length - 1) : '')
-      target.textContent = first ? sections[first.in] + '.' + first.name : branch || '配置映射'
-      const transfers = from.map(p => (p.value || '待选择') + ' → ' + sections[p.in] + '.' + p.name)
+    }
+    for (const { from, to, key, control, source, target, line } of edges) {
+      const step = chain[to]
+      const rule = from === to - 1 && step.when?.field && step.when
+      const refs = step.params.filter(p => p.from === 'previous' && p.value && sourceIndex(p, to) === from)
+      const first = refs[0]
+      const missing = alias => !chain[from].outputs.some(o => o.alias && o.alias === alias)
+      const broken = refs.some(p => missing(p.value)) || !!(rule && missing(rule.field))
+      source.textContent = (first?.value || rule?.field || '待绑定') + (refs.length > 1 ? ' +' + (refs.length - 1) : '')
+      target.textContent = linear ? (first ? sections[first.in] + '.' + first.name : '执行条件') :
+        stepNumber(from) + ' → ' + stepNumber(to)
+      const transfers = refs.map(p => (p.value || '待选择') + ' → ' + sections[p.in] + '.' + p.name)
       if (rule) transfers.push('条件 · ' + rule.field)
-      control.title = transfers.join('\n') || '配置前置字段'
-      control.setAttribute('aria-label', '编辑第 ' + i + ' 步到第 ' + (i + 1) + ' 步的映射 · ' + control.title)
-      control.setAttribute('aria-expanded', String(linking && active === i))
-      control.classList.toggle('hd-cross', chain[i - 1].service !== step.service)
+      control.title = '第 ' + (from + 1) + ' 步到第 ' + (to + 1) + ' 步的映射 · ' + transfers.join('\n')
+      control.setAttribute('aria-label', '编辑' + control.title)
+      control.setAttribute('aria-expanded', String(active === to && linking === key))
+      control.classList.toggle('hd-cross', chain[from].service !== step.service)
       control.classList.toggle('hd-broken', broken)
+      if (line) line.setAttribute('class', control.className.replace('hd-edge', 'hd-line') + (linking === key ? ' hd-active' : ''))
     }
     inspector.hidden = !linking
-    if (linking) bindings(chain, active)
+    if (linking) bindings(chain, active, linking)
     else {
       linkState = undefined
       inspector.replaceChildren()
     }
   }
   function focus(i, linking) {
-    const target = linking ? edges[i].control : nodes[i].card
+    const target = edges.find(e => e.key === linking)?.control ?? nodes[i].card
     target.focus({ preventScroll: true })
     target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }

@@ -36,7 +36,9 @@ export const connectorCommand = z.union([
   z.strictObject({ ...command, type: z.literal('draft'), config, token: z.string().max(8192).optional(),
     serviceTokens: serviceTokens.optional() }),
   z.strictObject({ ...command, type: z.literal('probe'), user: subject, input: z.string().min(1).max(2000),
+    debugStep: z.int().min(1).max(6).optional(),
     publishAndActivate: z.literal(true).optional(), createApp: subject.optional() })
+    .refine(cmd => !cmd.debugStep || !(cmd.publishAndActivate || cmd.createApp))
     .refine(cmd => !cmd.createApp || cmd.publishAndActivate === true),
   z.strictObject({ ...command, type: z.enum(['publish', 'rollback']), activate: z.boolean().optional() }),
   z.strictObject({ ...command, type: z.enum(['discard', 'disable']) }),
@@ -168,12 +170,14 @@ export function connectorControl(tenant: string, options: {
       sources.select({ ...service, id: row.id })
     }
   }
-  function pending(data: State, id: string) {
+  function pending(data: State, id: string, debugStep?: number) {
     const row = binding(available().pending(data.connectorVault, id), data)
+    if (debugStep !== undefined && (!('plan' in row) || row.plan.request.method !== 'GET' ||
+        debugStep > httpSteps(row.plan).length)) invalid()
     if ('plan' in row) {
       validateConnections(row)
       const trace: HttpStepReport[] = []
-      return { plugin: http.plugin(row, true, trace).entry, app: row.apps[0], singleApp: row.apps.length === 1, dryRun: row.plan.request.method !== 'GET', trace }
+      return { plugin: http.plugin(row, true, trace, debugStep).entry, app: row.apps[0], singleApp: row.apps.length === 1, dryRun: row.plan.request.method !== 'GET', trace }
     }
     const { plugins } = createStudioConnectors({ tenant, bindings: [row], demo })
     const plugin = plugins.find(item => item.id === 'connector-' + id)

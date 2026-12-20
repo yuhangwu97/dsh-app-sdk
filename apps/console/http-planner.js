@@ -83,12 +83,14 @@ export function operationService(op) {
 
 export function canChain(left, right) {
   if (sameService(left, right)) return true
-  if (left.step.method !== 'GET' || right.step.method !== 'GET' || evidence.get(left).doc !== evidence.get(right).doc) return false
+  if (left.step.method !== 'GET' || right.step.method !== 'GET') return false
   const a = operationService(left), b = operationService(right)
   return Boolean(a && b && a !== b)
 }
 
 function linked(source, target) {
+  // Link names and local JSON pointers have meaning only in their original document.
+  if (evidence.get(source).doc !== evidence.get(target).doc) return []
   const { operationId, ref } = evidence.get(target)
   return evidence.get(source).links.filter(link => {
     if (link.operationId) return link.operationId === operationId
@@ -221,34 +223,71 @@ function matches(source, target, optional) {
 
 export function suggestFlow(operations, target) {
   if (!inside(operations, target)) throw Error('请先选择文档中的目标接口。')
-  const order = [target], hops = [], warnings = []
-  const result = { order, bindings: [], warnings }
-  localProposals.add(result)
-  if (operations[target].step.method !== 'GET') return result
-  while (order.length < 6) {
-    const current = operations[order[0]]
-    const candidates = []
-    for (const [index, source] of operations.entries()) {
-      if (order.includes(index)) continue
-      const edges = matches(source, current, false)
-      if (edges.length) candidates.push({ index, edges })
+  const order = [], bindings = [], warnings = new Set()
+  const selected = new Set([target]), visiting = new Set()
+  const links = new Map(), carriesList = new Set()
+  // Resolve each parameter separately. A customer lookup and an entitlement
+  // lookup can both feed one request, without an invented edge between them.
+  function visit(index) {
+    if (links.has(index)) return
+    const current = operations[index]
+    const options = new Map()
+    visiting.add(index)
+    for (const [source, op] of operations.entries()) {
+      if (visiting.has(source)) continue
+      for (const edge of matches(op, current, false)) {
+        if (!options.has(edge.param)) options.set(edge.param, [])
+        options.get(edge.param).push({ ...edge, source })
+      }
     }
-    if (!candidates.length) break
-    const explicit = candidates.filter(c => c.edges.some(e => e.why === 'OpenAPI Link'))
-    const best = explicit.length ? explicit : candidates
-    const { index, edges } = best[0]
-    if (best.length !== 1 || new Set(edges.map(e => e.param)).size !== edges.length) {
-      warnings.push('有多个可能的前置接口或输出，已保留员工输入，请在设计器中确认。')
-      break
+    const accepted = [], parents = new Set()
+    // Resolve explicit links first and favor inputs in the order in the document.
+    for (const [param, candidates] of [...options].sort(([a], [b]) => a - b)) {
+      const explicit = candidates.filter(item => item.why === 'OpenAPI Link')
+      const best = explicit.length ? explicit : candidates
+      const name = current.step.params[param].name
+      if (best.length !== 1) {
+        warnings.add(name + ' 有多个候选来源，暂留员工输入，请在画布上选择。')
+        continue
+      }
+      const { source, output } = best[0]
+      if (!selected.has(source)) {
+        if (selected.size >= 6 || [...selected].some(id => !canChain(operations[id], operations[source]))) {
+          warnings.add(name + ' 的前置接口超出范围或认证不兼容，需手动核对。')
+          continue
+        }
+        if (operations[source].step.list && [...selected].some(id => id !== target && operations[id].step.list)) {
+          warnings.add('只允许一个前置列表，已保留 ' + name + ' 供员工填写。')
+          continue
+        }
+        selected.add(source)
+        visit(source)
+      }
+      if (carriesList.has(source) && [...parents].some(id => id !== source && carriesList.has(id))) {
+        warnings.add('无法自动合并两个含列表的分支，请手动核对 ' + name + '。')
+        continue
+      }
+      parents.add(source)
+      accepted.push({ source, param, output })
     }
-    if (operations[index].step.list && order.slice(0, -1).some(i => operations[i].step.list)) {
-      warnings.push('已有一个前置列表，请手动确认更早的查询。')
-      break
-    }
-    order.unshift(index)
-    hops.unshift(edges)
+    visiting.delete(index)
+    if (current.step.list || [...parents].some(id => carriesList.has(id))) carriesList.add(index)
+    links.set(index, accepted)
   }
-  result.bindings = hops.flatMap((edges, i) => edges.map(({ param, output }) => ({ step: i + 1, param, output })))
+  function append(index) {
+    if (order.includes(index)) return
+    const inputs = links.get(index)
+    for (const { source } of inputs) append(source)
+    const step = order.push(index) - 1
+    for (const { source, param, output } of inputs) {
+      const pos = order.indexOf(source)
+      bindings.push({ step, param, output, ...(pos !== step - 1 && { source: pos }) })
+    }
+  }
+  visit(target)
+  append(target)
+  const result = { order, bindings, warnings: [...warnings] }
+  localProposals.add(result)
   return result
 }
 
@@ -277,27 +316,40 @@ export function compileFlow(operations, target, proposal) {
   if (chain.slice(0, -1).filter(s => s.list).length > 1) throw Error('只允许一个前置列表。')
   const warnings = local ? [...proposal.warnings] : []
   const links = []
-  const edges = ops.map((op, i) => i ? matches(ops[i - 1], op, true) : [])
-  const bound = new Set()
+  const edges = new Map()
+  const parents = chain.map(() => new Set())
+  const consumed = new Set()
   for (const binding of bindings) {
-    if (!plain(binding) || Object.keys(binding).some(k => !['step', 'param', 'output'].includes(k)))
+    if (!plain(binding) || Object.keys(binding).some(k => !['step', 'param', 'output', 'source'].includes(k)))
       throw Error('只支持按步骤和参数序号映射，不接受额外配置。')
-    const { step, param, output } = binding
-    if (!inside(chain, step) || !step || !inside(chain[step].params, param) || !inside(chain[step - 1].outputs, output))
+    const { step, param, output, source = step - 1 } = binding
+    if (!inside(chain, step) || !inside(chain, source) || source >= step ||
+        !inside(chain[step].params, param) || !inside(chain[source].outputs, output))
       throw Error('映射引用了不存在的步骤、参数或输出。')
-    const edge = edges[step].find(e => e.param === param && e.output === output)
+    const key = source + '-' + step
+    if (!edges.has(key)) edges.set(key, matches(ops[source], ops[step], true))
+    const edge = edges.get(key).find(e => e.param === param && e.output === output)
     const row = chain[step].params[param]
     if (!edge || row.from !== 'input')
       throw Error(prefix(step) + '的映射重复、类型不匹配或没有可核实的依赖关系。')
-    const column = chain[step - 1].outputs[output]
+    const column = chain[source].outputs[output]
     row.from = 'previous'
     row.value = column.alias
     row.required = true
-    bound.add(step)
-    links.push(prefix(step - 1) + ' ' + column.field + (chain[step - 1].list ? '（逐项）' : '') +
+    if (source !== step - 1) row.sourceStep = source + 1
+    parents[step].add(source)
+    consumed.add(source)
+    links.push(prefix(source) + ' ' + column.field + (chain[source].list ? '（逐项）' : '') +
       ' → ' + prefix(step) + ' ' + row.in + '.' + row.name + ' · ' + edge.why)
   }
-  if (bound.size !== chain.length - 1) throw Error('每个后续步骤都必须引用紧邻的前一步输出。')
+  if (consumed.size !== chain.length - 1) throw Error('检测到未向目标提供数据的孤立节点。')
+  const containsList = new Set()
+  for (const [i, sources] of parents.entries()) {
+    if (i && !sources.size) chain[i].independent = true
+    const lists = [...sources].filter(n => containsList.has(n))
+    if (lists.length > 1) throw Error('请避免同时合并多路列表数据。')
+    if (lists.length || chain[i].list) containsList.add(i)
+  }
   ops.forEach((op, index) => {
     for (const note of op.warnings) warnings.push(prefix(index) + ' · ' + note)
   })

@@ -33,3 +33,12 @@
 .ha .ha-step code{display:block}
 .ha .ha-step details,.ha-model summary,.ha-notes summary{cursor:pointer}
 @media(max-width:560px){.ha-url{grid-template-columns:minmax(0,1fr)}}
+.ha .ha-url textarea{min-height:60px}
+.ha .ha-sources{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 6px}
+.ha .ha-sources button{min-width:0;max-width:100%;height:auto;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.ha .ha-sources button[aria-pressed=true]{background:#e6f5ee;color:#075a48;border-color:#399580}
+.ha .ha-sources button.ha-invalid,.ha small.ha-error{color:#94321f;background:#fff2ef}
+.ha .ha-sources button.ha-invalid[aria-pressed=true]{border-color:#a23823}
+.ha .ha-error:not(:empty){padding:8px 10px;border-radius:6px}
+.ha .ha-notes[open]{max-height:200px;overflow:auto}
+.ha .ha-source>.ha-line{margin-top:8px}

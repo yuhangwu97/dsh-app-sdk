@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { AppError } from '../contracts/errors.js'
 import type { Principal } from '../contracts/principal.js'
+import { DagError, runGraph, type DagContext } from '../runtime/dag.js'
 import { readResponse } from '../runtime/response-json.js'
 import { endpoint, idInput, invalid, segment } from './base.js'
 import { identityField } from './mapped.js'
@@ -18,12 +19,13 @@ const route = z.string().max(2048).regex(/^\//)
 const text = z.string().min(1).max(4096).refine(s => !!s.trim() && !/[\p{Cc}\p{Surrogate}]/u.test(s))
 // An unbound document/template may refer to a slot, never a URL or a credential.
 export const httpServiceId = z.string().regex(/^service[2-6]$/)
-export const demoHttpOrigins = Object.freeze(['https://example.invalid', 'https://crm.example.invalid', 'https://tickets.example.invalid'])
+export const demoHttpOrigins = Object.freeze(['https://example.invalid', 'https://crm.example.invalid', 'https://tickets.example.invalid', 'https://benefits.example.invalid'])
 export function isDemoHttpHost(url: URL) {
   return /(^|\.)example\.invalid\.?$/.test(url.hostname)
 }
 const step = z.strictObject({
   service: httpServiceId.optional(),
+  independent: z.literal(true).optional(),
   method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
   path: route,
   when: z.strictObject({
@@ -33,6 +35,8 @@ const step = z.strictObject({
   params: z.array(z.strictObject({
     in: z.enum(['path', 'query', 'header', 'body']), name: field,
     from: z.enum(['tenant', 'user', 'input', 'constant', 'previous', 'idempotencyKey', 'runId']),
+    // Omission preserves the legacy binding to the immediately preceding node.
+    sourceStep: z.int().min(1).max(5).optional(),
     value: text.optional(), type: z.enum(['string', 'number', 'integer', 'boolean']), required: z.boolean(),
   })).max(64),
   responsePath: z.string().max(256).refine(s => !s || validPath(s, 8)),
@@ -49,7 +53,10 @@ type Inputs = Record<string, Scalar>
 type Row = Record<string, unknown>
 type Stage = 'before' | 'request' | 'receipt'
 
-export type HttpStepReport = { step: number; service?: string; calls: number; filtered: number; alternate: number; records: number }
+export type HttpStepReport = {
+  step: number; service?: string; calls: number; filtered: number; alternate: number; records: number
+  dependsOn?: number[]; elapsedMs?: number; failed?: true
+}
 
 export type HttpConnection = {
   baseURL: string
@@ -64,6 +71,8 @@ export type HttpConnection = {
 export interface HttpPlanContext extends HttpConnection {
   /** No URLs, credentials, arguments or business data enter diagnostics. */
   trace?: HttpStepReport[]
+  /** One-based GET target for an administrator's probe. Includes its ancestors only. */
+  debugStep?: number
   principal: Principal
   /** Host-owned bindings only. A missing slot must never inherit the main credential. */
   services?: ReadonlyMap<string, HttpConnection>
@@ -121,7 +130,7 @@ function fits(p: Param, v: Scalar) {
   return true
 }
 
-function validStep(s: Step, inputs: Map<string, Param['type']>, before?: Step) {
+function validStep(s: Step, inputs: Map<string, Param['type']>, index = 0, steps: Step[] = []) {
   const { owner, outputs, params, when } = s
   const write = s.method !== 'GET'
   const pathNames = params.filter(p => p.in === 'path').map(p => p.name)
@@ -133,15 +142,17 @@ function validStep(s: Step, inputs: Map<string, Param['type']>, before?: Step) {
       !distinct(params.map(p => p.in + ':' + p.name))) return false
   if (write && (s.list || !params.some(p => p.from === 'tenant') || !params.some(p => p.from === 'user') ||
       (s.method !== 'POST' && !params.some(p => target(s, p.name) && p.required)))) return false
-  if (before && !when && !params.some(p => p.from === 'previous')) return false
+  const linked = !!when || params.some(p => p.from === 'previous')
+  if (s.independent ? !index || linked : index && !linked) return false
   if (when) {
-    if (write || !before?.outputs.some(o => o.alias === when.field)) return false
+    if (write || !steps[index - 1]?.outputs.some(o => o.alias === when.field)) return false
     if (when.otherwise && !validRoute(when.otherwise, pathNames)) return false
     if (!['eq', 'ne', 'contains'].includes(when.op) && scalar(when.value, 'number') === undefined) return false
   }
 
   for (const p of params) {
     const { name, from, value, type } = p
+    if (p.sourceStep !== undefined && from !== 'previous') return false
     const binding = p.in === 'header' ? name.replace(/^x-(?:business|app)-/i, '') : name
     const identity = identityField(binding, owner)
     if (!safeName(binding) || (identity && from !== identity)) return false
@@ -162,7 +173,8 @@ function validStep(s: Step, inputs: Map<string, Param['type']>, before?: Step) {
           (inputs.has(value) && inputs.get(value) !== type)) return false
       inputs.set(value, type)
     } else if (from === 'previous') {
-      if (!before?.outputs.some(o => o.alias === value)) return false
+      const source = p.sourceStep ?? index
+      if (source > index || !steps[source - 1]?.outputs.some(o => o.alias === value)) return false
     } else {
       if (value !== undefined) return false
       if (from === 'tenant' || from === 'user') {
@@ -184,6 +196,49 @@ export function httpSteps(plan: HttpPlan) {
   return [...(plan.steps ?? (plan.before ? [plan.before] : [])), plan.request]
 }
 
+// All public step numbers are one-based. A condition always reads the adjacent
+// predecessor, even if this node's parameters come from elsewhere in the graph.
+function graphOf(steps: Step[]) {
+  return steps.map((operation, index) => {
+    const parents = new Set(operation.params.flatMap(p => p.from === 'previous' ? [p.sourceStep ?? index] : []))
+    if (operation.when) parents.add(index)
+    return { step: index + 1, operation, dependsOn: [...parents].sort((a, b) => a - b) }
+  })
+}
+
+function execution(plan: HttpPlan, debugStep?: number) {
+  const nodes = graphOf(httpSteps(plan))
+  if (debugStep === undefined) return nodes
+  if (plan.request.method !== 'GET' || !Number.isInteger(debugStep) || debugStep < 1 || debugStep > nodes.length)
+    invalid()
+  const included = new Set([debugStep])
+  for (let i = debugStep - 1; i >= 0; i--) {
+    if (included.has(i + 1)) for (const parent of nodes[i].dependsOn) included.add(parent)
+  }
+  return nodes.filter(node => included.has(node.step))
+}
+
+/** Exactly the operations whose inputs and credentials a probe will need. */
+export function httpExecutionSteps(plan: HttpPlan, debugStep?: number) {
+  return execution(plan, debugStep).map(node => node.operation)
+}
+
+function validGraph(steps: Step[]) {
+  // Every edge points backward. Consuming every node except the last guarantees
+  // the last is the sole sink. No hidden independent calls may run as side work.
+  const used = new Set<number>()
+  const plural = new Set<number>()
+  for (const { step, operation, dependsOn } of graphOf(steps)) {
+    for (const parent of dependsOn) used.add(parent)
+    const streams = dependsOn.filter(parent => plural.has(parent))
+    // A single list can drive a join with scalar context. Never join different
+    // lists or branch lineages by position, or silently multiply their rows.
+    if (streams.length > 1) return false
+    if (operation.list || streams.length) plural.add(step)
+  }
+  return used.size === steps.length - 1
+}
+
 /** A filtering branch can yield zero rows even if each endpoint returns a single object. */
 export function httpList(plan: HttpPlan) {
   return httpSteps(plan).some(s => s.list || (s.when && !s.when.otherwise))
@@ -201,14 +256,15 @@ export const httpPlan = planShape.refine(plan => {
   if (receiptPath !== undefined || (before && (steps || before.list)) ||
       (steps && steps.filter(s => s.list).length > 1)) return false
   const chain = httpSteps(plan)
-  return chain.some(s => !s.service) && chain.every((s, i, all) => s.method === 'GET' && validStep(s, inputs, all[i - 1]))
+  return chain.some(s => !s.service) &&
+    chain.every((s, i, all) => s.method === 'GET' && validStep(s, inputs, i, all)) && validGraph(chain)
 })
 
-export function parseHttpInputs(plan: HttpPlan, input: unknown): Inputs {
+export function parseHttpInputs(plan: HttpPlan, input: unknown, debugStep?: number): Inputs {
   if (!input || typeof input !== 'object' || Array.isArray(input)) invalid()
   const values: Inputs = {}
   const supplied = new Set(Object.keys(input))
-  for (const p of httpSteps(plan).flatMap(s => s.params)) {
+  for (const p of httpExecutionSteps(plan, debugStep).flatMap(s => s.params)) {
     if (p.from !== 'input') continue
     const name = p.value!
     const raw = Object.hasOwn(input, name) ? (input as Row)[name] : undefined
@@ -227,11 +283,13 @@ export function httpTargetId(plan: HttpPlan, values: Inputs): string | undefined
   return targetId(plan.request, values)
 }
 
-function targetId(s: Step, input: Inputs, previous?: Row) {
+type ResolveParam = (param: Param) => unknown
+
+function targetId(s: Step, input: Inputs, previous?: ResolveParam) {
   let id: string | undefined
   for (const p of s.params) {
     if (!target(s, p.name)) continue
-    const raw = p.from === 'input' ? input[p.value!] : p.from === 'previous' ? previous?.[p.value!] : p.value
+    const raw = p.from === 'input' ? input[p.value!] : p.from === 'previous' ? previous?.(p) : p.value
     if (raw === undefined && (!p.required || (p.from === 'previous' && !previous))) continue
     const value = scalar(raw, p.type)
     if (value === undefined || !segment.test(String(value)) || (id !== undefined && id !== String(value))) invalid()
@@ -270,7 +328,7 @@ function assign(body: Row, path: string, value: Scalar) {
   body[last] = value
 }
 
-function build(s: Step, input: Inputs, ctx: HttpPlanContext, previous?: Row) {
+function build(s: Step, input: Inputs, ctx: HttpPlanContext, previous?: ResolveParam) {
   const { principal, write } = ctx
   const params: Inputs = Object.create(null)
   const pathParams: Inputs = Object.create(null)
@@ -284,7 +342,7 @@ function build(s: Step, input: Inputs, ctx: HttpPlanContext, previous?: Row) {
     switch (from) {
       case 'tenant': case 'user': raw = principal[from]; break
       case 'idempotencyKey': case 'runId': raw = write![from]; break
-      case 'previous': raw = previous?.[value!]; break
+      case 'previous': raw = previous?.(p); break
       case 'constant': raw = value; break
       case 'input': raw = input[value!]; break
     }
@@ -433,17 +491,19 @@ export async function runHttpPlan(plan: HttpPlan, input: unknown, ctx: HttpPlanC
   const parsed = httpPlan.safeParse(plan)
   if (!parsed.success) invalid()
   const { request, receiptPath } = parsed.data
-  const values = parseHttpInputs(parsed.data, input)
-  const { write, principal, demo } = ctx
+  const { write, principal, demo, debugStep, trace } = ctx
+  if (debugStep !== undefined && !Array.isArray(trace)) invalid()
+  const values = parseHttpInputs(parsed.data, input, debugStep)
   if (!idInput.safeParse(principal.tenant).success || !idInput.safeParse(principal.user).success ||
       typeof ctx.authorize !== 'function' || typeof ctx.checkAccess !== 'function') deny()
   if ((request.method !== 'GET') !== !!write || (write && (typeof write.lookup !== 'boolean' ||
       !idInput.safeParse(write.runId).success || !idInput.safeParse(write.idempotencyKey).success))) deny()
-  const steps = httpSteps(parsed.data)
-  const required = new Set(steps.flatMap(s => s.service ? [s.service] : []))
-  if ((ctx.services?.size ?? 0) !== required.size) deny()
-  // Snapshot every destination before any I/O, including targets of conditional steps.
-  const connections = steps.map(({ service }): HttpConnection => {
+  const nodes = execution(parsed.data, debugStep)
+  const required = new Set(nodes.flatMap(({ operation: s }) => s.service ? [s.service] : []))
+  if (debugStep === undefined && (ctx.services?.size ?? 0) !== required.size) deny()
+  // Snapshot all destinations in this request before any I/O. A partial
+  // probe need not resolve or even hold credentials for unrelated systems.
+  const connections = nodes.map(({ operation: { service } }): HttpConnection => {
     const target = service ? ctx.services?.get(service) : ctx
     if (!target) deny()
     const baseURL = endpoint(target.baseURL)
@@ -453,47 +513,91 @@ export async function runHttpPlan(plan: HttpPlan, input: unknown, ctx: HttpPlanC
     const { token, authHeader, authorizeHttp } = target
     return { baseURL, token, authHeader, authorizeHttp }
   })
-  const result = await bounded<Row[] | typeof failedReceipt>(ctx.signal, 10000, async signal => {
+
+  const detailed = debugStep !== undefined || nodes.some(({ operation: s }) =>
+    s.independent || s.params.some(p => p.sourceStep !== undefined))
+  const nameOf = (step: number) => 'step' + step
+  type Batch = Row[] | typeof failedReceipt
+  const result = await bounded<Batch>(ctx.signal, 10000, async deadline => {
     let remaining = 24
-    let rows: Row[] = []
-    for (const [index, s] of steps.entries()) {
-      const stage = index < steps.length - 1 ? 'before' : write?.lookup ? 'receipt' : 'request'
-      // Resolve the entire branch set before issuing any calls for this step.
-      // Previous rows include only projected fields, never a raw API response.
-      const report = { step: index + 1, ...(s.service && { service: s.service }), calls: 0, filtered: 0, alternate: 0, records: 0 }
-      ctx.trace?.push(report)
-      const calls = []
-      for (const previous of index === 0 ? [undefined] : rows) {
-        const alternate = s.when && !matches(s.when, previous!)
-        const path = alternate ? s.when!.otherwise : s.path
-        if (!path) report.filtered++
-        else if (alternate) report.alternate++
-        if (path) calls.push({ previous, operation: path === s.path ? s : { ...s, path } })
+    const reports = new Map<string, HttpStepReport>()
+    const tasks = nodes.map(({ step, operation: s, dependsOn }, position) => {
+      const name = nameOf(step)
+      const index = step - 1
+      const stage = s !== request ? 'before' : write?.lookup ? 'receipt' : 'request'
+      async function execute({ deps, signal }: DagContext<void, Record<string, unknown>>): Promise<Batch> {
+        // Only projected GET rows can be parents. Bind by both node and
+        // alias to avoid collisions between e.g. two systems' "id" outputs.
+        const parents = new Map(dependsOn.map(parent => [parent, deps[nameOf(parent)] as Row[]]))
+        const sizes = [...parents.values()].map(rows => rows.length)
+        if (sizes.includes(0)) return []
+        const report: HttpStepReport = {
+          step, ...(s.service && { service: s.service }), calls: 0, filtered: 0, alternate: 0, records: 0,
+          ...(detailed && { dependsOn }),
+        }
+        reports.set(name, report)
+        if (trace) {
+          trace.push(report)
+          trace.sort((a, b) => a.step - b.step)
+        }
+        const calls = []
+        for (let i = 0; i < Math.max(1, ...sizes); i++) {
+          const row = (parent: number) => {
+            const batch = parents.get(parent)!
+            return batch[batch.length === 1 ? 0 : i]
+          }
+          const previous: ResolveParam = p => row(p.sourceStep ?? index)[p.value!]
+          const alternate = s.when && !matches(s.when, row(index))
+          const path = alternate ? s.when!.otherwise : s.path
+          if (!path) report.filtered++
+          else if (alternate) report.alternate++
+          if (path) calls.push({ previous, operation: path === s.path ? s : { ...s, path } })
+        }
+        // Reserve synchronously before yielding, so parallel branches share
+        // one request limit. Never retry a write or a partially completed read.
+        if (calls.length > remaining) throw new AppError('QUOTA_EXCEEDED')
+        remaining -= calls.length
+        const rows: Row[] = []
+        for (const { previous, operation } of calls) {
+          signal.throwIfAborted()
+          const req = build(operation, values, ctx, previous)
+          if (req.id !== undefined && await ctx.authorize(req.id) !== true) deny()
+          const target = stage === 'receipt' ? receipt(receiptPath!, ctx) : req
+          const raw = await send(stage, operation, index, connections[position], target, values, ctx, signal)
+          report.calls++
+          signal.throwIfAborted()
+          const batch = await project(raw, operation, req.id, ctx, signal)
+          if (batch === failedReceipt) return failedReceipt
+          rows.push(...batch)
+          report.records += batch.length
+          if (rows.length > 50 || JSON.stringify(rows).length > 16000) badResponse()
+        }
+        return rows
       }
-      if (calls.length > remaining) throw new AppError('QUOTA_EXCEEDED')
-      remaining -= calls.length
-      rows = []
-      for (const { previous, operation } of calls) {
-        signal.throwIfAborted()
-        const req = build(operation, values, ctx, previous)
-        if (req.id !== undefined && await ctx.authorize(req.id) !== true) deny()
-        // A receipt lookup must never fall back to the original write.
-        const target = stage === 'receipt' ? receipt(receiptPath!, ctx) : req
-        const raw = await send(stage, operation, index, connections[index], target, values, ctx, signal)
-        report.calls++
-        signal.throwIfAborted()
-        const batch = await project(raw, operation, req.id, ctx, signal)
-        if (batch === failedReceipt) return failedReceipt
-        rows.push(...batch)
-        report.records += batch.length
-        if (rows.length > 50 || JSON.stringify(rows).length > 16000) badResponse()
+      return { name, dependencies: dependsOn.map(nameOf), execute }
+    })
+    try {
+      const run = await runGraph<void, Record<string, Batch>>(tasks, 4, undefined, principal, deadline)
+      if (detailed) for (const item of run.trace) {
+        const report = reports.get(item.name)
+        if (report) report.elapsedMs = item.durationMs
       }
-      if (!rows.length) break
+      return run.results[tasks.at(-1)!.name]
+    } catch (error) {
+      if (error instanceof DagError) {
+        for (const item of error.trace) {
+          const report = reports.get(item.name)
+          if (!report) continue
+          if (detailed) report.elapsedMs = item.durationMs
+          if (item.status === 'failed') report.failed = true
+        }
+        if (error.code === 'RUNTIME_FAILED') throw new AppError('TOOL_FAILED')
+      }
+      throw error
     }
-    return rows
   })
   // bounded() sanitizes exceptions. Only a verified receipt may cross this
   // boundary as a final refusal; an upstream transport failure is inconclusive.
   if (result === failedReceipt) throw new FinalHttpRefusal()
-  return httpList(parsed.data) ? result : result[0]
+  return nodes.some(({ operation: s }) => s.list || (s.when && !s.when.otherwise)) ? result : result[0]
 }

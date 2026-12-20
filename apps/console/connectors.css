@@ -97,3 +97,12 @@
   .cx-tabs button{padding-inline:9px}
   .cx-live-grid,.cx-live-form-grid{grid-template-columns:minmax(0,1fr)}
 }
+.cx-debug .cx-actions{flex-wrap:wrap}
+.cx-debug [aria-pressed=true]{color:#fff;background:#09674e;border-color:#09674e}
+.cx-debug-routes,.cx-debug-results{display:grid;gap:6px;margin:14px 0}
+.cx-debug-route,.cx-debug-report{display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:4px 12px;border-radius:8px;background:#f2f7f5;padding:10px;font-size:13px;align-items:center}
+.cx-debug-route code,.cx-debug-route .hint{grid-column:2/-1;white-space:normal;overflow-wrap:anywhere;margin:0}
+.cx-debug-form,.cx-debug-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;margin-bottom:12px}
+.cx-debug-fields{display:contents}
+.cx-debug .error{color:#97352f}
+@media(max-width:600px){.cx-debug-route,.cx-debug-report{grid-template-columns:1fr}.cx-debug-route code,.cx-debug-route .hint{grid-column:1}}

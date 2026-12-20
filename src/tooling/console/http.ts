@@ -102,9 +102,15 @@ const files = new Map([
   ['/connector-review.js', ['connector-review.js', 'text/javascript']],
   ['/http-designer.js', ['http-designer.js', 'text/javascript']],
   ['/http-auth.js', ['http-auth.js', 'text/javascript']],
+  ['/http-sources.js', ['http-sources.js', 'text/javascript']],
+  ['/http-debug.js', ['http-debug.js', 'text/javascript']],
+  ['/http-dialogue.js', ['http-dialogue.js', 'text/javascript']],
   ['/http-services.js', ['http-services.js', 'text/javascript']],
   ['/http-canvas.js', ['http-canvas.js', 'text/javascript']],
   ['/http-recognize.js', ['http-recognize.js', 'text/javascript']],
+  ['/crm-api.md', ['../../examples/templates/config-examples/crm-api.md', 'text/plain']],
+  ['/benefits-api.md', ['../../examples/templates/config-examples/benefits-api.md', 'text/plain']],
+  ['/tickets-api-brief.md', ['../../examples/templates/config-examples/tickets-api-brief.md', 'text/plain']],
   ['/cross-system.md', ['../../examples/templates/config-examples/cross-system.md', 'text/plain']],
   ['/http-irregular.js', ['http-irregular.js', 'text/javascript']],
   ['/http-planner.js', ['http-planner.js', 'text/javascript']],
@@ -358,7 +364,7 @@ function handler(
       if (evaluations && error instanceof DOMException && error.name === 'TimeoutError')
         return reply(504, { code: 'ABORTED' })
       const code = error instanceof AppError ? error.code : 'RUNTIME_FAILED'
-      const details = error instanceof ProbeStepError ? { code, step: error.step } : { code }
+      const details = error instanceof ProbeStepError ? { code, step: error.step, trace: error.trace } : { code }
       switch (code) {
         case 'DENIED':
           return reply(403, details)

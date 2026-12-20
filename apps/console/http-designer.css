@@ -138,3 +138,23 @@
   .hd .hd-url,.hd .hd-url.hd-with-service { grid-template-columns: 1fr }
   .hd .hd-tab { flex: 1 1 41% }
 }
+
+.hd .hd-outline.hd-graph { display: block; max-height: min(60vh, 480px); overflow: auto }
+.hd .hd-board { position: relative; margin: auto }
+.hd .hd-board > svg { position: absolute; inset: 0; overflow: visible }
+.hd .hd-board .hd-node { position: absolute; gap: 2px; padding: 8px 10px; box-sizing: border-box }
+.hd .hd-board .hd-edge {
+  position: absolute; grid-template-columns: minmax(0,1fr); transform: translate(-50%,-50%);
+  width: 106px; height: 40px; gap: 0; padding: 2px; border: 1px solid currentColor;
+}
+.hd .hd-board .hd-edge:not(:hover):not([aria-expanded=true]) { background: white }
+.hd .hd-board .hd-wire { display: none }
+.hd .hd-line { color: #136c57 }
+.hd .hd-line.hd-cross { color: #3758ad }
+.hd .hd-line.hd-broken { color: #993b2a }
+.hd .hd-line.hd-broken .hd-stroke { stroke-dasharray: 4 3 }
+.hd .hd-stroke { stroke: currentColor; fill: none; stroke-width: 2 }
+.hd .hd-active .hd-stroke,.hd .hd-line:hover .hd-stroke { stroke-width: 4 }
+.hd .hd-hit { fill: none; stroke: transparent; stroke-width: 13; cursor: pointer }
+.hd .hd-line circle { stroke: currentColor; fill: white }
+.hd .hd-linked code { color: var(--green); font-weight: 600 }

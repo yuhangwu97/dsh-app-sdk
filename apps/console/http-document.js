@@ -1,4 +1,4 @@
-import { documentLines, fieldRow, tableSchema } from './http-irregular.js'
+import { completeSample, declarations, documentLines, fieldRow, fieldSection, tableSchema } from './http-irregular.js'
 import { identity, methods, safeHeader, safePart, sampleSchema, types } from './http-import.js'
 
 const string = value => typeof value === 'string' ? value : ''
@@ -25,6 +25,10 @@ function parse(text) {
 
 // Materialize a security scheme per operation, so folder and request overrides survive import.
 // Never carry over a credential value or resolve a variable from the collection.
+function authDeclared({ auth, headers }) {
+  return !!auth?.type || headers.some(row => /^(authorization|x-api-key|x-access-token)$/i.test(row.key))
+}
+
 function security(schemes, { auth, headers, url }, warnings) {
   const detected = header => headers.some(row => string(row.key).toLowerCase() === header)
   let kind = string(auth?.type).toLowerCase()
@@ -128,13 +132,10 @@ function* markdown(text) {
       section = ''
       continue
     }
-    const label = line.match(/^(响应|返回|出参|response|output|请求体|请求参数|入参|请求|request(?: body| parameters?)?|body|query|查询参数|headers?|请求头)(?:\s*(?:参数|示例|样例|数据|字段|结果|说明|示例值|参数表|字段表|body|example|fields?|parameters?|params?|json))?\s*(?:[:：|]\s*|(?=\[|\{)|$)/i)
+    const label = fieldSection(line, current.method)
     if (label) {
-      const query = /^(query|查询参数)/i.test(label[1]) || current.method?.toUpperCase() === 'GET' &&
-        /^(请求参数|入参|request parameters?)$/i.test(label[1])
-      section = /^(响应|返回|出参|response|output)/i.test(label[1]) ? 'response' :
-        /^(header|请求头)/i.test(label[1]) ? 'headers' : query ? 'query' : 'body'
-      line = line.slice(label[0].length)
+      section = label.section
+      line = label.rest
     }
     if (current.url && /^[\[{]/.test(line)) {
       // Track the outer JSON boundary even when an inner object closes on its own line.
@@ -153,16 +154,21 @@ function* markdown(text) {
       section = ''
       continue
     }
-    const param = current.url && fieldRow(line)
-    if (param) {
-      const location = section === 'response' ? 'response' : param.where || section
-      const fields = location === 'response' ? current.responseFields :
-        location === 'query' ? current.queryFields : ['header', 'headers'].includes(location) ? current.headers : null
-      if (fields) {
-        if (fields.length >= 256) throw Error('字段表过长，请仅保留需要映射的字段。')
-        fields.push(param)
-        continue
+    if (current.url && line) {
+      let consumed = false
+      for (const part of declarations(line)) {
+        const param = fieldRow(part)
+        if (!param) continue
+        const location = section === 'response' ? 'response' : param.where || section
+        const fields = location === 'response' ? current.responseFields :
+          location === 'query' ? current.queryFields : ['header', 'headers'].includes(location) ? current.headers : null
+        if (fields) {
+          if (fields.length >= 256) throw Error('字段表过长，请仅保留需要映射的字段。')
+          fields.push(param)
+          consumed = true
+        }
       }
+      if (consumed) continue
     }
     const header = headerLines(line)[0]
     if (header && (section === 'headers' || /^(?:authorization|x-api-key|x-access-token)$/i.test(header.key))) {
@@ -221,14 +227,20 @@ function operation(request, schemes, warnings) {
       add('header', string(row.key), 'string', required(string(row.description)))
   }
   const op = { parameters: [...params.values()], security: security(schemes, request, warnings), responses: {} }
+  // A text attachment with no authentication declaration can supplement an
+  // authenticated GET. An explicit "noauth" or unsupported declaration cannot.
+  if (request.responseFields && !op.security.length && !authDeclared(request)) delete op.security
   const json = sample => ({ content: { 'application/json': { schema: sampleSchema(parse(sample)) } } })
   if (body?.trim()) {
     if (method === 'GET') throw Error('GET 不支持请求体，请将参数放在查询区。')
     op.requestBody = json(body)
   }
-  if (response?.trim()) op.responses['200'] = { description: '成功', ...json(response) }
-  else if (request.responseFields?.length) {
-    const schema = tableSchema(request.responseFields, warnings)
+  if (response?.trim() || request.responseFields?.length) {
+    let schema
+    if (response?.trim()) {
+      schema = sampleSchema(parse(response))
+      if (request.responseFields?.length) schema = completeSample(schema, request.responseFields, warnings)
+    } else schema = tableSchema(request.responseFields, warnings)
     op.responses['200'] = { description: '成功', content: { 'application/json': { schema } } }
   } else warnings.add('缺少成功响应样例，请补充含归属字段和业务字段的 JSON。')
   return { method: method.toLowerCase(), path, op }
@@ -268,7 +280,13 @@ export function normalizeDocument(text) {
     if (++count > 500) throw Error('请将文档精简到 500 个操作以内。')
     item[method] = op
   }
-  if (!count) throw Error('未识别到接口。请按 GET /tickets/{id} 这样的格式逐行写出方法和路径，再附 JSON 响应示例。')
+  if (!count) {
+    if (!source && /^(?:请求方式|请求方法|method|(?:GET|POST|PUT|DELETE|PATCH)\s*$)/im.test(text))
+      throw Error('未找到可配对的接口路径。请在方法旁补充路径，例如 GET /tickets/{id}。')
+    if (!source && /^(?:请求地址|接口地址|请求路径|接口路径|endpoint|URL|https?:\/\/|\/\w)/im.test(text))
+      throw Error('接口地址缺少明确的 HTTP 方法。请核对原文并在路径前补充方法，例如 GET /tickets/{id}。')
+    throw Error('未识别到接口。请按 GET /tickets/{id} 这样的格式逐行写出方法和路径，再附 JSON 响应示例。')
+  }
   if (services.size > 1) warnings.add('文档包含多个服务或地址变量，请分别核对服务地址、凭据和跨系统字段映射。')
   const doc = { openapi: '3.0.3', paths, components: { securitySchemes } }
   return { doc, format: source ? 'Postman' : 'Markdown / 文本', warnings: [...warnings] }
