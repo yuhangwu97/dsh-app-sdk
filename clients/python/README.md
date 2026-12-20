@@ -161,7 +161,7 @@ For background tasks, use the Python client and gateway from the same `main` com
 
 ### Conversations, forms, and business cards
 
-Use a gateway with `POST /v1/conversations` enabled. Both clients expose the same six methods and accept optional `request_id=`. Use `await` with `AsyncDshClient`. `list_conversations()` returns recent thread IDs in `threads`. Read, send, answer, cancel, and review return a `ConversationSnapshot` with `thread` and `turns`. Each call sends one request.
+Use a gateway with `POST /v1/conversations` enabled. Both clients expose the same methods and accept optional `request_id=`. Use `await` with `AsyncDshClient`. `list_conversations()` returns recent thread IDs in `threads`. Full-thread read, send, answer, cancel and review return a `ConversationSnapshot` with `thread` and `turns`. Each call sends one request.
 
 ```python
 from uuid import uuid4
@@ -173,10 +173,12 @@ thread, turn_id = "returns-A41", str(uuid4())
 client.send_conversation(thread, "Apply for a refund", turn_id=turn_id)
 ```
 
-After a disconnect or an uncertain write, refresh the original thread with `read_conversation(thread)`. When the user submits the displayed question, validate and send their answers once.
+After a disconnect or an uncertain write, use `read_conversation_turn(thread, turn_id)` under the applicant's session. It returns one matching turn or `None` if the turn was absent from that snapshot. Delivery may still be uncertain. Never automatically resubmit the write. Use `read_conversation(thread)` for the full authorized thread.
+
+A scoped read rejects extra turns or a mismatched ID. Successful send, answer and cancel responses must include the requested turn, and send must echo the original input. A mismatch raises `ClientError` with code `INVALID_RESPONSE`. The [CLI](examples/conversations.py) command `turn THREAD TURN` prints a single turn or JSON `null`. It requires a gateway supporting scoped reads and never falls back to reading the whole thread.
 
 ```python
-snapshot = client.read_conversation(thread)
+turn = client.read_conversation_turn(thread, turn_id)
 
 def submit_form(turn_id, question, user_answers):
     answers = validate_conversation_answers(question, user_answers)

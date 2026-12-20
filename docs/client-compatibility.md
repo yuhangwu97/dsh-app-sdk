@@ -59,6 +59,7 @@ The Go and Python additions in this table target **`main` source only**. The Typ
 | --- | --- | --- | --- | --- |
 | List · 列出会话 | `client.conversations.list()` | `client.ListConversations(ctx)` | `client.list_conversations()` | `await async_client.list_conversations()` |
 | Read · 读取会话 | `client.conversations.read(thread)` | `client.ReadConversation(ctx, thread)` | `client.read_conversation(thread)` | `await async_client.read_conversation(thread)` |
+| Read one turn · 查原单 | `client.conversations.readTurn(thread, turnId)` | `client.ReadConversationTurn(ctx, thread, turnID)` | `client.read_conversation_turn(thread, turn_id)` | `await async_client.read_conversation_turn(thread, turn_id)` |
 | Send · 发起本轮 | `client.conversations.send(thread, input, { turnId })` | `client.SendConversation(ctx, thread, turnID, input)` | `client.send_conversation(thread, input, turn_id=turn_id)` | `await async_client.send_conversation(thread, input, turn_id=turn_id)` |
 | Answer · 提交表单 | `client.conversations.answer(thread, turnId, answers, { questionId })` | `client.AnswerConversation(ctx, thread, turnID, questionID, answers)` | `client.answer_conversation(thread, turn_id, answers, question_id=question_id)` | `await async_client.answer_conversation(thread, turn_id, answers, question_id=question_id)` |
 | Cancel · 请求取消 | `client.conversations.cancel(thread, turnId)` | `client.CancelConversation(ctx, thread, turnID)` | `client.cancel_conversation(thread, turn_id)` | `await async_client.cancel_conversation(thread, turn_id)` |
@@ -66,6 +67,8 @@ The Go and Python additions in this table target **`main` source only**. The Typ
 | Cards opt-in · 请求卡片 | `cards: true` in app-mode `createClient` | `client.WithCards()` returns an opted-in copy | `cards=True` on `Client` | `cards=True` on `AsyncDshClient` |
 
 - Save your turn ID before sending. TypeScript and Python can generate one when omitted. If a write is interrupted or times out, read the original turn with the same authorized identity before acting. Avoid automatic retries and keep session tokens, form answers and private file references out of logs.
+- Upgrade the gateway first. Contract 1.1 adds an optional `turnId` to `read`. The single-turn methods return `null`, `nil` or `None` for a missing turn. This leaves delivery uncertain. They reject mismatched or extra turns and never fall back to a full transcript. Using memory or historical knowledge retains the full history checks.
+- A successful send, answer or cancel snapshot must contain the original turn. Send must also echo its exact input. Treat `INVALID_RESPONSE` as an uncertain outcome and read the original turn. Review continues to return an empty snapshot to the reviewer.
 - Answer only the current `waiting_input` question using its `turn.question.id`. An identical replay of the last accepted answer reads the current snapshot. Changed values or a stale question can return 409. Go offers `question.ValidateAnswers(answers)` and Python offers `validate_conversation_answers(question, answers)` for local checks. The gateway validates each submission. Send option values, string arrays for multiselect, and the string `'true'` for a checked confirmation. Omit an optional unchecked confirmation. Upload files separately and send an opaque reference of up to 256 UTF-16 code units. Recheck access to the referenced file on the host.
 - A form confirmation records user input only. Cancel requests stop eligible work without undoing committed actions.
 - The cards opt-in sends `X-DSH-App-Cards: 1` on `/v1/app` and `/v1/conversations`. A tool-result card requires a matching tool receipt from the same run and the server’s field and display policies. For protected conversations, configure `conversations.authorize` to check both the thread and the resources behind each turn. Restoration also rechecks `cards.*.authorize`. A card supplied by `prepare` alongside a form is display data only.
@@ -167,6 +170,8 @@ The original six operations keep their existing response types and progress call
 **多语言动态表单与卡片**。Go 和 Python 的新增接口仅面向 `main` 源码构建。使用同一源码版本的客户端和网关，并在服务端启用 `conversations`。上方列出 [TypeScript、Go 和 Python 同步及异步的六项调用与卡片开关](#conversations-and-cards)。Go 的 `WithCards()` 返回已启用卡片的客户端副本。宿主进程内的接线见[宿主模型运行时](host-runtime.md#中文说明)。
 
 - 发送前保存 `turnId`。写入超时或断线后，先用同一获权身份回读原轮次，禁止自动重试。日志中避免记录会话令牌、表单答案和私有文件引用。
+- 先升级网关。会话契约 1.1 在 `read` 中增加可选的 `turnId`。指定后只返回目标轮次，仍会复核身份、资源和卡片权限。涉及记忆或历史知识证据时保留整段历史的复验。未查到时 TypeScript、Go、Python 分别返回 `null`、`nil`、`None`，此时原写入结果仍待核实。客户端拒绝错轮和多轮回包，不自动改查全量历史。
+- 发送、答表和取消的成功快照必须含目标轮次，发送时还须匹配输入原文。遇到 `INVALID_RESPONSE` 先核对原单，审批人仍只收到空快照。
 - 仅对当前 `waiting_input` 的 `turn.question.id` 提交答案。同一问题最近一次已接收的答案原样重放只回读进度，改值或使用过期问题可能返回 409。Go 可用 `question.ValidateAnswers(answers)`，Python 可用 `validate_conversation_answers(question, answers)` 做本地预校验，网关仍会校验。选择题传选项值，多选传字符串数组，勾选确认传字符串 `'true'`，未勾选的可选确认字段省略。文件先单独上传，答案只提交最长 256 个 UTF-16 代码单元的不透明引用，宿主在使用前重新校验访问权限。
 - 表单确认仅记录用户输入。取消仅作用于可停止的工作，已提交的业务操作需走原业务流程。
 - 卡片开关在 `/v1/app` 和 `/v1/conversations` 请求中发送 `X-DSH-App-Cards: 1`。工具结果卡片须有同轮真实工具回执，并通过服务端字段筛选和展示授权。受保护的会话需配置 `conversations.authorize`，校验会话和每轮涉及的资源。恢复历史时还会重新检查 `cards.*.authorize`。`prepare` 随表单提供的卡片仅用于展示。

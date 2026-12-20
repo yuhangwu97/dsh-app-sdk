@@ -156,10 +156,11 @@ curl --disable --noproxy '*' --silent --show-error --fail-with-body \
 
 ## 6. 原申请人回读并重启复核
 
-回到申请人终端，以原身份读取同一回合。看到 `completed` 后，记录 `text` 中的 `ARC-…` 和 SHA-256。同步对照 SQLite 的 `runId`、回执、用途、范围和制品字节数。`length(content)` 是实际入库 BLOB 的字节数，应与 `bytes` 和查验卡片一致。
+回到申请人终端，用申请时保存的 `ARCHIVE_TURN` 查该笔原单。下列两条命令使用支持会话契约 1.1 的同版客户端和服务，任选一条或交叉核对。看到 `completed` 后，核对 `receipt.reference`、`receipt.digest` 及 SQLite 中的 `runId`、用途、范围和制品字节数。若返回 `null`，保留原编号排查，不能据此重发。`length(content)` 是实际入库 BLOB 的字节数，应与 `bytes` 和查验卡片一致。
 
 ```sh
-(cd clients/go && go run ./examples/conversations read artifact-archive)
+(cd clients/go && go run ./examples/conversations turn artifact-archive "$ARCHIVE_TURN")
+PYTHONPATH=clients/python python3 clients/python/examples/conversations.py --async turn artifact-archive "$ARCHIVE_TURN"
 ```
 
 ```sh
@@ -171,7 +172,7 @@ WHERE receipt IS NOT NULL
 '
 ```
 
-在服务终端按 `Ctrl+C`，待其退出后，用第 2 节的同一条启动命令重启，继续使用原制品、原 SQLite 和原会话文件。在申请人终端通过 `read -r DSH_APP_URL` 输入重启后打印的地址。再次执行会话 `read` 和 SQLite 查询，核对同一 turn 的状态、`runId`、回执及字节数与重启前一致。
+在服务终端按 `Ctrl+C`，待其退出后，用第 2 节的同一条启动命令重启，继续使用原制品、原 SQLite 和原会话文件。在申请人终端通过 `read -r DSH_APP_URL` 输入重启后打印的地址。再次执行 `turn` 和 SQLite 查询，核对同一轮的状态、`runId`、回执及字节数与重启前一致。
 
 ## 7. 单独演练取消
 

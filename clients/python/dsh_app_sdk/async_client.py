@@ -30,8 +30,10 @@ from ._conversations import (
     ConversationDecision,
     ConversationList,
     ConversationSnapshot,
+    ConversationTurn,
     _conversation_list,
     _conversation_request,
+    _conversation_turn,
 )
 from ._inbox import InboxDecision, InboxItem, InboxPage, InboxView, _inbox_item, _inbox_list
 from ._model_bills import (
@@ -374,6 +376,14 @@ class AsyncDshClient:
         """Refresh the original thread after a disconnect or an uncertain write."""
         return await self._post(
             *_conversation_request("read", thread, cards_enabled=self._cards), request_id=request_id,
+        )
+
+    async def read_conversation_turn(
+        self, thread: str, turn_id: str, *, request_id: str | None = None,
+    ) -> ConversationTurn | None:
+        """Read one turn once. None means the turn was absent, so delivery may still be uncertain."""
+        return await self._post(
+            *_conversation_turn(thread, turn_id, cards_enabled=self._cards), request_id=request_id,
         )
 
     async def send_conversation(

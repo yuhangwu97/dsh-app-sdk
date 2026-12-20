@@ -104,8 +104,23 @@ func (c *Client) ReadConversation(ctx context.Context, thread string) (Conversat
 	return c.conversationSnapshot(ctx, conversationAction{Op: "read", Thread: thread})
 }
 
+// ReadConversationTurn requests only the original turn, without replaying a write.
+// A nil turn and nil error mean the turn was absent from the authorized snapshot.
+// This does not establish whether a previous write took effect.
+func (c *Client) ReadConversationTurn(ctx context.Context, thread, turnID string) (*ConversationTurn, error) {
+	if !conversationTurnID.MatchString(turnID) {
+		clearResponseRequestID(ctx)
+		return nil, &APIError{Code: "INVALID_INPUT"}
+	}
+	snapshot, err := c.conversationSnapshot(ctx, conversationAction{Op: "read", Thread: thread, TurnID: turnID})
+	if err != nil || len(snapshot.Turns) == 0 {
+		return nil, err
+	}
+	return &snapshot.Turns[0], nil
+}
+
 // SendConversation submits one turn with a caller-generated ID. Save that ID
-// before sending and use ReadConversation if the result is uncertain.
+// before sending and use ReadConversationTurn if the result is uncertain.
 func (c *Client) SendConversation(ctx context.Context, thread, turnID, input string) (ConversationSnapshot, error) {
 	return c.conversationSnapshot(ctx, conversationAction{Op: "send", Thread: thread, TurnID: turnID, Input: input})
 }
@@ -155,9 +170,15 @@ func (c *Client) conversationSnapshot(ctx context.Context, action conversationAc
 			if !decodeConversationTurn(fields, c.cards, turn) || seen[turn.ID] {
 				return false
 			}
+			if action.Op == "send" && turn.ID == action.TurnID && turn.Input != action.Input {
+				return false
+			}
 			seen[turn.ID] = true
 		}
-		return true
+		if action.Op == "read" {
+			return action.TurnID == "" || len(turns) == 0 || (len(turns) == 1 && seen[action.TurnID])
+		}
+		return action.Op == "review" || seen[action.TurnID]
 	})
 }
 

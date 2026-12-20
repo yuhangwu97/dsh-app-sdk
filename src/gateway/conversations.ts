@@ -53,7 +53,7 @@ const turnId = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/)
 const input = z.string().max(4096).regex(/\S/).refine(s => !s.trimStart().startsWith('/'))
 const request = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('list') }),
-  z.strictObject({ thread: name, op: z.literal('read') }),
+  z.strictObject({ thread: name, op: z.literal('read'), turnId: turnId.optional() }),
   z.strictObject({ thread: name, op: z.literal('send'), turnId, input }),
   z.strictObject({ thread: name, op: z.literal('answer'), turnId, questionId: z.uuid(), answers: z.unknown() }),
   z.strictObject({ thread: name, op: z.literal('cancel'), turnId }),
@@ -256,7 +256,23 @@ export function conversations(config: ComposedConfig, core: ComposedRuntime, tas
       return response
     }
 
-    if (action.op === 'read') return snapshot()
+    if (action.op === 'read') {
+      if (action.turnId === undefined) return snapshot()
+      const { turns } = await load()
+      const selected = turns.filter(turn => turn.id === action.turnId)
+      if (selected.length > 1) invalidOutput()
+      if (!selected.length) {
+        await check()
+        return { thread, turns: [] }
+      }
+      // Context from other turns can contribute to an answer. Keep the
+      // existing transcript checks for memory and historical knowledge.
+      if (config.memory || historicalSource || turns.some(turn => turn.knowledgeEvidence !== undefined)) {
+        const result = await snapshot(turns)
+        return { thread, turns: result.turns.filter(turn => turn.id === action.turnId) }
+      }
+      return snapshot(selected)
+    }
     const id = action.turnId
     const handle = key + ':' + id
     const { turns, previous } = await load()

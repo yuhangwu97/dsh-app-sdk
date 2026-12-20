@@ -43,6 +43,7 @@ from ._conversations import (
     QuestionOption,
     _conversation_list,
     _conversation_request,
+    _conversation_turn,
     validate_conversation_answers,
 )
 from ._inbox import (
@@ -395,6 +396,14 @@ class Client:
         """Refresh the original thread after a disconnect or an uncertain write."""
         return self._post(
             *_conversation_request("read", thread, cards_enabled=self._cards), request_id=request_id,
+        )
+
+    def read_conversation_turn(
+        self, thread: str, turn_id: str, *, request_id: str | None = None,
+    ) -> ConversationTurn | None:
+        """Read one turn once. None means the turn was absent, so delivery may still be uncertain."""
+        return self._post(
+            *_conversation_turn(thread, turn_id, cards_enabled=self._cards), request_id=request_id,
         )
 
     def send_conversation(

@@ -85,12 +85,19 @@ function projectTurn(raw: unknown, cardsEnabled: boolean): ConversationTurn {
 
 export function conversationMethods(post: Post, cards: boolean) {
   async function request(thread: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<ConversationSnapshot> {
-    if (!identifier(thread) || (body.op !== 'read' && !turnKey(body.turnId))) throw new ClientError('INVALID_INPUT')
+    if (!identifier(thread) || (('turnId' in body || body.op !== 'read') && !turnKey(body.turnId)))
+      throw new ClientError('INVALID_INPUT')
     const data = await post({ thread, ...body }, signal)
     if (!record(data) || 'error' in data || data.thread !== thread || !Array.isArray(data.turns) || data.turns.length > 32) invalid()
     if (body.op === 'review' && data.turns.length !== 0) invalid()
     const turns = data.turns.map(row => projectTurn(row, cards))
     if (new Set(turns.map(t => t.id)).size !== turns.length) invalid()
+    if (body.op === 'read') {
+      if (body.turnId !== undefined && turns.some(turn => turn.id !== body.turnId)) invalid()
+    } else if (body.op !== 'review') {
+      const target = turns.find(turn => turn.id === body.turnId)
+      if (!target || (body.op === 'send' && target.input !== body.input)) invalid()
+    }
     return { thread, turns }
   }
   return {
@@ -103,6 +110,11 @@ export function conversationMethods(post: Post, cards: boolean) {
     },
     read(thread: string, options?: Options) {
       return request(thread, { op: 'read' }, options?.signal)
+    },
+    /** Read one authorized turn. A missing turn is not permission to resend a write. */
+    async readTurn(thread: string, turnId: string, options?: Options): Promise<ConversationTurn | null> {
+      const snapshot = await request(thread, { op: 'read', turnId }, options?.signal)
+      return snapshot.turns[0] ?? null
     },
     async send(thread: string, input: string, options?: Options & { turnId?: string }) {
       if (typeof input !== 'string' || !input.trim() || input.length > 4096 || input.trimStart().startsWith('/'))

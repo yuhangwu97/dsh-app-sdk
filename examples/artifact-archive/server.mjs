@@ -555,10 +555,17 @@ const server = createServer(async (req, res) => {
   res.setHeader('X-DSH-Node', nodeId)
   if (req.url === '/v1/conversations') return app.handler(req, res)
   if (accounting && req.url === '/v1/model-costs') return accounting(req, res)
-  if (req.url !== '/v1/review') return res.writeHead(404).end()
+  const recovery = accounting && req.url === '/v1/model-costs/recovery'
+  if (!recovery && req.url !== '/v1/review') return res.writeHead(404).end()
   if (req.method !== 'GET') return res.writeHead(405, { Allow: 'GET' }).end()
   const authorization = req.headersDistinct.authorization
   const token = authorization?.length === 1 ? /^Bearer +([A-Za-z0-9._~+/-]+=*)$/i.exec(authorization[0])?.[1] : null
+  if (recovery) {
+    if (token && accountant(token)) return json(res, 200, models.meterStatus())
+    return authenticate(token)
+      ? json(res, 403, { error: { code: 'DENIED' } })
+      : json(res, 401, { error: { code: 'UNAUTHORIZED' } })
+  }
   const who = authenticate(token)
   if (!who) return json(res, 401, { error: { code: 'UNAUTHORIZED' } })
   if (!isReviewer(who)) return json(res, 403, { error: { code: 'DENIED' } })
@@ -573,8 +580,13 @@ let stopping = false
 async function stop() {
   if (stopping) return
   stopping = true
-  await Promise.all([new Promise(resolveClose => server.close(resolveClose)), app.close()])
-  await close()
+  const drained = new Promise(resolveClose => server.close(resolveClose))
+  try { await app.close() }
+  finally {
+    await drained
+    try { await models?.close() }
+    finally { await close() }
+  }
 }
 const shutdown = () => stop().catch(() => { process.exitCode = 1 })
 process.once('SIGINT', shutdown)

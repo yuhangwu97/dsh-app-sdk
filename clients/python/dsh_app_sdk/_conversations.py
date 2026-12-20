@@ -406,6 +406,7 @@ def _project_list(data: Any) -> ConversationList:
 
 def _project_snapshot(
     data: Any, *, thread: str, review: bool, cards_enabled: bool,
+    target_id: str | None, sent_input: str | None,
 ) -> ConversationSnapshot:
     if not isinstance(data, dict) or "error" in data or data.get("thread") != thread:
         raise _invalid_response()
@@ -415,6 +416,10 @@ def _project_snapshot(
     turns = [_project_turn(row, cards_enabled) for row in rows]
     if len({turn["id"] for turn in turns}) != len(turns):
         raise _invalid_response()
+    if target_id is not None:
+        target = next((turn for turn in turns if turn["id"] == target_id), None)
+        if target is None or (sent_input is not None and target["input"] != sent_input):
+            raise _invalid_response()
     return {"thread": thread, "turns": turns}
 
 
@@ -457,4 +462,25 @@ def _conversation_request(
         body.update(owner=owner, decision=decision)
     return "conversations", body, None, partial(
         _project_snapshot, thread=thread, review=op == "review", cards_enabled=cards_enabled,
+        target_id=turn_id if op in ("send", "answer", "cancel") else None,
+        sent_input=input if op == "send" else None,
     )
+
+
+def _conversation_turn(
+    thread: str, turn_id: str, *, cards_enabled: bool,
+) -> _ConversationPost[ConversationTurn | None]:
+    if not isinstance(turn_id, str) or not _TURN_ID.fullmatch(turn_id):
+        raise _invalid_input()
+    path, body, callback, project = _conversation_request("read", thread, cards_enabled=cards_enabled)
+    body["turnId"] = turn_id
+
+    def parse(data: Any) -> ConversationTurn | None:
+        turns = project(data)["turns"]
+        if not turns:
+            return None
+        if len(turns) != 1 or turns[0]["id"] != turn_id:
+            raise _invalid_response()
+        return turns[0]
+
+    return path, body, callback, parse

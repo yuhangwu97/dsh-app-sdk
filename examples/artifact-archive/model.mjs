@@ -131,24 +131,58 @@ async function observationJournalConfig(enabled) {
   return { directory, key: Buffer.from(text.slice(0, 64), 'hex') }
 }
 
-async function resumeObservations(recover) {
-  const initial = await recover()
-  if (initial.rejected) throw new ArchiveModelError('unverified_meter_entries')
-  if (initial.recovered) console.info('[archive-meter] acknowledged', initial.recovered)
-  let running = false, unhealthy = false
-  setInterval(async () => {
-    if (running) return
-    running = true
+function observationMonitor() {
+  let timer, running, closed = false
+  let completedAt
+  let snapshot = {
+    status: 'disabled', pending: null, oldestAgeMs: null, recovered: 0, rejected: 0,
+    rejection: { invalid: 0, missing: 0, conflict: 0 },
+    failed: 0, lastAttemptAt: null, lastSuccessAt: null,
+  }
+  async function poll(recover) {
+    const previous = snapshot.status
+    snapshot = { ...snapshot, lastAttemptAt: new Date().toISOString() }
     try {
-      const { recovered, rejected } = await recover()
+      const { recovered, rejected, rejection, pending, oldestAgeMs } = await recover({ details: true })
+      if (!Number.isSafeInteger(pending) || !rejection) throw new ArchiveModelError('meter_unavailable')
+      const status = rejected ? 'rejected' : pending ? 'pending' : 'healthy'
+      completedAt = performance.now()
+      snapshot = {
+        ...snapshot, status, recovered, rejected, rejection, pending, oldestAgeMs,
+        failed: 0, lastSuccessAt: new Date().toISOString(),
+      }
       if (recovered) console.info('[archive-meter] acknowledged', recovered)
-      if (rejected && !unhealthy) console.error('[archive-meter] entries require verification', rejected)
-      unhealthy = rejected > 0
+      if (rejected && previous !== 'rejected') console.error('[archive-meter] entries require verification', rejection)
+      if (status === 'healthy' && ['unavailable', 'rejected'].includes(previous))
+        console.info('[archive-meter] recovery resumed')
     } catch {
-      if (!unhealthy) console.error('[archive-meter] recovery pending')
-      unhealthy = true
-    } finally { running = false }
-  }, 2000).unref()
+      snapshot = { ...snapshot, status: 'unavailable', failed: snapshot.failed + 1 }
+      if (previous !== 'unavailable') console.error('[archive-meter] recovery pending')
+    }
+  }
+  return {
+    read() {
+      // A hung scan skips all subsequent ticks without producing an error.
+      const stale = completedAt !== undefined && performance.now() - completedAt > 30_000
+      return { ...snapshot, stale, status: stale ? 'unavailable' : snapshot.status, rejection: { ...snapshot.rejection } }
+    },
+    async start(recover) {
+      if (running || timer) throw new ArchiveModelError('already_connected')
+      function tick() {
+        if (!closed && !running) running = poll(recover).finally(() => { running = undefined })
+        return running
+      }
+      await tick()
+      if (closed || snapshot.status === 'unavailable') throw new ArchiveModelError('meter_unavailable')
+      if (snapshot.rejected) throw new ArchiveModelError('unverified_meter_entries')
+      timer = setInterval(tick, 2000).unref()
+    },
+    async close() {
+      closed = true
+      clearInterval(timer)
+      await running
+    },
+  }
 }
 
 // Only host operators select the source. Never use an attachment or client digest here.
@@ -190,6 +224,7 @@ export async function createArchiveModels() {
   catch { throw new ArchiveModelError('invalid_routes_config') }
 
   let ledger, budgetMeter, store
+  const monitor = observationMonitor()
   const nodeId = 'archive-assessment'
   const revision = 1
   const meterKey = turnId => 'artifact-archive.meter.v1.' + turnId
@@ -201,6 +236,8 @@ export async function createArchiveModels() {
   }
 
   return {
+    meterStatus: monitor.read,
+    close: monitor.close,
     async connect(checkpoints, pool, formal = false) {
       if (formal && (!pool || !ledgerPeriod)) throw new ArchiveModelError('missing_ledger_period')
       if (store) throw new ArchiveModelError('already_connected')
@@ -218,7 +255,7 @@ export async function createArchiveModels() {
           ...settings, pool, observationJournal, settlement: formal ? await settlementConfig() : undefined,
         }) : createModelLedger({ ...settings, store: checkpoints })
       }
-      if (ledger?.recoverObservations) await resumeObservations(ledger.recoverObservations)
+      if (ledger?.recoverObservations) await monitor.start(ledger.recoverObservations)
       if (ledger) for (const provider of ledger.providers) providers.set(provider.id, provider)
       store = checkpoints
     },

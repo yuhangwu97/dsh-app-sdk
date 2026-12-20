@@ -11,6 +11,8 @@ import { modelCostValidation as fields } from './budget.js'
 export type ObservationJournalConfig = Readonly<{ directory: string; key: Buffer }>
 const record = z.strictObject({ charge: fields.label, observation: fields.observation })
 type Record = z.infer<typeof record>
+type Candidate = { path: string; value: Record; modified: number }
+const batchSize = 64
 const maxBytes = 8192
 const flags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
 
@@ -81,44 +83,102 @@ export function observationJournal<T>(options: ObservationJournalConfig, scope: 
         offset += bytesRead
       }
       if (!timingSafeEqual(mac(bytes), Buffer.from(tag, 'hex'))) throw new AppError('INVALID_INPUT')
-      return record.parse(JSON.parse(bytes.toString('utf8')))
+      return { path, value: record.parse(JSON.parse(bytes.toString('utf8'))), modified: stat.mtimeMs }
     } finally { await file.close() }
   }
 
   async function acknowledge(path: string) {
     // A second worker or a crash can leave an already committed entry visible.
     // The SQL row lock makes re-observation of identical evidence harmless.
-    try { await unlink(path) }
+    try { await unlink(path); return true }
     catch (error) {
       if (!missing(error)) throw new AppError('RUNTIME_FAILED', 'Model observation cleanup failed')
+      return false
     }
   }
 
-  async function recover() {
+  async function* entries() {
     await ready()
-    let recovered = 0, rejected = 0
     for await (const file of await opendir(directory)) {
       if (!file.name.startsWith(prefix)) continue
       const tag = file.name.slice(prefix.length).match(/^([0-9a-f]{64})\.json$/)?.[1]
-      if (!tag) continue
       const path = join(directory, file.name)
-      let pending: Record | undefined
-      try { pending = await read(path, tag) }
-      catch (error) {
-        if (!missing(error)) rejected++
+      let candidate: Candidate | undefined
+      try {
+        if (!tag) throw new AppError('INVALID_INPUT')
+        candidate = await read(path, tag)
+      } catch (error) {
+        if (missing(error)) continue
+        // Invalid names and unverifiable records still count. A peer may
+        // have removed the entry while we were reading it.
+        let modified: number
+        try { modified = (await lstat(path)).mtimeMs }
+        catch (error) {
+          if (missing(error)) continue
+          throw new AppError('RUNTIME_FAILED')
+        }
+        yield { path, value: null, modified }
         continue
       }
-      if (!pending) continue
-      try { await apply(pending.charge, pending.observation) }
-      catch (error) {
-        if (!(error instanceof AppError && ['MISSING_RECEIPT', 'REVISION_CONFLICT'].includes(error.code))) throw error
-        rejected++
-        continue
-      }
-      await acknowledge(path)
-      if (++recovered >= 64) break
+      if (candidate) yield candidate
     }
-    return { recovered, rejected }
+  }
+
+  // The host must stop the original worker before confirming interruption.
+  // Check the full scope outside the SQL transaction, including deferred files.
+  async function assertNoEvidence(charge: string) {
+    for await (const { value } of entries()) {
+      if (!value) throw new AppError('INSUFFICIENT_EVIDENCE')
+      if (value.charge === charge) throw new AppError('REVISION_CONFLICT')
+    }
+  }
+
+  let cursor = ''
+  function recover(): Promise<{ recovered: number; rejected: number }>
+  function recover(options: { details: true }): Promise<{
+    recovered: number; rejected: number; pending: number; oldestAgeMs: number | null
+    rejection: { invalid: number; missing: number; conflict: number }
+  }>
+  async function recover(options?: { details: true }) {
+    const rejection = { invalid: 0, missing: 0, conflict: 0 }
+    let recovered = 0, pending = 0, oldest = Infinity
+    function retain(modified: number) {
+      pending++
+      oldest = Math.min(oldest, modified)
+    }
+    // Directory order is unspecified. Keep only one bounded batch sorted
+    // after the cursor, wrapping once. A persistent conflict consumes a SQL
+    // attempt but cannot monopolise the next batch.
+    const batch: Candidate[] = []
+    const after = cursor
+    for await (const entry of entries()) {
+      if (!entry.value) {
+        rejection.invalid++
+        retain(entry.modified)
+        continue
+      }
+      const ahead = entry.path > after
+      const index = batch.findIndex(item =>
+        (item.path > after) === ahead ? entry.path < item.path : ahead)
+      if (index === -1) batch.push(entry)
+      else batch.splice(index, 0, entry)
+      if (batch.length > batchSize) retain(batch.pop()!.modified)
+    }
+    for (const { path, value, modified } of batch) {
+      cursor = path
+      try { await apply(value.charge, value.observation) }
+      catch (error) {
+        if (error instanceof AppError && error.code === 'MISSING_RECEIPT') rejection.missing++
+        else if (error instanceof AppError && error.code === 'REVISION_CONFLICT') rejection.conflict++
+        else throw error
+        retain(modified)
+        continue
+      }
+      if (await acknowledge(path)) recovered++
+    }
+    const rejected = rejection.invalid + rejection.missing + rejection.conflict
+    const oldestAgeMs = pending ? Math.max(0, Math.floor(Date.now() - oldest)) : null
+    return { recovered, rejected, ...(options?.details && { pending, oldestAgeMs, rejection }) }
   }
 
   async function observe(charge: string, observation: Record['observation']) {
@@ -154,5 +214,5 @@ export function observationJournal<T>(options: ObservationJournalConfig, scope: 
     } finally { clearTimeout(timer) }
   }
 
-  return { ready, observe, recover }
+  return { ready, observe, recover, assertNoEvidence }
 }

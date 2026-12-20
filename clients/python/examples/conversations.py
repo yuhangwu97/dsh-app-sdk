@@ -16,20 +16,22 @@ from dsh_app_sdk import (
     ConversationDecision,
     ConversationList,
     ConversationSnapshot,
+    ConversationTurn,
     validate_conversation_answers,
 )
 
 USAGE = (
     "Usage: PYTHONPATH=clients/python python3 clients/python/examples/conversations.py "
     "[--cards] [--async] COMMAND\n"
-    "  list | read THREAD | send THREAD TURN INPUT | answer THREAD TURN QUESTION_ID\n"
+    "  list | read THREAD | turn THREAD TURN | send THREAD TURN INPUT | answer THREAD TURN QUESTION_ID\n"
     "  review THREAD TURN OWNER DECISION | cancel THREAD TURN\n"
     "Set DSH_APP_URL and DSH_APP_SESSION. For answer, provide one UTF-8 JSON object (up to 2 MiB) "
     "on stdin, then EOF."
 )
 MAX_ANSWER_BYTES = 2 * 1024 * 1024
-ARGUMENT_COUNTS = {"list": 0, "read": 1, "send": 3, "answer": 3, "review": 4, "cancel": 2}
+ARGUMENT_COUNTS = {"list": 0, "read": 1, "turn": 2, "send": 3, "answer": 3, "review": 4, "cancel": 2}
 Result = TypeVar("Result")
+CommandResult = ConversationList | ConversationSnapshot | ConversationTurn | None
 
 
 class CommandError(Exception):
@@ -76,14 +78,14 @@ async def sdk_result(result: Result | Awaitable[Result]) -> Result:
     return result
 
 
-async def execute(
-    client: Client | AsyncDshClient, args: list[str],
-) -> ConversationList | ConversationSnapshot:
+async def execute(client: Client | AsyncDshClient, args: list[str]) -> CommandResult:
     match args:
         case ["list"]:
             return await sdk_result(client.list_conversations())
         case ["read", thread]:
             return await sdk_result(client.read_conversation(thread))
+        case ["turn", thread, turn_id]:
+            return await sdk_result(client.read_conversation_turn(thread, turn_id))
         case ["send", thread, turn_id, text]:
             return await sdk_result(client.send_conversation(thread, text, turn_id=turn_id))
         case ["answer", thread, turn_id, question_id]:
@@ -115,7 +117,7 @@ async def execute(
     raise CommandError("INVALID_USAGE")
 
 
-async def run(args: list[str], *, cards: bool, use_async: bool) -> ConversationList | ConversationSnapshot:
+async def run(args: list[str], *, cards: bool, use_async: bool) -> CommandResult:
     url, session = os.environ.get("DSH_APP_URL"), os.environ.get("DSH_APP_SESSION")
     if not url or not session:
         raise CommandError("MISSING_CONFIGURATION")

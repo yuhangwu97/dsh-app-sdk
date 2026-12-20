@@ -124,7 +124,9 @@ To keep paging, set `filter.Cursor = page.Cursor` and pass the same view and lim
 
 ### Conversations, forms, and cards
 
-Available from `main` source only. Build the client and gateway from the same commit and opt in to `conversations` on the host's preset app. Generate and save a unique `turnID` before calling `SendConversation(ctx, thread, turnID, input)`. After a disconnect or conflict, use `ReadConversation` with the original thread and locate that turn by ID. Avoid automatically resending writes. [Conversation HTTP contract](../../docs/conversations.openapi.json)
+Available from `main` source only. Build the client and gateway from the same commit and opt in to `conversations` on the host's preset app. Generate and save a unique `turnID` before calling `SendConversation(ctx, thread, turnID, input)`. After a disconnect or conflict, use `ReadConversationTurn(ctx, thread, turnID)` under the applicant's session. It makes one scoped read. A `nil` turn with a `nil` error means the turn was absent from that snapshot. Delivery may still be uncertain. Never automatically resend the write. [Conversation HTTP contract](../../docs/conversations.openapi.json)
+
+Use `ReadConversation(ctx, thread)` for the full authorized thread. A scoped read rejects extra turns or a mismatched ID. Successful send, answer and cancel responses must include the requested turn, and send must echo the original input. A mismatch returns `INVALID_RESPONSE`. The [CLI](examples/conversations/main.go) command `turn THREAD TURN` prints a single turn or JSON `null`. It requires a gateway supporting scoped reads and never falls back to reading the whole thread.
 
 Use `ListConversations(ctx)` to find recent threads visible to the current user and `CancelConversation(ctx, thread, turnID)` to request cancellation of an existing turn.
 
@@ -134,21 +136,18 @@ In this example, `answers` is a `dshapp.ConversationAnswers` from the user's con
 
 ```go
 chat := client.WithCards()
-snapshot, err := chat.ReadConversation(ctx, thread)
+turn, err := chat.ReadConversationTurn(ctx, thread, turnID)
 if err != nil {
     return err
 }
-for _, turn := range snapshot.Turns {
-    if turn.ID != turnID || turn.Question == nil || turn.Question.ID != questionID {
-        continue
-    }
-    if err := turn.Question.ValidateAnswers(answers); err != nil {
-        return err
-    }
-    _, err := chat.AnswerConversation(ctx, thread, turn.ID, questionID, answers)
+if turn == nil || turn.Question == nil || turn.Question.ID != questionID {
+    return errors.New("refresh the conversation and ask the user to confirm the latest question")
+}
+if err := turn.Question.ValidateAnswers(answers); err != nil {
     return err
 }
-return errors.New("refresh the conversation and ask the user to confirm the latest question")
+_, err = chat.AnswerConversation(ctx, thread, turn.ID, questionID, answers)
+return err
 ```
 
 The gateway validates the active question on submission. Omit empty optional fields, use string slices for multiple selections, and send authorized attachment references for file fields. An authorized reviewer uses a separate session and submits their confirmed `decision` with `reviewer.ReviewConversation(ctx, thread, turnID, applicantID, decision)`. A successful review returns an empty turn list. The applicant reads the original thread under their own session for the outcome.

@@ -199,8 +199,18 @@ export function createPostgresModelCostAccount({ tenant, period, pool, settlemen
 
   const journal = config === undefined ? undefined : observationJournal(config,
     JSON.stringify([tenant, period, marker]), (id, observation) => observe(id, observation, true))
-  const observeModel: Account['observeModel'] = (id, input) =>
-    journal && input !== 'interrupted' ? journal.observe(id, input) : observe(id, input)
+  const observeModel: Account['observeModel'] = async (id, input) => {
+    if (!journal) return observe(id, input)
+    if (input !== 'interrupted') return journal.observe(id, input)
+    const row = await session(false, c => receipt(c, id, false))
+    if (!row?.call) throw new AppError('MISSING_RECEIPT')
+    if (row.call.interruptedAt) return row
+    if (row.call.observation !== undefined) throw new AppError('REVISION_CONFLICT')
+    // No SQL locks while reading the journal. observe rechecks under FOR
+    // UPDATE if another host completes recovery before the interruption.
+    await journal.assertNoEvidence(id)
+    return observe(id, input)
+  }
 
   async function reconcile(c: PostgresConnection, id: string, bill: Parameters<Account['reconcileModel']>[1]) {
     const { billId, billed, providerRequestId } = validate(fields.modelBill, bill)

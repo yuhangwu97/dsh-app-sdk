@@ -16,14 +16,14 @@ import (
 )
 
 const usage = "Usage: go run ./examples/conversations [--cards] COMMAND\n" +
-	"  list | read THREAD | send THREAD TURN INPUT | answer THREAD TURN QUESTION_ID\n" +
+	"  list | read THREAD | turn THREAD TURN | send THREAD TURN INPUT | answer THREAD TURN QUESTION_ID\n" +
 	"  review THREAD TURN OWNER DECISION | cancel THREAD TURN\n" +
 	"Set DSH_APP_URL and DSH_APP_SESSION. For answer, provide one UTF-8 JSON object (up to 2 MiB) on stdin, then EOF."
 
 const maxAnswerBytes = 2 * 1024 * 1024
 
 var argumentCounts = map[string]int{
-	"list": 0, "read": 1, "send": 3, "answer": 3, "review": 4, "cancel": 2,
+	"list": 0, "read": 1, "turn": 2, "send": 3, "answer": 3, "review": 4, "cancel": 2,
 }
 
 type commandError string
@@ -102,6 +102,8 @@ func execute(ctx context.Context, client *dshapp.Client, args []string) (any, er
 		return client.ListConversations(ctx)
 	case "read":
 		return client.ReadConversation(ctx, args[1])
+	case "turn":
+		return client.ReadConversationTurn(ctx, args[1], args[2])
 	case "send":
 		return client.SendConversation(ctx, args[1], args[2], args[3])
 	case "answer":

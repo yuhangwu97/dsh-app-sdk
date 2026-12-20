@@ -3,7 +3,7 @@
   "info": {
     "title": "DSH application conversations",
     "version": "0.11.0",
-    "x-dsh-contract-version": "1.0.0",
+    "x-dsh-contract-version": "1.1.0",
     "description": "An opt-in preset app handler. The HTTP contract version is independent of the package version. Thread access is scoped to the authenticated tenant and user."
   },
   "security": [{"bearerSession": []}],
@@ -36,6 +36,7 @@
               "examples": {
                 "list": {"value":{"op":"list"}},
                 "read": {"value":{"op":"read","thread":"returns-A41"}},
+                "readTurn": {"value":{"op":"read","thread":"returns-A41","turnId":"turn-1"}},
                 "send": {"value":{"op":"send","thread":"returns-A41","turnId":"turn-1","input":"Apply for a refund"}},
                 "answer": {"value":{"op":"answer","thread":"returns-A41","turnId":"turn-1","questionId":"7719fea3-128d-49db-bb08-8c46dcc686ed","answers":{"reason":"damaged","confirm":"true"}}},
                 "cancel": {"value":{"op":"cancel","thread":"returns-A41","turnId":"turn-1"}},
@@ -47,7 +48,7 @@
         },
         "responses": {
           "200": {
-            "description": "List returns only recent thread IDs. Other operations return a snapshot. A successful review always returns an empty turns array. The applicant can read the authorized status and available metadata under their own session. That read performs no dispatch or downstream receipt lookup.",
+            "description": "List returns only recent thread IDs. Other operations return a snapshot. A successful review always returns an empty turns array. Send, answer and cancel include the requested turn, and send preserves its exact input. The applicant can read the authorized status and available metadata under their own session. That read performs no dispatch or downstream receipt lookup.",
             "headers": {"X-Request-Id":{"schema":{"type":"string"}}},
             "content": {"application/json":{"schema":{"oneOf":[
               {"$ref":"#/components/schemas/ConversationList"},
@@ -75,8 +76,9 @@
         "properties":{"op":{"const":"list"}}
       },
       "Read": {
+        "description": "Omit turnId for the whole thread. With turnId (contract 1.1), turns contains the single requested turn or is empty if it was not found. An empty result does not guarantee that a prior write was never accepted. Do not automatically resend.",
         "type":"object","additionalProperties":false,"required":["op","thread"],
-        "properties":{"op":{"const":"read"},"thread":{"$ref":"#/components/schemas/Identifier"}}
+        "properties":{"op":{"const":"read"},"thread":{"$ref":"#/components/schemas/Identifier"},"turnId":{"$ref":"#/components/schemas/TurnId"}}
       },
       "Send": {
         "description": "Choose a unique turnId before dispatch. Concurrent sends with the same turnId and input read the existing turn. Reuse with different input conflicts.",
