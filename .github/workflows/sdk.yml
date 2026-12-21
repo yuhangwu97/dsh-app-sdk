@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -21,8 +25,15 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check console JavaScript syntax
+        run: |
+          for f in apps/console/*.js; do
+            node --check "$f"
+          done
       - run: npm run check:layers
       - run: npm test
+      - name: Audit the SDK surface
+        run: node scripts/audit-surface.mjs | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run offline enterprise checks and industry scenarios
         run: |
           node dist/cli.js verify --enterprise --json --output "$RUNNER_TEMP/enterprise-report"
@@ -36,3 +47,24 @@ jobs:
         run: DSH_TEST_LOCAL_OAUTH=1 bash scripts/check-postgres.sh
       - name: Install and exercise the packed SDK and generated applications
         run: npm run test:pack
+  clients:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: clients/go/go.mod
+          cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run build:core
+      - run: node scripts/clients.mjs
