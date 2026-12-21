@@ -4,6 +4,7 @@ import { resolve, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { AppError } from '../../contracts/errors.js'
 import { manifest, type Entry } from '../../contracts/plugin.js'
+import { SDK_MINIMAL_BUNDLE } from '../../runtime/dsh-adapter/index.js'
 import { resolvePlugins } from '../../runtime/plugin-loader.js'
 
 const descriptions: Record<string, string> = {
@@ -56,7 +57,7 @@ export async function profileEntries(directory: string | URL) {
     const bundles = metadata.dsh?.profile?.bundles
     if (
       !Array.isArray(bundles) ||
-      bundles[0] !== '@deepseek-ai/dsh-sdk-minimal' ||
+      bundles[0] !== SDK_MINIMAL_BUNDLE ||
       bundles.length < 2
     )
       throw Error()

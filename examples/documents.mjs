@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
-import { importDocument, markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { importDocument } from '@yuhangwu97/dsh-app-sdk/knowledge'
 
 // With no arguments, build a tiny Word file in memory for an offline demonstration.
 async function sample() {

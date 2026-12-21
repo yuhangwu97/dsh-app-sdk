@@ -2,7 +2,7 @@ import { open } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { AppError } from '../../contracts/errors.js'
-import { requireDsh } from '../../runtime/dsh-dependencies.js'
+import { loadDshPluginMarketIndex } from '../../runtime/dsh-adapter/index.js'
 import { searchPlugins } from './catalog.js'
 
 export interface MarketMatch {
@@ -51,9 +51,7 @@ export async function localJson(file: string | URL, maxBytes: number) {
 }
 
 export async function marketSnapshot(file: string | URL, terms: string[] = [], limit = Infinity) {
-  const { parseMarketIndex } = requireDsh<typeof import('@deepseek-ai/dsh-plugin-market-index')>(
-    '@deepseek-ai/dsh-plugin-market-index',
-  )
+  const { parseMarketIndex } = loadDshPluginMarketIndex()
   try {
     const { data, url } = await localJson(file, 32 * 1024 * 1024)
     const index = parseMarketIndex(data, url.href)

@@ -10,7 +10,7 @@
  * Guards enforced:
  *   - runtime/type circular dependencies and layer/entrypoint boundaries
  *   - src/index.ts must not import tooling/** or knowledge/adapters/postgres*
- *   - @deepseek-ai/* bare imports only from runtime/**, tooling/**, and native.ts
+ *   - @deepseek-ai/* bare imports only from runtime/dsh-adapter/** and native.ts
  *   - intra-layer isolation rules (runner isolation, knowledge sync/ingestion)
  *
  * Exit codes:
@@ -49,9 +49,10 @@ const PROMISE_METHODS = new Set(['then', 'catch', 'finally'])
  *   - src/cli.ts     -> tooling only (never imported)
  *
  * Upstream package boundary:
- *   - `@deepseek-ai/*` bare imports are only allowed from runtime/**, tooling/**,
- *     and the native root entrypoint (src/native.ts). All other layers and root
- *     entrypoints must remain free of upstream DeepSeek Harness packages.
+ *   - `@deepseek-ai/*` bare imports are only allowed from runtime/dsh-adapter/**
+ *     and the native root entrypoint (src/native.ts). Runtime and tooling code
+ *     must go through adapter wrappers; every other layer and root entrypoint
+ *     must remain free of upstream DeepSeek Harness packages.
  */
 export const DEFAULT_LAYER_CONFIG = {
   /** Directory-based layers (first path segment under src/). */
@@ -186,9 +187,9 @@ export const DEFAULT_LAYER_CONFIG = {
   deepseekImports: {
     id: 'deepseek-ai-import-boundary',
     description:
-      '@deepseek-ai/* bare imports are allowed only from runtime/**, tooling/**, and root entrypoint native.ts',
+      '@deepseek-ai/* bare imports are allowed only from runtime/dsh-adapter/** and root entrypoint native.ts',
     specifierPrefix: '@deepseek-ai/',
-    allowedFrom: ['runtime/', 'tooling/', 'native.ts'],
+    allowedFrom: ['runtime/dsh-adapter/', 'native.ts'],
   },
 }
 
@@ -1339,7 +1340,7 @@ function parseArgs(argv) {
       console.log('')
       console.log('Checks layer boundaries, entrypoints, circular imports, and guard rules:')
       console.log('  - src/index.ts must not import tooling/** or knowledge/adapters/postgres*')
-      console.log('  - @deepseek-ai/* bare imports only from runtime/**, tooling/**, and native.ts')
+      console.log('  - @deepseek-ai/* bare imports only from runtime/dsh-adapter/** and native.ts')
       console.log('  - intra-layer guards (runner isolation, knowledge sync/ingestion adapters)')
       console.log('Exit code 0 when all checks pass, 1 otherwise.')
       process.exit(0)

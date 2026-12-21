@@ -5,11 +5,15 @@ import {
   createAgent,
   createAgentTeam,
   createMemory,
-  createTenantGateway,
-  estimateTokenCost,
   tool,
   z,
 } from '@yuhangwu97/dsh-app-sdk'
+import {
+  createTenantGateway,
+} from '@yuhangwu97/dsh-app-sdk/gateway'
+import {
+  estimateTokenCost,
+} from '@yuhangwu97/dsh-app-sdk/governance'
 import { scripted } from '@yuhangwu97/dsh-app-sdk/testing'
 
 const who = { tenant: 'blue', user: 'alice' }

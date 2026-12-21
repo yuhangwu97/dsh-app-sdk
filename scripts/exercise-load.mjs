@@ -1,7 +1,8 @@
 // Rehearsal only. Never contacts a configured gateway or uses enterprise credentials.
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { createHttpHandler, createTenantGateway, textKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { textKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { createHttpHandler, createTenantGateway } from '@yuhangwu97/dsh-app-sdk/gateway'
 import { exerciseLocalLoad } from '../dist/tooling/enterprise/production-reliability.js'
 
 const seconds = Number(process.argv[2] ?? 300)

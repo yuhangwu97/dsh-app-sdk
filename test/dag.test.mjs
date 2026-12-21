@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { setImmediate } from 'node:timers/promises'
-import { AppError, DagError, dag } from '@yuhangwu97/dsh-app-sdk'
+import { AppError } from '@yuhangwu97/dsh-app-sdk'
+import { DagError, dag } from '@yuhangwu97/dsh-app-sdk/orchestration'
 
 const who = { tenant: 'shop', user: 'lin' }
 const retry = { idempotentRead: true, on: ['TENANT_BUSY'], maxAttempts: 2, delayMs: 1 }

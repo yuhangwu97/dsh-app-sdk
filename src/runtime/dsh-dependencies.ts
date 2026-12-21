@@ -1,27 +1,5 @@
-import { createRequire } from 'node:module'
-import { AppError } from '../contracts/errors.js'
-
-const require = createRequire(import.meta.url)
-
-export function dshNotConfigured() {
-  return new AppError('NOT_CONFIGURED', 'Install the full SDK with DSH dependencies')
-}
-
-export function isMissingDshDependency(error: unknown): boolean {
-  if (!(error instanceof Error)) return false
-  const { code } = error as NodeJS.ErrnoException
-  return (
-    (code === 'MODULE_NOT_FOUND' || code === 'ERR_MODULE_NOT_FOUND') &&
-    /^Cannot find (?:module|package) '@deepseek-ai\//.test(error.message)
-  )
-}
-
-// Node >=24.9 can require the pinned packages' synchronous ESM exports.
-export function requireDsh<T>(specifier: string): T {
-  try {
-    return require(specifier)
-  } catch (error) {
-    if (isMissingDshDependency(error)) throw dshNotConfigured()
-    throw new AppError('RUNTIME_FAILED', 'Cannot load DSH dependencies')
-  }
-}
+/**
+ * Compatibility re-export. Upstream DSH package names now live only in
+ * `runtime/dsh-adapter/**`; new callers should import from there directly.
+ */
+export { dshNotConfigured, isMissingDshDependency, requireDsh } from './dsh-adapter/dependencies.js'

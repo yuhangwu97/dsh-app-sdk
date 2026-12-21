@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createTenantGateway } from '@yuhangwu97/dsh-app-sdk'
+import { createTenantGateway } from '@yuhangwu97/dsh-app-sdk/gateway'
 import { postgresKnowledge } from '@yuhangwu97/dsh-app-sdk/postgres'
 import { withDatabase } from './database.mjs'
 

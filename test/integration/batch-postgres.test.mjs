@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createSyncBatches } from '@yuhangwu97/dsh-app-sdk'
+import { createSyncBatches } from '@yuhangwu97/dsh-app-sdk/knowledge'
 import { postgresCheckpointStore, postgresKnowledge } from '@yuhangwu97/dsh-app-sdk/postgres'
 import { withDatabase } from './database.mjs'
 

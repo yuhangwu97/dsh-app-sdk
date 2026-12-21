@@ -21,7 +21,7 @@ const getOrder = tool({
   execute: () => ({ elapsed: 3 }),
 })
 
-const app = createApp({
+const app = await createApp({
   tenant,
   instructions: '结合本人订单和政策回答，不能承诺实际退款。',
   authenticate: token => token === session ? { tenant, user: 'lin' } : null,
@@ -40,8 +40,8 @@ const app = createApp({
 })
 
 if (structured) {
-  const result = await app.generate({
-    session, input: question, thread,
+  const result = await app.generate(session, question, {
+    thread,
     output: z.strictObject({ eligible: z.boolean(), daysLeft: z.int().nonnegative() }),
   })
   console.log(result.data, result.citations)

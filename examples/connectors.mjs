@@ -1,6 +1,7 @@
 // Uses a local stand-in for the enterprise service. No network or credentials.
 import assert from 'node:assert/strict'
-import { readConnector, z } from '@yuhangwu97/dsh-app-sdk'
+import { z } from '@yuhangwu97/dsh-app-sdk'
+import { readConnector } from '@yuhangwu97/dsh-app-sdk/connectors'
 
 const principal = { tenant: 'shop', user: 'kai' }
 const context = { principal, signal: new AbortController().signal }

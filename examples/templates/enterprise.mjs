@@ -2,8 +2,15 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import {
-  createHttpHandler, createTenantGateway, markdownKnowledge, syncKnowledge,
+  markdownKnowledge,
 } from '@yuhangwu97/dsh-app-sdk'
+import {
+  createHttpHandler,
+  createTenantGateway,
+} from '@yuhangwu97/dsh-app-sdk/gateway'
+import {
+  syncKnowledge,
+} from '@yuhangwu97/dsh-app-sdk/knowledge'
 import { businessCapabilities } from './business.mjs'
 
 const env = process.env

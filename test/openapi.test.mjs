@@ -4,11 +4,15 @@ import { once } from 'node:events'
 import { createServer } from 'node:http'
 import {
   AppError,
+  markdownKnowledge,
+} from '@yuhangwu97/dsh-app-sdk'
+import {
   createHttpHandler,
   createTenantGateway,
-  markdownKnowledge,
+} from '@yuhangwu97/dsh-app-sdk/gateway'
+import {
   SyncConflictError,
-} from '@yuhangwu97/dsh-app-sdk'
+} from '@yuhangwu97/dsh-app-sdk/knowledge'
 import api from '../docs/openapi.json' with { type: 'json' }
 
 const json = 'application/json'

@@ -1,6 +1,7 @@
 // Compare per-run overhead with fixed local answers. No external model or network service.
 import assert from 'node:assert/strict'
-import { createAgent, createTenantGateway } from '../dist/index.js'
+import { createAgent } from '../dist/index.js'
+import { createTenantGateway } from '../dist/gateway/index.js'
 
 const principal = { tenant: 'demo', user: 'reader' }
 const config = { model: { script: () => 'ok' } }

@@ -1,6 +1,6 @@
 import { parse } from 'yaml'
 import { z } from 'zod'
-import { requireDsh } from '../../runtime/dsh-dependencies.js'
+import { loadDshPluginMarketIndex } from '../../runtime/dsh-adapter/index.js'
 import { searchPlugins } from '../plugins/catalog.js'
 import { AppError } from '../../contracts/errors.js'
 import { inspectConnectorApi, previewMappedRecord } from '../../connectors/index.js'
@@ -99,8 +99,7 @@ export function designConnector(method: string, input: unknown) {
       if (!document) return { plugins: catalog.map(p => ({ name: p.package, version: p.version,
         summary: p.summary || p.tools.join('、'), catalogId: p.id })) }
       // Reuse DSH format 1, never fetch a supplied URL or trust a bundle's self-asserted identity.
-      const { parseMarketIndex } = requireDsh<typeof import('@deepseek-ai/dsh-plugin-market-index')>(
-        '@deepseek-ai/dsh-plugin-market-index')
+      const { parseMarketIndex } = loadDshPluginMarketIndex()
       const index = parseMarketIndex(JSON.parse(document), 'https://example.invalid/index.json')
       if (index.plugins.length > 2000) throw new AppError('QUOTA_EXCEEDED')
       const plugins = index.plugins.map(p => {

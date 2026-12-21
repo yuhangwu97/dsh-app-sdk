@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { dag, estimateTokenCost } from '@yuhangwu97/dsh-app-sdk'
+import { dag } from '@yuhangwu97/dsh-app-sdk/orchestration'
+import { estimateTokenCost } from '@yuhangwu97/dsh-app-sdk/governance'
 import { createSupportGateway } from './server.mjs'
 
 // The demo uses the same scripted models and two DSH plugins as the loopback server.

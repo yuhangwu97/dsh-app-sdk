@@ -7,7 +7,7 @@ const tenant = 'school'
 const policy = '退课申请须在开课前两个工作日提交。'
 const knowledge = markdownKnowledge()
 knowledge.upsert({ tenant, id: 'courses', revision: '1', readers: ['student'], markdown: policy })
-const app = createApp({
+const app = await createApp({
   mode: 'ask', tenant, knowledge,
   authenticate: session => session === 'local-demo' ? { tenant, user: 'student' } : null,
   model: { script: () => JSON.stringify({ answer: policy, citations: [1] }) },

@@ -1,5 +1,6 @@
 // Explicit read against a host-configured service. Never print provider responses or inputs.
-import { AppError, difyKnowledge, ragDocumentId, ragflowKnowledge } from '../dist/index.js'
+import { AppError } from '../dist/index.js'
+import { difyKnowledge, ragDocumentId, ragflowKnowledge } from '../dist/knowledge/index.js'
 
 const required = [
   'DSH_RAG_PROVIDER',

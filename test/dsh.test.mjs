@@ -122,7 +122,7 @@ test('first-turn inventory requires all host tools and rejects duplicates or unk
 })
 
 test('scoped agents retain the plugin context probe before invoking the model', async () => {
-  const { createTenantGateway } = await import('@yuhangwu97/dsh-app-sdk')
+  const { createTenantGateway } = await import('@yuhangwu97/dsh-app-sdk/gateway')
   let called = false
   const agent = {
     plugins: [{ ...clock, contextIncludes: 'missing-context-fixture' }],

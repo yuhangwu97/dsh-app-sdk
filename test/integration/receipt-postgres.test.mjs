@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { durableWorkflow } from '@yuhangwu97/dsh-app-sdk'
+import { durableWorkflow } from '@yuhangwu97/dsh-app-sdk/orchestration'
 import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
 import { withDatabase } from './database.mjs'
 

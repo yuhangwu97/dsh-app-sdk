@@ -3,12 +3,16 @@ import test from 'node:test'
 import { randomUUID } from 'node:crypto'
 import {
   createAgentTeam,
-  createAuditJournal,
-  createTenantGateway,
   memoryCheckpointStore,
   tool,
   z,
 } from '@yuhangwu97/dsh-app-sdk'
+import {
+  createAuditJournal,
+} from '@yuhangwu97/dsh-app-sdk/governance'
+import {
+  createTenantGateway,
+} from '@yuhangwu97/dsh-app-sdk/gateway'
 import { scripted } from '@yuhangwu97/dsh-app-sdk/testing'
 
 const who = { tenant: 'private-tenant', user: 'private-employee' }

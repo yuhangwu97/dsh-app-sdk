@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createServer, request } from 'node:http'
-import { AppError, createHttpHandler, createTenantGateway } from '@yuhangwu97/dsh-app-sdk'
+import { AppError } from '@yuhangwu97/dsh-app-sdk'
+import { createHttpHandler, createTenantGateway } from '@yuhangwu97/dsh-app-sdk/gateway'
 import { startDemoServer } from '../examples/server.mjs'
 
 const headers = { authorization: 'Bearer demo-session', 'content-type': 'application/json' }

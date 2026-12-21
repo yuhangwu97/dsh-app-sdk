@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { loadPlugins } from '@yuhangwu97/dsh-app-sdk'
+import { loadPlugins } from '@yuhangwu97/dsh-app-sdk/runtime'
 
 const sample = new URL('../examples/plugins.json', import.meta.url)
 const [calc, clock] = JSON.parse(await readFile(sample, 'utf8'))

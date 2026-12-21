@@ -7,8 +7,8 @@ const mode = process.argv[2] ?? 'transfer'
 const demo = await startDemo(mode === 'manual' ? 'lost-reply' : mode)
 const storage = memoryCheckpointStore()
 
-function createOffice() {
-  return createApp({
+async function createOffice() {
+  return await createApp({
     preset: 'office', name: 'replenishment', tenant: demo.tenant, storage,
     authenticate: demo.authenticate, identity: demo.identity, business: demo.connector,
     replenishment: demo.policy,

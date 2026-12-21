@@ -49,7 +49,7 @@ async function run() {
     authorize: (who, args) => who.tenant === 'shop' && who.user === 'lin' && args.id === 'A41',
     execute: () => ({ tracking }),
   })
-  const app = createApp({
+  const app = await createApp({
     model, ...budget,
     tenant: 'shop',
     authenticate: token => token === session ? { tenant: 'shop', user: 'lin' } : null,
@@ -61,14 +61,14 @@ async function run() {
     requiredTools: ['lookup_order'],
   })
   report.started = true
-  const result = await app.generate({
-    session, query: '退货政策',
-    input: '请先调用一次 lookup_order 查询订单 A41 的运单号 tracking。' +
+  const result = await app.generate(
+    session,
+    '请先调用一次 lookup_order 查询订单 A41 的运单号 tracking。' +
       '从退货政策提取整数天数，引用政策段落的 number（数字）。' +
       '最终只输出下列结构，用查得的运单号和实际天数替换示例值：' +
       '{"answer":{"tracking":"示例运单","returnDays":0},"citations":[1]}。不要使用 Markdown。',
-    output: z.strictObject({ tracking: z.string(), returnDays: z.int() }),
-  })
+    { query: '退货政策', output: z.strictObject({ tracking: z.string(), returnDays: z.int() }) },
+  )
   report.modelCalls = result.modelCalls
   report.usage = result.usage
   report.evidence = {

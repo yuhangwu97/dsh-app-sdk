@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createBudget, createBudgetRouter, memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { createBudget, createBudgetRouter } from '@yuhangwu97/dsh-app-sdk/governance'
 
 const person = { tenant: 'a', user: 'lin' }
 const unit = { department: 'support', application: 'assistant' }
@@ -92,7 +93,7 @@ test('select a permitted lower cost model before execution and settle once from 
 })
 
 test('rates round once in millionths, including fractional and cached rates', async () => {
-  const { estimateMicrounits } = await import('@yuhangwu97/dsh-app-sdk')
+  const { estimateMicrounits } = await import('@yuhangwu97/dsh-app-sdk/governance')
   const counts = { inputTokens: 10, outputTokens: 5, totalTokens: 15, cacheReadTokens: 4 }
   assert.equal(estimateMicrounits(counts, { inputPerMillion: 0, outputPerMillion: 51 }), 255)
   assert.equal(

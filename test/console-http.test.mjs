@@ -3,10 +3,12 @@ import { once } from 'node:events'
 import { createServer, request } from 'node:http'
 import test from 'node:test'
 import {
-  createHttpHandler,
-  createTenantGateway,
   memoryCheckpointStore,
 } from '@yuhangwu97/dsh-app-sdk'
+import {
+  createHttpHandler,
+  createTenantGateway,
+} from '@yuhangwu97/dsh-app-sdk/gateway'
 import { createConsoleHandler, createEnterpriseConsole } from '@yuhangwu97/dsh-app-sdk/tooling'
 import { verifyEnterprise } from '../dist/tooling/enterprise/verify.js'
 

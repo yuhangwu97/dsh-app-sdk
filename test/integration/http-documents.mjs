@@ -4,11 +4,15 @@ import { randomInt, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import {
-  createHttpHandler,
-  createTenantGateway,
-  importDocument,
   markdownKnowledge,
 } from '@yuhangwu97/dsh-app-sdk'
+import {
+  createHttpHandler,
+  createTenantGateway,
+} from '@yuhangwu97/dsh-app-sdk/gateway'
+import {
+  importDocument,
+} from '@yuhangwu97/dsh-app-sdk/knowledge'
 import { postgresKnowledge } from '@yuhangwu97/dsh-app-sdk/postgres'
 import { docx } from '../fixtures/office.mjs'
 

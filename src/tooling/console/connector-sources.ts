@@ -1,10 +1,9 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { CredentialProvider } from '@deepseek-ai/dsh-credentials'
 import { z } from 'zod'
 import { invalid } from '../../connectors/base.js'
 import { httpServiceId } from '../../connectors/http-plan.js'
 import { AppError } from '../../contracts/errors.js'
-import { requireDsh } from '../../runtime/dsh-dependencies.js'
+import { loadDshCredentials, type CredentialProvider } from '../../runtime/dsh-adapter/credentials.js'
 import { connectorProfile, type ConnectorProfile } from './connector-auth.js'
 import { connectorAuthHeader } from './connector-policy.js'
 
@@ -38,7 +37,7 @@ export function connectorSources(input: ConnectorSources | undefined, hosts: Set
   if (input) {
     const parsed = z.array(grant).max(64).safeParse(input.grants)
     if (!parsed.success || typeof input.provider?.resolve !== 'function') invalid()
-    const { credentialRef } = requireDsh<typeof import('@deepseek-ai/dsh-credentials')>('@deepseek-ai/dsh-credentials')
+    const { credentialRef } = loadDshCredentials()
     for (const { ref, ...details } of parsed.data) {
       if (!hosts.has(new URL(details.baseURL).origin) || grants.has(details.alias)) invalid()
       const name = (() => { try { return credentialRef(ref) } catch { return invalid() } })()

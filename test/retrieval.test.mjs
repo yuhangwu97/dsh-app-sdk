@@ -1,11 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  evaluateRetrieval,
-  rerankKnowledge,
   textKnowledge,
   markdownKnowledge,
 } from '@yuhangwu97/dsh-app-sdk'
+import {
+  evaluateRetrieval,
+  rerankKnowledge,
+} from '@yuhangwu97/dsh-app-sdk/knowledge'
 const principal = { tenant: 'store', user: 'PRIVATE_USER' }
 const example = { principal, query: 'PRIVATE_QUERY', relevant: ['a'] }
 const records = ['x', 'a', 'b'].map((id) => ({

@@ -5,8 +5,18 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import test from 'node:test'
 import {
-  createAgent, createTenantGateway, isSkill, listSkills, loadSkill, tool, z,
+  createAgent,
+  loadSkill,
+  tool,
+  z,
 } from '@yuhangwu97/dsh-app-sdk'
+import {
+  createTenantGateway,
+} from '@yuhangwu97/dsh-app-sdk/gateway'
+import {
+  isSkill,
+  listSkills,
+} from '@yuhangwu97/dsh-app-sdk/runtime'
 
 const who = { tenant: 'shop', user: 'kai' }
 const invalid = { code: 'INVALID_INPUT' }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { createOrganizationPolicy } from '@yuhangwu97/dsh-app-sdk'
+import { createOrganizationPolicy } from '@yuhangwu97/dsh-app-sdk/governance'
 import { createPilotTool, enterprisePilots, verifyPilot } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const { pilot, fields } = JSON.parse(

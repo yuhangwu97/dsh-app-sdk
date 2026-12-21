@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { createTenantGateway, markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { createTenantGateway } from '@yuhangwu97/dsh-app-sdk/gateway'
 import { scripted } from '@yuhangwu97/dsh-app-sdk/testing'
 
 // Only the trusted host owns the session table and tenant configuration.

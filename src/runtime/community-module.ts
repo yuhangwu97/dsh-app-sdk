@@ -4,6 +4,7 @@ import { isAbsolute, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { AppError } from '../contracts/errors.js'
 import { isCommunityPackage, type Entry, type Plugin } from '../contracts/plugin.js'
+import { loadDshAppBoot } from './dsh-adapter/index.js'
 import { resolveSource } from './plugin-source.js'
 
 export function storePath(project: string, selector: string) {
@@ -13,7 +14,7 @@ export function storePath(project: string, selector: string) {
 export async function resolveCommunityModule(store: string, row: Entry): Promise<Plugin> {
   try {
     const { assertBundlePlatform, evaluatePluginCompatibility, bundlePatchPaths } =
-      await import('@deepseek-ai/dsh-app-boot')
+      await loadDshAppBoot()
     if (!isCommunityPackage(row.package)) throw Error()
     const base = join(store, 'node_modules', row.package)
     const root = await realpath(base)

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import test from 'node:test'
-import { createTenantGateway, oauthIntrospection } from '@yuhangwu97/dsh-app-sdk'
+import { createTenantGateway, oauthIntrospection } from '@yuhangwu97/dsh-app-sdk/gateway'
 
 const who = { tenant: 'school', user: 'reader' }
 const config = {

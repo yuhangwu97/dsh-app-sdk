@@ -1,4 +1,5 @@
-import { createMemory, memoryPrompt } from '@yuhangwu97/dsh-app-sdk'
+import { createMemory } from '@yuhangwu97/dsh-app-sdk'
+import { memoryPrompt } from '@yuhangwu97/dsh-app-sdk/governance'
 
 const memory = createMemory()
 const who = { tenant: 'school', user: 'alice' }

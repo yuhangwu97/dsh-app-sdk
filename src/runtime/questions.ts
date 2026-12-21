@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import type { SdkUserQuestionRequest, SdkUserQuestionResult } from '@deepseek-ai/dsh-sdk-client'
 import { AppError } from '../contracts/errors.js'
 import type { AskForm, AskUser } from '../contracts/questions.js'
+import type { SdkUserQuestionRequest, SdkUserQuestionResult } from './dsh-adapter/runtime.js'
 
 const questions = new AsyncLocalStorage<{ ask: AskUser; native: boolean }>()
 

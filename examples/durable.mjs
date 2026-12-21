@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { durableWorkflow, memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { durableWorkflow } from '@yuhangwu97/dsh-app-sdk/orchestration'
 
 // The store is shared only inside this process. Use postgresCheckpointStore across restarts.
 const store = memoryCheckpointStore()

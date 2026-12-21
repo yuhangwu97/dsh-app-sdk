@@ -1,4 +1,4 @@
-import { loadPlugins } from '@yuhangwu97/dsh-app-sdk'
+import { loadPlugins } from '@yuhangwu97/dsh-app-sdk/runtime'
 
 const plugins = await loadPlugins(new URL('./plugins.json', import.meta.url))
 export const calculator = plugins.find((plugin) => plugin.id === 'calculator')

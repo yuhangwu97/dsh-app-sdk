@@ -1,6 +1,6 @@
 // An employee authorizes the travel assistant to inspect their own claim.
 import assert from 'node:assert/strict'
-import { createOrganizationPolicy, organizationLookup } from '@yuhangwu97/dsh-app-sdk'
+import { createOrganizationPolicy, organizationLookup } from '@yuhangwu97/dsh-app-sdk/governance'
 
 const who = { tenant: 'school', user: 'lee' }
 const employee = {

@@ -5,7 +5,8 @@ import { randomInt, randomUUID } from 'node:crypto'
 import { promisify } from 'node:util'
 import { resolve } from 'node:path'
 import assert from 'node:assert/strict'
-import { createHttpHandler, createTenantGateway, markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { createHttpHandler, createTenantGateway } from '@yuhangwu97/dsh-app-sdk/gateway'
 
 const { DSH_APP_BASE_URL: baseURL, DSH_APP_MODEL: name } = process.env
 if (!baseURL || !name || !['localhost', '127.0.0.1', '[::1]'].includes(new URL(baseURL).hostname))

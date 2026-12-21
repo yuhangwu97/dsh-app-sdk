@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
-import { createAuditJournal, createTenantGateway } from '@yuhangwu97/dsh-app-sdk'
+import { createAuditJournal } from '@yuhangwu97/dsh-app-sdk/governance'
+import { createTenantGateway } from '@yuhangwu97/dsh-app-sdk/gateway'
 import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
 import { withDatabase } from './database.mjs'
 

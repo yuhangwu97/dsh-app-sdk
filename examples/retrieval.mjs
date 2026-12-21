@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { evaluateRetrieval, rerankKnowledge, textKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { textKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { evaluateRetrieval, rerankKnowledge } from '@yuhangwu97/dsh-app-sdk/knowledge'
 
 const principal = { tenant: 'shop', user: 'lin' }
 const knowledge = textKnowledge([

@@ -1,11 +1,10 @@
 import { AppError } from '../../contracts/errors.js'
-import { requireDsh } from '../../runtime/dsh-dependencies.js'
+import { loadDshToolWeb } from '../../runtime/dsh-adapter/index.js'
 
 // Only called in the document worker. The DSH renderer handles hidden elements,
 // code blocks, tables and HTML nesting limits without executing page scripts.
 export function htmlToMarkdown(html: string): string {
-  const { formatFetchOutput, fetchMetaFromValue, fetchMetaFromResult } =
-    requireDsh<typeof import('@deepseek-ai/dsh-tool-web')>('@deepseek-ai/dsh-tool-web')
+  const { formatFetchOutput, fetchMetaFromValue, fetchMetaFromResult } = loadDshToolWeb()
   const limit = 1024 * 1024 + 2048
   const result = {
     url: 'https://example.invalid/', statusCode: 200, truncated: false,

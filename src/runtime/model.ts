@@ -1,6 +1,6 @@
-import { createRequire } from 'node:module'
 import { AppError } from '../contracts/errors.js'
 import type { HostModel, Model } from '../contracts/model.js'
+import { resolvePiAiPluginEntry } from './dsh-adapter/index.js'
 
 export type { Model } from '../contracts/model.js'
 
@@ -142,7 +142,7 @@ export function openAiAdapter(
   const { contextWindow, maxTokens } = resolveOpenAiLimits(limits)
   return {
     id: 'app-llm-pi-ai',
-    name: createRequire(import.meta.url).resolve('@deepseek-ai/dsh-llm-pi-ai'),
+    name: resolvePiAiPluginEntry(),
     config: {
       providers: {
         'app-gateway': {

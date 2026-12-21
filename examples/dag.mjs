@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { AppError, DagError, dag, textKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { AppError, textKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { DagError, dag } from '@yuhangwu97/dsh-app-sdk/orchestration'
 
 const principal = { tenant: 'shop', user: 'lin' }
 const policy = textKnowledge([

@@ -33,7 +33,7 @@ function validLayeredTree() {
     'contracts/errors.ts': 'export class AppError extends Error {}\n',
     'contracts/model.ts': 'export interface ModelRequest { messages: unknown[] }\nexport type Script = (r: ModelRequest) => string\n',
     'contracts/knowledge.ts': "import { AppError } from './errors.js'\nexport interface Knowledge { search(): Promise<string[]> }\nexport { AppError }\n",
-    'runtime/bridge.js': "import { defineTool } from '@deepseek-ai/dsh-tools'\nexport const name = 'bridge'\nexport { defineTool }\n",
+    'runtime/dsh-adapter/bridge.js': "import { defineTool } from '@deepseek-ai/dsh-tools'\nexport const name = 'bridge'\nexport { defineTool }\n",
     'runtime/script-frames.ts': "import type { Script } from '../contracts/model.js'\nexport function frames(s: Script) { return s }\n",
     'runtime/plugin-source.ts': "import { AppError } from '../contracts/errors.js'\nexport function resolveSource() { return AppError }\n",
     'runtime/runner.ts': "import { resolveSource } from './plugin-source.js'\nexport function runOnce() { return resolveSource() }\n",
@@ -339,11 +339,13 @@ test('allows the root entrypoint to keep importing non-postgres knowledge adapte
   })
 })
 
-test('restricts @deepseek-ai/* bare imports to runtime/**, tooling/**, and native.ts', () => {
+test('restricts @deepseek-ai/* bare imports to runtime/dsh-adapter/** and native.ts', () => {
   withFixture(
     {
       ...validLayeredTree(),
+      'runtime/runner.ts': "import { defineTool } from '@deepseek-ai/dsh-tools'\nexport function runOnce() { return defineTool }\n",
       'tooling/cli.ts': "import { defineTool } from '@deepseek-ai/dsh-tools'\nexport const main = () => defineTool\n",
+      'tooling/plugins/call.ts': "export const lazy = () => import('@deepseek-ai/dsh-tools')\n",
       'native.ts': "import { DeepSeekHarness } from '@deepseek-ai/dsh-sdk-client'\nexport { DeepSeekHarness }\n",
       'contracts/dsh.ts': "import type { RunResult } from '@deepseek-ai/dsh-sdk-client'\nexport type R = RunResult\n",
       'orchestration/dsh.ts': "export const lazy = () => import('@deepseek-ai/dsh-app-boot')\n",
@@ -361,12 +363,14 @@ test('restricts @deepseek-ai/* bare imports to runtime/**, tooling/**, and nativ
       const byFrom = new Map(
         result.deepseekImportViolations.map((v) => [v.from, v]),
       )
-      // Allowed: runtime/bridge.js, tooling/cli.ts, native.ts
-      assert.equal(byFrom.has('runtime/bridge.js'), false)
-      assert.equal(byFrom.has('tooling/cli.ts'), false)
+      // Allowed: runtime/dsh-adapter/**, native.ts
+      assert.equal(byFrom.has('runtime/dsh-adapter/bridge.js'), false)
       assert.equal(byFrom.has('native.ts'), false)
-      // Disallowed: production layers, other root entries
+      // Disallowed: production layers, runtime outside the adapter, tooling, other root entries
       for (const bad of [
+        'runtime/runner.ts',
+        'tooling/cli.ts',
+        'tooling/plugins/call.ts',
         'contracts/dsh.ts',
         'orchestration/dsh.ts',
         'knowledge/dsh.ts',
@@ -384,6 +388,7 @@ test('restricts @deepseek-ai/* bare imports to runtime/**, tooling/**, and nativ
       assert.equal(byFrom.get('contracts/dsh.ts').kind, 'type')
       assert.equal(byFrom.get('orchestration/dsh.ts').kind, 'dynamic')
       assert.equal(byFrom.get('gateway/dsh.ts').kind, 'runtime')
+      assert.equal(byFrom.get('tooling/plugins/call.ts').kind, 'dynamic')
       assert.match(formatReport(result), /Bare package import boundary violations/)
     },
   )

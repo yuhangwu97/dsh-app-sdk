@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import { createAgent, inspectDshPlugin, loadDshPlugin } from '@yuhangwu97/dsh-app-sdk'
+import { createAgent, loadDshPlugin } from '@yuhangwu97/dsh-app-sdk'
+import { inspectDshPlugin } from '@yuhangwu97/dsh-app-sdk/runtime'
 import { DeepSeekHarness } from '@yuhangwu97/dsh-app-sdk/native'
 
 async function directory(t) {

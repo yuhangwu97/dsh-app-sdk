@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
-import { requireDsh } from '../../runtime/dsh-dependencies.js'
+import { loadDshWebFetchHttp } from '../../runtime/dsh-adapter/index.js'
 import { parseDocumentInWorker } from './library.js'
 
 const maxBytes = 1024 * 1024
@@ -49,9 +49,7 @@ async function fetchDocument(url: URL, tenant: string, caller: AbortSignal) {
   fetching.add(tenant)
   try {
     if (/\.ya?ml$/i.test(url.pathname)) return await fetchYaml(url, signal)
-    const { HttpFetchProvider } = requireDsh<typeof import('@deepseek-ai/dsh-web-fetch-http')>(
-      '@deepseek-ai/dsh-web-fetch-http',
-    )
+    const { HttpFetchProvider } = loadDshWebFetchHttp()
     const provider = new HttpFetchProvider({
       maxResponseBytes: maxBytes, maxBodyChars: maxBytes, maxRedirects: 0, timeoutMs, userAgent: 'dsh-app-sdk',
     })

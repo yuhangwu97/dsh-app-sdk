@@ -1,4 +1,5 @@
-import { approvalCheckpoint, memoryCheckpointStore, workflow } from '@yuhangwu97/dsh-app-sdk'
+import { memoryCheckpointStore, workflow } from '@yuhangwu97/dsh-app-sdk'
+import { approvalCheckpoint } from '@yuhangwu97/dsh-app-sdk/orchestration'
 
 // In production, obtain both principals from the authenticated host and use a durable store.
 const owner = { tenant: 'shop', user: 'lin' }

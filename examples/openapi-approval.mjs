@@ -66,7 +66,7 @@ try {
     },
   })
   const sessions = new Map([['customer-session', 'lin'], ['manager-session', 'manager']])
-  const app = createApp({
+  const app = await createApp({
     tenant: 'shop', tools,
     approvals: { name: 'refunds', version: '1', store: memoryCheckpointStore() },
     authenticate(session) {

@@ -5,20 +5,20 @@ import { pathToFileURL } from 'node:url'
 import { z } from 'zod'
 import { AppError } from '../contracts/errors.js'
 import { createApp } from '../gateway/app.js'
-import type { ComposedApp } from '../gateway/composed.js'
+import type { DshApp } from '../gateway/app.js'
 import { tool } from '../runtime/tool.js'
 import { debugPage } from './debug-ui.js'
 
 export interface DebugTarget {
-  app: Pick<ComposedApp, 'stream'>
+  app: Pick<DshApp, 'stream'>
   session: string
   thread?: string
   query?: string
 }
 
-function offline(): DebugTarget {
+async function offline(): Promise<DebugTarget> {
   const session = randomBytes(24).toString('hex')
-  const app = createApp({
+  const app = await createApp({
     tenant: 'demo', authenticate: key => key === session ? { tenant: 'demo', user: 'lin' } : null,
     knowledge: [{ id: 'returns', revision: '7', markdown: '签收后七天内可以申请退货。', readers: ['lin'] }],
     tools: [tool({
@@ -39,7 +39,7 @@ const question = z.strictObject({ input: z.string().trim().min(1).max(4096) })
 
 /** A local, single-user inspector. Only the question crosses into the server from the page. */
 export async function startAppDebugger(target?: DebugTarget, port = 0) {
-  const { app, session, thread, query } = target ?? offline()
+  const { app, session, thread, query } = target ?? await offline()
   if (typeof app?.stream !== 'function' || typeof session !== 'string' || !session.trim() ||
       !Number.isInteger(port) || port < 0 || port > 65535) throw new AppError('INVALID_INPUT')
   const token = randomBytes(32).toString('hex')

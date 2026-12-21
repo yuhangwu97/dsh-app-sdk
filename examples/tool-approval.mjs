@@ -43,7 +43,7 @@ const refund = tool({
 
 const store = memoryCheckpointStore()
 const sessions = new Map([['customer-session', 'lin'], ['manager-session', 'manager']])
-const app = createApp({
+const app = await createApp({
   tenant: 'shop',
   authenticate(session) {
     const user = sessions.get(session)

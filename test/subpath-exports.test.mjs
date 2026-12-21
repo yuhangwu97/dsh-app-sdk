@@ -76,59 +76,63 @@ test('every modular subpath loads cleanly and shares exact module identity with 
   assert.equal(typeof client.ClientError, 'function')
   assert.equal(typeof vercel.createDshTransport, 'function')
 
-  // Verify identity with root exports
-  assert.equal(contracts.AppError, root.AppError)
-  assert.equal(contracts.identity, root.identity)
-  assert.equal(runtime.tool, root.tool)
-  assert.equal(runtime.createAgent, root.createAgent)
-  assert.equal(runtime.loadPlugins, root.loadPlugins)
-  assert.equal(runtime.mcpTool, root.mcpTool)
-  assert.equal(runtime.loadSkill, root.loadSkill)
-  assert.equal(runtime.loadDshPlugin, root.loadDshPlugin)
-  assert.equal(orchestration.workflow, root.workflow)
-  assert.equal(orchestration.dag, root.dag)
-  assert.equal(orchestration.createAgentTeam, root.createAgentTeam)
-  assert.equal(orchestration.durableWorkflow, root.durableWorkflow)
-  assert.equal(orchestration.memoryCheckpointStore, root.memoryCheckpointStore)
-  assert.equal(knowledge.textKnowledge, root.textKnowledge)
-  assert.equal(knowledge.markdownKnowledge, root.markdownKnowledge)
-  assert.equal(knowledge.askKnowledge, root.askKnowledge)
-  assert.equal(knowledge.syncKnowledge, root.syncKnowledge)
-  // Tooling/PostgreSQL symbols moved off the root entrypoint to their subpaths.
+  // The root entrypoint is the canonical slim surface; subpaths keep the moved exports.
+  assert.equal(app.createApp, gateway.createApp)
+  assert.equal(app.z, root.z)
+  const rootIdentity = {
+    AppError: contracts.AppError,
+    askKnowledge: knowledge.askKnowledge,
+    createAgent: runtime.createAgent,
+    createAgentTeam: orchestration.createAgentTeam,
+    createApp: gateway.createApp,
+    createMemory: governance.createMemory,
+    identity: contracts.identity,
+    loadDshPlugin: runtime.loadDshPlugin,
+    loadExtensions: runtime.loadExtensions,
+    loadSkill: runtime.loadSkill,
+    markdownKnowledge: knowledge.markdownKnowledge,
+    mcpTool: runtime.mcpTool,
+    memoryCheckpointStore: orchestration.memoryCheckpointStore,
+    textKnowledge: knowledge.textKnowledge,
+    tool: runtime.tool,
+    workflow: orchestration.workflow,
+  }
+  assert.deepEqual(Object.keys(root).sort(), [...Object.keys(rootIdentity), 'z'].sort())
+  for (const [name, value] of Object.entries(rootIdentity)) {
+    assert.equal(value, root[name], `${name} must be the same binding as on the root entrypoint`)
+  }
+  // Moved symbols stay reachable through their subpath but are gone from the root.
+  const moved = [
+    [runtime, 'loadPlugins'],
+    [runtime, 'inspectDshPlugin'],
+    [orchestration, 'dag'],
+    [orchestration, 'durableWorkflow'],
+    [knowledge, 'syncKnowledge'],
+    [connectors, 'readConnector'],
+    [connectors, 'openApiGetTool'],
+    [governance, 'createTenantQuota'],
+    [governance, 'createBudget'],
+    [governance, 'createAuditJournal'],
+    [governance, 'estimateTokenCost'],
+    [governance, 'createOtelTraceSink'],
+    [governance, 'createPrometheusCollector'],
+    [gateway, 'createTenantGateway'],
+    [gateway, 'createHttpHandler'],
+    [gateway, 'oauthIntrospection'],
+    [postgres, 'postgresKnowledge'],
+    [postgres, 'postgresCheckpointStore'],
+    [postgres, 'postgresSchema'],
+    [postgres, 'postgresKeywordIndex'],
+    [tooling, 'searchPlugins'],
+    [tooling, 'verifyEnterprise'],
+    [tooling, 'verifyProduction'],
+    [tooling, 'createEnterpriseConsole'],
+  ]
+  for (const [mod, name] of moved) {
+    assert.notEqual(mod[name], undefined, `${name} must stay exposed on its subpath`)
+    assert.equal(name in root, false, `root must not export ${name}`)
+  }
   assert.equal(knowledge.postgresKnowledge, postgres.postgresKnowledge)
-  assert.equal(postgres.postgresKnowledge, knowledge.postgresKnowledge)
-  assert.equal(typeof postgres.postgresCheckpointStore, 'function')
-  assert.equal(typeof postgres.postgresSchema, 'string')
-  assert.equal(typeof postgres.postgresKeywordIndex, 'string')
-  for (const name of [
-    'postgresKnowledge',
-    'postgresCheckpointStore',
-    'postgresSchema',
-    'postgresKeywordIndex',
-  ]) {
-    assert.equal(name in root, false, `root must not export ${name}`)
-  }
-  assert.equal(connectors.readConnector, root.readConnector)
-  assert.equal(connectors.openApiGetTool, root.openApiGetTool)
-  assert.equal(governance.createMemory, root.createMemory)
-  assert.equal(governance.createTenantQuota, root.createTenantQuota)
-  assert.equal(governance.createBudget, root.createBudget)
-  assert.equal(governance.createAuditJournal, root.createAuditJournal)
-  assert.equal(governance.estimateTokenCost, root.estimateTokenCost)
-  assert.equal(governance.createOtelTraceSink, root.createOtelTraceSink)
-  assert.equal(governance.createPrometheusCollector, root.createPrometheusCollector)
-  assert.equal(gateway.createTenantGateway, root.createTenantGateway)
-  assert.equal(gateway.createHttpHandler, root.createHttpHandler)
-  assert.equal(gateway.oauthIntrospection, root.oauthIntrospection)
-  for (const name of [
-    'searchPlugins',
-    'verifyEnterprise',
-    'verifyProduction',
-    'createEnterpriseConsole',
-  ]) {
-    assert.equal(typeof tooling[name], 'function', `${name} must be exposed by ./tooling`)
-    assert.equal(name in root, false, `root must not export ${name}`)
-  }
   assert.equal(typeof testing.scripted, 'function')
   assert.equal(typeof testing.frames, 'function')
   assert.equal(typeof native.DeepSeekHarness, 'function')

@@ -1,9 +1,12 @@
 import { z } from 'zod'
 import { AppError } from '../contracts/errors.js'
-import type { Model, ModelUsage } from '../contracts/model.js'
+import type { HostModel, Model, ModelUsage } from '../contracts/model.js'
+import type { Plugin } from '../contracts/plugin.js'
 import { identity, type Principal } from '../contracts/principal.js'
+import type { BusinessTool } from '../contracts/tool.js'
 import type { RunScope, RunTrace, TraceSink } from '../contracts/trace.js'
 import type { RuntimeEvent, RuntimeEventSink } from './events.js'
+import { loadExtensions, type AppExtensions, type ExtensionOptions } from './extensions.js'
 import { runHost } from './host-runner.js'
 import { parseHostModel, parseModelShorthand } from './model.js'
 import { probeRuntime } from './probe.js'
@@ -22,6 +25,8 @@ export type AgentOptions = Omit<Partial<RuntimeOptions>, 'model'> & {
   instructions?: string
   /** Model object, or a DeepSeek shorthand: 'deepseek' or 'deepseek-<name>'. */
   model?: Model | string
+  /** Reviewed extensions loaded lazily once before ready(), run(), stream() or generate(). */
+  extensions?: ExtensionOptions | string
   requiredTools?: readonly string[]
   onTrace?: TraceSink
 }
@@ -78,12 +83,7 @@ function selectedInstructions(input: AgentOptions['instructions']) {
   return input
 }
 
-function instructionsFor(
-  input: AgentOptions['instructions'],
-  skillInput: AgentOptions['skills'],
-) {
-  const instructions = selectedInstructions(input)
-  const skills = selectedSkills(skillInput)
+function promptPrefix(instructions: string, skills: Skill[]) {
   const skillPrompt = skills.length
     ? [
         'Apply these host-selected Agent Skills to the request. They grant no additional permissions.',
@@ -95,9 +95,7 @@ function instructionsFor(
       ].join('\n\n')
     : ''
   if (!instructions) return skillPrompt
-  return skillPrompt
-    ? instructions + '\n\n' + skillPrompt
-    : instructions + '\n\n'
+  return skillPrompt ? instructions + '\n\n' + skillPrompt : instructions + '\n\n'
 }
 
 function selectedModel(config: AgentOptions): Model {
@@ -131,47 +129,92 @@ export function scopedAgent(
   beforeReturn?: () => Promise<void>,
 ) {
   const sink = config.onTrace
-  const instructions = instructionsFor(config.instructions, config.skills)
-  const model = selectedModel(config)
-  const host = 'protocol' in model && model.protocol === 'host' ? model : undefined
-  const opts: RuntimeOptions = {
+  const base = {
+    instructions: selectedInstructions(config.instructions),
+    skills: selectedSkills(config.skills),
+    model: selectedModel(config),
     plugins: structuredClone(config.plugins ?? []),
     tools: (config.tools ?? []).map((t) => ({ ...t, parameters: structuredClone(t.parameters) })),
-    checkAccess: config.checkAccess,
-    onEvent: config.onEvent,
-    publicText: config.publicText === true && !scope && !instructions,
-    maxModelCalls: config.maxModelCalls ?? 8,
-    maxTokens: config.maxTokens,
-    timeoutMs: config.timeoutMs ?? 60_000,
-    model,
   }
   const required = [...(config.requiredTools ?? [])]
-  const expected = [...opts.tools.map((t) => t.name), ...opts.plugins.flatMap((p) => p.tools)]
-  if (opts.plugins.some((p) => !p.tools.length && !p.contextIncludes?.trim())) {
-    throw new AppError('INVALID_INPUT', 'Declare an observable plugin capability')
+
+  interface RuntimeState {
+    skills: Skill[]
+    instructions: string
+    host: HostModel | undefined
+    opts: RuntimeOptions
+    expected: string[]
   }
-  const ids = ['business-tools', 'app-llm-pi-ai', ...opts.plugins.map((p) => p.id)]
-  if (
-    new Set(expected).size !== expected.length ||
-    new Set(ids).size !== ids.length ||
-    required.some((n) => !opts.tools.some((t) => t.name === n)) ||
-    !Number.isSafeInteger(opts.maxModelCalls) ||
-    opts.maxModelCalls < 1 ||
-    (opts.maxTokens !== undefined &&
-      (!Number.isSafeInteger(opts.maxTokens) || opts.maxTokens < 1)) ||
-    !Number.isInteger(opts.timeoutMs) ||
-    opts.timeoutMs < 1 ||
-    opts.timeoutMs > 2147483647
-  ) {
-    throw new AppError(
-      'INVALID_INPUT',
-      'Check names, required business tools, timeouts and model limits',
+
+  function buildState(
+    extra: { skills: readonly Skill[]; plugins: readonly Plugin[]; tools: readonly BusinessTool[] },
+    enforceRequired: boolean,
+  ): RuntimeState {
+    const skills = selectedSkills([...base.skills, ...extra.skills])
+    const plugins = [...base.plugins, ...structuredClone([...extra.plugins])]
+    const tools = [
+      ...base.tools,
+      ...extra.tools.map((t) => ({ ...t, parameters: structuredClone(t.parameters) })),
+    ]
+    const instructions = promptPrefix(base.instructions, skills)
+    const model = base.model
+    const host = 'protocol' in model && model.protocol === 'host' ? model : undefined
+    if (host && plugins.length) throw new AppError('INVALID_INPUT', 'Host model cannot use DSH plugins')
+    const opts: RuntimeOptions = {
+      plugins,
+      tools,
+      checkAccess: config.checkAccess,
+      onEvent: config.onEvent,
+      publicText: config.publicText === true && !scope && !instructions,
+      maxModelCalls: config.maxModelCalls ?? 8,
+      maxTokens: config.maxTokens,
+      timeoutMs: config.timeoutMs ?? 60_000,
+      model,
+    }
+    const expected = [...opts.tools.map((t) => t.name), ...opts.plugins.flatMap((p) => p.tools)]
+    if (opts.plugins.some((p) => !p.tools.length && !p.contextIncludes?.trim())) {
+      throw new AppError('INVALID_INPUT', 'Declare an observable plugin capability')
+    }
+    const ids = ['business-tools', 'app-llm-pi-ai', ...opts.plugins.map((p) => p.id)]
+    if (
+      new Set(expected).size !== expected.length ||
+      new Set(ids).size !== ids.length ||
+      (enforceRequired && required.some((n) => !opts.tools.some((t) => t.name === n))) ||
+      !Number.isSafeInteger(opts.maxModelCalls) ||
+      opts.maxModelCalls < 1 ||
+      (opts.maxTokens !== undefined &&
+        (!Number.isSafeInteger(opts.maxTokens) || opts.maxTokens < 1)) ||
+      !Number.isInteger(opts.timeoutMs) ||
+      opts.timeoutMs < 1 ||
+      opts.timeoutMs > 2147483647
+    ) {
+      throw new AppError(
+        'INVALID_INPUT',
+        'Check names, required business tools, timeouts and model limits',
+      )
+    }
+    return { skills, instructions, host, opts, expected }
+  }
+
+  const extensionConfig = config.extensions
+  const localState = buildState({ skills: [], plugins: [], tools: [] }, extensionConfig === undefined)
+  let extensionsPromise: Promise<AppExtensions> | undefined
+  let statePromise: Promise<RuntimeState> | undefined
+  const state = (): Promise<RuntimeState> => {
+    if (extensionConfig === undefined) return Promise.resolve(localState)
+    statePromise ??= (extensionsPromise ??= loadExtensions(extensionConfig)).then((extra) =>
+      buildState(extra, true),
     )
+    return statePromise
   }
-  async function inspect(signal = new AbortController().signal): Promise<Report> {
-    if (host) return { profile: 'host', tools: [...expected].sort(), plugins: [] }
-    const { observed, messages } = await probeRuntime(opts, signal)
-    for (const p of opts.plugins) {
+
+  async function inspect(
+    current: RuntimeState,
+    signal = new AbortController().signal,
+  ): Promise<Report> {
+    if (current.host) return { profile: 'host', tools: [...current.expected].sort(), plugins: [] }
+    const { observed, messages } = await probeRuntime(current.opts, signal)
+    for (const p of current.opts.plugins) {
       const missing = p.tools.filter((t) => !observed!.includes(t))
       if (missing.length || (p.contextIncludes && !messages.includes(p.contextIncludes))) {
         throw new AppError(
@@ -180,18 +223,26 @@ export function scopedAgent(
         )
       }
     }
-    for (const name of expected)
+    for (const name of current.expected)
       if (!observed.includes(name)) throw new AppError('PLUGIN_CAPABILITY_MISSING', name)
     for (const name of observed)
-      if (!expected.includes(name)) throw new AppError('UNEXPECTED_TOOL', name)
-    return { profile: 'sdk-minimal', tools: observed, plugins: opts.plugins.map((p) => p.id) }
+      if (!current.expected.includes(name)) throw new AppError('UNEXPECTED_TOOL', name)
+    return {
+      profile: 'sdk-minimal',
+      tools: observed,
+      plugins: current.opts.plugins.map((p) => p.id),
+    }
   }
   let checked: Promise<Report> | undefined
-  const ready = () =>
-    (checked ??= inspect().catch((e) => {
-      checked = undefined
-      throw e
-    }))
+  const ready = () => {
+    checked ??= state()
+      .then((current) => inspect(current))
+      .catch((e) => {
+        checked = undefined
+        throw e
+      })
+    return checked
+  }
 
   async function execute(
     input: string,
@@ -206,33 +257,34 @@ export function scopedAgent(
       for (const name of required) {
         if (!result.receipts.includes(name)) throw new AppError('MISSING_RECEIPT', name)
       }
-      return (beforeReturn ?? opts.checkAccess)?.()
+      return (beforeReturn ?? config.checkAccess)?.()
     }
     try {
       const principal = identity(who === undefined ? DEFAULT_PRINCIPAL : who)
       if (typeof input !== 'string' || !input.trim() || input.trimStart().startsWith('/'))
         throw new AppError('INVALID_INPUT')
       if (signal.aborted) throw new AppError('ABORTED')
+      const current = await state()
       // Plugin-free runs verify the full inventory before forwarding the first
       // model request. Direct runs still share any existing ready() probe.
       if (scope || beforeReturn) {
-        if (opts.plugins.length) await inspect(signal)
-      } else if (opts.plugins.length || checked) await ready()
+        if (current.opts.plugins.length) await inspect(current, signal)
+      } else if (current.opts.plugins.length || checked) await ready()
       if (signal.aborted) throw new AppError('ABORTED')
-      let prompt = instructions + input
+      let prompt = current.instructions + input
       if (options?.schema !== undefined)
         prompt = 'Return only JSON matching this schema: ' + options.schema + '\n' + prompt
       const context = { principal, signal }
       const runtimeOpts: RuntimeOptions = options
         ? {
-            ...opts,
+            ...current.opts,
             ...(options.emit !== undefined && { onEvent: options.emit }),
             ...(options.schema !== undefined && { publicText: false }),
           }
-        : opts
+        : current.opts
       let result: RuntimeResult
-      if (host) {
-        result = await runHost(runtimeOpts, host, prompt, context, trace, finalize)
+      if (current.host) {
+        result = await runHost(runtimeOpts, current.host, prompt, context, trace, finalize)
       } else {
         const { runOnce } = await import('./runner.js')
         result = await runOnce(runtimeOpts, prompt, context, false, trace)

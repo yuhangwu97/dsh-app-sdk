@@ -1,4 +1,5 @@
-import { createAgent, loadPlugins, loadSkill } from '@yuhangwu97/dsh-app-sdk'
+import { createAgent, loadSkill } from '@yuhangwu97/dsh-app-sdk'
+import { loadPlugins } from '@yuhangwu97/dsh-app-sdk/runtime'
 
 // Only the host selects reviewed plugin code, instructions and a model endpoint.
 const env = process.env

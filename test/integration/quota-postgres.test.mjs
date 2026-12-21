@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createTenantQuota } from '@yuhangwu97/dsh-app-sdk'
+import { createTenantQuota } from '@yuhangwu97/dsh-app-sdk/governance'
 import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
 import { withDatabase } from './database.mjs'
 

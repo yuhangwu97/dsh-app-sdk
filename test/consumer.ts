@@ -1,37 +1,48 @@
 import { Pool } from 'pg'
 import {
+  createApp,
   createMemory,
-  createSyncBatches,
-  createTenantUsageMonitor,
-  type SyncBatchProgress,
-  type TenantUsageSnapshot,
-  SyncConflictError,
-  createTenantQuota,
   memoryCheckpointStore,
-  type GatewayEvent,
-  syncKnowledge,
-  type SyncReport,
-  evaluateRetrieval,
-  rerankKnowledge,
-  durableWorkflow,
   createAgentTeam,
-  estimateTokenCost,
-  dag,
   type RunTrace,
-  approvalCheckpoint,
   type ModelUsage,
-  documentToMarkdown,
-  importDocument,
-  createHttpHandler,
-  loadPlugins,
-  createTenantGateway,
-  oauthIntrospection,
   markdownKnowledge,
   createAgent,
   workflow,
   tool,
   z,
 } from '@yuhangwu97/dsh-app-sdk'
+import {
+  createSyncBatches,
+  type SyncBatchProgress,
+  SyncConflictError,
+  syncKnowledge,
+  type SyncReport,
+  evaluateRetrieval,
+  rerankKnowledge,
+  documentToMarkdown,
+  importDocument,
+} from '@yuhangwu97/dsh-app-sdk/knowledge'
+import {
+  createTenantUsageMonitor,
+  type TenantUsageSnapshot,
+  createTenantQuota,
+  estimateTokenCost,
+} from '@yuhangwu97/dsh-app-sdk/governance'
+import {
+  type GatewayEvent,
+  createHttpHandler,
+  createTenantGateway,
+  oauthIntrospection,
+} from '@yuhangwu97/dsh-app-sdk/gateway'
+import {
+  durableWorkflow,
+  dag,
+  approvalCheckpoint,
+} from '@yuhangwu97/dsh-app-sdk/orchestration'
+import {
+  loadPlugins,
+} from '@yuhangwu97/dsh-app-sdk/runtime'
 import {
   searchPluginMarket,
   searchPlugins,
@@ -258,7 +269,7 @@ import {
   createAuditJournal,
   createBudget,
   createBudgetRouter,
-} from '@yuhangwu97/dsh-app-sdk'
+} from '@yuhangwu97/dsh-app-sdk/governance'
 import {
   createPilotTool,
   type EnterpriseReport,
@@ -309,3 +320,17 @@ async function reviewProduction(config:ProductionConfig,version:number):Promise<
   return {version,type:'report',report}
 }
 void reviewProduction
+
+// createApp is one async factory for single-operation, composed and integrated configs.
+const unified = await createApp({
+  tenant: 'store',
+  authenticate: (session) => (session ? { tenant: 'store', user: 'l' } : null),
+  model: { script: () => '{"ok":true}' },
+})
+const outcome = await unified.run('session', 'hello')
+const structured = await unified.generate('session', 'hello', { output: z.object({ ok: z.boolean() }) })
+const server = await unified.listen(0)
+await unified.close()
+void outcome
+void structured
+void server

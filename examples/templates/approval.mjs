@@ -1,4 +1,5 @@
-import { durableWorkflow, memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { durableWorkflow } from '@yuhangwu97/dsh-app-sdk/orchestration'
 
 // In a service, authenticate the applicant and reviewer separately and supply a durable store.
 export function expenseFlow(store, issue) {

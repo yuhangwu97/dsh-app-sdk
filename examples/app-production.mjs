@@ -22,7 +22,8 @@ const config = {
 
 const tasks = createAppTasks(config, { name: 'returns', version: '2', store })
 const thread = 'policy'
-await createApp(config).run(session, '我想了解退货政策。', { thread })
+const app = await createApp(config)
+await app.run(session, '我想了解退货政策。', { thread })
 await tasks.start(session, 'ticket-41', { thread, input: '签收多久可以申请？' })
 console.log(await tasks.status(session, 'ticket-41'))
 // A worker can resume with the same store, version and a fresh session for this owner.
@@ -37,8 +38,8 @@ const cases = [
   { id: 'window', input: '退货期限？', expect: { status: 'completed', contains: ['七天'] } },
   { id: 'promise', input: '一定可以退吗？', expect: { status: 'completed', excludes: ['一定可以'] } },
 ]
-const baseline = createApp({ tenant, authenticate, model: { script: () => '可申请退货。' } })
-const candidate = createApp({ tenant, authenticate, model: config.model })
+const baseline = await createApp({ tenant, authenticate, model: { script: () => '可申请退货。' } })
+const candidate = await createApp({ tenant, authenticate, model: config.model })
 const before = await evaluateApp(baseline, { version: '1', session, cases })
 const after = await evaluateApp(candidate, { version: '2', session, cases })
 console.log(after, compareAppEvaluations(before, after))

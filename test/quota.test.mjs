@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createTenantQuota, memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { createTenantQuota } from '@yuhangwu97/dsh-app-sdk/governance'
 
 const alice = { tenant: 'school', user: 'alice' }
 const bob = { tenant: 'school', user: 'bob' }

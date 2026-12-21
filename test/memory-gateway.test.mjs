@@ -2,11 +2,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   createMemory,
-  createTenantGateway,
   memoryCheckpointStore,
   tool,
   z,
 } from '@yuhangwu97/dsh-app-sdk'
+import {
+  createTenantGateway,
+} from '@yuhangwu97/dsh-app-sdk/gateway'
 
 const alice = { tenant: 'a', user: 'alice' }
 const denied = { code: 'DENIED' }
