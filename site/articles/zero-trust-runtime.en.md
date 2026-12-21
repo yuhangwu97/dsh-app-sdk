@@ -27,7 +27,7 @@ Instead of relying on prompt instructions, [`src/runtime/runner.ts`](../../src/r
 |  - Sanitized env only (no real keys, no host process.env)             |
 |  - 0600 service.patch.yml: disables persistent-bash / persistent-pwsh |
 |    / tool-fs / tool-working-directory                                 |
-|  - Injects src/runtime/bridge.js (schema metadata + /invoke proxy)    |
+|  - Injects src/runtime/dsh-adapter/bridge.js (schema metadata + /invoke proxy)    |
 +-----------------------------------------------------------------------+
 ```
 
@@ -40,7 +40,7 @@ The child environment is allow-listed rather than inherited. It receives only `H
 | Token / Route | Purpose | Verification | Size cap & failure handling |
 | --- | --- | --- | --- |
 | `APP_MODEL_TOKEN` / `DEEPSEEK_API_KEY` | Child calls host model proxy (`/v1/messages` or `/v1/chat/completions`) | Exact `x-api-key` or `Authorization: Bearer` match | `4,000,000`-byte cap; enforces `payload.model === target.name` (`DENIED`), `redirect: 'error'`, and `maxModelCalls` (`MODEL_LIMIT`) |
-| `APP_TOKEN` | [`bridge.js`](../../src/runtime/bridge.js) calls host `POST /invoke` | Exact `Authorization: Bearer` match and `!probe` | `64,000`-byte cap; unknown tool throws `DENIED`; any callback error triggers `done.abort()` to halt parallel tool dispatches |
+| `APP_TOKEN` | [`bridge.js`](../../src/runtime/dsh-adapter/bridge.js) calls host `POST /invoke` | Exact `Authorization: Bearer` match and `!probe` | `64,000`-byte cap; unknown tool throws `DENIED`; any callback error triggers `done.abort()` to halt parallel tool dispatches |
 
 The real upstream `model.apiKey` is attached only inside the host's `fetch(target.url)` call; the child never sees it. Upstream non-200 responses or transport errors cancel the response body and collapse into `MODEL_UNAVAILABLE`, stripping upstream auth strings from caller-facing errors. For OpenAI-compatible gateways, `openAiAdapter()` in [`src/runtime/model.ts`](../../src/runtime/model.ts) also pins `retryPolicy: { mode: 'normal', maxRetries: 0 }` and `compat: { supportsStore: false }`, preventing silent child retries from evading `maxModelCalls` and disabling provider-side prompt storage; non-loopback endpoints require HTTPS plus a server-side API key.
 
@@ -51,7 +51,7 @@ Before launching the child, `patchFile()` writes a `0600` `service.patch.yml` th
 - `tool-fs`
 - `tool-working-directory`
 
-Business tool handlers never cross into the child either. The host serializes only `{ name, description, parameters }` and injects the 34-line [`src/runtime/bridge.js`](../../src/runtime/bridge.js) module. Inside the child, `bridge.js` registers matching stubs whose `execute()` function simply POSTs `{ name, args }` to `APP_BRIDGE + '/invoke'` with `APP_TOKEN`, `redirect: 'error'`, and `exec.signal`. All authorization checks, database pools, and side effects stay inside the host process.
+Business tool handlers never cross into the child either. The host serializes only `{ name, description, parameters }` and injects the 34-line [`src/runtime/dsh-adapter/bridge.js`](../../src/runtime/dsh-adapter/bridge.js) module. Inside the child, `bridge.js` registers matching stubs whose `execute()` function simply POSTs `{ name, args }` to `APP_BRIDGE + '/invoke'` with `APP_TOKEN`, `redirect: 'error'`, and `exec.signal`. All authorization checks, database pools, and side effects stay inside the host process.
 
 For bundle plugins, `patchFile()` also verifies `realpath(actual) === realpath(name)` after symlinking into `dsh/profiles/sdk-minimal/node_modules`. If DSH's own install tree contains a different copy of the same package, the runner refuses to load that copy silently and falls back to an unambiguous absolute self-insert or throws `PLUGIN_CAPABILITY_MISSING`.
 

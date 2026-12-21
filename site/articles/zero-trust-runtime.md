@@ -27,7 +27,7 @@ SDK 的应对方式不是靠提示词约束模型，而是在 [`src/runtime/runn
 |  - Sanitized env only (no real keys, no host process.env)             |
 |  - 0600 service.patch.yml: disables persistent-bash / persistent-pwsh |
 |    / tool-fs / tool-working-directory                                 |
-|  - Injects src/runtime/bridge.js (schema metadata + /invoke proxy)    |
+|  - Injects src/runtime/dsh-adapter/bridge.js (schema metadata + /invoke proxy)    |
 +-----------------------------------------------------------------------+
 ```
 
@@ -40,7 +40,7 @@ SDK 的应对方式不是靠提示词约束模型，而是在 [`src/runtime/runn
 | 凭据 / 路由 | 用途 | 校验方式 | 请求体上限与失败行为 |
 | --- | --- | --- | --- |
 | `APP_MODEL_TOKEN` / `DEEPSEEK_API_KEY` | 子进程访问宿主模型代理（`/v1/messages` 或 `/v1/chat/completions`） | `x-api-key` 或 `Authorization: Bearer` 精确匹配 | 最大 `4,000,000` 字节；校验 `payload.model === target.name`（不符抛 `DENIED`）、拦截重定向（`redirect: 'error'`）并计数 `maxModelCalls`（超限抛 `MODEL_LIMIT`） |
-| `APP_TOKEN` | [`bridge.js`](../../src/runtime/bridge.js) 回调宿主 `POST /invoke` | `Authorization: Bearer` 精确匹配且非探测模式 | 最大 `64,000` 字节；未知工具抛 `DENIED`，任何回调异常立即触发 `done.abort()` 阻止同轮其余工具继续派发 |
+| `APP_TOKEN` | [`bridge.js`](../../src/runtime/dsh-adapter/bridge.js) 回调宿主 `POST /invoke` | `Authorization: Bearer` 精确匹配且非探测模式 | 最大 `64,000` 字节；未知工具抛 `DENIED`，任何回调异常立即触发 `done.abort()` 阻止同轮其余工具继续派发 |
 
 真正的上游 `model.apiKey` 仅在宿主发起 `fetch(target.url)` 时才写入请求头；子进程看到的只是随机 UUID。如果上游不可达或返回非 200，宿主会取消响应流并统一映射为 `MODEL_UNAVAILABLE`，不向调用方泄漏上游鉴权细节。接入 OpenAI 兼容模型时，[`src/runtime/model.ts`](../../src/runtime/model.ts) 的 `openAiAdapter()` 还会固定写入 `retryPolicy: { mode: 'normal', maxRetries: 0 }` 与 `compat: { supportsStore: false }`，防止子进程暗中重试绕过 `maxModelCalls` 计数，也避免上游默认留存对话内容；非回环地址强制要求 `https:` 和服务端 API Key。
 
@@ -51,7 +51,7 @@ SDK 的应对方式不是靠提示词约束模型，而是在 [`src/runtime/runn
 - `tool-fs`
 - `tool-working-directory`
 
-业务工具的实现代码同样不进入子进程。宿主只把工具的 `name`、`description` 和编译后的 `parameters` 放进补丁配置，注入 34 行的 [`src/runtime/bridge.js`](../../src/runtime/bridge.js)。该模块在子进程内注册同名代理工具，执行时只做一件事：携带 `APP_TOKEN` 向 `APP_BRIDGE + '/invoke'` 发起 `POST`（禁止重定向，绑定执行中止信号）。所有鉴权逻辑、数据库连接与业务副作用始终留在宿主进程内。
+业务工具的实现代码同样不进入子进程。宿主只把工具的 `name`、`description` 和编译后的 `parameters` 放进补丁配置，注入 34 行的 [`src/runtime/dsh-adapter/bridge.js`](../../src/runtime/dsh-adapter/bridge.js)。该模块在子进程内注册同名代理工具，执行时只做一件事：携带 `APP_TOKEN` 向 `APP_BRIDGE + '/invoke'` 发起 `POST`（禁止重定向，绑定执行中止信号）。所有鉴权逻辑、数据库连接与业务副作用始终留在宿主进程内。
 
 对于按包声明的 DSH 插件，`patchFile()` 还会对比 `realpath(actual)` 与 `realpath(name)`：若 DSH 安装目录内恰好存在同名包，绝不静默加载旧副本，而是回退到经绝对路径解析的自插入入口，失败则抛 `PLUGIN_CAPABILITY_MISSING`。
 

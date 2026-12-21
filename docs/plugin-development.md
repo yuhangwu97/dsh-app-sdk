@@ -38,7 +38,7 @@ npx --no-install dsh-app plugins search decimal --local
 ```
 
 ```js
-import { searchPluginMarket } from '@yuhangwu97/dsh-app-sdk'
+import { searchPluginMarket } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const page = await searchPluginMarket('./index.json', 'decimal', 10)
 console.log(page.indexed, page.total, page.matches)

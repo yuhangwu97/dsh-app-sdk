@@ -29,7 +29,7 @@ import { createTools } from './src/integrations/orders/tools.mjs'
 import { createApp } from '@yuhangwu97/dsh-app-sdk/app'
 
 const tools = await createTools({ tenant, baseURL, authorize, headers })
-const app = createApp({ tenant, authenticate, model, tools })
+const app = await createApp({ tenant, authenticate, model, tools })
 ```
 
 ## 生成 React 和 Vue 业务界面
@@ -110,7 +110,7 @@ const tools = await openapi({
   },
 })
 
-const app = createApp({ mode: 'run', tenant, authenticate, model, tools })
+const app = await createApp({ mode: 'run', tenant, authenticate, model, tools })
 const answer = await app.run(session, '我的订单 A41 发货了吗？')
 ```
 
@@ -156,7 +156,7 @@ const tools = await openapi({
     },
   },
 })
-const app = createApp({
+const app = await createApp({
   tenant, authenticate, model, tools,
   approvals: { name: 'refunds', version: '1', store },
 })

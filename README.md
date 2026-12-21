@@ -30,7 +30,7 @@ const result = await agent.run('Has order A41 shipped?')
 console.log(result.text, result.receipts) // shipped [ 'lookup_order' ]
 ```
 
-`run()` uses the local principal `{ tenant: 'local', user: 'local' }`. In a service, pass the verified session as the second argument (`agent.run(input, who)`) and check it in `authorize`. `instructions`, the `'deepseek'` model shorthand, optional `who`, `agent.stream()` and `agent.generate({ output })` are in this branch (`feat/v1.0-foundation`, upcoming `0.12`, not yet on npm). Published `0.11.0` uses object models and a required `who`: see the [Node.js guide](docs/node-api.md) or the [agent guide](docs/agent-guide.md).
+`run()` uses the local principal `{ tenant: 'local', user: 'local' }`. In a service, pass the verified session as the second argument (`agent.run(input, who)`) and check it in `authorize`. `instructions`, the `'deepseek'` model shorthand, optional `who`, `agent.stream()` and `agent.generate(input, { output })` are in this branch (`feat/v1.0-foundation`, upcoming `0.12`, not yet on npm). Published `0.11.0` uses object models and a required `who`: see the [Node.js guide](docs/node-api.md) or the [agent guide](docs/agent-guide.md).
 
 ## Add a DSH community plugin
 
@@ -41,7 +41,7 @@ node dist/cli.js add plugin dsh-calc-tool@0.1.0 --dry-run   # preview: resolves,
 node dist/cli.js add plugin dsh-calc-tool@0.1.0 --trust     # after review: installs and probes tools
 ```
 
-On npm `0.11.0`, use `dsh-app plugins install dsh-calc-tool@0.1.0 --dry-run` / `--trust` ([community plugins](docs/community.md)); `dsh-app add plugin` is new in this branch. Load the reviewed manifest with `loadPlugins('./plugins.json')` and pass `plugins` to `createAgent({ model, plugins })` or `createApp`, or let `loadExtensions` resolve reviewed manifests together with Skills and tools.
+On npm `0.11.0`, use `dsh-app plugins install dsh-calc-tool@0.1.0 --dry-run` / `--trust` ([community plugins](docs/community.md)); `dsh-app add plugin` is new in this branch. Load the reviewed manifest with `loadPlugins('./plugins.json')` (from `@yuhangwu97/dsh-app-sdk/runtime`) and pass `plugins` to `createAgent({ model, plugins })` or `createApp`. Skills, plugins, manifests and MCP servers can also live in `dsh.extensions.json`: `dsh-app add skill <path>` and `dsh-app add mcp <url|command>` validate entries into that file, and `createAgent({ extensions: './dsh.extensions.json' })` or `loadExtensions('./dsh.extensions.json')` loads them together. Upgrading 0.12 code? Run `dsh-app migrate [dir] [--write] [--await]` and see the [migration guide](docs/migration-0.12-to-1.0.md).
 
 ## Three scenarios
 
@@ -62,7 +62,7 @@ node examples/tool-approval.mjs approve   # then run again with reject or lost-r
 <details>
 <summary><strong>2. Grounded answers from your own knowledge</strong></summary>
 
-`markdownKnowledge` and `askKnowledge` retrieve passages and re-check every passage shown to the model before releasing an answer with citations. Return typed data with `app.generate`, or scale to PostgreSQL `FORCE RLS` and Dify / RAGFlow adapters.
+`markdownKnowledge` and `askKnowledge` retrieve passages and re-check every passage shown to the model before releasing an answer with citations. Return typed data with `app.generate(session, input, { output })`, or scale to PostgreSQL `FORCE RLS` and Dify / RAGFlow adapters.
 
 ```sh
 node examples/composed.mjs --structured   # { eligible: true, daysLeft: 4 } plus citations
@@ -74,7 +74,7 @@ node examples/composed.mjs --structured   # { eligible: true, daysLeft: 4 } plus
 <details>
 <summary><strong>3. Ship it over HTTP with React or Vue</strong></summary>
 
-One `createApp` instance serves `app.handler` (`POST /v1/app`, JSON/SSE). The browser client calls it with a business bearer session only; `DshChat` renders streaming text, citations, cards and approval prompts.
+One awaited `createApp` instance (`const app = await createApp(config)`) serves `app.handler` (`POST /v1/app`, JSON/SSE). The browser client calls it with a business bearer session only; `DshChat` renders streaming text, citations, cards and approval prompts.
 
 ```sh
 node examples/chat-ui/server.mjs   # then open http://127.0.0.1:4318/react or /vue
@@ -100,13 +100,14 @@ Look for purchase request `PO-001`. Run `npm start -- lost-reply` to see `writeC
 | Target | Status | Notes |
 | --- | --- | --- |
 | `0.11.0` | Published on npm as `latest`, with provenance | `npm install --save-exact @yuhangwu97/dsh-app-sdk@0.11.0`. `createApp`, `createTenantGateway`, tools, approvals, knowledge, DSH plugins and the browser client are available. |
-| `feat/v1.0-foundation` (this branch) | Unreleased, upcoming `0.12` | Adds `createAgent({ instructions })`, `'deepseek'` model shorthand, optional default principal, `agent.stream()` / `agent.generate()`, `dsh-app add plugin`; tooling and PostgreSQL exports move to `/tooling` and `/postgres`. Build from source. |
+| `feat/v1.0-foundation` (this branch) | Unreleased, upcoming `0.12` / 1.0 layout | Adds `createAgent({ instructions })`, `'deepseek'` model shorthand, optional default principal, `agent.stream()` / `agent.generate()`, async unified `createApp` with positional `app.generate(session, input, { output })`, `dsh.extensions.json` plus `dsh-app add skill|mcp|plugin`, and a 17-export root entry with the rest on subpaths ([migration guide](docs/migration-0.12-to-1.0.md), `dsh-app migrate` codemod). Build from source. |
 
 Go 1.22+ and Python 3.10+ clients: [Go SDK](clients/go/README.md) · [Python SDK](clients/python/README.md) · [HTTP API](docs/http.md) · [Client compatibility](docs/client-compatibility.md).
 
 ## Links
 
 - **Start building:** [Node.js guide](docs/node-api.md) · [Composed apps](docs/composed-app.en.md) · [Examples index](examples/README.md) · [API overview](docs/reference.md) · [Host runtime](docs/host-runtime.md)
+- **Upgrading 0.12 → 1.0:** [Migration guide](docs/migration-0.12-to-1.0.md)
 - **For coding agents:** [llms.txt](llms.txt) · [Agent guide (`AGENTS.md` snippet)](docs/agent-guide.md) · [`dsh-app-sdk` Agent Skill](skills/dsh-app-sdk/SKILL.md)
 - **Architecture and operations:** [Architecture & ADRs](docs/architecture.md) · [Production checks](docs/production.md) · [Security policy](SECURITY.md)
 - **Project:** [Full overview (long-form)](README.en.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [MIT License](LICENSE)

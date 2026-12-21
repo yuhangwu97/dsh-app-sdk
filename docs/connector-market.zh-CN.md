@@ -107,7 +107,7 @@ Docker 生产模式在受保护的 `.studio/sessions.json` 中增加下方顶层
 自建服务把绑定数组传给 `createEnterpriseConsole` 或脚手架 `createStudioHost` 的租户配置。下方复用已有企业存储、实时授权服务、密钥保管服务和只读连接池。
 
 ```js
-import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-sdk'
+import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const instance = createEnterpriseConsole({
   tenant: 'east', store,

@@ -50,7 +50,7 @@
 | **3. Multi-Stage Approvals, Inbox & Durable Tasks** | • **Tool-level & multi-stage approvals**: Supports single- and two-stage reviews (e.g. warehouse transfer + procurement/finance purchase approval), role verification, and React / Vue reviewer & applicant Inboxes<br>• **Lost-reply receipt reconciliation**: Atomic CAS checkpoints (memory / PostgreSQL) + deterministic `Idempotency-Key` reconcile uncertain writes via `readReceipt` instead of blind retries<br>• **Orchestration & task workers**: `workflow()`, `dag()`, `createAgentTeam()`, opt-in background task scheduling with lease renewal, and `useDshTask` reload recovery | [`@yuhangwu97/dsh-app-sdk/orchestration`](docs/tool-approval.en.md)<br>[Replenishment (2-stage)](docs/replenishment.en.md) · [Approval inbox](docs/inbox.en.md) · [Tool approval](docs/tool-approval.en.md) · [Task workers](docs/app-worker.en.md) |
 | **4. Enterprise Knowledge & Persistent Conversations** | • **Multi-source retrieval & RLS**: Inline Markdown index, PostgreSQL `FORCE RLS` + `pgvector` RRF hybrid search (with Han bigrams), Dify / RAGFlow adapters, and resumable incremental sync<br>• **Persistent threads & interactive prompts**: `POST /v1/conversations` with thread listing, reload reattachment, and cancellation; `ctx.ask` proactive follow-ups, dynamic forms, and host-managed file references<br>• **Strict citation verification**: Re-verifies every passage shown to the model before answering; fails closed on revoked access | [`@yuhangwu97/dsh-app-sdk/knowledge`](docs/rag.md)<br>[Source registry](docs/app-presets.en.md) · [Publish a Dify or RAGFlow app](docs/studio-deploy.md#external-knowledge)<br>[Refund end-to-end flow](docs/refund.en.md) · [Postgres](docs/postgres.md) · [Incremental sync](docs/sync.md) |
 | **5. Standalone Browser Client, React / Vue & Vercel AI SDK** | • **Zero-dep browser package**: `@yuhangwu97/dsh-app-client` (sharing `/client` & `/vercel` with the SDK) handles Fetch/SSE, `ClientError`, and bearer-token auth (no cookies, redirects, or model keys)<br>• **Drop-in UI components & hooks**: React / Vue chat views (`DshChat` / `useDshChat`), business cards, approval inboxes, `useDshTask`, and `createDshTransport` for Vercel AI SDK `useChat` | [`@yuhangwu97/dsh-app-client`](docs/light-client.en.md)<br>[Standalone client](docs/light-client.en.md) · [React / Vue UI](docs/chat-ui.en.md) · [Task client](docs/task-client.en.md) |
-| **6. Polyglot SDKs, Extensions & Production Governance** | • **Pure-stdlib Go & Python**: Go 1.22+ and Python 3.10+ ship both **in-process runtimes** (tools, agents, knowledge, durable workflows, local DSH bridge) and **composed / gateway clients**<br>• **Unified extensions & observability**: `loadExtensions` loads MCP, Agent Skills, DSH plugins, and host tools together; built-in context budgets, evaluation comparisons, load sampling, OIDC, quotas, HMAC audit, and zero-dep OTel / Prometheus `/healthz` `/readyz` `/metrics` | [Go SDK](clients/go/README.md) · [Python SDK](clients/python/README.md)<br>[Extensions](docs/app-extensions.en.md) · [Production budgets & evals](docs/app-production.en.md) · [Observability](docs/observability.md) · [Security](SECURITY.md) |
+| **6. Polyglot SDKs, Extensions & Production Governance** | • **Pure-stdlib Go & Python**: Go 1.22+ and Python 3.10+ ship both **in-process runtimes** (tools, agents, knowledge, durable workflows, local DSH bridge) and **composed / gateway clients**<br>• **Unified extensions & observability**: `loadExtensions` loads MCP, Agent Skills, DSH plugins, and host tools together; declare them in `dsh.extensions.json` and manage entries with `dsh-app add plugin`, `add skill` or `add mcp`. Built-in context budgets, evaluation comparisons, load sampling, OIDC, quotas, HMAC audit, and zero-dep OTel / Prometheus `/healthz` `/readyz` `/metrics` | [Go SDK](clients/go/README.md) · [Python SDK](clients/python/README.md)<br>[Extensions](docs/app-extensions.en.md) · [Production budgets & evals](docs/app-production.en.md) · [Observability](docs/observability.md) · [Security](SECURITY.md) |
 
 ---
 
@@ -74,7 +74,7 @@
 
 Use **Node.js 24.9+** and an internet connection for the initial install. The replenishment and office demos use [npm 0.11.0](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.11.0), simulated inventory and reviewers, and a scripted model. No API key is required.
 
-For [single-turn reads](docs/client-compatibility.md#conversations-and-cards) or [PostgreSQL usage recovery](docs/postgres-model-ledger.zh-CN.md), build the gateway and clients from the same `main` commit. Before upgrading Studio, pause submissions, drain the old queue and reconcile outstanding requests. See the [rollout checklist](docs/sdk-rollout.md).
+`createApp` is async and resolves to a unified `DshApp`; `app.generate` takes positional arguments `(session, input, { output, ...options })`. Upgrading an existing project? Run `npx dsh-app migrate [dir] [--write] [--await]`; see [Migrating from 0.12 to 1.0](docs/migration-0.12-to-1.0.md). For [single-turn reads](docs/client-compatibility.md#conversations-and-cards) or [PostgreSQL usage recovery](docs/postgres-model-ledger.zh-CN.md), build the gateway and clients from the same unreleased branch commit (`feat/v1.0-foundation`). Before upgrading Studio, pause submissions, drain the old queue and reconcile outstanding requests. See the [rollout checklist](docs/sdk-rollout.md).
 
 <a id="1-run-a-complete-business-agent-in-30-seconds-offline-zero-keys"></a>
 
@@ -122,13 +122,13 @@ npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-
 
 ### 2. Code Integration: One `createApp()` Across Server & HTTP (`/app`)
 
-Define `createApp()` once for in-process `app.run()`, Zod-typed `app.generate()`, real-time `app.stream()`, and HTTP/SSE `app.handler` (see [Composed Apps Guide](docs/composed-app.en.md)):
+Define `createApp()` once for in-process `app.run()`, Zod-typed `app.generate()`, real-time `app.stream()`, and HTTP/SSE `app.handler` (see [Composed Apps Guide](docs/composed-app.en.md)). Call `await createApp(...)`: the unified `DshApp` exposes `handler`, `run`, `generate`, `stream`, `streamText`, `approvalStatus`, `resume`, `listen` and `close`:
 
 ```ts
 import { createServer } from 'node:http'
 import { createApp, createMemory, z } from '@yuhangwu97/dsh-app-sdk/app'
 
-const app = createApp({
+const app = await createApp({
   tenant: 'shop',
   authenticate, // Host session resolver -> { tenant, user } | null
   model,        // Host-owned DeepSeek / OpenAI-compatible model or offline scripted()
@@ -143,9 +143,7 @@ const app = createApp({
 const reply = await app.run(session, 'Can I still return order A41?', { thread: 'returns-41' })
 
 // 2) Typed structured business object validated by Zod
-const structured = await app.generate({
-  session,
-  input: 'Can I still return order A41?',
+const structured = await app.generate(session, 'Can I still return order A41?', {
   thread: 'returns-41',
   output: z.strictObject({ eligible: z.boolean(), daysLeft: z.int().nonnegative() }),
 })
@@ -207,7 +205,7 @@ const tools = await openapi({
   },
 })
 
-const app = createApp({ tenant: 'shop', authenticate, model, tools, approvals: { name: 'refunds', version: '1', store } })
+const app = await createApp({ tenant: 'shop', authenticate, model, tools, approvals: { name: 'refunds', version: '1', store } })
 const proposal = await app.run(session, 'Request a refund for order A41')
 if (proposal.status === 'pending_approval') {
   const state = await app.resume(reviewerSession, proposal.runId, { decision: 'approve' })
@@ -275,6 +273,24 @@ print(res.text, res.receipts)  # Order A41 has 4 return days left. ['lookup_orde
 
 </details>
 
+### 3. Add a community plugin, skill or MCP server
+
+Declare reviewed extensions once in `dsh.extensions.json` and load them into an agent or a preset app. The `dsh-app add` commands and `dsh.extensions.json` loading are new after `0.11.0` (this branch, upcoming `0.12`); npm `0.11.0` supports community plugins through `dsh-app plugins install` and programmatic extension loading:
+
+```sh
+npx --no-install dsh-app add skill ./skills/returns
+npx --no-install dsh-app add mcp https://mcp.example.com/mcp --tools lookup_order --id orders
+npx --no-install dsh-app add plugin dsh-calc-tool@0.1.0 --dry-run   # review, then --trust
+```
+
+```js
+import { createAgent } from '@yuhangwu97/dsh-app-sdk'
+
+const agent = createAgent({ extensions: './dsh.extensions.json', model: 'deepseek' })
+```
+
+Use `loadExtensions('./dsh.extensions.json')` and spread `skills`, `plugins` and `tools` into a composed app, or pass `extensions` to a preset `createApp`. JSON entries cannot express host functions or custom grants. See [DSH plugins](docs/dsh.md#one-config-for-skills-plugins-and-mcp), [Load extensions](docs/app-extensions.en.md#dshextensionsjson), [MCP](docs/mcp.md#add-an-mcp-server-from-the-cli) and [Migrating from 0.12 to 1.0](docs/migration-0.12-to-1.0.md).
+
 ---
 
 <a id="three-language-sdk"></a><a id="choose-your-client"></a>
@@ -289,7 +305,7 @@ print(res.text, res.receipts)  # Order A41 has 4 return days left. ['lookup_orde
 | [Conversations HTTP contract](docs/conversations.openapi.json) | `/v1/conversations` client | `v0.11.0` source supports `list`, `read`, `send`, `answer`, `cancel`, `review`, multilingual forms, and opt-in business cards |
 | [React / Vue](docs/chat-ui.en.md) components | Provided by the TypeScript browser client | — |
 
-For the released API, use the Go or Python client and gateway from the same `v0.11.0` commit. Enable `conversations` on the preset app. For single-turn reads, build both from the same `main` commit. Opt in to cards with `WithCards()` in Go or `cards=True` in the synchronous or `asyncio` Python client. [Conversations and cards](docs/client-compatibility.md#conversations-and-cards)
+For the released API, use the Go or Python client and gateway from the same `v0.11.0` commit. Enable `conversations` on the preset app. For single-turn reads, build both from the same unreleased branch commit. Opt in to cards with `WithCards()` in Go or `cards=True` in the synchronous or `asyncio` Python client. [Conversations and cards](docs/client-compatibility.md#conversations-and-cards)
 
 Go and Python versions are independent of the npm release. See the [client compatibility matrix](docs/client-compatibility.md), [Go SDK](clients/go/README.md), and [Python SDK](clients/python/README.md). Other languages can use the [HTTP contract](docs/http.md).
 

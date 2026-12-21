@@ -78,14 +78,10 @@ Object.defineProperty(index, 'reload', {
 下面将 OAuth 无缓存自省、实时组织目录、重排复核与租户网关组合在一起，所有回调均响应取消信号：
 
 ```ts
-import {
-  createOrganizationPolicy,
-  createTenantGateway,
-  markdownKnowledge,
-  oauthIntrospection,
-  organizationLookup,
-  rerankKnowledge,
-} from '@yuhangwu97/dsh-app-sdk'
+import { markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { createOrganizationPolicy, organizationLookup } from '@yuhangwu97/dsh-app-sdk/governance'
+import { createTenantGateway, oauthIntrospection } from '@yuhangwu97/dsh-app-sdk/gateway'
+import { rerankKnowledge } from '@yuhangwu97/dsh-app-sdk/knowledge'
 
 const org = createOrganizationPolicy({
   tenant: 'shop',

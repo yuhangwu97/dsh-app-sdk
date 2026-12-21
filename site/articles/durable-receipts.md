@@ -26,7 +26,8 @@
 为此，[durableWorkflow](../../src/orchestration/durable.ts) 提供了 `reconcileOnError: true` 与只读回调 `readReceipt(ctx)` 的组合配置：
 
 ```ts
-import { durableWorkflow, postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { durableWorkflow } from '@yuhangwu97/dsh-app-sdk/orchestration'
+import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
 
 const ledger = durableWorkflow<{ voucherId: string; cents: number }>({
   name: 'erp-posting',

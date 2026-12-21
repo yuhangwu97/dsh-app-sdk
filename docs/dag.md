@@ -9,7 +9,7 @@ Run `npm run build` and `node examples/dag.mjs`. The example reads an order and 
 ## Build a graph
 
 ```ts
-import { dag, DagError } from '@yuhangwu97/dsh-app-sdk'
+import { dag, DagError } from '@yuhangwu97/dsh-app-sdk/orchestration'
 
 type Request = { units: number }
 const delivery = dag<Request>({ concurrency: 2 })

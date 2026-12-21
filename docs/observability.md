@@ -18,12 +18,8 @@ Probe callbacks (`healthChecks.live`, `healthChecks.ready`) run under a strict t
 
 ```ts
 import { createServer } from 'node:http'
-import {
-  createHttpHandler,
-  createOtelTraceSink,
-  createPrometheusCollector,
-  createTenantGateway,
-} from '@yuhangwu97/dsh-app-sdk'
+import { createHttpHandler, createTenantGateway } from '@yuhangwu97/dsh-app-sdk/gateway'
+import { createOtelTraceSink, createPrometheusCollector } from '@yuhangwu97/dsh-app-sdk/governance'
 
 const metrics = createPrometheusCollector({
   defaultLabels: { service: 'support-gateway' },

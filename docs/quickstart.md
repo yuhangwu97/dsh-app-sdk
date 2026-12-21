@@ -39,6 +39,8 @@ npm start
 
 Existing `mode` applications and manually claimed tasks keep their APIs. Go and Python clients share the [HTTP v1 contract](client-compatibility.md). See [distribution](distribution.md) for installation by language.
 
+**Upgrading from 0.12?** Run `dsh-app migrate [dir] [--write] [--await]` (new in this branch, upcoming `0.12`) to split root imports into subpath barrels and await `createApp(...)`; see [Migrating from 0.12 to 1.0](migration-0.12-to-1.0.md).
+
 ## Run the order assistant from source
 
 Use Node.js 24.9+ in a [v0.8.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.8.0). The example uses synthetic data and a local scripted response. It needs no model key, database or Docker.
@@ -153,7 +155,8 @@ npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.8.0
 For in-process search, save the following as `demo.mjs`. Running `node demo.mjs` should print the seven-day return policy. [Node.js API](node-api.md)
 
 ```js
-import { markdownKnowledge, syncKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { syncKnowledge } from '@yuhangwu97/dsh-app-sdk/knowledge'
 
 const index = markdownKnowledge()
 await syncKnowledge(index, {

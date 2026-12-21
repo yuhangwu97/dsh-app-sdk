@@ -11,7 +11,8 @@ Run `npm run build` and `node examples/durable.mjs`. The example recreates a wor
 Use the same strongly consistent [PostgreSQL store](postgres.md) across workers. The following example assumes a workflow-only pool and host functions for authorization, quoting and issuing labels.
 
 ```ts
-import { durableWorkflow, postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { durableWorkflow } from '@yuhangwu97/dsh-app-sdk/orchestration'
+import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
 
 const store = postgresCheckpointStore({ tenant: 'shop', pool: workflowPool })
 const flow = durableWorkflow<{ orderId: string }>({

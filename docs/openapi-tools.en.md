@@ -38,7 +38,7 @@ import { createTools } from './src/integrations/orders/tools.mjs'
 import { createApp } from '@yuhangwu97/dsh-app-sdk/app'
 
 const tools = await createTools({ tenant, baseURL, authorize, headers })
-const app = createApp({ tenant, authenticate, model, tools })
+const app = await createApp({ tenant, authenticate, model, tools })
 ```
 
 ## Generate React and Vue views
@@ -105,7 +105,7 @@ const tools = await openapi({
   },
 })
 
-const app = createApp({ mode: 'run', tenant, authenticate, model, tools })
+const app = await createApp({ mode: 'run', tenant, authenticate, model, tools })
 const reply = await app.run(session, 'Has order A41 shipped?')
 ```
 
@@ -151,7 +151,7 @@ const refundTools = await openapi({
   },
 })
 
-const refunds = createApp({
+const refunds = await createApp({
   tenant, authenticate, model, tools: refundTools,
   approvals: { name: 'refunds', version: '1', store },
 })

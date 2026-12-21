@@ -9,7 +9,7 @@
 | 需要什么 | 服务端 | 浏览器 |
 | --- | --- | --- |
 | 最终答案、引用和工具回执 | `app.run(session, input, options)` | `client.run(input, options)` |
-| 类型安全的业务字段 | `app.generate({ session, input, output, ...options })` | 通过宿主业务接口获取已校验字段 |
+| 类型安全的业务字段 | `app.generate(session, input, { output, ...options })` | 通过宿主业务接口获取已校验字段 |
 | 工具进度、文本与终态 | [app.stream](runtime-events.md#appstream) | `client.stream(input, options)` |
 | 只取文本 | [app.streamText](runtime-events.md#appstreamtext) | 消费事件流的 `text.delta` 并核对终态 |
 | 审批或查询原单回执 | [app.resume](tool-approval.md#appresume) | 通过宿主审批页办理 |
@@ -37,7 +37,7 @@
 ```ts
 import { createApp, createMemory, z } from '@yuhangwu97/dsh-app-sdk/app'
 
-const app = createApp({
+const app = await createApp({
   tenant: 'shop', authenticate, model,
   instructions: '结合订单和售后政策回答，不承诺退款。',
   knowledge: [{ id: 'returns', revision: '7', markdown: '签收后七天内可申请退货。' }],
@@ -56,6 +56,8 @@ const app = createApp({
 - 同一实例默认最多并发两次请求，每轮最多调用模型八次，运行时默认超时 60 秒。可分别设置 `maxConcurrent`、`maxModelCalls`、`timeoutMs`，单次模型输出上限使用 `maxTokens`。
 
 ## app.run
+
+`createApp` 是异步工厂：调用 `await createApp(...)`，返回统一的 `DshApp`（`handler`、`run`、`generate`、`stream`、`streamText`、`approvalStatus`、`resume`、`listen`、`close`）。单操作 `mode` 应用只提供 `run` 和 `handler`，其余方法以 `NOT_CONFIGURED` 拒绝。
 
 ```ts
 const result = await app.run(session, '订单 A41 还能退货吗？', { thread: 'returns-41' })
@@ -79,8 +81,8 @@ console.log(result.text, result.citations, result.receipts)
 用 `generate` 替代本次 `run`，无需先生成再请求一次。宿主提供能转换为 JSON Schema 的 Zod 契约，TypeScript 从它推导 `data` 类型。
 
 ```ts
-const result = await app.generate({
-  session, input: '订单 A41 还能退货吗？', thread: 'returns-41',
+const result = await app.generate(session, '订单 A41 还能退货吗？', {
+  thread: 'returns-41',
   output: z.strictObject({ eligible: z.boolean(), daysLeft: z.int().nonnegative() }),
 })
 console.log(result.data.daysLeft, result.citations)

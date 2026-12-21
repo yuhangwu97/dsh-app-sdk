@@ -6,6 +6,8 @@
 
 ```js
 import * as sdk from '@yuhangwu97/dsh-app-sdk'
+import * as runtime from '@yuhangwu97/dsh-app-sdk/runtime'
+import * as tooling from '@yuhangwu97/dsh-app-sdk/tooling'
 ```
 
 **执行边界**　查目录、解析本地插件都不会运行插件。探测、列工具、调用及受信安装会执行第三方代码。`trust: true` 表示宿主已完成审查。请自行限制进程能访问的文件、网络和密钥，并在每次业务调用前校验租户和用户权限。捕获 `sdk.AppError` 时按 `error.code` 处理，其他异常继续抛出。
@@ -19,7 +21,7 @@ import * as sdk from '@yuhangwu97/dsh-app-sdk'
 普通依赖从清单位置解析，带 `community` 的条目只查项目的 `.dsh-plugins/`。返回的 `Plugin` 包含 `id`、入口 `entry`、`tools` 和可选的 `bundle`、`config`、`contextIncludes`。此步不会安装包或运行探针。清单无效时查 `INVALID_INPUT`，包缺失或版本不符时查 `PLUGIN_CAPABILITY_MISSING`。
 
 ```js
-const plugins = await sdk.loadPlugins(new URL('./plugins.json', import.meta.url))
+const plugins = await runtime.loadPlugins(new URL('./plugins.json', import.meta.url))
 console.log(plugins.map(p => p.id))
 ```
 
@@ -32,7 +34,7 @@ console.log(plugins.map(p => p.id))
 缺包或缺工具报 `PLUGIN_CAPABILITY_MISSING`，插件声明了额外工具报 `UNEXPECTED_TOOL`，同一来源匹配多项报 `PLUGIN_CONFLICT`。拒绝时先核对清单和审查记录，避免自动扩大授权。
 
 ```js
-const approved = await sdk.loadApprovedPlugins('./plugins.json', {
+const approved = await runtime.loadApprovedPlugins('./plugins.json', {
   trust: true,
   allow: { 'dsh-calc-tool@0.1.0': ['calc'] }
 })
@@ -61,7 +63,7 @@ const calculator = await sdk.loadDshPlugin('dsh-calc-tool', {
 Promise 返回 `profile`、`id`、`package`、`version`、`tools` 和 `contextChecked`。独立脚本的包名、版本为 `null`。缺少指定标记，或既无工具也未指定标记时，报 `PLUGIN_CAPABILITY_MISSING`。重复或无效工具名报 `UNEXPECTED_TOOL`。
 
 ```js
-const info = await sdk.inspectDshPlugin('dsh-calc-tool', { version: '0.1.0' })
+const info = await runtime.inspectDshPlugin('dsh-calc-tool', { version: '0.1.0' })
 console.log(info.profile, info.tools)
 ```
 
@@ -72,7 +74,7 @@ console.log(info.profile, info.tools)
 启动传入的全部插件并检查工具和上下文，不发起工具调用。按名称排序返回 `{ name, description, inputSchema }` 数组。可传 `signal: AbortSignal` 取消，`timeoutMs` 默认 30,000，允许 1 至 2,147,483,647 的整数。取消报 `ABORTED`。实际注册与清单不符时，先单独探测变更的包。
 
 ```js
-const tools = await sdk.describePluginTools(approved, { timeoutMs: 30000 })
+const tools = await tooling.describePluginTools(approved, { timeoutMs: 30000 })
 console.log(tools.find(t => t.name === 'calc')?.inputSchema)
 ```
 
@@ -83,7 +85,7 @@ console.log(tools.find(t => t.name === 'calc')?.inputSchema)
 在本地脚本模型中调用一个已声明的工具。`name` 是工具名，`args` 是符合输入模式的 JSON 对象，序列化后最多 64,000 字节。超时与取消同 `describePluginTools`。**传入的插件都会启动**，请只传本次需要的包。返回匹配此次调用的工具名和文本回执。
 
 ```js
-const receipt = await sdk.callPluginTool(approved, 'calc', {
+const receipt = await tooling.callPluginTool(approved, 'calc', {
   expression: '1280 * 0.85'
 })
 console.log(receipt.text) // 1280 * 0.85 = 1088
@@ -106,7 +108,7 @@ console.log(receipt.text) // 1280 * 0.85 = 1088
 `cordis.yml` 和 `cordis.patch.yml` 均须存在，去除注释后内容为 `[]`。遇到 `INVALID_INPUT` 时检查依赖和补丁，有自定义设置的项目请逐项审查后显式加载。
 
 ```js
-const profilePlugins = await sdk.loadProfilePlugins('./my-dsh-profile')
+const profilePlugins = await tooling.loadProfilePlugins('./my-dsh-profile')
 ```
 
 ## searchPlugins
@@ -116,7 +118,7 @@ const profilePlugins = await sdk.loadProfilePlugins('./my-dsh-profile')
 同步查询 SDK 自带目录，不联网。`query` 默认为空，返回全部条目。按 ID、包名、摘要和工具名做不区分大小写的子串匹配。结果是 `{ id, package, version, tools, summary, profile }` 数组，`profile` 为 `sdk-minimal`。无匹配时返回 `[]`，可再查社区目录。
 
 ```js
-console.log(sdk.searchPlugins('calc'))
+console.log(tooling.searchPlugins('calc'))
 ```
 
 ## searchPluginDirectory
@@ -130,22 +132,22 @@ console.log(sdk.searchPlugins('calc'))
 Promise 返回 `indexed`（索引条数）、`total`（匹配数）、`offset`、`matches`（当前页）及 `unavailable`（失败来源）。双源都失败报 `RUNTIME_FAILED`，单源请求失败则抛出原错误。`selector` 为空的条目仅供查看。
 
 ```js
-const page = await sdk.searchPluginDirectory('calc', { index: './index.json', limit: 5 })
+const page = await tooling.searchPluginDirectory('calc', { index: './index.json', limit: 5 })
 console.log(page.total, page.unavailable, page.matches)
 ```
 
-显式传入 `{ index: sdk.dshWorksIndex }` 时只查 [DSH Works 社区市场](ecosystem.zh-CN.md)。此来源的默认超时为 60 秒，解压后限制为 64 MiB。完整包名精确匹配优先，其他结果按索引提供的仓库星标 `stars` 降序排列。星标可缺失，不参与授权判断。
+显式传入 `{ index: tooling.dshWorksIndex }` 时只查 [DSH Works 社区市场](ecosystem.zh-CN.md)。此来源的默认超时为 60 秒，解压后限制为 64 MiB。完整包名精确匹配优先，其他结果按索引提供的仓库星标 `stars` 降序排列。星标可缺失，不参与授权判断。
 
 ## searchCommunityPlugins
 
 `searchCommunityPlugins(query?: string, options?: CommunitySearchOptions)`
 
-仅查 format-1 市场，`index` 默认 `sdk.defaultCommunityIndex`。分页和超时同 `searchPluginDirectory`。`exact` 默认关闭，开启时必须提供非空包名。`version` 可指定精确版本，省略时优先稳定版。
+仅查 format-1 市场，`index` 默认 `tooling.defaultCommunityIndex`。分页和超时同 `searchPluginDirectory`。`exact` 默认关闭，开启时必须提供非空包名。`version` 可指定精确版本，省略时优先稳定版。
 
 Promise 返回 `{ indexed, total, offset, matches: CommunityPluginMatch[] }`。`compatible` 只反映索引里的 DSH 引擎约束。若 `selector` 为 `null`，查看 `unavailableReason`。参数无效时报 `INVALID_INPUT`。
 
 ```js
-const releases = await sdk.searchCommunityPlugins('dsh-calc-tool', {
+const releases = await tooling.searchCommunityPlugins('dsh-calc-tool', {
   exact: true, version: '0.1.0'
 })
 console.log(releases.matches)
@@ -155,10 +157,10 @@ console.log(releases.matches)
 
 `searchGithubPlugins(query?: string, options?: GithubSearchOptions)`
 
-仅查 GitHub 目录。此处用 `index` 指定来源，默认 `sdk.defaultGithubIndex`。分页、超时和取消同 `searchPluginDirectory`。Promise 返回 `{ indexed, total, offset, matches: GithubPluginMatch[] }`。显示名可能重复，应核对 `repository`。跳过 `selector` 为 `null` 的记录。`version` 为会变化的 `HEAD`，安装前预览并审查固定提交。
+仅查 GitHub 目录。此处用 `index` 指定来源，默认 `tooling.defaultGithubIndex`。分页、超时和取消同 `searchPluginDirectory`。Promise 返回 `{ indexed, total, offset, matches: GithubPluginMatch[] }`。显示名可能重复，应核对 `repository`。跳过 `selector` 为 `null` 的记录。`version` 为会变化的 `HEAD`，安装前预览并审查固定提交。
 
 ```js
-const repos = await sdk.searchGithubPlugins('calendar', { limit: 5 })
+const repos = await tooling.searchGithubPlugins('calendar', { limit: 5 })
 console.log(repos.matches.map(m => [m.repository, m.selector]))
 ```
 
@@ -169,7 +171,7 @@ console.log(repos.matches.map(m => [m.repository, m.selector]))
 只读本地 format-1 文件，最大 32 MiB。`query` 必填且不能全为空白，所有关键词都要匹配。`limit` 默认 20，范围 1–100。Promise 返回 `{ indexed, total, matches: MarketMatch[] }`。匹配 SDK 内置版本时 `catalogId` 有值，否则为 `null`。遇到 `INVALID_INPUT` 时检查文件格式、关键词和条数。
 
 ```js
-const market = await sdk.searchPluginMarket('./index.json', 'calc', 5)
+const market = await tooling.searchPluginMarket('./index.json', 'calc', 5)
 console.log(market.matches)
 ```
 
@@ -183,7 +185,7 @@ console.log(market.matches)
 - 实际安装必须显式传 `trust: true`，否则报 `DENIED`。安装到 `.dsh-plugins/`，启动插件探测并更新 `plugins.json`。结果包含 `added`、`id`、`package`、`version`、`tools`、`contextChecked` 和固定来源。遇到 `PLUGIN_CONFLICT` 时核对已有条目。
 
 ```js
-const plan = await sdk.installCommunityPlugin('dsh-calc-tool@0.1.0', {
+const plan = await tooling.installCommunityPlugin('dsh-calc-tool@0.1.0', {
   directory: './plugin-demo', dryRun: true
 })
 console.log(plan.selector, plan.manifest)
@@ -196,7 +198,7 @@ console.log(plan.selector, plan.manifest)
 在 `directory`（默认当前目录）读取已有 `plugins.json`，按顺序恢复带 `community` 的固定来源。普通 npm 依赖仍由项目的包管理器恢复。先用 `dryRun: true` 查看清单，审查通过后再以 `trust: true` 执行。Promise 返回 `{ plugins }`，数组项同单个安装结果。中途失败时已完成的项目会保留，先查磁盘和清单再继续。
 
 ```js
-const restore = await sdk.restoreCommunityPlugins({
+const restore = await tooling.restoreCommunityPlugins({
   directory: './plugin-demo', dryRun: true
 })
 console.log(restore.plugins)
@@ -211,7 +213,7 @@ console.log(restore.plugins)
 `trust`、`call` 默认均关闭，返回 `dsh-batch-plan/1` 计划。开启 `trust` 后在临时项目安装并探测，额外开启 `call` 才能执行声明的调用。单独开启 `call` 报 `INVALID_INPUT`。执行结果为 `dsh-batch/1`，查看 `ok`、`summary` 及按输入顺序排列的 `results`，逐项检查 `stages` 和 `errorCode`。临时目录不限制宿主访问权限，详见[插件兼容性](plugin-compatibility.zh-CN.md)。
 
 ```js
-const batch = await sdk.checkPluginBatch([{
+const batch = await tooling.checkPluginBatch([{
   selector: 'dsh-calc-tool@0.1.0',
   tool: 'calc',
   args: { expression: '1280 * 0.85' },

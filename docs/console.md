@@ -36,7 +36,8 @@ node dist/cli.js console --demo --port 18773
 每个租户使用独立的持久化存储与服务端配置。先按项目的 PostgreSQL 部署流程创建租户绑定的 workflow 角色和表。以下为服务端接线示例，`pool`、`resolveSession` 和 `allowOperation` 由宿主提供。初始化仅在开户任务执行一次。重复初始化会返回 `REVISION_CONFLICT`，不会覆盖旧状态。
 
 ```js
-import { createEnterpriseConsole, createConsoleHandler, postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { createEnterpriseConsole, createConsoleHandler } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
 
 const tenant = 'shop'
 const admin = createEnterpriseConsole({

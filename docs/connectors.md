@@ -5,7 +5,7 @@
 Expose a single reviewed lookup as a standard `BusinessTool`. Register it under `createAgent({ tools: [lookup] })` or a tenant's agent. The agent supplies only `{ id: "A41" }`. The trusted host selects the tenant, service, resource policy, credentials and output fields. Use different tool names for distinct grants. Never trust a model or user to supply the principal.
 
 ```ts
-import { giteaIssueTool } from '@yuhangwu97/dsh-app-sdk'
+import { giteaIssueTool } from '@yuhangwu97/dsh-app-sdk/connectors'
 
 const lookup = giteaIssueTool({
   name: 'support_issue',

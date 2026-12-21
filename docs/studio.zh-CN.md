@@ -77,7 +77,8 @@ npx --no-install dsh-app console --studio --port 18874 --app-port 18875
 以下示例可在已安装 SDK 的空目录保存为 `expense.mjs` 后用 `node expense.mjs` 运行。使用内存存储，独立于上述浏览器进程。
 
 ```js
-import { createEnterpriseConsole, memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const tenant = 'east'
 const who = { tenant, user: 'lin' }

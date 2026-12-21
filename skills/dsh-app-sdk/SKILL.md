@@ -18,19 +18,19 @@ The API differs between the published release and this branch (`feat/v1.0-founda
 | Target | How to detect | What is available |
 | --- | --- | --- |
 | npm `0.11.0` (current published release) | `package.json` pins `@yuhangwu97/dsh-app-sdk@0.11.0` or the project installs from npm | `createAgent` with object `model`; `agent.run(input, who, signal?)` requires `who`; `createApp`; approvals; `loadExtensions`; `dsh-app plugins install` |
-| This branch (`feat/v1.0-foundation`) / upcoming `0.12` (unreleased) | Project builds a source checkout of this branch | Additional `createAgent` DX: `instructions`, `model: 'deepseek'` / `'deepseek-<name>'`, optional `who` in `run`, `agent.stream()`, `agent.generate()`, `dsh-app add plugin`, slimmer root entry |
+| This branch (`feat/v1.0-foundation`) / upcoming `0.12` / 1.0 layout (unreleased) | Project builds a source checkout of this branch | Additional `createAgent` DX: `instructions`, `model: 'deepseek'` / `'deepseek-<name>'`, optional `who` in `run`, `agent.stream()`, `agent.generate()`; async unified `createApp` with positional `app.generate(session, input, { output })`; `dsh.extensions.json` and `dsh-app add skill|mcp|plugin`; `dsh-app migrate` codemod; 17-runtime-export root entry (everything else on subpaths; see [migration guide](../../docs/migration-0.12-to-1.0.md)) |
 
-Do not mix APIs: `instructions`, string `model`, `agent.stream()` and `agent.generate()` do not exist on npm `0.11.0`. Never present unreleased features as published. For source builds, use `node dist/cli.js ...` after `npm ci --ignore-scripts && npm run build:core`.
+Do not mix APIs: `instructions`, string `model`, `agent.stream()`, `agent.generate()`, async `createApp`, positional `app.generate(session, input, { output })`, `dsh-app add skill|mcp` and the 17-symbol root entry do not exist on npm `0.11.0`. Never present unreleased features as published. For source builds, use `node dist/cli.js ...` after `npm ci --ignore-scripts && npm run build:core`.
 
 ## Choose the entry point
 
 1. **Single agent with host tools** → `createAgent({ instructions, tools, model })` plus `tool()` and `z` from `@yuhangwu97/dsh-app-sdk`.
-2. **Composed app** (knowledge + memory + tools + approvals + HTTP/SSE + typed output) → `createApp` from `@yuhangwu97/dsh-app-sdk/app`; browser side uses `@yuhangwu97/dsh-app-sdk/client`.
-3. **Multi-tenant server** (host authentication, quotas, audit, operation grants) → `createTenantGateway` + `createHttpHandler` from the root, or `createApp` with `authenticate`.
-4. **Reviewed extensions** → `loadExtensions` (Skills, DSH plugins, approved manifests, MCP tools); install community code with the CLI first.
-5. **Orchestration** → `workflow()`, `dag()`, `durableWorkflow()`, `approvalCheckpoint()`, `createAgentTeam()`.
+2. **Composed app** (knowledge + memory + tools + approvals + HTTP/SSE + typed output) → `const app = await createApp(config)` from `@yuhangwu97/dsh-app-sdk` (or `/app`); browser side uses `@yuhangwu97/dsh-app-sdk/client`.
+3. **Multi-tenant server** (host authentication, quotas, audit, operation grants) → `createTenantGateway` + `createHttpHandler` from `@yuhangwu97/dsh-app-sdk/gateway`, or `createApp` with `authenticate`.
+4. **Reviewed extensions** → `loadExtensions` / `createAgent({ extensions: './dsh.extensions.json' })` (Skills, DSH plugins, approved manifests, MCP tools); install or register them with `dsh-app add skill|mcp|plugin` first.
+5. **Orchestration** → `workflow()` and `createAgentTeam()` from root; `dag()`, `durableWorkflow()`, `approvalCheckpoint()` from `/orchestration`; `memoryCheckpointStore` from root.
 
-Never use `createAgent` for multi-tenant or hosted HTTP servers. Never import tooling or PostgreSQL helpers from the root on this branch: use `/tooling` and `/postgres`; prefer the documented subpaths (`/app`, `/client`, `/orchestration`, `/knowledge`, `/gateway`, `/connectors`, `/governance`, `/testing`).
+Never use `createAgent` for multi-tenant or hosted HTTP servers. On this branch the root entry exposes 17 runtime values only (plus curated types): never import tooling, PostgreSQL, gateway, connector, governance, orchestration extras or runtime loaders from the root. Use the documented subpaths (`/runtime`, `/orchestration`, `/knowledge`, `/connectors`, `/governance`, `/gateway`, `/tooling`, `/postgres`, `/contracts`, `/app`, `/client`, `/testing`), or run `dsh-app migrate [dir] [--write] [--await]` to rewrite 0.12 imports ([migration guide](../../docs/migration-0.12-to-1.0.md)).
 
 ## SOP
 
@@ -70,16 +70,25 @@ npx --no-install dsh-app plugins install dsh-calc-tool@0.1.0 --trust
 npx --no-install dsh-app plugins tools
 ```
 
-Review the npm release (or pinned GitHub commit), its dependencies and the probed tool names before `--trust`. Then load the reviewed manifest and pass it to the agent:
+Review the npm release (or pinned GitHub commit), its dependencies and the probed tool names before `--trust`. Skills and MCP servers can be registered in `dsh.extensions.json`:
 
-```js
-import { createAgent, loadPlugins } from '@yuhangwu97/dsh-app-sdk'
-
-const plugins = await loadPlugins('./plugins.json')
-const agent = createAgent({ model, plugins })
+```sh
+dsh-app add skill ./skills/refunds --config dsh.extensions.json
+dsh-app add mcp https://mcp.example.internal/mcp --id orders --tools lookup_order
 ```
 
-For a shared manifest, use `loadApprovedPlugins('./plugins.json', { trust: true, allow: { 'dsh-calc-tool@0.1.0': ['calc'] } })`. Never take plugin selectors, manifests or raw tool names from HTTP input or model output. `extensions` examples: `node examples/app-extensions.mjs --trust`, `node examples/approved-plugins.mjs --trust` (review first).
+Then load the reviewed extensions or manifest and pass them to the agent:
+
+```js
+import { createAgent, loadExtensions } from '@yuhangwu97/dsh-app-sdk'
+import { loadPlugins } from '@yuhangwu97/dsh-app-sdk/runtime'
+
+const agent = createAgent({ extensions: './dsh.extensions.json', model })
+const plugins = await loadPlugins('./plugins.json')
+const agentWithManifest = createAgent({ model, plugins })
+```
+
+`dsh.extensions.json` allows `version: 1`, `skills`, `plugins`, `manifests` and `mcp` (unknown keys fail closed); relative paths resolve against the config directory. Programmatic `tools` stay in `ExtensionOptions` code — JSON cannot carry functions. MCP tools default to tenant `local`; production hosts should grant custom policy via programmatic `mcpTool`. For a shared manifest, use `loadApprovedPlugins('./plugins.json', { trust: true, allow: { 'dsh-calc-tool@0.1.0': ['calc'] } })` (from `/runtime`). Never take plugin selectors, manifests or raw tool names from HTTP input or model output. `extensions` examples: `node examples/app-extensions.mjs --trust`, `node examples/approved-plugins.mjs --trust` (review first).
 
 ### 3. Implement tools and approval-gated writes
 
@@ -103,7 +112,7 @@ const refund = tool({
   readReceipt: readRefundReceipt, // host function; return original receipt or null
 })
 
-const app = createApp({
+const app = await createApp({
   tenant: 'shop',
   authenticate,                 // host: session -> { tenant, user } | null
   model: hostModel,             // host-owned model, or { script: scripted(...) } in tests
@@ -111,6 +120,8 @@ const app = createApp({
   approvals: { name: 'returns', version: '1', store: memoryCheckpointStore() },
 })
 ```
+
+`createApp` is async and unified: single-operation, composed and integrated configs all return one `DshApp` with `handler`, `run(session, input, options?)`, `listen(port?)` and `close()`. Composed/integrated apps also expose `generate(session, input, { output, ... })` (positional), `stream`, `streamText`, `approvalStatus` and `resume`; calling those on a single-operation app raises `NOT_CONFIGURED`. Import `memoryCheckpointStore` from the root (or `/orchestration`).
 
 - The requester and reviewer must be different users in the same tenant.
 - After `app.run(...)` returns `pending_approval`, a reviewer calls `app.resume(reviewerSession, runId, { decision: 'approve' | 'reject' })`.
@@ -145,7 +156,7 @@ const result = await agent.run('Where is order A41?', { tenant: 'shop', user: 'l
 
 - `scripted` steps return text or `{ tool, args }`; assert on `result.text`, `result.receipts`, `result.executedTools`.
 - Build the package before importing it in examples/tests (`npm run build:core`). Run tests with `node --test test/<name>.test.mjs`.
-- Use `createApp(...).generate({ ..., output: z.object(...) })` or (on this branch) `agent.generate(input, { output })` for typed output; handle `INVALID_OUTPUT` and never retry after tools ran.
+- Use `app.generate(session, input, { output: z.object(...) })` (positional, on this branch) or `agent.generate(input, { output })` for typed output; handle `INVALID_OUTPUT` and never retry after tools ran.
 - Only run live provider tests with explicit approval, synthetic data and a server-side key; they may incur charges.
 
 ### 5. Safety rules
@@ -160,12 +171,13 @@ const result = await agent.run('Where is order A41?', { tenant: 'shop', user: 'l
 ## Verification
 
 - `dsh-app doctor`
-- `npm run build:core` and `npm run check:layers` (in the SDK source checkout)
+- `npm run build:core`, `npm run check:layers` and `npm run audit:surface` (in the SDK source checkout)
+- `dsh-app migrate .` (dry run) / `dsh-app migrate . --write --await` when upgrading a 0.12 project; review changed files and compile
 - `node examples/<name>.mjs` from the SDK root; see [examples/README.md](../../examples/README.md) for offline examples
 - `node --test test/<name>.test.mjs`
 
 ## References
 
-- [llms.txt](../../llms.txt) · [Agent guide](../../docs/agent-guide.md) · [README](../../README.md) · [Examples index](../../examples/README.md)
+- [llms.txt](../../llms.txt) · [Agent guide](../../docs/agent-guide.md) · [README](../../README.md) · [Migration 0.12 → 1.0](../../docs/migration-0.12-to-1.0.md) · [Examples index](../../examples/README.md)
 - [Agent and tool API](../../docs/agent-api.md) · [Composed apps](../../docs/composed-app.en.md) · [Tool approval](../../docs/tool-approval.en.md) · [Knowledge API](../../docs/knowledge-api.md) · [DSH plugins](../../docs/dsh.md) · [Community plugins](../../docs/community.md) · [Skills](../../docs/skills.md)
 - [Security policy](../../SECURITY.md) · [Contributing](../../CONTRIBUTING.md)

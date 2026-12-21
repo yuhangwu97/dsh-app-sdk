@@ -25,7 +25,7 @@
 自建 Node.js 后端可以直接使用 SDK。下面的 `instance` 是已开户的 [EnterpriseConsole](studio.zh-CN.md#createenterpriseconsole)，`store` 是该租户的存储，`grants` 是企业实时授权服务。管理员身份和 `checkAdminSession` 均由宿主根据已验证会话提供，复验失败时抛错。
 
 ```js
-import { createStudioScheduler } from '@yuhangwu97/dsh-app-sdk'
+import { createStudioScheduler } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const scheduler = createStudioScheduler({
   console: instance,

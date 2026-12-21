@@ -21,7 +21,7 @@ The existing platform continues to ingest, split and rank documents. The SDK rea
 Run this function in the Node.js host. Supply trusted configuration and an `acl` object that checks current permissions. Use the returned adapter as the tenant's `knowledge` setting. Each instance binds one tenant to one dataset.
 
 ```js
-import { difyKnowledge, ragflowKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { difyKnowledge, ragflowKnowledge } from '@yuhangwu97/dsh-app-sdk/knowledge'
 
 function connectPolicy(config, acl) {
   const { provider, tenant, baseURL, apiKey, datasetId } = config

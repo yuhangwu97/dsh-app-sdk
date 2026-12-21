@@ -59,7 +59,8 @@ On local Qwen3-1.7B-4bit, three runs passed 12 checks covering two tenant-specif
 Pass a tenant-bound PostgreSQL adapter to the same gateway used for in-memory queries. Initialize the [schema and database logins](postgres.md) first. The application owns the pools and authenticates each session.
 
 ```js
-import { postgresKnowledge, createTenantGateway } from '@yuhangwu97/dsh-app-sdk'
+import { postgresKnowledge } from '@yuhangwu97/dsh-app-sdk/postgres'
+import { createTenantGateway } from '@yuhangwu97/dsh-app-sdk/gateway'
 
 const knowledge = postgresKnowledge({ tenant: 'school', reader: schoolReadPool })
 const gateway = createTenantGateway({
@@ -77,7 +78,8 @@ After installing the SDK, install only the parser dependencies you need. For Wor
 
 ```js
 import { readFile } from 'node:fs/promises'
-import { importDocument, markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { importDocument } from '@yuhangwu97/dsh-app-sdk/knowledge'
 const knowledge = markdownKnowledge()
 await importDocument(knowledge, {
   tenant: 'school', id: 'lab', revision: '1', readers: ['lin'],
@@ -103,7 +105,8 @@ npx --no-install dsh-app plugins report plugins.json --markdown
 For supported pinned bundles already installed in a plain DSH `sdk-minimal` profile, use [loadProfilePlugins](plugin-catalog.md#reuse-an-existing-dsh-profile). For a project manifest, save this module next to `plugins.json`.
 
 ```js
-import { createAgent, loadPlugins } from '@yuhangwu97/dsh-app-sdk'
+import { createAgent } from '@yuhangwu97/dsh-app-sdk'
+import { loadPlugins } from '@yuhangwu97/dsh-app-sdk/runtime'
 const plugins = await loadPlugins(new URL('./plugins.json', import.meta.url))
 console.log(await createAgent({ plugins }).ready())
 ```

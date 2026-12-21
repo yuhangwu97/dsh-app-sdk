@@ -40,7 +40,7 @@ Review source, tools, transitive packages and download hosts. The adapter requir
 
 ```js
 import { npmExtension } from './extensions.mjs'
-import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-sdk'
+import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const calculator = npmExtension({
   trust: true,

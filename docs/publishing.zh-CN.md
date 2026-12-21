@@ -102,9 +102,11 @@ curl -sS http://127.0.0.1:18875/api/apps/triage/run \
 
 ```js
 import {
-  createEnterpriseConsole, createMultiTenantConsoleHandler,
-  createPublishedAppHandler, postgresCheckpointStore
-} from '@yuhangwu97/dsh-app-sdk'
+  createEnterpriseConsole,
+  createMultiTenantConsoleHandler,
+  createPublishedAppHandler,
+} from '@yuhangwu97/dsh-app-sdk/tooling'
+import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
 
 const tenant = 'east'
 const east = createEnterpriseConsole({

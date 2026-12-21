@@ -34,7 +34,7 @@ const refund = tool({
   execute: submitRefund,
   readReceipt: readRefundReceipt,
 })
-const app = createApp({
+const app = await createApp({
   tenant, authenticate, model, tools: [refund],
   approvals: { name: 'returns', version: '1', store },
 })

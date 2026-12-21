@@ -153,7 +153,8 @@ npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.8.0
 只需要检索能力时，将下方代码保存为 `demo.mjs`，运行 `node demo.mjs`。终端应打印 7 天退货条款。[Node.js 接口指南](node-api.zh-CN.md)
 
 ```js
-import { markdownKnowledge, syncKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { syncKnowledge } from '@yuhangwu97/dsh-app-sdk/knowledge'
 
 const index = markdownKnowledge()
 await syncKnowledge(index, {

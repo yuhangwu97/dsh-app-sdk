@@ -20,7 +20,7 @@ For a new console and workflow database, export this smaller schema without a ve
 
 ```sh
 npm install --save-exact pg@8.23.1
-node --input-type=module -e "import { postgresConsoleSchema } from '@yuhangwu97/dsh-app-sdk'; process.stdout.write(postgresConsoleSchema)" > console.sql
+node --input-type=module -e "import { postgresConsoleSchema } from '@yuhangwu97/dsh-app-sdk/postgres'; process.stdout.write(postgresConsoleSchema)" > console.sql
 ```
 
 Review the script, connect as the schema administrator and run `psql -X -v ON_ERROR_STOP=1 --single-transaction -f console.sql`. If you also need vector search, choose the full `postgresSchema` from the [PostgreSQL guide](postgres.md) instead. Both create the same namespace. Apply only one to a new database. Existing full installations already include the console tables. Adding search later to the smaller schema requires a separate migration.

@@ -65,7 +65,7 @@ await app.listen(4321)
 
 ## businessTools
 
-已有 HR、ERP、WMS 各用不同路径或字段时，直接把操作对象传给预设的 `business`，或通过 `businessTools` 得到工具数组传入原有 `createApp({ ...config, tools })`。两种方式选择一种即可。示例中 `hrToken`、权限函数及 `warehouse.lookup` 是宿主已有的服务。
+已有 HR、ERP、WMS 各用不同路径或字段时，直接把操作对象传给预设的 `business`，或通过 `businessTools` 得到工具数组传入原有 `await createApp({ ...config, tools })`。两种方式选择一种即可。示例中 `hrToken`、权限函数及 `warehouse.lookup` 是宿主已有的服务。
 
 ```ts
 import { businessHttp, businessTools } from '@yuhangwu97/dsh-app-sdk/app'

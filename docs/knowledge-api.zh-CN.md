@@ -7,10 +7,12 @@
 `markdownKnowledge() → MarkdownKnowledge` 创建一个空的内存索引。不同实例不共享数据，进程退出后数据丢失。持久化可选 [PostgreSQL](postgres.md)。
 
 ```js
+import { markdownKnowledge, askKnowledge, textKnowledge } from '@yuhangwu97/dsh-app-sdk'
 import {
-  markdownKnowledge, askKnowledge, textKnowledge,
-  syncKnowledge, documentToMarkdown, importDocument
-} from '@yuhangwu97/dsh-app-sdk'
+  syncKnowledge,
+  documentToMarkdown,
+  importDocument,
+} from '@yuhangwu97/dsh-app-sdk/knowledge'
 
 const knowledge = markdownKnowledge()
 const who = { tenant: 'shop', user: 'lin' }

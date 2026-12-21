@@ -54,7 +54,8 @@ The manifest records the source, version and tool names. During a call, the SDK 
 
 ```js
 import assert from 'node:assert/strict'
-import { loadPlugins, callPluginTool } from '@yuhangwu97/dsh-app-sdk'
+import { loadPlugins } from '@yuhangwu97/dsh-app-sdk/runtime'
+import { callPluginTool } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const plugins = await loadPlugins('./plugins.json')
 const units = plugins.filter(p => p.id === 'dsh-units')

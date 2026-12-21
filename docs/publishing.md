@@ -95,9 +95,11 @@ Import this Node.js request handler factory from the SDK root. Use separate HTTP
 
 ```js
 import {
-  createEnterpriseConsole, createMultiTenantConsoleHandler,
-  createPublishedAppHandler, postgresCheckpointStore
-} from '@yuhangwu97/dsh-app-sdk'
+  createEnterpriseConsole,
+  createMultiTenantConsoleHandler,
+  createPublishedAppHandler,
+} from '@yuhangwu97/dsh-app-sdk/tooling'
+import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
 
 const tenant = 'east'
 const east = createEnterpriseConsole({

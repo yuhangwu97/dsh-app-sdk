@@ -37,7 +37,7 @@ In the [production Docker setup](sso.md), set `apiKeys` to `true` in `.studio/se
 Set `apiKeys: true` on [createEnterpriseConsole](studio.md#createenterpriseconsole) or on the appropriate tenant entry in the generated `createStudioHost`. Keep that setting consistent across replicas. Issuance and verification are disabled by default. Turning the option off leaves existing records intact. Revoke active keys before permanently disabling the feature.
 
 ```js
-import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-sdk'
+import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const instance = createEnterpriseConsole({ tenant: 'east', store, apiKeys: true })
 ```

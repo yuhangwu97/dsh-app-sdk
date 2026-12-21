@@ -54,7 +54,8 @@ npx --no-install dsh-app plugins call convert_unit '{"value":2,"from":"km","to":
 
 ```js
 import assert from 'node:assert/strict'
-import { loadPlugins, callPluginTool } from '@yuhangwu97/dsh-app-sdk'
+import { loadPlugins } from '@yuhangwu97/dsh-app-sdk/runtime'
+import { callPluginTool } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const plugins = await loadPlugins('./plugins.json')
 const units = plugins.filter(p => p.id === 'dsh-units')

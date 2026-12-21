@@ -64,6 +64,23 @@ Both text modes reject mixed or multiple blocks, binary results and a simultaneo
 - The adapter limits serialized arguments, the complete decoded MCP reply and the projected output to 64,000 UTF-8 bytes each. Configure limits on the MCP transport too, since it receives the reply first.
 - Denials return `DENIED`. Tool errors (`isError: true`) and client exceptions return `TOOL_FAILED`. Invalid result shapes return `INVALID_OUTPUT`. Local timeout or cancellation returns `ABORTED`. The adapter omits protocol exception messages and error content.
 
+## Add an MCP server from the CLI
+
+`dsh-app add mcp <url|command [args...]> [--id id] [--config file] [--tools a,b]` (new in this branch, upcoming `0.12`) connects to the MCP server, lists its tools and records a reviewed entry in `dsh.extensions.json` (default) with `allow: { tenants: ["local"] }`. `--tools` filters remote tool names; local tool names are derived from them.
+
+```sh
+npx --no-install dsh-app add mcp https://mcp.example.com/mcp --tools lookup_order --id orders
+npx --no-install dsh-app add mcp npx -y @example/mcp-server --id docs
+```
+
+```js
+import { createAgent } from '@yuhangwu97/dsh-app-sdk'
+
+const agent = createAgent({ extensions: './dsh.extensions.json', model: 'deepseek' })
+```
+
+Each entry needs `id`, exactly one of `url` (HTTPS, or loopback HTTP without credentials) or `command`/`args`, a non-empty `tools` list with `name` and `remoteName`, and an optional `allow` tenant/user policy (`tenants` defaults to `["local"]`); tool entries accept optional `description`, `result` (`structured`, `json` or `text`; default `text` in JSON) and `timeoutMs`. JSON entries cannot express host functions; for custom grants or an existing client use [`mcpTool`](#map-an-existing-client). A missing remote tool fails closed at load time. See [Load DSH extensions](app-extensions.en.md#dshextensionsjson) and [Migrating from 0.12 to 1.0](migration-0.12-to-1.0.md).
+
 ## 中文说明
 
 已有 MCP 服务的应用可以复用已连接的官方客户端。每次调用 `mcpTool()` 只注册一个经宿主审核的工具。服务地址、连接凭据和连接生命周期都由宿主应用管理。适配器不会自动发现或导入其他工具。

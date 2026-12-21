@@ -24,7 +24,8 @@ If either is missing, ask for it. Never invent an order status.
 Save the following as `demo-skill.mjs` in the repository root and run `node demo-skill.mjs`. A local scripted model checks the request from the DSH process. This example needs no model key.
 
 ```js
-import { createAgent, listSkills, loadSkill } from '@yuhangwu97/dsh-app-sdk'
+import { createAgent, loadSkill } from '@yuhangwu97/dsh-app-sdk'
+import { listSkills } from '@yuhangwu97/dsh-app-sdk/runtime'
 
 const catalog = await listSkills(['./skills/return-policy'])
 const selected = catalog.find(item => item.name === 'return-policy')
@@ -45,6 +46,10 @@ console.log(reply.text)
 ```
 
 For a known skill, skip discovery with `await loadSkill('./skills/return-policy/SKILL.md')`. To use a real provider, configure the [model on the host](live-evaluation.md). Review the instructions before sending them to the provider.
+
+## Record a skill in dsh.extensions.json
+
+Record a reviewed Skill in a shared config with `dsh-app add skill ./skills/return-policy [--config file]` (new in this branch, upcoming `0.12`), then load it through `createAgent({ extensions: './dsh.extensions.json', model })`; the agent loads skills, plugins and MCP tools lazily before `ready()` or `run()`. Relative paths resolve from the config file directory. See [Load DSH extensions](app-extensions.en.md#dshextensionsjson) and [Migrating from 0.12 to 1.0](migration-0.12-to-1.0.md).
 
 ## Discovery and activation
 

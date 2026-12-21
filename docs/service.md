@@ -17,7 +17,8 @@ Create `server.mjs` in the same directory. The two public session identifiers ar
 
 ```js
 import { createServer } from 'node:http'
-import { createHttpHandler, createTenantGateway, markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { createHttpHandler, createTenantGateway } from '@yuhangwu97/dsh-app-sdk/gateway'
 
 const sessions = new Map([
   ['local-lin', { tenant: 'shop', user: 'lin' }],

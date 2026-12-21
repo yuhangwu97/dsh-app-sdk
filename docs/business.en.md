@@ -65,7 +65,7 @@ Use integer cents in the currency agreed with the service. Leave is measured in 
 
 ## businessTools
 
-For existing systems with different routes or fields, pass operation bindings as `business` on a preset, or use `businessTools` to produce a tool array for an existing `createApp({ ...config, tools })`. Choose one registration path. Supply the host's `hrToken`, permission functions and warehouse lookup.
+For existing systems with different routes or fields, pass operation bindings as `business` on a preset, or use `businessTools` to produce a tool array for an existing `await createApp({ ...config, tools })`. Choose one registration path. Supply the host's `hrToken`, permission functions and warehouse lookup.
 
 ```ts
 import { businessHttp, businessTools } from '@yuhangwu97/dsh-app-sdk/app'

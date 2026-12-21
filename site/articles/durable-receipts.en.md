@@ -26,7 +26,8 @@ By default, an unhandled exception inside a step transitions the claim to `faile
 [`durableWorkflow`](../../src/orchestration/durable.ts) pairs `reconcileOnError: true` with a read-only `readReceipt(ctx)` lookup to hold uncertain claims in place:
 
 ```ts
-import { durableWorkflow, postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { durableWorkflow } from '@yuhangwu97/dsh-app-sdk/orchestration'
+import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
 
 const ledger = durableWorkflow<{ voucherId: string; cents: number }>({
   name: 'erp-posting',

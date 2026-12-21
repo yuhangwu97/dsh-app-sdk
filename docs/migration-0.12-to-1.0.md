@@ -1,0 +1,587 @@
+# Migrating from 0.12 to 1.0
+
+Version 1.0 keeps the root entrypoint deliberately small: `@yuhangwu97/dsh-app-sdk` exposes **17 runtime values** (plus curated types) for the common single-agent, app, tool, knowledge, orchestration and extension paths. Every other symbol that 0.12 exported from the root now lives on a subpath barrel. Existing 0.12 code keeps working after a mechanical import rewrite, with three behavioral changes to review: `createApp` is now async, `app.generate` takes positional arguments, and extensions can be declared in `dsh.extensions.json` and managed with `dsh-app add`.
+
+See the [README](../README.md), [agent guide](agent-guide.md) and [examples index](../examples/README.md) for the 1.0 usage shape.
+
+## Quick start: run the codemod
+
+```sh
+# 1. Dry run: lists files that would change, writes nothing.
+npx dsh-app migrate .
+
+# 2. Apply the import rewrite (splits root imports into subpath imports).
+npx dsh-app migrate . --write
+
+# 3. Also await pending createApp(...) calls in files that import createApp from the SDK.
+npx dsh-app migrate . --write --await
+```
+
+From a source checkout, `node scripts/migrate.mjs . --write --await` runs the same codemod against the built `dist/` output (run `npm run build:core` first). The codemod is described in detail under [Codemod reference](#codemod-reference).
+
+## What stays on the root entrypoint (17 runtime values)
+
+| Symbol | Purpose |
+| --- | --- |
+| `AppError` | Typed error with `code`; every SDK failure uses it. |
+| `askKnowledge` | Citation-checked knowledge answer. |
+| `createAgent` | Layer 1 single-agent API (`ready`, `run`, `stream`, `generate`). |
+| `createAgentTeam` | Multi-agent team orchestration. |
+| `createApp` | Unified app factory (single-op, composed, integrated); **now async**. |
+| `createMemory` | Conversation memory store. |
+| `identity` | Create a validated `Principal`. |
+| `loadDshPlugin` | Load one reviewed DSH plugin. |
+| `loadExtensions` | Load reviewed skills/plugins/manifests/MCP/tools from options or `dsh.extensions.json`. |
+| `loadSkill` | Load an Agent Skill from a directory. |
+| `markdownKnowledge` | In-memory Markdown knowledge base. |
+| `mcpTool` | Wrap an MCP client tool as a `BusinessTool`. |
+| `memoryCheckpointStore` | In-memory workflow checkpoint store. |
+| `textKnowledge` | In-memory plain-text knowledge base. |
+| `tool` | Declare a host-authorized business tool. |
+| `workflow` | Compose steps into a workflow. |
+| `z` | Zod re-export for tool and output schemas. |
+
+Curated types that also stay on the root entrypoint: `AgentEvent`, `AgentGenerateOptions`, `AgentOptions`, `AgentResult`, `AgentStreamOptions`, `AgentTeam`, `AnswerOptions`, `App`, `AppConfig`, `AppEvent`, `AppExtensions`, `AppOptions`, `AppOutcome`, `AppPreset`, `ApprovalOptions`, `BusinessTool`, `CheckpointResult`, `CheckpointStore`, `Code`, `CompletedRun`, `ComposedApp`, `ComposedConfig`, `Context`, `ConversationMemory`, `DshApp`, `DshPluginOptions`, `ExtensionLock`, `ExtensionOptions`, `HostModel`, `HostStep`, `HostStepRequest`, `HostStepResult`, `IntegratedApp`, `IntegratedConfig`, `Knowledge`, `LockedExtensionOptions`, `MarkdownDocument`, `MarkdownKnowledge`, `McpClient`, `McpExtensionConfig`, `McpToolOptions`, `McpV1Client`, `MemoryOptions`, `MemoryScope`, `MemorySnapshot`, `MemoryTurn`, `Model`, `ModelUsage`, `Passage`, `Plugin`, `PresetConfig`, `Principal`, `Report`, `Review`, `RunStatus`, `RunTrace`, `RuntimeEvent`, `RuntimeEventSink`, `Skill`, `SkillInfo`, `TeamOptions`, `TraceSink`, `Workflow`. Types are not counted as runtime exports.
+
+## Import mapping
+
+The codemod applies this frozen map automatically. It covers every symbol the 0.12 root entrypoint exported that is not in the 17-symbol root above. Values and type-only symbols are listed separately; both move to the same subpath specifier.
+
+### Runtime values
+
+| Old root symbol | 1.0 import |
+| --- | --- |
+| `inspectDshPlugin` | `@yuhangwu97/dsh-app-sdk/runtime` |
+| `isSkill` | `@yuhangwu97/dsh-app-sdk/runtime` |
+| `listSkills` | `@yuhangwu97/dsh-app-sdk/runtime` |
+| `loadApprovedPlugins` | `@yuhangwu97/dsh-app-sdk/runtime` |
+| `loadLockedExtensions` | `@yuhangwu97/dsh-app-sdk/runtime` |
+| `loadPlugins` | `@yuhangwu97/dsh-app-sdk/runtime` |
+| `loadSkillSet` | `@yuhangwu97/dsh-app-sdk/runtime` |
+| `DagError` | `@yuhangwu97/dsh-app-sdk/orchestration` |
+| `approvalCheckpoint` | `@yuhangwu97/dsh-app-sdk/orchestration` |
+| `createToolApprovals` | `@yuhangwu97/dsh-app-sdk/orchestration` |
+| `dag` | `@yuhangwu97/dsh-app-sdk/orchestration` |
+| `durableWorkflow` | `@yuhangwu97/dsh-app-sdk/orchestration` |
+| `SyncConflictError` | `@yuhangwu97/dsh-app-sdk/knowledge` |
+| `createSyncBatches` | `@yuhangwu97/dsh-app-sdk/knowledge` |
+| `difyKnowledge` | `@yuhangwu97/dsh-app-sdk/knowledge` |
+| `documentToMarkdown` | `@yuhangwu97/dsh-app-sdk/knowledge` |
+| `evaluateRetrieval` | `@yuhangwu97/dsh-app-sdk/knowledge` |
+| `importDocument` | `@yuhangwu97/dsh-app-sdk/knowledge` |
+| `ragDocumentId` | `@yuhangwu97/dsh-app-sdk/knowledge` |
+| `ragflowKnowledge` | `@yuhangwu97/dsh-app-sdk/knowledge` |
+| `rerankKnowledge` | `@yuhangwu97/dsh-app-sdk/knowledge` |
+| `syncKnowledge` | `@yuhangwu97/dsh-app-sdk/knowledge` |
+| `businessBindings` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `businessHttp` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `businessTools` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `defineConnector` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `dingtalkUserTool` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `expenseStatusFields` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `expenseStatusTool` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `feishuDocumentTool` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `finance` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `giteaIssueTool` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `hr` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `inspectConnectorApi` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `inventory` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `listBusinessOperations` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `mergeBusinessFeatures` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `openApiGetTool` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `openapi` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `orderStatusFields` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `orderStatusTool` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `postgresLookupTool` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `previewMappedRecord` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `procurement` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `readConnector` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `sales` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `service` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `wecomDepartmentTool` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `budgetEntryLimit` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `createAuditJournal` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `createBudget` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `createBudgetRouter` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `createKnowledgeGovernance` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `createKnowledgeRegistry` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `createModelCostAccount` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `createOrganizationPolicy` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `createOtelTraceSink` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `createPrometheusCollector` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `createTenantQuota` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `createTenantUsageMonitor` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `enterpriseIdentity` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `estimateMicrounits` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `estimateTokenCost` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `memoryPrompt` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `modelCostValidation` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `organizationLookup` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `compareAppEvaluations` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `createAppTasks` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `createHttpHandler` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `createTenantGateway` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `defineApproval` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `evaluateApp` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `oauthIntrospection` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `resolvePreset` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `stockReplenishment` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `allowConnectorList` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `billingSchema` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `callPluginTool` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `checkBilling` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `checkDirectory` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `checkExternalKnowledge` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `checkKnowledgeReadiness` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `checkLiveModel` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `checkPluginBatch` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `checkRestore` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `checkSustainedLoad` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `connectorFields` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `createConsoleHandler` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `createEnterpriseConsole` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `createEnterpriseSessions` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `createEnterpriseSso` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `createLibraryVectors` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `createModelCostHandler` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `createModelGateway` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `createModelLedger` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `createMultiTenantConsoleHandler` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `createPilotTool` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `createPostgresModelLedger` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `createPublishedAppHandler` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `createSharedEnterpriseSso` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `createStudioBudget` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `createStudioConnectors` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `createStudioQueue` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `createStudioScheduler` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `defaultCommunityIndex` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `defaultGithubIndex` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `describePluginTools` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `designConnector` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `diagnoseExternalKnowledge` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `directorySchema` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `dshWorksIndex` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `enterprisePilots` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `enterpriseReportHtml` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `externalKnowledgeDiagnosticSchema` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `externalKnowledgeSchema` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `installCommunityPlugin` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `liveModelSchema` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `loadProfilePlugins` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `packStudioTemplate` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `parseEnterpriseReport` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `parseStudioConnectorSettings` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `parseStudioKnowledgeSettings` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `parseStudioTemplate` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `pilotFixture` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `postgresModelLedgerSchema` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `postgresSettlementMigration` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `productionSchema` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `provisionEnterpriseTenant` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `restoreCommunityPlugins` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `restoreSchema` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `searchCommunityPlugins` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `searchGithubPlugins` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `searchPluginDirectory` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `searchPluginMarket` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `searchPlugins` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `settlementPeriod` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `signStudioWebhook` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `studioMetrics` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `sustainedLoadSchema` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `verifyEnterprise` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `verifyPilot` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `verifyProduction` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `verifyStudioWebhook` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `withStudioDispatch` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `wizardRecipe` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `patroniEtcdAuthority` | `@yuhangwu97/dsh-app-sdk/postgres` |
+| `postgresCheckpointStore` | `@yuhangwu97/dsh-app-sdk/postgres` |
+| `postgresConsoleSchema` | `@yuhangwu97/dsh-app-sdk/postgres` |
+| `postgresHaPool` | `@yuhangwu97/dsh-app-sdk/postgres` |
+| `postgresHaSchema` | `@yuhangwu97/dsh-app-sdk/postgres` |
+| `postgresKeywordIndex` | `@yuhangwu97/dsh-app-sdk/postgres` |
+| `postgresKnowledge` | `@yuhangwu97/dsh-app-sdk/postgres` |
+| `postgresPatroniSchema` | `@yuhangwu97/dsh-app-sdk/postgres` |
+| `postgresSchema` | `@yuhangwu97/dsh-app-sdk/postgres` |
+
+### Types
+
+| Old root type | 1.0 import |
+| --- | --- |
+| `ApprovedPluginOptions` | `@yuhangwu97/dsh-app-sdk/runtime` |
+| `ApprovalDraft` | `@yuhangwu97/dsh-app-sdk/orchestration` |
+| `ApprovalRouter` | `@yuhangwu97/dsh-app-sdk/orchestration` |
+| `ApprovalStatus` | `@yuhangwu97/dsh-app-sdk/orchestration` |
+| `Assignment` | `@yuhangwu97/dsh-app-sdk/orchestration` |
+| `Dag` | `@yuhangwu97/dsh-app-sdk/orchestration` |
+| `DagContext` | `@yuhangwu97/dsh-app-sdk/orchestration` |
+| `DagNodeOptions` | `@yuhangwu97/dsh-app-sdk/orchestration` |
+| `DagTrace` | `@yuhangwu97/dsh-app-sdk/orchestration` |
+| `Delegation` | `@yuhangwu97/dsh-app-sdk/orchestration` |
+| `DurableContext` | `@yuhangwu97/dsh-app-sdk/orchestration` |
+| `DurableOptions` | `@yuhangwu97/dsh-app-sdk/orchestration` |
+| `DurableProgress` | `@yuhangwu97/dsh-app-sdk/orchestration` |
+| `DurableWorkflow` | `@yuhangwu97/dsh-app-sdk/orchestration` |
+| `PendingApproval` | `@yuhangwu97/dsh-app-sdk/orchestration` |
+| `ToolApprovalOptions` | `@yuhangwu97/dsh-app-sdk/orchestration` |
+| `ToolApprovalResult` | `@yuhangwu97/dsh-app-sdk/orchestration` |
+| `ToolReview` | `@yuhangwu97/dsh-app-sdk/orchestration` |
+| `DocumentInput` | `@yuhangwu97/dsh-app-sdk/knowledge` |
+| `DocumentSource` | `@yuhangwu97/dsh-app-sdk/knowledge` |
+| `IngestionPolicy` | `@yuhangwu97/dsh-app-sdk/knowledge` |
+| `KnowledgeChange` | `@yuhangwu97/dsh-app-sdk/knowledge` |
+| `RagFlowKnowledgeOptions` | `@yuhangwu97/dsh-app-sdk/knowledge` |
+| `RagKnowledgeOptions` | `@yuhangwu97/dsh-app-sdk/knowledge` |
+| `Reranker` | `@yuhangwu97/dsh-app-sdk/knowledge` |
+| `RetrievalCase` | `@yuhangwu97/dsh-app-sdk/knowledge` |
+| `SyncBatchOptions` | `@yuhangwu97/dsh-app-sdk/knowledge` |
+| `SyncBatchProgress` | `@yuhangwu97/dsh-app-sdk/knowledge` |
+| `SyncOptions` | `@yuhangwu97/dsh-app-sdk/knowledge` |
+| `SyncReport` | `@yuhangwu97/dsh-app-sdk/knowledge` |
+| `SyncRequest` | `@yuhangwu97/dsh-app-sdk/knowledge` |
+| `BusinessDomain` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `BusinessFeature` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `BusinessGateway` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `BusinessHttpOptions` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `BusinessIdentity` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `BusinessInput` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `BusinessOperation` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `BusinessOperations` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `BusinessOptions` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `BusinessResult` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `ConnectorMapping` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `ConnectorMappings` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `ConnectorOptions` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `ConnectorPolicy` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `ExpenseStatusOptions` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `GiteaIssueOptions` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `HttpConnectorPolicy` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `IdentityGateway` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `OpenApiGetOptions` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `OpenApiOptions` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `OpenApiWrite` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `OrderStatusOptions` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `PostgresLookupOptions` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `ReadConnectorOptions` | `@yuhangwu97/dsh-app-sdk/connectors` |
+| `AuditEntry` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `AuditJournal` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `AuditOptions` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `AuditRecord` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `BudgetOptions` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `EnterpriseIdentity` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `EnterpriseIdentityOptions` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `GovernanceOptions` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `KnowledgeFeedback` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `KnowledgeVersion` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `ModelRoute` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `OfficeMember` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `OrganizationMember` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `OrganizationOptions` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `OrganizationProvider` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `OtelTraceSink` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `OtelTraceSinkOptions` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `OtlpAnyValue` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `OtlpExportTraceServiceRequest` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `OtlpKeyValue` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `OtlpResourceSpans` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `OtlpSpan` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `OtlpStatus` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `PrometheusCollector` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `PrometheusCollectorOptions` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `TenantQuota` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `TenantUsageOptions` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `TenantUsageSnapshot` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `TokenRates` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `UsageAlert` | `@yuhangwu97/dsh-app-sdk/governance` |
+| `AppContextOptions` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `AppContextUsage` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `AppEvaluationCase` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `AppEvaluationOptions` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `AppEvaluationReport` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `AppTaskOptions` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `AppTaskReceipt` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `AppTaskRef` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `AppTaskRequest` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `AppTaskResult` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `AppTaskScheduler` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `AppTaskStatus` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `AskForm` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `AskUser` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `ChatResult` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `ConversationAnswers` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `ConversationApproval` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `ConversationContext` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `ConversationDecision` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `ConversationList` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `ConversationMetering` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `ConversationOptions` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `ConversationQuestion` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `ConversationReceipt` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `ConversationSnapshot` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `ConversationStep` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `ConversationTurn` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `GatewayEvent` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `HealthCheckOptions` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `HttpOptions` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `InboxDecision` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `InboxEvent` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `InboxFilter` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `InboxItem` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `InboxOptions` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `InboxPage` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `InboxView` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `IntrospectionOptions` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `OperationTenantOptions` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `PresetApp` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `PurchaseDemand` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `PurchaseQuote` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `QuestionField` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `ReplenishmentOptions` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `StockNotice` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `StockRequest` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `TenantConfig` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `TenantOptions` | `@yuhangwu97/dsh-app-sdk/gateway` |
+| `KnowledgeRegistry` | `@yuhangwu97/dsh-app-sdk/contracts` |
+| `BillingCheck` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `CommunityInstallOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `CommunityPluginMatch` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `CommunitySearchOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `ConsoleAction` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `ConsoleApiKeyAction` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `ConsoleHttpOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `ConsoleMember` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `ConsoleModelAction` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `ConsolePolicy` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `ConsoleSeed` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `ConsoleSubmission` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `DirectoryCheck` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `EnterpriseCheck` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `EnterpriseConsole` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `EnterpriseProvisionOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `EnterpriseReport` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `EnterpriseSession` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `EnterpriseSessionOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `EnterpriseSessionTenant` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `EnterpriseSso` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `EnterpriseSsoOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `EnterpriseVerification` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `EvaluationAction` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `ExternalKnowledgeCheck` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `ExternalKnowledgeDiagnosticInput` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `ExternalKnowledgeDiagnosticResult` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `GithubPluginMatch` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `GithubSearchOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `LibraryInspection` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `LibraryInspectionResult` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `LibraryVectorOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `LiveModelCheck` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `MarketMatch` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `ModelBill` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `ModelCostScope` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `ModelGatewayOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `ModelGatewayRoute` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `ModelLedger` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `ModelLedgerRow` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `ModelManagementOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `MultiTenantConsoleHttpOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `ObservationJournalConfig` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `PilotOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `PluginBatchEntry` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `PluginBatchOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `PluginBatchResult` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `PluginCallOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `PluginDirectoryOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `PluginToolInfo` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `PostgresSettlement` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `ProductionConfig` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `ProductionOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `PublishedAppHttpOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `SharedEnterpriseSso` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `SharedSsoOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `StudioBudgetConfig` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `StudioBudgetRef` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `StudioBudgetSummary` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `StudioConnectorBinding` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `StudioConnectorListing` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `StudioContext` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `StudioDispatchProvider` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `StudioExtension` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `StudioInvocation` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `StudioMetricsQuery` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `StudioOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `StudioPlugin` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `StudioPreview` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `StudioProvider` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `StudioQueue` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `StudioQueueCommand` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `StudioQueueConfig` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `StudioQueueOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `StudioScheduleCommand` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `StudioScheduler` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `StudioSchedulerOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `StudioStep` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `StudioTemplate` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `StudioWebhookHeaders` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `StudioWebhooks` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `EmbeddingModel` | `@yuhangwu97/dsh-app-sdk/postgres` |
+| `PatroniEtcdOptions` | `@yuhangwu97/dsh-app-sdk/postgres` |
+| `PostgresCheckpointStore` | `@yuhangwu97/dsh-app-sdk/postgres` |
+| `PostgresHaRoute` | `@yuhangwu97/dsh-app-sdk/postgres` |
+| `PostgresKnowledge` | `@yuhangwu97/dsh-app-sdk/postgres` |
+| `PostgresOptions` | `@yuhangwu97/dsh-app-sdk/postgres` |
+| `PostgresPool` | `@yuhangwu97/dsh-app-sdk/postgres` |
+
+### Grouped example
+
+Before (0.12):
+
+```ts
+import { createAgent, createHttpHandler, createTenantGateway, postgresKnowledge, searchPlugins } from '@yuhangwu97/dsh-app-sdk'
+```
+
+After (1.0), grouped by the subpath each symbol moved to:
+
+```ts
+import { createAgent } from '@yuhangwu97/dsh-app-sdk'
+import { createHttpHandler, createTenantGateway } from '@yuhangwu97/dsh-app-sdk/gateway'
+import { postgresKnowledge } from '@yuhangwu97/dsh-app-sdk/postgres'
+import { searchPlugins } from '@yuhangwu97/dsh-app-sdk/tooling'
+```
+
+The other declared subpaths remain available for direct use: `/app`, `/client`, `/testing`, `/native`, `/vercel`.
+
+### Removed from the root entrypoint
+
+- **Tooling** (console, enterprise verification, pilots, plugin catalog/directory/community/GitHub search/install, call/batch, templates): use `@yuhangwu97/dsh-app-sdk/tooling`.
+- **PostgreSQL adapters** (`postgresKnowledge`, `postgresCheckpointStore`, `postgresSchema`, `postgresKeywordIndex`, `postgresHaPool`, `postgresHaSchema`, `postgresPatroniSchema`, `postgresConsoleSchema`, `patroniEtcdAuthority`, and their types): use `@yuhangwu97/dsh-app-sdk/postgres`. `@yuhangwu97/dsh-app-sdk/knowledge` also re-exports the knowledge-side PostgreSQL adapter.
+- Everything in the mapping tables above is gone from the root: importing it from `@yuhangwu97/dsh-app-sdk` fails type-checking and is `undefined` at runtime.
+
+## `createApp` is async and unified
+
+`createApp` is now a single async factory that accepts single-operation (`mode`), composed and integrated/preset configurations, including `extensions`. Every shape returns one `DshApp` object.
+
+```ts
+// 0.12
+const app = createApp({ mode: 'single', tools, model })
+// 1.0
+const app = await createApp({ mode: 'single', tools, model })
+```
+
+The unified `DshApp` exposes:
+
+| Member | Notes |
+| --- | --- |
+| `handler` | `RequestListener` for every app shape. |
+| `run(session, input, options?)` | Runs one turn; composed/integrated and single-op both supported. |
+| `generate(session, input, { output, ... })` | **Positional signature** (was `generate({ session, input, output })`). Composed/integrated only; single-op throws `NOT_CONFIGURED`. |
+| `stream(session, input, options?)` | Streaming runs; composed/integrated only. |
+| `streamText`, `approvalStatus`, `resume(session, runId, review)` | Composed/integrated only; single-op throws `NOT_CONFIGURED`. |
+| `listen(port?)` | Loopback `127.0.0.1` HTTP server for every app kind. |
+| `close()` | Closes listeners and app-owned resources. |
+| `inbox`, `replenish`, `tasks`, `conversations` | Integrated apps keep these extras. |
+
+`generate` migration:
+
+```ts
+// 0.12
+const result = await app.generate({ session, input, output: schema })
+// 1.0
+const result = await app.generate(session, input, { output: schema })
+```
+
+Because `createApp` is async, `--await` in the codemod rewrites pending calls:
+
+- `= createApp(` → `= await createApp(`
+- `return createApp(` → `return await createApp(`
+- `createApp(...).run(...)` → `(await createApp(...)).run(...)` (member chains are wrapped)
+- already-awaited calls and calls inside files that do not import `createApp` from the SDK are left unchanged. The enclosing function must be `async` (or the call must be top-level ESM).
+
+## Extensions: `dsh.extensions.json` and `dsh-app add`
+
+Extensions can now be declared in a trusted `dsh.extensions.json` file and loaded by `loadExtensions(path)`, `createAgent({ extensions: path })` or `createApp({ extensions: path })`.
+
+```json
+{
+  "version": 1,
+  "skills": ["./skills/refunds"],
+  "plugins": [],
+  "manifests": [],
+  "mcp": []
+}
+```
+
+- Allowed keys: `version` (must be `1` when present), `skills`, `plugins`, `manifests`, `mcp`; unknown keys are rejected. The file must be a JSON object of at most 1 MiB. Relative paths resolve against the config file directory.
+- Programmatic `tools` functions cannot be expressed in JSON: pass `tools` through `ExtensionOptions` in code.
+- MCP entries are validated and converted to `BusinessTool[]`; their authority defaults to tenant `local`. Production hosts should grant MCP tools through programmatic `mcpTool` for custom tenant/user policy.
+- The config file and referenced plugins/skills/MCP servers are trusted host input: plugins and MCP servers execute with host privileges. Review them before enabling.
+
+Manage the config with:
+
+| Command | Purpose |
+| --- | --- |
+| `dsh-app add plugin <package[@version]\|github:owner/repo[/dir][#sha]> --dry-run\|--trust [--index] [--options]` | Preview or install a pinned community plugin. |
+| `dsh-app add skill <path> [--config file]` | Validate a skill directory and add it to `skills` in `dsh.extensions.json` (default `./dsh.extensions.json`). |
+| `dsh-app add mcp <url \| command [args...]> [--id id] [--config file] [--tools a,b]` | Probe an MCP server, derive local tool names, and upsert its entry in `mcp[]`; fails closed without writing on errors. |
+| `dsh-app migrate [dir] [--write] [--await]` | Rewrite 0.12 root imports (see below). |
+
+## Codemod reference
+
+```sh
+dsh-app migrate [dir] [--write] [--await]
+```
+
+- `dir` defaults to the current directory; a single directory is accepted per invocation.
+- Default is a **dry run**: nothing is written and the JSON result lists `changed` files.
+- `--write` rewrites changed files atomically (temp file + rename in the same directory), preserving file mode.
+- `--await` additionally rewrites pending `createApp(...)` calls as described above.
+- The result is JSON:
+
+```json
+{
+  "ok": true,
+  "dir": "/path/to/project",
+  "files": 42,
+  "changed": ["src/app.mjs"],
+  "changes": [{ "file": "src/app.mjs", "rewrites": 1, "awaitRewrites": 3 }],
+  "written": true,
+  "await": true
+}
+```
+
+`files` is the number of eligible source files scanned; `changed` lists relative POSIX paths in sorted order; `rewrites` counts split import/re-export declarations; `awaitRewrites` counts `createApp` calls changed.
+
+### What the codemod rewrites
+
+- Static named imports: `import { a, b as c } from '@yuhangwu97/dsh-app-sdk'` splits by target subpath, preserving aliases, inline `type` specifiers (`import { type X, Y }`), and `import type { ... }` statements.
+- Re-exports: `export { a, b } from '@yuhangwu97/dsh-app-sdk'` and `export type { ... }` are split the same way.
+- Root-kept symbols (the 17 runtime values and curated types) stay in the root import; symbols already imported from a subpath are untouched; a second run reports `changed: []`.
+- `--await` transformations in files that import `createApp` from the SDK root (or `/gateway` or `/app`).
+
+### Limits and safety
+
+- Scans `.js`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.jsx`; skips `node_modules`, `dist`, `.git`, `.d.ts`/`.d.mts`/`.d.cts` declaration files, files larger than 1 MiB, and symlinks (so nothing outside `dir` can be written).
+- Rejects a missing or non-directory path, a filesystem root, and the home directory. Unknown or duplicate flags fail with `INVALID_INPUT`.
+- Rewrites are token-based: text inside strings, comments, templates and regex literals is not modified.
+
+### Known limitations (rewrite manually)
+
+- Namespace imports (`import * as sdk from '@yuhangwu97/dsh-app-sdk'`), default imports, and dynamic `import('@yuhangwu97/dsh-app-sdk')` are left unchanged.
+- `export * from '@yuhangwu97/dsh-app-sdk'` is left unchanged.
+- CommonJS `require('@yuhangwu97/dsh-app-sdk')` is not rewritten.
+- Aliased `createApp` imports (`createApp as makeApp`) are not awaited automatically; add `await` where needed.
+- Calls passed directly to `assert.rejects(...)` / `assert.throws(...)`, chained with `.then` / `.catch` / `.finally`, or inside non-`async` arrow bodies are left unchanged (they already handle the promise or cannot contain `await`). Calls inside other non-`async` functions are not made valid by `--await`; mark the enclosing function `async` or move the call to module top level.
+- `.d.ts` files and files over 1 MiB are skipped; migrate generated declarations by rebuilding and update oversized files by hand.
+- Method definitions/type signatures named `createApp` are not treated as calls.
+
+## Verification checklist
+
+1. Run `dsh-app migrate . --write --await` and review `changed` files.
+2. `npx tsc --noEmit` (or your project build) to confirm every moved symbol resolves from its subpath; fix namespace/dynamic/`require` imports listed under limitations.
+3. Grep for `createApp(` and confirm pending calls are awaited and enclosing functions are async; check member chains use `(await createApp(...)).method(...)`.
+4. Update `app.generate({ ... })` call sites to `app.generate(session, input, { output })`.
+5. Move skill/MCP/plugin configuration to `dsh.extensions.json` (or pass programmatic `ExtensionOptions`) and load it with `extensions: ...`.
+6. Run your test suite; add a focused test for each edited integration.
+
+If you use `import * as sdk` or `require`, the mapping tables above give the exact subpath for each symbol.

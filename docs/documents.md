@@ -19,7 +19,8 @@ The host reads the bytes and supplies trusted metadata. `filename` only selects 
 
 ```js
 import { readFile } from 'node:fs/promises'
-import { documentToMarkdown, importDocument, markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { documentToMarkdown, importDocument } from '@yuhangwu97/dsh-app-sdk/knowledge'
 
 const kb = markdownKnowledge()
 const file = { filename: 'policy.docx', data: await readFile('./policy.docx') }

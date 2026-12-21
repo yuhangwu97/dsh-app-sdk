@@ -7,7 +7,7 @@ Both checks are opt-in. Use dedicated accounts, synthetic documents and approved
 `checkDirectory` and `checkExternalKnowledge` accept the individual sections and a cancellation signal. Their results contain only `passed` and numeric `metrics`. A missing field, unexpected field, invalid response, timeout or cancellation fails the check. Validate configuration offline with `directorySchema.safeParse` or `externalKnowledgeSchema.safeParse`. Read only the `success` flag for logging.
 
 ```js
-import { checkDirectory, checkExternalKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { checkDirectory, checkExternalKnowledge } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 // config is loaded by the trusted host. Run each check only in its approved window.
 const directory = await checkDirectory(config.directory, AbortSignal.timeout(130_000))

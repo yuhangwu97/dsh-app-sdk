@@ -17,7 +17,7 @@ const config = {
     onUsage: recordContextMetrics,
   },
 }
-const app = createApp(config)
+const app = await createApp(config)
 await app.run(session, question, { thread })
 ```
 

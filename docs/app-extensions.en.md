@@ -4,6 +4,8 @@
 
 Prepare extensions at startup and spread the returned `skills`, `plugins` and `tools` into [createApp](composed-app.en.md#createapp). Existing applications can still supply these fields individually. A later field with the same name replaces the whole array.
 
+`loadExtensions` also accepts a `dsh.extensions.json` path or `file:` URL. `createAgent({ extensions })` and preset `createApp({ extensions })` load the same file lazily for you (see [dsh.extensions.json](#dshextensionsjson)).
+
 ```ts
 import { createApp, loadExtensions } from '@yuhangwu97/dsh-app-sdk/app'
 
@@ -15,7 +17,7 @@ const extensions = await loadExtensions({
   }],
   tools: [lookupOrder],
 })
-const app = createApp({ tenant, authenticate, model, ...extensions })
+const app = await createApp({ tenant, authenticate, model, ...extensions })
 ```
 
 Supply the tenant, authentication, model and a host-authorized `lookupOrder` tool. Each extension group is optional.
@@ -26,6 +28,50 @@ Supply the tenant, authentication, model and a host-authorized `lookupOrder` too
 | `plugins` | Reviewed installed packages or package directories. Require `trust: true`, an exact version and the full tool inventory. Context-only plugins use `tools: []` and `contextIncludes`. |
 | `manifests` | Entries with `file`, `trust: true` and an `allow` map of exact pins to complete tool inventories. Unapproved rows are skipped. |
 | `tools` | Values returned by `tool`, `mcpTool` or [openapi](openapi-tools.en.md). The host owns MCP connections and permissions. Configure [approvals](tool-approval.en.md) for protected writes. |
+| `mcp` | Reviewed MCP servers with explicit `tools` and an `allow` tenant/user policy, loaded into host tools without host functions. Use programmatic `mcpTool` for custom grants. |
+
+## dsh.extensions.json
+
+`loadExtensions` accepts a path or `file:` URL to a local `dsh.extensions.json` file (JSON, at most 1 MiB; new in this branch, upcoming `0.12`). Relative skill, plugin and manifest paths resolve against the config file directory; package names stay bare. `tools` cannot be expressed in JSON and is rejected as an unknown key. Unknown keys and versions other than `1` fail with `INVALID_INPUT`.
+
+```json
+{
+  "version": 1,
+  "skills": ["./skills/returns"],
+  "manifests": [{
+    "file": "./plugins.json",
+    "trust": true,
+    "allow": { "dsh-calc-tool@0.1.0": ["calc"] }
+  }],
+  "mcp": [{
+    "id": "orders",
+    "url": "https://mcp.example.com/mcp",
+    "tools": [{ "name": "lookup_order", "remoteName": "orders.lookup" }],
+    "allow": { "tenants": ["shop"], "users": ["lin"] }
+  }]
+}
+```
+
+Create and extend the file with the CLI:
+
+```sh
+npx --no-install dsh-app add skill ./skills/returns
+npx --no-install dsh-app add mcp https://mcp.example.com/mcp --tools lookup_order --id orders
+npx --no-install dsh-app add plugin dsh-calc-tool@0.1.0 --dry-run   # review, then --trust
+```
+
+`add mcp` connects to the server, probes its tools and records the entry with `allow: { tenants: ["local"] }`; `--tools` filters by remote tool name. `add plugin` writes the reviewed pin to `plugins.json`, which `dsh.extensions.json` references through `manifests`. JSON entries cannot express host functions or per-caller grants; use programmatic `loadExtensions`/`mcpTool` for custom authorization.
+
+Load the file once and pass it to the runtime:
+
+```js
+import { createAgent, loadExtensions } from '@yuhangwu97/dsh-app-sdk'
+
+const agent = createAgent({ extensions: './dsh.extensions.json', model: 'deepseek' })
+const extensions = await loadExtensions('./dsh.extensions.json')
+```
+
+`createAgent` loads `extensions` lazily once before `ready()`, `run()`, `stream()` or `generate()`. Preset apps accept `extensions: './dsh.extensions.json'` in `createApp`. See [DSH plugins](dsh.md#one-config-for-skills-plugins-and-mcp), [MCP](mcp.md#add-an-mcp-server-from-the-cli) and [Migrating from 0.12 to 1.0](migration-0.12-to-1.0.md).
 
 Resolution rejects duplicate plugin IDs, Skill names and tool names. The loader does no marketplace discovery or installation. The runtime checks actual plugin registration. Native plugins execute third-party code. Review packages, dependencies and configuration before enabling them. Keep paths and trust policy outside requests. Use host-managed tools for writes requiring approval. Native plugins have no automatic approval gate.
 

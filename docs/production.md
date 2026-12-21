@@ -62,7 +62,7 @@ node dist/cli.js verify --production --config "$HOME/.config/dsh/full.json" --al
 ## SDK
 
 ```js
-import { productionSchema, verifyProduction } from '@yuhangwu97/dsh-app-sdk'
+import { productionSchema, verifyProduction } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 if (!productionSchema.safeParse(config).success) throw Error('Invalid configuration')
 const report = await verifyProduction(config, { signal, allowPaid: false, allowLoad: false })

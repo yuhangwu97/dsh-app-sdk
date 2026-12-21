@@ -4,8 +4,10 @@
 
 ```ts
 import {
-  createEnterpriseConsole, createModelGateway, createStudioBudget,
-} from '@yuhangwu97/dsh-app-sdk'
+  createEnterpriseConsole,
+  createModelGateway,
+  createStudioBudget,
+} from '@yuhangwu97/dsh-app-sdk/tooling'
 
 // tenant、store、routes 均来自服务端。生产实例共享该租户的 PostgreSQL CheckpointStore。
 const gateway = createModelGateway({ tenant, routes })
@@ -38,7 +40,7 @@ const enterprise = createEnterpriseConsole({ tenant, store, providers: meter.pro
 普通自定义 provider 进入 `execute` 即视为可能已派发。仅为经审查的服务端适配器使用 `withStudioDispatch`。准备工作必须只读，在首次可能产生费用的操作前同步调用一次 `markDispatched()`，随后直接发送请求。回调抛错时必须停止发送，执行结束后禁止后台补发。
 
 ```ts
-import { withStudioDispatch } from '@yuhangwu97/dsh-app-sdk'
+import { withStudioDispatch } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const provider = withStudioDispatch({
   ...metadata,

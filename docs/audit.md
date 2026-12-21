@@ -13,9 +13,9 @@ Build the source checkout with Node.js 24.9 or later. Run `node examples/audit.m
 Supply a dedicated, tenant-bound workflow pool, an independent secret from a secret manager and current role checks from the host directory. Keep those resources outside agent inputs and tools. The access hooks receive trusted, authenticated principals. Do not accept a principal from a request body.
 
 ```ts
-import {
-  createAuditJournal, createTenantGateway, postgresCheckpointStore,
-} from '@yuhangwu97/dsh-app-sdk'
+import { createAuditJournal } from '@yuhangwu97/dsh-app-sdk/governance'
+import { createTenantGateway } from '@yuhangwu97/dsh-app-sdk/gateway'
+import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
 
 const journal = createAuditJournal({
   tenant,

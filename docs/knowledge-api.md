@@ -7,10 +7,12 @@ After [installing the Node.js SDK](node-api.md), copy the first six sections’ 
 `markdownKnowledge() → MarkdownKnowledge` creates an empty in-memory index. Instances are independent and data is lost at process exit. Use [PostgreSQL](postgres.md) for persistence.
 
 ```js
+import { markdownKnowledge, askKnowledge, textKnowledge } from '@yuhangwu97/dsh-app-sdk'
 import {
-  markdownKnowledge, askKnowledge, textKnowledge,
-  syncKnowledge, documentToMarkdown, importDocument
-} from '@yuhangwu97/dsh-app-sdk'
+  syncKnowledge,
+  documentToMarkdown,
+  importDocument,
+} from '@yuhangwu97/dsh-app-sdk/knowledge'
 
 const knowledge = markdownKnowledge()
 const who = { tenant: 'shop', user: 'lin' }

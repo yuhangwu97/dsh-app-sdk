@@ -81,7 +81,8 @@ This single-host preview uses role tokens and plain HTTP on loopback. For custom
 Start with one built-in knowledge index per tenant. Supply your own session validation and account policy. The existing read endpoints keep working when ingestion is omitted. Use the same index for authorized reads and writes.
 
 ```js
-import { createTenantGateway, markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { createTenantGateway } from '@yuhangwu97/dsh-app-sdk/gateway'
 
 export function handbookGateway(authenticate, permissions) {
   return createTenantGateway({

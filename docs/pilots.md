@@ -48,7 +48,8 @@ Replace `finance` with any ID in the table. Use a new directory. Edit `fixture.j
 Bind the rule and data reader on the server. Supply your own `directory` and `claims` below. Read methods receive a trusted principal and cancellation signal. A valid claim includes text `tenant`, `owner` and `id` fields plus the four positive or nonnegative integer amounts and day counts defined by this synthetic rule. Use whole yuan. Never copy thresholds from a prompt.
 
 ```ts
-import { createOrganizationPolicy, createPilotTool, enterprisePilots } from '@yuhangwu97/dsh-app-sdk'
+import { createOrganizationPolicy } from '@yuhangwu97/dsh-app-sdk/governance'
+import { createPilotTool, enterprisePilots } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const pilot = 'finance'
 const fields = enterprisePilots.find(p => p.id === pilot)!.fields

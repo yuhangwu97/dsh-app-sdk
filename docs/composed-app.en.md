@@ -25,12 +25,12 @@ The [order example](../examples/composed.mjs) uses synthetic records, a scripted
 
 ## createApp
 
-For plain generation start with `tenant`, `authenticate` and `model`. Here the host also supplies a reviewed order tool and a redaction function. The session validator returns `{ tenant, user }` or `null` and may run several times per request.
+`createApp` is async: call `await createApp(...)`. It resolves to a unified `DshApp` with `handler`, `run`, `generate`, `stream`, `streamText`, `approvalStatus`, `resume`, `listen` and `close`; preset apps also accept `extensions` (options or a `dsh.extensions.json` path). For plain generation start with `tenant`, `authenticate` and `model`. Here the host also supplies a reviewed order tool and a redaction function. The session validator returns `{ tenant, user }` or `null` and may run several times per request.
 
 ```ts
 import { createApp, createMemory, z } from '@yuhangwu97/dsh-app-sdk/app'
 
-const app = createApp({
+const app = await createApp({
   tenant: 'shop', authenticate, model,
   instructions: 'Check the order and policy before explaining return eligibility.',
   knowledge: [{ id: 'returns', revision: '7', markdown: 'Returns are allowed within seven days of delivery.' }],
@@ -53,15 +53,15 @@ console.log(result.text, result.citations, result.receipts)
 - **Knowledge.** Inline Markdown is indexed in memory at creation. Omit `readers` to allow the entire tenant or provide an array of user IDs. Use a knowledge adapter for changing data and permissions. By default the current question drives retrieval. Supply `query` only with knowledge. The SDK rechecks every passage shown to the model, even uncited passages. Handle `INSUFFICIENT_EVIDENCE` without falling back to an ungrounded answer.
 - **Memory.** Supply a nonblank `thread` of up to 256 characters exactly when memory is configured. Memory is read-only unless `retain` selects a turn to save. Return `null` to skip a turn. Avoid saving private tool output or passages that may later be revoked.
 - **Tools.** Pass individual tools or groups from [OpenAPI](openapi-tools.en.md). A receipt confirms a successful tool call. Verify amounts and eligibility in the business service. For knowledge answers, `validateAnswer` can enforce additional checks before delivery.
-- **Host settings.** Use `skills` and `plugins` for reviewed [Skills](skills.md) and [DSH plugins](dsh.md). Host-provided `name` and `instructions` become part of the prompt. Keep secrets and permissions outside it. Composed calls use the gateway's `run` operation and share admission checks, quotas, concurrency limits and audit settings. Enforce access to each resource separately.
+- **Host settings.** Use `skills` and `plugins` for reviewed [Skills](skills.md) and [DSH plugins](dsh.md); preset apps can also pass `extensions: './dsh.extensions.json'` (see [Load DSH extensions](app-extensions.en.md#dshextensionsjson)). Host-provided `name` and `instructions` become part of the prompt. Keep secrets and permissions outside it. Composed calls use the gateway's `run` operation and share admission checks, quotas, concurrency limits and audit settings. Enforce access to each resource separately.
 
 ## app.generate
 
-Choose `generate` instead of `run` for that request. The host supplies a Zod schema and TypeScript infers the type of `data`.
+Choose `generate` instead of `run` for that request. Call `generate(session, input, { output, ...options })`: the host supplies a Zod schema and TypeScript infers the type of `data`.
 
 ```ts
-const decision = await app.generate({
-  session, thread: 'returns-41', input: 'Can I return order A41?',
+const decision = await app.generate(session, 'Can I return order A41?', {
+  thread: 'returns-41',
   output: z.strictObject({ eligible: z.boolean(), daysLeft: z.int().nonnegative() }),
 })
 console.log(decision.data.daysLeft, decision.citations)

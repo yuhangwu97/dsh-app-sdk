@@ -15,7 +15,7 @@ const extensions = await loadExtensions({
   }],
   tools: [lookupOrder],
 })
-const app = createApp({ tenant, authenticate, model, ...extensions })
+const app = await createApp({ tenant, authenticate, model, ...extensions })
 ```
 
 宿主提供 `tenant`、`authenticate`、`model` 和 `lookupOrder`。只需填写用到的扩展项。推荐把只读订单查询封装为 `mcpTool` 或 `tool`。复用现有业务接口时，把 [openapi](openapi-tools.md) 返回的工具数组直接放入 `tools`。需要审批的写操作仍须在应用配置 [approvals](tool-approval.md)。

@@ -37,7 +37,7 @@ console.log(result.requestId, result.revision)
 使用 [Docker 生产配置](sso.zh-CN.md)时，在 `.studio/sessions.json` 将 `apiKeys` 设为 `true`，在 `sso.app.users` 映射执行成员，在 `grants` 中为该成员加入应用 ID。重新部署后生效。
 
 ```js
-import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-sdk'
+import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const instance = createEnterpriseConsole({ tenant: 'east', store, apiKeys: true })
 ```

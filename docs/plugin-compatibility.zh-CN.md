@@ -96,7 +96,8 @@ node dist/cli.js plugins report examples/plugins.json --markdown
 把以下代码保存为清单旁的 `startup.mjs`。仅当应用需要并获准使用整份清单时才用 `loadPlugins`。多服务共享清单时，使用[按服务选择获批插件](community.zh-CN.md#从共享清单中只加载已批准的包)的方式。
 
 ```js
-import { createAgent, loadPlugins } from '@yuhangwu97/dsh-app-sdk'
+import { createAgent } from '@yuhangwu97/dsh-app-sdk'
+import { loadPlugins } from '@yuhangwu97/dsh-app-sdk/runtime'
 
 const plugins = await loadPlugins(new URL('./plugins.json', import.meta.url))
 const agent = createAgent({ plugins })

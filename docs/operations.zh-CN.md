@@ -22,7 +22,7 @@
 在受信后端复用 `createEnterpriseConsole` 返回的实例和**本次认证**的管理员身份。只传服务端刚读取的同租户快照。第三个参数可省略，按需传入队列与定时器视图。审计员仅使用前两个参数。
 
 ```js
-import { studioMetrics } from '@yuhangwu97/dsh-app-sdk'
+import { studioMetrics } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const snapshot = await instance.view(admin)
 const report = studioMetrics(snapshot, {

@@ -104,7 +104,7 @@ if (hit) console.log(hit.id, hit.revision, hit.text)
 
 ```js
 import { readFile } from 'node:fs/promises'
-import { importDocument } from '@yuhangwu97/dsh-app-sdk'
+import { importDocument } from '@yuhangwu97/dsh-app-sdk/knowledge'
 
 await importDocument(knowledge, {
   tenant: who.tenant, id: 'lab', revision: '1', readers: [who.user],
@@ -121,7 +121,8 @@ await importDocument(knowledge, {
 假设项目根目录已有经审核的 `plugins.json`，其中包含 `dsh-calc-tool@0.1.0`，工具清单只有 `calc`。下列代码会执行第三方代码，只在受限工作进程中使用。
 
 ```js
-import { callPluginTool, loadApprovedPlugins } from '@yuhangwu97/dsh-app-sdk'
+import { callPluginTool } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { loadApprovedPlugins } from '@yuhangwu97/dsh-app-sdk/runtime'
 
 const plugins = await loadApprovedPlugins(new URL('./plugins.json', import.meta.url), {
   trust: true,

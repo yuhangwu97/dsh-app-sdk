@@ -21,7 +21,7 @@ const result = await gateway.ask(
 以下函数放在 Node.js 服务端。由应用注入租户配置和查询当前权限的 `acl`，将返回值赋给该租户的 `knowledge`。每个适配器绑定一个租户和一个数据集。
 
 ```js
-import { difyKnowledge, ragflowKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { difyKnowledge, ragflowKnowledge } from '@yuhangwu97/dsh-app-sdk/knowledge'
 
 function connectPolicy(config, acl) {
   const { provider, tenant, baseURL, apiKey, datasetId } = config

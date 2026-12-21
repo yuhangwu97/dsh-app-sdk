@@ -25,7 +25,11 @@ Eight offline checks use synthetic accounts and in-memory stores. They exercise 
 The CLI returns nonzero on failure. An offline pass has `ok: true` and `complete: false`. Six pending target checks require your own authorized services and acceptance criteria. Use the SDK in a trusted test harness for a strict gate. Do not expose probes as agent tools. The harness owns credentials, authorization, cleanup and evidence. Supply only callable checks, never user-provided code. Run read-only lookups and isolated test writes.
 
 ```ts
-import { verifyEnterprise, enterpriseReportHtml, type EnterpriseVerification } from '@yuhangwu97/dsh-app-sdk'
+import {
+  verifyEnterprise,
+  enterpriseReportHtml,
+  type EnterpriseVerification,
+} from '@yuhangwu97/dsh-app-sdk/tooling'
 
 export async function verifyDeployment(probes: EnterpriseVerification['probes']) {
   const report = await verifyEnterprise({ probes, requireTarget: true, timeoutMs: 120000 })

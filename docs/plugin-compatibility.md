@@ -49,7 +49,8 @@ The report goes to stdout even when a plugin fails. Exit code 0 means all standa
 Save this module alongside the same `plugins.json` you verified in the CLI. Callers may also pass an absolute path or a path relative to the working directory. The manifest location determines package resolution.
 
 ```js
-import { createAgent, loadPlugins } from '@yuhangwu97/dsh-app-sdk'
+import { createAgent } from '@yuhangwu97/dsh-app-sdk'
+import { loadPlugins } from '@yuhangwu97/dsh-app-sdk/runtime'
 
 const plugins = await loadPlugins(new URL('./plugins.json', import.meta.url))
 const agent = createAgent({ plugins })

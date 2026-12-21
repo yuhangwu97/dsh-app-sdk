@@ -61,7 +61,8 @@ Only administrators can install, preview, publish and change grants. Reviewers m
 Save the following as `expense.mjs` and run `node expense.mjs` in a project with the SDK installed. This in-memory example runs independently from the browser demo.
 
 ```js
-import { createEnterpriseConsole, memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const tenant = 'east'
 const who = { tenant, user: 'lin' }

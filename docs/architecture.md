@@ -4,6 +4,8 @@
 
 DSH App SDK organizes its entire TypeScript codebase into **five strict unidirectional layers** (`L0` through `L4`) plus **four root entrypoints**. Every internal dependency edge is verified automatically in CI by `npm run check:layers` (`scripts/check-layers.mjs`) with **zero runtime or type-only circular dependencies**.
 
+Two boundaries keep the package surface and the upstream dependency contained: the root entrypoint `src/index.ts` exports the curated 1.0 surface (17 runtime values; everything else lives on a subpath barrel) and may not import `tooling/**` or `knowledge/adapters/postgres*`, and `@deepseek-ai/*` bare imports are allowed only from [`src/runtime/dsh-adapter/**`](../src/runtime/dsh-adapter/index.ts) and the root [`src/native.ts`](../src/native.ts) entrypoint.
+
 ---
 
 ## 1. Five-Layer Dependency Graph
@@ -38,11 +40,10 @@ flowchart TD
         L2_CONN["L2c: src/connectors/** (OpenAPI, Feishu, Gitea, Postgres view)"]
     end
 
-    L1["L1: src/runtime/** (agent, runner, bridge, tool, model, MCP, Skills, DSH plugins)"]
+    L1["L1: src/runtime/** (agent, runner, dsh-adapter, tool, model, MCP, Skills, DSH plugins)"]
     L0["L0: src/contracts/** (errors, principal, tool, model, knowledge, storage, gateway, trace)"]
 
     E_CLI --> L4
-    E_INDEX --> L4
     E_INDEX --> L3_GW
     E_INDEX --> L3_GOV
     E_INDEX --> L2_ORCH
@@ -84,31 +85,32 @@ flowchart TD
     L1 --> L0
 ```
 
-### Enforced Intra-Layer Isolation Rules
+### Enforced Additional Rules
 
-In addition to inter-layer boundaries, [`scripts/check-layers.mjs`](../scripts/check-layers.mjs) enforces two intra-layer invariants:
+In addition to inter-layer boundaries, [`scripts/check-layers.mjs`](../scripts/check-layers.mjs) enforces these invariants:
 
 1. **`runner-isolation`:** [`src/runtime/runner.ts`](../src/runtime/runner.ts) must not import `runtime/dsh-plugin.ts`, `runtime/agent.ts`, or `runtime/plugin-loader.ts`, keeping the low-level child-process bridge isolated from high-level agent/plugin resolution.
 2. **`knowledge-sync-no-adapters`:** [`src/knowledge/sync.ts`](../src/knowledge/sync.ts), [`src/knowledge/ingestion.ts`](../src/knowledge/ingestion.ts), and [`src/knowledge/sync-batch.ts`](../src/knowledge/sync-batch.ts) must not import `knowledge/adapters/**`, keeping sync/batch semantics storage-agnostic.
+3. **`root-entry-no-tooling-or-postgres`:** [`src/index.ts`](../src/index.ts) must not import `tooling/**` or `knowledge/adapters/postgres*`. CLI, console, plugin-market and PostgreSQL helpers are exported from the `./tooling` and `./postgres` subpaths instead.
+4. **`deepseek-ai-import-boundary`:** `@deepseek-ai/*` bare imports are allowed only from `src/runtime/dsh-adapter/**` and the root `src/native.ts` entrypoint. All runtime, boot, plugin-market, tools, web and credentials resolution is wrapped by the adapter modules under [`src/runtime/dsh-adapter/`](../src/runtime/dsh-adapter/index.ts), so upstream DSH changes stay in one directory.
 
 ---
 
-## 2. Exact Source Directory Map (119 Modules)
+## 2. Source Directory Map (247 Modules)
 
-Verified against `node scripts/check-layers.mjs --json` (`119` files, `580` internal edges, `0` cycles, `0` violations):
+Verified against `node scripts/check-layers.mjs --json` (`247` files, `1218` internal edges, `0` cycles, `0` violations). Counts below are measured on this branch; rerun the command for the current tree.
 
 | Layer / Zone | Directory / Files | Count | Responsibilities |
 | --- | --- | ---: | --- |
-| **Root Entrypoints** | [`src/index.ts`](../src/index.ts), [`src/testing.ts`](../src/testing.ts), [`src/native.ts`](../src/native.ts), [`src/cli.ts`](../src/cli.ts) | 4 | Public package surface (`@yuhangwu97/dsh-app-sdk`, `/testing`, `/native`) and `dsh-app` CLI entry. Never imported by internal modules. |
-| **L0: `contracts`** | [`src/contracts/`](../src/contracts/index.ts): `errors.ts`, `gateway.ts`, `index.ts`, `knowledge.ts`, `model.ts`, `plugin.ts`, `principal.ts`, `storage.ts`, `tool.ts`, `trace.ts` | 10 | Pure domain types, `AppError` taxonomy, principal identity freezing, storage/knowledge/model/gateway interfaces, and `./contracts` barrel. Imports only `contracts`. |
-| **L1: `runtime`** | [`src/runtime/`](../src/runtime/index.ts): `agent.ts`, `bridge.js`, `community-module.ts`, `dsh-plugin.ts`, `index.ts`, `mcp.ts`, `model.ts`, `plugin-loader.ts`, `plugin-source.ts`, `probe.ts`, `response-json.ts`, `runner.ts`, `script-frames.ts`, `skills.ts`, `tool.ts`, `trace.ts`, `usage.ts` | 17 | DeepSeek Harness child-process execution, loopback credential bridge, strict Zod `tool()` wrapper, model transport, MCP/Skills/DSH plugin loading, traces, token usage, and `./runtime` barrel. |
-| **L2a: `orchestration`** | [`src/orchestration/`](../src/orchestration/index.ts): `checkpoint.ts`, `dag.ts`, `durable.ts`, `index.ts`, `team.ts`, `workflow.ts` | 6 | Sequential workflows, bounded parallel DAGs, multi-agent team delegation, single-step approval checkpoints, durable receipt-reconciled workflows, and `./orchestration` barrel. |
-| **L2b: `knowledge`** | [`src/knowledge/`](../src/knowledge/index.ts): `answer.ts`, `chunking.ts`, `document-office.ts`, `documents.ts`, `index.ts`, `ingestion.ts`, `retrieval.ts`, `sync-batch.ts`, `sync.ts`<br>Adapters (`src/knowledge/adapters/`): `memory.ts`, `postgres-schema.ts`, `postgres.ts`, `rag.ts` | 13 | Markdown/Office document parsing, chunking, retrieval, citation-checked Q&A (`askKnowledge`), idempotent sync & batch persistence, `./knowledge` & `./postgres` barrels, plus memory, PostgreSQL/pgvector, and Dify/RAGFlow adapters. |
-| **L2c: `connectors`** | [`src/connectors/`](../src/connectors/index.ts): `base.ts`, `directory.ts`, `feishu.ts`, `gitea.ts`, `index.ts`, `openapi.ts`, `postgres-view.ts` | 7 | Read-only enterprise system connectors and connector directory with scoped access checks for OpenAPI specs, Feishu, Gitea, and PostgreSQL views. |
-| **L3a: `governance`** | [`src/governance/`](../src/governance/index.ts): `audit.ts`, `budget.ts`, `cost.ts`, `governance.ts`, `index.ts`, `memory.ts`, `organization.ts`, `otel.ts`, `quota.ts`, `usage-monitor.ts` | 10 | Append-only audit journal, tenant quotas, cost estimation, spend budgets, usage threshold monitoring, organization grant policies, knowledge governance, versioned conversation memory, OpenTelemetry/Prometheus observability (`otel.ts`), and `./governance` barrel. |
-| **L3b: `gateway`** | [`src/gateway/`](../src/gateway/index.ts): `http.ts`, `index.ts`, `introspection.ts`, `tenant.ts` | 4 | Multi-tenant runtime boundary (`createTenantGateway`), strict HTTP/SSE gateway (`createHttpHandler`) with `/healthz`, `/readyz`, `/metrics` serving Go/Python/HTTP clients, OAuth2 token introspection, and `./gateway` barrel. |
-| **L4: `tooling`** | [`src/tooling/`](../src/tooling/index.ts): `cli.ts`, `index.ts`, `pilots.ts`, `templates.ts`<br>`console/` (23): `connectors.ts`, `console.ts`, `cost.ts`, `exchange.ts`, `expressions.ts`, `extensions.ts`, `http.ts`, `imports.ts`, `invocation.ts`, `keys.ts`, `library.ts`, `model-gateway.ts`, `onboarding.ts`, `operations.ts`, `published.ts`, `queue.ts`, `recovery.ts`, `runs.ts`, `schedules.ts`, `sso.ts`, `studio.ts`, `vectors.ts`, `webhooks.ts`<br>`enterprise/` (7): `production-access.ts`, `production-billing.ts`, `production-model.ts`, `production-reliability.ts`, `production.ts`, `report.ts`, `verify.ts`<br>`plugins/` (14): `batch.ts`, `call.ts`, `catalog.ts`, `cli.ts`, `community-install.ts`, `community-search.ts`, `directory.ts`, `github-search.ts`, `github-source.ts`, `install.ts`, `market-page.ts`, `market-view.ts`, `market.ts`, `scaffold.ts` | 48 | `dsh-app` CLI, loopback tenant admin console & Studio backend, 9 industry pilot runners, starter project scaffolding, enterprise & six-target production verifiers, DSH plugin marketplace/installer, and `./tooling` barrel. |
-
+| **Root Entrypoints** | [`src/index.ts`](../src/index.ts), [`src/testing.ts`](../src/testing.ts), [`src/native.ts`](../src/native.ts), [`src/cli.ts`](../src/cli.ts) | 4 | Public package surface (`@yuhangwu97/dsh-app-sdk` with 17 runtime values, `/testing`, `/native`) and `dsh-app` CLI entry. Never imported by internal modules. |
+| **L0: `contracts`** | [`src/contracts/`](../src/contracts/index.ts): `app.ts`, `client-events.ts`, `errors.ts`, `gateway.ts`, `inbox.ts`, `index.ts`, `knowledge.ts`, `model.ts`, `plugin.ts`, `principal.ts`, `questions.ts`, `resources.ts`, `storage.ts`, `tool.ts`, `trace.ts` | 15 | Pure domain types, `AppError` taxonomy, principal identity freezing, storage/knowledge/model/plugin/gateway/inbox interfaces, and `./contracts` barrel. Imports only `contracts`. |
+| **L1: `runtime`** | [`src/runtime/`](../src/runtime/index.ts): 26 top-level modules (`agent.ts`, `runner.ts`, `tool.ts`, `model.ts`, `mcp.ts`, `skills.ts`, `extensions.ts`, `dsh-plugin.ts`, `plugin-loader.ts`, `plugin-source.ts`, `probe.ts`, `structured.ts`, `trace.ts`, `usage.ts`, ...)<br>Adapter ([`src/runtime/dsh-adapter/`](../src/runtime/dsh-adapter/index.ts), 11): `boot.ts`, `bridge.js`, `credentials.ts`, `dependencies.ts`, `index.ts`, `market.ts`, `packages.ts`, `runtime.ts`, `tools.ts`, `versions.ts`, `web.ts` | 37 | DeepSeek Harness child-process execution, loopback credential bridge, strict Zod `tool()` wrapper, model transport, MCP/Skills/DSH plugin loading, extensions, structured output, traces, token usage, and `./runtime` barrel. `dsh-adapter/` is the only production directory (plus `src/native.ts`) allowed to import `@deepseek-ai/*`. |
+| **L2a: `orchestration`** | [`src/orchestration/`](../src/orchestration/index.ts): `checkpoint.ts`, `dag.ts`, `durable.ts`, `index.ts`, `legacy-approval.ts`, `team.ts`, `tool-approval.ts`, `workflow.ts` | 8 | Sequential workflows, bounded parallel DAGs, multi-agent team delegation, single-step approval checkpoints, durable receipt-reconciled workflows, tool-approval policy, and `./orchestration` barrel. |
+| **L2b: `knowledge`** | [`src/knowledge/`](../src/knowledge/index.ts): `answer.ts`, `chunking.ts`, `document-office.ts`, `documents.ts`, `evidence.ts`, `index.ts`, `ingestion.ts`, `retrieval.ts`, `sync-batch.ts`, `sync.ts`<br>Adapters (`src/knowledge/adapters/`, 6): `memory.ts`, `postgres-ha.ts`, `postgres-patroni.ts`, `postgres-schema.ts`, `postgres.ts`, `rag.ts` | 16 | Markdown/Office document parsing, chunking, retrieval, citation-checked Q&A (`askKnowledge`), evidence checks, idempotent sync & batch persistence, `./knowledge` & `./postgres` barrels, plus memory, PostgreSQL/pgvector, and Dify/RAGFlow adapters. |
+| **L2c: `connectors`** | [`src/connectors/`](../src/connectors/index.ts): `base.ts`, `business.ts`, `business-catalog.ts`, `business-http.ts`, `define-connector.ts`, `directory.ts`, `expense.ts`, `features.ts`, `feishu.ts`, `gitea.ts`, `http-plan.ts`, `index.ts`, `mapped.ts`, `openapi.ts`, `order.ts`, `postgres-view.ts`, `receipt-connector.ts` | 17 | Read-only enterprise-system connectors, business operation catalog and receipt connector, OpenAPI/Feishu/Gitea/PostgreSQL-view adapters, and connector directory with scoped access checks. |
+| **L3a: `governance`** | [`src/governance/`](../src/governance/index.ts): `audit.ts`, `budget.ts`, `cost.ts`, `governance.ts`, `index.ts`, `memory.ts`, `model-observation-journal.ts`, `office-identity.ts`, `organization.ts`, `otel.ts`, `postgres-bill-schema.ts`, `postgres-model-cost.ts`, `postgres-model-schema.ts`, `postgres-settlement.ts`, `quota.ts`, `resources.ts`, `usage-monitor.ts` | 17 | Append-only audit journal, tenant quotas, cost estimation, spend budgets, usage threshold monitoring, organization grant policies, knowledge governance, model cost ledgers and settlement, versioned conversation memory, office identity, OpenTelemetry/Prometheus observability, and `./governance` barrel. |
+| **L3b: `gateway`** | [`src/gateway/`](../src/gateway/index.ts): app factory (`app.ts`, `app-core.ts`, `app-events.ts`, `composed.ts`, `presets.ts`), HTTP/SSE (`http.ts`, `stream.ts`), tenant gateway and introspection, conversations/inbox/tasks (`conversations.ts`, `office-inbox.ts`, `production-tasks.ts`), browser adapters (`client.ts`, `react.ts`, `vue.ts`, `vercel.ts`), production helpers, `index.ts`, `app-entry.ts` | 36 | Unified async app factory (`createApp` → `DshApp`), multi-tenant runtime boundary (`createTenantGateway`), strict HTTP/SSE gateway (`createHttpHandler`) with `/healthz`, `/readyz`, `/metrics`, OAuth2 token introspection, conversation/inbox/task services, browser client adapters, and `./gateway` / `./app` barrels. |
+| **L4: `tooling`** | [`src/tooling/`](../src/tooling/index.ts): 14 top-level modules (`cli.ts`, `index.ts`, `migrate.ts`, `migrate-map.ts`, `ecosystem.ts`, `extensions-file.ts`, `mcp-add.ts`, `pilots.ts`, `templates.ts`, `debug.ts`, `debug-ui.ts`, `openapi.ts`, `openapi-ui.ts`, `business-openapi.ts`)<br>`console/` (61): console, studio, connector designer/release, prompts, model center, queue, schedules, webhooks, observability, budgets<br>`enterprise/` (8): production checks, reports, verification, knowledge readiness<br>`plugins/` (14): catalog, search, install, call, batch, market, scaffold | 97 | `dsh-app` CLI, loopback tenant admin console & Studio backend, connector designer, migration codemod, ecosystem commands (`add plugin`, `add skill`, `add mcp`), starter templates, enterprise & production verifiers, DSH plugin marketplace/installer, and `./tooling` barrel. |
 ---
 
 ## 3. Architectural Decision Records (ADRs)
@@ -116,7 +118,7 @@ Verified against `node scripts/check-layers.mjs --json` (`119` files, `580` inte
 ### ADR-001: Host-Child Loopback Bridge for Credential Isolation
 
 - **Status:** Accepted
-- **References:** [`src/runtime/runner.ts`](../src/runtime/runner.ts), [`src/runtime/bridge.js`](../src/runtime/bridge.js), [`src/runtime/tool.ts`](../src/runtime/tool.ts)
+- **References:** [`src/runtime/runner.ts`](../src/runtime/runner.ts), [`src/runtime/dsh-adapter/bridge.js`](../src/runtime/dsh-adapter/bridge.js), [`src/runtime/tool.ts`](../src/runtime/tool.ts)
 
 #### Context
 Enterprise agent applications must execute DeepSeek Harness (DSH) agent loops and optional DSH plugins while protecting upstream LLM API keys, database connection pools, host session tokens, and privileged business logic. Passing those credentials directly into the DSH runtime environment would expose secrets to any loaded plugin, debug log, or prompt-influenced tool call.
@@ -124,7 +126,7 @@ Enterprise agent applications must execute DeepSeek Harness (DSH) agent loops an
 #### Decision
 Run each DSH invocation as an isolated child process backed by an ephemeral per-run `127.0.0.1` HTTP bridge owned by the host process (implemented identically in TypeScript [`src/runtime/runner.ts`](../src/runtime/runner.ts), pure-stdlib Go [`clients/go/dsh_bridge.go`](../clients/go/dsh_bridge.go) `StartDSHBridge` / `RunWithDSHBridge`, and pure-stdlib Python [`clients/python/dsh_app_sdk/dsh_bridge.py`](../clients/python/dsh_app_sdk/dsh_bridge.py) `DSHBridgeServer`):
 1. The host spawns DSH with a minimal environment (`HOME`, `PATH`, `TMPDIR`, ephemeral `APP_BRIDGE`, and per-run random UUID bearer tokens `APP_TOKEN` and `APP_MODEL_TOKEN`). Real model API keys, database pools, and user sessions never enter the child environment.
-2. A generated `0600` `service.patch.yml` disables built-in `persistent-bash`, `persistent-pwsh`, `tool-fs`, and `tool-working-directory`, and injects [`src/runtime/bridge.js`](../src/runtime/bridge.js) as the thin tool proxy inside the child.
+2. A generated `0600` `service.patch.yml` disables built-in `persistent-bash`, `persistent-pwsh`, `tool-fs`, and `tool-working-directory`, and injects [`src/runtime/dsh-adapter/bridge.js`](../src/runtime/dsh-adapter/bridge.js) as the thin tool proxy inside the child. All `@deepseek-ai/*` resolution lives in [`src/runtime/dsh-adapter/`](../src/runtime/dsh-adapter/index.ts) (plus `src/native.ts`), gate-enforced by `deepseek-ai-import-boundary`.
 3. The host proxies model streaming calls (injecting the real upstream API key only on the host side) and verifies the advertised tool inventory (`checkToolInventory`) on turn 0.
 4. Business tool calls travel back over `POST /invoke` to the host, where [`src/runtime/tool.ts`](../src/runtime/tool.ts) enforces `.strict()` Zod input parsing, host `authorize(principal, args)`, mid-flight `checkAccess()`, and bounded `<= 64,000`-byte Zod output validation.
 
@@ -205,13 +207,13 @@ Make state transitions atomic and make recovery explicit rather than automatic:
 - **References:** [`scripts/check-layers.mjs`](../scripts/check-layers.mjs), [`test/layers.test.mjs`](../test/layers.test.mjs), [`.github/workflows/sdk.yml`](../.github/workflows/sdk.yml)
 
 #### Context
-As an SDK grows to ~90 modules spanning runtime bridges, RAG pipelines, connectors, governance, HTTP gateways, and CLI tooling, undocumented conventions drift rapidly. Flat `src/` layouts accumulate hidden cross-pillar coupling and circular imports that break tree-shaking, complicate security audits, and prevent clean modular subpath exports.
+As an SDK grows to ~250 modules spanning runtime bridges, RAG pipelines, connectors, governance, HTTP gateways, and CLI tooling, undocumented conventions drift rapidly. Flat `src/` layouts accumulate hidden cross-pillar coupling and circular imports that break tree-shaking, complicate security audits, and prevent clean modular subpath exports.
 
 #### Decision
 Enforce the 5-layer dependency matrix mechanically with a zero-dependency static verifier (`scripts/check-layers.mjs`) run as a mandatory CI gate (`npm run check:layers`):
 1. Uses a custom zero-dependency TypeScript/ESM lexer and import parser (no third-party AST dependencies) to extract static `import`, `export ... from`, dynamic `import()`, and `import('...').Type` edges.
 2. Classifies every file under `src/` into one of the 8 layer directories or 4 allowed root entrypoints; rejects unclassified or loose root files and unresolved relative imports.
-3. Fails with exit code `1` on any upward layer violation, cross-pillar `L2` import, `governance -> gateway` edge, forbidden intra-layer edge (`runner-isolation`, `knowledge-sync-no-adapters`), or circular dependency (both runtime cycles and `import type` cycles).
+3. Fails with exit code `1` on any upward layer violation, cross-pillar `L2` import, `governance -> gateway` edge, intra-layer/forbidden edge (`runner-isolation`, `knowledge-sync-no-adapters`, `root-entry-no-tooling-or-postgres`), prohibited `@deepseek-ai/*` bare import (`deepseek-ai-import-boundary`), or circular dependency (both runtime cycles and `import type` cycles).
 4. Verified itself by unit tests in [`test/layers.test.mjs`](../test/layers.test.mjs) and executed before `npm test` on every PR in [`.github/workflows/sdk.yml`](../.github/workflows/sdk.yml).
 
 #### Consequences & Trade-offs
@@ -222,18 +224,18 @@ Enforce the 5-layer dependency matrix mechanically with a zero-dependency static
 
 ## 中文架构概览
 
-DSH App SDK 将全部 119 个源码模块划分为 **5 层严格单向依赖架构**（`L0`–`L4`）与 **4 个根入口文件**，并通过零依赖静态守卫 [`scripts/check-layers.mjs`](../scripts/check-layers.mjs)（`npm run check:layers`）在 CI 中强制保障 **580 条内部导入、0 跨层违规、0 运行时循环依赖、0 类型循环依赖**：
+DSH App SDK 将全部 247 个源码模块划分为 **5 层严格单向依赖架构**（`L0`–`L4`）与 **4 个根入口文件**，并通过零依赖静态守卫 [`scripts/check-layers.mjs`](../scripts/check-layers.mjs)（`npm run check:layers`）在 CI 中强制保障 **1218 条内部导入、0 跨层违规、0 运行时循环依赖、0 类型循环依赖**：
 
 1. **五层分层契约：**
-   - **L0 `src/contracts/**`（10 文件）：** 纯类型契约、`AppError` 固定错误码、主体身份与存储/网关接口，仅依赖自身。
-   - **L1 `src/runtime/**`（17 文件）：** DSH 子进程运行器、本地回环凭据桥接、严格 Zod `tool()` 边界、模型适配、MCP/Skills/插件加载与 trace/usage 统计。
-   - **L2 并行领域支柱（互不交叉导入）：** `orchestration`（6 文件：工作流/DAG/Team/审批/持久化流程）、`knowledge`（13 文件：文档解析、检索、引用校验问答、批次同步及 Memory/PostgreSQL/RAG 适配器）、`connectors`（7 文件：连接器目录与 OpenAPI/飞书/Gitea/PostgreSQL 视图只读连接器）。
-   - **L3 治理与网关边界：** `governance`（10 文件：审计、配额、成本、预算、组织授权、会话记忆、OTel/Prometheus 可观测性；**严禁**导入 `gateway`）与 `gateway`（4 文件：多租户网关、HTTP/SSE 网关、OAuth 自省；单向依赖 `governance`）。
-   - **L4 `src/tooling/**`（48 文件）：** `dsh-app` CLI、租户管理控制台与 Studio 后端、9 个行业试点、脚手架模板、企业与六项生产验收器以及插件市场管理。
+   - **L0 `src/contracts/**`（15 文件）：** 纯类型契约、`AppError` 固定错误码、主体身份与存储/网关接口，仅依赖自身。
+   - **L1 `src/runtime/**`（37 文件，含 `dsh-adapter/` 11 文件）：** DSH 子进程运行器、本地回环凭据桥接、严格 Zod `tool()` 边界、模型适配、MCP/Skills/插件加载与 trace/usage 统计。`src/runtime/dsh-adapter/`（以及 `src/native.ts`）是唯一允许导入 `@deepseek-ai/*` 的目录。
+   - **L2 并行领域支柱（互不交叉导入）：** `orchestration`（8 文件：工作流/DAG/Team/审批/持久化流程）、`knowledge`（16 文件：文档解析、检索、引用校验问答、批次同步及 Memory/PostgreSQL/RAG 适配器）、`connectors`（17 文件：连接器目录与 OpenAPI/飞书/Gitea/PostgreSQL 视图只读连接器）。
+   - **L3 治理与网关边界：** `governance`（17 文件：审计、配额、成本、预算、组织授权、会话记忆、模型成本账本、OTel/Prometheus 可观测性；**严禁**导入 `gateway`）与 `gateway`（36 文件：统一异步 `createApp`、多租户网关、HTTP/SSE 网关、会话/待办/任务服务、OAuth 自省与浏览器适配；单向依赖 `governance`）。
+   - **L4 `src/tooling/**`（97 文件）：** `dsh-app` CLI、租户管理控制台与 Studio 后端、连接器设计器、迁移 codemod、生态命令（`add plugin|skill|mcp`）、脚手架模板、企业与生产验收器以及插件市场管理。
    - **4 个根入口：** `src/index.ts`、`src/testing.ts`、`src/native.ts`、`src/cli.ts`（禁止被任何内部模块反向导入）。
 2. **五大核心工程决策（ADR）：**
    - **ADR-001 宿主-子进程回环桥接与三语言进程内对等：** 真实模型 API Key、数据库连接池、会话与业务工具执行留在宿主进程；子进程仅持单次随机回环令牌，且自动禁用 DSH 内置 shell/文件系统工具并校验首轮工具清单。该安全模型与工具/知识/持久化审批契约现已在 TypeScript、纯标准库 Go（`clients/go/`，`StartDSHBridge`）与纯标准库 Python（`clients/python/`，`DSHBridgeServer`）三语言进程内模式下对等实现，同时完整保留统一 HTTP/SSE 网关模式。
    - **ADR-002 全链路多点 TOCTOU 重验与引用重载：** 在准入、配额、模型调用、工具执行、记忆落盘、审计提交及答案校验前后持续复核身份与操作权限；问答输出前通过 `reload` + `assertSources` 对模型见过的所有段落（含未引用段落）逐一校验版本与正文。
    - **ADR-003 PostgreSQL `FORCE ROW LEVEL SECURITY` 与按用途拆分非特权账号：** 每个租户拆分为 `read` / `ingest` / `workflow` 三个非特权登录账号并绑定 `dsh_app.bindings`，数据库引擎层强制执行行级安全，禁止共享账号 `SET ROLE` 与 `BYPASSRLS`。
    - **ADR-004 基于下游回执对账的持久化工作流：** 采用原子 CAS 状态转移，绝不自动接管 `running` 或自动重试非幂等步骤；启用 `reconcileOnError: true` 后，超时/模糊失败保留在 `running`，待操作员确认原进程停止后按权威回执显式 `reconcile`。
-   - **ADR-005 零依赖自动化分层守卫：** 用纯 Node.js 静态词法与导入分析器在每次 PR 上校验 5 层矩阵、2 条层内隔离规则（`runner-isolation`、`knowledge-sync-no-adapters`）和零循环依赖。
+   - **ADR-005 零依赖自动化分层守卫：** 用纯 Node.js 静态词法与导入分析器在每次 PR 上校验 5 层矩阵、层内隔离规则（`runner-isolation`、`knowledge-sync-no-adapters`）、根入口边界（`root-entry-no-tooling-or-postgres`）、`@deepseek-ai/*` 适配层边界（`deepseek-ai-import-boundary`）和零循环依赖。

@@ -11,7 +11,8 @@ The host chooses exactly what to retain. The memory module never captures agent 
 Run `npm run build` and `node examples/memory.mjs` from the SDK checkout. The following example shows a host that already authenticated the current user.
 
 ```js
-import { createMemory, memoryPrompt } from '@yuhangwu97/dsh-app-sdk'
+import { createMemory } from '@yuhangwu97/dsh-app-sdk'
+import { memoryPrompt } from '@yuhangwu97/dsh-app-sdk/governance'
 
 const memory = createMemory({ maxTurns: 6, maxBytes: 4096 })
 const who = { tenant: 'school', user: 'alice' }

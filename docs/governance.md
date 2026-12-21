@@ -9,7 +9,8 @@
 以下代码可以在已构建的源码目录保存为 `pilot.mjs` 后运行。用两个独立文档保存历史版本，避免被同名更新覆盖。
 
 ```js
-import { createKnowledgeGovernance, markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { createKnowledgeGovernance } from '@yuhangwu97/dsh-app-sdk/governance'
 
 const who = { tenant: 'school', user: 'lee' }
 const source = markdownKnowledge()

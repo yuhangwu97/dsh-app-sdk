@@ -94,7 +94,9 @@ npx --no-install dsh-app plugins call calc --file args.json --manifest plugins.j
 假设报销助手与内容团队共享上面的清单。报销助手只需要计算器。将下面代码保存为清单旁的 `expense.mjs`，在已审查的环境中运行 `node expense.mjs`。
 
 ```js
-import { callPluginTool, createAgent, loadApprovedPlugins } from '@yuhangwu97/dsh-app-sdk'
+import { createAgent } from '@yuhangwu97/dsh-app-sdk'
+import { callPluginTool } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { loadApprovedPlugins } from '@yuhangwu97/dsh-app-sdk/runtime'
 
 const plugins = await loadApprovedPlugins(new URL('./plugins.json', import.meta.url), {
   trust: true,

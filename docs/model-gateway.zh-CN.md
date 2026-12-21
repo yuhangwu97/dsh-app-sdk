@@ -33,7 +33,7 @@
 `createModelGateway({ tenant, routes })` 在服务端检查配置，返回只读的 `{ tenant, providers }`。供应商对象向管理层提供 `protocol` 和可选的只读应用白名单 `apps`。端点和凭据仅用于服务端路由内部。示例假定宿主已有[企业专属存储](onboarding.zh-CN.md)。同一企业的多个请求复用一个网关。为其他企业单独创建，分别配置凭据和路由。构造网关不向上游发送请求。
 
 ```js
-import { createEnterpriseConsole, createModelGateway } from '@yuhangwu97/dsh-app-sdk'
+import { createEnterpriseConsole, createModelGateway } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const gateway = createModelGateway({
   tenant: 'east',
