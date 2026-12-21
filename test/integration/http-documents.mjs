@@ -8,8 +8,8 @@ import {
   createTenantGateway,
   importDocument,
   markdownKnowledge,
-  postgresKnowledge,
 } from '@yuhangwu97/dsh-app-sdk'
+import { postgresKnowledge } from '@yuhangwu97/dsh-app-sdk/postgres'
 import { docx } from '../fixtures/office.mjs'
 
 const { DSH_APP_BASE_URL: baseURL, DSH_APP_MODEL: name } = process.env

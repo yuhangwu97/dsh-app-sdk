@@ -84,7 +84,7 @@ try {
   run(cli, ['doctor', '--json'])
   run(cli, ['verify', '--enterprise', '--json', '--output', join(dir, 'acceptance')])
   run(process.execPath, ['--input-type=module', '-e', `
-    import { verifyProduction, createConsoleHandler, createEnterpriseConsole } from '${pkg.name}'
+    import { verifyProduction, createConsoleHandler, createEnterpriseConsole } from '${pkg.name}/tooling'
     const report = await verifyProduction()
     if (report.ok || report.checks.filter(c => c.status === 'pending').length !== 6) process.exitCode = 1
   `])

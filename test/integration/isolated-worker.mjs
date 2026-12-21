@@ -4,7 +4,8 @@ import { networkInterfaces } from 'node:os'
 import { createInterface } from 'node:readline'
 import { strict as assert } from 'node:assert'
 import { startWorker } from './deploy/tenant/server.mjs'
-import { callPluginTool, markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { callPluginTool } from '@yuhangwu97/dsh-app-sdk/tooling'
 const input = createInterface({ input: process.stdin })[Symbol.asyncIterator]()
 const job = JSON.parse((await input.next()).value)
 assert.equal(process.getuid(), 10001)

@@ -5,12 +5,10 @@ import {
   createTenantUsageMonitor,
   type SyncBatchProgress,
   type TenantUsageSnapshot,
-  postgresKeywordIndex,
   SyncConflictError,
   createTenantQuota,
   memoryCheckpointStore,
   type GatewayEvent,
-  searchPluginMarket,
   syncKnowledge,
   type SyncReport,
   evaluateRetrieval,
@@ -20,12 +18,8 @@ import {
   estimateTokenCost,
   dag,
   type RunTrace,
-  postgresKnowledge,
-  postgresCheckpointStore,
   approvalCheckpoint,
   type ModelUsage,
-  searchPlugins,
-  loadProfilePlugins,
   documentToMarkdown,
   importDocument,
   createHttpHandler,
@@ -38,6 +32,16 @@ import {
   tool,
   z,
 } from '@yuhangwu97/dsh-app-sdk'
+import {
+  searchPluginMarket,
+  searchPlugins,
+  loadProfilePlugins,
+} from '@yuhangwu97/dsh-app-sdk/tooling'
+import {
+  postgresKeywordIndex,
+  postgresKnowledge,
+  postgresCheckpointStore,
+} from '@yuhangwu97/dsh-app-sdk/postgres'
 import { scripted } from '@yuhangwu97/dsh-app-sdk/testing'
 const toolSpec = tool({
   name: 'read_course',
@@ -249,9 +253,18 @@ void createTenantGateway({
 void searchPluginMarket
 
 import {
-  createOrganizationPolicy, createKnowledgeGovernance, createAuditJournal, createBudget,
-  createBudgetRouter, createPilotTool, type EnterpriseReport, verifyEnterprise, enterpriseReportHtml,
+  createOrganizationPolicy,
+  createKnowledgeGovernance,
+  createAuditJournal,
+  createBudget,
+  createBudgetRouter,
 } from '@yuhangwu97/dsh-app-sdk'
+import {
+  createPilotTool,
+  type EnterpriseReport,
+  verifyEnterprise,
+  enterpriseReportHtml,
+} from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const org = createOrganizationPolicy({
   tenant: 'store', grants: [{role:'staff', operations:['search']}],
@@ -278,8 +291,13 @@ const validateReport = async () => {
 }
 void validateReport
 
-import { createEnterpriseConsole, createConsoleHandler, verifyProduction,
-  type ProductionConfig, type ConsoleAction } from '@yuhangwu97/dsh-app-sdk'
+import {
+  createEnterpriseConsole,
+  createConsoleHandler,
+  verifyProduction,
+  type ProductionConfig,
+  type ConsoleAction,
+} from '@yuhangwu97/dsh-app-sdk/tooling'
 const adminPanel = createEnterpriseConsole({tenant:'store',store:memoryCheckpointStore()})
 createConsoleHandler({console:adminPanel,origin:'https://admin.example.org',authenticate:()=>null})
 createTenantGateway({

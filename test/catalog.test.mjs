@@ -5,7 +5,7 @@ import { mkdtemp, readFile, writeFile, rm, readdir, mkdir, symlink } from 'node:
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { tmpdir } from 'node:os'
-import { searchPlugins, loadProfilePlugins } from '@yuhangwu97/dsh-app-sdk'
+import { searchPlugins, loadProfilePlugins } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const cli = resolve('dist/cli.js')
 const [calculator, clock] = JSON.parse(await readFile('examples/plugins.json', 'utf8'))
@@ -165,7 +165,7 @@ test('a local DSH market index is data, never a list of approved installers', as
   const save = async (plugins) =>
     writeFile(file, JSON.stringify({ format: 1, title: 'Market', plugins }))
   await save([entry, { name: 'untested', title: '精确小数', versions: [version('1.2.0')] }])
-  const { searchPluginMarket } = await import('@yuhangwu97/dsh-app-sdk')
+  const { searchPluginMarket } = await import('@yuhangwu97/dsh-app-sdk/tooling')
   const found = await searchPluginMarket(pathToFileURL(file), '精确小数', 1)
   assert.equal(found.indexed, 2)
   assert.equal(found.total, 2)

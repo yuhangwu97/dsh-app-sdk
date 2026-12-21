@@ -10,7 +10,7 @@ import {
   enterpriseReportHtml,
   checkLiveModel,
   productionSchema,
-} from '@yuhangwu97/dsh-app-sdk'
+} from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const liveModel = {
   model: 'deepseek-example',

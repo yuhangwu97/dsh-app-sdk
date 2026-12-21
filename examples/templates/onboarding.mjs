@@ -1,7 +1,10 @@
 // Import from a trusted service. No database, login endpoint or listener starts on import.
+import { AppError } from '@yuhangwu97/dsh-app-sdk'
 import {
-  AppError, createEnterpriseSessions, postgresCheckpointStore, provisionEnterpriseTenant,
-} from '@yuhangwu97/dsh-app-sdk'
+  createEnterpriseSessions,
+  provisionEnterpriseTenant,
+} from '@yuhangwu97/dsh-app-sdk/tooling'
+import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
 import { createStudioHost } from './studio-host.mjs'
 
 // Run once after the operator approved the tenant and verified the initial administrator.

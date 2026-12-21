@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createTenantGateway, postgresKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { createTenantGateway } from '@yuhangwu97/dsh-app-sdk'
+import { postgresKnowledge } from '@yuhangwu97/dsh-app-sdk/postgres'
 import { withDatabase } from './database.mjs'
 
 test('revocation during embedding rolls back writes. Concurrent writers cannot both replace a revision', async () => {

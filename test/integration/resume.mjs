@@ -1,7 +1,8 @@
 // A new OS process has no in-memory state from the approval request.
 import assert from 'node:assert/strict'
 import { Pool } from 'pg'
-import { approvalCheckpoint, postgresCheckpointStore, postgresKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { approvalCheckpoint } from '@yuhangwu97/dsh-app-sdk'
+import { postgresCheckpointStore, postgresKnowledge } from '@yuhangwu97/dsh-app-sdk/postgres'
 import { readFileSync } from 'node:fs'
 const config = JSON.parse(readFileSync(0, 'utf8'))
 const pool = new Pool(config.workflow)

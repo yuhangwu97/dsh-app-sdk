@@ -94,11 +94,20 @@ test('every modular subpath loads cleanly and shares exact module identity with 
   assert.equal(knowledge.markdownKnowledge, root.markdownKnowledge)
   assert.equal(knowledge.askKnowledge, root.askKnowledge)
   assert.equal(knowledge.syncKnowledge, root.syncKnowledge)
-  assert.equal(knowledge.postgresKnowledge, root.postgresKnowledge)
-  assert.equal(postgres.postgresKnowledge, root.postgresKnowledge)
-  assert.equal(postgres.postgresCheckpointStore, root.postgresCheckpointStore)
-  assert.equal(postgres.postgresSchema, root.postgresSchema)
-  assert.equal(postgres.postgresKeywordIndex, root.postgresKeywordIndex)
+  // Tooling/PostgreSQL symbols moved off the root entrypoint to their subpaths.
+  assert.equal(knowledge.postgresKnowledge, postgres.postgresKnowledge)
+  assert.equal(postgres.postgresKnowledge, knowledge.postgresKnowledge)
+  assert.equal(typeof postgres.postgresCheckpointStore, 'function')
+  assert.equal(typeof postgres.postgresSchema, 'string')
+  assert.equal(typeof postgres.postgresKeywordIndex, 'string')
+  for (const name of [
+    'postgresKnowledge',
+    'postgresCheckpointStore',
+    'postgresSchema',
+    'postgresKeywordIndex',
+  ]) {
+    assert.equal(name in root, false, `root must not export ${name}`)
+  }
   assert.equal(connectors.readConnector, root.readConnector)
   assert.equal(connectors.openApiGetTool, root.openApiGetTool)
   assert.equal(governance.createMemory, root.createMemory)
@@ -111,10 +120,15 @@ test('every modular subpath loads cleanly and shares exact module identity with 
   assert.equal(gateway.createTenantGateway, root.createTenantGateway)
   assert.equal(gateway.createHttpHandler, root.createHttpHandler)
   assert.equal(gateway.oauthIntrospection, root.oauthIntrospection)
-  assert.equal(tooling.searchPlugins, root.searchPlugins)
-  assert.equal(tooling.verifyEnterprise, root.verifyEnterprise)
-  assert.equal(tooling.verifyProduction, root.verifyProduction)
-  assert.equal(tooling.createEnterpriseConsole, root.createEnterpriseConsole)
+  for (const name of [
+    'searchPlugins',
+    'verifyEnterprise',
+    'verifyProduction',
+    'createEnterpriseConsole',
+  ]) {
+    assert.equal(typeof tooling[name], 'function', `${name} must be exposed by ./tooling`)
+    assert.equal(name in root, false, `root must not export ${name}`)
+  }
   assert.equal(typeof testing.scripted, 'function')
   assert.equal(typeof testing.frames, 'function')
   assert.equal(typeof native.DeepSeekHarness, 'function')

@@ -55,7 +55,6 @@ function validLayeredTree() {
       "export * from './connectors/index.js'",
       "export * from './governance/audit.js'",
       "export * from './gateway/tenant.js'",
-      "export * from './tooling/cli.js'",
     ].join('\n'),
     'testing.ts': [
       "import type { ModelRequest, Script } from './contracts/model.js'",
@@ -296,6 +295,137 @@ test('CLI exits 0 on valid tree and exits 1 with actionable report and valid --j
           const parsed = JSON.parse(err.stdout)
           assert.equal(parsed.ok, false)
           assert.equal(parsed.layerViolations.length, 1)
+          return true
+        },
+      )
+    },
+  )
+})
+
+
+test('forbids the root entrypoint from importing tooling/** or knowledge/adapters/postgres*', () => {
+  withFixture(
+    {
+      ...validLayeredTree(),
+      'knowledge/adapters/postgres.ts': "export const postgresKnowledge = () => 'pg'\n",
+      'knowledge/adapters/postgres-schema.ts': "export const postgresSchema = 'create table'\n",
+      'tooling/cli.ts': "import { postgresKnowledge } from '../knowledge/adapters/postgres.js'\nexport const main = () => postgresKnowledge()\n",
+      'index.ts': [
+        "export * from './contracts/errors.js'",
+        "export * from './tooling/cli.js'",
+        "export * from './knowledge/adapters/postgres.js'",
+        "export * from './knowledge/adapters/postgres-schema.js'",
+      ].join('\n'),
+    },
+    (dir) => {
+      const result = analyzeProject(dir)
+      assert.equal(result.ok, false)
+      const hits = result.forbiddenRuleViolations
+        .filter((v) => v.ruleId === 'root-entry-no-tooling-or-postgres')
+        .map((v) => `${v.from}->${v.to}`)
+      assert.ok(hits.includes('index.ts->tooling/cli.ts'))
+      assert.ok(hits.includes('index.ts->knowledge/adapters/postgres.ts'))
+      assert.ok(hits.includes('index.ts->knowledge/adapters/postgres-schema.ts'))
+      assert.match(formatReport(result), /root-entry-no-tooling-or-postgres/)
+    },
+  )
+})
+
+test('allows the root entrypoint to keep importing non-postgres knowledge adapters', () => {
+  withFixture(validLayeredTree(), (dir) => {
+    const result = analyzeProject(dir)
+    assert.equal(result.ok, true, formatReport(result))
+    assert.equal(result.forbiddenRuleViolations.length, 0)
+  })
+})
+
+test('restricts @deepseek-ai/* bare imports to runtime/**, tooling/**, and native.ts', () => {
+  withFixture(
+    {
+      ...validLayeredTree(),
+      'tooling/cli.ts': "import { defineTool } from '@deepseek-ai/dsh-tools'\nexport const main = () => defineTool\n",
+      'native.ts': "import { DeepSeekHarness } from '@deepseek-ai/dsh-sdk-client'\nexport { DeepSeekHarness }\n",
+      'contracts/dsh.ts': "import type { RunResult } from '@deepseek-ai/dsh-sdk-client'\nexport type R = RunResult\n",
+      'orchestration/dsh.ts': "export const lazy = () => import('@deepseek-ai/dsh-app-boot')\n",
+      'knowledge/dsh.ts': "import { defineTool } from '@deepseek-ai/dsh-tools'\nexport const k = defineTool\n",
+      'connectors/dsh.ts': "import { defineTool } from '@deepseek-ai/dsh-tools'\nexport const c = defineTool\n",
+      'governance/dsh.ts': "import { defineTool } from '@deepseek-ai/dsh-tools'\nexport const g = defineTool\n",
+      'gateway/dsh.ts': "import { defineTool } from '@deepseek-ai/dsh-tools'\nexport const gw = defineTool\n",
+      'index.ts': "export * from './contracts/errors.js'\nimport '@deepseek-ai/dsh-sdk-client'\n",
+      'testing.ts': "import { defineTool } from '@deepseek-ai/dsh-tools'\nexport { defineTool }\n",
+      'cli.ts': "import { defineTool } from '@deepseek-ai/dsh-tools'\nexport { defineTool }\n",
+    },
+    (dir) => {
+      const result = analyzeProject(dir)
+      assert.equal(result.ok, false)
+      const byFrom = new Map(
+        result.deepseekImportViolations.map((v) => [v.from, v]),
+      )
+      // Allowed: runtime/bridge.js, tooling/cli.ts, native.ts
+      assert.equal(byFrom.has('runtime/bridge.js'), false)
+      assert.equal(byFrom.has('tooling/cli.ts'), false)
+      assert.equal(byFrom.has('native.ts'), false)
+      // Disallowed: production layers, other root entries
+      for (const bad of [
+        'contracts/dsh.ts',
+        'orchestration/dsh.ts',
+        'knowledge/dsh.ts',
+        'connectors/dsh.ts',
+        'governance/dsh.ts',
+        'gateway/dsh.ts',
+        'index.ts',
+        'testing.ts',
+        'cli.ts',
+      ]) {
+        assert.ok(byFrom.has(bad), `expected @deepseek-ai violation from ${bad}`)
+        assert.equal(byFrom.get(bad).ruleId, 'deepseek-ai-import-boundary')
+      }
+      assert.equal(byFrom.get('contracts/dsh.ts').specifier, '@deepseek-ai/dsh-sdk-client')
+      assert.equal(byFrom.get('contracts/dsh.ts').kind, 'type')
+      assert.equal(byFrom.get('orchestration/dsh.ts').kind, 'dynamic')
+      assert.equal(byFrom.get('gateway/dsh.ts').kind, 'runtime')
+      assert.match(formatReport(result), /Bare package import boundary violations/)
+    },
+  )
+})
+
+test('ignores non-deepseek bare packages for the upstream import boundary', () => {
+  withFixture(
+    {
+      ...validLayeredTree(),
+      'contracts/zod-user.ts': "import { z } from 'zod'\nexport const s = z.string()\n",
+      'gateway/other-pkg.ts': "import { Pool } from 'pg'\nexport const p = Pool\n",
+    },
+    (dir) => {
+      const result = analyzeProject(dir)
+      assert.equal(result.deepseekImportViolations.length, 0)
+      assert.equal(result.ok, true, formatReport(result))
+    },
+  )
+})
+
+test('CLI --json reports deepseek import violations while keeping existing fields', () => {
+  withFixture(
+    {
+      ...validLayeredTree(),
+      'gateway/bad-dsh.ts': "import { defineTool } from '@deepseek-ai/dsh-tools'\nexport const bad = defineTool\n",
+    },
+    (dir) => {
+      assert.throws(
+        () =>
+          execFileSync(process.execPath, [scriptPath, '--src', dir, '--json'], {
+            encoding: 'utf8',
+          }),
+        (err) => {
+          assert.equal(err.status, 1)
+          const parsed = JSON.parse(err.stdout)
+          assert.equal(parsed.ok, false)
+          assert.equal(parsed.deepseekImportViolations.length, 1)
+          assert.equal(parsed.deepseekImportViolations[0].from, 'gateway/bad-dsh.ts')
+          assert.equal(parsed.deepseekImportViolations[0].specifier, '@deepseek-ai/dsh-tools')
+          assert.ok(Array.isArray(parsed.forbiddenRuleViolations))
+          assert.ok(Array.isArray(parsed.unresolvedImports))
+          assert.match(err.stdout, /"deepseekImportViolations"/)
           return true
         },
       )

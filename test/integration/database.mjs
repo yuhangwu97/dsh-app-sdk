@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { Pool } from 'pg'
-import { postgresSchema } from '@yuhangwu97/dsh-app-sdk'
+import { postgresSchema } from '@yuhangwu97/dsh-app-sdk/postgres'
 
 // This test deliberately accepts only an explicit local test server.
 // Keep a record of successful CREATEs so cleanup cannot affect pre-existing objects.

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createMemory, postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { createMemory } from '@yuhangwu97/dsh-app-sdk'
+import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
 import { withDatabase } from './database.mjs'
 
 test('PostgreSQL memory persists across connections, respects tenant bindings and revokes stale writers', async () => {

@@ -3,12 +3,11 @@ import { once } from 'node:events'
 import { createServer, request } from 'node:http'
 import test from 'node:test'
 import {
-  createConsoleHandler,
-  createEnterpriseConsole,
   createHttpHandler,
   createTenantGateway,
   memoryCheckpointStore,
 } from '@yuhangwu97/dsh-app-sdk'
+import { createConsoleHandler, createEnterpriseConsole } from '@yuhangwu97/dsh-app-sdk/tooling'
 import { verifyEnterprise } from '../dist/tooling/enterprise/verify.js'
 
 const principal = (user, tenant = 'a') => ({ tenant, user })

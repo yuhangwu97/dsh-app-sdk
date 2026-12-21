@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { durableWorkflow, postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { durableWorkflow } from '@yuhangwu97/dsh-app-sdk'
+import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
 import { withDatabase } from './database.mjs'
 
 const owner = { tenant: 'a', user: 'lin' }
@@ -45,7 +46,8 @@ test('a new process resumes an approved PostgreSQL workflow and two workers race
         `
       import { readFileSync } from 'node:fs'
       import { Pool } from 'pg'
-      import { durableWorkflow, postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+      import { durableWorkflow } from '@yuhangwu97/dsh-app-sdk'
+      import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
       const { login, owner, review } = JSON.parse(readFileSync(0, 'utf8'))
       const pool = new Pool(login)
       try {

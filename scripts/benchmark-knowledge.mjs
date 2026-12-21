@@ -1,10 +1,7 @@
 // Source checkout only. Never accepts a production URL or an existing database.
 import assert from 'node:assert/strict'
-import {
-  evaluateRetrieval,
-  postgresKeywordIndex,
-  postgresKnowledge,
-} from '@yuhangwu97/dsh-app-sdk'
+import { evaluateRetrieval } from '@yuhangwu97/dsh-app-sdk'
+import { postgresKeywordIndex, postgresKnowledge } from '@yuhangwu97/dsh-app-sdk/postgres'
 import { keywords } from '../dist/knowledge/chunking.js'
 import { withDatabase } from '../test/integration/database.mjs'
 

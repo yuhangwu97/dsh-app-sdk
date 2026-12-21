@@ -4,9 +4,8 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { Pool } from 'pg'
-import {
-  createSyncBatches, durableWorkflow, postgresCheckpointStore, postgresKnowledge,
-} from '@yuhangwu97/dsh-app-sdk'
+import { createSyncBatches, durableWorkflow } from '@yuhangwu97/dsh-app-sdk'
+import { postgresCheckpointStore, postgresKnowledge } from '@yuhangwu97/dsh-app-sdk/postgres'
 import { withDatabase } from '../test/integration/database.mjs'
 import { installIndex } from './benchmark-knowledge.mjs'
 

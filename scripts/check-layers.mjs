@@ -7,9 +7,16 @@
  * Usage:
  *   node scripts/check-layers.mjs [--src <dir>] [--json]
  *
+ * Guards enforced:
+ *   - runtime/type circular dependencies and layer/entrypoint boundaries
+ *   - src/index.ts must not import tooling/** or knowledge/adapters/postgres*
+ *   - @deepseek-ai/* bare imports only from runtime/**, tooling/**, and native.ts
+ *   - intra-layer isolation rules (runner isolation, knowledge sync/ingestion)
+ *
  * Exit codes:
  *   0 — All architecture layering and acyclicity checks passed.
  *   1 — One or more circular dependencies, layer violations, entrypoint
+ *       boundary violations, forbidden rule violations, bare-package import
  *       boundary violations, unclassified files, or unresolved imports found.
  */
 
@@ -34,10 +41,17 @@ const PROMISE_METHODS = new Set(['then', 'catch', 'finally'])
  *   L4:  src/tooling/**
  *
  * Root entrypoints (ONLY 4 files allowed directly under src/):
- *   - src/index.ts   -> L0..L4 production layers (never testing/cli/native; never imported)
+ *   - src/index.ts   -> L0..L4 production layers, but never testing/cli/native and
+ *                       never tooling/** or knowledge/adapters/postgres* (slim entry;
+ *                       guarded by forbiddenRules); never imported
  *   - src/testing.ts -> contracts, runtime (never imported by any file under src/)
  *   - src/native.ts  -> external only (allowed: []; never imported)
  *   - src/cli.ts     -> tooling only (never imported)
+ *
+ * Upstream package boundary:
+ *   - `@deepseek-ai/*` bare imports are only allowed from runtime/**, tooling/**,
+ *     and the native root entrypoint (src/native.ts). All other layers and root
+ *     entrypoints must remain free of upstream DeepSeek Harness packages.
  */
 export const DEFAULT_LAYER_CONFIG = {
   /** Directory-based layers (first path segment under src/). */
@@ -155,7 +169,27 @@ export const DEFAULT_LAYER_CONFIG = {
       from: ['knowledge/sync.ts', 'knowledge/ingestion.ts', 'knowledge/sync-batch.ts'],
       toPrefixes: ['knowledge/adapters/'],
     },
+    {
+      id: 'root-entry-no-tooling-or-postgres',
+      description:
+        'root entry src/index.ts must not import tooling/** or knowledge/adapters/postgres* (use the ./tooling and ./postgres subpaths)',
+      from: ['index.ts'],
+      toPrefixes: ['tooling/', 'knowledge/adapters/postgres'],
+    },
   ],
+
+  /**
+   * Bare-package import boundary for upstream DeepSeek Harness packages.
+   * Any import specifier starting with `specifierPrefix` is only permitted from
+   * `allowedFrom` (`dir/` matches a subtree; a bare filename matches a root entry).
+   */
+  deepseekImports: {
+    id: 'deepseek-ai-import-boundary',
+    description:
+      '@deepseek-ai/* bare imports are allowed only from runtime/**, tooling/**, and root entrypoint native.ts',
+    specifierPrefix: '@deepseek-ai/',
+    allowedFrom: ['runtime/', 'tooling/', 'native.ts'],
+  },
 }
 
 // ---------------------------------------------------------------------------
@@ -793,6 +827,20 @@ export function resolveImportTarget(fromRelPath, specifier, allFiles, srcDir) {
   return { status: 'unresolved', target: rawJoined }
 }
 
+/**
+ * Check whether a src/-relative file path matches one of the allowed path patterns.
+ * Patterns ending in `/` match a directory subtree; other patterns match exactly.
+ *
+ * @param {string} relPath
+ * @param {string[]} patterns
+ * @returns {boolean}
+ */
+export function matchesAllowedPath(relPath, patterns) {
+  return patterns.some((pattern) =>
+    pattern.endsWith('/') ? relPath.startsWith(pattern) : relPath === pattern,
+  )
+}
+
 // ---------------------------------------------------------------------------
 // Layer Classification
 // ---------------------------------------------------------------------------
@@ -984,6 +1032,8 @@ export function analyzeProject(srcDir, config = DEFAULT_LAYER_CONFIG) {
   /** @type {Array<{ from: string, to: string, specifier: string, kind: 'runtime'|'dynamic'|'type', statement: string, line: number }>} */
   const edges = []
   const unresolvedImports = []
+  /** @type {Array<{ from: string, specifier: string, kind: 'runtime'|'dynamic'|'type', statement: string, line: number }>} */
+  const externalImports = []
 
   /** @type {Map<string, Set<string>>} */
   const runtimeAdj = new Map()
@@ -1003,7 +1053,16 @@ export function analyzeProject(srcDir, config = DEFAULT_LAYER_CONFIG) {
 
     for (const imp of imports) {
       const resolved = resolveImportTarget(file, imp.specifier, allFilesSet, absSrc)
-      if (resolved.status === 'external') continue
+      if (resolved.status === 'external') {
+        externalImports.push({
+          from: file,
+          specifier: imp.specifier,
+          kind: imp.kind,
+          statement: imp.statement,
+          line: imp.line,
+        })
+        continue
+      }
 
       if (resolved.status === 'unresolved' || resolved.status === 'outside-src') {
         unresolvedImports.push({
@@ -1113,12 +1172,37 @@ export function analyzeProject(srcDir, config = DEFAULT_LAYER_CONFIG) {
     }
   }
 
+  // 6. Bare-package import boundary (e.g. @deepseek-ai/* only from runtime/tooling/native)
+  const deepseekImportViolations = []
+  const deepseekRule = config.deepseekImports
+  if (deepseekRule && deepseekRule.specifierPrefix) {
+    const ruleId = deepseekRule.id ?? 'deepseek-import-boundary'
+    const description =
+      deepseekRule.description ??
+      `${deepseekRule.specifierPrefix}* imports are only allowed from ${(deepseekRule.allowedFrom ?? []).join(', ') || 'nowhere'}`
+    const allowedFrom = deepseekRule.allowedFrom ?? []
+    for (const imp of externalImports) {
+      if (!imp.specifier.startsWith(deepseekRule.specifierPrefix)) continue
+      if (matchesAllowedPath(imp.from, allowedFrom)) continue
+      deepseekImportViolations.push({
+        ruleId,
+        description,
+        from: imp.from,
+        specifier: imp.specifier,
+        kind: imp.kind,
+        statement: imp.statement,
+        line: imp.line,
+      })
+    }
+  }
+
   const ok =
     runtimeCycles.length === 0 &&
     typeCycles.length === 0 &&
     layerViolations.length === 0 &&
     entrypointViolations.length === 0 &&
     forbiddenRuleViolations.length === 0 &&
+    deepseekImportViolations.length === 0 &&
     unclassifiedFiles.length === 0 &&
     unresolvedImports.length === 0
 
@@ -1132,6 +1216,7 @@ export function analyzeProject(srcDir, config = DEFAULT_LAYER_CONFIG) {
     layerViolations,
     entrypointViolations,
     forbiddenRuleViolations,
+    deepseekImportViolations,
     unclassifiedFiles,
     unresolvedImports,
   }
@@ -1223,6 +1308,16 @@ export function formatReport(result) {
     }
   }
 
+  if (result.deepseekImportViolations?.length > 0) {
+    lines.push(
+      `\n[8] Bare package import boundary violations (${result.deepseekImportViolations.length}):`,
+    )
+    for (const v of result.deepseekImportViolations) {
+      lines.push(`  - [${v.ruleId}] ${v.from}:${v.line} --[${v.kind}]--> '${v.specifier}'`)
+      lines.push(`      rule: ${v.description}`)
+    }
+  }
+
   return lines.join('\n')
 }
 
@@ -1241,6 +1336,12 @@ function parseArgs(argv) {
       i += 1
     } else if (arg === '--help' || arg === '-h') {
       console.log('Usage: node scripts/check-layers.mjs [--src <dir>] [--json]')
+      console.log('')
+      console.log('Checks layer boundaries, entrypoints, circular imports, and guard rules:')
+      console.log('  - src/index.ts must not import tooling/** or knowledge/adapters/postgres*')
+      console.log('  - @deepseek-ai/* bare imports only from runtime/**, tooling/**, and native.ts')
+      console.log('  - intra-layer guards (runner isolation, knowledge sync/ingestion adapters)')
+      console.log('Exit code 0 when all checks pass, 1 otherwise.')
       process.exit(0)
     }
   }

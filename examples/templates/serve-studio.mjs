@@ -4,7 +4,9 @@ import { createHash, randomBytes } from 'node:crypto'
 import { readFile, open } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { Pool } from 'pg'
-import { checkKnowledgeReadiness, createEnterpriseConsole, memoryCheckpointStore, postgresCheckpointStore, postgresConsoleSchema } from '@yuhangwu97/dsh-app-sdk'
+import { memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { checkKnowledgeReadiness, createEnterpriseConsole } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { postgresCheckpointStore, postgresConsoleSchema } from '@yuhangwu97/dsh-app-sdk/postgres'
 import { createStudioHost } from './studio-host.mjs'
 
 const secret = async key => (await readFile('/run/secrets/' + key, 'utf8')).trim()

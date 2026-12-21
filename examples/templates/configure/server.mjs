@@ -4,10 +4,14 @@ import { randomBytes } from 'node:crypto'
 import { existsSync, lstatSync, readFileSync, writeFileSync, renameSync, unlinkSync, openSync, closeSync, chmodSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 import { once } from 'node:events'
+import { z, memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
 import {
-  z, checkKnowledgeReadiness, createEnterpriseConsole, memoryCheckpointStore,
-  parseStudioConnectorSettings, createStudioConnectors, designConnector,
-} from '@yuhangwu97/dsh-app-sdk'
+  checkKnowledgeReadiness,
+  createEnterpriseConsole,
+  parseStudioConnectorSettings,
+  createStudioConnectors,
+  designConnector,
+} from '@yuhangwu97/dsh-app-sdk/tooling'
 import { freshSessions, provision } from '../provision.mjs'
 import { access, bindResources, stagingCredentials } from '../studio-access.mjs'
 import { backupName, manageResources } from './manage.mjs'

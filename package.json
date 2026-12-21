@@ -99,6 +99,7 @@
     "build:core": "tsc -p tsconfig.json",
     "build:web": "node apps/enterprise-web/build.mjs",
     "check:layers": "node scripts/check-layers.mjs",
+    "audit:surface": "node scripts/audit-surface.mjs",
     "test": "npm run build && node --test --test-concurrency=2 test/*.test.mjs",
     "demo:support": "npm run build && node examples/service-team.mjs",
     "demo": "npm run build && node examples/support.mjs && node examples/course.mjs && node examples/knowledge.mjs && node examples/workflow.mjs && node examples/tenant.mjs && node examples/checkpoint.mjs && node examples/documents.mjs && node examples/memory.mjs && node examples/dag.mjs && node examples/service-team.mjs && node examples/sync.mjs && node examples/durable.mjs && node examples/retrieval.mjs && node examples/policy-review.mjs",
