@@ -1,56 +1,114 @@
 <p align="center">
-  <a href="https://yuhangwu97.github.io/dsh-app-sdk/"><img src="site/assets/sdk-banner.svg" width="100%" alt="DSH App SDK"></a>
+  <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/"><img src="site/assets/sdk-banner.svg" width="100%" alt="DSH App SDK"></a>
 </p>
 
-<p align="center"><strong>用 TypeScript、Go 或 Python 把 AI 智能体接入现有业务系统。</strong></p>
+<p align="center"><strong>TypeScript SDK for enterprise AI agents on DeepSeek Harness: host-authorized tools, human approvals with receipt recovery, verified knowledge and DSH plugins.</strong></p>
 
 <p align="center">
-  <a href="https://yuhangwu97.github.io/dsh-app-sdk/preview/"><strong>在线体验</strong></a> ·
-  <a href="#快速开始">快速开始</a> ·
-  <a href="#接入自己的应用">接入指南</a> ·
-  <a href="README.zh-CN.md">中文文档</a> ·
-  <a href="README.en.md">English</a>
+  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.11.0"><img src="https://img.shields.io/badge/npm-v0.11.0-0ea5e9?style=flat-square" alt="npm v0.11.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-64748b?style=flat-square" alt="MIT License"></a>
 </p>
 
-<a id="项目简介"></a><a id="核心功能清单"></a><a id="核心优势"></a><a id="核心架构边界"></a>
+<p align="center">
+  <a href="README.zh-CN.md">中文</a> ·
+  <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/">Website</a> ·
+  <a href="docs/node-api.md">Docs</a> ·
+  <a href="llms.txt">llms.txt</a> ·
+  <a href="examples/README.md">Examples</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
 
-- **查询业务数据**　接入知识库和业务 API，用动态表单补齐参数，用卡片展示结果。
-- **审批与执行**　写入前按规则送审。遇到超时或断线，先查原单回执，避免重复提交。
-- **核对费用**　按请求查看模型用量、预估费用和账单金额，业务失败后仍可对账。
+## Create an agent in five lines
 
-## 快速开始
+`createAgent` is the Layer 1 API: host-owned instructions and tools, one model, no gateway. Requires Node.js 24.9+ and `DEEPSEEK_API_KEY` on the server.
 
-用库存补货示例跑一次采购审批。需要 **Node.js 24.9+** 和网络连接。示例使用模拟库存和审批人，无需模型密钥。
+```js
+import { createAgent, tool, z } from '@yuhangwu97/dsh-app-sdk'
+const lookup = tool({ name: 'lookup_order', description: 'Get order status', input: z.object({ id: z.string() }), output: z.object({ status: z.string() }), authorize: (who, { id }) => who.tenant === 'local' && id === 'A41', execute: async () => ({ status: 'shipped' }) })
+const agent = createAgent({ instructions: 'Answer using order data only.', tools: [lookup], requiredTools: ['lookup_order'], model: 'deepseek' })
+const result = await agent.run('Has order A41 shipped?')
+console.log(result.text, result.receipts) // shipped [ 'lookup_order' ]
+```
+
+`run()` uses the local principal `{ tenant: 'local', user: 'local' }`. In a service, pass the verified session as the second argument (`agent.run(input, who)`) and check it in `authorize`. `instructions`, the `'deepseek'` model shorthand, optional `who`, `agent.stream()` and `agent.generate({ output })` are in this branch (`feat/v1.0-foundation`, upcoming `0.12`, not yet on npm). Published `0.11.0` uses object models and a required `who`: see the [Node.js guide](docs/node-api.md) or the [agent guide](docs/agent-guide.md).
+
+## Add a DSH community plugin
+
+With this branch (`feat/v1.0-foundation`) built (`npm ci --ignore-scripts && npm run build:core`), preview and then install a pinned plugin. Third-party plugin code runs with your OS privileges, so review it before `--trust`.
+
+```sh
+node dist/cli.js add plugin dsh-calc-tool@0.1.0 --dry-run   # preview: resolves, writes nothing
+node dist/cli.js add plugin dsh-calc-tool@0.1.0 --trust     # after review: installs and probes tools
+```
+
+On npm `0.11.0`, use `dsh-app plugins install dsh-calc-tool@0.1.0 --dry-run` / `--trust` ([community plugins](docs/community.md)); `dsh-app add plugin` is new in this branch. Load the reviewed manifest with `loadPlugins('./plugins.json')` and pass `plugins` to `createAgent({ model, plugins })` or `createApp`, or let `loadExtensions` resolve reviewed manifests together with Skills and tools.
+
+## Three scenarios
+
+Run these from a source checkout after `npm ci --ignore-scripts && npm run build:core`.
+
+<details>
+<summary><strong>1. Tool call + human approval with receipt recovery</strong></summary>
+
+Two people, one write. A `refund` tool with `approval: { required: true, reviewer }` pauses with `pending_approval`; a second user calls `app.resume(...)`. After a lost reply, reconcile the original receipt instead of resubmitting.
+
+```sh
+node examples/tool-approval.mjs approve   # then run again with reject or lost-reply
+```
+
+[Tool approval guide](docs/tool-approval.en.md) · [OpenAPI-generated approval tools](docs/openapi-tools.en.md) · [Durable workflows](docs/durable.md) · [Example](examples/tool-approval.mjs)
+</details>
+
+<details>
+<summary><strong>2. Grounded answers from your own knowledge</strong></summary>
+
+`markdownKnowledge` and `askKnowledge` retrieve passages and re-check every passage shown to the model before releasing an answer with citations. Return typed data with `app.generate`, or scale to PostgreSQL `FORCE RLS` and Dify / RAGFlow adapters.
+
+```sh
+node examples/composed.mjs --structured   # { eligible: true, daysLeft: 4 } plus citations
+```
+
+[Knowledge API](docs/knowledge-api.md) · [Composed apps](docs/composed-app.en.md) · [PostgreSQL](docs/postgres.md) · [RAG and Dify](docs/rag.md) · [Citation validation](docs/answer-validation.md)
+</details>
+
+<details>
+<summary><strong>3. Ship it over HTTP with React or Vue</strong></summary>
+
+One `createApp` instance serves `app.handler` (`POST /v1/app`, JSON/SSE). The browser client calls it with a business bearer session only; `DshChat` renders streaming text, citations, cards and approval prompts.
+
+```sh
+node examples/chat-ui/server.mjs   # then open http://127.0.0.1:4318/react or /vue
+```
+
+[Chat UI](docs/chat-ui.en.md) · [Browser client](docs/light-client.en.md) · [Gateway API](docs/gateway-api.md) · [Example](examples/chat-ui/server.mjs)
+</details>
+
+## Run a full app offline
+
+The published `0.11.0` package includes a two-stage purchase approval demo with synthetic stock and reviewers. No model key or network is needed after install.
 
 ```sh
 npx --package=@yuhangwu97/dsh-app-sdk@0.11.0 dsh-app init replenishment ./restock-agent
-cd restock-agent
-npm install --ignore-scripts
+cd restock-agent && npm install --ignore-scripts
 npm start -- purchase
 ```
 
-东仓缺 8 件，西仓调不出足够库存。智能体核对报价和预算，经采购、财务两级审批后，终端会显示采购申请号 **`PO-001`**。
+Look for purchase request `PO-001`. Run `npm start -- lost-reply` to see `writeCalls: 1` and `receiptQueries: 1`; the agent checks the original receipt instead of repeating the write. More templates: `dsh-app init office`, `enterprise`, `knowledge`, `support` and others ([template guide](examples/templates/README.md)).
 
-再运行 `npm start -- lost-reply`，模拟调拨成功后断线。台账会显示一次写入（`writeCalls: 1`）和一次回执查询（`receiptQueries: 1`）。[更多补货场景 →](docs/replenishment.md)
+## Versions
 
-<a id="三语言能力一览"></a><a id="three-language-sdk"></a><a id="10-秒看懂代码"></a>
+| Target | Status | Notes |
+| --- | --- | --- |
+| `0.11.0` | Published on npm as `latest`, with provenance | `npm install --save-exact @yuhangwu97/dsh-app-sdk@0.11.0`. `createApp`, `createTenantGateway`, tools, approvals, knowledge, DSH plugins and the browser client are available. |
+| `feat/v1.0-foundation` (this branch) | Unreleased, upcoming `0.12` | Adds `createAgent({ instructions })`, `'deepseek'` model shorthand, optional default principal, `agent.stream()` / `agent.generate()`, `dsh-app add plugin`; tooling and PostgreSQL exports move to `/tooling` and `/postgres`. Build from source. |
 
-## 接入自己的应用
+Go 1.22+ and Python 3.10+ clients: [Go SDK](clients/go/README.md) · [Python SDK](clients/python/README.md) · [HTTP API](docs/http.md) · [Client compatibility](docs/client-compatibility.md).
 
-[TypeScript / Node.js](docs/node-api.zh-CN.md) · [Go 1.22+](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/clients/go/README.md#中文说明) · [Python 3.10+](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/clients/python/README.md#中文说明) · [React / Vue](docs/chat-ui.md) · [可视化编排](docs/studio.zh-CN.md)
+## Links
 
-| 你想做什么 | 推荐入口 |
-| --- | --- |
-| 接入已有模型和知识库 | [模型网关](docs/model-gateway.zh-CN.md) · [进程内运行](docs/host-runtime.md#中文说明) · [知识库与权限](docs/knowledge-api.zh-CN.md) |
-| 从接口文档生成业务流程 | [HTTP 认证与编排](docs/http-actions.zh-CN.md) · [OpenAPI 工具](docs/openapi-tools.md) |
-| 跨语言办理同一笔申请 | [Go 与 Python 本机联调](docs/artifact-archive.md) · [表单、审批与回执](docs/client-compatibility.md#conversations-and-cards) |
-| 多实例执行与故障恢复 | [幂等写入与回执](docs/business-receipt-connector.md) · [外部制品库联调](docs/artifact-registry.md) · [PostgreSQL 主从切换](docs/postgres-ha.zh-CN.md) |
-| 管理模型费用 | [成本账本](docs/model-ledger.zh-CN.md) · [计量恢复与批量对账](docs/postgres-model-ledger.zh-CN.md) |
+- **Start building:** [Node.js guide](docs/node-api.md) · [Composed apps](docs/composed-app.en.md) · [Examples index](examples/README.md) · [API overview](docs/reference.md) · [Host runtime](docs/host-runtime.md)
+- **For coding agents:** [llms.txt](llms.txt) · [Agent guide (`AGENTS.md` snippet)](docs/agent-guide.md) · [`dsh-app-sdk` Agent Skill](skills/dsh-app-sdk/SKILL.md)
+- **Architecture and operations:** [Architecture & ADRs](docs/architecture.md) · [Production checks](docs/production.md) · [Security policy](SECURITY.md)
+- **Project:** [Full overview (long-form)](README.en.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [MIT License](LICENSE)
 
-**版本选择**　补货示例使用 [npm 0.11.0](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.11.0)。使用单轮查询（`readTurn`）或 PostgreSQL 计量恢复时，请从 `main` 的同一提交构建网关和客户端。[查看版本兼容性](docs/client-compatibility.md#中文说明)
-
-<a id="系统架构"></a><a id="architecture"></a><a id="技术深度文章"></a><a id="engineering-deep-dives"></a><a id="可选配套应用"></a><a id="深入文档导航"></a>
-
----
-
-[官网](https://yuhangwu97.github.io/dsh-app-sdk/) · [架构设计](docs/architecture.md#中文架构概览) · [技术文章](https://yuhangwu97.github.io/dsh-app-sdk/articles/) · [更新日志](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CHANGELOG.md) · [参与贡献](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CONTRIBUTING.md) · [MIT 许可](LICENSE)
+[Website](https://yuhangwu97.github.io/dsh-app-sdk/en/) · [中文 README](README.zh-CN.md) · [Deep-dive articles](https://yuhangwu97.github.io/dsh-app-sdk/en/articles/)

@@ -4,14 +4,15 @@
 
 ## Supported Versions
 
-`@yuhangwu97/dsh-app-sdk` is currently distributed as signed/checksummed GitHub preview releases (`npm` publication is pending). Security fixes are applied to `main` and shipped in the next preview release.
+`@yuhangwu97/dsh-app-sdk` is published on [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.11.0) (`latest` = `0.11.0`). The npm package is published from GitHub Actions with [SLSA provenance](https://registry.npmjs.org/-/npm/v1/attestations/@yuhangwu97%2fdsh-app-sdk@0.11.0); the matching GitHub Release `v0.11.0` carries the SDK and browser-client tarballs with a `SHA256SUMS` file. Source on this branch (`feat/v1.0-foundation`) is the upcoming `0.12` line and is not published yet.
 
 | Version | Status | Support |
 | --- | --- | --- |
-| `0.1.0-dev.11` (current preview) & `main` | Active preview | Security fixes on `main` and next preview tag |
-| `< 0.1.0-dev.11` (`0.1.0-dev.7`–`0.1.0-dev.10`) | Superseded | Unsupported — upgrade to the latest preview release |
+| `0.11.0` | Current npm release (`latest`) | Security fixes shipped in the next npm release |
+| `feat/v1.0-foundation` (this branch) | Active development (unreleased, upcoming `0.12`) | Security fixes on the branch, shipped in the next release |
+| `< 0.11.0` (including `0.1.0-dev.*` preview snapshots) | Superseded | Unsupported — upgrade to `0.11.0` or later |
 
-Always verify downloaded release archives against the published `SHA256SUMS` file and install with `--ignore-scripts` unless you have explicitly audited the package scripts.
+When installing from npm, use an exact version and `--ignore-scripts` unless you have explicitly audited the package scripts. When installing a release archive, verify it against the published `SHA256SUMS` file.
 
 ## Reporting a Vulnerability
 
@@ -25,7 +26,7 @@ Use GitHub Private Vulnerability Reporting to notify the maintainers confidentia
 
 To help us reproduce and resolve the issue quickly, please include:
 
-1. **Affected version or commit SHA** (e.g., `v0.1.0-dev.11` or `git rev-parse HEAD`) and runtime environment (Node.js version, OS, PostgreSQL version if applicable).
+1. **Affected version or commit SHA** (e.g., `v0.11.0` or `git rev-parse HEAD`) and runtime environment (Node.js version, OS, PostgreSQL version if applicable).
 2. **Component or architecture layer** (e.g., `L1 runtime` bridge, `L2 knowledge` citation check, `L3 gateway` TOCTOU recheck, PostgreSQL RLS schema, or CLI/console).
 3. **Clear reproduction steps** or a minimal proof of concept.
 4. **Impact assessment** (e.g., cross-tenant data leak, privilege escalation, credential exposure, unauthorized tool invocation).
@@ -74,6 +75,6 @@ The following threats **cannot** be mitigated solely by an in-process Node.js SD
 
 - **漏洞私密上报：** 请**勿**在公开 GitHub Issue 或 PR 中披露安全漏洞。请通过 [GitHub Private Vulnerability Reporting](https://github.com/yuhangwu97/dsh-app-sdk/security/advisories/new) 私密提交，附带受影响版本/提交号、模块层次、最小复现步骤及影响评估。
 - **响应 SLA：** 72 小时内确认收到，7 天内完成初步分级与评估，高危/严重漏洞目标 30 天内发布修复与公告。
-- **支持版本：** 当前仅维护最新预览版（`0.1.0-dev.11`）及 `main` 分支；更早的 `0.1.0-dev.*` 快照不再提供安全更新。
+- **支持版本：** 当前 npm 发布版为 `0.11.0`（`latest`，由 GitHub Actions 发布并附带 SLSA provenance 证明；对应 GitHub Release `v0.11.0` 提供 tarball 与 `SHA256SUMS`）；`feat/v1.0-foundation` 分支为尚未发布的 0.12 开发线；更早版本（含 `0.1.0-dev.*` 预览快照）不再提供安全更新。
 - **SDK 强制边界：** 宿主-子进程回环桥接隔离模型密钥与业务工具；默认禁用 DSH 内置 shell/文件系统工具并校验首轮工具清单；请求全链路多点 TOCTOU 重验与知识引用全量重载；PostgreSQL `FORCE ROW LEVEL SECURITY` 搭配按租户与用途拆分的非特权账号；严格 Zod 输入/输出校验与固定安全错误码；面向非幂等操作的原子 CAS 审批与下游回执对账。
 - **部署方责任边界：** 第三方 JS 插件（`--trust`）需先审计代码并在独立租户容器内运行（同一工作进程内互不信任的插件之间无沙箱）；网络出口策略、TLS、真实 IdP/SSO 与密钥轮换、模型商硬预算上限、异机备份恢复及跨节点限流均由实际部署环境负责并单独验收（详见 [`docs/isolation-check.md`](docs/isolation-check.md) 与 [`docs/production.md`](docs/production.md)）。

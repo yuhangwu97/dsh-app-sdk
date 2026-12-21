@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="README.md">中文</a> ·
+  <a href="README.zh-CN.md">中文</a> ·
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/"><strong>Website</strong></a> ·
   <a href="#what-is-dsh-app-sdk">Overview</a> ·
   <a href="#feature-list">Features</a> ·

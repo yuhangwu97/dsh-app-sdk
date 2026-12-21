@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `createAgent({ instructions })` sets host-owned instructions (up to 16,000 characters) before Skills and the user request; `instructions` disables `publicText` and is included in `snapshotAgent`. [Agent guide](docs/agent-guide.md)
+- `createAgent` accepts `model: 'deepseek'` or `'deepseek-<name>'` as shorthand for the host `DEEPSEEK_API_KEY`, and defaults to DeepSeek when `model` is omitted (a missing key raises `NOT_CONFIGURED` on run). [Agent guide](docs/agent-guide.md)
+- `agent.run(input, who?, signal?)` accepts an optional principal and defaults to `{ tenant: 'local', user: 'local' }`.
+- `agent.stream(input, { who?, signal? })` yields `run.start`, runtime progress events, `usage`, `run.finish` or `run.error`; `agent.generate(input, { output, who?, signal? })` returns parsed structured `data` and raises `INVALID_OUTPUT` without retrying tools.
+- `dsh-app add plugin <package[@version]|github:owner/repo[/dir][#sha]> --dry-run|--trust [--index] [--options]` previews or installs a pinned community plugin and probes its tools. [Community plugins](docs/community.md)
+- `test/public-api.test.mjs` with `test/public-api.snapshot.mjs` pins the root runtime exports and checks moved tooling and PostgreSQL symbols remain exported from their subpaths. `scripts/audit-surface.mjs` (`npm run audit:surface`) reports root export count, subpaths, `npm pack` files/size and root import time.
+- Layer gates in `scripts/check-layers.mjs`: `src/index.ts` may not import `tooling/**` or `knowledge/adapters/postgres*`, and `@deepseek-ai/*` bare imports are allowed only from `src/runtime/**`, `src/tooling/**` and `src/native.ts`; the new rules have self-tests in `test/layers.test.mjs`.
+- AI-first developer docs: English-first [README](README.md) with a five-line `createAgent` quickstart and scenario cards, [llms.txt](llms.txt), [agent guide](docs/agent-guide.md) (`AGENTS.md` snippet), [examples index](examples/README.md) and the [`dsh-app-sdk` Agent Skill](skills/dsh-app-sdk/SKILL.md).
+
+### Changed
+
+- **Root import change:** removed tooling exports (70 symbols) and PostgreSQL adapter exports (9 symbols) from the root entrypoint; import them from `@yuhangwu97/dsh-app-sdk/tooling` and `@yuhangwu97/dsh-app-sdk/postgres`. Root runtime exports drop from 171 to 92; examples, tests and scripts were updated to the subpaths. [Architecture](docs/architecture.md)
+- Moved the shared structured-output helpers (`outputFormat`, `parseOutput`) to the runtime layer (`src/runtime/structured.ts`); `src/gateway/structured.ts` re-exports them.
+- [SECURITY.md](SECURITY.md) now lists `0.11.0` as the current npm release (published with provenance) and `feat/v1.0-foundation` as the upcoming `0.12` development line; removed the stale `0.1.0-dev.11` and "npm publication pending" claims.
+- CI: `sdk.yml` adds a `clients` job (Go, Python and browser/client contracts via `scripts/clients.mjs`), a console JavaScript syntax check, `audit-surface.mjs` output in the job summary, and a concurrency group that cancels superseded runs. `publish.yml` triggers on numbered `vMAJOR.MINOR.PATCH` tags instead of only `v0.11.0`, keeping the tag/version equality check.
+- `examples/README.md` indexes examples by category with their offline or network/key requirements.
+
 ---
 
 ## [0.11.0] - 2026-12-20

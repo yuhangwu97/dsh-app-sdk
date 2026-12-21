@@ -1,0 +1,135 @@
+# DSH App SDK
+
+> Open-source TypeScript SDK for enterprise AI agent applications on DeepSeek Harness: host-authorized business tools, human approvals with receipt reconciliation, knowledge with citation checks, and DSH plugins and Skills.
+
+Package: `@yuhangwu97/dsh-app-sdk` · Node.js 24.9+ · ESM · CLI: `dsh-app` · License: MIT
+
+Version status: npm `latest` is `0.11.0` (published with provenance). This branch (`feat/v1.0-foundation`) is the unreleased `0.12` line; features marked **branch/0.12** are not in npm `0.11.0`.
+
+## Install
+
+npm `0.11.0` (published):
+
+```sh
+npm install --save-exact @yuhangwu97/dsh-app-sdk@0.11.0
+```
+
+This branch (`feat/v1.0-foundation`) / upcoming `0.12` (source checkout):
+
+```sh
+git clone https://github.com/yuhangwu97/dsh-app-sdk.git
+cd dsh-app-sdk && git checkout feat/v1.0-foundation
+npm ci --ignore-scripts && npm run build:core
+```
+
+## Core symbols
+
+Root entry (`@yuhangwu97/dsh-app-sdk`, 92 runtime exports):
+
+- `createAgent(options)` → `{ ready, run, stream, generate }` — Layer 1 single-agent API.
+- `tool({ name, description, input, output, authorize, execute, approval?, readReceipt? })`
+- `z` — Zod re-export for tool schemas and structured output.
+- `askKnowledge`, `markdownKnowledge`, `textKnowledge` — citation-checked knowledge.
+- `workflow`, `dag`, `durableWorkflow`, `approvalCheckpoint`, `createAgentTeam` — orchestration.
+- `loadExtensions`, `loadPlugins`, `loadApprovedPlugins` — reviewed extensions.
+- `createTenantGateway`, `createHttpHandler` — multi-tenant gateway and HTTP adapter.
+
+Composed apps and browser:
+
+- `createApp` from `@yuhangwu97/dsh-app-sdk/app` — knowledge + memory + tools + approvals + `app.handler`, `run`, `stream`, `generate`.
+- `createClient`, `createReactChat` / `createVueChat` (returning `DshChat` / `useDshChat`), `createTaskClient` from `@yuhangwu97/dsh-app-sdk/client`.
+- `scripted` from `@yuhangwu97/dsh-app-sdk/testing` for offline tests.
+
+Subpaths (prefer over root internals): `/app`, `/client`, `/testing`, `/orchestration`, `/knowledge`, `/connectors`, `/governance`, `/gateway`, `/tooling`, `/postgres`, `/contracts`, `/runtime`, `/vercel`, `/native`.
+
+## Canonical createAgent (this branch / upcoming 0.12)
+
+```js
+import { createAgent, tool, z } from '@yuhangwu97/dsh-app-sdk'
+
+const lookup = tool({
+  name: 'lookup_order',
+  description: 'Get order status for the authorized user.',
+  input: z.object({ id: z.string().min(1) }),
+  output: z.object({ status: z.string() }),
+  authorize: (who, { id }) => who.tenant === 'shop' && id === 'A41',
+  execute: async () => ({ status: 'shipped' }),
+})
+
+const agent = createAgent({ instructions: 'Answer from order data only.', tools: [lookup], model: 'deepseek' })
+const result = await agent.run('Has order A41 shipped?', { tenant: 'shop', user: 'lin' })
+```
+
+- `run(input, who?, signal?)`: `who` defaults to `{ tenant: 'local', user: 'local' }`; real services pass a verified `Principal`.
+- `stream(input, { who?, signal? })`: async generator yielding `run.start`, runtime events (e.g. `text.delta`), `usage`, `run.finish`, or `run.error` with a code.
+- `generate(input, { output, who?, signal? })`: one-shot structured output, returns `{ ...result, data }`; invalid output raises `INVALID_OUTPUT` and is never retried.
+- `instructions`: host-owned string, at most 16,000 characters, prepended before skills and input.
+- `model`: `'deepseek'` or `'deepseek-<name>'` (reads `DEEPSEEK_API_KEY` on the server; missing key raises `NOT_CONFIGURED` on run), or a model object, or `{ script: scripted(...) }` offline.
+
+npm `0.11.0` shape (no `instructions`, string `model`, `stream` or `generate`):
+
+```js
+const agent = createAgent({
+  tools: [lookup],
+  requiredTools: ['lookup_order'],
+  model: { apiKey: process.env.DEEPSEEK_API_KEY }, // or { script: scripted(...) }
+})
+const result = await agent.run('Has order A41 shipped?', { tenant: 'shop', user: 'lin' })
+```
+
+See [Agent and tool API](docs/agent-api.md) for the 0.11.0 contract and [Agent guide](docs/agent-guide.md) for the unreleased-branch additions.
+
+## Approvals and receipt recovery
+
+- Put `approval: { required: true, message, reviewer }` on `tool()`; provide `execute` and `readReceipt`; mount `createApp({ approvals: { name, version, store } })`.
+- Requester and reviewer must be different users in the same tenant.
+- `app.run(...)` returns `pending_approval` with `runId`; the reviewer calls `app.resume(reviewerSession, runId, { decision: 'approve' | 'reject' })`.
+- Unknown outcome (`running`): reconcile with `app.resume(..., { decision: 'reconcile' })`; never resend or auto-retry non-idempotent writes.
+- Use `requiredTools` for receipts; a missing receipt raises `MISSING_RECEIPT`.
+
+## DSH community plugin (this branch / upcoming 0.12)
+
+```sh
+dsh-app add plugin dsh-calc-tool@0.1.0 --dry-run   # resolves and previews; executes nothing
+dsh-app add plugin dsh-calc-tool@0.1.0 --trust     # after reviewing source and dependencies
+```
+
+On npm `0.11.0` use `dsh-app plugins search <term>` and `dsh-app plugins install <selector> --dry-run` / `--trust`. Load the manifest with `const plugins = await loadPlugins('./plugins.json')` and pass `{ plugins }` to `createAgent` or `createApp`; `loadExtensions({ manifests: [{ file, trust, allow }] })` resolves reviewed manifests together with Skills and tools. For a shared manifest use `loadApprovedPlugins('./plugins.json', { trust: true, allow: { 'pkg@version': ['tool'] } })`.
+
+## Testing (offline, deterministic)
+
+```js
+import { scripted } from '@yuhangwu97/dsh-app-sdk/testing'
+const agent = createAgent({
+  tools: [lookup],
+  model: { script: scripted({ tool: 'lookup_order', args: { id: 'A41' } }, 'Order A41 shipped.') },
+})
+```
+
+`scripted(...steps)` returns text or `{ tool, args }`; assert on `result.text`, `result.receipts` and `result.executedTools`. Run `npm run build:core` before importing the built package in tests or examples.
+
+## Do not
+
+- Do NOT use `createAgent` for multi-tenant or hosted HTTP servers. Use `createTenantGateway` or `createApp` with `authenticate`, quotas and audit.
+- Do NOT omit `authorize` on tools or derive permissions from model output or HTTP input. `authorize(principal, args)` must check tenant, user, resource and arguments.
+- Do NOT expose model keys, database pools, business credentials or plugin install/search paths to browsers or request handlers. Keep them in host code.
+- Do NOT call undocumented root internals. Tooling (70 symbols) and PostgreSQL (9 symbols) exports were removed from the root on this branch; import `/tooling` and `/postgres` instead.
+- Do NOT run third-party plugins or Skills without review. `--dry-run` previews; `--trust` executes code with the worker's OS privileges (no container isolation). Pin exact versions.
+- Do NOT bypass knowledge citation checks (`INSUFFICIENT_EVIDENCE`), retry structured output after tools ran (`INVALID_OUTPUT`), or enable `publicText` with tools, skills or instructions.
+- Do NOT present unreleased branch features (`instructions`, string `model`, `stream`, `generate`, `dsh-app add plugin`, slim root entry) as available in npm `0.11.0`.
+- Do NOT leak raw provider, database or validation errors, prompts, tool arguments or PII. Map failures to fixed `AppError` codes.
+
+## Repository conventions (for agents working in this repo)
+
+- Build first: `npm run build:core` (or `npm run build`). Verify with `npm run check:layers`, `node --test test/<name>.test.mjs`, and `npm run audit:surface`.
+- Architecture gates: root `src/index.ts` must not import `tooling/**` or `knowledge/adapters/postgres*`; `@deepseek-ai/*` bare imports are allowed only from `src/runtime/**`, `src/tooling/**` and `src/native.ts`.
+- Root export snapshot lives in `test/public-api.snapshot.mjs` and `test/public-api.test.mjs`; update it only for intentional public-surface changes.
+- Examples are offline by default. Live provider, network and third-party plugin examples require explicit flags and keys (`--allow-paid`, `--trust`, `USE_DEEPSEEK=1`, `DEEPSEEK_API_KEY`).
+- Repo files are English-first; Chinese guides are `README.zh-CN.md` and `docs/*.zh-CN.md`. Update `CHANGELOG.md` (Keep a Changelog) and add tests and docs for public API changes.
+
+## Docs
+
+- [README](README.md) · [Chinese README](README.zh-CN.md) · [Agent guide](docs/agent-guide.md) · [Agent Skill](skills/dsh-app-sdk/SKILL.md) · [Examples index](examples/README.md)
+- [Agent and tool API](docs/agent-api.md) · [Composed apps](docs/composed-app.en.md) · [Knowledge API](docs/knowledge-api.md) · [Tool approval](docs/tool-approval.en.md)
+- [DSH plugins](docs/dsh.md) · [Community plugins](docs/community.md) · [Skills](docs/skills.md) · [Extensions](docs/app-extensions.en.md) · [Host runtime](docs/host-runtime.md)
+- [Gateway API](docs/gateway-api.md) · [Reference](docs/reference.md) · [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
