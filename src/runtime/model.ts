@@ -9,6 +9,18 @@ export const DEFAULT_OPENAI_MAX_TOKENS = 4096
 export const MAX_OPENAI_CONTEXT_WINDOW = 2_000_000
 export const MAX_OPENAI_MAX_TOKENS = 1_000_000
 
+/** DeepSeek model shorthand used by `createAgent({ model })`. Never include env values in errors. */
+export function parseModelShorthand(value: string): Model {
+  if (value === 'deepseek') return { apiKey: process.env.DEEPSEEK_API_KEY ?? '' }
+  if (value.startsWith('deepseek-')) {
+    const name = value.slice('deepseek-'.length)
+    if (name && name.trim() === name && !/\s/.test(name)) {
+      return { apiKey: process.env.DEEPSEEK_API_KEY ?? '', name: value }
+    }
+  }
+  throw new AppError('INVALID_INPUT', 'Unknown model shorthand')
+}
+
 export function parseHostModel(value: unknown): HostModel | undefined {
   if (value === null || typeof value !== 'object') return undefined
   const { protocol } = value as Partial<HostModel>

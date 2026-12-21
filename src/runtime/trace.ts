@@ -5,10 +5,12 @@ import type { AuditCapture, RunScope, RunStatus, RunTrace, TraceSink } from '../
 export function captureTrace(
   sink: TraceSink | undefined,
   capture: AuditCapture | undefined,
-  model: Model | undefined,
+  model: Model | string | undefined,
 ): TraceSink | undefined {
   if (!capture) return sink
-  const name = model && 'script' in model ? 'script' : model?.name ?? 'deepseek-v4-flash'
+  const name = typeof model === 'string'
+    ? model === 'deepseek' ? 'deepseek-v4-flash' : model
+    : model && 'script' in model ? 'script' : model?.name ?? 'deepseek-v4-flash'
   return (trace) => {
     capture(trace, name)
     return sink?.(trace)

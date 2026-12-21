@@ -17,7 +17,7 @@ import type { AppEvent, AppOptions, AppOutcome, CompletedRun, ProgressEvent } fr
 import { cardCollector, type CardPolicies } from './cards.js'
 import { composedHttpHandler } from './http.js'
 import { streamRun } from './stream.js'
-import { outputFormat, parseOutput } from './structured.js'
+import { outputFormat, parseOutput } from '../runtime/structured.js'
 import { scopedTenantGateway, type TenantConfig, type TenantOptions } from './tenant.js'
 
 export type { ApprovalStatus } from '../orchestration/tool-approval.js'
