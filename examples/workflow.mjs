@@ -1,10 +1,11 @@
 // A read-only delivery estimate. Replace the two lookup functions with your own services.
+// For persisted runs, approval gates and receipt reconciliation use workflow({ durable: {...} }).
 import { AppError, workflow } from '@yuhangwu97/dsh-app-sdk'
 
 const stores = new Map([['demo', { stock: { A41: 2 }, shippingDays: { local: 1, remote: 4 } }]])
 
 const estimate = workflow()
-  .step(({ sku, region, quantity }, { principal }) => {
+  .step('validate', ({ sku, region, quantity }, { principal }) => {
     const store = stores.get(principal.tenant)
     if (!store) throw new AppError('DENIED')
     if (

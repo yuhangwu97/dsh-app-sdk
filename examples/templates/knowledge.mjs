@@ -25,7 +25,7 @@ async function offlineQuote() {
   if (!hit) throw Error('No visible matching passage')
   return { script: () => JSON.stringify({ answer: hit.text, citations: [1] }) }
 }
-const app = createApp({
+const app = await createApp({
   mode: 'ask',
   tenant: principal.tenant,
   authenticate: (key) => (key === session ? principal : null),

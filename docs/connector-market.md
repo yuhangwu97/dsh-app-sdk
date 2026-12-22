@@ -74,7 +74,7 @@ In production Docker mode, merge this top-level field into the protected `.studi
 Supply bindings to `createEnterpriseConsole` or the scaffold's per-tenant `createStudioHost` settings. This example reuses a tenant store, authorization service, credential vault and read pool.
 
 ```js
-import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-sdk'
+import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-studio'
 
 const instance = createEnterpriseConsole({
   tenant: 'east', store,

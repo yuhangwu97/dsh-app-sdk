@@ -7,7 +7,8 @@ Use a tenant gateway to resolve a trusted identity from an application session. 
 `createTenantGateway<Session>(options)` creates a gateway synchronously. Direct callers choose the session type. The HTTP adapter passes the token string after Bearer.
 
 ```js
-import { createTenantGateway, textKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { textKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { createTenantGateway } from '@yuhangwu97/dsh-app-sdk/gateway'
 
 const sessions = new Map([['local-lin', { tenant: 'shop', user: 'lin' }]])
 const gateway = createTenantGateway({
@@ -113,7 +114,7 @@ Omitting dryRun attempts a write. Supply the current expectedRevision for deleti
 
 ```js
 import { createServer } from 'node:http'
-import { createHttpHandler } from '@yuhangwu97/dsh-app-sdk'
+import { createHttpHandler } from '@yuhangwu97/dsh-app-sdk/gateway'
 
 const handler = createHttpHandler(gateway, { healthChecks: {} })
 createServer(handler).listen(8790, '127.0.0.1')

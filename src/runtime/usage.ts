@@ -1,9 +1,9 @@
-import type { RunResult } from '@deepseek-ai/dsh-sdk-client'
 import type { ModelUsage } from '../contracts/model.js'
+import type { DshRunResult } from './dsh-adapter/runtime.js'
 
 export type { ModelUsage } from '../contracts/model.js'
 
-export function summarizeUsage(events: RunResult['events'], modelCalls: number): ModelUsage | null {
+export function summarizeUsage(events: DshRunResult['events'], modelCalls: number): ModelUsage | null {
   let calls = 0
   let inputTokens = 0
   let outputTokens = 0

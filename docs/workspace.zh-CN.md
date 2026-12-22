@@ -28,7 +28,7 @@
 
 连接后，快捷任务按手册目录顺序出现，每组最多三项。把常用章节放在前面，点击卡片会把章节标题作为关键词发送到 `/v1/search`。这一步只查资料，不会办理登记或预约车位。
 
-要为新章节指定图标和提示，在 [web/workspace.jsx](../apps/enterprise-web/workspace.jsx) 中找到 `const shortcuts`，在对象内部加入下面两行。
+要为新章节指定图标和提示，在 [web/workspace.jsx](../studio/enterprise-web/workspace.jsx) 中找到 `const shortcuts`，在对象内部加入下面两行。
 
 ```js
 '访客登记': ['user', '查看登记地点和所需凭证'],
@@ -39,10 +39,10 @@
 
 | 要修改的内容 | 编辑位置 |
 | --- | --- |
-| 侧栏品牌文字、欢迎语、结果与引用 | [web/workbench.jsx](../apps/enterprise-web/workbench.jsx) 的 `brand`、`intro`、`Result` 和 `Citation` |
-| 品牌图标、插图、快捷任务、资料面板 | [web/workspace.jsx](../apps/enterprise-web/workspace.jsx) 的 `Mark`、`Visual`、`Tasks`、`Context` |
-| 强调色和布局 | [web/theme.css](../apps/enterprise-web/theme.css) 的 `:root`、`.brand`、`.new` 和 `.composer`。可先把 `--accent` 改为 `#0f766e`，渐变色需单独调整 |
-| 浏览器标题 | 同步修改 [web/index.html](../apps/enterprise-web/index.html) 的 `title` 和 [web/build.mjs](../apps/enterprise-web/build.mjs) 的 `DSH_CLIENT_TITLE` |
+| 侧栏品牌文字、欢迎语、结果与引用 | [web/workbench.jsx](../studio/enterprise-web/workbench.jsx) 的 `brand`、`intro`、`Result` 和 `Citation` |
+| 品牌图标、插图、快捷任务、资料面板 | [web/workspace.jsx](../studio/enterprise-web/workspace.jsx) 的 `Mark`、`Visual`、`Tasks`、`Context` |
+| 强调色和布局 | [web/theme.css](../studio/enterprise-web/theme.css) 的 `:root`、`.brand`、`.new` 和 `.composer`。可先把 `--accent` 改为 `#0f766e`，渐变色需单独调整 |
+| 浏览器标题 | 同步修改 [web/index.html](../studio/enterprise-web/index.html) 的 `title` 和 [web/build.mjs](../studio/enterprise-web/build.mjs) 的 `DSH_CLIENT_TITLE` |
 
 在项目根目录执行以下命令。仅首次开发或依赖变化时需要安装前端依赖。
 

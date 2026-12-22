@@ -6,7 +6,7 @@
 
 ## 1. 准备数据库和服务端项目
 
-在已[安装 SDK](distribution.md) 的项目中执行以下命令。已有新版企业脚手架可以直接使用其中的 [onboarding.mjs](../examples/templates/onboarding.mjs) 和 [studio-host.mjs](../examples/templates/studio-host.mjs)。
+在已[安装 SDK](distribution.md) 的项目中执行以下命令。自 0.12.0 起 `dsh-app init enterprise` 还需要安装 [`@yuhangwu97/dsh-app-studio`](studio-package.md)。已有新版企业脚手架可以直接使用其中的 [onboarding.mjs](../examples/templates/onboarding.mjs) 和 [studio-host.mjs](../examples/templates/studio-host.mjs)。
 
 ```sh
 npx --no-install dsh-app init enterprise my-service
@@ -20,7 +20,7 @@ npm install --ignore-scripts
 
 ```sh
 npm install --save-exact pg@8.23.1
-node --input-type=module -e "import { postgresConsoleSchema } from '@yuhangwu97/dsh-app-sdk'; process.stdout.write(postgresConsoleSchema)" > console.sql
+node --input-type=module -e "import { postgresConsoleSchema } from '@yuhangwu97/dsh-app-sdk/postgres'; process.stdout.write(postgresConsoleSchema)" > console.sql
 ```
 
 审阅后用数据库管理员连接目标新库，执行 `psql -X -v ON_ERROR_STOP=1 --single-transaction -f console.sql`。如果同时需要向量知识库，请直接按 [PostgreSQL 接入指南](postgres.md) 选用完整的 `postgresSchema`。两套建表脚本共用命名空间，首次安装二选一。已有完整结构无需重建，精简结构后续增加知识库需单独迁移。

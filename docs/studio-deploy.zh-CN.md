@@ -1,6 +1,6 @@
 # Docker 部署与生产配置
 
-[下载企业项目 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip)，解压后进入 `dsh-workspace`。需要 Node.js 24.9+、npm 和带 Compose v2 的 Docker。每套 Compose 部署绑定一家企业，包含 PostgreSQL、管理控制台和员工应用服务。多企业共享宿主请按[企业开户](onboarding.zh-CN.md)注册各自的连接池。
+[下载企业项目 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip)，解压后进入 `dsh-workspace`。需要 Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）、npm 和带 Compose v2 的 Docker。每套 Compose 部署绑定一家企业，包含 PostgreSQL、管理控制台和员工应用服务。多企业共享宿主请按[企业开户](onboarding.zh-CN.md)注册各自的连接池。
 
 ## 在本机一键启动
 
@@ -49,7 +49,7 @@ docker compose --env-file .studio/config.env ps
 <a id="external-knowledge"></a>
 ## 用已有 Dify 或 RAGFlow 数据集发布制度问答
 
-此功能随当前源码提供。使用包含本次改造的企业项目包，或在已安装依赖的源码目录运行 `npm run build`、`node dist/cli.js init enterprise ./policy-workspace` 生成新项目。保留该项目内的 SDK 压缩包。不要直接用旧工作区的同版本发布包替换。
+此功能随当前源码提供。使用包含本次改造的企业项目包，或在已安装依赖的源码目录运行 `npm run build`、`node dist/cli.js init enterprise ./policy-workspace` 生成新项目（0.12.0 起 `init enterprise` 需要安装 [`@yuhangwu97/dsh-app-studio`](studio-package.md)）。保留该项目内的 SDK 压缩包。不要直接用旧工作区的同版本发布包替换。
 
 在生产模式下将以下字段合入服务端挂载的 `.studio/sessions.json`。只使用受信 HTTPS 服务根地址，可带反向代理前缀，去掉 `/v1` 或 `/api/v1` 后缀。服务端凭据应只读，限制网络出口。不要将私有配置上传到画布或提交到仓库。
 

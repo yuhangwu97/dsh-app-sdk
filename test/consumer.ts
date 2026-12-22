@@ -1,43 +1,58 @@
 import { Pool } from 'pg'
 import {
+  createApp,
   createMemory,
-  createSyncBatches,
-  createTenantUsageMonitor,
-  type SyncBatchProgress,
-  type TenantUsageSnapshot,
-  postgresKeywordIndex,
-  SyncConflictError,
-  createTenantQuota,
   memoryCheckpointStore,
-  type GatewayEvent,
-  searchPluginMarket,
-  syncKnowledge,
-  type SyncReport,
-  evaluateRetrieval,
-  rerankKnowledge,
-  durableWorkflow,
   createAgentTeam,
-  estimateTokenCost,
-  dag,
   type RunTrace,
-  postgresKnowledge,
-  postgresCheckpointStore,
-  approvalCheckpoint,
   type ModelUsage,
-  searchPlugins,
-  loadProfilePlugins,
-  documentToMarkdown,
-  importDocument,
-  createHttpHandler,
-  loadPlugins,
-  createTenantGateway,
-  oauthIntrospection,
   markdownKnowledge,
   createAgent,
   workflow,
   tool,
   z,
 } from '@yuhangwu97/dsh-app-sdk'
+import {
+  createSyncBatches,
+  type SyncBatchProgress,
+  SyncConflictError,
+  syncKnowledge,
+  type SyncReport,
+  evaluateRetrieval,
+  rerankKnowledge,
+  documentToMarkdown,
+  importDocument,
+} from '@yuhangwu97/dsh-app-sdk/knowledge'
+import {
+  createTenantUsageMonitor,
+  type TenantUsageSnapshot,
+  createTenantQuota,
+  estimateTokenCost,
+} from '@yuhangwu97/dsh-app-sdk/governance'
+import {
+  type GatewayEvent,
+  createHttpHandler,
+  createTenantGateway,
+  oauthIntrospection,
+} from '@yuhangwu97/dsh-app-sdk/gateway'
+import {
+  durableWorkflow,
+  dag,
+  approvalCheckpoint,
+} from '@yuhangwu97/dsh-app-sdk/orchestration'
+import {
+  loadPlugins,
+} from '@yuhangwu97/dsh-app-sdk/runtime'
+import {
+  searchPluginMarket,
+  searchPlugins,
+  loadProfilePlugins,
+} from '@yuhangwu97/dsh-app-sdk/tooling'
+import {
+  postgresKeywordIndex,
+  postgresKnowledge,
+  postgresCheckpointStore,
+} from '@yuhangwu97/dsh-app-sdk/postgres'
 import { scripted } from '@yuhangwu97/dsh-app-sdk/testing'
 const toolSpec = tool({
   name: 'read_course',
@@ -249,9 +264,18 @@ void createTenantGateway({
 void searchPluginMarket
 
 import {
-  createOrganizationPolicy, createKnowledgeGovernance, createAuditJournal, createBudget,
-  createBudgetRouter, createPilotTool, type EnterpriseReport, verifyEnterprise, enterpriseReportHtml,
-} from '@yuhangwu97/dsh-app-sdk'
+  createOrganizationPolicy,
+  createKnowledgeGovernance,
+  createAuditJournal,
+  createBudget,
+  createBudgetRouter,
+} from '@yuhangwu97/dsh-app-sdk/governance'
+import { createPilotTool } from '@yuhangwu97/dsh-app-sdk/tooling'
+import {
+  type EnterpriseReport,
+  verifyEnterprise,
+  enterpriseReportHtml,
+} from '@yuhangwu97/dsh-app-studio'
 
 const org = createOrganizationPolicy({
   tenant: 'store', grants: [{role:'staff', operations:['search']}],
@@ -278,8 +302,13 @@ const validateReport = async () => {
 }
 void validateReport
 
-import { createEnterpriseConsole, createConsoleHandler, verifyProduction,
-  type ProductionConfig, type ConsoleAction } from '@yuhangwu97/dsh-app-sdk'
+import {
+  createEnterpriseConsole,
+  createConsoleHandler,
+  verifyProduction,
+  type ProductionConfig,
+  type ConsoleAction,
+} from '@yuhangwu97/dsh-app-studio'
 const adminPanel = createEnterpriseConsole({tenant:'store',store:memoryCheckpointStore()})
 createConsoleHandler({console:adminPanel,origin:'https://admin.example.org',authenticate:()=>null})
 createTenantGateway({
@@ -291,3 +320,17 @@ async function reviewProduction(config:ProductionConfig,version:number):Promise<
   return {version,type:'report',report}
 }
 void reviewProduction
+
+// createApp is one async factory for single-operation, composed and integrated configs.
+const unified = await createApp({
+  tenant: 'store',
+  authenticate: (session) => (session ? { tenant: 'store', user: 'l' } : null),
+  model: { script: () => '{"ok":true}' },
+})
+const outcome = await unified.run('session', 'hello')
+const structured = await unified.generate('session', 'hello', { output: z.object({ ok: z.boolean() }) })
+const server = await unified.listen(0)
+await unified.close()
+void outcome
+void structured
+void server

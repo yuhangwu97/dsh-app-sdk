@@ -1,5 +1,7 @@
 # DSH plugin compatibility reports
 
+[Plugin kit](plugin-kit.md) covers the standalone `dsh-plugin` CLI for plugin authors and CI (`test`, `report`, `badge`, `matrix`).
+
 Run a standalone check for every entry in a manifest, then check the whole set in one DSH runtime. This helps detect duplicate tool names, missing dependencies, missing context markers and probes that return unexpected results.
 
 For package installation and native profile reuse, see [the plugin catalog](plugin-catalog.md).
@@ -49,7 +51,8 @@ The report goes to stdout even when a plugin fails. Exit code 0 means all standa
 Save this module alongside the same `plugins.json` you verified in the CLI. Callers may also pass an absolute path or a path relative to the working directory. The manifest location determines package resolution.
 
 ```js
-import { createAgent, loadPlugins } from '@yuhangwu97/dsh-app-sdk'
+import { createAgent } from '@yuhangwu97/dsh-app-sdk'
+import { loadPlugins } from '@yuhangwu97/dsh-app-sdk/runtime'
 
 const plugins = await loadPlugins(new URL('./plugins.json', import.meta.url))
 const agent = createAgent({ plugins })

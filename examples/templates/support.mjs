@@ -28,7 +28,7 @@ const model = live
           : '退货期已过，请联系客服核对特殊情况。',
       ),
     }
-const app = createApp({
+const app = await createApp({
   mode: 'lookup',
   tenant: customer.tenant,
   authenticate: (session) => session === 'shop-demo' ? customer : null,

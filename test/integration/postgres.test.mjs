@@ -4,12 +4,9 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
 import { withDatabase } from './database.mjs'
-import {
-  approvalCheckpoint,
-  postgresCheckpointStore,
-  postgresKnowledge,
-  createTenantGateway,
-} from '@yuhangwu97/dsh-app-sdk'
+import { approvalCheckpoint } from '@yuhangwu97/dsh-app-sdk/orchestration'
+import { createTenantGateway } from '@yuhangwu97/dsh-app-sdk/gateway'
+import { postgresCheckpointStore, postgresKnowledge } from '@yuhangwu97/dsh-app-sdk/postgres'
 import { scripted } from '@yuhangwu97/dsh-app-sdk/testing'
 
 const alice = { tenant: 'a', user: 'alice' }

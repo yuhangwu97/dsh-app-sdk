@@ -3,7 +3,7 @@ import type { AppOptions, AppOutcome, ProgressEvent } from './app-events.js'
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, RequestListener } from 'node:http'
 import { z } from 'zod'
-import { AppError, type Code } from '../contracts/errors.js'
+import { AppError, DshError, isDshErrorCode, type DshErrorCode } from '../contracts/errors.js'
 import { syncInput } from '../knowledge/ingestion.js'
 import { SyncConflictError, type SyncReport } from '../knowledge/sync.js'
 import { parseModelCostJson } from './model-cost-json.js'
@@ -179,7 +179,7 @@ async function dispatch(
 class HttpError extends Error {
   constructor(
     readonly status: number,
-    readonly code: string,
+    readonly code: DshErrorCode,
     readonly completed?: SyncReport['results'],
     readonly allow?: string,
   ) {
@@ -187,30 +187,12 @@ class HttpError extends Error {
   }
 }
 
-const statusByCode = new Map<Code, number>([
-  ['INVALID_INPUT', 400],
-  ['DENIED', 403],
-  ['MEMORY_CONFLICT', 409],
-  ['REVISION_CONFLICT', 409],
-  ['INSUFFICIENT_EVIDENCE', 422],
-  ['TENANT_BUSY', 429],
-  ['QUOTA_EXCEEDED', 429],
-  ['INVALID_OUTPUT', 502],
-  ['MODEL_UNAVAILABLE', 502],
-  ['MISSING_RECEIPT', 502],
-  ['MODEL_LIMIT', 502],
-  ['DELEGATION_LIMIT', 502],
-  ['TOOL_FAILED', 502],
-  ['NOT_CONFIGURED', 503],
-  ['ABORTED', 504],
-])
-
 function publicError(error: unknown) {
   if (error instanceof HttpError) return error
-  if (error instanceof AppError) {
-    const status = statusByCode.get(error.code)
-    if (status) return new HttpError(status, error.code)
-  }
+  // Only unified codes may cross the HTTP boundary. Unknown codes and plain
+  // errors fold into RUNTIME_FAILED so host details cannot leak.
+  if (error instanceof DshError && isDshErrorCode(error.code))
+    return new HttpError(error.status, error.code)
   return new HttpError(500, 'RUNTIME_FAILED')
 }
 

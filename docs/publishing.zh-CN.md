@@ -1,10 +1,10 @@
 # 应用发布与租户治理
 
-将应用发布为员工网页、门户嵌入页或 HTTP API。三种入口共享应用授权、租户状态和灰度分组。以下示例适用于 `@yuhangwu97/dsh-app-sdk@0.8.0` 与 Node.js 24.9+。
+将应用发布为员工网页、门户嵌入页或 HTTP API。三种入口共享应用授权、租户状态和灰度分组。以下示例适用于 `@yuhangwu97/dsh-app-sdk@0.8.0` 与 Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）。
 
 ## 从画布到员工页面
 
-解压[企业工作空间](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip)，在含 `package.json` 的目录启动。已从 npm 安装 SDK 的项目可以直接用 `npx --no-install dsh-app console --studio --port 18874 --app-port 18875`。
+解压[企业工作空间](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip)，在含 `package.json` 的目录启动。已从 npm 安装 SDK 的项目可以直接用 `npx --no-install dsh-app console --studio --port 18874 --app-port 18875`（0.12.0 起还需安装 [`@yuhangwu97/dsh-app-studio`](studio-package.md)）。
 
 ```sh
 npm install --ignore-scripts
@@ -102,9 +102,11 @@ curl -sS http://127.0.0.1:18875/api/apps/triage/run \
 
 ```js
 import {
-  createEnterpriseConsole, createMultiTenantConsoleHandler,
-  createPublishedAppHandler, postgresCheckpointStore
-} from '@yuhangwu97/dsh-app-sdk'
+  createEnterpriseConsole,
+  createMultiTenantConsoleHandler,
+  createPublishedAppHandler,
+} from '@yuhangwu97/dsh-app-studio'
+import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
 
 const tenant = 'east'
 const east = createEnterpriseConsole({

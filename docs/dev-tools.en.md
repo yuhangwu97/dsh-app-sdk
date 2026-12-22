@@ -2,7 +2,7 @@
 
 ## dsh-app dev
 
-Use Node.js 24.9+ in an npm project.
+Use Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) in an npm project.
 
 ```sh
 npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.8.0
@@ -14,6 +14,10 @@ Open the printed `origin` and click **运行应用**. The offline demo always us
 The timeline shows elapsed milliseconds for [app.stream](runtime-events.en.md#appstream) events, model calls and tokens. Look for a search, a tool call and return, text, a citation, usage and a completed run. Missing usage displays a dash. Adjacent text fragments share a row. The page retains the latest 200 rows of this run. Approval requests show a summary. Use [app.resume](tool-approval.en.md#appresume) on the host to review them.
 
 **停止** disconnects and signals cancellation. Reconcile any external actions before trying again.
+
+## dsh-app test
+
+Run offline agent tests discovered under the current directory with `npx --no-install dsh-app test [pattern] [--json]`; it discovers `**/*.agent.test.{mjs,js,ts}` and executes them with Node's test runner. No model key or network is required. See [Testing](testing.md) for `cassetteModel`, `expectToolCall` and the cassette format.
 
 ## startAppDebugger
 

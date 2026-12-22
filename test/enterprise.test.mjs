@@ -9,7 +9,7 @@ import {
   verifyEnterprise,
   parseEnterpriseReport,
   enterpriseReportHtml,
-} from '@yuhangwu97/dsh-app-sdk'
+} from '@yuhangwu97/dsh-app-studio'
 
 const run = (...args) => promisify(execFile)(process.execPath, ['dist/cli.js', ...args])
 

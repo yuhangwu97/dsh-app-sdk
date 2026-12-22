@@ -432,7 +432,7 @@ npm install --ignore-scripts
           <p>${t('提示时输入随机生成的 64 位十六进制令牌。用同一令牌连接终端显示的地址，再搜索“报销”。', 'Enter a random 64-character hex token when prompted. Open the printed URL, connect with the same token and search for “expenses”.')}</p>
           <nav class="sdk-links" aria-label="${t('工作台开发指南', 'Workbench developer resources')}">
             <a href="${home}docs/quickstart/">${t('SDK 接入指南', 'SDK quickstart')} ${icon('arrow')}</a>
-            <a href="${github}/tree/main/apps/enterprise-web">${t('前端源码', 'UI source')} ${icon('open')}</a>
+            <a href="${github}/tree/main/studio/enterprise-web">${t('前端源码', 'UI source')} ${icon('open')}</a>
           </nav>
         </div>
       </div>
@@ -674,7 +674,8 @@ export function preview(c) {
     },
   ]
 
-  const initialTs = `import { dag, textKnowledge } from '@yuhangwu97/dsh-app-sdk'
+  const initialTs = `import { textKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { dag } from '@yuhangwu97/dsh-app-sdk/orchestration'
 
 const principal = { tenant: 'shop', user: 'lin' }
 const flow = dag({ concurrency: 2 })

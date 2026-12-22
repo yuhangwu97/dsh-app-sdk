@@ -23,7 +23,8 @@ node node_modules/@yuhangwu97/dsh-app-sdk/examples/checkpoint.mjs
 以下示例可保存为 `return.mjs`。固定用户仅用于本机演示。接入真实系统时，从受信业务记录确定原申请人，从当前会话获取审核人，禁止模型或客户端指定审核身份。
 
 ```js
-import { approvalCheckpoint, memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { approvalCheckpoint } from '@yuhangwu97/dsh-app-sdk/orchestration'
 
 const owner = { tenant: 'shop', user: 'lin' }
 const reviewer = { tenant: 'shop', user: 'lead' }

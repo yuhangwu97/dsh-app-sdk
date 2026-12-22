@@ -7,7 +7,8 @@
 `createTenantGateway<Session>(options)` 同步创建一个网关。直接嵌入 Node.js 时，`Session` 是宿主选择的会话类型。使用内置 HTTP 适配器时，传给认证函数的是 Bearer 后的令牌字符串。
 
 ```js
-import { createTenantGateway, textKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { textKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { createTenantGateway } from '@yuhangwu97/dsh-app-sdk/gateway'
 
 const sessions = new Map([['local-lin', { tenant: 'shop', user: 'lin' }]])
 const gateway = createTenantGateway({
@@ -113,7 +114,7 @@ console.log(plan.created, plan.updated, plan.unchanged, plan.removed, plan.resul
 
 ```js
 import { createServer } from 'node:http'
-import { createHttpHandler } from '@yuhangwu97/dsh-app-sdk'
+import { createHttpHandler } from '@yuhangwu97/dsh-app-sdk/gateway'
 
 const handler = createHttpHandler(gateway, { healthChecks: {} })
 createServer(handler).listen(8790, '127.0.0.1')

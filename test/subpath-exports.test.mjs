@@ -6,7 +6,7 @@ import { join } from 'node:path'
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 const rootDir = new URL('..', import.meta.url).pathname
 
-const EXPECTED_SUBPATHS = [
+const MODULAR_SUBPATHS = [
   '.',
   './app',
   './client',
@@ -23,18 +23,38 @@ const EXPECTED_SUBPATHS = [
   './postgres',
   './tooling',
 ]
+// Sibling-package bridge for @yuhangwu97/dsh-app-studio internals, plus package metadata.
+const EXPECTED_SUBPATHS = [...MODULAR_SUBPATHS, './internal/*.js', './package.json']
+const STUDIO = '@yuhangwu97/dsh-app-studio'
 
 test('package.json exports map declares all modular subpaths with matching built JS and .d.ts files', () => {
   assert.deepEqual(Object.keys(pkg.exports), EXPECTED_SUBPATHS)
-  for (const subpath of EXPECTED_SUBPATHS) {
+  assert.equal(EXPECTED_SUBPATHS.length, 17)
+  for (const subpath of MODULAR_SUBPATHS) {
     const entry = pkg.exports[subpath]
     assert.equal(typeof entry.import, 'string', `${subpath} import`)
     assert.equal(typeof entry.types, 'string', `${subpath} types`)
     assert.ok(existsSync(join(rootDir, entry.import)), `missing ${entry.import}`)
     assert.ok(existsSync(join(rootDir, entry.types)), `missing ${entry.types}`)
   }
+  assert.deepEqual(pkg.exports['./internal/*.js'], { types: './dist/*.d.ts', import: './dist/*.js' })
+  assert.equal(pkg.exports['./package.json'], './package.json')
+  assert.ok(existsSync(join(rootDir, 'package.json')))
   assert.equal(pkg.exports['./postgres'].import, './dist/knowledge/adapters/postgres.js')
   assert.equal(pkg.exports['./postgres'].types, './dist/knowledge/adapters/postgres.d.ts')
+})
+
+test('the internal bridge and package.json stay reachable for the Studio sibling package', async () => {
+  const internal = await import('@yuhangwu97/dsh-app-sdk/internal/contracts/errors.js')
+  const contracts = await import('@yuhangwu97/dsh-app-sdk/contracts')
+  assert.equal(internal.AppError, contracts.AppError)
+  assert.equal(internal.DshError, contracts.DshError)
+  const meta = await import('@yuhangwu97/dsh-app-sdk/package.json', { with: { type: 'json' } })
+  assert.equal(meta.default.name, '@yuhangwu97/dsh-app-sdk')
+  const studioPkg = JSON.parse(readFileSync(new URL('../studio/package.json', import.meta.url), 'utf8'))
+  assert.equal(studioPkg.name, STUDIO)
+  assert.equal(studioPkg.version, pkg.version)
+  assert.equal(studioPkg.dependencies['@yuhangwu97/dsh-app-sdk'], pkg.version)
 })
 
 test('every modular subpath loads cleanly and shares exact module identity with root entrypoint', async () => {
@@ -76,48 +96,93 @@ test('every modular subpath loads cleanly and shares exact module identity with 
   assert.equal(typeof client.ClientError, 'function')
   assert.equal(typeof vercel.createDshTransport, 'function')
 
-  // Verify identity with root exports
-  assert.equal(contracts.AppError, root.AppError)
-  assert.equal(contracts.identity, root.identity)
-  assert.equal(runtime.tool, root.tool)
-  assert.equal(runtime.createAgent, root.createAgent)
-  assert.equal(runtime.loadPlugins, root.loadPlugins)
-  assert.equal(runtime.mcpTool, root.mcpTool)
-  assert.equal(runtime.loadSkill, root.loadSkill)
-  assert.equal(runtime.loadDshPlugin, root.loadDshPlugin)
-  assert.equal(orchestration.workflow, root.workflow)
-  assert.equal(orchestration.dag, root.dag)
-  assert.equal(orchestration.createAgentTeam, root.createAgentTeam)
-  assert.equal(orchestration.durableWorkflow, root.durableWorkflow)
-  assert.equal(orchestration.memoryCheckpointStore, root.memoryCheckpointStore)
-  assert.equal(knowledge.textKnowledge, root.textKnowledge)
-  assert.equal(knowledge.markdownKnowledge, root.markdownKnowledge)
-  assert.equal(knowledge.askKnowledge, root.askKnowledge)
-  assert.equal(knowledge.syncKnowledge, root.syncKnowledge)
-  assert.equal(knowledge.postgresKnowledge, root.postgresKnowledge)
-  assert.equal(postgres.postgresKnowledge, root.postgresKnowledge)
-  assert.equal(postgres.postgresCheckpointStore, root.postgresCheckpointStore)
-  assert.equal(postgres.postgresSchema, root.postgresSchema)
-  assert.equal(postgres.postgresKeywordIndex, root.postgresKeywordIndex)
-  assert.equal(connectors.readConnector, root.readConnector)
-  assert.equal(connectors.openApiGetTool, root.openApiGetTool)
-  assert.equal(governance.createMemory, root.createMemory)
-  assert.equal(governance.createTenantQuota, root.createTenantQuota)
-  assert.equal(governance.createBudget, root.createBudget)
-  assert.equal(governance.createAuditJournal, root.createAuditJournal)
-  assert.equal(governance.estimateTokenCost, root.estimateTokenCost)
-  assert.equal(governance.createOtelTraceSink, root.createOtelTraceSink)
-  assert.equal(governance.createPrometheusCollector, root.createPrometheusCollector)
-  assert.equal(gateway.createTenantGateway, root.createTenantGateway)
-  assert.equal(gateway.createHttpHandler, root.createHttpHandler)
-  assert.equal(gateway.oauthIntrospection, root.oauthIntrospection)
-  assert.equal(tooling.searchPlugins, root.searchPlugins)
-  assert.equal(tooling.verifyEnterprise, root.verifyEnterprise)
-  assert.equal(tooling.verifyProduction, root.verifyProduction)
-  assert.equal(tooling.createEnterpriseConsole, root.createEnterpriseConsole)
+  // The root entrypoint is the canonical slim surface; subpaths keep the moved exports.
+  assert.equal(app.createApp, gateway.createApp)
+  assert.equal(app.z, root.z)
+  const rootIdentity = {
+    AppError: contracts.AppError,
+    askKnowledge: knowledge.askKnowledge,
+    createAgent: runtime.createAgent,
+    createAgentTeam: orchestration.createAgentTeam,
+    createApp: gateway.createApp,
+    createMemory: governance.createMemory,
+    DshError: contracts.DshError,
+    identity: contracts.identity,
+    loadDshPlugin: runtime.loadDshPlugin,
+    loadExtensions: runtime.loadExtensions,
+    loadSkill: runtime.loadSkill,
+    markdownKnowledge: knowledge.markdownKnowledge,
+    mcpTool: runtime.mcpTool,
+    memoryCheckpointStore: orchestration.memoryCheckpointStore,
+    textKnowledge: knowledge.textKnowledge,
+    tool: runtime.tool,
+    workflow: orchestration.workflow,
+  }
+  assert.deepEqual(Object.keys(root).sort(), [...Object.keys(rootIdentity), 'z'].sort())
+  for (const [name, value] of Object.entries(rootIdentity)) {
+    assert.equal(value, root[name], `${name} must be the same binding as on the root entrypoint`)
+  }
+  // Moved symbols stay reachable through their subpath but are gone from the root.
+  const moved = [
+    [runtime, 'loadPlugins'],
+    [runtime, 'inspectDshPlugin'],
+    [orchestration, 'dag'],
+    [orchestration, 'durableWorkflow'],
+    [knowledge, 'syncKnowledge'],
+    [connectors, 'readConnector'],
+    [connectors, 'openApiGetTool'],
+    [governance, 'createTenantQuota'],
+    [governance, 'createBudget'],
+    [governance, 'createAuditJournal'],
+    [governance, 'estimateTokenCost'],
+    [governance, 'createOtelTraceSink'],
+    [governance, 'createPrometheusCollector'],
+    [gateway, 'createTenantGateway'],
+    [gateway, 'createHttpHandler'],
+    [gateway, 'oauthIntrospection'],
+    [postgres, 'postgresKnowledge'],
+    [postgres, 'postgresCheckpointStore'],
+    [postgres, 'postgresSchema'],
+    [postgres, 'postgresKeywordIndex'],
+    [tooling, 'searchPlugins'],
+    [tooling, 'callPluginTool'],
+    [tooling, 'createPilotTool'],
+    [tooling, 'migrateCommand'],
+  ]
+  for (const [mod, name] of moved) {
+    assert.notEqual(mod[name], undefined, `${name} must stay exposed on its subpath`)
+    assert.equal(name in root, false, `root must not export ${name}`)
+  }
+  assert.equal(knowledge.postgresKnowledge, postgres.postgresKnowledge)
   assert.equal(typeof testing.scripted, 'function')
   assert.equal(typeof testing.frames, 'function')
   assert.equal(typeof native.DeepSeekHarness, 'function')
+
+  // Studio symbols moved to @yuhangwu97/dsh-app-studio: present there, gone from core /tooling.
+  const studio = await import(STUDIO)
+  const { MOVED_RUNTIME_EXPORTS } = await import('./public-api.snapshot.mjs')
+  const studioMoved = Object.entries(MOVED_RUNTIME_EXPORTS)
+    .filter(([, target]) => target === STUDIO)
+    .map(([name]) => name)
+  assert.equal(studioMoved.length, 52)
+  for (const name of studioMoved) {
+    assert.notEqual(studio[name], undefined, `${STUDIO} must export ${name}`)
+    assert.equal(name in tooling, false, `core /tooling must not export Studio symbol ${name}`)
+    assert.equal(name in root, false, `root must not export Studio symbol ${name}`)
+  }
+  for (const name of [
+    'createEnterpriseConsole', 'createConsoleHandler', 'createMultiTenantConsoleHandler',
+    'createPublishedAppHandler', 'startConsoleDemo', 'createModelGateway', 'verifyEnterprise',
+    'verifyProduction', 'designConnector', 'parseStudioKnowledgeSettings',
+    'createSupplierStatement', 'isSupplierStatement',
+  ]) {
+    assert.notEqual(studio[name], undefined, `${STUDIO} must export ${name}`)
+    assert.equal(name in tooling, false, `core /tooling must not export Studio symbol ${name}`)
+  }
+  const studioPkg = JSON.parse(readFileSync(new URL('../studio/package.json', import.meta.url), 'utf8'))
+  assert.deepEqual(Object.keys(studioPkg.exports), ['.', './package.json'])
+  assert.equal(typeof studioPkg.dependencies['@yuhangwu97/dsh-app-sdk'], 'string')
+  assert.equal(studioPkg.dependencies['@yuhangwu97/dsh-app-sdk'], pkg.version)
 
   // Every runtime export on the root entrypoint (except zod's `z`) is reachable from a layer barrel
   const combinedLayerKeys = new Set([

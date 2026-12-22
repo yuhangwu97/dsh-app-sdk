@@ -28,7 +28,7 @@ Review the three project instructions under `.dsh/skills/<name>/SKILL.md`. Edit 
 Save the following as `show-skills.mjs` and run `node show-skills.mjs` to see the two names locally without a model key.
 
 ```js
-import { loadSkillSet } from '@yuhangwu97/dsh-app-sdk'
+import { loadSkillSet } from '@yuhangwu97/dsh-app-sdk/runtime'
 
 const skills = await loadSkillSet(new URL('./.dsh/skills/', import.meta.url), [
   'policy-review', 'review-plan',
@@ -60,7 +60,7 @@ npx --no-install dsh-app plugins search --dshworks planning --limit 5 --json
 Only the [DSH Works market index](https://dsh.works/awesome-dsh-plugins/market/index.json) is fetched. Search terms stay local. Exact names come first, then matches by reported GitHub repository stars. Multiple packages can share one repository. Stars indicate attention to a repository. Check compatibility and trust separately.
 
 ```js
-import { dshWorksIndex, searchPluginDirectory } from '@yuhangwu97/dsh-app-sdk'
+import { dshWorksIndex, searchPluginDirectory } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const page = await searchPluginDirectory('planning', { index: dshWorksIndex, limit: 5 })
 for (const row of page.matches) console.log(row.package, row.stars, row.selector)

@@ -6,8 +6,14 @@ import { createServer } from 'node:http'
 import { withDatabase } from '../database.mjs'
 import { Provider } from 'oidc-provider'
 import {
-  createHttpHandler, createTenantGateway, markdownKnowledge, oauthIntrospection, postgresKnowledge,
+  markdownKnowledge,
 } from '../../../dist/index.js'
+import {
+  createHttpHandler,
+  createTenantGateway,
+  oauthIntrospection,
+} from '../../../dist/gateway/index.js'
+import { postgresKnowledge } from '../../../dist/knowledge/adapters/postgres.js'
 
 if (process.argv[2] === '--postgres') await withDatabase(({ pool }) => run(pool))
 else if (process.argv.length === 2) await run()

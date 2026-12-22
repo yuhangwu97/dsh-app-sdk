@@ -9,7 +9,8 @@
 以下示例可保存为 `search.mjs`，安装 SDK 后运行 `node search.mjs`。它只使用内存，不调用外部服务。
 
 ```js
-import { createEnterpriseConsole, memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-studio'
 
 const tenant = 'east'
 const admin = { tenant, user: 'lin' }
@@ -88,7 +89,8 @@ const instance = createEnterpriseConsole({ tenant, store, vectors })
 此工厂供服务端复用，返回的 `info` 是可公开给管理员的配置摘要，`embedding` 可直接传给 [postgresKnowledge](postgres.md)。请先按 PostgreSQL 指南配置租户专用的读写连接池及表结构。写入服务使用独立的写入凭据，应用只接收只读适配器。
 
 ```js
-import { createLibraryVectors, postgresKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { createLibraryVectors } from '@yuhangwu97/dsh-app-studio'
+import { postgresKnowledge } from '@yuhangwu97/dsh-app-sdk/postgres'
 
 const { embedding } = createLibraryVectors(vectors)
 const ingest = postgresKnowledge({ tenant, reader, writer, embedding })

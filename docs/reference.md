@@ -25,6 +25,8 @@ Use the v0.8.0 gateway with its `/client` entry or the matching [standalone clie
 | Load reviewed extensions | [loadExtensions](app-extensions.en.md#loadextensions) | Resolve Skills, plugins and business tools at startup |
 | Embed React or Vue | [DshChat](chat-ui.en.md#dshchat) or [useDshChat](chat-ui.en.md#usedshchat) | Connect one browser client |
 | Inspect a local run | [dsh-app dev](dev-tools.en.md) | Start offline or select a local module |
+| Test offline or record model steps | [Testing toolkit](testing.md) (`cassetteModel`, `expectToolCall`) and `dsh-app test [pattern] [--json]` | Runs `**/*.agent.test.{mjs,js,ts}` without model keys or network |
+| Handle a failure | `DshError` (`AppError` alias) with `code`, `hint`, `docUrl`, `retryable`, `status` ([Errors](errors.md)) | Branch on `code`/`retryable`; never expose raw upstream errors |
 | Limit context and queue work | [context, createAppTasks](app-production.en.md) | Budget history and claim tasks by ID |
 | Compare versions | [evaluateApp](app-production.en.md#evaluateapp) | Check pass rate, p95 latency, usage and regressions |
 | Call from Go or Python | [RunApp, run_app](client-compatibility.md) | Use JSON or SSE on the same route |
@@ -35,7 +37,7 @@ The [POST /v1/app contract](composed.openapi.json) accepts input, a thread and a
 
 ## Choose a method
 
-Import the functions you need from `@yuhangwu97/dsh-app-sdk` with Node.js 24.9+. This reference covers `@yuhangwu97/dsh-app-sdk@0.8.0`. See [installation options](quickstart.md#choose-your-integration).
+Import the functions you need from `@yuhangwu97/dsh-app-sdk` with Node.js 22+ for core/host use (Node.js 24.9+ is required for the DSH-backed runtime: `scripted`/DeepSeek/OpenAI models and DSH plugins). This reference covers `@yuhangwu97/dsh-app-sdk@0.8.0`. See [installation options](quickstart.md#choose-your-integration).
 
 | Goal | Call sequence | What to check |
 | --- | --- | --- |
@@ -108,4 +110,4 @@ Go, Python and browser clients can call the gateway through the application back
 
 ## Handle failures
 
-Check [AppError](agent-api.md#apperror) codes for direct calls and `error.code` for JSON failures. For SSE, inspect the response type first. After the stream opens wait for a final response or error event. If a write times out or disconnects, reconcile against the original record before retrying.
+SDK failures are `DshError` instances (`AppError` is an alias) with `code`, `hint`, `docUrl`, `retryable`, `status` and optional `requestId`; see [Errors](errors.md) and [agent-api](agent-api.md#apperror). Check the code for direct calls and `error.code` for JSON failures. For SSE, inspect the response type first. After the stream opens wait for a final response or error event. If a write times out or disconnects, reconcile against the original record before retrying.

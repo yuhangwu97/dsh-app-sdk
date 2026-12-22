@@ -6,7 +6,7 @@ See the [deployment wizard](studio-deploy.md) for a Docker installation from the
 
 ## 1. Prepare storage and the server project
 
-Run the following in a project with the [SDK installed](distribution.md). A current enterprise scaffold already includes [onboarding.mjs](../examples/templates/onboarding.mjs) and [studio-host.mjs](../examples/templates/studio-host.mjs).
+Run the following in a project with the [SDK installed](distribution.md). From `0.12.0`, `dsh-app init enterprise` also requires the separate [`@yuhangwu97/dsh-app-studio`](studio-package.md) package. A current enterprise scaffold already includes [onboarding.mjs](../examples/templates/onboarding.mjs) and [studio-host.mjs](../examples/templates/studio-host.mjs).
 
 ```sh
 npx --no-install dsh-app init enterprise my-service
@@ -20,7 +20,7 @@ For a new console and workflow database, export this smaller schema without a ve
 
 ```sh
 npm install --save-exact pg@8.23.1
-node --input-type=module -e "import { postgresConsoleSchema } from '@yuhangwu97/dsh-app-sdk'; process.stdout.write(postgresConsoleSchema)" > console.sql
+node --input-type=module -e "import { postgresConsoleSchema } from '@yuhangwu97/dsh-app-sdk/postgres'; process.stdout.write(postgresConsoleSchema)" > console.sql
 ```
 
 Review the script, connect as the schema administrator and run `psql -X -v ON_ERROR_STOP=1 --single-transaction -f console.sql`. If you also need vector search, choose the full `postgresSchema` from the [PostgreSQL guide](postgres.md) instead. Both create the same namespace. Apply only one to a new database. Existing full installations already include the console tables. Adding search later to the smaller schema requires a separate migration.

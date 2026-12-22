@@ -171,7 +171,7 @@ await instance.apply(admin, { type: 'appProvider', app, id: null, version: (awai
 ## estimateTokenCost
 
 ```js
-import { estimateTokenCost } from '@yuhangwu97/dsh-app-sdk'
+import { estimateTokenCost } from '@yuhangwu97/dsh-app-sdk/governance'
 
 const cost = estimateTokenCost(
   { inputTokens: 1000, outputTokens: 200, totalTokens: 1200, cacheReadTokens: 400 },

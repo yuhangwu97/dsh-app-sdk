@@ -6,7 +6,7 @@
 
 ## 将包引入现有应用
 
-使用 **Node.js 24.9+** 和 npm。运行 Agent 时，宿主需要允许启动 DSH 子进程、写临时目录以及监听本机回环端口。下文都在安装 SDK 的项目根目录操作。
+使用 **Node.js 22+** 和 npm。使用 `scripted`/DeepSeek/OpenAI 模型或 DSH 插件运行 Agent 时需要 DSH 运行时，要求 **Node.js 24.9+**（推荐）；核心/宿主模式在 Node.js 22+ 即可。`npx --no-install dsh-app doctor` 会报告 `nodeMinimum`、`dshNodeMinimum`、`nodeSupportsDsh` 与 `warnings`。运行 Agent 时，宿主需要允许启动 DSH 子进程、写临时目录以及监听本机回环端口。下文都在安装 SDK 的项目根目录操作。
 
 在已有项目中运行以下命令直接从 [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.8.0) 安装。在空目录试用时，先执行 `npm init -y`。
 
@@ -104,7 +104,7 @@ if (hit) console.log(hit.id, hit.revision, hit.text)
 
 ```js
 import { readFile } from 'node:fs/promises'
-import { importDocument } from '@yuhangwu97/dsh-app-sdk'
+import { importDocument } from '@yuhangwu97/dsh-app-sdk/knowledge'
 
 await importDocument(knowledge, {
   tenant: who.tenant, id: 'lab', revision: '1', readers: [who.user],
@@ -121,7 +121,8 @@ await importDocument(knowledge, {
 假设项目根目录已有经审核的 `plugins.json`，其中包含 `dsh-calc-tool@0.1.0`，工具清单只有 `calc`。下列代码会执行第三方代码，只在受限工作进程中使用。
 
 ```js
-import { callPluginTool, loadApprovedPlugins } from '@yuhangwu97/dsh-app-sdk'
+import { callPluginTool } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { loadApprovedPlugins } from '@yuhangwu97/dsh-app-sdk/runtime'
 
 const plugins = await loadApprovedPlugins(new URL('./plugins.json', import.meta.url), {
   trust: true,
@@ -183,7 +184,7 @@ console.log(result.text)
 | `workflow<I>()` | `step` 串行、`parallel` 有界并发、`branch` 条件分支。失败时通知并行任务取消，等待已启动任务结束。可在步骤间显式保存审批检查点，不自动重试 |
 | `dag<I>()` | 根据依赖调度节点，限制并发，对明确声明的幂等读取按策略重试，记录每步耗时与状态 |
 | `approvalCheckpoint` | 暂停、审批、拒绝、恢复及结果重放。可使用内存或 PostgreSQL 存储 |
-| `durableWorkflow` | [持久化流程](durable.md)支持多级审批和显式重试 |
+| `workflow({ durable })`（低层 `durableWorkflow`） | [持久化流程](durable.md)支持多级审批和显式重试；`workflow({ durable })` 是流式构建器，`durableWorkflow` 是 `/orchestration` 的低层导出 |
 
 ## 常见错误
 

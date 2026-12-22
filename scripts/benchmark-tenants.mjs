@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
-import { createHttpHandler, createTenantGateway, markdownKnowledge, postgresKnowledge } from '../dist/index.js'
+import { markdownKnowledge } from '../dist/index.js'
+import { createHttpHandler, createTenantGateway } from '../dist/gateway/index.js'
+import { postgresKnowledge } from '../dist/knowledge/adapters/postgres.js'
 import { withDatabase } from '../test/integration/database.mjs'
 
 const seconds = Number(process.env.DSH_BENCH_SECONDS ?? 30)

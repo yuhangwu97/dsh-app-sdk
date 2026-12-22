@@ -18,7 +18,7 @@
 生产环境由宿主将两个控制台注册到同一个 [createMultiTenantConsoleHandler](studio.zh-CN.md#createmultitenantconsolehandler)。下例使用两家已开户企业各自的存储。仅 `east` 可向 `north` 分发，反向需另行配置。使用 [openEnterpriseHost](onboarding.zh-CN.md) 或 `createStudioHost` 时，在发送方租户条目设置同名字段。
 
 ```js
-import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-sdk'
+import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-studio'
 
 const source = createEnterpriseConsole({
   tenant: 'east', store: eastStore, templateRecipients: ['north'],
@@ -39,7 +39,7 @@ const receiver = createEnterpriseConsole({ tenant: 'north', store: northStore })
 传入 `{ name, steps }`，按画布契约校验后返回 `{ template: { format: 'dsh.studio/1', name, steps }, sha256 }`。模板包含指令、布局、连线和插件 ID。不会自动附带成员、授权、插件代码、密钥配置、知识库正文、读者清单、预算、运行记录或发布历史。直接写在指令里的数据会原样复制。
 
 ```js
-import { packStudioTemplate, parseStudioTemplate } from '@yuhangwu97/dsh-app-sdk'
+import { packStudioTemplate, parseStudioTemplate } from '@yuhangwu97/dsh-app-studio'
 
 const packet = packStudioTemplate({
   name: 'Ticket triage',

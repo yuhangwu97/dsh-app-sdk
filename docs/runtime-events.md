@@ -19,7 +19,7 @@ node examples/composed.mjs --browser
 ```ts
 import { createApp } from '@yuhangwu97/dsh-app-sdk/app'
 
-const app = createApp({ tenant, authenticate, model, publicText: true })
+const app = await createApp({ tenant, authenticate, model, publicText: true })
 for await (const event of app.stream(session, question, { signal })) {
   if (event.type === 'text.delta') appendPreview(event.text)
   if (event.type === 'run.finish') replacePreview(event.result.text)

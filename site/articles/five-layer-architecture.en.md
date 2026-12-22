@@ -1,6 +1,6 @@
-When a TypeScript SDK grows from a single `createAgent` wrapper to 119 modules spanning child-process bridges, RAG pipelines, PostgreSQL row-level security, enterprise connectors, multi-tenant gateways, and CLI tooling, a flat `src/` folder almost inevitably turns into a web of circular imports. The TypeScript compiler allows import cycles by default, so the debt stays invisible until bundlers break, runtime initialization fails in surprising order, or a security review cannot prove that low-level code never pulls in HTTP handlers or test helpers.
+When a TypeScript SDK grows from a single `createAgent` wrapper to 180 core modules spanning child-process bridges, RAG pipelines, PostgreSQL row-level security, enterprise connectors, multi-tenant gateways, and CLI tooling, a flat `src/` folder almost inevitably turns into a web of circular imports. The TypeScript compiler allows import cycles by default, so the debt stays invisible until bundlers break, runtime initialization fails in surprising order, or a security review cannot prove that low-level code never pulls in HTTP handlers or test helpers.
 
-This note documents how `dsh-app-sdk` reorganized all 119 source files into five strict unidirectional layers and locked **0 cycles and 0 layer violations** in CI using a zero-dependency static guard. See the full [architecture and decision records](../../docs/architecture.md) for the broader system design.
+This note documents how `dsh-app-sdk` reorganized all 180 core source files into five strict unidirectional layers and locked **0 cycles and 0 layer violations** in CI using a zero-dependency static guard. In `0.12.0` the admin console and enterprise verifiers moved to the sibling `studio/` package (`@yuhangwu97/dsh-app-studio`), which consumes core through the sibling-only `@yuhangwu97/dsh-app-sdk/internal/*.js` bridge and stays outside this `src/` guard; the plugin-author/CI package `plugin-kit/` (`@yuhangwu97/dsh-app-plugin-kit`, 4 source files) is a second sibling outside the guard that uses only core's public root and `/tooling` helpers. See the full [architecture and decision records](../../docs/architecture.md) for the broader system design.
 
 ## Three real dependency smells that grew in a flat `src/`
 
@@ -18,37 +18,42 @@ We partitioned `src/` into **five layers (8 top-level directories) plus 4 root e
 
 ```text
 Root Entrypoints (never imported internally): src/index.ts | src/testing.ts | src/native.ts | src/cli.ts
-  └──▶ L4  src/tooling/**       (48 files: CLI, admin console, pilots, prod verifiers, plugins)
-  └──▶ L3b src/gateway/**       ( 4 files: tenant gateway, HTTP/SSE handler, OAuth introspection)
-         └──▶ L3a src/governance/** (10 files: audit, quota, cost, budget, memory, org, OTel)
-                ├──▶ L2a src/orchestration/** ( 6 files: DAG / approvals / durable workflows)
-                ├──▶ L2b src/knowledge/**     (13 files: retrieval / Q&A / sync / adapters)
-                └──▶ L2c src/connectors/**    ( 7 files: OpenAPI / Feishu / Gitea / PG view)
+  └──▶ studio/**  (@yuhangwu97/dsh-app-studio: console, enterprise verifiers, workbench; sibling package, from 0.12.0)
+  └──▶ L4  src/tooling/**       (30 files: CLI, pilots, plugin manager, templates, migration, debugger, plugin verification/report)
+  └──▶ L3b src/gateway/**       ( 36 files: tenant gateway, HTTP/SSE handler, OAuth introspection)
+         └──▶ L3a src/governance/** (17 files: audit, quota, cost, budget, memory, org, OTel)
+                ├──▶ L2a src/orchestration/** ( 7 files: workflow/durable builder, DAG, approvals)
+                ├──▶ L2b src/knowledge/**     (16 files: retrieval / Q&A / sync / adapters)
+                └──▶ L2c src/connectors/**    ( 17 files: OpenAPI / Feishu / Gitea / PG view)
                        │  (zero cross-pillar imports across L2)
                        ▼
-                     L1  src/runtime/**       (17 files: DSH child bridge, Zod tools, model, plugins)
+                     L1  src/runtime/**       (38 files: DSH child bridge, Zod tools, model, plugins, cassettes)
                        ▼
-                     L0  src/contracts/**     (10 files: pure types, AppError, principal, interfaces)
+                     L0  src/contracts/**     (15 files: pure types, AppError, principal, interfaces)
 ```
 
-Every one of the 119 modules belongs to an explicit zone (`4 + 10 + 17 + 6 + 13 + 7 + 10 + 4 + 48 = 119`):
+Every one of the 180 core modules belongs to an explicit zone (`4 + 15 + 38 + 7 + 16 + 17 + 17 + 36 + 30 = 180`):
 
 | Layer / Zone | Directory / Files | Count | Permitted internal targets |
 | --- | --- | ---: | --- |
-| Root entrypoints | `src/index.ts`, `testing.ts`, `native.ts`, `cli.ts` | 4 | `index` -> L0–L4; `testing` -> L0–L1; `cli` -> L4; `native` -> external only |
-| L0 `contracts` | [`src/contracts/`](../../src/contracts/index.ts) | 10 | `contracts` only |
-| L1 `runtime` | `src/runtime/**` | 17 | `contracts`, `runtime` |
-| L2a `orchestration` | `src/orchestration/**` | 6 | `contracts`, `runtime`, `orchestration` |
-| L2b `knowledge` | `src/knowledge/**` (incl. `adapters/`) | 13 | `contracts`, `runtime`, `knowledge` |
-| L2c `connectors` | `src/connectors/**` | 7 | `contracts`, `runtime`, `connectors` |
-| L3a `governance` | `src/governance/**` | 10 | L0–L2, `governance` (never `gateway`) |
-| L3b `gateway` | `src/gateway/**` | 4 | L0–L2, `governance`, `gateway` |
-| L4 `tooling` | `src/tooling/**` | 48 | All production layers L0–L4 |
+| Root entrypoints | `src/index.ts`, `testing.ts`, `native.ts`, `cli.ts` | 4 | `index` -> curated 18-value 1.0 surface only (includes `DshError`; no `tooling/**` or PostgreSQL adapters); `testing` -> L0–L1; `cli` -> L4 (plus dynamic import of the sibling Studio package for `console`, `verify --enterprise|--production`, `diagnose` and `init enterprise`); `native` -> external only |
+| L0 `contracts` | [`src/contracts/`](../../src/contracts/index.ts) | 15 | `contracts` only |
+| L1 `runtime` | `src/runtime/**` (incl. `dsh-adapter/` and `cassette.ts`) | 38 | `contracts`, `runtime` |
+| L2a `orchestration` | `src/orchestration/**` | 7 | `contracts`, `runtime`, `orchestration` |
+| L2b `knowledge` | `src/knowledge/**` (incl. `adapters/`) | 16 | `contracts`, `runtime`, `knowledge` |
+| L2c `connectors` | `src/connectors/**` | 17 | `contracts`, `runtime`, `connectors` |
+| L3a `governance` | `src/governance/**` | 17 | L0–L2, `governance` (never `gateway`) |
+| L3b `gateway` | `src/gateway/**` | 36 | L0–L2, `governance`, `gateway` |
+| L4 `tooling` | `src/tooling/**` (incl. `plugins/verify.ts`, the plugin verification/report engine) | 30 | All production layers L0–L4 |
+| Sibling `studio/` (outside guard) | `studio/**` (70 source files, separate package) | 70 | Core through `@yuhangwu97/dsh-app-sdk/internal/*.js`; core `src/` never statically imports `studio/**` |
+| Sibling `plugin-kit/` (outside guard) | `plugin-kit/**` (4 source files, separate package) | 4 | Core through public root + `/tooling` plugin verification/report helpers; core `src/` never imports `plugin-kit/**` |
 
-Beyond the inter-layer matrix, the guard enforces two **intra-layer isolation rules**:
+Beyond the inter-layer matrix, the guard enforces two **intra-layer isolation rules** plus two **boundary rules**:
 
 1. **`runner-isolation`:** [`src/runtime/runner.ts`](../../src/runtime/runner.ts) must never import `dsh-plugin.ts`, `agent.ts`, or `plugin-loader.ts`, keeping the low-level child-process bridge isolated from plugin resolution.
 2. **`knowledge-sync-no-adapters`:** [`src/knowledge/sync.ts`](../../src/knowledge/sync.ts), `ingestion.ts`, and `sync-batch.ts` must never import `knowledge/adapters/**`, keeping incremental sync and batch recovery storage-agnostic.
+3. **`root-entry-no-tooling-or-postgres`:** [`src/index.ts`](../../src/index.ts) must not import `tooling/**` or `knowledge/adapters/postgres*`; CLI, console, plugin-market and PostgreSQL helpers are exported from the `./tooling` and `./postgres` subpaths instead.
+4. **`deepseek-ai-import-boundary`:** `@deepseek-ai/*` bare imports are allowed only from [`src/runtime/dsh-adapter/**`](../../src/runtime/dsh-adapter/index.ts) and `src/native.ts`. The adapter wraps runtime, boot, plugin-market, tools, web and credentials resolution.
 
 ## Five surgical patterns that broke every cycle
 
@@ -114,12 +119,17 @@ export function getSyncMetadata(index: Knowledge): SyncMetadataReader | undefine
 
 ### 5. Mirror the layers in modular `package.json` subpath exports
 
-Once internal edges are acyclic, [`package.json`](../../package.json) can expose 12 clean subpath exports so downstream services import only the slice they need without dragging CLI or admin-console code into their dependency graph:
+Once internal edges are acyclic, [`package.json`](../../package.json) can expose clean subpath exports so downstream services import only the slice they need without dragging CLI or admin-console code into their dependency graph. The root entrypoint keeps the curated 1.0 surface (18 runtime values, including `DshError`); every other core symbol lives on a subpath barrel. Core also exports `./package.json` and the sibling-only `./internal/*.js` bridge (not public API); Studio is the separate `@yuhangwu97/dsh-app-studio` package with its own root export:
 
 ```json
 {
   "exports": {
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./app": { "types": "./dist/gateway/app-entry.d.ts", "import": "./dist/gateway/app-entry.js" },
+    "./client": { "types": "./dist/gateway/client.d.ts", "import": "./dist/gateway/client.js" },
+    "./vercel": { "types": "./dist/gateway/vercel.d.ts", "import": "./dist/gateway/vercel.js" },
+    "./testing": { "types": "./dist/testing.d.ts", "import": "./dist/testing.js" },
+    "./native": { "types": "./dist/native.d.ts", "import": "./dist/native.js" },
     "./contracts": { "types": "./dist/contracts/index.d.ts", "import": "./dist/contracts/index.js" },
     "./runtime": { "types": "./dist/runtime/index.d.ts", "import": "./dist/runtime/index.js" },
     "./orchestration": { "types": "./dist/orchestration/index.d.ts", "import": "./dist/orchestration/index.js" },
@@ -128,7 +138,9 @@ Once internal edges are acyclic, [`package.json`](../../package.json) can expose
     "./governance": { "types": "./dist/governance/index.d.ts", "import": "./dist/governance/index.js" },
     "./gateway": { "types": "./dist/gateway/index.d.ts", "import": "./dist/gateway/index.js" },
     "./postgres": { "types": "./dist/knowledge/adapters/postgres.d.ts", "import": "./dist/knowledge/adapters/postgres.js" },
-    "./tooling": { "types": "./dist/tooling/index.d.ts", "import": "./dist/tooling/index.js" }
+    "./tooling": { "types": "./dist/tooling/index.d.ts", "import": "./dist/tooling/index.js" },
+    "./internal/*.js": { "types": "./dist/*.d.ts", "import": "./dist/*.js" },
+    "./package.json": "./package.json"
   }
 }
 ```
@@ -143,6 +155,7 @@ The analyzer runs four stages:
 2. **Import classification (`parseImports`):** Extracts static `import`, `export ... from`, dynamic `import()`, and TypeScript type queries (`import type`, inline `{ type A }`, `import('...').Type`, `typeof import(...)`), while still recognizing runtime defaults like `import type from './mod.js'`.
 3. **NodeNext resolution and zone checks:** Maps `.js` specifiers back to `.ts`/`.js`/`.mts`/`.mjs` sources, catches unresolved or escaping relative paths, and flags any unclassified file outside the declared layers or 4 root entrypoints.
 4. **Tarjan SCC + canonical elementary cycles (`findCycles`):** Runs Tarjan's strongly connected components and Johnson-style canonical DFS over runtime edges (static + dynamic) first, then over all edges (including `import type`) with deduplication. Reports separate `runtimeCycles` and `typeCycles`, annotating every hop with its exact edge kinds (`runtime`, `dynamic`, `type`).
+5. **Bare-specifier boundary check:** Records non-relative specifiers and rejects any `@deepseek-ai/*` import outside `src/runtime/dsh-adapter/**` and `src/native.ts`.
 
 The guard itself is verified by [`test/layers.test.mjs`](../../test/layers.test.mjs), which spins up isolated temp-directory fixtures for lexer edge cases, self-loops, dynamic cycles, type-only cycles, upward/cross-pillar violations, entrypoint leaks, intra-layer rules, and CLI exit codes / `--json` output. Run both locally from the repo root:
 
@@ -154,7 +167,7 @@ node --test test/layers.test.mjs
 A clean tree reports exact graph counts:
 
 ```text
-PASS: Architecture layering check passed (119 files, 580 internal imports, 0 violations).
+PASS: Architecture layering check passed (180 files, 818 internal imports, 0 violations).
 ```
 
 ## Honest trade-offs

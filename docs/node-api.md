@@ -8,7 +8,7 @@ For a composed app, start with [application methods](reference.md#typescript-app
 
 ## Use it in an existing service
 
-Install `@yuhangwu97/dsh-app-sdk@0.8.0` directly from [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.8.0) in your Node.js 24.9+ project (offline archives and SHA-256 checksums are in [distribution](distribution.md)).
+Install `@yuhangwu97/dsh-app-sdk@0.8.0` directly from [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.8.0) in your Node.js 22+ project; running agents with `scripted`/DeepSeek/OpenAI models or DSH plugins uses the DSH-backed runtime and needs Node.js 24.9+ (recommended). Offline archives and SHA-256 checksums are in [distribution](distribution.md). `npx --no-install dsh-app doctor` reports `nodeMinimum`, `dshNodeMinimum`, `nodeSupportsDsh` and `warnings`.
 
 ```sh
 npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.8.0
@@ -59,7 +59,8 @@ On local Qwen3-1.7B-4bit, three runs passed 12 checks covering two tenant-specif
 Pass a tenant-bound PostgreSQL adapter to the same gateway used for in-memory queries. Initialize the [schema and database logins](postgres.md) first. The application owns the pools and authenticates each session.
 
 ```js
-import { postgresKnowledge, createTenantGateway } from '@yuhangwu97/dsh-app-sdk'
+import { postgresKnowledge } from '@yuhangwu97/dsh-app-sdk/postgres'
+import { createTenantGateway } from '@yuhangwu97/dsh-app-sdk/gateway'
 
 const knowledge = postgresKnowledge({ tenant: 'school', reader: schoolReadPool })
 const gateway = createTenantGateway({
@@ -77,7 +78,8 @@ After installing the SDK, install only the parser dependencies you need. For Wor
 
 ```js
 import { readFile } from 'node:fs/promises'
-import { importDocument, markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { importDocument } from '@yuhangwu97/dsh-app-sdk/knowledge'
 const knowledge = markdownKnowledge()
 await importDocument(knowledge, {
   tenant: 'school', id: 'lab', revision: '1', readers: ['lin'],
@@ -103,7 +105,8 @@ npx --no-install dsh-app plugins report plugins.json --markdown
 For supported pinned bundles already installed in a plain DSH `sdk-minimal` profile, use [loadProfilePlugins](plugin-catalog.md#reuse-an-existing-dsh-profile). For a project manifest, save this module next to `plugins.json`.
 
 ```js
-import { createAgent, loadPlugins } from '@yuhangwu97/dsh-app-sdk'
+import { createAgent } from '@yuhangwu97/dsh-app-sdk'
+import { loadPlugins } from '@yuhangwu97/dsh-app-sdk/runtime'
 const plugins = await loadPlugins(new URL('./plugins.json', import.meta.url))
 console.log(await createAgent({ plugins }).ready())
 ```
@@ -124,7 +127,7 @@ A failed check returns a nonzero exit code. `PLUGIN_CAPABILITY_MISSING` means an
 | `tool` | Scalar arguments, host-side Zod validation and an authorization callback. Results are limited to 64,000 JSON bytes. |
 | `workflow<I>()` | Typed steps, bounded parallel reads and conditional branches. Exceptions stop the sequence. Use an explicit approval checkpoint between steps. No automatic retries. |
 | `postgresKnowledge` | Revision-checked Markdown writes, database row policies, optional exact vector search and reranking. The application supplies the pools and embedding function. |
-| `durableWorkflow` | [Versioned steps and approval gates](durable.md) with a separate retry operation for explicitly idempotent failures. |
+| `workflow({ durable })` (low-level `durableWorkflow`) | [Versioned steps and approval gates](durable.md) with a separate retry operation for explicitly idempotent failures; `workflow({ durable })` is the fluent builder, `durableWorkflow` the low-level `/orchestration` export. |
 | `syncKnowledge` | [Preview or commit updates](sync.md) with a trusted source ID and revision preconditions. |
 | `evaluateRetrieval` | [Compare search results](retrieval.md) with labeled passage IDs and permission checks. |
 | `createTenantQuota` | [Limit requests](quota.md) across gateways sharing a checkpoint store. |

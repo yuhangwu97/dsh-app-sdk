@@ -1,6 +1,6 @@
 # Model routing and cost
 
-**Unreleased v0.11.0 candidate (`main` source).** One SDK host can register different models for each tenant. Administrators can select a tenant default, enable or disable routes, and set an override or a primary and backup strategy for an installed app. Once model management is enabled, tenant administrators can manage dynamic vendors and models in 模型与成本. Usage records identify the route that ran at each node.
+**Available since 0.11.0 (and in the 0.12.0 release candidate).** One SDK host can register different models for each tenant. Administrators can select a tenant default, enable or disable routes, and set an override or a primary and backup strategy for an installed app. Once model management is enabled, tenant administrators can manage dynamic vendors and models in 模型与成本. Usage records identify the route that ran at each node.
 
 ## Enable model management
 
@@ -171,7 +171,7 @@ A change invalidates affected in-flight runs and checkpoints at their next check
 ## estimateTokenCost
 
 ```js
-import { estimateTokenCost } from '@yuhangwu97/dsh-app-sdk'
+import { estimateTokenCost } from '@yuhangwu97/dsh-app-sdk/governance'
 
 const cost = estimateTokenCost(
   { inputTokens: 1000, outputTokens: 200, totalTokens: 1200, cacheReadTokens: 400 },

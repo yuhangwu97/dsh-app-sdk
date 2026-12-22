@@ -1,4 +1,14 @@
-export { workflow, type Workflow } from './workflow.js'
+export {
+  workflow,
+  type Workflow,
+  type DurableWorkflowBuilder,
+  type DurableConfig,
+  type DurableRunResult,
+  type DurableStepOptions,
+  type DurableApprovalReview,
+  type DurableParallelOptions,
+  type DurableBranchOptions,
+} from './workflow.js'
 export * from './checkpoint.js'
 export * from './dag.js'
 export * from './team.js'

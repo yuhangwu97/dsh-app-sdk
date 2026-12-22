@@ -2,9 +2,12 @@
 
 组合式 [createApp](composed-app.md#createapp) 可以让模型提出申请，由另一位有权用户决定是否执行。SDK 在请求审批时中断本轮生成，审批通过后执行一次已保存的工具调用。恢复不会重新调用模型，也不会把写入结果自动加入聊天记忆。
 
-按组合式应用指南从当前源码构建后运行[退款示例](../examples/tool-approval.mjs)。三种路径都使用合成会话和进程内数据，重启后无法恢复。已有 OpenAPI 规范时也可以[生成受审批的 POST 工具](openapi-tools.md)。
+审批是**有条件的**：`approval.required` 可以是针对已校验输入的谓词。返回 `false` 时直接执行写入（不写持久化记录、不挂起），并使用确定性的幂等键与运行 ID；返回 `true` 时才挂起为 `pending_approval`。申请人可见的摘要用 `summary`（或别名 `message`）描述；回执查询在顶层 `readReceipt`、`approval.reconcile` 与顶层 `reconcile` 中三选一。
+
+按组合式应用指南从当前源码构建后运行[退款示例](../examples/tool-approval.mjs)。各路径都使用合成会话和进程内数据，重启后无法恢复。已有 OpenAPI 规范时也可以[生成受审批的 POST 工具](openapi-tools.md)。
 
 ```sh
+node examples/tool-approval.mjs auto        # 低于阈值：直接执行，不进入审批
 node examples/tool-approval.mjs approve
 node examples/tool-approval.mjs reject
 node examples/tool-approval.mjs lost-reply
@@ -12,29 +15,35 @@ node examples/tool-approval.mjs lost-reply
 
 ## tool
 
-在工具声明中设置 `approval.required: true`，并向应用传入 `approvals: { name, version, store }`。工具的 `name` 标识操作，`approvals.name` 标识审批流程，两者均要保持稳定。`version` 是流程版本，`store` 是支持原子比较交换的检查点存储。
+在工具声明中设置 `approval`，并向应用传入 `approvals: { name, version, store }`。工具的 `name` 标识操作，`approvals.name` 标识审批流程，两者均要保持稳定。`version` 是流程版本，`store` 是支持原子比较交换的检查点存储。`approval.required` 省略时默认为 `true`（总是挂起审批）；设置为谓词时，只有谓词返回 `true` 才挂起。
 
 ### 接入退款服务
 
-下例中的鉴权、提交、回执查询和审批页由宿主提供。只有审批人明确同意后，SDK 才会尝试调用 `submitRefund`。
+下例中的鉴权、提交、回执查询和审批页由宿主提供。小额退款低于阈值时直接执行，无需审批；其余金额只有审批人明确同意后，SDK 才会尝试调用 `submitRefund`。
 
 ```ts
 import { createApp, tool, z } from '@yuhangwu97/dsh-app-sdk/app'
 
+const SMALL_LIMIT_CENTS = 5_000
+
 const refund = tool({
   name: 'refund', description: '提交指定版本订单的退款申请',
-  input: z.object({ id: z.string(), revision: z.int().positive() }),
+  input: z.object({ id: z.string(), revision: z.int().positive(), amountCents: z.int().positive() }),
   output: z.object({ reference: z.string() }),
   authorize: canAccessOrder,
   approval: {
-    required: true,
-    message: ({ id, revision }) => '申请退款 ' + id + '，订单版本 ' + revision,
+    // 可选，默认 true。返回 false 时直接执行（不写持久化记录、不挂起）。
+    required: ({ amountCents }) => amountCents > SMALL_LIMIT_CENTS,
+    // summary（规范名）与 message（别名）二选一。
+    summary: ({ id, revision, amountCents }) =>
+      '申请退款 ' + id + '，订单版本 ' + revision + '，金额 ' + amountCents + ' 分',
     reviewer: (who, order, review) => canReview(who, order, review.owner),
+    // 顶层 readReceipt 的别名；readReceipt / approval.reconcile / reconcile 三选一。
+    reconcile: readRefundReceipt,
   },
   execute: submitRefund,
-  readReceipt: readRefundReceipt,
 })
-const app = createApp({
+const app = await createApp({
   tenant, authenticate, model, tools: [refund],
   approvals: { name: 'returns', version: '1', store },
 })
@@ -45,9 +54,26 @@ if (result.status === 'pending_approval') {
 }
 ```
 
+### `approval` 选项
+
+| 选项 | 规则 |
+| --- | --- |
+| `required` | 可选，默认 `true`（总是挂起审批）。只接受字面量 `true` 或谓词 `(input) => boolean | Promise<boolean>`，其他值返回 `INVALID_INPUT`。谓词在 `authorize` / `checkAccess` 之后、针对已解析且不改变值的输入快照执行，且只在首次调用时求值；finalize、`approvalStatus`、`resume`、`reconcile` 都不会重新求值（已挂起的申请始终执行审批通过时的快照）。谓词抛错或返回非布尔值返回 `INVALID_INPUT`。 |
+| `summary` / `message` | 二选一。`summary` 是规范名，`message` 作为别名保留。接受非空字符串或基于已校验输入返回脱敏摘要的函数，最多 2048 字符。摘要对申请人可见，应按纯文本展示。 |
+| `reviewer` | 必填。`(who, input, { owner, decision, runId }) => boolean | Promise<boolean>`，核实审批人有权做出该决定；重启后会重新校验。 |
+| 回执查询 | 顶层 `readReceipt`、`approval.reconcile`、顶层 `reconcile` 三选一，签名相同：`(context: ApprovalContext) => { status: 'completed', output } | { status: 'failed' } | null`。没有 `approval` 时顶层的 `readReceipt` / `reconcile` 会被拒绝；`approval` 内再写 `readReceipt` 也会被拒绝。 |
+
+**`required` 返回 `false` 时：**
+
+- 在已配置 `approvals` 的作用域中：依次完成 `prepare`（如提供）、`authorize` 与 `checkAccess` 后，直接执行写入，不写持久化记录、不挂起。输出按输出 schema 校验并限制在 64 KiB 内；返回投影后的输出，并且在 `requiredTools` 中计为已完成回执。
+- 没有审批宿主时（`createAgent` 或未配置 `approvals` 的网关）：同样在 `authorize` / `checkAccess` 与输出校验后直接执行。此时若 `required` 返回 `true`，工具仍以 `NOT_CONFIGURED`（`approval`）拒绝直接调用。
+- 直接执行使用确定性键：由租户、审批作用域（配置了 `approvals` 时取 `approvals.name`，否则取工具名）、工具名和规范化（递归按键排序）参数派生 `idempotencyKey = sha256(JSON.stringify([tenant, scope, tool, canonicalArgs]))`，并派生 UUIDv4 形状的 `runId`（输入为 `['direct-run', tenant, scope, tool, canonicalArgs]`）。参数对象属性顺序不同但内容相同时会得到相同键，便于跨重试与跨进程保持写入幂等。
+
+`required` 返回 `true`（或省略）时，仍走原有的挂起 → `pending_approval` → `review`/`resume` → `reconcile` 流程。
+
 ## 由宿主规划待审批操作
 
-当用户只提供业务意图，由服务端决定具体写操作时，可以在组合应用的 `approvals.router` 中同时声明 `planRoute` 和 `plan`。当前源码的[补货策略](../src/gateway/replenishment.ts)就是一个例子。模型只看到补货入口，调拨或采购由服务端根据库存、报价和预算选择。使用[内置补货预设](replenishment.md)时 SDK 自动绑定路由。
+当用户只提供业务意图，由服务端决定具体写操作时，可以在组合应用的 `approvals.router` 中同时声明 `planRoute` 和 `plan`。当前源码的[补货策略](../src/gateway/replenishment.ts)就是一个例子。模型只看到补货入口，调拨或采购由服务端根据库存、报价和预算选择。使用[内置补货预设](replenishment.md)时 SDK 自动绑定路由。`plan` 回调必须与显式 `planRoute` 一起声明；只提供 `plan` 而缺少 `planRoute` 会返回 `INVALID_INPUT`（旧的隐式 `replenishStock` 回退已移除）。普通审批工具无需配置规划路由。
 
 以下自定义路由用 `requestReturn` 接受退货申请，由审批服务处理退款或换货。
 
@@ -59,7 +85,7 @@ const planRoute = { trigger: 'requestReturn', targets: ['refundOrder', 'replaceI
 - `plan(input, context)` 校验输入和权限，读取真实业务数据。无需写入时返回可公开的字符串。需要审批时返回 `{ owner: context.principal, tool, input }`，`tool` 必须属于 `targets`，`input` 由服务端核定。规划阶段不得写入业务数据。
 - SDK 核对申请人和目标，满足前置工具回执要求后中断模型调用。宿主的 `submit(draft, check)` 负责复核会话与业务权限、持久化申请并返回待审批回执。用 `status` 和 `resume` 实现查询及恢复，并在执行时重新检查审批权限和业务版本。
 
-已有 v0.8.0 路由只提供 `plan` 时继续使用原来的 `replenishStock` 入口。新增业务请显式声明 `planRoute`。普通审批工具无需配置规划路由。
+`plan` 回调必须与显式 `planRoute` 一起声明；只提供 `plan` 而缺少 `planRoute` 会返回 `INVALID_INPUT`。内置补货预设内部仍使用 `replenishStock` 作为规划入口，并自行绑定 `planRoute`。普通审批工具无需配置规划路由。
 
 ## app.approvalStatus
 
@@ -118,11 +144,11 @@ if (state.status === 'running') {
 ## 宿主契约
 
 - `authorize(owner, input)` 核实申请人对资源的持续权限。`reviewer(who, input, { owner, decision, runId })` 核实审批人的业务权限。两者会重复调用，应无副作用。审批人与申请人必须同租户、不同用户。恢复时必须使用原审批人。业务层应重新校验原申请人的账号和资格。
-- `message` 仅限可信静态文本或根据已校验参数生成的脱敏摘要。摘要可见于申请人响应，最多 2048 字符。审批页应作为纯文本展示。含金额、收款方等关键字段时，须保证审批人看见完整且可信的交易内容。
+- `summary`（或别名 `message`）仅限可信静态文本或根据已校验参数生成的脱敏摘要。摘要可见于申请人响应，最多 2048 字符。审批页应作为纯文本展示。含金额、收款方等关键字段时，须保证审批人看见完整且可信的交易内容。
 - 审批参数须为可无损保存的 JSON，输入校验不能改变值。不要依赖自动填充默认值或类型转换。工具参数和审批内容保存在宿主提供的存储中，请根据业务敏感性设置访问、加密和保留策略。
 - `execute(input, ctx)` 获得 `principal`（原申请人）、`runId`、`idempotencyKey`、`signal` 和 `checkAccess()`。业务服务须原子校验资源归属、版本和资格，并按幂等键完成写入和回执记录。SDK 的执行权互斥不能替代下游事务。
-- `readReceipt(ctx)` 按同一幂等键返回 `{ status: 'completed', output }`、`{ status: 'failed' }` 或 `null`。仅在下游明确确认未成功且不会再提交时返回 `failed`，状态不明返回 `null`。成功回执与直接返回值均按 `output` 校验，异常或无效结果保持待核对。
-- 生产环境使用支持原子比较交换的持久化 [CheckpointStore](durable.md)，例如 [postgresCheckpointStore](postgres.md)。`approvals.name` 在同一租户内应唯一，升级工具语义时更新 `version` 并为历史单保留旧版本。没有审批宿主时，该工具拒绝直接调用。每轮只受理首个待审批调用，普通工具仍可能并发执行，所有有副作用的操作均应单独配置审批。
+- `readReceipt(ctx)`（或其别名 `approval.reconcile` / `reconcile`）按同一幂等键返回 `{ status: 'completed', output }`、`{ status: 'failed' }` 或 `null`。仅在下游明确确认未成功且不会再提交时返回 `failed`，状态不明返回 `null`。成功回执与直接返回值均按 `output` 校验，异常或无效结果保持待核对。
+- 生产环境使用支持原子比较交换的持久化 [CheckpointStore](durable.md)，例如 [postgresCheckpointStore](postgres.md)。`approvals.name` 在同一租户内应唯一，升级工具语义时更新 `version` 并为历史单保留旧版本。没有审批宿主时，`required` 返回 `false` 的工具按上述规则直接执行；`required` 为 `true`（或省略）的工具拒绝直接调用。每轮只受理首个待审批调用，普通工具仍可能并发执行，所有有副作用的操作均应单独配置审批。
 
 新接入的外部系统可使用[标准业务回执连接器](business-receipt-connector.md)，同时核对两项原单标识和业务对象绑定。参见[Go 与 Python 双实例归档流程](artifact-registry.md)。
 

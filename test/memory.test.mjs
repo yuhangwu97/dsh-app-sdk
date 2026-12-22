@@ -2,11 +2,15 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   AppError,
-  approvalCheckpoint,
   createMemory,
   memoryCheckpointStore,
-  memoryPrompt,
 } from '@yuhangwu97/dsh-app-sdk'
+import {
+  approvalCheckpoint,
+} from '@yuhangwu97/dsh-app-sdk/orchestration'
+import {
+  memoryPrompt,
+} from '@yuhangwu97/dsh-app-sdk/governance'
 
 const alice = { tenant: 'school', user: 'alice' }
 const bob = { tenant: 'school', user: 'bob' }

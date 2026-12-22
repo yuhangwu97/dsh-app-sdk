@@ -34,7 +34,7 @@ Pass an existing [tenant gateway](tenant-gateway.md) configured with `createTena
 
 ```ts
 import { createServer } from 'node:http'
-import { createHttpHandler } from '@yuhangwu97/dsh-app-sdk'
+import { createHttpHandler } from '@yuhangwu97/dsh-app-sdk/gateway'
 
 // gateway is your configured createTenantGateway<string> instance.
 const handler = createHttpHandler(gateway, {

@@ -27,7 +27,7 @@ const refund = tool({
   readReceipt: () => null,
 })
 
-const app = createApp({
+const app = await createApp({
   tenant: 'shop',
   authenticate: token => token === 'offline-demo' ? { tenant: 'shop', user: 'lin' } : null,
   knowledge: [{ id: 'returns', revision: '7', markdown: '退货期限为签收后七天。' }],

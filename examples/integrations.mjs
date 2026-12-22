@@ -1,11 +1,15 @@
 import {
   AppError,
-  createTenantGateway,
-  difyKnowledge,
   loadSkill,
   mcpTool,
   z,
 } from '@yuhangwu97/dsh-app-sdk'
+import {
+  createTenantGateway,
+} from '@yuhangwu97/dsh-app-sdk/gateway'
+import {
+  difyKnowledge,
+} from '@yuhangwu97/dsh-app-sdk/knowledge'
 
 const orderId = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/)
 

@@ -1,5 +1,6 @@
 // Local scripted inference only. These synthetic counts and prices are for testing.
-import { createTenantGateway, createTenantUsageMonitor } from '@yuhangwu97/dsh-app-sdk'
+import { createTenantGateway } from '@yuhangwu97/dsh-app-sdk/gateway'
+import { createTenantUsageMonitor } from '@yuhangwu97/dsh-app-sdk/governance'
 import { scripted } from '@yuhangwu97/dsh-app-sdk/testing'
 
 const monitor = createTenantUsageMonitor({

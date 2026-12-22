@@ -113,7 +113,7 @@ Business cards are available from v0.5.0. Import the factories from the [standal
 **Select public fields on the server.** In this [composed app](composed-app.en.md), the authorized `getOrder` tool returns `{ id, elapsed, period }`. The host supplies the application config and checks display access again using the current principal and order.
 
 ```ts
-const app = createApp({
+const app = await createApp({
   ...config, tools: [getOrder],
   cards: {
     getOrder: {

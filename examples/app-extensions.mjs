@@ -18,7 +18,7 @@ const extensions = await loadExtensions({
     client: { async callTool() { return { structuredContent: { daysSinceDelivery: 3 } } } },
   })],
 })
-const app = createApp({
+const app = await createApp({
   tenant: 'shop', ...extensions, requiredTools: ['lookup_order'],
   authenticate: token => token === 'demo' ? { tenant: 'shop', user: 'lin' } : null,
   knowledge: [{ id: 'returns', revision: '7', readers: ['lin'], markdown: '签收后七天内可申请退货。' }],

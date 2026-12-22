@@ -1,11 +1,9 @@
-import type { DeepSeekHarness } from '@deepseek-ai/dsh-sdk-client'
 import { createServer, type IncomingMessage } from 'node:http'
 import { once } from 'node:events'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { mkdtemp, rm, writeFile, access, mkdir, symlink, realpath } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { pipeline } from 'node:stream/promises'
 import { Readable } from 'node:stream'
@@ -13,7 +11,15 @@ import type { ReadableStream as WebReadableStream } from 'node:stream/web'
 import { AppError } from '../contracts/errors.js'
 import type { Context } from '../contracts/principal.js'
 import type { RunStatus } from '../contracts/trace.js'
-import { dshNotConfigured, isMissingDshDependency } from './dsh-dependencies.js'
+import {
+  SDK_MINIMAL_BUNDLE,
+  dshNotConfigured,
+  interactiveQuestionEntries,
+  isMissingDshDependency,
+  loadDshSdkClient,
+  resolveBundleDirFor,
+  type DshHarness,
+} from './dsh-adapter/index.js'
 import { eventWriter, publicTextStream } from './events.js'
 import { bindQuestions } from './questions.js'
 import { frames } from './script-frames.js'
@@ -60,18 +66,12 @@ async function patchFile(
   if (interactive) {
     // sdk-minimal omits both the service and the tool. Resolve only the versions
     // distributed by this Harness, independent of the caller's cwd and plugins.
-    const client = createRequire(import.meta.url).resolve('@deepseek-ai/dsh-sdk-client/package.json')
-    const harness = createRequire(createRequire(client).resolve('@deepseek-ai/dsh/package.json'))
-    const tool = harness.resolve('@deepseek-ai/dsh-tool-ask-user')
-    insert.push(
-      { id: 'user-questions', name: createRequire(tool).resolve('@deepseek-ai/dsh-user-questions') },
-      { id: 'tool-ask-user', name: tool },
-    )
+    insert.push(...interactiveQuestionEntries())
   }
   if (tools.length)
     insert.push({
       id: 'business-tools',
-      name: fileURLToPath(new URL('./bridge.js', import.meta.url)),
+      name: fileURLToPath(new URL('./dsh-adapter/bridge.js', import.meta.url)),
       config: { tools },
     })
   const bundles: Record<string, string> = Object.create(null)
@@ -85,19 +85,14 @@ async function patchFile(
         if (
           !/^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/.test(pkg) ||
           Object.hasOwn(bundles, pkg) ||
-          pkg === '@deepseek-ai/dsh-sdk-minimal' ||
+          pkg === SDK_MINIMAL_BUNDLE ||
           p.config
         )
           throw Error()
         const link = join(profile, 'node_modules', pkg)
         await mkdir(dirname(link), { recursive: true })
         await symlink(name, link, 'junction')
-        const { resolveBundleDir } = await import('@deepseek-ai/dsh-app-boot')
-        const client = createRequire(import.meta.url).resolve(
-          '@deepseek-ai/dsh-sdk-client/package.json',
-        )
-        const anchor = createRequire(client).resolve('@deepseek-ai/dsh/package.json')
-        const actual = resolveBundleDir('dsh', pkg, anchor, profile)
+        const actual = await resolveBundleDirFor(pkg, profile)
         if ((await realpath(actual)) !== (await realpath(name))) {
           // DSH checks its own installation first. A different copy may
           // exist there. Mount only an unambiguous self-insert by absolute
@@ -130,7 +125,7 @@ async function patchFile(
         name: 'dsh-profile-sdk-minimal',
         private: true,
         dependencies: bundles,
-        dsh: { profile: { bundles: ['@deepseek-ai/dsh-sdk-minimal', ...Object.keys(bundles)] } },
+        dsh: { profile: { bundles: [SDK_MINIMAL_BUNDLE, ...Object.keys(bundles)] } },
       }),
       { mode: 0o600 },
     )
@@ -307,11 +302,11 @@ export async function runOnce(
       else res.destroy()
     }
   })
-  let runtime: DeepSeekHarness | undefined
+  let runtime: DshHarness | undefined
   const root = await mkdtemp(join(tmpdir(), 'dsh-app-'))
   try {
     signal.throwIfAborted()
-    const { DeepSeekHarness } = await import('@deepseek-ai/dsh-sdk-client')
+    const { DeepSeekHarness } = await loadDshSdkClient()
     signal.throwIfAborted()
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')

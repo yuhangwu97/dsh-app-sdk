@@ -14,7 +14,7 @@ The SDK does not apply migrations on startup. The original `postgresSchema` and 
 4. Verify fresh reads, updates and deletes under the restricted roles. Enable the flag only after the migration commits. Include the same grants when provisioning new tenant roles.
 
 ```sh
-node --input-type=module -e "import { postgresKeywordIndex } from '@yuhangwu97/dsh-app-sdk'; process.stdout.write(postgresKeywordIndex)" > keyword-index.sql
+node --input-type=module -e "import { postgresKeywordIndex } from '@yuhangwu97/dsh-app-sdk/postgres'; process.stdout.write(postgresKeywordIndex)" > keyword-index.sql
 ```
 
 Append the reviewed grants to that file.

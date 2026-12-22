@@ -9,7 +9,7 @@ Use `difyKnowledge` or `ragflowKnowledge` in the Node.js host to search one exis
 Build the SDK from source. Save this example as `check-rag.mjs` in the repository root. Configure the four environment variables on the server, choose a known document and run `node check-rag.mjs`. The sample calls the retrieval service only. It prints identifiers and hashes, which can also be sensitive.
 
 ```js
-import { difyKnowledge, ragflowKnowledge, ragDocumentId } from '@yuhangwu97/dsh-app-sdk'
+import { difyKnowledge, ragflowKnowledge, ragDocumentId } from '@yuhangwu97/dsh-app-sdk/knowledge'
 
 function required(name) {
   const value = process.env[name]

@@ -4,12 +4,16 @@ import { randomInt, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import {
+  markdownKnowledge,
+} from '@yuhangwu97/dsh-app-sdk'
+import {
   createHttpHandler,
   createTenantGateway,
+} from '@yuhangwu97/dsh-app-sdk/gateway'
+import {
   importDocument,
-  markdownKnowledge,
-  postgresKnowledge,
-} from '@yuhangwu97/dsh-app-sdk'
+} from '@yuhangwu97/dsh-app-sdk/knowledge'
+import { postgresKnowledge } from '@yuhangwu97/dsh-app-sdk/postgres'
 import { docx } from '../fixtures/office.mjs'
 
 const { DSH_APP_BASE_URL: baseURL, DSH_APP_MODEL: name } = process.env

@@ -2,7 +2,7 @@
 
 ## 从市场下载一个示例项目
 
-从[插件市场](https://yuhangwu97.github.io/dsh-app-sdk/preview/plugins/)选择有安装来源的条目，再[生成示例项目](https://yuhangwu97.github.io/dsh-app-sdk/preview/connect/)。可选 Go、Python 和 Node.js。各语言客户端通过标准输入输出与本机的 Node.js 24.9+ 进程通信，无需 HTTP 网关或模型密钥。
+从[插件市场](https://yuhangwu97.github.io/dsh-app-sdk/preview/plugins/)选择有安装来源的条目，再[生成示例项目](https://yuhangwu97.github.io/dsh-app-sdk/preview/connect/)。可选 Go、Python 和 Node.js。各语言客户端通过标准输入输出与本机的 Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）进程通信，无需 HTTP 网关或模型密钥。
 
 1. 解压并审查插件来源、依赖、权限及参数。固定版本的样例可以执行 `npm run quickstart -- --trust --call`，自动安装依赖并执行第三方代码。只想发现工具时，去掉 `--call`。
 2. 需要分步预演时，运行 `npm ci --ignore-scripts` 和 `npm run preview`。若 GitHub 来源未固定提交，在 `npm run verify -- --trust SHA` 中将 SHA 替换为审查过的完整提交号。
@@ -17,7 +17,7 @@
 
 ## 先确认将要运行哪一份代码
 
-在[已安装 SDK 的项目](../../docs/distribution.md)中执行以下命令。示例使用 Node.js 24.9+ 和本地脚本模型，不需要 DeepSeek 密钥。
+在[已安装 SDK 的项目](../../docs/distribution.md)中执行以下命令。示例使用 Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）和本地脚本模型，不需要 DeepSeek 密钥。
 
 ```sh
 npx --no-install dsh-app plugins search dsh-units --github --json
@@ -54,7 +54,8 @@ npx --no-install dsh-app plugins call convert_unit '{"value":2,"from":"km","to":
 
 ```js
 import assert from 'node:assert/strict'
-import { loadPlugins, callPluginTool } from '@yuhangwu97/dsh-app-sdk'
+import { loadPlugins } from '@yuhangwu97/dsh-app-sdk/runtime'
+import { callPluginTool } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const plugins = await loadPlugins('./plugins.json')
 const units = plugins.filter(p => p.id === 'dsh-units')

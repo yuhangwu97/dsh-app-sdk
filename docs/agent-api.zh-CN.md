@@ -68,7 +68,7 @@ completed lookup_order
 
 ## Model
 
-从下列配置中选择一种。直接导入 SDK 时，宿主显式传入密钥，SDK 不会自动读取工作空间的环境变量。
+从下列配置中选择一种。直接导入 SDK 时，宿主显式传入密钥；也可以使用 `'deepseek'` 简写或省略 `model`，此时从宿主进程读取 `DEEPSEEK_API_KEY`。SDK 不会自动加载 `.env` 文件。
 
 | 配置 | 必填字段 | 可选字段与默认值 |
 | --- | --- | --- |
@@ -143,7 +143,8 @@ console.log(JSON.parse(json).status)
 `loadSkillSet(root: string | URL, names: readonly string[]) → Promise<readonly Skill[]>` 在本机可信目录中按顺序读取 1–8 份已审核的 `<name>/SKILL.md`，返回冻结数组。名称采用 NFKC 规范形式，须与目录和文件头一致，不可重复。拒绝路径跳转、链接、非法名称和无效文件，整组失败抛出 `INVALID_INPUT`。不自动扫描目录，不执行脚本，不增加工具权限。
 
 ```js
-import { loadSkillSet, createAgent } from '@yuhangwu97/dsh-app-sdk'
+import { createAgent } from '@yuhangwu97/dsh-app-sdk'
+import { loadSkillSet } from '@yuhangwu97/dsh-app-sdk/runtime'
 
 const skills = await loadSkillSet('./.dsh/skills', ['policy-review', 'review-plan'])
 const reviewer = createAgent({ skills, model })
@@ -211,7 +212,7 @@ const reviewer = createAgent({ skills, model })
 
 ## AppError
 
-捕获异常后优先判断 `error instanceof AppError` 并读取 `error.code`。以下片段替换首例的 `agent.run` 和后续打印语句，演示将客户端取消传给 SDK。
+`AppError` 是 `DshError` 的别名（`AppError === DshError`）；每个错误还提供 `hint`、`docUrl`、`retryable`、`status` 及可选的 `requestId` 与 `cause`，完整错误码见 [Errors](errors.md)。捕获异常后优先判断 `error instanceof DshError`（或 `AppError`）并读取 `error.code`。以下片段替换首例的 `agent.run` 和后续打印语句，演示将客户端取消传给 SDK。
 
 ```js
 import { AppError } from '@yuhangwu97/dsh-app-sdk'

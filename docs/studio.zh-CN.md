@@ -1,10 +1,10 @@
 # 应用市场与 Agent 编排
 
-从 9 个通用模板开始，在自由画布中配置执行路径。发布后可[打开员工网页、调用 API 或嵌入企业门户](publishing.zh-CN.md)。控制台随 `@yuhangwu97/dsh-app-sdk@0.8.0` 提供。安装后在本机运行，官网仅提供文档与下载。
+从 9 个通用模板开始，在自由画布中配置执行路径。发布后可[打开员工网页、调用 API 或嵌入企业门户](publishing.zh-CN.md)。自 `0.12.0` 起，控制台位于独立的 [`@yuhangwu97/dsh-app-studio`](studio-package.md) 包（`0.11.0` 及更早版本内置在 `@yuhangwu97/dsh-app-sdk`）。安装后在本机运行，官网仅提供文档与下载。
 
 ## 启动控制台
 
-使用 Node.js 24.9+。下载[企业工作空间 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip)，解压后进入含 `package.json` 的目录。
+使用 Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）。下载[企业工作空间 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip)，解压后进入含 `package.json` 的目录。
 
 ```sh
 npm install --ignore-scripts
@@ -13,12 +13,14 @@ npm run studio -- --port 18874 --app-port 18875
 
 需保留应用、知识文档和运行记录时，请使用[持久化部署向导](studio-deploy.zh-CN.md)。
 
-已有 Node.js 项目可以直接从 npm 安装 [SDK 0.8.0](distribution.md#中文说明)，无需生成工作空间。
+已有 Node.js 项目可以直接从 npm 安装核心 SDK 与 Studio 包（`0.12.0` 为发布候选，尚未发布到 npm，见 [Studio 包](studio-package.md)；正式发布版本请让两个包保持同一精确版本），无需生成工作空间。
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.8.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 @yuhangwu97/dsh-app-studio@0.12.0
 npx --no-install dsh-app console --studio --port 18874 --app-port 18875
 ```
+
+`dsh-app console` 需要 `@yuhangwu97/dsh-app-studio`，缺少时 CLI 会返回 `NOT_CONFIGURED` 安装提示。已发布的 `0.11.0` 仍将控制台内置在 `@yuhangwu97/dsh-app-sdk@0.11.0` 中。
 
 打开 `http://127.0.0.1:18874/#market`，选择示例租户 A 和管理员。端口冲突时省略对应参数，终端会打印管理地址 `origin` 和应用地址 `publishOrigin`。演示使用合成数据，无需模型密钥，进程停止后清空。不要输入真实资料或对外开放端口。工作空间的 `npm start` 单独启动员工界面，两边的用户和应用没有自动绑定。
 
@@ -77,7 +79,8 @@ npx --no-install dsh-app console --studio --port 18874 --app-port 18875
 以下示例可在已安装 SDK 的空目录保存为 `expense.mjs` 后用 `node expense.mjs` 运行。使用内存存储，独立于上述浏览器进程。
 
 ```js
-import { createEnterpriseConsole, memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-studio'
 
 const tenant = 'east'
 const who = { tenant, user: 'lin' }

@@ -9,13 +9,13 @@ import { once } from 'node:events'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { create as tar } from 'tar'
+import { loadPlugins } from '@yuhangwu97/dsh-app-sdk/runtime'
 import {
   checkPluginBatch,
   installCommunityPlugin,
-  loadPlugins,
   callPluginTool,
   searchPluginDirectory,
-} from '@yuhangwu97/dsh-app-sdk'
+} from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const execute = promisify(execFile)
 const cli = resolve('dist/cli.js')

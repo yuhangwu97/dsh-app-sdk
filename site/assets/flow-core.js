@@ -128,7 +128,8 @@ export function exportCode(graph) {
     ({ name, deps, spec }) =>
       `  .node(${literal(name)}, ${literal(deps)}, step(${literal(spec)}, textKnowledge))`,
   )
-  return `import { dag, textKnowledge } from '@yuhangwu97/dsh-app-sdk'
+  return `import { textKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { dag } from '@yuhangwu97/dsh-app-sdk/orchestration'
 
 ${step.toString()}
 

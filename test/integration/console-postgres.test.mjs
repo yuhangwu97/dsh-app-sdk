@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createEnterpriseConsole } from '../../dist/tooling/console/console.js'
+import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-studio'
 import { postgresCheckpointStore } from '../../dist/knowledge/adapters/postgres.js'
 import { withDatabase } from './database.mjs'
 

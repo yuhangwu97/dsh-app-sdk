@@ -7,7 +7,8 @@ Run `npm run build` and `node examples/service-team.mjs`. A customer asks about 
 Use a graph when the host knows which steps must run. A team lets a supervisor model decide when to call the `delegate` tool. Assign each specialist its own model settings, allowed tools and trusted plugins. This example assumes the host supplies `model`, `lookup`, `sessionStore` and `canReadOrder`. The lookup must enforce its own access rules for the exact resource.
 
 ```ts
-import { createAgentTeam, createMemory, createTenantGateway } from '@yuhangwu97/dsh-app-sdk'
+import { createAgentTeam, createMemory } from '@yuhangwu97/dsh-app-sdk'
+import { createTenantGateway } from '@yuhangwu97/dsh-app-sdk/gateway'
 
 const team = createAgentTeam({
   supervisor: { model },

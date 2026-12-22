@@ -5,7 +5,8 @@
 Use a trusted service to derive the accounting period, department, user, application and unique request ID. Keep the ledger, snapshots, model endpoints and rates server-side. Budget values are integer millionths in a single currency. Rates are currency units per million tokens with at most six decimal places. The following local example uses invented rates.
 
 ```ts
-import { createBudget, createBudgetRouter, memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { createBudget, createBudgetRouter } from '@yuhangwu97/dsh-app-sdk/governance'
 
 const budget = createBudget({
   tenant: 'school', period: '2026-12', ceiling: 1000,

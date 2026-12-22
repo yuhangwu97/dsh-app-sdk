@@ -6,7 +6,7 @@
 
 ## 五分钟跑通办公示例
 
-使用 Node.js 24.9+，确保目标目录 `travel-agent` 尚未创建。脚手架会创建目录并附带与 CLI 版本一致的 SDK 压缩包。
+使用 Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+），确保目标目录 `travel-agent` 尚未创建。脚手架会创建目录并附带与 CLI 版本一致的 SDK 压缩包。
 
 ```sh
 npx --package=@yuhangwu97/dsh-app-sdk@0.8.0 dsh-app init office ./travel-agent
@@ -16,7 +16,7 @@ npm start
 npm start -- --reject
 ```
 
-[下载办公智能体 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip) · [SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip.sha256)。使用 Node.js 24.9+，解压后进入 `dsh-office`，运行 `npm install --ignore-scripts` 和 `npm start`。该 ZIP 随站点更新，固定版本请使用上面的命令。
+[下载办公智能体 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip) · [SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip.sha256)。使用 Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+），解压后进入 `dsh-office`，运行 `npm install --ignore-scripts` 和 `npm start`。该 ZIP 随站点更新，固定版本请使用上面的命令。
 
 员工申请出差，助手先查假期、预算和库存，再申请预留两个转接头。仓管同意后可用库存从 12 变为 10，生成回执 `RES-001`。第二次启动创建独立数据，拒绝后仍为 12。该示例通过本机回环 HTTP 调用模拟企业网关，使用脚本模型，无需模型密钥。
 
@@ -65,7 +65,7 @@ await app.listen(4321)
 
 ## businessTools
 
-已有 HR、ERP、WMS 各用不同路径或字段时，直接把操作对象传给预设的 `business`，或通过 `businessTools` 得到工具数组传入原有 `createApp({ ...config, tools })`。两种方式选择一种即可。示例中 `hrToken`、权限函数及 `warehouse.lookup` 是宿主已有的服务。
+已有 HR、ERP、WMS 各用不同路径或字段时，直接把操作对象传给预设的 `business`，或通过 `businessTools` 得到工具数组传入原有 `await createApp({ ...config, tools })`。两种方式选择一种即可。示例中 `hrToken`、权限函数及 `warehouse.lookup` 是宿主已有的服务。
 
 ```ts
 import { businessHttp, businessTools } from '@yuhangwu97/dsh-app-sdk/app'

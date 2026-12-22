@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createTenantGateway, markdownKnowledge, syncKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { createTenantGateway } from '@yuhangwu97/dsh-app-sdk/gateway'
+import { syncKnowledge } from '@yuhangwu97/dsh-app-sdk/knowledge'
 import { startDemoServer } from '../examples/server.mjs'
 
 const item = { op: 'upsert', id: 'manual', markdown: 'internal note' }

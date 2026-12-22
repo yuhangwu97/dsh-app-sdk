@@ -5,7 +5,8 @@ import { execFile } from 'node:child_process'
 import { lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { promisify } from 'node:util'
-import { AppError, callPluginTool, loadDshPlugin } from '@yuhangwu97/dsh-app-sdk'
+import { AppError, loadDshPlugin } from '@yuhangwu97/dsh-app-sdk'
+import { callPluginTool } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const run = promisify(execFile)
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')

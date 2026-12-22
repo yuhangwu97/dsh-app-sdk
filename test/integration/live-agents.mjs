@@ -5,14 +5,16 @@ import { once } from 'node:events'
 import { createServer } from 'node:http'
 import {
   createAgentTeam,
-  createHttpHandler,
   createMemory,
-  createTenantGateway,
   memoryCheckpointStore,
-  postgresCheckpointStore,
   tool,
   z,
 } from '@yuhangwu97/dsh-app-sdk'
+import {
+  createHttpHandler,
+  createTenantGateway,
+} from '@yuhangwu97/dsh-app-sdk/gateway'
+import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
 
 const { DSH_APP_BASE_URL: baseURL, DSH_APP_MODEL: name } = process.env
 if (!baseURL || !name || !['localhost', '127.0.0.1', '[::1]'].includes(new URL(baseURL).hostname))

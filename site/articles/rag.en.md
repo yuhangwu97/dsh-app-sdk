@@ -21,7 +21,7 @@ The existing platform continues to ingest, split and rank documents. The SDK rea
 Run this function in the Node.js host. Supply trusted configuration and an `acl` object that checks current permissions. Use the returned adapter as the tenant's `knowledge` setting. Each instance binds one tenant to one dataset.
 
 ```js
-import { difyKnowledge, ragflowKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { difyKnowledge, ragflowKnowledge } from '@yuhangwu97/dsh-app-sdk/knowledge'
 
 function connectPolicy(config, acl) {
   const { provider, tenant, baseURL, apiKey, datasetId } = config
@@ -72,7 +72,7 @@ Ranking changes can push an unchanged source out of the result set. Implement `r
 
 ## Reproduce the checks locally
 
-From the repository root, use Node.js 24.9+ and run the following without model credentials or customer data.
+From the repository root, use Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) and run the following without model credentials or customer data.
 
 ```sh
 npm ci --ignore-scripts

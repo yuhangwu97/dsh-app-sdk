@@ -6,7 +6,7 @@ For multiple capabilities in one request, see [composed applications](composed-a
 
 [中文接入步骤](#中文接入步骤) · [Gateway protocol](http.md) · [Versions](client-compatibility.md) · [Approvals](durable.md)
 
-**Available in `@yuhangwu97/dsh-app-sdk@0.2.0`+ and Go `clients/go/v0.2.0`+.** Use Node.js 24.9+. To try the offline browser demo from a repository checkout, build locally first:
+**Available in `@yuhangwu97/dsh-app-sdk@0.2.0`+ and Go `clients/go/v0.2.0`+.** Use Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+). To try the offline browser demo from a repository checkout, build locally first:
 
 ```sh
 npm ci --ignore-scripts
@@ -22,9 +22,11 @@ Open the printed loopback URL. This offline example serves one synthetic course 
 import { createServer } from 'node:http'
 import { createApp } from '@yuhangwu97/dsh-app-sdk/app'
 
-const app = createApp({ mode: 'ask', tenant, authenticate, model, knowledge })
+const app = await createApp({ mode: 'ask', tenant, authenticate, model, knowledge })
 const { text, citations } = await app.run(session, question)
 ```
+
+`createApp` is async: call `await createApp(...)`. It resolves to a unified `DshApp` with `handler`, `run`, `generate`, `stream`, `streamText`, `approvalStatus`, `resume`, `listen` and `close`. Single-operation modes serve `run` and `handler`; `generate`, `stream`, `streamText`, `approvalStatus` and `resume` reject with `NOT_CONFIGURED`. See [Migrating from 0.12 to 1.0](migration-0.12-to-1.0.md).
 
 To expose the same instance as an HTTP service, mount `createServer(app.handler).listen(8787, '127.0.0.1')` at startup. A request should use **one** path, either the in-process method or HTTP. Define the app once so concurrency, quota and audit are shared. The app owns no global server, worker pool or background refresh.
 
@@ -99,7 +101,7 @@ The optional adapter is structurally compatible with `ChatTransport<UIMessage>` 
 ```ts
 import { createApp, z } from '@yuhangwu97/dsh-app-sdk/app'
 
-const orders = createApp({
+const orders = await createApp({
   mode: 'lookup', tenant, authenticate, model,
   lookup: {
     name: 'order', description: '按订单编号查询可退天数',
@@ -118,10 +120,10 @@ const reply = await orders.run(session, '订单 A41 还能退吗？')
 ```ts
 import { createApp, createMemory } from '@yuhangwu97/dsh-app-sdk/app'
 
-const handbook = createApp({ mode: 'ask', tenant, authenticate, model, knowledge })
+const handbook = await createApp({ mode: 'ask', tenant, authenticate, model, knowledge })
 const answer = await handbook.run(session, '退课申请何时截止？', { query: '退课', signal })
 
-const chat = createApp({
+const chat = await createApp({
   mode: 'chat', tenant, authenticate, model,
   memory: createMemory({ store, maxTurns: 6 }),
   retain: redactBeforeSaving,

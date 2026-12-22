@@ -28,7 +28,7 @@ The [server entry point](../examples/templates/enterprise.mjs) builds an in-memo
 
 Once connected, the task cards follow the chapter order, three at a time. Put common topics first. Selecting a card sends its title to `/v1/search`. This looks up a policy without registering a visitor or booking a space.
 
-For custom icons and hints, add the following properties inside the `shortcuts` object in [web/workspace.jsx](../apps/enterprise-web/workspace.jsx).
+For custom icons and hints, add the following properties inside the `shortcuts` object in [web/workspace.jsx](../studio/enterprise-web/workspace.jsx).
 
 ```js
 'Visitor registration': ['user', 'Find the desk and required ID'],
@@ -39,10 +39,10 @@ Keys must match directory titles exactly. Other titles get a generic icon and hi
 
 | Change | Edit |
 | --- | --- |
-| Sidebar brand, welcome text, answers and citations | `brand`, `intro`, `Result` and `Citation` in [web/workbench.jsx](../apps/enterprise-web/workbench.jsx) |
-| Logo, illustration, shortcuts and context panel | `Mark`, `Visual`, `Tasks` and `Context` in [web/workspace.jsx](../apps/enterprise-web/workspace.jsx) |
-| Color and layout | `:root`, `.brand`, `.new` and `.composer` in [web/theme.css](../apps/enterprise-web/theme.css). Try `#0f766e` for `--accent` and adjust gradients separately |
-| Browser title | Update both `title` in [web/index.html](../apps/enterprise-web/index.html) and `DSH_CLIENT_TITLE` in [web/build.mjs](../apps/enterprise-web/build.mjs) |
+| Sidebar brand, welcome text, answers and citations | `brand`, `intro`, `Result` and `Citation` in [web/workbench.jsx](../studio/enterprise-web/workbench.jsx) |
+| Logo, illustration, shortcuts and context panel | `Mark`, `Visual`, `Tasks` and `Context` in [web/workspace.jsx](../studio/enterprise-web/workspace.jsx) |
+| Color and layout | `:root`, `.brand`, `.new` and `.composer` in [web/theme.css](../studio/enterprise-web/theme.css). Try `#0f766e` for `--accent` and adjust gradients separately |
+| Browser title | Update both `title` in [web/index.html](../studio/enterprise-web/index.html) and `DSH_CLIENT_TITLE` in [web/build.mjs](../studio/enterprise-web/build.mjs) |
 
 Run these commands from the project root. Install frontend dependencies only on first use or when they change.
 

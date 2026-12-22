@@ -1,4 +1,6 @@
-import { loadApprovedPlugins, loadDshPlugin, loadSkillSet, openApiGetTool, z } from '@yuhangwu97/dsh-app-sdk'
+import { loadDshPlugin, z } from '@yuhangwu97/dsh-app-sdk'
+import { loadApprovedPlugins, loadSkillSet } from '@yuhangwu97/dsh-app-sdk/runtime'
+import { openApiGetTool } from '@yuhangwu97/dsh-app-sdk/connectors'
 
 // Replace this one-record grant with an authoritative per-user policy before adding users.
 function ticketTool(principal, env) {

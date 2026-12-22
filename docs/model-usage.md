@@ -48,7 +48,7 @@ check later blocks delivery. The observer is best-effort and the SDK does not aw
 Use a separate durable audit mechanism for business decisions.
 
 ```js
-import { estimateTokenCost } from '@yuhangwu97/dsh-app-sdk'
+import { estimateTokenCost } from '@yuhangwu97/dsh-app-sdk/governance'
 
 // Example rates in one currency per million tokens, supplied by the application.
 const rates = { inputPerMillion: 2, cachedInputPerMillion: 1, outputPerMillion: 4 }
@@ -68,7 +68,7 @@ Run `node examples/usage-monitor.mjs` after building the SDK. The
 model, crosses a token threshold once and exports the counters.
 
 ```js
-import { createTenantUsageMonitor } from '@yuhangwu97/dsh-app-sdk'
+import { createTenantUsageMonitor } from '@yuhangwu97/dsh-app-sdk/governance'
 
 const monitor = createTenantUsageMonitor({
   rates: { inputPerMillion: 2, outputPerMillion: 4 },

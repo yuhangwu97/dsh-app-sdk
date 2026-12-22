@@ -9,7 +9,7 @@ Use this adapter in a trusted Node.js backend with an authorization server that 
 The following example requires a server-managed directory and an existing knowledge index. Resolve membership using the verified issuer, subject and calling application. Reject disabled users, suspended memberships and ambiguous tenant selection. Only the host chooses the tenant, operation policy, document readers and source.
 
 ```ts
-import { createTenantGateway, oauthIntrospection } from '@yuhangwu97/dsh-app-sdk'
+import { createTenantGateway, oauthIntrospection } from '@yuhangwu97/dsh-app-sdk/gateway'
 
 const authenticateForOperation = oauthIntrospection({
   endpoint: 'https://login.example.org/oauth/introspect',

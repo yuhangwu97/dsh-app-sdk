@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
-import { documentToMarkdown, importDocument, markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { documentToMarkdown, importDocument } from '@yuhangwu97/dsh-app-sdk/knowledge'
 import { docx, xlsx } from './fixtures/office.mjs'
 
 const invalid = { code: 'INVALID_INPUT' }

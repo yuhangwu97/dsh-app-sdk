@@ -1,14 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  createTenantGateway,
-  createTenantQuota,
   memoryCheckpointStore,
   textKnowledge,
   tool,
   z,
-  createHttpHandler,
 } from '@yuhangwu97/dsh-app-sdk'
+import {
+  createTenantGateway,
+  createHttpHandler,
+} from '@yuhangwu97/dsh-app-sdk/gateway'
+import {
+  createTenantQuota,
+} from '@yuhangwu97/dsh-app-sdk/governance'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 

@@ -17,11 +17,11 @@ The handler enforces four hard boundaries at ingress: exact paths with no query 
 
 | Capability | TypeScript host | [Go SDK](../../clients/go/README.md) | [Python SDK](../../clients/python/README.md) | [OpenAPI 3.1](../../docs/openapi.json) |
 | --- | --- | --- | --- | --- |
-| In-process runtime (zero ext. deps) | `tool` / `createAgent` / `askKnowledge` / `durableWorkflow` | `NewTool` / `NewAgent` / `AskKnowledge` / `NewDurableWorkflow` / `StartDSHBridge` | `tool` / `create_agent` / `ask_knowledge` / `durable_workflow` / `DSHBridgeServer` | N/A (gateway wire spec) |
+| In-process runtime (zero ext. deps) | `tool` / `createAgent` / `askKnowledge` / `workflow` (durable mode) | `NewTool` / `NewAgent` / `AskKnowledge` / `NewDurableWorkflow` / `StartDSHBridge` | `tool` / `create_agent` / `ask_knowledge` / `durable_workflow` / `DSHBridgeServer` | N/A (gateway wire spec) |
 | Six gateway ops | Hosts & in-process APIs | `Run`, `Chat`, `Team`, `Search`, `Ask`, `Sync` | Sync `Client` + zero-dep `AsyncDshClient` | Full `POST` request/response schemas |
 | SSE progress & post-200 errors | Emits `status`, `heartbeat`, `response`, `error` | `ProgressFunc` + `readEvents` | Sync/async `on_event` callback | Documented terminal event contract |
 | 409 partial sync receipts | `reportPartial: true` + `SyncConflictError` | `ReportPartial: true` + `AsSyncConflict` | `report_partial=True` + `SyncConflictError` | `SyncConflict` response schema |
-| Local & durable workflows | `dag()` + [`durableWorkflow`](../../docs/durable.md) | `Workflow` + `Parallel` + `NewDurableWorkflow` | `Workflow` / `AsyncWorkflow.parallel` + `durable_workflow` | Caller-owned orchestration |
+| Local & durable workflows | [`workflow({ durable })`](../../docs/workflow.md) + `dag()` (low-level [`durableWorkflow`](../../docs/durable.md)) | `Workflow` + `Parallel` + `NewDurableWorkflow` | `Workflow` / `AsyncWorkflow.parallel` + `durable_workflow` | Caller-owned orchestration |
 | Probes & correlation | `/healthz`, `/readyz`, `/metrics`, `X-Request-Id` | `Healthz`, `Readyz`, `Metrics`, `WithRequestID` | `healthz`, `readyz`, `metrics`, `request_id` | Standard headers & error codes |
 
 In in-process mode, both Go ([`clients/go/durable.go`](../../clients/go/durable.go)) and Python ([`clients/python/dsh_app_sdk/durable.py`](../../clients/python/dsh_app_sdk/durable.py)) natively run durable approval workflows with CAS checkpoints, SHA-256 plan digests, historical approval rechecks, and `reconcileOnError` receipt lookup. In shared gateway mode, cross-service PostgreSQL checkpoints and model credentials stay centralized on the gateway host while caller processes use stateless `Workflow` / `Parallel` orchestration.

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { durableWorkflow, memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { durableWorkflow } from '@yuhangwu97/dsh-app-sdk/orchestration'
 
 const owner = { tenant: 'shop', user: 'lin' }
 const reviewer = { tenant: 'shop', user: 'manager' }

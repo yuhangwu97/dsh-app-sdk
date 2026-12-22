@@ -1,4 +1,5 @@
-import { markdownKnowledge, syncKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { syncKnowledge } from '@yuhangwu97/dsh-app-sdk/knowledge'
 
 const index = markdownKnowledge()
 const source = { tenant: 'school', source: 'course-wiki' }

@@ -9,7 +9,8 @@ Run `npm run build` and `node examples/sync.mjs` in the checkout for an offline 
 ## Preview, apply and replace
 
 ```js
-import { markdownKnowledge, syncKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { syncKnowledge } from '@yuhangwu97/dsh-app-sdk/knowledge'
 
 const index = markdownKnowledge()
 const scope = { tenant: 'school', source: 'course-wiki' }

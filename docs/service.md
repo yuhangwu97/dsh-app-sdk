@@ -4,7 +4,7 @@ Give an existing product a read-only search endpoint. Lin can read the return po
 
 ## 1. Install in an empty directory
 
-Use Node.js 24.9+ and npm. Skip the first command in an existing project. For offline archives and SHA-256 checksums, see [distribution](distribution.md).
+Use Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) and npm. Skip the first command in an existing project. For offline archives and SHA-256 checksums, see [distribution](distribution.md).
 
 ```sh
 npm init -y
@@ -17,7 +17,8 @@ Create `server.mjs` in the same directory. The two public session identifiers ar
 
 ```js
 import { createServer } from 'node:http'
-import { createHttpHandler, createTenantGateway, markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { createHttpHandler, createTenantGateway } from '@yuhangwu97/dsh-app-sdk/gateway'
 
 const sessions = new Map([
   ['local-lin', { tenant: 'shop', user: 'lin' }],

@@ -25,7 +25,7 @@ Click an underlined request ID to inspect the matching run. Older IDs remain ava
 For a custom Node.js backend, use an existing [EnterpriseConsole](studio.md#createenterpriseconsole) named `instance`, its tenant's checkpoint `store`, and your live authorization service `grants`. Obtain `admin` and `checkAdminSession` from a trusted server session. The guard must throw if the session is no longer valid.
 
 ```js
-import { createStudioScheduler } from '@yuhangwu97/dsh-app-sdk'
+import { createStudioScheduler } from '@yuhangwu97/dsh-app-studio'
 
 const scheduler = createStudioScheduler({
   console: instance,

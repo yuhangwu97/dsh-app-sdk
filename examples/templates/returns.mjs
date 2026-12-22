@@ -1,4 +1,5 @@
-import { durableWorkflow, memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { durableWorkflow } from '@yuhangwu97/dsh-app-sdk/orchestration'
 
 // Keep request identity, permissions, current order state and receipts on the server.
 // submit must check the original revision and record its idempotency key atomically.

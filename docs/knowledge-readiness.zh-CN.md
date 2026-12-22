@@ -6,7 +6,7 @@
 dsh-app diagnose knowledge-access --config /secure/access.json --json
 ```
 
-在 `/secure/access.json` 中放入实际的 Studio `knowledgeSources` 配置和核验案例。文件包含上游密钥、成员和查询，应限制为当前用户可读写，例如权限 `0600`。示例使用占位值展示 Dify 数据集和 RAGFlow 文档授权。
+自 0.12.0 起，`dsh-app diagnose` 需要安装 [`@yuhangwu97/dsh-app-studio`](studio-package.md)。在 `/secure/access.json` 中放入实际的 Studio `knowledgeSources` 配置和核验案例。文件包含上游密钥、成员和查询，应限制为当前用户可读写，例如权限 `0600`。示例使用占位值展示 Dify 数据集和 RAGFlow 文档授权。
 
 ```json
 {

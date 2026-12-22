@@ -2,7 +2,7 @@
 
 [中文说明](#中文说明) · [Tested catalog](plugin-catalog.md) · [Compatibility reports](plugin-compatibility.md)
 
-Run the commands below in an npm project with the [SDK installed](node-api.md#use-it-in-an-existing-service). Use [community search and automatic tool discovery](community.md) for npm and GitHub sources. This page covers the viewer, local snapshots, manual manifests and plugin development.
+Run the commands below in an npm project with the [SDK installed](node-api.md#use-it-in-an-existing-service). For plugin-author and CI verification, see [Plugin kit](plugin-kit.md) (`dsh-plugin test|report|badge|matrix`). Use [community search and automatic tool discovery](community.md) for npm and GitHub sources. This page covers the viewer, local snapshots, manual manifests and plugin development.
 
 ## Browse plugins offline
 
@@ -38,7 +38,7 @@ npx --no-install dsh-app plugins search decimal --local
 ```
 
 ```js
-import { searchPluginMarket } from '@yuhangwu97/dsh-app-sdk'
+import { searchPluginMarket } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const page = await searchPluginMarket('./index.json', 'decimal', 10)
 console.log(page.indexed, page.total, page.matches)

@@ -1,8 +1,14 @@
 // Production, one tenant per deployment. Secrets are mounted at runtime only.
 // For a live directory, replace client.resolveUser and allow with current host lookups.
+import { z, AppError } from '@yuhangwu97/dsh-app-sdk'
 import {
-  z, AppError, createEnterpriseSso, createSharedEnterpriseSso, createStudioBudget, createModelGateway, parseStudioConnectorSettings, parseStudioKnowledgeSettings,
-} from '@yuhangwu97/dsh-app-sdk'
+  createEnterpriseSso,
+  createSharedEnterpriseSso,
+  createStudioBudget,
+  createModelGateway,
+  parseStudioConnectorSettings,
+  parseStudioKnowledgeSettings,
+} from '@yuhangwu97/dsh-app-studio'
 
 function invalid() { throw new AppError('INVALID_INPUT') }
 function entries(value) {

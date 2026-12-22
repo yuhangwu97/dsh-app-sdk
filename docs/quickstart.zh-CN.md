@@ -11,7 +11,7 @@
 
 只需连接已有网关时，在前端项目执行 `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.8.0/yuhangwu97-dsh-app-client-0.8.0.tgz`，然后按[独立客户端示例](light-client.md)调用。下面演示在服务端安装完整 SDK。
 
-准备 Node.js 24.9+，在已有 npm 项目中执行以下命令。在空目录试用时先运行 `npm init -y`。
+准备 **Node.js 22+**，在已有 npm 项目中执行以下命令（下方演示与 Agent 使用 DSH 运行时，需要 **Node.js 24.9+**，推荐）。在空目录试用时先运行 `npm init -y`。
 
 ```sh
 npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.8.0
@@ -41,7 +41,7 @@ npm start
 
 ## 从源码运行订单助手
 
-使用 Node.js 24.9+，在 [v0.8.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.8.0)根目录执行。示例使用合成订单和离线模型，无需模型密钥、数据库或 Docker。
+使用 Node.js 24.9+，在 [v0.8.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.8.0)根目录执行（脚本模型使用 DSH 运行时；核心 SDK 本身支持 Node.js 22+）。示例使用合成订单和离线模型，无需模型密钥、数据库或 Docker。
 
 ```sh
 npm ci --ignore-scripts
@@ -61,7 +61,7 @@ node examples/composed.mjs --structured
 
 ## 创建企业工作台
 
-准备 **Node.js 24.9 或更高版本**、npm 和约 1 GB 可用空间。首次安装依赖需要访问 npm 仓库。运行 `node -v` 和 `npm -v` 确认当前终端能找到它们。
+准备 **Node.js 24.9 或更高版本**（工作台演示使用 DSH 运行时，需要该版本；核心 SDK 支持 Node.js 22+）、npm 和约 1 GB 可用空间。首次安装依赖需要访问 npm 仓库。运行 `node -v` 和 `npm -v` 确认当前终端能找到它们。
 
 1. [下载工作空间 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip)，解压后找到同时包含 `app.mjs`、`handbook.md` 和 `package.json` 的目录。
 2. 在该目录打开终端，运行下方命令。ZIP 已有编译好的前端和本地 SDK 归档，保留 `dsh-app-sdk-*.tgz`。无需再执行 `init`。
@@ -153,7 +153,8 @@ npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.8.0
 只需要检索能力时，将下方代码保存为 `demo.mjs`，运行 `node demo.mjs`。终端应打印 7 天退货条款。[Node.js 接口指南](node-api.zh-CN.md)
 
 ```js
-import { markdownKnowledge, syncKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { syncKnowledge } from '@yuhangwu97/dsh-app-sdk/knowledge'
 
 const index = markdownKnowledge()
 await syncKnowledge(index, {
@@ -171,7 +172,7 @@ console.log(hits[0].text)
 
 ## 从应用模板开始
 
-已在父项目安装 0.8.0 SDK 后，可用 CLI 创建企业工作台。目标目录必须尚不存在。
+已在父项目安装 SDK，并于 0.12.0 起同时安装 [`@yuhangwu97/dsh-app-studio`](studio-package.md) 后，可用 CLI 创建企业工作台。目标目录必须尚不存在。
 
 ```sh
 npx --no-install dsh-app init enterprise my-service

@@ -6,7 +6,7 @@ const live = process.env.USE_DEEPSEEK === '1'
 const apiKey = process.env.DEEPSEEK_API_KEY ?? ''
 if (live && !apiKey?.trim()) throw Error('Set DEEPSEEK_API_KEY on the server')
 
-const app = createApp({
+const app = await createApp({
   tenant: 'demo',
   authenticate: session => session === 'local-demo' ? { tenant: 'demo', user: 'reader' } : null,
   model: live ? { apiKey } : { script: scripted('春风推开窗，桃花落在书页上。') },

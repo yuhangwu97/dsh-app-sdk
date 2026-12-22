@@ -4,10 +4,12 @@ import { randomInt } from 'node:crypto'
 import {
   createAgent,
   markdownKnowledge,
-  createTenantGateway,
   tool,
   z,
 } from '@yuhangwu97/dsh-app-sdk'
+import {
+  createTenantGateway,
+} from '@yuhangwu97/dsh-app-sdk/gateway'
 
 const official = process.argv.includes('--official')
 const url = official ? undefined : process.env.DSH_APP_BASE_URL

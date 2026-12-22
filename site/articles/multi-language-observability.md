@@ -17,11 +17,11 @@
 
 | 能力维度 | TypeScript 宿主 | [Go SDK](../../clients/go/README.md) | [Python SDK](../../clients/python/README.md) | [OpenAPI 3.1](../../docs/openapi.json) |
 | --- | --- | --- | --- | --- |
-| 进程内原生运行时（零外部依赖） | `tool` / `createAgent` / `askKnowledge` / `durableWorkflow` | `NewTool` / `NewAgent` / `AskKnowledge` / `NewDurableWorkflow` / `StartDSHBridge` | `tool` / `create_agent` / `ask_knowledge` / `durable_workflow` / `DSHBridgeServer` | 不适用（仅网关契约） |
+| 进程内原生运行时（零外部依赖） | `tool` / `createAgent` / `askKnowledge` / `workflow`（持久化模式） | `NewTool` / `NewAgent` / `AskKnowledge` / `NewDurableWorkflow` / `StartDSHBridge` | `tool` / `create_agent` / `ask_knowledge` / `durable_workflow` / `DSHBridgeServer` | 不适用（仅网关契约） |
 | 6 条网关路由 | 宿主托管与直调 | `Run`/`Chat`/`Team`/`Search`/`Ask`/`Sync` | 同步 `Client` + 零依赖 `AsyncDshClient` | 6 条 `POST` 完整 Schema |
 | SSE 进度与流内错误 | `status`/`heartbeat`/`response`/`error` | `ProgressFunc` + `readEvents` | 同步/异步 `on_event` 回调 | 明确定义流内终态帧语义 |
 | 409 部分同步回执 | `reportPartial: true` + `SyncConflictError` | `ReportPartial: true` + `AsSyncConflict` | `report_partial=True` + `SyncConflictError` | `SyncConflict` 响应模型 |
-| 并发与持久化工作流 | `dag()` + [`durableWorkflow`](../../docs/durable.md) | `Workflow` + `Parallel` + `NewDurableWorkflow` | `Workflow` / `AsyncWorkflow.parallel` + `durable_workflow` | 业务侧自行编排 |
+| 并发与持久化工作流 | [`workflow({ durable })`](../../docs/workflow.md) + `dag()`（低层 [`durableWorkflow`](../../docs/durable.md)） | `Workflow` + `Parallel` + `NewDurableWorkflow` | `Workflow` / `AsyncWorkflow.parallel` + `durable_workflow` | 业务侧自行编排 |
 | 探针与请求关联 | `/healthz` `/readyz` `/metrics` + `X-Request-Id` | `Healthz`/`Readyz`/`Metrics` + `WithRequestID` | `healthz`/`readyz`/`metrics` + `request_id` | 标准头与错误码映射 |
 
 在进程内模式下，Go（[`clients/go/durable.go`](../../clients/go/durable.go)）与 Python（[`clients/python/dsh_app_sdk/durable.py`](../../clients/python/dsh_app_sdk/durable.py)）均原生支持带 CAS 检查点、SHA-256 计划摘要、历史审批复核与 `reconcileOnError` 回执对账的持久化工作流；接入共享 HTTP 网关时，跨服务共享的 PostgreSQL 检查点与模型凭据则集中在网关宿主侧，调用方通过轻量 `Workflow` / `Parallel` 编排无状态步骤。

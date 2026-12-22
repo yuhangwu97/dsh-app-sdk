@@ -4,7 +4,7 @@ Use the [v0.8.0 refund example](https://github.com/yuhangwu97/dsh-app-sdk/tree/v
 
 ## Run locally
 
-From the repository root with Node.js 24.9+, run the following commands. This loopback demo runs DeepSeek Harness with a scripted model, synthetic identities, orders and a simulated ledger. It requires no API key and moves no money. Use fictional data only.
+From the repository root with Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+), run the following commands. This loopback demo runs DeepSeek Harness with a scripted model, synthetic identities, orders and a simulated ledger. It requires no API key and moves no money. Use fictional data only.
 
 ```sh
 npm ci --ignore-scripts

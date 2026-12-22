@@ -1,6 +1,6 @@
 # Resume a task after a page reload
 
-Use [SDK v0.8.0](quickstart.md) on the server with the matching [standalone client](light-client.en.md) or the full SDK’s `/client` entry. Use Node.js 24.9+ in a [v0.8.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.8.0). Start the [offline example](../examples/task-ui/server.mjs) from the repository root.
+Use [SDK v0.8.0](quickstart.md) on the server with the matching [standalone client](light-client.en.md) or the full SDK’s `/client` entry. Use Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) in a [v0.8.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.8.0). Start the [offline example](../examples/task-ui/server.mjs) from the repository root.
 
 ```sh
 npm ci --ignore-scripts

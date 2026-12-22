@@ -4,7 +4,7 @@
 
 ## 复用已安装的 npm 插件
 
-准备 Node.js 24.9+ 和 0.8.0 SDK。按[社区插件接入](community.zh-CN.md#复用项目中的-npm-插件)将指定版本的计算器和字数统计工具装进应用，并把[两个插件的清单](../examples/installed-plugins.json)保存为 `plugins.json`。已有清单时合并条目，不要覆盖业务配置。
+准备 Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）和 0.8.0 SDK。按[社区插件接入](community.zh-CN.md#复用项目中的-npm-插件)将指定版本的计算器和字数统计工具装进应用，并把[两个插件的清单](../examples/installed-plugins.json)保存为 `plugins.json`。已有清单时合并条目，不要覆盖业务配置。
 
 在清单所在目录运行以下命令。它只检查元数据和入口，不启动插件。
 
@@ -96,7 +96,8 @@ node dist/cli.js plugins report examples/plugins.json --markdown
 把以下代码保存为清单旁的 `startup.mjs`。仅当应用需要并获准使用整份清单时才用 `loadPlugins`。多服务共享清单时，使用[按服务选择获批插件](community.zh-CN.md#从共享清单中只加载已批准的包)的方式。
 
 ```js
-import { createAgent, loadPlugins } from '@yuhangwu97/dsh-app-sdk'
+import { createAgent } from '@yuhangwu97/dsh-app-sdk'
+import { loadPlugins } from '@yuhangwu97/dsh-app-sdk/runtime'
 
 const plugins = await loadPlugins(new URL('./plugins.json', import.meta.url))
 const agent = createAgent({ plugins })

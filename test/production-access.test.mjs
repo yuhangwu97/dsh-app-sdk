@@ -11,7 +11,7 @@ import {
   checkExternalKnowledge,
   directorySchema,
   externalKnowledgeSchema,
-} from '../dist/tooling/enterprise/production-access.js'
+} from '@yuhangwu97/dsh-app-studio'
 
 const hash = (text) => createHash('sha256').update(text).digest('hex')
 const signal = () => new AbortController().signal

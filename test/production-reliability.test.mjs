@@ -2,14 +2,16 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { createHttpHandler, createTenantGateway, textKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { textKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { createHttpHandler, createTenantGateway } from '@yuhangwu97/dsh-app-sdk/gateway'
 import {
   checkRestore,
   checkSustainedLoad,
-  exerciseLocalLoad,
   restoreSchema,
   sustainedLoadSchema,
-} from '../dist/tooling/enterprise/production-reliability.js'
+} from '@yuhangwu97/dsh-app-studio'
+// exerciseLocalLoad is an internal helper used by the reliability checks; it is not a public export.
+import { exerciseLocalLoad } from '../studio/dist/enterprise/production-reliability.js'
 
 function deployment(side) {
   return {

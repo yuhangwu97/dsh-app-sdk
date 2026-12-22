@@ -3,13 +3,19 @@ import { createHash } from 'node:crypto'
 import {
   AppError,
   createAgent,
-  createTenantGateway,
-  durableWorkflow,
   markdownKnowledge,
   memoryCheckpointStore,
-  syncKnowledge,
   z,
 } from '@yuhangwu97/dsh-app-sdk'
+import {
+  createTenantGateway,
+} from '@yuhangwu97/dsh-app-sdk/gateway'
+import {
+  durableWorkflow,
+} from '@yuhangwu97/dsh-app-sdk/orchestration'
+import {
+  syncKnowledge,
+} from '@yuhangwu97/dsh-app-sdk/knowledge'
 import { scripted } from '@yuhangwu97/dsh-app-sdk/testing'
 import { calculator } from './plugins.mjs'
 

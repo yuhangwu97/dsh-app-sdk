@@ -2,7 +2,7 @@ A delivery system reports 2 kilometers, but a service ticket needs meters. Follo
 
 ## Download a starter from the directory
 
-Choose an installable entry in the [directory](https://yuhangwu97.github.io/dsh-app-sdk/preview/plugins/), then [download a starter](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/connect/) for Go, Python or Node.js. The generated clients communicate with a local Node.js 24.9+ process over standard input and output. No HTTP gateway or model credentials are needed.
+Choose an installable entry in the [directory](https://yuhangwu97.github.io/dsh-app-sdk/preview/plugins/), then [download a starter](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/connect/) for Go, Python or Node.js. The generated clients communicate with a local Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) process over standard input and output. No HTTP gateway or model credentials are needed.
 
 1. Extract the ZIP and inspect the source, dependencies, permissions and arguments. For a pinned sample, run `npm run quickstart -- --trust --call`. This installs dependencies and executes third-party code. Omit `--call` to inspect tools without invoking one.
 2. For a manual preview use `npm ci --ignore-scripts` and `npm run preview`. With an unpinned GitHub source, replace SHA in `npm run verify -- --trust SHA` with the full commit you reviewed.
@@ -17,7 +17,7 @@ Open `compatibility.json` locally. A failed check does not suppress later result
 
 ## Identify the code that will run
 
-Start in a project with [the SDK installed](../../docs/distribution.md). This example uses Node.js 24.9+ and a local scripted model. You can run it without a DeepSeek key.
+Start in a project with [the SDK installed](../../docs/distribution.md). This example uses Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) and a local scripted model. You can run it without a DeepSeek key.
 
 ```sh
 npx --no-install dsh-app plugins search dsh-units --github --json
@@ -54,7 +54,8 @@ The manifest records the source, version and tool names. During a call, the SDK 
 
 ```js
 import assert from 'node:assert/strict'
-import { loadPlugins, callPluginTool } from '@yuhangwu97/dsh-app-sdk'
+import { loadPlugins } from '@yuhangwu97/dsh-app-sdk/runtime'
+import { callPluginTool } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const plugins = await loadPlugins('./plugins.json')
 const units = plugins.filter(p => p.id === 'dsh-units')

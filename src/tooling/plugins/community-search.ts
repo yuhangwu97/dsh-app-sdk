@@ -1,9 +1,16 @@
-import type { MarketIndex, MarketPlugin, MarketVersion } from '@deepseek-ai/dsh-plugin-market-index'
 import { pathToFileURL } from 'node:url'
 import { z } from 'zod'
 import { AppError } from '../../contracts/errors.js'
 import { isCommunityPackage } from '../../contracts/plugin.js'
-import { requireDsh } from '../../runtime/dsh-dependencies.js'
+import {
+  loadDshAppBootSync,
+  loadDshPluginMarketIndex,
+  type DshAppBoot,
+  type DshMarket,
+  type MarketIndex,
+  type MarketPlugin,
+  type MarketVersion,
+} from '../../runtime/dsh-adapter/index.js'
 import { searchPlugins } from './catalog.js'
 import { localJson, type MarketMatch } from './market.js'
 
@@ -14,8 +21,6 @@ export const defaultCommunityIndex = 'https://awesome-dsh-plugin.com/index.json'
 // This optional, larger registry is never queried by a default search.
 export const dshWorksIndex = 'https://dsh.works/awesome-dsh-plugins/market/index.json'
 const maxBytes = 32 * 1024 * 1024
-type DshBoot = typeof import('@deepseek-ai/dsh-app-boot')
-type DshMarket = typeof import('@deepseek-ai/dsh-plugin-market-index')
 
 export interface CommunityPluginMatch extends MarketMatch {
   keywords: string
@@ -148,7 +153,7 @@ const display = (value: string) =>
 function choose(
   plugin: MarketPlugin,
   runtime: string,
-  evaluatePluginCompatibility: DshBoot['evaluatePluginCompatibility'],
+  evaluatePluginCompatibility: DshAppBoot['evaluatePluginCompatibility'],
   pin?: string,
 ) {
   const compatible = (v: MarketVersion) =>
@@ -173,7 +178,7 @@ function results(
   index: MarketIndex,
   query: string,
   options: CommunitySearchOptions,
-  { evaluatePluginCompatibility, getDshRuntimeVersion }: DshBoot,
+  { evaluatePluginCompatibility, getDshRuntimeVersion }: DshAppBoot,
 ) {
   const runtime = getDshRuntimeVersion()
   const catalog = searchPlugins()
@@ -281,8 +286,8 @@ export function communitySnapshot(
 export function marketCandidates(query: string, options: CommunitySearchOptions) {
   if (options.signal?.aborted) return Promise.reject(new AppError('ABORTED'))
   // Fail before combined searches start their other feed or collect settled requests.
-  const { parseMarketIndex } = requireDsh<DshMarket>('@deepseek-ai/dsh-plugin-market-index')
-  const boot = requireDsh<DshBoot>('@deepseek-ai/dsh-app-boot')
+  const { parseMarketIndex } = loadDshPluginMarketIndex()
+  const boot = loadDshAppBootSync()
   return readIndex(options, parseMarketIndex).then((index) => ({
     indexed: index.plugins.length,
     matches: results(index, query, options, boot),

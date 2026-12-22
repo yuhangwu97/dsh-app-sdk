@@ -28,7 +28,7 @@
 **本地查看**。将以下内容保存为 `show-skills.mjs`，运行 `node show-skills.mjs`，输出应为所选的两个名称，无需模型密钥。
 
 ```js
-import { loadSkillSet } from '@yuhangwu97/dsh-app-sdk'
+import { loadSkillSet } from '@yuhangwu97/dsh-app-sdk/runtime'
 
 const skills = await loadSkillSet(new URL('./.dsh/skills/', import.meta.url), [
   'policy-review', 'review-plan',
@@ -60,7 +60,7 @@ npx --no-install dsh-app plugins search --dshworks planning --limit 5 --json
 `--dshworks` 只访问 [DSH Works 市场索引](https://dsh.works/awesome-dsh-plugins/market/index.json)，关键词在本地匹配。精确包名优先，其余按索引提供的仓库星标降序排列。多个包可能共用同一仓库。星标只反映仓库关注度，不能证明安装量、代码安全或本项目的兼容性。
 
 ```js
-import { dshWorksIndex, searchPluginDirectory } from '@yuhangwu97/dsh-app-sdk'
+import { dshWorksIndex, searchPluginDirectory } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const page = await searchPluginDirectory('planning', { index: dshWorksIndex, limit: 5 })
 for (const row of page.matches) console.log(row.package, row.stars, row.selector)

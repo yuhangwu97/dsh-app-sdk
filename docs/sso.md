@@ -53,7 +53,7 @@ Follow the [Docker guide](studio-deploy.md), run `npm run setup` and choose `pro
 For an existing Node.js service, supply an active member lookup (`directory`), an app authorization service (`grants`) and a [tenant checkpoint store](onboarding.md) named `store`. Honor the abort signal and return `null` for disabled, ambiguous or unverifiable memberships.
 
 ```js
-import { createEnterpriseSso } from '@yuhangwu97/dsh-app-sdk'
+import { createEnterpriseSso } from '@yuhangwu97/dsh-app-studio'
 import { createStudioHost } from './studio-host.mjs'
 
 const tenant = 'east'

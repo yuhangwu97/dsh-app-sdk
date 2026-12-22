@@ -6,7 +6,7 @@ Starting with [v0.7.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0
 
 ## Start the office agent
 
-Use Node.js 24.9+ and choose a directory that does not exist yet. The generator creates it and bundles the matching SDK archive.
+Use Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) and choose a directory that does not exist yet. The generator creates it and bundles the matching SDK archive.
 
 ```sh
 npx --package=@yuhangwu97/dsh-app-sdk@0.8.0 dsh-app init office ./travel-agent
@@ -16,7 +16,7 @@ npm start
 npm start -- --reject
 ```
 
-[Download the office agent ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip) · [SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip.sha256). With Node.js 24.9+, unzip, open `dsh-office` and run `npm install --ignore-scripts` followed by `npm start`. The ZIP tracks the website. Use the commands above to pin v0.8.0.
+[Download the office agent ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip) · [SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip.sha256). With Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+), unzip, open `dsh-office` and run `npm install --ignore-scripts` followed by `npm start`. The ZIP tracks the website. Use the commands above to pin v0.8.0.
 
 The employee asks about leave, budget and stock, then requests two adapters. A warehouse approval changes availability from 12 to 10 with receipt `RES-001`. The second run starts fresh. A rejection leaves 12 available. This loopback HTTP example uses synthetic records and a scripted model without an API key.
 
@@ -65,7 +65,7 @@ Use integer cents in the currency agreed with the service. Leave is measured in 
 
 ## businessTools
 
-For existing systems with different routes or fields, pass operation bindings as `business` on a preset, or use `businessTools` to produce a tool array for an existing `createApp({ ...config, tools })`. Choose one registration path. Supply the host's `hrToken`, permission functions and warehouse lookup.
+For existing systems with different routes or fields, pass operation bindings as `business` on a preset, or use `businessTools` to produce a tool array for an existing `await createApp({ ...config, tools })`. Choose one registration path. Supply the host's `hrToken`, permission functions and warehouse lookup.
 
 ```ts
 import { businessHttp, businessTools } from '@yuhangwu97/dsh-app-sdk/app'

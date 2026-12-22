@@ -2,7 +2,7 @@
 
 [六项生产验收 / Production checks](production.md) · [管理控制台 / Console](console.md) · [中文指南](#中文指南) · [Pilot guide](enterprise-guide.md) · [CLI checks](../test/enterprise.test.mjs) · [Sample report](validation/enterprise-demo.json)
 
-Use Node.js 24.9+ with [`@yuhangwu97/dsh-app-sdk@0.8.0`](distribution.md). The older GitHub `dev.10` downloads predate these commands. In a project with the SDK installed, skip the first two lines and replace `node dist/cli.js` with `npx --no-install dsh-app`.
+Use Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) with [`@yuhangwu97/dsh-app-sdk@0.8.0`](distribution.md). From `0.12.0`, `verify --enterprise` loads the separate [`@yuhangwu97/dsh-app-studio`](studio-package.md) package (install `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-studio@0.12.0`); the CLI prints a `NOT_CONFIGURED` install hint when it is missing. The older GitHub `dev.10` downloads predate these commands. In a project with the SDK installed, skip the first two lines and replace `node dist/cli.js` with `npx --no-install dsh-app`.
 
 ```sh
 npm ci --ignore-scripts
@@ -25,7 +25,11 @@ Eight offline checks use synthetic accounts and in-memory stores. They exercise 
 The CLI returns nonzero on failure. An offline pass has `ok: true` and `complete: false`. Six pending target checks require your own authorized services and acceptance criteria. Use the SDK in a trusted test harness for a strict gate. Do not expose probes as agent tools. The harness owns credentials, authorization, cleanup and evidence. Supply only callable checks, never user-provided code. Run read-only lookups and isolated test writes.
 
 ```ts
-import { verifyEnterprise, enterpriseReportHtml, type EnterpriseVerification } from '@yuhangwu97/dsh-app-sdk'
+import {
+  verifyEnterprise,
+  enterpriseReportHtml,
+  type EnterpriseVerification,
+} from '@yuhangwu97/dsh-app-studio'
 
 export async function verifyDeployment(probes: EnterpriseVerification['probes']) {
   const report = await verifyEnterprise({ probes, requireTarget: true, timeoutMs: 120000 })

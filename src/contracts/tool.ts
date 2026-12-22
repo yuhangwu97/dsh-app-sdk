@@ -4,7 +4,10 @@ export interface BusinessTool {
   name: string
   description: string
   parameters: Record<string, unknown>
-  /** Requires a host approval scope. Direct invocation cannot execute the write. */
+  /**
+   * Declares an approval-capable write. Direct invocation executes only when the
+   * tool's approval predicate resolves false; otherwise a host approval scope is required.
+   */
   readonly requiresApproval?: true
   invoke(args: unknown, context: Context): Promise<string>
 }

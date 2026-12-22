@@ -7,6 +7,7 @@ import { exports as resolveExports } from 'resolve.exports'
 import { z } from 'zod'
 import { AppError } from '../contracts/errors.js'
 import { manifest, type Plugin } from '../contracts/plugin.js'
+import { loadDshAppBoot } from './dsh-adapter/index.js'
 
 export interface DshPluginOptions {
   /** Resolve packages relative to this module, e.g. import.meta.url. Defaults to cwd. */
@@ -92,8 +93,7 @@ export async function resolveSource(source: string | URL, options: DshPluginOpti
       if (pkg && info.name !== pkg) throw Error()
       if (options.version && options.version !== info.version)
         throw new AppError('PLUGIN_CAPABILITY_MISSING', 'Expected ' + info.name + '@' + options.version)
-      const { assertBundlePlatform, evaluatePluginCompatibility } =
-        await import('@deepseek-ai/dsh-app-boot')
+      const { assertBundlePlatform, evaluatePluginCompatibility } = await loadDshAppBoot()
       if (evaluatePluginCompatibility(raw))
         throw new AppError(
           'PLUGIN_CAPABILITY_MISSING',

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createAgent, createAgentTeam, createTenantUsageMonitor, tool, z } from '@yuhangwu97/dsh-app-sdk'
+import { createAgent, createAgentTeam, tool, z } from '@yuhangwu97/dsh-app-sdk'
+import { createTenantUsageMonitor } from '@yuhangwu97/dsh-app-sdk/governance'
 import { frames, scripted } from '@yuhangwu97/dsh-app-sdk/testing'
 import { summarizeUsage } from '../dist/runtime/usage.js'
 

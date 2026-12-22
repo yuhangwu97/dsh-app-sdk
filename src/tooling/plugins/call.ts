@@ -1,9 +1,8 @@
-import type { ParameterSchemaSpec } from '@deepseek-ai/dsh-tools'
 import { createRequire } from 'node:module'
 import { AppError } from '../../contracts/errors.js'
 import type { ModelRequest, Script } from '../../contracts/model.js'
 import { manifest, type Plugin } from '../../contracts/plugin.js'
-import { requireDsh } from '../../runtime/dsh-dependencies.js'
+import { loadDshTools, type DshTools, type ParameterSchemaSpec } from '../../runtime/dsh-adapter/index.js'
 import { runOnce } from '../../runtime/runner.js'
 
 export interface PluginToolInfo {
@@ -18,8 +17,6 @@ export interface PluginCallOptions {
 }
 
 const inputs = manifest.element.shape
-type DshTools = typeof import('@deepseek-ai/dsh-tools')
-const loadTools = () => requireDsh<DshTools>('@deepseek-ai/dsh-tools')
 
 // Keep JSON arguments intact across the asynchronous startup of the DSH worker.
 // Reject unsupported values instead of dropping fields or turning NaN into null.
@@ -169,7 +166,7 @@ async function execute(
   }
   if (call && !expected.has(call.tool))
     throw new AppError('DENIED', 'Tool not declared by selected plugins')
-  const dshTools = invocation?.dshTools ?? loadTools()
+  const dshTools = invocation?.dshTools ?? loadDshTools()
   let tools: PluginToolInfo[] | undefined
   let text: string | undefined
   const script: Script = (request, turn) => {
@@ -215,7 +212,7 @@ export async function callPluginTool(
   options: PluginCallOptions = {},
 ): Promise<{ tool: string; text: string }> {
   if (!inputs.id.safeParse(name).success) throw new AppError('INVALID_INPUT')
-  const dshTools = loadTools()
+  const dshTools = loadDshTools()
   const call = { tool: name, args: snapshot(args, dshTools) }
   const { text } = await execute(plugins, options, { call, dshTools })
   if (text === undefined) throw new AppError('MISSING_RECEIPT')

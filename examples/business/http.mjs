@@ -58,7 +58,7 @@ try {
     },
   })
   const sessions = new Map([['employee-session', 'E100'], ['manager-session', 'manager']])
-  const app = createApp({
+  const app = await createApp({
     tenant: 'shop', tools, requiredTools: ['getLeaveBalance'],
     authenticate: session => sessions.has(session) ? { tenant: 'shop', user: sessions.get(session) } : null,
     approvals: { name: 'leave', version: '1', store: memoryCheckpointStore() },

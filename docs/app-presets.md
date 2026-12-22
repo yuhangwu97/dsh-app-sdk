@@ -6,7 +6,7 @@
 
 **v0.6.0 新增** · [订单退款全流程](refund.md)把统一的预设应用入口、[主动追问与动态表单](chat-ui.md#会话恢复与动态表单)、[会话恢复](refund.md#clientconversations)、[审批回执](task-client.md#followapproval)和[自动生成的 React 或 Vue 组件](openapi-tools.md#生成-react-和-vue-业务界面)串在一起。
 
-[SDK v0.7.0](quickstart.zh-CN.md) 扩展了 v0.5.0 的预设入口。在 [v0.7.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0) 根目录使用 Node.js 24.9+ 执行以下命令。示例使用合成订单和脚本模型，无需密钥。
+[SDK v0.7.0](quickstart.zh-CN.md) 扩展了 v0.5.0 的预设入口。在 [v0.7.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0) 根目录使用 Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）执行以下命令。示例使用合成订单和脚本模型，无需密钥。
 
 ```sh
 npm ci --ignore-scripts
@@ -16,7 +16,7 @@ node examples/presets/orders.mjs
 
 ## createApp
 
-只有显式传入 `preset` 才需要 `await`。下面的 `authenticate` 由宿主实现，验证业务会话并返回 `{ tenant, user }` 或 `null`。服务端选择 `'deepseek'` 时从 `DEEPSEEK_API_KEY` 读取密钥，实际请求可能计费。也可传已有的模型对象。
+`createApp` 对所有配置都是异步的，请使用 `await createApp(...)`；它返回统一的 `DshApp`，提供 `handler`、`run`、`generate`、`stream`、`streamText`、`approvalStatus`、`resume`、`listen` 与 `close`。下面的 `authenticate` 由宿主实现，验证业务会话并返回 `{ tenant, user }` 或 `null`。服务端选择 `'deepseek'` 时从 `DEEPSEEK_API_KEY` 读取密钥，实际请求可能计费。也可传已有的模型对象。
 
 ```ts
 import { createApp } from '@yuhangwu97/dsh-app-sdk/app'
@@ -29,7 +29,7 @@ const app = await createApp({
 const server = await app.listen(3000)
 ```
 
-`listen` 只监听本机，返回 Node HTTP Server，退出时调用 `await app.close()`，一并关闭监听器、会话和后台调度。已有服务可直接挂载 `app.handler`，由宿主自行关闭 HTTP 服务。原有同步创建、单操作 `mode`、组合应用和 [HTTP v1](composed.openapi.json) 调用不变。不能同时设置 `mode` 与 `preset`。
+`listen` 只监听本机，返回 Node HTTP Server，退出时调用 `await app.close()`，一并关闭监听器、会话和后台调度。已有服务可直接挂载 `app.handler`，由宿主自行关闭 HTTP 服务。单操作 `mode`、组合应用和 [HTTP v1](composed.openapi.json) 调用继续可用；单操作应用只提供 `run` 与 `handler`，`generate`、`stream`、`streamText`、`approvalStatus` 与 `resume` 会以 `NOT_CONFIGURED` 拒绝。不能同时设置 `mode` 与 `preset`。
 
 | 预设 | 默认模型调用上限 | 历史轮数上限 | 推荐用途 |
 | --- | --- | --- | --- |
@@ -81,8 +81,8 @@ const app = await createApp({
 
 ## 组合服务
 
-将 `extensions`、`storage`、`tasks` 和 `conversations` 直接传给预设，`app.handler` 自动转发到已启用的服务。`tasks: true` 启用手动领取，自动调度需配置 [tasks.scheduler](app-worker.md)。会话历史与模型记忆各自配置。见[退款流程中的存储和鉴权](refund.md#createapp)。
+将 `extensions`（扩展配置对象或 `dsh.extensions.json` 路径，见[统一加载 DSH 扩展](app-extensions.md)）、`storage`、`tasks` 和 `conversations` 直接传给预设，`app.handler` 自动转发到已启用的服务。`tasks: true` 启用手动领取，自动调度需配置 [tasks.scheduler](app-worker.md)。会话历史与模型记忆各自配置。见[退款流程中的存储和鉴权](refund.md#createapp)。
 
 ## resolvePreset
 
-要让 HTTP 服务与后台任务复用一致的配置，可先调用 `const config = await resolvePreset(options)`，再分别调用 `createApp(config)` 与 `createAppTasks(config, workerOptions)`。不要打印解析后的配置，它可能含有服务端密钥。参见[完整示例](../examples/presets/orders.mjs)及[任务恢复](task-client.md)。
+要让 HTTP 服务与后台任务复用一致的配置，可先调用 `const config = await resolvePreset(options)`，再分别调用 `await createApp(config)` 与 `createAppTasks(config, workerOptions)`。不要打印解析后的配置，它可能含有服务端密钥。参见[完整示例](../examples/presets/orders.mjs)及[任务恢复](task-client.md)。

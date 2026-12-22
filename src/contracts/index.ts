@@ -1,4 +1,14 @@
-export { AppError, type Code } from './errors.js'
+export {
+  AppError,
+  DshError,
+  DSH_ERROR_CODES,
+  DSH_ERROR_DEFAULTS,
+  isDshErrorCode,
+  type Code,
+  type DshErrorCode,
+  type DshErrorDefault,
+  type DshErrorOptions,
+} from './errors.js'
 export { identity, type Principal, type Context } from './principal.js'
 export type { BusinessTool } from './tool.js'
 export {

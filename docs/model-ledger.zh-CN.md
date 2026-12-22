@@ -9,7 +9,7 @@
 账本默认关闭。宿主选择以下一种接入方式，把返回的 `providers` 交给实际执行模型的服务。所有执行、恢复和对账进程要共用同一租户的持久化 `CheckpointStore`，存储须支持原子 `compareAndSwap`。内存存储不能跨进程或重启查单。
 
 ```ts
-import { createModelLedger, createStudioBudget } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { createModelLedger, createStudioBudget } from '@yuhangwu97/dsh-app-studio'
 
 // 不限制金额，每次调用仍独立记账。gateway 来自受信任的服务端路由配置。
 const ledger = createModelLedger({

@@ -6,7 +6,7 @@
 
 ## 从交付包开始
 
-使用 Node.js 24.9 及以上版本。解压后在项目目录运行以下命令。若只想体验界面，可以把第二条换成 `npm run studio`，无需提供任何上游密钥。
+使用 Node.js 24.9 及以上（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）版本。解压后在项目目录运行以下命令。若只想体验界面，可以把第二条换成 `npm run studio`，无需提供任何上游密钥。
 
 ```sh
 npm ci --ignore-scripts
@@ -31,7 +31,7 @@ npm run configure
 
 ## 从源码本机体验
 
-从这份源码构建后生成独立目录。使用 Node.js 24.9 及以上版本，已有依赖时直接从构建开始。
+从这份源码构建后生成独立目录。使用 Node.js 24.9 及以上版本（DSH 运行时需要；核心/宿主模式支持 Node.js 22+），已有依赖时直接从构建开始。
 
 ```sh
 npm ci --ignore-scripts
@@ -42,7 +42,7 @@ npm install --ignore-scripts
 npm run studio
 ```
 
-使用交付包时直接进入解压后的项目目录，运行 `npm ci --ignore-scripts` 和 `npm run studio`。使用 DSH 运行时与插件时请保留可选依赖。SDK 来自项目内的本地压缩包。
+自 0.12.0 起，`init enterprise` 需要父项目或工作区安装 [`@yuhangwu97/dsh-app-studio`](studio-package.md)。使用交付包时直接进入解压后的项目目录，运行 `npm ci --ignore-scripts` 和 `npm run studio`。使用 DSH 运行时与插件时请保留可选依赖。SDK 来自项目内的本地压缩包。
 
 1. 打开终端打印的管理端地址，使用演示管理员。在「连接器市场」批准本机单据查询，在「应用市场」安装「制度问答」，应用 ID 填 `policy`。
 2. 在「Agent 编排」切换为受保护知识问答，选择员工制度和附加查询 `connector-demo`，保存并发布。草稿只展示运行方式。点「用员工身份打开已发布版」，使用演示成员提交“差旅报销”并在专用字段填 `A41`。

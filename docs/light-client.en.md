@@ -77,7 +77,7 @@ The [rolling TGZ](https://yuhangwu97.github.io/dsh-app-sdk/downloads/client/dsh-
 
 ## Pack from source
 
-From a [v0.8.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.8.0) with Node.js 24.9+, install build dependencies once and pack the client.
+From a [v0.8.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.8.0) with Node.js 22+, install build dependencies once and pack the client (the client build does not run the DSH-backed runtime).
 
 ```sh
 npm ci --ignore-scripts

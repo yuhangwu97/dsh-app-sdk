@@ -1,4 +1,4 @@
-import { enterprisePilots, verifyPilot } from '@yuhangwu97/dsh-app-sdk'
+import { enterprisePilots, verifyPilot } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const [id, ...rest] = process.argv.slice(2)
 const pilots = enterprisePilots.filter((p) => id === undefined || id === p.id)

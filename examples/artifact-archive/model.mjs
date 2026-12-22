@@ -3,7 +3,7 @@ import { constants } from 'node:fs'
 import { lstat, open, realpath } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { z } from '@yuhangwu97/dsh-app-sdk/app'
-import { createSupplierStatement, createModelCostHandler, createModelGateway, createModelLedger, createPostgresModelLedger, createStudioBudget } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { createSupplierStatement, createModelCostHandler, createModelGateway, createModelLedger, createPostgresModelLedger, createStudioBudget } from '@yuhangwu97/dsh-app-studio'
 
 const app = 'artifact-archive'
 const principal = Object.freeze({ tenant: 'local', user: 'applicant' })

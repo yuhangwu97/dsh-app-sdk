@@ -6,11 +6,15 @@ import test from 'node:test'
 import {
   AppError,
   askKnowledge,
+} from '@yuhangwu97/dsh-app-sdk'
+import {
   createTenantGateway,
+} from '@yuhangwu97/dsh-app-sdk/gateway'
+import {
   difyKnowledge,
   ragDocumentId,
   ragflowKnowledge,
-} from '@yuhangwu97/dsh-app-sdk'
+} from '@yuhangwu97/dsh-app-sdk/knowledge'
 
 const who = { tenant: 'store', user: 'lin' }
 const key = 'LOCAL_ONLY_FIXTURE'

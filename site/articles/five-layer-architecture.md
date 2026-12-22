@@ -1,6 +1,6 @@
-当 TypeScript SDK 从一个 `createAgent` 封装长到 119 个模块，横跨子进程桥接、知识检索、PostgreSQL 行级安全、企业连接器、多租户网关与 CLI 工具时，扁平的 `src/` 目录几乎必然演变成循环依赖网。TypeScript 编译器默认放行模块环，直到打包器产物异常、初始化顺序踩空，或者安全评审无法证明底层代码没有间接拉入 HTTP 网关与测试工具，问题才会集中爆发。
+当 TypeScript SDK 从一个 `createAgent` 封装长到 180 个核心模块（0.12.0 起控制台与企业验收另拆为兄弟包 `studio/`，插件作者/CI 工具另拆为兄弟包 `plugin-kit/`），横跨子进程桥接、知识检索、PostgreSQL 行级安全、企业连接器、多租户网关与 CLI 工具时，扁平的 `src/` 目录几乎必然演变成循环依赖网。TypeScript 编译器默认放行模块环，直到打包器产物异常、初始化顺序踩空，或者安全评审无法证明底层代码没有间接拉入 HTTP 网关与测试工具，问题才会集中爆发。
 
-本文复盘 `dsh-app-sdk` 如何将 119 个源码文件重构为 5 层严格单向架构，并用一个零外部依赖的静态守卫脚本在 CI 中锁死 **0 循环依赖、0 跨层违规**。完整设计记录见[架构与决策文档](../../docs/architecture.md)。
+本文复盘 `dsh-app-sdk` 如何将 180 个核心源码文件重构为 5 层严格单向架构，并用一个零外部依赖的静态守卫脚本在 CI 中锁死 **0 循环依赖、0 跨层违规**；0.12.0 拆分到兄弟包 `studio/` 的 Studio 代码通过 `@yuhangwu97/dsh-app-sdk/internal/*.js` 单向使用核心，不在该守卫扫描范围内；兄弟包 `plugin-kit/`（`@yuhangwu97/dsh-app-plugin-kit`，4 个源文件）同样在守卫之外，仅使用核心公开入口与 `/tooling` 的插件校验/报告辅助函数。完整设计记录见[架构与决策文档](../../docs/architecture.md)。
 
 ## 扁平 `src/` 目录里真实长出的三类坏依赖
 
@@ -18,37 +18,42 @@
 
 ```text
 Root Entrypoints (禁止被内部导入): src/index.ts | src/testing.ts | src/native.ts | src/cli.ts
-  └──▶ L4  src/tooling/**       (48 文件: CLI、控制台、行业试点、生产验收、插件市场)
-  └──▶ L3b src/gateway/**       ( 4 文件: 多租户网关、HTTP/SSE 处理器、OAuth 自省)
-         └──▶ L3a src/governance/** (10 文件: 审计、配额、成本、预算、记忆、组织、OTel)
-                ├──▶ L2a src/orchestration/** ( 6 文件: DAG / 审批 / 持久化工作流)
-                ├──▶ L2b src/knowledge/**     (13 文件: 检索 / 问答 / 同步 / 适配器)
-                └──▶ L2c src/connectors/**    ( 7 文件: OpenAPI / 飞书 / Gitea / PG 视图)
+  └──▶ studio/**  (@yuhangwu97/dsh-app-studio: 控制台、企业验收、工作台；0.12.0 起的兄弟包)
+  └──▶ L4  src/tooling/**       (30 文件: CLI、试点、插件市场、模板、迁移、调试器、插件校验/报告)
+  └──▶ L3b src/gateway/**       ( 36 文件: 多租户网关、HTTP/SSE 处理器、OAuth 自省)
+         └──▶ L3a src/governance/** (17 文件: 审计、配额、成本、预算、记忆、组织、OTel)
+                ├──▶ L2a src/orchestration/** ( 7 文件: workflow/durable 构建器、DAG、审批)
+                ├──▶ L2b src/knowledge/**     (16 文件: 检索 / 问答 / 同步 / 适配器)
+                └──▶ L2c src/connectors/**    ( 17 文件: OpenAPI / 飞书 / Gitea / PG 视图)
                        │  (三个 L2 领域支柱严禁交叉导入)
                        ▼
-                     L1  src/runtime/**       (17 文件: DSH 子进程桥接、Zod 工具、模型、插件)
+                     L1  src/runtime/**       (38 文件: DSH 子进程桥接、Zod 工具、模型、插件、cassette)
                        ▼
-                     L0  src/contracts/**     (10 文件: 纯契约类型、AppError、主体与接口)
+                     L0  src/contracts/**     (15 文件: 纯契约类型、AppError、主体与接口)
 ```
 
-全库 119 个模块精确落在这 9 个分区内（`4 + 10 + 17 + 6 + 13 + 7 + 10 + 4 + 48 = 119`）：
+核心 180 个模块精确落在这 9 个分区内（`4 + 15 + 38 + 7 + 16 + 17 + 17 + 36 + 30 = 180`）：
 
 | 层级 | 目录 / 文件 | 数量 | 允许依赖的下层目标 |
 | --- | --- | ---: | --- |
-| 根入口 | `src/index.ts`、`testing.ts`、`native.ts`、`cli.ts` | 4 | `index` 仅面向 L0–L4；`testing` 仅 L0–L1；`cli` 仅 L4；`native` 仅外部依赖 |
-| L0 `contracts` | [`src/contracts/`](../../src/contracts/index.ts) | 10 | 仅自身（`contracts`） |
-| L1 `runtime` | `src/runtime/**` | 17 | `contracts`、`runtime` |
-| L2a `orchestration` | `src/orchestration/**` | 6 | `contracts`、`runtime`、`orchestration` |
-| L2b `knowledge` | `src/knowledge/**`（含 `adapters/`） | 13 | `contracts`、`runtime`、`knowledge` |
-| L2c `connectors` | `src/connectors/**` | 7 | `contracts`、`runtime`、`connectors` |
-| L3a `governance` | `src/governance/**` | 10 | L0–L2、`governance`（严禁导入 `gateway`） |
-| L3b `gateway` | `src/gateway/**` | 4 | L0–L2、`governance`、`gateway` |
-| L4 `tooling` | `src/tooling/**` | 48 | L0–L4 全部业务层 |
+| 根入口 | `src/index.ts`、`testing.ts`、`native.ts`、`cli.ts` | 4 | `index` 仅导出精选的 18 个 1.0 运行时符号（含 `DshError`；不得导入 `tooling/**` 或 PostgreSQL 适配器）；`testing` 仅 L0–L1；`cli` 仅 L4（并为 `console`、`verify --enterprise|--production`、`diagnose`、`init enterprise` 动态加载兄弟包 Studio）；`native` 仅外部依赖 |
+| L0 `contracts` | [`src/contracts/`](../../src/contracts/index.ts) | 15 | 仅自身（`contracts`） |
+| L1 `runtime` | `src/runtime/**`（含 `dsh-adapter/` 与 `cassette.ts`） | 38 | `contracts`、`runtime` |
+| L2a `orchestration` | `src/orchestration/**` | 7 | `contracts`、`runtime`、`orchestration` |
+| L2b `knowledge` | `src/knowledge/**`（含 `adapters/`） | 16 | `contracts`、`runtime`、`knowledge` |
+| L2c `connectors` | `src/connectors/**` | 17 | `contracts`、`runtime`、`connectors` |
+| L3a `governance` | `src/governance/**` | 17 | L0–L2、`governance`（严禁导入 `gateway`） |
+| L3b `gateway` | `src/gateway/**` | 36 | L0–L2、`governance`、`gateway` |
+| L4 `tooling` | `src/tooling/**`（含插件校验/报告引擎 `plugins/verify.ts`） | 30 | L0–L4 全部业务层 |
+| 兄弟包 `studio/`（不在守卫内） | `studio/**`（70 个源文件，独立包） | 70 | 通过 `@yuhangwu97/dsh-app-sdk/internal/*.js` 单向使用核心；核心 `src/` 不得静态导入 `studio/**` |
+| 兄弟包 `plugin-kit/`（不在守卫内） | `plugin-kit/**`（4 个源文件，独立包） | 4 | 通过核心公开入口与 `/tooling` 插件校验/报告辅助函数使用核心；核心 `src/` 不得导入 `plugin-kit/**` |
 
-除层间矩阵外，守卫还锁死了两条**层内隔离规则**：
+除层间矩阵外，守卫还锁死了两条**层内隔离规则**与两条**边界规则**：
 
 1. **`runner-isolation`：** [`src/runtime/runner.ts`](../../src/runtime/runner.ts) 禁止导入 `dsh-plugin.ts`、`agent.ts` 或 `plugin-loader.ts`，确保底层子进程与回环凭据桥接不感知高层插件解析。
 2. **`knowledge-sync-no-adapters`：** [`src/knowledge/sync.ts`](../../src/knowledge/sync.ts)、`ingestion.ts` 和 `sync-batch.ts` 禁止导入 `knowledge/adapters/**`，保证增量同步与批次恢复语义彻底与存储实现解耦。
+3. **`root-entry-no-tooling-or-postgres`：** [`src/index.ts`](../../src/index.ts) 禁止导入 `tooling/**` 与 `knowledge/adapters/postgres*`；CLI、控制台、插件市场与 PostgreSQL 工具改由 `./tooling` 与 `./postgres` 子路径导出。
+4. **`deepseek-ai-import-boundary`：** `@deepseek-ai/*` 裸导入只允许出现在 [`src/runtime/dsh-adapter/**`](../../src/runtime/dsh-adapter/index.ts) 与根入口 `src/native.ts`；`dsh-adapter/` 统一封装运行时、启动、插件市场、工具、Web 与凭据解析。
 
 ## 拆解全部循环依赖的五个外科手术模式
 
@@ -114,12 +119,17 @@ export function getSyncMetadata(index: Knowledge): SyncMetadataReader | undefine
 
 ### 5. 与分层一一对应的 `package.json` 子路径导出
 
-分层理顺后，[`package.json`](../../package.json) 的 `exports` 字段可以直接按层开放 12 个子路径入口，业务方无需为了用单个能力把整套控制台和 CLI 拖进依赖图：
+分层理顺后，[`package.json`](../../package.json) 的 `exports` 字段按层开放子路径入口（根入口 + 14 个子路径 barrel），业务方无需为了用单个能力把整套控制台和 CLI 拖进依赖图。根入口仅保留 1.0 的 18 个精选运行时符号（含 `DshError`），其余核心符号通过对应子路径导入。核心还导出 `./package.json` 与仅限兄弟包使用的 `./internal/*.js` 桥接（非公开 API）；Studio 是独立的 `@yuhangwu97/dsh-app-studio` 包，拥有自己的根导出：
 
 ```json
 {
   "exports": {
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./app": { "types": "./dist/gateway/app-entry.d.ts", "import": "./dist/gateway/app-entry.js" },
+    "./client": { "types": "./dist/gateway/client.d.ts", "import": "./dist/gateway/client.js" },
+    "./vercel": { "types": "./dist/gateway/vercel.d.ts", "import": "./dist/gateway/vercel.js" },
+    "./testing": { "types": "./dist/testing.d.ts", "import": "./dist/testing.js" },
+    "./native": { "types": "./dist/native.d.ts", "import": "./dist/native.js" },
     "./contracts": { "types": "./dist/contracts/index.d.ts", "import": "./dist/contracts/index.js" },
     "./runtime": { "types": "./dist/runtime/index.d.ts", "import": "./dist/runtime/index.js" },
     "./orchestration": { "types": "./dist/orchestration/index.d.ts", "import": "./dist/orchestration/index.js" },
@@ -128,7 +138,9 @@ export function getSyncMetadata(index: Knowledge): SyncMetadataReader | undefine
     "./governance": { "types": "./dist/governance/index.d.ts", "import": "./dist/governance/index.js" },
     "./gateway": { "types": "./dist/gateway/index.d.ts", "import": "./dist/gateway/index.js" },
     "./postgres": { "types": "./dist/knowledge/adapters/postgres.d.ts", "import": "./dist/knowledge/adapters/postgres.js" },
-    "./tooling": { "types": "./dist/tooling/index.d.ts", "import": "./dist/tooling/index.js" }
+    "./tooling": { "types": "./dist/tooling/index.d.ts", "import": "./dist/tooling/index.js" },
+    "./internal/*.js": { "types": "./dist/*.d.ts", "import": "./dist/*.js" },
+    "./package.json": "./package.json"
   }
 }
 ```
@@ -137,12 +149,13 @@ export function getSyncMetadata(index: Knowledge): SyncMetadataReader | undefine
 
 很多团队会引入 `dependency-cruiser` 或整套 ESLint 插件来校验架构边界，但对于一个强调供应链可控的 SDK，我们选择用纯 Node.js 24 ESM 编写 [`scripts/check-layers.mjs`](../../scripts/check-layers.mjs)，零第三方依赖、亚秒级完成全库扫描，并在 [`.github/workflows/sdk.yml`](../../.github/workflows/sdk.yml) 中置于 `npm test` 之前执行。
 
-它的核心由四段流水线组成：
+它的核心由五段流水线组成：
 
 1. **手写词法扫描器（`tokenize`）：** 安全剥离单行/多行注释、字符串、含嵌套 `${...}` 的模板字面量，并用前驱 token 启发式区分正则字面量与除法运算符，避免把注释或字符串里的 `import(...)` 误报成真实依赖。
 2. **四类导入提取（`parseImports`）：** 精确区分静态运行时 `import`、静态 `export ... from` 重导出、动态 `import()` 以及纯类型导入（`import type`、内联 `{ type A }`、`import('...').Type`、`typeof import(...)`）。同时正确识别 `import type from './mod.js'` 这类名为 `type` 的运行时默认导入。
 3. **NodeNext 路径解析与分区归类：** 将 TypeScript ESM 的 `.js` 相对路径映射回 `.ts`/`.js`/`.mts`/`.mjs` 源文件，拦截指向 `src/` 之外或不存在文件的悬空导入，以及 `src/` 下未归入 8 个层级目录或 4 个根入口的散落文件。
 4. **Tarjan SCC + 规范基本环枚举（`findCycles`）：** 先对运行时边（静态 + 动态）跑 Tarjan 强连通分量和 Johnson 风格 DFS，再对全量边（含 `import type`）跑第二遍并去重，从而把 `runtimeCycles` 与 `typeCycles` 分开报告，且每条环都精确标注每一步的边类型（`runtime` / `dynamic` / `type`）。
+5. **裸包名边界检查：** 记录所有非相对路径的 import 说明符，禁止在 `src/runtime/dsh-adapter/**` 与 `src/native.ts` 之外导入 `@deepseek-ai/*`。
 
 守卫本身由 [`test/layers.test.mjs`](../../test/layers.test.mjs) 反向验证——使用临时目录夹具覆盖词法边界、自环、动态导入环、纯类型环、跨层违规、根入口违规、`runner-isolation` / `knowledge-sync-no-adapters` 以及 CLI 退出码和 `--json` 输出。在仓库根目录可直接复验：
 
@@ -154,7 +167,7 @@ node --test test/layers.test.mjs
 通过时输出精确统计：
 
 ```text
-PASS: Architecture layering check passed (119 files, 580 internal imports, 0 violations).
+PASS: Architecture layering check passed (180 files, 818 internal imports, 0 violations).
 ```
 
 ## 诚实的工程权衡

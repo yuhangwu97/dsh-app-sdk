@@ -5,11 +5,9 @@
 Use `createTenantQuota` to cap requests across gateways that share the same tenant and checkpoint store. A quota covers **all users and operations in one tenant**. For example, the policy below admits up to 120 requests per UTC minute for the whole school.
 
 ```js
-import {
-  createTenantGateway,
-  createTenantQuota,
-  postgresCheckpointStore,
-} from '@yuhangwu97/dsh-app-sdk'
+import { createTenantGateway } from '@yuhangwu97/dsh-app-sdk/gateway'
+import { createTenantQuota } from '@yuhangwu97/dsh-app-sdk/governance'
+import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
 
 export function schoolGateway({ workflowPool, authenticate, agent, knowledge }) {
   const tenant = 'school'

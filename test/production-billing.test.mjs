@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createBudget, createBudgetRouter, memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
-import { billingSchema, checkBilling } from '../dist/tooling/enterprise/production-billing.js'
+import { memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { createBudget, createBudgetRouter } from '@yuhangwu97/dsh-app-sdk/governance'
+import { billingSchema, checkBilling } from '@yuhangwu97/dsh-app-studio'
 
 const run = (input) => checkBilling(input, new AbortController().signal)
 function statement() {

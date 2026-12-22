@@ -4,7 +4,7 @@
 
 ## OpenAPI 接入向导
 
-在 [v0.8.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.8.0) 根目录构建并查看[订单规范](../examples/openapi-wizard/orders.json)的可选操作，再生成并运行[本地示例](../examples/openapi-wizard/demo.mjs)。示例使用 Node.js 24.9+，无需模型密钥。
+在 [v0.8.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.8.0) 根目录构建并查看[订单规范](../examples/openapi-wizard/orders.json)的可选操作，再生成并运行[本地示例](../examples/openapi-wizard/demo.mjs)。示例使用 Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+），无需模型密钥。
 
 ```sh
 npm ci --ignore-scripts
@@ -29,7 +29,7 @@ import { createTools } from './src/integrations/orders/tools.mjs'
 import { createApp } from '@yuhangwu97/dsh-app-sdk/app'
 
 const tools = await createTools({ tenant, baseURL, authorize, headers })
-const app = createApp({ tenant, authenticate, model, tools })
+const app = await createApp({ tenant, authenticate, model, tools })
 ```
 
 ## 生成 React 和 Vue 业务界面
@@ -110,7 +110,7 @@ const tools = await openapi({
   },
 })
 
-const app = createApp({ mode: 'run', tenant, authenticate, model, tools })
+const app = await createApp({ mode: 'run', tenant, authenticate, model, tools })
 const answer = await app.run(session, '我的订单 A41 发货了吗？')
 ```
 
@@ -156,7 +156,7 @@ const tools = await openapi({
     },
   },
 })
-const app = createApp({
+const app = await createApp({
   tenant, authenticate, model, tools,
   approvals: { name: 'refunds', version: '1', store },
 })

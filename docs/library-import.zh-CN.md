@@ -20,7 +20,7 @@
 
 ## 安装解析依赖
 
-当前[企业工作空间](studio-deploy.zh-CN.md)已声明 PDF 和 Office 解析依赖。自建服务在 SDK 所在项目安装需要的解析器。PDF 还需要对应平台的可选原生依赖。打包部署时请保留 SDK 的 `dist/tooling/console/imports.js` 及其相对模块路径。
+当前[企业工作空间](studio-deploy.zh-CN.md)已声明 PDF 和 Office 解析依赖。自建服务在 SDK 所在项目安装需要的解析器。PDF 还需要对应平台的可选原生依赖。打包部署时请保留 `@yuhangwu97/dsh-app-studio` 的 `dist/console/imports.js` 及其相对模块路径。
 
 ```sh
 npm install --save-exact pdfjs-dist@6.5.438

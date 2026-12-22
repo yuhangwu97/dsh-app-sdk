@@ -29,7 +29,7 @@
 
 ```ts
 import { readFile } from 'node:fs/promises'
-import { createSupplierStatement, createPostgresModelLedger } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { createSupplierStatement, createPostgresModelLedger } from '@yuhangwu97/dsh-app-studio'
 
 const { supplier, account, sha256 } = source
 const statement = createSupplierStatement({

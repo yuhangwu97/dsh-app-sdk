@@ -6,7 +6,7 @@
 
 ## 本地体验
 
-在 [v0.8.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.8.0) 根目录用 Node.js 24.9+ 执行以下命令。已有依赖时可以跳过第一步。
+在 [v0.8.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.8.0) 根目录用 Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）执行以下命令。已有依赖时可以跳过第一步。
 
 ```sh
 npm ci --ignore-scripts
@@ -146,7 +146,7 @@ const uploadFile: ChatProps['uploadFile'] = async (file, ctx) => {
 **服务端决定可以公开的字段。** 在[组合应用](composed-app.md)中按工具名声明白名单。下面的 `getOrder` 是已做授权、返回 `{ id, elapsed, period }` 的查询工具。宿主提供会话配置和 `canReadOrder`，返回前按当前用户和订单再次检查展示权限。
 
 ```ts
-const app = createApp({
+const app = await createApp({
   ...config, tools: [getOrder],
   cards: {
     getOrder: {

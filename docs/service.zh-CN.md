@@ -4,7 +4,7 @@
 
 ## 1. 在独立目录安装 SDK
 
-使用 Node.js 24.9+ 和 npm。先在空目录里运行，已有项目跳过第一行。离线归档与校验清单见[分发说明](distribution.md#中文说明)。
+使用 Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）和 npm。先在空目录里运行，已有项目跳过第一行。离线归档与校验清单见[分发说明](distribution.md#中文说明)。
 
 ```sh
 npm init -y
@@ -17,7 +17,8 @@ npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.8.0
 
 ```js
 import { createServer } from 'node:http'
-import { createHttpHandler, createTenantGateway, markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { createHttpHandler, createTenantGateway } from '@yuhangwu97/dsh-app-sdk/gateway'
 
 const sessions = new Map([
   ['local-lin', { tenant: 'shop', user: 'lin' }],

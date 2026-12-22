@@ -3,13 +3,13 @@
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import { loadPlugins } from '@yuhangwu97/dsh-app-sdk/runtime'
 import {
   callPluginTool,
   describePluginTools,
   installCommunityPlugin,
-  loadPlugins,
   restoreCommunityPlugins,
-} from '@yuhangwu97/dsh-app-sdk'
+} from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const checks = [
   ['dsh-calc-tool@0.1.0', 'calc', { expression: '15 + 27 * sqrt(9)' }, /= 96\b/],

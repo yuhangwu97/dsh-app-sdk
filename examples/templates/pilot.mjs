@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import {
-  createOrganizationPolicy,
-  createPilotTool,
-  enterprisePilots,
-  verifyPilot,
-} from '@yuhangwu97/dsh-app-sdk'
+import { createOrganizationPolicy } from '@yuhangwu97/dsh-app-sdk/governance'
+import { createPilotTool, enterprisePilots, verifyPilot } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const { pilot, fields } = JSON.parse(
   await readFile(new URL('./fixture.json', import.meta.url), 'utf8'),

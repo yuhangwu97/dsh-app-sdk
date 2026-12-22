@@ -6,11 +6,29 @@ Start in a project with [the SDK installed](distribution.md). Decide how the app
 
 | You already have | Use | What happens |
 | --- | --- | --- |
-| A [community package or repository](community.md) | `plugins search`, `install`, `tools`, `call` | Pin the source and discover tools automatically in DSH |
+| A [community package or repository](community.md) | `add plugin` (alias of `plugins install`), `plugins search`, `tools`, `call` | Pin the source and discover tools automatically in DSH |
 | A tested plugin from the [catalog](plugin-catalog.md) | `plugins install` and `loadPlugins` | Install exact versions and reuse the project manifest |
 | A trusted npm package, local package directory or compiled JS plugin | `plugins inspect` and `loadDshPlugin` | Inspect the model-visible inventory, review it, then declare the expected tools |
 | A DSH SDK profile with custom patches, services or multiple mounts | [Native client](#native-client) | Pass the original configuration to DSH in a separate trusted application |
 | A remote MCP server or instructions | [MCP](mcp.md) and [Skills](skills.md) | Give a host-authorized tool and selected instructions to `createAgent` |
+
+## One config for skills, plugins and MCP
+
+`dsh.extensions.json` declares reviewed extensions once (new in `0.12.0`, this branch's release candidate; npm `0.11.0` uses `dsh-app plugins install` and programmatic `loadExtensions` options). Add entries with the CLI, then pass the file to `createAgent`, a preset `createApp`, or `loadExtensions`:
+
+```sh
+npx --no-install dsh-app add skill ./skills/returns
+npx --no-install dsh-app add mcp https://mcp.example.com/mcp --tools lookup_order --id orders
+npx --no-install dsh-app add plugin dsh-calc-tool@0.1.0 --dry-run   # review, then --trust
+```
+
+```js
+import { createAgent } from '@yuhangwu97/dsh-app-sdk'
+
+const agent = createAgent({ extensions: './dsh.extensions.json', model: 'deepseek' })
+```
+
+`add plugin` writes the reviewed pin to `plugins.json`, which `dsh.extensions.json` references through `manifests` (or list `plugins` directly). `add skill` stores a local Skill path; `add mcp` connects, probes the server's tools and records an entry with `allow: { tenants: ["local"] }`. Relative paths resolve from the config file directory; unknown keys and versions other than `1` are rejected, and JSON cannot express `tools` functions or custom grants. `--tools` for `add mcp` matches remote tool names; local tool names are derived from them. See [Load DSH extensions](app-extensions.en.md#dshextensionsjson), [MCP](mcp.md#add-an-mcp-server-from-the-cli) and [Migrating from 0.12 to 1.0](migration-0.12-to-1.0.md).
 
 ## From a package to a running agent
 
@@ -56,6 +74,8 @@ npx --no-install dsh-app plugins create service-ticket
 npx --no-install dsh-app plugins inspect ./dsh-plugin-service-ticket
 npx --no-install dsh-app plugins verify ./dsh-plugin-service-ticket/plugins.json
 ```
+
+For plugin authors and CI, the separate [`@yuhangwu97/dsh-app-plugin-kit`](plugin-kit.md) package ships `dsh-plugin test|report|badge|matrix`: `test`/`report` run the same verification engine as `dsh-app plugins verify|report` and can write `schemaVersion: 1` reports; `badge` renders an SVG badge and `matrix` combines reports into a self-contained HTML compatibility matrix.
 
 `inspectDshPlugin(source, options)` returns the plugin ID, package, version, tools, profile and whether a context marker matched. The CLI accepts the same options in a local JSON file. Set `contextIncludes` for a context-only module. With no observable tools or marker the check fails. `loadDshPlugin(source, { ...options, tools })` resolves metadata without executing the plugin. `agent.ready()` verifies the full declared inventory. A partial list fails if extra tools appear. Additional undeclared tools also stop forwarding on subsequent model requests.
 

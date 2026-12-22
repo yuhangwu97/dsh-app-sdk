@@ -25,7 +25,8 @@ Workers must share each tenant’s durable store, application configuration, aut
 For a custom host, use the provisioned [workflow pool](onboarding.md), the existing `studio` adapters and a live entitlement service. Reuse your console instance if already configured. Memory storage is for demos only.
 
 ```js
-import { createEnterpriseConsole, createStudioQueue, postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { createEnterpriseConsole, createStudioQueue } from '@yuhangwu97/dsh-app-studio'
+import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
 
 const tenant = 'east'
 const store = postgresCheckpointStore({ tenant, pool: workflowPool })

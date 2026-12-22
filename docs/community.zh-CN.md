@@ -15,7 +15,7 @@
 | 插件只在 GitHub 发布 | [从 GitHub 安装](#从-github-安装) | 含完整提交号的 `plugins.json` |
 | 项目已有可用清单，只想授权部分插件 | [从共享清单中只加载已批准的包](#从共享清单中只加载已批准的包) | 清单、安装依据和服务端授权配置 |
 
-**先准备环境。** 下文使用 Node.js 24.9+、npm 和 Bash。已有 [企业工作空间](quickstart.zh-CN.md)的开发者在安装过依赖的项目根目录操作即可。新项目在空目录执行以下两行。
+**先准备环境。** 下文使用 Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）、npm 和 Bash。已有 [企业工作空间](quickstart.zh-CN.md)的开发者在安装过依赖的项目根目录操作即可。新项目在空目录执行以下两行。
 
 ```bash
 npm init -y
@@ -94,7 +94,9 @@ npx --no-install dsh-app plugins call calc --file args.json --manifest plugins.j
 假设报销助手与内容团队共享上面的清单。报销助手只需要计算器。将下面代码保存为清单旁的 `expense.mjs`，在已审查的环境中运行 `node expense.mjs`。
 
 ```js
-import { callPluginTool, createAgent, loadApprovedPlugins } from '@yuhangwu97/dsh-app-sdk'
+import { createAgent } from '@yuhangwu97/dsh-app-sdk'
+import { callPluginTool } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { loadApprovedPlugins } from '@yuhangwu97/dsh-app-sdk/runtime'
 
 const plugins = await loadApprovedPlugins(new URL('./plugins.json', import.meta.url), {
   trust: true,

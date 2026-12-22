@@ -5,7 +5,8 @@
 Use this gateway in a trusted Node.js service. The caller supplies a session handle. The host maps that handle to an authenticated tenant and user. Bind models, allowed plugins, business tools and the knowledge adapter at startup. Keep all of these settings out of client payloads.
 
 ```ts
-import { createTenantGateway, markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { createTenantGateway } from '@yuhangwu97/dsh-app-sdk/gateway'
 
 const index = markdownKnowledge()
 index.upsert({
@@ -47,7 +48,7 @@ The gateway checks identity before retrieval, before model dispatch, around host
 For a service that must quote one approved policy paragraph verbatim, the host can use the following rule.
 
 ```ts
-import type { TenantConfig } from '@yuhangwu97/dsh-app-sdk'
+import type { TenantConfig } from '@yuhangwu97/dsh-app-sdk/gateway'
 
 const validateAnswer: TenantConfig['validateAnswer'] = ({ answer, citations }) =>
   citations.length === 1 &&

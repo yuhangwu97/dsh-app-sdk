@@ -2,15 +2,19 @@ import { once } from 'node:events'
 import { createServer } from 'node:http'
 import {
   AppError,
-  createHttpHandler,
   createAgentTeam,
   createMemory,
-  createTenantGateway,
-  loadPlugins,
   markdownKnowledge,
   tool,
   z,
 } from '@yuhangwu97/dsh-app-sdk'
+import {
+  createHttpHandler,
+  createTenantGateway,
+} from '@yuhangwu97/dsh-app-sdk/gateway'
+import {
+  loadPlugins,
+} from '@yuhangwu97/dsh-app-sdk/runtime'
 
 // Public demo credentials and synthetic data. Never reuse them in a deployed service.
 export async function createSupportGateway({ plugins = false, editing = false, onTrace } = {}) {

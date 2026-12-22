@@ -77,7 +77,7 @@ grep -F "  $archive" SHA256SUMS | shasum -a 256 -c - &&
 
 ## 从源码打包
 
-在 [v0.8.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.8.0) 根目录用 Node.js 24.9+ 构建。已有构建依赖时可跳过第一条命令。
+在 [v0.8.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.8.0) 根目录用 Node.js 22+ 构建（客户端构建不运行 DSH 运行时）。已有构建依赖时可跳过第一条命令。
 
 ```sh
 npm ci --ignore-scripts

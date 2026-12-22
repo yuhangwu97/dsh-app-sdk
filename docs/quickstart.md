@@ -11,7 +11,7 @@ Use the v0.8.0 gateway with its `/client` entry or the matching [standalone clie
 
 To connect to an existing gateway, run `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.8.0/yuhangwu97-dsh-app-client-0.8.0.tgz` in the frontend project and follow the [client guide](light-client.en.md). The commands below install the full SDK on the server.
 
-Use Node.js 24.9+ in an existing npm project. In an empty directory, run `npm init -y` first.
+Use **Node.js 22+** in an existing npm project (the demos and agents below run the DSH-backed runtime, which requires **Node.js 24.9+**, recommended). In an empty directory, run `npm init -y` first.
 
 ```sh
 npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.8.0
@@ -35,13 +35,17 @@ npm start
 | Reuse extensions | [loadExtensions](app-extensions.en.md) loads Skills, reviewed plugins and business tools at startup |
 | Embed chat in an existing page | [React and Vue components](chat-ui.en.md) share the [HTTP/SSE client](composed-app.en.md#createclient) |
 | Run work in the background and recover after restart | Configure `scheduler` on [createAppTasks](app-worker.en.md), persist jobs and reconcile delivery receipts |
+| Test offline or record model steps | [scripted, `cassetteModel` and `expectToolCall`](testing.md); run `dsh-app test [pattern] [--json]` |
+| Handle typed failures | [Errors and `DshError`](errors.md) |
 | Assess readiness | Compare [context budgets and evaluations](app-production.en.md), then review [load measurements](app-load.en.md) and [live model answers](app-live.en.md) separately |
 
 Existing `mode` applications and manually claimed tasks keep their APIs. Go and Python clients share the [HTTP v1 contract](client-compatibility.md). See [distribution](distribution.md) for installation by language.
 
+**Upgrading from 0.12?** Run `dsh-app migrate [dir] [--write] [--await]` (new in `0.12.0`, this branch's release candidate) to split root imports into subpath barrels and await `createApp(...)`; see [Migrating from 0.12 to 1.0](migration-0.12-to-1.0.md).
+
 ## Run the order assistant from source
 
-Use Node.js 24.9+ in a [v0.8.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.8.0). The example uses synthetic data and a local scripted response. It needs no model key, database or Docker.
+Use Node.js 24.9+ in a [v0.8.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.8.0) (the scripted response runs the DSH-backed runtime; the core SDK itself supports Node.js 22+). The example uses synthetic data and a local scripted response. It needs no model key, database or Docker.
 
 ```sh
 npm ci --ignore-scripts
@@ -61,7 +65,7 @@ Start with [composition](composed-app.en.md), then choose a method from the [app
 
 ## Create an enterprise workbench
 
-Use **Node.js 24.9 or newer**, npm and about 1 GB of free space. Run `node -v` and `npm -v` in the terminal you plan to use. The first install needs registry access.
+Use **Node.js 24.9 or newer** (required for the DSH-backed workbench demo; the core SDK supports Node.js 22+), npm and about 1 GB of free space. Run `node -v` and `npm -v` in the terminal you plan to use. The first install needs registry access.
 
 1. [Download the workspace ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip) and extract it. Look for the directory containing `app.mjs`, `handbook.md` and `package.json`.
 2. Open a terminal there and install dependencies. The ZIP includes the compiled frontend and local SDK archive. Keep `dsh-app-sdk-*.tgz` in place and skip the CLI generation step.
@@ -153,7 +157,8 @@ npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.8.0
 For in-process search, save the following as `demo.mjs`. Running `node demo.mjs` should print the seven-day return policy. [Node.js API](node-api.md)
 
 ```js
-import { markdownKnowledge, syncKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { syncKnowledge } from '@yuhangwu97/dsh-app-sdk/knowledge'
 
 const index = markdownKnowledge()
 await syncKnowledge(index, {
@@ -171,7 +176,7 @@ If you download the workspace ZIP or an offline TGZ instead of installing from n
 
 ## Start from a template
 
-Once the parent project has the 0.8.0 SDK installed, use the CLI to create an enterprise workbench. Choose a directory that does not yet exist.
+Once the parent project has the SDK and, from `0.12.0`, the [`@yuhangwu97/dsh-app-studio`](studio-package.md) package installed, use the CLI to create an enterprise workbench. Choose a directory that does not yet exist.
 
 ```sh
 npx --no-install dsh-app init enterprise my-service

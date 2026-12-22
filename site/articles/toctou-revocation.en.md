@@ -78,14 +78,10 @@ Object.defineProperty(index, 'reload', {
 Combine uncached introspection, a live organization policy, reranking verification, and the tenant gateway so every hop honors cancellation:
 
 ```ts
-import {
-  createOrganizationPolicy,
-  createTenantGateway,
-  markdownKnowledge,
-  oauthIntrospection,
-  organizationLookup,
-  rerankKnowledge,
-} from '@yuhangwu97/dsh-app-sdk'
+import { markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { createOrganizationPolicy, organizationLookup } from '@yuhangwu97/dsh-app-sdk/governance'
+import { createTenantGateway, oauthIntrospection } from '@yuhangwu97/dsh-app-sdk/gateway'
+import { rerankKnowledge } from '@yuhangwu97/dsh-app-sdk/knowledge'
 
 const org = createOrganizationPolicy({
   tenant: 'shop',

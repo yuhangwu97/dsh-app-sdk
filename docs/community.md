@@ -15,6 +15,8 @@ npx --no-install dsh-app plugins search dsh-calc-tool
 npx --no-install dsh-app plugins install dsh-calc-tool@0.1.0 --dry-run
 ```
 
+`dsh-app add plugin <selector> [--dry-run|--trust]` (new in `0.12.0`, this branch's release candidate) is a short alias of `dsh-app plugins install <selector>` for community pins; see [Migrating from 0.12 to 1.0](migration-0.12-to-1.0.md).
+
 Review [the npm release](https://www.npmjs.com/package/dsh-calc-tool/v/0.1.0) and its dependencies. Preview resolves a selector and writes nothing. It cannot establish that a package will load. **Only use the following commands for trusted code.** Installation with `--trust`, inspection, restore and invocation run third-party code with the worker's access to files and network.
 
 ```sh
@@ -41,10 +43,14 @@ npx --no-install dsh-app plugins call convert_unit '{"value":2,"from":"km","to":
 Keep package selection and installation in a trusted setup step. Use a reviewed pin, even if the search order changes.
 
 ```js
+import { createAgent } from '@yuhangwu97/dsh-app-sdk'
 import {
-  searchPluginDirectory, installCommunityPlugin, loadPlugins,
-  describePluginTools, callPluginTool, createAgent,
-} from '@yuhangwu97/dsh-app-sdk'
+  searchPluginDirectory,
+  installCommunityPlugin,
+  describePluginTools,
+  callPluginTool,
+} from '@yuhangwu97/dsh-app-sdk/tooling'
+import { loadPlugins } from '@yuhangwu97/dsh-app-sdk/runtime'
 
 const page = await searchPluginDirectory('dsh-calc-tool', { limit: 5 })
 console.log(page.matches.map(p => [p.title, p.selector]), page.unavailable)
@@ -69,7 +75,8 @@ The SDK runs the plugin array you pass. Filter it against the caller's permissio
 **Available since `@yuhangwu97/dsh-app-sdk@0.1.0`.** (Older `dev.11` archives support `loadPlugins` above.) When several services share a reviewed manifest, use `loadApprovedPlugins` at startup to give each service only its approved packages. For example, an expense assistant can reuse the existing calculator without loading a separate document plugin.
 
 ```js
-import { createAgent, loadApprovedPlugins } from '@yuhangwu97/dsh-app-sdk'
+import { createAgent } from '@yuhangwu97/dsh-app-sdk'
+import { loadApprovedPlugins } from '@yuhangwu97/dsh-app-sdk/runtime'
 
 const plugins = await loadApprovedPlugins('./plugins.json', {
   trust: true,

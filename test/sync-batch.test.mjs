@@ -1,11 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  createSyncBatches,
   markdownKnowledge,
   memoryCheckpointStore,
-  syncKnowledge,
 } from '@yuhangwu97/dsh-app-sdk'
+import {
+  createSyncBatches,
+  syncKnowledge,
+} from '@yuhangwu97/dsh-app-sdk/knowledge'
 
 const owner = { tenant: 'a', user: 'author' }
 const changes = ['one', 'two', 'three'].map((id) => ({ op: 'upsert', id, markdown: 'draft ' + id }))

@@ -2,22 +2,33 @@
   "openapi": "3.1.0",
   "info": {
     "title": "DSH application conversations",
-    "version": "0.11.0",
+    "version": "0.12.0",
     "x-dsh-contract-version": "1.1.0",
     "description": "An opt-in preset app handler. The HTTP contract version is independent of the package version. Thread access is scoped to the authenticated tenant and user."
   },
-  "security": [{"bearerSession": []}],
+  "security": [
+    {
+      "bearerSession": []
+    }
+  ],
   "paths": {
     "/v1/conversations": {
       "post": {
         "operationId": "appConversation",
         "summary": "List recent threads, read a conversation or act on a turn",
         "description": "Use list to discover up to 32 authorized thread IDs. Reconnect with read and the original thread. Never resubmit a write to refresh its status. A reviewer uses a separate authorized session and cannot review their own request.",
-        "parameters": [{
-          "in": "header", "name": "X-DSH-App-Cards", "required": false,
-          "description": "Request approved card fields. The server rechecks access before display.",
-          "schema": {"type":"string","const":"1"}
-        }],
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-DSH-App-Cards",
+            "required": false,
+            "description": "Request approved card fields. The server rechecks access before display.",
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
         "requestBody": {
           "description": "The UTF-8 JSON request body is limited to 512 KiB (524,288 bytes). Larger bodies return HTTP 413.",
           "required": true,
@@ -25,23 +36,90 @@
             "application/json": {
               "schema": {
                 "oneOf": [
-                  {"$ref":"#/components/schemas/List"},
-                  {"$ref":"#/components/schemas/Read"},
-                  {"$ref":"#/components/schemas/Send"},
-                  {"$ref":"#/components/schemas/Answer"},
-                  {"$ref":"#/components/schemas/Cancel"},
-                  {"$ref":"#/components/schemas/Review"}
+                  {
+                    "$ref": "#/components/schemas/List"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Read"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Send"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Answer"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Cancel"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Review"
+                  }
                 ]
               },
               "examples": {
-                "list": {"value":{"op":"list"}},
-                "read": {"value":{"op":"read","thread":"returns-A41"}},
-                "readTurn": {"value":{"op":"read","thread":"returns-A41","turnId":"turn-1"}},
-                "send": {"value":{"op":"send","thread":"returns-A41","turnId":"turn-1","input":"Apply for a refund"}},
-                "answer": {"value":{"op":"answer","thread":"returns-A41","turnId":"turn-1","questionId":"7719fea3-128d-49db-bb08-8c46dcc686ed","answers":{"reason":"damaged","confirm":"true"}}},
-                "cancel": {"value":{"op":"cancel","thread":"returns-A41","turnId":"turn-1"}},
-                "review": {"value":{"op":"review","thread":"returns-A41","turnId":"turn-1","owner":"lin","decision":"approve"}},
-                "reconcile": {"value":{"op":"review","thread":"returns-A41","turnId":"turn-1","owner":"lin","decision":"reconcile"}}
+                "list": {
+                  "value": {
+                    "op": "list"
+                  }
+                },
+                "read": {
+                  "value": {
+                    "op": "read",
+                    "thread": "returns-A41"
+                  }
+                },
+                "readTurn": {
+                  "value": {
+                    "op": "read",
+                    "thread": "returns-A41",
+                    "turnId": "turn-1"
+                  }
+                },
+                "send": {
+                  "value": {
+                    "op": "send",
+                    "thread": "returns-A41",
+                    "turnId": "turn-1",
+                    "input": "Apply for a refund"
+                  }
+                },
+                "answer": {
+                  "value": {
+                    "op": "answer",
+                    "thread": "returns-A41",
+                    "turnId": "turn-1",
+                    "questionId": "7719fea3-128d-49db-bb08-8c46dcc686ed",
+                    "answers": {
+                      "reason": "damaged",
+                      "confirm": "true"
+                    }
+                  }
+                },
+                "cancel": {
+                  "value": {
+                    "op": "cancel",
+                    "thread": "returns-A41",
+                    "turnId": "turn-1"
+                  }
+                },
+                "review": {
+                  "value": {
+                    "op": "review",
+                    "thread": "returns-A41",
+                    "turnId": "turn-1",
+                    "owner": "lin",
+                    "decision": "approve"
+                  }
+                },
+                "reconcile": {
+                  "value": {
+                    "op": "review",
+                    "thread": "returns-A41",
+                    "turnId": "turn-1",
+                    "owner": "lin",
+                    "decision": "reconcile"
+                  }
+                }
               }
             }
           }
@@ -49,15 +127,37 @@
         "responses": {
           "200": {
             "description": "List returns only recent thread IDs. Other operations return a snapshot. A successful review always returns an empty turns array. Send, answer and cancel include the requested turn, and send preserves its exact input. The applicant can read the authorized status and available metadata under their own session. That read performs no dispatch or downstream receipt lookup.",
-            "headers": {"X-Request-Id":{"schema":{"type":"string"}}},
-            "content": {"application/json":{"schema":{"oneOf":[
-              {"$ref":"#/components/schemas/ConversationList"},
-              {"$ref":"#/components/schemas/ConversationSnapshot"}
-            ]}}}
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ConversationList"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConversationSnapshot"
+                    }
+                  ]
+                }
+              }
+            }
           },
           "default": {
             "description": "Request failed. Read the original thread after a revision conflict or uncertain delivery.",
-            "content": {"application/json":{"schema":{"$ref":"./composed.openapi.json#/components/schemas/GatewayError"}}}
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./composed.openapi.json#/components/schemas/GatewayError"
+                }
+              }
+            }
           }
         }
       }
@@ -65,190 +165,754 @@
   },
   "components": {
     "securitySchemes": {
-      "bearerSession": {"type":"http","scheme":"bearer"}
+      "bearerSession": {
+        "type": "http",
+        "scheme": "bearer"
+      }
     },
     "schemas": {
-      "Identifier": {"type":"string","minLength":1,"maxLength":128,"pattern":"\\S"},
-      "TurnId": {"type":"string","pattern":"^[a-zA-Z0-9_-]{1,128}$"},
-      "Input": {"type":"string","maxLength":4096,"pattern":"\\S","not":{"pattern":"^\\s*/"}},
+      "Identifier": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "\\S"
+      },
+      "TurnId": {
+        "type": "string",
+        "pattern": "^[a-zA-Z0-9_-]{1,128}$"
+      },
+      "Input": {
+        "type": "string",
+        "maxLength": 4096,
+        "pattern": "\\S",
+        "not": {
+          "pattern": "^\\s*/"
+        }
+      },
       "List": {
-        "type":"object","additionalProperties":false,"required":["op"],
-        "properties":{"op":{"const":"list"}}
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "list"
+          }
+        }
       },
       "Read": {
         "description": "Omit turnId for the whole thread. With turnId (contract 1.1), turns contains the single requested turn or is empty if it was not found. An empty result does not guarantee that a prior write was never accepted. Do not automatically resend.",
-        "type":"object","additionalProperties":false,"required":["op","thread"],
-        "properties":{"op":{"const":"read"},"thread":{"$ref":"#/components/schemas/Identifier"},"turnId":{"$ref":"#/components/schemas/TurnId"}}
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "op",
+          "thread"
+        ],
+        "properties": {
+          "op": {
+            "const": "read"
+          },
+          "thread": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "turnId": {
+            "$ref": "#/components/schemas/TurnId"
+          }
+        }
       },
       "Send": {
         "description": "Choose a unique turnId before dispatch. Concurrent sends with the same turnId and input read the existing turn. Reuse with different input conflicts.",
-        "type":"object","additionalProperties":false,"required":["op","thread","turnId","input"],
-        "properties":{
-          "op":{"const":"send"},
-          "thread":{"$ref":"#/components/schemas/Identifier"},
-          "turnId":{"$ref":"#/components/schemas/TurnId"},
-          "input":{"$ref":"#/components/schemas/Input"}
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "op",
+          "thread",
+          "turnId",
+          "input"
+        ],
+        "properties": {
+          "op": {
+            "const": "send"
+          },
+          "thread": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "turnId": {
+            "$ref": "#/components/schemas/TurnId"
+          },
+          "input": {
+            "$ref": "#/components/schemas/Input"
+          }
         }
       },
       "Answer": {
         "description": "Supply the current question ID. Replaying the latest accepted answer with the same question ID and field values reads the current snapshot without executing again. Field order is irrelevant. Multi-select array order is significant. A different answer to that accepted question conflicts. The server checks required fields, names, option values and dates. Each string answer is limited to 2,048 UTF-16 code units. Confirmations send the string true. A file field carries one authorized attachment reference up to 256 UTF-16 code units, never a data URL or file contents. Omit empty optional fields.",
-        "type":"object","additionalProperties":false,"required":["op","thread","turnId","questionId","answers"],
-        "properties":{
-          "op":{"const":"answer"},
-          "thread":{"$ref":"#/components/schemas/Identifier"},
-          "turnId":{"$ref":"#/components/schemas/TurnId"},
-          "questionId":{"type":"string","format":"uuid"},
-          "answers":{
-            "type":"object","maxProperties":16,
-            "propertyNames":{"$ref":"#/components/schemas/FieldName"},
-            "additionalProperties":{"oneOf":[
-              {"type":"string","maxLength":2048},
-              {"type":"array","maxItems":32,"uniqueItems":true,"items":{"$ref":"#/components/schemas/Label"}}
-            ]}
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "op",
+          "thread",
+          "turnId",
+          "questionId",
+          "answers"
+        ],
+        "properties": {
+          "op": {
+            "const": "answer"
+          },
+          "thread": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "turnId": {
+            "$ref": "#/components/schemas/TurnId"
+          },
+          "questionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "answers": {
+            "type": "object",
+            "maxProperties": 16,
+            "propertyNames": {
+              "$ref": "#/components/schemas/FieldName"
+            },
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "maxLength": 2048
+                },
+                {
+                  "type": "array",
+                  "maxItems": 32,
+                  "uniqueItems": true,
+                  "items": {
+                    "$ref": "#/components/schemas/Label"
+                  }
+                }
+              ]
+            }
           }
         }
       },
       "Cancel": {
         "description": "Request cancellation. This does not reverse external business actions.",
-        "type":"object","additionalProperties":false,"required":["op","thread","turnId"],
-        "properties":{
-          "op":{"const":"cancel"},
-          "thread":{"$ref":"#/components/schemas/Identifier"},
-          "turnId":{"$ref":"#/components/schemas/TurnId"}
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "op",
+          "thread",
+          "turnId"
+        ],
+        "properties": {
+          "op": {
+            "const": "cancel"
+          },
+          "thread": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "turnId": {
+            "$ref": "#/components/schemas/TurnId"
+          }
         }
       },
       "Review": {
         "description": "Use a separate authorized reviewer session and set owner to the applicant's user ID. Review the original thread and turnId. A pending approval accepts approve or reject. If approval is recorded and execution is still unclaimed, the original approver may explicitly resume with either reconcile or approve. The server claims the original execution before dispatch. Once execution has been dispatched, reconcile only checks the original downstream receipt and may record its confirmed outcome. A successful review returns an empty turns array.",
-        "type":"object","additionalProperties":false,"required":["op","thread","turnId","owner","decision"],
-        "properties":{
-          "op":{"const":"review"},
-          "thread":{"$ref":"#/components/schemas/Identifier"},
-          "turnId":{"$ref":"#/components/schemas/TurnId"},
-          "owner":{"$ref":"#/components/schemas/Identifier"},
-          "decision":{"enum":["approve","reject","reconcile"]}
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "op",
+          "thread",
+          "turnId",
+          "owner",
+          "decision"
+        ],
+        "properties": {
+          "op": {
+            "const": "review"
+          },
+          "thread": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "turnId": {
+            "$ref": "#/components/schemas/TurnId"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "decision": {
+            "enum": [
+              "approve",
+              "reject",
+              "reconcile"
+            ]
+          }
         }
       },
       "ConversationList": {
-        "type":"object","additionalProperties":false,"required":["threads"],
-        "properties":{"threads":{"type":"array","maxItems":32,"uniqueItems":true,"items":{"$ref":"#/components/schemas/Identifier"}}}
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "threads"
+        ],
+        "properties": {
+          "threads": {
+            "type": "array",
+            "maxItems": 32,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/components/schemas/Identifier"
+            }
+          }
+        }
       },
       "ConversationSnapshot": {
-        "type":"object","additionalProperties":false,"required":["thread","turns"],
-        "properties":{
-          "thread":{"$ref":"#/components/schemas/Identifier"},
-          "turns":{"type":"array","maxItems":32,"items":{"$ref":"#/components/schemas/ConversationTurn"}}
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "thread",
+          "turns"
+        ],
+        "properties": {
+          "thread": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "turns": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "$ref": "#/components/schemas/ConversationTurn"
+            }
+          }
         }
       },
       "ConversationTurn": {
         "description": "Older snapshots may omit approval, receipt and metering. Validate recognized fields explicitly and project only allowlisted public fields at every level. Use the exact camelCase field names. Metering is independent of approval and may be present on failed turns.",
-        "type":"object","additionalProperties":false,"required":["id","input","status","text"],
-        "properties":{
-          "id":{"$ref":"#/components/schemas/TurnId"},
-          "input":{"$ref":"#/components/schemas/Input"},
-          "status":{"enum":["running","waiting_input","pending_approval","completed","cancelled","failed","rejected"]},
-          "text":{"type":"string"},
-          "question":{"$ref":"#/components/schemas/Question"},
-          "cards":{"type":"array","maxItems":8,"items":{"$ref":"./composed.openapi.json#/components/schemas/ChatCard"}},
-          "citations":{"type":"array","items":{"$ref":"./openapi.json#/components/schemas/Citation"}},
-          "runId":{"type":"string","format":"uuid"},
-          "taskId":{"type":"string","pattern":"\\S"},
-          "approval":{"$ref":"#/components/schemas/ConversationApproval"},
-          "receipt":{"$ref":"#/components/schemas/ConversationReceipt"},
-          "metering":{"$ref":"#/components/schemas/ConversationMetering"}
-        },
-        "if":{"properties":{"status":{"const":"waiting_input"}}},
-        "then":{"required":["question"]},
-        "else":{"not":{"required":["question"]}},
-        "dependentSchemas": {
-          "approval": {
-            "required":["runId"],
-            "oneOf":[
-              {"properties":{"status":{"const":"pending_approval"},"approval":{"properties":{"status":{"enum":["pending","approved","reconciling"]}}}},"not":{"required":["receipt"]}},
-              {"properties":{"status":{"const":"completed"},"approval":{"properties":{"status":{"const":"completed"}}},"receipt":{"properties":{"status":{"const":"completed"}}}},"required":["receipt"]},
-              {"properties":{"status":{"const":"failed"},"approval":{"properties":{"status":{"const":"failed_final"}}},"receipt":{"properties":{"status":{"const":"failed_final"}}}},"required":["receipt"]},
-              {"properties":{"status":{"const":"rejected"},"approval":{"properties":{"status":{"const":"rejected"}}}},"not":{"required":["receipt"]}}
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "input",
+          "status",
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/TurnId"
+          },
+          "input": {
+            "$ref": "#/components/schemas/Input"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "waiting_input",
+              "pending_approval",
+              "completed",
+              "cancelled",
+              "failed",
+              "rejected"
             ]
           },
-          "receipt":{"required":["approval"]}
+          "text": {
+            "type": "string"
+          },
+          "question": {
+            "$ref": "#/components/schemas/Question"
+          },
+          "cards": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "$ref": "./composed.openapi.json#/components/schemas/ChatCard"
+            }
+          },
+          "citations": {
+            "type": "array",
+            "items": {
+              "$ref": "./openapi.json#/components/schemas/Citation"
+            }
+          },
+          "runId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "taskId": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "approval": {
+            "$ref": "#/components/schemas/ConversationApproval"
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/ConversationReceipt"
+          },
+          "metering": {
+            "$ref": "#/components/schemas/ConversationMetering"
+          }
+        },
+        "if": {
+          "properties": {
+            "status": {
+              "const": "waiting_input"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "question"
+          ]
+        },
+        "else": {
+          "not": {
+            "required": [
+              "question"
+            ]
+          }
+        },
+        "dependentSchemas": {
+          "approval": {
+            "required": [
+              "runId"
+            ],
+            "oneOf": [
+              {
+                "properties": {
+                  "status": {
+                    "const": "pending_approval"
+                  },
+                  "approval": {
+                    "properties": {
+                      "status": {
+                        "enum": [
+                          "pending",
+                          "approved",
+                          "reconciling"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "not": {
+                  "required": [
+                    "receipt"
+                  ]
+                }
+              },
+              {
+                "properties": {
+                  "status": {
+                    "const": "completed"
+                  },
+                  "approval": {
+                    "properties": {
+                      "status": {
+                        "const": "completed"
+                      }
+                    }
+                  },
+                  "receipt": {
+                    "properties": {
+                      "status": {
+                        "const": "completed"
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "receipt"
+                ]
+              },
+              {
+                "properties": {
+                  "status": {
+                    "const": "failed"
+                  },
+                  "approval": {
+                    "properties": {
+                      "status": {
+                        "const": "failed_final"
+                      }
+                    }
+                  },
+                  "receipt": {
+                    "properties": {
+                      "status": {
+                        "const": "failed_final"
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "receipt"
+                ]
+              },
+              {
+                "properties": {
+                  "status": {
+                    "const": "rejected"
+                  },
+                  "approval": {
+                    "properties": {
+                      "status": {
+                        "const": "rejected"
+                      }
+                    }
+                  }
+                },
+                "not": {
+                  "required": [
+                    "receipt"
+                  ]
+                }
+              }
+            ]
+          },
+          "receipt": {
+            "required": [
+              "approval"
+            ]
+          }
         }
       },
       "ConversationApproval": {
         "description": "Public progress for the original approval. nextAction describes the approval state. Review and recovery still require the appropriate reviewer session.",
-        "type":"object","additionalProperties":false,"required":["status","nextAction","canResume"],
-        "properties":{
-          "status":{"enum":["pending","approved","reconciling","completed","failed_final","rejected"]},
-          "nextAction":{"enum":["review","resume","reconcile","none"]},
-          "canResume":{"type":"boolean"}
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "nextAction",
+          "canResume"
+        ],
+        "properties": {
+          "status": {
+            "enum": [
+              "pending",
+              "approved",
+              "reconciling",
+              "completed",
+              "failed_final",
+              "rejected"
+            ]
+          },
+          "nextAction": {
+            "enum": [
+              "review",
+              "resume",
+              "reconcile",
+              "none"
+            ]
+          },
+          "canResume": {
+            "type": "boolean"
+          }
         },
-        "oneOf":[
-          {"properties":{"status":{"const":"pending"},"nextAction":{"const":"review"},"canResume":{"const":false}}},
-          {"properties":{"status":{"const":"approved"},"nextAction":{"const":"resume"},"canResume":{"const":true}}},
-          {"properties":{"status":{"const":"reconciling"},"nextAction":{"const":"reconcile"},"canResume":{"const":false}}},
-          {"properties":{"status":{"const":"completed"},"nextAction":{"const":"none"},"canResume":{"const":false}}},
-          {"properties":{"status":{"const":"failed_final"},"nextAction":{"const":"none"},"canResume":{"const":false}}},
-          {"properties":{"status":{"const":"rejected"},"nextAction":{"const":"none"},"canResume":{"const":false}}}
+        "oneOf": [
+          {
+            "properties": {
+              "status": {
+                "const": "pending"
+              },
+              "nextAction": {
+                "const": "review"
+              },
+              "canResume": {
+                "const": false
+              }
+            }
+          },
+          {
+            "properties": {
+              "status": {
+                "const": "approved"
+              },
+              "nextAction": {
+                "const": "resume"
+              },
+              "canResume": {
+                "const": true
+              }
+            }
+          },
+          {
+            "properties": {
+              "status": {
+                "const": "reconciling"
+              },
+              "nextAction": {
+                "const": "reconcile"
+              },
+              "canResume": {
+                "const": false
+              }
+            }
+          },
+          {
+            "properties": {
+              "status": {
+                "const": "completed"
+              },
+              "nextAction": {
+                "const": "none"
+              },
+              "canResume": {
+                "const": false
+              }
+            }
+          },
+          {
+            "properties": {
+              "status": {
+                "const": "failed_final"
+              },
+              "nextAction": {
+                "const": "none"
+              },
+              "canResume": {
+                "const": false
+              }
+            }
+          },
+          {
+            "properties": {
+              "status": {
+                "const": "rejected"
+              },
+              "nextAction": {
+                "const": "none"
+              },
+              "canResume": {
+                "const": false
+              }
+            }
+          }
         ]
       },
       "ConversationReceipt": {
         "description": "Required exactly when approval.status is completed or failed_final. The receipt status matches approval.status.",
-        "type":"object","additionalProperties":false,"required":["status"],
-        "properties":{
-          "status":{"enum":["completed","failed_final"]},
-          "reference":{"$ref":"#/components/schemas/ConversationReceiptText"},
-          "digest":{"$ref":"#/components/schemas/ConversationReceiptText"},
-          "target":{"$ref":"#/components/schemas/ConversationReceiptText"},
-          "code":{"$ref":"#/components/schemas/ConversationReceiptText"}
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "enum": [
+              "completed",
+              "failed_final"
+            ]
+          },
+          "reference": {
+            "$ref": "#/components/schemas/ConversationReceiptText"
+          },
+          "digest": {
+            "$ref": "#/components/schemas/ConversationReceiptText"
+          },
+          "target": {
+            "$ref": "#/components/schemas/ConversationReceiptText"
+          },
+          "code": {
+            "$ref": "#/components/schemas/ConversationReceiptText"
+          }
         },
-        "if":{"properties":{"status":{"const":"completed"}}},
-        "then":{"properties":{"code":false}},
-        "else":{"properties":{"reference":false,"digest":false,"target":false}}
+        "if": {
+          "properties": {
+            "status": {
+              "const": "completed"
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "code": false
+          }
+        },
+        "else": {
+          "properties": {
+            "reference": false,
+            "digest": false,
+            "target": false
+          }
+        }
       },
-      "ConversationReceiptText": {"type":"string","maxLength":1024,"x-max-utf16-units":1024,"pattern":"\\S","description":"Nonblank text up to 1,024 UTF-16 code units."},
+      "ConversationReceiptText": {
+        "type": "string",
+        "maxLength": 1024,
+        "x-max-utf16-units": 1024,
+        "pattern": "\\S",
+        "description": "Nonblank text up to 1,024 UTF-16 code units."
+      },
       "ConversationMetering": {
         "description": "Public metering for the turn, including a failed turn when metering is available. The only nullable field is usage.cacheReadTokens.",
-        "type":"object","additionalProperties":false,"required":["requestId","model"],
-        "properties":{
-          "requestId":{"$ref":"#/components/schemas/ConversationMeteringText"},
-          "model":{"$ref":"#/components/schemas/ConversationMeteringText"},
-          "usage":{"$ref":"./openapi.json#/components/schemas/Usage","description":"Validators require totalTokens to equal inputTokens plus outputTokens and any non-null cacheReadTokens to be at most inputTokens."},
-          "budget":{"$ref":"#/components/schemas/ConversationBudget"}
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "requestId",
+          "model"
+        ],
+        "properties": {
+          "requestId": {
+            "$ref": "#/components/schemas/ConversationMeteringText"
+          },
+          "model": {
+            "$ref": "#/components/schemas/ConversationMeteringText"
+          },
+          "usage": {
+            "$ref": "./openapi.json#/components/schemas/Usage",
+            "description": "Validators require totalTokens to equal inputTokens plus outputTokens and any non-null cacheReadTokens to be at most inputTokens."
+          },
+          "budget": {
+            "$ref": "#/components/schemas/ConversationBudget"
+          }
         }
       },
-      "ConversationMeteringText": {"type":"string","maxLength":128,"x-max-utf16-units":128,"pattern":"\\S","description":"Nonblank text up to 128 UTF-16 code units."},
+      "ConversationMeteringText": {
+        "type": "string",
+        "maxLength": 128,
+        "x-max-utf16-units": 128,
+        "pattern": "\\S",
+        "description": "Nonblank text up to 128 UTF-16 code units."
+      },
       "ConversationBudget": {
         "description": "The amount is in millionths of CNY. A request definitively known to be unsent has status billed and amount 0.",
-        "type":"object","additionalProperties":false,"required":["status","amount"],
-        "properties":{
-          "status":{"enum":["held","estimated","billed"]},
-          "amount":{"type":"integer","minimum":0,"maximum":9007199254740991}
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "amount"
+        ],
+        "properties": {
+          "status": {
+            "enum": [
+              "held",
+              "estimated",
+              "billed"
+            ]
+          },
+          "amount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
         }
       },
-      "Label": {"type":"string","maxLength":512,"pattern":"\\S"},
-      "FieldName": {"type":"string","pattern":"^[a-zA-Z][a-zA-Z0-9_]{0,63}$","not":{"enum":["constructor","prototype","toJSON"]}},
+      "Label": {
+        "type": "string",
+        "maxLength": 512,
+        "pattern": "\\S"
+      },
+      "FieldName": {
+        "type": "string",
+        "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+        "not": {
+          "enum": [
+            "constructor",
+            "prototype",
+            "toJSON"
+          ]
+        }
+      },
       "Question": {
-        "type":"object","additionalProperties":false,"required":["id","title","fields"],
-        "properties":{
-          "id":{"type":"string","format":"uuid"},
-          "title":{"$ref":"#/components/schemas/Label"},
-          "fields":{"type":"array","minItems":1,"maxItems":16,"items":{"$ref":"#/components/schemas/QuestionField"}}
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "fields"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "fields": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": {
+              "$ref": "#/components/schemas/QuestionField"
+            }
+          }
         }
       },
       "QuestionField": {
         "description": "Field names are unique per question. Option values are unique per field.",
-        "type":"object","additionalProperties":false,"required":["name","label","type"],
-        "properties":{
-          "name":{"$ref":"#/components/schemas/FieldName"},
-          "label":{"$ref":"#/components/schemas/Label"},
-          "type":{"enum":["text","textarea","select","multiselect","date","confirm","file"]},
-          "required":{"type":"boolean"},
-          "options":{"type":"array","minItems":1,"maxItems":32,"items":{
-            "type":"object","additionalProperties":false,"required":["value","label"],
-            "properties":{"value":{"$ref":"#/components/schemas/Label"},"label":{"$ref":"#/components/schemas/Label"}}
-          }}
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "label",
+          "type"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/FieldName"
+          },
+          "label": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "type": {
+            "enum": [
+              "text",
+              "textarea",
+              "select",
+              "multiselect",
+              "date",
+              "confirm",
+              "file"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "options": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 32,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "label"
+              ],
+              "properties": {
+                "value": {
+                  "$ref": "#/components/schemas/Label"
+                },
+                "label": {
+                  "$ref": "#/components/schemas/Label"
+                }
+              }
+            }
+          }
         },
-        "if":{"properties":{"type":{"enum":["select","multiselect"]}}},
-        "then":{"required":["options"]},
-        "else":{"not":{"required":["options"]}}
+        "if": {
+          "properties": {
+            "type": {
+              "enum": [
+                "select",
+                "multiselect"
+              ]
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "options"
+          ]
+        },
+        "else": {
+          "not": {
+            "required": [
+              "options"
+            ]
+          }
+        }
       }
     }
   }

@@ -9,9 +9,8 @@
 每个策略固定绑定一个租户。宿主验证会话或令牌后，使用目录里的稳定员工编号。下例使用已有的 `directory`、OAuth 配置和知识库，目录查询须区分组织，拒绝停用账号和不明确的映射。
 
 ```ts
-import {
-  createOrganizationPolicy, createTenantGateway, oauthIntrospection, organizationLookup,
-} from '@yuhangwu97/dsh-app-sdk'
+import { createOrganizationPolicy, organizationLookup } from '@yuhangwu97/dsh-app-sdk/governance'
+import { createTenantGateway, oauthIntrospection } from '@yuhangwu97/dsh-app-sdk/gateway'
 
 const policy = createOrganizationPolicy({
   tenant: 'school',

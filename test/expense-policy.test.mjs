@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { askKnowledge, evaluateRetrieval, markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { askKnowledge, markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { evaluateRetrieval } from '@yuhangwu97/dsh-app-sdk/knowledge'
 import { expenseQuestion } from '../examples/expense-policy.mjs'
 import { employee, policy, documents, proposals, retrieval } from './fixtures/expense-policy.mjs'
 

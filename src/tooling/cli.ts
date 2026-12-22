@@ -3,177 +3,129 @@ import { constants } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { z } from 'zod'
-import { profileEntries, searchPlugins } from './plugins/catalog.js'
+import { searchPlugins } from './plugins/catalog.js'
 import { searchPluginMarket } from './plugins/market.js'
 import { scaffoldPlugin } from './plugins/scaffold.js'
 import { installManifest, installPlugins, pluginList } from './plugins/install.js'
-import { manifest, resolvePlugins, type Entry } from '../runtime/plugin-loader.js'
+import { resolveDshVersions } from '../runtime/dsh-adapter/index.js'
 import { AppError } from '../contracts/errors.js'
-import type { Step } from '../contracts/model.js'
 import { createAgent } from '../runtime/agent.js'
+import {
+  DSH_NODE_MINIMUM,
+  nodeSupport,
+  pluginEnvironment,
+  pluginReport,
+  pluginReportMarkdown,
+  resolvePluginManifestInput,
+  resolvePluginReportInput,
+  verifyPluginEntries,
+} from './plugins/verify.js'
 
 const require = createRequire(import.meta.url)
+const STUDIO_PACKAGE: string = '@yuhangwu97/dsh-app-studio'
+const STUDIO_INSTALL_HINT = `Install the Studio package: npm install ${STUDIO_PACKAGE}`
+
+/** The subset of the Studio package the core CLI calls into. */
+interface StudioApi {
+  startConsoleDemo: (
+    port?: number,
+    studioOnly?: boolean,
+    appPort?: number,
+  ) => Promise<{ origin: string; publishOrigin: string }>
+  verifyEnterprise: (options?: { maxP95Ms?: number }) => Promise<{ ok: boolean }>
+  verifyProduction: (
+    input: unknown,
+    options: { allowPaid: boolean; allowLoad: boolean; maxP95Ms?: number; signal: AbortSignal },
+  ) => Promise<{ ok: boolean }>
+  enterpriseReportHtml: (report: unknown) => string
+  checkKnowledgeReadiness: (input: unknown, signal: AbortSignal) => Promise<{ passed: boolean }>
+  diagnoseExternalKnowledge: (input: unknown, signal: AbortSignal) => Promise<{ passed: boolean }>
+}
+
+function isStudioModuleMissing(error: unknown): boolean {
+  if (!(error instanceof Error)) return false
+  const code = (error as NodeJS.ErrnoException).code
+  if (code !== 'ERR_MODULE_NOT_FOUND' && code !== 'MODULE_NOT_FOUND') return false
+  return error.message.includes(STUDIO_PACKAGE)
+}
+
+// Studio is an optional companion package: core stays installable without it, and
+// Studio commands fail closed with an actionable install hint when it is absent.
+async function loadStudio(command: string): Promise<Partial<StudioApi>> {
+  try {
+    const studio = (await import(STUDIO_PACKAGE)) as Partial<StudioApi>
+    return studio
+  } catch (error) {
+    if (isStudioModuleMissing(error))
+      throw new AppError('NOT_CONFIGURED', `${command} requires ${STUDIO_PACKAGE}. ${STUDIO_INSTALL_HINT}`)
+    throw error
+  }
+}
+
+function studioFunction<K extends keyof StudioApi>(
+  studio: Partial<StudioApi>,
+  name: K,
+  command: string,
+): StudioApi[K] {
+  const value = studio[name]
+  if (typeof value !== 'function')
+    throw new AppError(
+      'NOT_CONFIGURED',
+      `${command} requires ${STUDIO_PACKAGE}@0.12.0 or newer. ${STUDIO_INSTALL_HINT}`,
+    )
+  return value as StudioApi[K]
+}
+
 const flags = process.argv.slice(2)
 const json = flags.includes('--json')
 const markdown = flags.includes('--markdown')
 const args = flags.filter((f) => f !== '--json' && f !== '--markdown')
 const usage =
-  'dsh-app doctor | business [domain] [--json] | add business <spec.json> --select operation=getId write=postId:receiptId [--mapping aliases.json] --output operations.json | add openapi <spec.json> [--list | --select id:field,field ...] [--ui] [--output directory] [--json] | dev [./debug.mjs] [--port n] | console --demo|--studio [--port n] [--app-port n] | diagnose knowledge|knowledge-access --config private.json [--json] | verify --production [--config private.json] [--allow-paid] [--allow-load] [--json] [--output new-directory] | verify --enterprise [--json] [--output new-directory] [--max-p95-ms n] | pilot [industry] [--json] | init [enterprise|office|hr|finance|inventory|procurement|sales|service|replenishment|general|knowledge|support|approval|returns|web|pilot-<industry> <dir>] | plugins digest <directory> [--json] | plugins inspect <installed-package|local-path> [--options file.json] | plugins search [term] [--community|--local|--github] [--index file-or-url] [--limit n] [--offset n] [--json] | plugins search --dshworks [term] [--limit n] [--offset n] [--json] | plugins discover <index.json> <query> | plugins browse <output.html> [--community|--index index.json] [--report compatibility.json] | plugins create <id> | plugins install <id... | --manifest file> [--dry-run] | plugins install <package[@version]|github:owner/repo[/dir][#sha]> --dry-run|--trust [--index file-or-url] [--options file.json] | plugins batch <file.json> [--dry-run | --trust [--call]] [--concurrency 1-4] [--json] | plugins tools [--manifest file] | plugins call <tool> [json|--file args.json] [--manifest file] [--timeout ms] | plugins restore --dry-run|--trust | plugins list | plugins verify|report <manifest.json | --profile directory> [--json | --markdown]'
+  'dsh-app doctor | business [domain] [--json] | add plugin <package[@version]|github:owner/repo[/dir][#sha]> --dry-run|--trust [--index file-or-url] [--options file.json] | add skill <path> [--config file] | add mcp <url|command [args...]> [--id id] [--config file] [--tools a,b] | migrate [dir] [--write] [--await] | test [pattern] [--json] | add business <spec.json> --select operation=getId write=postId:receiptId [--mapping aliases.json] --output operations.json | add openapi <spec.json> [--list | --select id:field,field ...] [--ui] [--output directory] [--json] | dev [./debug.mjs] [--port n] | console --demo|--studio [--port n] [--app-port n] [requires @yuhangwu97/dsh-app-studio] | diagnose knowledge|knowledge-access --config private.json [--json] [requires @yuhangwu97/dsh-app-studio] | verify --production [--config private.json] [--allow-paid] [--allow-load] [--json] [--output new-directory] [requires @yuhangwu97/dsh-app-studio] | verify --enterprise [--json] [--output new-directory] [--max-p95-ms n] [requires @yuhangwu97/dsh-app-studio] | pilot [industry] [--json] | init [enterprise (requires @yuhangwu97/dsh-app-studio)|office|hr|finance|inventory|procurement|sales|service|replenishment|general|knowledge|support|approval|returns|web|pilot-<industry> <dir>] | plugins digest <directory> [--json] | plugins inspect <installed-package|local-path> [--options file.json] | plugins search [term] [--community|--local|--github] [--index file-or-url] [--limit n] [--offset n] [--json] | plugins search --dshworks [term] [--limit n] [--offset n] [--json] | plugins discover <index.json> <query> | plugins browse <output.html> [--community|--index index.json] [--report compatibility.json] | plugins create <id> | plugins install <id... | --manifest file> [--dry-run] | plugins install <package[@version]|github:owner/repo[/dir][#sha]> --dry-run|--trust [--index file-or-url] [--options file.json] | plugins batch <file.json> [--dry-run | --trust [--call]] [--concurrency 1-4] [--json] | plugins tools [--manifest file] | plugins call <tool> [json|--file args.json] [--manifest file] [--timeout ms] | plugins restore --dry-run|--trust | plugins list | plugins verify|report <manifest.json | --profile directory> [--json | --markdown]'
 
-function versions() {
-  let clientPath: string
-  let runtimePath: string
-  try {
-    clientPath = require.resolve('@deepseek-ai/dsh-sdk-client/package.json')
-    runtimePath = createRequire(clientPath).resolve('@deepseek-ai/dsh/package.json')
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code !== 'MODULE_NOT_FOUND') throw error
-    throw new AppError(
-      'NOT_CONFIGURED',
-      'Install the full SDK with its optional DSH dependencies: npm install --include=optional @yuhangwu97/dsh-app-sdk',
-    )
-  }
-  const runtime = require(runtimePath)
-  return {
+/**
+ * Diagnostics work without the optional DSH packages: host/no-DSH mode reports
+ * its own state instead of failing before the Node support warning can print.
+ */
+async function doctor() {
+  const support = nodeSupport()
+  const base = {
     sdk: require('../../package.json').version,
     node: process.version,
     platform: process.platform,
     arch: process.arch,
-    client: require(clientPath).version,
-    runtime: runtime.version,
+    ...support,
   }
-}
-
-async function verify(file: string, entries: Entry[]) {
-  const plugins = await resolvePlugins(file, entries)
-  const probes = entries.flatMap((p) => (p.probe ? [p.probe] : []))
-  const verified = new Set<string>()
-  const agent = createAgent({
-    plugins,
-    maxModelCalls: probes.length + 1,
-    model: {
-      script: (request, index): Step => {
-        const previous = probes[index - 1]
-        if (previous) {
-          const hits = request.messages.flatMap((m) => (Array.isArray(m.content) ? m.content : []))
-          const ok = hits.some(
-            (r) =>
-              r?.type === 'tool_result' &&
-              r.tool_use_id === 'call_' + (index - 1) &&
-              !r.is_error &&
-              Array.isArray(r.content) &&
-              r.content.some((c: { text?: string }) => c.text === previous.expectedText),
-          )
-          if (ok) verified.add(previous.tool)
-        }
-        const next = probes[index]
-        return next ? { tool: next.tool, args: next.args } : 'checked'
-      },
-    },
-  })
-  const report = await agent.ready()
-  if (probes.length) {
-    await agent.run('Run the configured plugin checks.', { tenant: 'probe', user: 'probe' })
-    for (const probe of probes)
-      if (!verified.has(probe.tool)) throw new AppError('MISSING_RECEIPT', probe.tool)
-  }
-  return {
-    ...report,
-    checks: entries.map((p) => ({
-      id: p.id,
-      package: p.package,
-      version: p.version,
-      contextChecked: !!p.contextIncludes,
-      verifiedTool: p.probe?.tool ?? null,
-    })),
-  }
-}
-
-// Only publish declared identifiers and fixed error codes. Runtime messages can
-// contain private paths, plugin configuration, model inputs or tool results.
-async function check(file: string, entries: Entry[]) {
+  let dsh: { client: string; runtime: string } | null = null
   try {
-    const { tools, checks } = await verify(file, entries)
-    return {
-      ok: true,
-      code: 'PASS',
-      toolCount: tools.length,
-      verifiedTools: checks.flatMap((p) => (p.verifiedTool ? [p.verifiedTool] : [])),
-      contextChecks: checks.filter((p) => p.contextChecked).length,
-    }
+    dsh = resolveDshVersions()
   } catch (error) {
-    return { ok: false, code: error instanceof AppError ? error.code : 'CHECK_FAILED' }
+    if (!(error instanceof AppError) || error.code !== 'NOT_CONFIGURED') throw error
   }
-}
-
-async function report(file: string, data: unknown, environment: ReturnType<typeof versions>) {
-  const raw = z.array(z.unknown()).min(1).parse(data)
-  const entries: Entry[] = []
-  const plugins = []
-  for (const [index, item] of raw.entries()) {
-    const parsed = manifest.element.safeParse(item)
-    if (!parsed.success) {
-      plugins.push({ index, ok: false, code: 'INVALID_MANIFEST' })
-      continue
+  if (dsh === null) {
+    const warnings = [
+      ...('warnings' in support && Array.isArray(support.warnings) ? support.warnings : []),
+      `DSH optional dependencies are not installed. Only host/no-DSH mode is available; install the optional DSH packages on Node ${DSH_NODE_MINIMUM} for DSH-backed commands.`,
+    ]
+    return {
+      ...base,
+      client: null,
+      runtime: null,
+      dshInstalled: false,
+      profile: 'host',
+      tools: [],
+      plugins: [],
+      warnings,
     }
-    const entry = parsed.data
-    entries.push(entry)
-    const { id, package: pkg, version } = entry
-    plugins.push({ index, id, package: pkg, version, ...(await check(file, [entry])) })
   }
-  // A successful subset cannot establish compatibility of the requested set.
-  const combined =
-    entries.length === raw.length
-      ? await check(file, entries)
-      : { ok: false, code: 'SKIPPED_INVALID_MANIFEST' }
+  if (dsh.client !== dsh.runtime) throw new AppError('RUNTIME_FAILED', 'DSH version mismatch')
   return {
-    schemaVersion: 1,
-    ...environment,
-    profile: 'sdk-minimal',
-    ok: combined.ok && plugins.every((p) => p.ok),
-    plugins,
-    combined,
+    ...base,
+    client: dsh.client,
+    runtime: dsh.runtime,
+    dshInstalled: true,
+    ...(await createAgent().ready()),
   }
-}
-
-function formatMarkdown(result: Awaited<ReturnType<typeof report>>) {
-  const passed = result.plugins.filter((p) => p.ok).length
-  const rows = result.plugins.map((p) => {
-    const pkg = 'package' in p ? [p.package, p.version].join('@') : 'Invalid entry'
-    const probes = ('verifiedTools' in p && p.verifiedTools?.join(', ')) || '—'
-    const context = 'contextChecks' in p && p.contextChecks ? 'PASS' : '—'
-    return ['|', p.index + 1, '|', pkg, '|', p.code, '|', probes, '|', context, '|'].join(' ')
-  })
-  return [
-    '# DSH plugin compatibility',
-    '',
-    [
-      'SDK',
-      result.sdk,
-      '· DSH client',
-      result.client,
-      '· runtime',
-      result.runtime,
-      '·',
-      result.profile,
-      '· Node',
-      result.node,
-      '·',
-      result.platform,
-      result.arch,
-    ].join(' '),
-    '',
-    '| # | Package | Standalone | Verified tools | Context |',
-    '| --- | --- | --- | --- | --- |',
-    ...rows,
-    '',
-    'Standalone passes ' +
-      passed +
-      '/' +
-      result.plugins.length +
-      ' · Combined check ' +
-      result.combined.code,
-  ].join('\n')
 }
 
 async function readPrivateConfig(path: string) {
@@ -219,6 +171,26 @@ async function main() {
     const domain = args[1] as Parameters<typeof listBusinessOperations>[0]
     return { operations: listBusinessOperations(domain) }
   }
+  if (args[0] === 'add' && args[1] === 'plugin') {
+    const { communityInstall } = await import('./plugins/cli.js')
+    return communityInstall(args.slice(2))
+  }
+  if (args[0] === 'add' && args[1] === 'skill') {
+    const { addSkillCommand } = await import('./ecosystem.js')
+    return addSkillCommand(args.slice(2))
+  }
+  if (args[0] === 'add' && args[1] === 'mcp') {
+    const { addMcpCommand } = await import('./mcp-add.js')
+    return addMcpCommand(args.slice(2))
+  }
+  if (args[0] === 'migrate') {
+    const { migrateCommand } = await import('./migrate.js')
+    return migrateCommand(args.slice(1))
+  }
+  if (args[0] === 'test') {
+    const { testCommand } = await import('./test.js')
+    return testCommand(args.slice(1))
+  }
   if (args[0] === 'add' && args[1] === 'business') {
     const { addBusinessOpenApi } = await import('./business-openapi.js')
     return addBusinessOpenApi(args.slice(2))
@@ -241,7 +213,8 @@ async function main() {
         throw new AppError('INVALID_INPUT', usage)
       ports.set(flag, Number(args[i + 1]))
     }
-    const { startConsoleDemo } = await import('./console/http.js')
+    const studioApi = await loadStudio('console')
+    const startConsoleDemo = studioFunction(studioApi, 'startConsoleDemo', 'console')
     const { origin, publishOrigin } = await startConsoleDemo(ports.get('--port'), studio, ports.get('--app-port'))
     return { demo: true, origin, publishOrigin }
   }
@@ -256,9 +229,10 @@ async function main() {
   if (args[0] === 'diagnose' && ['knowledge', 'knowledge-access'].includes(args[1])) {
     if (args.length !== 4 || args[2] !== '--config' || !args[3].trim() || args[3].startsWith('-'))
       throw new AppError('INVALID_INPUT', usage)
+    const studioApi = await loadStudio(`diagnose ${args[1]}`)
     const diagnose = args[1] === 'knowledge-access'
-      ? (await import('./enterprise/knowledge-readiness.js')).checkKnowledgeReadiness
-      : (await import('./enterprise/production-access.js')).diagnoseExternalKnowledge
+      ? studioFunction(studioApi, 'checkKnowledgeReadiness', `diagnose ${args[1]}`)
+      : studioFunction(studioApi, 'diagnoseExternalKnowledge', `diagnose ${args[1]}`)
     const input = await readPrivateConfig(args[3])
     const controller = new AbortController()
     const cancel = () => controller.abort()
@@ -276,12 +250,10 @@ async function main() {
     let allowPaid = false,
       allowLoad = false,
       config: string | undefined
-    const [{ verifyEnterprise }, { verifyProduction }, { enterpriseReportHtml }] =
-      await Promise.all([
-        import('./enterprise/verify.js'),
-        import('./enterprise/production.js'),
-        import('./enterprise/report.js'),
-      ])
+    const studioApi = await loadStudio(`verify ${args[1]}`)
+    const verifyEnterprise = studioFunction(studioApi, 'verifyEnterprise', `verify ${args[1]}`)
+    const verifyProduction = studioFunction(studioApi, 'verifyProduction', `verify ${args[1]}`)
+    const enterpriseReportHtml = studioFunction(studioApi, 'enterpriseReportHtml', `verify ${args[1]}`)
     let output: string | undefined, maxP95Ms: number | undefined
     for (let i = 2; i < args.length; i++) {
       if (production && args[i] === '--allow-paid' && !allowPaid) {
@@ -379,7 +351,8 @@ async function main() {
       return installPlugins(rest, args.includes('--dry-run'))
     }
   }
-  const environment = versions()
+  if (args.length === 1 && args[0] === 'doctor') return doctor()
+  const environment = pluginEnvironment()
   if (environment.client !== environment.runtime)
     throw new AppError('RUNTIME_FAILED', 'DSH version mismatch')
   if (
@@ -391,15 +364,15 @@ async function main() {
     const options = args[4] ? JSON.parse(await readFile(args[4], 'utf8')) : {}
     return { ...environment, ...(await inspectDshPlugin(args[2], options)) }
   }
-  if (args.length === 1 && args[0] === 'doctor')
-    return { ...environment, ...(await createAgent().ready()) }
   if (isReport || (checkArgs && args[0] === 'plugins' && args[1] === 'verify')) {
-    const native = profile ? await profileEntries(args[3]) : undefined
-    const file = native?.file ?? resolve(args[2])
-    const data: unknown = native?.entries ?? JSON.parse(await readFile(file, 'utf8'))
-    if (!isReport) return { ...environment, ...(await verify(file, manifest.parse(data))) }
-    const result = await report(file, data, environment)
-    console.log(markdown ? formatMarkdown(result) : JSON.stringify(result, null, json ? 0 : 2))
+    const source = profile ? { profile: args[3] } : { manifest: args[2] }
+    if (!isReport) {
+      const { file, entries } = await resolvePluginManifestInput(source)
+      return { ...environment, ...(await verifyPluginEntries(file, entries)) }
+    }
+    const { file, data } = await resolvePluginReportInput(source)
+    const result = await pluginReport(file, data, environment)
+    console.log(markdown ? pluginReportMarkdown(result) : JSON.stringify(result, null, json ? 0 : 2))
     if (!result.ok) process.exitCode = 1
     return
   }

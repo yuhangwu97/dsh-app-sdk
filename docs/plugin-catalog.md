@@ -35,7 +35,9 @@ The installation command invokes [npm install](https://docs.npmjs.com/cli/v11/co
 `--dry-run` only plans changes. Review the project diff after installation. npm can change dependencies before a later check fails. The manifest is written last. Disabling lifecycle scripts does not sandbox runtime code. `list` checks local package resolution only. `report` actually starts DSH and may run each configured probe twice. Other plugins can still be installed manually and declared in a [custom manifest](plugin-compatibility.md).
 
 ```js
-import { createAgent, loadPlugins, searchPlugins } from '@yuhangwu97/dsh-app-sdk'
+import { createAgent } from '@yuhangwu97/dsh-app-sdk'
+import { loadPlugins } from '@yuhangwu97/dsh-app-sdk/runtime'
+import { searchPlugins } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 console.log(searchPlugins('todo_write'))
 const plugins = await loadPlugins(new URL('./plugins.json', import.meta.url))
@@ -55,7 +57,8 @@ npx --no-install dsh-app plugins report --profile "$DSH_HOME/profiles/sdk-minima
 
 ```js
 import { join } from 'node:path'
-import { createAgent, loadProfilePlugins } from '@yuhangwu97/dsh-app-sdk'
+import { createAgent } from '@yuhangwu97/dsh-app-sdk'
+import { loadProfilePlugins } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const plugins = await loadProfilePlugins(join(process.env.DSH_HOME, 'profiles', 'sdk-minimal'))
 const agent = createAgent({ plugins })

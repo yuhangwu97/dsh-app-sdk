@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path'
 import { browsePlugins } from '../dist/tooling/plugins/market-view.js'
 import { defaultCommunityIndex } from '../dist/tooling/plugins/community-search.js'
 import { defaultGithubIndex } from '../dist/tooling/plugins/github-search.js'
-import { searchPlugins } from '@yuhangwu97/dsh-app-sdk'
+import { searchPlugins } from '@yuhangwu97/dsh-app-sdk/tooling'
 
 async function project(t) {
   const dir = await mkdtemp(join(tmpdir(), 'dsh-browse-'))

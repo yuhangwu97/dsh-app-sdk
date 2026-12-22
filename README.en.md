@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/"><img src="site/assets/sdk-banner.svg" width="100%" alt="DSH App SDK · Open-source enterprise AI Agent SDK for DeepSeek Harness"></a>
+  <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/"><img src="https://raw.githubusercontent.com/yuhangwu97/dsh-app-sdk/main/site/assets/sdk-banner.svg" width="100%" alt="DSH App SDK · Open-source enterprise AI Agent SDK for DeepSeek Harness"></a>
 </p>
 
 <p align="center">
@@ -7,11 +7,11 @@
   <a href="#three-language-sdk"><img src="https://img.shields.io/badge/SDK-TS%20%C2%B7%20Go%20%C2%B7%20Python-10b981?style=flat-square" alt="TS · Go · Python"></a>
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/preview/"><img src="https://img.shields.io/badge/Playground-Live%20Demo-6366f1?style=flat-square" alt="Live Playground"></a>
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/articles/"><img src="https://img.shields.io/badge/Articles-9%20Deep--Dives-f59e0b?style=flat-square" alt="9 Engineering Deep-Dives"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-64748b?style=flat-square" alt="MIT License"></a>
+  <a href="https://github.com/yuhangwu97/dsh-app-sdk/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-64748b?style=flat-square" alt="MIT License"></a>
 </p>
 
 <p align="center">
-  <a href="README.md">中文</a> ·
+  <a href="https://github.com/yuhangwu97/dsh-app-sdk/blob/main/README.zh-CN.md">中文</a> ·
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/"><strong>Website</strong></a> ·
   <a href="#what-is-dsh-app-sdk">Overview</a> ·
   <a href="#feature-list">Features</a> ·
@@ -19,7 +19,7 @@
   <a href="#quickstart">Quickstart</a> ·
   <a href="#three-language-sdk">3-Language SDK</a> ·
   <a href="#engineering-deep-dives">Articles</a> ·
-  <a href="CHANGELOG.md">Changelog</a>
+  <a href="https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CHANGELOG.md">Changelog</a>
 </p>
 
 <a id="what-is-dsh-app-sdk"></a>
@@ -28,14 +28,27 @@
 
 **DSH App SDK** is an open-source **enterprise AI Agent application SDK** built on [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness). It unifies model orchestration, knowledge retrieval, persistent conversations, six-domain business connectors, OpenAPI tool & UI generation, React / Vue components, multi-stage approvals, and production observability under one cohesive, strongly typed API.
 
+### Packages
+
+| Package | Contents | Install |
+| --- | --- | --- |
+| `@yuhangwu97/dsh-app-sdk` (core) | Agent runtime, tools, composed apps, knowledge, approvals, gateway APIs, plugin catalog/install/call, pilots, local debugger, `dsh-app` CLI. Ships `dist`, `examples/templates`, `examples/plugins.json`, `examples/community-plugins.json`, `examples/dsh-plugins.json`, `examples/course.mjs`, `README.md`, `LICENSE` and `llms.txt`. | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0` |
+| `@yuhangwu97/dsh-app-studio` (Studio) | Admin console, tenant/publishing services, connector design, model gateway/ledgers, queues/schedules/webhooks, enterprise and production verifiers, employee workbench. Ships `dist`, `console`, `enterprise-web`. | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-studio@0.12.0` |
+| `@yuhangwu97/dsh-app-plugin-kit` (plugin-kit) | `dsh-plugin` CLI and programmatic helpers for plugin authors and CI: `test` (manifest or installed-profile verification), `report` (JSON/Markdown), `badge` (SVG) and `matrix` (self-contained HTML across DSH × SDK versions). Ships `dist`, `README.md`, `LICENSE`. | `npm install --save-dev --save-exact --ignore-scripts @yuhangwu97/dsh-app-plugin-kit@0.12.0` |
+| `@yuhangwu97/dsh-app-client` (browser client) | Zero-dependency Fetch/SSE client with React, Vue and Vercel AI SDK adapters; also re-exported as `@yuhangwu97/dsh-app-sdk/client`. Shipped from `clients/browser` as its own package and release tarball. | see [client installation](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/client-compatibility.md) |
+
+**Node.js requirements:** all packages support **Node.js 22+** for core/host-only use (no DSH runtime). The DSH-backed runtime — `scripted` / DeepSeek / OpenAI models, DSH plugins and `dsh-plugin` verification — requires **Node.js 24.9+**, which is recommended; on Node.js 22 npm skips the optional DSH packages with `EBADENGINE`. `dsh-app doctor` works without optional DSH and reports `nodeMinimum` (`>=22`), `dshNodeMinimum` (`>=24.9.0`), `nodeSupportsDsh` and `warnings` (plus `dshInstalled`, `client`, `runtime` and `profile`).
+
+The `0.12.0` release candidate on `feat/v1.0-foundation` splits Studio and the plugin-kit CLI out of the core package; **none of the `0.12.0` packages is on npm yet** and `npm latest` remains `0.11.0` (where Studio shipped inside `@yuhangwu97/dsh-app-sdk`). Console and enterprise APIs now come from `@yuhangwu97/dsh-app-studio` instead of `@yuhangwu97/dsh-app-sdk/tooling`; `dsh-app console`, `verify --enterprise`, `verify --production`, `diagnose knowledge*` and `init enterprise` load Studio dynamically and print an install hint when it is missing. Plugin authors and CI use `npx --no-install dsh-plugin test ./plugins.json --report report.json`, then `dsh-plugin badge` / `dsh-plugin matrix`; see the [plugin kit guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/plugin-kit.md). Core npm no longer ships `docs/`, `apps/`, most examples or skills; they remain in this GitHub repository and on the [documentation site](https://yuhangwu97.github.io/dsh-app-sdk/en/), and README/`llms.txt` links use absolute GitHub URLs. See the [Studio package guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/studio-package.md).
+
 ### Why Choose DSH App SDK?
 
 - **One composable API, multiple delivery paths**: Define `createApp()` once to combine knowledge, conversation history, domain `features` / `preset`s, MCP/Skills/plugins, and approvals—and get in-process calls, Zod-typed `generate()`, real-time `stream()`, an HTTP/SSE handler, and the `dsh-app dev` loopback debugger from the same instance.
-- **Connect an API visually.** In an enterprise project generated from this source, run `npm run studio` and open the [connector marketplace](docs/connector-market.md). The [HTTP designer](docs/http-actions.zh-CN.md) adds eight templates, a tenant template library, OAuth 2.0 client credentials, up to six GET steps with branches, approved writes and direct APIs. Import OpenAPI or enter a path and sample response. Map single or paginated GETs, choose visible fields and limit access by role and department. Use `npm run connectors` for initial deployment. Publish and roll back changes online within trusted origins.
+- **Connect an API visually.** In an enterprise project generated from this source, run `npm run studio` (needs `@yuhangwu97/dsh-app-studio`; see the [Studio package guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/studio-package.md)) and open the [connector marketplace](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/connector-market.md). The [HTTP designer](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/http-actions.zh-CN.md) adds eight templates, a tenant template library, OAuth 2.0 client credentials, up to six GET steps with branches, approved writes and direct APIs. Import OpenAPI or enter a path and sample response. Map single or paginated GETs, choose visible fields and limit access by role and department. Use `npm run connectors` for initial deployment. Publish and roll back changes online within trusted origins.
 - **Reuse domain templates and connectors.** Start with HR, Finance, Inventory, Procurement, Sales, and Support templates, map paths and fields with `defineConnector`, or generate tools and React / Vue components from OpenAPI 3.0/3.1. The host integrates employee identity and authorization and connects idempotent writes and receipt lookup to the business system.
 - **Ready-made frontend & interactive UX**: Ships with a zero-runtime-dependency standalone browser client (`@yuhangwu97/dsh-app-client`), React / Vue chat views (`DshChat`), proactive follow-ups & dynamic forms, business cards, reviewer/applicant approval inboxes, resumable tasks (`useDshTask`), and Vercel AI SDK `useChat` (`/vercel`).
 - **Multiple languages and offline validation.** TypeScript, Go 1.22+, and Python 3.10+ support local agents and the composed app HTTP API. The [client matrix](#three-language-sdk) shows which features each client supports. Deterministic `scripted()` models let you exercise application flows offline.
-- **Production orchestration & engineering reliability**: Includes `workflow()`, `dag()`, multi-agent `createAgentTeam()`, opt-in durable task scheduling with lease recovery, multi-stage human approvals with idempotent receipt reconciliation, plus multi-tenant isolation, host-owned credentials, context/cost budgets, audit trails, and OpenTelemetry / Prometheus observability.
+- **Production orchestration & engineering reliability**: Includes `workflow()` (in-process steps, parallel groups and branches) and `workflow({ durable })` (persisted runs with approval gates, explicit retry and receipt reconciliation), low-level `durableWorkflow`/`dag`, multi-agent `createAgentTeam()`, opt-in durable task scheduling with lease recovery, multi-stage human approvals with idempotent receipt reconciliation, plus multi-tenant isolation, host-owned credentials, context/cost budgets, audit trails, and OpenTelemetry / Prometheus observability.
 
 ---
 
@@ -45,12 +58,12 @@
 
 | Capability Area | What You Get Out of the Box | Key Entrypoints & Docs |
 | --- | --- | --- |
-| **1. Composed Apps, Presets & Typed Output** | • **Define once, run anywhere**: Combine knowledge, conversation history, tools, domain `features`, and approvals in `createApp()` for in-process `run()`, `generate()`, `stream()`, and `POST /v1/app` HTTP/SSE<br>• **8 App Presets & Zod output**: Includes the `office` preset; `app.generate()` returns Zod-validated business objects `data` + verified citations<br>• **Loopback debugger & streaming**: `dsh-app dev` inspects every retrieval, tool call, citation, and usage step locally | [`@yuhangwu97/dsh-app-sdk/app`](docs/composed-app.en.md)<br>[Composed apps](docs/composed-app.en.md) · [App presets](docs/app-presets.en.md) · [Local debugger](docs/dev-tools.en.md) |
-| **2. Six Enterprise Domains & Connector Mapping** | • **Ready-made business operations (8 reads + 7 approval writes)**: Covers **HR** (profile/leave), **Finance** (budget/expenses), **Inventory** (stock/reserve/transfer), **Procurement** (PO/requisition), **Sales** (orders/returns), and **Support** (tickets/assign)<br>• **Adapt existing HR/ERP/WMS**: `defineConnector` and `dsh-app add business` map real service paths and fields; directory-backed role & employee identity binding<br>• **OpenAPI automation**: `openapi()` and `dsh-app add openapi --ui` generate read-only GET tools, approval-gated POST tools, and typed React / Vue cards & forms | [`@yuhangwu97/dsh-app-sdk/connectors`](docs/connector-mapping.en.md)<br>[Office agent](docs/business.en.md) · [Connector mapping](docs/connector-mapping.en.md) · [Domain templates](docs/business-templates.en.md) · [OpenAPI tools](docs/openapi-tools.en.md) |
-| **3. Multi-Stage Approvals, Inbox & Durable Tasks** | • **Tool-level & multi-stage approvals**: Supports single- and two-stage reviews (e.g. warehouse transfer + procurement/finance purchase approval), role verification, and React / Vue reviewer & applicant Inboxes<br>• **Lost-reply receipt reconciliation**: Atomic CAS checkpoints (memory / PostgreSQL) + deterministic `Idempotency-Key` reconcile uncertain writes via `readReceipt` instead of blind retries<br>• **Orchestration & task workers**: `workflow()`, `dag()`, `createAgentTeam()`, opt-in background task scheduling with lease renewal, and `useDshTask` reload recovery | [`@yuhangwu97/dsh-app-sdk/orchestration`](docs/tool-approval.en.md)<br>[Replenishment (2-stage)](docs/replenishment.en.md) · [Approval inbox](docs/inbox.en.md) · [Tool approval](docs/tool-approval.en.md) · [Task workers](docs/app-worker.en.md) |
-| **4. Enterprise Knowledge & Persistent Conversations** | • **Multi-source retrieval & RLS**: Inline Markdown index, PostgreSQL `FORCE RLS` + `pgvector` RRF hybrid search (with Han bigrams), Dify / RAGFlow adapters, and resumable incremental sync<br>• **Persistent threads & interactive prompts**: `POST /v1/conversations` with thread listing, reload reattachment, and cancellation; `ctx.ask` proactive follow-ups, dynamic forms, and host-managed file references<br>• **Strict citation verification**: Re-verifies every passage shown to the model before answering; fails closed on revoked access | [`@yuhangwu97/dsh-app-sdk/knowledge`](docs/rag.md)<br>[Source registry](docs/app-presets.en.md) · [Publish a Dify or RAGFlow app](docs/studio-deploy.md#external-knowledge)<br>[Refund end-to-end flow](docs/refund.en.md) · [Postgres](docs/postgres.md) · [Incremental sync](docs/sync.md) |
-| **5. Standalone Browser Client, React / Vue & Vercel AI SDK** | • **Zero-dep browser package**: `@yuhangwu97/dsh-app-client` (sharing `/client` & `/vercel` with the SDK) handles Fetch/SSE, `ClientError`, and bearer-token auth (no cookies, redirects, or model keys)<br>• **Drop-in UI components & hooks**: React / Vue chat views (`DshChat` / `useDshChat`), business cards, approval inboxes, `useDshTask`, and `createDshTransport` for Vercel AI SDK `useChat` | [`@yuhangwu97/dsh-app-client`](docs/light-client.en.md)<br>[Standalone client](docs/light-client.en.md) · [React / Vue UI](docs/chat-ui.en.md) · [Task client](docs/task-client.en.md) |
-| **6. Polyglot SDKs, Extensions & Production Governance** | • **Pure-stdlib Go & Python**: Go 1.22+ and Python 3.10+ ship both **in-process runtimes** (tools, agents, knowledge, durable workflows, local DSH bridge) and **composed / gateway clients**<br>• **Unified extensions & observability**: `loadExtensions` loads MCP, Agent Skills, DSH plugins, and host tools together; built-in context budgets, evaluation comparisons, load sampling, OIDC, quotas, HMAC audit, and zero-dep OTel / Prometheus `/healthz` `/readyz` `/metrics` | [Go SDK](clients/go/README.md) · [Python SDK](clients/python/README.md)<br>[Extensions](docs/app-extensions.en.md) · [Production budgets & evals](docs/app-production.en.md) · [Observability](docs/observability.md) · [Security](SECURITY.md) |
+| **1. Composed Apps, Presets & Typed Output** | • **Define once, run anywhere**: Combine knowledge, conversation history, tools, domain `features`, and approvals in `createApp()` for in-process `run()`, `generate()`, `stream()`, and `POST /v1/app` HTTP/SSE<br>• **8 App Presets & Zod output**: Includes the `office` preset; `app.generate()` returns Zod-validated business objects `data` + verified citations<br>• **Loopback debugger & streaming**: `dsh-app dev` inspects every retrieval, tool call, citation, and usage step locally | [`@yuhangwu97/dsh-app-sdk/app`](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/composed-app.en.md)<br>[Composed apps](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/composed-app.en.md) · [App presets](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/app-presets.en.md) · [Local debugger](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/dev-tools.en.md) |
+| **2. Six Enterprise Domains & Connector Mapping** | • **Ready-made business operations (8 reads + 7 approval writes)**: Covers **HR** (profile/leave), **Finance** (budget/expenses), **Inventory** (stock/reserve/transfer), **Procurement** (PO/requisition), **Sales** (orders/returns), and **Support** (tickets/assign)<br>• **Adapt existing HR/ERP/WMS**: `defineConnector` and `dsh-app add business` map real service paths and fields; directory-backed role & employee identity binding<br>• **OpenAPI automation**: `openapi()` and `dsh-app add openapi --ui` generate read-only GET tools, approval-gated POST tools, and typed React / Vue cards & forms | [`@yuhangwu97/dsh-app-sdk/connectors`](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/connector-mapping.en.md)<br>[Office agent](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/business.en.md) · [Connector mapping](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/connector-mapping.en.md) · [Domain templates](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/business-templates.en.md) · [OpenAPI tools](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/openapi-tools.en.md) |
+| **3. Multi-Stage Approvals, Inbox & Durable Tasks** | • **Tool-level & multi-stage approvals**: Supports conditional tool approval (`approval.required` predicate executes below-threshold writes directly with deterministic keys; `summary`/`reconcile` aliases), single- and two-stage reviews (e.g. warehouse transfer + procurement/finance purchase approval), role verification, and React / Vue reviewer & applicant Inboxes<br>• **Lost-reply receipt reconciliation**: Atomic CAS checkpoints (memory / PostgreSQL) + deterministic `Idempotency-Key` reconcile uncertain writes via `readReceipt` instead of blind retries<br>• **Orchestration & task workers**: `workflow()` with named steps, parallel/branch composites and `workflow({ durable })` for approval-gated persisted runs (`durableWorkflow`/`dag` remain low-level APIs), `createAgentTeam()`, opt-in background task scheduling with lease renewal, and `useDshTask` reload recovery | [`@yuhangwu97/dsh-app-sdk/orchestration`](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/tool-approval.en.md)<br>[Replenishment (2-stage)](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/replenishment.en.md) · [Approval inbox](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/inbox.en.md) · [Tool approval](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/tool-approval.en.md) · [Task workers](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/app-worker.en.md) |
+| **4. Enterprise Knowledge & Persistent Conversations** | • **Multi-source retrieval & RLS**: Inline Markdown index, PostgreSQL `FORCE RLS` + `pgvector` RRF hybrid search (with Han bigrams), Dify / RAGFlow adapters, and resumable incremental sync<br>• **Persistent threads & interactive prompts**: `POST /v1/conversations` with thread listing, reload reattachment, and cancellation; `ctx.ask` proactive follow-ups, dynamic forms, and host-managed file references<br>• **Strict citation verification**: Re-verifies every passage shown to the model before answering; fails closed on revoked access | [`@yuhangwu97/dsh-app-sdk/knowledge`](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/rag.md)<br>[Source registry](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/app-presets.en.md) · [Publish a Dify or RAGFlow app](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/studio-deploy.md#external-knowledge)<br>[Refund end-to-end flow](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/refund.en.md) · [Postgres](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/postgres.md) · [Incremental sync](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/sync.md) |
+| **5. Standalone Browser Client, React / Vue & Vercel AI SDK** | • **Zero-dep browser package**: `@yuhangwu97/dsh-app-client` (sharing `/client` & `/vercel` with the SDK) handles Fetch/SSE, `ClientError`, and bearer-token auth (no cookies, redirects, or model keys)<br>• **Drop-in UI components & hooks**: React / Vue chat views (`DshChat` / `useDshChat`), business cards, approval inboxes, `useDshTask`, and `createDshTransport` for Vercel AI SDK `useChat` | [`@yuhangwu97/dsh-app-client`](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/light-client.en.md)<br>[Standalone client](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/light-client.en.md) · [React / Vue UI](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/chat-ui.en.md) · [Task client](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/task-client.en.md) |
+| **6. Polyglot SDKs, Extensions & Production Governance** | • **Pure-stdlib Go & Python**: Go 1.22+ and Python 3.10+ ship both **in-process runtimes** (tools, agents, knowledge, durable workflows, local DSH bridge) and **composed / gateway clients**<br>• **Unified extensions & observability**: `loadExtensions` loads MCP, Agent Skills, DSH plugins, and host tools together; declare them in `dsh.extensions.json` and manage entries with `dsh-app add plugin`, `add skill` or `add mcp`<br>• **Unified errors & offline testing**: `DshError` (alias `AppError`) carries stable codes, `hint`, `docUrl`, `retryable` and `status`; `cassetteModel`/`expectToolCall` from `/testing` and `dsh-app test` run deterministic tests offline. Built-in context budgets, evaluation comparisons, load sampling, OIDC, quotas, HMAC audit, and zero-dep OTel / Prometheus `/healthz` `/readyz` `/metrics` | [Go SDK](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/clients/go/README.md) · [Python SDK](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/clients/python/README.md)<br>[Extensions](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/app-extensions.en.md) · [Production budgets & evals](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/app-production.en.md) · [Observability](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/observability.md) · [Security](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/SECURITY.md) |
 
 ---
 
@@ -58,13 +71,13 @@
 
 ## Architecture Overview
 
-<p align="center"><a href="docs/architecture.md"><img src="docs/assets/overview-architecture-en.svg" width="100%" alt="DSH App SDK — System Architecture Overview across Client SDKs, Trusted Host Runtime, and Enterprise Assets"></a></p>
+<p align="center"><a href="https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/architecture.md"><img src="https://raw.githubusercontent.com/yuhangwu97/dsh-app-sdk/main/docs/assets/overview-architecture-en.svg" width="100%" alt="DSH App SDK — System Architecture Overview across Client SDKs, Trusted Host Runtime, and Enterprise Assets"></a></p>
 
 - **Client Layer (3-Language SDKs & Frontend Components)**: Run directly in-process in TypeScript, Go, or Python—or connect via `@yuhangwu97/dsh-app-client` (React / Vue / Vercel `useChat`), Go, Python, or OpenAPI 3.1 using business session tokens only (zero model keys in callers).
 - **Core Layer (Trusted Host Runtime & Multi-Tenant Gateway)**: Owns OIDC/directory identity verification, quotas, budgets, HMAC audit, `createApp` / domain presets / conversations / multi-stage approvals / task workers, and isolates a zero-credential DSH subprocess over an ephemeral `127.0.0.1` proxy.
 - **Asset Layer (Enterprise Ecosystem)**: Connects HR / ERP / WMS services (`defineConnector` / `openapi()`), PostgreSQL `FORCE RLS` + `pgvector`, Dify / RAGFlow, DeepSeek / OpenAI-compatible / vLLM / Ollama models, MCP, Agent Skills, and DSH plugins.
 
-> Explore [Architecture & 5 ADRs](docs/architecture.md) for the [Security Boundary diagram](docs/assets/security-boundary.svg), [5-Layer Dependency Graph](docs/assets/layers-architecture.svg), and the CI-enforced `npm run check:layers` gate.
+> Explore [Architecture & 5 ADRs](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/architecture.md) for the [Security Boundary diagram](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/assets/security-boundary.svg), [5-Layer Dependency Graph](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/assets/layers-architecture.svg), and the CI-enforced `npm run check:layers` gate.
 
 ---
 
@@ -72,9 +85,11 @@
 
 ## Quickstart
 
-Use **Node.js 24.9+** and an internet connection for the initial install. The replenishment and office demos use [npm 0.11.0](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.11.0), simulated inventory and reviewers, and a scripted model. No API key is required.
+Use **Node.js 22+** for the SDK core or **Node.js 24.9+** (recommended) for the DSH-backed runtime used by the scripted-model demos, DeepSeek/OpenAI models and DSH plugins; the quickstart demos below run DSH and need Node.js 24.9+. An internet connection is needed for the initial install. The replenishment and office demos use [npm 0.11.0](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.11.0), simulated inventory and reviewers, and a scripted model. No API key is required.
 
-For [single-turn reads](docs/client-compatibility.md#conversations-and-cards) or [PostgreSQL usage recovery](docs/postgres-model-ledger.zh-CN.md), build the gateway and clients from the same `main` commit. Before upgrading Studio, pause submissions, drain the old queue and reconcile outstanding requests. See the [rollout checklist](docs/sdk-rollout.md).
+**Version status.** The repository version is `0.12.0` (release candidate on `feat/v1.0-foundation`, not yet published on npm); `npm latest` is `0.11.0`. Published install examples on this page pin `0.11.0`; the branch features described below are in `0.12.0`.
+
+`createApp` is async and resolves to a unified `DshApp`; `app.generate` takes positional arguments `(session, input, { output, ...options })`. Upgrading an existing project? Run `npx dsh-app migrate [dir] [--write] [--await]`; see [Migrating from 0.12 to 1.0](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/migration-0.12-to-1.0.md). For [single-turn reads](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/client-compatibility.md#conversations-and-cards) or [PostgreSQL usage recovery](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/postgres-model-ledger.zh-CN.md), build the gateway and clients from the same 0.12.0 release-candidate branch commit (`feat/v1.0-foundation`, not yet on npm). Before upgrading Studio, pause submissions, drain the old queue and reconcile outstanding requests. See the [rollout checklist](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/sdk-rollout.md).
 
 <a id="1-run-a-complete-business-agent-in-30-seconds-offline-zero-keys"></a>
 
@@ -89,7 +104,7 @@ npm start -- purchase
 
 The east warehouse needs eight units. The west warehouse cannot spare enough stock, so the agent checks the quote and the budget. After the purchasing and finance reviewers approve, look for purchase request **`PO-001`** in the terminal.
 
-Run `npm start -- lost-reply` to simulate a connection dropping after a stock transfer. The ledger shows `writeCalls: 1` and `receiptQueries: 1`. The agent looked up the receipt without repeating the write. [More scenarios](docs/replenishment.en.md)
+Run `npm start -- lost-reply` to simulate a connection dropping after a stock transfer. The ledger shows `writeCalls: 1` and `receiptQueries: 1`. The agent looked up the receipt without repeating the write. [More scenarios](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/replenishment.en.md)
 
 <details>
 <summary>Other ways to get started</summary>
@@ -103,14 +118,14 @@ npm install --ignore-scripts
 npm start
 ```
 
-**Existing Node.js app.** Install the SDK and launch the [local debugger](docs/dev-tools.en.md).
+**Existing Node.js app.** Install the SDK and launch the [local debugger](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/dev-tools.en.md).
 
 ```sh
 npm install --save-exact @yuhangwu97/dsh-app-sdk@0.11.0
 npx --no-install dsh-app dev
 ```
 
-**Existing gateway.** Install the [standalone browser client](docs/light-client.en.md) in your frontend project.
+**Existing gateway.** Install the [standalone browser client](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/light-client.en.md) in your frontend project.
 
 ```sh
 npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.11.0/yuhangwu97-dsh-app-client-0.11.0.tgz
@@ -122,13 +137,13 @@ npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-
 
 ### 2. Code Integration: One `createApp()` Across Server & HTTP (`/app`)
 
-Define `createApp()` once for in-process `app.run()`, Zod-typed `app.generate()`, real-time `app.stream()`, and HTTP/SSE `app.handler` (see [Composed Apps Guide](docs/composed-app.en.md)):
+Define `createApp()` once for in-process `app.run()`, Zod-typed `app.generate()`, real-time `app.stream()`, and HTTP/SSE `app.handler` (see [Composed Apps Guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/composed-app.en.md)). Call `await createApp(...)`: the unified `DshApp` exposes `handler`, `run`, `generate`, `stream`, `streamText`, `approvalStatus`, `resume`, `listen` and `close`:
 
 ```ts
 import { createServer } from 'node:http'
 import { createApp, createMemory, z } from '@yuhangwu97/dsh-app-sdk/app'
 
-const app = createApp({
+const app = await createApp({
   tenant: 'shop',
   authenticate, // Host session resolver -> { tenant, user } | null
   model,        // Host-owned DeepSeek / OpenAI-compatible model or offline scripted()
@@ -143,9 +158,7 @@ const app = createApp({
 const reply = await app.run(session, 'Can I still return order A41?', { thread: 'returns-41' })
 
 // 2) Typed structured business object validated by Zod
-const structured = await app.generate({
-  session,
-  input: 'Can I still return order A41?',
+const structured = await app.generate(session, 'Can I still return order A41?', {
   thread: 'returns-41',
   output: z.strictObject({ eligible: z.boolean(), daysLeft: z.int().nonnegative() }),
 })
@@ -178,7 +191,7 @@ const transport = createDshTransport({ mode: 'ask', baseURL: '/ai', token: getSe
 export const useHandbook = () => useChat({ transport })
 ```
 
-> For protected SSE requests, the server can send status, progress, and heartbeats while checks are in progress. It delivers answer text and citations only after authorization and applicable evidence checks pass. A failed check ends the response with an error. See [SSE events](docs/runtime-events.en.md), [React / Vue components](docs/chat-ui.en.md), and [Approval Inbox](docs/inbox.en.md).
+> For protected SSE requests, the server can send status, progress, and heartbeats while checks are in progress. It delivers answer text and citations only after authorization and applicable evidence checks pass. A failed check ends the response with an error. See [SSE events](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/runtime-events.en.md), [React / Vue components](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/chat-ui.en.md), and [Approval Inbox](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/inbox.en.md).
 
 </details>
 
@@ -207,7 +220,7 @@ const tools = await openapi({
   },
 })
 
-const app = createApp({ tenant: 'shop', authenticate, model, tools, approvals: { name: 'refunds', version: '1', store } })
+const app = await createApp({ tenant: 'shop', authenticate, model, tools, approvals: { name: 'refunds', version: '1', store } })
 const proposal = await app.run(session, 'Request a refund for order A41')
 if (proposal.status === 'pending_approval') {
   const state = await app.resume(reviewerSession, proposal.runId, { decision: 'approve' })
@@ -217,7 +230,7 @@ if (proposal.status === 'pending_approval') {
 }
 ```
 
-> See [OpenAPI Tools](docs/openapi-tools.en.md), [Connector Mapping](docs/connector-mapping.en.md), and [Tool Approval](docs/tool-approval.en.md).
+> See [OpenAPI Tools](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/openapi-tools.en.md), [Connector Mapping](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/connector-mapping.en.md), and [Tool Approval](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/tool-approval.en.md).
 
 </details>
 
@@ -243,7 +256,7 @@ res, _ := agent.Run(ctx, "Can I still return order A41?", dshapp.Principal{Tenan
 fmt.Println(res.Text, res.Receipts) // Order A41 has 4 return days left. [lookup_order]
 ```
 
-> Full offline examples: [`clients/go/examples/inprocess/main.go`](clients/go/examples/inprocess/main.go) · [Go composed client](clients/go/examples/composed/main.go) · [Go SDK README](clients/go/README.md)
+> Full offline examples: [`clients/go/examples/inprocess/main.go`](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/clients/go/examples/inprocess/main.go) · [Go composed client](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/clients/go/examples/composed/main.go) · [Go SDK README](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/clients/go/README.md)
 
 </details>
 
@@ -271,9 +284,43 @@ res = agent.run("Can I still return order A41?", Principal(tenant="shop", user="
 print(res.text, res.receipts)  # Order A41 has 4 return days left. ['lookup_order']
 ```
 
-> Full offline examples: [`clients/python/examples/inprocess.py`](clients/python/examples/inprocess.py) · [Python composed client](clients/python/examples/composed.py) · [Python SDK README](clients/python/README.md)
+> Full offline examples: [`clients/python/examples/inprocess.py`](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/clients/python/examples/inprocess.py) · [Python composed client](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/clients/python/examples/composed.py) · [Python SDK README](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/clients/python/README.md)
 
 </details>
+
+### 3. Add a community plugin, skill or MCP server
+
+Declare reviewed extensions once in `dsh.extensions.json` and load them into an agent or a preset app. The `dsh-app add` commands and `dsh.extensions.json` loading are new after `0.11.0` (this branch, `0.12.0` release candidate, not yet on npm); npm `0.11.0` supports community plugins through `dsh-app plugins install` and programmatic extension loading:
+
+```sh
+npx --no-install dsh-app add skill ./skills/returns
+npx --no-install dsh-app add mcp https://mcp.example.com/mcp --tools lookup_order --id orders
+npx --no-install dsh-app add plugin dsh-calc-tool@0.1.0 --dry-run   # review, then --trust
+```
+
+```js
+import { createAgent } from '@yuhangwu97/dsh-app-sdk'
+
+const agent = createAgent({ extensions: './dsh.extensions.json', model: 'deepseek' })
+```
+
+Use `loadExtensions('./dsh.extensions.json')` and spread `skills`, `plugins` and `tools` into a composed app, or pass `extensions` to a preset `createApp`. JSON entries cannot express host functions or custom grants. See [DSH plugins](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/dsh.md#one-config-for-skills-plugins-and-mcp), [Load extensions](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/app-extensions.en.md#dshextensionsjson), [MCP](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/mcp.md#add-an-mcp-server-from-the-cli) and [Migrating from 0.12 to 1.0](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/migration-0.12-to-1.0.md).
+
+### 4. Handle errors and test offline
+
+SDK failures are `DshError` instances (`AppError` is an alias) with a stable `code`, `hint`, `docUrl`, `retryable` flag and HTTP `status`. Branch on `code`/`retryable`; never expose raw provider errors. See [Errors](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/errors.md).
+
+`cassetteModel(file, options)` from `@yuhangwu97/dsh-app-sdk/testing` replays a recorded cassette by default (`mode: 'replay'`); pass `{ mode: 'record', upstream }` once (or call `recordModel(file, upstream)`) to record concrete host-model steps, then replay them offline with `replayModel(file)`. Cassettes store only model outputs (`{ version: 1, steps: [...] }`, up to 1 MiB), and replay matches steps in order without re-checking prompts or tools, so assert receipts with `expectToolCall('tool_name')(result)`. Run `dsh-app test [pattern] [--json]` to discover and execute `**/*.agent.test.{mjs,js,ts}` with Node's test runner. See [Testing](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/testing.md).
+
+```js
+import { createAgent } from '@yuhangwu97/dsh-app-sdk'
+import { cassetteModel, expectToolCall } from '@yuhangwu97/dsh-app-sdk/testing'
+
+// lookup: a tool() such as lookup_order from the earlier examples
+const agent = createAgent({ tools: [lookup], model: cassetteModel('./orders.cassette.json') })
+const result = await agent.run('Has order A41 shipped?', { tenant: 'shop', user: 'lin' })
+expectToolCall('lookup_order')(result)
+```
 
 ---
 
@@ -284,14 +331,14 @@ print(res.text, res.receipts)  # Order A41 has 4 return days left. ['lookup_orde
 | Capability | TypeScript SDK / Browser Client 0.11.0 | Go 1.22+ / Python 3.10+ |
 | --- | --- | --- |
 | Local agents and composed apps | In-process Node.js agents (Harness / `host`) and `/v1/app` over JSON / SSE | In-process agents and `/v1/app` clients over JSON / SSE |
-| [Task HTTP API](docs/task-client.en.md) | `start`, `status`, `cancel`, `result`, plus client-side `watch` | `v0.11.0` source supports all four HTTP actions |
-| [Approval Inbox](docs/inbox.en.md) | `/v1/inbox` server and TypeScript client | `v0.11.0` source supports listing, fetching the original request, reviewing or reconciling external receipts, reassigning, and withdrawing |
-| [Conversations HTTP contract](docs/conversations.openapi.json) | `/v1/conversations` client | `v0.11.0` source supports `list`, `read`, `send`, `answer`, `cancel`, `review`, multilingual forms, and opt-in business cards |
-| [React / Vue](docs/chat-ui.en.md) components | Provided by the TypeScript browser client | — |
+| [Task HTTP API](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/task-client.en.md) | `start`, `status`, `cancel`, `result`, plus client-side `watch` | `v0.11.0` source supports all four HTTP actions |
+| [Approval Inbox](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/inbox.en.md) | `/v1/inbox` server and TypeScript client | `v0.11.0` source supports listing, fetching the original request, reviewing or reconciling external receipts, reassigning, and withdrawing |
+| [Conversations HTTP contract](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/conversations.openapi.json) | `/v1/conversations` client | `v0.11.0` source supports `list`, `read`, `send`, `answer`, `cancel`, `review`, multilingual forms, and opt-in business cards |
+| [React / Vue](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/chat-ui.en.md) components | Provided by the TypeScript browser client | — |
 
-For the released API, use the Go or Python client and gateway from the same `v0.11.0` commit. Enable `conversations` on the preset app. For single-turn reads, build both from the same `main` commit. Opt in to cards with `WithCards()` in Go or `cards=True` in the synchronous or `asyncio` Python client. [Conversations and cards](docs/client-compatibility.md#conversations-and-cards)
+For the released API, use the Go or Python client and gateway from the same `v0.11.0` commit. Enable `conversations` on the preset app. For single-turn reads, build both from the same 0.12.0 release-candidate branch commit. Opt in to cards with `WithCards()` in Go or `cards=True` in the synchronous or `asyncio` Python client. [Conversations and cards](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/client-compatibility.md#conversations-and-cards)
 
-Go and Python versions are independent of the npm release. See the [client compatibility matrix](docs/client-compatibility.md), [Go SDK](clients/go/README.md), and [Python SDK](clients/python/README.md). Other languages can use the [HTTP contract](docs/http.md).
+Go and Python versions are independent of the npm release. See the [client compatibility matrix](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/client-compatibility.md), [Go SDK](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/clients/go/README.md), and [Python SDK](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/clients/python/README.md). Other languages can use the [HTTP contract](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/http.md).
 
 ---
 
@@ -314,19 +361,25 @@ Go and Python versions are independent of the npm release. See the [client compa
 
 <a id="optional-companion-apps"></a>
 
-## Optional Companion Apps
+## Optional Companion Apps: the Studio Package
 
-The SDK requires zero frontend components. If your team also wants a visual admin console or an editable employee UI, two optional companion apps are included (or download the all-in-one [dsh-workspace.zip](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip) · [SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip.sha256)):
+The core SDK requires zero frontend components. For a visual admin console or an editable employee workbench, install the separate `@yuhangwu97/dsh-app-studio` package (`0.12.0` release candidate; not yet on npm) alongside the same core version:
 
-| Companion App | Role & Best Fit | Launch & Docs |
+```sh
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 @yuhangwu97/dsh-app-studio@0.12.0
+```
+
+| Companion App | Now ships in | Launch & Docs |
 | --- | --- | --- |
-| **Enterprise App Studio (`apps/console`)** | Low-code canvas orchestration, app market, knowledge search, queues, schedules, webhooks, and OIDC/API key admin console | `npm run studio` · [Studio guide](docs/studio.md) · [Docker deployment](docs/studio-deploy.md) |
-| **Enterprise Knowledge Workbench (`apps/enterprise-web`)** | Lightweight, customizable React 18 + DSH AppFrame employee search and Q&A starter template | `npx --no-install dsh-app init enterprise my-service` · [Workbench guide](examples/templates/enterprise.md) |
+| **Enterprise App Studio** (canvas orchestration, app market, knowledge search, queues, schedules, webhooks, OIDC/API key admin console) | `@yuhangwu97/dsh-app-studio` (`console/`, `dist/`) | `npx --no-install dsh-app console --studio` or `npm run studio` in a generated enterprise project · [Studio package](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/studio-package.md) · [Studio guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/studio.md) · [Docker deployment](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/studio-deploy.md) |
+| **Enterprise Knowledge Workbench** (customizable React 18 employee search and Q&A starter) | `@yuhangwu97/dsh-app-studio` (`enterprise-web/`); the template code stays in the [repository](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/examples/templates/enterprise.mjs) | `npx --no-install dsh-app init enterprise my-service` (requires Studio) · [Workbench guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/examples/templates/enterprise.md) |
+
+The all-in-one [dsh-workspace.zip](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip) ([SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip.sha256)) bundles the workspace for local use. Studio commands (`dsh-app console`, `verify --enterprise`, `verify --production`, `diagnose knowledge*`, `init enterprise`) fail with a `NOT_CONFIGURED` install hint when `@yuhangwu97/dsh-app-studio` is missing.
 
 <a id="deep-dive-documentation"></a>
 
 ---
 
-Use the [manual rollout checklist (Chinese)](docs/sdk-rollout.md) to record results for access revocation, replenishment receipts, task recovery, client compatibility, and capacity in your target environment.
+Use the [manual rollout checklist (Chinese)](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/sdk-rollout.md) to record results for access revocation, replenishment receipts, task recovery, client compatibility, and capacity in your target environment.
 
-[Replenishment](docs/replenishment.en.md) · [Office agent](docs/business.en.md) · [Connector mapping](docs/connector-mapping.en.md) · [Domain templates](docs/business-templates.en.md) · [Approval inbox](docs/inbox.en.md) · [Composed apps](docs/composed-app.en.md) · [Standalone client](docs/light-client.en.md) · [Enterprise guide](docs/enterprise-guide.md) · [Architecture](docs/architecture.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Issues](https://github.com/yuhangwu97/dsh-app-sdk/issues)
+[Replenishment](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/replenishment.en.md) · [Office agent](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/business.en.md) · [Connector mapping](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/connector-mapping.en.md) · [Domain templates](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/business-templates.en.md) · [Approval inbox](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/inbox.en.md) · [Composed apps](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/composed-app.en.md) · [Standalone client](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/light-client.en.md) · [Enterprise guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/enterprise-guide.md) · [Architecture](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/architecture.md) · [Contributing](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CONTRIBUTING.md) · [Changelog](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CHANGELOG.md) · [Issues](https://github.com/yuhangwu97/dsh-app-sdk/issues)

@@ -86,6 +86,9 @@ export const groups = [
     [
       ['service', '把检索接入业务后端', 'Add search to a backend'],
       ['node-api', 'TypeScript / Node.js', 'TypeScript / Node.js'],
+      ['errors', '错误处理', 'Errors'],
+      ['testing', '离线测试', 'Testing'],
+      ['studio-package', 'Studio 包与导入', 'Studio package & imports'],
       ['integrations', '接入现有系统', 'Connect a service'],
       ['connectors','业务连接器','Business connectors'],
       ['live-evaluation', '模型接入与验证', 'Model evaluation'],
@@ -127,6 +130,7 @@ export const groups = [
       ['plugin-catalog', '内置插件', 'Bundled plugins'],
       ['plugin-compatibility', '兼容性测试', 'Compatibility'],
       ['plugin-development', '创建插件', 'Build a plugin'],
+      ['plugin-kit', '插件测试与 CI', 'Plugin testing & CI'],
       ['dsh', 'DSH 原生运行时', 'Native DSH'],
       ['skills', 'Agent Skills', 'Agent Skills'],
       ['mcp', 'MCP 工具', 'MCP tools'],
@@ -337,7 +341,7 @@ console.log(reply.text)`,
     link: t('插件安装', 'Plugin setup'),
     code: `import {
   loadPlugins, callPluginTool,
-} from '@yuhangwu97/dsh-app-sdk'
+} from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const plugins = await loadPlugins('./plugins.json')
 const result = await callPluginTool(plugins, 'calc', {
@@ -350,7 +354,7 @@ console.log(result.text)
 ]
 
 export const sdkLanguages = [
-  ['node-api', 'TypeScript', 'Node.js 24.9+ · In-Process + Gateway'],
+  ['node-api', 'TypeScript', 'Node.js 22+ host (24.9+ DSH) · In-Process + Gateway'],
   ['go', 'Go', 'Go 1.22+ · In-Process + Gateway'],
   ['python', 'Python', 'Python 3.10+ · In-Process + Gateway'],
   ['api', 'HTTP', 'OpenAPI 3.1 · Gateway'],

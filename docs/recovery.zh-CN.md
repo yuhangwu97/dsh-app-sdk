@@ -18,7 +18,8 @@
 在现有租户实例上保留原有模型、插件及授权配置。下面的 `workflowPool` 使用[本租户的 PostgreSQL workflow 角色](postgres.md#durable-approval)，`runAgent`、`who` 与 `authorize` 由业务后端提供。应用 `brief` 需已发布。环境变量名由宿主指定。
 
 ```js
-import { createEnterpriseConsole, postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-studio'
+import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
 
 const tenant = 'east'
 const recovery = process.env.EAST_RECOVERY_KEY

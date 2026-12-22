@@ -10,7 +10,7 @@ Use a dedicated database with [pgvector](https://github.com/pgvector/pgvector) a
 
 ```sh
 npm install --save-exact pg@8.23.1
-node --input-type=module -e "import { postgresSchema } from '@yuhangwu97/dsh-app-sdk'; process.stdout.write(postgresSchema)" > dsh-schema.sql
+node --input-type=module -e "import { postgresSchema } from '@yuhangwu97/dsh-app-sdk/postgres'; process.stdout.write(postgresSchema)" > dsh-schema.sql
 ```
 
 Run the reviewed file once as a schema administrator, for example with `psql -X -v ON_ERROR_STOP=1 --single-transaction -f dsh-schema.sql` using the target database connection. The schema uses a fixed `dsh_app` namespace and refuses to replace an existing one. Restrict schema creation rights to trusted administrators.
@@ -42,7 +42,7 @@ The following two configuration variables must point to the corresponding logins
 
 ```js
 import { Pool } from 'pg'
-import { postgresKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { postgresKnowledge } from '@yuhangwu97/dsh-app-sdk/postgres'
 
 const reader = new Pool({ connectionString: process.env.SCHOOL_READ_URL })
 const writer = new Pool({ connectionString: process.env.SCHOOL_INGEST_URL })
@@ -93,7 +93,8 @@ Hybrid search still scans visible rows, including when the keyword index is inst
 
 ```js
 import { Pool } from 'pg'
-import { postgresCheckpointStore, approvalCheckpoint } from '@yuhangwu97/dsh-app-sdk'
+import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
+import { approvalCheckpoint } from '@yuhangwu97/dsh-app-sdk/orchestration'
 
 const pool = new Pool({ connectionString: process.env.SCHOOL_WORKFLOW_URL })
 const store = postgresCheckpointStore({ tenant: 'school', pool })

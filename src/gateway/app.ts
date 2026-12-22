@@ -1,24 +1,27 @@
 import { createServer, type RequestListener, type Server } from 'node:http'
 import { once } from 'node:events'
+import { z } from 'zod'
 import { businessTools, businessBindings, type IdentityGateway, type BusinessOperations } from '../connectors/business.js'
 import { mergeBusinessFeatures, type BusinessFeature } from '../connectors/features.js'
 import type { EnterpriseIdentity } from '../governance/office-identity.js'
+import type { ApprovalStatus, PendingApproval, ToolApprovalResult, ToolReview } from '../orchestration/tool-approval.js'
 import { createOfficeInbox, type InboxOptions } from './office-inbox.js'
 import { stockPlanner, type ReplenishmentOptions } from './replenishment.js'
 
 export { defineApproval, type InboxOptions } from './office-inbox.js'
 export { stockReplenishment, type ReplenishmentOptions, type StockRequest, type PurchaseDemand, type PurchaseQuote, type StockNotice } from './replenishment.js'
 export type * from '../contracts/inbox.js'
-import type { AppMode } from '../contracts/app.js'
+import type { AppMode, AppResult } from '../contracts/app.js'
 import { AppError } from '../contracts/errors.js'
 import type { CheckpointStore } from '../contracts/storage.js'
 import { memoryCheckpointStore } from '../orchestration/checkpoint.js'
 import { loadExtensions, type ExtensionOptions } from '../runtime/extensions.js'
 import { createCore, type App, type AppConfig } from './app-core.js'
-import type { ComposedApp, ComposedRuntime, ComposedConfig } from './composed.js'
+import type { ComposedConfig, ComposedRuntime } from './composed.js'
 import { conversations, type ConversationOptions } from './conversations.js'
 import { resolvePreset, type PresetConfig } from './presets.js'
 import { createAppTasks, type AppTaskOptions } from './production-tasks.js'
+import type { AppEvent, AppOptions, AppOutcome, CompletedRun } from './app-events.js'
 
 export type { App, AppConfig } from './app-core.js'
 export type { ConversationOptions, ConversationContext, ConversationStep } from './conversations.js'
@@ -30,7 +33,8 @@ type Tasks = ReturnType<typeof createAppTasks>
 export type IntegratedConfig = PresetConfig & {
   /** Shared checkpoint store. Model memory is a separate, opt-in policy. */
   storage?: CheckpointStore
-  extensions?: ExtensionOptions
+  /** Reviewed extension configuration, or a local `dsh.extensions.json` path. */
+  extensions?: ExtensionOptions | string
   business?: BusinessOperations | IdentityGateway
   features?: readonly BusinessFeature[]
   identity?: EnterpriseIdentity
@@ -41,10 +45,31 @@ export type IntegratedConfig = PresetConfig & {
   conversations?: true | ConversationOptions
 }
 
-export type PresetApp = ComposedApp & { listen(port?: number): Promise<Server> }
-
-export type IntegratedApp = PresetApp & ComposedRuntime & {
+/**
+ * Unified application returned by `createApp` for every configuration style.
+ *
+ * `handler` is a Node request listener. `listen()` always binds loopback
+ * (`127.0.0.1`); `close()` closes listening servers and, for integrated apps,
+ * pending tasks and conversations. Single-operation (`mode`) apps only serve
+ * `run`; `generate`, `stream`, `streamText`, `approvalStatus` and `resume`
+ * reject with `NOT_CONFIGURED`.
+ */
+export interface DshApp<R = AppOutcome | AppResult<AppMode>> {
+  handler: RequestListener
+  run(session: string, input: string, options?: AppOptions): Promise<R>
+  generate<T extends z.ZodType>(session: string, input: string, options: AppOptions & { output: T }):
+    Promise<(CompletedRun & { data: z.output<T> }) | PendingApproval>
+  stream(session: string, input: string, options?: AppOptions): AsyncGenerator<AppEvent>
+  streamText(session: string, input: string, options?: AppOptions): AsyncGenerator<string>
+  approvalStatus(session: string, runId: string, signal?: AbortSignal): Promise<ApprovalStatus>
+  resume(session: string, runId: string, review: ToolReview): Promise<ToolApprovalResult>
+  listen(port?: number): Promise<Server>
   close(): Promise<void>
+}
+
+export type PresetApp = DshApp<AppOutcome>
+
+export interface IntegratedApp extends DshApp<AppOutcome> {
   inbox?: Office['service']
   replenish?: Office['replenish']
   tasks?: Tasks
@@ -53,6 +78,73 @@ export type IntegratedApp = PresetApp & ComposedRuntime & {
 
 function invalid(path: string): never {
   throw new AppError('INVALID_INPUT', path)
+}
+
+function notConfigured(): never {
+  throw new AppError('NOT_CONFIGURED')
+}
+
+/** Add loopback listening, post-close 503s and idempotent shutdown to a request handler. */
+function serve(handler: RequestListener) {
+  const servers = new Set<Server>()
+  let closing: Promise<void> | undefined
+  const guarded: RequestListener = (req, res) => {
+    if (closing) return void res.writeHead(503).end()
+    return handler(req, res)
+  }
+  return {
+    handler: guarded,
+    async listen(port = 0) {
+      if (closing) throw new AppError('ABORTED')
+      if (!Number.isInteger(port) || port < 0 || port > 65535) invalid('port')
+      const server = createServer(guarded)
+      servers.add(server)
+      server.once('close', () => servers.delete(server))
+      server.listen(port, '127.0.0.1')
+      try { await once(server, 'listening') }
+      catch (error) { servers.delete(server); throw error }
+      return server
+    },
+    close() {
+      return closing ??= Promise.all(Array.from(servers, server =>
+        new Promise<void>(resolve => server.close(() => resolve())))).then(() => undefined)
+    },
+  }
+}
+
+/** Adapt the legacy object-form generate to the canonical positional signature. */
+function positionalGenerate(generate: ComposedRuntime['generate']): DshApp['generate'] {
+  return function <T extends z.ZodType>(session: string, input: string, { output, ...options }: AppOptions & { output: T }) {
+    return generate({ ...options, session, input, output })
+  }
+}
+
+type SingleRun = (session: string, input: string, options?: AppOptions) => Promise<AppResult<AppMode>>
+
+/** Wrap a `createCore` result (composed runtime or single-operation app) as a unified DshApp. */
+function unify(core: App<AppMode> | ComposedRuntime): DshApp {
+  const lifecycle = serve(core.handler)
+  if ('generate' in core) {
+    return {
+      ...core,
+      handler: lifecycle.handler,
+      generate: positionalGenerate(core.generate),
+      listen: lifecycle.listen,
+      close: lifecycle.close,
+    }
+  }
+  const run = core.run as unknown as SingleRun
+  return {
+    handler: lifecycle.handler,
+    run: (session, input, options) => run(session, input, options),
+    generate: async () => notConfigured(),
+    stream: async function* (): AsyncGenerator<AppEvent> { notConfigured() },
+    streamText: async function* (): AsyncGenerator<string> { notConfigured() },
+    approvalStatus: async () => notConfigured(),
+    resume: async () => notConfigured(),
+    listen: lifecycle.listen,
+    close: lifecycle.close,
+  }
 }
 
 async function fromPreset(input: IntegratedConfig): Promise<IntegratedApp> {
@@ -105,34 +197,24 @@ async function fromPreset(input: IntegratedConfig): Promise<IntegratedApp> {
     await tasks?.close()
     throw e
   }
-  const servers = new Set<Server>()
-  let closing: Promise<void> | undefined
   const handler: RequestListener = (req, res) => {
-    if (closing) return void res.writeHead(503).end()
     if (req.url === '/v1/inbox' && office) return office.service.handler(req, res)
     if (req.url === '/v1/tasks' && tasks) return tasks.handler(req, res)
     if (req.url === '/v1/conversations' && chat) return chat.handler(req, res)
     return core.handler(req, res)
   }
+  const { handler: guarded, listen, close: closeServers } = serve(handler)
+  let closing: Promise<void> | undefined
+  const { generate, ...runtime } = core
   return {
-    ...core, handler, ...(office && { inbox: office.service }),
+    ...runtime,
+    handler: guarded,
+    generate: positionalGenerate(generate),
+    ...(office && { inbox: office.service }),
     ...(office && replenishment && { replenish: office.replenish }), ...(tasks && { tasks }), ...(chat && { conversations: chat }),
-    async listen(port = 0) {
-      if (closing) throw new AppError('ABORTED')
-      if (!Number.isInteger(port) || port < 0 || port > 65535) invalid('port')
-      const server = createServer(handler)
-      servers.add(server)
-      server.once('close', () => servers.delete(server))
-      server.listen(port, '127.0.0.1')
-      try { await once(server, 'listening') }
-      catch (error) { servers.delete(server); throw error }
-      return server
-    },
+    listen,
     close() {
-      return closing ??= Promise.all([
-        ...Array.from(servers, server => new Promise<void>(resolve => server.close(() => resolve()))),
-        chat?.close(), tasks?.close(),
-      ]).then(() => undefined)
+      return closing ??= Promise.all([closeServers(), chat?.close(), tasks?.close()]).then(() => undefined)
     },
   }
 }
@@ -144,13 +226,13 @@ export function createApp<C extends IntegratedConfig>(
   (C extends { replenishment: ReplenishmentOptions } ? { replenish: Office['replenish'] } : {}) &
   (C extends { tasks: NonNullable<IntegratedConfig['tasks']> } ? { tasks: Tasks } : {}) &
   (C extends { conversations: NonNullable<IntegratedConfig['conversations']> } ? { conversations: ReturnType<typeof conversations> } : {})>
-export function createApp(config: ComposedConfig & { mode?: never; preset?: never; approvals?: never }): ComposedRuntime<never>
-export function createApp(config: ComposedConfig & { mode?: never; preset?: never }): ComposedRuntime
+export function createApp(config: ComposedConfig & { mode?: never; preset?: never; approvals?: never }): Promise<DshApp<CompletedRun>>
+export function createApp(config: ComposedConfig & { mode?: never; preset?: never }): Promise<DshApp<AppOutcome>>
 export function createApp<C extends AppConfig>(
   config: C & Record<Exclude<keyof C, keyof AppConfig>, never>,
-): App<C['mode']>
-export function createApp(config: unknown): App<AppMode> | ComposedRuntime | Promise<IntegratedApp> {
+): Promise<DshApp<AppResult<C['mode']>>>
+export async function createApp(config: unknown): Promise<DshApp> {
   if (config && typeof config === 'object' && Object.hasOwn(config, 'preset') && !Object.hasOwn(config, 'mode'))
     return fromPreset(config as IntegratedConfig)
-  return createCore(config as ComposedConfig)
+  return unify(createCore(config as ComposedConfig & { mode?: never; preset?: never; approvals?: never }))
 }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { postgresKnowledge, postgresKeywordIndex } from '@yuhangwu97/dsh-app-sdk'
+import { postgresKnowledge, postgresKeywordIndex } from '@yuhangwu97/dsh-app-sdk/postgres'
 import { installIndex } from '../../scripts/benchmark-knowledge.mjs'
 import { withDatabase } from './database.mjs'
 

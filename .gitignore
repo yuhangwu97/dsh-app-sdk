@@ -10,5 +10,5 @@ __pycache__/
 clients/python/build/
 .dsh-batch-*/
 
-/apps/enterprise-web/workbench.js
-/apps/enterprise-web/workbench.css
+/studio/enterprise-web/workbench.js
+/studio/enterprise-web/workbench.css

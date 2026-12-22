@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createBudget, postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { createBudget } from '@yuhangwu97/dsh-app-sdk/governance'
+import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
 import { withDatabase } from './database.mjs'
 
 test('independent gateways reserve and settle the same PostgreSQL budget', async () => {

@@ -64,7 +64,7 @@ function options() {
 
 async function localGateway(concurrency, localModel) {
   const token = randomUUID()
-  const app = createApp({
+  const app = await createApp({
     tenant: 'load', maxConcurrent: concurrency,
     authenticate: credential => credential === token ? { tenant: 'load', user: 'sampler' } : null,
     publicText: true,

@@ -1,6 +1,6 @@
 # Stream application events and text
 
-Build [the v0.8.0 source](composed-app.en.md) with Node.js 24.9+ and run the [offline example](../examples/stream.mjs). Use one method per request. Each call starts a separate run.
+Build [the v0.8.0 source](composed-app.en.md) with Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) and run the [offline example](../examples/stream.mjs). Use one method per request. Each call starts a separate run.
 
 ```sh
 node examples/stream.mjs
@@ -16,7 +16,7 @@ Choose `stream` when the UI needs progress, citations or [approval requests](too
 ```ts
 import { createApp } from '@yuhangwu97/dsh-app-sdk/app'
 
-const app = createApp({ tenant, authenticate, model, publicText: true })
+const app = await createApp({ tenant, authenticate, model, publicText: true })
 for await (const event of app.stream(session, question, { signal })) {
   if (event.type === 'text.delta') appendPreview(event.text)
   if (event.type === 'run.finish') replacePreview(event.result.text)

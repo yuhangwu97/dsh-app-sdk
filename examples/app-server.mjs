@@ -2,7 +2,7 @@
 import { createServer } from 'node:http'
 import { createApp } from '@yuhangwu97/dsh-app-sdk/app'
 
-const app = createApp({
+const app = await createApp({
   tenant: 'shop',
   authenticate: token => token === 'demo' ? { tenant: 'shop', user: 'lin' } : null,
   publicText: true,

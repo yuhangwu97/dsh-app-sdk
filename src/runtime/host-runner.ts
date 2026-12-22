@@ -151,8 +151,12 @@ async function callStep(
       return step({ ...request, signal: controller.signal })
     })
     return await Promise.race([pending, cancelled])
-  } catch {
-    throw new AppError(signal.aborted ? 'ABORTED' : 'MODEL_UNAVAILABLE')
+  } catch (error) {
+    if (signal.aborted) throw new AppError('ABORTED', undefined, { cause: error })
+    // Keep the host's fixed error codes (for example a cassette replay
+    // overrun or an explicit host refusal); never forward other details.
+    if (error instanceof AppError) throw error
+    throw new AppError('MODEL_UNAVAILABLE', undefined, { cause: error })
   }
 }
 

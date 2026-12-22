@@ -1,6 +1,6 @@
 # Enterprise model gateway
 
-Register reviewed model routes in the tenant’s model center using `createModelGateway`. Each Agent step in a published app makes one non-streaming text request to the selected provider. In the unreleased v0.11.0 candidate, administrators can configure a primary and backup per app for route selection before dispatch. After dispatch, the gateway neither retries nor switches providers. Studio runs the branches, plugins and approvals. [Model evaluation and smart routing (Chinese)](model-evaluation.zh-CN.md)
+Register reviewed model routes in the tenant’s model center using `createModelGateway`. Each Agent step in a published app makes one non-streaming text request to the selected provider. Since 0.11.0 (and in the 0.12.0 release candidate), administrators can configure a primary and backup per app for route selection before dispatch. After dispatch, the gateway neither retries nor switches providers. Studio runs the branches, plugins and approvals. [Model evaluation and smart routing (Chinese)](model-evaluation.zh-CN.md)
 
 ## Configure the enterprise workspace
 
@@ -33,7 +33,7 @@ The provider credential authorizes the server to call the model. A separate [app
 `createModelGateway({ tenant, routes })` validates server configuration and returns a read-only `{ tenant, providers }`. It makes no network requests during construction. The provider objects expose `protocol` and the optional read-only `apps` allowlist for the console. Endpoints and credentials stay in the server-side route closure. Supply the [tenant’s own checkpoint store](onboarding.md). Reuse one gateway across requests for this tenant. Give other tenants separate instances, credentials and routes.
 
 ```js
-import { createEnterpriseConsole, createModelGateway } from '@yuhangwu97/dsh-app-sdk'
+import { createEnterpriseConsole, createModelGateway } from '@yuhangwu97/dsh-app-studio'
 
 const gateway = createModelGateway({
   tenant: 'east',

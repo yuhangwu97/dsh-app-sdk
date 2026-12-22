@@ -6,7 +6,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
-import { searchGithubPlugins } from '@yuhangwu97/dsh-app-sdk'
+import { searchGithubPlugins } from '@yuhangwu97/dsh-app-sdk/tooling'
 import { githubSnapshot } from '../dist/tooling/plugins/github-search.js'
 
 const basic = {

@@ -1,12 +1,12 @@
 # 本机制品归档：Go 申请、Python 提交与独立审批
 
-**English summary.** Package the SDK as a local Host `.tgz` and install it in an isolated consumer, or use a built SDK checkout. Start the archive server on loopback with Node.js 24.9+, a persistent SQLite file, and separate private applicant and reviewer sessions. Use Go to inspect and request archival, then submit the server-issued form once with the synchronous or asynchronous Python client. The reviewer reads `GET /v1/review` and explicitly confirms the artifact before approving. The applicant reads the receipt, checks it after a restart, and can use a fresh database to exercise cancellation before approval.
+**English summary.** Package the SDK as a local Host `.tgz` and install it in an isolated consumer, or use a built SDK checkout. Start the archive server on loopback with Node.js 22+ (the walkthrough uses host mode; DSH-backed components require Node.js 24.9+), a persistent SQLite file, and separate private applicant and reviewer sessions. Use Go to inspect and request archival, then submit the server-issued form once with the synchronous or asynchronous Python client. The reviewer reads `GET /v1/review` and explicitly confirms the artifact before approving. The applicant reads the receipt, checks it after a restart, and can use a fresh database to exercise cancellation before approval.
 
 本手册使用本机 SQLite 归档。云模型路由、独立 OCI Registry、跨语言审批及延迟回执重启核验见[外部归档指引](artifact-registry.md)。
 
 ## 1. 准备 SDK 和真实制品
 
-需要 Node.js **24.9+**、npm、Go 1.22+、Python 3.10+、`curl`、`sqlite3`、`openssl` 和 `uuidgen`。以下命令使用 macOS 的 zsh，也适用于 Bash。示例服务绑定 `127.0.0.1`，由固定指令的 Host 执行业务，不调用付费模型，仅供本机申请人和审批人双角色联调。启动前确认 Node 版本。业务命令逐条执行，每一步先核对返回，再执行下一步。源码入口见 [Node 服务](../examples/artifact-archive/server.mjs)、[Go 客户端](../clients/go/examples/conversations/main.go)和 [Python 客户端](../clients/python/examples/conversations.py)。
+需要 Node.js **22+**（本流程使用宿主模式；DSH 支持的组件需要 Node.js 24.9+）、npm、Go 1.22+、Python 3.10+、`curl`、`sqlite3`、`openssl` 和 `uuidgen`。以下命令使用 macOS 的 zsh，也适用于 Bash。示例服务绑定 `127.0.0.1`，由固定指令的 Host 执行业务，不调用付费模型，仅供本机申请人和审批人双角色联调。启动前确认 Node 版本。业务命令逐条执行，每一步先核对返回，再执行下一步。源码入口见 [Node 服务](../examples/artifact-archive/server.mjs)、[Go 客户端](../clients/go/examples/conversations/main.go)和 [Python 客户端](../clients/python/examples/conversations.py)。
 
 在 SDK 主仓根目录打开服务终端，关闭 shell 跟踪并创建私有目录。
 

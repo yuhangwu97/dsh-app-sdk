@@ -6,7 +6,7 @@
 
 **New in v0.6.0** · [Complete a refund](refund.en.md) using a single preset app, [interactive questions and forms](chat-ui.en.md#persistent-chat-and-follow-up-forms), [conversation recovery](refund.en.md#clientconversations), [approval receipts](task-client.en.md#followapproval) and [generated React or Vue components](openapi-tools.en.md#generate-react-and-vue-views).
 
-[SDK v0.7.0](quickstart.md) extends the preset entry point introduced in v0.5.0. Run the commands below in a [v0.7.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0) with Node.js 24.9+. The offline example uses synthetic orders and a scripted model.
+[SDK v0.7.0](quickstart.md) extends the preset entry point introduced in v0.5.0. Run the commands below in a [v0.7.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0) with Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+). The offline example uses synthetic orders and a scripted model.
 
 ```sh
 npm ci --ignore-scripts
@@ -16,7 +16,7 @@ node examples/presets/orders.mjs
 
 ## createApp
 
-Only calls with a preset are asynchronous. Supply a host-owned `authenticate` function that verifies a session and returns `{ tenant, user }` or `null`. The explicit `'deepseek'` shortcut reads `DEEPSEEK_API_KEY` on the server. Model requests may incur charges. Existing model objects work too.
+`createApp` is asynchronous for every configuration: call `await createApp(...)`. The resolved `DshApp` exposes `handler`, `run`, `generate`, `stream`, `streamText`, `approvalStatus`, `resume`, `listen` and `close`. Supply a host-owned `authenticate` function that verifies a session and returns `{ tenant, user }` or `null`. The explicit `'deepseek'` shortcut reads `DEEPSEEK_API_KEY` on the server. Model requests may incur charges. Existing model objects work too.
 
 ```ts
 import { createApp } from '@yuhangwu97/dsh-app-sdk/app'
@@ -29,7 +29,7 @@ const app = await createApp({
 const server = await app.listen(3000)
 ```
 
-`listen` returns a loopback-only Node HTTP server. Call `await app.close()` to shut down the listener, conversations and scheduler. If you mount `app.handler` on your own server, close that HTTP server separately. Existing synchronous calls, explicit modes and [HTTP v1](composed.openapi.json) remain available. Pick either a mode or a preset.
+`listen` returns a loopback-only Node HTTP server. Call `await app.close()` to shut down the listener, conversations and scheduler. If you mount `app.handler` on your own server, close that HTTP server separately. Explicit modes and [HTTP v1](composed.openapi.json) remain available; single-operation apps serve `run` and `handler`, while `generate`, `stream`, `streamText`, `approvalStatus` and `resume` reject with `NOT_CONFIGURED`. Pick either a mode or a preset.
 
 | Preset | Max model calls | History turns | Use case |
 | --- | --- | --- | --- |
@@ -81,8 +81,8 @@ const app = await createApp({
 
 ## Integrated services
 
-Pass `extensions`, `storage`, `tasks` and `conversations` directly to the preset. `app.handler` routes requests to the enabled services. `tasks: true` enables manual claims. For automatic dispatch, configure [tasks.scheduler](app-worker.en.md). Conversation history and model memory have separate policies. The [refund walkthrough](refund.en.md#createapp) shows both authorization and storage.
+Pass `extensions` (an `ExtensionOptions` object or a `dsh.extensions.json` path; see [Load DSH extensions](app-extensions.en.md#dshextensionsjson)), `storage`, `tasks` and `conversations` directly to the preset. `app.handler` routes requests to the enabled services. `tasks: true` enables manual claims. For automatic dispatch, configure [tasks.scheduler](app-worker.en.md). Conversation history and model memory have separate policies. The [refund walkthrough](refund.en.md#createapp) shows both authorization and storage.
 
 ## resolvePreset
 
-Use `const config = await resolvePreset(options)` before passing the same config to `createApp(config)` and `createAppTasks(config, workerOptions)`. Never log resolved credentials. See the [preset example](../examples/presets/orders.mjs) and [task recovery](task-client.en.md).
+Use `const config = await resolvePreset(options)` before passing the same config to `await createApp(config)` and `createAppTasks(config, workerOptions)`. Never log resolved credentials. See the [preset example](../examples/presets/orders.mjs) and [task recovery](task-client.en.md).

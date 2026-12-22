@@ -1,10 +1,12 @@
 // Offline demonstration. A durable service should use a tenant-bound PostgreSQL checkpoint store.
 import assert from 'node:assert/strict'
 import {
-  createSyncBatches,
   markdownKnowledge,
   memoryCheckpointStore,
 } from '@yuhangwu97/dsh-app-sdk'
+import {
+  createSyncBatches,
+} from '@yuhangwu97/dsh-app-sdk/knowledge'
 
 const author = { tenant: 'school', user: 'editor' }
 const index = markdownKnowledge()

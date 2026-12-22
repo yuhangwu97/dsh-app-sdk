@@ -18,7 +18,8 @@ In the [deployment scaffold](studio-deploy.md), set a top-level `recovery` field
 Keep the existing model, plugin and authorization configuration. In the example, `workflowPool` uses [the tenant's PostgreSQL workflow role](postgres.md#durable-approval). The trusted backend provides `runAgent`, `who` and `authorize`. Publish the `brief` app first. Choose the environment variable name in your host.
 
 ```js
-import { createEnterpriseConsole, postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-studio'
+import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
 
 const tenant = 'east'
 const recovery = process.env.EAST_RECOVERY_KEY
@@ -96,4 +97,4 @@ Failures retain their usual error codes. Query `status` first. Disabled recovery
 - [Mappings and branches](flow-controls.md) are recomputed and checked against the original output and selected edges. Replaying a fallback preserves its review decision.
 - Checkpointed runs serialize branches and team members. Completed model and ordinary plugin calls reuse outputs by full node path, including loop iterations, team members, the coordinator and nested flows. Retrieval runs again to verify the result fingerprint and can incur embedding fees. Changed evidence or routes block reuse. Ordinary runs retain their existing parallelism.
 - An atomic compare-and-swap claims each model or ordinary plugin call before dispatch. Unconfirmed results after an exception, invalid output or process crash stay locked. Downstream idempotency keys should include tenant, app, user, request ID and full node ID. Consult provider records for charges during a pause, before local receipts commit.
-- For a separate human decision use [approvalCheckpoint](checkpoint.md). For custom sequential tasks see [durableWorkflow](durable.md).
+- For a separate human decision use [approvalCheckpoint](checkpoint.md). For custom sequential or durable tasks see [workflows](workflow.md) (`workflow()` / `workflow({ durable })`) and the low-level [durableWorkflow](durable.md) builder.

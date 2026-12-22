@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createTenantGateway, markdownKnowledge, tool, z } from '@yuhangwu97/dsh-app-sdk'
+import { markdownKnowledge, tool, z } from '@yuhangwu97/dsh-app-sdk'
+import { createTenantGateway } from '@yuhangwu97/dsh-app-sdk/gateway'
 import { scripted } from '@yuhangwu97/dsh-app-sdk/testing'
 
 function sessions() {

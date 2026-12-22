@@ -2,12 +2,18 @@
 import { randomBytes } from 'node:crypto'
 import assert from 'node:assert/strict'
 import {
-  approvalCheckpoint,
-  createAuditJournal,
-  createTenantGateway,
   memoryCheckpointStore,
   textKnowledge,
 } from '@yuhangwu97/dsh-app-sdk'
+import {
+  approvalCheckpoint,
+} from '@yuhangwu97/dsh-app-sdk/orchestration'
+import {
+  createAuditJournal,
+} from '@yuhangwu97/dsh-app-sdk/governance'
+import {
+  createTenantGateway,
+} from '@yuhangwu97/dsh-app-sdk/gateway'
 
 const tenant = 'shop'
 const owner = { tenant, user: 'employee' }

@@ -2,13 +2,16 @@
 import assert from 'node:assert/strict'
 import { randomInt } from 'node:crypto'
 import {
-  createTenantGateway,
   markdownKnowledge,
   memoryCheckpointStore,
-  postgresKnowledge,
-  postgresCheckpointStore,
-  syncKnowledge,
 } from '@yuhangwu97/dsh-app-sdk'
+import {
+  createTenantGateway,
+} from '@yuhangwu97/dsh-app-sdk/gateway'
+import {
+  syncKnowledge,
+} from '@yuhangwu97/dsh-app-sdk/knowledge'
+import { postgresKnowledge, postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
 import { publicationFlow } from '../../examples/policy-review.mjs'
 
 const { DSH_APP_BASE_URL: baseURL, DSH_APP_MODEL: name } = process.env
