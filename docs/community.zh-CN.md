@@ -19,7 +19,7 @@
 
 ```bash
 npm init -y
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.8.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0
 ```
 
 如需离线归档与校验清单，请查看[安装与分发说明](distribution.md#中文说明)（早期历史预览包 `0.1.0-dev.11` 缺少下文的 `loadApprovedPlugins` 和新版包解析逻辑）。

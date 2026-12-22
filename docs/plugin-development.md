@@ -52,7 +52,13 @@ The SDK uses the DSH parser on local JSON up to 32 MiB. It reads package names, 
 npx --no-install dsh-app plugins install decimal --dry-run
 npx --no-install dsh-app plugins install decimal
 npx --no-install dsh-app plugins report plugins.json --markdown
+# or install and register the pinned plugin in a shared config:
+npx --no-install dsh-app add plugin dsh-calc-tool@0.1.0 --trust --config dsh.extensions.json
 ```
+
+`--config <file>` (or `--config=<file>`) registers the installed plugin in the extension config's `plugins[]` after a successful trust install; `--dry-run --config <file>` validates the registration but writes nothing. Registration fails closed on duplicate plugin ID/source/tool names (against `plugins`, `mcp` and manifest tools), invalid existing configs or reserved IDs, and preserves existing config keys. If the install succeeds but the config write fails, the plugin stays installed in `plugins.json` and the CLI reports `INVALID_INPUT`.
+
+For CI artifacts (report files, SVG badge and compatibility matrix), use `dsh-plugin test|report|badge|matrix` from [`@yuhangwu97/dsh-app-plugin-kit`](plugin-kit.md); both CLIs share the same verification engine.
 
 In a local test we read `index.json` from [dsh-plugin-catalog 2026.1212.34301](https://www.npmjs.com/package/dsh-plugin-catalog/v/2026.1212.34301). The DSH index contained 8,154 entries. Searching for `精确小数` matched `@qqiqiq/dsh-calculator@1.2.0`. The [six tested plugins](plugin-catalog.md) passed individual and combined probes. The larger market has no compatibility guarantee. The snapshot is not bundled.
 

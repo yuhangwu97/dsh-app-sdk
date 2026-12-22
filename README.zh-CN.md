@@ -4,7 +4,7 @@
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/"><img src="https://raw.githubusercontent.com/yuhangwu97/dsh-app-sdk/main/site/assets/sdk-banner.svg" width="100%" alt="DSH App SDK · 面向 DeepSeek Harness 的开源企业 AI Agent SDK"></a>
 </p>
 
-[项目首页](README.md) · [English](README.en.md) · [官网](https://yuhangwu97.github.io/dsh-app-sdk/) · [概览](#概览) · [四个包](#四个包) · [快速开始](#快速开始) · [核心开发体验](#核心开发体验0120) · [架构与子路径](#架构与子路径导出) · [Studio](#企业控制台与工作台studio-包) · [插件与-plugin-kit](#插件作者与-ciplugin-kit) · [迁移要点](#版本状态与从-0110-升级) · [文档索引](#文档索引)
+[项目首页](README.md) · [English](README.en.md) · [官网](https://yuhangwu97.github.io/dsh-app-sdk/) · [概览](#概览) · [四个包](#四个包) · [快速开始](#快速开始) · [核心开发体验](#核心开发体验0120) · [架构与子路径](#架构与子路径导出) · [Studio](#企业控制台与工作台studio-包) · [插件与-plugin-kit](#插件作者与-ciplugin-kit) · [升级与迁移](#升级与迁移) · [文档索引](#文档索引)
 
 ## 概览
 
@@ -16,22 +16,22 @@
 
 ### 版本状态
 
-- **当前发布版本为 `0.12.0`**：包含 `@yuhangwu97/dsh-app-sdk`、`@yuhangwu97/dsh-app-studio`、`@yuhangwu97/dsh-app-plugin-kit` 与 `@yuhangwu97/dsh-app-client` 四个同版本 npm 包。
-- 本版本包含 Studio 拆分、plugin-kit、`DshError`、离线 cassette 测试工具、`dsh-app add|test|migrate`、异步 `createApp`、`workflow({ durable })`、条件审批与 Node.js 22 宿主支持等全部新能力。
-- 从 `0.11.0` 升级或迁移至 1.0 导入布局见[迁移指南](docs/migration-0.12-to-1.0.md)，可直接运行 `npx dsh-app migrate [dir] [--write] [--await]`。
+- **当前版本为 `0.12.0`，已发布到 npm**：`@yuhangwu97/dsh-app-sdk`、`@yuhangwu97/dsh-app-studio`、`@yuhangwu97/dsh-app-plugin-kit` 与 `@yuhangwu97/dsh-app-client` 四个包均为 `0.12.0`，随 `latest` 标签发布并带 SLSA provenance。
+- `0.12.0` 保留了单 Agent、应用、知识与网关 API，并带来：Studio 与 plugin-kit 拆分、18 个根运行时导出（17 个 `exports` 条目）、异步统一 `createApp` 与位置参数 `app.generate`、`workflow({ durable })`、条件工具审批、`DshError`、`dsh.extensions.json` 与 `dsh-app add|test|migrate`、离线测试工具、Node.js 22 宿主支持，以及精简后的核心 npm 包。
+- `0.11.0` 及更早版本的根入口更大、Studio 内置在核心包中、浏览器客户端以 Release 归档分发；升级见[迁移指南](docs/migration-0.12-to-1.0.md)（运行 `dsh-app migrate [dir] [--write] [--await]`）。
 
 ### 四个包
 
-| 包 | 内容 | 安装（`0.12.0`） |
+| 包 | 内容 | 安装（npm `0.12.0`） |
 | --- | --- | --- |
-| `@yuhangwu97/dsh-app-sdk`（核心） | Agent 运行时、工具、组合应用、知识、审批、网关 API、插件目录/安装/调用、试点、本地调试器、`dsh-app` CLI。npm 包仅含 `dist`、`examples/templates`、`examples/plugins.json`、`examples/community-plugins.json`、`examples/dsh-plugins.json`、`examples/course.mjs`、`README.md`、`LICENSE`、`llms.txt` 与 `skills/dsh-app-sdk/SKILL.md`；完整文档、apps 与其他示例留在仓库和官网。 | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0` |
+| `@yuhangwu97/dsh-app-sdk`（核心） | Agent 运行时、工具、组合应用、知识、审批、网关 API、插件目录/安装/调用、试点、本地调试器、`dsh-app` CLI。npm 包仅含 `dist`、`examples/templates`、`examples/plugins.json`、`examples/community-plugins.json`、`examples/dsh-plugins.json`、`examples/course.mjs`、`skills/dsh-app-sdk/SKILL.md`、`README.md`、`LICENSE`、`llms.txt`；文档、apps 与其他示例留在仓库和官网。 | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0` |
 | `@yuhangwu97/dsh-app-studio`（Studio） | 管理控制台、租户/发布服务、连接器设计、模型网关/账本、队列/定时任务/Webhook、企业与生产验收器、员工工作台。发布包含 `dist`、`console`、`enterprise-web`、`README.md`、`LICENSE`。 | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-studio@0.12.0` |
 | `@yuhangwu97/dsh-app-plugin-kit`（plugin-kit） | 面向插件作者与 CI 的 `dsh-plugin` CLI 与编程 API：`test`（清单或已安装 profile 校验）、`report`（JSON/Markdown）、`badge`（SVG）、`matrix`（跨 DSH × SDK 版本的自包含 HTML 矩阵）。发布包含 `dist`、`README.md`、`LICENSE`。 | `npm install --save-dev --save-exact --ignore-scripts @yuhangwu97/dsh-app-plugin-kit@0.12.0` |
-| `@yuhangwu97/dsh-app-client`（独立浏览器客户端） | 零运行时依赖的 Fetch/SSE 客户端与 React、Vue、Vercel AI SDK 适配器；同时由 `@yuhangwu97/dsh-app-sdk/client` 与 `/vercel` 再导出。 | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-client@0.12.0` |
+| `@yuhangwu97/dsh-app-client`（独立浏览器客户端） | 零运行时依赖的 Fetch/SSE 客户端与 React、Vue、Vercel AI SDK 适配器；同时由 `@yuhangwu97/dsh-app-sdk/client` 与 `/vercel` 再导出。`clients/browser/` 作为独立包发布（`0.12.0` 起发布到 npm，并提供 GitHub Release tarball）。 | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-client@0.12.0` |
 
-自 `0.12.0` 起 Studio 与 plugin-kit CLI 从核心包拆出。控制台/企业 API 改为从 `@yuhangwu97/dsh-app-studio` 导入，不再从 `@yuhangwu97/dsh-app-sdk/tooling` 导入；`dsh-app console`、`verify --enterprise`、`verify --production`、`diagnose knowledge*` 与 `init enterprise` 会动态加载 Studio，缺失时输出 `NOT_CONFIGURED` 安装提示。插件作者与 CI 使用 `npx --no-install dsh-plugin ...`，见 [plugin-kit 指南](docs/plugin-kit.md)。
+`0.12.0` 把 Studio 与 plugin-kit CLI 拆出核心包，并同时发布四个包。控制台/企业 API 改为从 `@yuhangwu97/dsh-app-studio` 导入，不再从 `@yuhangwu97/dsh-app-sdk/tooling` 导入；`dsh-app console`、`verify --enterprise`、`verify --production`、`diagnose knowledge*` 与 `init enterprise` 会动态加载 Studio，缺失时输出 `NOT_CONFIGURED` 安装提示（提示安装 `@yuhangwu97/dsh-app-studio`）。插件作者与 CI 使用 `npx --no-install dsh-plugin ...`，见 [plugin-kit 指南](docs/plugin-kit.md)。核心 npm 包不再包含 `docs/`、`apps/`、大部分示例与 `skills/`（仅保留 `skills/dsh-app-sdk/SKILL.md`）；它们保留在 GitHub 仓库与官网，README/`llms.txt`/SKILL 使用绝对 GitHub 链接。
 
-从源码构建（同时构建核心、Studio、plugin-kit 与员工工作台）：
+如需从源码构建（同时构建核心、Studio、plugin-kit 与员工工作台；`main` 即发布分支）：
 
 ```sh
 git clone https://github.com/yuhangwu97/dsh-app-sdk.git
@@ -45,12 +45,12 @@ npm run build          # = build:core + build:studio + build:plugin-kit + build:
 
 ## 快速开始
 
-> 下面的安装类示例固定使用已发布的 npm `0.11.0`；涉及 0.12.0 新能力的地方会单独标注。运行 DSH 支持的演示需要 **Node.js 24.9+**（核心 SDK 本身支持 Node.js 22+）。
+> 下面的安装示例固定使用当前 npm 版本 `0.12.0`（带 provenance）。运行 DSH 支持的演示需要 **Node.js 24.9+**（核心 SDK 本身支持 Node.js 22+）。
 
-### 1. 运行采购审批演示（npm 0.11.0）
+### 1. 运行采购审批演示（npm 0.12.0）
 
 ```sh
-npx --package=@yuhangwu97/dsh-app-sdk@0.11.0 dsh-app init replenishment ./restock-agent
+npx --package=@yuhangwu97/dsh-app-sdk@0.12.0 dsh-app init replenishment ./restock-agent
 cd restock-agent
 npm install --ignore-scripts
 npm start -- purchase
@@ -64,7 +64,7 @@ npm start -- purchase
 **办公智能体**（HR、财务、库存、采购、销售、工单）：
 
 ```sh
-npx --package=@yuhangwu97/dsh-app-sdk@0.11.0 dsh-app init office ./travel-agent
+npx --package=@yuhangwu97/dsh-app-sdk@0.12.0 dsh-app init office ./travel-agent
 cd travel-agent
 npm install --ignore-scripts
 npm start
@@ -73,14 +73,14 @@ npm start
 **已有 Node.js 项目**：安装 SDK 并启动[本地调试器](docs/dev-tools.md)。
 
 ```sh
-npm install --save-exact @yuhangwu97/dsh-app-sdk@0.11.0
+npm install --save-exact @yuhangwu97/dsh-app-sdk@0.12.0
 npx --no-install dsh-app dev
 ```
 
-**已有网关**：在前端项目安装同版[独立浏览器客户端](docs/light-client.md)。
+**已有网关**：在前端项目安装同版[独立浏览器客户端](docs/light-client.md)（也可从 GitHub Release 下载同版 tarball）。
 
 ```sh
-npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.11.0/yuhangwu97-dsh-app-client-0.11.0.tgz
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-client@0.12.0
 ```
 
 [补货 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-replenishment.zip) · [办公 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip) · [企业工作空间 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip)
@@ -115,7 +115,7 @@ console.log(result.text, result.receipts) // shipped [ 'lookup_order' ]
 - `agent.stream(input, { who?, signal? })` 产出 `run.start`、文本/工具等运行时事件、`usage`、`run.finish` 或 `run.error`。
 - `agent.generate(input, { output, who?, signal? })` 返回 `{ ...result, data }`；输出无效时抛 `INVALID_OUTPUT`，不会重试工具。
 - 服务中从已验证会话传入 `who`（`agent.run(input, who)`），并在工具的 `authorize` 中校验租户、用户、资源与参数。
-- 已发布的 npm `0.11.0` 使用对象模型（如 `{ apiKey: process.env.DEEPSEEK_API_KEY }`）且 `who` 必填；旧写法见 [Node.js 指南](docs/node-api.zh-CN.md) 与[迁移指南](docs/migration-0.12-to-1.0.md)。
+- `0.11.0` 及更早版本使用对象模型（如 `{ apiKey: process.env.DEEPSEEK_API_KEY }`）且 `who` 必填；升级见[迁移指南](docs/migration-0.12-to-1.0.md)与 [Node.js 指南](docs/node-api.zh-CN.md)。
 
 ### 3. `createApp`：一次定义，进程内与 HTTP/SSE 复用（`/app`）
 
@@ -166,13 +166,16 @@ Vercel AI SDK 的 `useChat` 适配器从 `@yuhangwu97/dsh-app-sdk/vercel` 导入
 
 ### 4. 添加社区插件、Skill 与 MCP 服务器（0.12.0）
 
-在 `dsh.extensions.json` 中一次声明已审核的 Skill、插件与 MCP 服务器，再加载到 Agent 或预设应用。`dsh-app add` 命令与 `dsh.extensions.json` 是 `0.11.0` 之后新增的能力（本分支 `0.12.0`，尚未上 npm）；npm `0.11.0` 通过 `dsh-app plugins install` 与编程式扩展加载接入：
+在 `dsh.extensions.json` 中一次声明已审核的 Skill、插件与 MCP 服务器，再加载到 Agent 或预设应用。`dsh-app add` 命令与 `dsh.extensions.json` 自 `0.12.0` 起提供：
 
 ```sh
 npx --no-install dsh-app add skill ./skills/returns
 npx --no-install dsh-app add mcp https://mcp.example.com/mcp --tools lookup_order --id orders
 npx --no-install dsh-app add plugin dsh-calc-tool@0.1.0 --dry-run   # 审核后再用 --trust
+npx --no-install dsh-app add plugin dsh-calc-tool@0.1.0 --trust --config dsh.extensions.json   # 同时登记到扩展配置
 ```
+
+`createAgent({ extensions })` 在加载失败后不会缓存失败，下次调用会重试（成功后缓存）；`createApp` 的非预设组合配置也接受相同的 `extensions` 值（单操作 `mode` 配置会拒绝该字段），在组合前合并 tools/skills/plugins；扩展 Skill 会加入提示词指令，需关闭 `publicText`。`add plugin --trust --config <file>`（或 `--config=<file>`）在安装成功后将固定插件登记到 `dsh.extensions.json`，遇到重复 ID/来源/工具或无效配置会失败关闭而不写入；`--dry-run --config` 只校验不写入。`add mcp` 在写入前拒绝跨服务器的本地工具名冲突与无效的现有配置；MCP 的 `cwd` 相对配置文件目录解析；MCP 连接与工具调用支持 `AbortSignal`；MCP SDK 仅在使用 MCP 扩展时惰性加载。
 
 ```js
 import { loadExtensions } from '@yuhangwu97/dsh-app-sdk'
@@ -260,7 +263,7 @@ expectToolCall('lookup_order')(result)
 - **核心层（受信宿主运行时与多租户网关）**：持有 OIDC/目录身份校验、配额、预算、HMAC 审计、`createApp`/预设/会话/多级审批/任务 workers，并通过临时 `127.0.0.1` 回环代理隔离零凭据的 DSH 子进程。
 - **资产层**：HR/ERP/WMS 连接器（`defineConnector`/`openapi()`）、PostgreSQL `FORCE RLS` + `pgvector`、Dify/RAGFlow、DeepSeek/OpenAI 兼容/vLLM/Ollama 模型、MCP、Agent Skills 与 DSH 插件。
 
-核心 `src/` 按 **5 层单向依赖**组织：**180 个源文件、818 条内部导入、0 跨层违规、0 循环依赖**（`npm run check:layers` 在 CI 强制）。`studio/`（`@yuhangwu97/dsh-app-studio`，70 个源文件）与 `plugin-kit/`（`@yuhangwu97/dsh-app-plugin-kit`，4 个源文件）是仓库内的兄弟包，不在层守卫扫描范围内：Studio 仅通过 `@yuhangwu97/dsh-app-sdk/internal/*.js` 桥接使用核心，plugin-kit 仅使用核心公开入口与 `/tooling` 导出；核心 `src/` 不静态导入两个兄弟包（CLI 对 Studio 使用动态加载）。`@deepseek-ai/*` 裸导入只允许出现在 `src/runtime/dsh-adapter/**` 与 `src/native.ts`。
+核心 `src/` 按 **5 层单向依赖**组织：**180 个源文件、825 条内部导入、0 跨层违规、0 循环依赖**（`npm run check:layers` 在 CI 强制）。`studio/`（`@yuhangwu97/dsh-app-studio`，70 个源文件）与 `plugin-kit/`（`@yuhangwu97/dsh-app-plugin-kit`，4 个源文件）是仓库内的兄弟包，不在层守卫扫描范围内：Studio 仅通过 `@yuhangwu97/dsh-app-sdk/internal/*.js` 桥接使用核心，plugin-kit 仅使用核心公开入口与 `/tooling` 导出；核心 `src/` 不静态导入两个兄弟包（CLI 对 Studio 使用动态加载）。`@deepseek-ai/*` 裸导入只允许出现在 `src/runtime/dsh-adapter/**` 与 `src/native.ts`。
 
 **根入口恰好 18 个运行时导出**（另有精选类型）：`AppError`、`askKnowledge`、`createAgent`、`createAgentTeam`、`createApp`、`createMemory`、`DshError`、`identity`、`loadDshPlugin`、`loadExtensions`、`loadSkill`、`markdownKnowledge`、`mcpTool`、`memoryCheckpointStore`、`textKnowledge`、`tool`、`workflow`、`z`。`AppError` 是 `DshError` 的别名。其余符号都在子路径或 Studio/plugin-kit 包中。
 
@@ -290,17 +293,17 @@ expectToolCall('lookup_order')(result)
 | 能力 | TypeScript 宿主 / 浏览器客户端 | Go 1.22+ / Python 3.10+ |
 | --- | --- | --- |
 | 本地 Agent 与组合应用 | Node.js 进程内 Agent（DSH / `host` 模型）与 `/v1/app` HTTP/SSE | 进程内 Agent 与 `/v1/app` 客户端（JSON/SSE） |
-| 任务 HTTP API | `start`、`status`、`cancel`、`result`，以及客户端 `watch` | `v0.11.0` 源码支持四个 HTTP 动作 |
-| 审批收件箱 | `/v1/inbox` 服务端与 TS 客户端 | `v0.11.0` 源码支持列表、查原单、审批/核单、转交、撤回 |
-| 会话 HTTP 契约 | `/v1/conversations` 客户端 | `v0.11.0` 源码支持 `list`/`read`/`send`/`answer`/`cancel`/`review`、多语言表单与可选业务卡片 |
+| 任务 HTTP API | `start`、`status`、`cancel`、`result`，以及客户端 `watch` | Go/Python SDK 支持四个 HTTP 动作 |
+| 审批收件箱 | `/v1/inbox` 服务端与 TS 客户端 | Go/Python SDK 支持列表、查原单、审批/核单、转交、撤回 |
+| 会话 HTTP 契约 | `/v1/conversations` 客户端 | Go/Python SDK 支持 `list`/`read`/`send`/`answer`/`cancel`/`review`、多语言表单与可选业务卡片 |
 | 进程内与持久化工作流 | `workflow()` / `workflow({ durable })`；低层 `durableWorkflow`、`dag()` | `Workflow` + `Parallel` + `NewDurableWorkflow` / `durable_workflow` |
 | React / Vue 组件 | 由 TypeScript 浏览器客户端提供 | — |
 
-Go/Python 版本独立于 npm 发布；已发布客户端与网关请使用同一 `v0.11.0` 源码，单轮读取请使用同一 `0.12.0` 候选分支提交。会话与卡片见[客户端兼容性](docs/client-compatibility.md#中文说明)；Go/Python 示例见 [Go SDK](clients/go/README.md)、[Python SDK](clients/python/README.md)；其他语言使用 [HTTP 契约](docs/http.md#中文说明)。
+Go/Python 版本独立于 npm 发布；请使用同一 `0.12.0` 发布版本（或同一提交）的客户端与网关。会话与卡片见[客户端兼容性](docs/client-compatibility.md#中文说明)；Go/Python 示例见 [Go SDK](clients/go/README.md)、[Python SDK](clients/python/README.md)；其他语言使用 [HTTP 契约](docs/http.md#中文说明)。
 
 ## 企业控制台与工作台（Studio 包）
 
-核心 SDK 不含前端组件。需要可视化管理控制台或可定制的员工工作台时，把独立的 `@yuhangwu97/dsh-app-studio`（`0.12.0` 发布候选，尚未上 npm）与核心同版本安装：
+核心 SDK 不含前端组件。需要可视化管理控制台或可定制的员工工作台时，把独立的 `@yuhangwu97/dsh-app-studio` 与核心同版本安装（Studio 随 `0.12.0` 发布到 npm）：
 
 ```sh
 npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 @yuhangwu97/dsh-app-studio@0.12.0
@@ -313,7 +316,7 @@ npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 @yuhang
 以下 `dsh-app` 命令需要 Studio 已安装：`console`、`verify --enterprise`、`verify --production`、`diagnose knowledge|knowledge-access`、`init enterprise`。缺失时 CLI 返回 `NOT_CONFIGURED`，并给出安装提示（如 `console requires @yuhangwu97/dsh-app-studio. Install the Studio package: npm install @yuhangwu97/dsh-app-studio`）。`init enterprise` 需要完整的 Studio 安装（含 `enterprise-web` 资源，0.12.0 或更新版本），生成的项目通过本地归档（`file:./dsh-app-studio-0.12.0.tgz`）固定 Studio，请保留该归档；`doctor`、`dev`、`test`、`migrate`、`add ...`、`plugins ...`、`pilot` 与其他 `init` 模板只需核心包。
 
 ```sh
-# 0.12.0 候选：先在父项目安装 Studio，再生成企业工作台
+# 先在父项目安装核心与 Studio（0.12.0），再生成企业工作台
 npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 @yuhangwu97/dsh-app-studio@0.12.0
 npx --no-install dsh-app init enterprise my-service
 cd my-service && npm install --ignore-scripts
@@ -324,7 +327,7 @@ npm run studio -- --port 18874 --app-port 18875
 
 ## 插件作者与 CI：plugin-kit
 
-`@yuhangwu97/dsh-app-plugin-kit`（`0.12.0` 发布候选，尚未上 npm）提供 `dsh-plugin` CLI 与编程 API，复用核心 `dsh-app plugins verify|report` 的同一校验引擎，并增加报告文件、徽章与兼容矩阵：
+`@yuhangwu97/dsh-app-plugin-kit`（`0.12.0`，已发布到 npm）提供 `dsh-plugin` CLI 与编程 API，复用核心 `dsh-app plugins verify|report` 的同一校验引擎，并增加报告文件、徽章与兼容矩阵：
 
 ```sh
 dsh-plugin test <manifest.json | --profile <dir>> [--json] [--report <file>]
@@ -345,19 +348,15 @@ dsh-plugin --help
 
 完整 CLI/报告 schema/CI 片段/安全说明见 [plugin-kit 指南](docs/plugin-kit.md)。核心侧的插件兼容性与清单格式见 [插件兼容性报告](docs/plugin-compatibility.zh-CN.md)、[插件 API](docs/plugin-api.zh-CN.md)、[内置插件](docs/plugin-catalog.md)、[开发插件](docs/plugin-development.md#中文说明)；核心 CLI 的 `dsh-app plugins verify|report` 仍可用于应用内校验。
 
-## 版本状态与从 0.11.0 升级
+## 升级与迁移
 
-已发布的 **`0.11.0`** 仍可直接使用；**`0.12.0`**（本分支，release candidate）带来以下变化，完整逐符号映射与行为说明见[迁移指南](docs/migration-0.12-to-1.0.md)：
+`0.12.0` 已发布到 npm（`@yuhangwu97/dsh-app-sdk`、`@yuhangwu97/dsh-app-studio`、`@yuhangwu97/dsh-app-plugin-kit`、`@yuhangwu97/dsh-app-client`）。从 `0.11.0`（或更早的 0.12 预览版）升级时，请以[迁移 0.12 → 1.0](docs/migration-0.12-to-1.0.md)为准：根入口收缩为 18 个运行时导出、其余符号移到子路径、Studio 拆到 `@yuhangwu97/dsh-app-studio`、`createApp` 异步统一、`app.generate` 使用位置参数、错误统一为 `DshError`、扩展配置改用 `dsh.extensions.json`，以及自定义 `approvals.router.plan` 需要显式 `planRoute`。升级工具：
 
-- **根入口收缩（破坏性）**：根运行时导出从 171 个降为 **18 个**；其余值移到 `/runtime`、`/orchestration`、`/knowledge`、`/connectors`、`/governance`、`/gateway`、`/postgres`、`/tooling` 等子路径；类型继续从 `/contracts`、`/app`、`/testing` 等解析。
-- **Studio 拆分**：控制台与企业验收/生产验收 API 从核心 `/tooling` 移到 `@yuhangwu97/dsh-app-studio`；核心 5 个 CLI 命令改为动态加载 Studio。
-- **`createApp` 异步且统一**：`await createApp(...)` 返回统一 `DshApp`；`app.generate` 改为位置参数 `(session, input, { output, ... })`；单操作应用对 `generate`/`stream`/`resume` 抛 `NOT_CONFIGURED`。
-- **扩展配置**：`dsh.extensions.json` 与 `dsh-app add skill|mcp|plugin`；`loadExtensions`/`createAgent({ extensions })`/`createApp({ extensions })` 可用。
-- **统一错误**：`DshError`（`AppError` 别名）与 26 个错误码、`hint`/`docUrl`/`retryable`/`status`。
-- **规划路由**：自定义 `approvals.router.plan` 必须显式提供 `planRoute`，否则 `INVALID_INPUT`（旧的隐式 `replenishStock` 回退已移除）。
-- **新增包与能力**：`@yuhangwu97/dsh-app-plugin-kit`（`dsh-plugin`）；`workflow({ durable })` 流式持久化构建器（`durableWorkflow`/`dag` 仍保留为低层 API）；条件工具审批（`required` 谓词、`summary`/`reconcile` 别名、确定性直接执行键）；离线测试工具与 `dsh-app test`；Node.js 22 宿主支持（DSH 运行时仍需 24.9+）。
-- **npm 内容精简**：核心包不再包含 `docs/`、`apps/`、大部分示例与 `skills/`；仓库与官网保留。`README.md`、`README.en.md`、`llms.txt` 的链接使用绝对 GitHub 地址，`README.zh-CN.md` 仅保留在仓库中。
-- **升级工具**：`dsh-app migrate [dir] [--write] [--await]` 会拆分根导入到子路径、把 Studio 符号（包括来自核心 `/tooling` 的导入）改写到 `@yuhangwu97/dsh-app-studio`、按需改写未 `await` 的 `createApp(...)` 调用。`--await` 要求调用方为 async 或模块顶层。
+```sh
+npx --no-install dsh-app migrate [dir] [--write] [--await]
+```
+
+`dsh-app migrate` 会拆分根导入到子路径、把 Studio 符号（包括来自核心 `/tooling` 的导入）改写到 `@yuhangwu97/dsh-app-studio`、按需改写未 `await` 的 `createApp(...)` 调用；`--await` 要求调用方为 async 或模块顶层。`workflow({ durable })`、条件工具审批、`DshError`、测试工具、plugin-kit 与 Node.js 22 宿主支持是 `0.12.0` 的增量能力，详见上方各节与 [CHANGELOG](CHANGELOG.md)。
 
 ## 深入集成速查
 

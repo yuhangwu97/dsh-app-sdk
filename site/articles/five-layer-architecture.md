@@ -167,7 +167,7 @@ node --test test/layers.test.mjs
 通过时输出精确统计：
 
 ```text
-PASS: Architecture layering check passed (180 files, 818 internal imports, 0 violations).
+PASS: Architecture layering check passed (180 files, 825 internal imports, 0 violations).
 ```
 
 ## 诚实的工程权衡

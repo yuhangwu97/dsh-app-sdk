@@ -1,16 +1,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { access, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import { access, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { AppError, loadExtensions } from '@yuhangwu97/dsh-app-sdk'
+import { AppError } from '@yuhangwu97/dsh-app-sdk'
+import { createMcpHandler, McpServer } from '@modelcontextprotocol/server'
 import {
   loadMcpExtensionTools,
   mcpExtensionSchema,
   mcpTransportSchema,
+  probeMcpTools,
 } from '../dist/runtime/mcp-extensions.js'
 import { addMcpCommand } from '../dist/tooling/mcp-add.js'
 import { startHttpMcpFixture } from './fixtures/mcp-server-fixture.mjs'
@@ -299,55 +303,6 @@ test('add mcp names tools, keeps existing keys, supports -- tools separator, and
     await rejectsWith(addMcpCommand([stdio.command, ...stdio.args, '--config', future, '--id', 'x']), 'INVALID_INPUT')
     assert.equal(await readFile(future, 'utf8'), JSON.stringify({ version: 2 }))
 
-    // Adding a second MCP server with colliding remote tool names disambiguates local names across servers.
-    const second = await addMcpCommand([
-      stdio.command,
-      ...stdio.args,
-      '--config',
-      filtered,
-      '--id',
-      'dash-second',
-      '--tools',
-      'dash-tool,dash.tool',
-    ])
-    assert.deepEqual(
-      second.mcp.tools.map(tool => [tool.name, tool.remoteName]),
-      [
-        ['dash_tool_3', 'dash-tool'],
-        ['dash_tool_4', 'dash.tool'],
-      ],
-    )
-    const loadedFiltered = await loadExtensions(filtered)
-    assert.deepEqual(
-      loadedFiltered.tools.map(tool => tool.name),
-      ['dash_tool', 'dash_tool_2', 'dash_tool_3', 'dash_tool_4'],
-    )
-
-    // Relative MCP cwd in dsh.extensions.json resolves against the config file's directory.
-    const sub = join(dir, 'nested')
-    await mkdir(join(sub, 'work'), { recursive: true })
-    const relativeCwdConfig = join(sub, 'dsh.extensions.json')
-    await writeFile(
-      relativeCwdConfig,
-      JSON.stringify({
-        version: 1,
-        mcp: [
-          {
-            id: 'rel-cwd',
-            command: stdio.command,
-            args: stdio.args,
-            cwd: './work',
-            tools: [{ name: 'echo_rel', remoteName: 'echo' }],
-          },
-        ],
-      }),
-    )
-    const loadedRelative = await loadExtensions(relativeCwdConfig)
-    assert.deepEqual(
-      loadedRelative.tools.map(tool => tool.name),
-      ['echo_rel'],
-    )
-
     // Unreachable stdio command never creates a config.
     const down = join(dir, 'down.json')
     await rejectsWith(addMcpCommand([join(dir, 'does-not-exist'), '--config', down]), 'NOT_CONFIGURED')
@@ -367,4 +322,212 @@ test('the loader leaves no child process or timer behind: a plain Node process e
     read: { state: 'delivered' },
     note: 'note:A42',
   })
+})
+
+
+async function startSlowHttpMcp() {
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  const handler = createMcpHandler(() => {
+    const server = new McpServer({ name: 'dsh-slow-http', version: '1.0.0' })
+    server.registerTool('slow.tool', { description: 'Waits until the test releases it' }, async () => {
+      await gate
+      return { content: [{ type: 'text', text: 'late' }] }
+    })
+    return server
+  }, { legacy: 'stateless' })
+  const http = createServer(async (request, response) => {
+    try {
+      const chunks = []
+      for await (const chunk of request) chunks.push(chunk)
+      const headers = new Headers()
+      for (const [name, value] of Object.entries(request.headers))
+        if (typeof value === 'string') headers.set(name, value)
+      const init = { method: request.method, headers }
+      if (request.method !== 'GET' && request.method !== 'HEAD') {
+        init.body = Buffer.concat(chunks)
+        init.duplex = 'half'
+      }
+      const target = 'http://127.0.0.1:' + http.address().port + request.url
+      const result = await handler.fetch(new Request(target, init))
+      response.writeHead(result.status, Object.fromEntries(result.headers))
+      response.end(Buffer.from(await result.arrayBuffer()))
+    } catch {
+      response.writeHead(500)
+      response.end()
+    }
+  })
+  http.listen(0, '127.0.0.1')
+  await once(http, 'listening')
+  return {
+    url: 'http://127.0.0.1:' + http.address().port + '/mcp',
+    async close() {
+      release()
+      http.closeAllConnections()
+      await new Promise(resolve => http.close(resolve))
+      await handler.close?.()
+    },
+  }
+}
+
+test('add mcp rejects cross-server local tool-name collisions and already-colliding configs', { timeout: 30_000 }, async () => {
+  const fixture = await startHttpMcpFixture()
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-mcp-collide-'))
+  try {
+    const config = join(dir, 'dsh.extensions.json')
+    const first = await addMcpCommand([fixture.url, '--config', config, '--id', 'orders-a', '--tools', 'orders.lookup'])
+    assert.deepEqual(first.mcp.tools.map(tool => tool.name), ['orders_lookup'])
+    const before = await readFile(config, 'utf8')
+
+    // A different server id and entry, but the same local tool name: rejected, no write.
+    await rejectsWith(
+      addMcpCommand([fixture.url, '--config', config, '--id', 'orders-b', '--tools', 'orders.lookup']),
+      'INVALID_INPUT',
+    )
+    assert.equal(await readFile(config, 'utf8'), before)
+
+    // A different subset of tools on a second server with distinct local names still works.
+    const second = await addMcpCommand([fixture.url, '--config', config, '--id', 'orders-b', '--tools', 'orders.note'])
+    assert.deepEqual(second.mcp.tools.map(tool => tool.name), ['orders_note'])
+    assert.equal(JSON.parse(await readFile(config, 'utf8')).mcp.length, 2)
+
+    // An existing config that already has the same local tool name across two entries fails closed.
+    const collided = join(dir, 'collided.json')
+    const collidedRaw = JSON.stringify({
+      version: 1,
+      mcp: [
+        { id: 'one', url: fixture.url, tools: [{ name: 'dup_tool', remoteName: 'orders.lookup' }], allow: { tenants: ['local'] } },
+        { id: 'two', url: fixture.url, tools: [{ name: 'dup_tool', remoteName: 'orders.note' }], allow: { tenants: ['local'] } },
+      ],
+    })
+    await writeFile(collided, collidedRaw)
+    await rejectsWith(
+      addMcpCommand([fixture.url, '--config', collided, '--id', 'three', '--tools', 'ping']),
+      'INVALID_INPUT',
+    )
+    assert.equal(await readFile(collided, 'utf8'), collidedRaw)
+
+    // Duplicate ids across existing entries also fail closed without a write.
+    const dupIds = join(dir, 'dup-ids.json')
+    const dupIdsRaw = JSON.stringify({
+      version: 1,
+      mcp: [
+        { id: 'same', url: fixture.url, tools: [{ name: 'tool_one', remoteName: 'orders.lookup' }], allow: { tenants: ['local'] } },
+        { id: 'same', url: fixture.url, tools: [{ name: 'tool_two', remoteName: 'orders.note' }], allow: { tenants: ['local'] } },
+      ],
+    })
+    await writeFile(dupIds, dupIdsRaw)
+    await rejectsWith(
+      addMcpCommand([fixture.url, '--config', dupIds, '--id', 'three', '--tools', 'ping']),
+      'INVALID_INPUT',
+    )
+    assert.equal(await readFile(dupIds, 'utf8'), dupIdsRaw)
+  } finally {
+    await fixture.close()
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('MCP connect and tool calls honor AbortSignal with ABORTED instead of TOOL_FAILED', { timeout: 30_000 }, async () => {
+  // Already-aborted probe: ABORTED before any connection or child process.
+  await rejectsWith(probeMcpTools(stdio, AbortSignal.abort()), 'ABORTED')
+
+  // Already-aborted tool call: ABORTED, not TOOL_FAILED.
+  const [note] = await loadMcpExtensionTools([
+    { id: 'orders', ...stdio, tools: [{ name: 'note_order', remoteName: 'orders.note' }] },
+  ])
+  await rejectsWith(note.invoke({ id: 'A42' }, { principal: local, signal: AbortSignal.abort() }), 'ABORTED')
+
+  // Abort while connecting to a server that never answers HTTP.
+  const hanging = createServer(() => {})
+  hanging.listen(0, '127.0.0.1')
+  await once(hanging, 'listening')
+  try {
+    const controller = new AbortController()
+    const started = Date.now()
+    const probe = probeMcpTools(
+      { url: 'http://127.0.0.1:' + hanging.address().port + '/mcp' },
+      controller.signal,
+    )
+    setTimeout(() => controller.abort(), 100)
+    await rejectsWith(probe, 'ABORTED')
+    assert.ok(Date.now() - started < 8000, 'abort must interrupt a hanging connect')
+  } finally {
+    hanging.closeAllConnections()
+    await new Promise(resolve => hanging.close(resolve))
+  }
+
+  // Abort an in-flight tool call on a server whose tool never answers.
+  const slow = await startSlowHttpMcp()
+  try {
+    const [slowTool] = await loadMcpExtensionTools([
+      { id: 'slow', url: slow.url, tools: [{ name: 'slow_tool', remoteName: 'slow.tool' }] },
+    ])
+    const controller = new AbortController()
+    const started = Date.now()
+    const call = slowTool.invoke({}, { principal: local, signal: controller.signal })
+    setTimeout(() => controller.abort(), 100)
+    await rejectsWith(call, 'ABORTED')
+    assert.ok(Date.now() - started < 8000, 'abort must interrupt an in-flight tool call')
+  } finally {
+    await slow.close()
+  }
+})
+
+test('the SDK and non-MCP agents never load @modelcontextprotocol/client; MCP use imports it lazily', { timeout: 30_000 }, async () => {
+  const moduleSource = await readFile(
+    fileURLToPath(new URL('../dist/runtime/mcp-extensions.js', import.meta.url)),
+    'utf8',
+  )
+  assert.doesNotMatch(moduleSource, /^import[^;\n]*['"]@modelcontextprotocol/m)
+  assert.match(moduleSource, /import\(['"]@modelcontextprotocol\/client['"]\)/)
+  const rootSource = await readFile(fileURLToPath(new URL('../dist/index.js', import.meta.url)), 'utf8')
+  assert.doesNotMatch(rootSource, /@modelcontextprotocol\/client/)
+
+  // Inside the repository so the bare package name resolves from node_modules.
+  const dir = await mkdtemp(resolve('.dsh-mcp-lazy-'))
+  try {
+    const setup = join(dir, 'setup.mjs')
+    const log = join(dir, 'resolved.log')
+    const out = join(dir, 'out.json')
+    const script = [
+      "import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'",
+      "import * as module from 'node:module'",
+      'const log = process.env.MCP_IMPORT_LOG',
+      "const record = (specifier) => { if (specifier.includes('@modelcontextprotocol/')) appendFileSync(log, specifier + '\\n') }",
+      "if (typeof module.registerHooks === 'function') {",
+      '  module.registerHooks({ resolve(specifier, context, nextResolve) { record(specifier); return nextResolve(specifier, context) } })',
+      '} else {',
+      "  const hook = 'data:text/javascript,' + encodeURIComponent(\"import { appendFileSync } from 'node:fs'; export async function resolve(specifier, context, nextResolve) { if (specifier.includes('@modelcontextprotocol/')) appendFileSync(\" + JSON.stringify(log) + \", specifier + '\\\\n'); return nextResolve(specifier, context) }\")",
+      '  await module.register(hook)',
+      '}',
+      "const count = () => { try { return readFileSync(log, 'utf8').trim().split('\\n').filter(Boolean).length } catch { return 0 } }",
+      "const sdk = await import('@yuhangwu97/dsh-app-sdk')",
+      "const agent = sdk.createAgent({ model: { protocol: 'host', name: 'lazy-host', step: async () => ({ text: 'ok' }) } })",
+      'await agent.ready()',
+      "await agent.run('hello without MCP')",
+      'const phase1 = count()',
+      'await sdk.loadExtensions({ mcp: [{ id: \'orders\', command: process.execPath, args: [process.env.MCP_STDIO_FIXTURE], tools: [{ name: \'note_order\', remoteName: \'orders.note\' }] }] })',
+      'const phase2 = count()',
+      "writeFileSync(process.env.MCP_PHASE_OUT, JSON.stringify({ phase1, phase2, log: readFileSync(log, 'utf8') }))",
+    ].join('\n')
+    await writeFile(setup, script)
+    await promisify(execFile)(process.execPath, [setup], {
+      cwd: fileURLToPath(new URL('..', import.meta.url)),
+      env: {
+        ...process.env,
+        MCP_IMPORT_LOG: log,
+        MCP_PHASE_OUT: out,
+        MCP_STDIO_FIXTURE: stdioFixture,
+      },
+      timeout: 20_000,
+    })
+    const result = JSON.parse(await readFile(out, 'utf8'))
+    assert.equal(result.phase1, 0, 'importing the SDK and running a non-MCP agent must not import MCP')
+    assert.ok(result.phase2 > 0, 'using an MCP extension must load the MCP client lazily')
+    assert.match(result.log, /@modelcontextprotocol\/client/)
+    assert.match(result.log, /@modelcontextprotocol\/client\/stdio/)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })

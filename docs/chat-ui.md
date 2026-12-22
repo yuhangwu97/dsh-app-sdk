@@ -6,7 +6,7 @@
 
 ## 本地体验
 
-在 [v0.8.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.8.0) 根目录用 Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）执行以下命令。已有依赖时可以跳过第一步。
+在 [`main` 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/main) 根目录用 Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）执行以下命令。已有依赖时可以跳过第一步。
 
 ```sh
 npm ci --ignore-scripts

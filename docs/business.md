@@ -1,6 +1,6 @@
 # 一个智能体接入六个业务场景
 
-**v0.8.0 开发预览（main）** · 通过[智能库存补货](replenishment.md)体验[配置连接器](connector-mapping.md)、[员工身份绑定](office-identity.md)与[多级审批](inbox.md)，或从[六类业务模板](business-templates.md)起步。
+**自 v0.8.0 起提供，0.12.0 当前发布** · 通过[智能库存补货](replenishment.md)体验[配置连接器](connector-mapping.md)、[员工身份绑定](office-identity.md)与[多级审批](inbox.md)，或从[六类业务模板](business-templates.md)起步。
 
 从 [v0.7.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.7.0) 起，`createApp` 可通过 `office` 预设和 `business` 配置接入人事、财务、库存、采购、销售和工单。服务端选择所需的查询和写操作，前端可沿用原有的[独立客户端](light-client.md)。
 
@@ -9,7 +9,7 @@
 使用 Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+），确保目标目录 `travel-agent` 尚未创建。脚手架会创建目录并附带与 CLI 版本一致的 SDK 压缩包。
 
 ```sh
-npx --package=@yuhangwu97/dsh-app-sdk@0.8.0 dsh-app init office ./travel-agent
+npx --package=@yuhangwu97/dsh-app-sdk@0.12.0 dsh-app init office ./travel-agent
 cd travel-agent
 npm install --ignore-scripts
 npm start
@@ -105,7 +105,7 @@ const tools = businessTools({
 
 在同一预设上按需启用[知识目录和记忆](app-presets.md)、[扩展及 MCP](app-extensions.md)、[后台任务](app-worker.md)和[会话、动态表单与回执](refund.md)。启用受保护会话时须提供 `conversations.authorize`，授权历史展示与实际执行应分别检查。前端无需持有业务服务令牌。
 
-在 [v0.8.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.8.0) 根目录安装和构建后，任选下列示例。
+在 [`main` 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/main) 根目录安装和构建后，任选下列示例。
 
 ```sh
 npm ci --ignore-scripts

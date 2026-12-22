@@ -157,7 +157,7 @@ Use the [enterprise skill files](ecosystem.md) and a host-configured model. For 
 
 ## extensions
 
-`extensions` (new in `0.12.0`, this branch's release candidate) accepts the same options as `loadExtensions`, or a local `dsh.extensions.json` path (or `file:` URL). The agent loads them lazily once before `ready()`, `run()`, `stream()` or `generate()` and merges the returned Skills, plugins and tools with any supplied directly. Invalid files, unknown config keys, duplicate names and unavailable plugins fail before the run.
+`extensions` (new in `0.12.0`) accepts the same options as `loadExtensions`, or a local `dsh.extensions.json` path (or `file:` URL). The agent loads them lazily once before `ready()`, `run()`, `stream()` or `generate()` and merges the returned Skills, plugins and tools with any supplied directly. Invalid files, unknown config keys, duplicate names and unavailable plugins fail before the run; a failed load or merge (for example a duplicate tool) is not cached and is retried on the next `ready()`/`run()`/`stream()`/`generate()` call (concurrent first-use calls share one attempt), while a successful state is cached for the agent lifetime.
 
 ```js
 const agent = createAgent({ extensions: './dsh.extensions.json', model: 'deepseek' })

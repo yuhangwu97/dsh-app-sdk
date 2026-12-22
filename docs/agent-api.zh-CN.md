@@ -1,6 +1,6 @@
 # Agent 与业务工具 API
 
-下文使用 Node.js 服务端 SDK 0.8.0 查询一笔订单，说明如何核对身份、工具、回执和用量。安装方式和 HTTP 接入分别见 [Node.js 接入指南](node-api.zh-CN.md)与[网关协议](http.md#中文说明)。
+下文使用 Node.js 服务端 SDK 0.12.0 查询一笔订单，说明如何核对身份、工具、回执和用量。安装方式和 HTTP 接入分别见 [Node.js 接入指南](node-api.zh-CN.md)与[网关协议](http.md#中文说明)。
 
 ## createAgent
 

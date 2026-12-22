@@ -13,14 +13,14 @@ npm run studio -- --port 18874 --app-port 18875
 
 To retain apps, documents and runs, use the [persistent deployment wizard](studio-deploy.md).
 
-In an existing Node.js project, install the core SDK and the Studio package from npm (`0.12.0` is a release candidate and not on npm yet; see [Studio package](studio-package.md)). On a published release, use the same exact version for both packages.
+In an existing Node.js project, install the core SDK and the Studio package from npm (`0.12.0` is the current release; see [Studio package](studio-package.md)). Use the same exact version for both packages.
 
 ```sh
 npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 @yuhangwu97/dsh-app-studio@0.12.0
 npx --no-install dsh-app console --studio --port 18874 --app-port 18875
 ```
 
-`dsh-app console` requires `@yuhangwu97/dsh-app-studio`; the CLI prints a `NOT_CONFIGURED` install hint when it is missing. The published `0.11.0` release still includes the console in `@yuhangwu97/dsh-app-sdk@0.11.0`.
+`dsh-app console` requires `@yuhangwu97/dsh-app-studio`; the CLI prints a `NOT_CONFIGURED` install hint when it is missing. Before `0.12.0`, the console shipped inside `@yuhangwu97/dsh-app-sdk`.
 
 Open `http://127.0.0.1:18874/#market`. Omit the port flags to get available ports. Read origin and publishOrigin in the terminal. No model key is required. Use synthetic data only. The loopback server resets on exit. Never expose the demo through a proxy. The employee workbench started with `npm start` has its own sessions and needs explicit business integration.
 

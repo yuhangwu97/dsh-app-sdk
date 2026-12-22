@@ -8,7 +8,7 @@ Check the answer with synthetic data first. Then connect your directory and know
 
 ## Check one invoice
 
-The older dev.10 preview ignores `validateAnswer`. These commands pin the [v0.8.0 release tag](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.8.0) (see also [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.8.0)). Use Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) in a fresh directory. After installation the example runs offline without a model key.
+The older dev.10 preview ignores `validateAnswer`. These commands pin the [v0.8.0 release tag](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.8.0) (see also [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.12.0)). Use Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) in a fresh directory. After installation the example runs offline without a model key.
 
 ```sh
 git clone https://github.com/yuhangwu97/dsh-app-sdk.git expense-pilot

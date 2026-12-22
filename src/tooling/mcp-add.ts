@@ -74,8 +74,8 @@ function parseArgs(args: readonly string[]): ParsedArgs {
   return parsed
 }
 
-function localNames(remoteNames: readonly string[], taken: ReadonlySet<string> = new Set()): string[] {
-  const used = new Set<string>(taken)
+function localNames(remoteNames: readonly string[]): string[] {
+  const used = new Set<string>()
   return remoteNames.map(remote => {
     let base = remote.replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|_+$/g, '')
     if (base === '') base = 'tool'
@@ -129,22 +129,33 @@ async function readConfig(file: string): Promise<Record<string, unknown>> {
   }
 }
 
-function validateExisting(raw: Record<string, unknown>, id: string): McpExtensionConfig[] {
+function validateExisting(
+  raw: Record<string, unknown>,
+  id: string,
+): { entries: McpExtensionConfig[]; names: Set<string> } {
   for (const key of Object.keys(raw)) {
     if (!(EXTENSION_CONFIG_KEYS as readonly string[]).includes(key))
       invalid('Unknown dsh.extensions.json key')
   }
   if (raw.version !== undefined && raw.version !== 1) invalid('Unsupported extension config version')
-  if (raw.mcp === undefined) return []
+  if (raw.mcp === undefined) return { entries: [], names: new Set() }
   if (!Array.isArray(raw.mcp)) invalid('Invalid mcp extension list')
   const entries: McpExtensionConfig[] = []
+  const ids = new Set<string>()
+  const names = new Set<string>()
   for (const entry of raw.mcp) {
     const parsed = mcpExtensionSchema.safeParse(entry)
     if (!parsed.success) invalid('Invalid MCP extension entry')
-    if (parsed.data.id === id) invalid('MCP extension id already exists')
+    if (parsed.data.id === id || ids.has(parsed.data.id)) invalid('MCP extension id already exists')
+    ids.add(parsed.data.id)
+    for (const tool of parsed.data.tools) {
+      // Every MCP server shares the host's local tool namespace.
+      if (names.has(tool.name)) invalid('Duplicate MCP tool name')
+      names.add(tool.name)
+    }
     entries.push(parsed.data)
   }
-  return entries
+  return { entries, names }
 }
 
 /**
@@ -184,18 +195,7 @@ export async function addMcpCommand(args: string[]): Promise<object> {
     if (!remoteNamePattern.test(tool.name)) invalid('Unsupported MCP tool name')
   }
 
-  const id = parsed.id ?? deriveId(transportConfig)
-  if (!idPattern.test(id)) invalid('Invalid MCP extension id')
-
-  const configPath = resolve(parsed.config)
-  const raw = await readConfig(configPath)
-  const existing = validateExisting(raw, id)
-  const existingToolNames = new Set(existing.flatMap(entry => entry.tools.map(tool => tool.name)))
-
-  const names = localNames(
-    selected.map(tool => tool.name),
-    existingToolNames,
-  )
+  const names = localNames(selected.map(tool => tool.name))
   const tools = selected.map((tool, index) => ({
     name: names[index],
     remoteName: tool.name,
@@ -205,6 +205,16 @@ export async function addMcpCommand(args: string[]): Promise<object> {
         : 'MCP tool ' + tool.name,
     result: tool.outputSchema !== undefined ? resultForOutput : ('text' as const),
   }))
+
+  const id = parsed.id ?? deriveId(transportConfig)
+  if (!idPattern.test(id)) invalid('Invalid MCP extension id')
+
+  const configPath = resolve(parsed.config)
+  const raw = await readConfig(configPath)
+  const existing = validateExisting(raw, id)
+  for (const name of names) {
+    if (existing.names.has(name)) invalid('MCP tool name already exists')
+  }
 
   const entry: Record<string, unknown> = {
     id,
@@ -218,7 +228,7 @@ export async function addMcpCommand(args: string[]): Promise<object> {
   await saveRawExtensionConfig(configPath, {
     ...raw,
     version: 1,
-    mcp: [...existing, validated.data],
+    mcp: [...existing.entries, validated.data],
   })
 
   return {

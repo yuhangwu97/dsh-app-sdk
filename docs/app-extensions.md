@@ -32,7 +32,7 @@ const app = await createApp({ tenant, authenticate, model, ...extensions })
 
 ## dsh.extensions.json
 
-`loadExtensions` 也可以接受本地 `dsh.extensions.json` 路径或 `file:` URL（JSON，最大 1 MiB）。相对路径按配置文件所在目录解析，未知键或非 `1` 版本会被拒绝，`tools` 无法用 JSON 表达。用 `dsh-app add skill`、`dsh-app add mcp` 和 `dsh-app add plugin` 维护该文件（`add plugin` 写入 `plugins.json`，再由 `manifests` 引用）；`createAgent({ extensions: './dsh.extensions.json' })` 或预设 `createApp({ extensions: ... })` 会在就绪前惰性加载。参见 [DSH 插件](dsh.md)、[MCP](mcp.md) 和[从 0.12 迁移到 1.0](migration-0.12-to-1.0.md)。
+`loadExtensions` 也可以接受本地 `dsh.extensions.json` 路径或 `file:` URL（JSON，最大 1 MiB）。相对路径（包括 MCP 服务器的 `cwd`）按配置文件所在目录解析，未知键或非 `1` 版本会被拒绝，`tools` 无法用 JSON 表达。用 `dsh-app add skill`、`dsh-app add mcp` 和 `dsh-app add plugin` 维护该文件：`add plugin` 写入 `plugins.json` 再由 `manifests` 引用，`add plugin <selector> --trust --config dsh.extensions.json` 还会把固定版本的插件条目登记到该配置；`add mcp` 在写入前拒绝跨服务器的本地工具名冲突和无效的现有配置，`cwd` 相对配置文件目录解析，MCP 连接与工具调用支持 `AbortSignal`，且仅在真正使用 MCP 扩展时才惰性加载 MCP SDK。`createAgent({ extensions: './dsh.extensions.json' })`、组合/预设 `createApp({ extensions: ... })` 或 `loadExtensions(...)` 会加载扩展；`createAgent` 的扩展加载或合并失败不会被缓存，下次 `ready()`/`run()`/`stream()`/`generate()` 会重试（成功状态在 agent 生命周期内缓存，并发首次调用共享同一次尝试）；`createApp` 非预设组合配置接受相同的 `extensions` 值（预设本就支持；单操作 `mode` 配置会以未知字段拒绝 `extensions`）：扩展在组合前加载并按 `createAgent` 的方式合并，工具可在 `run`/`generate`/`stream` 中调用并可列入 `requiredTools`，扩展 Skill 会加入提示词指令（因此 `publicText` 必须关闭）；重复的工具/插件/Skill 名与缺少插件能力返回 `INVALID_INPUT`，可审批的扩展工具仍需要 `approvals`，扩展加载失败会在构建任何运行时之前拒绝 `createApp`。参见 [DSH 插件](dsh.md)、[MCP](mcp.md) 和[从 0.12 迁移到 1.0](migration-0.12-to-1.0.md)。
 
 ## 离线示例
 

@@ -6,7 +6,7 @@
 
 The composed-turn examples below target the **v0.7.0 source tag**. The SDK, [standalone browser client](light-client.en.md) and Python source use v0.7.0. Install Python from source and use the Go module tag v0.4.0. Check [distribution](distribution.md) for each package. The `/v1` path identifies the HTTP contract independently of package versions.
 
-For the 0.12.0 release candidate (branch `feat/v1.0-foundation`, not yet on npm), use the same local checkout for the client and gateway. For the published 0.11.0 release, install the matching packages. Use a Go module replacement, install Python from source, or pack and install the browser tarball. [Go](../clients/go/README.md) · [Python](../clients/python/README.md) · [Browser](../clients/browser/README.md)
+For `0.12.0`, use the same release (or the same commit) for the client and gateway. Use a Go module replacement, install Python from source, or install the browser package/tarball from that same release. [Go](../clients/go/README.md) · [Python](../clients/python/README.md) · [Browser](../clients/browser/README.md)
 
 The [office preset](business.en.md) adds eight queries and seven approval-backed actions on the v0.7.0 server. TypeScript, Go and Python callers use their existing `POST /v1/app` methods across all six domains. The gateway holds business credentials, checks access and handles review by a separate authorized user.
 
@@ -23,7 +23,7 @@ The [application host](composed-app.md) mounts `POST /v1/app` when it calls `cre
 
 ## Approval inbox
 
-The 0.8.0 server already serves `POST /v1/inbox` when the office app enables `inbox`. TypeScript exposes `client.inbox` in app mode. The Go and Python columns show the target API for the `main` source additions. See the [inbox guide](inbox.en.md) and [OpenAPI contract](inbox.openapi.json).
+The server serves `POST /v1/inbox` when the office app enables `inbox`. TypeScript exposes `client.inbox` in app mode. The Go and Python columns show the target API for the `main` source additions. See the [inbox guide](inbox.en.md) and [OpenAPI contract](inbox.openapi.json).
 
 | Operation · 操作 | TypeScript `client.inbox` | Go `Client` | Python `Client` / `AsyncDshClient` |
 | --- | --- | --- | --- |
@@ -161,7 +161,7 @@ The original six operations keep their existing response types and progress call
 
 **版本选择**。上方组合应用示例中，主包、[独立客户端](light-client.md)和 Python 源码使用 v0.7.0，Go 使用模块标签 v0.4.0，Python 从源码安装。各语言发布状态见[分发记录](distribution.md#中文说明)。原有六项网关操作继续使用既有方法、结果和进度回调。组合入口仍使用 `POST /v1/app`。
 
-体验 0.12.0 发布候选（`feat/v1.0-foundation` 分支，尚未发布到 npm）时，客户端与网关须使用同一份本地源码；使用已发布的 0.11.0 时，请安装同版本包。Go 指向本地模块目录，Python 从源码安装，浏览器从本地 TGZ 安装。[Go](../clients/go/README.md#中文说明) · [Python](../clients/python/README.md#中文说明) · [浏览器](../clients/browser/README.md)
+使用 `0.12.0` 时，客户端与网关须使用同一发布版本（或同一提交）。Go 指向本地模块目录，Python 从源码安装，浏览器从本地 TGZ 或 npm 安装。[Go](../clients/go/README.md#中文说明) · [Python](../clients/python/README.md#中文说明) · [浏览器](../clients/browser/README.md)
 
 **办公智能体**。v0.7.0 服务端在 [office 预设](business.md)中提供八个查询和七个审批写操作。TypeScript、Go 和 Python 客户端沿用 `POST /v1/app` 访问六个业务场景。网关持有业务凭据、校验权限，并由另一位获权用户审批。
 
@@ -183,7 +183,7 @@ The original six operations keep their existing response types and progress call
 - 仅当 `approval.status` 为 `completed` 或 `failed_final` 时必须带 `receipt`，两者的 `status` 须一致。成功回执可带 `reference`、`digest` 和 `target`，最终失败回执可带 `code`。这些可选值均为非空白字符串，最多 1,024 个 UTF-16 代码单元。
 - `metering` 独立于审批，失败轮次也可带计量信息。`requestId` 和 `model` 必填，均为非空白字符串，最多 128 个 UTF-16 代码单元。可选 `usage` 包含 `inputTokens`、`outputTokens`、`totalTokens` 和 `cacheReadTokens`。`totalTokens` 必须等于输入与输出之和，`cacheReadTokens` 为数值时不得超过 `inputTokens`。可选 `budget` 包含 `status`（`held`、`estimated` 或 `billed`）和 `amount`，金额单位为百万分之一元人民币。确定未发送的请求记为 `billed`，金额为 `0`。数值均须为 0 至 9,007,199,254,740,991 的整数，布尔值不能充当数值。
 
-**审批收件箱**。0.8.0 服务端已有 `POST /v1/inbox`，需在 office 应用中启用 `inbox`。TypeScript 在 app 模式下使用 `client.inbox`，对照表列出 Go 和 Python 在 `main` 源码中新增方法的目标接口。调用时使用原审批单的 `runId`，任务的 `taskId` 用于 `/v1/tasks`。即使 `items` 为空，只要还有 `cursor`，就用相同筛选条件继续翻页。见[三语言方法对照](#approval-inbox)、[使用说明](inbox.md)和 [OpenAPI 契约](inbox.openapi.json)。
+**审批收件箱**。服务端已有 `POST /v1/inbox`，需在 office 应用中启用 `inbox`。TypeScript 在 app 模式下使用 `client.inbox`，对照表列出 Go 和 Python 在 `main` 源码中新增方法的目标接口。调用时使用原审批单的 `runId`，任务的 `taskId` 用于 `/v1/tasks`。即使 `items` 为空，只要还有 `cursor`，就用相同筛选条件继续翻页。见[三语言方法对照](#approval-inbox)、[使用说明](inbox.md)和 [OpenAPI 契约](inbox.openapi.json)。
 
 **收件箱版本校验**。升级服务端后，审批、转交和撤回可将用户看到的单据 `revision` 原样作为 JSON 顶层 `expectedRevision` 发送，以绑定该快照。两者均为最长 128 个 UTF-16 代码单元的不透明非空白字符串。客户端默认省略该字段，旧服务端未返回 `revision` 时沿用原调用。收到 HTTP 409 `REVISION_CONFLICT` 后先按原 `runId` 查单，再由用户重新确认。冲突或失败后禁止去掉版本重发。
 

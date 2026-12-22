@@ -1,6 +1,6 @@
 # 从预设创建应用
 
-**v0.8.0 开发预览（main）** · 通过[智能库存补货](replenishment.md)体验[配置连接器](connector-mapping.md)、[员工身份绑定](office-identity.md)与[多级审批](inbox.md)，或从[六类业务模板](business-templates.md)起步。
+**自 v0.8.0 起提供，0.12.0 当前发布** · 通过[智能库存补货](replenishment.md)体验[配置连接器](connector-mapping.md)、[员工身份绑定](office-identity.md)与[多级审批](inbox.md)，或从[六类业务模板](business-templates.md)起步。
 
 **v0.7.0 新增** · [办公智能体](business.md)用一个 `createApp` 接入人事、财务、库存、采购、销售和工单。按需选择 8 个查询和 7 个需审批的写操作。
 

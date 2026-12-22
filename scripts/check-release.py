@@ -178,9 +178,18 @@ def main(folder, npm_only):
             ('public', tag, 'https://registry.npmjs.org/'), f'Expected public npm publication under {tag}')
     require(package.get('bin', {}).get('dsh-app') == 'dist/cli.js', 'Missing dsh-app executable')
     require(not package.get('private'), 'Expected a public npm package')
-    core_files = [str(name) for name in package['files']]
-    require(not any(name == 'apps' or name.startswith('apps/') or name == 'docs' or name.startswith('docs/')
-                    for name in core_files), 'Core package files must not ship apps/ or docs/')
+    core_files = [str(name).rstrip('/') for name in package['files']]
+    forbidden = ('apps', 'docs', 'studio', 'plugin-kit', 'src')
+    require(not any(name in forbidden or any(name.startswith(prefix + '/') for prefix in forbidden)
+                    for name in core_files),
+            'Core package files must not ship apps/, docs/, studio/, plugin-kit/ or src/')
+    allowed_examples = {
+        'examples/templates', 'examples/plugins.json', 'examples/community-plugins.json',
+        'examples/dsh-plugins.json', 'examples/course.mjs',
+    }
+    require(all(not (name == 'examples' or name.startswith('examples/')) or name in allowed_examples
+                for name in core_files),
+            'Core package files may only ship curated examples inputs (examples/templates and named example files)')
     runtime_deps = {**package.get('dependencies', {}), **package.get('optionalDependencies', {})}
     require(not any(str(value).startswith('file:') for value in runtime_deps.values()),
             'Core runtime dependencies must not use file: links')
@@ -295,6 +304,7 @@ def main(folder, npm_only):
         'examples/course.mjs',
         'examples/templates/enterprise.mjs', 'examples/templates/enterprise.md',
         'examples/templates/business.mjs', 'examples/templates/handbook.md',
+        'skills/dsh-app-sdk/SKILL.md',
     ]
     studio_required = [
         'dist/index.js', 'dist/index.d.ts',

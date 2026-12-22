@@ -52,7 +52,7 @@ const app = await createApp({
 - 只需普通生成时，保留 `tenant`、`authenticate`、`model` 三项即可。可选的 `name` 和 `instructions` 会进入提示词，不要放入密钥或授权规则。
 - `knowledge` 支持已有知识适配器，或一组应用租户内的 Markdown 文档。文档省略 `readers` 表示租户内可读，限制读者时传入用户 ID 数组。内联文档在创建时建立内存索引，动态权限和更新使用带检索及复核能力的知识源。
 - `createMemory()` 默认使用进程内存储。配置 `memory` 后默认仅读，显式配置 `retain` 才保存，返回 `null` 跳过本轮。不要把权限可能变化的知识原文或工具结果复制到长期记忆。
-- `tools` 接受工具或一层工具数组，可直接放入 [openapi()](openapi-tools.md) 返回值。`skills` 和 `plugins` 接受宿主审查后加载的 [Skill](skills.md) 和 [DSH 插件](dsh.md)。原生插件是受信代码，审批只覆盖声明了审批的业务工具。
+- `tools` 接受工具或一层工具数组，可直接放入 [openapi()](openapi-tools.md) 返回值。`skills` 和 `plugins` 接受宿主审查后加载的 [Skill](skills.md) 和 [DSH 插件](dsh.md)；组合配置与预设应用也接受 `extensions`（与 `createAgent` 相同的选项对象或 `dsh.extensions.json` 路径；单操作 `mode` 配置会拒绝该字段）。扩展在组合前加载并合并 `tools`/`skills`/`plugins`：扩展工具可在 `run`/`generate`/`stream` 中调用并可列入 `requiredTools`，扩展 Skill 会加入提示词指令（需关闭 `publicText`）；重复的工具/插件/Skill 名或缺少插件能力返回 `INVALID_INPUT`，可审批扩展工具仍需 `approvals`；扩展加载失败会在构建任何运行时前拒绝 `createApp`。原生插件是受信代码，审批只覆盖声明了审批的业务工具。
 - 所有组合调用以 `run` 操作进入同一个租户网关，沿用 `authorizeOperation`、并发、配额、审计和取消信号。授予组合应用前要校验该应用的准入，知识源、每个业务工具和审批人各自校验权限。
 - 同一实例默认最多并发两次请求，每轮最多调用模型八次，运行时默认超时 60 秒。可分别设置 `maxConcurrent`、`maxModelCalls`、`timeoutMs`，单次模型输出上限使用 `maxTokens`。
 

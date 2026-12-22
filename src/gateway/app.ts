@@ -15,6 +15,8 @@ import type { AppMode, AppResult } from '../contracts/app.js'
 import { AppError } from '../contracts/errors.js'
 import type { CheckpointStore } from '../contracts/storage.js'
 import { memoryCheckpointStore } from '../orchestration/checkpoint.js'
+import type { Plugin } from '../contracts/plugin.js'
+import type { BusinessTool } from '../contracts/tool.js'
 import { loadExtensions, type ExtensionOptions } from '../runtime/extensions.js'
 import { createCore, type App, type AppConfig } from './app-core.js'
 import type { ComposedConfig, ComposedRuntime } from './composed.js'
@@ -109,6 +111,63 @@ function serve(handler: RequestListener) {
       return closing ??= Promise.all(Array.from(servers, server =>
         new Promise<void>(resolve => server.close(() => resolve())))).then(() => undefined)
     },
+  }
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
+  const prototype = Object.getPrototypeOf(value)
+  return prototype === Object.prototype || prototype === null
+}
+
+function isRecordObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function isPluginEntry(value: unknown): value is Plugin {
+  return isRecordObject(value) &&
+    typeof value.id === 'string' && value.id.trim() !== '' &&
+    typeof value.entry === 'string' && value.entry.trim() !== '' &&
+    Array.isArray(value.tools) &&
+    value.tools.every((name) => typeof name === 'string' && name.trim() !== '')
+}
+
+/**
+ * Load `extensions` once and merge tools/skills/plugins into a non-preset composed
+ * config before validation, mirroring createAgent's buildState. Duplicate tool or
+ * plugin names, missing observable capabilities and required tool references fail
+ * closed in `compose`/`snapshotAgent` after merging. The `extensions` key is
+ * removed so the app-core schema sees only the resolved config.
+ */
+async function withComposedExtensions(config: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const { extensions, ...base } = config
+  if (extensions === undefined) return base
+  const extra = await loadExtensions(extensions as ExtensionOptions | string)
+  const rawTools = base.tools === undefined ? [] : base.tools
+  if (!Array.isArray(rawTools)) invalid('config.tools')
+  const tools = rawTools.flat() as BusinessTool[]
+  if (tools.some((tool) => !isRecordObject(tool) || typeof tool.name !== 'string'))
+    invalid('config.tools')
+  const skills = base.skills === undefined ? [] : base.skills
+  if (!Array.isArray(skills)) invalid('config.skills')
+  const plugins = base.plugins === undefined ? [] : base.plugins
+  if (!Array.isArray(plugins) || !plugins.every(isPluginEntry)) invalid('config.plugins')
+  const mergedPlugins = [...plugins, ...extra.plugins]
+  const names = [
+    ...tools.map((tool) => tool.name),
+    ...extra.tools.map((tool) => tool.name),
+    ...mergedPlugins.flatMap((plugin) => plugin.tools),
+  ]
+  const ids = ['business-tools', 'app-llm-pi-ai', ...mergedPlugins.map((plugin) => plugin.id)]
+  if (new Set(names).size !== names.length || new Set(ids).size !== ids.length)
+    invalid('config.extensions (duplicate tool or plugin names)')
+  if (mergedPlugins.some((plugin) => !plugin.tools.length && !plugin.contextIncludes?.trim()))
+    invalid('config.plugins (declare an observable plugin capability)')
+  return {
+    ...base,
+    tools: [...tools, ...extra.tools],
+    skills: [...skills, ...extra.skills],
+    plugins: mergedPlugins,
   }
 }
 
@@ -234,5 +293,14 @@ export function createApp<C extends AppConfig>(
 export async function createApp(config: unknown): Promise<DshApp> {
   if (config && typeof config === 'object' && Object.hasOwn(config, 'preset') && !Object.hasOwn(config, 'mode'))
     return fromPreset(config as IntegratedConfig)
+  if (
+    isPlainRecord(config) &&
+    !Object.hasOwn(config, 'mode') &&
+    !Object.hasOwn(config, 'preset') &&
+    Object.hasOwn(config, 'extensions')
+  ) {
+    const merged = await withComposedExtensions(config)
+    return unify(createCore(merged as ComposedConfig & { mode?: never; preset?: never; approvals?: never }))
+  }
   return unify(createCore(config as ComposedConfig & { mode?: never; preset?: never; approvals?: never }))
 }

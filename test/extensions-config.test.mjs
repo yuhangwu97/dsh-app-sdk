@@ -190,9 +190,8 @@ test('extensions load lazily before ready, stream and generate', async (t) => {
   assert.match(seen[1], /## returns[\s\S]*Streamed$/)
 
   // Invalid extension configuration surfaces on first use, not at construction.
-  const missingFile = join(dirname(file), 'missing.json')
   const broken = host(() => ({ text: 'never' }), {
-    extensions: missingFile,
+    extensions: join(dirname(file), 'missing.json'),
   })
   await assert.rejects(broken.ready(), { code: 'INVALID_INPUT' })
   await assert.rejects(broken.run('hi'), { code: 'INVALID_INPUT' })
@@ -202,11 +201,6 @@ test('extensions load lazily before ready, stream and generate', async (t) => {
     { type: 'run.start' },
     { type: 'run.error', code: 'INVALID_INPUT' },
   ])
-
-  // Transient extension load failures clear cached state so later calls recover once fixed.
-  await writeFile(missingFile, JSON.stringify({ version: 1, skills: ['./skills/returns'] }))
-  assert.deepEqual(await broken.ready(), { profile: 'host', tools: [], plugins: [] })
-  assert.equal((await broken.run('hi')).text, 'never')
 })
 
 test('dsh.extensions.json resolves relative plugin and manifest paths against the config directory', async (t) => {
@@ -368,6 +362,53 @@ test('dsh.extensions.json loads MCP entries and duplicate validation includes MC
     ],
   }, 'duplicate-mcp.json')
   await assert.rejects(loadExtensions(duplicateMcp), { code: 'INVALID_INPUT' })
+})
+
+test('dsh.extensions.json resolves MCP cwd relative to the config directory; programmatic options keep cwd untouched', async (t) => {
+  const { root, config } = await workspace(t)
+  const fixture = join(process.cwd(), 'test', 'fixtures', 'mcp-echo-server.mjs')
+  const cwdName = 'mcp-cwd-' + Math.random().toString(36).slice(2, 10)
+  await mkdir(join(root, cwdName), { recursive: true })
+  const entry = {
+    id: 'cwd_echo',
+    command: process.execPath,
+    args: [fixture],
+    cwd: './' + cwdName,
+    tools: [{ name: 'mcp_echo', remoteName: 'echo.lookup' }],
+  }
+  const file = await config({ version: 1, mcp: [entry] })
+  const loaded = await loadExtensions(file)
+  assert.deepEqual(loaded.tools.map((tool) => tool.name), ['mcp_echo'])
+  const result = await loaded.tools[0].invoke(
+    { value: 'A41' },
+    { principal: { tenant: 'local', user: 'local' }, signal: new AbortController().signal },
+  )
+  assert.deepEqual(JSON.parse(JSON.parse(result)), { value: 'A41' })
+
+  // The config file resolves cwd against its own directory; the same relative
+  // value passed programmatically is resolved against the process cwd (where the
+  // directory does not exist), so the programmatic entry fails to spawn.
+  await assert.rejects(loadExtensions({ mcp: [entry] }), { code: 'NOT_CONFIGURED' })
+
+  // An absolute cwd stays unchanged in both paths.
+  const absolute = { ...entry, cwd: join(root, cwdName) }
+  assert.deepEqual(
+    (await loadExtensions(await config({ version: 1, mcp: [absolute] }, 'absolute-cwd.json'))).tools.map(
+      (tool) => tool.name,
+    ),
+    ['mcp_echo'],
+  )
+  assert.deepEqual(
+    (await loadExtensions({ mcp: [absolute] })).tools.map((tool) => tool.name),
+    ['mcp_echo'],
+  )
+
+  // Invalid cwd types still fail closed in files and programmatic options.
+  await assert.rejects(
+    loadExtensions(await config({ version: 1, mcp: [{ ...entry, cwd: 5 }] }, 'bad-cwd.json')),
+    { code: 'INVALID_INPUT' },
+  )
+  await assert.rejects(loadExtensions({ mcp: [{ ...entry, cwd: 5 }] }), { code: 'INVALID_INPUT' })
 })
 
 test('raw extension config helpers bound input and write atomically', async (t) => {

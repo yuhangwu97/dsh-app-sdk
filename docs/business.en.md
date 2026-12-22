@@ -1,6 +1,6 @@
 # One agent across six business domains
 
-**v0.8.0 preview on main** · [Replenish stock](replenishment.en.md) with [mapped connectors](connector-mapping.en.md), [directory roles](office-identity.en.md) and [sequential approvals](inbox.en.md). See [six domain templates](business-templates.en.md).
+**Available since v0.8.0; current release 0.12.0** · [Replenish stock](replenishment.en.md) with [mapped connectors](connector-mapping.en.md), [directory roles](office-identity.en.md) and [sequential approvals](inbox.en.md). See [six domain templates](business-templates.en.md).
 
 Starting with [v0.7.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.7.0), use the `office` preset and `business` option in `createApp` to connect HR, finance, inventory, procurement, sales and support. Select queries and writes on the server. Frontends can keep the existing [standalone client](light-client.en.md).
 
@@ -9,7 +9,7 @@ Starting with [v0.7.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0
 Use Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) and choose a directory that does not exist yet. The generator creates it and bundles the matching SDK archive.
 
 ```sh
-npx --package=@yuhangwu97/dsh-app-sdk@0.8.0 dsh-app init office ./travel-agent
+npx --package=@yuhangwu97/dsh-app-sdk@0.12.0 dsh-app init office ./travel-agent
 cd travel-agent
 npm install --ignore-scripts
 npm start
@@ -105,7 +105,7 @@ Return HTTP 200 or 201 and `{ "reference": "RES-001" }` on a committed write. Re
 
 Combine the same preset with [knowledge and memory](app-presets.en.md), [extensions and MCP](app-extensions.en.md), [background tasks](app-worker.en.md) or [conversation recovery, forms and receipts](refund.en.md). Supply `conversations.authorize` to check history access independently of execution rights. Keep service tokens on the server.
 
-Install and build in the [v0.8.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.8.0), then choose one of the following examples.
+Install and build in the [`main` checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/main), then choose one of the following examples.
 
 ```sh
 npm ci --ignore-scripts

@@ -49,7 +49,7 @@ For a known skill, skip discovery with `await loadSkill('./skills/return-policy/
 
 ## Record a skill in dsh.extensions.json
 
-Record a reviewed Skill in a shared config with `dsh-app add skill ./skills/return-policy [--config file]` (new in `0.12.0`, this branch's release candidate), then load it through `createAgent({ extensions: './dsh.extensions.json', model })`; the agent loads skills, plugins and MCP tools lazily before `ready()` or `run()`. Relative paths resolve from the config file directory. See [Load DSH extensions](app-extensions.en.md#dshextensionsjson) and [Migrating from 0.12 to 1.0](migration-0.12-to-1.0.md).
+Record a reviewed Skill in a shared config with `dsh-app add skill ./skills/return-policy [--config file]` (new in `0.12.0`), then load it through `createAgent({ extensions: './dsh.extensions.json', model })` or `createApp({ extensions: ... })`; the agent loads skills, plugins and MCP tools lazily before `ready()` or `run()`. Relative paths resolve from the config file directory. See [Load DSH extensions](app-extensions.en.md#dshextensionsjson) and [Migrating from 0.12 to 1.0](migration-0.12-to-1.0.md).
 
 ## Discovery and activation
 

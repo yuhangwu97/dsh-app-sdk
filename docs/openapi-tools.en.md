@@ -2,7 +2,7 @@
 
 Select operations from a reviewed OpenAPI 3.0.x or 3.1.x document at server startup. The generator returns `BusinessTool[]` in the order of `include`. GET tools work with `createApp` or `createAgent`. POST tools require explicit write policies and a [composed application](composed-app.en.md) with approvals.
 
-Build the `v0.8.0` checkout with Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) using the [source build instructions](composed-app.en.md). The [read example](../examples/openapi-tools.mjs) and [refund example](../examples/openapi-approval.mjs) start temporary loopback services and need no provider key.
+Build the `main` checkout with Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) using the [source build instructions](composed-app.en.md). The [read example](../examples/openapi-tools.mjs) and [refund example](../examples/openapi-approval.mjs) start temporary loopback services and need no provider key.
 
 ```sh
 node examples/openapi-tools.mjs
@@ -13,7 +13,7 @@ node examples/openapi-approval.mjs lost-reply
 
 ## OpenAPI setup wizard
 
-Use Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) at the root of a [v0.8.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.8.0). Inspect the [order API](../examples/openapi-wizard/orders.json), generate a module and run the [loopback example](../examples/openapi-wizard/demo.mjs) without a model key.
+Use Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) at the root of a [`main` checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/main). Inspect the [order API](../examples/openapi-wizard/orders.json), generate a module and run the [loopback example](../examples/openapi-wizard/demo.mjs) without a model key.
 
 ```sh
 npm ci --ignore-scripts
@@ -25,7 +25,7 @@ node examples/openapi-wizard/demo.mjs
 
 The server returns `data.items`. The tool returns only `[{"id":"A41","status":"shipped"}]`, excluding `internalNote`. The wizard lists the approval requirements for `createOrder` and generates only GET operations.
 
-In a project with [SDK v0.8.0](quickstart.md) installed, run `npx --no-install dsh-app add openapi ./orders.json` and enter `listOrders:id,status getOrder:id,status` when prompted. Confirm that all selected operations are read-only.
+In a project with [SDK v0.12.0](quickstart.md) installed, run `npx --no-install dsh-app add openapi ./orders.json` and enter `listOrders:id,status getOrder:id,status` when prompted. Confirm that all selected operations are read-only.
 
 - Use `--list` to see methods, paths, candidate fields and reasons for unsupported operations. With non-interactive input or `--json`, omitting `--select` only lists operations. The wizard reads local JSON up to 16 MiB without contacting the service.
 - Repeat `--select operationId:field1,field2` for scripted generation. A 200 `application/json` response schema can describe a row or an array of rows at the root, under `data`, `items` or `data.items`. For missing schemas, configure `fields` manually below.

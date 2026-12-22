@@ -2,7 +2,7 @@
 
 [Plugin compatibility reports](plugin-compatibility.md) · [Plugin API](plugin-api.md) · [Build a plugin](plugin-development.md) · [Examples index](../examples/README.md)
 
-`@yuhangwu97/dsh-app-plugin-kit` (`0.12.0` release candidate; not yet on npm) is the plugin-author and CI companion package for DSH plugins on `@yuhangwu97/dsh-app-sdk`. It ships the `dsh-plugin` CLI and a small programmatic API:
+`@yuhangwu97/dsh-app-plugin-kit` (`0.12.0`, published on npm) is the plugin-author and CI companion package for DSH plugins on `@yuhangwu97/dsh-app-sdk`. It ships the `dsh-plugin` CLI and a small programmatic API:
 
 - **`dsh-plugin test`** validates a plugin manifest (or an installed `sdk-minimal` profile), loads each plugin in a local DSH child process, runs every declared probe and checks the combined set. It exits `1` unless everything passes.
 - **`dsh-plugin report`** prints the same engine's `schemaVersion: 1` compatibility report as JSON or Markdown.
@@ -16,14 +16,14 @@ Verification uses the same engine as the core [`dsh-app plugins verify|report`](
 Install the plugin kit alongside the core SDK at the same exact version:
 
 ```sh
-# 0.12.0 release candidate (not yet on npm); build both from this branch until the release is published
+# 0.12.0 is published on npm; install the exact matching versions
 npm install --save-dev --save-exact --ignore-scripts @yuhangwu97/dsh-app-plugin-kit@0.12.0
 npx --no-install dsh-plugin --help
 ```
 
 The package declares `@yuhangwu97/dsh-app-sdk` as an exact `0.12.0` dependency, so it installs the core SDK transitively. Its tarball ships `dist`, `README.md` and `LICENSE`; it exports the package root (`.`) and `./package.json`, and installs the `dsh-plugin` binary.
 
-From this repository's checkout (`feat/v1.0-foundation`), `npm ci --ignore-scripts && npm run build` builds core, Studio, plugin-kit (`npm run build:plugin-kit`) and the employee workbench; run the CLI directly with `node plugin-kit/dist/cli.js ...`, or use `npx --no-install dsh-plugin` once the local dependency is linked.
+From this repository's checkout (`main` or a release tag), `npm ci --ignore-scripts && npm run build` builds core, Studio, plugin-kit (`npm run build:plugin-kit`) and the employee workbench; run the CLI directly with `node plugin-kit/dist/cli.js ...`, or use `npx --no-install dsh-plugin` once the local dependency is linked.
 
 **Node.js requirements:** badge and matrix only read JSON reports and work on **Node.js 22+**. `test` and `report` run the DSH-backed verification runtime (DSH child, plugins and probes), which requires **Node.js 24.9+** and the optional `@deepseek-ai/dsh-*` packages installed with the SDK. On Node.js 22, npm skips the optional DSH packages with `EBADENGINE`, and verification cannot start; core/host-only SDK use still supports Node.js 22+. `test --json` prints the compact report JSON (the `--report` file is pretty-printed JSON); `report` prints pretty JSON by default and compact JSON with `--json`. Both return the same full `schemaVersion: 1` report for one or more plugins.
 

@@ -220,7 +220,7 @@ function coreDistribution({ github, npm }) {
   if (npm.published)
     return {
       source: 'npm',
-      install: 'npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@' + npm.version,
+      install: 'npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@' + npm.version + ' @yuhangwu97/dsh-app-studio@' + npm.version,
     }
   const downloads = 'https://yuhangwu97.github.io/dsh-app-sdk/downloads/'
   const target = downloads + archiveName(npm.version) + ' ' + downloads + 'yuhangwu97-dsh-app-studio-' + npm.version + '.tgz'
@@ -234,8 +234,8 @@ export function sdkInstall({ t, home, github, version, npm }) {
     commands,
     downloads = ''
   if (npm.published) {
-    instructions = `<a href="https://www.npmjs.com/package/${pkg}/v/${npm.version}">${pin} ${icon('open')}</a> · ${t('已发布到 npm。以下命令固定安装此版本。', 'Published on npm. These commands pin this version.')}`
-    commands = 'npm install --save-exact --ignore-scripts ' + pin + '\nnpx --no-install dsh-app console --demo'
+    instructions = `<a href="https://www.npmjs.com/package/${pkg}/v/${npm.version}">${pin} ${icon('open')}</a> · ${t('已发布到 npm。以下命令固定安装此版本，并同时安装 Studio 包以支持控制台与企业工作台。', 'Published on npm. These commands pin this version and install the Studio package needed by the console and enterprise workbench.')}`
+    commands = 'npm install --save-exact --ignore-scripts ' + pin + ' @yuhangwu97/dsh-app-studio@' + npm.version + '\nnpx --no-install dsh-app console --demo'
   } else if (version === 'v' + npm.version) {
     const download = github + '/releases/download/' + version + '/'
     const file = archiveName(npm.version)
@@ -245,7 +245,7 @@ export function sdkInstall({ t, home, github, version, npm }) {
     commands = 'npm install --ignore-scripts ./' + file + '\nnpx --no-install dsh-app console --demo'
   } else {
     const rolling = 'https://yuhangwu97.github.io/dsh-app-sdk/downloads/'
-    instructions = `<a href="${github}/tree/${npm.sourceCommit}">${t('源码', 'Source')} v${npm.version} · ${npm.sourceCommit.slice(0, 7)}</a> · ${t('npm 待发布（最新发布版 0.11.0）。可下载官网滚动包，或用以下命令从固定提交构建。', 'npm publication pending (npm latest is 0.11.0). Download the rolling archives or build this pinned revision.')}`
+    instructions = `<a href="${github}/tree/${npm.sourceCommit}">${t('源码', 'Source')} v${npm.version} · ${npm.sourceCommit.slice(0, 7)}</a> · ${t('npm 待发布。可下载官网滚动包，或用以下命令从固定提交构建。', 'npm publication pending. Download the rolling archives or build this pinned revision.')}`
     downloads = `<nav><a class="btn primary" href="${rolling}${archiveName(npm.version)}">${icon('download')}${t('下载官网滚动包', 'Download rolling SDK')} · TGZ</a>
     <a class="btn" href="${rolling}yuhangwu97-dsh-app-studio-${npm.version}.tgz">Studio · TGZ</a>
     <a class="btn" href="${rolling}yuhangwu97-dsh-app-plugin-kit-${npm.version}.tgz">Plugin kit · TGZ</a>
@@ -469,7 +469,7 @@ export function landing(c) {
   const releaseUrl = hasRelease ? github + '/releases/tag/' + sdkVersion : github + '/tree/' + npm.sourceCommit
   const releaseStatus = npm.published
     ? t('已发布至 npm', 'Published to npm')
-    : (hasRelease ? 'GitHub Release' : t('候选版 · 源码构建', 'Release candidate · source build'))
+    : (hasRelease ? 'GitHub Release' : t('源码构建', 'Source build'))
   const { items: [overview, ...examples] } = homeTour(c)
   return `<main id="main" class="sdk-home">
   <section class="sdk-intro" aria-labelledby="home-title">
