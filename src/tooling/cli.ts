@@ -75,6 +75,34 @@ const args = flags.filter((f) => f !== '--json' && f !== '--markdown')
 const usage =
   'dsh-app doctor | business [domain] [--json] | add plugin <package[@version]|github:owner/repo[/dir][#sha]> --dry-run|--trust [--index file-or-url] [--options file.json] | add skill <path> [--config file] | add mcp <url|command [args...]> [--id id] [--config file] [--tools a,b] | migrate [dir] [--write] [--await] | test [pattern] [--json] | add business <spec.json> --select operation=getId write=postId:receiptId [--mapping aliases.json] --output operations.json | add openapi <spec.json> [--list | --select id:field,field ...] [--ui] [--output directory] [--json] | dev [./debug.mjs] [--port n] | console --demo|--studio [--port n] [--app-port n] [requires @yuhangwu97/dsh-app-studio] | diagnose knowledge|knowledge-access --config private.json [--json] [requires @yuhangwu97/dsh-app-studio] | verify --production [--config private.json] [--allow-paid] [--allow-load] [--json] [--output new-directory] [requires @yuhangwu97/dsh-app-studio] | verify --enterprise [--json] [--output new-directory] [--max-p95-ms n] [requires @yuhangwu97/dsh-app-studio] | pilot [industry] [--json] | init [enterprise (requires @yuhangwu97/dsh-app-studio)|office|hr|finance|inventory|procurement|sales|service|replenishment|general|knowledge|support|approval|returns|web|pilot-<industry> <dir>] | plugins digest <directory> [--json] | plugins inspect <installed-package|local-path> [--options file.json] | plugins search [term] [--community|--local|--github] [--index file-or-url] [--limit n] [--offset n] [--json] | plugins search --dshworks [term] [--limit n] [--offset n] [--json] | plugins discover <index.json> <query> | plugins browse <output.html> [--community|--index index.json] [--report compatibility.json] | plugins create <id> | plugins install <id... | --manifest file> [--dry-run] | plugins install <package[@version]|github:owner/repo[/dir][#sha]> --dry-run|--trust [--index file-or-url] [--options file.json] | plugins batch <file.json> [--dry-run | --trust [--call]] [--concurrency 1-4] [--json] | plugins tools [--manifest file] | plugins call <tool> [json|--file args.json] [--manifest file] [--timeout ms] | plugins restore --dry-run|--trust | plugins list | plugins verify|report <manifest.json | --profile directory> [--json | --markdown]'
 
+const NODE_MINIMUM = '>=22'
+const DSH_NODE_MINIMUM = '>=24.9.0'
+
+function nodeSupportsDsh(version: string): boolean {
+  const match = /^v?(\d+)\.(\d+)\./.exec(version)
+  if (!match) return false
+  const major = Number(match[1])
+  const minor = Number(match[2])
+  return major > 24 || (major === 24 && minor >= 9)
+}
+
+/** Node 22 LTS runs the core/host path; DSH-backed commands still need Node >= 24.9. */
+function nodeSupport(version = process.version) {
+  const supported = nodeSupportsDsh(version)
+  return {
+    nodeMinimum: NODE_MINIMUM,
+    dshNodeMinimum: DSH_NODE_MINIMUM,
+    nodeSupportsDsh: supported,
+    ...(supported
+      ? {}
+      : {
+          warnings: [
+            `Node ${version} supports host/no-DSH mode (core requires Node ${NODE_MINIMUM}), but DSH runtime commands require Node ${DSH_NODE_MINIMUM}. Upgrade Node before using DSH-backed commands.`,
+          ],
+        }),
+  }
+}
+
 function versions() {
   const dsh = resolveDshVersions()
   return {
@@ -84,6 +112,52 @@ function versions() {
     arch: process.arch,
     client: dsh.client,
     runtime: dsh.runtime,
+    ...nodeSupport(),
+  }
+}
+
+/**
+ * Diagnostics work without the optional DSH packages: host/no-DSH mode reports
+ * its own state instead of failing before the Node support warning can print.
+ */
+async function doctor() {
+  const support = nodeSupport()
+  const base = {
+    sdk: require('../../package.json').version,
+    node: process.version,
+    platform: process.platform,
+    arch: process.arch,
+    ...support,
+  }
+  let dsh: { client: string; runtime: string } | null = null
+  try {
+    dsh = resolveDshVersions()
+  } catch (error) {
+    if (!(error instanceof AppError) || error.code !== 'NOT_CONFIGURED') throw error
+  }
+  if (dsh === null) {
+    const warnings = [
+      ...('warnings' in support && Array.isArray(support.warnings) ? support.warnings : []),
+      `DSH optional dependencies are not installed. Only host/no-DSH mode is available; install the optional DSH packages on Node ${DSH_NODE_MINIMUM} for DSH-backed commands.`,
+    ]
+    return {
+      ...base,
+      client: null,
+      runtime: null,
+      dshInstalled: false,
+      profile: 'host',
+      tools: [],
+      plugins: [],
+      warnings,
+    }
+  }
+  if (dsh.client !== dsh.runtime) throw new AppError('RUNTIME_FAILED', 'DSH version mismatch')
+  return {
+    ...base,
+    client: dsh.client,
+    runtime: dsh.runtime,
+    dshInstalled: true,
+    ...(await createAgent().ready()),
   }
 }
 
@@ -442,6 +516,7 @@ async function main() {
       return installPlugins(rest, args.includes('--dry-run'))
     }
   }
+  if (args.length === 1 && args[0] === 'doctor') return doctor()
   const environment = versions()
   if (environment.client !== environment.runtime)
     throw new AppError('RUNTIME_FAILED', 'DSH version mismatch')
@@ -454,8 +529,6 @@ async function main() {
     const options = args[4] ? JSON.parse(await readFile(args[4], 'utf8')) : {}
     return { ...environment, ...(await inspectDshPlugin(args[2], options)) }
   }
-  if (args.length === 1 && args[0] === 'doctor')
-    return { ...environment, ...(await createAgent().ready()) }
   if (isReport || (checkArgs && args[0] === 'plugins' && args[1] === 'verify')) {
     const native = profile ? await profileEntries(args[3]) : undefined
     const file = native?.file ?? resolve(args[2])

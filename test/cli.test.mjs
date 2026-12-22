@@ -23,6 +23,80 @@ test('doctor boots the matching runtime without credentials', () => {
   assert.equal(info.client, info.runtime)
   assert.equal(info.profile, 'sdk-minimal')
   assert.deepEqual(info.tools, [])
+  assert.equal(info.nodeMinimum, '>=22')
+  assert.equal(info.dshNodeMinimum, '>=24.9.0')
+  assert.equal(info.nodeSupportsDsh, true)
+  assert.equal(info.dshInstalled, true)
+  assert.equal('warnings' in info, false)
+})
+
+test('doctor warns on Node 22 while reporting host/no-DSH support', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'doctor-node22-'))
+  try {
+    const preload = join(dir, 'node-version.mjs')
+    await writeFile(preload, "Object.defineProperty(process, 'version', { value: 'v22.22.1' })\n")
+    const proc = spawnSync(process.execPath, ['--import', preload, cli, 'doctor', '--json'], {
+      cwd: '.',
+      encoding: 'utf8',
+      timeout: 30000,
+    })
+    assert.equal(proc.status, 0, proc.stderr)
+    const info = JSON.parse(proc.stdout)
+    assert.equal(info.ok, true)
+    assert.equal(info.node, 'v22.22.1')
+    assert.equal(info.nodeMinimum, '>=22')
+    assert.equal(info.dshNodeMinimum, '>=24.9.0')
+    assert.equal(info.nodeSupportsDsh, false)
+    assert.equal(info.client, info.runtime)
+    assert.equal(info.profile, 'sdk-minimal')
+    assert.ok(Array.isArray(info.warnings))
+    assert.match(info.warnings.join(' '), /host\/no-DSH mode/)
+    assert.match(info.warnings.join(' '), />=24\.9\.0/)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('doctor works without the optional DSH packages and points to host mode', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'doctor-no-dsh-'))
+  try {
+    const preload = join(dir, 'block-dsh.cjs')
+    await writeFile(
+      preload,
+      [
+        "const Module = require('node:module')",
+        'const original = Module._resolveFilename',
+        'Module._resolveFilename = function (request, ...args) {',
+        "  if (typeof request === 'string' && request.startsWith('@deepseek-ai/')) {",
+        "    const error = new Error('Cannot find module ' + request)",
+        "    error.code = 'MODULE_NOT_FOUND'",
+        '    throw error',
+        '  }',
+        '  return original.call(this, request, ...args)',
+        '}',
+        '',
+      ].join('\n'),
+    )
+    const proc = spawnSync(process.execPath, ['--import', preload, cli, 'doctor', '--json'], {
+      cwd: '.',
+      encoding: 'utf8',
+      timeout: 30000,
+    })
+    assert.equal(proc.status, 0, proc.stderr)
+    const info = JSON.parse(proc.stdout)
+    assert.equal(info.ok, true)
+    assert.equal(info.client, null)
+    assert.equal(info.runtime, null)
+    assert.equal(info.nodeMinimum, '>=22')
+    assert.equal(info.dshNodeMinimum, '>=24.9.0')
+    assert.equal(info.dshInstalled, false)
+    assert.equal(info.profile, 'host')
+    assert.deepEqual(info.tools, [])
+    assert.ok(Array.isArray(info.warnings))
+    assert.match(info.warnings.join(' '), /optional DSH packages/)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })
 
 test('init never overwrites a user file', async () => {

@@ -3,8 +3,56 @@ import { z } from 'zod'
 import { AppError } from '../contracts/errors.js'
 import { identity, type Context, type Principal } from '../contracts/principal.js'
 import type { BusinessTool } from '../contracts/tool.js'
+import { createHash } from 'node:crypto'
 
 type MaybePromise<T> = T | Promise<T>
+
+// ---------------------------------------------------------------------------
+// Deterministic keys for directly executed approval writes
+// ---------------------------------------------------------------------------
+
+function canonicalApprovalValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(entry => canonicalApprovalValue(entry) ?? null)
+  if (value !== null && typeof value === 'object') {
+    const out: Record<string, unknown> = {}
+    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+      const entry = (value as Record<string, unknown>)[key]
+      if (entry !== undefined) out[key] = canonicalApprovalValue(entry)
+    }
+    return out
+  }
+  if (typeof value === 'number' && !Number.isFinite(value)) return null
+  if (typeof value === 'function' || typeof value === 'symbol') return String(value)
+  if (typeof value === 'bigint') return String(value)
+  return value ?? null
+}
+
+function approvalHash(parts: unknown[]): string {
+  return createHash('sha256').update(JSON.stringify(parts)).digest('hex')
+}
+
+/**
+ * Deterministic idempotency key for an approval-capable write executed without
+ * suspension (a conditional `approval.required` predicate returned false).
+ * `scope` is the approvals configuration name, or the tool name when the tool is
+ * invoked without an approvals scope. Mirrors the durable workflow derivation
+ * (SHA-256 over the JSON array of namespaced parts); object keys are sorted
+ * recursively so equal argument objects in a different property order share a key.
+ */
+export function approvalDirectKey(tenant: string, scope: string, tool: string, input: unknown): string {
+  return approvalHash([tenant, scope, tool, JSON.parse(JSON.stringify(canonicalApprovalValue(input)))])
+}
+
+/** Deterministic UUID-shaped run id for a directly executed approval write. */
+export function approvalDirectRunId(tenant: string, scope: string, tool: string, input: unknown): string {
+  const hex = approvalHash(['direct-run', tenant, scope, tool, JSON.parse(JSON.stringify(canonicalApprovalValue(input)))])
+  const variant = ((Number.parseInt(hex[16], 16) & 0x3) | 0x8).toString(16)
+  return [
+    hex.slice(0, 8), hex.slice(8, 12), '4' + hex.slice(13, 16),
+    variant + hex.slice(17, 20), hex.slice(20, 32),
+  ].join('-')
+}
+
 
 const MAX_SCHEMA_DEPTH = 4
 const MAX_OBJECT_KEYS = 32
@@ -208,20 +256,38 @@ type ApprovalContext = Context & {
   checkAccess(): Promise<void>
 }
 type Review = { owner: Principal; runId: string; decision: 'approve' | 'reject' }
+type Receipt<O extends z.ZodType> =
+  | { status: 'completed'; output: z.input<O> }
+  | { status: 'failed' }
+  | null
+type ReceiptReader<I extends z.ZodObject, O extends z.ZodType> = (
+  context: ApprovalContext,
+) => MaybePromise<Receipt<O>>
+/** Exactly one of `message` / `summary` describes the approval request. */
+type ApprovalText<I extends z.ZodObject> =
+  | { message: string | ((data: z.output<I>) => string); summary?: never }
+  | { summary: string | ((data: z.output<I>) => string); message?: never }
+type RequiredPredicate<I extends z.ZodObject> =
+  | true
+  | ((data: z.output<I>) => MaybePromise<boolean>)
 type Write<I extends z.ZodObject, O extends z.ZodType> = Description<I, O> & {
-  approval: {
-    required: true
-    message: string | ((data: z.output<I>) => string)
+  approval: ApprovalText<I> & {
+    /** Default true: always suspend for review. A predicate executes the write directly when it returns false. */
+    required?: RequiredPredicate<I>
     reviewer: (who: Principal, data: z.output<I>, review: Review) => MaybePromise<boolean>
+    /** Alias of the top-level `readReceipt`; give exactly one of readReceipt / approval.reconcile / reconcile. */
+    reconcile?: ReceiptReader<I, O>
   }
   execute: (data: z.output<I>, context: ApprovalContext) => MaybePromise<z.input<O>>
-  readReceipt: (context: ApprovalContext) => MaybePromise<
-    { status: 'completed'; output: z.input<O> } | { status: 'failed' } | null
-  >
+  /** Authoritative receipt reader; give exactly one of readReceipt / approval.reconcile / reconcile. */
+  readReceipt?: ReceiptReader<I, O>
+  /** Alias of `readReceipt` accepted only together with `approval`. */
+  reconcile?: ReceiptReader<I, O>
 }
 type Direct<I extends z.ZodObject, O extends z.ZodType> = Description<I, O> & {
   approval?: never
   readReceipt?: never
+  reconcile?: never
   execute: (data: z.output<I>, context: Context) => MaybePromise<z.input<O>>
 }
 
@@ -231,6 +297,10 @@ type Prepare = (owner: Principal, input: unknown) => Promise<unknown>
 type Policy = {
   name: string
   prepare?: Prepare
+  /** Evaluated on the parsed, non-transforming snapshot; false executes the write directly. */
+  required(input: unknown): MaybePromise<boolean>
+  /** Direct execution returns the encoded, output-validated JSON string (like a direct tool). */
+  executeDirect?(input: unknown, context: ApprovalContext): Promise<string>
   executeResult?(input: unknown, context: ApprovalContext): Promise<unknown>
   receiptResult?(context: ApprovalContext): Promise<
     { status: 'completed'; output: unknown } | { status: 'failed' } | null
@@ -250,6 +320,35 @@ export function approvalPolicy(tool: BusinessTool) {
 
 /** Resolve server-owned defaults before strict parsing and before an approval snapshot is stored.
  * Only the initial request may be enriched. Recovery always checks the persisted full input. */
+/**
+ * Invoke an approval-capable tool outside any approvals scope (createAgent or a
+ * gateway without `approvals`). A conditional tool whose `required` predicate is
+ * false executes directly with the same authorization, access check, output
+ * validation and deterministic idempotency key; otherwise the write stays
+ * fail-closed with NOT_CONFIGURED('approval').
+ */
+async function invokeWithoutApprovals(policy: Policy, args: unknown, context: Context): Promise<string> {
+  context.signal.throwIfAborted()
+  const owner = identity(context.principal)
+  const input = policy.prepare ? await policy.prepare(owner, structuredClone(args)) : args
+  const needed = await policy.required(input)
+  context.signal.throwIfAborted()
+  if (needed) throw new AppError('NOT_CONFIGURED', 'approval')
+  await policy.check(owner, input)
+  context.signal.throwIfAborted()
+  if (!policy.executeDirect) throw new AppError('NOT_CONFIGURED', 'approval')
+  const execution: ApprovalContext = {
+    ...context,
+    principal: owner,
+    runId: approvalDirectRunId(owner.tenant, policy.name, policy.name, input),
+    idempotencyKey: approvalDirectKey(owner.tenant, policy.name, policy.name, input),
+    checkAccess: async () => { await context.checkAccess?.() },
+  }
+  const output = await policy.executeDirect(input, execution)
+  context.signal.throwIfAborted()
+  return output
+}
+
 export function bindToolInput(source: BusinessTool, defaults: readonly string[], prepare: Prepare): BusinessTool {
   const parameters = structuredClone(source.parameters)
   for (const key of defaults) {
@@ -257,15 +356,16 @@ export function bindToolInput(source: BusinessTool, defaults: readonly string[],
     if (isPlainRecord(field)) delete field.required
   }
   const policy = approvalPolicy(source)
-  const invoke: BusinessTool['invoke'] = policy
-    ? async () => { throw new AppError('NOT_CONFIGURED', 'approval') }
+  const bound = policy ? { ...policy, prepare } : undefined
+  const invoke: BusinessTool['invoke'] = bound
+    ? (args, context) => invokeWithoutApprovals(bound, args, context)
     : async (args, context) => {
         context.signal.throwIfAborted()
         const owner = identity(context.principal)
         const input = await prepare(owner, structuredClone(args))
         return source.invoke(input, { ...context, principal: owner })
       }
-  if (policy) policies.set(invoke, { ...policy, prepare })
+  if (bound) policies.set(invoke, bound)
   return { ...source, parameters, invoke }
 }
 
@@ -299,25 +399,58 @@ export function tool<I extends z.ZodObject, O extends z.ZodType>(
     return json
   }
   if (spec.approval !== undefined) {
-    if (spec.approval?.required !== true || typeof spec.approval.reviewer !== 'function' ||
-        typeof spec.readReceipt !== 'function' || typeof spec.execute !== 'function' ||
-        typeof authorize !== 'function' ||
-        !(typeof spec.approval.message === 'function' ||
-          (typeof spec.approval.message === 'string' && spec.approval.message.trim())))
-      throw new AppError('INVALID_INPUT', 'approval')
-    const { execute, readReceipt, approval: { message, reviewer } } = spec
-    const invoke = async () => { throw new AppError('NOT_CONFIGURED', 'approval') }
+    function invalidApproval(): never { throw new AppError('INVALID_INPUT', 'approval') }
+    const approval = spec.approval as Write<I, O>['approval'] | null
+    if (!approval || typeof approval !== 'object' || Array.isArray(approval)) invalidApproval()
+    const approvalKeys = new Set(['required', 'message', 'summary', 'reviewer', 'reconcile'])
+    if (Reflect.ownKeys(approval).some(key => typeof key !== 'string' || !approvalKeys.has(key)))
+      invalidApproval()
+    const { required: requiredSpec, reviewer, reconcile: approvalReconcile } = approval
+    const { execute } = spec
+    // Exactly one of message / summary (nonblank string or function).
+    const messageSpec = approval.message
+    const summarySpec = approval.summary
+    if ((messageSpec === undefined) === (summarySpec === undefined)) invalidApproval()
+    const textSpec = (messageSpec ?? summarySpec) as string | ((data: z.output<I>) => string)
+    if (!(typeof textSpec === 'function' || (typeof textSpec === 'string' && textSpec.trim().length > 0)))
+      invalidApproval()
+    // `required` defaults to true; only literal true or a predicate function are accepted.
+    if (requiredSpec !== undefined && requiredSpec !== true && typeof requiredSpec !== 'function')
+      invalidApproval()
+    if (typeof reviewer !== 'function' || typeof execute !== 'function' || typeof authorize !== 'function')
+      invalidApproval()
+    // Exactly one receipt reader: top-level readReceipt, approval.reconcile or top-level reconcile.
+    const readers = [spec.readReceipt, approvalReconcile, (spec as { reconcile?: unknown }).reconcile]
+      .filter((value): value is ReceiptReader<I, O> => value !== undefined)
+    if (readers.length !== 1 || typeof readers[0] !== 'function') invalidApproval()
+    const readReceipt = readers[0]
     const snapshot = (args: unknown) => {
       // A schema must never transform the approved snapshot at dispatch time.
       const data = parse(structuredClone(args))
       if (!isDeepStrictEqual(data, args)) throw new AppError('INVALID_INPUT', name)
       return data
     }
+    /** Evaluate the approval predicate on the parsed snapshot. Bad predicates fail closed. */
+    async function required(args: unknown): Promise<boolean> {
+      const data = snapshot(args)
+      if (typeof requiredSpec !== 'function') return true
+      let decision: unknown
+      try {
+        decision = await requiredSpec(data)
+      } catch {
+        throw new AppError('INVALID_INPUT', name)
+      }
+      if (typeof decision !== 'boolean') throw new AppError('INVALID_INPUT', name)
+      return decision
+    }
+    async function executeDirect(args: unknown, context: ApprovalContext): Promise<string> {
+      await context.checkAccess()
+      return encode(await execute(snapshot(args), context))
+    }
     // Only the trusted orchestration layer may read projected results. The legacy
     // tool approval workflow continues to persist a boolean success marker.
     async function executeResult(args: unknown, context: ApprovalContext): Promise<unknown> {
-      await context.checkAccess()
-      return JSON.parse(encode(await execute(snapshot(args), context)))
+      return JSON.parse(await executeDirect(args, context))
     }
     async function receiptResult(context: ApprovalContext) {
       const receipt = await readReceipt(context)
@@ -325,12 +458,12 @@ export function tool<I extends z.ZodObject, O extends z.ZodType>(
       if (receipt.status !== 'completed') throw new AppError('INVALID_OUTPUT', name)
       return { status: 'completed' as const, output: JSON.parse(encode(receipt.output)) as unknown }
     }
-    policies.set(invoke, {
-      name, executeResult, receiptResult,
+    const policy: Policy = {
+      name, required, executeDirect, executeResult, receiptResult,
       async check(owner, args) {
         if ((await authorize(owner, snapshot(args))) !== true) throw new AppError('DENIED', name)
       },
-      message: args => typeof message === 'function' ? message(snapshot(args)) : message,
+      message: args => typeof textSpec === 'function' ? textSpec(snapshot(args)) : textSpec,
       reviewer: (who, args, review) => reviewer(who, snapshot(args), review),
       async execute(args, context) {
         await executeResult(args, context)
@@ -340,10 +473,13 @@ export function tool<I extends z.ZodObject, O extends z.ZodType>(
         const receipt = await receiptResult(context)
         return receipt?.status === 'completed' ? { status: 'completed', output: true } : receipt
       },
-    })
+    }
+    const invoke: BusinessTool['invoke'] = (args, context) => invokeWithoutApprovals(policy, args, context)
+    policies.set(invoke, policy)
     return { name, description, parameters, requiresApproval: true, invoke }
   }
-  if (spec.readReceipt !== undefined) throw new AppError('INVALID_INPUT', 'approval')
+  if (spec.readReceipt !== undefined || (spec as { reconcile?: unknown }).reconcile !== undefined)
+    throw new AppError('INVALID_INPUT', 'approval')
   return {
     name, description, parameters,
     async invoke(args, context) {

@@ -232,3 +232,129 @@ jobs:
           assert.equal(calls, 2)
           console.log('no-dsh smoke ok:', JSON.stringify({ rootExports: Object.keys(root).length, receipts: result.receipts }))
           NODE
+
+  node22:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Install dependencies with npm 11
+        # Node 22 ships npm 10, whose stricter clean-install check rejects the
+        # npm 11 lockfile. npm also skips the optional DSH packages on Node 22
+        # because their engines require Node >= 24.9; this is the host/no-DSH
+        # install users get there.
+        run: npx --yes npm@11.20.0 ci --ignore-scripts --no-audit --no-fund
+      - name: Install the pinned DSH packages for type-checking only
+        # tsc needs the DSH declarations. Install the exact lockfile versions as
+        # direct packages so npm does not drop them as unsupported optional
+        # dependencies on Node 22; they are removed before the runtime tests.
+        run: |
+          set -eu
+          dsh=$(node -e "process.stdout.write(require('./package-lock.json').packages['node_modules/@deepseek-ai/dsh'].version)")
+          client=$(node -e "process.stdout.write(require('./package.json').optionalDependencies['@deepseek-ai/dsh-sdk-client'])")
+          npx --yes npm@11.20.0 install --no-save --force --ignore-scripts \
+            --no-audit --no-fund \
+            "@deepseek-ai/dsh@$dsh" "@deepseek-ai/dsh-sdk-client@$client"
+      - name: Build on Node 22
+        run: npm run build
+      - name: Record the Node 22 doctor warning while the DSH packages are present
+        run: |
+          set -euo pipefail
+          node dist/cli.js doctor --json | tee "$RUNNER_TEMP/doctor-node22.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict'
+          import { readFileSync } from 'node:fs'
+          const report = JSON.parse(readFileSync(process.env.RUNNER_TEMP + '/doctor-node22.json', 'utf8'))
+          assert.equal(report.ok, true)
+          assert.equal(report.nodeSupportsDsh, false)
+          assert.equal(report.nodeMinimum, '>=22')
+          assert.equal(report.dshNodeMinimum, '>=24.9.0')
+          assert.ok(report.warnings.some((warning) => warning.includes('>=24.9.0')))
+          assert.equal(report.client, report.runtime)
+          console.log('node22 doctor warning ok')
+          NODE
+      - name: Remove the optional DSH packages
+        run: rm -rf node_modules/@deepseek-ai
+      - name: Verify doctor reports host/no-DSH mode without the DSH packages
+        run: |
+          set -euo pipefail
+          node dist/cli.js doctor --json | tee "$RUNNER_TEMP/doctor-node22-no-dsh.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict'
+          import { readFileSync } from 'node:fs'
+          const report = JSON.parse(readFileSync(process.env.RUNNER_TEMP + '/doctor-node22-no-dsh.json', 'utf8'))
+          assert.equal(report.ok, true)
+          assert.equal(report.dshInstalled, false)
+          assert.equal(report.profile, 'host')
+          assert.equal(report.nodeSupportsDsh, false)
+          assert.ok(report.warnings.some((warning) => warning.includes('optional DSH')))
+          console.log('node22 no-DSH doctor ok')
+          NODE
+      - name: Run DSH-independent tests on Node 22
+        run: |
+          # test/ingestion.test.mjs and test/openapi.test.mjs use `await using`
+          # (Node >= 24 syntax) and are covered by the other matrix jobs.
+          node --test --test-concurrency=2 --test-timeout=120000 \
+            test/console.test.mjs \
+            test/console-http.test.mjs \
+            test/core.test.mjs \
+            test/checkpoint.test.mjs \
+            test/dag.test.mjs \
+            test/durable.test.mjs \
+            test/documents.test.mjs \
+            test/errors.test.mjs \
+            test/governance.test.mjs \
+            test/knowledge.test.mjs \
+            test/layers.test.mjs \
+            test/memory.test.mjs \
+            test/migrate.test.mjs \
+            test/organization.test.mjs \
+            test/public-api.test.mjs \
+            test/retrieval.test.mjs \
+            test/sync.test.mjs \
+            test/sync-batch.test.mjs \
+            test/workflow.test.mjs
+      - name: Verify the root import and host-model smoke on Node 22
+        run: |
+          # Scripted, DeepSeek and OpenAI models execute through the optional DSH
+          # runtime and fail closed with NOT_CONFIGURED without it. Host models
+          # run in-process, so the smoke below uses protocol: 'host'.
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict'
+          const root = await import('./dist/index.js')
+          assert.equal(typeof root.createAgent, 'function')
+          assert.equal(typeof root.tool, 'function')
+          assert.equal(typeof root.z.object, 'function')
+          const lookup = root.tool({
+            name: 'lookup_order',
+            description: 'Read a synthetic order',
+            input: root.z.object({ id: root.z.string() }),
+            output: root.z.object({ status: root.z.string() }),
+            authorize: (principal, args) => principal.tenant === 'local' && args.id === 'A1',
+            execute: ({ id }) => ({ status: 'shipped:' + id }),
+          })
+          let calls = 0
+          const agent = root.createAgent({
+            instructions: 'Answer from the tool receipt.',
+            tools: [lookup],
+            model: {
+              protocol: 'host',
+              name: 'no-dsh-smoke',
+              step: () => (++calls === 1 ? { tool: 'lookup_order', args: { id: 'A1' } } : { text: 'Order A1 shipped.' }),
+            },
+          })
+          const ready = await agent.ready()
+          assert.equal(ready.profile, 'host')
+          assert.deepEqual(ready.tools, ['lookup_order'])
+          const result = await agent.run('Where is order A1?')
+          assert.equal(result.text, 'Order A1 shipped.')
+          assert.deepEqual(result.receipts, ['lookup_order'])
+          assert.equal(calls, 2)
+          console.log('node22 no-dsh smoke ok:', JSON.stringify({ rootExports: Object.keys(root).length, receipts: result.receipts }))
+          NODE

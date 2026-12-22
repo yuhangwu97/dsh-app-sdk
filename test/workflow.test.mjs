@@ -117,3 +117,29 @@ test('invalid parallel specifications fail before execution', () => {
     assert.throws(() => workflow().parallel(tasks), { code: 'INVALID_INPUT' })
   }
 })
+
+test('named steps and durable-only approval behaviour in plain workflows', async () => {
+  const named = workflow()
+    .step('trim', (value) => value.trim())
+    .step('upper', (value) => value.toUpperCase())
+    .step('add', (value) => value + '!', { idempotent: true })
+  assert.equal(await named.run(' hi ', who), 'HI!')
+  assert.equal(await named.run(' there ', who), 'THERE!')
+  for (const make of [
+    () => workflow().step('bad name', () => 1),
+    () => workflow().step('', () => 1),
+    () => workflow().step('ok', 'not a function'),
+    () => workflow().step(42, () => 1),
+  ]) {
+    assert.throws(make, { code: 'INVALID_INPUT' })
+  }
+  const plain = workflow()
+  assert.throws(
+    () => plain.approval('gate', () => true),
+    (error) => {
+      assert.equal(error.code, 'NOT_CONFIGURED')
+      assert.equal(error.hint, 'approval requires workflow({ durable })')
+      return true
+    },
+  )
+})

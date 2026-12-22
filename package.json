@@ -9,7 +9,7 @@
   "type": "module",
   "description": "Open-source framework for enterprise AI agent applications on DeepSeek Harness. Connect existing RAG services, business APIs, Skills, MCP tools and DSH plugins.",
   "engines": {
-    "node": ">=24.9.0"
+    "node": ">=22"
   },
   "files": [
     "dist",

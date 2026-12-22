@@ -5,9 +5,8 @@ import { identity, type Context, type Principal } from '../contracts/principal.j
 import type { CheckpointStore } from '../contracts/storage.js'
 import type { BusinessTool } from '../contracts/tool.js'
 import type { PendingApproval } from '../contracts/client-events.js'
-import { approvalPolicy } from '../runtime/tool.js'
+import { approvalDirectKey, approvalDirectRunId, approvalPolicy } from '../runtime/tool.js'
 import { durableWorkflow } from './durable.js'
-import { legacyPlanTrigger } from './legacy-approval.js'
 
 export type { PendingApproval } from '../contracts/client-events.js'
 
@@ -20,7 +19,7 @@ export interface ApprovalDraft {
 export interface ApprovalRouter {
   receipt?(runId: string, who: Principal, check: Guard): Promise<string | undefined>
   handles(name: string): boolean
-  /** Model-facing planning tool and its private, router-owned write operations. */
+  /** Model-facing planning tool and its private, router-owned write operations. Required with `plan`. */
   planRoute?: { readonly trigger: string; readonly targets: readonly string[] }
   plan?(input: unknown, context: Context): Promise<ApprovalDraft | string>
   submit(draft: ApprovalDraft, check: Guard): Promise<PendingApproval>
@@ -55,8 +54,9 @@ function bindPlan(router: ApprovalRouter | undefined, tools: readonly BusinessTo
   const route = router?.planRoute
   if (!router || (router.plan === undefined && route === undefined)) return
   if (typeof router.plan !== 'function') invalid()
+  // The legacy implicit planner trigger was removed: a plan callback requires an explicit planRoute.
+  if (route === undefined) invalid()
   const plan = router.plan.bind(router)
-  if (route === undefined) return { trigger: legacyPlanTrigger, targets: undefined, plan }
 
   const validName = (value: string) => typeof value === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(value)
   if (!route || !validName(route.trigger) || !Array.isArray(route.targets) || !route.targets.length ||
@@ -81,7 +81,7 @@ export function createToolApprovals({
   for (const tool of inventory) {
     const policy = approvalPolicy(tool)
     if (policy) {
-      if (policy.name !== tool.name) invalid()
+      if (policy.name !== tool.name || typeof policy.required !== 'function') invalid()
       policies.set(tool.name, policy)
     } else if (tool.requiresApproval) invalid()
   }
@@ -209,6 +209,26 @@ export function createToolApprovals({
           await policy.check(owner, input)
           await context.checkAccess?.()
           context.signal.throwIfAborted()
+          // Evaluate the approval predicate on the prepared snapshot before any draft exists.
+          // A suspended gate never re-evaluates it: recovery always executes the approved snapshot.
+          const needsApproval = await policy.required(input)
+          context.signal.throwIfAborted()
+          if (!needsApproval) {
+            // Conditional approval: below the predicate threshold the write executes directly,
+            // without a durable record or suspension, using a deterministic idempotency key.
+            if (!policy.executeDirect) throw new AppError('NOT_CONFIGURED', 'approval')
+            const execution = {
+              ...context,
+              principal: owner,
+              runId: approvalDirectRunId(owner.tenant, name, tool.name, input),
+              idempotencyKey: approvalDirectKey(owner.tenant, name, tool.name, input),
+              checkAccess: async () => { await context.checkAccess?.() },
+            }
+            const output = await policy.executeDirect(input, execution)
+            context.signal.throwIfAborted()
+            completed.add(tool.name)
+            return output
+          }
           // Interrupt the model turn before a receipt, text or any further tool can be produced.
           // Only the outer host scope may persist this draft after rechecking session access.
           draft ??= { owner, input, tool: tool.name }
