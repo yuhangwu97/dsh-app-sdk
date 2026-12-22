@@ -172,7 +172,7 @@ console.log(hits[0].text)
 
 ## 从应用模板开始
 
-已在父项目安装 0.8.0 SDK 后，可用 CLI 创建企业工作台。目标目录必须尚不存在。
+已在父项目安装 SDK，并于 0.12.0 起同时安装 [`@yuhangwu97/dsh-app-studio`](studio-package.md) 后，可用 CLI 创建企业工作台。目标目录必须尚不存在。
 
 ```sh
 npx --no-install dsh-app init enterprise my-service

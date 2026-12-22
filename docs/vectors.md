@@ -10,7 +10,7 @@ Save this example as `search.mjs` and run `node search.mjs` after installing the
 
 ```js
 import { memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
-import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-studio'
 
 const tenant = 'east'
 const admin = { tenant, user: 'lin' }
@@ -89,7 +89,7 @@ This Node.js example uses the host tenant, store and environment. Replace the sa
 Use this factory on the server. Its `info` object is safe to show administrators. Pass `embedding` directly to [postgresKnowledge](postgres.md). First provision the schema and tenant-specific pools in the PostgreSQL guide. Keep writer credentials in the ingestion service and pass a read-only adapter to the application.
 
 ```js
-import { createLibraryVectors } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { createLibraryVectors } from '@yuhangwu97/dsh-app-studio'
 import { postgresKnowledge } from '@yuhangwu97/dsh-app-sdk/postgres'
 
 const { embedding } = createLibraryVectors(vectors)

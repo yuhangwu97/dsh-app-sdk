@@ -176,7 +176,7 @@ If you download the workspace ZIP or an offline TGZ instead of installing from n
 
 ## Start from a template
 
-Once the parent project has the 0.8.0 SDK installed, use the CLI to create an enterprise workbench. Choose a directory that does not yet exist.
+Once the parent project has the SDK and, from `0.12.0`, the [`@yuhangwu97/dsh-app-studio`](studio-package.md) package installed, use the CLI to create an enterprise workbench. Choose a directory that does not yet exist.
 
 ```sh
 npx --no-install dsh-app init enterprise my-service

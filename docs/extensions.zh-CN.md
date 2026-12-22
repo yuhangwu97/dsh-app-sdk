@@ -40,7 +40,7 @@ shasum -a 256 package-lock.json
 
 ```js
 import { npmExtension } from './extensions.mjs'
-import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-studio'
 
 const calculator = npmExtension({
   trust: true,

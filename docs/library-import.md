@@ -20,7 +20,7 @@ Replace an existing policy while retaining its document ID and reader scope. Rev
 
 ## Install parsers
 
-The current [enterprise workspace](studio-deploy.md) includes parser dependencies. For a custom service, install the required peers alongside the SDK. Keep optional native dependencies for the PDF deployment platform. Preserve the relative path of `dist/tooling/console/imports.js` and its dependencies in server bundles.
+The current [enterprise workspace](studio-deploy.md) includes parser dependencies. For a custom service, install the required peers alongside the SDK. Keep optional native dependencies for the PDF deployment platform. Preserve the relative path of `@yuhangwu97/dsh-app-studio`'s `dist/console/imports.js` and its dependencies in server bundles.
 
 ```sh
 npm install --save-exact pdfjs-dist@6.5.438

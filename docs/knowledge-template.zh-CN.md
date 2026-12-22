@@ -13,7 +13,7 @@
 `packStudioTemplate({ name, steps })` 封装已保存的步骤。独立受保护节点生成 `dsh.studio/2`，其他可导出的编排继续使用原 `dsh.studio/1` 格式和摘要规则。`parseStudioTemplate(packet)` 校验结构、编排和摘要，校验失败抛出 `INVALID_INPUT`。
 
 ```js
-import { packStudioTemplate, parseStudioTemplate } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { packStudioTemplate, parseStudioTemplate } from '@yuhangwu97/dsh-app-studio'
 
 const packet = packStudioTemplate({
   name: '政策问答',

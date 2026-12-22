@@ -7,7 +7,7 @@ Both checks are opt-in. Use dedicated accounts, synthetic documents and approved
 `checkDirectory` and `checkExternalKnowledge` accept the individual sections and a cancellation signal. Their results contain only `passed` and numeric `metrics`. A missing field, unexpected field, invalid response, timeout or cancellation fails the check. Validate configuration offline with `directorySchema.safeParse` or `externalKnowledgeSchema.safeParse`. Read only the `success` flag for logging.
 
 ```js
-import { checkDirectory, checkExternalKnowledge } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { checkDirectory, checkExternalKnowledge } from '@yuhangwu97/dsh-app-studio'
 
 // config is loaded by the trusted host. Run each check only in its approved window.
 const directory = await checkDirectory(config.directory, AbortSignal.timeout(130_000))
@@ -112,7 +112,7 @@ Only an explicit HTTP 403 JSON response counts as a denial. Acceptable bodies ar
 Use `diagnoseExternalKnowledge` when your deployment has one configured retrieval provider. Pass `dify` or `ragflow` as `provider` and that provider's section from the configuration above as `config`. Use the deployment-owned service root with a DNS hostname and an HTTPS certificate trusted by the Node.js runtime. The diagnostic validates the input before sending traffic. It uses the same request timeouts, refusal rules and content checks as the dual-provider check. A complete run sends four retrieval requests and may incur provider charges.
 
 ```js
-import { diagnoseExternalKnowledge } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { diagnoseExternalKnowledge } from '@yuhangwu97/dsh-app-studio'
 
 // providerConfig is the selected provider's section from the trusted host configuration.
 const result = await diagnoseExternalKnowledge(
@@ -127,13 +127,13 @@ The CLI reads the same `{ "provider": "dify", "config": ... }` object from a pri
 dsh-app diagnose knowledge --config /secure/knowledge.json --json
 ```
 
-The result contains `scope: 'single-provider'`, the selected `provider`, the `unverifiedProvider`, `passed` and numeric `metrics`. Success requires `reads=3` and `denied=1`. Invalid configuration raises a generic `INVALID_INPUT` error. `externalKnowledgeDiagnosticSchema.safeParse` supports offline validation. Log only its `success` flag. `verifyProduction` requires evidence from both providers to pass its `externalKnowledge` check.
+From `0.12.0`, `dsh-app diagnose` loads the separate [`@yuhangwu97/dsh-app-studio`](studio-package.md) package; install it alongside the core SDK (`npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-studio@0.12.0`). The result contains `scope: 'single-provider'`, the selected `provider`, the `unverifiedProvider`, `passed` and numeric `metrics`. Success requires `reads=3` and `denied=1`. Invalid configuration raises a generic `INVALID_INPUT` error. `externalKnowledgeDiagnosticSchema.safeParse` supports offline validation. Log only its `success` flag. `verifyProduction` requires evidence from both providers to pass its `externalKnowledge` check.
 
 ## 中文说明
 
 - 仅在获准的测试窗口使用专用账号和合成文档。配置放在仓库外的私有文件，避免将密钥、会话和完整错误写入日志。上面的两个 JSON 片段分别提供 `directory` 和 `externalKnowledge` 字段。
 - 由企业认证网关完成 OIDC 登录或 LDAP、AD 联邦认证。宿主提供独立的只读查询接口，按已验证的会话摘要查实时员工状态。确认首次搜索命中后，由管理员在目录中停用专用测试账号。SDK 等待状态变化并用原会话复查，要求明确拒绝且再次确认停用。SDK 不修改目录，也不会自动恢复账号。
 - Dify 和 RAGFlow 各准备两个数据集和两份不同权限的凭据。受限凭据须在拒绝前后都能读取对照文档。核对文档 ID 和预先冻结的段落内容摘要。完整执行共发起八次检索，可能产生费用。若由代理执行授权，报告应注明实际验证的代理边界。应用内的用户权限仍需单独验证。
-- 命令行可运行 `dsh-app diagnose knowledge --config /secure/knowledge.json --json`。私有配置只含 `provider` 和 `config` 两项，使用部署方提供的只读凭据。一次成功诊断会发起四次检索，可能产生费用。失败时进程退出码非零。
-- 只部署一家时，从 `@yuhangwu97/dsh-app-sdk/tooling` 导入 `diagnoseExternalKnowledge`。传入 `{ provider, config }` 和取消信号，`config` 直接取所选平台的配置段。单平台结果通过 `scope` 和 `unverifiedProvider` 标记验收范围。`verifyProduction` 的外部知识库验收仍要求 Dify 和 RAGFlow 均通过。
+- 命令行可运行 `dsh-app diagnose knowledge --config /secure/knowledge.json --json`（0.12.0 起该命令需要安装 [`@yuhangwu97/dsh-app-studio`](studio-package.md)）。私有配置只含 `provider` 和 `config` 两项，使用部署方提供的只读凭据。一次成功诊断会发起四次检索，可能产生费用。失败时进程退出码非零。
+- 只部署一家时，从 `@yuhangwu97/dsh-app-studio` 导入 `diagnoseExternalKnowledge`。传入 `{ provider, config }` 和取消信号，`config` 直接取所选平台的配置段。单平台结果通过 `scope` 和 `unverifiedProvider` 标记验收范围。`verifyProduction` 的外部知识库验收仍要求 Dify 和 RAGFlow 均通过。
 - 本地回环测试只验证协议和失败处理。真实验收还需在目标环境运行并留存脱敏结果、环境版本、目录操作审计与服务端授权记录。

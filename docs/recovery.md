@@ -18,7 +18,7 @@ In the [deployment scaffold](studio-deploy.md), set a top-level `recovery` field
 Keep the existing model, plugin and authorization configuration. In the example, `workflowPool` uses [the tenant's PostgreSQL workflow role](postgres.md#durable-approval). The trusted backend provides `runAgent`, `who` and `authorize`. Publish the `brief` app first. Choose the environment variable name in your host.
 
 ```js
-import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-studio'
 import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
 
 const tenant = 'east'

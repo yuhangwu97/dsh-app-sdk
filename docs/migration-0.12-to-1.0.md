@@ -1,6 +1,6 @@
 # Migrating from 0.12 to 1.0
 
-Version 1.0 keeps the root entrypoint deliberately small: `@yuhangwu97/dsh-app-sdk` exposes **18 runtime values** (plus curated types) for the common single-agent, app, tool, knowledge, orchestration and extension paths. Every other symbol that 0.12 exported from the root now lives on a subpath barrel. Existing 0.12 code keeps working after a mechanical import rewrite, with four behavioral changes to review: `createApp` is now async, `app.generate` takes positional arguments, extensions can be declared in `dsh.extensions.json` and managed with `dsh-app add`, and failures are unified under `DshError` (`AppError` remains an alias).
+Version 1.0 keeps the root entrypoint deliberately small: `@yuhangwu97/dsh-app-sdk` exposes **18 runtime values** (plus curated types) for the common single-agent, app, tool, knowledge, orchestration and extension paths. Every other symbol that 0.12 exported from the root now lives on a core subpath barrel or, for console/enterprise APIs, in the separate package [`@yuhangwu97/dsh-app-studio`](studio-package.md). Existing 0.12 code keeps working after a mechanical import rewrite, with five behavioral changes to review: `createApp` is now async, `app.generate` takes positional arguments, extensions can be declared in `dsh.extensions.json` and managed with `dsh-app add`, failures are unified under `DshError` (`AppError` remains an alias), and Studio is now the separately installed `@yuhangwu97/dsh-app-studio` package with its own CLI requirements (see [Studio package migration](#studio-package-migration)).
 
 See the [README](../README.md), [agent guide](agent-guide.md) and [examples index](../examples/README.md) for the 1.0 usage shape.
 
@@ -46,7 +46,7 @@ Curated types that also stay on the root entrypoint: `AgentEvent`, `AgentGenerat
 
 ## Import mapping
 
-The codemod applies this frozen map automatically. It covers every symbol the 0.12 root entrypoint exported that is not in the 18-symbol root above. Values and type-only symbols are listed separately; both move to the same subpath specifier.
+The codemod applies this frozen map automatically. It covers every symbol the 0.12 root entrypoint exported that is not in the 18-symbol root above. Values and type-only symbols are listed separately; both move to the same package/subpath specifier. Rows whose target is `@yuhangwu97/dsh-app-studio` are the Studio split: those symbols come from the separate Studio package (`0.12.0`), not from core `/tooling`.
 
 ### Runtime values
 
@@ -127,76 +127,76 @@ The codemod applies this frozen map automatically. It covers every symbol the 0.
 | `oauthIntrospection` | `@yuhangwu97/dsh-app-sdk/gateway` |
 | `resolvePreset` | `@yuhangwu97/dsh-app-sdk/gateway` |
 | `stockReplenishment` | `@yuhangwu97/dsh-app-sdk/gateway` |
-| `allowConnectorList` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `billingSchema` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `allowConnectorList` | `@yuhangwu97/dsh-app-studio` |
+| `billingSchema` | `@yuhangwu97/dsh-app-studio` |
 | `callPluginTool` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `checkBilling` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `checkDirectory` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `checkExternalKnowledge` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `checkKnowledgeReadiness` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `checkLiveModel` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `checkBilling` | `@yuhangwu97/dsh-app-studio` |
+| `checkDirectory` | `@yuhangwu97/dsh-app-studio` |
+| `checkExternalKnowledge` | `@yuhangwu97/dsh-app-studio` |
+| `checkKnowledgeReadiness` | `@yuhangwu97/dsh-app-studio` |
+| `checkLiveModel` | `@yuhangwu97/dsh-app-studio` |
 | `checkPluginBatch` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `checkRestore` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `checkSustainedLoad` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `connectorFields` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `createConsoleHandler` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `createEnterpriseConsole` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `createEnterpriseSessions` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `createEnterpriseSso` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `createLibraryVectors` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `createModelCostHandler` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `createModelGateway` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `createModelLedger` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `createMultiTenantConsoleHandler` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `checkRestore` | `@yuhangwu97/dsh-app-studio` |
+| `checkSustainedLoad` | `@yuhangwu97/dsh-app-studio` |
+| `connectorFields` | `@yuhangwu97/dsh-app-studio` |
+| `createConsoleHandler` | `@yuhangwu97/dsh-app-studio` |
+| `createEnterpriseConsole` | `@yuhangwu97/dsh-app-studio` |
+| `createEnterpriseSessions` | `@yuhangwu97/dsh-app-studio` |
+| `createEnterpriseSso` | `@yuhangwu97/dsh-app-studio` |
+| `createLibraryVectors` | `@yuhangwu97/dsh-app-studio` |
+| `createModelCostHandler` | `@yuhangwu97/dsh-app-studio` |
+| `createModelGateway` | `@yuhangwu97/dsh-app-studio` |
+| `createModelLedger` | `@yuhangwu97/dsh-app-studio` |
+| `createMultiTenantConsoleHandler` | `@yuhangwu97/dsh-app-studio` |
 | `createPilotTool` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `createPostgresModelLedger` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `createPublishedAppHandler` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `createSharedEnterpriseSso` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `createStudioBudget` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `createStudioConnectors` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `createStudioQueue` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `createStudioScheduler` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `createPostgresModelLedger` | `@yuhangwu97/dsh-app-studio` |
+| `createPublishedAppHandler` | `@yuhangwu97/dsh-app-studio` |
+| `createSharedEnterpriseSso` | `@yuhangwu97/dsh-app-studio` |
+| `createStudioBudget` | `@yuhangwu97/dsh-app-studio` |
+| `createStudioConnectors` | `@yuhangwu97/dsh-app-studio` |
+| `createStudioQueue` | `@yuhangwu97/dsh-app-studio` |
+| `createStudioScheduler` | `@yuhangwu97/dsh-app-studio` |
 | `defaultCommunityIndex` | `@yuhangwu97/dsh-app-sdk/tooling` |
 | `defaultGithubIndex` | `@yuhangwu97/dsh-app-sdk/tooling` |
 | `describePluginTools` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `designConnector` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `diagnoseExternalKnowledge` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `directorySchema` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `designConnector` | `@yuhangwu97/dsh-app-studio` |
+| `diagnoseExternalKnowledge` | `@yuhangwu97/dsh-app-studio` |
+| `directorySchema` | `@yuhangwu97/dsh-app-studio` |
 | `dshWorksIndex` | `@yuhangwu97/dsh-app-sdk/tooling` |
 | `enterprisePilots` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `enterpriseReportHtml` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `externalKnowledgeDiagnosticSchema` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `externalKnowledgeSchema` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `enterpriseReportHtml` | `@yuhangwu97/dsh-app-studio` |
+| `externalKnowledgeDiagnosticSchema` | `@yuhangwu97/dsh-app-studio` |
+| `externalKnowledgeSchema` | `@yuhangwu97/dsh-app-studio` |
 | `installCommunityPlugin` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `liveModelSchema` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `liveModelSchema` | `@yuhangwu97/dsh-app-studio` |
 | `loadProfilePlugins` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `packStudioTemplate` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `parseEnterpriseReport` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `parseStudioConnectorSettings` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `parseStudioKnowledgeSettings` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `parseStudioTemplate` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `packStudioTemplate` | `@yuhangwu97/dsh-app-studio` |
+| `parseEnterpriseReport` | `@yuhangwu97/dsh-app-studio` |
+| `parseStudioConnectorSettings` | `@yuhangwu97/dsh-app-studio` |
+| `parseStudioKnowledgeSettings` | `@yuhangwu97/dsh-app-studio` |
+| `parseStudioTemplate` | `@yuhangwu97/dsh-app-studio` |
 | `pilotFixture` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `postgresModelLedgerSchema` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `postgresSettlementMigration` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `productionSchema` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `provisionEnterpriseTenant` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `postgresModelLedgerSchema` | `@yuhangwu97/dsh-app-studio` |
+| `postgresSettlementMigration` | `@yuhangwu97/dsh-app-studio` |
+| `productionSchema` | `@yuhangwu97/dsh-app-studio` |
+| `provisionEnterpriseTenant` | `@yuhangwu97/dsh-app-studio` |
 | `restoreCommunityPlugins` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `restoreSchema` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `restoreSchema` | `@yuhangwu97/dsh-app-studio` |
 | `searchCommunityPlugins` | `@yuhangwu97/dsh-app-sdk/tooling` |
 | `searchGithubPlugins` | `@yuhangwu97/dsh-app-sdk/tooling` |
 | `searchPluginDirectory` | `@yuhangwu97/dsh-app-sdk/tooling` |
 | `searchPluginMarket` | `@yuhangwu97/dsh-app-sdk/tooling` |
 | `searchPlugins` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `settlementPeriod` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `signStudioWebhook` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `studioMetrics` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `sustainedLoadSchema` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `verifyEnterprise` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `settlementPeriod` | `@yuhangwu97/dsh-app-studio` |
+| `signStudioWebhook` | `@yuhangwu97/dsh-app-studio` |
+| `studioMetrics` | `@yuhangwu97/dsh-app-studio` |
+| `sustainedLoadSchema` | `@yuhangwu97/dsh-app-studio` |
+| `verifyEnterprise` | `@yuhangwu97/dsh-app-studio` |
 | `verifyPilot` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `verifyProduction` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `verifyStudioWebhook` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `withStudioDispatch` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `wizardRecipe` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `verifyProduction` | `@yuhangwu97/dsh-app-studio` |
+| `verifyStudioWebhook` | `@yuhangwu97/dsh-app-studio` |
+| `withStudioDispatch` | `@yuhangwu97/dsh-app-studio` |
+| `wizardRecipe` | `@yuhangwu97/dsh-app-studio` |
 | `patroniEtcdAuthority` | `@yuhangwu97/dsh-app-sdk/postgres` |
 | `postgresCheckpointStore` | `@yuhangwu97/dsh-app-sdk/postgres` |
 | `postgresConsoleSchema` | `@yuhangwu97/dsh-app-sdk/postgres` |
@@ -345,49 +345,49 @@ The codemod applies this frozen map automatically. It covers every symbol the 0.
 | `TenantConfig` | `@yuhangwu97/dsh-app-sdk/gateway` |
 | `TenantOptions` | `@yuhangwu97/dsh-app-sdk/gateway` |
 | `KnowledgeRegistry` | `@yuhangwu97/dsh-app-sdk/contracts` |
-| `BillingCheck` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `BillingCheck` | `@yuhangwu97/dsh-app-studio` |
 | `CommunityInstallOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
 | `CommunityPluginMatch` | `@yuhangwu97/dsh-app-sdk/tooling` |
 | `CommunitySearchOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `ConsoleAction` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `ConsoleApiKeyAction` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `ConsoleHttpOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `ConsoleMember` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `ConsoleModelAction` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `ConsolePolicy` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `ConsoleSeed` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `ConsoleSubmission` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `DirectoryCheck` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `EnterpriseCheck` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `EnterpriseConsole` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `EnterpriseProvisionOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `EnterpriseReport` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `EnterpriseSession` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `EnterpriseSessionOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `EnterpriseSessionTenant` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `EnterpriseSso` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `EnterpriseSsoOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `EnterpriseVerification` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `EvaluationAction` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `ExternalKnowledgeCheck` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `ExternalKnowledgeDiagnosticInput` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `ExternalKnowledgeDiagnosticResult` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `ConsoleAction` | `@yuhangwu97/dsh-app-studio` |
+| `ConsoleApiKeyAction` | `@yuhangwu97/dsh-app-studio` |
+| `ConsoleHttpOptions` | `@yuhangwu97/dsh-app-studio` |
+| `ConsoleMember` | `@yuhangwu97/dsh-app-studio` |
+| `ConsoleModelAction` | `@yuhangwu97/dsh-app-studio` |
+| `ConsolePolicy` | `@yuhangwu97/dsh-app-studio` |
+| `ConsoleSeed` | `@yuhangwu97/dsh-app-studio` |
+| `ConsoleSubmission` | `@yuhangwu97/dsh-app-studio` |
+| `DirectoryCheck` | `@yuhangwu97/dsh-app-studio` |
+| `EnterpriseCheck` | `@yuhangwu97/dsh-app-studio` |
+| `EnterpriseConsole` | `@yuhangwu97/dsh-app-studio` |
+| `EnterpriseProvisionOptions` | `@yuhangwu97/dsh-app-studio` |
+| `EnterpriseReport` | `@yuhangwu97/dsh-app-studio` |
+| `EnterpriseSession` | `@yuhangwu97/dsh-app-studio` |
+| `EnterpriseSessionOptions` | `@yuhangwu97/dsh-app-studio` |
+| `EnterpriseSessionTenant` | `@yuhangwu97/dsh-app-studio` |
+| `EnterpriseSso` | `@yuhangwu97/dsh-app-studio` |
+| `EnterpriseSsoOptions` | `@yuhangwu97/dsh-app-studio` |
+| `EnterpriseVerification` | `@yuhangwu97/dsh-app-studio` |
+| `EvaluationAction` | `@yuhangwu97/dsh-app-studio` |
+| `ExternalKnowledgeCheck` | `@yuhangwu97/dsh-app-studio` |
+| `ExternalKnowledgeDiagnosticInput` | `@yuhangwu97/dsh-app-studio` |
+| `ExternalKnowledgeDiagnosticResult` | `@yuhangwu97/dsh-app-studio` |
 | `GithubPluginMatch` | `@yuhangwu97/dsh-app-sdk/tooling` |
 | `GithubSearchOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `LibraryInspection` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `LibraryInspectionResult` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `LibraryVectorOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `LiveModelCheck` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `LibraryInspection` | `@yuhangwu97/dsh-app-studio` |
+| `LibraryInspectionResult` | `@yuhangwu97/dsh-app-studio` |
+| `LibraryVectorOptions` | `@yuhangwu97/dsh-app-studio` |
+| `LiveModelCheck` | `@yuhangwu97/dsh-app-studio` |
 | `MarketMatch` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `ModelBill` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `ModelCostScope` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `ModelGatewayOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `ModelGatewayRoute` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `ModelLedger` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `ModelLedgerRow` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `ModelManagementOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `MultiTenantConsoleHttpOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `ObservationJournalConfig` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `ModelBill` | `@yuhangwu97/dsh-app-studio` |
+| `ModelCostScope` | `@yuhangwu97/dsh-app-studio` |
+| `ModelGatewayOptions` | `@yuhangwu97/dsh-app-studio` |
+| `ModelGatewayRoute` | `@yuhangwu97/dsh-app-studio` |
+| `ModelLedger` | `@yuhangwu97/dsh-app-studio` |
+| `ModelLedgerRow` | `@yuhangwu97/dsh-app-studio` |
+| `ModelManagementOptions` | `@yuhangwu97/dsh-app-studio` |
+| `MultiTenantConsoleHttpOptions` | `@yuhangwu97/dsh-app-studio` |
+| `ObservationJournalConfig` | `@yuhangwu97/dsh-app-studio` |
 | `PilotOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
 | `PluginBatchEntry` | `@yuhangwu97/dsh-app-sdk/tooling` |
 | `PluginBatchOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
@@ -395,37 +395,37 @@ The codemod applies this frozen map automatically. It covers every symbol the 0.
 | `PluginCallOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
 | `PluginDirectoryOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
 | `PluginToolInfo` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `PostgresSettlement` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `ProductionConfig` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `ProductionOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `PublishedAppHttpOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `SharedEnterpriseSso` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `SharedSsoOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `StudioBudgetConfig` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `StudioBudgetRef` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `StudioBudgetSummary` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `StudioConnectorBinding` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `StudioConnectorListing` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `StudioContext` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `StudioDispatchProvider` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `StudioExtension` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `StudioInvocation` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `StudioMetricsQuery` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `StudioOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `StudioPlugin` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `StudioPreview` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `StudioProvider` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `StudioQueue` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `StudioQueueCommand` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `StudioQueueConfig` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `StudioQueueOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `StudioScheduleCommand` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `StudioScheduler` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `StudioSchedulerOptions` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `StudioStep` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `StudioTemplate` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `StudioWebhookHeaders` | `@yuhangwu97/dsh-app-sdk/tooling` |
-| `StudioWebhooks` | `@yuhangwu97/dsh-app-sdk/tooling` |
+| `PostgresSettlement` | `@yuhangwu97/dsh-app-studio` |
+| `ProductionConfig` | `@yuhangwu97/dsh-app-studio` |
+| `ProductionOptions` | `@yuhangwu97/dsh-app-studio` |
+| `PublishedAppHttpOptions` | `@yuhangwu97/dsh-app-studio` |
+| `SharedEnterpriseSso` | `@yuhangwu97/dsh-app-studio` |
+| `SharedSsoOptions` | `@yuhangwu97/dsh-app-studio` |
+| `StudioBudgetConfig` | `@yuhangwu97/dsh-app-studio` |
+| `StudioBudgetRef` | `@yuhangwu97/dsh-app-studio` |
+| `StudioBudgetSummary` | `@yuhangwu97/dsh-app-studio` |
+| `StudioConnectorBinding` | `@yuhangwu97/dsh-app-studio` |
+| `StudioConnectorListing` | `@yuhangwu97/dsh-app-studio` |
+| `StudioContext` | `@yuhangwu97/dsh-app-studio` |
+| `StudioDispatchProvider` | `@yuhangwu97/dsh-app-studio` |
+| `StudioExtension` | `@yuhangwu97/dsh-app-studio` |
+| `StudioInvocation` | `@yuhangwu97/dsh-app-studio` |
+| `StudioMetricsQuery` | `@yuhangwu97/dsh-app-studio` |
+| `StudioOptions` | `@yuhangwu97/dsh-app-studio` |
+| `StudioPlugin` | `@yuhangwu97/dsh-app-studio` |
+| `StudioPreview` | `@yuhangwu97/dsh-app-studio` |
+| `StudioProvider` | `@yuhangwu97/dsh-app-studio` |
+| `StudioQueue` | `@yuhangwu97/dsh-app-studio` |
+| `StudioQueueCommand` | `@yuhangwu97/dsh-app-studio` |
+| `StudioQueueConfig` | `@yuhangwu97/dsh-app-studio` |
+| `StudioQueueOptions` | `@yuhangwu97/dsh-app-studio` |
+| `StudioScheduleCommand` | `@yuhangwu97/dsh-app-studio` |
+| `StudioScheduler` | `@yuhangwu97/dsh-app-studio` |
+| `StudioSchedulerOptions` | `@yuhangwu97/dsh-app-studio` |
+| `StudioStep` | `@yuhangwu97/dsh-app-studio` |
+| `StudioTemplate` | `@yuhangwu97/dsh-app-studio` |
+| `StudioWebhookHeaders` | `@yuhangwu97/dsh-app-studio` |
+| `StudioWebhooks` | `@yuhangwu97/dsh-app-studio` |
 | `EmbeddingModel` | `@yuhangwu97/dsh-app-sdk/postgres` |
 | `PatroniEtcdOptions` | `@yuhangwu97/dsh-app-sdk/postgres` |
 | `PostgresCheckpointStore` | `@yuhangwu97/dsh-app-sdk/postgres` |
@@ -451,11 +451,21 @@ import { postgresKnowledge } from '@yuhangwu97/dsh-app-sdk/postgres'
 import { searchPlugins } from '@yuhangwu97/dsh-app-sdk/tooling'
 ```
 
-The other declared subpaths remain available for direct use: `/app`, `/client`, `/testing`, `/native`, `/vercel`.
+The other declared subpaths remain available for direct use: `/app`, `/client`, `/testing`, `/native`, `/vercel`. Core also exports `./package.json` and `./internal/*.js`; `internal` is a sibling-package bridge for Studio and is not public API.
+
+Studio symbols (console and enterprise APIs) move to the separate Studio package, whether 0.12 code imported them from the root or from `/tooling`:
+
+```ts
+// 0.12 (root or /tooling)
+import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-sdk/tooling'
+// 0.12.0+
+import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-studio'
+```
 
 ### Removed from the root entrypoint
 
-- **Tooling** (console, enterprise verification, pilots, plugin catalog/directory/community/GitHub search/install, call/batch, templates): use `@yuhangwu97/dsh-app-sdk/tooling`.
+- **Studio** (admin console handlers and `createEnterpriseConsole`, publishing, connector design and releases, model gateway/budgets/ledgers, queues/schedules/webhooks, enterprise and production verifiers, Studio templates): use `@yuhangwu97/dsh-app-studio` (separate package since `0.12.0`; see [Studio package migration](#studio-package-migration)).
+- **Core tooling** (pilots, plugin catalog/directory/community/GitHub search/install, `callPluginTool`, batch validation, local debugger, `add`/`migrate` helpers): use `@yuhangwu97/dsh-app-sdk/tooling`.
 - **PostgreSQL adapters** (`postgresKnowledge`, `postgresCheckpointStore`, `postgresSchema`, `postgresKeywordIndex`, `postgresHaPool`, `postgresHaSchema`, `postgresPatroniSchema`, `postgresConsoleSchema`, `patroniEtcdAuthority`, and their types): use `@yuhangwu97/dsh-app-sdk/postgres`. `@yuhangwu97/dsh-app-sdk/knowledge` also re-exports the knowledge-side PostgreSQL adapter.
 - Everything in the mapping tables above is gone from the root: importing it from `@yuhangwu97/dsh-app-sdk` fails type-checking and is `undefined` at runtime.
 
@@ -546,6 +556,45 @@ try {
 
 `@yuhangwu97/dsh-app-sdk/testing` keeps `scripted` and `frames` and adds an offline toolkit. `cassetteModel(file, options)` returns a host model that replays a recorded JSON cassette by default (`mode: 'replay'`); record once with `{ mode: 'record', upstream }` (a host model or step function) or `recordModel(file, upstream)`, then replay offline with `replayModel(file)`. Cassettes store only model outputs (`{ version: 1, steps: [{ text } | { tool, args }] }`, at most 1 MiB) and replay steps in order without re-validating prompts or tools, so assert receipts with `expectToolCall(name)(result)` (throws `MISSING_RECEIPT` when the tool did not run). `dsh-app test [pattern] [--json]` discovers `**/*.agent.test.{mjs,js,ts}` and runs them with Node's test runner without model keys or network. See [Testing](testing.md) for the cassette format, modes, options and limitations.
 
+## Studio package migration
+
+Starting with `0.12.0`, Studio is a separate package, [`@yuhangwu97/dsh-app-studio`](studio-package.md), released at the same version as the core SDK (`0.12.0`). The core SDK is now a small runtime library and keeps **18 root runtime exports** (unchanged by the split; `DshError` was added earlier in `0.12.0`). Console and enterprise APIs that 0.12 exported from the root or from `@yuhangwu97/dsh-app-sdk/tooling` now come from the Studio package root.
+
+### Install
+
+```sh
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 @yuhangwu97/dsh-app-studio@0.12.0
+```
+
+`0.12.0` is a release candidate on `feat/v1.0-foundation` and is not published on npm yet; npm `latest` remains `0.11.0` (where Studio shipped inside the core package). From a source checkout, `npm ci --ignore-scripts && npm run build` builds both packages. Studio declares an exact `@yuhangwu97/dsh-app-sdk@0.12.0` dependency.
+
+### Import changes
+
+| Area (formerly `@yuhangwu97/dsh-app-sdk/tooling` or the 0.12 root) | 0.12.0+ package | Representative symbols |
+| --- | --- | --- |
+| Console, tenants and publishing | `@yuhangwu97/dsh-app-studio` | `createEnterpriseConsole`, `createConsoleHandler`, `createMultiTenantConsoleHandler`, `createPublishedAppHandler`, `startConsoleDemo`, `provisionEnterpriseTenant`, `createEnterpriseSessions`, `createEnterpriseSso`, `createSharedEnterpriseSso` |
+| Connector design/releases, libraries and templates | `@yuhangwu97/dsh-app-studio` | `createStudioConnectors`, `designConnector`, `parseStudioConnectorSettings`, `parseStudioKnowledgeSettings`, `createLibraryVectors`, `packStudioTemplate`, `parseStudioTemplate` |
+| Model gateway, budgets and ledgers | `@yuhangwu97/dsh-app-studio` | `createModelGateway`, `createStudioBudget`, `withStudioDispatch`, `createModelLedger`, `createPostgresModelLedger`, `createModelCostHandler`, `createSupplierStatement`, `postgresModelLedgerSchema`, `postgresSettlementMigration` |
+| Queues, schedules, webhooks and operations | `@yuhangwu97/dsh-app-studio` | `createStudioQueue`, `createStudioScheduler`, `signStudioWebhook`, `verifyStudioWebhook`, `studioMetrics` |
+| Enterprise and production verification | `@yuhangwu97/dsh-app-studio` | `verifyEnterprise`, `verifyProduction`, `enterpriseReportHtml`, `parseEnterpriseReport`, `checkKnowledgeReadiness`, `diagnoseExternalKnowledge`, `checkDirectory`, `checkExternalKnowledge`, `checkLiveModel`, `checkBilling`, `checkRestore`, `checkSustainedLoad`, `restoreSchema`, `sustainedLoadSchema`, `productionSchema` |
+| Core tooling (stays in core) | `@yuhangwu97/dsh-app-sdk/tooling` | `searchPlugins`, `loadProfilePlugins`, `searchPluginMarket`, `searchCommunityPlugins`, `searchGithubPlugins`, `searchPluginDirectory`, `installCommunityPlugin`, `restoreCommunityPlugins`, `callPluginTool`, `describePluginTools`, `checkPluginBatch`, `enterprisePilots`, `verifyPilot`, `createPilotTool`, `startAppDebugger`, `addSkillCommand`, `addMcpCommand`, `migrateCommand` |
+
+- The full per-symbol list is the two mapping tables above: the 52 runtime-value rows and 68 type rows whose target is `@yuhangwu97/dsh-app-studio` move to Studio; rows targeting `@yuhangwu97/dsh-app-sdk/tooling` (core plugins, pilots and debug helpers) stay in core. The authoritative list is `studio/src/index.ts`.
+- Type-only symbols follow the same package: `ConsoleHttpOptions`, `EnterpriseConsole`, `EnterpriseReport`, `EnterpriseVerification`, `ModelGatewayOptions`, `StudioQueue`, `StudioWebhookHeaders` and the other Studio types are exported from `@yuhangwu97/dsh-app-studio`.
+- Core subpaths keep their meaning. Core also exports `./package.json` and `./internal/*.js`; **`@yuhangwu97/dsh-app-sdk/internal/*.js` is a sibling-package bridge used by Studio's compiled imports, not public API**, and may change without notice. Studio exports only its root (`.`) and `./package.json`.
+
+### CLI commands
+
+`dsh-app` remains in the core package. `console`, `verify --enterprise`, `verify --production`, `diagnose knowledge|knowledge-access` and `init enterprise` dynamically load `@yuhangwu97/dsh-app-studio` and fail with `NOT_CONFIGURED`: `<command> requires @yuhangwu97/dsh-app-studio. Install the Studio package: npm install @yuhangwu97/dsh-app-studio` (or `requires @yuhangwu97/dsh-app-studio@0.12.0 or newer` when the installed package lacks the symbol). Other commands (`doctor`, `dev`, `test`, `migrate`, `add ...`, `plugins ...`, `pilot`, `init office|...`) need only the core package. `dsh-app init enterprise` also needs Studio's `enterprise-web` assets and writes a generated project that depends on a local Studio archive (`file:./dsh-app-studio-0.12.0.tgz`). See [Studio package](studio-package.md#cli-commands-that-require-studio).
+
+### Codemod (`dsh-app migrate`)
+
+`dsh-app migrate` maps Studio symbols to `@yuhangwu97/dsh-app-studio`: a 0.12 root import containing Studio symbols is split into a core root import plus a Studio package import, and a core `/tooling` import containing Studio symbols is repointed to `@yuhangwu97/dsh-app-studio` (mixed imports are split: core `/tooling` symbols stay on `@yuhangwu97/dsh-app-sdk/tooling`, Studio symbols move to Studio). Core root imports and core `/tooling` symbols are otherwise unchanged. Review the generated imports and build; for namespace imports, `require` or other unsupported forms, update them manually (see [Known limitations](#known-limitations-rewrite-manually)).
+
+### Core package contents
+
+The published core tarball is slimmed: it ships `dist`, `examples/templates`, `examples/plugins.json`, `examples/community-plugins.json`, `examples/dsh-plugins.json`, `examples/course.mjs`, `README.md`, `LICENSE` and `llms.txt`. `docs/`, `apps/`, other `examples/` and `skills/` are no longer in the npm package; they live in the [GitHub repository](https://github.com/yuhangwu97/dsh-app-sdk) and on the [documentation site](https://yuhangwu97.github.io/dsh-app-sdk/en/). README and `llms.txt` links use absolute GitHub URLs so they work from npm. The Studio package ships `dist`, `console`, `enterprise-web`, `README.md` and `LICENSE`.
+
 ## Codemod reference
 
 ```sh
@@ -576,7 +625,7 @@ dsh-app migrate [dir] [--write] [--await]
 
 - Static named imports: `import { a, b as c } from '@yuhangwu97/dsh-app-sdk'` splits by target subpath, preserving aliases, inline `type` specifiers (`import { type X, Y }`), and `import type { ... }` statements.
 - Re-exports: `export { a, b } from '@yuhangwu97/dsh-app-sdk'` and `export type { ... }` are split the same way.
-- Root-kept symbols (the 18 runtime values and curated types) stay in the root import; symbols already imported from a subpath are untouched; a second run reports `changed: []`.
+- Root-kept symbols (the 18 runtime values and curated types) stay in the root import; Studio symbols (console/enterprise APIs) move to `@yuhangwu97/dsh-app-studio`, both from root imports and from `@yuhangwu97/dsh-app-sdk/tooling` imports (mixed imports are split; core `/tooling` symbols stay); symbols already imported from other subpaths are untouched; a second run reports `changed: []`.
 - `--await` transformations in files that import `createApp` from the SDK root (or `/gateway` or `/app`).
 
 ### Limits and safety
@@ -587,9 +636,9 @@ dsh-app migrate [dir] [--write] [--await]
 
 ### Known limitations (rewrite manually)
 
-- Namespace imports (`import * as sdk from '@yuhangwu97/dsh-app-sdk'`), default imports, and dynamic `import('@yuhangwu97/dsh-app-sdk')` are left unchanged.
-- `export * from '@yuhangwu97/dsh-app-sdk'` is left unchanged.
-- CommonJS `require('@yuhangwu97/dsh-app-sdk')` is not rewritten.
+- Namespace imports (`import * as sdk from '@yuhangwu97/dsh-app-sdk'` or `.../tooling`), default imports, and dynamic `import('@yuhangwu97/dsh-app-sdk')` are left unchanged.
+- `export * from '@yuhangwu97/dsh-app-sdk'` and `export * from '@yuhangwu97/dsh-app-sdk/tooling'` are left unchanged.
+- CommonJS `require('@yuhangwu97/dsh-app-sdk')` and `require('@yuhangwu97/dsh-app-sdk/tooling')` are not rewritten.
 - Aliased `createApp` imports (`createApp as makeApp`) are not awaited automatically; add `await` where needed.
 - Calls passed directly to `assert.rejects(...)` / `assert.throws(...)`, chained with `.then` / `.catch` / `.finally`, or inside non-`async` arrow bodies are left unchanged (they already handle the promise or cannot contain `await`). Calls inside other non-`async` functions are not made valid by `--await`; mark the enclosing function `async` or move the call to module top level.
 - `.d.ts` files and files over 1 MiB are skipped; migrate generated declarations by rebuilding and update oversized files by hand.
@@ -603,6 +652,7 @@ dsh-app migrate [dir] [--write] [--await]
 4. Update `app.generate({ ... })` call sites to `app.generate(session, input, { output })`.
 5. Move skill/MCP/plugin configuration to `dsh.extensions.json` (or pass programmatic `ExtensionOptions`) and load it with `extensions: ...`.
 6. Review error handling: `AppError` remains valid as an alias of `DshError`; surface `hint`/`docUrl`/`retryable`/`status` and branch on `code` (see [Errors](errors.md)).
-7. Run `dsh-app test` (or your test suite); add a focused test for each edited integration, using `cassetteModel`/`expectToolCall` where a real model step is needed offline (see [Testing](testing.md)).
+7. Install `@yuhangwu97/dsh-app-studio` alongside the core SDK if the project imports console/enterprise APIs or runs `dsh-app console`, `verify --enterprise`, `verify --production`, `diagnose knowledge*` or `init enterprise`; confirm those imports come from `@yuhangwu97/dsh-app-studio` and not `@yuhangwu97/dsh-app-sdk/tooling` (see [Studio package](studio-package.md)).
+8. Run `dsh-app test` (or your test suite); add a focused test for each edited integration, using `cassetteModel`/`expectToolCall` where a real model step is needed offline (see [Testing](testing.md)).
 
 If you use `import * as sdk` or `require`, the mapping tables above give the exact subpath for each symbol.

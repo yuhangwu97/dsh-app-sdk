@@ -18,9 +18,11 @@ The API differs between the published release and this branch (`feat/v1.0-founda
 | Target | How to detect | What is available |
 | --- | --- | --- |
 | npm `0.11.0` (current published release) | `package.json` pins `@yuhangwu97/dsh-app-sdk@0.11.0` or the project installs from npm | `createAgent` with object `model`; `agent.run(input, who, signal?)` requires `who`; `createApp`; approvals; `loadExtensions`; `dsh-app plugins install` |
-| This branch (`feat/v1.0-foundation`), version `0.12.0` release candidate (not yet on npm) | Project builds a source checkout of this branch | Additional `createAgent` DX: `instructions`, `model: 'deepseek'` / `'deepseek-<name>'`, optional `who` in `run`, `agent.stream()`, `agent.generate()`; async unified `createApp` with positional `app.generate(session, input, { output })`; `dsh.extensions.json` and `dsh-app add skill|mcp|plugin`; `dsh-app migrate` codemod; unified `DshError` ([Errors](../../docs/errors.md)); cassette testing toolkit and `dsh-app test` ([Testing](../../docs/testing.md)); 18-runtime-export root entry (everything else on subpaths; see [migration guide](../../docs/migration-0.12-to-1.0.md)) |
+| This branch (`feat/v1.0-foundation`), version `0.12.0` release candidate (not yet on npm) | Project builds a source checkout of this branch | Additional `createAgent` DX: `instructions`, `model: 'deepseek'` / `'deepseek-<name>'`, optional `who` in `run`, `agent.stream()`, `agent.generate()`; async unified `createApp` with positional `app.generate(session, input, { output })`; `dsh.extensions.json` and `dsh-app add skill|mcp|plugin`; `dsh-app migrate` codemod; unified `DshError` ([Errors](../../docs/errors.md)); cassette testing toolkit and `dsh-app test` ([Testing](../../docs/testing.md)); 18-runtime-export root entry (everything else on subpaths; see [migration guide](../../docs/migration-0.12-to-1.0.md)); Studio split into the separate `@yuhangwu97/dsh-app-studio` package ([Studio package](../../docs/studio-package.md)) |
 
-Do not mix APIs: `instructions`, string `model`, `agent.stream()`, `agent.generate()`, async `createApp`, positional `app.generate(session, input, { output })`, `dsh-app add skill|mcp|test`, `DshError`, `cassetteModel`/`expectToolCall` and the 18-symbol root entry do not exist on npm `0.11.0`. Never present 0.12.0-only features as published. For source builds, use `node dist/cli.js ...` after `npm ci --ignore-scripts && npm run build:core`.
+From `0.12.0`, console and enterprise APIs are exported from the **Studio package** `@yuhangwu97/dsh-app-studio` (admin console, connector design/releases, model gateway/ledgers, queues/schedules/webhooks, enterprise/production verifiers), not from core `/tooling`. Core `/tooling` keeps plugin catalog/search/install/call, pilots, the local debugger and `add`/`migrate`/`test` helpers. `dsh-app console`, `verify --enterprise`, `verify --production`, `diagnose knowledge*` and `init enterprise` require Studio installed alongside the core SDK; otherwise they fail with `NOT_CONFIGURED` and `Install the Studio package: npm install @yuhangwu97/dsh-app-studio`. `@yuhangwu97/dsh-app-sdk/internal/*.js` is a sibling-only bridge for Studio and not public API.
+
+Do not mix APIs: `instructions`, string `model`, `agent.stream()`, `agent.generate()`, async `createApp`, positional `app.generate(session, input, { output })`, `dsh-app add skill|mcp|test`, `DshError`, `cassetteModel`/`expectToolCall`, the 18-symbol root entry and the separate `@yuhangwu97/dsh-app-studio` package do not exist on npm `0.11.0`. On 0.12.0+, never import Studio symbols from core `/tooling`; use `@yuhangwu97/dsh-app-studio`. Never present 0.12.0-only features as published. For source builds, use `node dist/cli.js ...` after `npm ci --ignore-scripts && npm run build:core`.
 
 ## Choose the entry point
 
@@ -29,6 +31,7 @@ Do not mix APIs: `instructions`, string `model`, `agent.stream()`, `agent.genera
 3. **Multi-tenant server** (host authentication, quotas, audit, operation grants) → `createTenantGateway` + `createHttpHandler` from `@yuhangwu97/dsh-app-sdk/gateway`, or `createApp` with `authenticate`.
 4. **Reviewed extensions** → `loadExtensions` / `createAgent({ extensions: './dsh.extensions.json' })` (Skills, DSH plugins, approved manifests, MCP tools); install or register them with `dsh-app add skill|mcp|plugin` first.
 5. **Orchestration** → `workflow()` and `createAgentTeam()` from root; `dag()`, `durableWorkflow()`, `approvalCheckpoint()` from `/orchestration`; `memoryCheckpointStore` from root.
+6. **Admin console, connector design, model gateway/ledger, queues/schedules/webhooks, enterprise/production verifiers** → `@yuhangwu97/dsh-app-studio` root (`createEnterpriseConsole`, `createConsoleHandler`, `createModelGateway`, `createStudioBudget`, `verifyEnterprise`, `verifyProduction`, ...). Install it alongside the core SDK (`npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-studio@0.12.0` for 0.12.0).
 
 Never use `createAgent` for multi-tenant or hosted HTTP servers. On this branch the root entry exposes 18 runtime values only (plus curated types): never import tooling, PostgreSQL, gateway, connector, governance, orchestration extras or runtime loaders from the root. Use the documented subpaths (`/runtime`, `/orchestration`, `/knowledge`, `/connectors`, `/governance`, `/gateway`, `/tooling`, `/postgres`, `/contracts`, `/app`, `/client`, `/testing`), or run `dsh-app migrate [dir] [--write] [--await]` to rewrite 0.12 imports ([migration guide](../../docs/migration-0.12-to-1.0.md)).
 
@@ -45,7 +48,7 @@ npm install --ignore-scripts
 npm start -- purchase
 ```
 
-Other templates: `office`, `hr`, `finance`, `inventory`, `procurement`, `sales`, `service`, `replenishment`, `enterprise`, `web`, `returns`, `general`, `knowledge`, `support`, `approval`. See [the template guide](../../examples/templates/README.md). For a standalone local debug loop in an existing project:
+Other templates: `office`, `hr`, `finance`, `inventory`, `procurement`, `sales`, `service`, `replenishment`, `enterprise`, `web`, `returns`, `general`, `knowledge`, `support`, `approval`. `init enterprise` requires `@yuhangwu97/dsh-app-studio` installed (0.12.0+); without it the CLI fails with `NOT_CONFIGURED` and the Studio install hint. See [the template guide](../../examples/templates/README.md) and [Studio package](../../docs/studio-package.md). For a standalone local debug loop in an existing project:
 
 ```sh
 npm install --save-exact @yuhangwu97/dsh-app-sdk@0.11.0
@@ -156,7 +159,7 @@ const result = await agent.run('Where is order A41?', { tenant: 'shop', user: 'l
 
 - `scripted` steps return text or `{ tool, args }`; assert on `result.text`, `result.receipts`, `result.executedTools`.
 - For real-model flows, record concrete host-model steps once with `cassetteModel(file, options)` and replay them offline; `expectToolCall('tool_name')` asserts that a tool receipt exists (check the actual return shape in [Testing](../../docs/testing.md)). `dsh-app test [pattern] [--json]` discovers `**/*.agent.test.{mjs,js,ts}` and runs them with Node's test runner without network or model keys.
-- Build the package before importing it in examples/tests (`npm run build:core`). Run tests with `node --test test/<name>.test.mjs` or `dsh-app test`.
+- Build before importing in examples/tests (`npm run build` builds core, Studio and the workbench; `npm run build:core` for core only). Run tests with `node --test test/<name>.test.mjs` or `dsh-app test`.
 - Use `app.generate(session, input, { output: z.object(...) })` (positional, on this branch) or `agent.generate(input, { output })` for typed output; handle `INVALID_OUTPUT` and never retry after tools ran.
 - Only run live provider tests with explicit approval, synthetic data and a server-side key; they may incur charges.
 
@@ -173,14 +176,14 @@ const result = await agent.run('Where is order A41?', { tenant: 'shop', user: 'l
 
 - `dsh-app doctor`
 - `dsh-app test` for offline `**/*.agent.test.{mjs,js,ts}` suites; `dsh-app test --json` for a machine-readable summary
-- `npm run build:core`, `npm run check:layers` and `npm run audit:surface` (in the SDK source checkout)
-- `dsh-app migrate .` (dry run) / `dsh-app migrate . --write --await` when upgrading a 0.12 project; review changed files and compile
+- `npm run build` (or `npm run build:core`), `npm run check:layers` and `npm run audit:surface` (in the SDK source checkout)
+- `dsh-app migrate .` (dry run) / `dsh-app migrate . --write --await` when upgrading a 0.12 project (maps Studio symbols from root and `/tooling` imports to `@yuhangwu97/dsh-app-studio`, splitting mixed imports; core `/tooling` symbols stay); review changed files and compile
 - `node examples/<name>.mjs` from the SDK root; see [examples/README.md](../../examples/README.md) for offline examples
 - `node --test test/<name>.test.mjs`
 
 ## References
 
 - [llms.txt](../../llms.txt) · [Agent guide](../../docs/agent-guide.md) · [README](../../README.md) · [Migration 0.12 → 1.0](../../docs/migration-0.12-to-1.0.md) · [Examples index](../../examples/README.md)
-- [Errors and `DshError`](../../docs/errors.md) · [Testing toolkit and `dsh-app test`](../../docs/testing.md)
+- [Errors and `DshError`](../../docs/errors.md) · [Testing toolkit and `dsh-app test`](../../docs/testing.md) · [Studio package](../../docs/studio-package.md) · [Studio guide](../../docs/studio.md) · [Enterprise verification](../../docs/verification.md)
 - [Agent and tool API](../../docs/agent-api.md) · [Composed apps](../../docs/composed-app.en.md) · [Tool approval](../../docs/tool-approval.en.md) · [Knowledge API](../../docs/knowledge-api.md) · [DSH plugins](../../docs/dsh.md) · [Community plugins](../../docs/community.md) · [Skills](../../docs/skills.md)
 - [Security policy](../../SECURITY.md) · [Contributing](../../CONTRIBUTING.md)

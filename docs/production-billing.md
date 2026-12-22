@@ -56,7 +56,7 @@ A private configuration file can include the following `billing` section. The ex
 Use the application's private usage store keyed by request ID. This example requires a snapshot that has no provider bills applied yet. Review held or interrupted requests before attempting a final reconciliation. An unknown amount stays `null` and fails verification.
 
 ```js
-import { checkBilling } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { checkBilling } from '@yuhangwu97/dsh-app-studio'
 
 const snapshot = await budget.snapshot()
 const ledger = {

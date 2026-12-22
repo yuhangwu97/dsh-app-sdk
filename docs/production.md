@@ -2,11 +2,11 @@
 
 [管理控制台](console.md) · [自定义验收](verification.md) · [CLI 和模型测试](../test/production.test.mjs)
 
-Use Node.js 24.9+ with [`@yuhangwu97/dsh-app-sdk@0.8.0`](distribution.md). Run the strict gate without credentials first. The strict gate exits with code 1 until all eight local checks and six target checks pass. Only include sections approved for this run. A paid model and a load test each require an explicit switch. Never put the configuration in a browser, a repository or CI logs.
+Use Node.js 24.9+ with [`@yuhangwu97/dsh-app-sdk@0.8.0`](distribution.md). From `0.12.0`, `verify --production` loads the separate [`@yuhangwu97/dsh-app-studio`](studio-package.md) package (install `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-studio@0.12.0`); the CLI prints a `NOT_CONFIGURED` install hint when it is missing. Run the strict gate without credentials first. The strict gate exits with code 1 until all eight local checks and six target checks pass. Only include sections approved for this run. A paid model and a load test each require an explicit switch. Never put the configuration in a browser, a repository or CI logs.
 
 ## 先看缺口
 
-[从 npm 安装 `@yuhangwu97/dsh-app-sdk@0.8.0`](distribution.md#中文说明)后，在业务项目目录中运行 `npx --no-install dsh-app verify --production --json --output checks-01`。下文其他命令中的 `node dist/cli.js` 也可换成 `npx --no-install dsh-app`。
+[从 npm 安装 `@yuhangwu97/dsh-app-sdk@0.8.0`](distribution.md#中文说明)后，在业务项目目录中运行 `npx --no-install dsh-app verify --production --json --output checks-01`（0.12.0 起该命令还需要安装 [`@yuhangwu97/dsh-app-studio`](studio-package.md)）。下文其他命令中的 `node dist/cli.js` 也可换成 `npx --no-install dsh-app`。
 
 若选择从 `v0.8.0` 源码运行，在仓库根目录执行以下命令。
 
@@ -62,7 +62,7 @@ node dist/cli.js verify --production --config "$HOME/.config/dsh/full.json" --al
 ## SDK
 
 ```js
-import { productionSchema, verifyProduction } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { productionSchema, verifyProduction } from '@yuhangwu97/dsh-app-studio'
 
 if (!productionSchema.safeParse(config).success) throw Error('Invalid configuration')
 const report = await verifyProduction(config, { signal, allowPaid: false, allowLoad: false })

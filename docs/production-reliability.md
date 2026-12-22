@@ -98,7 +98,7 @@ These opt-in checks require trusted HTTPS gateways and synthetic tenant data. Re
 ## SDK 调用
 
 ```js
-import { checkRestore, checkSustainedLoad } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { checkRestore, checkSustainedLoad } from '@yuhangwu97/dsh-app-studio'
 
 // config comes from the trusted operator's private file.
 const restore = await checkRestore(config.restore, AbortSignal.timeout(60000))

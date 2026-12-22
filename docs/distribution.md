@@ -6,7 +6,7 @@
 
 For a browser frontend with an existing gateway, install the [standalone client](light-client.en.md) with `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.8.0/yuhangwu97-dsh-app-client-0.8.0.tgz`.
 
-For the server, use Node.js 24.9+ in an existing npm project. The pinned install includes the [local debugger](dev-tools.en.md), [chat components](chat-ui.en.md) and [background scheduler](app-worker.en.md). Run the debugger to inspect a synthetic order without a model key.
+For the server, use Node.js 24.9+ in an existing npm project. The pinned install includes the [local debugger](dev-tools.en.md), [chat components](chat-ui.en.md) and [background scheduler](app-worker.en.md). Run the debugger to inspect a synthetic order without a model key. From `0.12.0`, the core npm package no longer ships the Studio console or enterprise workbench assets; install [`@yuhangwu97/dsh-app-studio`](studio-package.md) alongside the core SDK for `dsh-app console`, `verify --enterprise|--production`, `diagnose knowledge*` and `init enterprise`.
 
 ```sh
 npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.8.0
@@ -15,11 +15,14 @@ npx --no-install dsh-app dev
 
 For the [office agent](business.en.md), run `npx --no-install dsh-app init office travel-agent`. The project includes the matching SDK and a local demo.
 
-To scaffold the enterprise workbench directly from the npm package, run the following command.
+To scaffold the enterprise workbench, install the Studio package at the same version (`0.12.0` is a release candidate, not yet on npm; see [Studio package](studio-package.md)) and run:
 
 ```sh
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-studio@0.12.0
 npx --no-install dsh-app init enterprise my-service
 ```
+
+`dsh-app init enterprise` requires `@yuhangwu97/dsh-app-studio` from `0.12.0`; earlier releases included the workbench assets in the core package.
 
 Continue with the [enterprise workbench guide](../examples/templates/enterprise.md).
 
@@ -156,9 +159,10 @@ npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.8.0
 npx --no-install dsh-app dev
 ```
 
-创建企业工作台：
+创建企业工作台（0.12.0 起需先安装 [`@yuhangwu97/dsh-app-studio`](studio-package.md)）：
 
 ```sh
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-studio@0.12.0
 npx --no-install dsh-app init enterprise my-service
 ```
 

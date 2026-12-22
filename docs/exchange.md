@@ -18,7 +18,7 @@ The demo allows `demo` and `north` to share in either direction. Choose 分发 o
 In production, register both consoles in the same [createMultiTenantConsoleHandler](studio.md#createmultitenantconsolehandler). The following configuration uses separate stores for two provisioned tenants. Only `east` can send to `north`. Configure the reverse direction separately. With [openEnterpriseHost](onboarding.md) or `createStudioHost`, put the same field on the sending tenant's entry.
 
 ```js
-import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-studio'
 
 const source = createEnterpriseConsole({
   tenant: 'east', store: eastStore, templateRecipients: ['north'],
@@ -39,7 +39,7 @@ const receiver = createEnterpriseConsole({ tenant: 'north', store: northStore })
 Pass `{ name, steps }` to validate the workflow and obtain `{ template: { format: 'dsh.studio/1', name, steps }, sha256 }`. The packet contains instructions, layout, connections and plugin IDs. It excludes tenant members, grants, plugin code, credential settings, knowledge documents, reader lists, budgets, run logs and release history. Text embedded in instructions is copied verbatim.
 
 ```js
-import { packStudioTemplate, parseStudioTemplate } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { packStudioTemplate, parseStudioTemplate } from '@yuhangwu97/dsh-app-studio'
 
 const packet = packStudioTemplate({
   name: 'Ticket triage',

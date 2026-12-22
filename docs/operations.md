@@ -16,7 +16,7 @@ Filter Studio runs by application and time to investigate errors, latency and mo
 Reuse your `createEnterpriseConsole` instance with a freshly authenticated administrator. Pass only fresh server-side snapshots from the same tenant. Queue and schedule views are optional. For auditors, omit the third argument.
 
 ```js
-import { studioMetrics } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { studioMetrics } from '@yuhangwu97/dsh-app-studio'
 
 const snapshot = await instance.view(admin)
 const report = studioMetrics(snapshot, {

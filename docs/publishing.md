@@ -4,7 +4,7 @@ The employee page, portal iframe and HTTP API share tenant policy, authorization
 
 ## From the canvas to the employee page
 
-Extract the [enterprise workspace](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip) and run these commands next to package.json. If you installed the SDK directly, use `npx --no-install dsh-app console --studio --port 18874 --app-port 18875`.
+Extract the [enterprise workspace](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip) and run these commands next to package.json. If you installed the SDK directly, use `npx --no-install dsh-app console --studio --port 18874 --app-port 18875` (from `0.12.0` this also requires [`@yuhangwu97/dsh-app-studio`](studio-package.md)).
 
 ```sh
 npm install --ignore-scripts
@@ -98,7 +98,7 @@ import {
   createEnterpriseConsole,
   createMultiTenantConsoleHandler,
   createPublishedAppHandler,
-} from '@yuhangwu97/dsh-app-sdk/tooling'
+} from '@yuhangwu97/dsh-app-studio'
 import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
 
 const tenant = 'east'

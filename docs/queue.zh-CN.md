@@ -25,7 +25,7 @@
 自建后端示例使用已开户的[企业 workflow 连接池](onboarding.zh-CN.md)，`studio` 是现有应用适配器，`entitlements` 来自实时权限系统。若已有控制台实例，请直接复用。普通内存存储只适合演示。
 
 ```js
-import { createEnterpriseConsole, createStudioQueue } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { createEnterpriseConsole, createStudioQueue } from '@yuhangwu97/dsh-app-studio'
 import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
 
 const tenant = 'east'

@@ -6,11 +6,11 @@
 
 [生产验收](production.md) · [授权策略](organization.md) · [PostgreSQL 测试](../test/integration/console-postgres.test.mjs) · [HTTP 测试](../test/console-http.test.mjs)
 
-Use Node.js 24.9+ and [`@yuhangwu97/dsh-app-sdk@0.8.0`](distribution.md). The demo binds to loopback and stores synthetic data in memory. It includes administrator, reviewer and read-only auditor sessions. Never publish the demo through a proxy. For an actual deployment, use a dedicated origin, a server-side session resolver and a tenant-bound store. The static documentation site has no connection to your console.
+Use Node.js 24.9+ and [`@yuhangwu97/dsh-app-sdk@0.8.0`](distribution.md). From `0.12.0` the console lives in the separate [`@yuhangwu97/dsh-app-studio`](studio-package.md) package, and `dsh-app console` requires it installed (`npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-studio@0.12.0`); the CLI prints a `NOT_CONFIGURED` install hint when it is missing. The demo binds to loopback and stores synthetic data in memory. It includes administrator, reviewer and read-only auditor sessions. Never publish the demo through a proxy. For an actual deployment, use a dedicated origin, a server-side session resolver and a tenant-bound store. The static documentation site has no connection to your console.
 
 ## 本地体验
 
-先按[安装指南](distribution.md#中文说明)从 npm 安装 `@yuhangwu97/dsh-app-sdk@0.8.0`，在业务项目目录执行以下命令。浏览器打开终端输出的地址。端口被占用时省略 `--port 18773` 即可自动分配。
+先按[安装指南](distribution.md#中文说明)从 npm 安装 `@yuhangwu97/dsh-app-sdk@0.8.0`（0.12.0 起 `dsh-app console` 还需要安装 [`@yuhangwu97/dsh-app-studio`](studio-package.md)），在业务项目目录执行以下命令。浏览器打开终端输出的地址。端口被占用时省略 `--port 18773` 即可自动分配。
 
 ```sh
 npx --no-install dsh-app console --demo --port 18773
@@ -36,7 +36,7 @@ node dist/cli.js console --demo --port 18773
 每个租户使用独立的持久化存储与服务端配置。先按项目的 PostgreSQL 部署流程创建租户绑定的 workflow 角色和表。以下为服务端接线示例，`pool`、`resolveSession` 和 `allowOperation` 由宿主提供。初始化仅在开户任务执行一次。重复初始化会返回 `REVISION_CONFLICT`，不会覆盖旧状态。
 
 ```js
-import { createEnterpriseConsole, createConsoleHandler } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { createEnterpriseConsole, createConsoleHandler } from '@yuhangwu97/dsh-app-studio'
 import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
 
 const tenant = 'shop'

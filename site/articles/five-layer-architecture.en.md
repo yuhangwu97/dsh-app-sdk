@@ -1,6 +1,6 @@
-When a TypeScript SDK grows from a single `createAgent` wrapper to 247 modules spanning child-process bridges, RAG pipelines, PostgreSQL row-level security, enterprise connectors, multi-tenant gateways, and CLI tooling, a flat `src/` folder almost inevitably turns into a web of circular imports. The TypeScript compiler allows import cycles by default, so the debt stays invisible until bundlers break, runtime initialization fails in surprising order, or a security review cannot prove that low-level code never pulls in HTTP handlers or test helpers.
+When a TypeScript SDK grows from a single `createAgent` wrapper to 180 core modules spanning child-process bridges, RAG pipelines, PostgreSQL row-level security, enterprise connectors, multi-tenant gateways, and CLI tooling, a flat `src/` folder almost inevitably turns into a web of circular imports. The TypeScript compiler allows import cycles by default, so the debt stays invisible until bundlers break, runtime initialization fails in surprising order, or a security review cannot prove that low-level code never pulls in HTTP handlers or test helpers.
 
-This note documents how `dsh-app-sdk` reorganized all 247 source files into five strict unidirectional layers and locked **0 cycles and 0 layer violations** in CI using a zero-dependency static guard. See the full [architecture and decision records](../../docs/architecture.md) for the broader system design.
+This note documents how `dsh-app-sdk` reorganized all 180 core source files into five strict unidirectional layers and locked **0 cycles and 0 layer violations** in CI using a zero-dependency static guard. In `0.12.0` the admin console and enterprise verifiers moved to the sibling `studio/` package (`@yuhangwu97/dsh-app-studio`), which consumes core through the sibling-only `@yuhangwu97/dsh-app-sdk/internal/*.js` bridge and stays outside this `src/` guard. See the full [architecture and decision records](../../docs/architecture.md) for the broader system design.
 
 ## Three real dependency smells that grew in a flat `src/`
 
@@ -18,7 +18,8 @@ We partitioned `src/` into **five layers (8 top-level directories) plus 4 root e
 
 ```text
 Root Entrypoints (never imported internally): src/index.ts | src/testing.ts | src/native.ts | src/cli.ts
-  └──▶ L4  src/tooling/**       (97 files: CLI, admin console, pilots, prod verifiers, plugins)
+  └──▶ studio/**  (@yuhangwu97/dsh-app-studio: console, enterprise verifiers, workbench; sibling package, from 0.12.0)
+  └──▶ L4  src/tooling/**       (29 files: CLI, pilots, plugin manager, templates, migration, debugger)
   └──▶ L3b src/gateway/**       ( 36 files: tenant gateway, HTTP/SSE handler, OAuth introspection)
          └──▶ L3a src/governance/** (17 files: audit, quota, cost, budget, memory, org, OTel)
                 ├──▶ L2a src/orchestration/** ( 8 files: DAG / approvals / durable workflows)
@@ -26,24 +27,25 @@ Root Entrypoints (never imported internally): src/index.ts | src/testing.ts | sr
                 └──▶ L2c src/connectors/**    ( 17 files: OpenAPI / Feishu / Gitea / PG view)
                        │  (zero cross-pillar imports across L2)
                        ▼
-                     L1  src/runtime/**       (37 files: DSH child bridge, Zod tools, model, plugins)
+                     L1  src/runtime/**       (38 files: DSH child bridge, Zod tools, model, plugins, cassettes)
                        ▼
                      L0  src/contracts/**     (15 files: pure types, AppError, principal, interfaces)
 ```
 
-Every one of the 247 modules belongs to an explicit zone (`4 + 15 + 37 + 8 + 16 + 17 + 17 + 36 + 97 = 247`):
+Every one of the 180 core modules belongs to an explicit zone (`4 + 15 + 38 + 8 + 16 + 17 + 17 + 36 + 29 = 180`):
 
 | Layer / Zone | Directory / Files | Count | Permitted internal targets |
 | --- | --- | ---: | --- |
-| Root entrypoints | `src/index.ts`, `testing.ts`, `native.ts`, `cli.ts` | 4 | `index` -> curated 18-value 1.0 surface only (includes `DshError`; no `tooling/**` or PostgreSQL adapters); `testing` -> L0–L1; `cli` -> L4; `native` -> external only |
+| Root entrypoints | `src/index.ts`, `testing.ts`, `native.ts`, `cli.ts` | 4 | `index` -> curated 18-value 1.0 surface only (includes `DshError`; no `tooling/**` or PostgreSQL adapters); `testing` -> L0–L1; `cli` -> L4 (plus dynamic import of the sibling Studio package for `console`, `verify --enterprise|--production`, `diagnose` and `init enterprise`); `native` -> external only |
 | L0 `contracts` | [`src/contracts/`](../../src/contracts/index.ts) | 15 | `contracts` only |
-| L1 `runtime` | `src/runtime/**` (incl. `dsh-adapter/`) | 37 | `contracts`, `runtime` |
+| L1 `runtime` | `src/runtime/**` (incl. `dsh-adapter/` and `cassette.ts`) | 38 | `contracts`, `runtime` |
 | L2a `orchestration` | `src/orchestration/**` | 8 | `contracts`, `runtime`, `orchestration` |
 | L2b `knowledge` | `src/knowledge/**` (incl. `adapters/`) | 16 | `contracts`, `runtime`, `knowledge` |
 | L2c `connectors` | `src/connectors/**` | 17 | `contracts`, `runtime`, `connectors` |
 | L3a `governance` | `src/governance/**` | 17 | L0–L2, `governance` (never `gateway`) |
 | L3b `gateway` | `src/gateway/**` | 36 | L0–L2, `governance`, `gateway` |
-| L4 `tooling` | `src/tooling/**` | 97 | All production layers L0–L4 |
+| L4 `tooling` | `src/tooling/**` | 29 | All production layers L0–L4 |
+| Sibling `studio/` (outside guard) | `studio/**` (70 source files, separate package) | 70 | Core through `@yuhangwu97/dsh-app-sdk/internal/*.js`; core `src/` never statically imports `studio/**` |
 
 Beyond the inter-layer matrix, the guard enforces two **intra-layer isolation rules** plus two **boundary rules**:
 
@@ -116,7 +118,7 @@ export function getSyncMetadata(index: Knowledge): SyncMetadataReader | undefine
 
 ### 5. Mirror the layers in modular `package.json` subpath exports
 
-Once internal edges are acyclic, [`package.json`](../../package.json) can expose clean subpath exports so downstream services import only the slice they need without dragging CLI or admin-console code into their dependency graph. The root entrypoint keeps the curated 1.0 surface (18 runtime values, including `DshError`); every other symbol lives on a subpath barrel:
+Once internal edges are acyclic, [`package.json`](../../package.json) can expose clean subpath exports so downstream services import only the slice they need without dragging CLI or admin-console code into their dependency graph. The root entrypoint keeps the curated 1.0 surface (18 runtime values, including `DshError`); every other core symbol lives on a subpath barrel. Core also exports `./package.json` and the sibling-only `./internal/*.js` bridge (not public API); Studio is the separate `@yuhangwu97/dsh-app-studio` package with its own root export:
 
 ```json
 {
@@ -135,7 +137,9 @@ Once internal edges are acyclic, [`package.json`](../../package.json) can expose
     "./governance": { "types": "./dist/governance/index.d.ts", "import": "./dist/governance/index.js" },
     "./gateway": { "types": "./dist/gateway/index.d.ts", "import": "./dist/gateway/index.js" },
     "./postgres": { "types": "./dist/knowledge/adapters/postgres.d.ts", "import": "./dist/knowledge/adapters/postgres.js" },
-    "./tooling": { "types": "./dist/tooling/index.d.ts", "import": "./dist/tooling/index.js" }
+    "./tooling": { "types": "./dist/tooling/index.d.ts", "import": "./dist/tooling/index.js" },
+    "./internal/*.js": { "types": "./dist/*.d.ts", "import": "./dist/*.js" },
+    "./package.json": "./package.json"
   }
 }
 ```
@@ -162,7 +166,7 @@ node --test test/layers.test.mjs
 A clean tree reports exact graph counts:
 
 ```text
-PASS: Architecture layering check passed (247 files, 1218 internal imports, 0 violations).
+PASS: Architecture layering check passed (180 files, 809 internal imports, 0 violations).
 ```
 
 ## Honest trade-offs

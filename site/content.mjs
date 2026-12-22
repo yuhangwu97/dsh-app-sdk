@@ -88,6 +88,7 @@ export const groups = [
       ['node-api', 'TypeScript / Node.js', 'TypeScript / Node.js'],
       ['errors', '错误处理', 'Errors'],
       ['testing', '离线测试', 'Testing'],
+      ['studio-package', 'Studio 包与导入', 'Studio package & imports'],
       ['integrations', '接入现有系统', 'Connect a service'],
       ['connectors','业务连接器','Business connectors'],
       ['live-evaluation', '模型接入与验证', 'Model evaluation'],

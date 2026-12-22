@@ -6,7 +6,7 @@
 
 ## 1. 准备数据库和服务端项目
 
-在已[安装 SDK](distribution.md) 的项目中执行以下命令。已有新版企业脚手架可以直接使用其中的 [onboarding.mjs](../examples/templates/onboarding.mjs) 和 [studio-host.mjs](../examples/templates/studio-host.mjs)。
+在已[安装 SDK](distribution.md) 的项目中执行以下命令。自 0.12.0 起 `dsh-app init enterprise` 还需要安装 [`@yuhangwu97/dsh-app-studio`](studio-package.md)。已有新版企业脚手架可以直接使用其中的 [onboarding.mjs](../examples/templates/onboarding.mjs) 和 [studio-host.mjs](../examples/templates/studio-host.mjs)。
 
 ```sh
 npx --no-install dsh-app init enterprise my-service

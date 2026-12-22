@@ -1,6 +1,6 @@
 # App market and Agent studio
 
-Start from nine general templates, connect nodes on a freeform canvas and [publish to an employee page, API or portal](publishing.md). The console ships in `@yuhangwu97/dsh-app-sdk@0.8.0` and runs on your machine. The site hosts documentation and downloads only.
+Start from nine general templates, connect nodes on a freeform canvas and [publish to an employee page, API or portal](publishing.md). From `0.12.0`, the console ships in the separate [`@yuhangwu97/dsh-app-studio`](studio-package.md) package (in `0.11.0` and earlier it shipped inside `@yuhangwu97/dsh-app-sdk`) and runs on your machine. The site hosts documentation and downloads only.
 
 ## Run locally
 
@@ -13,12 +13,14 @@ npm run studio -- --port 18874 --app-port 18875
 
 To retain apps, documents and runs, use the [persistent deployment wizard](studio-deploy.md).
 
-In an existing Node.js project, install `@yuhangwu97/dsh-app-sdk` directly from npm.
+In an existing Node.js project, install the core SDK and the Studio package from npm (`0.12.0` is a release candidate and not on npm yet; see [Studio package](studio-package.md)). On a published release, use the same exact version for both packages.
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.8.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 @yuhangwu97/dsh-app-studio@0.12.0
 npx --no-install dsh-app console --studio --port 18874 --app-port 18875
 ```
+
+`dsh-app console` requires `@yuhangwu97/dsh-app-studio`; the CLI prints a `NOT_CONFIGURED` install hint when it is missing. The published `0.11.0` release still includes the console in `@yuhangwu97/dsh-app-sdk@0.11.0`.
 
 Open `http://127.0.0.1:18874/#market`. Omit the port flags to get available ports. Read origin and publishOrigin in the terminal. No model key is required. Use synthetic data only. The loopback server resets on exit. Never expose the demo through a proxy. The employee workbench started with `npm start` has its own sessions and needs explicit business integration.
 
@@ -62,7 +64,7 @@ Save the following as `expense.mjs` and run `node expense.mjs` in a project with
 
 ```js
 import { memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
-import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-studio'
 
 const tenant = 'east'
 const who = { tenant, user: 'lin' }

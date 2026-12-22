@@ -4,7 +4,7 @@
 
 ## 从画布到员工页面
 
-解压[企业工作空间](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip)，在含 `package.json` 的目录启动。已从 npm 安装 SDK 的项目可以直接用 `npx --no-install dsh-app console --studio --port 18874 --app-port 18875`。
+解压[企业工作空间](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip)，在含 `package.json` 的目录启动。已从 npm 安装 SDK 的项目可以直接用 `npx --no-install dsh-app console --studio --port 18874 --app-port 18875`（0.12.0 起还需安装 [`@yuhangwu97/dsh-app-studio`](studio-package.md)）。
 
 ```sh
 npm install --ignore-scripts
@@ -105,7 +105,7 @@ import {
   createEnterpriseConsole,
   createMultiTenantConsoleHandler,
   createPublishedAppHandler,
-} from '@yuhangwu97/dsh-app-sdk/tooling'
+} from '@yuhangwu97/dsh-app-studio'
 import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
 
 const tenant = 'east'

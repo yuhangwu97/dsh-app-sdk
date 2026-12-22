@@ -49,7 +49,7 @@ The deployment starts workers when both listeners are ready and stops them on SI
 <a id="external-knowledge"></a>
 ## Publish an application using Dify or RAGFlow
 
-Use a workspace that includes these source changes. From an installed source checkout, run `npm run build` and `node dist/cli.js init enterprise ./policy-workspace`. Keep the bundled SDK archive.
+Use a workspace that includes these source changes. From an installed source checkout, run `npm run build` and `node dist/cli.js init enterprise ./policy-workspace` (`init enterprise` requires [`@yuhangwu97/dsh-app-studio`](studio-package.md) from `0.12.0`). Keep the bundled SDK archive.
 
 Merge this section into the server-only `.studio/sessions.json` in production mode. Use an approved HTTPS service root without the API version suffix. Restrict network egress and keep credentials out of templates, browser requests and version control.
 

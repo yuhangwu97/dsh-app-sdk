@@ -33,7 +33,7 @@ The provider credential authorizes the server to call the model. A separate [app
 `createModelGateway({ tenant, routes })` validates server configuration and returns a read-only `{ tenant, providers }`. It makes no network requests during construction. The provider objects expose `protocol` and the optional read-only `apps` allowlist for the console. Endpoints and credentials stay in the server-side route closure. Supply the [tenant’s own checkpoint store](onboarding.md). Reuse one gateway across requests for this tenant. Give other tenants separate instances, credentials and routes.
 
 ```js
-import { createEnterpriseConsole, createModelGateway } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { createEnterpriseConsole, createModelGateway } from '@yuhangwu97/dsh-app-studio'
 
 const gateway = createModelGateway({
   tenant: 'east',

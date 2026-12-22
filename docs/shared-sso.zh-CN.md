@@ -9,7 +9,7 @@
 自有 Node.js 宿主可沿用原来的 `options`、`wrapConsole`、`wrapApp` 和两个认证函数。已有工作流 `store` 时直接传入即可。
 
 ```js
-import { createSharedEnterpriseSso } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { createSharedEnterpriseSso } from '@yuhangwu97/dsh-app-studio'
 import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
 
 const store = postgresCheckpointStore({ tenant: options.tenant, pool: workflowPool })

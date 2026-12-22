@@ -15,7 +15,7 @@
 [企业脚手架](studio-deploy.zh-CN.md)在受保护的 `.studio/sessions.json` 顶层填写 `webhooks`，结构与下面的对象一致。文件使用实际值，不解析环境变量。入站的 `user` 必须是已授权的普通成员，核对 `sso.app.users` 和 `grants`。自建服务把原有租户存储、模型、身份解析和授权回调传给 SDK，将返回的 handler 挂到员工服务。
 
 ```js
-import { createEnterpriseConsole, createPublishedAppHandler } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { createEnterpriseConsole, createPublishedAppHandler } from '@yuhangwu97/dsh-app-studio'
 
 const webhooks = {
   sources: [{
@@ -43,7 +43,7 @@ const stop = instance.startWebhooks(error => console.error(error.code))
 外部服务调用员工域名下的 `POST /api/webhooks/:tenant/:source`。签名绑定租户、来源和原始正文，签完后直接发送同一字符串。不要加 Bearer 令牌。每个业务事件只生成一次 ID，先保存再发送。
 
 ```js
-import { signStudioWebhook } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { signStudioWebhook } from '@yuhangwu97/dsh-app-studio'
 import { randomUUID } from 'node:crypto'
 
 const event = randomUUID()
@@ -79,7 +79,7 @@ console.log(result.status, await result.json())
 出站接收方在解析 JSON 前取出原始 UTF-8 字符串和三个小写请求头，各只允许一个值。传入预先配置的租户和目标 ID。验签只验证消息和时间，接收方要按租户、端点和事件 ID 做持久化去重，保存成功后才回 2xx。
 
 ```js
-import { verifyStudioWebhook } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { verifyStudioWebhook } from '@yuhangwu97/dsh-app-studio'
 
 function receive(rawBody, headers) {
   const valid = verifyStudioWebhook(process.env.OPS_SIGNING_KEY, {

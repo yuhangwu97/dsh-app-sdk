@@ -88,7 +88,7 @@ SELECT dsh_app.ha_writable('ha_a','ha_b',false);
 
 ```ts
 import { postgresCheckpointStore, postgresHaPool } from '@yuhangwu97/dsh-app-sdk/postgres'
-import { createPostgresModelLedger } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { createPostgresModelLedger } from '@yuhangwu97/dsh-app-studio'
 
 const pool = postgresHaPool({
   nodes: { ha_a: poolA, ha_b: poolB, ha_c: poolC },

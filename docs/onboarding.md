@@ -6,7 +6,7 @@ See the [deployment wizard](studio-deploy.md) for a Docker installation from the
 
 ## 1. Prepare storage and the server project
 
-Run the following in a project with the [SDK installed](distribution.md). A current enterprise scaffold already includes [onboarding.mjs](../examples/templates/onboarding.mjs) and [studio-host.mjs](../examples/templates/studio-host.mjs).
+Run the following in a project with the [SDK installed](distribution.md). From `0.12.0`, `dsh-app init enterprise` also requires the separate [`@yuhangwu97/dsh-app-studio`](studio-package.md) package. A current enterprise scaffold already includes [onboarding.mjs](../examples/templates/onboarding.mjs) and [studio-host.mjs](../examples/templates/studio-host.mjs).
 
 ```sh
 npx --no-install dsh-app init enterprise my-service

@@ -11,14 +11,14 @@
 使用包含上述导出的 Host 包和宿主提供的 `pg`。空库先按[数据库说明](postgres.md#provision-a-database)部署 `postgresConsoleSchema` 或完整的 `postgresSchema`。已有工作流表的库跳过基础建表。导出以下增量，经审阅后以迁移角色执行一次。
 
 ```sh
-node --input-type=module -e "import { postgresModelLedgerSchema } from '@yuhangwu97/dsh-app-sdk/tooling'; console.log(postgresModelLedgerSchema)" > model-ledger.sql
+node --input-type=module -e "import { postgresModelLedgerSchema } from '@yuhangwu97/dsh-app-studio'; console.log(postgresModelLedgerSchema)" > model-ledger.sql
 psql -X -v ON_ERROR_STOP=1 --single-transaction -f model-ledger.sql
 ```
 
 已有逐笔账本的实例升级时只执行 `postgresSettlementMigration`，不要重复执行完整建表。迁移包含批次来源、待复核索引和防自审触发器。升级前备份并暂停写入，迁移和宿主升级在同一维护窗口完成。
 
 ```sh
-node --input-type=module -e "import { postgresSettlementMigration } from '@yuhangwu97/dsh-app-sdk/tooling'; process.stdout.write(postgresSettlementMigration)" > settlement.sql
+node --input-type=module -e "import { postgresSettlementMigration } from '@yuhangwu97/dsh-app-studio'; process.stdout.write(postgresSettlementMigration)" > settlement.sql
 psql -X -v ON_ERROR_STOP=1 --single-transaction -f settlement.sql
 ```
 
@@ -36,7 +36,7 @@ GRANT UPDATE (status, decided_by, decided_at, note) ON dsh_app.model_bill_lines 
 ## 宿主接入
 
 ```ts
-import { createPostgresModelLedger, createModelCostHandler } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { createPostgresModelLedger, createModelCostHandler } from '@yuhangwu97/dsh-app-studio'
 
 // 由宿主固定供应商和账户，按独立凭证装载 statement。只记录用量时可省略 statement。
 const settlement = { supplier, account, statement }

@@ -53,7 +53,7 @@
 在自有 Node.js 后端使用下列方式。示例中的 `directory`、`grants` 与 `store` 分别由企业提供当前有效成员映射、应用授权和[租户检查点存储](onboarding.zh-CN.md)。查询必须响应 `signal`，成员停用、绑定不唯一或无法验证时返回 `null`。
 
 ```js
-import { createEnterpriseSso } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { createEnterpriseSso } from '@yuhangwu97/dsh-app-studio'
 import { createStudioHost } from './studio-host.mjs'
 
 const tenant = 'east'

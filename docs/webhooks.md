@@ -15,7 +15,7 @@ Click an underlined request ID to open the corresponding release and node trace.
 In the [enterprise deployment](studio-deploy.md), add a top-level `webhooks` object to the protected `.studio/sessions.json`. Use actual secret values there. JSON does not expand environment variables. Check the inbound member against `sso.app.users` and `grants`. In a custom service, reuse the tenant store, Studio adapters, authentication and permission callbacks. Mount the handler on the employee origin.
 
 ```js
-import { createEnterpriseConsole, createPublishedAppHandler } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { createEnterpriseConsole, createPublishedAppHandler } from '@yuhangwu97/dsh-app-studio'
 
 const webhooks = {
   sources: [{
@@ -43,7 +43,7 @@ const stop = instance.startWebhooks(error => console.error(error.code))
 Send `POST /api/webhooks/:tenant/:source` to the employee service without a bearer token. Persist one event ID per business event before sending it. Send the exact signed body.
 
 ```js
-import { signStudioWebhook } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { signStudioWebhook } from '@yuhangwu97/dsh-app-studio'
 import { randomUUID } from 'node:crypto'
 
 const event = randomUUID()
@@ -79,7 +79,7 @@ A verified event ID is reserved before input parsing and business execution. Eac
 Verify the original UTF-8 string before parsing JSON. Supply the three lowercase headers, one value each, and the expected tenant and endpoint from configuration. Deduplicate by tenant, endpoint and event ID in durable storage. Return 2xx only after accepting the event.
 
 ```js
-import { verifyStudioWebhook } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { verifyStudioWebhook } from '@yuhangwu97/dsh-app-studio'
 
 function receive(rawBody, headers) {
   const valid = verifyStudioWebhook(process.env.OPS_SIGNING_KEY, {
