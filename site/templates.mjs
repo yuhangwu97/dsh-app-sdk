@@ -145,7 +145,7 @@ export function templateHub(ctx) {
         </form>
         <div class="hub-run">
           <h3>${t('在本机运行', 'Run locally')}</h3>
-          <p>${t('安装 Node.js 24.9+，解压后进入项目目录，在终端执行以下命令。首次安装需要联网。', 'Use Node.js 24.9+. Extract the ZIP and run these commands from the project directory. Installation needs network access.')}</p>
+          <p>${t('安装 Node.js 24.9+（DSH 运行时；宿主模式支持 22+），解压后进入项目目录，在终端执行以下命令。首次安装需要联网。', 'Use Node.js 24.9+ (DSH runtime; host mode supports 22+). Extract the ZIP and run these commands from the project directory. Installation needs network access.')}</p>
           <div class="snippet"><div><span>dsh-${row.id}</span><button class="copy" type="button">${icon('copy')}${t('复制', 'Copy')}</button></div><pre><code>npm ci --ignore-scripts
 npm start</code></pre></div>
           <button type="button" class="btn primary" data-save disabled>${icon('download')} ${t('下载项目', 'Download project')} · ZIP</button>

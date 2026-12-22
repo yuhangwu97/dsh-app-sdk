@@ -98,7 +98,7 @@ function mount({ selectors, settings }, { calls }, lock, templates) {
     $('.locale').search = '?client=' + target
     const client = clients[target]
     $('#kit-runtime').textContent =
-      client.required + (target === 'node' ? '' : ' + Node.js 24.9+') + ' · ' + client.file
+      client.required + (target === 'node' ? '' : ' + Node.js 24.9+ · DSH (host 22+)') + ' · ' + client.file
     $('#kit-language').textContent = client.label
     $('#check-link').search = '?client=' + target
     for (const a of document.querySelectorAll('[data-sample]')) {

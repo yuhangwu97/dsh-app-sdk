@@ -37,7 +37,7 @@ export function batchPanel({ base, home, t, icon }) {
  </div>
  <div class="batch-run">
    <h2>${t('生成本地检测项目', 'Build a local check project')}</h2>
-   <p>${t('使用 Node.js 24.9+。各插件单独安装在临时目录，一个失败后继续检查其他项。', 'Use Node.js 24.9+. Each plugin gets its own temporary directory. A failed check does not stop the batch.')}</p>
+   <p>${t('使用 Node.js 24.9+（DSH 运行时；宿主模式支持 22+）。各插件单独安装在临时目录，一个失败后继续检查其他项。', 'Use Node.js 24.9+ (DSH runtime; host mode supports 22+). Each plugin gets its own temporary directory. A failed check does not stop the batch.')}</p>
    <div class="batch-actions"><label>${t('并发数', 'Concurrency')} <select id="batch-jobs"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></label>
    <button type="button" class="btn primary" id="batch-download" disabled>${icon('download')} ${t('下载检测项目', 'Download ZIP')}</button></div>
    <div class="snippet"><div><span>${t('解压并预演', 'Extract and preview')}</span><button class="copy" type="button">${icon('copy')}${t('复制', 'Copy')}</button></div><pre><code>npm ci --ignore-scripts

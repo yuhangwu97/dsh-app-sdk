@@ -217,10 +217,14 @@ function browserDistribution({ github, npm }) {
 const archiveName = (version) => 'yuhangwu97-dsh-app-sdk-' + version + '.tgz'
 
 function coreDistribution({ github, npm }) {
-  const target = npm.published
-    ? '@yuhangwu97/dsh-app-sdk@' + npm.version
-    : `${github}/releases/download/v${npm.version}/${archiveName(npm.version)}`
-  return { source: npm.published ? 'npm' : 'GitHub Release', install: 'npm install --save-exact --ignore-scripts ' + target }
+  if (npm.published)
+    return {
+      source: 'npm',
+      install: 'npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@' + npm.version,
+    }
+  const downloads = 'https://yuhangwu97.github.io/dsh-app-sdk/downloads/'
+  const target = downloads + archiveName(npm.version) + ' ' + downloads + 'yuhangwu97-dsh-app-studio-' + npm.version + '.tgz'
+  return { source: 'rolling downloads', install: 'npm install --save-exact --ignore-scripts ' + target }
 }
 
 export function sdkInstall({ t, home, github, version, npm }) {
@@ -240,8 +244,11 @@ export function sdkInstall({ t, home, github, version, npm }) {
     <a class="btn" href="${download}SHA256SUMS">SHA256SUMS ${icon('download')}</a></nav>`
     commands = 'npm install --ignore-scripts ./' + file + '\nnpx --no-install dsh-app console --demo'
   } else {
-    instructions = `<a href="${github}/tree/${npm.sourceCommit}">${t('源码', 'Source')} v${npm.version} · ${npm.sourceCommit.slice(0, 7)}</a> · ${t('npm 待发布。可下载官网安装包，或用以下命令从固定提交构建。', 'npm publication pending. Download the rolling SDK or build this pinned revision.')}`
-    downloads = `<nav><a class="btn primary" href="https://yuhangwu97.github.io/dsh-app-sdk/downloads/${archiveName(npm.version)}">${icon('download')}${t('下载官网滚动包', 'Download rolling SDK')} · TGZ</a>
+    const rolling = 'https://yuhangwu97.github.io/dsh-app-sdk/downloads/'
+    instructions = `<a href="${github}/tree/${npm.sourceCommit}">${t('源码', 'Source')} v${npm.version} · ${npm.sourceCommit.slice(0, 7)}</a> · ${t('npm 待发布（最新发布版 0.11.0）。可下载官网滚动包，或用以下命令从固定提交构建。', 'npm publication pending (npm latest is 0.11.0). Download the rolling archives or build this pinned revision.')}`
+    downloads = `<nav><a class="btn primary" href="${rolling}${archiveName(npm.version)}">${icon('download')}${t('下载官网滚动包', 'Download rolling SDK')} · TGZ</a>
+    <a class="btn" href="${rolling}yuhangwu97-dsh-app-studio-${npm.version}.tgz">Studio · TGZ</a>
+    <a class="btn" href="${rolling}yuhangwu97-dsh-app-plugin-kit-${npm.version}.tgz">Plugin kit · TGZ</a>
     <a class="btn" href="${home}docs/distribution/">${t('安装与校验', 'Install and verify')} ${icon('arrow')}</a></nav>`
     commands = `git clone ${github}.git dsh-console
 cd dsh-console
@@ -252,7 +259,7 @@ node dist/cli.js console --demo`
   }
   return `<h2>${t('安装 SDK，启动本地控制台', 'Install the SDK and run the console')}</h2>
   <p>${instructions}</p>${downloads}
-  <div class="snippet"><div><span>Node.js 24.9+</span><button type="button" class="copy">${icon('copy')}${t('复制', 'Copy')}</button></div><pre><code>${commands}</code></pre></div>
+  <div class="snippet"><div><span>Node.js 22+ host (24.9+ DSH)</span><button type="button" class="copy">${icon('copy')}${t('复制', 'Copy')}</button></div><pre><code>${commands}</code></pre></div>
   <p>${t('打开终端输出的本机地址，使用合成数据体验审批、预算和验收报告。', 'Open the printed loopback URL to explore approvals, budgets and reports with synthetic data.')} <a href="${home}docs/console/">${t('控制台接入指南', 'Console guide')}</a></p>`
 }
 
@@ -426,7 +433,7 @@ npm install --ignore-scripts
           <h3>${t('用 CLI 生成项目', 'Generate a project with the CLI')}</h3>
           <p>${t('在空目录生成可编辑的 DeepSeek Harness 前端和 Node.js 网关。', 'Start in an empty directory to generate an editable DeepSeek Harness UI and Node.js gateway.')}</p>
           <div class="snippet sdk-command">
-            <div><span>Node.js 24.9+ · Bash<br>v${npm.version} · ${core.source}</span><button class="copy" type="button" aria-live="polite">${icon('copy')}${t('复制', 'Copy')}</button></div>
+            <div><span>Node.js 22+ host (24.9+ DSH) · Bash<br>v${npm.version} · ${core.source}</span><button class="copy" type="button" aria-live="polite">${icon('copy')}${t('复制', 'Copy')}</button></div>
             <pre tabindex="0"><code>${commands}</code></pre>
           </div>
           <p>${t('提示时输入随机生成的 64 位十六进制令牌。用同一令牌连接终端显示的地址，再搜索“报销”。', 'Enter a random 64-character hex token when prompted. Open the printed URL, connect with the same token and search for “expenses”.')}</p>
@@ -443,6 +450,8 @@ npm install --ignore-scripts
         </div>
         <nav class="sdk-links" aria-label="${t('滚动构建下载与校验', 'Rolling build download and verification')}">
           <a href="${downloads + file}">${icon('download')}${t('下载 TGZ', 'Download TGZ')}</a>
+          <a href="${downloads + 'yuhangwu97-dsh-app-studio-' + sourceVersion.slice(1) + '.tgz'}">Studio TGZ</a>
+          <a href="${downloads + 'yuhangwu97-dsh-app-plugin-kit-' + sourceVersion.slice(1) + '.tgz'}">${t('插件包 TGZ', 'Plugin kit TGZ')}</a>
           <a href="${downloads}SHA256SUMS">SHA-256 ${icon('arrow')}</a>
           <a href="${downloads}SOURCE_COMMIT">${t('源提交', 'Source commit')} ${icon('arrow')}</a>
           <a href="#console">${t('固定版控制台', 'Pinned console')} ${icon('arrow')}</a>
@@ -460,7 +469,7 @@ export function landing(c) {
   const releaseUrl = hasRelease ? github + '/releases/tag/' + sdkVersion : github + '/tree/' + npm.sourceCommit
   const releaseStatus = npm.published
     ? t('已发布至 npm', 'Published to npm')
-    : (hasRelease ? 'GitHub Release' : t('固定源码', 'Pinned source'))
+    : (hasRelease ? 'GitHub Release' : t('候选版 · 源码构建', 'Release candidate · source build'))
   const { items: [overview, ...examples] } = homeTour(c)
   return `<main id="main" class="sdk-home">
   <section class="sdk-intro" aria-labelledby="home-title">
@@ -645,7 +654,9 @@ export function preview(c) {
   const whlName = 'dsh_app_sdk-' + suffix.replace('-dev.', '.dev') + '-py3-none-any.whl'
   const browser = browserDistribution(c)
   const core = coreDistribution(c)
-  const liveTagUrl = github + '/releases/tag/v' + npm.version
+  const releasePublished = npm.published || version === 'v' + npm.version
+  const liveTagUrl = releasePublished ? github + '/releases/tag/v' + npm.version : github + '/tree/' + npm.sourceCommit
+  const pythonVersion = npm.pythonVersion ?? npm.version
 
   const presets = [
     {
@@ -722,7 +733,7 @@ run = client.run_workflow(
 print(run.output, run.citations, run.trace)`
 
   const codeTabs = [
-    ['ts', 'TypeScript', 'typescript', 'Node.js 24.9+ · In-Process & Gateway', initialTs],
+    ['ts', 'TypeScript', 'typescript', 'Node.js 22+ host (24.9+ DSH) · In-Process + Gateway', initialTs],
     ['go', 'Go', 'go', 'Go 1.22+ · In-Process & Gateway', initialGo],
     ['py', 'Python', 'python', 'Python 3.10+ · In-Process & Gateway', initialPy],
   ]
@@ -765,7 +776,7 @@ print(run.output, run.citations, run.trace)`
     {
       id: 'ts',
       label: 'TypeScript',
-      runtime: 'Node.js 24.9+ · ' + core.source,
+      runtime: 'Node.js 22+ host (24.9+ DSH) · ' + core.source,
       desc: t(
         '核心 SDK 支持按子路径导入。通过 createApp 统一接入业务工具、会话和后台任务。',
         'Import the modules you need. Use createApp to connect business tools, conversations and background tasks.',
@@ -773,7 +784,7 @@ print(run.output, run.citations, run.trace)`
       cmd: `${core.install}\nnpx --no-install dsh-app console --demo`,
       links: [
         [home + 'docs/quickstart/', t('快速开始指南', 'Quickstart guide'), 'arrow'],
-        [liveTagUrl, 'GitHub v' + npm.version, 'open'],
+        [liveTagUrl, releasePublished ? 'GitHub v' + npm.version : 'GitHub ' + npm.sourceCommit.slice(0, 7), 'open'],
       ],
     },
     ...(npm.clientVersion ? [{
@@ -810,9 +821,9 @@ print(run.output, run.citations, run.trace)`
         '从发行标签安装 Python 客户端，支持进程内直调和同步、异步 HTTP/SSE。下方历史预览版 Wheel 不含组合应用接口。',
         'Install from the release tag for in-process execution and sync or async HTTP/SSE. The archived preview wheel below predates the composed client.',
       ),
-      cmd: `python3 -m pip install "dsh-app-sdk @ git+${github}.git@v${npm.version}#subdirectory=clients/python"`,
+      cmd: `python3 -m pip install "dsh-app-sdk @ git+${github}.git@v${pythonVersion}#subdirectory=clients/python"`,
       links: [
-        [github + '/tree/v' + npm.version + '/clients/python', 'GitHub v' + npm.version, 'open'],
+        [github + '/tree/v' + pythonVersion + '/clients/python', 'GitHub v' + pythonVersion, 'open'],
         [home + 'docs/python/', t('Python 接入文档', 'Python guide'), 'arrow'],
       ],
     },
@@ -1134,7 +1145,7 @@ print(run.output, run.citations, run.trace)`
     <div class="pg-archives-card">
       <div class="pg-archives-top">
         <h3>${t('固定预览归档', 'Pinned preview archives')} <a href="${release}">${version} ${icon('open')}</a></h3>
-        <a class="more" href="${liveTagUrl}">${t('查看 v' + npm.version + ' 正式版', 'View v' + npm.version + ' release')} ${icon('open')}</a>
+        <a class="more" href="${liveTagUrl}">${releasePublished ? t('查看 v' + npm.version + ' 正式版', 'View v' + npm.version + ' release') : t('查看 0.12.0 源码提交', 'View 0.12.0 source commit')} ${icon('open')}</a>
       </div>
       <p>${t('在线生成项目与 Python 离线安装包当前固定在', 'Browser-generated projects and offline Python archives are pinned to')} <code>${version}</code>${t('。官方 DeepSeek 端点与生产级多租户隔离部署前仍需完成实测：', '. Complete target-environment verification before production rollout:')} <a href="${home}docs/production/">${t('六项生产验收', 'Production checks')}</a></p>
       <nav class="pg-archives-nav" aria-label="${t('下载发行归档', 'Release downloads')}">

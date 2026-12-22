@@ -128,7 +128,7 @@ const json = (value) => JSON.stringify(value, null, 2) + '\n'
 const record = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
 
 export const clients = {
-  node: { label: 'Node.js', required: 'Node.js 24.9+', file: 'app.mjs', command: 'node app.mjs' },
+  node: { label: 'Node.js', required: 'Node.js 24.9+ · DSH (host 22+)', file: 'app.mjs', command: 'node app.mjs' },
   go: { label: 'Go', required: 'Go 1.20+', file: 'main.go', command: 'go run main.go' },
   python: { label: 'Python', required: 'Python 3.10+', file: 'main.py', command: 'python3 main.py' },
 }
@@ -225,7 +225,7 @@ export function starterFiles({
 function instructions({ lang, client, tool, contextIncludes, needsSHA }) {
   const t = (zh, en) => (lang === 'zh' ? zh : en)
   const code = (text) => '```sh\n' + text + '\n```'
-  const env = client.required + (client.file === 'app.mjs' ? '' : ' + Node.js 24.9+')
+  const env = client.required + (client.file === 'app.mjs' ? '' : ' + Node.js 24.9+ · DSH (host 22+)')
   const verify = ' -- --trust' + (needsSHA ? ' SHA' : '') + (tool ? ' --call' : '')
   const lines = [
     '# DSH · ' + client.label + ' ' + t('插件示例', 'plugin starter'),

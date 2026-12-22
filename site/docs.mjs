@@ -109,7 +109,7 @@ export function docsHome(c) {
       <div class="doc-start">
         <div class="start-panel">
           <h3>${icon('rocket')}${t('SDK 快速开始', 'SDK quickstart')}</h3>
-          <p>${t('使用 Node.js 24.9 或更高版本运行本地订单助手。示例无需模型密钥。', 'Run a local order assistant with Node.js 24.9 or later. The example needs no model key.')}</p>
+          <p>${t('使用 Node.js 24.9+（DSH 运行时；核心/宿主模式支持 22+）运行本地订单助手。示例无需模型密钥。', 'Run a local order assistant with Node.js 24.9+ (DSH runtime; core/host-only use supports 22+). The example needs no model key.')}</p>
           <a class="btn primary" href="${url('quickstart')}">${t('开始安装', 'Install the SDK')}${icon('arrow')}</a>
         </div>
         <div class="start-reference">

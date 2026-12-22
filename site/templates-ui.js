@@ -6,7 +6,7 @@ const choices = [...document.querySelectorAll('.hub-options [data-kind]')]
 const panels = [...document.querySelectorAll('.hub [data-app]')]
 const readme = (title, next, id) => `# ${title}
 
-${t('在解压后的项目目录中使用 Node.js 24.9+ 和 npm。安装时需联网，运行示例无需密钥。', 'Use Node.js 24.9+ and npm in the extracted folder. Installation needs network access. Running the example needs no credentials.')}
+${t('在解压后的项目目录中使用 Node.js 24.9+（DSH 运行时；宿主模式支持 22+）和 npm。安装时需联网，运行示例无需密钥。', 'Use Node.js 24.9+ (DSH runtime; host mode supports 22+) and npm in the extracted folder. Installation needs network access. Running the example needs no credentials.')}
 
 \`\`\`sh
 npm ci --ignore-scripts

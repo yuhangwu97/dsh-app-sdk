@@ -1,7 +1,8 @@
 {
-  "version": "0.11.0",
-  "sourceCommit": "d7bc48862b59601541295b05d00beb59b9e8de5e",
-  "published": true,
+  "version": "0.12.0",
+  "sourceCommit": "f7a7c3cc91392a68d631beb8935260a7b3c4d991",
+  "published": false,
   "clientVersion": "0.11.0",
-  "clientPublished": false
+  "clientPublished": false,
+  "pythonVersion": "0.11.0"
 }

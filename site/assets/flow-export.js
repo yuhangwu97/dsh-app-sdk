@@ -92,19 +92,19 @@ if __name__ == "__main__":
 `
 
 export const targets = {
-  node: { label: 'Node.js', file: 'app.mjs', command: 'node app.mjs', requires: 'Node.js 24.9+' },
+  node: { label: 'Node.js', file: 'app.mjs', command: 'node app.mjs', requires: 'Node.js 22+ host (24.9+ DSH)' },
   go: {
     label: 'Go',
     file: 'main.go',
     command: 'go run main.go',
-    requires: 'Go 1.20+ · Node.js 24.9+',
+    requires: 'Go 1.20+ · Node.js 22+',
     code: go,
   },
   python: {
     label: 'Python',
     file: 'main.py',
     command: 'python3 main.py',
-    requires: 'Python 3.10+ · Node.js 24.9+',
+    requires: 'Python 3.10+ · Node.js 22+',
     code: python,
   },
 }
