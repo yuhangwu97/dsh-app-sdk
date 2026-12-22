@@ -16,27 +16,26 @@
 
 ### 版本状态
 
-- **仓库版本为 `0.12.0`**：位于分支 `feat/v1.0-foundation`，是 **release candidate（发布候选）**，**尚未发布到 npm**；npm `latest` 仍为 `0.11.0`。
-- 本页中标注「npm `0.11.0`」的安装示例与 `npx --package=@yuhangwu97/dsh-app-sdk@0.11.0 ...` 命令针对已发布的 `0.11.0`；`0.12.0` 的新能力（Studio 拆分、plugin-kit、`DshError`、离线测试工具、`dsh-app add|test|migrate`、异步 `createApp`、`workflow({ durable })`、条件审批、Node.js 22 宿主支持等）**不在 `0.11.0` 中**。
-- 需要 0.12.0 时，请从本分支构建（`npm ci --ignore-scripts && npm run build`），或等待 `0.12.0` 发布后再安装精确版本。
-- 从 `0.12.0` 到 1.0 的导入与行为变化见[迁移指南](docs/migration-0.12-to-1.0.md)；升级已有项目可运行 `dsh-app migrate [dir] [--write] [--await]`。
+- **当前发布版本为 `0.12.0`**：包含 `@yuhangwu97/dsh-app-sdk`、`@yuhangwu97/dsh-app-studio`、`@yuhangwu97/dsh-app-plugin-kit` 与 `@yuhangwu97/dsh-app-client` 四个同版本 npm 包。
+- 本版本包含 Studio 拆分、plugin-kit、`DshError`、离线 cassette 测试工具、`dsh-app add|test|migrate`、异步 `createApp`、`workflow({ durable })`、条件审批与 Node.js 22 宿主支持等全部新能力。
+- 从 `0.11.0` 升级或迁移至 1.0 导入布局见[迁移指南](docs/migration-0.12-to-1.0.md)，可直接运行 `npx dsh-app migrate [dir] [--write] [--await]`。
 
 ### 四个包
 
-| 包 | 内容 | 安装（0.12.0 发布候选，尚未上 npm） |
+| 包 | 内容 | 安装（`0.12.0`） |
 | --- | --- | --- |
-| `@yuhangwu97/dsh-app-sdk`（核心） | Agent 运行时、工具、组合应用、知识、审批、网关 API、插件目录/安装/调用、试点、本地调试器、`dsh-app` CLI。npm 包仅含 `dist`、`examples/templates`、`examples/plugins.json`、`examples/community-plugins.json`、`examples/dsh-plugins.json`、`examples/course.mjs`、`README.md`、`LICENSE`、`llms.txt`；文档、apps 与其他示例留在仓库和官网。 | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0` |
+| `@yuhangwu97/dsh-app-sdk`（核心） | Agent 运行时、工具、组合应用、知识、审批、网关 API、插件目录/安装/调用、试点、本地调试器、`dsh-app` CLI。npm 包仅含 `dist`、`examples/templates`、`examples/plugins.json`、`examples/community-plugins.json`、`examples/dsh-plugins.json`、`examples/course.mjs`、`README.md`、`LICENSE`、`llms.txt` 与 `skills/dsh-app-sdk/SKILL.md`；完整文档、apps 与其他示例留在仓库和官网。 | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0` |
 | `@yuhangwu97/dsh-app-studio`（Studio） | 管理控制台、租户/发布服务、连接器设计、模型网关/账本、队列/定时任务/Webhook、企业与生产验收器、员工工作台。发布包含 `dist`、`console`、`enterprise-web`、`README.md`、`LICENSE`。 | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-studio@0.12.0` |
 | `@yuhangwu97/dsh-app-plugin-kit`（plugin-kit） | 面向插件作者与 CI 的 `dsh-plugin` CLI 与编程 API：`test`（清单或已安装 profile 校验）、`report`（JSON/Markdown）、`badge`（SVG）、`matrix`（跨 DSH × SDK 版本的自包含 HTML 矩阵）。发布包含 `dist`、`README.md`、`LICENSE`。 | `npm install --save-dev --save-exact --ignore-scripts @yuhangwu97/dsh-app-plugin-kit@0.12.0` |
-| `@yuhangwu97/dsh-app-client`（独立浏览器客户端） | 零运行时依赖的 Fetch/SSE 客户端与 React、Vue、Vercel AI SDK 适配器；同时由 `@yuhangwu97/dsh-app-sdk/client` 与 `/vercel` 再导出。`clients/browser/` 以独立包发布（0.12.0 起进入四包发布流程，并提供 GitHub Release tarball）；已发布的 `0.11.0` 通过 GitHub Release 的 tarball 安装（见下文）。 | 见[客户端安装](docs/client-compatibility.md#中文说明) |
+| `@yuhangwu97/dsh-app-client`（独立浏览器客户端） | 零运行时依赖的 Fetch/SSE 客户端与 React、Vue、Vercel AI SDK 适配器；同时由 `@yuhangwu97/dsh-app-sdk/client` 与 `/vercel` 再导出。 | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-client@0.12.0` |
 
-0.12.0 发布候选把 Studio 与 plugin-kit CLI 拆出核心包，**0.12.0 的四个包目前都不在 npm 上**，`npm latest` 仍为 `0.11.0`（Studio 当时内置在 `@yuhangwu97/dsh-app-sdk` 中，尚无 plugin-kit）。控制台/企业 API 改为从 `@yuhangwu97/dsh-app-studio` 导入，不再从 `@yuhangwu97/dsh-app-sdk/tooling` 导入；`dsh-app console`、`verify --enterprise`、`verify --production`、`diagnose knowledge*` 与 `init enterprise` 会动态加载 Studio，缺失时输出 `NOT_CONFIGURED` 安装提示（提示安装 `@yuhangwu97/dsh-app-studio`）。插件作者与 CI 使用 `npx --no-install dsh-plugin ...`，见 [plugin-kit 指南](docs/plugin-kit.md)。
+自 `0.12.0` 起 Studio 与 plugin-kit CLI 从核心包拆出。控制台/企业 API 改为从 `@yuhangwu97/dsh-app-studio` 导入，不再从 `@yuhangwu97/dsh-app-sdk/tooling` 导入；`dsh-app console`、`verify --enterprise`、`verify --production`、`diagnose knowledge*` 与 `init enterprise` 会动态加载 Studio，缺失时输出 `NOT_CONFIGURED` 安装提示。插件作者与 CI 使用 `npx --no-install dsh-plugin ...`，见 [plugin-kit 指南](docs/plugin-kit.md)。
 
-从源码构建本分支（同时构建核心、Studio、plugin-kit 与员工工作台）：
+从源码构建（同时构建核心、Studio、plugin-kit 与员工工作台）：
 
 ```sh
 git clone https://github.com/yuhangwu97/dsh-app-sdk.git
-cd dsh-app-sdk && git checkout feat/v1.0-foundation
+cd dsh-app-sdk
 npm ci --ignore-scripts
 npm run build          # = build:core + build:studio + build:plugin-kit + build:web
 # 只用核心时：npm run build:core

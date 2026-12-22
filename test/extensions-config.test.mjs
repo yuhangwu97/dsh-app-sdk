@@ -190,8 +190,9 @@ test('extensions load lazily before ready, stream and generate', async (t) => {
   assert.match(seen[1], /## returns[\s\S]*Streamed$/)
 
   // Invalid extension configuration surfaces on first use, not at construction.
+  const missingFile = join(dirname(file), 'missing.json')
   const broken = host(() => ({ text: 'never' }), {
-    extensions: join(dirname(file), 'missing.json'),
+    extensions: missingFile,
   })
   await assert.rejects(broken.ready(), { code: 'INVALID_INPUT' })
   await assert.rejects(broken.run('hi'), { code: 'INVALID_INPUT' })
@@ -201,6 +202,11 @@ test('extensions load lazily before ready, stream and generate', async (t) => {
     { type: 'run.start' },
     { type: 'run.error', code: 'INVALID_INPUT' },
   ])
+
+  // Transient extension load failures clear cached state so later calls recover once fixed.
+  await writeFile(missingFile, JSON.stringify({ version: 1, skills: ['./skills/returns'] }))
+  assert.deepEqual(await broken.ready(), { profile: 'host', tools: [], plugins: [] })
+  assert.equal((await broken.run('hi')).text, 'never')
 })
 
 test('dsh.extensions.json resolves relative plugin and manifest paths against the config directory', async (t) => {

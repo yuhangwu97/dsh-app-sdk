@@ -202,9 +202,13 @@ export function scopedAgent(
   let statePromise: Promise<RuntimeState> | undefined
   const state = (): Promise<RuntimeState> => {
     if (extensionConfig === undefined) return Promise.resolve(localState)
-    statePromise ??= (extensionsPromise ??= loadExtensions(extensionConfig)).then((extra) =>
-      buildState(extra, true),
-    )
+    statePromise ??= (extensionsPromise ??= loadExtensions(extensionConfig))
+      .then((extra) => buildState(extra, true))
+      .catch((error) => {
+        extensionsPromise = undefined
+        statePromise = undefined
+        throw error
+      })
     return statePromise
   }
 

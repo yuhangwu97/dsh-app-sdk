@@ -1,6 +1,5 @@
 import { z } from 'zod'
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
-import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
+import type { Client } from '@modelcontextprotocol/client'
 import { AppError } from '../contracts/errors.js'
 import type { Principal } from '../contracts/principal.js'
 import type { BusinessTool } from '../contracts/tool.js'
@@ -209,10 +208,21 @@ function closeQuietly(client: Client, transport: { close(): Promise<void> }): Pr
   return Promise.allSettled([client.close(), transport.close()]).then(() => undefined)
 }
 
+async function loadMcpSdk() {
+  const [{ Client, StreamableHTTPClientTransport }, { StdioClientTransport }] = await Promise.all([
+    import('@modelcontextprotocol/client'),
+    import('@modelcontextprotocol/client/stdio'),
+  ])
+  return { Client, StreamableHTTPClientTransport, StdioClientTransport }
+}
+
 async function withClient<T>(
   input: McpTransportInput,
   run: (client: Client) => Promise<T>,
+  signal?: AbortSignal,
 ): Promise<T> {
+  if (signal?.aborted) throw new AppError('ABORTED')
+  const { Client, StreamableHTTPClientTransport, StdioClientTransport } = await loadMcpSdk()
   const client = new Client({ name: 'dsh-app-sdk', version: '1.0.0' })
   const transport =
     input.command !== undefined
@@ -229,9 +239,13 @@ async function withClient<T>(
           requestInit: input.headers === undefined ? undefined : { headers: input.headers },
         })
   try {
-    await client.connect(transport, { timeout: mcpProbeTimeoutMs })
+    await client.connect(transport, {
+      timeout: mcpProbeTimeoutMs,
+      ...(signal === undefined ? {} : { signal }),
+    })
   } catch {
     await closeQuietly(client, transport)
+    if (signal?.aborted) throw new AppError('ABORTED')
     throw new AppError('NOT_CONFIGURED', 'MCP server unavailable')
   }
   try {
@@ -329,16 +343,21 @@ function inputFor(remote: McpRemoteTool): z.ZodObject {
 function perCallClient(transport: McpTransportInput): McpClient {
   return {
     async callTool(request, options) {
-      return withClient(transport, async client => {
-        try {
-          return await client.callTool(request, {
-            signal: options.signal,
-            timeout: options.timeout,
-          })
-        } catch {
-          throw new AppError('TOOL_FAILED')
-        }
-      })
+      return withClient(
+        transport,
+        async client => {
+          try {
+            return await client.callTool(request, {
+              signal: options.signal,
+              timeout: options.timeout,
+            })
+          } catch {
+            if (options.signal?.aborted) throw new AppError('ABORTED')
+            throw new AppError('TOOL_FAILED')
+          }
+        },
+        options.signal,
+      )
     },
   }
 }

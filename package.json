@@ -20,7 +20,8 @@
     "examples/course.mjs",
     "README.md",
     "LICENSE",
-    "llms.txt"
+    "llms.txt",
+    "skills/dsh-app-sdk/SKILL.md"
   ],
   "exports": {
     ".": {

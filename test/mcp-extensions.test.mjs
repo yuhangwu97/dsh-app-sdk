@@ -1,12 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { access, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { AppError } from '@yuhangwu97/dsh-app-sdk'
+import { AppError, loadExtensions } from '@yuhangwu97/dsh-app-sdk'
 import {
   loadMcpExtensionTools,
   mcpExtensionSchema,
@@ -298,6 +298,55 @@ test('add mcp names tools, keeps existing keys, supports -- tools separator, and
     await writeFile(future, JSON.stringify({ version: 2 }))
     await rejectsWith(addMcpCommand([stdio.command, ...stdio.args, '--config', future, '--id', 'x']), 'INVALID_INPUT')
     assert.equal(await readFile(future, 'utf8'), JSON.stringify({ version: 2 }))
+
+    // Adding a second MCP server with colliding remote tool names disambiguates local names across servers.
+    const second = await addMcpCommand([
+      stdio.command,
+      ...stdio.args,
+      '--config',
+      filtered,
+      '--id',
+      'dash-second',
+      '--tools',
+      'dash-tool,dash.tool',
+    ])
+    assert.deepEqual(
+      second.mcp.tools.map(tool => [tool.name, tool.remoteName]),
+      [
+        ['dash_tool_3', 'dash-tool'],
+        ['dash_tool_4', 'dash.tool'],
+      ],
+    )
+    const loadedFiltered = await loadExtensions(filtered)
+    assert.deepEqual(
+      loadedFiltered.tools.map(tool => tool.name),
+      ['dash_tool', 'dash_tool_2', 'dash_tool_3', 'dash_tool_4'],
+    )
+
+    // Relative MCP cwd in dsh.extensions.json resolves against the config file's directory.
+    const sub = join(dir, 'nested')
+    await mkdir(join(sub, 'work'), { recursive: true })
+    const relativeCwdConfig = join(sub, 'dsh.extensions.json')
+    await writeFile(
+      relativeCwdConfig,
+      JSON.stringify({
+        version: 1,
+        mcp: [
+          {
+            id: 'rel-cwd',
+            command: stdio.command,
+            args: stdio.args,
+            cwd: './work',
+            tools: [{ name: 'echo_rel', remoteName: 'echo' }],
+          },
+        ],
+      }),
+    )
+    const loadedRelative = await loadExtensions(relativeCwdConfig)
+    assert.deepEqual(
+      loadedRelative.tools.map(tool => tool.name),
+      ['echo_rel'],
+    )
 
     // Unreachable stdio command never creates a config.
     const down = join(dir, 'down.json')

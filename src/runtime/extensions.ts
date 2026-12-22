@@ -151,7 +151,10 @@ async function loadConfigFile(input: string | URL): Promise<AppExtensions> {
       ...rest,
       file: resolveLocation(manifestFile, base),
     })),
-    mcp: configMcp,
+    mcp: configMcp.map(({ cwd, ...rest }) => ({
+      ...rest,
+      ...(cwd !== undefined && { cwd: String(resolveLocation(cwd, base)) }),
+    })),
   })
 }
 

@@ -6,9 +6,9 @@ Copy this file into your project as `AGENTS.md` (or merge its rules into your ex
 
 - Package: `@yuhangwu97/dsh-app-sdk` (core) and `@yuhangwu97/dsh-app-studio` (Studio, `0.12.0`), Node.js **22+** for core/host/no-DSH use; **Node.js 24.9+** is required for the DSH-backed runtime (`scripted`/DeepSeek/OpenAI models, DSH plugins) and recommended. ESM. The CLI is `dsh-app`. On Node.js 22 npm skips optional DSH packages with `EBADENGINE`; `dsh-app doctor` works without optional DSH (`dshInstalled: false`, `client`/`runtime` null, `profile: 'host'`) and reports `nodeMinimum` (`>=22`), `dshNodeMinimum` (`>=24.9.0`), `nodeSupportsDsh` and `warnings`.
 - **npm `0.11.0`** is the published release. Documented features such as `createApp`, `createTenantGateway`, `tool`, approvals, knowledge, DSH plugins and the browser client work there.
-- **This branch (`feat/v1.0-foundation`, version `0.12.0` release candidate; not yet on npm)** adds `createAgent({ instructions })`, `model: 'deepseek'` / `'deepseek-<name>'` shorthand, optional `who` in `agent.run`, `agent.stream()` / `agent.generate()`, async unified `createApp` returning `DshApp` with positional `app.generate(session, input, { output })`, `dsh.extensions.json` plus `dsh-app add skill|mcp|plugin`, `dsh-app migrate`, unified `DshError` ([Errors](errors.md)), the cassette testing toolkit and `dsh-app test` ([Testing](testing.md)), the Studio split into `@yuhangwu97/dsh-app-studio`, `@deepseek-ai/*` imports consolidated in `src/runtime/dsh-adapter/**`, and the 18-runtime-export root entry point (everything else on subpaths; see [Migration 0.12 → 1.0](migration-0.12-to-1.0.md)). Do not claim these work on `0.11.0`; write version-specific code or build from this branch.
-- **`@yuhangwu97/dsh-app-plugin-kit` `0.12.0`** (release candidate on this branch; not yet on npm) is the plugin author/CI package: `dsh-plugin test` (manifest or installed-profile verification), `report` (JSON/Markdown), `badge` (SVG) and `matrix` (self-contained HTML across DSH × SDK versions), plus programmatic helpers; core `/tooling` exports the same verification/report engine. `dsh-plugin` verification runs the DSH-backed runtime and needs Node.js 24.9+; see [Plugin kit](plugin-kit.md).
-- **`@yuhangwu97/dsh-app-studio` `0.12.0`** (release candidate on this branch; not yet on npm) is the separate Studio package: admin console, connector design, model gateway/ledgers, queues/schedules/webhooks, and enterprise/production verifiers. Console and enterprise APIs moved from `@yuhangwu97/dsh-app-sdk/tooling` to `@yuhangwu97/dsh-app-studio`; core `/tooling` keeps plugin catalog/search/install/call, pilots, debugger and `add`/`migrate`/`test` helpers. See [Studio package](studio-package.md).
+- **Current release (`0.12.0`)** adds `createAgent({ instructions })`, `model: 'deepseek'` / `'deepseek-<name>'` shorthand, optional `who` in `agent.run`, `agent.stream()` / `agent.generate()`, async unified `createApp` returning `DshApp` with positional `app.generate(session, input, { output })`, `dsh.extensions.json` plus `dsh-app add skill|mcp|plugin`, `dsh-app migrate`, unified `DshError` ([Errors](errors.md)), the cassette testing toolkit and `dsh-app test` ([Testing](testing.md)), the Studio split into `@yuhangwu97/dsh-app-studio`, `@deepseek-ai/*` imports consolidated in `src/runtime/dsh-adapter/**`, and the 18-runtime-export root entry point (everything else on subpaths; see [Migration 0.12 → 1.0](migration-0.12-to-1.0.md)).
+- **`@yuhangwu97/dsh-app-plugin-kit` `0.12.0`** is the plugin author/CI package: `dsh-plugin test` (manifest or installed-profile verification), `report` (JSON/Markdown), `badge` (SVG) and `matrix` (self-contained HTML across DSH × SDK versions), plus programmatic helpers; core `/tooling` exports the same verification/report engine. `dsh-plugin` verification runs the DSH-backed runtime and needs Node.js 24.9+; see [Plugin kit](plugin-kit.md).
+- **`@yuhangwu97/dsh-app-studio` `0.12.0`** is the separate Studio package: admin console, connector design, model gateway/ledgers, queues/schedules/webhooks, and enterprise/production verifiers. Console and enterprise APIs moved from `@yuhangwu97/dsh-app-sdk/tooling` to `@yuhangwu97/dsh-app-studio`; core `/tooling` keeps plugin catalog/search/install/call, pilots, debugger and `add`/`migrate`/`test` helpers. See [Studio package](studio-package.md).
 
 ## Pick the entry point
 
@@ -50,7 +50,7 @@ The root entrypoint exposes 18 runtime values only: `AppError`, `askKnowledge`, 
 
 ## Canonical snippets
 
-### `createAgent` (0.12.0 release candidate)
+### `createAgent` (0.12.0+)
 
 ```js
 import { createAgent, tool, z } from '@yuhangwu97/dsh-app-sdk'
@@ -114,7 +114,7 @@ const result = await agent.run('Has order A41 shipped?', { tenant: 'shop', user:
 
 Use `{ apiKey: process.env.DEEPSEEK_API_KEY }` (plus optional `name`) for a live DeepSeek model on `0.11.0`. `scripted()` keeps tests offline.
 
-### Extensions config (0.12.0 release candidate)
+### Extensions config (0.12.0+)
 
 ```sh
 dsh-app add skill ./skills/refunds --config dsh.extensions.json
@@ -164,7 +164,7 @@ const app = await createApp({ tenant: 'shop', authenticate, model, tools: [refun
 
 The requester and reviewer must be different users. After an uncertain write, call `app.resume(reviewerSession, runId, { decision: 'reconcile' })` instead of resubmitting. `approval.required` defaults to `true`; a predicate that returns `false` executes the write directly (no durable record/suspension, deterministic `idempotencyKey`/`runId` derived from tenant, approvals name or tool name, tool and canonical args, output validated ≤64 KiB and counted as a completed receipt for `requiredTools`). Without an approvals scope, `required: false` still executes directly after authorization/access checks and output validation, while `required: true` fails with `NOT_CONFIGURED` (`approval`). Give exactly one receipt reader (`readReceipt`, `approval.reconcile` or top-level `reconcile`) and exactly one of `summary`/`message`. Custom planner routers with `plan` must also declare `planRoute`; a plan without `planRoute` raises `INVALID_INPUT`.
 
-### Community plugin (0.12.0 release candidate)
+### Community plugin (0.12.0+)
 
 ```sh
 dsh-app add plugin dsh-calc-tool@0.1.0 --dry-run   # resolve and preview; executes nothing

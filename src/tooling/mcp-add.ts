@@ -74,8 +74,8 @@ function parseArgs(args: readonly string[]): ParsedArgs {
   return parsed
 }
 
-function localNames(remoteNames: readonly string[]): string[] {
-  const used = new Set<string>()
+function localNames(remoteNames: readonly string[], taken: ReadonlySet<string> = new Set()): string[] {
+  const used = new Set<string>(taken)
   return remoteNames.map(remote => {
     let base = remote.replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|_+$/g, '')
     if (base === '') base = 'tool'
@@ -184,7 +184,18 @@ export async function addMcpCommand(args: string[]): Promise<object> {
     if (!remoteNamePattern.test(tool.name)) invalid('Unsupported MCP tool name')
   }
 
-  const names = localNames(selected.map(tool => tool.name))
+  const id = parsed.id ?? deriveId(transportConfig)
+  if (!idPattern.test(id)) invalid('Invalid MCP extension id')
+
+  const configPath = resolve(parsed.config)
+  const raw = await readConfig(configPath)
+  const existing = validateExisting(raw, id)
+  const existingToolNames = new Set(existing.flatMap(entry => entry.tools.map(tool => tool.name)))
+
+  const names = localNames(
+    selected.map(tool => tool.name),
+    existingToolNames,
+  )
   const tools = selected.map((tool, index) => ({
     name: names[index],
     remoteName: tool.name,
@@ -194,13 +205,6 @@ export async function addMcpCommand(args: string[]): Promise<object> {
         : 'MCP tool ' + tool.name,
     result: tool.outputSchema !== undefined ? resultForOutput : ('text' as const),
   }))
-
-  const id = parsed.id ?? deriveId(transportConfig)
-  if (!idPattern.test(id)) invalid('Invalid MCP extension id')
-
-  const configPath = resolve(parsed.config)
-  const raw = await readConfig(configPath)
-  const existing = validateExisting(raw, id)
 
   const entry: Record<string, unknown> = {
     id,

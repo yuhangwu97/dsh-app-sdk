@@ -13,12 +13,12 @@ DSH App SDK is a TypeScript SDK for building AI agent applications on DeepSeek H
 
 ## Version check first
 
-The API differs between the published release and this branch (`feat/v1.0-foundation`, version `0.12.0` release candidate, not yet on npm). Confirm which one the project uses before writing code:
+The API differs between `0.11.0` and `0.12.0+`. Confirm which version the project uses before writing code:
 
 | Target | How to detect | What is available |
 | --- | --- | --- |
-| npm `0.11.0` (current published release) | `package.json` pins `@yuhangwu97/dsh-app-sdk@0.11.0` or the project installs from npm | `createAgent` with object `model`; `agent.run(input, who, signal?)` requires `who`; `createApp`; approvals; `loadExtensions`; `dsh-app plugins install` |
-| This branch (`feat/v1.0-foundation`), version `0.12.0` release candidate (not yet on npm) | Project builds a source checkout of this branch | Additional `createAgent` DX: `instructions`, `model: 'deepseek'` / `'deepseek-<name>'`, optional `who` in `run`, `agent.stream()`, `agent.generate()`; async unified `createApp` with positional `app.generate(session, input, { output })`; `dsh.extensions.json` and `dsh-app add skill|mcp|plugin`; `dsh-app migrate` codemod; unified `DshError` ([Errors](../../docs/errors.md)); cassette testing toolkit and `dsh-app test` ([Testing](../../docs/testing.md)); 18-runtime-export root entry (everything else on subpaths; see [migration guide](../../docs/migration-0.12-to-1.0.md)); Studio split into the separate `@yuhangwu97/dsh-app-studio` package ([Studio package](../../docs/studio-package.md)) |
+| `0.11.0` (legacy) | `package.json` pins `@yuhangwu97/dsh-app-sdk@0.11.0` | `createAgent` with object `model`; `agent.run(input, who, signal?)` requires `who`; `createApp`; approvals; `loadExtensions`; `dsh-app plugins install` |
+| `0.12.0` (current) | `package.json` installs `@yuhangwu97/dsh-app-sdk@0.12.0` (or `main`) | Additional `createAgent` DX: `instructions`, `model: 'deepseek'` / `'deepseek-<name>'`, optional `who` in `run`, `agent.stream()`, `agent.generate()`; async unified `createApp` with positional `app.generate(session, input, { output })`; `dsh.extensions.json` and `dsh-app add skill|mcp|plugin`; `dsh-app migrate` codemod; unified `DshError` ([Errors](../../docs/errors.md)); cassette testing toolkit and `dsh-app test` ([Testing](../../docs/testing.md)); 18-runtime-export root entry (everything else on subpaths; see [migration guide](../../docs/migration-0.12-to-1.0.md)); Studio split into the separate `@yuhangwu97/dsh-app-studio` package ([Studio package](../../docs/studio-package.md)) |
 
 Plugin authors and CI can verify compatibility without the core CLI: `npx dsh-plugin test ./plugins.json --json --report report.json`, `dsh-plugin report ./plugins.json --markdown`, `dsh-plugin badge report.json --output badge.svg` and `dsh-plugin matrix --dir reports --output matrix.html`, from the separate `@yuhangwu97/dsh-app-plugin-kit` package `0.12.0` ([Plugin kit](../../docs/plugin-kit.md)). These commands run the same verification engine as `dsh-app plugins verify|report`, execute third-party plugin code in the DSH child, require Node.js 24.9+ for the DSH-backed runtime, and are an author/CI check — not a sandbox.
 
@@ -64,7 +64,7 @@ Verify with `dsh-app doctor` and run the generated `npm start` command. Keep gen
 Always preview first. Preview resolves the selector and writes nothing; `--trust` downloads, probes and installs third-party code that runs with the worker's OS privileges.
 
 ```sh
-# 0.12.0 release candidate (this branch)
+# 0.12.0+
 npx dsh-app add plugin dsh-calc-tool@0.1.0 --dry-run
 npx dsh-app add plugin dsh-calc-tool@0.1.0 --trust
 
@@ -95,9 +95,9 @@ const agentWithManifest = createAgent({ model, plugins })
 
 `dsh.extensions.json` allows `version: 1`, `skills`, `plugins`, `manifests` and `mcp` (unknown keys fail closed); relative paths resolve against the config directory. Programmatic `tools` stay in `ExtensionOptions` code — JSON cannot carry functions. MCP tools default to tenant `local`; production hosts should grant custom policy via programmatic `mcpTool`. For a shared manifest, use `loadApprovedPlugins('./plugins.json', { trust: true, allow: { 'dsh-calc-tool@0.1.0': ['calc'] } })` (from `/runtime`). Never take plugin selectors, manifests or raw tool names from HTTP input or model output. `extensions` examples: `node examples/app-extensions.mjs --trust`, `node examples/approved-plugins.mjs --trust` (review first).
 
-### 2b. Verify plugins and publish a compatibility badge (0.12.0 release candidate)
+### 2b. Verify plugins and publish a compatibility badge (0.12.0+)
 
-For plugin authors and CI, use the separate `@yuhangwu97/dsh-app-plugin-kit` package (`dsh-plugin` CLI, `0.12.0`, not yet on npm) instead of the core CLI:
+For plugin authors and CI, use the separate `@yuhangwu97/dsh-app-plugin-kit` package (`dsh-plugin` CLI, `0.12.0`) instead of the core CLI:
 
 ```sh
 npx --no-install dsh-plugin test ./plugins.json --json --report report.json   # exit 1 on any failure

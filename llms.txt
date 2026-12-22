@@ -4,31 +4,26 @@
 
 Packages: `@yuhangwu97/dsh-app-sdk` (core runtime; 18 root runtime exports), `@yuhangwu97/dsh-app-studio` (Studio console and enterprise verification; separate package since `0.12.0`), `@yuhangwu97/dsh-app-plugin-kit` (`dsh-plugin` CLI: test/report/badge/matrix for plugin authors and CI; separate package since `0.12.0`) and `@yuhangwu97/dsh-app-client` (standalone browser client) · Node.js 22+ for core/host/no-DSH, Node.js 24.9+ required for the DSH-backed runtime (`scripted`/DeepSeek/OpenAI models, DSH plugins, `dsh-plugin test`/`report`) and recommended · ESM · CLIs: `dsh-app` (in core), `dsh-plugin` (in plugin-kit) · License: MIT
 
-Version status: repository version is `0.12.0` (release candidate on this branch `feat/v1.0-foundation`; not yet on npm). npm `latest` is `0.11.0` (published with provenance; Studio code still shipped inside core there). Features marked **0.12.0** are not in npm `0.11.0`. The root entrypoint keeps 18 runtime exports (including `DshError`); console/enterprise APIs moved from core `/tooling` to `@yuhangwu97/dsh-app-studio`; `@yuhangwu97/dsh-app-plugin-kit` (`dsh-plugin`) is a new plugin-author/CI package. See [Migration 0.12 → 1.0](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/migration-0.12-to-1.0.md), [Studio package](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/studio-package.md) and `dsh-app migrate`.
+Version status: current release is `0.12.0` (`@yuhangwu97/dsh-app-sdk`, `@yuhangwu97/dsh-app-studio`, `@yuhangwu97/dsh-app-plugin-kit`, `@yuhangwu97/dsh-app-client`). The root entrypoint keeps 18 runtime exports (including `DshError`); console/enterprise APIs moved from core `/tooling` to `@yuhangwu97/dsh-app-studio`; `@yuhangwu97/dsh-app-plugin-kit` (`dsh-plugin`) is the plugin-author/CI package. See [Migration 0.12 → 1.0](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/migration-0.12-to-1.0.md), [Studio package](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/studio-package.md) and `dsh-app migrate`.
 
 Node.js: core/host/no-DSH use supports **Node.js 22+**; the DSH-backed runtime (`scripted`/DeepSeek/OpenAI models, DSH plugins) requires **Node.js 24.9+** and is recommended. On Node.js 22, npm skips the optional DSH packages with `EBADENGINE`. `dsh-app doctor` works without optional DSH (`dshInstalled: false`, `client: null`, `runtime: null`, `profile: 'host'`, warnings) and reports `nodeMinimum: '>=22'`, `dshNodeMinimum: '>=24.9.0'`, `nodeSupportsDsh` and `warnings` when Node is below 24.9. CI runs a `node22` matrix job. `dsh-plugin badge`/`matrix` only read JSON reports and work on Node.js 22+; `dsh-plugin test`/`report` run the DSH-backed runtime and need Node.js 24.9+ plus the optional DSH packages.
 
 ## Install
 
-npm `0.11.0` (published):
+Install exact `0.12.0` versions from npm (Studio and plugin-kit are optional companion packages):
 
 ```sh
-npm install --save-exact @yuhangwu97/dsh-app-sdk@0.11.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-studio@0.12.0
+npm install --save-dev --save-exact --ignore-scripts @yuhangwu97/dsh-app-plugin-kit@0.12.0
 ```
 
-This branch (`feat/v1.0-foundation`, `0.12.0` release candidate) — source checkout (builds core, Studio, plugin-kit and the workbench):
+Source checkout (`main`):
 
 ```sh
 git clone https://github.com/yuhangwu97/dsh-app-sdk.git
-cd dsh-app-sdk && git checkout feat/v1.0-foundation
+cd dsh-app-sdk
 npm ci --ignore-scripts && npm run build
-```
-
-`0.12.0` packages (release candidate; not on npm yet) — install the exact versions together; plugin-kit is a dev/CI dependency:
-
-```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 @yuhangwu97/dsh-app-studio@0.12.0
-npm install --save-dev --save-exact --ignore-scripts @yuhangwu97/dsh-app-plugin-kit@0.12.0
 ```
 
 ## Core symbols

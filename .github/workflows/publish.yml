@@ -146,7 +146,7 @@ jobs:
           name: verified
           path: packages/
           retention-days: 1
-  npm:
+  npm_core:
     if: github.event_name == 'push' || inputs.destination == 'npm' || inputs.destination == 'both'
     needs: verify
     runs-on: ubuntu-latest
@@ -155,7 +155,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [dsh-app-sdk, dsh-app-studio, dsh-app-plugin-kit, dsh-app-client]
+        package: [dsh-app-sdk, dsh-app-client]
     permissions:
       contents: read
       id-token: write
@@ -169,6 +169,60 @@ jobs:
           name: verified
           path: packages
       - name: Publish the verified tarball and read back its integrity
+        env:
+          NPM_TAG: ${{ needs.verify.outputs.tag }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          PACKAGE: ${{ matrix.package }}
+        run: |
+          set -eu
+          registry=https://registry.npmjs.org/
+          package="@yuhangwu97/$PACKAGE"
+          archive="./packages/yuhangwu97-$PACKAGE-$VERSION.tgz"
+          expected="sha512-$(openssl dgst -sha512 -binary "$archive" | openssl base64 -A)"
+          # A partial release may already have published one of the packages.
+          status=$(curl -sS --max-time 25 -o metadata.json -w '%{http_code}' "${registry}@yuhangwu97%2f$PACKAGE/$VERSION")
+          case "$status" in
+            200)
+              test "$(jq -r .dist.integrity metadata.json)" = "$expected"
+              echo "Verified existing $package@$VERSION. Skipping upload."
+              ;;
+            404)
+              npm publish "$archive" --ignore-scripts --access public --tag "$NPM_TAG" --registry="$registry" --provenance
+              ;;
+            *) echo "Could not establish publication status for $package (HTTP $status)" >&2; exit 1 ;;
+          esac
+          # The registry can take several minutes to expose a successful upload.
+          # Retry only the reads. Never repeat the publish operation here.
+          for delay in 3 10 20 30 60 60 60 60 60 60 60; do
+            sleep "$delay"
+            if [ "$(npm view "$package@$VERSION" dist.integrity --registry="$registry" --prefer-online)" = "$expected" ] &&
+               [ "$(npm view "$package@$NPM_TAG" version --registry="$registry" --prefer-online)" = "$VERSION" ]; then exit 0; fi
+          done
+          echo "Check registry state and SHA-512 before retrying publication." >&2
+          exit 1
+  npm_companions:
+    if: github.event_name == 'push' || inputs.destination == 'npm' || inputs.destination == 'both'
+    needs: [verify, npm_core]
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: npm
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [dsh-app-studio, dsh-app-plugin-kit]
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org/
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: verified
+          path: packages
+      - name: Publish the verified companion tarball and read back its integrity
         env:
           NPM_TAG: ${{ needs.verify.outputs.tag }}
           VERSION: ${{ needs.verify.outputs.version }}
