@@ -1,5 +1,7 @@
 # DSH plugin compatibility reports
 
+[Plugin kit](plugin-kit.md) covers the standalone `dsh-plugin` CLI for plugin authors and CI (`test`, `report`, `badge`, `matrix`).
+
 Run a standalone check for every entry in a manifest, then check the whole set in one DSH runtime. This helps detect duplicate tool names, missing dependencies, missing context markers and probes that return unexpected results.
 
 For package installation and native profile reuse, see [the plugin catalog](plugin-catalog.md).

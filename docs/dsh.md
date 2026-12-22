@@ -75,6 +75,8 @@ npx --no-install dsh-app plugins inspect ./dsh-plugin-service-ticket
 npx --no-install dsh-app plugins verify ./dsh-plugin-service-ticket/plugins.json
 ```
 
+For plugin authors and CI, the separate [`@yuhangwu97/dsh-app-plugin-kit`](plugin-kit.md) package ships `dsh-plugin test|report|badge|matrix`: `test`/`report` run the same verification engine as `dsh-app plugins verify|report` and can write `schemaVersion: 1` reports; `badge` renders an SVG badge and `matrix` combines reports into a self-contained HTML compatibility matrix.
+
 `inspectDshPlugin(source, options)` returns the plugin ID, package, version, tools, profile and whether a context marker matched. The CLI accepts the same options in a local JSON file. Set `contextIncludes` for a context-only module. With no observable tools or marker the check fails. `loadDshPlugin(source, { ...options, tools })` resolves metadata without executing the plugin. `agent.ready()` verifies the full declared inventory. A partial list fails if extra tools appear. Additional undeclared tools also stop forwarding on subsequent model requests.
 
 - Package names resolve from the working directory or the host module given by `from`. Use a Node-resolvable JavaScript entry. A package directory must contain a named, versioned package. Specify an exact version to guard against drift.

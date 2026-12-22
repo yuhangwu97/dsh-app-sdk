@@ -2,7 +2,9 @@
 
 Starting with `0.12.0`, the Studio console and enterprise verification code live in a separate npm package, [`@yuhangwu97/dsh-app-studio`](https://www.npmjs.com/package/@yuhangwu97/dsh-app-studio). The core SDK (`@yuhangwu97/dsh-app-sdk`) stays a small runtime library; Studio adds the admin console, tenant and publishing services, model gateway and ledger helpers, queues/schedules/webhooks, and the enterprise/production verifiers.
 
-Both packages share version `0.12.0` on branch `feat/v1.0-foundation` as a release candidate; **`0.12.0` is not published on npm yet**, and npm `latest` remains `0.11.0` (where Studio code still shipped inside `@yuhangwu97/dsh-app-sdk`). Install exact matching versions once `0.12.0` is published, or build both packages from this branch (see below).
+Plugin authoring and CI verification live in a separate package, [`@yuhangwu97/dsh-app-plugin-kit`](plugin-kit.md) (`dsh-plugin` CLI); it is not part of Studio.
+
+The core SDK and Studio share version `0.12.0` on branch `feat/v1.0-foundation` as a release candidate; **`0.12.0` is not published on npm yet**, and npm `latest` remains `0.11.0` (where Studio code still shipped inside `@yuhangwu97/dsh-app-sdk`). Install exact matching versions once `0.12.0` is published, or build both packages from this branch (see below).
 
 ## Which package ships what
 

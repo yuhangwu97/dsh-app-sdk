@@ -20,6 +20,8 @@ The API differs between the published release and this branch (`feat/v1.0-founda
 | npm `0.11.0` (current published release) | `package.json` pins `@yuhangwu97/dsh-app-sdk@0.11.0` or the project installs from npm | `createAgent` with object `model`; `agent.run(input, who, signal?)` requires `who`; `createApp`; approvals; `loadExtensions`; `dsh-app plugins install` |
 | This branch (`feat/v1.0-foundation`), version `0.12.0` release candidate (not yet on npm) | Project builds a source checkout of this branch | Additional `createAgent` DX: `instructions`, `model: 'deepseek'` / `'deepseek-<name>'`, optional `who` in `run`, `agent.stream()`, `agent.generate()`; async unified `createApp` with positional `app.generate(session, input, { output })`; `dsh.extensions.json` and `dsh-app add skill|mcp|plugin`; `dsh-app migrate` codemod; unified `DshError` ([Errors](../../docs/errors.md)); cassette testing toolkit and `dsh-app test` ([Testing](../../docs/testing.md)); 18-runtime-export root entry (everything else on subpaths; see [migration guide](../../docs/migration-0.12-to-1.0.md)); Studio split into the separate `@yuhangwu97/dsh-app-studio` package ([Studio package](../../docs/studio-package.md)) |
 
+Plugin authors and CI can verify compatibility without the core CLI: `npx dsh-plugin test ./plugins.json --json --report report.json`, `dsh-plugin report ./plugins.json --markdown`, `dsh-plugin badge report.json --output badge.svg` and `dsh-plugin matrix --dir reports --output matrix.html`, from the separate `@yuhangwu97/dsh-app-plugin-kit` package `0.12.0` ([Plugin kit](../../docs/plugin-kit.md)). These commands run the same verification engine as `dsh-app plugins verify|report`, execute third-party plugin code in the DSH child, require Node.js 24.9+ for the DSH-backed runtime, and are an author/CI check — not a sandbox.
+
 From `0.12.0`, console and enterprise APIs are exported from the **Studio package** `@yuhangwu97/dsh-app-studio` (admin console, connector design/releases, model gateway/ledgers, queues/schedules/webhooks, enterprise/production verifiers), not from core `/tooling`. Core `/tooling` keeps plugin catalog/search/install/call, pilots, the local debugger and `add`/`migrate`/`test` helpers. `dsh-app console`, `verify --enterprise`, `verify --production`, `diagnose knowledge*` and `init enterprise` require Studio installed alongside the core SDK; otherwise they fail with `NOT_CONFIGURED` and `Install the Studio package: npm install @yuhangwu97/dsh-app-studio`. `@yuhangwu97/dsh-app-sdk/internal/*.js` is a sibling-only bridge for Studio and not public API.
 
 Do not mix APIs: `instructions`, string `model`, `agent.stream()`, `agent.generate()`, async `createApp`, positional `app.generate(session, input, { output })`, `dsh-app add skill|mcp|test`, `DshError`, `cassetteModel`/`expectToolCall`, the 18-symbol root entry and the separate `@yuhangwu97/dsh-app-studio` package do not exist on npm `0.11.0`. On 0.12.0+, never import Studio symbols from core `/tooling`; use `@yuhangwu97/dsh-app-studio`. Never present 0.12.0-only features as published. For source builds, use `node dist/cli.js ...` after `npm ci --ignore-scripts && npm run build:core`.
@@ -92,6 +94,22 @@ const agentWithManifest = createAgent({ model, plugins })
 ```
 
 `dsh.extensions.json` allows `version: 1`, `skills`, `plugins`, `manifests` and `mcp` (unknown keys fail closed); relative paths resolve against the config directory. Programmatic `tools` stay in `ExtensionOptions` code — JSON cannot carry functions. MCP tools default to tenant `local`; production hosts should grant custom policy via programmatic `mcpTool`. For a shared manifest, use `loadApprovedPlugins('./plugins.json', { trust: true, allow: { 'dsh-calc-tool@0.1.0': ['calc'] } })` (from `/runtime`). Never take plugin selectors, manifests or raw tool names from HTTP input or model output. `extensions` examples: `node examples/app-extensions.mjs --trust`, `node examples/approved-plugins.mjs --trust` (review first).
+
+### 2b. Verify plugins and publish a compatibility badge (0.12.0 release candidate)
+
+For plugin authors and CI, use the separate `@yuhangwu97/dsh-app-plugin-kit` package (`dsh-plugin` CLI, `0.12.0`, not yet on npm) instead of the core CLI:
+
+```sh
+npx --no-install dsh-plugin test ./plugins.json --json --report report.json   # exit 1 on any failure
+npx --no-install dsh-plugin report ./plugins.json --markdown --output report.md
+npx --no-install dsh-plugin badge report.json --label "my-plugin" --output badge.svg
+npx --no-install dsh-plugin matrix report-a.json report-b.json --output matrix.html
+```
+
+- `test`/`report` accept `<manifest.json>` or `--profile <dir>` and run the same engine as `dsh-app plugins verify|report`; `report` JSON uses `schemaVersion: 1` with environment fields (`sdk`, `node`, `platform`, `arch`, `client`, `runtime`, `nodeMinimum`, `dshNodeMinimum`, `nodeSupportsDsh`), `profile`, `ok`, `plugins[]` and `combined`.
+- Verification starts real DSH, loads each plugin and may run configured probes twice. Third-party plugin code executes in the DSH child: review plugins and manifests first, run in a container/CI, provide no secrets, and do not assume network isolation. `dsh-plugin` is an author/CI compatibility check, not a sandbox or security certification.
+- The DSH-backed runtime requires Node.js 24.9+ (recommended; core/host-only use supports Node.js 22+).
+- See [Plugin kit](../../docs/plugin-kit.md) and [Plugin compatibility reports](../../docs/plugin-compatibility.md).
 
 ### 3. Implement tools and approval-gated writes
 
@@ -188,6 +206,6 @@ const result = await agent.run('Where is order A41?', { tenant: 'shop', user: 'l
 ## References
 
 - [llms.txt](../../llms.txt) · [Agent guide](../../docs/agent-guide.md) · [README](../../README.md) · [Migration 0.12 → 1.0](../../docs/migration-0.12-to-1.0.md) · [Examples index](../../examples/README.md)
-- [Errors and `DshError`](../../docs/errors.md) · [Testing toolkit and `dsh-app test`](../../docs/testing.md) · [Studio package](../../docs/studio-package.md) · [Studio guide](../../docs/studio.md) · [Enterprise verification](../../docs/verification.md)
+- [Errors and `DshError`](../../docs/errors.md) · [Testing toolkit and `dsh-app test`](../../docs/testing.md) · [Studio package](../../docs/studio-package.md) · [Studio guide](../../docs/studio.md) · [Enterprise verification](../../docs/verification.md) · [Plugin kit](../../docs/plugin-kit.md) · [Plugin compatibility](../../docs/plugin-compatibility.md)
 - [Agent and tool API](../../docs/agent-api.md) · [Composed apps](../../docs/composed-app.en.md) · [Tool approval](../../docs/tool-approval.en.md) · [Knowledge API](../../docs/knowledge-api.md) · [DSH plugins](../../docs/dsh.md) · [Community plugins](../../docs/community.md) · [Skills](../../docs/skills.md)
 - [Security policy](../../SECURITY.md) · [Contributing](../../CONTRIBUTING.md)

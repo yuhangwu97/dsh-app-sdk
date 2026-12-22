@@ -29,8 +29,9 @@ flowchart TD
         E_CLI["src/cli.ts (dsh-app binary)"]
     end
 
-    L4["L4: src/tooling/** (CLI, plugin manager, migration, templates, pilots, debugger)"]
+    L4["L4: src/tooling/** (CLI, plugin manager, migration, templates, pilots, debugger, plugin verification/report)"]
     STUDIO["studio/** (sibling package @yuhangwu97/dsh-app-studio: console, enterprise checks, workbench)"]
+    PLUGINKIT["plugin-kit/** (sibling package @yuhangwu97/dsh-app-plugin-kit: dsh-plugin CLI, badge, matrix)"]
 
     subgraph L3["L3: Policy & External Boundary"]
         L3_GW["L3b: src/gateway/** (tenant gateway, HTTP API, OAuth introspection)"]
@@ -48,6 +49,7 @@ flowchart TD
 
     E_CLI --> L4
     E_CLI -. dynamic import .-> STUDIO
+    PLUGINKIT --> L4
     STUDIO --> L3_GW
     STUDIO --> L3_GOV
     STUDIO --> L2_ORCH
@@ -105,13 +107,13 @@ In addition to inter-layer boundaries, [`scripts/check-layers.mjs`](../scripts/c
 3. **`root-entry-no-tooling-or-postgres`:** [`src/index.ts`](../src/index.ts) must not import `tooling/**` or `knowledge/adapters/postgres*`. CLI, console, plugin-market and PostgreSQL helpers are exported from the `./tooling` and `./postgres` subpaths instead.
 4. **`deepseek-ai-import-boundary`:** `@deepseek-ai/*` bare imports are allowed only from `src/runtime/dsh-adapter/**` and the root `src/native.ts` entrypoint. All runtime, boot, plugin-market, tools, web and credentials resolution is wrapped by the adapter modules under [`src/runtime/dsh-adapter/`](../src/runtime/dsh-adapter/index.ts), so upstream DSH changes stay in one directory.
 
-These rules are enforced over `src/**`. The sibling `studio/` package is not scanned by `check-layers`; it reaches core through `@yuhangwu97/dsh-app-sdk/internal/**`, and core `src/` must not import `studio/**`. See [Studio package boundary](#studio-package-boundary).
+These rules are enforced over `src/**`. The sibling `studio/` package is not scanned by `check-layers`; it reaches core through `@yuhangwu97/dsh-app-sdk/internal/**`, and core `src/` must not import `studio/**`. The sibling `plugin-kit/` package is also outside the guard: it uses only core public exports (root and `/tooling` plugin verification/report helpers), and core `src/` must not import `plugin-kit/**`. See [Studio package boundary](#studio-package-boundary) and [Plugin-kit package boundary](#plugin-kit-package-boundary).
 
 ---
 
-## 2. Source Directory Map (179 Modules)
+## 2. Source Directory Map (180 Modules)
 
-Verified against `node scripts/check-layers.mjs --json` (`179` files, `811` internal edges, `0` cycles, `0` violations). Counts below cover core `src/` only and are measured on this branch; rerun the command for the current tree. Studio source lives in `studio/src/` (70 files, outside the layer guard).
+Verified against `node scripts/check-layers.mjs --json` (`180` files, `818` internal edges, `0` cycles, `0` violations). Counts below cover core `src/` only and are measured on this branch; rerun the command for the current tree. Studio source lives in `studio/src/` (70 files) and plugin-kit source in `plugin-kit/src/` (4 files), both outside the layer guard.
 
 | Layer / Zone | Directory / Files | Count | Responsibilities |
 | --- | --- | ---: | --- |
@@ -123,7 +125,7 @@ Verified against `node scripts/check-layers.mjs --json` (`179` files, `811` inte
 | **L2c: `connectors`** | [`src/connectors/`](../src/connectors/index.ts): `base.ts`, `business.ts`, `business-catalog.ts`, `business-http.ts`, `define-connector.ts`, `directory.ts`, `expense.ts`, `features.ts`, `feishu.ts`, `gitea.ts`, `http-plan.ts`, `index.ts`, `mapped.ts`, `openapi.ts`, `order.ts`, `postgres-view.ts`, `receipt-connector.ts` | 17 | Read-only enterprise-system connectors, business operation catalog and receipt connector, OpenAPI/Feishu/Gitea/PostgreSQL-view adapters, and connector directory with scoped access checks. |
 | **L3a: `governance`** | [`src/governance/`](../src/governance/index.ts): `audit.ts`, `budget.ts`, `cost.ts`, `governance.ts`, `index.ts`, `memory.ts`, `model-observation-journal.ts`, `office-identity.ts`, `organization.ts`, `otel.ts`, `postgres-bill-schema.ts`, `postgres-model-cost.ts`, `postgres-model-schema.ts`, `postgres-settlement.ts`, `quota.ts`, `resources.ts`, `usage-monitor.ts` | 17 | Append-only audit journal, tenant quotas, cost estimation, spend budgets, usage threshold monitoring, organization grant policies, knowledge governance, model cost ledgers and settlement, versioned conversation memory, office identity, OpenTelemetry/Prometheus observability, and `./governance` barrel. |
 | **L3b: `gateway`** | [`src/gateway/`](../src/gateway/index.ts): app factory (`app.ts`, `app-core.ts`, `app-events.ts`, `composed.ts`, `presets.ts`), HTTP/SSE (`http.ts`, `stream.ts`), tenant gateway and introspection, conversations/inbox/tasks (`conversations.ts`, `office-inbox.ts`, `production-tasks.ts`), browser adapters (`client.ts`, `react.ts`, `vue.ts`, `vercel.ts`), production helpers, `index.ts`, `app-entry.ts` | 36 | Unified async app factory (`createApp` → `DshApp`), multi-tenant runtime boundary (`createTenantGateway`), strict HTTP/SSE gateway (`createHttpHandler`) with `/healthz`, `/readyz`, `/metrics`, OAuth2 token introspection, conversation/inbox/task services, browser client adapters, and `./gateway` / `./app` barrels. |
-| **L4: `tooling`** | [`src/tooling/`](../src/tooling/index.ts): 15 top-level modules (`cli.ts`, `index.ts`, `migrate.ts`, `migrate-map.ts`, `ecosystem.ts`, `extensions-file.ts`, `mcp-add.ts`, `pilots.ts`, `templates.ts`, `debug.ts`, `debug-ui.ts`, `openapi.ts`, `openapi-ui.ts`, `business-openapi.ts`, `test.ts`)<br>`plugins/` (14): catalog, search, install, call, batch, market, scaffold | 29 | `dsh-app` CLI, migration codemod, ecosystem commands (`add plugin`, `add skill`, `add mcp`), test-runner discovery (`dsh-app test`), starter templates, DSH plugin marketplace/installer, pilots, local debugger, and `./tooling` barrel. Console and enterprise verification moved to the sibling Studio package in `0.12.0`. |
+| **L4: `tooling`** | [`src/tooling/`](../src/tooling/index.ts): 15 top-level modules (`cli.ts`, `index.ts`, `migrate.ts`, `migrate-map.ts`, `ecosystem.ts`, `extensions-file.ts`, `mcp-add.ts`, `pilots.ts`, `templates.ts`, `debug.ts`, `debug-ui.ts`, `openapi.ts`, `openapi-ui.ts`, `business-openapi.ts`, `test.ts`)<br>`plugins/` (15): catalog, search, install, call, batch, market, scaffold, verification/report engine (`verify.ts`) | 30 | `dsh-app` CLI, migration codemod, ecosystem commands (`add plugin`, `add skill`, `add mcp`), test-runner discovery (`dsh-app test`), starter templates, DSH plugin marketplace/installer, plugin verification/report helpers (`verifyPluginManifest`, `pluginReport`, `pluginReportMarkdown`, ... shared with `dsh-plugin`), pilots, local debugger, and `./tooling` barrel. Console and enterprise verification moved to the sibling Studio package in `0.12.0`. |
 
 ### Studio package boundary
 
@@ -135,9 +137,21 @@ Studio is a sibling package under `studio/`, not an L4 module:
 | Sources | `studio/src/{console,enterprise}` (70 TypeScript files); console web assets in `studio/console/` and `studio/enterprise-web/` |
 | Dependencies | Depends on `@yuhangwu97/dsh-app-sdk@0.12.0`; imports core modules only through the sibling-only `@yuhangwu97/dsh-app-sdk/internal/*.js` bridge |
 | Direction | One-way Studio → core. Core `src/` never statically imports `studio/**`; the core CLI dynamically loads Studio for `console`, `verify --enterprise`, `verify --production`, `diagnose knowledge|knowledge-access` and `init enterprise`, failing with `NOT_CONFIGURED` and an install hint when Studio is absent |
-| Build | `npm run build:studio` (`tsc -p studio/tsconfig.json`); `npm run build` builds core, Studio and the workbench |
+| Build | `npm run build:studio` (`tsc -p studio/tsconfig.json`); `npm run build` builds core, Studio, plugin-kit and the workbench |
 
-`test/layers.test.mjs` / `scripts/check-layers.mjs` cover `src/**` only; the sibling package boundary is documented in [Studio package](studio-package.md) and [Migration 0.12 → 1.0](migration-0.12-to-1.0.md#studio-package-migration).
+### Plugin-kit package boundary
+
+The plugin-author/CI package is a second sibling package under `plugin-kit/`, not an L4 module:
+
+| Item | Detail |
+| --- | --- |
+| Package | `@yuhangwu97/dsh-app-plugin-kit` `0.12.0`; root exports from `plugin-kit/src/index.ts` plus `./package.json`; `bin.dsh-plugin` → `dist/cli.js`; ships `dist`, `README.md`, `LICENSE` |
+| Sources | `plugin-kit/src/{badge.ts, cli.ts, index.ts, matrix.ts}` (4 TypeScript files) |
+| Dependencies | Depends on `@yuhangwu97/dsh-app-sdk@0.12.0` and uses only core public exports: root (`AppError`, `DshError`) and `/tooling` plugin verification/report helpers |
+| Direction | One-way plugin-kit → core. Core `src/` never imports `plugin-kit/**`; the core `dsh-app plugins verify|report` commands call the shared `src/tooling/plugins/verify.ts` helpers directly and do not require plugin-kit |
+| Build / tests | `npm run build:plugin-kit` (`tsc -p plugin-kit/tsconfig.json`); root devDependency `file:./plugin-kit`; `test/plugin-kit.test.mjs`; demos and generated reports/badges/matrix in `examples/plugin-kit/` |
+
+`test/layers.test.mjs` / `scripts/check-layers.mjs` cover `src/**` only; the sibling package boundaries are documented in [Studio package](studio-package.md), [Plugin kit](plugin-kit.md), [Migration 0.12 → 1.0](migration-0.12-to-1.0.md#studio-package-migration) and [Migration 0.12 → 1.0 — Plugin kit package](migration-0.12-to-1.0.md#plugin-kit-package).
 
 ---
 
@@ -252,14 +266,14 @@ Enforce the 5-layer dependency matrix mechanically with a zero-dependency static
 
 ## 中文架构概览
 
-DSH App SDK 将核心 `src/` 中的全部 179 个源码模块划分为 **5 层严格单向依赖架构**（`L0`–`L4`）与 **4 个根入口文件**，并通过零依赖静态守卫 [`scripts/check-layers.mjs`](../scripts/check-layers.mjs)（`npm run check:layers`）在 CI 中强制保障 **811 条内部导入、0 跨层违规、0 运行时循环依赖、0 类型循环依赖**。自 0.12.0 起 Studio 位于同仓库的兄弟包 `studio/`（`@yuhangwu97/dsh-app-studio`，70 个源文件），不在该守卫扫描范围内，仅通过 `@yuhangwu97/dsh-app-sdk/internal/**` 单向依赖核心：
+DSH App SDK 将核心 `src/` 中的全部 180 个源码模块划分为 **5 层严格单向依赖架构**（`L0`–`L4`）与 **4 个根入口文件**，并通过零依赖静态守卫 [`scripts/check-layers.mjs`](../scripts/check-layers.mjs)（`npm run check:layers`）在 CI 中强制保障 **818 条内部导入、0 跨层违规、0 运行时循环依赖、0 类型循环依赖**。自 0.12.0 起 Studio 位于同仓库的兄弟包 `studio/`（`@yuhangwu97/dsh-app-studio`，70 个源文件），不在该守卫扫描范围内，仅通过 `@yuhangwu97/dsh-app-sdk/internal/**` 单向依赖核心；插件作者/CI 包 `plugin-kit/`（`@yuhangwu97/dsh-app-plugin-kit`，4 个源文件）同样在守卫之外，只通过核心公开入口与 `/tooling` 的插件校验/报告辅助函数依赖核心：
 
 1. **五层分层契约：**
    - **L0 `src/contracts/**`（15 文件）：** 纯类型契约、`DshError`（`AppError` 为别名）统一错误码与默认提示/文档/重试/状态、主体身份与存储/网关接口，仅依赖自身。
    - **L1 `src/runtime/**`（38 文件，含 `dsh-adapter/` 11 文件与 `cassette.ts`）：** DSH 子进程运行器、本地回环凭据桥接、严格 Zod `tool()` 边界、模型适配、MCP/Skills/插件加载、离线 cassette 录制/回放与 trace/usage 统计。`src/runtime/dsh-adapter/`（以及 `src/native.ts`）是唯一允许导入 `@deepseek-ai/*` 的目录。
    - **L2 并行领域支柱（互不交叉导入）：** `orchestration`（7 文件：`workflow()` 流式构建器与 `workflow({ durable })` 持久化模式、DAG、Team、审批、持久化流程）、`knowledge`（16 文件：文档解析、检索、引用校验问答、批次同步及 Memory/PostgreSQL/RAG 适配器）、`connectors`（17 文件：连接器目录与 OpenAPI/飞书/Gitea/PostgreSQL 视图只读连接器）。
    - **L3 治理与网关边界：** `governance`（17 文件：审计、配额、成本、预算、组织授权、会话记忆、模型成本账本、OTel/Prometheus 可观测性；**严禁**导入 `gateway`）与 `gateway`（36 文件：统一异步 `createApp`、多租户网关、HTTP/SSE 网关、会话/待办/任务服务、OAuth 自省与浏览器适配；单向依赖 `governance`）。
-   - **L4 `src/tooling/**`（29 文件）：** `dsh-app` CLI、迁移 codemod、生态命令（`add plugin|skill|mcp`）、`dsh-app test` 发现逻辑、脚手架模板、插件市场、试点与本地调试器。控制台（`console/**`）与企业验收（`enterprise/**`）已于 0.12.0 迁至兄弟包 `studio/`（`@yuhangwu97/dsh-app-studio`）。
+   - **L4 `src/tooling/**`（30 文件）：** `dsh-app` CLI、迁移 codemod、生态命令（`add plugin|skill|mcp`）、`dsh-app test` 发现逻辑、脚手架模板、插件市场、插件校验/报告辅助函数（`plugins/verify.ts`，与 `dsh-plugin` 共用）、试点与本地调试器。控制台（`console/**`）与企业验收（`enterprise/**`）已于 0.12.0 迁至兄弟包 `studio/`（`@yuhangwu97/dsh-app-studio`）。
    - **4 个根入口：** `src/index.ts`、`src/testing.ts`、`src/native.ts`、`src/cli.ts`（禁止被任何内部模块反向导入）。
 2. **五大核心工程决策（ADR）：**
    - **ADR-001 宿主-子进程回环桥接与三语言进程内对等：** 真实模型 API Key、数据库连接池、会话与业务工具执行留在宿主进程；子进程仅持单次随机回环令牌，且自动禁用 DSH 内置 shell/文件系统工具并校验首轮工具清单。该安全模型与工具/知识/持久化审批契约现已在 TypeScript、纯标准库 Go（`clients/go/`，`StartDSHBridge`）与纯标准库 Python（`clients/python/`，`DSHBridgeServer`）三语言进程内模式下对等实现，同时完整保留统一 HTTP/SSE 网关模式。

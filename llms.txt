@@ -2,11 +2,11 @@
 
 > Open-source TypeScript SDK for enterprise AI agent applications on DeepSeek Harness: host-authorized business tools, human approvals with receipt reconciliation, knowledge with citation checks, and DSH plugins and Skills.
 
-Packages: `@yuhangwu97/dsh-app-sdk` (core runtime; 18 root runtime exports) and `@yuhangwu97/dsh-app-studio` (Studio console and enterprise verification; separate package since `0.12.0`) · Node.js 22+ for core/host/no-DSH, Node.js 24.9+ required for the DSH-backed runtime (`scripted`/DeepSeek/OpenAI models, DSH plugins) and recommended · ESM · CLI: `dsh-app` (in core) · License: MIT
+Packages: `@yuhangwu97/dsh-app-sdk` (core runtime; 18 root runtime exports), `@yuhangwu97/dsh-app-studio` (Studio console and enterprise verification; separate package since `0.12.0`), `@yuhangwu97/dsh-app-plugin-kit` (`dsh-plugin` CLI: test/report/badge/matrix for plugin authors and CI; separate package since `0.12.0`) and `@yuhangwu97/dsh-app-client` (standalone browser client) · Node.js 22+ for core/host/no-DSH, Node.js 24.9+ required for the DSH-backed runtime (`scripted`/DeepSeek/OpenAI models, DSH plugins, `dsh-plugin test`/`report`) and recommended · ESM · CLIs: `dsh-app` (in core), `dsh-plugin` (in plugin-kit) · License: MIT
 
-Version status: repository version is `0.12.0` (release candidate on this branch `feat/v1.0-foundation`; not yet on npm). npm `latest` is `0.11.0` (published with provenance; Studio code still shipped inside core there). Features marked **0.12.0** are not in npm `0.11.0`. The root entrypoint keeps 18 runtime exports (including `DshError`); console/enterprise APIs moved from core `/tooling` to `@yuhangwu97/dsh-app-studio`. See [Migration 0.12 → 1.0](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/migration-0.12-to-1.0.md), [Studio package](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/studio-package.md) and `dsh-app migrate`.
+Version status: repository version is `0.12.0` (release candidate on this branch `feat/v1.0-foundation`; not yet on npm). npm `latest` is `0.11.0` (published with provenance; Studio code still shipped inside core there). Features marked **0.12.0** are not in npm `0.11.0`. The root entrypoint keeps 18 runtime exports (including `DshError`); console/enterprise APIs moved from core `/tooling` to `@yuhangwu97/dsh-app-studio`; `@yuhangwu97/dsh-app-plugin-kit` (`dsh-plugin`) is a new plugin-author/CI package. See [Migration 0.12 → 1.0](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/migration-0.12-to-1.0.md), [Studio package](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/studio-package.md) and `dsh-app migrate`.
 
-Node.js: core/host/no-DSH use supports **Node.js 22+**; the DSH-backed runtime (`scripted`/DeepSeek/OpenAI models, DSH plugins) requires **Node.js 24.9+** and is recommended. On Node.js 22, npm skips the optional DSH packages with `EBADENGINE`. `dsh-app doctor` works without optional DSH (`dshInstalled: false`, `client: null`, `runtime: null`, `profile: 'host'`, warnings) and reports `nodeMinimum: '>=22'`, `dshNodeMinimum: '>=24.9.0'`, `nodeSupportsDsh` and `warnings` when Node is below 24.9. CI runs a `node22` matrix job.
+Node.js: core/host/no-DSH use supports **Node.js 22+**; the DSH-backed runtime (`scripted`/DeepSeek/OpenAI models, DSH plugins) requires **Node.js 24.9+** and is recommended. On Node.js 22, npm skips the optional DSH packages with `EBADENGINE`. `dsh-app doctor` works without optional DSH (`dshInstalled: false`, `client: null`, `runtime: null`, `profile: 'host'`, warnings) and reports `nodeMinimum: '>=22'`, `dshNodeMinimum: '>=24.9.0'`, `nodeSupportsDsh` and `warnings` when Node is below 24.9. CI runs a `node22` matrix job. `dsh-plugin badge`/`matrix` only read JSON reports and work on Node.js 22+; `dsh-plugin test`/`report` run the DSH-backed runtime and need Node.js 24.9+ plus the optional DSH packages.
 
 ## Install
 
@@ -16,7 +16,7 @@ npm `0.11.0` (published):
 npm install --save-exact @yuhangwu97/dsh-app-sdk@0.11.0
 ```
 
-This branch (`feat/v1.0-foundation`, `0.12.0` release candidate) — source checkout (builds core, Studio and the workbench):
+This branch (`feat/v1.0-foundation`, `0.12.0` release candidate) — source checkout (builds core, Studio, plugin-kit and the workbench):
 
 ```sh
 git clone https://github.com/yuhangwu97/dsh-app-sdk.git
@@ -24,10 +24,11 @@ cd dsh-app-sdk && git checkout feat/v1.0-foundation
 npm ci --ignore-scripts && npm run build
 ```
 
-`0.12.0` packages (release candidate; not on npm yet) — install both exact versions together:
+`0.12.0` packages (release candidate; not on npm yet) — install the exact versions together; plugin-kit is a dev/CI dependency:
 
 ```sh
 npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 @yuhangwu97/dsh-app-studio@0.12.0
+npm install --save-dev --save-exact --ignore-scripts @yuhangwu97/dsh-app-plugin-kit@0.12.0
 ```
 
 ## Core symbols
@@ -52,8 +53,8 @@ Console and enterprise APIs are exported from the Studio package root (authorita
 ```js
 // 0.12.0: console/enterprise APIs come from Studio, not core /tooling
 import { createEnterpriseConsole, verifyEnterprise } from '@yuhangwu97/dsh-app-studio'
-// core tooling keeps plugins, pilots, debugger, add/migrate/test
-import { searchPlugins, callPluginTool, installCommunityPlugin } from '@yuhangwu97/dsh-app-sdk/tooling'
+// core tooling keeps plugins, pilots, debugger, add/migrate/test and plugin verification/report helpers
+import { searchPlugins, callPluginTool, installCommunityPlugin, pluginReport, verifyPluginManifest } from '@yuhangwu97/dsh-app-sdk/tooling'
 ```
 
 - Studio ships `dist`, `console`, `enterprise-web`, `README.md`, `LICENSE`; it exports `.` and `./package.json` and declares an exact `@yuhangwu97/dsh-app-sdk@0.12.0` dependency.
@@ -61,6 +62,29 @@ import { searchPlugins, callPluginTool, installCommunityPlugin } from '@yuhangwu
 - `dsh-app migrate` rewrites 0.12 root imports and core `/tooling` imports of Studio symbols to `@yuhangwu97/dsh-app-studio` (mixed imports are split; core root and core `/tooling` symbols stay).
 - Core npm tarball is slimmed to `dist`, `examples/templates`, `examples/plugins.json`, `examples/community-plugins.json`, `examples/dsh-plugins.json`, `examples/course.mjs`, `README.md`, `LICENSE` and `llms.txt`; `docs/`, `apps/`, other examples and `skills/` are no longer shipped in npm. Links in this file point to GitHub.
 - See [Studio package guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/studio-package.md), [Studio guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/studio.md), [Console](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/console.md), [Enterprise verification](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/verification.md), [Production checks](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/production.md).
+
+## Plugin kit (`@yuhangwu97/dsh-app-plugin-kit`)
+
+New in `0.12.0`: the standalone plugin-author and CI package (`plugin-kit/`, `dsh-plugin` bin, exact `@yuhangwu97/dsh-app-sdk@0.12.0` dependency, ships `dist`/`README.md`/`LICENSE`, exports `.` + `./package.json`, engines `>=22`). It wraps the same verification engine as core `dsh-app plugins verify|report` (helpers live in `src/tooling/plugins/verify.ts` and are exported from core `/tooling`) and adds report files, badges and a matrix:
+
+```text
+dsh-plugin test <manifest.json | --profile <dir>> [--json] [--report <file>]
+dsh-plugin report <manifest.json | --profile <dir>> [--json | --markdown] [--output <file>]
+dsh-plugin badge <report.json> [--label <text>] [--output <file>]
+dsh-plugin matrix <report.json... | --dir <dir>> [--output <file>]
+dsh-plugin --help
+```
+
+- `test` validates the manifest (or a `sdk-minimal` profile), loads each plugin in a DSH child, runs declared probes and the combined set; prints a `PASS`/`FAIL` summary (or report JSON with `--json`), writes `--report` atomically (mode `0644`) even on failure, exits `1` unless `report.ok`.
+- `report` prints pretty JSON by default, compact JSON with `--json`, Markdown with `--markdown` (mutually exclusive); `--output` writes atomically instead of printing; exits `1` unless `report.ok`. `--profile` cannot combine with a positional manifest.
+- `badge` renders a deterministic shields-style SVG: left `--label` (default `dsh-app-sdk`), right `verified` green (`#4c1`) when `report.ok` else `not verified` red (`#e05d44`); XML-escaped; stdout or `--output`.
+- `matrix` renders self-contained static HTML (inline CSS only; no scripts/links/external resources; HTML-escaped; deterministic): rows `package@version` + `id`, columns `SDK <sdk> · DSH <client>` (or `client / runtime`), cells `PASS`/`FAIL`, failure code, verified-tool/context counts, `—` when missing; `--dir` reads every `*.json` that is a `schemaVersion: 1` report and skips other JSON; stdout or `--output`.
+- Output/errors: `--output`/`--report` write atomically (temp + rename, `0644`, parent dirs created); `test` always prints and also writes `--report`; errors go to stderr as `{"ok":false,"code":"...","message":"..."}`; exit `0`/`1`; `--help`/`-h` (or no args) prints usage.
+- Report (`schemaVersion: 1`): `sdk`, `node`, `platform`, `arch`, `client`, `runtime`, `nodeMinimum: '>=22'`, `dshNodeMinimum: '>=24.9.0'`, `nodeSupportsDsh`, optional `warnings`, `profile: 'sdk-minimal'`, `ok`, `plugins[]` (`index`, `id`, `package`, `version`, `ok`, `code`, `toolCount?`, `verifiedTools?`, `contextChecks?`; malformed entry → `{index, ok:false, code:'INVALID_MANIFEST'}`) and `combined` (`ok`, `code`, `toolCount?`, `verifiedTools?`, `contextChecks?`; invalid manifest row → `SKIPPED_INVALID_MANIFEST`). Codes: `PASS`, `INVALID_MANIFEST`, `SKIPPED_INVALID_MANIFEST`, `INVALID_INPUT`, `PLUGIN_CAPABILITY_MISSING`, `UNEXPECTED_TOOL`, `MISSING_RECEIPT`, `CHECK_FAILED`.
+- Programmatic API: `runTests(source, { environment? })` (alias `makeReport`), `renderBadgeSvg(report, { label? })`, `renderMatrixHtml(reports, { title? })`, plus re-exports `parsePluginReport`, `pluginEnvironment`, `pluginReport`, `pluginReportMarkdown`, `readPluginReport`, `verifyPluginEntries`, `verifyPluginManifest`. Core `/tooling` exports the same helpers (`verifyPluginManifest`, `verifyPluginEntries`, `checkPluginEntries`, `pluginReport`, `pluginReportMarkdown`, `pluginEnvironment`, `nodeSupport`, `nodeSupportsDsh`, `resolvePluginManifestInput`, `resolvePluginReportInput`, `parsePluginReport`, `readPluginReport`, `NODE_MINIMUM`, `DSH_NODE_MINIMUM` and types).
+- Demos: `examples/plugin-kit/calculator.json` (`dsh-plugin-calculator@0.2.1` with `evaluate_expression` probe `17*23` → `17*23 = 391`) and `clock.json` (`dsh-message-datetime@0.1.3` context-only), with generated `reports/calculator.json`, `reports/clock.json`, `badges/calculator.svg`, `badges/clock.svg` (default label) and `matrix.html`; see `examples/plugin-kit/README.md`.
+- Differences: same engine and schema as `dsh-app plugins verify|report` (which stay in core, output unchanged). `dsh-plugin` adds atomic report/output files, badge SVG, matrix HTML and the programmatic API; `badge`/`matrix` never run plugins. Verification executes third-party plugin code in the DSH child and is a compatibility check, not a sandbox: run in containers/CI with no secrets, review plugins/manifests first.
+- See [Plugin kit guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/plugin-kit.md) and [Plugin compatibility](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/plugin-compatibility.md).
 
 Composed apps and browser:
 
@@ -148,16 +172,16 @@ const agent = createAgent({
 - Do NOT call undocumented root internals. The root entry exposes only 18 runtime values (plus curated types); every other 0.12 root symbol lives on a subpath. Run `dsh-app migrate [dir] [--write] [--await]` and follow [Migration 0.12 → 1.0](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/migration-0.12-to-1.0.md). Core tooling and PostgreSQL helpers are on `/tooling` and `/postgres`.
 - Do NOT import console/enterprise APIs (`createEnterpriseConsole`, `createConsoleHandler`, `createModelGateway`, `verifyEnterprise`, `verifyProduction`, `studioMetrics`, `designConnector`, ...) from `@yuhangwu97/dsh-app-sdk/tooling` on 0.12.0+; import them from `@yuhangwu97/dsh-app-studio`. They are no longer core `/tooling` exports.
 - Do NOT import `@yuhangwu97/dsh-app-sdk/internal/*` from applications. It is a sibling-package bridge for Studio's compiled imports, not public API.
-- Do NOT run third-party plugins or Skills without review. `--dry-run` previews; `--trust` executes code with the worker's OS privileges (no container isolation). Pin exact versions.
+- Do NOT run third-party plugins or Skills without review. `--dry-run` previews; `--trust` executes code with the worker's OS privileges (no container isolation). Pin exact versions. `dsh-plugin test`/`report` also execute plugin code in the DSH child; they are compatibility checks, not sandboxes or security certifications.
 - Do NOT bypass knowledge citation checks (`INSUFFICIENT_EVIDENCE`), retry structured output after tools ran (`INVALID_OUTPUT`), or enable `publicText` with tools, skills or instructions.
-- Do NOT present 0.12.0-only features (`instructions`, string `model`, `stream`, `generate`, `dsh-app add plugin|skill|mcp`, 18-symbol root entry including `DshError`, async `createApp`, positional `app.generate(session, input, { output })`, `dsh.extensions.json`, `cassetteModel`/`expectToolCall`/`dsh-app test`, the separate `@yuhangwu97/dsh-app-studio` package and slimmed core npm tarball, `workflow({ durable })` durable builder, conditional `approval.required` predicate, `summary`/`reconcile` approval aliases, deterministic direct-execution keys, Node.js 22 host support and `doctor` node fields) as available in npm `0.11.0`.
+- Do NOT present 0.12.0-only features (`instructions`, string `model`, `stream`, `generate`, `dsh-app add plugin|skill|mcp`, 18-symbol root entry including `DshError`, async `createApp`, positional `app.generate(session, input, { output })`, `dsh.extensions.json`, `cassetteModel`/`expectToolCall`/`dsh-app test`, the separate `@yuhangwu97/dsh-app-studio` package and slimmed core npm tarball, `workflow({ durable })` durable builder, conditional `approval.required` predicate, `summary`/`reconcile` approval aliases, deterministic direct-execution keys, Node.js 22 host support and `doctor` node fields, `@yuhangwu97/dsh-app-plugin-kit`/`dsh-plugin` CLI and plugin-kit badge/matrix) as available in npm `0.11.0`.
 - Do NOT leak raw provider, database or validation errors, prompts, tool arguments or PII. Throw `DshError` (`AppError` alias) with fixed codes; branch on `code`/`retryable`, expose `hint`/`docUrl`/`status`, and read [Errors](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/errors.md).
 
 ## Repository conventions (for agents working in this repo)
 
-- Build first: `npm run build` (core + Studio + workbench) or `npm run build:core` for core only. Verify with `npm run check:layers`, `node --test test/<name>.test.mjs`, and `npm run audit:surface`. Studio source lives in `studio/src/`; the core `src/` tree no longer contains `tooling/console/**` or `tooling/enterprise/**`.
+- Build first: `npm run build` (core + Studio + plugin-kit + workbench; `build:plugin-kit` builds the CLI) or `npm run build:core` for core only. Verify with `npm run check:layers`, `node --test test/<name>.test.mjs`, and `npm run audit:surface`. Studio source lives in `studio/src/`, plugin-kit in `plugin-kit/src/`; the core `src/` tree no longer contains `tooling/console/**` or `tooling/enterprise/**`. Plugin verification helpers live in `src/tooling/plugins/verify.ts`.
 - Architecture gates: root `src/index.ts` must not import `tooling/**` or `knowledge/adapters/postgres*`; `@deepseek-ai/*` bare imports are allowed only from `src/runtime/dsh-adapter/**` and `src/native.ts`.
-- Root export snapshot lives in `test/public-api.snapshot.mjs`, `test/public-api.test.mjs`, `test/dts-exports.mjs` and `scripts/audit-surface.mjs`; the frozen symbol→subpath/Studio migration map is `src/tooling/migrate-map.ts` (documented in `docs/migration-0.12-to-1.0.md`). Update them together only for intentional public-surface changes. Studio's public surface is `studio/src/index.ts`; its internal imports go through `@yuhangwu97/dsh-app-sdk/internal/**`.
+- Root export snapshot lives in `test/public-api.snapshot.mjs`, `test/public-api.test.mjs`, `test/dts-exports.mjs` and `scripts/audit-surface.mjs`; the frozen symbol→subpath/Studio migration map is `src/tooling/migrate-map.ts` (documented in `docs/migration-0.12-to-1.0.md`). Update them together only for intentional public-surface changes. Studio's public surface is `studio/src/index.ts`; its internal imports go through `@yuhangwu97/dsh-app-sdk/internal/**`. Plugin-kit's public surface is `plugin-kit/src/index.ts` (plus the `dsh-plugin` bin in `plugin-kit/src/cli.ts`); its tests are `test/plugin-kit.test.mjs`, and its demos/artifacts live in `examples/plugin-kit/`.
 - Examples are offline by default. Live provider, network and third-party plugin examples require explicit flags and keys (`--allow-paid`, `--trust`, `USE_DEEPSEEK=1`, `DEEPSEEK_API_KEY`). Offline tests: `scripted`, the `cassetteModel`/`expectToolCall` toolkit from `/testing`, and `dsh-app test`.
 - Repo files are English-first; Chinese guides are `README.zh-CN.md` and `docs/*.zh-CN.md`. Update `CHANGELOG.md` (Keep a Changelog) and add tests and docs for public API changes.
 
@@ -167,5 +191,6 @@ const agent = createAgent({
 - [Agent and tool API](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/agent-api.md) · [Composed apps](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/composed-app.en.md) · [Knowledge API](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/knowledge-api.md) · [Tool approval](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/tool-approval.en.md)
 - [Errors and `DshError`](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/errors.md) · [Testing toolkit and `dsh-app test`](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/testing.md)
 - [Studio package](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/studio-package.md) · [Studio guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/studio.md) · [Console](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/console.md) · [Enterprise verification](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/verification.md) · [Production checks](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/production.md)
+- [Plugin kit](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/plugin-kit.md) · [Plugin compatibility reports](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/plugin-compatibility.md) · [Plugin development](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/plugin-development.md)
 - [DSH plugins](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/dsh.md) · [Community plugins](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/community.md) · [Skills](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/skills.md) · [Extensions](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/app-extensions.en.md) · [Host runtime](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/host-runtime.md)
 - [Gateway API](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/gateway-api.md) · [Reference](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/reference.md) · [Security policy](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/SECURITY.md) · [Contributing](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CONTRIBUTING.md) · [Changelog](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CHANGELOG.md)

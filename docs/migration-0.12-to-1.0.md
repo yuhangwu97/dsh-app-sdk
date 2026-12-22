@@ -595,6 +595,14 @@ npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 @yuhang
 
 The published core tarball is slimmed: it ships `dist`, `examples/templates`, `examples/plugins.json`, `examples/community-plugins.json`, `examples/dsh-plugins.json`, `examples/course.mjs`, `README.md`, `LICENSE` and `llms.txt`. `docs/`, `apps/`, other `examples/` and `skills/` are no longer in the npm package; they live in the [GitHub repository](https://github.com/yuhangwu97/dsh-app-sdk) and on the [documentation site](https://yuhangwu97.github.io/dsh-app-sdk/en/). README and `llms.txt` links use absolute GitHub URLs so they work from npm. The Studio package ships `dist`, `console`, `enterprise-web`, `README.md` and `LICENSE`.
 
+## Plugin kit package
+
+`@yuhangwu97/dsh-app-plugin-kit` (`0.12.0`) is a new plugin-author and CI package (`plugin-kit/`, `dsh-plugin` CLI), not part of the core root or the `/tooling` symbol move:
+
+- **Nothing moved out of core for plugin authoring.** `dsh-app plugins verify` and `dsh-app plugins report` stay in the core CLI with the same `schemaVersion: 1` report output and `--profile` support. The verification/report engine was extracted from `src/tooling/cli.ts` into `src/tooling/plugins/verify.ts`, and core `/tooling` additionally exports `verifyPluginEntries`, `verifyPluginManifest`, `checkPluginEntries`, `pluginReport`, `pluginReportMarkdown`, `pluginEnvironment`, `nodeSupport`, `nodeSupportsDsh`, `resolvePluginManifestInput`, `resolvePluginReportInput`, `parsePluginReport`, `readPluginReport`, `NODE_MINIMUM`, `DSH_NODE_MINIMUM` and their types. These are additive exports; no imports need to move.
+- **New package contract:** `plugin-kit/` 0.12.0, `bin.dsh-plugin` → `dist/cli.js`, exports `.` + `./package.json`, files `dist`/`README.md`/`LICENSE`, `engines.node >=22`, exact `@yuhangwu97/dsh-app-sdk@0.12.0` dependency. `badge`/`matrix` only read JSON reports (Node.js 22+); `test`/`report` run the DSH-backed runtime (Node.js 24.9+ and the optional DSH packages installed with the SDK). Root `npm run build` includes `build:plugin-kit`.
+- **Codemod:** `dsh-app migrate` needs no plugin-kit rewrite; existing `dsh-app plugins verify|report` calls and imports keep working unchanged. Add `dsh-plugin test|report|badge|matrix` to plugin repositories/CI as described in [Plugin kit](plugin-kit.md). Release automation now publishes four npm archives (core, Studio, plugin-kit, browser client).
+
 ## Workflow and tool-approval additions
 
 These 0.12.0 improvements are additive: existing `workflow()`, `durableWorkflow`, `dag` and `approval.required: true` usage keeps working without changes. One breaking edge case remains: custom `approvals.router` callbacks that provide `plan` without `planRoute` now fail with `INVALID_INPUT`.

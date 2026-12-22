@@ -11,6 +11,7 @@ Runnable examples for DSH App SDK, grouped by what they demonstrate. Every examp
   ```
 - Examples import the built package (`@yuhangwu97/dsh-app-sdk`, its subpaths and `/testing`), so run `npm run build:core` again after core source changes. `npm run build` also builds the Studio package (`npm run build:studio`) and the employee workbench (`build:web`), which the enterprise templates and Studio commands need.
 - Studio (console and enterprise verification) lives in the separate `@yuhangwu97/dsh-app-studio` package since `0.12.0`; commands `dsh-app console`, `verify --enterprise|--production`, `diagnose knowledge*` and `init enterprise` require it. See [Studio package](../docs/studio-package.md).
+- Plugin-author and CI tooling lives in the separate `@yuhangwu97/dsh-app-plugin-kit` package (`dsh-plugin` CLI, `0.12.0` release candidate; built by `npm run build` through `build:plugin-kit`). `dsh-plugin test`/`report` run the DSH-backed runtime (Node.js 24.9+ and the installed DSH optional dependencies) and execute third-party plugin code; `badge` and `matrix` only read report JSON and work on Node.js 22+. See [Plugin kit](../docs/plugin-kit.md).
 - Most examples are **offline**: they use scripted models, in-memory stores and synthetic users. No API key or network is needed.
 - Examples that load `examples/plugins.json` (calculator and clock) execute pinned third-party plugin code from `devDependencies`. Examples that install community code require `--trust` after you review the source; third-party plugins run with your OS user's permissions.
 - `examples/light-client.mjs` imports `@yuhangwu97/dsh-app-client`, which is a separate package, not a dependency of this repository.
@@ -34,6 +35,7 @@ Runnable examples for DSH App SDK, grouped by what they demonstrate. Every examp
 | [`approved-plugins.mjs`](approved-plugins.mjs) | `loadApprovedPlugins` allow-list and `callPluginTool` against `./plugins.json`. | copy into a trusted project with `dsh-calc-tool@0.1.0` installed and a reviewed `plugins.json`, then `node approved-plugins.mjs --trust` | No; runs third-party plugin code |
 | [`community.mjs`](community.mjs) | Installs and calls four pinned community plugins from npm and GitHub, then restores the manifest. | `node examples/community.mjs --trust` | **Yes** — npm/GitHub network; runs third-party code |
 | [`plugins.mjs`](plugins.mjs) | Loads `plugins.json` (calculator and clock) for other examples; not a standalone demo. | imported by `support.mjs`, `policy-review.mjs`, `live.mjs` | No |
+| [`plugin-kit/`](plugin-kit/README.md) | Two community manifests ([`calculator.json`](plugin-kit/calculator.json), [`clock.json`](plugin-kit/clock.json)) with generated `reports/*.json`, `badges/*.svg` and `matrix.html` from `dsh-plugin test/report/badge/matrix`; verifies the pinned calculator and clock plugins. | `npx --no-install dsh-plugin test examples/plugin-kit/calculator.json` · `npx --no-install dsh-plugin matrix --dir examples/plugin-kit/reports` | No *(local DSH; runs pinned third-party plugin code)* |
 | [`skills/returns/SKILL.md`](skills/returns/SKILL.md) | Example Agent Skill used by `app-extensions.mjs` and `integrations.mjs`. | loaded by examples | No |
 | `plugins.json`, `installed-plugins.json`, `community-plugins.json`, `dsh-plugins.json`, `plugin-batch.json` | Plugin manifests and batch inputs for the examples and CLI. | — | — |
 
@@ -112,5 +114,5 @@ Runnable examples for DSH App SDK, grouped by what they demonstrate. Every examp
 ## Related guides
 
 - [README](../README.md) · [Agent guide](../docs/agent-guide.md) · [llms.txt](../llms.txt)
-- [Node.js API](../docs/node-api.md) · [Composed apps](../docs/composed-app.en.md) · [Tool approval](../docs/tool-approval.en.md) · [Knowledge API](../docs/knowledge-api.md) · [DSH plugins](../docs/dsh.md) · [Community plugins](../docs/community.md)
+- [Node.js API](../docs/node-api.md) · [Composed apps](../docs/composed-app.en.md) · [Tool approval](../docs/tool-approval.en.md) · [Knowledge API](../docs/knowledge-api.md) · [DSH plugins](../docs/dsh.md) · [Community plugins](../docs/community.md) · [Plugin kit](../docs/plugin-kit.md) · [Plugin compatibility](../docs/plugin-compatibility.md)
 - [Template guide](templates/README.md) · [Refund walkthrough](../docs/refund.en.md) · [Chat UI](../docs/chat-ui.en.md)

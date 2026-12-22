@@ -130,6 +130,7 @@ export const groups = [
       ['plugin-catalog', '内置插件', 'Bundled plugins'],
       ['plugin-compatibility', '兼容性测试', 'Compatibility'],
       ['plugin-development', '创建插件', 'Build a plugin'],
+      ['plugin-kit', '插件测试与 CI', 'Plugin testing & CI'],
       ['dsh', 'DSH 原生运行时', 'Native DSH'],
       ['skills', 'Agent Skills', 'Agent Skills'],
       ['mcp', 'MCP 工具', 'MCP tools'],
