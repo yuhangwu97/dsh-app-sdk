@@ -1,0 +1,234 @@
+name: DSH compatibility matrix
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dsh-matrix-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  dsh-pinned:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run build
+      - name: Record the pinned DSH runtime
+        run: node dist/cli.js doctor --json | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run DSH-facing tests against the pinned DSH packages
+        run: |
+          node --test --test-concurrency=2 --test-timeout=120000 \
+            test/dsh.test.mjs \
+            test/dsh-plugin.test.mjs \
+            test/plugins.test.mjs \
+            test/plugin-call.test.mjs \
+            test/community-install.test.mjs \
+            test/cli.test.mjs
+
+  dsh-next:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Report-only: failures stay visible in the job and open one tracking issue
+    # without blocking pull requests or other matrix jobs.
+    continue-on-error: true
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Build the SDK against the pinned DSH types
+        run: npm run build
+      - name: Install the next DSH prerelease in an isolated prefix
+        run: |
+          set -eu
+          probe="$RUNNER_TEMP/dsh-next"
+          mkdir -p "$probe"
+          packages=(dsh dsh-app-boot dsh-credentials dsh-llm-pi-ai dsh-plugin-market-index dsh-sdk-client dsh-tool-web dsh-tools dsh-web-fetch-http dsh-sdk-minimal)
+          entries=()
+          for pkg in "${packages[@]}"; do
+            tag=$(npm view "@deepseek-ai/$pkg" dist-tags.next 2>/dev/null || true)
+            if [ -z "$tag" ] || [ "$tag" = "undefined" ]; then
+              tag=$(npm view "@deepseek-ai/$pkg" dist-tags.latest 2>/dev/null || true)
+              echo "::warning::No next dist-tag for @deepseek-ai/$pkg; falling back to latest ($tag)"
+            fi
+            if [ -z "$tag" ] || [ "$tag" = "undefined" ]; then
+              echo "::error::Cannot resolve a dist-tag for @deepseek-ai/$pkg" >&2
+              exit 1
+            fi
+            entries+=("\"@deepseek-ai/$pkg\": \"$tag\"")
+          done
+          {
+            printf '{"name":"dsh-next-probe","private":true,"dependencies":{'
+            printf '%s' "${entries[0]}"
+            for entry in "${entries[@]:1}"; do printf ',%s' "$entry"; done
+            printf '}}\n'
+          } > "$probe/package.json"
+          cat "$probe/package.json"
+          # The pinned lockfile keeps 0.2.2-rc.5 peer pins (for example cordis
+          # 4.1.0), so an in-place `npm install --no-save` either fails with
+          # ERESOLVE or reifies an incomplete peer tree. Resolve the next graph
+          # in its own prefix and overlay only the @deepseek-ai scope; the
+          # repository package.json and lockfile stay untouched.
+          npm install --prefix "$probe" --ignore-scripts --no-audit --no-fund
+          rm -rf node_modules/@deepseek-ai
+          ln -s "$probe/node_modules/@deepseek-ai" node_modules/@deepseek-ai
+      - name: Record the DSH versions under test
+        run: |
+          node --input-type=module <<'NODE' > "$RUNNER_TEMP/dsh-versions.txt"
+          import { createRequire } from 'node:module'
+          const require = createRequire(process.cwd() + '/package.json')
+          const names = ['dsh', 'dsh-app-boot', 'dsh-credentials', 'dsh-llm-pi-ai', 'dsh-plugin-market-index', 'dsh-sdk-client', 'dsh-tool-web', 'dsh-tools', 'dsh-web-fetch-http', 'dsh-sdk-minimal']
+          for (const name of names) {
+            try { console.log(`- @deepseek-ai/${name}: ${require(`@deepseek-ai/${name}/package.json`).version}`) }
+            catch (error) { console.log(`- @deepseek-ai/${name}: unavailable (${error.code ?? error.message})`) }
+          }
+          NODE
+          cat "$RUNNER_TEMP/dsh-versions.txt" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run DSH-facing tests against the next DSH prerelease
+        run: |
+          node --test --test-concurrency=2 --test-timeout=120000 \
+            test/dsh.test.mjs \
+            test/dsh-plugin.test.mjs \
+            test/plugins.test.mjs \
+            test/plugin-call.test.mjs \
+            test/community-install.test.mjs \
+            test/cli.test.mjs
+      - name: Type-check the SDK against the next DSH types
+        run: npm run build:core -- --noEmit
+      - name: Open or update the DSH next compatibility issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          title="Nightly DSH next compatibility failure"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          versions=$(cat "$RUNNER_TEMP/dsh-versions.txt" 2>/dev/null || echo "- versions unavailable")
+          body=$(cat <<EOF
+          The nightly DSH compatibility matrix failed against the "next" DSH dist-tag.
+
+          - Workflow run: $run_url
+          - Commit: $GITHUB_SHA
+          - Trigger: $GITHUB_EVENT_NAME
+
+          Resolved DSH versions:
+          $versions
+
+          This job is report-only (continue-on-error: true) and does not block pull requests. Check the job log for the failing test or type-check output.
+          EOF
+          )
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "$title in:title" --json number,title --limit 20 --jq '.[] | select(.title == "'"$title"'") | .number' | head -n 1)
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+          fi
+      - name: Close the resolved DSH next compatibility issue
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          title="Nightly DSH next compatibility failure"
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "$title in:title" --json number,title --limit 20 --jq '.[] | select(.title == "'"$title"'") | .number' | head -n 1)
+          if [ -n "$existing" ]; then
+            gh issue close "$existing" --repo "$GITHUB_REPOSITORY" --comment "Nightly DSH next compatibility passed in $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID."
+          fi
+
+  no-dsh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Build before removing the optional DSH packages
+        run: npm run build
+      - name: Remove the optional DSH packages
+        run: rm -rf node_modules/@deepseek-ai
+      - name: Run DSH-independent tests without optional DSH packages
+        run: |
+          node --test --test-concurrency=2 --test-timeout=120000 \
+            test/console.test.mjs \
+            test/console-http.test.mjs \
+            test/core.test.mjs \
+            test/checkpoint.test.mjs \
+            test/dag.test.mjs \
+            test/durable.test.mjs \
+            test/documents.test.mjs \
+            test/errors.test.mjs \
+            test/governance.test.mjs \
+            test/ingestion.test.mjs \
+            test/knowledge.test.mjs \
+            test/layers.test.mjs \
+            test/memory.test.mjs \
+            test/migrate.test.mjs \
+            test/openapi.test.mjs \
+            test/organization.test.mjs \
+            test/public-api.test.mjs \
+            test/retrieval.test.mjs \
+            test/sync.test.mjs \
+            test/sync-batch.test.mjs \
+            test/workflow.test.mjs
+      - name: Verify the root import and createAgent without optional DSH packages
+        run: |
+          # Scripted, DeepSeek and OpenAI models execute through the optional DSH
+          # runtime and fail closed with NOT_CONFIGURED without it. Host models
+          # run in-process, so the smoke below uses protocol: 'host'.
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict'
+          const root = await import('./dist/index.js')
+          assert.equal(typeof root.createAgent, 'function')
+          assert.equal(typeof root.tool, 'function')
+          assert.equal(typeof root.z.object, 'function')
+          const lookup = root.tool({
+            name: 'lookup_order',
+            description: 'Read a synthetic order',
+            input: root.z.object({ id: root.z.string() }),
+            output: root.z.object({ status: root.z.string() }),
+            authorize: (principal, args) => principal.tenant === 'local' && args.id === 'A1',
+            execute: ({ id }) => ({ status: 'shipped:' + id }),
+          })
+          let calls = 0
+          const agent = root.createAgent({
+            instructions: 'Answer from the tool receipt.',
+            tools: [lookup],
+            model: {
+              protocol: 'host',
+              name: 'no-dsh-smoke',
+              step: () => (++calls === 1 ? { tool: 'lookup_order', args: { id: 'A1' } } : { text: 'Order A1 shipped.' }),
+            },
+          })
+          const ready = await agent.ready()
+          assert.equal(ready.profile, 'host')
+          assert.deepEqual(ready.tools, ['lookup_order'])
+          const result = await agent.run('Where is order A1?')
+          assert.equal(result.text, 'Order A1 shipped.')
+          assert.deepEqual(result.receipts, ['lookup_order'])
+          assert.equal(calls, 2)
+          console.log('no-dsh smoke ok:', JSON.stringify({ rootExports: Object.keys(root).length, receipts: result.receipts }))
+          NODE

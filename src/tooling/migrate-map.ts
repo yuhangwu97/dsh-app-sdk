@@ -1,7 +1,7 @@
 /**
  * Frozen 0.12 → 1.0 import migration map for @yuhangwu97/dsh-app-sdk.
  *
- * The 17 canonical root runtime exports stay on the root entrypoint; every other
+ * The 18 canonical root runtime exports stay on the root entrypoint; every other
  * symbol that the 0.12 root entrypoint exported lives on a subpath barrel. This map
  * is the single source of truth for `dsh-app migrate` (src/tooling/migrate.ts),
  * test/public-api.snapshot.mjs, and test/public-api.test.mjs.
@@ -14,9 +14,10 @@
 
 export const PACKAGE_NAME = '@yuhangwu97/dsh-app-sdk'
 
-/** Runtime values exported from the canonical root entrypoint (17). */
+/** Runtime values exported from the canonical root entrypoint (18). */
 export const ROOT_RUNTIME_EXPORTS: readonly string[] = [
   'AppError',
+  'DshError',
   'askKnowledge',
   'createAgent',
   'createAgentTeam',
@@ -62,6 +63,8 @@ export const ROOT_TYPE_EXPORTS: readonly string[] = [
   'Context',
   'ConversationMemory',
   'DshApp',
+  'DshErrorCode',
+  'DshErrorOptions',
   'DshPluginOptions',
   'ExtensionLock',
   'ExtensionOptions',

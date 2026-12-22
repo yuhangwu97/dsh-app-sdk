@@ -31,8 +31,8 @@ function importSubpath(specifier) {
   return import(new URL(distFileFor(subpath), repoRoot).href)
 }
 
-test('root entrypoint exposes exactly the 17-symbol canonical snapshot', () => {
-  assert.equal(ROOT_EXPORTS.length, 17)
+test('root entrypoint exposes exactly the 18-symbol canonical snapshot', () => {
+  assert.equal(ROOT_EXPORTS.length, 18)
   assert.equal(new Set(ROOT_EXPORTS).size, ROOT_EXPORTS.length, 'snapshot has duplicates')
   assert.deepEqual([...ROOT_EXPORTS].sort(), ROOT_EXPORTS, 'snapshot must stay sorted')
   assert.deepEqual(Object.keys(root).sort(), ROOT_EXPORTS)
@@ -113,11 +113,13 @@ test('every moved runtime value is exposed by its target subpath and every moved
 test('root entrypoint keeps core 1.0 symbols', () => {
   for (const name of [
     'AppError',
+    'DshError',
     'askKnowledge',
     'createAgent',
     'createAgentTeam',
     'createApp',
     'createMemory',
+    'DshError',
     'identity',
     'loadDshPlugin',
     'loadExtensions',

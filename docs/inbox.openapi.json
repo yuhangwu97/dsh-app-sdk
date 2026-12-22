@@ -2,11 +2,15 @@
   "openapi": "3.1.0",
   "info": {
     "title": "DSH office approval inbox",
-    "version": "0.11.0",
+    "version": "0.12.0",
     "x-dsh-contract-version": "1.0.0",
     "description": "The 0.8.0 server baseline (ff655f8) already supports this opt-in JSON endpoint. Enable inbox on the office app. Upgrade the server before sending expectedRevision, and omit it when the item has no revision. TypeScript uses client.inbox. Go and Python inbox methods are main source additions. The HTTP contract version is independent of the package version."
   },
-  "security": [{"bearerSession": []}],
+  "security": [
+    {
+      "bearerSession": []
+    }
+  ],
   "paths": {
     "/v1/inbox": {
       "post": {
@@ -19,19 +23,56 @@
             "application/json": {
               "schema": {
                 "oneOf": [
-                  {"$ref":"#/components/schemas/List"},
-                  {"$ref":"#/components/schemas/Get"},
-                  {"$ref":"#/components/schemas/Review"},
-                  {"$ref":"#/components/schemas/Assign"},
-                  {"$ref":"#/components/schemas/Withdraw"}
+                  {
+                    "$ref": "#/components/schemas/List"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Get"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Review"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Assign"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Withdraw"
+                  }
                 ]
               },
               "examples": {
-                "list": {"value":{"op":"list","view":"pending"}},
-                "get": {"value":{"op":"get","runId":"7719fea3-128d-49db-bb08-8c46dcc686ed"}},
-                "review": {"value":{"op":"review","runId":"7719fea3-128d-49db-bb08-8c46dcc686ed","decision":"approve"}},
-                "assign": {"value":{"op":"assign","runId":"7719fea3-128d-49db-bb08-8c46dcc686ed","assignee":"lin"}},
-                "withdraw": {"value":{"op":"withdraw","runId":"7719fea3-128d-49db-bb08-8c46dcc686ed"}}
+                "list": {
+                  "value": {
+                    "op": "list",
+                    "view": "pending"
+                  }
+                },
+                "get": {
+                  "value": {
+                    "op": "get",
+                    "runId": "7719fea3-128d-49db-bb08-8c46dcc686ed"
+                  }
+                },
+                "review": {
+                  "value": {
+                    "op": "review",
+                    "runId": "7719fea3-128d-49db-bb08-8c46dcc686ed",
+                    "decision": "approve"
+                  }
+                },
+                "assign": {
+                  "value": {
+                    "op": "assign",
+                    "runId": "7719fea3-128d-49db-bb08-8c46dcc686ed",
+                    "assignee": "lin"
+                  }
+                },
+                "withdraw": {
+                  "value": {
+                    "op": "withdraw",
+                    "runId": "7719fea3-128d-49db-bb08-8c46dcc686ed"
+                  }
+                }
               }
             }
           }
@@ -39,31 +80,89 @@
         "responses": {
           "200": {
             "description": "List returns a page. Get, review and withdraw return an item snapshot. Assign acknowledges the transfer and can end the caller's access through that stage.",
-            "headers": {"X-Request-Id":{"schema":{"type":"string"}}},
-            "content": {"application/json":{
-              "schema":{"oneOf":[
-                {"$ref":"#/components/schemas/InboxPage"},
-                {"$ref":"#/components/schemas/InboxItem"}
-              ]},
-              "examples": {
-                "emptyPageWithCursor": {"value":{"items":[],"cursor":"6619fea3-128d-49db-bb08-8c46dcc686ed"}},
-                "readyToResume": {"value":{
-                  "runId":"7719fea3-128d-49db-bb08-8c46dcc686ed","tool":"requestPurchase","owner":"wei",
-                  "message":"Approve purchase request","createdAt":1760000000000,"status":"running","canResume":true,
-                  "overdue":false,"history":[{"user":"lin","at":1760000001000,"action":"approve","role":"buyer"}]
-                }}
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                }
               }
-            }}
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/InboxPage"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InboxItem"
+                    }
+                  ]
+                },
+                "examples": {
+                  "emptyPageWithCursor": {
+                    "value": {
+                      "items": [],
+                      "cursor": "6619fea3-128d-49db-bb08-8c46dcc686ed"
+                    }
+                  },
+                  "readyToResume": {
+                    "value": {
+                      "runId": "7719fea3-128d-49db-bb08-8c46dcc686ed",
+                      "tool": "requestPurchase",
+                      "owner": "wei",
+                      "message": "Approve purchase request",
+                      "createdAt": 1760000000000,
+                      "status": "running",
+                      "canResume": true,
+                      "overdue": false,
+                      "history": [
+                        {
+                          "user": "lin",
+                          "at": 1760000001000,
+                          "action": "approve",
+                          "role": "buyer"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
           },
           "409": {
             "description": "REVISION_CONFLICT. The server rechecks permission to perform the operation before comparing expectedRevision. A caller without permission may receive 403 DENIED. A write with a stale expectedRevision is refused. Use get with the original runId and require fresh human confirmation before another write. Never strip expectedRevision and resend after a conflict or other failure.",
-            "headers": {"X-Request-Id":{"schema":{"type":"string"}}},
-            "content": {"application/json":{"schema":{"$ref":"./composed.openapi.json#/components/schemas/GatewayError"}}}
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./composed.openapi.json#/components/schemas/GatewayError"
+                }
+              }
+            }
           },
           "default": {
             "description": "Errors from the inbox handler carry error.code and X-Request-Id. 400 INVALID_INPUT covers malformed JSON or invalid fields. 401 UNAUTHORIZED means a bearer session is missing or malformed. 403 DENIED covers refused access and unknown runId. 404 NOT_FOUND covers an unavailable route, including when the inbox is disabled. Other codes include 405 METHOD_NOT_ALLOWED, 413 BODY_TOO_LARGE, 415 UNSUPPORTED_MEDIA_TYPE, 500 RUNTIME_FAILED and 504 TIMEOUT or ABORTED. Read the original request after a conflict or uncertain delivery.",
-            "headers": {"X-Request-Id":{"schema":{"type":"string"}}},
-            "content": {"application/json":{"schema":{"$ref":"./composed.openapi.json#/components/schemas/GatewayError"}}}
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./composed.openapi.json#/components/schemas/GatewayError"
+                }
+              }
+            }
           }
         }
       }
@@ -71,98 +170,329 @@
   },
   "components": {
     "securitySchemes": {
-      "bearerSession": {"type":"http","scheme":"bearer"}
+      "bearerSession": {
+        "type": "http",
+        "scheme": "bearer"
+      }
     },
     "schemas": {
-      "RunId": {"type":"string","format":"uuid","description":"Office approval run ID from the original approval request. Task operations use a separate taskId."},
-      "Name": {"type":"string","maxLength":256,"pattern":"\\S","description":"Nonblank text up to 256 UTF-16 code units."},
-      "Text": {"type":"string","maxLength":2048,"pattern":"\\S","description":"Nonblank text up to 2048 UTF-16 code units."},
-      "Revision": {"type":"string","maxLength":128,"x-max-utf16-units":128,"pattern":"\\S","description":"Opaque nonblank string. JSON Schema maxLength counts Unicode characters. The server limits the value to 128 UTF-16 code units."},
-      "ExpectedRevision": {"$ref":"#/components/schemas/Revision","description":"Optional write precondition. Copy revision unchanged from the item the user reviewed. Omit by default and when the item has no revision."},
-      "Timestamp": {"type":"integer","minimum":0,"maximum":9007199254740991,"description":"Unix time in milliseconds."},
+      "RunId": {
+        "type": "string",
+        "format": "uuid",
+        "description": "Office approval run ID from the original approval request. Task operations use a separate taskId."
+      },
+      "Name": {
+        "type": "string",
+        "maxLength": 256,
+        "pattern": "\\S",
+        "description": "Nonblank text up to 256 UTF-16 code units."
+      },
+      "Text": {
+        "type": "string",
+        "maxLength": 2048,
+        "pattern": "\\S",
+        "description": "Nonblank text up to 2048 UTF-16 code units."
+      },
+      "Revision": {
+        "type": "string",
+        "maxLength": 128,
+        "x-max-utf16-units": 128,
+        "pattern": "\\S",
+        "description": "Opaque nonblank string. JSON Schema maxLength counts Unicode characters. The server limits the value to 128 UTF-16 code units."
+      },
+      "ExpectedRevision": {
+        "$ref": "#/components/schemas/Revision",
+        "description": "Optional write precondition. Copy revision unchanged from the item the user reviewed. Omit by default and when the item has no revision."
+      },
+      "Timestamp": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "Unix time in milliseconds."
+      },
       "List": {
         "description": "Pending shows requests the caller can review at the current stage and running requests for the last reviewer. Mine shows requests the caller started. Handled shows requests the caller approved or rejected.",
-        "type":"object","additionalProperties":false,"required":["op"],
-        "properties":{
-          "op":{"const":"list"},
-          "view":{"enum":["pending","mine","handled"],"default":"pending"},
-          "cursor":{"type":"string","format":"uuid","description":"Opaque cursor returned by the previous page. Keep the same view and limit."},
-          "limit":{"type":"integer","minimum":1,"maximum":100,"default":20}
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "list"
+          },
+          "view": {
+            "enum": [
+              "pending",
+              "mine",
+              "handled"
+            ],
+            "default": "pending"
+          },
+          "cursor": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Opaque cursor returned by the previous page. Keep the same view and limit."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 20
+          }
         }
       },
       "Get": {
         "description": "Read the stored item as its owner, an eligible reviewer for the current stage, or a reviewer who previously approved or rejected it. Get performs no dispatch or downstream receipt lookup.",
-        "type":"object","additionalProperties":false,"required":["op","runId"],
-        "properties":{"op":{"const":"get"},"runId":{"$ref":"#/components/schemas/RunId"}}
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "op",
+          "runId"
+        ],
+        "properties": {
+          "op": {
+            "const": "get"
+          },
+          "runId": {
+            "$ref": "#/components/schemas/RunId"
+          }
+        }
       },
       "Review": {
         "description": "An eligible reviewer can approve or reject the current pending stage. The requester and any employee who approved an earlier stage cannot review it. Approval advances the stage or starts dispatch after the final approval. After a fresh get returns running with canResume true, the final reviewer may explicitly approve to continue before dispatch. For ordinary running, once the original call ends, the final reviewer may reconcile using a read-only downstream receipt lookup. The lookup can record a confirmed outcome in the inbox. An unknown receipt leaves the item running.",
-        "type":"object","additionalProperties":false,"required":["op","runId","decision"],
-        "properties":{
-          "op":{"const":"review"},"runId":{"$ref":"#/components/schemas/RunId"},
-          "decision":{"enum":["approve","reject","reconcile"]},"comment":{"$ref":"#/components/schemas/Text"},
-          "expectedRevision":{"$ref":"#/components/schemas/ExpectedRevision"}
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "op",
+          "runId",
+          "decision"
+        ],
+        "properties": {
+          "op": {
+            "const": "review"
+          },
+          "runId": {
+            "$ref": "#/components/schemas/RunId"
+          },
+          "decision": {
+            "enum": [
+              "approve",
+              "reject",
+              "reconcile"
+            ]
+          },
+          "comment": {
+            "$ref": "#/components/schemas/Text"
+          },
+          "expectedRevision": {
+            "$ref": "#/components/schemas/ExpectedRevision"
+          }
         }
       },
       "Assign": {
         "description": "An eligible reviewer can transfer the current pending stage to another eligible account in the same tenant. Assignee is the directory user ID.",
-        "type":"object","additionalProperties":false,"required":["op","runId","assignee"],
-        "properties":{
-          "op":{"const":"assign"},"runId":{"$ref":"#/components/schemas/RunId"},"assignee":{"$ref":"#/components/schemas/Name"},
-          "expectedRevision":{"$ref":"#/components/schemas/ExpectedRevision"}
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "op",
+          "runId",
+          "assignee"
+        ],
+        "properties": {
+          "op": {
+            "const": "assign"
+          },
+          "runId": {
+            "$ref": "#/components/schemas/RunId"
+          },
+          "assignee": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "expectedRevision": {
+            "$ref": "#/components/schemas/ExpectedRevision"
+          }
         }
       },
       "Withdraw": {
         "description": "Only the requester can withdraw while approval is pending, including after an earlier stage approved.",
-        "type":"object","additionalProperties":false,"required":["op","runId"],
-        "properties":{
-          "op":{"const":"withdraw"},"runId":{"$ref":"#/components/schemas/RunId"},
-          "expectedRevision":{"$ref":"#/components/schemas/ExpectedRevision"}
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "op",
+          "runId"
+        ],
+        "properties": {
+          "op": {
+            "const": "withdraw"
+          },
+          "runId": {
+            "$ref": "#/components/schemas/RunId"
+          },
+          "expectedRevision": {
+            "$ref": "#/components/schemas/ExpectedRevision"
+          }
         }
       },
       "InboxPage": {
         "description": "The store scans by key before filtering visible items. Pages can be short or empty and still have a cursor. Continue until cursor is absent.",
-        "type":"object","additionalProperties":false,"required":["items"],
-        "properties":{
-          "items":{"type":"array","maxItems":100,"items":{"$ref":"#/components/schemas/InboxItem"}},
-          "cursor":{"type":"string","format":"uuid"}
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/InboxItem"
+            }
+          },
+          "cursor": {
+            "type": "string",
+            "format": "uuid"
+          }
         }
       },
       "InboxItem": {
         "description": "A public approval snapshot. Completed, failed, rejected and withdrawn are terminal. A completed item can carry the business receipt reference.",
-        "type":"object","additionalProperties":false,"required":["runId","tool","owner","message","createdAt","status","overdue","history"],
-        "properties":{
-          "runId":{"$ref":"#/components/schemas/RunId"},
-          "revision":{"$ref":"#/components/schemas/Revision","description":"Optional revision of this authorized item snapshot."},
-          "tool":{"$ref":"#/components/schemas/Name"},
-          "owner":{"$ref":"#/components/schemas/Name","description":"Requester's user ID."},
-          "message":{"$ref":"#/components/schemas/Text"},
-          "createdAt":{"$ref":"#/components/schemas/Timestamp"},
-          "status":{"enum":["pending_approval","running","completed","failed","rejected","withdrawn"]},
-          "stage":{"$ref":"#/components/schemas/Name","description":"Current reviewer role while approval is pending."},
-          "canResume":{"type":"boolean","description":"The server emits true for a running item when final approval is recorded and dispatch can still be started by the final reviewer. An ordinary running item has a claimed execution."},
-          "overdue":{"type":"boolean","description":"Pending or running and past the reminder interval since the latest history event or creation. The default interval is 24 hours."},
-          "reference":{"$ref":"#/components/schemas/Name","description":"Business receipt reference, when available on completion."},
-          "assignee":{"$ref":"#/components/schemas/Name","description":"Assigned account for the pending stage, if any."},
-          "history":{"type":"array","maxItems":128,"items":{"$ref":"#/components/schemas/InboxEvent"}}
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "runId",
+          "tool",
+          "owner",
+          "message",
+          "createdAt",
+          "status",
+          "overdue",
+          "history"
+        ],
+        "properties": {
+          "runId": {
+            "$ref": "#/components/schemas/RunId"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/Revision",
+            "description": "Optional revision of this authorized item snapshot."
+          },
+          "tool": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/Name",
+            "description": "Requester's user ID."
+          },
+          "message": {
+            "$ref": "#/components/schemas/Text"
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "status": {
+            "enum": [
+              "pending_approval",
+              "running",
+              "completed",
+              "failed",
+              "rejected",
+              "withdrawn"
+            ]
+          },
+          "stage": {
+            "$ref": "#/components/schemas/Name",
+            "description": "Current reviewer role while approval is pending."
+          },
+          "canResume": {
+            "type": "boolean",
+            "description": "The server emits true for a running item when final approval is recorded and dispatch can still be started by the final reviewer. An ordinary running item has a claimed execution."
+          },
+          "overdue": {
+            "type": "boolean",
+            "description": "Pending or running and past the reminder interval since the latest history event or creation. The default interval is 24 hours."
+          },
+          "reference": {
+            "$ref": "#/components/schemas/Name",
+            "description": "Business receipt reference, when available on completion."
+          },
+          "assignee": {
+            "$ref": "#/components/schemas/Name",
+            "description": "Assigned account for the pending stage, if any."
+          },
+          "history": {
+            "type": "array",
+            "maxItems": 128,
+            "items": {
+              "$ref": "#/components/schemas/InboxEvent"
+            }
+          }
         },
         "dependentSchemas": {
-          "stage":{"properties":{"status":{"const":"pending_approval"}}},
-          "assignee":{"properties":{"status":{"const":"pending_approval"}}},
-          "canResume":{"properties":{"status":{"const":"running"}}},
-          "reference":{"properties":{"status":{"const":"completed"}}}
+          "stage": {
+            "properties": {
+              "status": {
+                "const": "pending_approval"
+              }
+            }
+          },
+          "assignee": {
+            "properties": {
+              "status": {
+                "const": "pending_approval"
+              }
+            }
+          },
+          "canResume": {
+            "properties": {
+              "status": {
+                "const": "running"
+              }
+            }
+          },
+          "reference": {
+            "properties": {
+              "status": {
+                "const": "completed"
+              }
+            }
+          }
         }
       },
       "InboxEvent": {
         "description": "Stored audit event in history order. Comments are visible to users who can read the item.",
-        "type":"object","additionalProperties":false,"required":["user","at","action"],
-        "properties":{
-          "user":{"$ref":"#/components/schemas/Name"},
-          "at":{"$ref":"#/components/schemas/Timestamp"},
-          "action":{"enum":["approve","reject","reconcile","assign","withdraw"]},
-          "role":{"$ref":"#/components/schemas/Name"},
-          "comment":{"$ref":"#/components/schemas/Text"},
-          "assignee":{"$ref":"#/components/schemas/Name"}
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "user",
+          "at",
+          "action"
+        ],
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "action": {
+            "enum": [
+              "approve",
+              "reject",
+              "reconcile",
+              "assign",
+              "withdraw"
+            ]
+          },
+          "role": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "comment": {
+            "$ref": "#/components/schemas/Text"
+          },
+          "assignee": {
+            "$ref": "#/components/schemas/Name"
+          }
         }
       }
     }

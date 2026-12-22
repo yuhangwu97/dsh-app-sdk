@@ -86,6 +86,7 @@ test('every modular subpath loads cleanly and shares exact module identity with 
     createAgentTeam: orchestration.createAgentTeam,
     createApp: gateway.createApp,
     createMemory: governance.createMemory,
+    DshError: contracts.DshError,
     identity: contracts.identity,
     loadDshPlugin: runtime.loadDshPlugin,
     loadExtensions: runtime.loadExtensions,

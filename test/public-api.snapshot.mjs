@@ -10,6 +10,7 @@
 /** Sorted runtime export names exposed by @yuhangwu97/dsh-app-sdk (dist/index.js). */
 export const ROOT_EXPORTS = [
   'AppError',
+  'DshError',
   'askKnowledge',
   'createAgent',
   'createAgentTeam',
@@ -55,6 +56,8 @@ export const ROOT_TYPE_EXPORTS = [
   'Context',
   'ConversationMemory',
   'DshApp',
+  'DshErrorCode',
+  'DshErrorOptions',
   'DshPluginOptions',
   'ExtensionLock',
   'ExtensionOptions',

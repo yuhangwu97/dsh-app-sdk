@@ -1,4 +1,10 @@
-export { AppError, type Code } from './contracts/errors.js'
+export {
+  AppError,
+  DshError,
+  type Code,
+  type DshErrorCode,
+  type DshErrorOptions,
+} from './contracts/errors.js'
 export { identity, type Principal, type Context } from './contracts/principal.js'
 export type { BusinessTool } from './contracts/tool.js'
 export type { Passage, Knowledge } from './contracts/knowledge.js'

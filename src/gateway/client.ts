@@ -1,4 +1,5 @@
 import type { AppMode, AppResult, AskResult, RunResult } from '../contracts/app.js'
+import { DSH_ERROR_CODES } from '../contracts/errors.js'
 import { finalEvents, projectCard, type AppEvent, type AppOptions, type AppOutcome, type ProgressEvent } from './app-events.js'
 import { ClientError, type Client, type ClientEvent, type ComposedClient } from './chat-client.js'
 import { conversationMethods, type ConversationClient } from './conversation-client.js'
@@ -35,13 +36,8 @@ const paths = { app: '/v1/app', ask: '/v1/ask', chat: '/v1/chat', run: '/v1/run'
 const bearerPattern = /^[a-zA-Z0-9._~+/-]+=*$/
 const requestIdPattern = /^[a-zA-Z0-9._:/-]{1,128}$/
 const toolPattern = /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/
-const publicCodes = new Set([
-  'INVALID_INPUT', 'UNAUTHORIZED', 'DENIED', 'NOT_FOUND', 'METHOD_NOT_ALLOWED',
-  'BODY_TOO_LARGE', 'UNSUPPORTED_MEDIA_TYPE', 'MEMORY_CONFLICT', 'REVISION_CONFLICT',
-  'INSUFFICIENT_EVIDENCE', 'TENANT_BUSY', 'QUOTA_EXCEEDED', 'RUNTIME_FAILED',
-  'INVALID_OUTPUT', 'MODEL_UNAVAILABLE', 'MISSING_RECEIPT', 'MODEL_LIMIT',
-  'DELEGATION_LIMIT', 'TOOL_FAILED', 'NOT_CONFIGURED', 'ABORTED', 'TIMEOUT',
-])
+// Every unified server code is accepted; anything else is projected to INVALID_RESPONSE.
+const publicCodes = new Set<string>(DSH_ERROR_CODES)
 const maxResponseBytes = 4 * 1024 * 1024
 // The default gateway sends heartbeats every 15 seconds and times out after 60 seconds.
 const idleTimeoutMs = 90_000

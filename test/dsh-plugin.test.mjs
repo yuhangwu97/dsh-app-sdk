@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { spawnSync } from 'node:child_process'
+import { createRequire } from 'node:module'
 import { createAgent, loadDshPlugin } from '@yuhangwu97/dsh-app-sdk'
 import { inspectDshPlugin } from '@yuhangwu97/dsh-app-sdk/runtime'
 import { DeepSeekHarness } from '@yuhangwu97/dsh-app-sdk/native'
@@ -46,7 +47,10 @@ test('native CLI observes configuration-dependent tools and omits untrusted conf
   const options = join(dir, 'test.json')
   await writeFile(
     options,
-    JSON.stringify({ version: '0.2.2-rc.5', config: { allowParallelInProgress: false } }),
+    JSON.stringify({
+      version: createRequire(import.meta.url)('@deepseek-ai/dsh-tool-todo/package.json').version,
+      config: { allowParallelInProgress: false },
+    }),
   )
   const proc = spawnSync(
     process.execPath,
