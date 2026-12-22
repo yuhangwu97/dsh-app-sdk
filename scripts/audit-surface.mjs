@@ -21,6 +21,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { createRequire } from 'node:module'
 import { performance } from 'node:perf_hooks'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
@@ -52,14 +53,86 @@ function fail(message) {
   errors.push(message)
 }
 
-function subpathEntry(specifier, field) {
-  const sub = specifier.slice(PACKAGE.length + 1)
-  const entry = pkg.exports?.['./' + sub]
-  if (!entry?.[field]) {
+const require = createRequire(path.join(repoRoot, 'package.json'))
+const packageCache = new Map()
+
+function splitSpecifier(specifier) {
+  const parts = specifier.split('/')
+  const name = specifier.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0]
+  const subpath = specifier === name ? '.' : './' + specifier.slice(name.length + 1)
+  return { name, subpath }
+}
+
+function packageFor(name) {
+  if (name === PACKAGE) return { dir: repoRoot, manifest: pkg }
+  if (packageCache.has(name)) return packageCache.get(name)
+  let manifestPath
+  try {
+    manifestPath = require.resolve(name + '/package.json')
+  } catch (err) {
+    fail(`package ${name} is not installed or does not export package.json: ${err?.message ?? err}`)
+    return null
+  }
+  const dir = path.dirname(manifestPath)
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
+  const resolved = { dir, manifest }
+  packageCache.set(name, resolved)
+  return resolved
+}
+
+function exportTarget(manifest, subpath, field) {
+  const exports = manifest.exports ?? {}
+  const direct = exports[subpath]
+  if (direct !== undefined) {
+    if (typeof direct === 'string') {
+      return field === 'import' ? direct : null
+    }
+    return direct?.[field] ?? null
+  }
+  for (const [pattern, value] of Object.entries(exports)) {
+    if (typeof value !== 'object' || value === null || !pattern.includes('*')) continue
+    const prefix = pattern.slice(0, pattern.indexOf('*'))
+    const suffix = pattern.slice(pattern.indexOf('*') + 1)
+    if (!subpath.startsWith(prefix) || !subpath.endsWith(suffix) || subpath.length < prefix.length + suffix.length)
+      continue
+    const star = subpath.slice(prefix.length, suffix.length ? -suffix.length : undefined)
+    const target = typeof value === 'string' ? value : value?.[field]
+    if (typeof target === 'string' && target.includes('*')) return target.replace('*', star)
+  }
+  return null
+}
+
+function resolveSpecifier(specifier, field) {
+  const { name, subpath } = splitSpecifier(specifier)
+  const resolved = packageFor(name)
+  if (!resolved) return null
+  const target = exportTarget(resolved.manifest, subpath, field)
+  if (!target) {
     fail(`package.json exports is missing ${specifier} ${field}`)
     return null
   }
-  return path.join(repoRoot, entry[field].replace(/^\.\//, ''))
+  return path.join(resolved.dir, target.replace(/^\.\//, ''))
+}
+
+// Every declared export must point at a shipped target on disk.
+for (const [specifier, entry] of Object.entries(pkg.exports ?? {})) {
+  const targets = typeof entry === 'string'
+    ? [['import', entry]]
+    : [['types', entry?.types], ['import', entry?.import]]
+  for (const [field, target] of targets) {
+    if (typeof target !== 'string' || !target.startsWith('./')) {
+      fail(`package.json exports ${specifier} ${field} target must be a ./ path`)
+      continue
+    }
+    if (target.includes('*')) {
+      const base = path.join(repoRoot, target.split('*')[0].replace(/^\.\//, ''))
+      if (!fs.existsSync(base)) {
+        fail(`package.json exports ${specifier} ${field} wildcard base is missing: ${target}`)
+      }
+    } else if (!fs.existsSync(path.join(repoRoot, target.replace(/^\.\//, '')))) {
+      fail(`package.json exports ${specifier} ${field} target is missing: ${target}`)
+    }
+  }
 }
 
 const distIndex = path.join(repoRoot, 'dist', 'index.js')
@@ -116,45 +189,45 @@ if (!fs.existsSync(distIndex)) {
       fail(`failed to inspect dist/index.d.ts: ${err?.message ?? err}`)
     }
 
-    // 3. Moved runtime values and types remain reachable through their subpaths.
-    const runtimeBySubpath = new Map()
+    // 3. Moved runtime values and types remain reachable on their target package subpath.
+    // Targets may be core subpaths (including the ./internal/*.js wildcard) or another
+    // workspace package such as @yuhangwu97/dsh-app-studio.
+    const runtimeBySpecifier = new Map()
     for (const [name, specifier] of Object.entries(MOVED_RUNTIME_EXPORTS)) {
-      const subpath = specifier.slice(PACKAGE.length + 1)
-      if (!runtimeBySubpath.has(subpath)) runtimeBySubpath.set(subpath, [])
-      runtimeBySubpath.get(subpath).push(name)
+      if (!runtimeBySpecifier.has(specifier)) runtimeBySpecifier.set(specifier, [])
+      runtimeBySpecifier.get(specifier).push(name)
     }
-    for (const [subpath, names] of runtimeBySubpath) {
-      const file = subpathEntry(PACKAGE + '/' + subpath, 'import')
+    for (const [specifier, names] of runtimeBySpecifier) {
+      const file = resolveSpecifier(specifier, 'import')
       if (!file) continue
       try {
         const mod = await import(pathToFileURL(file).href)
         for (const name of names) {
           if (!(name in mod) || mod[name] === undefined) {
-            fail(`./${subpath} is missing moved runtime export ${name}`)
+            fail(`${specifier} is missing moved runtime export ${name}`)
           }
         }
       } catch (err) {
-        fail(`failed to import ./${subpath}: ${err?.message ?? err}`)
+        fail(`failed to import ${specifier}: ${err?.message ?? err}`)
       }
     }
-    const typeBySubpath = new Map()
+    const typeBySpecifier = new Map()
     for (const [name, specifier] of Object.entries(MOVED_TYPE_EXPORTS)) {
-      const subpath = specifier.slice(PACKAGE.length + 1)
-      if (!typeBySubpath.has(subpath)) typeBySubpath.set(subpath, [])
-      typeBySubpath.get(subpath).push(name)
+      if (!typeBySpecifier.has(specifier)) typeBySpecifier.set(specifier, [])
+      typeBySpecifier.get(specifier).push(name)
     }
-    for (const [subpath, names] of typeBySubpath) {
-      const file = subpathEntry(PACKAGE + '/' + subpath, 'types')
+    for (const [specifier, names] of typeBySpecifier) {
+      const file = resolveSpecifier(specifier, 'types')
       if (!file) continue
       try {
         const declared = collectDtsExports(file)
         for (const name of names) {
           if (!declared.types.has(name) && !declared.values.has(name)) {
-            fail(`./${subpath} declarations are missing moved type ${name}`)
+            fail(`${specifier} declarations are missing moved type ${name}`)
           }
         }
       } catch (err) {
-        fail(`failed to inspect ./${subpath} declarations: ${err?.message ?? err}`)
+        fail(`failed to inspect ${specifier} declarations: ${err?.message ?? err}`)
       }
     }
   }

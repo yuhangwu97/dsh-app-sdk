@@ -9,8 +9,7 @@ import {
   createHttpHandler,
   createTenantGateway,
 } from '@yuhangwu97/dsh-app-sdk/gateway'
-import { createConsoleHandler, createEnterpriseConsole } from '@yuhangwu97/dsh-app-sdk/tooling'
-import { verifyEnterprise } from '../dist/tooling/enterprise/verify.js'
+import { createConsoleHandler, createEnterpriseConsole, verifyEnterprise } from '@yuhangwu97/dsh-app-studio'
 
 const principal = (user, tenant = 'a') => ({ tenant, user })
 const member = (id, role = id) => ({ id, role, name: id, department: 'ops', active: true })

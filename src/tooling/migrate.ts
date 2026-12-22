@@ -8,6 +8,11 @@
  * symbols onto the subpaths frozen in ./migrate-map.ts. Aliases, inline `type`
  * specifiers and `import type` / `export type` forms are preserved.
  *
+ * Studio symbols (the ones mapped to `@yuhangwu97/dsh-app-studio` in the frozen
+ * migration map) are split out of both root imports and old core `/tooling`
+ * imports into a separate Studio-package import; core symbols stay on their
+ * root or subpath specifier.
+ *
  * With `--await` (and only when `createApp` is imported from the SDK), calls to
  * `createApp(...)` that are not already awaited are rewritten to
  * `await createApp(...)`; member chains become `(await createApp(...)).method`.
@@ -20,7 +25,7 @@
  *
  * Limitations (documented in docs/migration-0.12-to-1.0.md):
  *   - default, namespace (`import * as sdk`) and dynamic imports are not split;
- *   - `export * from '@yuhangwu97/dsh-app-sdk'` is not split;
+ *   - `export * from '@yuhangwu97/dsh-app-sdk'` is not split (same for `export * from '.../tooling'`);
  *   - CommonJS `require(...)` calls are not rewritten;
  *   - aliased `createApp` imports are not awaited automatically;
  *   - `createApp(...)` passed directly to `assert.rejects`/`assert.throws`, chained
@@ -49,6 +54,11 @@ const CREATE_APP_SPECIFIERS = new Set([
   PACKAGE_NAME + '/gateway',
   PACKAGE_NAME + '/app',
 ])
+
+/** Old core tooling subpath: Studio symbols imported from here are split out. */
+const TOOLING_SPECIFIER = PACKAGE_NAME + '/tooling'
+/** Target package for Studio symbols moved out of core. */
+const STUDIO_SPECIFIER = '@yuhangwu97/dsh-app-studio'
 
 export interface MigrateFileResult {
   /** POSIX path relative to the migrated directory. */
@@ -469,12 +479,13 @@ function splitRootDeclaration(
   specToken: Token,
   multiline: boolean,
   baseIndent: string,
+  onlyTarget?: string,
 ): { text: string; mapped: number } | null {
   const groups = new Map<string, NamedItem[]>()
   const kept: NamedItem[] = []
   for (const item of items) {
     const target = item.imported !== undefined ? SYMBOL_SUBPATHS[item.imported] : undefined
-    if (target === undefined) {
+    if (target === undefined || (onlyTarget !== undefined && target !== onlyTarget)) {
       kept.push(item)
       continue
     }
@@ -720,7 +731,8 @@ function rewriteSource(source: string, awaitTransform: boolean): SourceRewrite {
       if (CREATE_APP_SPECIFIERS.has(specToken.value) && !parts.typeOnly) {
         if (items.some((item) => item.imported === 'createApp')) importsCreateApp = true
       }
-      if (specToken.value !== PACKAGE_NAME) continue
+      const fromTooling = specToken.value === TOOLING_SPECIFIER
+      if (specToken.value !== PACKAGE_NAME && !fromTooling) continue
       const multiline = source
         .slice(tok.start, tokens[parts.closeBraceIdx].end)
         .includes('\n')
@@ -734,6 +746,7 @@ function rewriteSource(source: string, awaitTransform: boolean): SourceRewrite {
         specToken,
         multiline,
         lineIndentAt(source, tok.start),
+        fromTooling ? STUDIO_SPECIFIER : undefined,
       )
       if (split) {
         edits.push({ start: tok.start, end: specToken.end, text: split.text })
@@ -758,7 +771,8 @@ function rewriteSource(source: string, awaitTransform: boolean): SourceRewrite {
     if (isPunct(tokens[k], '*')) continue
     const closeBraceIdx = findMatchingBrace(tokens, k)
     if (closeBraceIdx === -1 || closeBraceIdx > from.fromIdx) continue
-    if (specToken.value !== PACKAGE_NAME) continue
+    const fromTooling = specToken.value === TOOLING_SPECIFIER
+    if (specToken.value !== PACKAGE_NAME && !fromTooling) continue
     const items = parseNamedItems(source, k, closeBraceIdx, tokens)
     const multiline = source.slice(tok.start, tokens[closeBraceIdx].end).includes('\n')
     const split = splitRootDeclaration(
@@ -771,6 +785,7 @@ function rewriteSource(source: string, awaitTransform: boolean): SourceRewrite {
       specToken,
       multiline,
       lineIndentAt(source, tok.start),
+      fromTooling ? STUDIO_SPECIFIER : undefined,
     )
     if (split) {
       edits.push({ start: tok.start, end: specToken.end, text: split.text })

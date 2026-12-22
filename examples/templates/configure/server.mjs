@@ -11,7 +11,7 @@ import {
   parseStudioConnectorSettings,
   createStudioConnectors,
   designConnector,
-} from '@yuhangwu97/dsh-app-sdk/tooling'
+} from '@yuhangwu97/dsh-app-studio'
 import { freshSessions, provision } from '../provision.mjs'
 import { access, bindResources, stagingCredentials } from '../studio-access.mjs'
 import { backupName, manageResources } from './manage.mjs'

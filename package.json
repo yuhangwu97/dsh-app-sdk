@@ -13,22 +13,14 @@
   },
   "files": [
     "dist",
-    "apps/console",
-    "apps/enterprise-web/index.html",
-    "apps/enterprise-web/NOTICE.txt",
-    "apps/enterprise-web/workbench.jsx",
-    "apps/enterprise-web/workspace.jsx",
-    "apps/enterprise-web/theme.css",
-    "apps/enterprise-web/build.mjs",
-    "apps/enterprise-web/package.json",
-    "apps/enterprise-web/workbench.js",
-    "apps/enterprise-web/workbench.css",
-    "examples",
-    "docs",
-    "site/assets/sdk-banner.svg",
-    "README.zh-CN.md",
-    "README.en.md",
-    "scripts/check-rag.mjs"
+    "examples/templates",
+    "examples/plugins.json",
+    "examples/community-plugins.json",
+    "examples/dsh-plugins.json",
+    "examples/course.mjs",
+    "README.md",
+    "LICENSE",
+    "llms.txt"
   ],
   "exports": {
     ".": {
@@ -90,14 +82,20 @@
     "./tooling": {
       "types": "./dist/tooling/index.d.ts",
       "import": "./dist/tooling/index.js"
-    }
+    },
+    "./internal/*.js": {
+      "types": "./dist/*.d.ts",
+      "import": "./dist/*.js"
+    },
+    "./package.json": "./package.json"
   },
   "scripts": {
     "pack:client": "npm pack ./clients/browser",
     "pack:host": "node scripts/pack-host.mjs",
-    "build": "npm run build:core && npm run build:web",
+    "build": "npm run build:core && npm run build:studio && npm run build:web",
     "build:core": "tsc -p tsconfig.json",
-    "build:web": "node apps/enterprise-web/build.mjs",
+    "build:studio": "tsc -p studio/tsconfig.json && node scripts/fix-studio-dts.mjs",
+    "build:web": "node studio/enterprise-web/build.mjs",
     "check:layers": "node scripts/check-layers.mjs",
     "audit:surface": "node scripts/audit-surface.mjs",
     "test": "npm run build && node --test --test-concurrency=2 test/*.test.mjs",
@@ -153,6 +151,8 @@
     "@types/node": "24.10.1",
     "@types/pg": "8.23.1",
     "@types/react": "18.3.33",
+    "@yuhangwu97/dsh-app-sdk": "file:.",
+    "@yuhangwu97/dsh-app-studio": "file:./studio",
     "dsh-message-datetime": "0.1.3",
     "dsh-plugin-calculator": "0.2.1",
     "esbuild": "0.28.2",

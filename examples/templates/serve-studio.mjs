@@ -5,7 +5,7 @@ import { readFile, open } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { Pool } from 'pg'
 import { memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
-import { checkKnowledgeReadiness, createEnterpriseConsole } from '@yuhangwu97/dsh-app-sdk/tooling'
+import { checkKnowledgeReadiness, createEnterpriseConsole } from '@yuhangwu97/dsh-app-studio'
 import { postgresCheckpointStore, postgresConsoleSchema } from '@yuhangwu97/dsh-app-sdk/postgres'
 import { createStudioHost } from './studio-host.mjs'
 

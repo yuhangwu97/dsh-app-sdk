@@ -2,45 +2,216 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink } from 'node:fs/promises'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { extract } from 'tar'
 import pkg from '../package.json' with { type: 'json' }
+import studioPkg from '../studio/package.json' with { type: 'json' }
 import { expenseFlow } from '../examples/templates/approval.mjs'
 import { memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
 
 const run = promisify(execFile)
-test('init produces runnable standalone projects and never overwrites a directory', async () => {
+const cli = resolve('dist/cli.js')
+const coreArchive = 'dsh-app-sdk-' + pkg.version + '.tgz'
+const studioArchive = 'dsh-app-studio-' + studioPkg.version + '.tgz'
+const nonEnterpriseTemplates = [
+  'knowledge', 'general', 'support', 'approval', 'returns', 'web', 'office', 'replenishment',
+  'hr', 'finance', 'inventory', 'procurement', 'sales', 'service',
+  'pilot-office', 'pilot-hr', 'pilot-finance', 'pilot-education', 'pilot-engineering',
+  'pilot-sales', 'pilot-support', 'pilot-manufacturing', 'pilot-government',
+]
+const domains = ['hr', 'finance', 'inventory', 'procurement', 'sales', 'service']
+const templateSource = (name) =>
+  'examples/templates/' + (name.startsWith('pilot-') ? 'pilot' : domains.includes(name) ? 'domain-app' : name) + '.mjs'
+
+async function tree(root) {
+  return (await readdir(root, { recursive: true })).sort()
+}
+
+async function extractArchive(file, into) {
+  await mkdir(into, { recursive: true })
+  await extract({ cwd: into, file })
+  return join(into, 'package')
+}
+
+const enterpriseCoreAssets = [
+  'examples/templates/config-examples/benefits-api.md',
+  'examples/templates/config-examples/crm-api.md',
+  'examples/templates/config-examples/cross-system.md',
+  'examples/templates/config-examples/task-writes.json',
+  'examples/templates/config-examples/ticket-writes.json',
+  'examples/templates/config-examples/tickets-api-brief.md',
+  'examples/templates/config-examples/tickets-api.md',
+  'examples/templates/configure/designer.css',
+  'examples/templates/configure/designer.js',
+  'examples/templates/configure/manual-api.js',
+  'examples/templates/configure/preview.js',
+]
+
+async function assertSlimCoreArchive(extracted, label, { enterprise = false } = {}) {
+  assert.deepEqual((await readdir(extracted)).sort(), ['LICENSE', 'dist', 'examples', 'package.json'], label + ' top level')
+  assert.deepEqual(
+    (await readdir(join(extracted, 'examples'))).sort(),
+    enterprise
+      ? ['community-plugins.json', 'dsh-plugins.json', 'plugins.json', 'templates']
+      : ['community-plugins.json', 'dsh-plugins.json', 'plugins.json'],
+    label + ' examples',
+  )
+  // Only the compiled core runtime is archived; Studio, docs, apps, sources and other examples stay out.
+  for (const absent of ['apps', 'docs', 'studio', 'src', 'tests', 'node_modules'])
+    assert.equal(existsSync(join(extracted, absent)), false, `${label} must not contain ${absent}`)
+  if (enterprise) {
+    const archivedTemplates = []
+    for (const entry of await tree(join(extracted, 'examples', 'templates'))) {
+      if (statSync(join(extracted, 'examples', 'templates', entry)).isFile()) archivedTemplates.push(entry)
+    }
+    assert.deepEqual(archivedTemplates.sort(), enterpriseCoreAssets.map((entry) => entry.split('/').slice(2).join('/')).sort())
+    for (const asset of enterpriseCoreAssets)
+      assert.ok((await readFile(join(extracted, asset))).equals(await readFile(asset)), `${label}/${asset}`)
+  } else {
+    assert.equal(existsSync(join(extracted, 'examples', 'templates')), false, `${label} must not contain examples/templates`)
+  }
+  assert.equal(existsSync(join(extracted, 'examples', 'course.mjs')), false, `${label} must not contain examples/course.mjs`)
+  assert.deepEqual(await tree(join(extracted, 'dist')), await tree('dist'), label + ' dist tree')
+  for (const path of [
+    'package.json', 'LICENSE', 'examples/plugins.json',
+    'examples/community-plugins.json', 'examples/dsh-plugins.json',
+    'dist/index.js', 'dist/index.d.ts', 'dist/gateway/tenant.js', 'dist/cli.js',
+  ]) {
+    assert.ok((await readFile(join(extracted, path))).equals(await readFile(path)), `${label}/${path}`)
+  }
+  assert.deepEqual(JSON.parse(await readFile(join(extracted, 'package.json'), 'utf8')), pkg)
+}
+
+test('init produces runnable standalone projects with a slim core archive and never overwrites', async () => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-templates-'))
   try {
-    for (const name of ['general', 'support', 'approval', 'knowledge']) {
+    for (const name of nonEnterpriseTemplates) {
       const target = join(root, name)
-      const args = [resolve('dist/cli.js'), 'init', name, target]
+      const args = [cli, 'init', name, target]
       const result = JSON.parse((await run(process.execPath, args)).stdout)
       assert.equal(result.directory, target)
       const metadata = JSON.parse(await readFile(join(target, 'package.json'), 'utf8'))
       assert.equal(metadata.private, true)
-      assert.ok(metadata.dependencies[pkg.name].includes(pkg.version))
-      if (pkg.version.includes('-dev.')) {
-        const archive = 'dsh-app-sdk-' + pkg.version + '.tgz'
-        assert.equal(metadata.dependencies[pkg.name], 'file:./' + archive)
-        await extract({ cwd: target, file: join(target, archive) })
-        for (const path of ['dist/gateway/tenant.js', 'dist/index.d.ts', 'examples/plugins.json']) {
-          assert.deepEqual(await readFile(join(target, 'package', path)), await readFile(path))
-        }
-        await assert.rejects(readFile(join(target, 'package/src/gateway/tenant.ts')), { code: 'ENOENT' })
-      }
+      assert.equal(metadata.dependencies[pkg.name], 'file:./' + coreArchive)
+      assert.equal(metadata.dependencies[studioPkg.name], undefined, `${name} must not depend on Studio`)
+      assert.equal(metadata.scripts.start, 'node app.mjs')
+      const extracted = await extractArchive(join(target, coreArchive), join(target, 'extracted'))
+      await assertSlimCoreArchive(extracted, name)
       const app = await readFile(join(target, 'app.mjs'), 'utf8')
-      assert.equal(app, await readFile('examples/templates/' + name + '.mjs', 'utf8'))
+      assert.equal(app, await readFile(templateSource(name), 'utf8'))
       await assert.rejects(run(process.execPath, args))
       assert.equal(await readFile(join(target, 'app.mjs'), 'utf8'), app)
+      assert.equal(existsSync(join(target, 'dsh-app-studio-' + studioPkg.version + '.tgz')), false)
     }
-    await assert.rejects(run(process.execPath, [resolve('dist/cli.js'), 'init', 'unknown', root]))
+    await assert.rejects(run(process.execPath, [cli, 'init', 'unknown', root]))
   } finally {
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test('init enterprise archives core and Studio, copies Studio assets, and depends on both packages', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-templates-enterprise-'))
+  try {
+    const target = join(root, 'enterprise')
+    const args = [cli, 'init', 'enterprise', target]
+    const result = JSON.parse((await run(process.execPath, args)).stdout)
+    assert.equal(result.directory, target)
+    assert.match(result.next, /npm install --ignore-scripts/)
+    const metadata = JSON.parse(await readFile(join(target, 'package.json'), 'utf8'))
+    assert.equal(metadata.private, true)
+    assert.equal(metadata.dependencies[pkg.name], 'file:./' + coreArchive)
+    assert.equal(metadata.dependencies[studioPkg.name], 'file:./' + studioArchive)
+    for (const script of ['studio', 'configure', 'connectors', 'setup', 'deploy', 'stop'])
+      assert.ok(metadata.scripts[script], 'enterprise script ' + script)
+    assert.match(metadata.scripts.studio, /dsh-app console --studio/)
+
+    // Both local archives are present and self-contained.
+    assert.ok(existsSync(join(target, coreArchive)), 'core archive')
+    assert.ok(existsSync(join(target, studioArchive)), 'studio archive')
+    const core = await extractArchive(join(target, coreArchive), join(target, 'core'))
+    await assertSlimCoreArchive(core, 'enterprise core', { enterprise: true })
+    const studio = await extractArchive(join(target, studioArchive), join(target, 'studio'))
+    assert.deepEqual(
+      (await readdir(studio)).sort(),
+      ['LICENSE', 'README.md', 'console', 'dist', 'enterprise-web', 'package.json'],
+    )
+    assert.deepEqual(JSON.parse(await readFile(join(studio, 'package.json'), 'utf8')), studioPkg)
+    for (const treeName of ['dist', 'console', 'enterprise-web'])
+      assert.deepEqual(await tree(join(studio, treeName)), await tree(join('studio', treeName)), 'studio ' + treeName)
+    for (const file of ['README.md', 'LICENSE'])
+      assert.ok((await readFile(join(studio, file))).equals(await readFile(join('studio', file))), 'studio ' + file)
+    assert.equal(existsSync(join(studio, 'src')), false, 'studio archive must not ship src')
+    assert.equal(existsSync(join(studio, 'node_modules')), false, 'studio archive must not ship node_modules')
+
+    // Template files come from core examples/templates; Studio web assets come from the Studio package.
+    for (const asset of await readdir(join('studio', 'enterprise-web'))) {
+      assert.ok(
+        (await readFile(join(target, 'web', asset))).equals(await readFile(join('studio', 'enterprise-web', asset))),
+        'web/' + asset,
+      )
+    }
+    assert.ok((await readFile(join(target, 'README.md'))).equals(await readFile('examples/templates/enterprise.md')))
+    assert.ok(
+      (await readFile(join(target, 'configure', 'server.mjs'))).equals(
+        await readFile('examples/templates/configure/server.mjs'),
+      ),
+    )
+    assert.ok(existsSync(join(target, 'config-examples', 'create-ticket.openapi.yaml')))
+    assert.ok(existsSync(join(target, '.dsh', 'skills', 'policy-review', 'SKILL.md')))
+
+    await assert.rejects(run(process.execPath, args))
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('Studio commands fail closed with an install hint when Studio is not installed', async (t) => {
+  // Simulate an installed core package without the optional Studio package beside it.
+  const core = await mkdtemp(join(tmpdir(), 'dsh-core-no-studio-'))
+  t.after(() => rm(core, { recursive: true, force: true }))
+  await cp(resolve('dist'), join(core, 'dist'), { recursive: true })
+  for (const file of ['package.json', 'LICENSE']) await cp(resolve(file), join(core, file))
+  await mkdir(join(core, 'examples'), { recursive: true })
+  for (const file of ['plugins.json', 'community-plugins.json', 'dsh-plugins.json'])
+    await cp(resolve('examples', file), join(core, 'examples', file))
+  await mkdir(join(core, 'node_modules', '@yuhangwu97'), { recursive: true })
+  for (const entry of await readdir(resolve('node_modules'))) {
+    if (entry === '@yuhangwu97') continue
+    await symlink(resolve('node_modules', entry), join(core, 'node_modules', entry))
+  }
+  const installedCli = join(core, 'dist', 'cli.js')
+  const hint = /Install the Studio package: npm install @yuhangwu97\/dsh-app-studio/
+  const failure = async (args) => {
+    try {
+      await run(process.execPath, [installedCli, ...args], { cwd: core })
+      assert.fail('expected CLI to fail')
+    } catch (error) {
+      assert.ok(error.stderr, 'expected JSON error on stderr')
+      return JSON.parse(String(error.stderr).trim().split('\n').at(-1))
+    }
+  }
+
+  const enterprise = await failure(['init', 'enterprise', join(core, 'enterprise')])
+  assert.equal(enterprise.ok, false)
+  assert.equal(enterprise.code, 'NOT_CONFIGURED')
+  assert.match(enterprise.message, /init enterprise requires @yuhangwu97\/dsh-app-studio/)
+  assert.match(enterprise.message, hint)
+  assert.equal(existsSync(join(core, 'enterprise')), false, 'failed init must not leave a directory')
+
+  for (const [args, command] of [
+    [['console', '--demo'], /console requires @yuhangwu97\/dsh-app-studio/],
+    [['diagnose', 'knowledge', '--config', 'missing.json'], /diagnose knowledge requires @yuhangwu97\/dsh-app-studio/],
+  ]) {
+    const result = await failure(args)
+    assert.equal(result.code, 'NOT_CONFIGURED')
+    assert.match(result.message, command)
+    assert.match(result.message, hint)
+  }
+})
+
 test('approvals default to pending and record only on explicit approval', async () => {
   for (const [decision, status, recorded] of [
     ['pending', 'pending', 0],

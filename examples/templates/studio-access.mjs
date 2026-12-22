@@ -8,7 +8,7 @@ import {
   createModelGateway,
   parseStudioConnectorSettings,
   parseStudioKnowledgeSettings,
-} from '@yuhangwu97/dsh-app-sdk/tooling'
+} from '@yuhangwu97/dsh-app-studio'
 
 function invalid() { throw new AppError('INVALID_INPUT') }
 function entries(value) {

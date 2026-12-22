@@ -1,13 +1,34 @@
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
-import { dirname, relative, resolve, sep } from 'node:path'
+import { createRequire } from 'node:module'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { create as tar } from 'tar'
 import { enterprisePilots, pilotFixture } from './pilots.js'
 import { AppError } from '../contracts/errors.js'
 
+const require = createRequire(import.meta.url)
+const STUDIO_PACKAGE = '@yuhangwu97/dsh-app-studio'
+const STUDIO_INSTALL_HINT = `Install the Studio package: npm install ${STUDIO_PACKAGE}`
+
 const templates = ['knowledge', 'general', 'support', 'approval', 'returns', 'web', 'enterprise', 'office', 'replenishment']
 const domains = ['hr', 'finance', 'inventory', 'procurement', 'sales', 'service']
 const domainFiles = ['domain-app.mjs', 'domain-demo.mjs', 'domain-fixtures.json', 'domain-guide.md']
+// Studio's console HTTP handler serves these shared config examples from the core
+// package (`@core/examples/templates/...`). Generated enterprise projects install
+// the snapshotted core archive, so it must carry them for the Studio console demo.
+const enterpriseCoreAssets = [
+  'examples/templates/config-examples/benefits-api.md',
+  'examples/templates/config-examples/crm-api.md',
+  'examples/templates/config-examples/cross-system.md',
+  'examples/templates/config-examples/task-writes.json',
+  'examples/templates/config-examples/ticket-writes.json',
+  'examples/templates/config-examples/tickets-api-brief.md',
+  'examples/templates/config-examples/tickets-api.md',
+  'examples/templates/configure/designer.css',
+  'examples/templates/configure/designer.js',
+  'examples/templates/configure/manual-api.js',
+  'examples/templates/configure/preview.js',
+]
 const enterpriseFiles = [
   'extensions.mjs', 'studio-access.mjs', 'setup.mjs', 'serve-studio.mjs', 'compose.yaml', 'Dockerfile', 'Dockerfile.dockerignore',
   'provision.mjs', 'configure/server.mjs', 'configure/index.html', 'configure/main.js', 'configure/style.css',
@@ -23,96 +44,24 @@ const enterpriseFiles = [
   '.dsh/skills/policy-review/SKILL.md', '.dsh/skills/case-handoff/SKILL.md',
   '.dsh/skills/review-plan/SKILL.md',
 ]
-const workbench = ['index.html', 'workbench.js', 'workbench.css', 'NOTICE.txt', 'workbench.jsx', 'workspace.jsx', 'theme.css', 'build.mjs', 'package.json']
 
-// A checkout may be ahead of the public registry. Ship its compiled
-// runtime with the scaffold, excluding customer data and unrelated examples.
-async function snapshotRuntime(file: string) {
+/**
+ * A checkout may be ahead of the public registry. Ship its compiled core runtime
+ * with the scaffold: only what a generated app needs to run (package metadata,
+ * license, compiled dist, and the plugin catalog used by profiles). Never include
+ * docs, apps, Studio assets or other examples in the core archive.
+ */
+async function snapshotRuntime(file: string, extra: readonly string[] = []) {
   const cwd = fileURLToPath(new URL('../../', import.meta.url))
   const dist = await readdir(resolve(cwd, 'dist'), { recursive: true, withFileTypes: true })
   const files = [
     'package.json',
     'LICENSE',
-    'apps/console/index.html',
-    'apps/console/app.js',
-    'apps/console/schedules.js',
-    'apps/console/schedules.css',
-    'apps/console/webhooks.js',
-    'apps/console/webhooks.css',
-    'apps/console/connectors.js',
-    'apps/console/connectors.css',
-    'apps/console/connector-review.js',
-    'apps/console/http-designer.js',
-    'apps/console/http-auth.js',
-    'apps/console/http-after.js', 'apps/console/http-repair.js',
-    'apps/console/http-intent.js', 'apps/console/http-sources.js', 'apps/console/http-debug.js', 'apps/console/http-dialogue.js',
-    'apps/console/http-planner.js', 'apps/console/http-services.js', 'apps/console/http-canvas.js', 'apps/console/http-recognize.js', 'apps/console/http-irregular.js',
-    'apps/console/http-document.js',
-    'apps/console/http-staging.js', 'apps/console/http-group.js', 'apps/console/http-trial.js', 'apps/console/http-maintenance.js', 'apps/console/http-action-choice.js',
-    'apps/console/http-assist.js', 'apps/console/http-discovery.js', 'apps/console/http-bundle.js',
-    'apps/console/http-assist.css',
-    'apps/console/http-import.js',
-    'apps/console/http-templates.js',
-    'apps/console/http-market.js',
-    'apps/console/http-designer.css',
-    'apps/console/http-market.css',
-    'apps/console/queue.js',
-    'apps/console/queue.css',
-    'apps/console/operations.js',
-    'apps/console/operations.css',
-    'apps/console/keys.js',
-    'apps/console/keys.css',
-    'apps/console/sso.js',
-    'apps/console/style.css',
-    'apps/console/exchange.js',
-    'apps/console/exchange.css',
-    'apps/console/library.js',
-    'apps/console/library.css',
-    'apps/console/runs.js',
-    'apps/console/runs.css',
-    'apps/console/directory.js',
-    'apps/console/directory.css',
-    'apps/console/costs.js',
-    'apps/console/costs.css',
-    'apps/console/model-evaluation.js',
-    'apps/console/model-evaluation.css',
-    'apps/console/prompts.js',
-    'apps/console/prompts.css',
-    'apps/console/regressions.js',
-    'apps/console/regressions.css',
-    'apps/console/smart-routing.js',
-    'apps/console/smart-routing.css',
-    'apps/console/model-catalog.js',
-    'apps/console/model-health.js',
-    'apps/console/model-estimate.js',
-    'apps/console/model-estimate.css',
-    'apps/console/market.js',
-    'apps/console/market.css',
-    'apps/console/designer.js',
-    'apps/console/designer.css',
-    'apps/console/tenancy.js',
-    'apps/console/tenancy.css',
-    'apps/console/releases.js',
-    'apps/console/releases.css',
-    'apps/console/published.html',
-    'apps/console/published.js',
-    'apps/console/published.css',
-    ...workbench.map((name) => 'apps/enterprise-web/' + name),
-    ...enterpriseFiles.map((name) => 'examples/templates/' + name),
-    'examples/course.mjs',
+    // dist/tooling/plugins/catalog.js loads all three manifests at module load.
     'examples/plugins.json',
     'examples/community-plugins.json',
-    'examples/installed-plugins.json',
     'examples/dsh-plugins.json',
-    'examples/templates/README.md',
-    'examples/templates/pilot.mjs',
-    'examples/templates/office-demo.mjs',
-    'examples/templates/office.md',
-    'examples/templates/replenishment-demo.mjs',
-    'examples/templates/replenishment.md',
-    ...domainFiles.map(name => 'examples/templates/' + name),
-    'examples/templates/web.html',
-    ...templates.map((name) => 'examples/templates/' + name + '.mjs'),
+    ...extra,
     ...dist
       .filter((entry) => entry.isFile())
       .map((entry) => relative(cwd, resolve(entry.parentPath, entry.name)).split(sep).join('/'))
@@ -121,6 +70,99 @@ async function snapshotRuntime(file: string) {
   await tar(
     { cwd, file, prefix: 'package', gzip: true, portable: true, noMtime: true },
     files.sort(),
+  )
+}
+
+interface StudioInstall {
+  dir: string
+  name: string
+  version: string
+}
+
+async function resolveStudio(command: string): Promise<StudioInstall> {
+  let manifestPath: string
+  try {
+    manifestPath = require.resolve(STUDIO_PACKAGE + '/package.json')
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException)?.code
+    if (
+      (code === 'MODULE_NOT_FOUND' ||
+        code === 'ERR_MODULE_NOT_FOUND' ||
+        code === 'ERR_PACKAGE_PATH_NOT_EXPORTED') &&
+      String((error as Error)?.message ?? '').includes(STUDIO_PACKAGE)
+    ) {
+      throw new AppError(
+        'NOT_CONFIGURED',
+        `${command} requires ${STUDIO_PACKAGE}. ${STUDIO_INSTALL_HINT}`,
+      )
+    }
+    throw error
+  }
+  const dir = dirname(manifestPath)
+  let manifest: { name?: unknown; version?: unknown }
+  try {
+    manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
+  } catch {
+    manifest = {}
+  }
+  if (
+    manifest.name !== STUDIO_PACKAGE ||
+    typeof manifest.version !== 'string' ||
+    !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(manifest.version)
+  )
+    throw new AppError(
+      'NOT_CONFIGURED',
+      `${command} requires ${STUDIO_PACKAGE}@0.12.0 or newer. ${STUDIO_INSTALL_HINT}`,
+    )
+  return { dir, name: manifest.name, version: manifest.version }
+}
+
+async function studioEnterpriseWeb(dir: string, command: string): Promise<Array<[string, Buffer]>> {
+  let entries
+  try {
+    entries = await readdir(join(dir, 'enterprise-web'), { withFileTypes: true })
+  } catch {
+    throw new AppError(
+      'NOT_CONFIGURED',
+      `${command} requires a complete ${STUDIO_PACKAGE} installation with enterprise-web assets. ${STUDIO_INSTALL_HINT}`,
+    )
+  }
+  const assets = entries.filter((entry) => entry.isFile()).map((entry) => entry.name).sort()
+  if (!assets.includes('index.html') || !assets.includes('workbench.js'))
+    throw new AppError(
+      'NOT_CONFIGURED',
+      `${command} requires a complete ${STUDIO_PACKAGE} installation with enterprise-web assets. ${STUDIO_INSTALL_HINT}`,
+    )
+  return Promise.all(
+    assets.map(async (name): Promise<[string, Buffer]> => [name, await readFile(join(dir, 'enterprise-web', name))]),
+  )
+}
+
+/** Archive the installed Studio package for generated enterprise projects. */
+async function snapshotStudio(file: string, studio: StudioInstall, command: string) {
+  const incomplete = () =>
+    new AppError(
+      'NOT_CONFIGURED',
+      `${command} requires a complete ${STUDIO_PACKAGE} installation. ${STUDIO_INSTALL_HINT}`,
+    )
+  for (const required of ['package.json', 'LICENSE', 'README.md']) {
+    const ok = await readFile(join(studio.dir, required)).then(() => true, () => false)
+    if (!ok) throw incomplete()
+  }
+  for (const required of ['dist', 'console', 'enterprise-web']) {
+    const entries = await readdir(join(studio.dir, required), { withFileTypes: true }).catch(() => null)
+    if (!entries || entries.length === 0) throw incomplete()
+  }
+  await tar(
+    {
+      cwd: studio.dir,
+      file,
+      prefix: 'package',
+      gzip: true,
+      portable: true,
+      noMtime: true,
+    },
+    ['package.json', 'LICENSE', 'README.md', 'console', 'enterprise-web', 'dist'],
   )
 }
 
@@ -138,6 +180,13 @@ export async function scaffoldApp(name: string, dir: string) {
     await readFile(new URL('../../package.json', import.meta.url), 'utf8'),
   )
   const archive = 'dsh-app-sdk-' + version + '.tgz'
+  // Studio-only inputs are resolved before the directory is created so a missing
+  // Studio package fails closed without leaving a partial project behind.
+  const studioCommand = 'init enterprise'
+  const studio = name === 'enterprise' ? await resolveStudio(studioCommand) : undefined
+  const studioArchive = studio ? 'dsh-app-studio-' + studio.version + '.tgz' : undefined
+  const enterpriseWeb =
+    name === 'enterprise' && studio ? await studioEnterpriseWeb(studio.dir, studioCommand) : []
   const pkg = {
     name: 'dsh-' + name,
     private: true,
@@ -154,7 +203,16 @@ export async function scaffoldApp(name: string, dir: string) {
       } : {}),
       ...(pilot ? { test: 'node app.mjs --test' } : {}),
     },
-    dependencies: { ...(name === 'enterprise' ? { pg: '8.23.1', 'pdfjs-dist': '6.5.438', fflate: '0.8.4', saxes: '6.0.0' } : {}), [sdk]: 'file:./' + archive },
+    dependencies: {
+      ...(name === 'enterprise' ? {
+        pg: '8.23.1',
+        'pdfjs-dist': '6.5.438',
+        fflate: '0.8.4',
+        saxes: '6.0.0',
+        [studio!.name]: 'file:./' + studioArchive,
+      } : {}),
+      [sdk]: 'file:./' + archive,
+    },
   }
   const files: Array<[string, string | Buffer]> = [
     ['app.mjs', await readFile(source, 'utf8')],
@@ -171,9 +229,8 @@ export async function scaffoldApp(name: string, dir: string) {
       const target = file === 'enterprise.md' ? 'README.md' : file
       files.push([target, await readFile(new URL(file, source))])
     }
-    for (const file of workbench) {
-      const asset = new URL('../../apps/enterprise-web/' + file, source)
-      files.push(['web/' + file, await readFile(asset, 'utf8')])
+    for (const [asset, data] of enterpriseWeb) {
+      files.push(['web/' + asset, data])
     }
   } else if (domain) {
     const fixtures = JSON.parse(await readFile(new URL('domain-fixtures.json', source), 'utf8'))
@@ -234,7 +291,12 @@ export async function scaffoldApp(name: string, dir: string) {
   await mkdir(directory, { mode: 0o700 })
   try {
     if (name === 'enterprise') await mkdir(resolve(directory, 'web'), { mode: 0o700 })
-    await snapshotRuntime(resolve(directory, archive))
+    await snapshotRuntime(
+      resolve(directory, archive),
+      name === 'enterprise' ? enterpriseCoreAssets : [],
+    )
+    if (name === 'enterprise' && studio && studioArchive)
+      await snapshotStudio(resolve(directory, studioArchive), studio, studioCommand)
     for (const [file, data] of files) {
       if (file.includes('/'))
         await mkdir(dirname(resolve(directory, file)), { mode: 0o700, recursive: true })

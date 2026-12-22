@@ -270,12 +270,12 @@ import {
   createBudget,
   createBudgetRouter,
 } from '@yuhangwu97/dsh-app-sdk/governance'
+import { createPilotTool } from '@yuhangwu97/dsh-app-sdk/tooling'
 import {
-  createPilotTool,
   type EnterpriseReport,
   verifyEnterprise,
   enterpriseReportHtml,
-} from '@yuhangwu97/dsh-app-sdk/tooling'
+} from '@yuhangwu97/dsh-app-studio'
 
 const org = createOrganizationPolicy({
   tenant: 'store', grants: [{role:'staff', operations:['search']}],
@@ -308,7 +308,7 @@ import {
   verifyProduction,
   type ProductionConfig,
   type ConsoleAction,
-} from '@yuhangwu97/dsh-app-sdk/tooling'
+} from '@yuhangwu97/dsh-app-studio'
 const adminPanel = createEnterpriseConsole({tenant:'store',store:memoryCheckpointStore()})
 createConsoleHandler({console:adminPanel,origin:'https://admin.example.org',authenticate:()=>null})
 createTenantGateway({

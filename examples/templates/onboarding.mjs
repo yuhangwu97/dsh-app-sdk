@@ -3,7 +3,7 @@ import { AppError } from '@yuhangwu97/dsh-app-sdk'
 import {
   createEnterpriseSessions,
   provisionEnterpriseTenant,
-} from '@yuhangwu97/dsh-app-sdk/tooling'
+} from '@yuhangwu97/dsh-app-studio'
 import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
 import { createStudioHost } from './studio-host.mjs'
 

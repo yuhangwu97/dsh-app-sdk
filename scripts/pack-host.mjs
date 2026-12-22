@@ -36,13 +36,7 @@ const host = {
   engines: pkg.engines,
   license: pkg.license,
   files: ['dist', ...assets],
-  exports: {
-    ...exports,
-    './model-gateway': {
-      types: './dist/tooling/console/model-gateway.d.ts',
-      import: './dist/tooling/console/model-gateway.js',
-    },
-  },
+  exports,
   dependencies: pkg.dependencies,
   peerDependencies: pkg.peerDependencies,
   peerDependenciesMeta: pkg.peerDependenciesMeta,

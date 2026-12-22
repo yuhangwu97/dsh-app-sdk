@@ -27,10 +27,13 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Check console JavaScript syntax
         run: |
-          for f in apps/console/*.js; do
+          for f in studio/console/*.js; do
             node --check "$f"
           done
       - run: npm run check:layers
+      - run: npm run build:core
+      - name: Build the Studio package
+        run: npm run build:studio
       - run: npm test
       - name: Audit the SDK surface
         run: node scripts/audit-surface.mjs | tee -a "$GITHUB_STEP_SUMMARY"

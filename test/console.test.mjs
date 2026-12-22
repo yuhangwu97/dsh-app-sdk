@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { memoryCheckpointStore } from '../dist/index.js'
-import { createEnterpriseConsole } from '../dist/tooling/index.js'
+import { createEnterpriseConsole } from '@yuhangwu97/dsh-app-studio'
 
 const tenant = 'school'
 const person = (user) => ({ tenant, user })

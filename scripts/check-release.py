@@ -4,6 +4,8 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import shutil
+import subprocess
 import tarfile
 import tomllib
 import zipfile
@@ -15,36 +17,150 @@ def require(condition, message):
         raise SystemExit(message)
 
 
-def verify_npm(archive, package, base=Path(".")):
-    # This project uses literal files and directory names in package.json.
-    # Compare the whole payload, including examples, plugin manifests and OpenAPI.
-    expected = {'package/' + name: base / name for name in ['README.md', 'LICENSE', 'package.json']}
-    for name in package['files']:
-        root = base / name
-        require(root.exists(), 'Missing package input: ' + name)
-        for path in (root.rglob('*') if root.is_dir() else [root]):
-            if path.is_file():
-                expected['package/' + path.relative_to(base).as_posix()] = path
-    if base == Path('.'):
-        require({'package/dist/index.js', 'package/dist/index.d.ts', 'package/dist/cli.js'} <= expected.keys(),
-                'Build the tagged SDK before checking the archive')
-        workbench = ('index.html', 'workbench.js', 'workbench.css', 'NOTICE.txt',
-                     'workbench.jsx', 'workspace.jsx', 'theme.css', 'build.mjs', 'package.json')
-        templates = ('enterprise.mjs', 'enterprise.md', 'business.mjs', 'handbook.md')
-        for directory, names in [('apps/enterprise-web', workbench), ('examples/templates', templates)]:
-            for name in names:
-                item = f'package/{directory}/{name}'
-                require(item in expected, 'Missing enterprise scaffold input: ' + item)
-    for specifier, entry in package['exports'].items():
+def verify_exports(package, expected, label):
+    exports = package.get('exports')
+    require(isinstance(exports, dict) and exports, f'Missing {label} exports')
+    for specifier, entry in exports.items():
+        if isinstance(entry, str):
+            require(entry.startswith('./'), f'Invalid {label} export target for {specifier}: {entry}')
+            require('package/' + entry[2:] in expected, f'Missing {label} export target for {specifier}: {entry}')
+            continue
+        require(isinstance(entry, dict), f'Invalid {label} export entry for {specifier}')
         for field in ('types', 'import'):
-            target = entry[field]
-            require(target.startswith('./dist/') and 'package/' + target[2:] in expected,
-                    f'Missing {field} for {specifier}: {target}')
-    for member in archive:
+            target = entry.get(field)
+            require(isinstance(target, str) and target.startswith('./dist/'),
+                    f'Missing {field} for {label} {specifier}: {target}')
+            if '*' in target:
+                # Wildcard subpaths (for example ./internal/*.js) map onto emitted dist files.
+                require(target.count('*') == 1 and '*' in specifier,
+                        f'Invalid wildcard {field} export for {label} {specifier}: {target}')
+                prefix = target.split('*')[0][2:]
+                require(any(name.startswith('package/' + prefix) for name in expected),
+                        f'Missing {field} files for wildcard export {label} {specifier}: {target}')
+            else:
+                require('package/' + target[2:] in expected,
+                        f'Missing {field} for {label} {specifier}: {target}')
+
+
+def packlist(base):
+    """Return the payload file list npm pack would emit for a package checkout."""
+    npm = shutil.which('npm')
+    require(npm is not None, 'npm is required to inspect the package payload')
+    result = subprocess.run([npm, 'pack', '--dry-run', '--json', '--ignore-scripts'],
+                            cwd=base, capture_output=True, text=True)
+    require(result.returncode == 0,
+            f'npm pack --dry-run failed for {base}: {result.stderr.strip()}')
+    start, end = result.stdout.find('['), result.stdout.rfind(']')
+    require(start != -1 and end != -1, f'Unexpected npm pack --dry-run output for {base}')
+    report = json.loads(result.stdout[start:end + 1])[0]
+    return [entry['path'] for entry in report['files']]
+
+
+def verify_npm(archive, package, base=Path('.'), required=(), label='npm'):
+    # Derive the expected payload from npm's own dry-run packlist (it also covers
+    # automatic README*/LICENSE/package.json entries and package.json "files" rules),
+    # then require every archive member to match the checkout byte for byte.
+    expected = {}
+    for name in packlist(base):
+        path = base / name
+        require('package/' + name not in expected, f'Duplicate {label} packlist entry: {name}')
+        require(path.is_file(), f'Missing {label} package input: {path}')
+        expected['package/' + name] = path
+    for name in ['README.md', 'LICENSE', 'package.json']:
+        require('package/' + name in expected, f'Missing {label} package input: {base / name}')
+    for item in required:
+        require('package/' + item in expected, f'Missing required {label} package file: {item}')
+    verify_exports(package, expected, label)
+    exported = set(expected)
+    for member in archive.getmembers():
         path = expected.pop(member.name, None)
         require(path is not None and member.isfile(), 'Unexpected or duplicate npm entry: ' + member.name)
         require(archive.extractfile(member).read() == path.read_bytes(), 'Content mismatch in ' + str(path))
     require(not expected, 'Missing npm entries: ' + ', '.join(sorted(expected)))
+    return exported
+
+
+def resolve_sdk_import(specifier, core_package):
+    name = core_package['name']
+    if specifier == name:
+        subpath = '.'
+    else:
+        require(specifier.startswith(name + '/'), 'Unexpected SDK specifier: ' + specifier)
+        subpath = './' + specifier[len(name) + 1:]
+    exports = core_package['exports']
+    entry = exports.get(subpath)
+    if entry is None:
+        for pattern, value in exports.items():
+            if isinstance(value, dict) and '*' in pattern:
+                prefix, suffix = pattern.split('*', 1)
+                if (subpath.startswith(prefix) and subpath.endswith(suffix)
+                        and len(subpath) >= len(prefix) + len(suffix)):
+                    star = subpath[len(prefix):len(subpath) - len(suffix) if suffix else None]
+                    target = value.get('import', '')
+                    if '*' in target:
+                        return target.replace('*', star)
+        raise SystemExit('Studio imports SDK subpath without an export: ' + specifier)
+    if isinstance(entry, str):
+        return entry
+    target = entry.get('import')
+    require(isinstance(target, str), 'Missing SDK import target for ' + specifier)
+    return target
+
+
+NODE_BUILTINS = {
+    'assert', 'async_hooks', 'buffer', 'child_process', 'cluster', 'console', 'constants',
+    'crypto', 'dgram', 'diagnostics_channel', 'dns', 'domain', 'events', 'fs', 'http',
+    'http2', 'https', 'inspector', 'module', 'net', 'os', 'path', 'perf_hooks', 'process',
+    'punycode', 'querystring', 'readline', 'repl', 'stream', 'string_decoder', 'sys',
+    'timers', 'tls', 'trace_events', 'tty', 'url', 'util', 'v8', 'vm', 'wasi',
+    'worker_threads', 'zlib', 'test', 'sqlite', 'sea',
+}
+
+
+def bare_package_name(specifier):
+    if specifier.startswith('@'):
+        return '/'.join(specifier.split('/')[:2])
+    return specifier.split('/')[0]
+
+
+def verify_studio_imports(studio_archive, core_package, studio_package, core_exported):
+    pattern = re.compile(
+        r"""(?:from\s+|import\s*\(\s*|require(?:\.resolve)?\s*\(\s*|\.resolve\s*\(\s*|"""
+        r"""createRequire\s*\([^)]*\)\s*(?:\.resolve)?\s*\(\s*|import\s+)"""
+        r"""['"]([^'"]+)['"]""")
+    sdk_specifiers = set()
+    bare = {}
+    for member in studio_archive.getmembers():
+        # Only the compiled package code resolves dependencies at runtime; scaffold
+        # build inputs (enterprise-web/build.mjs) and browser assets are not scanned.
+        if (not member.isfile() or not member.name.startswith('package/dist/')
+                or not member.name.endswith(('.js', '.mjs', '.cjs', '.d.ts'))):
+            continue
+        text = studio_archive.extractfile(member).read().decode('utf-8', 'replace')
+        for match in pattern.finditer(text):
+            specifier = match.group(1)
+            if specifier.startswith(('.', '/', '#', 'node:')):
+                continue
+            name = bare_package_name(specifier)
+            if name == '@yuhangwu97/dsh-app-sdk':
+                sdk_specifiers.add(specifier)
+                continue
+            if name in NODE_BUILTINS:
+                continue
+            bare.setdefault(name, set()).add(member.name)
+    for specifier in sorted(sdk_specifiers):
+        target = resolve_sdk_import(specifier, core_package)
+        require(target.startswith('./'), 'Invalid SDK import target: ' + target)
+        require('package/' + target[2:] in core_exported,
+                f'Studio imports {specifier}, but the core archive is missing {target}')
+    declared = (set(studio_package.get('dependencies', {}))
+                | set(core_package.get('dependencies', {}))
+                | set(core_package.get('optionalDependencies', {})))
+    for name in sorted(bare):
+        require(name in declared,
+                f'Studio imports undeclared runtime dependency {name} '
+                f'(used by {", ".join(sorted(bare[name])[:3])})')
+    return len(sdk_specifiers), len(bare)
 
 
 def main(folder, npm_only):
@@ -61,11 +177,50 @@ def main(folder, npm_only):
     require((publish.get('access'), publish.get('tag'), publish.get('registry')) ==
             ('public', tag, 'https://registry.npmjs.org/'), f'Expected public npm publication under {tag}')
     require(package.get('bin', {}).get('dsh-app') == 'dist/cli.js', 'Missing dsh-app executable')
+    require(not package.get('private'), 'Expected a public npm package')
+    core_files = [str(name) for name in package['files']]
+    require(not any(name == 'apps' or name.startswith('apps/') or name == 'docs' or name.startswith('docs/')
+                    for name in core_files), 'Core package files must not ship apps/ or docs/')
+    runtime_deps = {**package.get('dependencies', {}), **package.get('optionalDependencies', {})}
+    require(not any(str(value).startswith('file:') for value in runtime_deps.values()),
+            'Core runtime dependencies must not use file: links')
+    require('@yuhangwu97/dsh-app-studio' not in runtime_deps,
+            'Core must not depend on the Studio package at runtime')
+
+    studio_root = Path('studio')
+    studio_package = json.loads((studio_root / 'package.json').read_text())
+    require(studio_package.get('name') == '@yuhangwu97/dsh-app-studio', 'Unexpected Studio npm package')
+    require(studio_package.get('version') == version, 'Studio version does not match the SDK version')
+    require(studio_package.get('type') == 'module', 'Expected an ESM Studio package')
+    require(not studio_package.get('private'), 'Expected a public Studio package')
+    require({'dist', 'console', 'enterprise-web', 'README.md', 'LICENSE'} <= set(studio_package.get('files', [])),
+            'Studio package files must include dist, console, enterprise-web, README.md and LICENSE')
+    studio_deps = studio_package.get('dependencies', {})
+    require(studio_deps.get('@yuhangwu97/dsh-app-sdk') == version,
+            'Studio must depend on the matching @yuhangwu97/dsh-app-sdk version')
+    require(not any(str(value).startswith('file:') for value in studio_deps.values()),
+            'Studio runtime dependencies must not use file: links')
+    require(studio_package.get('publishConfig') == publish,
+            f'Studio publication settings must match the SDK: public npm under {tag}')
+    studio_repository = studio_package.get('repository', {})
+    core_repository = package.get('repository', {})
+    require(isinstance(studio_repository, dict) and
+            (studio_repository.get('type'), studio_repository.get('url')) ==
+            (core_repository.get('type'), core_repository.get('url')),
+            'Studio repository must match the SDK repository')
+    require(studio_package.get('license') == 'MIT', 'Studio license must be MIT')
+    require((studio_root / 'LICENSE').read_bytes() == Path('LICENSE').read_bytes(),
+            'Studio LICENSE must match the repository LICENSE')
+    studio_lock = lock.get('packages', {}).get('studio')
+    require(studio_lock is not None and
+            (studio_lock.get('name'), studio_lock.get('version')) == ('@yuhangwu97/dsh-app-studio', version) and
+            studio_lock.get('dependencies', {}).get('@yuhangwu97/dsh-app-sdk') == version,
+            'package-lock.json does not match the Studio package')
+
     python = tomllib.loads(Path('clients/python/pyproject.toml').read_text())['project']
     py_version = version.replace('-dev.', '.dev')
     require((python['name'], python['version']) == ('dsh-app-sdk', py_version), 'Unexpected Python project')
     require(json.loads(Path('docs/openapi.json').read_text())['info']['version'] == version, 'OpenAPI version mismatch')
-    npm = f'yuhangwu97-dsh-app-sdk-{version}.tgz'
     require(json.loads(Path('docs/composed.openapi.json').read_text())['info']['version'] == version,
             'App OpenAPI version mismatch')
     client_root = Path('clients/browser')
@@ -77,10 +232,13 @@ def main(folder, npm_only):
     require(not client.get('dependencies') and not client.get('optionalDependencies'),
             'Expected a client without runtime dependencies')
     require({'.', './client', './vercel'} == client['exports'].keys(), 'Unexpected browser exports')
+
+    npm = f'yuhangwu97-dsh-app-sdk-{version}.tgz'
+    studio = f'yuhangwu97-dsh-app-studio-{version}.tgz'
     browser = f'yuhangwu97-dsh-app-client-{version}.tgz'
     whl = f'dsh_app_sdk-{py_version}-py3-none-any.whl'
     src = f'dsh_app_sdk-{py_version}.tar.gz'
-    names = {npm, browser} if npm_only else {npm, browser, whl, src}
+    names = {npm, studio, browser} if npm_only else {npm, studio, browser, whl, src}
     extensions = ('.tgz',) if npm_only else ('.tgz', '.whl', '.tar.gz')
     require({p.name for p in folder.iterdir() if p.name.endswith(extensions)} == names,
             'Unexpected or missing archive')
@@ -96,13 +254,31 @@ def main(folder, npm_only):
     for name in names:
         require(hashlib.sha256((folder / name).read_bytes()).hexdigest() == checks.get(name),
                 'Missing or incorrect hash for ' + name)
-    require(not package.get('private'), 'Expected a public npm package')
+
+    core_required = [
+        'dist/index.js', 'dist/index.d.ts', 'dist/cli.js',
+        'examples/plugins.json', 'examples/community-plugins.json', 'examples/dsh-plugins.json',
+        'examples/course.mjs',
+        'examples/templates/enterprise.mjs', 'examples/templates/enterprise.md',
+        'examples/templates/business.mjs', 'examples/templates/handbook.md',
+    ]
+    studio_required = [
+        'dist/index.js', 'dist/index.d.ts',
+        'console/index.html', 'console/app.js', 'console/style.css',
+        'enterprise-web/index.html', 'enterprise-web/workbench.js', 'enterprise-web/workbench.css',
+        'enterprise-web/NOTICE.txt', 'enterprise-web/workbench.jsx', 'enterprise-web/workspace.jsx',
+        'enterprise-web/theme.css', 'enterprise-web/build.mjs', 'enterprise-web/package.json',
+    ]
     with tarfile.open(folder/npm) as archive:
-        verify_npm(archive, package)
+        core_exported = verify_npm(archive, package, required=core_required, label='SDK')
+    with tarfile.open(folder/studio) as archive:
+        verify_npm(archive, studio_package, studio_root, required=studio_required, label='Studio')
+        sdk_imports, bare_imports = verify_studio_imports(archive, package, studio_package, core_exported)
     with tarfile.open(folder/browser) as archive:
-        verify_npm(archive, client, client_root)
+        verify_npm(archive, client, client_root, label='browser client')
     if npm_only:
-        print(f'Verified {npm} and {browser}: source, exports, CLI, versions and SHA-256')
+        print(f'Verified {npm}, {studio} and {browser}: source, exports, CLI, studio imports, versions and SHA-256'
+              + f' ({sdk_imports} Studio SDK imports, {bare_imports} declared bare dependencies)')
         return
     with zipfile.ZipFile(folder/whl) as archive:
         info = archive.read(f'dsh_app_sdk-{py_version}.dist-info/METADATA')
@@ -118,13 +294,14 @@ def main(folder, npm_only):
     for metadata in [info, sdist]:
         parsed = BytesParser().parsebytes(metadata)
         require((parsed['Name'],parsed['Version']) == ('dsh-app-sdk', py_version),'Python metadata mismatch')
-    print('Verified SDK versions, release hashes, templates and package metadata')
+    print(f'Verified SDK, Studio and client versions, release hashes, templates and package metadata'
+          f' ({sdk_imports} Studio SDK imports, {bare_imports} declared bare dependencies)')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
     parser.add_argument('--npm-only', action='store_true',
-                        help='Verify both npm tarballs without requiring Python archives')
+                        help='Verify all npm tarballs (SDK, Studio and browser client) without requiring Python archives')
     args = parser.parse_args()
     main(args.directory, args.npm_only)

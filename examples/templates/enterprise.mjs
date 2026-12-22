@@ -58,7 +58,7 @@ const gateway = createTenantGateway({
 const api = createHttpHandler(gateway, { healthChecks: {} })
 
 // Read only the public UI at startup. Never use a client-provided path for disk access.
-const web = new URL(import.meta.url.endsWith('/enterprise.mjs') ? '../../apps/enterprise-web/' : './web/', import.meta.url)
+const web = new URL(import.meta.url.endsWith('/enterprise.mjs') ? '../../studio/enterprise-web/' : './web/', import.meta.url)
 const assets = new Map()
 for (const [file, mime] of [
   ['index.html', 'text/html'],

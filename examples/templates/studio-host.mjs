@@ -1,14 +1,14 @@
 import { createHash } from 'node:crypto'
 // Server integration for a generated enterprise project. Importing this file starts no listener.
 import { AppError, createAgent, loadDshPlugin } from '@yuhangwu97/dsh-app-sdk'
+import { callPluginTool } from '@yuhangwu97/dsh-app-sdk/tooling'
 import {
-  callPluginTool,
   createEnterpriseConsole,
   createStudioQueue,
   createStudioScheduler,
   createMultiTenantConsoleHandler,
   createPublishedAppHandler,
-} from '@yuhangwu97/dsh-app-sdk/tooling'
+} from '@yuhangwu97/dsh-app-studio'
 
 // Only enable this adapter after reviewing and installing the exact dependency in the host.
 export async function calculatorPlugin() {

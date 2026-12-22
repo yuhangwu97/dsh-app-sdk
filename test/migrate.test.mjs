@@ -60,7 +60,7 @@ test('dry run splits root imports by subpath, preserves aliases/type imports, an
     ].join('\n'),
     'src/types.ts': [
       `import type { App } from '${PKG}'`,
-      `import type { ConsoleAction, EnterpriseReport } from '${PKG}/tooling'`,
+      `import type { ConsoleAction, EnterpriseReport } from '@yuhangwu97/dsh-app-studio'`,
       'export type X = App',
       '',
     ].join('\n'),
@@ -75,6 +75,111 @@ test('dry run splits root imports by subpath, preserves aliases/type imports, an
     assert.deepEqual(written.changed, [file])
     assert.equal(await readFile(join(one, file), 'utf8'), expected, file)
   }
+})
+
+test('splits Studio symbols into @yuhangwu97/dsh-app-studio across root, core subpath and Studio packages', async (t) => {
+  const STUDIO = '@yuhangwu97/dsh-app-studio'
+  const source = [
+    `import { createApp, createEnterpriseConsole, createHttpHandler, verifyEnterprise, searchPlugins, type ConsoleAction, type AppOptions } from '${PKG}'`,
+    `import type { EnterpriseReport, Dag } from '${PKG}'`,
+    `export { verifyProduction, createPilotTool, AppError } from '${PKG}'`,
+    'void createEnterpriseConsole',
+    '',
+  ].join('\n')
+  const dir = await withDir(t, { 'src/studio.mjs': source })
+
+  // Dry run reports the file but leaves it untouched.
+  const dry = await migrateCommand([dir])
+  assert.equal(dry.written, false)
+  assert.deepEqual(dry.changed, ['src/studio.mjs'])
+  assert.equal(dry.changes[0].rewrites, 3)
+  assert.equal(dry.changes[0].awaitRewrites, 0)
+  assert.equal(await readFile(join(dir, 'src/studio.mjs'), 'utf8'), source)
+
+  const expected = [
+    `import { createApp, type AppOptions } from '${PKG}'`,
+    `import { createEnterpriseConsole, verifyEnterprise, type ConsoleAction } from '${STUDIO}'`,
+    `import { createHttpHandler } from '${PKG}/gateway'`,
+    `import { searchPlugins } from '${PKG}/tooling'`,
+    `import type { EnterpriseReport } from '${STUDIO}'`,
+    `import type { Dag } from '${PKG}/orchestration'`,
+    `export { AppError } from '${PKG}'`,
+    `export { verifyProduction } from '${STUDIO}'`,
+    `export { createPilotTool } from '${PKG}/tooling'`,
+    'void createEnterpriseConsole',
+    '',
+  ].join('\n')
+  const written = await migrateCommand([dir, '--write'])
+  assert.equal(written.written, true)
+  assert.deepEqual(written.changed, ['src/studio.mjs'])
+  assert.equal(await readFile(join(dir, 'src/studio.mjs'), 'utf8'), expected)
+
+  // Studio and core-subpath imports are already canonical: a second pass changes nothing.
+  const second = await migrateCommand([dir, '--write'])
+  assert.deepEqual(second.changed, [])
+  assert.equal(second.files, 1)
+  assert.equal(await readFile(join(dir, 'src/studio.mjs'), 'utf8'), expected)
+
+  // --await still works when Studio symbols share the root import with createApp.
+  const awaitSource = `import { createApp, createEnterpriseConsole } from '${PKG}'\nexport async function boot() { return createApp({}) }\n`
+  const awaitDir = await withDir(t, { 'src/boot.mjs': awaitSource })
+  const awaited = await migrateCommand([awaitDir, '--await', '--write'])
+  assert.equal(awaited.changes[0].rewrites, 1)
+  assert.equal(awaited.changes[0].awaitRewrites, 1)
+  assert.equal(
+    await readFile(join(awaitDir, 'src/boot.mjs'), 'utf8'),
+    [
+      `import { createApp } from '${PKG}'`,
+      `import { createEnterpriseConsole } from '${STUDIO}'`,
+      'export async function boot() { return await createApp({}) }',
+      '',
+    ].join('\n'),
+  )
+})
+
+test('splits Studio symbols out of old core /tooling imports and keeps core tooling symbols', async (t) => {
+  const STUDIO = '@yuhangwu97/dsh-app-studio'
+  const source = [
+    `import { createConsoleHandler as makeConsole, searchPlugins, verifyEnterprise, type ConsoleAction } from '${PKG}/tooling'`,
+    `import type { BillingCheck, PilotOptions } from '${PKG}/tooling'`,
+    `export { createPilotTool, designConnector } from '${PKG}/tooling'`,
+    `import { callPluginTool } from '${PKG}/tooling'`,
+    'void makeConsole',
+    '',
+  ].join('\n')
+  const dir = await withDir(t, { 'src/legacy.mjs': source })
+
+  const dry = await migrateCommand([dir])
+  assert.deepEqual(dry.changed, ['src/legacy.mjs'])
+  assert.equal(dry.changes[0].rewrites, 3)
+  assert.equal(await readFile(join(dir, 'src/legacy.mjs'), 'utf8'), source)
+
+  const expected = [
+    `import { searchPlugins } from '${PKG}/tooling'`,
+    `import { createConsoleHandler as makeConsole, verifyEnterprise, type ConsoleAction } from '${STUDIO}'`,
+    `import type { PilotOptions } from '${PKG}/tooling'`,
+    `import type { BillingCheck } from '${STUDIO}'`,
+    `export { createPilotTool } from '${PKG}/tooling'`,
+    `export { designConnector } from '${STUDIO}'`,
+    `import { callPluginTool } from '${PKG}/tooling'`,
+    'void makeConsole',
+    '',
+  ].join('\n')
+  const written = await migrateCommand([dir, '--write'])
+  assert.equal(written.written, true)
+  assert.deepEqual(written.changed, ['src/legacy.mjs'])
+  assert.equal(await readFile(join(dir, 'src/legacy.mjs'), 'utf8'), expected)
+
+  // Already canonical: Studio imports and core /tooling imports with only core symbols are unchanged.
+  const second = await migrateCommand([dir, '--write'])
+  assert.deepEqual(second.changed, [])
+  assert.equal(await readFile(join(dir, 'src/legacy.mjs'), 'utf8'), expected)
+
+  // A /tooling import with only core symbols is never rewritten.
+  const keep = `import { searchPlugins, callPluginTool } from '${PKG}/tooling'\n`
+  const keepDir = await withDir(t, { 'src/keep.mjs': keep })
+  assert.deepEqual((await migrateCommand([keepDir])).changed, [])
+  assert.equal(await readFile(join(keepDir, 'src/keep.mjs'), 'utf8'), keep)
 })
 
 test('--write rewrites only changed files atomically, preserves modes, and is idempotent', async (t) => {
