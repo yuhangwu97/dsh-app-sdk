@@ -4,7 +4,7 @@ Runnable examples for DSH App SDK, grouped by what they demonstrate. Every examp
 
 ## Before you run
 
-- Use **Node.js 24.9+** and run commands from the repository root after building:
+- Use **Node.js 22+** for core/host-only use; most examples run the DSH-backed runtime (`scripted` models, DSH plugins), which requires **Node.js 24.9+** (recommended). Run commands from the repository root after building:
   ```sh
   npm ci --ignore-scripts
   npm run build
@@ -23,7 +23,7 @@ Runnable examples for DSH App SDK, grouped by what they demonstrate. Every examp
 | [`composed.mjs`](composed.mjs) | Composed order assistant: policy knowledge, order tool, citations and receipts. `--structured` returns a Zod-typed answer; `--browser` exercises HTTP/SSE events. | `node examples/composed.mjs` | No |
 | [`support.mjs`](support.mjs) | `createAgent` with a lookup tool, knowledge retrieval, a workflow and the pinned calculator and clock plugins. | `node examples/support.mjs` | No |
 | [`stream.mjs`](stream.mjs) | Streaming text from a composed app; offline by default. | `node examples/stream.mjs` | No; live with `USE_DEEPSEEK=1` and `DEEPSEEK_API_KEY` |
-| [`workflow.mjs`](workflow.mjs) | Single `workflow()` step chain with a read-only delivery estimate. | `node examples/workflow.mjs` | No |
+| [`workflow.mjs`](workflow.mjs) | Named `workflow()` steps (validate → parallel reads → branch) with a read-only delivery estimate. | `node examples/workflow.mjs` | No |
 | [`debug.mjs`](debug.mjs) | App module passed to the local debugger (`dsh-app dev ./examples/debug.mjs`). | `npx --no-install dsh-app dev ./examples/debug.mjs` after building | No |
 
 ## DSH plugins & extensions
@@ -41,10 +41,10 @@ Runnable examples for DSH App SDK, grouped by what they demonstrate. Every examp
 
 | Example | What it shows | Run | Key / network |
 | --- | --- | --- | --- |
-| [`tool-approval.mjs`](tool-approval.mjs) | Refund write with an independent reviewer approval and lost-reply receipt reconciliation. | `node examples/tool-approval.mjs approve\|reject\|lost-reply` | No |
+| [`tool-approval.mjs`](tool-approval.mjs) | Conditional refund approval: `auto` executes below the threshold directly; larger refunds need an independent reviewer; `lost-reply` reconciles the receipt (`summary`/`reconcile` aliases). | `node examples/tool-approval.mjs auto\|approve\|reject\|lost-reply` | No |
 | [`openapi-approval.mjs`](openapi-approval.mjs) | Generated OpenAPI refund POST that waits for approval; `lost-reply` reconciles the original receipt. | `node examples/openapi-approval.mjs [approve\|reject\|lost-reply]` | No *(loopback HTTP stand-in)* |
 | [`checkpoint.mjs`](checkpoint.mjs) | `approvalCheckpoint` pause, resume and status with owner and reviewer principals. | `node examples/checkpoint.mjs` | No |
-| [`durable.mjs`](durable.mjs) | `durableWorkflow` with CAS claims, retry rules and receipt reconciliation using the memory store. | `node examples/durable.mjs` | No |
+| [`durable.mjs`](durable.mjs) | `workflow({ durable })` with an approval gate, CAS claims, explicit retry and receipt reconciliation using the memory store. | `node examples/durable.mjs` | No |
 | [`policy-review.mjs`](policy-review.mjs) | Approval-gated publish of a knowledge revision after review. | `node examples/policy-review.mjs` | No |
 | [`audit.mjs`](audit.mjs) | Audit journal covering a read and an approval, with integrity checks. | `node examples/audit.mjs` | No |
 | [`dag.mjs`](dag.mjs) | DAG with retry limited to an idempotent read and per-node trace. | `node examples/dag.mjs` | No |

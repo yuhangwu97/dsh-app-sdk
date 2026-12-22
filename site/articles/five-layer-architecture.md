@@ -1,6 +1,6 @@
-当 TypeScript SDK 从一个 `createAgent` 封装长到 180 个核心模块（0.12.0 起控制台与企业验收另拆为兄弟包 `studio/`），横跨子进程桥接、知识检索、PostgreSQL 行级安全、企业连接器、多租户网关与 CLI 工具时，扁平的 `src/` 目录几乎必然演变成循环依赖网。TypeScript 编译器默认放行模块环，直到打包器产物异常、初始化顺序踩空，或者安全评审无法证明底层代码没有间接拉入 HTTP 网关与测试工具，问题才会集中爆发。
+当 TypeScript SDK 从一个 `createAgent` 封装长到 179 个核心模块（0.12.0 起控制台与企业验收另拆为兄弟包 `studio/`），横跨子进程桥接、知识检索、PostgreSQL 行级安全、企业连接器、多租户网关与 CLI 工具时，扁平的 `src/` 目录几乎必然演变成循环依赖网。TypeScript 编译器默认放行模块环，直到打包器产物异常、初始化顺序踩空，或者安全评审无法证明底层代码没有间接拉入 HTTP 网关与测试工具，问题才会集中爆发。
 
-本文复盘 `dsh-app-sdk` 如何将 180 个核心源码文件重构为 5 层严格单向架构，并用一个零外部依赖的静态守卫脚本在 CI 中锁死 **0 循环依赖、0 跨层违规**；0.12.0 拆分到兄弟包 `studio/` 的 Studio 代码通过 `@yuhangwu97/dsh-app-sdk/internal/*.js` 单向使用核心，不在该守卫扫描范围内。完整设计记录见[架构与决策文档](../../docs/architecture.md)。
+本文复盘 `dsh-app-sdk` 如何将 179 个核心源码文件重构为 5 层严格单向架构，并用一个零外部依赖的静态守卫脚本在 CI 中锁死 **0 循环依赖、0 跨层违规**；0.12.0 拆分到兄弟包 `studio/` 的 Studio 代码通过 `@yuhangwu97/dsh-app-sdk/internal/*.js` 单向使用核心，不在该守卫扫描范围内。完整设计记录见[架构与决策文档](../../docs/architecture.md)。
 
 ## 扁平 `src/` 目录里真实长出的三类坏依赖
 
@@ -22,7 +22,7 @@ Root Entrypoints (禁止被内部导入): src/index.ts | src/testing.ts | src/na
   └──▶ L4  src/tooling/**       (29 文件: CLI、试点、插件市场、模板、迁移、调试器)
   └──▶ L3b src/gateway/**       ( 36 文件: 多租户网关、HTTP/SSE 处理器、OAuth 自省)
          └──▶ L3a src/governance/** (17 文件: 审计、配额、成本、预算、记忆、组织、OTel)
-                ├──▶ L2a src/orchestration/** ( 8 文件: DAG / 审批 / 持久化工作流)
+                ├──▶ L2a src/orchestration/** ( 7 文件: workflow/durable 构建器、DAG、审批)
                 ├──▶ L2b src/knowledge/**     (16 文件: 检索 / 问答 / 同步 / 适配器)
                 └──▶ L2c src/connectors/**    ( 17 文件: OpenAPI / 飞书 / Gitea / PG 视图)
                        │  (三个 L2 领域支柱严禁交叉导入)
@@ -32,14 +32,14 @@ Root Entrypoints (禁止被内部导入): src/index.ts | src/testing.ts | src/na
                      L0  src/contracts/**     (15 文件: 纯契约类型、AppError、主体与接口)
 ```
 
-核心 180 个模块精确落在这 9 个分区内（`4 + 15 + 38 + 8 + 16 + 17 + 17 + 36 + 29 = 180`）：
+核心 179 个模块精确落在这 9 个分区内（`4 + 15 + 38 + 7 + 16 + 17 + 17 + 36 + 29 = 179`）：
 
 | 层级 | 目录 / 文件 | 数量 | 允许依赖的下层目标 |
 | --- | --- | ---: | --- |
 | 根入口 | `src/index.ts`、`testing.ts`、`native.ts`、`cli.ts` | 4 | `index` 仅导出精选的 18 个 1.0 运行时符号（含 `DshError`；不得导入 `tooling/**` 或 PostgreSQL 适配器）；`testing` 仅 L0–L1；`cli` 仅 L4（并为 `console`、`verify --enterprise|--production`、`diagnose`、`init enterprise` 动态加载兄弟包 Studio）；`native` 仅外部依赖 |
 | L0 `contracts` | [`src/contracts/`](../../src/contracts/index.ts) | 15 | 仅自身（`contracts`） |
 | L1 `runtime` | `src/runtime/**`（含 `dsh-adapter/` 与 `cassette.ts`） | 38 | `contracts`、`runtime` |
-| L2a `orchestration` | `src/orchestration/**` | 8 | `contracts`、`runtime`、`orchestration` |
+| L2a `orchestration` | `src/orchestration/**` | 7 | `contracts`、`runtime`、`orchestration` |
 | L2b `knowledge` | `src/knowledge/**`（含 `adapters/`） | 16 | `contracts`、`runtime`、`knowledge` |
 | L2c `connectors` | `src/connectors/**` | 17 | `contracts`、`runtime`、`connectors` |
 | L3a `governance` | `src/governance/**` | 17 | L0–L2、`governance`（严禁导入 `gateway`） |
@@ -166,7 +166,7 @@ node --test test/layers.test.mjs
 通过时输出精确统计：
 
 ```text
-PASS: Architecture layering check passed (180 files, 809 internal imports, 0 violations).
+PASS: Architecture layering check passed (179 files, 811 internal imports, 0 violations).
 ```
 
 ## 诚实的工程权衡

@@ -2,9 +2,12 @@
 
 A [composed application](composed-app.en.md) can save a proposed tool call and pause before writing. A second authorized user reviews the saved arguments. Resuming executes the approved action without calling the model again or appending the write result to conversation memory.
 
-Build the current checkout with Node.js 24.9+ as described in the [application guide](composed-app.en.md). The [refund example](../examples/tool-approval.mjs) uses synthetic sessions and in-memory storage. Run each scenario separately.
+Approval is **conditional**: `approval.required` can be a predicate over the parsed input. When it returns `false`, the write executes directly (no durable record, no suspension) using a deterministic idempotency key and run id; when it returns `true`, the run pauses as `pending_approval`. Use `summary` (or its alias `message`) for the requester-visible text, and give exactly one receipt lookup via top-level `readReceipt`, `approval.reconcile` or top-level `reconcile`.
+
+Build the current checkout with Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) as described in the [application guide](composed-app.en.md). The [refund example](../examples/tool-approval.mjs) uses synthetic sessions and in-memory storage. Run each scenario separately.
 
 ```sh
+node examples/tool-approval.mjs auto        # below the threshold: direct execution, no approval
 node examples/tool-approval.mjs approve
 node examples/tool-approval.mjs reject
 node examples/tool-approval.mjs lost-reply
@@ -12,24 +15,30 @@ node examples/tool-approval.mjs lost-reply
 
 ## tool
 
-Provide a resource authorization check, a required approval policy, an execution handler and a downstream receipt reader. In this example the host supplies those callbacks and the checkpoint store. A tool that requires approval refuses direct invocation outside its approval scope.
+Provide a resource authorization check, an approval policy, an execution handler and a downstream receipt reader. In this example the host supplies those callbacks and the checkpoint store. A conditional approval tool executes directly outside an approval scope only when its `required` predicate returns `false`; otherwise it fails closed with `NOT_CONFIGURED` (`approval`).
 
 ```ts
 import { createApp, tool, z } from '@yuhangwu97/dsh-app-sdk/app'
 
+const SMALL_LIMIT_CENTS = 5_000
+
 const refund = tool({
   name: 'refund',
   description: 'Request a refund for a specific order revision',
-  input: z.object({ id: z.string(), revision: z.int().positive() }),
+  input: z.object({ id: z.string(), revision: z.int().positive(), amountCents: z.int().positive() }),
   output: z.object({ reference: z.string() }),
   authorize: canAccessOrder,
   approval: {
-    required: true,
-    message: ({ id, revision }) => 'Refund order ' + id + ' at revision ' + revision,
+    // Optional: defaults to true. false executes the write directly (no record, no suspension).
+    required: ({ amountCents }) => amountCents > SMALL_LIMIT_CENTS,
+    // Exactly one of `summary` (canonical) or `message` (alias).
+    summary: ({ id, revision, amountCents }) =>
+      'Refund order ' + id + ' at revision ' + revision + ' for ' + amountCents + ' cents',
     reviewer: (who, order, review) => canReview(who, order, review.owner),
+    // Alias of top-level `readReceipt`: exactly one of readReceipt / approval.reconcile / reconcile.
+    reconcile: readRefundReceipt,
   },
   execute: submitRefund,
-  readReceipt: readRefundReceipt,
 })
 
 const app = await createApp({
@@ -37,17 +46,36 @@ const app = await createApp({
   approvals: { name: 'returns', version: '1', store },
 })
 
-const proposal = await app.run(session, 'Request a refund for order A41')
-if (proposal.status === 'pending_approval') {
-  await showReviewRequest(proposal.runId, proposal.approval)
+const result = await app.run(session, 'Request a refund for order A41')
+if (result.status === 'pending_approval') {
+  await showReviewRequest(result.runId, result.approval)
 }
 ```
+
+### `approval` options
+
+| Option | Rules |
+| --- | --- |
+| `required` | Optional. Defaults to `true` (always suspend). Accepts literal `true` or a predicate `(input) => boolean | Promise<boolean>`; any other value fails with `INVALID_INPUT`. The predicate runs on the parsed, non-transforming input snapshot after `authorize`/`checkAccess`, and only on the initial invocation — never on finalize, `approvalStatus`, `resume` or `reconcile` (a suspended request always executes the approved snapshot). A predicate that throws or returns a non-boolean fails with `INVALID_INPUT`. |
+| `summary` / `message` | Exactly one. `summary` is the canonical name; `message` is kept as an alias. Accepts a non-blank string or a function of the parsed input returning a redacted summary of up to 2,048 characters. It is visible to the requester; render it as plain text. |
+| `reviewer` | Required. `(who, input, { owner, decision, runId }) => boolean | Promise<boolean>`; verifies that the reviewer can make this decision. Re-checked after a restart. |
+| receipt lookup | Exactly one of top-level `readReceipt`, `approval.reconcile`, or top-level `reconcile`. All have the same `(context: ApprovalContext) => { status: 'completed', output } | { status: 'failed' } | null` signature. Top-level `readReceipt` / `reconcile` are rejected without `approval`; `readReceipt` inside `approval` is rejected. |
+
+**When `required` returns `false`:**
+
+- With an `approvals` scope: after `prepare` (when present), `authorize` and `checkAccess`, the write executes directly without a durable record or suspension. The output is validated against the output schema and encoded within the 64 KiB limit; the projected output is returned and the tool counts as a completed receipt for `requiredTools`.
+- Without an approvals scope (`createAgent` or a gateway without `approvals`): the write also executes directly after `authorize`/`checkAccess` and output validation. When `required` returns `true` there, the tool fails closed with `NOT_CONFIGURED` (`approval`), as before.
+- Direct execution derives deterministic keys from the tenant, the approval scope (`approvals.name` when approvals are configured, otherwise the tool name), the tool name and canonical (recursively key-sorted) arguments: `idempotencyKey = sha256(JSON.stringify([tenant, scope, tool, canonicalArgs]))`, and a UUIDv4-shaped `runId` from `['direct-run', tenant, scope, tool, canonicalArgs]`. Identical arguments in a different property order share the same keys, so downstream writes remain idempotent across retries and processes.
+
+When `required` returns `true` (or is omitted), the existing suspend → `pending_approval` → `review`/`resume` → `reconcile` flow applies.
+
+Custom planner routes (`approvals.router` with a `plan` callback) must also declare `planRoute`; a `plan` without an explicit `planRoute` now fails with `INVALID_INPUT` (the legacy implicit `replenishStock` fallback was removed). The built-in replenishment preset binds its own `planRoute` and trigger.
 
 The SDK accepts the first pending call in a turn. Other `requiredTools` must already have returned successfully. Ordinary tools may run concurrently, so gate every action with side effects. [Generated OpenAPI POST tools](openapi-tools.en.md) use the same approval mechanism.
 
 - `authorize(owner, input)` must recheck the original requester's account and resource permissions. `reviewer(who, input, { owner, decision, runId })` must verify that the reviewer can make this decision. Both callbacks can run repeatedly. Keep them free of side effects.
 - The requester and reviewer must be different users in the same tenant. Bind the review page to the stored request. Present all material transaction details from trusted records. Ignore browser-supplied replacements for the requester, tool, amount or other inputs.
-- `message` can be static text or a function returning a redacted summary of up to 2,048 characters. It is visible to the requester. Render it as plain text.
+- `summary` (or `message`) can be static text or a function returning a redacted summary of up to 2,048 characters. It is visible to the requester. Render it as plain text.
 - Arguments must survive a JSON round trip unchanged. Avoid schemas that coerce or insert values. Protect stored arguments and review records with appropriate access, encryption and retention policies.
 
 ## app.approvalStatus
@@ -111,7 +139,7 @@ Use a durable [CheckpointStore](durable.md) with atomic compare-and-swap operati
 
 `execute(input, ctx)` receives the original `principal`, `runId`, `idempotencyKey`, `signal` and `checkAccess()`. Recheck access just before dispatch. The downstream service must verify ownership, eligibility and revision, apply the write and save a receipt under the same key in one transaction.
 
-`readReceipt(ctx)` looks up that key and returns `{ status: 'completed', output }`, `{ status: 'failed' }` or `null`. Return `failed` only if the service confirms the write cannot still commit. Return `null` while the outcome is unknown. The SDK validates successful receipts and direct results against the same output schema. A lost response or an invalid receipt does not establish failure.
+`readReceipt(ctx)` (or its aliases `approval.reconcile` / `reconcile`) looks up that key and returns `{ status: 'completed', output }`, `{ status: 'failed' }` or `null`. Return `failed` only if the service confirms the write cannot still commit. Return `null` while the outcome is unknown. The SDK validates successful receipts and direct results against the same output schema. A lost response or an invalid receipt does not establish failure.
 
 For new integrations, [createBusinessReceiptConnector](business-receipt-connector.md) checks both dispatch keys and a business binding before accepting a terminal receipt. See the [two-host walkthrough](artifact-registry.md) for Go and Python.
 

@@ -4,7 +4,7 @@ Start from nine general templates, connect nodes on a freeform canvas and [publi
 
 ## Run locally
 
-Use Node.js 24.9+. Extract the [workspace ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip) and run these commands next to its package.json.
+Use Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+). Extract the [workspace ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip) and run these commands next to its package.json.
 
 ```sh
 npm install --ignore-scripts

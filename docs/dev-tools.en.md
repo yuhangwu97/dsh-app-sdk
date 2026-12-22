@@ -2,7 +2,7 @@
 
 ## dsh-app dev
 
-Use Node.js 24.9+ in an npm project.
+Use Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) in an npm project.
 
 ```sh
 npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.8.0

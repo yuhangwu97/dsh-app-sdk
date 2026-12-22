@@ -2,7 +2,7 @@
 
 [中文说明](#中文说明) · [Order support example](../examples/dag.mjs) · [Regression tests](../test/dag.test.mjs)
 
-Use `dag()` when different steps need different inputs from earlier steps. For a sequence, conditional branch or a single group of concurrent tasks, see [workflow](workflow.md).
+Use `dag()` (advanced, low-level API exported from `@yuhangwu97/dsh-app-sdk/orchestration`) when different steps need different inputs from earlier steps. For a sequence, conditional branch, parallel group or durable approval run, prefer [`workflow()` / `workflow({ durable })`](workflow.md); many pipelines that used a DAG only for fan-out are simpler with `workflow().parallel(...)` and `workflow().branch(...)`.
 
 Run `npm run build` and `node examples/dag.mjs`. The example reads an order and a return policy independently. A simulated busy response causes one read to retry. The calculation can proceed as soon as the order arrives. Drafting waits for both the estimate and the policy. The second request demonstrates an access denial.
 
@@ -62,7 +62,7 @@ Trace entries are ordered by declaration. Each includes only `name`, `status`, `
 
 ## 中文说明
 
-当多个步骤分别依赖不同的上游结果时，用 `dag()` 建图。运行 `node examples/dag.mjs` 可查看订单查询和政策查询并发执行、单个节点重试、汇总草稿和越权拒绝的完整示例。首次运行前执行 `npm run build`。
+当多个步骤分别依赖不同的上游结果时，用 `dag()` 建图（高级、低层 API，从 `@yuhangwu97/dsh-app-sdk/orchestration` 导出）。顺序步骤、条件分支、并行组或需要持久化审批的运行，优先使用 [`workflow()` / `workflow({ durable })`](workflow.zh-CN.md)。运行 `node examples/dag.mjs` 可查看订单查询和政策查询并发执行、单个节点重试、汇总草稿和越权拒绝的完整示例。首次运行前执行 `npm run build`。
 
 按上游到下游的顺序使用 `.node(名称, 依赖名称数组, 执行函数, 可选策略)`。TypeScript 推导每个节点的返回值，`deps` 只包含声明过的依赖。执行前会检查缺失依赖和循环。每次运行默认最多有 4 个活跃节点，依赖已就绪的节点无需等待其他分支。
 

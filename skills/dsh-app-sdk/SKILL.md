@@ -30,7 +30,7 @@ Do not mix APIs: `instructions`, string `model`, `agent.stream()`, `agent.genera
 2. **Composed app** (knowledge + memory + tools + approvals + HTTP/SSE + typed output) → `const app = await createApp(config)` from `@yuhangwu97/dsh-app-sdk` (or `/app`); browser side uses `@yuhangwu97/dsh-app-sdk/client`.
 3. **Multi-tenant server** (host authentication, quotas, audit, operation grants) → `createTenantGateway` + `createHttpHandler` from `@yuhangwu97/dsh-app-sdk/gateway`, or `createApp` with `authenticate`.
 4. **Reviewed extensions** → `loadExtensions` / `createAgent({ extensions: './dsh.extensions.json' })` (Skills, DSH plugins, approved manifests, MCP tools); install or register them with `dsh-app add skill|mcp|plugin` first.
-5. **Orchestration** → `workflow()` and `createAgentTeam()` from root; `dag()`, `durableWorkflow()`, `approvalCheckpoint()` from `/orchestration`; `memoryCheckpointStore` from root.
+5. **Orchestration** → `workflow()` (in-process steps/branch/parallel) and `workflow({ durable: { name, version, store, authorize? } })` (persisted runs, `.approval(name, predicate)`, `.run()` auto runId, `.start/.resume/.review/.retry/.reconcile/.status/.result`) plus `createAgentTeam()` from root; `durableWorkflow()` and `dag()` remain exported from `/orchestration` as low-level/advanced APIs; `approvalCheckpoint()` from `/orchestration`; `memoryCheckpointStore` from root. Plain `workflow().approval(...)` throws `NOT_CONFIGURED` with hint `approval requires workflow({ durable })`; default durable `authorize` allows only `owner.tenant === 'local'`.
 6. **Admin console, connector design, model gateway/ledger, queues/schedules/webhooks, enterprise/production verifiers** → `@yuhangwu97/dsh-app-studio` root (`createEnterpriseConsole`, `createConsoleHandler`, `createModelGateway`, `createStudioBudget`, `verifyEnterprise`, `verifyProduction`, ...). Install it alongside the core SDK (`npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-studio@0.12.0` for 0.12.0).
 
 Never use `createAgent` for multi-tenant or hosted HTTP servers. On this branch the root entry exposes 18 runtime values only (plus curated types): never import tooling, PostgreSQL, gateway, connector, governance, orchestration extras or runtime loaders from the root. Use the documented subpaths (`/runtime`, `/orchestration`, `/knowledge`, `/connectors`, `/governance`, `/gateway`, `/tooling`, `/postgres`, `/contracts`, `/app`, `/client`, `/testing`), or run `dsh-app migrate [dir] [--write] [--await]` to rewrite 0.12 imports ([migration guide](../../docs/migration-0.12-to-1.0.md)).
@@ -39,7 +39,7 @@ Never use `createAgent` for multi-tenant or hosted HTTP servers. On this branch 
 
 ### 1. Scaffold a project
 
-Use Node.js 24.9+. In an empty directory, run the CLI for the template you need. The generated project installs dependencies with `npm install --ignore-scripts` and starts offline with scripted models and synthetic data.
+Use Node.js 22+ for core/host/no-DSH use; the DSH-backed runtime (`scripted`/DeepSeek/OpenAI models, DSH plugins) requires Node.js 24.9+ (recommended; on Node.js 22 npm skips optional DSH packages with `EBADENGINE`, and `dsh-app doctor` reports `nodeMinimum: '>=22'`, `dshNodeMinimum: '>=24.9.0'`, `nodeSupportsDsh`, `warnings`, `dshInstalled`, `client`, `runtime` and `profile`). In an empty directory, run the CLI for the template you need. The generated project installs dependencies with `npm install --ignore-scripts` and starts offline with scripted models and synthetic data.
 
 ```sh
 npx --package=@yuhangwu97/dsh-app-sdk@0.11.0 dsh-app init replenishment ./restock-agent
@@ -107,12 +107,14 @@ const refund = tool({
   output: z.object({ reference: z.string() }),
   authorize: (who, args) => canAccessOrder(who, args),          // host function
   approval: {
-    required: true,
-    message: ({ id, revision }) => `Refund order ${id} at revision ${revision}`,
+    // Optional; default true. A predicate executes directly when it returns false.
+    required: ({ revision }) => revision > 1,
+    // Exactly one of `summary` (canonical) or `message` (alias).
+    summary: ({ id, revision }) => `Refund order ${id} at revision ${revision}`,
     reviewer: (who, args, review) => canReview(who, args, review.owner), // host function
   },
   execute: submitRefund,        // host function; check idempotencyKey atomically
-  readReceipt: readRefundReceipt, // host function; return original receipt or null
+  readReceipt: readRefundReceipt, // host function; or approval.reconcile / reconcile (exactly one)
 })
 
 const app = await createApp({
@@ -123,6 +125,8 @@ const app = await createApp({
   approvals: { name: 'returns', version: '1', store: memoryCheckpointStore() },
 })
 ```
+
+Approval is conditional: with `approvals` configured, `approval.required(input)` returning `false` executes the write directly after `authorize`/`checkAccess` (no durable record or suspension, output validated ≤64 KiB, counted as a completed receipt for `requiredTools`) with deterministic `idempotencyKey`/`runId` derived from tenant, approvals name (or tool name without approvals), tool and canonical (key-sorted) args (`idempotencyKey = sha256(JSON.stringify([tenant, scope, tool, canonicalArgs]))`). `required: true` (or omitted) suspends as `pending_approval`; without an approvals scope, `required: false` still executes directly, while `required: true` fails with `NOT_CONFIGURED` (`approval`), and the predicate is only evaluated on the initial invoke (never on finalize/status/resume/reconcile). Exact-one rules: `summary` (canonical) or `message`; for receipt lookup, top-level `readReceipt`, `approval.reconcile` or top-level `reconcile` (top-level keys are rejected without `approval`; `readReceipt` inside `approval` is rejected). Custom `approvals.router` `plan` requires an explicit `planRoute`; a plan without `planRoute` returns `INVALID_INPUT` (legacy implicit `replenishStock` fallback removed).
 
 `createApp` is async and unified: single-operation, composed and integrated configs all return one `DshApp` with `handler`, `run(session, input, options?)`, `listen(port?)` and `close()`. Composed/integrated apps also expose `generate(session, input, { output, ... })` (positional), `stream`, `streamText`, `approvalStatus` and `resume`; calling those on a single-operation app raises `NOT_CONFIGURED`. Import `memoryCheckpointStore` from the root (or `/orchestration`).
 

@@ -4,7 +4,7 @@ Copy this file into your project as `AGENTS.md` (or merge its rules into your ex
 
 ## Version contract
 
-- Package: `@yuhangwu97/dsh-app-sdk`, Node.js **24.9+**, ESM. The CLI is `dsh-app`.
+- Package: `@yuhangwu97/dsh-app-sdk` (core) and `@yuhangwu97/dsh-app-studio` (Studio, `0.12.0`), Node.js **22+** for core/host/no-DSH use; **Node.js 24.9+** is required for the DSH-backed runtime (`scripted`/DeepSeek/OpenAI models, DSH plugins) and recommended. ESM. The CLI is `dsh-app`. On Node.js 22 npm skips optional DSH packages with `EBADENGINE`; `dsh-app doctor` works without optional DSH (`dshInstalled: false`, `client`/`runtime` null, `profile: 'host'`) and reports `nodeMinimum` (`>=22`), `dshNodeMinimum` (`>=24.9.0`), `nodeSupportsDsh` and `warnings`.
 - **npm `0.11.0`** is the published release. Documented features such as `createApp`, `createTenantGateway`, `tool`, approvals, knowledge, DSH plugins and the browser client work there.
 - **This branch (`feat/v1.0-foundation`, version `0.12.0` release candidate; not yet on npm)** adds `createAgent({ instructions })`, `model: 'deepseek'` / `'deepseek-<name>'` shorthand, optional `who` in `agent.run`, `agent.stream()` / `agent.generate()`, async unified `createApp` returning `DshApp` with positional `app.generate(session, input, { output })`, `dsh.extensions.json` plus `dsh-app add skill|mcp|plugin`, `dsh-app migrate`, unified `DshError` ([Errors](errors.md)), the cassette testing toolkit and `dsh-app test` ([Testing](testing.md)), the Studio split into `@yuhangwu97/dsh-app-studio`, `@deepseek-ai/*` imports consolidated in `src/runtime/dsh-adapter/**`, and the 18-runtime-export root entry point (everything else on subpaths; see [Migration 0.12 → 1.0](migration-0.12-to-1.0.md)). Do not claim these work on `0.11.0`; write version-specific code or build from this branch.
 - **`@yuhangwu97/dsh-app-studio` `0.12.0`** (release candidate on this branch; not yet on npm) is the separate Studio package: admin console, connector design, model gateway/ledgers, queues/schedules/webhooks, and enterprise/production verifiers. Console and enterprise APIs moved from `@yuhangwu97/dsh-app-sdk/tooling` to `@yuhangwu97/dsh-app-studio`; core `/tooling` keeps plugin catalog/search/install/call, pilots, debugger and `add`/`migrate`/`test` helpers. See [Studio package](studio-package.md).
@@ -18,14 +18,15 @@ Copy this file into your project as `AGENTS.md` (or merge its rules into your ex
 | Browser calls to a composed app | `createClient`, `createReactChat` / `createVueChat` (`DshChat`) | `@yuhangwu97/dsh-app-sdk/client` |
 | Multi-tenant server with host authentication | `createTenantGateway` + `createHttpHandler` | `@yuhangwu97/dsh-app-sdk/gateway` (not root) |
 | Load reviewed Skills, DSH plugins, manifests and MCP tools together | `loadExtensions` (or `extensions: './dsh.extensions.json'`) | root (or `/app`) |
-| Workflows and teams | `workflow`, `createAgentTeam`, `memoryCheckpointStore` | root (or `/orchestration`) |
-| DAGs, durable workflows, approval checkpoints | `dag`, `durableWorkflow`, `approvalCheckpoint` | `@yuhangwu97/dsh-app-sdk/orchestration` (not root) |
+| Workflows, durable runs and teams | `workflow()`, `workflow({ durable })` (persisted runs, approval gates, explicit retry/receipt reconciliation), `createAgentTeam`, `memoryCheckpointStore` | root (or `/orchestration`) |
+| DAGs, low-level durable builder, approval checkpoints | `dag`, `durableWorkflow`, `approvalCheckpoint` | `@yuhangwu97/dsh-app-sdk/orchestration` (not root; `durableWorkflow` and `dag` are low-level/advanced — prefer `workflow({ durable })` or `workflow()`) |
 | Knowledge retrieval and cited answers | `markdownKnowledge`, `textKnowledge`, `askKnowledge` | root (or `/knowledge`) |
 | Plugin loaders | `loadPlugins`, `loadApprovedPlugins` | `@yuhangwu97/dsh-app-sdk/runtime` (not root) |
 | Offline tests | `scripted`, `cassetteModel`, `expectToolCall` | `@yuhangwu97/dsh-app-sdk/testing` |
 | Typed errors | `DshError` (`AppError` alias) | root (see [Errors](errors.md)) |
 | CLI, plugin-market, pilots and debugger helpers | `dsh-app`, plugin install/search, `startAppDebugger` | `@yuhangwu97/dsh-app-sdk/tooling` (not the root entry) |
 | Studio console, connector design, model gateway/ledger, queues/schedules/webhooks, enterprise/production verifiers | `createEnterpriseConsole`, `createConsoleHandler`, `createModelGateway`, `verifyEnterprise`, `verifyProduction`, ... | `@yuhangwu97/dsh-app-studio` (separate package) |
+| Durable workflow builder types | `DurableWorkflowBuilder`, `DurableConfig`, `DurableRunResult`, `DurableStepOptions`, `DurableApprovalReview`, `DurableParallelOptions`, `DurableBranchOptions` | `@yuhangwu97/dsh-app-sdk/orchestration` |
 | PostgreSQL knowledge and checkpoints | `postgresKnowledge`, `postgresCheckpointStore` | `/postgres` (not the root entry) |
 
 The root entrypoint exposes 18 runtime values only: `AppError`, `askKnowledge`, `createAgent`, `createAgentTeam`, `createApp`, `createMemory`, `DshError`, `identity`, `loadDshPlugin`, `loadExtensions`, `loadSkill`, `markdownKnowledge`, `mcpTool`, `memoryCheckpointStore`, `textKnowledge`, `tool`, `workflow`, `z` (plus curated types). `AppError` is an alias of `DshError`. Anything else the 0.12 root exported moves to a core subpath, except console/enterprise symbols, which moved to `@yuhangwu97/dsh-app-studio`. The [migration guide](migration-0.12-to-1.0.md) lists every symbol and `dsh-app migrate [dir] [--write] [--await]` rewrites 0.12 root imports and core `/tooling` imports of Studio symbols to `@yuhangwu97/dsh-app-studio` (splitting mixed imports; core `/tooling` symbols stay). `@yuhangwu97/dsh-app-sdk/internal/*.js` is a sibling-package bridge for Studio and is not public API.
@@ -146,18 +147,20 @@ const refund = tool({
   output: z.object({ reference: z.string() }),
   authorize: (who, args) => canAccessOrder(who, args),
   approval: {
-    required: true,
-    message: ({ id, revision }) => `Refund order ${id} at revision ${revision}`,
+    // Optional; default true. false executes directly with deterministic keys.
+    required: ({ revision }) => revision > 1,
+    // Exactly one of `summary` (canonical) or `message` (alias).
+    summary: ({ id, revision }) => `Refund order ${id} at revision ${revision}`,
     reviewer: (who, args, review) => canReview(who, args, review.owner),
   },
   execute: submitRefund,
-  readReceipt: readRefundReceipt,
+  readReceipt: readRefundReceipt, // or approval.reconcile / top-level reconcile (exactly one)
 })
 
 const app = await createApp({ tenant: 'shop', authenticate, model, tools: [refund], approvals: { name: 'returns', version: '1', store: memoryCheckpointStore() } })
 ```
 
-The requester and reviewer must be different users. After an uncertain write, call `app.resume(reviewerSession, runId, { decision: 'reconcile' })` instead of resubmitting.
+The requester and reviewer must be different users. After an uncertain write, call `app.resume(reviewerSession, runId, { decision: 'reconcile' })` instead of resubmitting. `approval.required` defaults to `true`; a predicate that returns `false` executes the write directly (no durable record/suspension, deterministic `idempotencyKey`/`runId` derived from tenant, approvals name or tool name, tool and canonical args, output validated ≤64 KiB and counted as a completed receipt for `requiredTools`). Without an approvals scope, `required: false` still executes directly after authorization/access checks and output validation, while `required: true` fails with `NOT_CONFIGURED` (`approval`). Give exactly one receipt reader (`readReceipt`, `approval.reconcile` or top-level `reconcile`) and exactly one of `summary`/`message`. Custom planner routers with `plan` must also declare `planRoute`; a plan without `planRoute` raises `INVALID_INPUT`.
 
 ### Community plugin (0.12.0 release candidate)
 

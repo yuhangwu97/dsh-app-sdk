@@ -67,7 +67,7 @@ if (receipt.result?.status === 'completed') await deliver(receipt.result)
 
 `memoryCheckpointStore()` 仅适用于同一进程。重启或多实例使用[租户绑定的 PostgreSQL 存储](postgres.md)或实现原子 CAS 的 `CheckpointStore`。排队中的请求以 JSON 原文保存，宿主负责加密、最小访问、备份和保留期限。领取或取消时移除请求正文，保留范围摘要、版本、请求指纹、状态与可能的审批单号。工作进程独占结果，宿主需要异步交付时自行保存到受控业务系统，并在展示前复验对象权限。
 
-未领取的任务可以重启后继续领取。进程在领取后崩溃或最终写入结果未知时，原单可能停在 `running`。先查下游回执，再人工处置。手动模式不扫描任务或自动重放。保留原单防止重号，删除记录会使同号可再次执行。多步骤重试与原单对账见 [durableWorkflow 示例](../examples/durable.mjs)。
+未领取的任务可以重启后继续领取。进程在领取后崩溃或最终写入结果未知时，原单可能停在 `running`。先查下游回执，再人工处置。手动模式不扫描任务或自动重放。保留原单防止重号，删除记录会使同号可再次执行。多步骤重试与原单对账见 [`workflow({ durable })` 示例](../examples/durable.mjs)。
 
 ## evaluateApp
 

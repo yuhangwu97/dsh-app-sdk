@@ -4,7 +4,7 @@ Use `createApp` without `mode` when one request needs more than one capability. 
 
 ## Run the order assistant
 
-Available in `@yuhangwu97/dsh-app-sdk@0.3.0`+ with Node.js 24.9 or later. From a repository checkout, build once and choose a command from the table.
+Available in `@yuhangwu97/dsh-app-sdk@0.3.0`+ with Node.js 24.9 or later (DSH-backed runtime used here; core/host-only use supports Node.js 22+). From a repository checkout, build once and choose a command from the table.
 
 ```sh
 npm ci --ignore-scripts
@@ -19,6 +19,7 @@ npm run build
 | `node examples/stream.mjs` | A public text preview, offline by default |
 | `node examples/openapi-tools.mjs` | Two generated tools that filter private response fields |
 | `node examples/openapi-approval.mjs` | A generated refund POST that waits for a reviewer |
+| `node examples/tool-approval.mjs auto` | A below-threshold refund executes directly without approval |
 | `node examples/tool-approval.mjs lost-reply` | A lost response resolved by checking the original receipt |
 
 The [order example](../examples/composed.mjs) uses synthetic records, a scripted model and a real DSH runtime. No provider credentials are needed.

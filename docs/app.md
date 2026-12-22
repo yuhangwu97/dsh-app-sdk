@@ -6,7 +6,7 @@ For multiple capabilities in one request, see [composed applications](composed-a
 
 [中文接入步骤](#中文接入步骤) · [Gateway protocol](http.md) · [Versions](client-compatibility.md) · [Approvals](durable.md)
 
-**Available in `@yuhangwu97/dsh-app-sdk@0.2.0`+ and Go `clients/go/v0.2.0`+.** Use Node.js 24.9+. To try the offline browser demo from a repository checkout, build locally first:
+**Available in `@yuhangwu97/dsh-app-sdk@0.2.0`+ and Go `clients/go/v0.2.0`+.** Use Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+). To try the offline browser demo from a repository checkout, build locally first:
 
 ```sh
 npm ci --ignore-scripts

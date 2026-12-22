@@ -186,7 +186,7 @@ The result is `{ ok, files }` plus `pattern` when one was given, and a `hint` on
 | Pattern given, nothing matched | `1` | `{ "ok": false, "files": 0, "pattern": "...", "hint": "..." }` |
 | Invalid arguments (two patterns, a flag other than `--json`) | `1` | JSON error on stderr: `{ "ok": false, "code": "INVALID_INPUT", ... }` |
 
-A pattern that matches nothing fails on purpose so a renamed or misspelled test cannot silently pass; a project with no agent tests yet succeeds with `files: 0` and a hint. `--json` selects compact JSON (the structure is the same without it). `.ts` tests rely on Node's built-in type stripping: Node.js 24.9+ runs erasable TypeScript (type annotations, interfaces, `import type`) without a build step, but not enums, namespaces, decorators or `tsconfig` path mappings — and imports resolve by Node's ESM rules.
+A pattern that matches nothing fails on purpose so a renamed or misspelled test cannot silently pass; a project with no agent tests yet succeeds with `files: 0` and a hint. `--json` selects compact JSON (the structure is the same without it). `.ts` tests rely on Node's built-in type stripping: Node.js 22+ runs erasable TypeScript (type annotations, interfaces, `import type`) without a build step, but not enums, namespaces, decorators or `tsconfig` path mappings — and imports resolve by Node's ESM rules.
 
 Example `test/orders.agent.test.mjs`:
 

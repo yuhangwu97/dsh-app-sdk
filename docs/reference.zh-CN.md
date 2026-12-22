@@ -35,7 +35,7 @@
 
 ## 应该调用哪个方法
 
-使用 Node.js 24.9+ 时，从 `@yuhangwu97/dsh-app-sdk` 导入所需方法。以下参考对应 `@yuhangwu97/dsh-app-sdk@0.8.0`，[安装说明](node-api.zh-CN.md#将包引入现有应用)包含 npm 安装与离线归档方式。
+使用 Node.js 22+（核心/宿主模式；DSH 运行时需要 Node.js 24.9+）时，从 `@yuhangwu97/dsh-app-sdk` 导入所需方法。以下参考对应 `@yuhangwu97/dsh-app-sdk@0.8.0`，[安装说明](node-api.zh-CN.md#将包引入现有应用)包含 npm 安装与离线归档方式。
 
 | 业务需求 | 调用顺序 | 怎样判断成功 |
 | --- | --- | --- |

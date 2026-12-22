@@ -1,6 +1,6 @@
 # 组合式应用与结构化输出
 
-让同一位客服助手读政策、查订单、记住上下文时，服务端调用 `createApp` 并省略 `mode`。已有的[四种单操作模式](app.md)可以继续使用。本文使用 TypeScript / Node.js 24.9+，自 `@yuhangwu97/dsh-app-sdk@0.3.0` 起内置支持。
+让同一位客服助手读政策、查订单、记住上下文时，服务端调用 `createApp` 并省略 `mode`。已有的[四种单操作模式](app.md)可以继续使用。本文使用 TypeScript / Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+），自 `@yuhangwu97/dsh-app-sdk@0.3.0` 起内置支持。
 
 ## 选择调用方式
 
@@ -26,6 +26,7 @@
 | `node examples/stream.mjs` | 公开文本的事件流，默认离线 |
 | `node examples/openapi-tools.mjs` | 从 OpenAPI 生成订单查询和政策列表，过滤内部字段 |
 | `node examples/openapi-approval.mjs` | 从 OpenAPI 生成须审批的 POST 工具，审批后向本地服务提交退款 |
+| `node examples/tool-approval.mjs auto` | 低于阈值的退款直接执行，不进入审批 |
 | `node examples/tool-approval.mjs lost-reply` | 退款进入待审批，模拟提交后响应丢失，再按原单核对回执 |
 
 ## createApp

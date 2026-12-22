@@ -4,7 +4,7 @@
 
 ## 启动控制台
 
-使用 Node.js 24.9+。下载[企业工作空间 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip)，解压后进入含 `package.json` 的目录。
+使用 Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）。下载[企业工作空间 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip)，解压后进入含 `package.json` 的目录。
 
 ```sh
 npm install --ignore-scripts

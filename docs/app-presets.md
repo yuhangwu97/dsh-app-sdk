@@ -6,7 +6,7 @@
 
 **v0.6.0 新增** · [订单退款全流程](refund.md)把统一的预设应用入口、[主动追问与动态表单](chat-ui.md#会话恢复与动态表单)、[会话恢复](refund.md#clientconversations)、[审批回执](task-client.md#followapproval)和[自动生成的 React 或 Vue 组件](openapi-tools.md#生成-react-和-vue-业务界面)串在一起。
 
-[SDK v0.7.0](quickstart.zh-CN.md) 扩展了 v0.5.0 的预设入口。在 [v0.7.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0) 根目录使用 Node.js 24.9+ 执行以下命令。示例使用合成订单和脚本模型，无需密钥。
+[SDK v0.7.0](quickstart.zh-CN.md) 扩展了 v0.5.0 的预设入口。在 [v0.7.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0) 根目录使用 Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）执行以下命令。示例使用合成订单和脚本模型，无需密钥。
 
 ```sh
 npm ci --ignore-scripts

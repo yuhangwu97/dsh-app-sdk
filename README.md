@@ -20,7 +20,7 @@
 
 ## Create an agent in five lines
 
-`createAgent` is the Layer 1 API: host-owned instructions and tools, one model, no gateway. Requires Node.js 24.9+ and `DEEPSEEK_API_KEY` on the server.
+`createAgent` is the Layer 1 API: host-owned instructions and tools, one model, no gateway. The SDK core supports **Node.js 22+**; the DSH-backed runtime used by `createAgent` with `scripted`/DeepSeek models and DSH plugins requires **Node.js 24.9+** (recommended). The example needs `DEEPSEEK_API_KEY` on the server.
 
 ```js
 import { createAgent, tool, z } from '@yuhangwu97/dsh-app-sdk'
@@ -44,6 +44,8 @@ npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 @yuhang
 
 Console and enterprise imports now come from `@yuhangwu97/dsh-app-studio` instead of `@yuhangwu97/dsh-app-sdk/tooling`. See the [Studio package guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/studio-package.md) and [migration guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/migration-0.12-to-1.0.md).
 
+**Node.js requirements:** both packages support **Node.js 22+** for core/host-only use (no DSH runtime). The DSH-backed runtime — `scripted` / DeepSeek / OpenAI models and DSH plugins — requires **Node.js 24.9+**, which is recommended; on Node.js 22 npm skips the optional DSH packages with `EBADENGINE`. `dsh-app doctor` works without optional DSH and reports `nodeMinimum`, `dshNodeMinimum`, `nodeSupportsDsh` and `warnings` (plus `dshInstalled`, `client`, `runtime` and `profile`).
+
 ## Add a DSH community plugin
 
 With this branch (`feat/v1.0-foundation`) built (`npm ci --ignore-scripts && npm run build:core`), preview and then install a pinned plugin. Third-party plugin code runs with your OS privileges, so review it before `--trust`.
@@ -62,9 +64,10 @@ Run these from a source checkout after `npm ci --ignore-scripts && npm run build
 <details>
 <summary><strong>1. Tool call + human approval with receipt recovery</strong></summary>
 
-Two people, one write. A `refund` tool with `approval: { required: true, reviewer }` pauses with `pending_approval`; a second user calls `app.resume(...)`. After a lost reply, reconcile the original receipt instead of resubmitting.
+Two people, one write. A `refund` tool with `approval: { required: (input) => input.amountCents > 5000, summary, reviewer }` executes small refunds directly; larger ones pause with `pending_approval` and a second user calls `app.resume(...)`. After a lost reply, reconcile the original receipt instead of resubmitting (`readReceipt` / `approval.reconcile` / `reconcile` alias).
 
 ```sh
+node examples/tool-approval.mjs auto      # below threshold: direct execution
 node examples/tool-approval.mjs approve   # then run again with reject or lost-reply
 ```
 

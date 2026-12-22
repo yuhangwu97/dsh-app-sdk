@@ -12,7 +12,7 @@
 
 ## 用 `plan` 摘要、CAS 转换和确定性幂等键锁死在途运行
 
-在 [持久化工作流实现](../../src/orchestration/durable.ts) 中，`durableWorkflow` 没有试图伪造“恰好一次执行”，而是通过状态机不变量把每次状态推进和边界责任钉死：
+`workflow({ durable })` 是同一持久化引擎的流式 API（见[工作流](../../docs/workflow.zh-CN.md)）；本文使用低层的 [`durableWorkflow`](../../src/orchestration/durable.ts) 导出，二者恢复规则相同。它没有试图伪造“恰好一次执行”，而是通过状态机不变量把每次状态推进和边界责任钉死：
 
 - **运行 ID 唯一性与 SHA-256 `plan` 摘要**：检查点键由 `durable.v1.` 拼接 `sha256([owner.tenant, name, runId])` 生成，同一租户和流程名下的 `runId` 只能使用一次，防止不同版本或用户借同一 ID 创建平行认领。流程定义时，SDK 把所有节点的 `[name, kind, idempotent]`（开启 `reconcileOnError` 时追加 `'reconcileOnError'` 标记）计算为 SHA-256 存入 `row.plan`。重启后如果步骤顺序、幂等标记或恢复策略被改动，`load()` 会直接返回 `DENIED`。
 - **乐观 CAS 状态推进**：每一次落盘都通过 `store.compareAndSwap(key, expectedRaw, nextRaw)` 完成（在 [PostgreSQL 检查点存储](../../src/knowledge/adapters/postgres.ts) 中对应 `INSERT ... ON CONFLICT DO NOTHING` 或 `UPDATE ... WHERE tenant=$1 AND key=$2 AND value=$4`）。认领前冲突抛出 `INVALID_INPUT`；结束写入冲突（`finalizing = true`）则抛出 `RUNTIME_FAILED`（`durable finalization conflict`），避免覆盖其他进程已确认的状态。

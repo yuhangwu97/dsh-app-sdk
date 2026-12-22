@@ -4,7 +4,7 @@ The [example](../examples/app-live.mjs) sends one synthetic order question throu
 
 ## Choose one route
 
-Use Node.js 24.9+ from the `v0.8.0` checkout. Run `npm ci --ignore-scripts` and `npm run build:core` first. Inject credentials through a trusted server environment. Keep keys out of shell history, source control and reports.
+Use Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) from the `v0.8.0` checkout. Run `npm ci --ignore-scripts` and `npm run build:core` first. Inject credentials through a trusted server environment. Keep keys out of shell history, source control and reports.
 
 **Run only one command per turn.** Both routes may incur charges and require an explicit provider flag plus `--allow-paid`. The example calls the application once with up to two forwarded model requests, a requested `max_tokens=512` per call and a 90-second application timeout. Input, reasoning and failed requests may incur charges. Set spending limits with the provider. The example never resubmits a failed question.
 

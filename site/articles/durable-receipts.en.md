@@ -12,7 +12,7 @@ Blind automatic retries turn cases 2 and 3 into duplicate side effects. Even whe
 
 ## Locking in-flight runs with plan digests, CAS, and deterministic keys
 
-[`durableWorkflow`](../../src/orchestration/durable.ts) does not pretend to guarantee exactly-once external delivery. Instead, it enforces strict state-machine invariants across process restarts and concurrent workers:
+`workflow({ durable })` is the fluent API for the same durable engine (see [Workflows](../../docs/workflow.md)); this article uses the low-level [`durableWorkflow`](../../src/orchestration/durable.ts) export, which has the same recovery rules. Neither pretends to guarantee exactly-once external delivery. Instead, it enforces strict state-machine invariants across process restarts and concurrent workers:
 
 - **Single-use run IDs and SHA-256 `plan` digests**: Each run maps to key `'durable.v1.' + sha256([owner.tenant, name, runId])`, preventing another version or owner from claiming an existing run ID. When a workflow chain is built, every node's `[name, kind, idempotent]` tuple (plus `'reconcileOnError'` when enabled) is hashed into a SHA-256 `plan` digest stored in the checkpoint row. Reopening an active run with reordered steps or altered recovery flags fails immediately with `DENIED`.
 - **Optimistic CAS transitions**: Every state transition uses `store.compareAndSwap(key, expectedRaw, nextRaw)` (`INSERT ... ON CONFLICT DO NOTHING` or `UPDATE ... WHERE tenant=$1 AND key=$2 AND value=$4` in [`postgresCheckpointStore`](../../src/knowledge/adapters/postgres.ts)). Pre-claim races fail with `INVALID_INPUT`; finalization conflicts (`finalizing = true`) raise `RUNTIME_FAILED` (`durable finalization conflict`) so a late worker never silently overwrites another finalized state.

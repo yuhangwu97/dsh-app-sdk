@@ -6,7 +6,7 @@
 
 **New in v0.6.0** · [Complete a refund](refund.en.md) using a single preset app, [interactive questions and forms](chat-ui.en.md#persistent-chat-and-follow-up-forms), [conversation recovery](refund.en.md#clientconversations), [approval receipts](task-client.en.md#followapproval) and [generated React or Vue components](openapi-tools.en.md#generate-react-and-vue-views).
 
-[SDK v0.7.0](quickstart.md) extends the preset entry point introduced in v0.5.0. Run the commands below in a [v0.7.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0) with Node.js 24.9+. The offline example uses synthetic orders and a scripted model.
+[SDK v0.7.0](quickstart.md) extends the preset entry point introduced in v0.5.0. Run the commands below in a [v0.7.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0) with Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+). The offline example uses synthetic orders and a scripted model.
 
 ```sh
 npm ci --ignore-scripts

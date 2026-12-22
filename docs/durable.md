@@ -2,13 +2,50 @@
 
 [中文说明](#中文说明) · [Return label demo](../examples/durable.mjs) · [Unit tests](../test/durable.test.mjs) · [PostgreSQL restart test](../test/integration/durable-postgres.test.mjs)
 
-Use `durableWorkflow` for a sequence that can pause for human review and continue in another process. Use [DAGs](dag.md) for in-process parallel work or [approval checkpoints](checkpoint.md) for a single decision.
+Use `workflow({ durable: {...} })` for a sequence that can pause for human review and continue in another process. It keeps the same fluent builder as [`workflow()`](workflow.md) and adds persistence, approval gates, explicit retry and receipt reconciliation. The lower-level `durableWorkflow` builder remains exported from `@yuhangwu97/dsh-app-sdk/orchestration` for advanced use and has the same semantics and command signatures. Use [DAGs](dag.md) for in-process parallel work or [approval checkpoints](checkpoint.md) for a single decision.
 
 Run `npm run build` and `node examples/durable.mjs`. The example recreates a workflow over one memory store, approves a return, explicitly retries a failed carrier quote and issues one label. The memory store loses all records when the process exits.
 
 ## Define and reopen a workflow
 
 Use the same strongly consistent [PostgreSQL store](postgres.md) across workers. The following example assumes a workflow-only pool and host functions for authorization, quoting and issuing labels.
+
+```ts
+import { workflow } from '@yuhangwu97/dsh-app-sdk'
+import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
+
+const store = postgresCheckpointStore({ tenant: 'shop', pool: workflowPool })
+const flow = workflow<{ orderId: string }>({
+  durable: {
+    name: 'return-label', version: '1', store,
+    authorize: ({ owner }) => canAccessRun(owner), // optional; default allows owner.tenant === 'local' only
+  },
+})
+  .step('quote', (request, ctx) => quote(request.orderId, ctx.signal), { idempotent: true })
+  .approval('release', (draft, review) => canReview(draft, review))
+  .step('issue', async (draft, ctx) => {
+    await ctx.checkAccess()
+    const label = await issue(draft, ctx.idempotencyKey, ctx.signal)
+    return { reference: label.reference }
+  })
+
+// .run() generates the run id; the run stops at the first approval gate.
+const pending = await flow.run({ orderId: 'A41' }, owner)
+// pending: { runId, status, step, attempt, retryable?, output? } — output only when completed
+if (pending.status === 'pending') {
+  await flow.review(pending.runId, owner, { step: 'release', reviewer, decision: 'approve' })
+}
+const state = await flow.status(pending.runId, owner)
+if (state.status === 'completed') {
+  const { reference } = await flow.result(pending.runId, owner)
+}
+```
+
+`workflow({ durable })` accepts `.step(fn)` (auto id `step_<n>`) or `.step(name, fn, { idempotent?, reconcileOnError?, readReceipt? })`, `.parallel(tasks, { concurrency?, name?, idempotent? })` and `.branch(test, onTrue, onFalse, { name?, idempotent? })` as composite steps (names default to `parallel_<n>` / `branch_<n>`, `idempotent` defaults to `false`), `.approval(name, authorize)` gates, and `.run(input, who, signal?)` plus `start`, `resume`, `review`, `retry`, `reconcile`, `status` and `result`. See [Workflows](workflow.md) for the builder table and limits. `.run()` returns the same `{ status, step, attempt }` progress record as `start` plus the generated `runId` and, only when completed, `output`. To choose a run id yourself or to use the lowest-level builder, call `durableWorkflow({ name, version, store, authorize?, authorizePending? })` from `/orchestration` with the same fluent methods; everything below applies to both APIs.
+
+## Low-level `durableWorkflow`
+
+With the low-level `/orchestration` export, the same example uses an explicit run id:
 
 ```ts
 import { durableWorkflow } from '@yuhangwu97/dsh-app-sdk/orchestration'
@@ -97,7 +134,7 @@ A confirmed outcome is committed only if the claim is unchanged. Read status aga
 
 运行 `npm run build` 和 `node examples/durable.mjs`，即可验证退货申请、人工审批、运费查询失败后显式重试和面单签发。示例在同一进程复用内存存储。跨进程恢复请使用 [PostgreSQL](postgres.md) 的工作流专用连接和 `postgresCheckpointStore`。
 
-用 `durableWorkflow` 定义有序步骤。每个 `.step` 接收上一步的输出，`.approval` 暂停并保持待审数据不变。最多 32 个节点，名称唯一，最后一步只返回允许交付的业务字段。重启后按原顺序、节点名、幂等与恢复设置和版本重新创建流程。回调实现或数据语义变更时更新版本，并保留旧版本处理历史请求。租户与流程名相同的情况下，运行 ID 只能使用一次。
+推荐用 `workflow({ durable: { name, version, store, authorize? } })` 定义有序步骤；它与 [`workflow()`](workflow.zh-CN.md) 共用流式 API，并增加持久化、审批门、显式重试和回执对账。低层的 `durableWorkflow` 仍从 `@yuhangwu97/dsh-app-sdk/orchestration` 导出，语义和方法签名相同，适合需要完全控制运行 ID 或更低层控制的高级用法。默认 `authorize` 只允许 `owner.tenant === 'local'`，真实租户请显式传入。`run(input, who, signal?)` 自动生成 UUID 运行 ID 并返回 `{ runId, status, step, attempt, retryable?, output? }`，仅完成时带 `output`；`start`、`resume`、`review`、`retry`、`reconcile`、`status`、`result` 与 `durableWorkflow` 相同。用 `workflow({ durable })` 定义有序步骤。每个 `.step` 接收上一步的输出，`.approval` 暂停并保持待审数据不变。最多 32 个节点，名称唯一，最后一步只返回允许交付的业务字段。重启后按原顺序、节点名、幂等与恢复设置和版本重新创建流程。回调实现或数据语义变更时更新版本，并保留旧版本处理历史请求。租户与流程名相同的情况下，运行 ID 只能使用一次。
 
 | 状态 | 处理方式 |
 | --- | --- |

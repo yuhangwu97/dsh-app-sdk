@@ -6,7 +6,7 @@ Track one request from tenant admission through model and tool activity to a lat
 
 ## Start locally
 
-Build the source checkout with Node.js 24.9 or later. Run `node examples/audit.mjs` after `npm ci --ignore-scripts` and `npm run build`. The example looks up a hotel policy, executes a local approval checkpoint and records a synthetic receipt. Expect four rows in order, with kinds `started`, `completed`, `approval` and `receipt`. The example uses a new secret and a memory store for a single run.
+Build the source checkout with Node.js 24.9 or later (DSH-backed runtime used here; core/host-only use supports Node.js 22+). Run `node examples/audit.mjs` after `npm ci --ignore-scripts` and `npm run build`. The example looks up a hotel policy, executes a local approval checkpoint and records a synthetic receipt. Expect four rows in order, with kinds `started`, `completed`, `approval` and `receipt`. The example uses a new secret and a memory store for a single run.
 
 ## Bind the host
 

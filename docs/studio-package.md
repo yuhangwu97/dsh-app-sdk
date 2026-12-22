@@ -15,7 +15,7 @@ The core npm tarball no longer includes `docs/`, `apps/`, most `examples/` or `s
 
 ## Install
 
-Node.js 24.9+ is required. Install Studio in the same project as the core SDK and use the same exact version:
+Node.js 22+ is required for the core SDK and Studio package installation/build; the DSH-backed runtime used by Studio demos and scripted/DeepSeek models requires Node.js 24.9+ (recommended). Install Studio in the same project as the core SDK and use the same exact version:
 
 ```sh
 npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 @yuhangwu97/dsh-app-studio@0.12.0

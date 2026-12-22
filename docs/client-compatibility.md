@@ -14,7 +14,7 @@ Enable `conversations` on a v0.7.0 preset app for interactive questions, convers
 
 | Client | Minimum runtime | JSON for one composed turn | SSE for one composed turn |
 | --- | --- | --- | --- |
-| [TypeScript](composed-app.en.md) | Node.js 24.9 for the host, Fetch and Streams for the browser | `createClient({mode: 'app', baseURL, token}).run(input)` | `for await (const event of client.stream(input))` |
+| [TypeScript](composed-app.en.md) | Node.js 22+ for the host (Node.js 24.9+ for the DSH-backed runtime), Fetch and Streams for the browser | `createClient({mode: 'app', baseURL, token}).run(input)` | `for await (const event of client.stream(input))` |
 | [Go](../clients/go/README.md) | Go 1.22 | `client.RunApp(ctx, dshapp.AppRequest{Input: input})` | Add one `func(dshapp.AppEvent)` argument |
 | [Python](../clients/python/README.md) | Python 3.10 | `client.run_app(question)` | `client.run_app(question, on_event=handler)` |
 | Python asyncio | Python 3.10 | `await client.run_app(question)` | `await client.run_app(question, on_event=handler)` awaits async handlers in order |

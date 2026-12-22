@@ -4,7 +4,7 @@ Use this check for the offline Linux workers in [the deployment guide](enterpris
 
 ## Run from the checkout
 
-Use Node.js 24.9+ and a local Docker Engine with Linux containers. Choose a fresh local image tag. Building may download the base image and npm dependencies. The test resolves the local image ID once and disables pulling during the run.
+Use Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) and a local Docker Engine with Linux containers. Choose a fresh local image tag. Building may download the base image and npm dependencies. The test resolves the local image ID once and disables pulling during the run.
 
 ```sh
 export DSH_ISOLATION_IMAGE="dsh-isolation:$(git rev-parse --short HEAD)-$$"

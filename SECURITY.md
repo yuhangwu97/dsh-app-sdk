@@ -4,6 +4,8 @@
 
 ## Supported Versions
 
+Runtime support: core/host-only use (no DSH runtime) supports **Node.js 22+**; the DSH-backed runtime (`scripted`/DeepSeek/OpenAI models, DSH plugins) requires **Node.js 24.9+** and is recommended. On Node.js 22, npm skips the optional DSH packages with `EBADENGINE`. `dsh-app doctor` reports `nodeMinimum` (`>=22`), `dshNodeMinimum` (`>=24.9.0`), `nodeSupportsDsh` and `warnings`, and works without optional DSH (`dshInstalled: false`, `client`/`runtime` null, `profile: 'host'`).
+
 `@yuhangwu97/dsh-app-sdk` is published on [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.11.0) (`latest` = `0.11.0`). The npm package is published from GitHub Actions with [SLSA provenance](https://registry.npmjs.org/-/npm/v1/attestations/@yuhangwu97%2fdsh-app-sdk@0.11.0); the matching GitHub Release `v0.11.0` carries the SDK and browser-client tarballs with a `SHA256SUMS` file. Source on this branch (`feat/v1.0-foundation`) is the `0.12.0` release candidate and is not published yet; npm `latest` remains `0.11.0`. From `0.12.0`, the Studio console and enterprise verification code is released as the separate [`@yuhangwu97/dsh-app-studio`](docs/studio-package.md) package at the same version (in `0.11.0` it still shipped inside the core package).
 
 | Version | Status | Support |
@@ -75,6 +77,7 @@ The following threats **cannot** be mitigated solely by an in-process Node.js SD
 
 - **漏洞私密上报：** 请**勿**在公开 GitHub Issue 或 PR 中披露安全漏洞。请通过 [GitHub Private Vulnerability Reporting](https://github.com/yuhangwu97/dsh-app-sdk/security/advisories/new) 私密提交，附带受影响版本/提交号、模块层次、最小复现步骤及影响评估。
 - **响应 SLA：** 72 小时内确认收到，7 天内完成初步分级与评估，高危/严重漏洞目标 30 天内发布修复与公告。
+- **Node.js 支持范围：** 核心/宿主模式（不启动 DSH 运行时）支持 **Node.js 22+**；DSH 支持的运行时（`scripted`/DeepSeek/OpenAI 模型、DSH 插件）需要 **Node.js 24.9+**（推荐）。Node.js 22 下 npm 会以 `EBADENGINE` 跳过可选 DSH 依赖；`dsh-app doctor` 在缺少可选 DSH 时仍可运行（`dshInstalled: false`、`client`/`runtime` 为 null、`profile: 'host'`），并报告 `nodeMinimum`（`>=22`）、`dshNodeMinimum`（`>=24.9.0`）、`nodeSupportsDsh` 与 `warnings`。
 - **支持版本：** 当前 npm 发布版为 `0.11.0`（`latest`，由 GitHub Actions 发布并附带 SLSA provenance 证明；对应 GitHub Release `v0.11.0` 提供 tarball 与 `SHA256SUMS`）；`feat/v1.0-foundation` 分支上的 `0.12.0` 为发布候选（尚未发布到 npm，npm 最新版仍为 `0.11.0`）；自 `0.12.0` 起 Studio 控制台与企业验收代码拆分为同版本的独立包 `@yuhangwu97/dsh-app-studio`（`0.11.0` 仍内置在核心包中），两个包的安全问题请通过同一私密渠道上报并注明包名与版本；更早版本（含 `0.1.0-dev.*` 预览快照）不再提供安全更新。
 - **SDK 强制边界：** 宿主-子进程回环桥接隔离模型密钥与业务工具；默认禁用 DSH 内置 shell/文件系统工具并校验首轮工具清单；请求全链路多点 TOCTOU 重验与知识引用全量重载；PostgreSQL `FORCE ROW LEVEL SECURITY` 搭配按租户与用途拆分的非特权账号；严格 Zod 输入/输出校验与固定安全错误码；面向非幂等操作的原子 CAS 审批与下游回执对账。
 - **部署方责任边界：** 第三方 JS 插件（`--trust`）需先审计代码并在独立租户容器内运行（同一工作进程内互不信任的插件之间无沙箱）；网络出口策略、TLS、真实 IdP/SSO 与密钥轮换、模型商硬预算上限、异机备份恢复及跨节点限流均由实际部署环境负责并单独验收（详见 [`docs/isolation-check.md`](docs/isolation-check.md) 与 [`docs/production.md`](docs/production.md)）。
