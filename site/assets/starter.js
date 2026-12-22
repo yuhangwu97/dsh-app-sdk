@@ -3,7 +3,7 @@ const app = String.raw`import { readFile } from 'node:fs/promises'
 import { isDeepStrictEqual } from 'node:util'
 import {
   installCommunityPlugin, loadPlugins, describePluginTools, callPluginTool,
-} from '@yuhangwu97/dsh-app-sdk'
+} from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const json = async file => JSON.parse(await readFile(new URL(file, import.meta.url), 'utf8'))
 const { selector, config, contextIncludes } = await json('./plugin.json')

@@ -89,7 +89,8 @@ if (shell) {
                 '// policy & delivery run in parallel; draft cites verified revision',
               )
 
-    const ts = `import { dag, textKnowledge } from '@yuhangwu97/dsh-app-sdk'
+    const ts = `import { textKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { dag } from '@yuhangwu97/dsh-app-sdk/orchestration'
 
 ${retryNote}
 const principal = { tenant: 'shop', user: '${userVal}' }

@@ -674,7 +674,8 @@ export function preview(c) {
     },
   ]
 
-  const initialTs = `import { dag, textKnowledge } from '@yuhangwu97/dsh-app-sdk'
+  const initialTs = `import { textKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { dag } from '@yuhangwu97/dsh-app-sdk/orchestration'
 
 const principal = { tenant: 'shop', user: 'lin' }
 const flow = dag({ concurrency: 2 })

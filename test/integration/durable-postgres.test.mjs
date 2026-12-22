@@ -46,7 +46,7 @@ test('a new process resumes an approved PostgreSQL workflow and two workers race
         `
       import { readFileSync } from 'node:fs'
       import { Pool } from 'pg'
-      import { durableWorkflow } from '@yuhangwu97/dsh-app-sdk'
+      import { durableWorkflow } from '@yuhangwu97/dsh-app-sdk/orchestration'
       import { postgresCheckpointStore } from '@yuhangwu97/dsh-app-sdk/postgres'
       const { login, owner, review } = JSON.parse(readFileSync(0, 'utf8'))
       const pool = new Pool(login)

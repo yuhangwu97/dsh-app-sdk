@@ -56,7 +56,7 @@ export async function checkFlow(out) {
       }
       assert.equal(check.status, 0, 'Expected ' + spec.requires)
       // Use a fixed graph and the very SDK bundled for preview. Never execute uploaded files.
-      files['app.mjs'] = files['app.mjs'].replace("'@yuhangwu97/dsh-app-sdk'", JSON.stringify(bundle))
+      files['app.mjs'] = files['app.mjs'].replaceAll(/'@yuhangwu97\/dsh-app-sdk(?:\/[^']+)?'/g, JSON.stringify(bundle))
       for (const [path, data] of Object.entries(files)) await writeFile(join(cwd, path), data)
       for (const [extra, reference] of [
         [[], other],

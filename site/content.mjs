@@ -341,7 +341,7 @@ console.log(reply.text)`,
     link: t('插件安装', 'Plugin setup'),
     code: `import {
   loadPlugins, callPluginTool,
-} from '@yuhangwu97/dsh-app-sdk'
+} from '@yuhangwu97/dsh-app-sdk/tooling'
 
 const plugins = await loadPlugins('./plugins.json')
 const result = await callPluginTool(plugins, 'calc', {
