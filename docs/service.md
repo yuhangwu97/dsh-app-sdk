@@ -8,7 +8,7 @@ Use Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Nod
 
 ```sh
 npm init -y
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.8.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0
 ```
 
 ## 2. Save the server

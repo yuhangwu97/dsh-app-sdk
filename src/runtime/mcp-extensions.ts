@@ -208,21 +208,49 @@ function closeQuietly(client: Client, transport: { close(): Promise<void> }): Pr
   return Promise.allSettled([client.close(), transport.close()]).then(() => undefined)
 }
 
-async function loadMcpSdk() {
-  const [{ Client, StreamableHTTPClientTransport }, { StdioClientTransport }] = await Promise.all([
-    import('@modelcontextprotocol/client'),
-    import('@modelcontextprotocol/client/stdio'),
-  ])
-  return { Client, StreamableHTTPClientTransport, StdioClientTransport }
+/**
+ * Load the MCP transport layer on first use. Importing the SDK root or running a
+ * non-MCP agent must not pull @modelcontextprotocol/client into the process.
+ */
+async function mcpModules() {
+  try {
+    const [clientModule, stdioModule] = await Promise.all([
+      import('@modelcontextprotocol/client'),
+      import('@modelcontextprotocol/client/stdio'),
+    ])
+    return {
+      Client: clientModule.Client,
+      StreamableHTTPClientTransport: clientModule.StreamableHTTPClientTransport,
+      StdioClientTransport: stdioModule.StdioClientTransport,
+    }
+  } catch {
+    throw new AppError('NOT_CONFIGURED', 'MCP client unavailable')
+  }
+}
+
+async function abortable<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (signal === undefined) return promise
+  if (signal.aborted) throw new AppError('ABORTED')
+  let stop: (() => void) | undefined
+  const stopped = new Promise<never>((_, reject) => {
+    stop = () => reject(new AppError('ABORTED'))
+    signal.addEventListener('abort', stop, { once: true })
+  })
+  try {
+    return await Promise.race([promise, stopped])
+  } finally {
+    if (stop) signal.removeEventListener('abort', stop)
+  }
 }
 
 async function withClient<T>(
   input: McpTransportInput,
-  run: (client: Client) => Promise<T>,
+  run: (client: Client, signal?: AbortSignal) => Promise<T>,
   signal?: AbortSignal,
 ): Promise<T> {
   if (signal?.aborted) throw new AppError('ABORTED')
-  const { Client, StreamableHTTPClientTransport, StdioClientTransport } = await loadMcpSdk()
+  const { Client, StreamableHTTPClientTransport, StdioClientTransport } = await mcpModules()
+  if (signal?.aborted) throw new AppError('ABORTED')
   const client = new Client({ name: 'dsh-app-sdk', version: '1.0.0' })
   const transport =
     input.command !== undefined
@@ -236,26 +264,37 @@ async function withClient<T>(
           maxBufferSize: 4 * 1024 * 1024,
         })
       : new StreamableHTTPClientTransport(new URL(input.url!), {
-          requestInit: input.headers === undefined ? undefined : { headers: input.headers },
+          requestInit: {
+            ...(input.headers === undefined ? {} : { headers: input.headers }),
+            ...(signal === undefined ? {} : { signal }),
+          },
         })
   try {
-    await client.connect(transport, {
-      timeout: mcpProbeTimeoutMs,
-      ...(signal === undefined ? {} : { signal }),
-    })
-  } catch {
+    await abortable(
+      client.connect(transport, {
+        timeout: mcpProbeTimeoutMs,
+        ...(signal === undefined ? {} : { signal }),
+      }),
+      signal,
+    )
+  } catch (error) {
     await closeQuietly(client, transport)
+    if (error instanceof AppError && error.code === 'ABORTED') throw error
     if (signal?.aborted) throw new AppError('ABORTED')
     throw new AppError('NOT_CONFIGURED', 'MCP server unavailable')
   }
   try {
-    return await run(client)
+    if (signal?.aborted) throw new AppError('ABORTED')
+    return await run(client, signal)
+  } catch (error) {
+    if (signal?.aborted) throw new AppError('ABORTED')
+    throw error
   } finally {
     await closeQuietly(client, transport)
   }
 }
 
-async function listRemoteTools(client: Client): Promise<McpRemoteTool[]> {
+async function listRemoteTools(client: Client, signal?: AbortSignal): Promise<McpRemoteTool[]> {
   const tools: McpRemoteTool[] = []
   const seen = new Set<string>()
   const cursors = new Set<string>()
@@ -265,8 +304,10 @@ async function listRemoteTools(client: Client): Promise<McpRemoteTool[]> {
     try {
       result = await client.listTools(cursor === undefined ? undefined : { cursor }, {
         timeout: mcpProbeTimeoutMs,
+        ...(signal === undefined ? {} : { signal }),
       })
     } catch {
+      if (signal?.aborted) throw new AppError('ABORTED')
       throw new AppError('NOT_CONFIGURED', 'MCP server did not list tools')
     }
     const rows: unknown = result?.tools
@@ -310,7 +351,10 @@ async function listRemoteTools(client: Client): Promise<McpRemoteTool[]> {
  * for allowlist validation and by `dsh-app add mcp` for discovery.
  * Transport errors never escape with server details.
  */
-export async function probeMcpTools(transport: McpTransportInput): Promise<McpRemoteTool[]> {
+export async function probeMcpTools(
+  transport: McpTransportInput,
+  signal?: AbortSignal,
+): Promise<McpRemoteTool[]> {
   const parsed = mcpTransportSchema.safeParse({
     command: transport.command,
     args: transport.args,
@@ -320,7 +364,7 @@ export async function probeMcpTools(transport: McpTransportInput): Promise<McpRe
     headers: transport.headers,
   })
   if (!parsed.success) throw new AppError('INVALID_INPUT', 'Invalid MCP transport')
-  return withClient(parsed.data, listRemoteTools)
+  return withClient(parsed.data, (client, runSignal) => listRemoteTools(client, runSignal), signal)
 }
 
 function inputFor(remote: McpRemoteTool): z.ZodObject {
@@ -345,7 +389,7 @@ function perCallClient(transport: McpTransportInput): McpClient {
     async callTool(request, options) {
       return withClient(
         transport,
-        async client => {
+        async (client) => {
           try {
             return await client.callTool(request, {
               signal: options.signal,

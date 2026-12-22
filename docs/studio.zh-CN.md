@@ -13,14 +13,14 @@ npm run studio -- --port 18874 --app-port 18875
 
 需保留应用、知识文档和运行记录时，请使用[持久化部署向导](studio-deploy.zh-CN.md)。
 
-已有 Node.js 项目可以直接从 npm 安装核心 SDK 与 Studio 包（`0.12.0` 为发布候选，尚未发布到 npm，见 [Studio 包](studio-package.md)；正式发布版本请让两个包保持同一精确版本），无需生成工作空间。
+已有 Node.js 项目可以直接从 npm 安装核心 SDK 与 Studio 包（`0.12.0` 为当前发布版本，见 [Studio 包](studio-package.md)；请让两个包保持同一精确版本），无需生成工作空间。
 
 ```sh
 npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 @yuhangwu97/dsh-app-studio@0.12.0
 npx --no-install dsh-app console --studio --port 18874 --app-port 18875
 ```
 
-`dsh-app console` 需要 `@yuhangwu97/dsh-app-studio`，缺少时 CLI 会返回 `NOT_CONFIGURED` 安装提示。已发布的 `0.11.0` 仍将控制台内置在 `@yuhangwu97/dsh-app-sdk@0.11.0` 中。
+`dsh-app console` 需要 `@yuhangwu97/dsh-app-studio`，缺少时 CLI 会返回 `NOT_CONFIGURED` 安装提示。`0.12.0` 之前控制台内置在 `@yuhangwu97/dsh-app-sdk` 中。
 
 打开 `http://127.0.0.1:18874/#market`，选择示例租户 A 和管理员。端口冲突时省略对应参数，终端会打印管理地址 `origin` 和应用地址 `publishOrigin`。演示使用合成数据，无需模型密钥，进程停止后清空。不要输入真实资料或对外开放端口。工作空间的 `npm start` 单独启动员工界面，两边的用户和应用没有自动绑定。
 

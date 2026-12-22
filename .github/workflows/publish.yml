@@ -146,8 +146,9 @@ jobs:
           name: verified
           path: packages/
           retention-days: 1
-  npm_core:
-    if: github.event_name == 'push' || inputs.destination == 'npm' || inputs.destination == 'both'
+  publish_core:
+    name: Publish core (${{ matrix.package }})
+    if: ${{ !cancelled() && needs.verify.result == 'success' && (github.event_name == 'push' || inputs.destination == 'npm' || inputs.destination == 'both') }}
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -168,7 +169,7 @@ jobs:
         with:
           name: verified
           path: packages
-      - name: Publish the verified tarball and read back its integrity
+      - name: Publish the verified core tarball and read back its integrity
         env:
           NPM_TAG: ${{ needs.verify.outputs.tag }}
           VERSION: ${{ needs.verify.outputs.version }}
@@ -200,11 +201,15 @@ jobs:
           done
           echo "Check registry state and SHA-512 before retrying publication." >&2
           exit 1
-  npm_companions:
-    if: github.event_name == 'push' || inputs.destination == 'npm' || inputs.destination == 'both'
-    needs: [verify, npm_core]
+  publish_dependents:
+    name: Publish dependents (${{ matrix.package }})
+    # Studio and plugin-kit declare an exact "@yuhangwu97/dsh-app-sdk": "$VERSION"
+    # dependency, so they publish only after every core package succeeded and the
+    # SDK release is visible on the registry. A stage 1 failure skips this stage.
+    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.publish_core.result == 'success' && (github.event_name == 'push' || inputs.destination == 'npm' || inputs.destination == 'both') }}
+    needs: [verify, publish_core]
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
     environment: npm
     strategy:
       fail-fast: false
@@ -222,7 +227,29 @@ jobs:
         with:
           name: verified
           path: packages
-      - name: Publish the verified companion tarball and read back its integrity
+      - name: Assert the SDK release is visible before publishing dependents
+        env:
+          NPM_TAG: ${{ needs.verify.outputs.tag }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -eu
+          registry=https://registry.npmjs.org/
+          core="@yuhangwu97/dsh-app-sdk"
+          # Stage 1 read back the SDK integrity and dist-tag. Re-check here so a
+          # dependent is never published before its exact SDK dependency resolves.
+          for delay in 0 3 10 20 30 60 60 60 60 60; do
+            if [ "$delay" != 0 ]; then sleep "$delay"; fi
+            visible=$(npm view "$core@$VERSION" version --registry="$registry" --prefer-online 2>/dev/null || true)
+            tagged=$(npm view "$core@$NPM_TAG" version --registry="$registry" --prefer-online 2>/dev/null || true)
+            if [ "$visible" = "$VERSION" ] && [ "$tagged" = "$VERSION" ]; then
+              echo "Confirmed $core@$VERSION is visible on $registry (dist-tag $NPM_TAG -> $tagged)."
+              exit 0
+            fi
+            echo "Waiting for $core@$VERSION (dist-tag $NPM_TAG) to become visible on $registry; got version='${visible:-none}' tag='${tagged:-none}'."
+          done
+          echo "Core $core@$VERSION is not visible on $registry after retries; refusing to publish dependents." >&2
+          exit 1
+      - name: Publish the verified dependent tarball and read back its integrity
         env:
           NPM_TAG: ${{ needs.verify.outputs.tag }}
           VERSION: ${{ needs.verify.outputs.version }}

@@ -4,10 +4,10 @@ Use `@yuhangwu97/dsh-app-client` to connect to an existing DSH App SDK gateway. 
 
 ## Install with npm
 
-Use npm in the frontend project to install the [v0.8.0 TGZ from GitHub Releases](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.8.0). For [task recovery](task-client.en.md) and [business cards](chat-ui.en.md#business-cards), enable those features on the v0.8.0 server.
+Install the current release from npm (a GitHub Release tarball is also available under the matching `v0.12.0` tag). For [task recovery](task-client.en.md) and [business cards](chat-ui.en.md#business-cards), enable those features on the same `0.12.0` server.
 
 ```sh
-npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.8.0/yuhangwu97-dsh-app-client-0.8.0.tgz
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-client@0.12.0
 ```
 
 ## createClient
@@ -65,10 +65,10 @@ To display business cards, opt in with `cards: true` when creating a composed cl
 
 ## Install offline
 
-Save the client TGZ and the matching `SHA256SUMS` from [GitHub Release v0.8.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.8.0) together and run the following commands there.
+Save the client TGZ and the matching `SHA256SUMS` from [GitHub Release v0.12.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.12.0) together and run the following commands there.
 
 ```sh
-archive=yuhangwu97-dsh-app-client-0.8.0.tgz
+archive=yuhangwu97-dsh-app-client-0.12.0.tgz
 grep -F "  $archive" SHA256SUMS | shasum -a 256 -c - &&
   npm install --offline --ignore-scripts --no-fund --no-audit "./$archive"
 ```
@@ -77,14 +77,14 @@ The [rolling TGZ](https://yuhangwu97.github.io/dsh-app-sdk/downloads/client/dsh-
 
 ## Pack from source
 
-From a [v0.8.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.8.0) with Node.js 22+, install build dependencies once and pack the client (the client build does not run the DSH-backed runtime).
+From a [`v0.12.0` checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.12.0) with Node.js 22+, install build dependencies once and pack the client (the client build does not run the DSH-backed runtime).
 
 ```sh
 npm ci --ignore-scripts
 npm run pack:client
 ```
 
-Allow the second command to run the client’s `prepack` compilation step. It writes `yuhangwu97-dsh-app-client-0.8.0.tgz` in the repository root. Record the source revision and digest when distributing the archive. Consumers need only the TGZ.
+Allow the second command to run the client’s `prepack` compilation step. It writes `yuhangwu97-dsh-app-client-0.12.0.tgz` in the repository root. Record the source revision and digest when distributing the archive. Consumers need only the TGZ.
 
 ## Run locally
 
@@ -99,10 +99,10 @@ In another terminal at the same root, copy the [client example](../examples/ligh
 
 ```sh
 demo="$(mktemp -d)"
-cp examples/light-client.mjs yuhangwu97-dsh-app-client-0.8.0.tgz "$demo/"
+cp examples/light-client.mjs yuhangwu97-dsh-app-client-0.12.0.tgz "$demo/"
 cd "$demo"
 npm init -y
-npm install --offline --ignore-scripts --no-audit --no-fund ./yuhangwu97-dsh-app-client-0.8.0.tgz
+npm install --offline --ignore-scripts --no-audit --no-fund ./yuhangwu97-dsh-app-client-0.12.0.tgz
 node light-client.mjs
 node light-client.mjs --json
 ```

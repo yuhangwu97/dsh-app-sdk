@@ -66,7 +66,7 @@ Both text modes reject mixed or multiple blocks, binary results and a simultaneo
 
 ## Add an MCP server from the CLI
 
-`dsh-app add mcp <url|command [args...]> [--id id] [--config file] [--tools a,b]` (new in `0.12.0`, this branch's release candidate) connects to the MCP server, lists its tools and records a reviewed entry in `dsh.extensions.json` (default) with `allow: { tenants: ["local"] }`. `--tools` filters remote tool names; local tool names are derived from them.
+`dsh-app add mcp <url|command [args...]> [--id id] [--config file] [--tools a,b]` (new in `0.12.0`) connects to the MCP server, lists its tools and records a reviewed entry in `dsh.extensions.json` (default) with `allow: { tenants: ["local"] }`. `--tools` filters remote tool names; local tool names are derived from them. Before writing, `add mcp` rejects local tool names that collide with any existing MCP entry (across servers) with `INVALID_INPUT`, and fails closed when the existing config already has duplicate local names or duplicate IDs, leaving the file untouched. In `dsh.extensions.json`, a relative MCP `cwd` resolves against the config file directory (absolute paths unchanged; programmatic `loadExtensions({ mcp })` keeps caller-provided `cwd`). MCP connections and tool calls honor `AbortSignal` (aborted operations fail with `ABORTED` and close transports; the tool timeout is unchanged); the MCP SDK is imported lazily only when an MCP extension is connected, listed or called.
 
 ```sh
 npx --no-install dsh-app add mcp https://mcp.example.com/mcp --tools lookup_order --id orders

@@ -28,7 +28,7 @@ export type Common = Pick<TenantOptions<string>, 'authenticate'> &
 
 export type ComposedConfig = Common &
   Pick<TenantConfig, 'memory' | 'retain' | 'validateAnswer'> &
-  Pick<AgentOptions, 'requiredTools' | 'skills' | 'plugins'> & {
+  Pick<AgentOptions, 'requiredTools' | 'skills' | 'plugins' | 'extensions'> & {
     context?: AppContextOptions
     name?: string
     instructions?: string

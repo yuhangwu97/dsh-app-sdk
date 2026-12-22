@@ -4,13 +4,13 @@ Starting with `0.12.0`, the Studio console and enterprise verification code live
 
 Plugin authoring and CI verification live in a separate package, [`@yuhangwu97/dsh-app-plugin-kit`](plugin-kit.md) (`dsh-plugin` CLI); it is not part of Studio.
 
-The core SDK and Studio share version `0.12.0` on branch `feat/v1.0-foundation` as a release candidate; **`0.12.0` is not published on npm yet**, and npm `latest` remains `0.11.0` (where Studio code still shipped inside `@yuhangwu97/dsh-app-sdk`). Install exact matching versions once `0.12.0` is published, or build both packages from this branch (see below).
+The core SDK and Studio share version `0.12.0`, which is published on npm (in `0.11.0` Studio code still shipped inside `@yuhangwu97/dsh-app-sdk`). Install exact matching versions, or build both packages from a source checkout (see below).
 
 ## Which package ships what
 
 | Package | Ships | Use it for |
 | --- | --- | --- |
-| `@yuhangwu97/dsh-app-sdk` (core) | `dist`, `examples/templates`, `examples/plugins.json`, `examples/community-plugins.json`, `examples/dsh-plugins.json`, `examples/course.mjs`, `README.md`, `LICENSE` and `llms.txt` | Agents, tools, composed apps, knowledge, approvals, gateway APIs, plugin catalog/install/call, pilots, local debugger, migration and test CLIs |
+| `@yuhangwu97/dsh-app-sdk` (core) | `dist`, `examples/templates`, `examples/plugins.json`, `examples/community-plugins.json`, `examples/dsh-plugins.json`, `examples/course.mjs`, `skills/dsh-app-sdk/SKILL.md`, `README.md`, `LICENSE` and `llms.txt` | Agents, tools, composed apps, knowledge, approvals, gateway APIs, plugin catalog/install/call, pilots, local debugger, migration and test CLIs |
 | `@yuhangwu97/dsh-app-studio` (Studio) | `dist`, `console`, `enterprise-web`, `README.md`, `LICENSE` | Admin console (`createEnterpriseConsole`, `createConsoleHandler`, `createMultiTenantConsoleHandler`, `createPublishedAppHandler`, `startConsoleDemo`), connector design/releases, model gateway and ledgers, queues/schedules/webhooks, onboarding/SSO, enterprise/production verifiers |
 
 The core npm tarball no longer includes `docs/`, `apps/`, most `examples/` or `skills/`. Documentation and examples remain in the [GitHub repository](https://github.com/yuhangwu97/dsh-app-sdk) and on the [documentation site](https://yuhangwu97.github.io/dsh-app-sdk/en/); links in the published README and `llms.txt` point to GitHub so they work from npm.
@@ -23,7 +23,7 @@ Node.js 22+ is required for the core SDK and Studio package installation/build; 
 npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 @yuhangwu97/dsh-app-studio@0.12.0
 ```
 
-Studio declares `@yuhangwu97/dsh-app-sdk` as an exact `0.12.0` dependency. At `0.12.0` (release candidate, not yet on npm) build and link both packages from a source checkout instead:
+Studio declares `@yuhangwu97/dsh-app-sdk` as an exact `0.12.0` dependency. To build and link both packages from a source checkout instead:
 
 ```sh
 npm ci --ignore-scripts

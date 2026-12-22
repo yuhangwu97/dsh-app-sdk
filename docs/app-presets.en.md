@@ -1,6 +1,6 @@
 # Build an app from a preset
 
-**v0.8.0 preview on main** · [Replenish stock](replenishment.en.md) with [mapped connectors](connector-mapping.en.md), [directory roles](office-identity.en.md) and [sequential approvals](inbox.en.md). See [six domain templates](business-templates.en.md).
+**Available since v0.8.0; current release 0.12.0** · [Replenish stock](replenishment.en.md) with [mapped connectors](connector-mapping.en.md), [directory roles](office-identity.en.md) and [sequential approvals](inbox.en.md). See [six domain templates](business-templates.en.md).
 
 **New in v0.7.0** · [Office agents](business.en.md) connect HR, finance, inventory, procurement, sales and support through one `createApp` call. Select from eight queries and seven actions requiring approval.
 

@@ -1,6 +1,6 @@
 # 租户网关方法
 
-在业务后端用 `createTenantGateway` 把登录会话转换成可信身份，再调用检索、问答或工具。需要给其他语言使用时，交给 `createHttpHandler` 暴露 HTTP 接口。本文使用SDK 0.8.0，完整启动步骤见[只读服务示例](service.zh-CN.md)。
+在业务后端用 `createTenantGateway` 把登录会话转换成可信身份，再调用检索、问答或工具。需要给其他语言使用时，交给 `createHttpHandler` 暴露 HTTP 接口。本文使用 SDK 0.12.0，完整启动步骤见[只读服务示例](service.zh-CN.md)。
 
 ## createTenantGateway
 

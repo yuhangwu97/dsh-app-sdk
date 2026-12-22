@@ -1,20 +1,16 @@
 # Integration quickstart
 
-Use the v0.8.0 gateway with its `/client` entry or the matching [standalone client](light-client.en.md). Existing v0.5.0 applications can keep using their original interfaces.
-
-**New in v0.7.0** · [Office agents](business.en.md) connect HR, finance, inventory, procurement, sales and support through one `createApp` call. Select from eight queries and seven actions requiring approval.
-
-**New in v0.6.0** · [Complete a refund](refund.en.md) using a single [preset app](app-presets.en.md), [interactive questions and forms](chat-ui.en.md#persistent-chat-and-follow-up-forms), [conversation recovery](refund.en.md#clientconversations), [approval receipts](task-client.en.md#followapproval) and [generated React or Vue components](openapi-tools.en.md#generate-react-and-vue-views).
+Use the `0.12.0` release with its `/client` entry or the matching [standalone client](light-client.en.md). `0.12.0` adds the Studio split (`@yuhangwu97/dsh-app-studio`), plugin-kit, async unified `createApp`, `workflow({ durable })`, conditional tool approval, `DshError`, `dsh.extensions.json` with `dsh-app add|test|migrate`, and the offline cassette testing toolkit; see the [migration guide](migration-0.12-to-1.0.md) and [CHANGELOG](../CHANGELOG.md).
 
 <a id="try-v070-with-npm"></a>
 ## Install the SDK with npm
 
-To connect to an existing gateway, run `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.8.0/yuhangwu97-dsh-app-client-0.8.0.tgz` in the frontend project and follow the [client guide](light-client.en.md). The commands below install the full SDK on the server.
+To connect to an existing gateway, run `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-client@0.12.0` in the frontend project and follow the [client guide](light-client.en.md). The commands below install the full SDK on the server; add `@yuhangwu97/dsh-app-studio@0.12.0` when you use the console or enterprise checks.
 
 Use **Node.js 22+** in an existing npm project (the demos and agents below run the DSH-backed runtime, which requires **Node.js 24.9+**, recommended). In an empty directory, run `npm init -y` first.
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.8.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0
 npx --no-install dsh-app dev
 ```
 
@@ -41,11 +37,11 @@ npm start
 
 Existing `mode` applications and manually claimed tasks keep their APIs. Go and Python clients share the [HTTP v1 contract](client-compatibility.md). See [distribution](distribution.md) for installation by language.
 
-**Upgrading from 0.12?** Run `dsh-app migrate [dir] [--write] [--await]` (new in `0.12.0`, this branch's release candidate) to split root imports into subpath barrels and await `createApp(...)`; see [Migrating from 0.12 to 1.0](migration-0.12-to-1.0.md).
+**Upgrading from 0.11.0 or 0.12.0?** Run `dsh-app migrate [dir] [--write] [--await]` (new in `0.12.0`) to split root imports into subpath barrels and await `createApp(...)`; see [Migrating from 0.12 to 1.0](migration-0.12-to-1.0.md).
 
 ## Run the order assistant from source
 
-Use Node.js 24.9+ in a [v0.8.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.8.0) (the scripted response runs the DSH-backed runtime; the core SDK itself supports Node.js 22+). The example uses synthetic data and a local scripted response. It needs no model key, database or Docker.
+Use Node.js 24.9+ in a checkout of `main` or the [`v0.12.0` tag](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.12.0) (the scripted response runs the DSH-backed runtime; the core SDK itself supports Node.js 22+). The example uses synthetic data and a local scripted response. It needs no model key, database or Docker.
 
 ```sh
 npm ci --ignore-scripts
@@ -148,10 +144,10 @@ The following paths are alternatives to the ZIP. Already running the workbench? 
 
 ### TypeScript
 
-Install `@yuhangwu97/dsh-app-sdk@0.8.0` directly from [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.8.0) in an existing npm project. In a fresh directory run `npm init -y` first. Offline archives and checksums are listed in [distribution](distribution.md).
+Install `@yuhangwu97/dsh-app-sdk@0.12.0` directly from [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.12.0) in an existing npm project. In a fresh directory run `npm init -y` first. Offline archives and checksums are listed in [distribution](distribution.md).
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.8.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0
 ```
 
 For in-process search, save the following as `demo.mjs`. Running `node demo.mjs` should print the seven-day return policy. [Node.js API](node-api.md)
@@ -176,9 +172,10 @@ If you download the workspace ZIP or an offline TGZ instead of installing from n
 
 ## Start from a template
 
-Once the parent project has the SDK and, from `0.12.0`, the [`@yuhangwu97/dsh-app-studio`](studio-package.md) package installed, use the CLI to create an enterprise workbench. Choose a directory that does not yet exist.
+Install the SDK and the [`@yuhangwu97/dsh-app-studio`](studio-package.md) package in the parent project, then use the CLI to create an enterprise workbench. Choose a directory that does not yet exist.
 
 ```sh
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 @yuhangwu97/dsh-app-studio@0.12.0
 npx --no-install dsh-app init enterprise my-service
 cd my-service
 npm install --ignore-scripts

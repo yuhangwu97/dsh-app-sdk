@@ -202,11 +202,16 @@ export function scopedAgent(
   let statePromise: Promise<RuntimeState> | undefined
   const state = (): Promise<RuntimeState> => {
     if (extensionConfig === undefined) return Promise.resolve(localState)
-    statePromise ??= (extensionsPromise ??= loadExtensions(extensionConfig))
+    if (statePromise !== undefined) return statePromise
+    // A failed load or state build must not poison the agent: clear both caches
+    // so a later ready()/run()/stream()/generate() retries. Concurrent callers
+    // share this attempt (and the same rejection).
+    extensionsPromise ??= loadExtensions(extensionConfig)
+    statePromise = extensionsPromise
       .then((extra) => buildState(extra, true))
-      .catch((error) => {
-        extensionsPromise = undefined
+      .catch((error: unknown) => {
         statePromise = undefined
+        extensionsPromise = undefined
         throw error
       })
     return statePromise

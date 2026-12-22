@@ -566,7 +566,7 @@ Starting with `0.12.0`, Studio is a separate package, [`@yuhangwu97/dsh-app-stud
 npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 @yuhangwu97/dsh-app-studio@0.12.0
 ```
 
-`0.12.0` is a release candidate on `feat/v1.0-foundation` and is not published on npm yet; npm `latest` remains `0.11.0` (where Studio shipped inside the core package). From a source checkout, `npm ci --ignore-scripts && npm run build` builds both packages. Studio declares an exact `@yuhangwu97/dsh-app-sdk@0.12.0` dependency.
+`0.12.0` is published on npm for `@yuhangwu97/dsh-app-sdk` and `@yuhangwu97/dsh-app-studio` (as well as plugin-kit and the browser client; in `0.11.0` Studio shipped inside the core package). From a source checkout, `npm ci --ignore-scripts && npm run build` builds both packages. Studio declares an exact `@yuhangwu97/dsh-app-sdk@0.12.0` dependency.
 
 ### Import changes
 
@@ -593,7 +593,7 @@ npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 @yuhang
 
 ### Core package contents
 
-The published core tarball is slimmed: it ships `dist`, `examples/templates`, `examples/plugins.json`, `examples/community-plugins.json`, `examples/dsh-plugins.json`, `examples/course.mjs`, `README.md`, `LICENSE` and `llms.txt`. `docs/`, `apps/`, other `examples/` and `skills/` are no longer in the npm package; they live in the [GitHub repository](https://github.com/yuhangwu97/dsh-app-sdk) and on the [documentation site](https://yuhangwu97.github.io/dsh-app-sdk/en/). README and `llms.txt` links use absolute GitHub URLs so they work from npm. The Studio package ships `dist`, `console`, `enterprise-web`, `README.md` and `LICENSE`.
+The published core tarball is slimmed: it ships `dist`, `examples/templates`, `examples/plugins.json`, `examples/community-plugins.json`, `examples/dsh-plugins.json`, `examples/course.mjs`, `skills/dsh-app-sdk/SKILL.md`, `README.md`, `LICENSE` and `llms.txt`. `docs/`, `apps/`, other `examples/` and other `skills/` files are no longer in the npm package; they live in the [GitHub repository](https://github.com/yuhangwu97/dsh-app-sdk) and on the [documentation site](https://yuhangwu97.github.io/dsh-app-sdk/en/). README and `llms.txt` links use absolute GitHub URLs so they work from npm. The Studio package ships `dist`, `console`, `enterprise-web`, `README.md` and `LICENSE`.
 
 ## Plugin kit package
 

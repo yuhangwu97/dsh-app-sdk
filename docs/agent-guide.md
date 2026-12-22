@@ -4,9 +4,9 @@ Copy this file into your project as `AGENTS.md` (or merge its rules into your ex
 
 ## Version contract
 
-- Package: `@yuhangwu97/dsh-app-sdk` (core) and `@yuhangwu97/dsh-app-studio` (Studio, `0.12.0`), Node.js **22+** for core/host/no-DSH use; **Node.js 24.9+** is required for the DSH-backed runtime (`scripted`/DeepSeek/OpenAI models, DSH plugins) and recommended. ESM. The CLI is `dsh-app`. On Node.js 22 npm skips optional DSH packages with `EBADENGINE`; `dsh-app doctor` works without optional DSH (`dshInstalled: false`, `client`/`runtime` null, `profile: 'host'`) and reports `nodeMinimum` (`>=22`), `dshNodeMinimum` (`>=24.9.0`), `nodeSupportsDsh` and `warnings`.
-- **npm `0.11.0`** is the published release. Documented features such as `createApp`, `createTenantGateway`, `tool`, approvals, knowledge, DSH plugins and the browser client work there.
-- **Current release (`0.12.0`)** adds `createAgent({ instructions })`, `model: 'deepseek'` / `'deepseek-<name>'` shorthand, optional `who` in `agent.run`, `agent.stream()` / `agent.generate()`, async unified `createApp` returning `DshApp` with positional `app.generate(session, input, { output })`, `dsh.extensions.json` plus `dsh-app add skill|mcp|plugin`, `dsh-app migrate`, unified `DshError` ([Errors](errors.md)), the cassette testing toolkit and `dsh-app test` ([Testing](testing.md)), the Studio split into `@yuhangwu97/dsh-app-studio`, `@deepseek-ai/*` imports consolidated in `src/runtime/dsh-adapter/**`, and the 18-runtime-export root entry point (everything else on subpaths; see [Migration 0.12 → 1.0](migration-0.12-to-1.0.md)).
+- Packages: `@yuhangwu97/dsh-app-sdk` (core), `@yuhangwu97/dsh-app-studio` (Studio), `@yuhangwu97/dsh-app-plugin-kit` (plugin-kit) and `@yuhangwu97/dsh-app-client` (browser client), all at `0.12.0`, which is the current npm release. Node.js **22+** for core/host/no-DSH use; **Node.js 24.9+** is required for the DSH-backed runtime (`scripted`/DeepSeek/OpenAI models, DSH plugins) and recommended. ESM. CLIs: `dsh-app` (core), `dsh-plugin` (plugin-kit). On Node.js 22 npm skips optional DSH packages with `EBADENGINE`; `dsh-app doctor` works without optional DSH (`dshInstalled: false`, `client`/`runtime` null, `profile: 'host'`) and reports `nodeMinimum` (`>=22`), `dshNodeMinimum` (`>=24.9.0`), `nodeSupportsDsh` and `warnings`.
+- **`0.12.0`** adds `createAgent({ instructions })`, `model: 'deepseek'` / `'deepseek-<name>'` shorthand, optional `who` in `agent.run`, `agent.stream()` / `agent.generate()`, async unified `createApp` returning `DshApp` with positional `app.generate(session, input, { output })`, `dsh.extensions.json` plus `dsh-app add skill|mcp|plugin`, `dsh-app migrate`, unified `DshError` ([Errors](errors.md)), the cassette testing toolkit and `dsh-app test` ([Testing](testing.md)), the Studio split into `@yuhangwu97/dsh-app-studio`, `@deepseek-ai/*` imports consolidated in `src/runtime/dsh-adapter/**`, and the 18-runtime-export root entry point (everything else on subpaths; see [Migration 0.12 → 1.0](migration-0.12-to-1.0.md)).
+- **`0.11.0` and earlier** expose the larger pre-0.12 root entrypoint (171 runtime values) and use object `model` with a required `who`; when maintaining a project pinned to `< 0.12.0`, write version-specific code and see the migration guide. Do not claim `0.12.0` features there.
 - **`@yuhangwu97/dsh-app-plugin-kit` `0.12.0`** is the plugin author/CI package: `dsh-plugin test` (manifest or installed-profile verification), `report` (JSON/Markdown), `badge` (SVG) and `matrix` (self-contained HTML across DSH × SDK versions), plus programmatic helpers; core `/tooling` exports the same verification/report engine. `dsh-plugin` verification runs the DSH-backed runtime and needs Node.js 24.9+; see [Plugin kit](plugin-kit.md).
 - **`@yuhangwu97/dsh-app-studio` `0.12.0`** is the separate Studio package: admin console, connector design, model gateway/ledgers, queues/schedules/webhooks, and enterprise/production verifiers. Console and enterprise APIs moved from `@yuhangwu97/dsh-app-sdk/tooling` to `@yuhangwu97/dsh-app-studio`; core `/tooling` keeps plugin catalog/search/install/call, pilots, debugger and `add`/`migrate`/`test` helpers. See [Studio package](studio-package.md).
 
@@ -41,8 +41,8 @@ The root entrypoint exposes 18 runtime values only: `AppError`, `askKnowledge`, 
 4. **Use `requiredTools` for receipts.** A required tool must appear in `result.receipts`; skipping it fails with `MISSING_RECEIPT`.
 5. **Do not bypass citation checks.** `askKnowledge` and knowledge-enabled `createApp` revalidate passages; handle `INSUFFICIENT_EVIDENCE` instead of falling back to an ungrounded answer.
 6. **Do not use `createAgent` for multi-tenant servers.** It is the single-agent, host-trusted Layer 1 API. Use `createTenantGateway` or `createApp` with `authenticate`, quotas and audit.
-7. **Use subpaths for everything outside the 18-symbol root, and the Studio package for console/enterprise APIs.** On this branch the root entry no longer exports tooling, PostgreSQL, gateway, connector, governance, orchestration extras or runtime loaders; import them from `/tooling`, `/postgres`, `/gateway`, `/connectors`, `/governance`, `/orchestration`, `/runtime`, `/knowledge`, `/contracts` or `/app`. Console/enterprise APIs (`createEnterpriseConsole`, `createConsoleHandler`, `createModelGateway`, `verifyEnterprise`, `verifyProduction`, `studioMetrics`, ...) come from `@yuhangwu97/dsh-app-studio`, not core `/tooling`. Never import `@yuhangwu97/dsh-app-sdk/internal/*` from application code. Run `dsh-app migrate [dir] [--write] [--await]` when upgrading existing 0.12 code and review its output.
-8. **Treat plugins, Skills and MCP servers as untrusted until reviewed.** `dsh-app add plugin` previews with `--dry-run` and requires `--trust` to install and execute code; `dsh-app add skill` and `dsh-app add mcp` validate one entry and write it to `dsh.extensions.json` only after probing. Third-party code and MCP servers run with the worker's OS privileges. Pin exact versions, keep install paths out of request handlers, and isolate untrusted extensions.
+7. **Use subpaths for everything outside the 18-symbol root, and the Studio package for console/enterprise APIs.** In `0.12.0+` the root entry does not export tooling, PostgreSQL, gateway, connector, governance, orchestration extras or runtime loaders; import them from `/tooling`, `/postgres`, `/gateway`, `/connectors`, `/governance`, `/orchestration`, `/runtime`, `/knowledge`, `/contracts` or `/app`. Console/enterprise APIs (`createEnterpriseConsole`, `createConsoleHandler`, `createModelGateway`, `verifyEnterprise`, `verifyProduction`, `studioMetrics`, ...) come from `@yuhangwu97/dsh-app-studio`, not core `/tooling`. Never import `@yuhangwu97/dsh-app-sdk/internal/*` from application code. Run `dsh-app migrate [dir] [--write] [--await]` when upgrading existing 0.12 code and review its output.
+8. **Treat plugins, Skills and MCP servers as untrusted until reviewed.** `dsh-app add plugin` previews with `--dry-run` and requires `--trust` to install and execute code; `--trust --config <file>` (or `--config=<file>`) also registers the pinned plugin in the extension config's `plugins[]` (fails closed on duplicate IDs/sources/tools or invalid configs; a config-write failure leaves the plugin installed in `plugins.json` and reports `INVALID_INPUT`); `dsh-app add skill` and `dsh-app add mcp` validate one entry and write it to `dsh.extensions.json` only after probing (MCP additions reject cross-server local tool-name collisions and invalid existing configs before writing). Third-party code and MCP servers run with the worker's OS privileges. Pin exact versions, keep install paths out of request handlers, and isolate untrusted extensions.
 9. **Await `createApp` and use the positional `generate`.** `createApp` is async and returns one `DshApp`; call `await createApp(...)`. Structured output is `app.generate(session, input, { output, ... })` (the 0.12 object form is gone). `generate`, `stream`, `streamText`, `approvalStatus` and `resume` on single-operation apps raise `NOT_CONFIGURED`.
 10. **Use `DshError` for failures.** `DshError` (root; `AppError` is an alias) carries a stable `code`, actionable `hint`, `docUrl`, `retryable` flag and HTTP `status` (plus optional `requestId`); branch on `code`/`retryable`. Never forward raw provider, database or validation messages, prompts or PII. See [Errors](errors.md) and `src/contracts/errors.ts`.
 11. **Test offline.** Use `scripted` for fixed steps, `cassetteModel` to record/replay host-model steps, `expectToolCall(name)` to assert receipts, and `dsh-app test` to run `**/*.agent.test.{mjs,js,ts}`. See [Testing](testing.md).
@@ -50,7 +50,7 @@ The root entrypoint exposes 18 runtime values only: `AppError`, `askKnowledge`, 
 
 ## Canonical snippets
 
-### `createAgent` (0.12.0+)
+### `createAgent` (0.12.0)
 
 ```js
 import { createAgent, tool, z } from '@yuhangwu97/dsh-app-sdk'
@@ -89,7 +89,7 @@ console.log(typed.data.shipped)
 - `stream(input, { who?, signal? })` yields `run.start`, runtime events (for example `text.delta`), `usage`, `run.finish`, or `run.error` with a code.
 - `generate(input, { output, who?, signal? })` returns `{ ...result, data }`; invalid model output raises `INVALID_OUTPUT` and is not retried.
 
-### `createAgent` (npm `0.11.0`)
+### `createAgent` (0.11.0 and earlier)
 
 ```js
 import { createAgent, tool, z } from '@yuhangwu97/dsh-app-sdk'
@@ -112,9 +112,9 @@ const agent = createAgent({
 const result = await agent.run('Has order A41 shipped?', { tenant: 'shop', user: 'lin' })
 ```
 
-Use `{ apiKey: process.env.DEEPSEEK_API_KEY }` (plus optional `name`) for a live DeepSeek model on `0.11.0`. `scripted()` keeps tests offline.
+In `0.11.0` and earlier, use `{ apiKey: process.env.DEEPSEEK_API_KEY }` (plus optional `name`) for a live DeepSeek model. `scripted()` keeps tests offline.
 
-### Extensions config (0.12.0+)
+### Extensions config (0.12.0)
 
 ```sh
 dsh-app add skill ./skills/refunds --config dsh.extensions.json
@@ -132,7 +132,7 @@ const agent = createAgent({
 const extensions = await loadExtensions('./dsh.extensions.json')
 ```
 
-`dsh.extensions.json` allows `version: 1`, `skills`, `plugins`, `manifests` and `mcp`; relative paths resolve against the config directory and unknown keys fail closed. Programmatic `tools` cannot be expressed in JSON: pass them through `ExtensionOptions` in code. MCP tools default to tenant `local`; production hosts should grant custom policy through programmatic `mcpTool`.
+`dsh.extensions.json` allows `version: 1`, `skills`, `plugins`, `manifests` and `mcp`; relative paths resolve against the config directory (including an MCP server's `cwd`) and unknown keys fail closed. Programmatic `tools` cannot be expressed in JSON: pass them through `ExtensionOptions` in code. MCP tools default to tenant `local`; production hosts should grant custom policy through programmatic `mcpTool`. `createApp` composed configs accept `extensions` too (merged tools/skills/plugins with duplicate/required/approval validation). A failed `createAgent({ extensions })` load or merge is retried on the next call rather than cached; a successful state is cached for the agent lifetime. A relative MCP `cwd` resolves against the config file directory (programmatic entries keep their `cwd`); MCP connections and tool calls honor `AbortSignal` (aborted operations fail with `ABORTED`); the MCP SDK loads lazily only when an MCP extension is used.
 
 ### Approval-gated write
 
@@ -164,14 +164,14 @@ const app = await createApp({ tenant: 'shop', authenticate, model, tools: [refun
 
 The requester and reviewer must be different users. After an uncertain write, call `app.resume(reviewerSession, runId, { decision: 'reconcile' })` instead of resubmitting. `approval.required` defaults to `true`; a predicate that returns `false` executes the write directly (no durable record/suspension, deterministic `idempotencyKey`/`runId` derived from tenant, approvals name or tool name, tool and canonical args, output validated ≤64 KiB and counted as a completed receipt for `requiredTools`). Without an approvals scope, `required: false` still executes directly after authorization/access checks and output validation, while `required: true` fails with `NOT_CONFIGURED` (`approval`). Give exactly one receipt reader (`readReceipt`, `approval.reconcile` or top-level `reconcile`) and exactly one of `summary`/`message`. Custom planner routers with `plan` must also declare `planRoute`; a plan without `planRoute` raises `INVALID_INPUT`.
 
-### Community plugin (0.12.0+)
+### Community plugin (0.12.0)
 
 ```sh
 dsh-app add plugin dsh-calc-tool@0.1.0 --dry-run   # resolve and preview; executes nothing
 dsh-app add plugin dsh-calc-tool@0.1.0 --trust     # after reviewing source and dependencies
 ```
 
-`dsh-app add plugin` / `add skill` / `add mcp` require the 0.12.0 CLI: build the SDK checkout and run `node dist/cli.js add ...`, or use the installed `dsh-app` binary once `0.12.0` is published. `add skill` and `add mcp` update `dsh.extensions.json`; `add plugin` previews or installs a pinned plugin. Then load the extension config with `createAgent({ extensions: './dsh.extensions.json' })` or `loadExtensions('./dsh.extensions.json')`, or load a project manifest with `loadPlugins('./plugins.json')` from `@yuhangwu97/dsh-app-sdk/runtime` (or `loadApprovedPlugins` with an allow-list) and pass `plugins` to `createAgent`. On `0.11.0` use `dsh-app plugins install <selector> --trust`. Full guide: [community plugins](community.md), [DSH plugins](dsh.md), [Extensions](app-extensions.en.md), [Migration 0.12 → 1.0](migration-0.12-to-1.0.md).
+`dsh-app add plugin` / `add skill` / `add mcp` are available in the `0.12.0` CLI: run `npx --no-install dsh-app add ...` (or `node dist/cli.js add ...` in a source checkout). `add skill` and `add mcp` update `dsh.extensions.json`; `add plugin` previews or installs a pinned plugin, and `add plugin --trust --config <file>` registers it in `dsh.extensions.json`. Then load the extension config with `createAgent({ extensions: './dsh.extensions.json' })`, `createApp({ extensions: './dsh.extensions.json' })` or `loadExtensions('./dsh.extensions.json')`, or load a project manifest with `loadPlugins('./plugins.json')` from `@yuhangwu97/dsh-app-sdk/runtime` (or `loadApprovedPlugins` with an allow-list) and pass `plugins` to `createAgent`. In `0.11.0`, use `dsh-app plugins install <selector> --trust`. Full guide: [community plugins](community.md), [DSH plugins](dsh.md), [Extensions](app-extensions.en.md), [Migration 0.12 → 1.0](migration-0.12-to-1.0.md).
 
 ### Errors
 

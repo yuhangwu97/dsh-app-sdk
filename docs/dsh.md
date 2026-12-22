@@ -14,13 +14,16 @@ Start in a project with [the SDK installed](distribution.md). Decide how the app
 
 ## One config for skills, plugins and MCP
 
-`dsh.extensions.json` declares reviewed extensions once (new in `0.12.0`, this branch's release candidate; npm `0.11.0` uses `dsh-app plugins install` and programmatic `loadExtensions` options). Add entries with the CLI, then pass the file to `createAgent`, a preset `createApp`, or `loadExtensions`:
+`dsh.extensions.json` declares reviewed extensions once (new in `0.12.0`; `0.11.0` uses `dsh-app plugins install` and programmatic `loadExtensions` options). Add entries with the CLI, then pass the file to `createAgent`, a preset/composed `createApp`, or `loadExtensions`:
 
 ```sh
 npx --no-install dsh-app add skill ./skills/returns
 npx --no-install dsh-app add mcp https://mcp.example.com/mcp --tools lookup_order --id orders
 npx --no-install dsh-app add plugin dsh-calc-tool@0.1.0 --dry-run   # review, then --trust
+npx --no-install dsh-app add plugin dsh-calc-tool@0.1.0 --trust --config dsh.extensions.json   # also register in the extension config
 ```
+
+`createAgent({ extensions })` loads extensions lazily and retries a failed load on the next call (a successful load is cached); `createApp` presets and composed configs accept the same `extensions` value. `add mcp` rejects cross-server local tool-name collisions and invalid existing configs before writing; an MCP `cwd` resolves relative to the config directory; MCP connections and tool calls honor `AbortSignal`; the MCP SDK is loaded lazily only when an MCP extension is used.
 
 ```js
 import { createAgent } from '@yuhangwu97/dsh-app-sdk'

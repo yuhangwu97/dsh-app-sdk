@@ -6,7 +6,7 @@ Use a [browser client](composed-app.en.md#createclient) with a ready-made view o
 
 ## Local demo
 
-Run the following commands at the root of a [v0.8.0 checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.8.0).
+Run the following commands at the root of a [`main` checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/main).
 
 ```sh
 npm ci --ignore-scripts

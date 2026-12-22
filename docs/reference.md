@@ -1,16 +1,16 @@
 # API overview
 
-**v0.8.0 preview on main** · [Replenish stock](replenishment.en.md) with [mapped connectors](connector-mapping.en.md), [directory roles](office-identity.en.md) and [sequential approvals](inbox.en.md). See [six domain templates](business-templates.en.md).
+**0.12.0 current release** · [Replenish stock](replenishment.en.md) with [mapped connectors](connector-mapping.en.md), [directory roles](office-identity.en.md) and [sequential approvals](inbox.en.md). See [six domain templates](business-templates.en.md).
 
 **New in v0.7.0** · [Office agents](business.en.md) connect HR, finance, inventory, procurement, sales and support through one preset.
 
 **New in v0.6.0** · [Complete a refund](refund.en.md) using a single [preset app](app-presets.en.md), [interactive questions and forms](chat-ui.en.md#persistent-chat-and-follow-up-forms), [conversation recovery](refund.en.md#clientconversations), [approval receipts](task-client.en.md#followapproval) and [generated React or Vue components](openapi-tools.en.md#generate-react-and-vue-views).
 
-Use the v0.8.0 gateway with its `/client` entry or the matching [standalone client](light-client.en.md). Existing v0.5.0 applications can keep using their original interfaces.
+Use the `0.12.0` release with its `/client` entry or the matching [standalone client](light-client.en.md).
 
 ## TypeScript application methods
 
-[Install SDK v0.8.0](quickstart.md) to use these application features. Create one server-side application and select one execution method per request. Existing [explicit modes](app.md) keep their routes and results.
+[Install SDK v0.12.0](quickstart.md) to use these application features. Create one server-side application and select one execution method per request. Existing [explicit modes](app.md) keep their routes and results.
 
 | Task | Entry points | What to expect |
 | --- | --- | --- |
@@ -37,7 +37,7 @@ The [POST /v1/app contract](composed.openapi.json) accepts input, a thread and a
 
 ## Choose a method
 
-Import the functions you need from `@yuhangwu97/dsh-app-sdk` with Node.js 22+ for core/host use (Node.js 24.9+ is required for the DSH-backed runtime: `scripted`/DeepSeek/OpenAI models and DSH plugins). This reference covers `@yuhangwu97/dsh-app-sdk@0.8.0`. See [installation options](quickstart.md#choose-your-integration).
+Import the functions you need from `@yuhangwu97/dsh-app-sdk` with Node.js 22+ for core/host use (Node.js 24.9+ is required for the DSH-backed runtime: `scripted`/DeepSeek/OpenAI models and DSH plugins). This reference covers `@yuhangwu97/dsh-app-sdk@0.12.0`. See [installation options](quickstart.md#choose-your-integration).
 
 | Goal | Call sequence | What to check |
 | --- | --- | --- |
