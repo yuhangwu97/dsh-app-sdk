@@ -135,6 +135,13 @@ for (const [specifier, entry] of Object.entries(pkg.exports ?? {})) {
   }
 }
 
+// The Studio bridge is an explicit whitelist; a wildcard would re-open every core internal.
+for (const specifier of Object.keys(pkg.exports ?? {})) {
+  if (specifier.startsWith('./internal/') && specifier.includes('*')) {
+    fail(`package.json exports must list explicit Studio bridge entries, not a wildcard: ${specifier}`)
+  }
+}
+
 const distIndex = path.join(repoRoot, 'dist', 'index.js')
 if (!fs.existsSync(distIndex)) {
   fail(`missing ${path.relative(repoRoot, distIndex)} — run "npm run build:core" first`)
@@ -190,8 +197,8 @@ if (!fs.existsSync(distIndex)) {
     }
 
     // 3. Moved runtime values and types remain reachable on their target package subpath.
-    // Targets may be core subpaths (including the ./internal/*.js wildcard) or another
-    // workspace package such as @yuhangwu97/dsh-app-studio.
+    // Targets may be core subpaths (including explicit ./internal/<path>.js Studio
+    // bridge entries) or another workspace package such as @yuhangwu97/dsh-app-studio.
     const runtimeBySpecifier = new Map()
     for (const [name, specifier] of Object.entries(MOVED_RUNTIME_EXPORTS)) {
       if (!runtimeBySpecifier.has(specifier)) runtimeBySpecifier.set(specifier, [])

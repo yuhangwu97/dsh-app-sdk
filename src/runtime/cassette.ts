@@ -17,17 +17,29 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
 import { AppError } from '../contracts/errors.js'
-import type { HostModel, HostStep, HostStepRequest, HostStepResult, ModelUsage } from '../contracts/model.js'
-import { parseHostModel } from './model.js'
+import type { HostModel, HostStep, HostStepRequest, HostStepResult, Model, ModelUsage } from '../contracts/model.js'
+import { modelTarget, parseHostModel, parseModelShorthand } from './model.js'
 
 /** `replay` never calls an upstream; `record` writes; `auto` replays when the file exists. */
 export type CassetteMode = 'replay' | 'record' | 'auto'
 
+/**
+ * Recording source: a host model/step, `'deepseek'` / `'deepseek-<name>'`
+ * shorthand (reads `DEEPSEEK_API_KEY`), or a non-host provider {@link Model}.
+ * Scripted models are rejected.
+ */
+export type CassetteUpstream =
+  | HostModel
+  | HostStep
+  | 'deepseek'
+  | `deepseek-${string}`
+  | Model
+
 export interface CassetteModelOptions {
   /** Defaults to `'replay'`. `auto` replays an existing cassette, otherwise records. */
   mode?: CassetteMode
-  /** Host model or step function used while recording. Never called during replay. */
-  upstream?: HostModel | HostStep
+  /** Host model/step or provider model used while recording. Never called during replay. */
+  upstream?: CassetteUpstream
 }
 
 type StoredStep =
@@ -77,7 +89,391 @@ function cassettePath(file: string | URL): string {
   }
 }
 
-function parseOptions(input: unknown): { mode: CassetteMode; upstream?: HostStep } {
+const MAX_RESPONSE_BYTES = 4 * 1024 * 1024
+const DEFAULT_PROVIDER_MAX_TOKENS = 4096
+const providerModelDetail = 'Cassette upstream must be a host model, step function, DeepSeek shorthand or provider model'
+const providerUnavailable = (): never => {
+  throw new AppError('MODEL_UNAVAILABLE', 'Upstream model request failed')
+}
+const providerInvalid = (): never => {
+  throw new AppError('INVALID_OUTPUT')
+}
+
+function tokenCount(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined
+}
+
+/** Convert one compiled parameter-description node into provider JSON Schema. */
+function compiledSchemaNode(node: unknown): Record<string, unknown> {
+  if (!isPlainObject(node)) return {}
+  const out: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(node)) {
+    if (key === 'required' && value === true) continue
+    if (key === 'properties' && isPlainObject(value)) {
+      const properties: Record<string, unknown> = {}
+      const required: string[] = []
+      for (const [name, child] of Object.entries(value)) {
+        properties[name] = compiledSchemaNode(child)
+        if (isPlainObject(child) && child.required === true) required.push(name)
+      }
+      out.properties = properties
+      if (required.length) out.required = required
+      continue
+    }
+    if (key === 'items' && isPlainObject(value)) {
+      out.items = compiledSchemaNode(value)
+      continue
+    }
+    out[key] = value
+  }
+  return out
+}
+
+/**
+ * HostStepRequest carries the host runner's compiled parameter-description map
+ * (`{ property: { type, required? } }`), not a top-level JSON Schema. Providers
+ * expect an object schema, so wrap it once and lift `required` flags.
+ */
+function providerToolSchema(parameters: Record<string, unknown>): Record<string, unknown> {
+  if (typeof parameters.type === 'string' && isPlainObject(parameters.properties)) return parameters
+  const properties: Record<string, unknown> = {}
+  const required: string[] = []
+  for (const [name, node] of Object.entries(parameters)) {
+    properties[name] = compiledSchemaNode(node)
+    if (isPlainObject(node) && node.required === true) required.push(name)
+  }
+  return {
+    type: 'object',
+    properties,
+    ...(required.length && { required }),
+    additionalProperties: false,
+  }
+}
+
+function withUsage(
+  base: { text: string } | { tool: string; args: Record<string, unknown> },
+  usage: ModelUsage | undefined,
+): HostStepResult {
+  return usage ? { ...base, usage } : base
+}
+
+/** Zero or unknown counts are not reported; stored steps then omit `usage`. */
+function countUsage(inputTokens: number, outputTokens: number, cacheReadTokens: number | null): ModelUsage | undefined {
+  if (inputTokens === 0 || outputTokens === 0) return undefined
+  const totalTokens = inputTokens + outputTokens
+  if (!Number.isSafeInteger(totalTokens)) return undefined
+  return { inputTokens, outputTokens, totalTokens, cacheReadTokens }
+}
+
+interface ProviderConfig {
+  kind: 'anthropic' | 'openai'
+  url: string
+  name: string
+  apiKey?: string
+  maxTokens: number
+}
+
+const deepseekModelKeys = new Set(['apiKey', 'name', 'protocol'])
+const openaiModelKeys = new Set(['protocol', 'baseURL', 'name', 'apiKey', 'contextWindow', 'maxTokens'])
+
+/** Resolve one provider model config; never include keys, URLs or env values in errors. */
+function providerFromModel(value: unknown): ProviderConfig {
+  if (!isPlainObject(value)) return invalidInput(providerModelDetail)
+  if (Object.hasOwn(value, 'script')) return invalidInput('Cassette upstream cannot be a scripted model')
+  const keys = Reflect.ownKeys(value)
+  if (keys.some(key => typeof key !== 'string')) return invalidInput('Invalid provider model configuration')
+  const protocol = value.protocol
+  if (protocol === 'openai') {
+    if (keys.some(key => !openaiModelKeys.has(key as string)))
+      return invalidInput('Invalid provider model configuration')
+    if (
+      typeof value.baseURL !== 'string' ||
+      typeof value.name !== 'string' ||
+      (value.apiKey !== undefined && typeof value.apiKey !== 'string') ||
+      (value.contextWindow !== undefined && typeof value.contextWindow !== 'number') ||
+      (value.maxTokens !== undefined && typeof value.maxTokens !== 'number')
+    )
+      return invalidInput('Invalid provider model configuration')
+    const target = modelTarget(value as unknown as Extract<Model, { protocol: 'openai' }>)
+    if (!target || !target.openAI) return invalidInput('Invalid provider model configuration')
+    const apiKey = value.apiKey !== undefined && value.apiKey.trim() ? value.apiKey : undefined
+    return {
+      kind: 'openai',
+      url: target.url,
+      name: target.name,
+      ...(apiKey !== undefined && { apiKey }),
+      maxTokens: target.maxTokens,
+    }
+  }
+  if (protocol !== undefined && protocol !== 'deepseek')
+    return invalidInput('Invalid provider model configuration')
+  if (keys.some(key => !deepseekModelKeys.has(key as string)))
+    return invalidInput('Invalid provider model configuration')
+  if (
+    typeof value.apiKey !== 'string' ||
+    (value.name !== undefined && (typeof value.name !== 'string' || !value.name.trim()))
+  )
+    return invalidInput('Invalid provider model configuration')
+  const target = modelTarget(value as unknown as { apiKey: string; name?: string; protocol?: 'deepseek' })
+  if (!target || target.openAI) return invalidInput('Invalid provider model configuration')
+  return {
+    kind: 'anthropic',
+    url: target.url,
+    name: target.name,
+    apiKey: value.apiKey,
+    maxTokens: DEFAULT_PROVIDER_MAX_TOKENS,
+  }
+}
+
+function providerFor(value: unknown): ProviderConfig {
+  if (typeof value === 'string') return providerFromModel(parseModelShorthand(value))
+  return providerFromModel(value)
+}
+
+function requireProviderKey(provider: ProviderConfig) {
+  if (provider.kind === 'anthropic' && !provider.apiKey?.trim()) throw new AppError('NOT_CONFIGURED')
+}
+
+function anthropicUsage(raw: unknown): ModelUsage | undefined {
+  if (raw === undefined || raw === null) return undefined
+  if (!isPlainObject(raw)) return providerInvalid()
+  const input = tokenCount(raw.input_tokens)
+  const output = tokenCount(raw.output_tokens)
+  if (input === undefined || output === undefined) return providerInvalid()
+  const readRaw = raw.cache_read_input_tokens
+  const writeRaw = raw.cache_creation_input_tokens
+  if (readRaw !== undefined && tokenCount(readRaw) === undefined) return providerInvalid()
+  if (writeRaw !== undefined && tokenCount(writeRaw) === undefined) return providerInvalid()
+  // Anthropic reports uncached input separately; inputTokens always includes cache reads and writes.
+  const cacheReadTokens = readRaw === undefined ? null : (readRaw as number)
+  const inputTokens = input + (cacheReadTokens ?? 0) + (writeRaw === undefined ? 0 : (writeRaw as number))
+  if (!Number.isSafeInteger(inputTokens)) return providerInvalid()
+  return countUsage(inputTokens, output, cacheReadTokens)
+}
+
+function anthropicResult(data: unknown): HostStepResult {
+  if (!isPlainObject(data)) return providerInvalid()
+  const usage = anthropicUsage(data.usage)
+  if (!Array.isArray(data.content)) return providerInvalid()
+  const texts: string[] = []
+  for (const block of data.content) {
+    if (!isPlainObject(block)) return providerInvalid()
+    if (block.type === 'text') {
+      if (typeof block.text !== 'string') return providerInvalid()
+      texts.push(block.text)
+      continue
+    }
+    if (block.type !== 'tool_use') continue
+    const { name } = block
+    if (typeof name !== 'string' || !name.trim()) return providerInvalid()
+    const input = block.input === undefined ? {} : block.input
+    if (!isPlainObject(input) || !jsonSafe(input)) return providerInvalid()
+    return withUsage({ tool: name, args: JSON.parse(JSON.stringify(input)) as Record<string, unknown> }, usage)
+  }
+  const text = texts.join('')
+  if (!text.trim()) return providerInvalid()
+  return withUsage({ text }, usage)
+}
+
+function openAiUsage(raw: unknown): ModelUsage | undefined {
+  if (raw === undefined || raw === null) return undefined
+  if (!isPlainObject(raw)) return providerInvalid()
+  const input = tokenCount(raw.prompt_tokens)
+  const output = tokenCount(raw.completion_tokens)
+  if (input === undefined || output === undefined) return providerInvalid()
+  if (raw.total_tokens !== undefined) {
+    const total = tokenCount(raw.total_tokens)
+    if (total === undefined || total !== input + output) return providerInvalid()
+  }
+  let cacheReadTokens: number | null = null
+  const details = raw.prompt_tokens_details
+  if (details !== undefined && details !== null) {
+    if (!isPlainObject(details)) return providerInvalid()
+    if (details.cached_tokens !== undefined) {
+      const cached = tokenCount(details.cached_tokens)
+      if (cached === undefined || cached > input) return providerInvalid()
+      cacheReadTokens = cached
+    }
+  }
+  return countUsage(input, output, cacheReadTokens)
+}
+
+function openAiResult(data: unknown): HostStepResult {
+  if (!isPlainObject(data)) return providerInvalid()
+  const usage = openAiUsage(data.usage)
+  const choices = data.choices
+  if (!Array.isArray(choices) || choices.length === 0) return providerInvalid()
+  const choice = choices[0]
+  if (!isPlainObject(choice) || !isPlainObject(choice.message)) return providerInvalid()
+  const { message } = choice
+  if (message.tool_calls !== undefined && message.tool_calls !== null) {
+    if (!Array.isArray(message.tool_calls)) return providerInvalid()
+    if (message.tool_calls.length) {
+      const call = message.tool_calls[0]
+      if (!isPlainObject(call) || !isPlainObject(call.function)) return providerInvalid()
+      const { name, arguments: rawArgs } = call.function
+      if (typeof name !== 'string' || !name.trim()) return providerInvalid()
+      let args: unknown
+      if (typeof rawArgs === 'string') {
+        try {
+          args = JSON.parse(rawArgs)
+        } catch {
+          return providerInvalid()
+        }
+      } else args = rawArgs
+      if (!isPlainObject(args) || !jsonSafe(args)) return providerInvalid()
+      return withUsage({ tool: name, args: JSON.parse(JSON.stringify(args)) as Record<string, unknown> }, usage)
+    }
+  }
+  if (typeof message.content === 'string' && message.content.trim())
+    return withUsage({ text: message.content }, usage)
+  return providerInvalid()
+}
+
+async function readBoundedBody(response: Response, signal: AbortSignal): Promise<string> {
+  const body = response.body
+  if (!body) return providerInvalid()
+  const reader = body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (signal.aborted) throw new AppError('ABORTED')
+      if (done) break
+      if (!value) continue
+      size += value.byteLength
+      if (size > MAX_RESPONSE_BYTES) {
+        await reader.cancel().catch(() => {})
+        return providerInvalid()
+      }
+      chunks.push(value)
+    }
+  } catch (error) {
+    if (error instanceof AppError) throw error
+    if (signal.aborted) throw new AppError('ABORTED')
+    return providerUnavailable()
+  }
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks))
+  } catch {
+    return providerInvalid()
+  }
+}
+
+/**
+ * Turn one host-model step into one provider request. Only outputs (text or
+ * tool name/args plus usage) are returned; requests and credentials never enter
+ * the cassette or error messages.
+ */
+function providerStep(provider: ProviderConfig): HostStep {
+  return async (request: HostStepRequest): Promise<HostStepResult> => {
+    const signal = request.signal ?? new AbortController().signal
+    if (signal.aborted) throw new AppError('ABORTED')
+    if (provider.kind === 'anthropic' && !provider.apiKey?.trim()) throw new AppError('NOT_CONFIGURED')
+    const maxTokens = request.maxTokens ?? provider.maxTokens
+    const headers: Record<string, string> = {
+      'content-type': 'application/json',
+      accept: 'application/json',
+    }
+    let body: Record<string, unknown>
+    if (provider.kind === 'anthropic') {
+      headers['x-api-key'] = provider.apiKey!
+      headers['anthropic-version'] = '2023-06-01'
+      const messages: Record<string, unknown>[] = [{ role: 'user', content: request.input }]
+      for (const [index, result] of request.results.entries()) {
+        const id = 'toolu_' + index
+        messages.push({
+          role: 'assistant',
+          content: [{ type: 'tool_use', id, name: result.tool, input: result.args }],
+        })
+        messages.push({
+          role: 'user',
+          content: [{ type: 'tool_result', tool_use_id: id, content: result.result }],
+        })
+      }
+      body = {
+        model: provider.name,
+        max_tokens: maxTokens,
+        messages,
+        ...(request.tools.length && {
+          tools: request.tools.map(tool => ({
+            name: tool.name,
+            description: tool.description,
+            input_schema: providerToolSchema(tool.parameters),
+          })),
+        }),
+      }
+    } else {
+      if (provider.apiKey) headers.authorization = 'Bearer ' + provider.apiKey
+      const messages: Record<string, unknown>[] = [{ role: 'user', content: request.input }]
+      for (const [index, result] of request.results.entries()) {
+        const id = 'call_' + index
+        messages.push({
+          role: 'assistant',
+          content: null,
+          tool_calls: [{
+            id,
+            type: 'function',
+            function: { name: result.tool, arguments: JSON.stringify(result.args) },
+          }],
+        })
+        messages.push({ role: 'tool', tool_call_id: id, content: result.result })
+      }
+      body = {
+        model: provider.name,
+        messages,
+        ...(request.tools.length && {
+          tools: request.tools.map(tool => ({
+            type: 'function',
+            function: {
+              name: tool.name,
+              description: tool.description,
+              parameters: providerToolSchema(tool.parameters),
+            },
+          })),
+        }),
+        max_tokens: maxTokens,
+      }
+    }
+    let response: Response
+    try {
+      response = await fetch(provider.url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body),
+        signal,
+        redirect: 'error',
+      })
+    } catch {
+      if (signal?.aborted) throw new AppError('ABORTED')
+      return providerUnavailable()
+    }
+    if (signal?.aborted) {
+      await response.body?.cancel().catch(() => {})
+      throw new AppError('ABORTED')
+    }
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {})
+      return providerUnavailable()
+    }
+    const text = await readBoundedBody(response, signal)
+    if (signal.aborted) throw new AppError('ABORTED')
+    let data: unknown
+    try {
+      data = JSON.parse(text)
+    } catch {
+      return providerInvalid()
+    }
+    return provider.kind === 'anthropic' ? anthropicResult(data) : openAiResult(data)
+  }
+}
+
+function parseOptions(input: unknown): {
+  mode: CassetteMode
+  upstream?: HostStep
+  requireKey?: () => void
+} {
   if (input === undefined) return { mode: 'replay' }
   if (!isPlainObject(input)) return invalidInput('Cassette options accept only mode and upstream')
   if (Reflect.ownKeys(input).some(key => key !== 'mode' && key !== 'upstream'))
@@ -86,15 +482,25 @@ function parseOptions(input: unknown): { mode: CassetteMode; upstream?: HostStep
   if (mode !== 'replay' && mode !== 'record' && mode !== 'auto')
     return invalidInput('Cassette mode must be replay, record or auto')
   let upstream: HostStep | undefined
+  let requireKey: (() => void) | undefined
   if (input.upstream !== undefined) {
-    if (typeof input.upstream === 'function') upstream = input.upstream as HostStep
-    else {
-      const host = parseHostModel(input.upstream)
-      if (!host) return invalidInput('Cassette upstream must be a host model or step function')
-      upstream = host.step
+    const value = input.upstream
+    if (typeof value === 'function') upstream = value as HostStep
+    else if (typeof value === 'string') {
+      const provider = providerFor(value)
+      upstream = providerStep(provider)
+      requireKey = () => requireProviderKey(provider)
+    } else {
+      const host = parseHostModel(value)
+      if (host) upstream = host.step
+      else {
+        const provider = providerFor(value)
+        upstream = providerStep(provider)
+        requireKey = () => requireProviderKey(provider)
+      }
     }
   }
-  return upstream ? { mode, upstream } : { mode }
+  return upstream ? { mode, upstream, ...(requireKey && { requireKey }) } : { mode }
 }
 
 /** Copy bounded JSON data; reject anything JSON cannot round-trip exactly. */
@@ -250,22 +656,30 @@ async function persist(path: string, steps: StoredStep[]) {
  * environment values. Replay does not match requests: changing prompts, tools
  * or authorization rules still replays the recorded steps, so assert on the
  * host receipts (see `expectToolCall`).
+ *
+ * A real provider may be recorded through `upstream`: `'deepseek'` /
+ * `'deepseek-<name>'` (reads `DEEPSEEK_API_KEY`; the key is never stored) or a
+ * non-host provider `Model` (DeepSeek config or an OpenAI-compatible endpoint).
+ * Provider calls go through the host runner, so DSH plugins are unavailable
+ * while recording; replay stays offline and keyless.
  */
 export function cassetteModel(file: string | URL, input?: CassetteModelOptions): HostModel {
   const path = cassettePath(file)
-  const { mode, upstream } = parseOptions(input)
+  const { mode, upstream, requireKey } = parseOptions(input)
   let steps: StoredStep[] = []
   let recording = false
   let cursor = 0
 
   if (mode === 'record') {
     if (!upstream) return invalidInput('Cassette mode "record" requires an upstream host model or step function')
+    requireKey?.()
     recording = true
   } else if (mode === 'replay') {
     steps = load(path)
   } else if (inspect(path) === 'file') {
     steps = load(path)
   } else if (upstream) {
+    requireKey?.()
     recording = true
   } else {
     throw new AppError(
@@ -309,8 +723,8 @@ export function replayModel(file: string | URL): HostModel {
   return cassetteModel(file, { mode: 'replay' })
 }
 
-/** Record a cassette from a host model or step function, replacing any existing file. */
-export function recordModel(file: string | URL, upstream: HostModel | HostStep): HostModel {
+/** Record a cassette from a host model/step or provider model, replacing any existing file. */
+export function recordModel(file: string | URL, upstream: CassetteUpstream): HostModel {
   return cassetteModel(file, { mode: 'record', upstream })
 }
 

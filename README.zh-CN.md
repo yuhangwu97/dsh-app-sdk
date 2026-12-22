@@ -10,14 +10,14 @@
 
 **DSH App SDK** 是构建在 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 之上的开源**企业 AI Agent 应用 SDK**。它把模型编排、知识检索、持久会话、六类企业业务连接器、OpenAPI 工具与界面生成、React / Vue 组件、多级人工审批和生产可观测性统一在一套强类型 API 中。
 
-- **一个组合式 API，多种交付方式**：`createApp()` 组合知识、记忆、工具、领域预设与审批，同一实例支持进程内 `run()`、Zod 结构化 `generate()`、实时 `stream()`、HTTP/SSE `app.handler` 以及本机 `dsh-app dev` 调试器。
-- **多语言与离线验证**：TypeScript、Go 1.22+、Python 3.10+ 均支持进程内直接调用和组合应用 HTTP/SSE 网关；`scripted()` 与 cassette 测试工具可离线跑通应用流程。
+- **一个组合式 API，多种交付方式**：`createApp()` 组合知识、记忆、工具、领域预设与审批，同一实例支持进程内 `run()`、Zod 结构化 `generate()`、实时 `stream()`、HTTP/SSE `app.handler` 以及本机 `dsh-app dev` 调试器（传入本地模块时热重载入口模块的默认导出目标）。
+- **多语言与离线验证**：TypeScript、Go 1.22+、Python 3.10+ 均支持进程内直接调用和组合应用 HTTP/SSE 网关；`scripted()` 与 cassette 测试工具可离线跑通应用流程，cassette 也可用真实 DeepSeek/OpenAI 兼容模型录制一次后离线回放。
 - **生产级编排与可靠性**：`workflow()` / `workflow({ durable })` 流式工作流、低层 `durableWorkflow` 与 `dag`、多 Agent 团队、可恢复任务、条件工具审批（`approval.required` 谓词，低于阈值直接执行并使用确定性幂等键）、基于 CAS 检查点和回执对账的人工审批，以及多租户隔离、宿主持有凭据、预算/配额、审计和 OpenTelemetry / Prometheus 可观测性。
 
 ### 版本状态
 
 - **当前版本为 `0.12.0`，已发布到 npm**：`@yuhangwu97/dsh-app-sdk`、`@yuhangwu97/dsh-app-studio`、`@yuhangwu97/dsh-app-plugin-kit` 与 `@yuhangwu97/dsh-app-client` 四个包均为 `0.12.0`，随 `latest` 标签发布并带 SLSA provenance。
-- `0.12.0` 保留了单 Agent、应用、知识与网关 API，并带来：Studio 与 plugin-kit 拆分、18 个根运行时导出（17 个 `exports` 条目）、异步统一 `createApp` 与位置参数 `app.generate`、`workflow({ durable })`、条件工具审批、`DshError`、`dsh.extensions.json` 与 `dsh-app add|test|migrate`、离线测试工具、Node.js 22 宿主支持，以及精简后的核心 npm 包。
+- `0.12.0` 保留了单 Agent、应用、知识与网关 API，并带来：Studio 与 plugin-kit 拆分、18 个根运行时导出（`package.json` 共 60 个 `exports` 条目：根入口 + 14 个子路径 + `./package.json` + 44 个白名单 `./internal/<path>.js` 桥接）、异步统一 `createApp` 与位置参数 `app.generate`、`workflow({ durable })`、条件工具审批、`DshError`、`dsh.extensions.json` 与 `dsh-app add|test|migrate`、离线测试工具、Node.js 22 宿主支持，以及精简后的核心 npm 包。
 - `0.11.0` 及更早版本的根入口更大、Studio 内置在核心包中、浏览器客户端以 Release 归档分发；升级见[迁移指南](docs/migration-0.12-to-1.0.md)（运行 `dsh-app migrate [dir] [--write] [--await]`）。
 
 ### 四个包
@@ -25,7 +25,7 @@
 | 包 | 内容 | 安装（npm `0.12.0`） |
 | --- | --- | --- |
 | `@yuhangwu97/dsh-app-sdk`（核心） | Agent 运行时、工具、组合应用、知识、审批、网关 API、插件目录/安装/调用、试点、本地调试器、`dsh-app` CLI。npm 包仅含 `dist`、`examples/templates`、`examples/plugins.json`、`examples/community-plugins.json`、`examples/dsh-plugins.json`、`examples/course.mjs`、`skills/dsh-app-sdk/SKILL.md`、`README.md`、`LICENSE`、`llms.txt`；文档、apps 与其他示例留在仓库和官网。 | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0` |
-| `@yuhangwu97/dsh-app-studio`（Studio） | 管理控制台、租户/发布服务、连接器设计、模型网关/账本、队列/定时任务/Webhook、企业与生产验收器、员工工作台。发布包含 `dist`、`console`、`enterprise-web`、`README.md`、`LICENSE`。 | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-studio@0.12.0` |
+| `@yuhangwu97/dsh-app-studio`（Studio） | 管理控制台、租户/发布服务、连接器设计、模型网关/账本、队列/定时任务/Webhook、企业与生产验收器、员工工作台。工作台不再深层导入 DSH 客户端 UI 源码，改用本地适配的 MIT 片段并提供 `enterprise-web/THIRD_PARTY_NOTICES.md`。发布包含 `dist`、`console`、`enterprise-web`、`README.md`、`LICENSE`。 | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-studio@0.12.0` |
 | `@yuhangwu97/dsh-app-plugin-kit`（plugin-kit） | 面向插件作者与 CI 的 `dsh-plugin` CLI 与编程 API：`test`（清单或已安装 profile 校验）、`report`（JSON/Markdown）、`badge`（SVG）、`matrix`（跨 DSH × SDK 版本的自包含 HTML 矩阵）。发布包含 `dist`、`README.md`、`LICENSE`。 | `npm install --save-dev --save-exact --ignore-scripts @yuhangwu97/dsh-app-plugin-kit@0.12.0` |
 | `@yuhangwu97/dsh-app-client`（独立浏览器客户端） | 零运行时依赖的 Fetch/SSE 客户端与 React、Vue、Vercel AI SDK 适配器；同时由 `@yuhangwu97/dsh-app-sdk/client` 与 `/vercel` 再导出。`clients/browser/` 作为独立包发布（`0.12.0` 起发布到 npm，并提供 GitHub Release tarball）。 | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-client@0.12.0` |
 
@@ -194,12 +194,12 @@ SDK 失败统一为 `DshError`（`AppError` 是它的别名）：带稳定 `code
 
 | 导出 | 用途 |
 | --- | --- |
-| `cassetteModel(file, options?)` | 记录或回放宿主模型步骤；默认 `mode: 'replay'`，`{ mode: 'record', upstream }` 录制，`'auto'` 已有则回放否则录制 |
-| `recordModel(file, upstream)` / `replayModel(file)` | 录制 / 回放的快捷方式（等价于对应 `cassetteModel` 模式） |
+| `cassetteModel(file, options?)` | 记录或回放模型步骤（宿主模型/步骤或真实 DeepSeek/OpenAI 兼容模型）；默认 `mode: 'replay'`，`{ mode: 'record', upstream }` 录制，`'auto'` 已有则回放否则录制；`upstream` 可为宿主模型/步骤、`'deepseek'`/`'deepseek-<name>'`（读取 `DEEPSEEK_API_KEY`）或 OpenAI 兼容的 `{ protocol: 'openai', baseURL, name, apiKey? }` 模型 |
+| `recordModel(file, upstream)` / `replayModel(file)` | 录制 / 回放的快捷方式（等价于对应 `cassetteModel` 模式）；用真实模型录制一次后可用 `replayModel` 离线、无密钥回放 |
 | `expectToolCall(name)` | 断言已完成运行的宿主回执包含指定工具；缺少时抛 `MISSING_RECEIPT` |
 | `scripted(...steps)` / `frames` | 确定性脚本模型与 SSE 帧辅助 |
 
-Cassette 仅保存模型输出（`{ version: 1, steps: [...] }`，最大 1 MiB），回放按顺序匹配、不重查提示词或工具，因此请用 `expectToolCall` 断言回执。`dsh-app test [pattern] [--json]` 发现并运行 `**/*.agent.test.{mjs,js,ts}`，stdout 输出单个 JSON 结果 `{ ok, files, pattern?, hint? }`，测试输出走 stderr。详见[离线测试](docs/testing.md)。
+Cassette 是宿主模型（`protocol: 'host'`）：仅支持宿主模式 Agent，不能配合 DSH 插件；只保存模型输出（`{ version: 1, steps: [...] }`，1–10,000 步，最大 1 MiB），回放按顺序匹配、不重查提示词或工具，因此请用 `expectToolCall` 断言回执。录制错误：无效/脚本/未知 `upstream` 为 `INVALID_INPUT`，缺少 DeepSeek 密钥为 `NOT_CONFIGURED`，取消为 `ABORTED`，供应商/网络失败为 `MODEL_UNAVAILABLE`，响应格式错误为 `INVALID_OUTPUT`。`dsh-app test [pattern] [--json]` 发现并运行 `**/*.agent.test.{mjs,js,ts}`，stdout 输出单个 JSON 结果 `{ ok, files, pattern?, hint? }`，测试输出走 stderr。详见[离线测试](docs/testing.md)。
 
 ```js
 import { createAgent } from '@yuhangwu97/dsh-app-sdk'
@@ -246,7 +246,7 @@ expectToolCall('lookup_order')(result)
 | 命令 | 说明 |
 | --- | --- |
 | `dsh-app doctor [--json]` | 检查环境；无需可选 DSH 即可运行，输出 `nodeMinimum`、`dshNodeMinimum`、`nodeSupportsDsh`、`warnings` 及 `dshInstalled`/`client`/`runtime`/`profile` |
-| `dsh-app dev [./debug.mjs]` | 本机环回调试器 |
+| `dsh-app dev [./debug.mjs]` | 本机环回调试器；传入本地入口模块时监视并热重载其默认导出目标（同一 origin/令牌；stderr 输出重载/失败提示；失败保留旧目标；仅入口模块重载；离线模式不变） |
 | `dsh-app add plugin <包[@版本]\|github:owner/repo> --dry-run\|--trust` | 解析并预览/安装固定版本社区插件并探测工具 |
 | `dsh-app add skill <路径>` / `add mcp <url\|command> [--id] [--tools]` | 校验并原子更新 `dsh.extensions.json` |
 | `dsh-app test [pattern] [--json]` | 发现并运行 `**/*.agent.test.{mjs,js,ts}` |
@@ -263,11 +263,11 @@ expectToolCall('lookup_order')(result)
 - **核心层（受信宿主运行时与多租户网关）**：持有 OIDC/目录身份校验、配额、预算、HMAC 审计、`createApp`/预设/会话/多级审批/任务 workers，并通过临时 `127.0.0.1` 回环代理隔离零凭据的 DSH 子进程。
 - **资产层**：HR/ERP/WMS 连接器（`defineConnector`/`openapi()`）、PostgreSQL `FORCE RLS` + `pgvector`、Dify/RAGFlow、DeepSeek/OpenAI 兼容/vLLM/Ollama 模型、MCP、Agent Skills 与 DSH 插件。
 
-核心 `src/` 按 **5 层单向依赖**组织：**180 个源文件、825 条内部导入、0 跨层违规、0 循环依赖**（`npm run check:layers` 在 CI 强制）。`studio/`（`@yuhangwu97/dsh-app-studio`，70 个源文件）与 `plugin-kit/`（`@yuhangwu97/dsh-app-plugin-kit`，4 个源文件）是仓库内的兄弟包，不在层守卫扫描范围内：Studio 仅通过 `@yuhangwu97/dsh-app-sdk/internal/*.js` 桥接使用核心，plugin-kit 仅使用核心公开入口与 `/tooling` 导出；核心 `src/` 不静态导入两个兄弟包（CLI 对 Studio 使用动态加载）。`@deepseek-ai/*` 裸导入只允许出现在 `src/runtime/dsh-adapter/**` 与 `src/native.ts`。
+核心 `src/` 按 **5 层单向依赖**组织：**180 个源文件、825 条内部导入、0 跨层违规、0 循环依赖**（`npm run check:layers` 在 CI 强制）。`studio/`（`@yuhangwu97/dsh-app-studio`，70 个源文件）与 `plugin-kit/`（`@yuhangwu97/dsh-app-plugin-kit`，4 个源文件）是仓库内的兄弟包，不在层守卫扫描范围内：Studio 仅通过白名单内的 44 个 `@yuhangwu97/dsh-app-sdk/internal/<path>.js` 桥接使用核心（无通配符），plugin-kit 仅使用核心公开入口与 `/tooling` 导出；核心 `src/` 不静态导入两个兄弟包（CLI 对 Studio 使用动态加载）。`@deepseek-ai/*` 裸导入只允许出现在 `src/runtime/dsh-adapter/**` 与 `src/native.ts`。
 
 **根入口恰好 18 个运行时导出**（另有精选类型）：`AppError`、`askKnowledge`、`createAgent`、`createAgentTeam`、`createApp`、`createMemory`、`DshError`、`identity`、`loadDshPlugin`、`loadExtensions`、`loadSkill`、`markdownKnowledge`、`mcpTool`、`memoryCheckpointStore`、`textKnowledge`、`tool`、`workflow`、`z`。`AppError` 是 `DshError` 的别名。其余符号都在子路径或 Studio/plugin-kit 包中。
 
-`package.json` 的 `exports` 共 17 个条目：根入口、14 个核心子路径 barrel、`./package.json`，以及**仅供兄弟包使用、非公开 API** 的 `./internal/*.js` 桥接。
+`package.json` 的 `exports` 共 60 个条目：根入口、14 个核心子路径 barrel、`./package.json`，以及**仅供 Studio 编译产物使用、显式列出 44 个、非公开 API** 的 `./internal/<path>.js` 白名单（不再有 `./internal/*.js` 通配符，任意内部路径不可达）。
 
 | 子路径 / 入口 | 层级或包 | 典型内容 |
 | --- | --- | --- |
@@ -284,7 +284,7 @@ expectToolCall('lookup_order')(result)
 | `/gateway` | L3 | 多租户网关、`createHttpHandler`、`oauthIntrospection`、`/healthz` `/readyz` `/metrics`、审批收件箱/任务/会话 |
 | `/tooling` | L4 | 插件目录/搜索/安装/调用/批量、插件校验与报告（`verifyPluginManifest`、`pluginReport`、`pluginReportMarkdown`、`pluginEnvironment` 等）、试点、本地调试器、`add`/`migrate` 命令 |
 | `/testing` · `/native` | 专用入口 | 离线测试工具（`scripted`、`cassetteModel`、`recordModel`、`replayModel`、`expectToolCall`、`frames`）/ 上游原生 DSH 再导出 |
-| `./internal/*.js` · `./package.json` | 兄弟包桥接 / 元数据 | `internal` 仅供 Studio 编译后导入使用，**不是公开 API**；`package.json` 可供工具读取版本 |
+| `./internal/<path>.js`（44 个白名单条目）· `./package.json` | 兄弟包桥接 / 元数据 | `internal` 仅供 Studio 编译后导入使用，**不是公开 API**；白名单之外不再可导出；`package.json` 可供工具读取版本 |
 
 详见 [架构与 ADR](docs/architecture.md)（含中文概览）· [可观测性与健康探针](docs/observability.md) · [贡献指南](CONTRIBUTING.md)。
 

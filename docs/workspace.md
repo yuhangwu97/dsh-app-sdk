@@ -51,7 +51,7 @@ npm install --prefix web --ignore-scripts
 npm run build --prefix web
 ```
 
-Restart Node.js and refresh the browser. Connect, start a new conversation (**新建对话**) and check the two cards, their icons and the returned passages. The server reads static assets at startup. A rebuild overwrites direct edits to `workbench.js` and `workbench.css`. Retain `web/NOTICE.txt` when redistributing.
+Restart Node.js and refresh the browser. Connect, start a new conversation (**新建对话**) and check the two cards, their icons and the returned passages. The server reads static assets at startup. A rebuild overwrites direct edits to `workbench.js` and `workbench.css`. Retain `enterprise-web/NOTICE.txt` and `enterprise-web/THIRD_PARTY_NOTICES.md` (plus the attribution header comments on locally adapted `AppFrame.tsx`, `DocumentTitle.tsx`, `columns.ts`, `control-row-layout.ts` and `message-clock.ts`) when redistributing.
 
 ## Choose a model and business tools
 

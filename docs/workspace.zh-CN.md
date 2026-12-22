@@ -51,7 +51,7 @@ npm install --prefix web --ignore-scripts
 npm run build --prefix web
 ```
 
-重启 Node.js 服务并刷新，连接后选择 **新建对话**，确认两张卡片的图标、提示及检索结果。服务启动时会把静态文件读入内存。直接编辑生成的 `workbench.js` 和 `workbench.css` 会在下次构建时丢失修改。再分发时保留 `web/NOTICE.txt`。
+重启 Node.js 服务并刷新，连接后选择 **新建对话**，确认两张卡片的图标、提示及检索结果。服务启动时会把静态文件读入内存。直接编辑生成的 `workbench.js` 和 `workbench.css` 会在下次构建时丢失修改。再分发时保留 `enterprise-web/NOTICE.txt` 与 `enterprise-web/THIRD_PARTY_NOTICES.md`（以及本地适配文件 `AppFrame.tsx`、`DocumentTitle.tsx`、`columns.ts`、`control-row-layout.ts`、`message-clock.ts` 中的归属头注释）。
 
 ## 选择模型和业务工具
 

@@ -25,7 +25,7 @@ Runnable examples for DSH App SDK, grouped by what they demonstrate. Every examp
 | [`support.mjs`](support.mjs) | `createAgent` with a lookup tool, knowledge retrieval, a workflow and the pinned calculator and clock plugins. | `node examples/support.mjs` | No |
 | [`stream.mjs`](stream.mjs) | Streaming text from a composed app; offline by default. | `node examples/stream.mjs` | No; live with `USE_DEEPSEEK=1` and `DEEPSEEK_API_KEY` |
 | [`workflow.mjs`](workflow.mjs) | Named `workflow()` steps (validate → parallel reads → branch) with a read-only delivery estimate. | `node examples/workflow.mjs` | No |
-| [`debug.mjs`](debug.mjs) | App module passed to the local debugger (`dsh-app dev ./examples/debug.mjs`). | `npx --no-install dsh-app dev ./examples/debug.mjs` after building | No |
+| [`debug.mjs`](debug.mjs) | App module passed to the local debugger (`dsh-app dev ./examples/debug.mjs`); the entry module is watched and hot-reloaded in place. | `npx --no-install dsh-app dev ./examples/debug.mjs` after building | No |
 
 ## DSH plugins & extensions
 

@@ -1,6 +1,6 @@
 当 TypeScript SDK 从一个 `createAgent` 封装长到 180 个核心模块（0.12.0 起控制台与企业验收另拆为兄弟包 `studio/`，插件作者/CI 工具另拆为兄弟包 `plugin-kit/`），横跨子进程桥接、知识检索、PostgreSQL 行级安全、企业连接器、多租户网关与 CLI 工具时，扁平的 `src/` 目录几乎必然演变成循环依赖网。TypeScript 编译器默认放行模块环，直到打包器产物异常、初始化顺序踩空，或者安全评审无法证明底层代码没有间接拉入 HTTP 网关与测试工具，问题才会集中爆发。
 
-本文复盘 `dsh-app-sdk` 如何将 180 个核心源码文件重构为 5 层严格单向架构，并用一个零外部依赖的静态守卫脚本在 CI 中锁死 **0 循环依赖、0 跨层违规**；0.12.0 拆分到兄弟包 `studio/` 的 Studio 代码通过 `@yuhangwu97/dsh-app-sdk/internal/*.js` 单向使用核心，不在该守卫扫描范围内；兄弟包 `plugin-kit/`（`@yuhangwu97/dsh-app-plugin-kit`，4 个源文件）同样在守卫之外，仅使用核心公开入口与 `/tooling` 的插件校验/报告辅助函数。完整设计记录见[架构与决策文档](../../docs/architecture.md)。
+本文复盘 `dsh-app-sdk` 如何将 180 个核心源码文件重构为 5 层严格单向架构，并用一个零外部依赖的静态守卫脚本在 CI 中锁死 **0 循环依赖、0 跨层违规**；0.12.0 拆分到兄弟包 `studio/` 的 Studio 代码通过白名单内 44 个 `@yuhangwu97/dsh-app-sdk/internal/<path>.js` 条目（无通配符）单向使用核心，不在该守卫扫描范围内；兄弟包 `plugin-kit/`（`@yuhangwu97/dsh-app-plugin-kit`，4 个源文件）同样在守卫之外，仅使用核心公开入口与 `/tooling` 的插件校验/报告辅助函数。完整设计记录见[架构与决策文档](../../docs/architecture.md)。
 
 ## 扁平 `src/` 目录里真实长出的三类坏依赖
 
@@ -45,7 +45,7 @@ Root Entrypoints (禁止被内部导入): src/index.ts | src/testing.ts | src/na
 | L3a `governance` | `src/governance/**` | 17 | L0–L2、`governance`（严禁导入 `gateway`） |
 | L3b `gateway` | `src/gateway/**` | 36 | L0–L2、`governance`、`gateway` |
 | L4 `tooling` | `src/tooling/**`（含插件校验/报告引擎 `plugins/verify.ts`） | 30 | L0–L4 全部业务层 |
-| 兄弟包 `studio/`（不在守卫内） | `studio/**`（70 个源文件，独立包） | 70 | 通过 `@yuhangwu97/dsh-app-sdk/internal/*.js` 单向使用核心；核心 `src/` 不得静态导入 `studio/**` |
+| 兄弟包 `studio/`（不在守卫内） | `studio/**`（70 个源文件，独立包） | 70 | 通过白名单内 44 个 `@yuhangwu97/dsh-app-sdk/internal/<path>.js` 条目单向使用核心；核心 `src/` 不得静态导入 `studio/**` |
 | 兄弟包 `plugin-kit/`（不在守卫内） | `plugin-kit/**`（4 个源文件，独立包） | 4 | 通过核心公开入口与 `/tooling` 插件校验/报告辅助函数使用核心；核心 `src/` 不得导入 `plugin-kit/**` |
 
 除层间矩阵外，守卫还锁死了两条**层内隔离规则**与两条**边界规则**：
@@ -119,7 +119,7 @@ export function getSyncMetadata(index: Knowledge): SyncMetadataReader | undefine
 
 ### 5. 与分层一一对应的 `package.json` 子路径导出
 
-分层理顺后，[`package.json`](../../package.json) 的 `exports` 字段按层开放子路径入口（根入口 + 14 个子路径 barrel），业务方无需为了用单个能力把整套控制台和 CLI 拖进依赖图。根入口仅保留 1.0 的 18 个精选运行时符号（含 `DshError`），其余核心符号通过对应子路径导入。核心还导出 `./package.json` 与仅限兄弟包使用的 `./internal/*.js` 桥接（非公开 API）；Studio 是独立的 `@yuhangwu97/dsh-app-studio` 包，拥有自己的根导出：
+分层理顺后，[`package.json`](../../package.json) 的 `exports` 字段按层开放子路径入口（根入口 + 14 个子路径 barrel），业务方无需为了用单个能力把整套控制台和 CLI 拖进依赖图。根入口仅保留 1.0 的 18 个精选运行时符号（含 `DshError`），其余核心符号通过对应子路径导入。核心还导出 `./package.json` 与仅限兄弟包使用的 44 个 `./internal/<path>.js` 白名单条目（`exports` 共 60 个条目 = 根入口 + 14 个子路径 + `./package.json` + 44 个 internal；无通配符，非公开 API）；Studio 是独立的 `@yuhangwu97/dsh-app-studio` 包，拥有自己的根导出。下方块列出 16 个公开条目与一个代表性的 internal 白名单条目（其余 43 个 `./internal/<path>.js` 条目形式相同；不存在 `./internal/*` 通配符）：
 
 ```json
 {
@@ -139,7 +139,7 @@ export function getSyncMetadata(index: Knowledge): SyncMetadataReader | undefine
     "./gateway": { "types": "./dist/gateway/index.d.ts", "import": "./dist/gateway/index.js" },
     "./postgres": { "types": "./dist/knowledge/adapters/postgres.d.ts", "import": "./dist/knowledge/adapters/postgres.js" },
     "./tooling": { "types": "./dist/tooling/index.d.ts", "import": "./dist/tooling/index.js" },
-    "./internal/*.js": { "types": "./dist/*.d.ts", "import": "./dist/*.js" },
+    "./internal/contracts/errors.js": { "types": "./dist/contracts/errors.d.ts", "import": "./dist/contracts/errors.js" },
     "./package.json": "./package.json"
   }
 }

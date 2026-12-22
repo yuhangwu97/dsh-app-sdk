@@ -1,6 +1,8 @@
 DSH App SDK enterprise workbench
 Adapted from DeepSeek Harness 0.2.2-rc.5 · https://github.com/deepseek-ai/deepseek-harness
 UI layout (AppFrame), chat (message clock), conversation (HeroShell and control row).
+The local adapted copies, their upstream files and the MIT license text are listed
+in THIRD_PARTY_NOTICES.md.
 This independent SDK replaces the desktop runtime with a scoped HTTP gateway.
 
 MIT License

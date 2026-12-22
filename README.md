@@ -20,7 +20,7 @@
 
 ## Create an agent in five lines
 
-`createAgent` is the Layer 1 API: host-owned instructions and tools, one model, no gateway. The SDK core supports **Node.js 22+**; the DSH-backed runtime used by `createAgent` with `scripted`/DeepSeek models and DSH plugins requires **Node.js 24.9+** (recommended). The example needs `DEEPSEEK_API_KEY` on the server.
+`createAgent` is the Layer 1 API: host-owned instructions and tools, one model, no gateway.
 
 ```js
 import { createAgent, tool, z } from '@yuhangwu97/dsh-app-sdk'
@@ -30,14 +30,16 @@ const result = await agent.run('Has order A41 shipped?')
 console.log(result.text, result.receipts) // shipped [ 'lookup_order' ]
 ```
 
-`run()` uses the local principal `{ tenant: 'local', user: 'local' }`. In a service, pass the verified session as the second argument (`agent.run(input, who)`) and check it in `authorize`. `instructions`, the `'deepseek'` model shorthand, optional `who`, `agent.stream()` and `agent.generate(input, { output })` are available in `0.12.0`. Upgrading from `0.11.0` or `0.12.0`? See the [migration guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/migration-0.12-to-1.0.md) and the [Node.js guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/node-api.md).
+`run()` uses the local principal `{ tenant: 'local', user: 'local' }`; in a service pass the verified session as the second argument (`agent.run(input, who)`) and check it in `authorize`. The core SDK supports **Node.js 22+**; `scripted`/DeepSeek models and DSH plugins need **Node.js 24.9+** (recommended) and `DEEPSEEK_API_KEY` on the server. Upgrading from `0.11.0` or `0.12.0`? Run `dsh-app migrate`; see the [migration guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/migration-0.12-to-1.0.md) and [Node.js guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/node-api.md).
 
-## Packages
+## Install
 
-- **`@yuhangwu97/dsh-app-sdk`** (this package): the core runtime — agents, tools, apps, knowledge, approvals, gateway APIs, plugins, pilots and the `dsh-app` CLI. `0.12.0` is published on npm. The npm tarball ships `dist`, `examples/templates`, `examples/plugins.json`, `examples/community-plugins.json`, `examples/dsh-plugins.json`, `examples/course.mjs`, `skills/dsh-app-sdk/SKILL.md`, `README.md`, `LICENSE` and `llms.txt`; docs, apps and other examples live in the [GitHub repository](https://github.com/yuhangwu97/dsh-app-sdk) and on the [documentation site](https://yuhangwu97.github.io/dsh-app-sdk/en/).
-- **`@yuhangwu97/dsh-app-studio`** (separate package): the admin console, tenant/publishing services, connector design, model gateway/budgets/ledgers, queues/schedules/webhooks, and enterprise/production verifiers. It ships `dist`, `console` and `enterprise-web`, and depends on the exact same core version. `dsh-app console`, `verify --enterprise`, `verify --production`, `diagnose knowledge*` and `init enterprise` load Studio dynamically and print an install hint if it is missing.
-- **`@yuhangwu97/dsh-app-plugin-kit`** (separate package): the `dsh-plugin` CLI and programmatic helpers for plugin authors and CI. `dsh-plugin test` verifies a plugin manifest or an installed profile, `report` prints JSON or Markdown, `badge` renders an SVG status badge and `matrix` combines reports into a self-contained HTML compatibility matrix across DSH and SDK versions. It ships `dist`, `README.md` and `LICENSE`, and depends on the exact same core version.
-- **`@yuhangwu97/dsh-app-client`** (separate package, standalone browser client): the zero-dependency Fetch/SSE client with React, Vue and Vercel AI SDK adapters, also re-exported as `@yuhangwu97/dsh-app-sdk/client`.
+| Package (all `0.12.0` on npm) | What it is |
+| --- | --- |
+| `@yuhangwu97/dsh-app-sdk` (core, this package) | Agents, tools, composed apps, knowledge, approvals, gateway APIs, plugins, pilots and the `dsh-app` CLI |
+| `@yuhangwu97/dsh-app-studio` | Console, tenant/publishing services, connector design, model gateway/ledgers, queues/schedules/webhooks, enterprise/production verifiers and the employee workbench; needed by `dsh-app console`, `verify --enterprise`, `verify --production`, `diagnose knowledge*` and `init enterprise` |
+| `@yuhangwu97/dsh-app-plugin-kit` | `dsh-plugin` CLI for plugin authors and CI: `test`, `report`, `badge`, `matrix` |
+| `@yuhangwu97/dsh-app-client` | Zero-dependency Fetch/SSE browser client with React, Vue and Vercel AI SDK adapters |
 
 ```sh
 npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 @yuhangwu97/dsh-app-studio@0.12.0
@@ -45,65 +47,23 @@ npm install --save-dev --save-exact --ignore-scripts @yuhangwu97/dsh-app-plugin-
 npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-client@0.12.0
 ```
 
-Console and enterprise imports now come from `@yuhangwu97/dsh-app-studio` instead of `@yuhangwu97/dsh-app-sdk/tooling`; plugin authors and CI run `npx --no-install dsh-plugin test ./plugins.json --report report.json`, then `dsh-plugin badge` / `dsh-plugin matrix`. See the [Studio package guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/studio-package.md), [plugin kit guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/plugin-kit.md) and [migration guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/migration-0.12-to-1.0.md).
+`dsh-app doctor --json` reports `nodeMinimum` (`>=22`), `dshNodeMinimum` (`>=24.9.0`) and DSH availability. The core tarball ships `dist`, `examples/templates`, the three plugin manifests, `examples/course.mjs`, `skills/dsh-app-sdk/SKILL.md`, `README.md`, `LICENSE` and `llms.txt`; docs, apps and other examples live in this [repository](https://github.com/yuhangwu97/dsh-app-sdk) and on the [documentation site](https://yuhangwu97.github.io/dsh-app-sdk/en/). Details: [Studio package](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/studio-package.md) · [Plugin kit](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/plugin-kit.md) · [Distribution](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/distribution.md).
 
-**Node.js requirements:** all packages support **Node.js 22+** for core/host-only use (no DSH runtime). The DSH-backed runtime — `scripted` / DeepSeek / OpenAI models, DSH plugins and `dsh-plugin` verification — requires **Node.js 24.9+**, which is recommended; on Node.js 22 npm skips the optional DSH packages with `EBADENGINE`. `dsh-app doctor` works without optional DSH and reports `nodeMinimum`, `dshNodeMinimum`, `nodeSupportsDsh` and `warnings` (plus `dshInstalled`, `client`, `runtime` and `profile`).
+## What you get
 
-## Add a DSH community plugin
+| Need | Use | Docs |
+| --- | --- | --- |
+| One agent with host tools | `createAgent`, `tool`, `z`; `agent.stream()` / `agent.generate(input, { output })` | [Agents](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/agent-api.md) · [Node.js](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/node-api.md) |
+| Composed app, HTTP/SSE, knowledge, memory | `await createApp(...)` → `DshApp`; `app.generate(session, input, { output })`; `createTenantGateway` | [Composed apps](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/composed-app.en.md) · [Presets](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/app-presets.en.md) |
+| Durable workflows and approvals | `workflow({ durable })`, `createAgentTeam`, conditional `approval.required` with receipts/`reconcile` | [Workflows](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/durable-workflow.md) · [Tool approval](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/tool-approval.md) |
+| Skills, MCP servers, reviewed plugins | `dsh.extensions.json`; `dsh-app add plugin\|skill\|mcp`; `--trust --config` registers a plugin; `extensions` on `createAgent`/`createApp` | [Extensions](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/app-extensions.en.md) · [Community plugins](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/community.md) · [MCP](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/mcp.md) |
+| Typed errors and offline tests | `DshError` (26 codes); `cassetteModel`/`recordModel`/`replayModel`/`expectToolCall`; `dsh-app test`. Record once from `'deepseek'`, OpenAI-compatible or host model; replay keyless (host-mode only, no DSH plugins) | [Errors](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/errors.md) · [Testing](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/testing.md) |
+| Local debug loop | `dsh-app dev [./debug.mjs]` watches the entry module and hot-reloads its default-export target in place (same origin/token; a failed reload keeps the previous target) | [Local debugger](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/dev-tools.en.md) |
+| Studio console and workbench | `dsh-app console --demo`, `init enterprise`, `verify --enterprise\|--production`; workbench vendors MIT frame pieces (`THIRD_PARTY_NOTICES.md`) | [Studio package](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/studio-package.md) · [Console](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/console.md) |
+| Go, Python, HTTP | In-process Go/Python SDKs and the `/v1/app` HTTP/SSE contract | [Go](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/clients/go/README.md) · [Python](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/clients/python/README.md) · [Client compatibility](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/client-compatibility.md) |
+| Architecture and package surface | 5 layers (180 files, 825 imports); 18 root runtime exports; 60 `exports` entries = root + 14 subpaths + `./package.json` + 44 explicit `./internal/<path>.js` bridge entries (no wildcard; not public API) | [Architecture](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/architecture.md) · [Security](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/SECURITY.md) |
 
-Preview, review and then install a pinned plugin. Third-party plugin code runs with your OS privileges, so review it before `--trust`.
-
-```sh
-npx --no-install dsh-app add plugin dsh-calc-tool@0.1.0 --dry-run   # preview: resolves, writes nothing
-npx --no-install dsh-app add plugin dsh-calc-tool@0.1.0 --trust     # after review: installs and probes tools
-```
-
-`--trust --config <file>` also registers the reviewed plugin in a shared `dsh.extensions.json` ([community plugins](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/community.md)). Load the reviewed manifest with `loadPlugins('./plugins.json')` (from `@yuhangwu97/dsh-app-sdk/runtime`) and pass `plugins` to `createAgent({ model, plugins })` or `createApp`. Skills, plugins, manifests and MCP servers can also live in `dsh.extensions.json`: `dsh-app add skill <path>` and `dsh-app add mcp <url|command>` validate entries into that file, and `createAgent({ extensions: './dsh.extensions.json' })`, `createApp({ extensions: './dsh.extensions.json' })` or `loadExtensions('./dsh.extensions.json')` loads them together. Upgrading 0.12 code? Run `dsh-app migrate [dir] [--write] [--await]` and see the [migration guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/migration-0.12-to-1.0.md).
-
-## Three scenarios
-
-Run these from a source checkout after `npm ci --ignore-scripts && npm run build:core`.
-
-<details>
-<summary><strong>1. Tool call + human approval with receipt recovery</strong></summary>
-
-Two people, one write. A `refund` tool with `approval: { required: (input) => input.amountCents > 5000, summary, reviewer }` executes small refunds directly; larger ones pause with `pending_approval` and a second user calls `app.resume(...)`. After a lost reply, reconcile the original receipt instead of resubmitting (`readReceipt` / `approval.reconcile` / `reconcile` alias).
-
-```sh
-node examples/tool-approval.mjs auto      # below threshold: direct execution
-node examples/tool-approval.mjs approve   # then run again with reject or lost-reply
-```
-
-[Tool approval guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/tool-approval.en.md) · [OpenAPI-generated approval tools](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/openapi-tools.en.md) · [Durable workflows](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/durable.md) · [Example](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/examples/tool-approval.mjs)
-</details>
-
-<details>
-<summary><strong>2. Grounded answers from your own knowledge</strong></summary>
-
-`markdownKnowledge` and `askKnowledge` retrieve passages and re-check every passage shown to the model before releasing an answer with citations. Return typed data with `app.generate(session, input, { output })`, or scale to PostgreSQL `FORCE RLS` and Dify / RAGFlow adapters.
-
-```sh
-node examples/composed.mjs --structured   # { eligible: true, daysLeft: 4 } plus citations
-```
-
-[Knowledge API](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/knowledge-api.md) · [Composed apps](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/composed-app.en.md) · [PostgreSQL](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/postgres.md) · [RAG and Dify](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/rag.md) · [Citation validation](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/answer-validation.md)
-</details>
-
-<details>
-<summary><strong>3. Ship it over HTTP with React or Vue</strong></summary>
-
-One awaited `createApp` instance (`const app = await createApp(config)`) serves `app.handler` (`POST /v1/app`, JSON/SSE). The browser client calls it with a business bearer session only; `DshChat` renders streaming text, citations, cards and approval prompts.
-
-```sh
-node examples/chat-ui/server.mjs   # then open http://127.0.0.1:4318/react or /vue
-```
-
-[Chat UI](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/chat-ui.en.md) · [Browser client](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/light-client.en.md) · [Gateway API](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/gateway-api.md) · [Example](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/examples/chat-ui/server.mjs)
-</details>
-
-## Run a full app offline
-
-The `0.12.0` package includes a two-stage purchase approval demo with synthetic stock and reviewers. No model key or network is needed after install.
+Run a full app offline (templates ship a demo and scripted model; no key or database):
 
 ```sh
 npx --package=@yuhangwu97/dsh-app-sdk@0.12.0 dsh-app init replenishment ./restock-agent
@@ -111,23 +71,16 @@ cd restock-agent && npm install --ignore-scripts
 npm start -- purchase
 ```
 
-Look for purchase request `PO-001`. Run `npm start -- lost-reply` to see `writeCalls: 1` and `receiptQueries: 1`; the agent checks the original receipt instead of repeating the write. More templates: `dsh-app init office`, `knowledge`, `support` and others ([template guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/examples/templates/README.md)); `dsh-app init enterprise` also requires `@yuhangwu97/dsh-app-studio`.
+`enterprise` needs Studio installed; see [templates](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/examples/templates/README.md) and [examples](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/examples/README.md).
 
 ## Versions
 
-`0.12.0` is the current npm release (published with provenance): `@yuhangwu97/dsh-app-sdk`, `@yuhangwu97/dsh-app-studio`, `@yuhangwu97/dsh-app-plugin-kit` and `@yuhangwu97/dsh-app-client`, all at `0.12.0`. It keeps the single-agent, app, knowledge and gateway APIs, and adds the 18-export root (17 `exports` entries, including `./package.json` and the sibling-only `./internal/*.js`), async unified `createApp`, `workflow({ durable })`, conditional tool approval, `DshError`, `dsh.extensions.json` with `dsh-app add|test|migrate`, the Studio console/enterprise split, plugin-kit and the slimmed core tarball. `0.11.0` and earlier used the larger root entrypoint and bundled Studio and the client as release archives; see the [migration guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/migration-0.12-to-1.0.md) for the import map and behavior changes. Release notes: [CHANGELOG](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CHANGELOG.md).
-
-Go 1.22+ and Python 3.10+ clients: [Go SDK](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/clients/go/README.md) · [Python SDK](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/clients/python/README.md) · [HTTP API](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/http.md) · [Client compatibility](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/client-compatibility.md).
+`0.12.0` is the current npm release (published with provenance) for all four packages. `0.11.0` and earlier used the larger root entrypoint, bundled Studio in core and shipped the browser client as a release archive; see the [migration guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/migration-0.12-to-1.0.md).
 
 ## Links
 
-- **Start building:** [Node.js guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/node-api.md) · [Composed apps](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/composed-app.en.md) · [Examples index](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/examples/README.md) · [API overview](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/reference.md) · [Host runtime](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/host-runtime.md)
-- **Upgrading 0.12 → 1.0:** [Migration guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/migration-0.12-to-1.0.md)
-- **Errors and testing:** [Errors and `DshError`](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/errors.md) · [Offline testing and `dsh-app test`](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/testing.md)
-- **For coding agents:** [llms.txt](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/llms.txt) · [Agent guide (`AGENTS.md` snippet)](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/agent-guide.md) · [`dsh-app-sdk` Agent Skill](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/skills/dsh-app-sdk/SKILL.md)
-- **Studio package:** [Studio package guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/studio-package.md) · [Console and canvas](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/studio.md) · [Enterprise verification](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/verification.md)
-- **Plugin authors & CI:** [Plugin kit guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/plugin-kit.md) · [Plugin compatibility reports](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/plugin-compatibility.md) · [Build a plugin](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/plugin-development.md)
-- **Architecture and operations:** [Architecture & ADRs](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/architecture.md) · [Production checks](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/production.md) · [Security policy](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/SECURITY.md)
-- **Project:** [Full overview (long-form)](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/README.en.md) · [Changelog](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CHANGELOG.md) · [Contributing](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CONTRIBUTING.md) · [Code of Conduct](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CODE_OF_CONDUCT.md) · [MIT License](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/LICENSE)
+- **Start building:** [Quickstart](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/quickstart.md) · [Agent guide for coding agents](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/agent-guide.md) · [DSH plugins](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/dsh.md) · [Plugin development](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/plugin-development.md) · [HTTP gateway](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/http.md)
+- **Operations:** [Studio package](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/studio-package.md) · [Production checks](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/production.md) · [Security policy](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/SECURITY.md)
+- **Project:** [Full overview (long-form)](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/README.en.md) · [Changelog](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CHANGELOG.md) · [Contributing](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CONTRIBUTING.md) · [MIT License](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/LICENSE)
 
 [Website](https://yuhangwu97.github.io/dsh-app-sdk/en/) · [中文 README](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/README.zh-CN.md) · [Deep-dive articles](https://yuhangwu97.github.io/dsh-app-sdk/en/articles/)

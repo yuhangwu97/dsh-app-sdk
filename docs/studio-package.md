@@ -11,7 +11,7 @@ The core SDK and Studio share version `0.12.0`, which is published on npm (in `0
 | Package | Ships | Use it for |
 | --- | --- | --- |
 | `@yuhangwu97/dsh-app-sdk` (core) | `dist`, `examples/templates`, `examples/plugins.json`, `examples/community-plugins.json`, `examples/dsh-plugins.json`, `examples/course.mjs`, `skills/dsh-app-sdk/SKILL.md`, `README.md`, `LICENSE` and `llms.txt` | Agents, tools, composed apps, knowledge, approvals, gateway APIs, plugin catalog/install/call, pilots, local debugger, migration and test CLIs |
-| `@yuhangwu97/dsh-app-studio` (Studio) | `dist`, `console`, `enterprise-web`, `README.md`, `LICENSE` | Admin console (`createEnterpriseConsole`, `createConsoleHandler`, `createMultiTenantConsoleHandler`, `createPublishedAppHandler`, `startConsoleDemo`), connector design/releases, model gateway and ledgers, queues/schedules/webhooks, onboarding/SSO, enterprise/production verifiers |
+| `@yuhangwu97/dsh-app-studio` (Studio) | `dist`, `console`, `enterprise-web` (including `NOTICE.txt` and `THIRD_PARTY_NOTICES.md`), `README.md`, `LICENSE` | Admin console (`createEnterpriseConsole`, `createConsoleHandler`, `createMultiTenantConsoleHandler`, `createPublishedAppHandler`, `startConsoleDemo`), connector design/releases, model gateway and ledgers, queues/schedules/webhooks, onboarding/SSO, enterprise/production verifiers |
 
 The core npm tarball no longer includes `docs/`, `apps/`, most `examples/` or `skills/`. Documentation and examples remain in the [GitHub repository](https://github.com/yuhangwu97/dsh-app-sdk) and on the [documentation site](https://yuhangwu97.github.io/dsh-app-sdk/en/); links in the published README and `llms.txt` point to GitHub so they work from npm.
 
@@ -43,6 +43,10 @@ The `dsh-app` binary stays in the core package, but these commands dynamically l
 | `dsh-app verify --production` | Production checks report (local + target) | Same install hint (`verify --production requires ...`) |
 | `dsh-app diagnose knowledge` / `diagnose knowledge-access` | Knowledge provider / access diagnostics | Same install hint |
 | `dsh-app init enterprise <dir>` | Enterprise workbench scaffold using Studio `enterprise-web` assets | Same install hint; also requires a complete installation with `enterprise-web` assets and version `0.12.0` or newer |
+
+### Enterprise workbench and third-party notices
+
+The `enterprise-web/` workbench no longer deep-imports DSH client UI package sources at build time. Instead it vendors small, locally adapted MIT pieces (`AppFrame.tsx`, `DocumentTitle.tsx`, `columns.ts`, `AppFrame.module.css`, `HeroShell.module.css`, `control-row-layout.ts`, `message-clock.ts`; `frame-types.ts` is a hand-written local projection) from DeepSeek Harness 0.2.2-rc.5 client UI packages. Each adapted file carries a header naming its upstream source and license; the full attribution and MIT text are in `studio/enterprise-web/THIRD_PARTY_NOTICES.md`, and React/React DOM/Scheduler remain covered by `NOTICE.txt`. The workbench UI links `/NOTICE.txt`, and the `enterprise-web` directory (including both notice files) ships in the Studio tarball. The workbench build depends only on esbuild, React and React DOM.
 
 These commands stay in the core CLI and need no Studio package:
 
@@ -83,7 +87,7 @@ The authoritative export list is `studio/src/index.ts` (the Studio package root)
 
 ### Package subpaths and internal bridge
 
-- Core `@yuhangwu97/dsh-app-sdk` keeps its documented subpaths (`/app`, `/client`, `/runtime`, `/gateway`, `/tooling`, `/postgres`, ...) and also exports `./package.json` and `./internal/*.js`. **`./internal/*.js` is a sibling-package bridge for Studio's generated imports; it is not public API and may change without notice.** Do not import `@yuhangwu97/dsh-app-sdk/internal/...` from applications.
+- Core `@yuhangwu97/dsh-app-sdk` keeps its documented subpaths (`/app`, `/client`, `/runtime`, `/gateway`, `/tooling`, `/postgres`, ...) and also exports `./package.json` and an **explicit whitelist of 44 `./internal/<path>.js` entries** (60 `exports` entries total: root + 14 subpaths + `./package.json` + 44 internal) used by Studio's compiled imports. There is no `./internal/*` wildcard: only the enumerated paths resolve. **The internal bridge is not public API and may change without notice.** Do not import `@yuhangwu97/dsh-app-sdk/internal/...` from applications; a new Studio internal import requires adding its path to the root `package.json` whitelist.
 - Studio exposes only its package root (`.` → `dist/index.js`) and `./package.json`. Everything applications need is exported from `@yuhangwu97/dsh-app-studio`.
 - Studio depends on `@yuhangwu97/dsh-app-sdk@0.12.0`; the core SDK does not depend on Studio at runtime (only the CLI dynamically loads Studio for the commands above, and the root development workspace links `studio/`).
 

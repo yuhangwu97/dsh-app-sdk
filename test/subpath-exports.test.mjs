@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
@@ -23,13 +23,43 @@ const MODULAR_SUBPATHS = [
   './postgres',
   './tooling',
 ]
-// Sibling-package bridge for @yuhangwu97/dsh-app-studio internals, plus package metadata.
-const EXPECTED_SUBPATHS = [...MODULAR_SUBPATHS, './internal/*.js', './package.json']
 const STUDIO = '@yuhangwu97/dsh-app-studio'
+const INTERNAL_SPECIFIER = /@yuhangwu97\/dsh-app-sdk\/internal\/([A-Za-z0-9_./-]+\.js)/g
+
+function filesUnder(dir, extensions) {
+  const found = []
+  const walk = (current) => {
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      const full = join(current, entry.name)
+      if (entry.isDirectory()) walk(full)
+      else if (extensions.some((extension) => entry.name.endsWith(extension))) found.push(full)
+    }
+  }
+  walk(dir)
+  return found
+}
+
+/** Internal bridge specifiers Studio actually imports or emits (source + built output). */
+function studioBridgeSpecifiers() {
+  const specifiers = new Set()
+  const files = [
+    ...filesUnder(join(rootDir, 'studio', 'src'), ['.ts']),
+    ...filesUnder(join(rootDir, 'studio', 'dist'), ['.js', '.d.ts']),
+  ]
+  for (const file of files) {
+    const source = readFileSync(file, 'utf8')
+    for (const match of source.matchAll(INTERNAL_SPECIFIER)) specifiers.add('./internal/' + match[1])
+  }
+  return [...specifiers].sort()
+}
+
+// Explicit sibling-package bridge for @yuhangwu97/dsh-app-studio internals, plus package metadata.
+const INTERNAL_BRIDGE = studioBridgeSpecifiers()
+const EXPECTED_SUBPATHS = [...MODULAR_SUBPATHS, ...INTERNAL_BRIDGE, './package.json']
 
 test('package.json exports map declares all modular subpaths with matching built JS and .d.ts files', () => {
   assert.deepEqual(Object.keys(pkg.exports), EXPECTED_SUBPATHS)
-  assert.equal(EXPECTED_SUBPATHS.length, 17)
+  assert.equal(EXPECTED_SUBPATHS.length, MODULAR_SUBPATHS.length + INTERNAL_BRIDGE.length + 1)
   for (const subpath of MODULAR_SUBPATHS) {
     const entry = pkg.exports[subpath]
     assert.equal(typeof entry.import, 'string', `${subpath} import`)
@@ -37,11 +67,52 @@ test('package.json exports map declares all modular subpaths with matching built
     assert.ok(existsSync(join(rootDir, entry.import)), `missing ${entry.import}`)
     assert.ok(existsSync(join(rootDir, entry.types)), `missing ${entry.types}`)
   }
-  assert.deepEqual(pkg.exports['./internal/*.js'], { types: './dist/*.d.ts', import: './dist/*.js' })
   assert.equal(pkg.exports['./package.json'], './package.json')
   assert.ok(existsSync(join(rootDir, 'package.json')))
   assert.equal(pkg.exports['./postgres'].import, './dist/knowledge/adapters/postgres.js')
   assert.equal(pkg.exports['./postgres'].types, './dist/knowledge/adapters/postgres.d.ts')
+})
+
+test('the Studio bridge is an explicit whitelist that exactly covers Studio internal imports', () => {
+  const internalKeys = Object.keys(pkg.exports).filter((key) => key.startsWith('./internal/'))
+  assert.ok(internalKeys.length > 0, 'Studio bridge whitelist is empty')
+  assert.equal(
+    internalKeys.some((key) => key.includes('*')),
+    false,
+    'the ./internal namespace must not use a wildcard export',
+  )
+  assert.deepEqual(internalKeys, INTERNAL_BRIDGE, 'internal exports must be sorted and exactly match Studio usage')
+
+  // Every specifier Studio uses (source, built JS, rewritten d.ts) must be exported
+  // with both targets present in dist. A new Studio import cannot silently bypass the whitelist.
+  for (const specifier of INTERNAL_BRIDGE) {
+    const entry = pkg.exports[specifier]
+    assert.ok(
+      entry && typeof entry === 'object',
+      `Studio imports ${specifier} but core package.json does not export it; add it to the Studio bridge whitelist`,
+    )
+    const rest = specifier.slice('./internal/'.length)
+    assert.deepEqual(
+      entry,
+      { types: './dist/' + rest.replace(/\.js$/, '.d.ts'), import: './dist/' + rest },
+      specifier,
+    )
+    assert.ok(existsSync(join(rootDir, entry.import)), `missing ${entry.import}`)
+    assert.ok(existsSync(join(rootDir, entry.types)), `missing ${entry.types}`)
+  }
+  // The whitelist stays tight: no stale entry that Studio no longer imports.
+  for (const key of internalKeys) {
+    assert.ok(INTERNAL_BRIDGE.includes(key), `stale Studio bridge export (not imported by Studio): ${key}`)
+  }
+})
+
+test('unlisted core internals are not importable through the package exports', async () => {
+  for (const specifier of [
+    '@yuhangwu97/dsh-app-sdk/internal/runtime/runner.js',
+    '@yuhangwu97/dsh-app-sdk/internal/index.js',
+  ]) {
+    await assert.rejects(import(specifier), (error) => error.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED')
+  }
 })
 
 test('the internal bridge and package.json stay reachable for the Studio sibling package', async () => {

@@ -451,7 +451,7 @@ import { postgresKnowledge } from '@yuhangwu97/dsh-app-sdk/postgres'
 import { searchPlugins } from '@yuhangwu97/dsh-app-sdk/tooling'
 ```
 
-The other declared subpaths remain available for direct use: `/app`, `/client`, `/testing`, `/native`, `/vercel`. Core also exports `./package.json` and `./internal/*.js`; `internal` is a sibling-package bridge for Studio and is not public API.
+The other declared subpaths remain available for direct use: `/app`, `/client`, `/testing`, `/native`, `/vercel`. Core also exports `./package.json` and an explicit whitelist of 44 `./internal/<path>.js` entries used by Studio's compiled imports (60 `exports` entries total: root + 14 subpaths + `./package.json` + 44 internal; no `./internal/*` wildcard); `internal` is a sibling-package bridge and is not public API.
 
 Studio symbols (console and enterprise APIs) move to the separate Studio package, whether 0.12 code imported them from the root or from `/tooling`:
 
@@ -554,7 +554,7 @@ try {
 
 ## Testing: cassettes and `dsh-app test`
 
-`@yuhangwu97/dsh-app-sdk/testing` keeps `scripted` and `frames` and adds an offline toolkit. `cassetteModel(file, options)` returns a host model that replays a recorded JSON cassette by default (`mode: 'replay'`); record once with `{ mode: 'record', upstream }` (a host model or step function) or `recordModel(file, upstream)`, then replay offline with `replayModel(file)`. Cassettes store only model outputs (`{ version: 1, steps: [{ text } | { tool, args }] }`, at most 1 MiB) and replay steps in order without re-validating prompts or tools, so assert receipts with `expectToolCall(name)(result)` (throws `MISSING_RECEIPT` when the tool did not run). `dsh-app test [pattern] [--json]` discovers `**/*.agent.test.{mjs,js,ts}` and runs them with Node's test runner without model keys or network. See [Testing](testing.md) for the cassette format, modes, options and limitations.
+`@yuhangwu97/dsh-app-sdk/testing` keeps `scripted` and `frames` and adds an offline toolkit. `cassetteModel(file, options)` returns a host model that replays a recorded JSON cassette by default (`mode: 'replay'`); record once with `{ mode: 'record', upstream }` or `recordModel(file, upstream)` — `upstream` may be a host model/step, `'deepseek'`/`'deepseek-<name>'` (reads `DEEPSEEK_API_KEY`), or an OpenAI-compatible provider `Model` — then replay offline and keyless with `replayModel(file)`. Cassettes are host models (host-mode agents only, no DSH plugins), store only model outputs (`{ version: 1, steps: [{ text } | { tool, args }] }`, at most 1 MiB) and replay steps in order without re-validating prompts or tools, so assert receipts with `expectToolCall(name)(result)` (throws `MISSING_RECEIPT` when the tool did not run). `dsh-app test [pattern] [--json]` discovers `**/*.agent.test.{mjs,js,ts}` and runs them with Node's test runner without model keys or network. See [Testing](testing.md) for the cassette format, modes, options and limitations.
 
 ## Studio package migration
 
@@ -581,7 +581,7 @@ npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 @yuhang
 
 - The full per-symbol list is the two mapping tables above: the 52 runtime-value rows and 68 type rows whose target is `@yuhangwu97/dsh-app-studio` move to Studio; rows targeting `@yuhangwu97/dsh-app-sdk/tooling` (core plugins, pilots and debug helpers) stay in core. The authoritative list is `studio/src/index.ts`.
 - Type-only symbols follow the same package: `ConsoleHttpOptions`, `EnterpriseConsole`, `EnterpriseReport`, `EnterpriseVerification`, `ModelGatewayOptions`, `StudioQueue`, `StudioWebhookHeaders` and the other Studio types are exported from `@yuhangwu97/dsh-app-studio`.
-- Core subpaths keep their meaning. Core also exports `./package.json` and `./internal/*.js`; **`@yuhangwu97/dsh-app-sdk/internal/*.js` is a sibling-package bridge used by Studio's compiled imports, not public API**, and may change without notice. Studio exports only its root (`.`) and `./package.json`.
+- Core subpaths keep their meaning. Core also exports `./package.json` and an explicit whitelist of 44 `./internal/<path>.js` entries; **`@yuhangwu97/dsh-app-sdk/internal/<path>.js` is a sibling-package bridge used by Studio's compiled imports, not public API**, and may change without notice (only the 44 enumerated paths resolve; there is no wildcard). Studio exports only its root (`.`) and `./package.json`.
 
 ### CLI commands
 

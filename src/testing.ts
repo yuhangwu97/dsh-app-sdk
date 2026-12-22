@@ -1,7 +1,7 @@
 import type { Script, Step } from './contracts/model.js'
 
 export type { ModelRequest, Step, Script } from './contracts/model.js'
-export type { CassetteMode, CassetteModelOptions } from './runtime/cassette.js'
+export type { CassetteMode, CassetteModelOptions, CassetteUpstream } from './runtime/cassette.js'
 export { frames } from './runtime/script-frames.js'
 export { cassetteModel, recordModel, replayModel, expectToolCall } from './runtime/cassette.js'
 

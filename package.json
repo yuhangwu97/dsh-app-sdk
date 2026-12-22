@@ -84,9 +84,181 @@
       "types": "./dist/tooling/index.d.ts",
       "import": "./dist/tooling/index.js"
     },
-    "./internal/*.js": {
-      "types": "./dist/*.d.ts",
-      "import": "./dist/*.js"
+    "./internal/connectors/base.js": {
+      "types": "./dist/connectors/base.d.ts",
+      "import": "./dist/connectors/base.js"
+    },
+    "./internal/connectors/http-plan.js": {
+      "types": "./dist/connectors/http-plan.d.ts",
+      "import": "./dist/connectors/http-plan.js"
+    },
+    "./internal/connectors/index.js": {
+      "types": "./dist/connectors/index.d.ts",
+      "import": "./dist/connectors/index.js"
+    },
+    "./internal/connectors/mapped.js": {
+      "types": "./dist/connectors/mapped.d.ts",
+      "import": "./dist/connectors/mapped.js"
+    },
+    "./internal/connectors/openapi.js": {
+      "types": "./dist/connectors/openapi.d.ts",
+      "import": "./dist/connectors/openapi.js"
+    },
+    "./internal/connectors/receipt-connector.js": {
+      "types": "./dist/connectors/receipt-connector.d.ts",
+      "import": "./dist/connectors/receipt-connector.js"
+    },
+    "./internal/contracts/errors.js": {
+      "types": "./dist/contracts/errors.d.ts",
+      "import": "./dist/contracts/errors.js"
+    },
+    "./internal/contracts/gateway.js": {
+      "types": "./dist/contracts/gateway.d.ts",
+      "import": "./dist/contracts/gateway.js"
+    },
+    "./internal/contracts/knowledge.js": {
+      "types": "./dist/contracts/knowledge.d.ts",
+      "import": "./dist/contracts/knowledge.js"
+    },
+    "./internal/contracts/model.js": {
+      "types": "./dist/contracts/model.d.ts",
+      "import": "./dist/contracts/model.js"
+    },
+    "./internal/contracts/principal.js": {
+      "types": "./dist/contracts/principal.d.ts",
+      "import": "./dist/contracts/principal.js"
+    },
+    "./internal/contracts/resources.js": {
+      "types": "./dist/contracts/resources.d.ts",
+      "import": "./dist/contracts/resources.js"
+    },
+    "./internal/contracts/storage.js": {
+      "types": "./dist/contracts/storage.d.ts",
+      "import": "./dist/contracts/storage.js"
+    },
+    "./internal/contracts/tool.js": {
+      "types": "./dist/contracts/tool.d.ts",
+      "import": "./dist/contracts/tool.js"
+    },
+    "./internal/gateway/http.js": {
+      "types": "./dist/gateway/http.d.ts",
+      "import": "./dist/gateway/http.js"
+    },
+    "./internal/gateway/model-cost-json.js": {
+      "types": "./dist/gateway/model-cost-json.d.ts",
+      "import": "./dist/gateway/model-cost-json.js"
+    },
+    "./internal/gateway/tenant.js": {
+      "types": "./dist/gateway/tenant.d.ts",
+      "import": "./dist/gateway/tenant.js"
+    },
+    "./internal/governance/audit.js": {
+      "types": "./dist/governance/audit.d.ts",
+      "import": "./dist/governance/audit.js"
+    },
+    "./internal/governance/budget.js": {
+      "types": "./dist/governance/budget.d.ts",
+      "import": "./dist/governance/budget.js"
+    },
+    "./internal/governance/cost.js": {
+      "types": "./dist/governance/cost.d.ts",
+      "import": "./dist/governance/cost.js"
+    },
+    "./internal/governance/governance.js": {
+      "types": "./dist/governance/governance.d.ts",
+      "import": "./dist/governance/governance.js"
+    },
+    "./internal/governance/model-observation-journal.js": {
+      "types": "./dist/governance/model-observation-journal.d.ts",
+      "import": "./dist/governance/model-observation-journal.js"
+    },
+    "./internal/governance/organization.js": {
+      "types": "./dist/governance/organization.d.ts",
+      "import": "./dist/governance/organization.js"
+    },
+    "./internal/governance/postgres-bill-schema.js": {
+      "types": "./dist/governance/postgres-bill-schema.d.ts",
+      "import": "./dist/governance/postgres-bill-schema.js"
+    },
+    "./internal/governance/postgres-model-cost.js": {
+      "types": "./dist/governance/postgres-model-cost.d.ts",
+      "import": "./dist/governance/postgres-model-cost.js"
+    },
+    "./internal/governance/postgres-settlement.js": {
+      "types": "./dist/governance/postgres-settlement.d.ts",
+      "import": "./dist/governance/postgres-settlement.js"
+    },
+    "./internal/governance/resources.js": {
+      "types": "./dist/governance/resources.d.ts",
+      "import": "./dist/governance/resources.js"
+    },
+    "./internal/knowledge/adapters/memory.js": {
+      "types": "./dist/knowledge/adapters/memory.d.ts",
+      "import": "./dist/knowledge/adapters/memory.js"
+    },
+    "./internal/knowledge/adapters/postgres.js": {
+      "types": "./dist/knowledge/adapters/postgres.d.ts",
+      "import": "./dist/knowledge/adapters/postgres.js"
+    },
+    "./internal/knowledge/adapters/rag.js": {
+      "types": "./dist/knowledge/adapters/rag.d.ts",
+      "import": "./dist/knowledge/adapters/rag.js"
+    },
+    "./internal/knowledge/answer.js": {
+      "types": "./dist/knowledge/answer.d.ts",
+      "import": "./dist/knowledge/answer.js"
+    },
+    "./internal/knowledge/chunking.js": {
+      "types": "./dist/knowledge/chunking.d.ts",
+      "import": "./dist/knowledge/chunking.js"
+    },
+    "./internal/knowledge/documents.js": {
+      "types": "./dist/knowledge/documents.d.ts",
+      "import": "./dist/knowledge/documents.js"
+    },
+    "./internal/knowledge/evidence.js": {
+      "types": "./dist/knowledge/evidence.d.ts",
+      "import": "./dist/knowledge/evidence.js"
+    },
+    "./internal/knowledge/retrieval.js": {
+      "types": "./dist/knowledge/retrieval.d.ts",
+      "import": "./dist/knowledge/retrieval.js"
+    },
+    "./internal/orchestration/checkpoint.js": {
+      "types": "./dist/orchestration/checkpoint.d.ts",
+      "import": "./dist/orchestration/checkpoint.js"
+    },
+    "./internal/orchestration/durable.js": {
+      "types": "./dist/orchestration/durable.d.ts",
+      "import": "./dist/orchestration/durable.js"
+    },
+    "./internal/orchestration/tool-approval.js": {
+      "types": "./dist/orchestration/tool-approval.d.ts",
+      "import": "./dist/orchestration/tool-approval.js"
+    },
+    "./internal/orchestration/workflow.js": {
+      "types": "./dist/orchestration/workflow.d.ts",
+      "import": "./dist/orchestration/workflow.js"
+    },
+    "./internal/runtime/dsh-adapter/credentials.js": {
+      "types": "./dist/runtime/dsh-adapter/credentials.d.ts",
+      "import": "./dist/runtime/dsh-adapter/credentials.js"
+    },
+    "./internal/runtime/dsh-adapter/index.js": {
+      "types": "./dist/runtime/dsh-adapter/index.d.ts",
+      "import": "./dist/runtime/dsh-adapter/index.js"
+    },
+    "./internal/runtime/response-json.js": {
+      "types": "./dist/runtime/response-json.d.ts",
+      "import": "./dist/runtime/response-json.js"
+    },
+    "./internal/runtime/tool.js": {
+      "types": "./dist/runtime/tool.d.ts",
+      "import": "./dist/runtime/tool.js"
+    },
+    "./internal/tooling/plugins/catalog.js": {
+      "types": "./dist/tooling/plugins/catalog.d.ts",
+      "import": "./dist/tooling/plugins/catalog.js"
     },
     "./package.json": "./package.json"
   },
@@ -146,9 +318,6 @@
     "@deepseek-ai/dsh-web-fetch-http": "0.2.2-rc.5"
   },
   "devDependencies": {
-    "@deepseek-ai/dsh-client-ui-chat": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-client-ui-conversation": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-client-ui-layout": "0.2.2-rc.5",
     "@modelcontextprotocol/server": "2.2.0",
     "@types/node": "24.10.1",
     "@types/pg": "8.23.1",

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { AppFrame } from '@deepseek-ai/dsh-client-ui-layout/src/client/AppFrame.tsx'
-import { SIDEBAR_AUTO_COLLAPSE, SIDEBAR_MIN, SIDEBAR_MAX } from '@deepseek-ai/dsh-client-ui-layout/src/client/columns.ts'
-import hero from '@deepseek-ai/dsh-client-ui-conversation/src/client/skeleton/HeroShell.module.css'
-import { observeControlRow } from '@deepseek-ai/dsh-client-ui-conversation/src/client/skeleton/control-row-layout.ts'
+import { AppFrame } from './AppFrame.tsx'
+import { SIDEBAR_AUTO_COLLAPSE, SIDEBAR_MIN, SIDEBAR_MAX } from './columns.ts'
+import hero from './HeroShell.module.css'
+import { observeControlRow } from './control-row-layout.ts'
 import {
   Dialog,
   EvidenceInspector,

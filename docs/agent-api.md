@@ -237,7 +237,7 @@ console.log(typed.data.shipped)
 
 ## Testing
 
-Use `scripted(...)` for fixed steps, or `cassetteModel(file, options)` from `@yuhangwu97/dsh-app-sdk/testing` to record concrete host-model steps once and replay them offline; `expectToolCall('tool_name')` asserts that a tool receipt is present. `dsh-app test [pattern] [--json]` discovers and runs `**/*.agent.test.{mjs,js,ts}` with Node's test runner without model keys or network. See [Testing](testing.md) for the toolkit and cassette format.
+Use `scripted(...)` for fixed steps, or `cassetteModel(file, options)` from `@yuhangwu97/dsh-app-sdk/testing` to record concrete steps once (from a host model/step, `'deepseek'`/`'deepseek-<name>'`, or an OpenAI-compatible provider model) and replay them offline and keyless (host-mode agents only; no DSH plugins); `expectToolCall('tool_name')` asserts that a tool receipt is present. `dsh-app test [pattern] [--json]` discovers and runs `**/*.agent.test.{mjs,js,ts}` with Node's test runner without model keys or network. See [Testing](testing.md) for the toolkit and cassette format.
 
 ## ModelUsage
 
