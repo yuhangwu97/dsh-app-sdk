@@ -1,0 +1,9 @@
+[
+  {
+    "id": "calculator",
+    "package": "dsh-plugin-calculator",
+    "version": "0.2.1",
+    "tools": ["basic_arithmetic", "scientific_calculation", "unit_conversion", "evaluate_expression"],
+    "probe": { "tool": "evaluate_expression", "args": { "expression": "17*23" }, "expectedText": "17*23 = 391" }
+  }
+]

@@ -1,0 +1,10 @@
+[
+  {
+    "id": "clock",
+    "package": "dsh-message-datetime",
+    "version": "0.1.3",
+    "tools": [],
+    "contextIncludes": "Current time:",
+    "config": { "timeZone": "Asia/Singapore" }
+  }
+]

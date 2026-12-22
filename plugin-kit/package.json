@@ -1,0 +1,41 @@
+{
+  "name": "@yuhangwu97/dsh-app-plugin-kit",
+  "version": "0.12.0",
+  "publishConfig": {
+    "access": "public",
+    "tag": "latest",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "description": "Test, report, badge and matrix tooling for DSH plugins (dsh-plugin CLI) built on DSH App SDK.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yuhangwu97/dsh-app-sdk.git",
+    "directory": "plugin-kit"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "dsh-plugin": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@yuhangwu97/dsh-app-sdk": "0.12.0"
+  }
+}

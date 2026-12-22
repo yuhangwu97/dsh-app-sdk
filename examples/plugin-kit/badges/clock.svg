@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="150" height="20" role="img" aria-label="dsh-app-sdk: verified">
+<title>dsh-app-sdk: verified</title>
+<rect width="85" height="20" fill="#555"/>
+<rect x="85" width="65" height="20" fill="#4c1"/>
+<g fill="#fff" text-anchor="middle" font-family="Verdana,DejaVu Sans,sans-serif" font-size="11">
+<text x="42.5" y="14">dsh-app-sdk</text>
+<text x="117.5" y="14">verified</text>
+</g>
+</svg>

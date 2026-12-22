@@ -99,7 +99,7 @@ def resolve_sdk_import(specifier, core_package):
                     target = value.get('import', '')
                     if '*' in target:
                         return target.replace('*', star)
-        raise SystemExit('Studio imports SDK subpath without an export: ' + specifier)
+        raise SystemExit('Package imports SDK subpath without an export: ' + specifier)
     if isinstance(entry, str):
         return entry
     target = entry.get('import')
@@ -123,20 +123,20 @@ def bare_package_name(specifier):
     return specifier.split('/')[0]
 
 
-def verify_studio_imports(studio_archive, core_package, studio_package, core_exported):
+def verify_package_imports(archive, core_package, package, core_exported, label):
     pattern = re.compile(
         r"""(?:from\s+|import\s*\(\s*|require(?:\.resolve)?\s*\(\s*|\.resolve\s*\(\s*|"""
         r"""createRequire\s*\([^)]*\)\s*(?:\.resolve)?\s*\(\s*|import\s+)"""
         r"""['"]([^'"]+)['"]""")
     sdk_specifiers = set()
     bare = {}
-    for member in studio_archive.getmembers():
+    for member in archive.getmembers():
         # Only the compiled package code resolves dependencies at runtime; scaffold
         # build inputs (enterprise-web/build.mjs) and browser assets are not scanned.
         if (not member.isfile() or not member.name.startswith('package/dist/')
                 or not member.name.endswith(('.js', '.mjs', '.cjs', '.d.ts'))):
             continue
-        text = studio_archive.extractfile(member).read().decode('utf-8', 'replace')
+        text = archive.extractfile(member).read().decode('utf-8', 'replace')
         for match in pattern.finditer(text):
             specifier = match.group(1)
             if specifier.startswith(('.', '/', '#', 'node:')):
@@ -152,13 +152,13 @@ def verify_studio_imports(studio_archive, core_package, studio_package, core_exp
         target = resolve_sdk_import(specifier, core_package)
         require(target.startswith('./'), 'Invalid SDK import target: ' + target)
         require('package/' + target[2:] in core_exported,
-                f'Studio imports {specifier}, but the core archive is missing {target}')
-    declared = (set(studio_package.get('dependencies', {}))
+                f'{label} imports {specifier}, but the core archive is missing {target}')
+    declared = (set(package.get('dependencies', {}))
                 | set(core_package.get('dependencies', {}))
                 | set(core_package.get('optionalDependencies', {})))
     for name in sorted(bare):
         require(name in declared,
-                f'Studio imports undeclared runtime dependency {name} '
+                f'{label} imports undeclared runtime dependency {name} '
                 f'(used by {", ".join(sorted(bare[name])[:3])})')
     return len(sdk_specifiers), len(bare)
 
@@ -217,6 +217,39 @@ def main(folder, npm_only):
             studio_lock.get('dependencies', {}).get('@yuhangwu97/dsh-app-sdk') == version,
             'package-lock.json does not match the Studio package')
 
+    plugin_kit_root = Path('plugin-kit')
+    plugin_kit_package = json.loads((plugin_kit_root / 'package.json').read_text())
+    require(plugin_kit_package.get('name') == '@yuhangwu97/dsh-app-plugin-kit', 'Unexpected plugin kit npm package')
+    require(plugin_kit_package.get('version') == version, 'Plugin kit version does not match the SDK version')
+    require(plugin_kit_package.get('type') == 'module', 'Expected an ESM plugin kit package')
+    require(not plugin_kit_package.get('private'), 'Expected a public plugin kit package')
+    require({'dist', 'README.md', 'LICENSE'} <= set(plugin_kit_package.get('files', [])),
+            'Plugin kit package files must include dist, README.md and LICENSE')
+    plugin_kit_deps = plugin_kit_package.get('dependencies', {})
+    require(plugin_kit_deps.get('@yuhangwu97/dsh-app-sdk') == version,
+            'Plugin kit must depend on the matching @yuhangwu97/dsh-app-sdk version')
+    require(not any(str(value).startswith('file:') for value in plugin_kit_deps.values()),
+            'Plugin kit runtime dependencies must not use file: links')
+    require(plugin_kit_package.get('publishConfig') == publish,
+            f'Plugin kit publication settings must match the SDK: public npm under {tag}')
+    plugin_kit_repository = plugin_kit_package.get('repository', {})
+    require(isinstance(plugin_kit_repository, dict) and
+            (plugin_kit_repository.get('type'), plugin_kit_repository.get('url')) ==
+            (core_repository.get('type'), core_repository.get('url')),
+            'Plugin kit repository must match the SDK repository')
+    require(plugin_kit_package.get('license') == 'MIT', 'Plugin kit license must be MIT')
+    require(plugin_kit_package.get('bin', {}).get('dsh-plugin') in ('dist/cli.js', './dist/cli.js'),
+            'Missing dsh-plugin executable')
+    require(set(plugin_kit_package.get('exports', {})) == {'.', './package.json'},
+            'Unexpected plugin kit exports')
+    require((plugin_kit_root / 'LICENSE').read_bytes() == Path('LICENSE').read_bytes(),
+            'Plugin kit LICENSE must match the repository LICENSE')
+    plugin_kit_lock = lock.get('packages', {}).get('plugin-kit')
+    require(plugin_kit_lock is not None and
+            (plugin_kit_lock.get('name'), plugin_kit_lock.get('version')) == ('@yuhangwu97/dsh-app-plugin-kit', version) and
+            plugin_kit_lock.get('dependencies', {}).get('@yuhangwu97/dsh-app-sdk') == version,
+            'package-lock.json does not match the plugin kit package')
+
     python = tomllib.loads(Path('clients/python/pyproject.toml').read_text())['project']
     py_version = version.replace('-dev.', '.dev')
     require((python['name'], python['version']) == ('dsh-app-sdk', py_version), 'Unexpected Python project')
@@ -235,10 +268,11 @@ def main(folder, npm_only):
 
     npm = f'yuhangwu97-dsh-app-sdk-{version}.tgz'
     studio = f'yuhangwu97-dsh-app-studio-{version}.tgz'
+    plugin_kit = f'yuhangwu97-dsh-app-plugin-kit-{version}.tgz'
     browser = f'yuhangwu97-dsh-app-client-{version}.tgz'
     whl = f'dsh_app_sdk-{py_version}-py3-none-any.whl'
     src = f'dsh_app_sdk-{py_version}.tar.gz'
-    names = {npm, studio, browser} if npm_only else {npm, studio, browser, whl, src}
+    names = {npm, studio, plugin_kit, browser} if npm_only else {npm, studio, plugin_kit, browser, whl, src}
     extensions = ('.tgz',) if npm_only else ('.tgz', '.whl', '.tar.gz')
     require({p.name for p in folder.iterdir() if p.name.endswith(extensions)} == names,
             'Unexpected or missing archive')
@@ -269,16 +303,23 @@ def main(folder, npm_only):
         'enterprise-web/NOTICE.txt', 'enterprise-web/workbench.jsx', 'enterprise-web/workspace.jsx',
         'enterprise-web/theme.css', 'enterprise-web/build.mjs', 'enterprise-web/package.json',
     ]
+    plugin_kit_required = ['dist/index.js', 'dist/index.d.ts', 'dist/cli.js']
     with tarfile.open(folder/npm) as archive:
         core_exported = verify_npm(archive, package, required=core_required, label='SDK')
     with tarfile.open(folder/studio) as archive:
         verify_npm(archive, studio_package, studio_root, required=studio_required, label='Studio')
-        sdk_imports, bare_imports = verify_studio_imports(archive, package, studio_package, core_exported)
+        studio_sdk_imports, studio_bare_imports = verify_package_imports(
+            archive, package, studio_package, core_exported, 'Studio')
+    with tarfile.open(folder/plugin_kit) as archive:
+        verify_npm(archive, plugin_kit_package, plugin_kit_root, required=plugin_kit_required, label='plugin kit')
+        kit_sdk_imports, kit_bare_imports = verify_package_imports(
+            archive, package, plugin_kit_package, core_exported, 'Plugin kit')
     with tarfile.open(folder/browser) as archive:
         verify_npm(archive, client, client_root, label='browser client')
     if npm_only:
-        print(f'Verified {npm}, {studio} and {browser}: source, exports, CLI, studio imports, versions and SHA-256'
-              + f' ({sdk_imports} Studio SDK imports, {bare_imports} declared bare dependencies)')
+        print(f'Verified {npm}, {studio}, {plugin_kit} and {browser}: source, exports, CLI, cross-package imports, versions and SHA-256'
+              + f' ({studio_sdk_imports} Studio SDK imports, {kit_sdk_imports} plugin kit SDK imports,'
+              + f' {studio_bare_imports} Studio bare dependencies, {kit_bare_imports} plugin kit bare dependencies)')
         return
     with zipfile.ZipFile(folder/whl) as archive:
         info = archive.read(f'dsh_app_sdk-{py_version}.dist-info/METADATA')
@@ -294,14 +335,15 @@ def main(folder, npm_only):
     for metadata in [info, sdist]:
         parsed = BytesParser().parsebytes(metadata)
         require((parsed['Name'],parsed['Version']) == ('dsh-app-sdk', py_version),'Python metadata mismatch')
-    print(f'Verified SDK, Studio and client versions, release hashes, templates and package metadata'
-          f' ({sdk_imports} Studio SDK imports, {bare_imports} declared bare dependencies)')
+    print(f'Verified SDK, Studio, plugin kit and client versions, release hashes, templates and package metadata'
+          f' ({studio_sdk_imports} Studio SDK imports, {kit_sdk_imports} plugin kit SDK imports,'
+          + f' {studio_bare_imports} Studio bare dependencies, {kit_bare_imports} plugin kit bare dependencies)')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
     parser.add_argument('--npm-only', action='store_true',
-                        help='Verify all npm tarballs (SDK, Studio and browser client) without requiring Python archives')
+                        help='Verify all npm tarballs (SDK, Studio, plugin kit and browser client) without requiring Python archives')
     args = parser.parse_args()
     main(args.directory, args.npm_only)

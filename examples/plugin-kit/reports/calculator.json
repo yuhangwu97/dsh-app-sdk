@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "sdk": "0.12.0",
+  "node": "v26.12.0",
+  "platform": "darwin",
+  "arch": "arm64",
+  "client": "0.2.2-rc.5",
+  "runtime": "0.2.2-rc.5",
+  "nodeMinimum": ">=22",
+  "dshNodeMinimum": ">=24.9.0",
+  "nodeSupportsDsh": true,
+  "profile": "sdk-minimal",
+  "ok": true,
+  "plugins": [
+    {
+      "index": 0,
+      "id": "calculator",
+      "package": "dsh-plugin-calculator",
+      "version": "0.2.1",
+      "ok": true,
+      "code": "PASS",
+      "toolCount": 4,
+      "verifiedTools": [
+        "evaluate_expression"
+      ],
+      "contextChecks": 0
+    }
+  ],
+  "combined": {
+    "ok": true,
+    "code": "PASS",
+    "toolCount": 4,
+    "verifiedTools": [
+      "evaluate_expression"
+    ],
+    "contextChecks": 0
+  }
+}

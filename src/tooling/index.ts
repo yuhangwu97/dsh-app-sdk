@@ -21,6 +21,7 @@ export {
   type CommunityInstallOptions,
 } from './plugins/community-install.js'
 export { searchPluginDirectory, type PluginDirectoryOptions } from './plugins/directory.js'
+export * from './plugins/verify.js'
 export * from './pilots.js'
 export { startAppDebugger, type DebugTarget } from './debug.js'
 export { addSkillCommand } from './ecosystem.js'

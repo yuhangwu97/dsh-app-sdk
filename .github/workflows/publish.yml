@@ -9,7 +9,7 @@ on:
     inputs:
       destination:
         type: choice
-        description: Select a release tag. Use check-npm for both npm archives or check for npm and Python.
+        description: Select a release tag. Use check-npm for all npm archives or check for npm and Python.
         required: true
         default: check
         options: [check, check-npm, npm, pypi, both]
@@ -41,18 +41,21 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - name: Build the SDK, Studio and standalone browser client from the tagged main revision
+      - name: Build the SDK, Studio, plugin kit and standalone browser client from the tagged main revision
         run: |
           set -eu
           test "$(git rev-parse origin/main)" = "$GITHUB_SHA"
           test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
           test "$(node -p 'require("./studio/package.json").version')" = "$(node -p 'require("./package.json").version')"
           test "$(node -p 'require("./studio/package.json").dependencies["@yuhangwu97/dsh-app-sdk"]')" = "$(node -p 'require("./package.json").version')"
+          test "$(node -p 'require("./plugin-kit/package.json").version')" = "$(node -p 'require("./package.json").version')"
+          test "$(node -p 'require("./plugin-kit/package.json").dependencies["@yuhangwu97/dsh-app-sdk"]')" = "$(node -p 'require("./package.json").version')"
           npm ci --ignore-scripts --no-fund --no-audit
           npm run build
           mkdir packages
           npm pack --ignore-scripts --silent --pack-destination packages
           npm pack ./studio --ignore-scripts --silent --pack-destination packages
+          npm pack ./plugin-kit --ignore-scripts --silent --pack-destination packages
           npm run pack:client -- --pack-destination packages
           (cd packages && sha256sum *.tgz > SHA256SUMS)
           python3 scripts/check-release.py packages --npm-only
@@ -68,8 +71,9 @@ jobs:
           jq -r .message tag.json > notes.md
           grep -q 'dsh-app-client' notes.md
           grep -q 'dsh-app-studio' notes.md
+          grep -q 'dsh-app-plugin-kit' notes.md
           gh release create "$GITHUB_REF_NAME" --verify-tag --latest \
-            --title "DSH App SDK, Studio & Browser Client $GITHUB_REF_NAME" --notes-file notes.md \
+            --title "DSH App SDK, Studio, Plugin Kit & Browser Client $GITHUB_REF_NAME" --notes-file notes.md \
             packages/*.tgz packages/SHA256SUMS
   verify:
     needs: github_release
@@ -103,6 +107,8 @@ jobs:
           test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
           test "$(node -p 'require("./studio/package.json").version')" = "$(node -p 'require("./package.json").version')"
           test "$(node -p 'require("./studio/package.json").dependencies["@yuhangwu97/dsh-app-sdk"]')" = "$(node -p 'require("./package.json").version')"
+          test "$(node -p 'require("./plugin-kit/package.json").version')" = "$(node -p 'require("./package.json").version')"
+          test "$(node -p 'require("./plugin-kit/package.json").dependencies["@yuhangwu97/dsh-app-sdk"]')" = "$(node -p 'require("./package.json").version')"
           echo "version=$(node -p 'require("./package.json").version')" >> "$GITHUB_OUTPUT"
           echo "tag=$(node -p 'require("./package.json").publishConfig.tag')" >> "$GITHUB_OUTPUT"
           patterns=(-p SHA256SUMS -p '*.tgz')
@@ -111,7 +117,7 @@ jobs:
             patterns+=(-p '*.whl' -p '*.tar.gz')
           fi
           gh release download "$GITHUB_REF_NAME" -D packages "${patterns[@]}"
-      - name: Rebuild and compare the packaged SDK, Studio and client
+      - name: Rebuild and compare the packaged SDK, Studio, plugin kit and client
         run: |
           npm ci --ignore-scripts --no-fund --no-audit
           npm run build
@@ -149,7 +155,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [dsh-app-sdk, dsh-app-studio, dsh-app-client]
+        package: [dsh-app-sdk, dsh-app-studio, dsh-app-plugin-kit, dsh-app-client]
     permissions:
       contents: read
       id-token: write
