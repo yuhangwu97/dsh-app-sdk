@@ -4,10 +4,10 @@ Use `@yuhangwu97/dsh-app-client` to connect to an existing DSH App SDK gateway. 
 
 ## Install with npm
 
-Install the current release from npm (a GitHub Release tarball is also available under the matching `v0.12.0` tag). For [task recovery](task-client.en.md) and [business cards](chat-ui.en.md#business-cards), enable those features on the same `0.12.0` server.
+Install the [GitHub Release v0.12.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.12.0) tarball while first npm publication is pending. For [task recovery](task-client.en.md) and [business cards](chat-ui.en.md#business-cards), enable those features on the same `0.12.0` server.
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-client@0.12.0
+npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-client-0.12.0.tgz
 ```
 
 ## createClient

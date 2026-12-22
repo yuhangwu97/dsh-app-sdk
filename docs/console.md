@@ -6,11 +6,11 @@
 
 [生产验收](production.md) · [授权策略](organization.md) · [PostgreSQL 测试](../test/integration/console-postgres.test.mjs) · [HTTP 测试](../test/console-http.test.mjs)
 
-Use Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) and [`@yuhangwu97/dsh-app-sdk@0.12.0`](distribution.md). From `0.12.0` the console lives in the separate [`@yuhangwu97/dsh-app-studio`](studio-package.md) package, and `dsh-app console` requires it installed (`npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-studio@0.12.0`); the CLI prints a `NOT_CONFIGURED` install hint when it is missing. The demo binds to loopback and stores synthetic data in memory. It includes administrator, reviewer and read-only auditor sessions. Never publish the demo through a proxy. For an actual deployment, use a dedicated origin, a server-side session resolver and a tenant-bound store. The static documentation site has no connection to your console.
+Use Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) and [`@yuhangwu97/dsh-app-sdk@0.12.0`](distribution.md). From `0.12.0` the console lives in the separate [`@yuhangwu97/dsh-app-studio`](studio-package.md) package, and `dsh-app console` requires it installed (`npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-studio-0.12.0.tgz`); the CLI prints a `NOT_CONFIGURED` install hint when it is missing. The demo binds to loopback and stores synthetic data in memory. It includes administrator, reviewer and read-only auditor sessions. Never publish the demo through a proxy. For an actual deployment, use a dedicated origin, a server-side session resolver and a tenant-bound store. The static documentation site has no connection to your console.
 
 ## 本地体验
 
-先按[安装指南](distribution.md#中文说明)从 npm 安装核心 SDK 与 [`@yuhangwu97/dsh-app-studio`](studio-package.md)（`npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 @yuhangwu97/dsh-app-studio@0.12.0`），在业务项目目录执行以下命令。浏览器打开终端输出的地址。端口被占用时省略 `--port 18773` 即可自动分配。
+先按[安装指南](distribution.md#中文说明)从 npm 安装核心 SDK，并从 GitHub Release 安装 [`@yuhangwu97/dsh-app-studio`](studio-package.md)（`npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-studio-0.12.0.tgz`），在业务项目目录执行以下命令。浏览器打开终端输出的地址。端口被占用时省略 `--port 18773` 即可自动分配。
 
 ```sh
 npx --no-install dsh-app console --demo --port 18773

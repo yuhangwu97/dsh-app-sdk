@@ -2,7 +2,7 @@
 
 [Plugin compatibility reports](plugin-compatibility.md) · [Plugin API](plugin-api.md) · [Build a plugin](plugin-development.md) · [Examples index](../examples/README.md)
 
-`@yuhangwu97/dsh-app-plugin-kit` (`0.12.0`, published on npm) is the plugin-author and CI companion package for DSH plugins on `@yuhangwu97/dsh-app-sdk`. It ships the `dsh-plugin` CLI and a small programmatic API:
+`@yuhangwu97/dsh-app-plugin-kit` (`0.12.0`, available from GitHub Release while first npm publication is pending) is the plugin-author and CI companion package for DSH plugins on `@yuhangwu97/dsh-app-sdk`. It ships the `dsh-plugin` CLI and a small programmatic API:
 
 - **`dsh-plugin test`** validates a plugin manifest (or an installed `sdk-minimal` profile), loads each plugin in a local DSH child process, runs every declared probe and checks the combined set. It exits `1` unless everything passes.
 - **`dsh-plugin report`** prints the same engine's `schemaVersion: 1` compatibility report as JSON or Markdown.
@@ -16,8 +16,8 @@ Verification uses the same engine as the core [`dsh-app plugins verify|report`](
 Install the plugin kit alongside the core SDK at the same exact version:
 
 ```sh
-# 0.12.0 is published on npm; install the exact matching versions
-npm install --save-dev --save-exact --ignore-scripts @yuhangwu97/dsh-app-plugin-kit@0.12.0
+# Install the 0.12.0 GitHub Release archive
+npm install --save-dev --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-plugin-kit-0.12.0.tgz
 npx --no-install dsh-plugin --help
 ```
 

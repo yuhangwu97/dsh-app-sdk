@@ -1,15 +1,15 @@
 # Install the SDK · 安装与发布
 
-[npm `@yuhangwu97/dsh-app-sdk@0.12.0`](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.12.0) · [`@yuhangwu97/dsh-app-studio@0.12.0`](https://www.npmjs.com/package/@yuhangwu97/dsh-app-studio/v/0.12.0) · [`@yuhangwu97/dsh-app-plugin-kit@0.12.0`](https://www.npmjs.com/package/@yuhangwu97/dsh-app-plugin-kit/v/0.12.0) · [`@yuhangwu97/dsh-app-client@0.12.0`](https://www.npmjs.com/package/@yuhangwu97/dsh-app-client/v/0.12.0) · [GitHub Release v0.12.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.12.0) · [中文说明](#中文说明)
+[npm `@yuhangwu97/dsh-app-sdk@0.12.0`](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.12.0) · [`@yuhangwu97/dsh-app-studio@0.12.0`](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-studio-0.12.0.tgz) · [`@yuhangwu97/dsh-app-plugin-kit@0.12.0`](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-plugin-kit-0.12.0.tgz) · [`@yuhangwu97/dsh-app-client@0.12.0`](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-client-0.12.0.tgz) · [GitHub Release v0.12.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.12.0) · [中文说明](#中文说明)
 
 ## Install from npm
 
-`0.12.0` publishes four packages at the same version: the core SDK, Studio (console and enterprise/production verifiers), plugin-kit (`dsh-plugin` CLI) and the standalone browser client.
+The core SDK `@yuhangwu97/dsh-app-sdk@0.12.0` is available on npm. Studio, plugin-kit and the browser client are temporarily distributed as versioned [GitHub Release archives](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.12.0) while their first npm publication is pending. Install the archive URLs with npm as shown below. GitHub authentication is unnecessary, and the archives retain their original package names and versions. The release provides [SHA256SUMS](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/SHA256SUMS).
 
-For a browser frontend with an existing gateway, install the [standalone client](light-client.en.md) from npm:
+For a browser frontend with an existing gateway, install the [standalone client](light-client.en.md) from GitHub Release:
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-client@0.12.0
+npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-client-0.12.0.tgz
 ```
 
 For the server, use Node.js 22+ in an existing npm project (the DSH-backed runtime for `scripted`/DeepSeek/OpenAI models and DSH plugins requires Node.js 24.9+, recommended; on Node.js 22 npm skips optional DSH packages with `EBADENGINE`). The core install includes the [local debugger](dev-tools.en.md), [chat components](chat-ui.en.md), [background scheduler](app-worker.en.md) and `skills/dsh-app-sdk/SKILL.md`. Run the debugger to inspect a synthetic order without a model key. The core npm package no longer ships `docs/`, `apps/` or the Studio console/workbench assets; install [`@yuhangwu97/dsh-app-studio`](studio-package.md) alongside the core SDK for `dsh-app console`, `verify --enterprise|--production`, `diagnose knowledge*` and `init enterprise`.
@@ -24,13 +24,18 @@ For the [office agent](business.en.md), run `npx --no-install dsh-app init offic
 To scaffold the enterprise workbench, install the Studio package at the same version and run `init enterprise`:
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-studio@0.12.0
+npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-studio-0.12.0.tgz
 npx --no-install dsh-app init enterprise my-service
 ```
 
-`dsh-app init enterprise` requires `@yuhangwu97/dsh-app-studio` (`0.12.0` or newer); earlier releases included the workbench assets in the core package. Plugin authors and CI can add `@yuhangwu97/dsh-app-plugin-kit@0.12.0` (`dsh-plugin test|report|badge|matrix`); see [Plugin kit](plugin-kit.md).
+`dsh-app init enterprise` requires `@yuhangwu97/dsh-app-studio` (`0.12.0` or newer); earlier releases included the workbench assets in the core package. Plugin authors and CI can install plugin-kit as a dev dependency (it resolves the exact core SDK from npm). See [Plugin kit](plugin-kit.md).
 
-Continue with the [enterprise workbench guide](../examples/templates/enterprise.md).
+```sh
+npm install --save-dev --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-plugin-kit-0.12.0.tgz
+npx --no-install dsh-plugin --help
+```
+
+Continue with the [enterprise workbench guide](../examples/templates/enterprise.md). Once npm lists the exact `0.12.0` versions of the three companion packages, replace their Release URL dependencies with the corresponding exact npm package versions by running `npm install` again and commit the updated lockfile.
 
 ## Offline archives and main snapshot
 
@@ -62,7 +67,7 @@ You can also build a slim Host package from `main`. See the [Host runtime guide]
 
 ## GitHub preview · 0.1.0-dev.11
 
-Historical preview release `v0.1.0-dev.11` remains available on [GitHub Releases](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11) for pinned browser templates and offline archives. For new Node.js projects, install `@yuhangwu97/dsh-app-sdk@0.12.0` (and Studio) from npm above.
+Historical preview release `v0.1.0-dev.11` remains available on [GitHub Releases](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.1.0-dev.11) for pinned browser templates and offline archives. For new Node.js projects, install `@yuhangwu97/dsh-app-sdk@0.12.0` from npm and the matching Studio archive as shown above.
 
 To verify the `v0.1.0-dev.11` archive before installing offline, download the [TGZ](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/yuhangwu97-dsh-app-sdk-0.1.0-dev.11.tgz) and [SHA256SUMS](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.1.0-dev.11/SHA256SUMS) into the same directory:
 
@@ -167,9 +172,9 @@ done
 
 ## 中文说明
 
-`0.12.0` 同时在 npm 发布四个同版本包：`@yuhangwu97/dsh-app-sdk`、`@yuhangwu97/dsh-app-studio`、`@yuhangwu97/dsh-app-plugin-kit` 与 `@yuhangwu97/dsh-app-client`。
+`0.12.0` 的核心 SDK 已发布到 npm。Studio、plugin-kit 与独立浏览器客户端的 npm 首次发布暂待完成，现可直接使用 [GitHub Release v0.12.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.12.0) 的 TGZ 安装。无需登录 GitHub 或 npm，包名、版本和 import 路径一致。
 
-只接入现有网关时，在前端项目执行 `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-client@0.12.0`，或按[独立客户端指南](light-client.md)使用同版本 GitHub Release 的 tarball。
+只接入现有网关时，在前端项目执行 `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-client-0.12.0.tgz`，然后参考[独立客户端指南](light-client.md)。
 
 在已有 Node.js 22+ 项目中安装 [npm 包 v0.12.0](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.12.0)（`scripted`/DeepSeek/OpenAI 模型与 DSH 插件使用 DSH 运行时，需要 Node.js 24.9+，推荐；Node.js 22 下 npm 以 `EBADENGINE` 跳过可选 DSH 依赖），用[本地调试器](dev-tools.md)体验订单助手，无需模型密钥。核心包不再包含 `docs/`、`apps/`、Studio 控制台与工作台资源，但会包含 `skills/dsh-app-sdk/SKILL.md`。接下来可[嵌入聊天界面](chat-ui.md)或[启用后台自动调度](app-worker.md)。
 
@@ -181,11 +186,20 @@ npx --no-install dsh-app dev
 创建企业工作台需要同时安装 [`@yuhangwu97/dsh-app-studio`](studio-package.md)（`0.12.0` 或更高版本）：
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 @yuhangwu97/dsh-app-studio@0.12.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-studio-0.12.0.tgz
 npx --no-install dsh-app init enterprise my-service
 ```
 
+插件作者与 CI 可在项目中将 plugin-kit 安装为开发依赖。
+
+```sh
+npm install --save-dev --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-plugin-kit-0.12.0.tgz
+npx --no-install dsh-plugin --help
+```
+
 进入 `my-service` 后按[工作台说明](../examples/templates/enterprise.md)启动。需要固定版本时，从 [GitHub Release v0.12.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.12.0) 下载所需的 TGZ 和同一版本的 `SHA256SUMS`（包含核心、Studio、plugin-kit 与独立客户端四个归档的摘要），按[归档说明](#offline-archives-and-main-snapshot)校验。官网安装区的下载来自 `main` 滚动构建，即使文件同名也要使用各自的校验清单和源码提交号。Plugin-kit 用于插件作者与 CI（`dsh-plugin test|report|badge|matrix`），详见 [plugin-kit 指南](plugin-kit.md)。
+
+三个独立包的 npm 首次发布完成后，可将项目中的 Release URL 依赖换成对应的 npm 精确版本 `0.12.0`，重新运行 `npm install` 并提交更新后的 lockfile。
 
 也可从 `main` 源码构建精简 Host 包。构建和安装步骤见 [Host 运行时指南](host-runtime.md)，Go 和 Python 联调见[本机制品归档手册](artifact-archive.md)。
 

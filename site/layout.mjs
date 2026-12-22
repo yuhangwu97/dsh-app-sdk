@@ -217,11 +217,15 @@ function browserDistribution({ github, npm }) {
 const archiveName = (version) => 'yuhangwu97-dsh-app-sdk-' + version + '.tgz'
 
 function coreDistribution({ github, npm }) {
-  if (npm.published)
+  if (npm.published) {
+    const studio = npm.studioPublished
+      ? `@yuhangwu97/dsh-app-studio@${npm.version}`
+      : `${github}/releases/download/v${npm.version}/yuhangwu97-dsh-app-studio-${npm.version}.tgz`
     return {
-      source: 'npm',
-      install: 'npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@' + npm.version + ' @yuhangwu97/dsh-app-studio@' + npm.version,
+      source: npm.studioPublished ? 'npm' : 'npm + GitHub Release',
+      install: `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@${npm.version} ${studio}`,
     }
+  }
   const downloads = 'https://yuhangwu97.github.io/dsh-app-sdk/downloads/'
   const target = downloads + archiveName(npm.version) + ' ' + downloads + 'yuhangwu97-dsh-app-studio-' + npm.version + '.tgz'
   return { source: 'rolling downloads', install: 'npm install --save-exact --ignore-scripts ' + target }
@@ -234,8 +238,11 @@ export function sdkInstall({ t, home, github, version, npm }) {
     commands,
     downloads = ''
   if (npm.published) {
-    instructions = `<a href="https://www.npmjs.com/package/${pkg}/v/${npm.version}">${pin} ${icon('open')}</a> · ${t('已发布到 npm。以下命令固定安装此版本，并同时安装 Studio 包以支持控制台与企业工作台。', 'Published on npm. These commands pin this version and install the Studio package needed by the console and enterprise workbench.')}`
-    commands = 'npm install --save-exact --ignore-scripts ' + pin + ' @yuhangwu97/dsh-app-studio@' + npm.version + '\nnpx --no-install dsh-app console --demo'
+    const studio = npm.studioPublished
+      ? t('同时从 npm 安装同版本 Studio。', 'The same Studio version is installed from npm.')
+      : t('Studio 的 npm 首次发布暂待完成，以下命令从 GitHub Release 安装同版本归档。', 'Studio is installed from the matching GitHub Release archive while its first npm publication is pending.')
+    instructions = `<a href="https://www.npmjs.com/package/${pkg}/v/${npm.version}">${pin} ${icon('open')}</a> · ${t('核心 SDK 已发布到 npm。', 'The core SDK is published on npm.')} ${studio}`
+    commands = coreDistribution({ github, npm }).install + '\nnpx --no-install dsh-app console --demo'
   } else if (version === 'v' + npm.version) {
     const download = github + '/releases/download/' + version + '/'
     const file = archiveName(npm.version)

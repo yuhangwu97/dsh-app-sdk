@@ -563,10 +563,10 @@ Starting with `0.12.0`, Studio is a separate package, [`@yuhangwu97/dsh-app-stud
 ### Install
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 @yuhangwu97/dsh-app-studio@0.12.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-studio-0.12.0.tgz
 ```
 
-`0.12.0` is published on npm for `@yuhangwu97/dsh-app-sdk` and `@yuhangwu97/dsh-app-studio` (as well as plugin-kit and the browser client; in `0.11.0` Studio shipped inside the core package). From a source checkout, `npm ci --ignore-scripts && npm run build` builds both packages. Studio declares an exact `@yuhangwu97/dsh-app-sdk@0.12.0` dependency.
+The core SDK `@yuhangwu97/dsh-app-sdk@0.12.0` is available on npm. Studio, plugin-kit and the browser client are temporarily distributed as versioned [GitHub Release archives](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.12.0) while their first npm publication is pending. In `0.11.0` Studio shipped inside the core package. From a source checkout, `npm ci --ignore-scripts && npm run build` builds both packages. Studio declares an exact `@yuhangwu97/dsh-app-sdk@0.12.0` dependency.
 
 ### Import changes
 

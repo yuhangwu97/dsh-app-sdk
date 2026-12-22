@@ -34,7 +34,11 @@ console.log(result.text, result.receipts) // shipped [ 'lookup_order' ]
 
 ## Install
 
-| Package (all `0.12.0` on npm) | What it is |
+The core SDK `@yuhangwu97/dsh-app-sdk@0.12.0` is available on npm. Studio, plugin-kit and the browser client are temporarily distributed as versioned [GitHub Release archives](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.12.0) while their first npm publication is pending.
+
+Install only the packages you need. The Release archives retain the same npm package names, versions and import paths. See the [distribution guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/distribution.md) for SHA-256 checks and offline installation.
+
+| Package (all `0.12.0`) | What it is |
 | --- | --- |
 | `@yuhangwu97/dsh-app-sdk` (core, this package) | Agents, tools, composed apps, knowledge, approvals, gateway APIs, plugins, pilots and the `dsh-app` CLI |
 | `@yuhangwu97/dsh-app-studio` | Console, tenant/publishing services, connector design, model gateway/ledgers, queues/schedules/webhooks, enterprise/production verifiers and the employee workbench; needed by `dsh-app console`, `verify --enterprise`, `verify --production`, `diagnose knowledge*` and `init enterprise` |
@@ -42,9 +46,9 @@ console.log(result.text, result.receipts) // shipped [ 'lookup_order' ]
 | `@yuhangwu97/dsh-app-client` | Zero-dependency Fetch/SSE browser client with React, Vue and Vercel AI SDK adapters |
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 @yuhangwu97/dsh-app-studio@0.12.0
-npm install --save-dev --save-exact --ignore-scripts @yuhangwu97/dsh-app-plugin-kit@0.12.0
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-client@0.12.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-studio-0.12.0.tgz
+npm install --save-dev --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-plugin-kit-0.12.0.tgz
+npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-client-0.12.0.tgz
 ```
 
 `dsh-app doctor --json` reports `nodeMinimum` (`>=22`), `dshNodeMinimum` (`>=24.9.0`) and DSH availability. The core tarball ships `dist`, `examples/templates`, the three plugin manifests, `examples/course.mjs`, `skills/dsh-app-sdk/SKILL.md`, `README.md`, `LICENSE` and `llms.txt`; docs, apps and other examples live in this [repository](https://github.com/yuhangwu97/dsh-app-sdk) and on the [documentation site](https://yuhangwu97.github.io/dsh-app-sdk/en/). Details: [Studio package](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/studio-package.md) · [Plugin kit](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/plugin-kit.md) · [Distribution](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/distribution.md).
@@ -75,7 +79,7 @@ npm start -- purchase
 
 ## Versions
 
-`0.12.0` is the current npm release (published with provenance) for all four packages. `0.11.0` and earlier used the larger root entrypoint, bundled Studio in core and shipped the browser client as a release archive; see the [migration guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/migration-0.12-to-1.0.md).
+`0.12.0` is the current release for all four packages. The core SDK is on npm with provenance; first npm publication of Studio, plugin-kit and the browser client is pending. `0.11.0` and earlier used the larger root entrypoint, bundled Studio in core and shipped the browser client as a release archive; see the [migration guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/migration-0.12-to-1.0.md).
 
 ## Links
 

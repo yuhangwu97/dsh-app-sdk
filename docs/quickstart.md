@@ -5,7 +5,7 @@ Use the `0.12.0` release with its `/client` entry or the matching [standalone cl
 <a id="try-v070-with-npm"></a>
 ## Install the SDK with npm
 
-To connect to an existing gateway, run `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-client@0.12.0` in the frontend project and follow the [client guide](light-client.en.md). The commands below install the full SDK on the server; add `@yuhangwu97/dsh-app-studio@0.12.0` when you use the console or enterprise checks.
+To connect to an existing gateway, run `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-client-0.12.0.tgz` in the frontend project and follow the [client guide](light-client.en.md). The commands below install the full SDK on the server; add the matching Studio Release archive as shown in the [distribution guide](distribution.md) when you use the console or enterprise checks.
 
 Use **Node.js 22+** in an existing npm project (the demos and agents below run the DSH-backed runtime, which requires **Node.js 24.9+**, recommended). In an empty directory, run `npm init -y` first.
 
@@ -175,7 +175,7 @@ If you download the workspace ZIP or an offline TGZ instead of installing from n
 Install the SDK and the [`@yuhangwu97/dsh-app-studio`](studio-package.md) package in the parent project, then use the CLI to create an enterprise workbench. Choose a directory that does not yet exist.
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 @yuhangwu97/dsh-app-studio@0.12.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-studio-0.12.0.tgz
 npx --no-install dsh-app init enterprise my-service
 cd my-service
 npm install --ignore-scripts

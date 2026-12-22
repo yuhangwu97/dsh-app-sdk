@@ -4,8 +4,10 @@ Test, report, badge and matrix tooling for [DeepSeek Harness](https://github.com
 
 ## Install
 
+Install the 0.12.0 GitHub Release archive while first npm publication is pending. It depends on the exact matching core SDK from npm.
+
 ```sh
-npm install @yuhangwu97/dsh-app-sdk @yuhangwu97/dsh-app-plugin-kit
+npm install --save-dev --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-plugin-kit-0.12.0.tgz
 ```
 
 Verification loads each plugin in a local DSH child process, so remaking reports requires Node.js >= 24.9 and the optional `@deepseek-ai/dsh-*` packages installed with the SDK. Badge and matrix rendering only read JSON reports and work on Node.js >= 22.

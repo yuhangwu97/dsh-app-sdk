@@ -93,6 +93,13 @@ for (const prefix of ['', 'en/']) {
     assert.equal(panel.includes(t('npm 待发布', 'npm publication pending')), !published)
     assert(panel.includes(source ? 'node dist/cli.js console --demo' : 'npx --no-install dsh-app console --demo'))
   }
+  for (const studioPublished of [false, true]) {
+    const panel = sdkInstall({ ...options, npm: { ...npm, published: true, studioPublished } })
+    const studioRegistry = '@yuhangwu97/dsh-app-studio@' + npm.version
+    const studioArchive = github + '/releases/download/v' + npm.version + '/yuhangwu97-dsh-app-studio-' + npm.version + '.tgz'
+    assert.equal(panel.includes(studioRegistry), studioPublished)
+    assert.equal(panel.includes(studioArchive), !studioPublished)
+  }
   const panel = sdkInstall(options)
   for (const path of ['index.html', 'preview/index.html']) {
     const page = read(prefix + path)

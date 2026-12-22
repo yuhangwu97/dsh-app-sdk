@@ -5,7 +5,7 @@
 <a id="用-npm-体验-v070"></a>
 ## 用 npm 安装 SDK
 
-只需连接已有网关时，在前端项目执行 `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-client@0.12.0`，然后按[独立客户端示例](light-client.md)调用。下面演示在服务端安装完整 SDK；使用控制台或企业验收时同时安装 `@yuhangwu97/dsh-app-studio@0.12.0`。
+只需连接已有网关时，在前端项目执行 `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-client-0.12.0.tgz`，然后按[独立客户端示例](light-client.md)调用。下面演示在服务端安装完整 SDK；使用控制台或企业验收时同时按[安装指南](distribution.md#中文说明)安装 Studio 的同版本 Release TGZ。
 
 准备 **Node.js 22+**，在已有 npm 项目中执行以下命令（下方演示与 Agent 使用 DSH 运行时，需要 **Node.js 24.9+**，推荐）。在空目录试用时先运行 `npm init -y`。
 
@@ -171,7 +171,7 @@ console.log(hits[0].text)
 在父项目安装 SDK 与 [`@yuhangwu97/dsh-app-studio`](studio-package.md) 后，可用 CLI 创建企业工作台。目标目录必须尚不存在。
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 @yuhangwu97/dsh-app-studio@0.12.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-studio-0.12.0.tgz
 npx --no-install dsh-app init enterprise my-service
 cd my-service
 npm install --ignore-scripts

@@ -4,10 +4,10 @@
 
 ## 使用 npm 安装
 
-从 npm 安装当前发布版本（也可从同版本 `v0.12.0` GitHub Release 下载 tarball）。使用[任务恢复](task-client.md)或[业务卡片](chat-ui.md#业务卡片)时，请在同版本 `0.12.0` 服务端启用对应能力。
+在 npm 首次发布完成前，从 [GitHub Release v0.12.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.12.0) 直接安装同版本 TGZ。使用[任务恢复](task-client.md)或[业务卡片](chat-ui.md#业务卡片)时，请在同版本 `0.12.0` 服务端启用对应能力。
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-client@0.12.0
+npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-client-0.12.0.tgz
 ```
 
 ## createClient
