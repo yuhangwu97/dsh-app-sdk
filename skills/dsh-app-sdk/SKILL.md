@@ -1,6 +1,6 @@
 ---
 name: dsh-app-sdk
-description: "Build, extend, and test applications with DSH App SDK (@yuhangwu97/dsh-app-sdk): choose between createAgent, createApp, and createTenantGateway, scaffold a project, add a reviewed DSH community plugin, implement approval-gated writes with receipt reconciliation, and test offline with scripted models. Use when writing code, docs, or examples that import the SDK, when running dsh-app CLI commands, or when integrating DSH plugins, Skills, MCP tools, knowledge, or approvals."
+description: "Build, extend, and test applications with DSH App SDK (@yuhangwu97/dsh-app-sdk): choose between createAgent, createApp, and createTenantGateway, scaffold a project, add a reviewed DSH community plugin, implement approval-gated writes with receipt reconciliation, handle DshError codes, and test offline with scripted or cassette models and dsh-app test. Use when writing code, docs, or examples that import the SDK, when running dsh-app CLI commands, or when integrating DSH plugins, Skills, MCP tools, knowledge, or approvals."
 license: MIT
 metadata:
   owner: dsh-app-sdk
@@ -13,14 +13,14 @@ DSH App SDK is a TypeScript SDK for building AI agent applications on DeepSeek H
 
 ## Version check first
 
-The API differs between the published release and this branch (`feat/v1.0-foundation`, upcoming `0.12`). Confirm which one the project uses before writing code:
+The API differs between the published release and this branch (`feat/v1.0-foundation`, version `0.12.0` release candidate, not yet on npm). Confirm which one the project uses before writing code:
 
 | Target | How to detect | What is available |
 | --- | --- | --- |
 | npm `0.11.0` (current published release) | `package.json` pins `@yuhangwu97/dsh-app-sdk@0.11.0` or the project installs from npm | `createAgent` with object `model`; `agent.run(input, who, signal?)` requires `who`; `createApp`; approvals; `loadExtensions`; `dsh-app plugins install` |
-| This branch (`feat/v1.0-foundation`) / upcoming `0.12` / 1.0 layout (unreleased) | Project builds a source checkout of this branch | Additional `createAgent` DX: `instructions`, `model: 'deepseek'` / `'deepseek-<name>'`, optional `who` in `run`, `agent.stream()`, `agent.generate()`; async unified `createApp` with positional `app.generate(session, input, { output })`; `dsh.extensions.json` and `dsh-app add skill|mcp|plugin`; `dsh-app migrate` codemod; 17-runtime-export root entry (everything else on subpaths; see [migration guide](../../docs/migration-0.12-to-1.0.md)) |
+| This branch (`feat/v1.0-foundation`), version `0.12.0` release candidate (not yet on npm) | Project builds a source checkout of this branch | Additional `createAgent` DX: `instructions`, `model: 'deepseek'` / `'deepseek-<name>'`, optional `who` in `run`, `agent.stream()`, `agent.generate()`; async unified `createApp` with positional `app.generate(session, input, { output })`; `dsh.extensions.json` and `dsh-app add skill|mcp|plugin`; `dsh-app migrate` codemod; unified `DshError` ([Errors](../../docs/errors.md)); cassette testing toolkit and `dsh-app test` ([Testing](../../docs/testing.md)); 18-runtime-export root entry (everything else on subpaths; see [migration guide](../../docs/migration-0.12-to-1.0.md)) |
 
-Do not mix APIs: `instructions`, string `model`, `agent.stream()`, `agent.generate()`, async `createApp`, positional `app.generate(session, input, { output })`, `dsh-app add skill|mcp` and the 17-symbol root entry do not exist on npm `0.11.0`. Never present unreleased features as published. For source builds, use `node dist/cli.js ...` after `npm ci --ignore-scripts && npm run build:core`.
+Do not mix APIs: `instructions`, string `model`, `agent.stream()`, `agent.generate()`, async `createApp`, positional `app.generate(session, input, { output })`, `dsh-app add skill|mcp|test`, `DshError`, `cassetteModel`/`expectToolCall` and the 18-symbol root entry do not exist on npm `0.11.0`. Never present 0.12.0-only features as published. For source builds, use `node dist/cli.js ...` after `npm ci --ignore-scripts && npm run build:core`.
 
 ## Choose the entry point
 
@@ -30,7 +30,7 @@ Do not mix APIs: `instructions`, string `model`, `agent.stream()`, `agent.genera
 4. **Reviewed extensions** → `loadExtensions` / `createAgent({ extensions: './dsh.extensions.json' })` (Skills, DSH plugins, approved manifests, MCP tools); install or register them with `dsh-app add skill|mcp|plugin` first.
 5. **Orchestration** → `workflow()` and `createAgentTeam()` from root; `dag()`, `durableWorkflow()`, `approvalCheckpoint()` from `/orchestration`; `memoryCheckpointStore` from root.
 
-Never use `createAgent` for multi-tenant or hosted HTTP servers. On this branch the root entry exposes 17 runtime values only (plus curated types): never import tooling, PostgreSQL, gateway, connector, governance, orchestration extras or runtime loaders from the root. Use the documented subpaths (`/runtime`, `/orchestration`, `/knowledge`, `/connectors`, `/governance`, `/gateway`, `/tooling`, `/postgres`, `/contracts`, `/app`, `/client`, `/testing`), or run `dsh-app migrate [dir] [--write] [--await]` to rewrite 0.12 imports ([migration guide](../../docs/migration-0.12-to-1.0.md)).
+Never use `createAgent` for multi-tenant or hosted HTTP servers. On this branch the root entry exposes 18 runtime values only (plus curated types): never import tooling, PostgreSQL, gateway, connector, governance, orchestration extras or runtime loaders from the root. Use the documented subpaths (`/runtime`, `/orchestration`, `/knowledge`, `/connectors`, `/governance`, `/gateway`, `/tooling`, `/postgres`, `/contracts`, `/app`, `/client`, `/testing`), or run `dsh-app migrate [dir] [--write] [--await]` to rewrite 0.12 imports ([migration guide](../../docs/migration-0.12-to-1.0.md)).
 
 ## SOP
 
@@ -59,7 +59,7 @@ Verify with `dsh-app doctor` and run the generated `npm start` command. Keep gen
 Always preview first. Preview resolves the selector and writes nothing; `--trust` downloads, probes and installs third-party code that runs with the worker's OS privileges.
 
 ```sh
-# this branch / upcoming 0.12
+# 0.12.0 release candidate (this branch)
 npx dsh-app add plugin dsh-calc-tool@0.1.0 --dry-run
 npx dsh-app add plugin dsh-calc-tool@0.1.0 --trust
 
@@ -129,7 +129,7 @@ const app = await createApp({
 - Use `requiredTools: ['refund']` when every successful run must produce a receipt; skipping it raises `MISSING_RECEIPT`.
 - Use `postgresCheckpointStore` / `postgresKnowledge` from `/postgres` for durable or multi-instance deployments.
 
-### 4. Test with scripted models
+### 4. Test offline: scripted, cassette record/replay and `dsh-app test`
 
 Keep tests offline and deterministic with `scripted(...)` from `@yuhangwu97/dsh-app-sdk/testing`:
 
@@ -155,13 +155,14 @@ const result = await agent.run('Where is order A41?', { tenant: 'shop', user: 'l
 ```
 
 - `scripted` steps return text or `{ tool, args }`; assert on `result.text`, `result.receipts`, `result.executedTools`.
-- Build the package before importing it in examples/tests (`npm run build:core`). Run tests with `node --test test/<name>.test.mjs`.
+- For real-model flows, record concrete host-model steps once with `cassetteModel(file, options)` and replay them offline; `expectToolCall('tool_name')` asserts that a tool receipt exists (check the actual return shape in [Testing](../../docs/testing.md)). `dsh-app test [pattern] [--json]` discovers `**/*.agent.test.{mjs,js,ts}` and runs them with Node's test runner without network or model keys.
+- Build the package before importing it in examples/tests (`npm run build:core`). Run tests with `node --test test/<name>.test.mjs` or `dsh-app test`.
 - Use `app.generate(session, input, { output: z.object(...) })` (positional, on this branch) or `agent.generate(input, { output })` for typed output; handle `INVALID_OUTPUT` and never retry after tools ran.
 - Only run live provider tests with explicit approval, synthetic data and a server-side key; they may incur charges.
 
 ### 5. Safety rules
 
-- Keep model keys, database pools and business credentials in host code. Browser callers use a short-lived Bearer session only. Never echo secrets, prompts, tool arguments or raw upstream errors; use `AppError` codes (`INVALID_INPUT`, `INVALID_OUTPUT`, `DENIED`, `NOT_CONFIGURED`, `MISSING_RECEIPT`, `INSUFFICIENT_EVIDENCE`, `ABORTED`, ...).
+- Keep model keys, database pools and business credentials in host code. Browser callers use a short-lived Bearer session only. Never echo secrets, prompts, tool arguments or raw upstream errors; throw `DshError` (`AppError` is an alias) with fixed codes (`INVALID_INPUT`, `INVALID_OUTPUT`, `DENIED`, `NOT_CONFIGURED`, `MISSING_RECEIPT`, `INSUFFICIENT_EVIDENCE`, `ABORTED`, ...), expose `hint`/`docUrl`/`retryable`/`status`, and branch on `code`/`retryable`. See [Errors](../../docs/errors.md).
 - Knowledge answers verify every passage shown to the model. Handle `INSUFFICIENT_EVIDENCE`; do not bypass it with an ungrounded answer.
 - Run third-party plugins and Skills only from trusted, reviewed, pinned sources. `dsh-app add plugin` previews with `--dry-run`; `--trust` executes code without container isolation. Keep install paths and manifests out of request handlers.
 - Do not enable `publicText` with tools, skills or instructions; protected output must pass checks before release.
@@ -171,6 +172,7 @@ const result = await agent.run('Where is order A41?', { tenant: 'shop', user: 'l
 ## Verification
 
 - `dsh-app doctor`
+- `dsh-app test` for offline `**/*.agent.test.{mjs,js,ts}` suites; `dsh-app test --json` for a machine-readable summary
 - `npm run build:core`, `npm run check:layers` and `npm run audit:surface` (in the SDK source checkout)
 - `dsh-app migrate .` (dry run) / `dsh-app migrate . --write --await` when upgrading a 0.12 project; review changed files and compile
 - `node examples/<name>.mjs` from the SDK root; see [examples/README.md](../../examples/README.md) for offline examples
@@ -179,5 +181,6 @@ const result = await agent.run('Where is order A41?', { tenant: 'shop', user: 'l
 ## References
 
 - [llms.txt](../../llms.txt) · [Agent guide](../../docs/agent-guide.md) · [README](../../README.md) · [Migration 0.12 → 1.0](../../docs/migration-0.12-to-1.0.md) · [Examples index](../../examples/README.md)
+- [Errors and `DshError`](../../docs/errors.md) · [Testing toolkit and `dsh-app test`](../../docs/testing.md)
 - [Agent and tool API](../../docs/agent-api.md) · [Composed apps](../../docs/composed-app.en.md) · [Tool approval](../../docs/tool-approval.en.md) · [Knowledge API](../../docs/knowledge-api.md) · [DSH plugins](../../docs/dsh.md) · [Community plugins](../../docs/community.md) · [Skills](../../docs/skills.md)
 - [Security policy](../../SECURITY.md) · [Contributing](../../CONTRIBUTING.md)

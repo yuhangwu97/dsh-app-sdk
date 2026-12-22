@@ -15,6 +15,10 @@ The timeline shows elapsed milliseconds for [app.stream](runtime-events.en.md#ap
 
 **停止** disconnects and signals cancellation. Reconcile any external actions before trying again.
 
+## dsh-app test
+
+Run offline agent tests discovered under the current directory with `npx --no-install dsh-app test [pattern] [--json]`; it discovers `**/*.agent.test.{mjs,js,ts}` and executes them with Node's test runner. No model key or network is required. See [Testing](testing.md) for `cassetteModel`, `expectToolCall` and the cassette format.
+
 ## startAppDebugger
 
 Provide a trusted local ESM module with a default export of `{ app, session }`. Include `thread` for memory, and optionally `query` for knowledge. Save the [example module](../examples/debug.mjs) as `debug.mjs` in your project root and run `npx --no-install dsh-app dev ./debug.mjs --port 4320`.

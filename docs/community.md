@@ -15,7 +15,7 @@ npx --no-install dsh-app plugins search dsh-calc-tool
 npx --no-install dsh-app plugins install dsh-calc-tool@0.1.0 --dry-run
 ```
 
-`dsh-app add plugin <selector> [--dry-run|--trust]` (new in this branch, upcoming `0.12`) is a short alias of `dsh-app plugins install <selector>` for community pins; see [Migrating from 0.12 to 1.0](migration-0.12-to-1.0.md).
+`dsh-app add plugin <selector> [--dry-run|--trust]` (new in `0.12.0`, this branch's release candidate) is a short alias of `dsh-app plugins install <selector>` for community pins; see [Migrating from 0.12 to 1.0](migration-0.12-to-1.0.md).
 
 Review [the npm release](https://www.npmjs.com/package/dsh-calc-tool/v/0.1.0) and its dependencies. Preview resolves a selector and writes nothing. It cannot establish that a package will load. **Only use the following commands for trusted code.** Installation with `--trust`, inspection, restore and invocation run third-party code with the worker's access to files and network.
 

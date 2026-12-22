@@ -35,7 +35,7 @@ Root Entrypoints (禁止被内部导入): src/index.ts | src/testing.ts | src/na
 
 | 层级 | 目录 / 文件 | 数量 | 允许依赖的下层目标 |
 | --- | --- | ---: | --- |
-| 根入口 | `src/index.ts`、`testing.ts`、`native.ts`、`cli.ts` | 4 | `index` 仅导出精选的 17 个 1.0 运行时符号（不得导入 `tooling/**` 或 PostgreSQL 适配器）；`testing` 仅 L0–L1；`cli` 仅 L4；`native` 仅外部依赖 |
+| 根入口 | `src/index.ts`、`testing.ts`、`native.ts`、`cli.ts` | 4 | `index` 仅导出精选的 18 个 1.0 运行时符号（含 `DshError`；不得导入 `tooling/**` 或 PostgreSQL 适配器）；`testing` 仅 L0–L1；`cli` 仅 L4；`native` 仅外部依赖 |
 | L0 `contracts` | [`src/contracts/`](../../src/contracts/index.ts) | 15 | 仅自身（`contracts`） |
 | L1 `runtime` | `src/runtime/**`（含 `dsh-adapter/`） | 37 | `contracts`、`runtime` |
 | L2a `orchestration` | `src/orchestration/**` | 8 | `contracts`、`runtime`、`orchestration` |
@@ -116,7 +116,7 @@ export function getSyncMetadata(index: Knowledge): SyncMetadataReader | undefine
 
 ### 5. 与分层一一对应的 `package.json` 子路径导出
 
-分层理顺后，[`package.json`](../../package.json) 的 `exports` 字段按层开放 15 个入口（根入口 + 14 个子路径 barrel），业务方无需为了用单个能力把整套控制台和 CLI 拖进依赖图。根入口仅保留 1.0 的 17 个精选运行时符号，其余符号通过对应子路径导入：
+分层理顺后，[`package.json`](../../package.json) 的 `exports` 字段按层开放 15 个入口（根入口 + 14 个子路径 barrel），业务方无需为了用单个能力把整套控制台和 CLI 拖进依赖图。根入口仅保留 1.0 的 18 个精选运行时符号（含 `DshError`），其余符号通过对应子路径导入：
 
 ```json
 {

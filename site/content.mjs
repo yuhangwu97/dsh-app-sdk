@@ -86,6 +86,8 @@ export const groups = [
     [
       ['service', '把检索接入业务后端', 'Add search to a backend'],
       ['node-api', 'TypeScript / Node.js', 'TypeScript / Node.js'],
+      ['errors', '错误处理', 'Errors'],
+      ['testing', '离线测试', 'Testing'],
       ['integrations', '接入现有系统', 'Connect a service'],
       ['connectors','业务连接器','Business connectors'],
       ['live-evaluation', '模型接入与验证', 'Model evaluation'],

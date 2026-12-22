@@ -30,7 +30,7 @@ const result = await agent.run('Has order A41 shipped?')
 console.log(result.text, result.receipts) // shipped [ 'lookup_order' ]
 ```
 
-`run()` uses the local principal `{ tenant: 'local', user: 'local' }`. In a service, pass the verified session as the second argument (`agent.run(input, who)`) and check it in `authorize`. `instructions`, the `'deepseek'` model shorthand, optional `who`, `agent.stream()` and `agent.generate(input, { output })` are in this branch (`feat/v1.0-foundation`, upcoming `0.12`, not yet on npm). Published `0.11.0` uses object models and a required `who`: see the [Node.js guide](docs/node-api.md) or the [agent guide](docs/agent-guide.md).
+`run()` uses the local principal `{ tenant: 'local', user: 'local' }`. In a service, pass the verified session as the second argument (`agent.run(input, who)`) and check it in `authorize`. `instructions`, the `'deepseek'` model shorthand, optional `who`, `agent.stream()` and `agent.generate(input, { output })` are in this branch (`feat/v1.0-foundation`: version `0.12.0` release candidate, not yet on npm). Published `0.11.0` uses object models and a required `who`: see the [Node.js guide](docs/node-api.md) or the [agent guide](docs/agent-guide.md).
 
 ## Add a DSH community plugin
 
@@ -100,7 +100,7 @@ Look for purchase request `PO-001`. Run `npm start -- lost-reply` to see `writeC
 | Target | Status | Notes |
 | --- | --- | --- |
 | `0.11.0` | Published on npm as `latest`, with provenance | `npm install --save-exact @yuhangwu97/dsh-app-sdk@0.11.0`. `createApp`, `createTenantGateway`, tools, approvals, knowledge, DSH plugins and the browser client are available. |
-| `feat/v1.0-foundation` (this branch) | Unreleased, upcoming `0.12` / 1.0 layout | Adds `createAgent({ instructions })`, `'deepseek'` model shorthand, optional default principal, `agent.stream()` / `agent.generate()`, async unified `createApp` with positional `app.generate(session, input, { output })`, `dsh.extensions.json` plus `dsh-app add skill|mcp|plugin`, and a 17-export root entry with the rest on subpaths ([migration guide](docs/migration-0.12-to-1.0.md), `dsh-app migrate` codemod). Build from source. |
+| `feat/v1.0-foundation` (this branch) | **0.12.0 release candidate** (not yet on npm) | Package version `0.12.0`. Adds `createAgent({ instructions })`, `'deepseek'` model shorthand, optional default principal, `agent.stream()` / `agent.generate()`, async unified `createApp` with positional `app.generate(session, input, { output })`, `dsh.extensions.json` plus `dsh-app add skill|mcp|plugin`, `DshError` (18-export root; `AppError` is an alias), the `cassetteModel` / `expectToolCall` testing toolkit with `dsh-app test`, and the rest of the root on subpaths ([migration guide](docs/migration-0.12-to-1.0.md), `dsh-app migrate` codemod). Build from source. |
 
 Go 1.22+ and Python 3.10+ clients: [Go SDK](clients/go/README.md) · [Python SDK](clients/python/README.md) · [HTTP API](docs/http.md) · [Client compatibility](docs/client-compatibility.md).
 
@@ -108,6 +108,7 @@ Go 1.22+ and Python 3.10+ clients: [Go SDK](clients/go/README.md) · [Python SDK
 
 - **Start building:** [Node.js guide](docs/node-api.md) · [Composed apps](docs/composed-app.en.md) · [Examples index](examples/README.md) · [API overview](docs/reference.md) · [Host runtime](docs/host-runtime.md)
 - **Upgrading 0.12 → 1.0:** [Migration guide](docs/migration-0.12-to-1.0.md)
+- **Errors and testing:** [Errors and `DshError`](docs/errors.md) · [Offline testing and `dsh-app test`](docs/testing.md)
 - **For coding agents:** [llms.txt](llms.txt) · [Agent guide (`AGENTS.md` snippet)](docs/agent-guide.md) · [`dsh-app-sdk` Agent Skill](skills/dsh-app-sdk/SKILL.md)
 - **Architecture and operations:** [Architecture & ADRs](docs/architecture.md) · [Production checks](docs/production.md) · [Security policy](SECURITY.md)
 - **Project:** [Full overview (long-form)](README.en.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [MIT License](LICENSE)

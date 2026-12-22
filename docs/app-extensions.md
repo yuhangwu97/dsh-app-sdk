@@ -26,8 +26,13 @@ const app = await createApp({ tenant, authenticate, model, ...extensions })
 | `plugins` | 已安装的包或本地包目录，需要 `trust: true`、精确版本和完整工具清单。仅注入上下文的包传 `tools: []` 和 `contextIncludes` |
 | `manifests` | 每项传 `{ file, trust: true, allow }`，以固定来源和完整工具列表匹配清单。未获批的包不加载 |
 | `tools` | 接收业务工具和工具数组。所有来源共用工具名空间，禁止重名。MCP 连接、鉴权与关闭由宿主负责 |
+| `mcp` | 经审核的 MCP 服务器，明确声明 `tools` 与 `allow` 租户/用户策略，加载为宿主工具（不含宿主函数）；自定义授权使用编程式 `mcpTool` |
 
 加载器不会扫描市场或自动安装。它在运行前拒绝重复插件 ID 和工具名。原生插件会执行第三方代码，必须先审查包、依赖和配置。不要从用户请求读取路径、插件来源、信任标志或授权清单。插件实际注册的能力由运行时核验。需要工具级审批的动作应封装为宿主管理的业务工具，原生插件不会自动获得该保护。
+
+## dsh.extensions.json
+
+`loadExtensions` 也可以接受本地 `dsh.extensions.json` 路径或 `file:` URL（JSON，最大 1 MiB）。相对路径按配置文件所在目录解析，未知键或非 `1` 版本会被拒绝，`tools` 无法用 JSON 表达。用 `dsh-app add skill`、`dsh-app add mcp` 和 `dsh-app add plugin` 维护该文件（`add plugin` 写入 `plugins.json`，再由 `manifests` 引用）；`createAgent({ extensions: './dsh.extensions.json' })` 或预设 `createApp({ extensions: ... })` 会在就绪前惰性加载。参见 [DSH 插件](dsh.md)、[MCP](mcp.md) 和[从 0.12 迁移到 1.0](migration-0.12-to-1.0.md)。
 
 ## 离线示例
 

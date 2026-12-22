@@ -14,7 +14,7 @@ Start in a project with [the SDK installed](distribution.md). Decide how the app
 
 ## One config for skills, plugins and MCP
 
-`dsh.extensions.json` declares reviewed extensions once (new in this branch, upcoming `0.12`; npm `0.11.0` uses `dsh-app plugins install` and programmatic `loadExtensions` options). Add entries with the CLI, then pass the file to `createAgent`, a preset `createApp`, or `loadExtensions`:
+`dsh.extensions.json` declares reviewed extensions once (new in `0.12.0`, this branch's release candidate; npm `0.11.0` uses `dsh-app plugins install` and programmatic `loadExtensions` options). Add entries with the CLI, then pass the file to `createAgent`, a preset `createApp`, or `loadExtensions`:
 
 ```sh
 npx --no-install dsh-app add skill ./skills/returns

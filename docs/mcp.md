@@ -66,7 +66,7 @@ Both text modes reject mixed or multiple blocks, binary results and a simultaneo
 
 ## Add an MCP server from the CLI
 
-`dsh-app add mcp <url|command [args...]> [--id id] [--config file] [--tools a,b]` (new in this branch, upcoming `0.12`) connects to the MCP server, lists its tools and records a reviewed entry in `dsh.extensions.json` (default) with `allow: { tenants: ["local"] }`. `--tools` filters remote tool names; local tool names are derived from them.
+`dsh-app add mcp <url|command [args...]> [--id id] [--config file] [--tools a,b]` (new in `0.12.0`, this branch's release candidate) connects to the MCP server, lists its tools and records a reviewed entry in `dsh.extensions.json` (default) with `allow: { tenants: ["local"] }`. `--tools` filters remote tool names; local tool names are derived from them.
 
 ```sh
 npx --no-install dsh-app add mcp https://mcp.example.com/mcp --tools lookup_order --id orders

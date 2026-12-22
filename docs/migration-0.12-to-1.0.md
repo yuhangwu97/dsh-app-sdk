@@ -1,6 +1,6 @@
 # Migrating from 0.12 to 1.0
 
-Version 1.0 keeps the root entrypoint deliberately small: `@yuhangwu97/dsh-app-sdk` exposes **17 runtime values** (plus curated types) for the common single-agent, app, tool, knowledge, orchestration and extension paths. Every other symbol that 0.12 exported from the root now lives on a subpath barrel. Existing 0.12 code keeps working after a mechanical import rewrite, with three behavioral changes to review: `createApp` is now async, `app.generate` takes positional arguments, and extensions can be declared in `dsh.extensions.json` and managed with `dsh-app add`.
+Version 1.0 keeps the root entrypoint deliberately small: `@yuhangwu97/dsh-app-sdk` exposes **18 runtime values** (plus curated types) for the common single-agent, app, tool, knowledge, orchestration and extension paths. Every other symbol that 0.12 exported from the root now lives on a subpath barrel. Existing 0.12 code keeps working after a mechanical import rewrite, with four behavioral changes to review: `createApp` is now async, `app.generate` takes positional arguments, extensions can be declared in `dsh.extensions.json` and managed with `dsh-app add`, and failures are unified under `DshError` (`AppError` remains an alias).
 
 See the [README](../README.md), [agent guide](agent-guide.md) and [examples index](../examples/README.md) for the 1.0 usage shape.
 
@@ -19,16 +19,17 @@ npx dsh-app migrate . --write --await
 
 From a source checkout, `node scripts/migrate.mjs . --write --await` runs the same codemod against the built `dist/` output (run `npm run build:core` first). The codemod is described in detail under [Codemod reference](#codemod-reference).
 
-## What stays on the root entrypoint (17 runtime values)
+## What stays on the root entrypoint (18 runtime values)
 
 | Symbol | Purpose |
 | --- | --- |
-| `AppError` | Typed error with `code`; every SDK failure uses it. |
+| `AppError` | Alias of `DshError`; typed error with `code`, `hint`, `docUrl`, `retryable`, `status` and optional `requestId`. Every SDK failure uses it. |
 | `askKnowledge` | Citation-checked knowledge answer. |
 | `createAgent` | Layer 1 single-agent API (`ready`, `run`, `stream`, `generate`). |
 | `createAgentTeam` | Multi-agent team orchestration. |
 | `createApp` | Unified app factory (single-op, composed, integrated); **now async**. |
 | `createMemory` | Conversation memory store. |
+| `DshError` | Unified error class (root; `AppError` is an alias) with stable `code`, `hint`, `docUrl`, `retryable` and `status`. See [Errors](errors.md). |
 | `identity` | Create a validated `Principal`. |
 | `loadDshPlugin` | Load one reviewed DSH plugin. |
 | `loadExtensions` | Load reviewed skills/plugins/manifests/MCP/tools from options or `dsh.extensions.json`. |
@@ -41,11 +42,11 @@ From a source checkout, `node scripts/migrate.mjs . --write --await` runs the sa
 | `workflow` | Compose steps into a workflow. |
 | `z` | Zod re-export for tool and output schemas. |
 
-Curated types that also stay on the root entrypoint: `AgentEvent`, `AgentGenerateOptions`, `AgentOptions`, `AgentResult`, `AgentStreamOptions`, `AgentTeam`, `AnswerOptions`, `App`, `AppConfig`, `AppEvent`, `AppExtensions`, `AppOptions`, `AppOutcome`, `AppPreset`, `ApprovalOptions`, `BusinessTool`, `CheckpointResult`, `CheckpointStore`, `Code`, `CompletedRun`, `ComposedApp`, `ComposedConfig`, `Context`, `ConversationMemory`, `DshApp`, `DshPluginOptions`, `ExtensionLock`, `ExtensionOptions`, `HostModel`, `HostStep`, `HostStepRequest`, `HostStepResult`, `IntegratedApp`, `IntegratedConfig`, `Knowledge`, `LockedExtensionOptions`, `MarkdownDocument`, `MarkdownKnowledge`, `McpClient`, `McpExtensionConfig`, `McpToolOptions`, `McpV1Client`, `MemoryOptions`, `MemoryScope`, `MemorySnapshot`, `MemoryTurn`, `Model`, `ModelUsage`, `Passage`, `Plugin`, `PresetConfig`, `Principal`, `Report`, `Review`, `RunStatus`, `RunTrace`, `RuntimeEvent`, `RuntimeEventSink`, `Skill`, `SkillInfo`, `TeamOptions`, `TraceSink`, `Workflow`. Types are not counted as runtime exports.
+Curated types that also stay on the root entrypoint: `AgentEvent`, `AgentGenerateOptions`, `AgentOptions`, `AgentResult`, `AgentStreamOptions`, `AgentTeam`, `AnswerOptions`, `App`, `AppConfig`, `AppEvent`, `AppExtensions`, `AppOptions`, `AppOutcome`, `AppPreset`, `ApprovalOptions`, `BusinessTool`, `CheckpointResult`, `CheckpointStore`, `Code`, `CompletedRun`, `ComposedApp`, `ComposedConfig`, `Context`, `ConversationMemory`, `DshApp`, `DshErrorCode`, `DshErrorOptions`, `DshPluginOptions`, `ExtensionLock`, `ExtensionOptions`, `HostModel`, `HostStep`, `HostStepRequest`, `HostStepResult`, `IntegratedApp`, `IntegratedConfig`, `Knowledge`, `LockedExtensionOptions`, `MarkdownDocument`, `MarkdownKnowledge`, `McpClient`, `McpExtensionConfig`, `McpToolOptions`, `McpV1Client`, `MemoryOptions`, `MemoryScope`, `MemorySnapshot`, `MemoryTurn`, `Model`, `ModelUsage`, `Passage`, `Plugin`, `PresetConfig`, `Principal`, `Report`, `Review`, `RunStatus`, `RunTrace`, `RuntimeEvent`, `RuntimeEventSink`, `Skill`, `SkillInfo`, `TeamOptions`, `TraceSink`, `Workflow`. Types are not counted as runtime exports.
 
 ## Import mapping
 
-The codemod applies this frozen map automatically. It covers every symbol the 0.12 root entrypoint exported that is not in the 17-symbol root above. Values and type-only symbols are listed separately; both move to the same subpath specifier.
+The codemod applies this frozen map automatically. It covers every symbol the 0.12 root entrypoint exported that is not in the 18-symbol root above. Values and type-only symbols are listed separately; both move to the same subpath specifier.
 
 ### Runtime values
 
@@ -526,6 +527,25 @@ Manage the config with:
 | `dsh-app add mcp <url \| command [args...]> [--id id] [--config file] [--tools a,b]` | Probe an MCP server, derive local tool names, and upsert its entry in `mcp[]`; fails closed without writing on errors. |
 | `dsh-app migrate [dir] [--write] [--await]` | Rewrite 0.12 root imports (see below). |
 
+## Errors: `DshError` (with `AppError` alias)
+
+All SDK failures are `DshError` instances. `AppError` is an alias (`AppError === DshError`), so existing `new AppError(...)`, `instanceof AppError`, subclasses and the `code · detail` message format keep working. Codes are unified in `DshErrorCode`: the 20 previous `Code` values plus the HTTP-only codes `UNAUTHORIZED`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `BODY_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE` and `TIMEOUT`; `Code` remains a type alias. Each error exposes `code`, `hint`, `docUrl`, `retryable` and `status` (plus optional `requestId` and `cause`), with per-code defaults overridable through the third constructor argument. Branch on `code`/`retryable`; defaults never include secrets or raw upstream bodies. See [Errors](errors.md) for every code, its HTTP status and retry guidance. The root entrypoint now exports 18 runtime values (adds `DshError`).
+
+```js
+import { DshError } from '@yuhangwu97/dsh-app-sdk'
+
+try {
+  await app.run(session, input)
+} catch (error) {
+  if (!(error instanceof DshError)) throw error
+  console.error(error.code, error.retryable, error.status, error.hint, error.docUrl)
+}
+```
+
+## Testing: cassettes and `dsh-app test`
+
+`@yuhangwu97/dsh-app-sdk/testing` keeps `scripted` and `frames` and adds an offline toolkit. `cassetteModel(file, options)` returns a host model that replays a recorded JSON cassette by default (`mode: 'replay'`); record once with `{ mode: 'record', upstream }` (a host model or step function) or `recordModel(file, upstream)`, then replay offline with `replayModel(file)`. Cassettes store only model outputs (`{ version: 1, steps: [{ text } | { tool, args }] }`, at most 1 MiB) and replay steps in order without re-validating prompts or tools, so assert receipts with `expectToolCall(name)(result)` (throws `MISSING_RECEIPT` when the tool did not run). `dsh-app test [pattern] [--json]` discovers `**/*.agent.test.{mjs,js,ts}` and runs them with Node's test runner without model keys or network. See [Testing](testing.md) for the cassette format, modes, options and limitations.
+
 ## Codemod reference
 
 ```sh
@@ -556,7 +576,7 @@ dsh-app migrate [dir] [--write] [--await]
 
 - Static named imports: `import { a, b as c } from '@yuhangwu97/dsh-app-sdk'` splits by target subpath, preserving aliases, inline `type` specifiers (`import { type X, Y }`), and `import type { ... }` statements.
 - Re-exports: `export { a, b } from '@yuhangwu97/dsh-app-sdk'` and `export type { ... }` are split the same way.
-- Root-kept symbols (the 17 runtime values and curated types) stay in the root import; symbols already imported from a subpath are untouched; a second run reports `changed: []`.
+- Root-kept symbols (the 18 runtime values and curated types) stay in the root import; symbols already imported from a subpath are untouched; a second run reports `changed: []`.
 - `--await` transformations in files that import `createApp` from the SDK root (or `/gateway` or `/app`).
 
 ### Limits and safety
@@ -582,6 +602,7 @@ dsh-app migrate [dir] [--write] [--await]
 3. Grep for `createApp(` and confirm pending calls are awaited and enclosing functions are async; check member chains use `(await createApp(...)).method(...)`.
 4. Update `app.generate({ ... })` call sites to `app.generate(session, input, { output })`.
 5. Move skill/MCP/plugin configuration to `dsh.extensions.json` (or pass programmatic `ExtensionOptions`) and load it with `extensions: ...`.
-6. Run your test suite; add a focused test for each edited integration.
+6. Review error handling: `AppError` remains valid as an alias of `DshError`; surface `hint`/`docUrl`/`retryable`/`status` and branch on `code` (see [Errors](errors.md)).
+7. Run `dsh-app test` (or your test suite); add a focused test for each edited integration, using `cassetteModel`/`expectToolCall` where a real model step is needed offline (see [Testing](testing.md)).
 
 If you use `import * as sdk` or `require`, the mapping tables above give the exact subpath for each symbol.

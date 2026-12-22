@@ -50,7 +50,7 @@
 | **3. Multi-Stage Approvals, Inbox & Durable Tasks** | • **Tool-level & multi-stage approvals**: Supports single- and two-stage reviews (e.g. warehouse transfer + procurement/finance purchase approval), role verification, and React / Vue reviewer & applicant Inboxes<br>• **Lost-reply receipt reconciliation**: Atomic CAS checkpoints (memory / PostgreSQL) + deterministic `Idempotency-Key` reconcile uncertain writes via `readReceipt` instead of blind retries<br>• **Orchestration & task workers**: `workflow()`, `dag()`, `createAgentTeam()`, opt-in background task scheduling with lease renewal, and `useDshTask` reload recovery | [`@yuhangwu97/dsh-app-sdk/orchestration`](docs/tool-approval.en.md)<br>[Replenishment (2-stage)](docs/replenishment.en.md) · [Approval inbox](docs/inbox.en.md) · [Tool approval](docs/tool-approval.en.md) · [Task workers](docs/app-worker.en.md) |
 | **4. Enterprise Knowledge & Persistent Conversations** | • **Multi-source retrieval & RLS**: Inline Markdown index, PostgreSQL `FORCE RLS` + `pgvector` RRF hybrid search (with Han bigrams), Dify / RAGFlow adapters, and resumable incremental sync<br>• **Persistent threads & interactive prompts**: `POST /v1/conversations` with thread listing, reload reattachment, and cancellation; `ctx.ask` proactive follow-ups, dynamic forms, and host-managed file references<br>• **Strict citation verification**: Re-verifies every passage shown to the model before answering; fails closed on revoked access | [`@yuhangwu97/dsh-app-sdk/knowledge`](docs/rag.md)<br>[Source registry](docs/app-presets.en.md) · [Publish a Dify or RAGFlow app](docs/studio-deploy.md#external-knowledge)<br>[Refund end-to-end flow](docs/refund.en.md) · [Postgres](docs/postgres.md) · [Incremental sync](docs/sync.md) |
 | **5. Standalone Browser Client, React / Vue & Vercel AI SDK** | • **Zero-dep browser package**: `@yuhangwu97/dsh-app-client` (sharing `/client` & `/vercel` with the SDK) handles Fetch/SSE, `ClientError`, and bearer-token auth (no cookies, redirects, or model keys)<br>• **Drop-in UI components & hooks**: React / Vue chat views (`DshChat` / `useDshChat`), business cards, approval inboxes, `useDshTask`, and `createDshTransport` for Vercel AI SDK `useChat` | [`@yuhangwu97/dsh-app-client`](docs/light-client.en.md)<br>[Standalone client](docs/light-client.en.md) · [React / Vue UI](docs/chat-ui.en.md) · [Task client](docs/task-client.en.md) |
-| **6. Polyglot SDKs, Extensions & Production Governance** | • **Pure-stdlib Go & Python**: Go 1.22+ and Python 3.10+ ship both **in-process runtimes** (tools, agents, knowledge, durable workflows, local DSH bridge) and **composed / gateway clients**<br>• **Unified extensions & observability**: `loadExtensions` loads MCP, Agent Skills, DSH plugins, and host tools together; declare them in `dsh.extensions.json` and manage entries with `dsh-app add plugin`, `add skill` or `add mcp`. Built-in context budgets, evaluation comparisons, load sampling, OIDC, quotas, HMAC audit, and zero-dep OTel / Prometheus `/healthz` `/readyz` `/metrics` | [Go SDK](clients/go/README.md) · [Python SDK](clients/python/README.md)<br>[Extensions](docs/app-extensions.en.md) · [Production budgets & evals](docs/app-production.en.md) · [Observability](docs/observability.md) · [Security](SECURITY.md) |
+| **6. Polyglot SDKs, Extensions & Production Governance** | • **Pure-stdlib Go & Python**: Go 1.22+ and Python 3.10+ ship both **in-process runtimes** (tools, agents, knowledge, durable workflows, local DSH bridge) and **composed / gateway clients**<br>• **Unified extensions & observability**: `loadExtensions` loads MCP, Agent Skills, DSH plugins, and host tools together; declare them in `dsh.extensions.json` and manage entries with `dsh-app add plugin`, `add skill` or `add mcp`<br>• **Unified errors & offline testing**: `DshError` (alias `AppError`) carries stable codes, `hint`, `docUrl`, `retryable` and `status`; `cassetteModel`/`expectToolCall` from `/testing` and `dsh-app test` run deterministic tests offline. Built-in context budgets, evaluation comparisons, load sampling, OIDC, quotas, HMAC audit, and zero-dep OTel / Prometheus `/healthz` `/readyz` `/metrics` | [Go SDK](clients/go/README.md) · [Python SDK](clients/python/README.md)<br>[Extensions](docs/app-extensions.en.md) · [Production budgets & evals](docs/app-production.en.md) · [Observability](docs/observability.md) · [Security](SECURITY.md) |
 
 ---
 
@@ -74,7 +74,9 @@
 
 Use **Node.js 24.9+** and an internet connection for the initial install. The replenishment and office demos use [npm 0.11.0](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.11.0), simulated inventory and reviewers, and a scripted model. No API key is required.
 
-`createApp` is async and resolves to a unified `DshApp`; `app.generate` takes positional arguments `(session, input, { output, ...options })`. Upgrading an existing project? Run `npx dsh-app migrate [dir] [--write] [--await]`; see [Migrating from 0.12 to 1.0](docs/migration-0.12-to-1.0.md). For [single-turn reads](docs/client-compatibility.md#conversations-and-cards) or [PostgreSQL usage recovery](docs/postgres-model-ledger.zh-CN.md), build the gateway and clients from the same unreleased branch commit (`feat/v1.0-foundation`). Before upgrading Studio, pause submissions, drain the old queue and reconcile outstanding requests. See the [rollout checklist](docs/sdk-rollout.md).
+**Version status.** The repository version is `0.12.0` (release candidate on `feat/v1.0-foundation`, not yet published on npm); `npm latest` is `0.11.0`. Published install examples on this page pin `0.11.0`; the branch features described below are in `0.12.0`.
+
+`createApp` is async and resolves to a unified `DshApp`; `app.generate` takes positional arguments `(session, input, { output, ...options })`. Upgrading an existing project? Run `npx dsh-app migrate [dir] [--write] [--await]`; see [Migrating from 0.12 to 1.0](docs/migration-0.12-to-1.0.md). For [single-turn reads](docs/client-compatibility.md#conversations-and-cards) or [PostgreSQL usage recovery](docs/postgres-model-ledger.zh-CN.md), build the gateway and clients from the same 0.12.0 release-candidate branch commit (`feat/v1.0-foundation`, not yet on npm). Before upgrading Studio, pause submissions, drain the old queue and reconcile outstanding requests. See the [rollout checklist](docs/sdk-rollout.md).
 
 <a id="1-run-a-complete-business-agent-in-30-seconds-offline-zero-keys"></a>
 
@@ -275,7 +277,7 @@ print(res.text, res.receipts)  # Order A41 has 4 return days left. ['lookup_orde
 
 ### 3. Add a community plugin, skill or MCP server
 
-Declare reviewed extensions once in `dsh.extensions.json` and load them into an agent or a preset app. The `dsh-app add` commands and `dsh.extensions.json` loading are new after `0.11.0` (this branch, upcoming `0.12`); npm `0.11.0` supports community plugins through `dsh-app plugins install` and programmatic extension loading:
+Declare reviewed extensions once in `dsh.extensions.json` and load them into an agent or a preset app. The `dsh-app add` commands and `dsh.extensions.json` loading are new after `0.11.0` (this branch, `0.12.0` release candidate, not yet on npm); npm `0.11.0` supports community plugins through `dsh-app plugins install` and programmatic extension loading:
 
 ```sh
 npx --no-install dsh-app add skill ./skills/returns
@@ -291,6 +293,22 @@ const agent = createAgent({ extensions: './dsh.extensions.json', model: 'deepsee
 
 Use `loadExtensions('./dsh.extensions.json')` and spread `skills`, `plugins` and `tools` into a composed app, or pass `extensions` to a preset `createApp`. JSON entries cannot express host functions or custom grants. See [DSH plugins](docs/dsh.md#one-config-for-skills-plugins-and-mcp), [Load extensions](docs/app-extensions.en.md#dshextensionsjson), [MCP](docs/mcp.md#add-an-mcp-server-from-the-cli) and [Migrating from 0.12 to 1.0](docs/migration-0.12-to-1.0.md).
 
+### 4. Handle errors and test offline
+
+SDK failures are `DshError` instances (`AppError` is an alias) with a stable `code`, `hint`, `docUrl`, `retryable` flag and HTTP `status`. Branch on `code`/`retryable`; never expose raw provider errors. See [Errors](docs/errors.md).
+
+`cassetteModel(file, options)` from `@yuhangwu97/dsh-app-sdk/testing` replays a recorded cassette by default (`mode: 'replay'`); pass `{ mode: 'record', upstream }` once (or call `recordModel(file, upstream)`) to record concrete host-model steps, then replay them offline with `replayModel(file)`. Cassettes store only model outputs (`{ version: 1, steps: [...] }`, up to 1 MiB), and replay matches steps in order without re-checking prompts or tools, so assert receipts with `expectToolCall('tool_name')(result)`. Run `dsh-app test [pattern] [--json]` to discover and execute `**/*.agent.test.{mjs,js,ts}` with Node's test runner. See [Testing](docs/testing.md).
+
+```js
+import { createAgent } from '@yuhangwu97/dsh-app-sdk'
+import { cassetteModel, expectToolCall } from '@yuhangwu97/dsh-app-sdk/testing'
+
+// lookup: a tool() such as lookup_order from the earlier examples
+const agent = createAgent({ tools: [lookup], model: cassetteModel('./orders.cassette.json') })
+const result = await agent.run('Has order A41 shipped?', { tenant: 'shop', user: 'lin' })
+expectToolCall('lookup_order')(result)
+```
+
 ---
 
 <a id="three-language-sdk"></a><a id="choose-your-client"></a>
@@ -305,7 +323,7 @@ Use `loadExtensions('./dsh.extensions.json')` and spread `skills`, `plugins` and
 | [Conversations HTTP contract](docs/conversations.openapi.json) | `/v1/conversations` client | `v0.11.0` source supports `list`, `read`, `send`, `answer`, `cancel`, `review`, multilingual forms, and opt-in business cards |
 | [React / Vue](docs/chat-ui.en.md) components | Provided by the TypeScript browser client | — |
 
-For the released API, use the Go or Python client and gateway from the same `v0.11.0` commit. Enable `conversations` on the preset app. For single-turn reads, build both from the same unreleased branch commit. Opt in to cards with `WithCards()` in Go or `cards=True` in the synchronous or `asyncio` Python client. [Conversations and cards](docs/client-compatibility.md#conversations-and-cards)
+For the released API, use the Go or Python client and gateway from the same `v0.11.0` commit. Enable `conversations` on the preset app. For single-turn reads, build both from the same 0.12.0 release-candidate branch commit. Opt in to cards with `WithCards()` in Go or `cards=True` in the synchronous or `asyncio` Python client. [Conversations and cards](docs/client-compatibility.md#conversations-and-cards)
 
 Go and Python versions are independent of the npm release. See the [client compatibility matrix](docs/client-compatibility.md), [Go SDK](clients/go/README.md), and [Python SDK](clients/python/README.md). Other languages can use the [HTTP contract](docs/http.md).
 

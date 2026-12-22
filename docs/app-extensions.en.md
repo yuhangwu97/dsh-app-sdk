@@ -32,7 +32,7 @@ Supply the tenant, authentication, model and a host-authorized `lookupOrder` too
 
 ## dsh.extensions.json
 
-`loadExtensions` accepts a path or `file:` URL to a local `dsh.extensions.json` file (JSON, at most 1 MiB; new in this branch, upcoming `0.12`). Relative skill, plugin and manifest paths resolve against the config file directory; package names stay bare. `tools` cannot be expressed in JSON and is rejected as an unknown key. Unknown keys and versions other than `1` fail with `INVALID_INPUT`.
+`loadExtensions` accepts a path or `file:` URL to a local `dsh.extensions.json` file (JSON, at most 1 MiB; new in `0.12.0`, this branch's release candidate). Relative skill, plugin and manifest paths resolve against the config file directory; package names stay bare. `tools` cannot be expressed in JSON and is rejected as an unknown key. Unknown keys and versions other than `1` fail with `INVALID_INPUT`.
 
 ```json
 {

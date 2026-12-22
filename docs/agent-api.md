@@ -157,7 +157,7 @@ Use the [enterprise skill files](ecosystem.md) and a host-configured model. For 
 
 ## extensions
 
-`extensions` (new in this branch, upcoming `0.12`) accepts the same options as `loadExtensions`, or a local `dsh.extensions.json` path (or `file:` URL). The agent loads them lazily once before `ready()`, `run()`, `stream()` or `generate()` and merges the returned Skills, plugins and tools with any supplied directly. Invalid files, unknown config keys, duplicate names and unavailable plugins fail before the run.
+`extensions` (new in `0.12.0`, this branch's release candidate) accepts the same options as `loadExtensions`, or a local `dsh.extensions.json` path (or `file:` URL). The agent loads them lazily once before `ready()`, `run()`, `stream()` or `generate()` and merges the returned Skills, plugins and tools with any supplied directly. Invalid files, unknown config keys, duplicate names and unavailable plugins fail before the run.
 
 ```js
 const agent = createAgent({ extensions: './dsh.extensions.json', model: 'deepseek' })
@@ -235,6 +235,10 @@ const typed = await agent.generate('Summarize order A41', {
 console.log(typed.data.shipped)
 ```
 
+## Testing
+
+Use `scripted(...)` for fixed steps, or `cassetteModel(file, options)` from `@yuhangwu97/dsh-app-sdk/testing` to record concrete host-model steps once and replay them offline; `expectToolCall('tool_name')` asserts that a tool receipt is present. `dsh-app test [pattern] [--json]` discovers and runs `**/*.agent.test.{mjs,js,ts}` with Node's test runner without model keys or network. See [Testing](testing.md) for the toolkit and cassette format.
+
 ## ModelUsage
 
 `inputTokens` includes cache reads and writes. `outputTokens` includes reasoning tokens. `totalTokens` is their sum. `cacheReadTokens` is a subset of input tokens and becomes `null` if a request omits cache reads. Missing, interrupted or inconsistent accounting can make the entire `usage` value `null`. See [model usage](model-usage.md).
@@ -245,12 +249,13 @@ console.log(typed.data.shipped)
 
 Each operation records its `kind`, optional tool name `tool`, relative start `offsetMs`, `durationMs` and status. The SDK does not await observers. Observer errors have no effect on the result. Use [auditing](audit.md) for mandatory records.
 
-## AppError
+<a id="apperror"></a>
+## AppError and DshError
 
-Check `error instanceof AppError` before using `error.code`. Replace the first example's run and print statements with this snippet to forward cancellation.
+`AppError` is an alias of `DshError` (`AppError === DshError`). Check `error instanceof DshError` (or `AppError`) before using `error.code`. Every error also carries `hint`, `docUrl`, `retryable` and `status` (plus optional `requestId` and `cause`). Replace the first example's run and print statements with this snippet to forward cancellation and surface the retry guidance.
 
 ```js
-import { AppError } from '@yuhangwu97/dsh-app-sdk'
+import { DshError } from '@yuhangwu97/dsh-app-sdk'
 
 const controller = new AbortController()
 // Call controller.abort() from the client disconnect handler.
@@ -258,10 +263,12 @@ try {
   const answer = await agent.run('Check A41', who, controller.signal)
   console.log(answer.text)
 } catch (error) {
-  if (!(error instanceof AppError)) throw error
-  console.error(error.code)
+  if (!(error instanceof DshError)) throw error
+  console.error(error.code, error.retryable, error.status, error.hint, error.docUrl)
 }
 ```
+
+Codes are unified in `DshErrorCode`: the 20 SDK codes in the table below plus the HTTP-only codes `UNAUTHORIZED`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `BODY_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE` and `TIMEOUT`. See [Errors](errors.md) for all codes, default hints, HTTP statuses and retry guidance.
 
 | Code | First action |
 | --- | --- |

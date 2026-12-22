@@ -35,11 +35,13 @@ npm start
 | Reuse extensions | [loadExtensions](app-extensions.en.md) loads Skills, reviewed plugins and business tools at startup |
 | Embed chat in an existing page | [React and Vue components](chat-ui.en.md) share the [HTTP/SSE client](composed-app.en.md#createclient) |
 | Run work in the background and recover after restart | Configure `scheduler` on [createAppTasks](app-worker.en.md), persist jobs and reconcile delivery receipts |
+| Test offline or record model steps | [scripted, `cassetteModel` and `expectToolCall`](testing.md); run `dsh-app test [pattern] [--json]` |
+| Handle typed failures | [Errors and `DshError`](errors.md) |
 | Assess readiness | Compare [context budgets and evaluations](app-production.en.md), then review [load measurements](app-load.en.md) and [live model answers](app-live.en.md) separately |
 
 Existing `mode` applications and manually claimed tasks keep their APIs. Go and Python clients share the [HTTP v1 contract](client-compatibility.md). See [distribution](distribution.md) for installation by language.
 
-**Upgrading from 0.12?** Run `dsh-app migrate [dir] [--write] [--await]` (new in this branch, upcoming `0.12`) to split root imports into subpath barrels and await `createApp(...)`; see [Migrating from 0.12 to 1.0](migration-0.12-to-1.0.md).
+**Upgrading from 0.12?** Run `dsh-app migrate [dir] [--write] [--await]` (new in `0.12.0`, this branch's release candidate) to split root imports into subpath barrels and await `createApp(...)`; see [Migrating from 0.12 to 1.0](migration-0.12-to-1.0.md).
 
 ## Run the order assistant from source
 

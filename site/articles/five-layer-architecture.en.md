@@ -35,7 +35,7 @@ Every one of the 247 modules belongs to an explicit zone (`4 + 15 + 37 + 8 + 16 
 
 | Layer / Zone | Directory / Files | Count | Permitted internal targets |
 | --- | --- | ---: | --- |
-| Root entrypoints | `src/index.ts`, `testing.ts`, `native.ts`, `cli.ts` | 4 | `index` -> curated 17-value 1.0 surface only (no `tooling/**` or PostgreSQL adapters); `testing` -> L0–L1; `cli` -> L4; `native` -> external only |
+| Root entrypoints | `src/index.ts`, `testing.ts`, `native.ts`, `cli.ts` | 4 | `index` -> curated 18-value 1.0 surface only (includes `DshError`; no `tooling/**` or PostgreSQL adapters); `testing` -> L0–L1; `cli` -> L4; `native` -> external only |
 | L0 `contracts` | [`src/contracts/`](../../src/contracts/index.ts) | 15 | `contracts` only |
 | L1 `runtime` | `src/runtime/**` (incl. `dsh-adapter/`) | 37 | `contracts`, `runtime` |
 | L2a `orchestration` | `src/orchestration/**` | 8 | `contracts`, `runtime`, `orchestration` |
@@ -116,7 +116,7 @@ export function getSyncMetadata(index: Knowledge): SyncMetadataReader | undefine
 
 ### 5. Mirror the layers in modular `package.json` subpath exports
 
-Once internal edges are acyclic, [`package.json`](../../package.json) can expose clean subpath exports so downstream services import only the slice they need without dragging CLI or admin-console code into their dependency graph. The root entrypoint keeps the curated 1.0 surface (17 runtime values); every other symbol lives on a subpath barrel:
+Once internal edges are acyclic, [`package.json`](../../package.json) can expose clean subpath exports so downstream services import only the slice they need without dragging CLI or admin-console code into their dependency graph. The root entrypoint keeps the curated 1.0 surface (18 runtime values, including `DshError`); every other symbol lives on a subpath barrel:
 
 ```json
 {
