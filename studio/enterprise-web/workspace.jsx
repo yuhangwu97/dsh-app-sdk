@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { formatMessageClock } from '@deepseek-ai/dsh-client-ui-chat/src/client/chat/message-chrome.ts'
+import { formatMessageClock } from './message-clock.ts'
 
 export const HISTORY_LIMIT = 30
 

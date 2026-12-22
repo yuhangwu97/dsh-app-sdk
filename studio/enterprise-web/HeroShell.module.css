@@ -1,0 +1,42 @@
+/* Adapted from @deepseek-ai/dsh-client-ui-conversation 0.2.2-rc.5 (MIT),
+ * src/client/skeleton/HeroShell.module.css. Copyright (c) 2026 DeepSeek.
+ * See ./THIRD_PARTY_NOTICES.md for the license text.
+ *
+ * Local subset: only the .root/.stack/.headline classes used by the workbench
+ * welcome screen. The upstream fish, workspace chip and modal classes are not
+ * rendered by this shell and are intentionally omitted. */
+
+.root {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-width: 0;
+  padding: 0 24px;
+}
+
+/* Cap matches the InputBar card. Glow may paint past the sides. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  /* figma 75:8208: 12 between title block / workspace / card. */
+  gap: 12px;
+  width: 100%;
+  max-width: var(--dsh-composer-card-max-width);
+  overflow: visible;
+}
+
+/* Headline: centered 26/32 wt500. */
+.headline {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 10px;
+  row-gap: 12px;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  line-height: 32px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}

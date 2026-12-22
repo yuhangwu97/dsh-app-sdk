@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
+import { watch, type FSWatcher } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { basename, dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { z } from 'zod'
 import { AppError } from '../contracts/errors.js'
@@ -14,6 +16,17 @@ export interface DebugTarget {
   session: string
   thread?: string
   query?: string
+}
+
+/** Resolve the current target per `/run` request so a host can swap it without restarting. */
+export type DebugTargetProvider = () => DebugTarget | Promise<DebugTarget>
+export type DebugTargetSource = DebugTarget | DebugTargetProvider
+
+function validTarget(value: unknown): value is DebugTarget {
+  if (!value || typeof value !== 'object') return false
+  const target = value as Partial<DebugTarget>
+  return typeof target.app?.stream === 'function' &&
+    typeof target.session === 'string' && target.session.trim() !== ''
 }
 
 async function offline(): Promise<DebugTarget> {
@@ -37,14 +50,37 @@ async function offline(): Promise<DebugTarget> {
 
 const question = z.strictObject({ input: z.string().trim().min(1).max(4096) })
 
-/** A local, single-user inspector. Only the question crosses into the server from the page. */
-export async function startAppDebugger(target?: DebugTarget, port = 0) {
-  const { app, session, thread, query } = target ?? await offline()
-  if (typeof app?.stream !== 'function' || typeof session !== 'string' || !session.trim() ||
-      !Number.isInteger(port) || port < 0 || port > 65535) throw new AppError('INVALID_INPUT')
+/**
+ * A local, single-user inspector. Only the question crosses into the server from the page.
+ *
+ * `target` may be a fixed `DebugTarget` (existing behavior) or a `DebugTargetProvider`
+ * function resolved at startup and again for every `/run` request. Swapping the target
+ * keeps `origin`, token and the page stable. `close()` aborts the active run and stops
+ * the HTTP server.
+ */
+export async function startAppDebugger(target?: DebugTargetSource, port = 0) {
+  const provider = typeof target === 'function' ? target : undefined
+  const demo = target === undefined
+  let fixed: DebugTarget | undefined
+  let initial: DebugTarget
+  if (provider) {
+    initial = await provider()
+  } else if (target === undefined) {
+    initial = fixed = await offline()
+  } else {
+    initial = fixed = target as DebugTarget
+  }
+  if (!validTarget(initial) || !Number.isInteger(port) || port < 0 || port > 65535)
+    throw new AppError('INVALID_INPUT')
   const token = randomBytes(32).toString('hex')
   let origin = ''
   let active: AbortController | undefined
+  async function currentTarget(): Promise<DebugTarget> {
+    if (!provider) return fixed!
+    const value = await provider()
+    if (!validTarget(value)) throw new AppError('INVALID_INPUT')
+    return value
+  }
   async function handle(req: IncomingMessage, res: ServerResponse) {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('X-Content-Type-Options', 'nosniff')
@@ -54,7 +90,7 @@ export async function startAppDebugger(target?: DebugTarget, port = 0) {
     if (req.method === 'GET' && req.url === '/') {
       const nonce = randomBytes(24).toString('hex')
       res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; connect-src 'self'; script-src 'nonce-" + nonce + "'; style-src 'nonce-" + nonce + "'")
-      return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(debugPage(token, nonce, !target))
+      return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(debugPage(token, nonce, demo))
     }
     if (req.method !== 'POST' || req.url !== '/run') return res.writeHead(404).end()
     if (req.headers.origin !== origin || req.headers['x-debug-key'] !== token ||
@@ -67,6 +103,7 @@ export async function startAppDebugger(target?: DebugTarget, port = 0) {
       chunks.push(chunk)
     }
     const { input } = question.parse(JSON.parse(Buffer.concat(chunks).toString('utf8')))
+    const { app, session, thread, query } = await currentTarget()
     if (active) return res.writeHead(409).end()
     const stop = active = new AbortController()
     const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(120_000)])
@@ -105,20 +142,114 @@ export async function startAppDebugger(target?: DebugTarget, port = 0) {
   } }
 }
 
+const DEV_USAGE = 'dev [./debug.mjs] [--port n]'
+const RELOAD_DEBOUNCE_MS = 100
+
+function warning(line: string) {
+  process.stderr.write('[dsh-app dev] ' + line + '\n')
+}
+
+/**
+ * `dsh-app dev [./debug.mjs] [--port n]`.
+ *
+ * With a local module, the entry module is watched (directory watch filtered by
+ * basename, so editors that save via rename work) and re-imported with a
+ * cache-busting query after a short debounce. Static imports of the entry module
+ * stay cached in Node's module graph; only the entry module itself reloads.
+ * Reload notices and warnings go to stderr; the CLI JSON on stdout is unchanged.
+ * The returned handle exposes `close()` to stop the watcher and HTTP server.
+ */
 export async function debugCommand(args: string[]) {
   const file = args[0]?.endsWith('.mjs') ? args.shift() : undefined
   if ((file && /^(?:[a-z]+:\/\/|--)/i.test(file)) ||
       (args.length && (args.length !== 2 || args[0] !== '--port' || !/^\d+$/.test(args[1]))))
-    throw new AppError('INVALID_INPUT', 'dev [./debug.mjs] [--port n]')
-  let target: DebugTarget | undefined
-  if (file) {
+    throw new AppError('INVALID_INPUT', DEV_USAGE)
+  const port = Number(args[1] ?? 0)
+  if (!file) {
+    const { origin, close } = await startAppDebugger(undefined, port)
+    return { origin, mode: 'offline', close }
+  }
+  const targetPath = resolve(file)
+  let revision = 0
+  async function loadTarget(): Promise<DebugTarget> {
+    let module: { default?: unknown }
     try {
-      target = (await import(pathToFileURL(file).href)).default
-      if (!target) throw Error()
+      module = await import(
+        pathToFileURL(targetPath).href + '?v=' + Date.now() + '-' + (++revision)
+      )
     } catch {
       throw new AppError('INVALID_INPUT', 'Check the local module and its default export')
     }
+    if (!validTarget(module.default))
+      throw new AppError('INVALID_INPUT', 'Check the local module and its default export')
+    return module.default
   }
-  const { origin } = await startAppDebugger(target, Number(args[1] ?? 0))
-  return { origin, mode: file ? 'local-module' : 'offline' }
+  let current = await loadTarget()
+  let closed = false
+  let timer: NodeJS.Timeout | undefined
+  let reloading = false
+  let pending = false
+  const handle = await startAppDebugger(() => current, port)
+
+  async function reload() {
+    if (closed) return
+    if (reloading) {
+      pending = true
+      return
+    }
+    reloading = true
+    try {
+      const next = await loadTarget()
+      if (closed) return
+      current = next
+      warning('reloaded ' + file)
+    } catch (error) {
+      if (closed) return
+      const code = error instanceof AppError ? error.code : 'INVALID_INPUT'
+      warning('reload failed; keeping previous target (' + code + ')')
+    } finally {
+      reloading = false
+      if (pending && !closed) {
+        pending = false
+        schedule(0)
+      }
+    }
+  }
+
+  function schedule(delay = RELOAD_DEBOUNCE_MS) {
+    if (closed) return
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(() => {
+      timer = undefined
+      void reload()
+    }, delay)
+  }
+
+  let watcher: FSWatcher
+  try {
+    watcher = watch(dirname(targetPath), (_event, filename) => {
+      if (filename === null || String(filename) === basename(targetPath)) schedule()
+    })
+    watcher.on('error', () => {
+      if (!closed) warning('watcher stopped; hot reload is unavailable')
+    })
+  } catch {
+    await handle.close()
+    throw new AppError('INVALID_INPUT', 'Could not watch the local module')
+  }
+
+  return {
+    origin: handle.origin,
+    mode: 'local-module',
+    close: async () => {
+      if (closed) return
+      closed = true
+      if (timer) {
+        clearTimeout(timer)
+        timer = undefined
+      }
+      watcher.close()
+      await handle.close()
+    },
+  }
 }
