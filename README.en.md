@@ -32,8 +32,8 @@
 
 | Package | Contents | Install |
 | --- | --- | --- |
-| `@yuhangwu97/dsh-app-sdk` (core) | Agent runtime, tools, composed apps, knowledge, approvals, gateway APIs, plugin catalog/install/call, pilots, local debugger, `dsh-app` CLI. Ships `dist`, `examples/templates`, `examples/plugins.json`, `examples/community-plugins.json`, `examples/dsh-plugins.json`, `examples/course.mjs`, `skills/dsh-app-sdk/SKILL.md`, `README.md`, `LICENSE` and `llms.txt`. | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0` |
-| `@yuhangwu97/dsh-app-studio` (Studio) | Admin console, tenant/publishing services, connector design, model gateway/ledgers, queues/schedules/webhooks, enterprise and production verifiers, employee workbench. Ships `dist`, `console`, `enterprise-web`. | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-studio@0.12.0` |
+| `@yuhangwu97/dsh-app-sdk` (core) | Agent runtime, tools, composed apps, knowledge, approvals, gateway APIs, plugin catalog/install/call, pilots, local debugger, `dsh-app` CLI. Root exposes 18 runtime exports; `package.json` has 60 `exports` entries (root + 14 subpaths + `./package.json` + 44 explicit `./internal/<path>.js` Studio-bridge entries, no wildcard). Ships `dist`, `examples/templates`, `examples/plugins.json`, `examples/community-plugins.json`, `examples/dsh-plugins.json`, `examples/course.mjs`, `skills/dsh-app-sdk/SKILL.md`, `README.md`, `LICENSE` and `llms.txt`. | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0` |
+| `@yuhangwu97/dsh-app-studio` (Studio) | Admin console, tenant/publishing services, connector design, model gateway/ledgers, queues/schedules/webhooks, enterprise and production verifiers, employee workbench (locally adapted MIT frame pieces; `enterprise-web/THIRD_PARTY_NOTICES.md`; no DSH client UI deep imports). Ships `dist`, `console`, `enterprise-web`. | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-studio@0.12.0` |
 | `@yuhangwu97/dsh-app-plugin-kit` (plugin-kit) | `dsh-plugin` CLI and programmatic helpers for plugin authors and CI: `test` (manifest or installed-profile verification), `report` (JSON/Markdown), `badge` (SVG) and `matrix` (self-contained HTML across DSH × SDK versions). Ships `dist`, `README.md`, `LICENSE`. | `npm install --save-dev --save-exact --ignore-scripts @yuhangwu97/dsh-app-plugin-kit@0.12.0` |
 | `@yuhangwu97/dsh-app-client` (browser client) | Zero-dependency Fetch/SSE client with React, Vue and Vercel AI SDK adapters; also re-exported as `@yuhangwu97/dsh-app-sdk/client`. Shipped from `clients/browser` as its own package. | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-client@0.12.0` |
 
@@ -122,6 +122,8 @@ npm start
 npm install --save-exact @yuhangwu97/dsh-app-sdk@0.12.0
 npx --no-install dsh-app dev
 ```
+
+With a local module (`dsh-app dev ./debug.mjs`), the entry module is watched and its default-export target is hot-reloaded in place: same origin and page token, `[dsh-app dev] reloaded ...` notices on stderr, a failed reload keeps the previous target and prints a warning, and static imports of the entry module stay cached (offline mode without a module is unchanged).
 
 **Existing gateway.** Install the [standalone browser client](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/light-client.en.md) in your frontend project.
 
@@ -311,7 +313,7 @@ Use `loadExtensions('./dsh.extensions.json')` and spread `skills`, `plugins` and
 
 SDK failures are `DshError` instances (`AppError` is an alias) with a stable `code`, `hint`, `docUrl`, `retryable` flag and HTTP `status`. Branch on `code`/`retryable`; never expose raw provider errors. See [Errors](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/errors.md).
 
-`cassetteModel(file, options)` from `@yuhangwu97/dsh-app-sdk/testing` replays a recorded cassette by default (`mode: 'replay'`); pass `{ mode: 'record', upstream }` once (or call `recordModel(file, upstream)`) to record concrete host-model steps, then replay them offline with `replayModel(file)`. Cassettes store only model outputs (`{ version: 1, steps: [...] }`, up to 1 MiB), and replay matches steps in order without re-checking prompts or tools, so assert receipts with `expectToolCall('tool_name')(result)`. Run `dsh-app test [pattern] [--json]` to discover and execute `**/*.agent.test.{mjs,js,ts}` with Node's test runner. See [Testing](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/testing.md).
+`cassetteModel(file, options)` from `@yuhangwu97/dsh-app-sdk/testing` replays a recorded cassette by default (`mode: 'replay'`); pass `{ mode: 'record', upstream }` once (or call `recordModel(file, upstream)`) to record concrete steps — `upstream` can be a real model: `'deepseek'`/`'deepseek-<name>'` (reads `DEEPSEEK_API_KEY`), an OpenAI-compatible `{ protocol: 'openai', baseURL, name, apiKey? }` model, or a host model/step — then replay them offline and keyless with `replayModel(file)`. Cassettes are host models: host-mode agents only, no DSH plugins; they store only model outputs (`{ version: 1, steps: [...] }`, up to 1 MiB), and replay matches steps in order without re-checking prompts or tools, so assert receipts with `expectToolCall('tool_name')(result)`. Recording errors are `INVALID_INPUT` (bad/scripted/unknown upstream), `NOT_CONFIGURED` (missing DeepSeek key), `ABORTED`, `MODEL_UNAVAILABLE` (provider/network) and `INVALID_OUTPUT` (malformed response). Run `dsh-app test [pattern] [--json]` to discover and execute `**/*.agent.test.{mjs,js,ts}` with Node's test runner. See [Testing](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/testing.md).
 
 ```js
 import { createAgent } from '@yuhangwu97/dsh-app-sdk'

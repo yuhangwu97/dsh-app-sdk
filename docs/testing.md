@@ -1,6 +1,6 @@
 # Testing agents and apps
 
-`@yuhangwu97/dsh-app-sdk/testing` is a small offline toolkit for agent and app tests. It keeps `scripted` and `frames` and adds `cassetteModel`, `recordModel`, `replayModel` and `expectToolCall`. The subpath exposes six runtime values, and no test needs a model key, network access or a running server.
+`@yuhangwu97/dsh-app-sdk/testing` is a small test toolkit for agent and app tests. It keeps `scripted` and `frames` and adds `cassetteModel`, `recordModel`, `replayModel` and `expectToolCall`. The subpath exposes six runtime values; replay, `scripted` and `dsh-app test` need no model key, network access or running server. Recording can optionally call a real DeepSeek or OpenAI-compatible model through `upstream` (or your own host model) and then be replayed offline and keyless.
 
 ```js
 import { scripted, cassetteModel, expectToolCall } from '@yuhangwu97/dsh-app-sdk/testing'
@@ -10,8 +10,8 @@ import { scripted, cassetteModel, expectToolCall } from '@yuhangwu97/dsh-app-sdk
 | --- | --- |
 | `scripted(...steps)` | Fixed `Step` list for `model: { script }`: text or `{ tool, args }` per call |
 | `frames(step, index)` | Serialize one `Step` as a DeepSeek/Anthropic-compatible SSE response, for HTTP doubles |
-| `cassetteModel(file, options?)` | Host model that records concrete steps to a JSON cassette or replays them |
-| `recordModel(file, upstream)` | Shortcut for `cassetteModel(file, { mode: 'record', upstream })` |
+| `cassetteModel(file, options?)` | Host model that records concrete steps to a JSON cassette (from a host model/step or a real DeepSeek/OpenAI-compatible model) or replays them offline |
+| `recordModel(file, upstream)` | Shortcut for `cassetteModel(file, { mode: 'record', upstream })`; `upstream` may be `'deepseek'`, `'deepseek-<name>'`, a provider `Model`, or a host model/step |
 | `replayModel(file)` | Shortcut for `cassetteModel(file, { mode: 'replay' })` |
 | `expectToolCall(name)` | Assert that a completed run's host receipts include `name` |
 
@@ -23,7 +23,7 @@ Types exported by the subpath: `ModelRequest`, `Step`, `Script`, `CassetteMode`,
 | --- | --- | --- | --- |
 | `scripted(...)` | The exact model steps are known and hand-written | Highest | None |
 | `cassetteModel` replay | Steps came from a real host model and should be replayed verbatim | High | None |
-| `cassetteModel` record | Refresh a cassette from a real provider through your host model | Not deterministic (record once) | Provider via your code |
+| `cassetteModel` record | Refresh a cassette from a real provider (`'deepseek'`/`'deepseek-<name>'`, an OpenAI-compatible `Model`, or your host model/step) | Not deterministic (record once) | Provider only while recording; none on replay |
 | Host model directly | The test needs custom logic per request (`request.results`, `request.tools`, `request.signal`) | Yours | None |
 
 A model with `protocol: 'host'` is an in-process adapter: `{ protocol: 'host', name, step }`. Each call returns either `{ text }` or `{ tool, args }`, with optional `usage`. The SDK validates tools, authorization and receipts around it. `cassetteModel` returns exactly such a host model, so it can be passed wherever a model is accepted: `createAgent({ model })`, a composed `createApp({ model })`, or an integrated preset.
@@ -31,7 +31,6 @@ A model with `protocol: 'host'` is an in-process adapter: `{ protocol: 'host', n
 ## Record and replay
 
 ```js
-import { readFile } from 'node:fs/promises'
 import { createAgent, tool, z } from '@yuhangwu97/dsh-app-sdk'
 import { cassetteModel, expectToolCall } from '@yuhangwu97/dsh-app-sdk/testing'
 
@@ -44,26 +43,18 @@ const lookup = tool({
   execute: () => ({ days: 4 }),
 })
 
-// Record once against your own host model (here any provider adapter you already have).
+// Record once from a real model: DeepSeek shorthand (reads DEEPSEEK_API_KEY), or
+// { protocol: 'openai', baseURL, name, apiKey? }, or your own host model/step.
 const recorder = createAgent({
-  model: cassetteModel('test/cassettes/order.json', {
-    mode: 'record',
-    upstream: {
-      protocol: 'host',
-      name: 'my-provider',
-      step: async (request) => {
-        if (!request.results.length)
-          return { tool: 'lookup_order', args: { id: 'A41' }, usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15, cacheReadTokens: null } }
-        return { text: 'Order A41 has 4 days left.' }
-      },
-    },
-  }),
+  model: cassetteModel('test/cassettes/order.json', { mode: 'record', upstream: 'deepseek' }),
   tools: [lookup],
   requiredTools: ['lookup_order'],
 })
 const recorded = await recorder.run('Check order A41', { tenant: 'shop', user: 'lin' })
 expectToolCall('lookup_order')(recorded)
 ```
+
+For an OpenAI-compatible endpoint, pass `{ protocol: 'openai', baseURL: 'https://api.example.com/v1', name: 'model-name', apiKey: process.env.MODEL_KEY }` as `upstream` (the client appends `/chat/completions`; `apiKey` may be omitted on loopback). A host model or step function (`{ protocol: 'host', name, step }` or `async (request) => ...`) still works as before.
 
 Commit the cassette and replay it in every later run; no model key or network is required:
 
@@ -86,7 +77,7 @@ expectToolCall('lookup_order')(result)
 | Option | Type | Behavior |
 | --- | --- | --- |
 | `mode` | `'replay' \| 'record' \| 'auto'` | Default `'replay'` |
-| `upstream` | `HostModel \| HostStep` | Host model or step function used while recording; never called during replay |
+| `upstream` | `HostModel \| HostStep \| 'deepseek' \| 'deepseek-<name>' \| Model` | Recording source: host model/step, DeepSeek shorthand (uses `DEEPSEEK_API_KEY`; `'deepseek-<name>'` selects the model name), or a non-host provider `Model` — DeepSeek `{ apiKey, name?, protocol?: 'deepseek' }` or OpenAI-compatible `{ protocol: 'openai', baseURL, name, apiKey?, contextWindow?, maxTokens? }`. Never called during replay. Scripted models (`{ script }`) and unknown strings/configs are rejected with `INVALID_INPUT`; a missing DeepSeek key fails with `NOT_CONFIGURED` when the model is constructed for `record`/`auto` (never on replay). |
 
 Mode semantics:
 
@@ -107,8 +98,12 @@ Mode semantics:
 | File is empty, not a regular file, or larger than 1 MiB | `cassetteModel(...)` for replay/auto | `INVALID_OUTPUT` |
 | More recorded steps exist than the run requests | `step` call | `INVALID_OUTPUT` with a re-record detail |
 | Recorded cassette would exceed 1 MiB | after the offending recorded step | `INVALID_OUTPUT`; the step is not kept |
-| Bad `file`, `mode` or `upstream` handle | construction | `INVALID_INPUT` |
+| Bad `file`, `mode` or `upstream` handle (including `{ script }`, unknown shorthand or malformed provider config) | construction | `INVALID_INPUT` |
+| Missing DeepSeek API key for `'deepseek'`/`'deepseek-<name>'` or a DeepSeek `Model` (record/auto only) | construction | `NOT_CONFIGURED` |
 | Upstream returns something other than a step (text or tool+args, optional usage) | record step | `INVALID_OUTPUT` |
+| Recording request aborted (`AbortSignal`) | record step | `ABORTED` |
+| Provider endpoint unreachable, non-2xx response or network error | record step | `MODEL_UNAVAILABLE` (fixed message; no provider body, URL or key is forwarded) |
+| Provider response is not JSON / not a valid text or tool-call response / larger than 4 MiB | record step | `INVALID_OUTPUT` |
 | Cassette directory cannot be written | record step | `RUNTIME_FAILED` |
 
 All validation of an existing cassette happens when the model is created, before any agent or app runs, so a bad cassette fails the test immediately with its hint. During a run, a host step that throws a `DshError`/`AppError` keeps its fixed code (for example a cassette replay overrun surfaces `INVALID_OUTPUT` with its hint); every other host-step failure is reported as `MODEL_UNAVAILABLE`, and other error details are never forwarded. Re-record the cassette when a run asks for more steps than it holds.
@@ -232,9 +227,20 @@ Run it from the project root with `npx --no-install dsh-app test` (or `node dist
 
 The step needs no repository secrets: `scripted` steps and replayed cassettes are offline. Test output is printed on stderr; the JSON summary on stdout is safe to pipe to `jq`. Keep recording (`mode: 'record'`) out of CI and run it locally or in a separate, explicitly authorized job with the provider credentials your host model already uses.
 
+## Recording from a real provider
+
+`upstream` can be a real model, so you can record once and replay offline:
+
+- `'deepseek'` or `'deepseek-<name>'` — DeepSeek shorthand. Reads `DEEPSEEK_API_KEY` at construction for `record`/`auto`; sends an Anthropic-compatible request (`x-api-key`, `anthropic-version: 2023-06-01`, `max_tokens` = the request limit or `4096`). `'deepseek-<name>'` selects that model name; `'deepseek'` uses the default.
+- OpenAI-compatible `{ protocol: 'openai', baseURL, name, apiKey?, contextWindow?, maxTokens? }` — posts to `baseURL` + `/chat/completions` with `Authorization: Bearer <apiKey>` when a key is given (`apiKey` may be omitted for loopback endpoints); `max_tokens` comes from the request/model limits.
+- Host model/step (`{ protocol: 'host', name, step }` or a step function) — unchanged, for custom or synthetic upstreams.
+
+Recording reconstructs provider requests from the agent's host step: one user message with the input, then for each accumulated tool result an assistant tool-call message and a tool-result message, plus the tool definitions from the request. Only the model outputs are persisted (`{ text }`, `{ tool, args }` and optional `usage` — prompts, tool results, API keys and environment values are never stored). Provider usage is mapped into the cassette's four counters: Anthropic `input_tokens`/`output_tokens`/`cache_read_input_tokens` (cache writes are added to input) and OpenAI `prompt_tokens`/`completion_tokens`/`total_tokens` with optional `prompt_tokens_details.cached_tokens`; zero/inconsistent usage is omitted or rejected with `INVALID_OUTPUT`. `replay` never reads the key or calls the provider.
+
 ## Limitations
 
-- **Host-model steps only.** A cassette records the steps your host model returns, not calls made by an HTTP/OpenAI-compatible provider. To record from a provider, wrap it in a host step (`protocol: 'host'`, `step`) or call it from a setup script and write steps with `recordModel`. Replay needs no provider.
+- **Host-mode agents only.** Cassettes replay as host models (`protocol: 'host'`). Host models cannot be combined with DSH plugins (`INVALID_INPUT`: host model cannot use DSH plugins), so record/replay works for host-mode agents and composed apps without DSH plugins; a DSH-backed run with plugins cannot be recorded this way. Use `scripted()` for fully synthetic DSH runs.
+- **No prompts or keys in the cassette.** The cassette stores only outputs (text, tool name and arguments, optional usage). Replay does not compare prompts, system instructions, tool definitions, results or `maxTokens` against the recording, and provider streaming is not captured (each step is one non-streaming request).
 - **Requests are not matched.** Replay returns steps in recorded order and ignores the prompt, tool list, `results` and `maxTokens`. Changing instructions, tools or authorization rules can therefore replay stale steps without an error — assert on receipts and citations, and re-record when prompts or tools change.
 - **Not every step must be consumed.** A test that stops early (for example after an error) can leave trailing cassette steps unused; only running past the end fails.
 - **Sequential only.** Steps are recorded and replayed in call order. Concurrent runs must not share one cassette model instance.

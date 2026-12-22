@@ -1,6 +1,6 @@
 When a TypeScript SDK grows from a single `createAgent` wrapper to 180 core modules spanning child-process bridges, RAG pipelines, PostgreSQL row-level security, enterprise connectors, multi-tenant gateways, and CLI tooling, a flat `src/` folder almost inevitably turns into a web of circular imports. The TypeScript compiler allows import cycles by default, so the debt stays invisible until bundlers break, runtime initialization fails in surprising order, or a security review cannot prove that low-level code never pulls in HTTP handlers or test helpers.
 
-This note documents how `dsh-app-sdk` reorganized all 180 core source files into five strict unidirectional layers and locked **0 cycles and 0 layer violations** in CI using a zero-dependency static guard. In `0.12.0` the admin console and enterprise verifiers moved to the sibling `studio/` package (`@yuhangwu97/dsh-app-studio`), which consumes core through the sibling-only `@yuhangwu97/dsh-app-sdk/internal/*.js` bridge and stays outside this `src/` guard; the plugin-author/CI package `plugin-kit/` (`@yuhangwu97/dsh-app-plugin-kit`, 4 source files) is a second sibling outside the guard that uses only core's public root and `/tooling` helpers. See the full [architecture and decision records](../../docs/architecture.md) for the broader system design.
+This note documents how `dsh-app-sdk` reorganized all 180 core source files into five strict unidirectional layers and locked **0 cycles and 0 layer violations** in CI using a zero-dependency static guard. In `0.12.0` the admin console and enterprise verifiers moved to the sibling `studio/` package (`@yuhangwu97/dsh-app-studio`), which consumes core through an explicit whitelist of 44 sibling-only `@yuhangwu97/dsh-app-sdk/internal/<path>.js` entries (no wildcard) and stays outside this `src/` guard; the plugin-author/CI package `plugin-kit/` (`@yuhangwu97/dsh-app-plugin-kit`, 4 source files) is a second sibling outside the guard that uses only core's public root and `/tooling` helpers. See the full [architecture and decision records](../../docs/architecture.md) for the broader system design.
 
 ## Three real dependency smells that grew in a flat `src/`
 
@@ -45,7 +45,7 @@ Every one of the 180 core modules belongs to an explicit zone (`4 + 15 + 38 + 7 
 | L3a `governance` | `src/governance/**` | 17 | L0–L2, `governance` (never `gateway`) |
 | L3b `gateway` | `src/gateway/**` | 36 | L0–L2, `governance`, `gateway` |
 | L4 `tooling` | `src/tooling/**` (incl. `plugins/verify.ts`, the plugin verification/report engine) | 30 | All production layers L0–L4 |
-| Sibling `studio/` (outside guard) | `studio/**` (70 source files, separate package) | 70 | Core through `@yuhangwu97/dsh-app-sdk/internal/*.js`; core `src/` never statically imports `studio/**` |
+| Sibling `studio/` (outside guard) | `studio/**` (70 source files, separate package) | 70 | Core through the 44 whitelisted `@yuhangwu97/dsh-app-sdk/internal/<path>.js` entries; core `src/` never statically imports `studio/**` |
 | Sibling `plugin-kit/` (outside guard) | `plugin-kit/**` (4 source files, separate package) | 4 | Core through public root + `/tooling` plugin verification/report helpers; core `src/` never imports `plugin-kit/**` |
 
 Beyond the inter-layer matrix, the guard enforces two **intra-layer isolation rules** plus two **boundary rules**:
@@ -119,7 +119,7 @@ export function getSyncMetadata(index: Knowledge): SyncMetadataReader | undefine
 
 ### 5. Mirror the layers in modular `package.json` subpath exports
 
-Once internal edges are acyclic, [`package.json`](../../package.json) can expose clean subpath exports so downstream services import only the slice they need without dragging CLI or admin-console code into their dependency graph. The root entrypoint keeps the curated 1.0 surface (18 runtime values, including `DshError`); every other core symbol lives on a subpath barrel. Core also exports `./package.json` and the sibling-only `./internal/*.js` bridge (not public API); Studio is the separate `@yuhangwu97/dsh-app-studio` package with its own root export:
+Once internal edges are acyclic, [`package.json`](../../package.json) can expose clean subpath exports so downstream services import only the slice they need without dragging CLI or admin-console code into their dependency graph. The root entrypoint keeps the curated 1.0 surface (18 runtime values, including `DshError`); every other core symbol lives on a subpath barrel. Core also exports `./package.json` and an explicit whitelist of 44 sibling-only `./internal/<path>.js` entries (60 `exports` entries total: root + 14 subpaths + `./package.json` + 44 internal; no wildcard; not public API); Studio is the separate `@yuhangwu97/dsh-app-studio` package with its own root export. The block below shows the 16 public entries plus one representative internal whitelist entry (the other 43 `./internal/<path>.js` entries follow the same shape; there is no `./internal/*` wildcard):
 
 ```json
 {
@@ -139,7 +139,7 @@ Once internal edges are acyclic, [`package.json`](../../package.json) can expose
     "./gateway": { "types": "./dist/gateway/index.d.ts", "import": "./dist/gateway/index.js" },
     "./postgres": { "types": "./dist/knowledge/adapters/postgres.d.ts", "import": "./dist/knowledge/adapters/postgres.js" },
     "./tooling": { "types": "./dist/tooling/index.d.ts", "import": "./dist/tooling/index.js" },
-    "./internal/*.js": { "types": "./dist/*.d.ts", "import": "./dist/*.js" },
+    "./internal/contracts/errors.js": { "types": "./dist/contracts/errors.d.ts", "import": "./dist/contracts/errors.js" },
     "./package.json": "./package.json"
   }
 }
