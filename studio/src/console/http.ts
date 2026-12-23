@@ -17,7 +17,7 @@ import { createEnterpriseConsole, type EnterpriseConsole } from './console.js'
 import { memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk/internal/orchestration/checkpoint.js'
 import { createPublishedAppHandler } from './published.js'
 import { readRequestBody } from './request-body.js'
-import { capabilityAppScope, createCapabilitiesService, type CapabilitiesOptions } from './capabilities.js'
+import { capabilityAppScope, createCapabilitiesService, mergeNotificationHistory, type CapabilitiesOptions } from './capabilities.js'
 import { markdownKnowledge } from '@yuhangwu97/dsh-app-sdk/internal/knowledge/adapters/memory.js'
 import { createKnowledgeRegistry } from '@yuhangwu97/dsh-app-sdk/internal/governance/resources.js'
 import type { Passage } from '@yuhangwu97/dsh-app-sdk/internal/contracts/knowledge.js'
@@ -43,7 +43,11 @@ export interface ConsoleHttpOptions extends ConsoleSlot {
   origin: string
   /** Optional dedicated service for employee app pages and API requests. */
   publishOrigin?: string
-  /** Optional read-only capabilities panel and notification test settings. */
+  /**
+   * Optional read-only capabilities panel and notification test settings.
+   * Notification history and `capabilityNotify` audit events use the console's
+   * own CheckpointStore; this object only selects files, channels and policy.
+   */
   capabilities?: CapabilitiesOptions
 }
 
@@ -294,7 +298,16 @@ function handler(
         if (notificationsGet) {
           if (queryIndex !== -1) throw new AppError('INVALID_INPUT')
           await guard()
-          return reply(200, capabilityService.notifications(who.tenant))
+          const view = capabilityService.notifications(who.tenant)
+          try {
+            // The console CheckpointStore is authoritative; in-memory results only
+            // cover entries that could not be persisted yet.
+            const stored = await admin.capabilityNotificationHistory(who)
+            view.recent = mergeNotificationHistory(stored, view.recent, view.retention)
+          } catch {
+            // Store-backed history unavailable: keep this handler's in-memory fallback.
+          }
+          return reply(200, view)
         }
         if (queryIndex !== -1) throw new AppError('INVALID_INPUT')
         const input = await body(req, 4096, signal)
@@ -306,6 +319,19 @@ function handler(
           app = capabilityAppScope((input as { app?: unknown }).app)
         await guard()
         const result = await capabilityService.sendTestNotification(who, app, signal)
+        try {
+          // Best-effort persistence: a store failure keeps the in-memory fallback
+          // and must not turn a sent notification into an error response.
+          await admin.appendCapabilityNotification(who, result)
+        } catch {
+          // History persistence is best-effort; the in-memory fallback is served.
+        }
+        try {
+          // Audit failures must not fail the notification test response.
+          await admin.auditCapabilityNotification(who, result)
+        } catch {
+          // Audit is best-effort here; the notification result is already final.
+        }
         await guard()
         return reply(200, result)
       }

@@ -47,6 +47,14 @@ export type { ModelManagementOptions } from './model-catalog.js'
 import { evaluationAction, evaluationData, evaluationView, evaluateModels, type EvaluationAction, type EvaluationContext } from './model-evaluation.js'
 import { promptActions, promptData, changePrompt, resolvePrompt } from './prompts.js'
 import { suiteActions, suiteData, changeSuite } from './regressions.js'
+import {
+  NOTIFICATION_HISTORY_LIMIT,
+  notificationHistorySchema,
+  notificationScopeSchema,
+  notificationSendResultSchema,
+  notificationSendSchema,
+  type NotificationSendView,
+} from './capabilities.js'
 export type { EvaluationAction } from './model-evaluation.js'
 import {
   studioRuntime, studioData, install, flow, grant as pluginGrant, preview, invocation,
@@ -152,6 +160,14 @@ const probeCode = z.enum([
   'MODEL_LIMIT', 'MODEL_UNAVAILABLE', 'NOT_CONFIGURED', 'QUOTA_EXCEEDED',
   'REVISION_CONFLICT', 'RUNTIME_FAILED', 'TENANT_BUSY',
 ])
+const capabilityNotify = z.strictObject({
+  ok: z.boolean(),
+  app: notificationScopeSchema.optional(),
+  channels: z.array(z.enum(['webhook', 'feishu'])).max(16),
+  failed: z.int().min(0).max(16),
+  results: z.array(notificationSendResultSchema).max(16),
+  code: z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/).optional(),
+})
 const event = z.strictObject({
   actor: id,
   keyId: apiKeyId.optional(), keyApp: id.optional(), keyUser: id.optional(),
@@ -171,6 +187,7 @@ const event = z.strictObject({
   provider: id.nullable().optional(),
   debugStep: z.int().min(1).max(6).optional(),
   requestId: id.optional(), code: probeCode.optional(), latencyMs: amount.optional(),
+  capabilityNotify: capabilityNotify.optional(),
   action: z.enum([
     'saveDocument', 'removeDocument', 'saveTemplate', 'importTemplate', 'installTemplate', 'shareTemplate', 'removeTemplate',
     'webhookToggle', 'webhookTest', 'webhookRetry', 'quota', 'pause', 'resume', 'keyCreate', 'keyRotate', 'keyRevoke',
@@ -194,6 +211,7 @@ const event = z.strictObject({
     'reserve',
     'settle',
     'report',
+    'capabilityNotify',
   ]),
 })
 const distinct = (items: { id: string }[]) => new Set(items.map((x) => x.id)).size === items.length
@@ -232,7 +250,7 @@ type Data = z.infer<typeof state>
 type RunWrite = { signal: AbortSignal; checkpoint?: Recovery }
 type Installation = Data['studio']['installed'][number]
 type Release = NonNullable<Installation['release']>
-type EventDetails = Pick<z.infer<typeof event>, 'pluginVersion' | 'pluginPin' | 'locked' | 'revision' | 'sourceRevision' | 'promptApp' | 'promptIndex' | 'percent' | 'recipient' | 'enabled' | 'provider' | 'routePolicy' | 'keyId' | 'keyApp' | 'keyUser' | 'requestId' | 'code' | 'latencyMs' | 'debugStep'>
+type EventDetails = Pick<z.infer<typeof event>, 'pluginVersion' | 'pluginPin' | 'locked' | 'revision' | 'sourceRevision' | 'promptApp' | 'promptIndex' | 'percent' | 'recipient' | 'enabled' | 'provider' | 'routePolicy' | 'keyId' | 'keyApp' | 'keyUser' | 'requestId' | 'code' | 'latencyMs' | 'debugStep' | 'capabilityNotify'>
 export type ConsolePolicy = z.infer<typeof policy>
 export type ConsoleSeed = z.input<typeof seed>
 export type ConsoleAction = z.input<typeof action>
@@ -1066,6 +1084,8 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     throw new AppError('INVALID_INPUT')
   if (store.tenant !== undefined && store.tenant !== tenant) deny()
   const key = 'console.v1.' + createHash('sha256').update(tenant).digest('hex')
+  const capabilityHistoryKey = 'studio.capabilities.notifications.v1.' +
+    createHash('sha256').update(JSON.stringify([tenant])).digest('hex')
   function record(
     data: Data,
     actor: string,
@@ -2592,8 +2612,81 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       await active
     }
   }
+  /** Store-backed notification test history for the admin's tenant, newest first. */
+  async function capabilityNotificationHistory(who: Principal): Promise<NotificationSendView[]> {
+    const p = identity(who)
+    const { data } = await load()
+    if (access(data, p).role !== 'admin') deny()
+    let raw: string | null
+    try { raw = await store.read(capabilityHistoryKey) } catch { throw new AppError('RUNTIME_FAILED') }
+    if (raw === null) return []
+    try {
+      return notificationHistorySchema.parse(JSON.parse(raw))
+        .map((entry) => ({ ...entry, results: entry.results.map((result) => ({ ...result })) }))
+    } catch {
+      throw new AppError('RUNTIME_FAILED')
+    }
+  }
+  /**
+   * Append one notification test result under `studio.capabilities.notifications.v1.<sha256([tenant])>`
+   * with CAS and a hard limit of 20 newest-first. Corrupt history is never overwritten.
+   */
+  async function appendCapabilityNotification(who: Principal, entry: NotificationSendView): Promise<void> {
+    const p = identity(who)
+    const { data } = await load()
+    if (access(data, p).role !== 'admin') deny()
+    const normalized = valid(notificationSendSchema, entry)
+    for (let attempt = 1; ; attempt++) {
+      let raw: string | null
+      try { raw = await store.read(capabilityHistoryKey) } catch { throw new AppError('RUNTIME_FAILED') }
+      let rows: NotificationSendView[] = []
+      if (raw !== null) {
+        try {
+          rows = notificationHistorySchema.parse(JSON.parse(raw))
+        } catch {
+          throw new AppError('RUNTIME_FAILED')
+        }
+      }
+      const next = JSON.stringify([normalized, ...rows].slice(0, NOTIFICATION_HISTORY_LIMIT))
+      let committed: boolean
+      try { committed = await store.compareAndSwap(capabilityHistoryKey, raw, next) } catch {
+        throw new AppError('RUNTIME_FAILED')
+      }
+      if (committed === true) return
+      if (committed !== false) throw new AppError('RUNTIME_FAILED')
+      if (attempt >= 4) throw new AppError('REVISION_CONFLICT')
+      await wait(1 + Math.floor(Math.random() * (4 << attempt)))
+    }
+  }
+  /**
+   * Append one `capabilityNotify` audit event to the tenant console state.
+   * Stores only bounded result codes/counts and the app scope; never URLs or secrets.
+   */
+  async function auditCapabilityNotification(who: Principal, entry: NotificationSendView): Promise<void> {
+    const normalized = valid(notificationSendSchema, entry)
+    const channels = [...new Set(normalized.results.map((result) => result.kind))]
+    const target = normalized.app !== undefined && /^[a-zA-Z0-9_-]{1,64}$/.test(normalized.app)
+      ? normalized.app
+      : 'notifications'
+    const code = normalized.results.find((result) => !result.ok)?.error
+    await write(who, (data, user) => {
+      if (user.role !== 'admin') deny()
+      record(data, user.id, 'capabilityNotify', target, {
+        requestId: normalized.id,
+        capabilityNotify: {
+          ok: normalized.ok,
+          ...(normalized.app !== undefined && { app: normalized.app }),
+          channels,
+          failed: normalized.results.filter((result) => !result.ok).length,
+          results: normalized.results,
+          ...(code !== undefined && { code }),
+        },
+      })
+    })
+  }
   return Object.freeze({ tenant, queueScope, startConnectorWatch: watch.start, pollConnectorWatch: watch.tick,
     startFlowRecovery: auto.start, recoverFlows: auto.tick,
-    recoveryEnabled: !!options.studio?.recovery, startWebhooks, receiveWebhook, flushWebhooks, bootstrap, inspect, sharedTemplates, view, apply, submit, decision, grant, reserve, settle, runStudio, runPublished, manageApiKey, manageModel, manageConnector, generateConnector, inspectHttp, runWithApiKey, evaluate })
+    recoveryEnabled: !!options.studio?.recovery, startWebhooks, receiveWebhook, flushWebhooks, bootstrap, inspect, sharedTemplates, view, apply, submit, decision, grant, reserve, settle, runStudio, runPublished, manageApiKey, manageModel, manageConnector, generateConnector, inspectHttp, runWithApiKey, evaluate,
+    capabilityNotificationHistory, appendCapabilityNotification, auditCapabilityNotification })
 }
 export type EnterpriseConsole = ReturnType<typeof createEnterpriseConsole>

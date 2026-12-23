@@ -33,6 +33,7 @@ let demo = false
 const roles = { admin: '管理员', reviewer: '审批员', auditor: '审计员', member: '成员' }
 const actions = {
   webhookToggle: '调整 Webhook', webhookRetry: '补投通知', webhookTest: '发送测试事件',
+  capabilityNotify: '发送通知测试',
   keyCreate: '签发 API Key', keyRotate: '轮换 API Key', keyRevoke: '撤销 API Key',
   saveTemplate: '创建模板', importTemplate: '导入模板', installTemplate: '安装私有模板',
   shareTemplate: '调整分发', removeTemplate: '移除模板',
@@ -1015,6 +1016,13 @@ function audit(main, title) {
               (Number.isInteger(e.promptIndex) ? ` · 第 ${e.promptIndex + 1} 个节点` : '')) : null,
             e.keyId ? small('Key ID · ' + e.keyId) : e.keyUser ? small(e.keyUser + ' · ' + e.keyApp) : null,
             e.action === 'smartRoute' ? small(routeDetail(e)) : null,
+            e.action === 'capabilityNotify' && e.capabilityNotify ? small([
+              e.capabilityNotify.ok ? '成功' : '失败',
+              e.capabilityNotify.channels.join('/') || '无通道',
+              e.capabilityNotify.failed ? '失败 ' + e.capabilityNotify.failed : null,
+              e.capabilityNotify.app ? '应用 ' + e.capabilityNotify.app : null,
+              e.capabilityNotify.code ?? null,
+            ].filter(Boolean).join(' · ')) : null,
             e.requestId ? small((['evaluate', 'evaluateDone', 'score'].includes(e.action) ? '评测批次 ID · ' : '请求 ID · ') + e.requestId) : null),
         ]),
     ),
@@ -1052,6 +1060,19 @@ function capabilities(main, title) {
       return
     }
     if (current !== session) return
+    try {
+      // The audit write advances the console state version; refresh it so later
+      // versioned Studio actions do not race a stale snapshot.
+      const latest = await request(credential, undefined, '/api/state')
+      if (current !== session) return
+      if (!latest || latest.tenant !== state.tenant || latest.actor !== state.actor)
+        return logout('会话身份已变化，请重新登录。')
+      if (Number.isSafeInteger(latest.version) && latest.version >= state.version) state = latest
+    } catch (error) {
+      if (current !== session) return
+      if (error.message === 'LOGIN') return logout('登录已失效，请重新登录。')
+      // State refresh is best effort; the notification result is already durable.
+    }
     flash(result.ok ? 'Test notification sent.' : 'Test notification finished with channel failures.', !result.ok)
     if (current === session && view === capabilityView && location.hash.slice(1) === 'capabilities')
       void reload(false)
@@ -1091,7 +1112,8 @@ function capabilities(main, title) {
       String(provider.tools.length),
     ])
     const toolRows = caps.tools.map((tool) => [
-      node('code', '', tool.name),
+      div('title', node('code', '', tool.name),
+        tool.originalName && tool.originalName !== tool.name ? small('Original name: ' + tool.originalName) : null),
       tool.provider,
       tool.source,
       tool.readOnly ? 'yes' : 'no',
@@ -1130,7 +1152,7 @@ function capabilities(main, title) {
       capabilityPanel('Providers', table(['Provider', 'Source', 'Version', 'Health', 'Blocked', 'Tools'], providerRows)),
       capabilityPanel('Tools', table(['Tool', 'Provider', 'Source', 'Read only', 'Allowed', 'Description'], toolRows)),
       capabilityPanel('Notifications',
-        div('title', small('Channels: ' + channels), small('Recent results are kept in memory for this tenant (last ' + notes.retention + ').')),
+        div('title', small('Channels: ' + channels), small('Recent results are stored per tenant when the console store is available, otherwise in memory (last ' + notes.retention + ').')),
         send,
         table(['Time', 'Event', 'Result', 'Channels'], recentRows),
       ),

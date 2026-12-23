@@ -8,6 +8,7 @@
  */
 import { existsSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { z } from 'zod'
 import {
   NOTIFY_ENV_NAMES,
   createCapabilityRuntime,
@@ -27,7 +28,8 @@ import type { Principal } from '@yuhangwu97/dsh-app-sdk/internal/contracts/princ
 
 const POLICY_FILE = 'dsh.capabilities.json'
 const MANIFEST_FILE = 'plugins.json'
-const RECENT_LIMIT = 20
+/** Maximum notification test results retained per tenant (store-backed and in-memory fallback). */
+export const NOTIFICATION_HISTORY_LIMIT = 20
 const MAX_PROVIDERS = 50
 const MAX_TOOLS = 200
 const MAX_BLOCKED = 100
@@ -97,23 +99,32 @@ export interface NotificationChannelView {
   name: string
 }
 
-export interface NotificationSendResultView {
-  channel: string
-  kind: NotifyChannelKind
-  ok: boolean
-  status?: number
-  error?: string
-  attempts: number
-}
+/** Capability app scope rule shared by requests, history entries and audit events. */
+export const notificationScopeSchema = z.string().min(1).max(128)
+  .refine((value) => value.trim().length > 0 && !/[\u0000-\u001f]/.test(value))
 
-export interface NotificationSendView {
-  ok: boolean
-  id: string
-  type: 'system'
-  at: string
-  app?: string
-  results: NotificationSendResultView[]
-}
+export const notificationSendResultSchema = z.strictObject({
+  channel: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),
+  kind: z.enum(['webhook', 'feishu']),
+  ok: z.boolean(),
+  status: z.int().min(100).max(599).optional(),
+  error: z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/).optional(),
+  attempts: z.int().min(0).max(4),
+})
+
+export const notificationSendSchema = z.strictObject({
+  ok: z.boolean(),
+  id: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+  type: z.literal('system'),
+  at: z.iso.datetime(),
+  app: notificationScopeSchema.optional(),
+  results: z.array(notificationSendResultSchema).max(16),
+})
+
+export const notificationHistorySchema = z.array(notificationSendSchema).max(NOTIFICATION_HISTORY_LIMIT)
+
+export type NotificationSendResultView = z.infer<typeof notificationSendResultSchema>
+export type NotificationSendView = z.infer<typeof notificationSendSchema>
 
 export interface NotificationsView {
   ok: true
@@ -155,6 +166,33 @@ export function capabilityAppScope(value: unknown): string | undefined {
   if (typeof value !== 'string' || !APP_NAME.test(value) || !value.trim())
     throw new AppError('INVALID_INPUT')
   return value
+}
+
+/**
+ * Merge store-backed history with this handler's in-memory results. The store is
+ * authoritative; in-memory entries the store has not persisted yet (for example
+ * after a transient store failure) are kept newest-first ahead of stored rows.
+ * Entries are matched as a multiset so duplicate notification ids stay distinct.
+ */
+export function mergeNotificationHistory(
+  stored: readonly NotificationSendView[],
+  memory: readonly NotificationSendView[],
+  limit = NOTIFICATION_HISTORY_LIMIT,
+): NotificationSendView[] {
+  const counts = new Map<string, number>()
+  for (const entry of stored) {
+    const key = JSON.stringify(entry)
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  const pending: NotificationSendView[] = []
+  for (const entry of memory) {
+    const key = JSON.stringify(entry)
+    const count = counts.get(key) ?? 0
+    if (count > 0) counts.set(key, count - 1)
+    else pending.push(entry)
+  }
+  return [...pending, ...stored].slice(0, Math.max(0, limit))
+    .map((entry) => ({ ...entry, results: entry.results.map((result) => ({ ...result })) }))
 }
 
 export function createCapabilitiesService(options: CapabilitiesOptions = {}): CapabilitiesService {
@@ -341,7 +379,7 @@ export function createCapabilitiesService(options: CapabilitiesOptions = {}): Ca
       configured: configs.length > 0,
       channels: labels,
       env: { ...NOTIFY_ENV_NAMES },
-      retention: RECENT_LIMIT,
+      retention: NOTIFICATION_HISTORY_LIMIT,
       recent: (recentByTenant.get(tenant) ?? []).map((entry) => ({
         ...entry,
         results: entry.results.map((result) => ({ ...result })),
@@ -398,7 +436,7 @@ export function createCapabilitiesService(options: CapabilitiesOptions = {}): Ca
       })),
     }
     const recent = recentByTenant.get(principal.tenant) ?? []
-    recentByTenant.set(principal.tenant, [record, ...recent].slice(0, RECENT_LIMIT))
+    recentByTenant.set(principal.tenant, [record, ...recent].slice(0, NOTIFICATION_HISTORY_LIMIT))
     return record
   }
 
