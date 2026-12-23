@@ -33,7 +33,7 @@ let demo = false
 const roles = { admin: '管理员', reviewer: '审批员', auditor: '审计员', member: '成员' }
 const actions = {
   webhookToggle: '调整 Webhook', webhookRetry: '补投通知', webhookTest: '发送测试事件',
-  capabilityNotify: '发送通知测试',
+  capabilityNotify: '发送通知测试', capabilityPolicy: '更新能力策略',
   keyCreate: '签发 API Key', keyRotate: '轮换 API Key', keyRevoke: '撤销 API Key',
   saveTemplate: '创建模板', importTemplate: '导入模板', installTemplate: '安装私有模板',
   shareTemplate: '调整分发', removeTemplate: '移除模板',
@@ -1023,6 +1023,13 @@ function audit(main, title) {
               e.capabilityNotify.app ? '应用 ' + e.capabilityNotify.app : null,
               e.capabilityNotify.code ?? null,
             ].filter(Boolean).join(' · ')) : null,
+            e.action === 'capabilityPolicy' && e.capabilityPolicy ? small([
+              '版本 ' + e.capabilityPolicy.revision.slice(0, 12) + '…',
+              '租户 ' + (e.capabilityPolicy.tenants.length ? e.capabilityPolicy.tenants.join(', ') : '无'),
+              '允许 ' + e.capabilityPolicy.allow,
+              '拒绝 ' + e.capabilityPolicy.deny,
+              '审批 ' + e.capabilityPolicy.approval,
+            ].join(' · ')) : null,
             e.requestId ? small((['evaluate', 'evaluateDone', 'score'].includes(e.action) ? '评测批次 ID · ' : '请求 ID · ') + e.requestId) : null),
         ]),
     ),
@@ -1039,12 +1046,43 @@ const capabilityState = (state) => state === 'ready' ? 'approved' : state === 'd
 function capabilityPanel(title, ...children) {
   return node('section', 'panel', div('section-title', node('h2', '', title)), ...children)
 }
+function capabilityAuditDetail(event) {
+  if (event.action === 'capabilityPolicy' && event.capabilityPolicy) {
+    const detail = event.capabilityPolicy
+    return ('revision ' + detail.revision + ' · tenants ' + (detail.tenants.length ? detail.tenants.join(', ') : 'none') +
+      ' · allow ' + detail.allow + ' · deny ' + detail.deny + ' · approval ' + detail.approval).slice(0, 240)
+  }
+  if (event.action === 'capabilityNotify' && event.capabilityNotify) {
+    const detail = event.capabilityNotify
+    return ([detail.ok ? 'ok' : 'failed',
+      'channels ' + (detail.channels.length ? detail.channels.join('/') : 'none'),
+      'failed ' + detail.failed,
+      detail.app ? 'app ' + detail.app : null,
+      detail.code ?? null].filter(Boolean).join(' · ')).slice(0, 240)
+  }
+  return '—'
+}
 function capabilities(main, title) {
   const current = session
   const credential = token
   const view = ++capabilityView
-  const description = 'Read-only capability providers, tools, policy allow state and notification channels.'
+  const description = 'Capability providers, tools, policy editor, notifications and tenant audit.'
   const header = () => heading(title, description)
+  async function refreshConsoleState() {
+    try {
+      // Audit writes advance the console state version; refresh it so later
+      // versioned Studio actions do not race a stale snapshot.
+      const latest = await request(credential, undefined, '/api/state')
+      if (current !== session) return
+      if (!latest || latest.tenant !== state.tenant || latest.actor !== state.actor)
+        return logout('会话身份已变化，请重新登录。')
+      if (Number.isSafeInteger(latest.version) && latest.version >= state.version) state = latest
+    } catch (error) {
+      if (current !== session) return
+      if (error.message === 'LOGIN') return logout('登录已失效，请重新登录。')
+      // State refresh is best effort; the action result is already durable.
+    }
+  }
   async function sendTestNotification() {
     let result
     try {
@@ -1060,35 +1098,34 @@ function capabilities(main, title) {
       return
     }
     if (current !== session) return
-    try {
-      // The audit write advances the console state version; refresh it so later
-      // versioned Studio actions do not race a stale snapshot.
-      const latest = await request(credential, undefined, '/api/state')
-      if (current !== session) return
-      if (!latest || latest.tenant !== state.tenant || latest.actor !== state.actor)
-        return logout('会话身份已变化，请重新登录。')
-      if (Number.isSafeInteger(latest.version) && latest.version >= state.version) state = latest
-    } catch (error) {
-      if (current !== session) return
-      if (error.message === 'LOGIN') return logout('登录已失效，请重新登录。')
-      // State refresh is best effort; the notification result is already durable.
-    }
+    await refreshConsoleState()
+    if (current !== session) return
     flash(result.ok ? 'Test notification sent.' : 'Test notification finished with channel failures.', !result.ok)
     if (current === session && view === capabilityView && location.hash.slice(1) === 'capabilities')
-      void reload(false)
+      void reload()
   }
   async function reload() {
-    let caps, notes
+    let caps, notes, audit
     try {
-      [caps, notes] = await Promise.all([
+      [caps, notes, audit] = await Promise.all([
         request(credential, undefined, '/api/capabilities'),
         request(credential, undefined, '/api/capabilities/notifications'),
+        request(credential, undefined, '/api/capabilities/audit?limit=50'),
       ])
     } catch (error) {
       if (current !== session || view !== capabilityView) return
       if (error.message === 'LOGIN') return logout('登录已失效，请重新登录。')
       main.replaceChildren(header(), empty('Unable to load capabilities: ' + error.message))
       return
+    }
+    let policy
+    let policyError = ''
+    try {
+      policy = await request(credential, undefined, '/api/capabilities/policy')
+    } catch (error) {
+      if (current !== session) return
+      if (error.message === 'LOGIN') return logout('登录已失效，请重新登录。')
+      policyError = error.message
     }
     if (current !== session || view !== capabilityView) return
     const send = button('Send test notification', async () => {
@@ -1131,7 +1168,7 @@ function capabilities(main, title) {
             (result.error ? ' · ' + result.error : '')).join(', ')
         : '—',
     ])
-    const policy = div('title',
+    const policyInfo = div('title',
       node('strong', '', 'Policy file'),
       small(caps.policy.file + (caps.policy.present
         ? ' · loaded (version ' + caps.policy.version + ')'
@@ -1140,6 +1177,66 @@ function capabilities(main, title) {
       small('App scope: ' + (caps.app ?? 'default') + ' · Tenant: ' + caps.tenant),
       caps.truncated ? small('Output truncated to stay bounded.') : null,
     )
+    const editor = node('textarea', 'capability-policy')
+    editor.rows = 16
+    editor.spellcheck = false
+    editor.setAttribute('wrap', 'off')
+    editor.setAttribute('aria-label', 'Capability policy JSON')
+    editor.value = policy ? JSON.stringify(policy.policy, null, 2) : ''
+    const save = button('Save policy', async () => {
+      if (current !== session || view !== capabilityView || !policy) return
+      let parsed
+      try {
+        parsed = JSON.parse(editor.value)
+      } catch {
+        flash('The policy editor contains invalid JSON. Fix the JSON and try again.', true)
+        return
+      }
+      save.disabled = true
+      try {
+        await request(credential, { expectedRevision: policy.revision, policy: parsed }, '/api/capabilities/policy')
+        if (current !== session) return
+        flash('Capability policy saved.', false)
+        await refreshConsoleState()
+        if (current === session && view === capabilityView && location.hash.slice(1) === 'capabilities')
+          void reload()
+      } catch (error) {
+        if (current !== session) return
+        if (error.message === 'LOGIN') return logout('登录已失效，请重新登录。')
+        if (error.message === 'REVISION_CONFLICT') {
+          flash('The capability policy changed since it was loaded. Reloading the latest policy.', true)
+          if (current === session && view === capabilityView && location.hash.slice(1) === 'capabilities')
+            void reload()
+          return
+        }
+        flash(error.message === 'DENIED'
+          ? 'Saving the capability policy was denied. Check the admin role and request origin.'
+          : error.message === 'INVALID_INPUT'
+            ? 'The capability policy was rejected. Check the version, tool names, tenants and app scopes.'
+            : 'Unable to save the capability policy: ' + error.message, true)
+      } finally {
+        if (current === session && view === capabilityView) save.disabled = false
+      }
+    }, 'primary', 'plus')
+    if (!policy) save.disabled = true
+    const policyEditor = policy
+      ? capabilityPanel('Policy editor',
+          div('title',
+            small('File: ' + policy.file + (policy.present ? ' · present' : ' · missing (empty policy)') +
+              ' · Revision: ' + (policy.revision ?? 'none')),
+            small('Saving validates the policy and writes it with optimistic revision CAS. Editing the file outside Studio makes the next save conflict.'),
+          ),
+          editor,
+          div('actions', save),
+        )
+      : capabilityPanel('Policy editor', empty('Unable to load the capability policy: ' + policyError))
+    const auditRows = audit.events.map((event) => [
+      stamp(event.at),
+      identity(nameOf(event.actor), event.actor),
+      ({ capabilityNotify: 'Send test notification', capabilityPolicy: 'Update capability policy' })[event.action] ?? event.action,
+      node('code', '', event.target),
+      capabilityAuditDetail(event),
+    ])
     main.replaceChildren(
       header(),
       div('panel stats',
@@ -1148,13 +1245,18 @@ function capabilities(main, title) {
         div('stat', span('stat-title', 'Allowed'), node('strong', 'numeric', String(caps.counts.allowed)), small('Allowed for this scope')),
         div('stat', span('stat-title', 'Blocked'), node('strong', 'numeric', String(caps.counts.blocked)), small('Blocked tools')),
       ),
-      capabilityPanel('Policy', policy),
+      capabilityPanel('Policy', policyInfo),
+      policyEditor,
       capabilityPanel('Providers', table(['Provider', 'Source', 'Version', 'Health', 'Blocked', 'Tools'], providerRows)),
       capabilityPanel('Tools', table(['Tool', 'Provider', 'Source', 'Read only', 'Allowed', 'Description'], toolRows)),
       capabilityPanel('Notifications',
         div('title', small('Channels: ' + channels), small('Recent results are stored per tenant when the console store is available, otherwise in memory (last ' + notes.retention + ').')),
         send,
         table(['Time', 'Event', 'Result', 'Channels'], recentRows),
+      ),
+      capabilityPanel('Capability audit',
+        div('title', small('Recent capabilityNotify and capabilityPolicy audit events for this tenant, newest first (up to ' + audit.limit + ').')),
+        table(['Time', 'Actor', 'Action', 'Target', 'Details'], auditRows),
       ),
     )
   }

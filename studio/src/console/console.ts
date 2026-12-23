@@ -49,10 +49,12 @@ import { promptActions, promptData, changePrompt, resolvePrompt } from './prompt
 import { suiteActions, suiteData, changeSuite } from './regressions.js'
 import {
   NOTIFICATION_HISTORY_LIMIT,
+  capabilityPolicyAuditSchema,
   notificationHistorySchema,
   notificationScopeSchema,
   notificationSendResultSchema,
   notificationSendSchema,
+  type CapabilityPolicyAuditView,
   type NotificationSendView,
 } from './capabilities.js'
 export type { EvaluationAction } from './model-evaluation.js'
@@ -188,6 +190,7 @@ const event = z.strictObject({
   debugStep: z.int().min(1).max(6).optional(),
   requestId: id.optional(), code: probeCode.optional(), latencyMs: amount.optional(),
   capabilityNotify: capabilityNotify.optional(),
+  capabilityPolicy: capabilityPolicyAuditSchema.optional(),
   action: z.enum([
     'saveDocument', 'removeDocument', 'saveTemplate', 'importTemplate', 'installTemplate', 'shareTemplate', 'removeTemplate',
     'webhookToggle', 'webhookTest', 'webhookRetry', 'quota', 'pause', 'resume', 'keyCreate', 'keyRotate', 'keyRevoke',
@@ -212,6 +215,7 @@ const event = z.strictObject({
     'settle',
     'report',
     'capabilityNotify',
+    'capabilityPolicy',
   ]),
 })
 const distinct = (items: { id: string }[]) => new Set(items.map((x) => x.id)).size === items.length
@@ -250,7 +254,7 @@ type Data = z.infer<typeof state>
 type RunWrite = { signal: AbortSignal; checkpoint?: Recovery }
 type Installation = Data['studio']['installed'][number]
 type Release = NonNullable<Installation['release']>
-type EventDetails = Pick<z.infer<typeof event>, 'pluginVersion' | 'pluginPin' | 'locked' | 'revision' | 'sourceRevision' | 'promptApp' | 'promptIndex' | 'percent' | 'recipient' | 'enabled' | 'provider' | 'routePolicy' | 'keyId' | 'keyApp' | 'keyUser' | 'requestId' | 'code' | 'latencyMs' | 'debugStep' | 'capabilityNotify'>
+type EventDetails = Pick<z.infer<typeof event>, 'pluginVersion' | 'pluginPin' | 'locked' | 'revision' | 'sourceRevision' | 'promptApp' | 'promptIndex' | 'percent' | 'recipient' | 'enabled' | 'provider' | 'routePolicy' | 'keyId' | 'keyApp' | 'keyUser' | 'requestId' | 'code' | 'latencyMs' | 'debugStep' | 'capabilityNotify' | 'capabilityPolicy'>
 export type ConsolePolicy = z.infer<typeof policy>
 export type ConsoleSeed = z.input<typeof seed>
 export type ConsoleAction = z.input<typeof action>
@@ -2684,9 +2688,20 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       })
     })
   }
+  /**
+   * Append one `capabilityPolicy` audit event for a successful policy save.
+   * Details hold bounded counts, the policy revision and sorted tenant names only.
+   */
+  async function auditCapabilityPolicy(who: Principal, summary: CapabilityPolicyAuditView): Promise<void> {
+    const normalized = valid(capabilityPolicyAuditSchema, summary)
+    await write(who, (data, user) => {
+      if (user.role !== 'admin') deny()
+      record(data, user.id, 'capabilityPolicy', 'policy', { capabilityPolicy: normalized })
+    })
+  }
   return Object.freeze({ tenant, queueScope, startConnectorWatch: watch.start, pollConnectorWatch: watch.tick,
     startFlowRecovery: auto.start, recoverFlows: auto.tick,
     recoveryEnabled: !!options.studio?.recovery, startWebhooks, receiveWebhook, flushWebhooks, bootstrap, inspect, sharedTemplates, view, apply, submit, decision, grant, reserve, settle, runStudio, runPublished, manageApiKey, manageModel, manageConnector, generateConnector, inspectHttp, runWithApiKey, evaluate,
-    capabilityNotificationHistory, appendCapabilityNotification, auditCapabilityNotification })
+    capabilityNotificationHistory, appendCapabilityNotification, auditCapabilityNotification, auditCapabilityPolicy })
 }
 export type EnterpriseConsole = ReturnType<typeof createEnterpriseConsole>

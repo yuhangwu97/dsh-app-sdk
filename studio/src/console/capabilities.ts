@@ -12,9 +12,11 @@ import { z } from 'zod'
 import {
   NOTIFY_ENV_NAMES,
   createCapabilityRuntime,
+  createFileCapabilityPolicyStore,
   createNotifier,
   isCapabilityAllowed,
   notificationEvents,
+  parseCapabilityPolicy,
   readCapabilityPolicy,
   type CapabilityDescriptor,
   type CapabilityHealth,
@@ -30,6 +32,15 @@ const POLICY_FILE = 'dsh.capabilities.json'
 const MANIFEST_FILE = 'plugins.json'
 /** Maximum notification test results retained per tenant (store-backed and in-memory fallback). */
 export const NOTIFICATION_HISTORY_LIMIT = 20
+/** Maximum request body bytes for `POST /api/capabilities/policy`. */
+export const CAPABILITY_POLICY_BODY_LIMIT = 64 * 1024
+/** Maximum tenant names listed in a `capabilityPolicy` audit event (counts stay complete). */
+export const CAPABILITY_POLICY_TENANT_LIMIT = 50
+/** Default and maximum page sizes for `GET /api/capabilities/audit`. */
+export const CAPABILITY_AUDIT_DEFAULT_LIMIT = 50
+export const CAPABILITY_AUDIT_MAX_LIMIT = 100
+/** Console audit actions exposed through `GET /api/capabilities/audit`. */
+export const CAPABILITY_AUDIT_ACTIONS = Object.freeze(['capabilityNotify', 'capabilityPolicy'] as const)
 const MAX_PROVIDERS = 50
 const MAX_TOOLS = 200
 const MAX_BLOCKED = 100
@@ -123,8 +134,26 @@ export const notificationSendSchema = z.strictObject({
 
 export const notificationHistorySchema = z.array(notificationSendSchema).max(NOTIFICATION_HISTORY_LIMIT)
 
+/** Bounded counts stored in a `capabilityPolicy` audit event; never policy tool names or secrets. */
+export const capabilityPolicyAuditSchema = z.strictObject({
+  revision: z.string().regex(/^[a-f0-9]{64}$/),
+  tenants: z.array(notificationScopeSchema).max(CAPABILITY_POLICY_TENANT_LIMIT),
+  approval: z.int().min(0).max(256),
+  allow: z.int().min(0).max(4096),
+  deny: z.int().min(0).max(4096),
+})
+
 export type NotificationSendResultView = z.infer<typeof notificationSendResultSchema>
 export type NotificationSendView = z.infer<typeof notificationSendSchema>
+export type CapabilityPolicyAuditView = z.infer<typeof capabilityPolicyAuditSchema>
+
+export interface CapabilityPolicyView {
+  ok: true
+  file: string
+  present: boolean
+  revision: string | null
+  policy: CapabilityPolicy
+}
 
 export interface NotificationsView {
   ok: true
@@ -143,6 +172,10 @@ export interface CapabilitiesService {
   notifications(tenant: string): NotificationsView
   /** Send one bounded system test event through environment-configured channels. */
   sendTestNotification(principal: Principal, app?: string, signal?: AbortSignal): Promise<NotificationSendView>
+  /** Read the local capability policy file and its CAS revision (missing = empty policy, revision null). */
+  readPolicy(): Promise<CapabilityPolicyView>
+  /** Validate and CAS-write the local capability policy file with the store's expected revision. */
+  writePolicy(expectedRevision: string | null, policy: unknown): Promise<CapabilityPolicyView>
 }
 
 function clampText(value: unknown, limit: number): string {
@@ -166,6 +199,34 @@ export function capabilityAppScope(value: unknown): string | undefined {
   if (typeof value !== 'string' || !APP_NAME.test(value) || !value.trim())
     throw new AppError('INVALID_INPUT')
   return value
+}
+
+/**
+ * Bounded audit summary for a saved policy: revision, sorted tenant names (max 50)
+ * and entry counts only. Tool names, rules and file paths are never included.
+ */
+export function capabilityPolicySummary(
+  revision: string,
+  policy: CapabilityPolicy,
+): CapabilityPolicyAuditView {
+  const tenants = Object.keys(policy.tenants ?? {}).sort()
+  let allow = 0
+  let deny = policy.deny?.length ?? 0
+  for (const tenant of Object.values(policy.tenants ?? {})) {
+    allow += tenant.allow?.length ?? 0
+    deny += tenant.deny?.length ?? 0
+    for (const rule of Object.values(tenant.apps ?? {})) {
+      allow += rule.allow?.length ?? 0
+      deny += rule.deny?.length ?? 0
+    }
+  }
+  return {
+    revision,
+    tenants: tenants.slice(0, CAPABILITY_POLICY_TENANT_LIMIT),
+    approval: policy.approval?.length ?? 0,
+    allow,
+    deny,
+  }
 }
 
 /**
@@ -199,6 +260,7 @@ export function createCapabilitiesService(options: CapabilitiesOptions = {}): Ca
   const root = resolve(options.root ?? process.cwd())
   const manifestPath = join(root, MANIFEST_FILE)
   const policyPath = join(root, POLICY_FILE)
+  const policyStore = createFileCapabilityPolicyStore(policyPath)
   const env = options.env ?? process.env
   const cacheTtlMs = options.providerCacheTtlMs ?? DEFAULT_CACHE_TTL_MS
   const allowPrivateNotify = options.allowPrivateNotify === true
@@ -440,5 +502,36 @@ export function createCapabilitiesService(options: CapabilitiesOptions = {}): Ca
     return record
   }
 
-  return { view, notifications, sendTestNotification }
+  const readPolicy = async (): Promise<CapabilityPolicyView> => {
+    const snapshot = await policyStore.read()
+    return {
+      ok: true,
+      file: POLICY_FILE,
+      present: snapshot.revision !== null,
+      revision: snapshot.revision,
+      policy: snapshot.policy,
+    }
+  }
+
+  const writePolicy = async (expectedRevision: string | null, policy: unknown): Promise<CapabilityPolicyView> => {
+    if (expectedRevision !== null &&
+        (typeof expectedRevision !== 'string' || !/^[a-f0-9]{64}$/.test(expectedRevision)))
+      throw new AppError('INVALID_INPUT')
+    const parsed = parseCapabilityPolicy(policy)
+    // Fail closed on an unreadable/corrupt existing policy (INVALID_INPUT) and
+    // report a stale revision (REVISION_CONFLICT) before attempting the store CAS.
+    // The store write still performs its own atomic CAS for concurrent writers.
+    const current = await policyStore.read()
+    if (current.revision !== expectedRevision) throw new AppError('REVISION_CONFLICT')
+    const snapshot = await policyStore.write(parsed, expectedRevision)
+    return {
+      ok: true,
+      file: POLICY_FILE,
+      present: snapshot.revision !== null,
+      revision: snapshot.revision,
+      policy: snapshot.policy,
+    }
+  }
+
+  return { view, notifications, sendTestNotification, readPolicy, writePolicy }
 }

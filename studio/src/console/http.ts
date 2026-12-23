@@ -17,7 +17,17 @@ import { createEnterpriseConsole, type EnterpriseConsole } from './console.js'
 import { memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk/internal/orchestration/checkpoint.js'
 import { createPublishedAppHandler } from './published.js'
 import { readRequestBody } from './request-body.js'
-import { capabilityAppScope, createCapabilitiesService, mergeNotificationHistory, type CapabilitiesOptions } from './capabilities.js'
+import {
+  CAPABILITY_AUDIT_ACTIONS,
+  CAPABILITY_AUDIT_DEFAULT_LIMIT,
+  CAPABILITY_AUDIT_MAX_LIMIT,
+  CAPABILITY_POLICY_BODY_LIMIT,
+  capabilityAppScope,
+  capabilityPolicySummary,
+  createCapabilitiesService,
+  mergeNotificationHistory,
+  type CapabilitiesOptions,
+} from './capabilities.js'
 import { markdownKnowledge } from '@yuhangwu97/dsh-app-sdk/internal/knowledge/adapters/memory.js'
 import { createKnowledgeRegistry } from '@yuhangwu97/dsh-app-sdk/internal/governance/resources.js'
 import type { Passage } from '@yuhangwu97/dsh-app-sdk/internal/contracts/knowledge.js'
@@ -44,9 +54,10 @@ export interface ConsoleHttpOptions extends ConsoleSlot {
   /** Optional dedicated service for employee app pages and API requests. */
   publishOrigin?: string
   /**
-   * Optional read-only capabilities panel and notification test settings.
-   * Notification history and `capabilityNotify` audit events use the console's
-   * own CheckpointStore; this object only selects files, channels and policy.
+   * Optional capabilities panel, notification test and policy editor settings.
+   * Notification history and `capabilityNotify`/`capabilityPolicy` audit events
+   * use the console's own CheckpointStore; policy reads/writes use the core file
+   * policy store under this root. This object selects files, channels and policy.
    */
   capabilities?: CapabilitiesOptions
 }
@@ -228,13 +239,16 @@ function handler(
       const capabilitiesGet = requestPath === '/api/capabilities' && req.method === 'GET'
       const notificationsGet = requestPath === '/api/capabilities/notifications' && req.method === 'GET'
       const notificationTest = requestPath === '/api/capabilities/notifications/test' && req.method === 'POST'
+      const policyGet = requestPath === '/api/capabilities/policy' && req.method === 'GET'
+      const policyPost = requestPath === '/api/capabilities/policy' && req.method === 'POST'
+      const auditGet = requestPath === '/api/capabilities/audit' && req.method === 'GET'
       const write = req.url === '/api/action' && req.method === 'POST'
       const run = req.url === '/api/studio/run' && req.method === 'POST'
       const inspect = req.url === '/api/library/inspect' && req.method === 'POST'
       const offers = req.url === '/api/templates/offers' && req.method === 'POST'
       const keys = req.url === '/api/keys' && req.method === 'POST'
       const models = req.url === '/api/models' && req.method === 'POST'
-      if ((models || evaluations || notificationTest) && req.headers.origin !== origin) return reply(403, { code: 'DENIED' })
+      if ((models || evaluations || notificationTest || policyPost) && req.headers.origin !== origin) return reply(403, { code: 'DENIED' })
       const schedule = req.url === '/api/schedules' && req.method === 'POST'
       const fileImport = req.url === '/api/library/import' && req.method === 'POST'
       const queue = req.url === '/api/queue' && req.method === 'POST'
@@ -243,7 +257,7 @@ function handler(
       const document = req.url === '/api/connector-document' && req.method === 'POST'
       const design = management || document || (req.url === '/api/connector-design' && req.method === 'POST')
       const budget = req.url === '/api/budget' && req.method === 'POST'
-      if (!design && !budget && !metrics && !queue && !fileImport && !schedule && !keys && !write && !run && !inspect && !offers && !models && !evaluations && !capabilitiesGet && !notificationsGet && !notificationTest && !(req.url === '/api/state' && req.method === 'GET'))
+      if (!design && !budget && !metrics && !queue && !fileImport && !schedule && !keys && !write && !run && !inspect && !offers && !models && !evaluations && !capabilitiesGet && !notificationsGet && !notificationTest && !policyGet && !policyPost && !auditGet && !(req.url === '/api/state' && req.method === 'GET'))
         return reply(404, { code: 'NOT_FOUND' })
       const authHeaders = req.headersDistinct.authorization
       const token = authHeaders?.length === 1
@@ -267,9 +281,9 @@ function handler(
       const binding = consoles.get(who.tenant)
       if (!binding) throw new AppError('DENIED')
       const { console: admin, name: tenantName } = binding
-      if (design || write || run || budget || metrics || queue || fileImport || inspect || offers || keys || schedule || models || evaluations || notificationTest) {
+      if (design || write || run || budget || metrics || queue || fileImport || inspect || offers || keys || schedule || models || evaluations || notificationTest || policyPost) {
         const expected = req.headersDistinct['x-console-tenant']
-        const required = design || budget || fileImport || metrics || queue || schedule || keys || models || evaluations || notificationTest || (tenantName !== undefined && !(demo && !publishOrigin && who.tenant === 'demo'))
+        const required = design || budget || fileImport || metrics || queue || schedule || keys || models || evaluations || notificationTest || policyPost || (tenantName !== undefined && !(demo && !publishOrigin && who.tenant === 'demo'))
         if (expected ? expected.length !== 1 || expected[0] !== who.tenant : required)
           throw new AppError('DENIED')
       }
@@ -278,9 +292,73 @@ function handler(
         if (!next || next.tenant !== who.tenant || next.user !== who.user)
           throw new AppError('DENIED')
       }
-      if (capabilitiesGet || notificationsGet || notificationTest) {
+      if (capabilitiesGet || notificationsGet || notificationTest || policyGet || policyPost || auditGet) {
         const snapshot = await admin.view(who)
         if (snapshot.role !== 'admin') throw new AppError('DENIED')
+        if (policyGet) {
+          if (queryIndex !== -1) throw new AppError('INVALID_INPUT')
+          const result = await capabilityService.readPolicy()
+          await guard()
+          return reply(200, result)
+        }
+        if (auditGet) {
+          const rawQuery = queryIndex === -1 ? '' : req.url!.slice(queryIndex + 1)
+          const params = new URLSearchParams(rawQuery)
+          for (const key of params.keys()) {
+            if (key !== 'limit') throw new AppError('INVALID_INPUT')
+          }
+          if (params.getAll('limit').length > 1) throw new AppError('INVALID_INPUT')
+          const rawLimit = params.get('limit')
+          let limit = CAPABILITY_AUDIT_DEFAULT_LIMIT
+          if (rawLimit !== null) {
+            if (!/^[1-9][0-9]{0,2}$/.test(rawLimit)) throw new AppError('INVALID_INPUT')
+            limit = Number(rawLimit)
+            if (limit < 1 || limit > CAPABILITY_AUDIT_MAX_LIMIT) throw new AppError('INVALID_INPUT')
+          }
+          const events = snapshot.events
+            .filter((row) => (CAPABILITY_AUDIT_ACTIONS as readonly string[]).includes(row.action))
+            .slice()
+            .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+            .slice(0, limit)
+            .map((row) => ({
+              actor: row.actor,
+              action: row.action,
+              target: row.target,
+              at: row.at,
+              ...(row.requestId !== undefined && { requestId: row.requestId }),
+              ...(row.revision !== undefined && { revision: row.revision }),
+              ...(row.capabilityNotify !== undefined && { capabilityNotify: row.capabilityNotify }),
+              ...(row.capabilityPolicy !== undefined && { capabilityPolicy: row.capabilityPolicy }),
+            }))
+          await guard()
+          return reply(200, { ok: true, events, limit })
+        }
+        if (policyPost) {
+          if (queryIndex !== -1) throw new AppError('INVALID_INPUT')
+          const input = await body(req, CAPABILITY_POLICY_BODY_LIMIT, signal)
+          if (!input || typeof input !== 'object' || Array.isArray(input))
+            throw new AppError('INVALID_INPUT')
+          const keys = Object.keys(input)
+          if (keys.length !== 2 || !keys.includes('expectedRevision') || !keys.includes('policy'))
+            throw new AppError('INVALID_INPUT')
+          const expectedRevision = (input as { expectedRevision?: unknown }).expectedRevision
+          if (expectedRevision !== null &&
+              (typeof expectedRevision !== 'string' || !/^[a-f0-9]{64}$/.test(expectedRevision)))
+            throw new AppError('INVALID_INPUT')
+          await guard()
+          const result = await capabilityService.writePolicy(expectedRevision, (input as { policy?: unknown }).policy)
+          if (result.revision !== null) {
+            try {
+              // Best-effort audit: the policy file is already durably written, so an
+              // audit store failure must not fail the policy response.
+              await admin.auditCapabilityPolicy(who, capabilityPolicySummary(result.revision, result.policy))
+            } catch {
+              // Audit is best-effort; the new policy revision is already durable.
+            }
+          }
+          await guard()
+          return reply(200, { ok: true, revision: result.revision, policy: result.policy })
+        }
         if (capabilitiesGet) {
           let app: string | undefined
           const rawQuery = queryIndex === -1 ? '' : req.url!.slice(queryIndex + 1)
