@@ -98,7 +98,7 @@ Provider 契约（`CapabilityProvider`）：`id`、`source`、`version`、`descr
 - 只有 `native` provider 的工具可以是 `readOnly: true`；插件 provider 的工具无论插件元数据如何都会归一化为 `readOnly: false`。
 - 原生 `web` 工具默认暴露；其他所有工具（包括接入的 DSH 插件工具）都需要策略白名单条目。
 - 输出文本限制为 **63,000 UTF-8 字节**，截断时附加显式 `…[truncated]` 后缀。
-- 失败映射为现有 `DshError` 错误码：`DENIED`（未加入白名单、未知工具、宿主钩子拒绝）、`INVALID_INPUT`（参数不合法）、`INVALID_OUTPUT`（provider/工具输出无效或超限）、`TOOL_FAILED`（provider/工具失败）、`ABORTED`（取消/超时）、`TENANT_BUSY`（按租户 worker 容量）、`RUNTIME_FAILED`（worker 崩溃/DSH 运行时失败）、`NOT_CONFIGURED`（provider/能力未配置）。P1 不新增第 27 个错误码（`CAPABILITY_UNAVAILABLE` 属于 P2 决策）。
+- 失败映射为现有 `DshError` 错误码：`DENIED`（未加入白名单、未知工具、宿主钩子拒绝）、`INVALID_INPUT`（参数不合法）、`INVALID_OUTPUT`（provider/工具输出无效或超限）、`TOOL_FAILED`（provider/工具失败）、`ABORTED`（取消/超时）、`TENANT_BUSY`（按租户 worker 容量）、`RUNTIME_FAILED`（worker 崩溃/DSH 运行时失败）、`NOT_CONFIGURED`（provider/能力未配置）。不新增第 27 个错误码（已决定保留 26 个；见决策与剩余工作）。
 
 ### 工具名、冲突与别名
 
@@ -293,7 +293,7 @@ Studio 通知使用同一个能力包与四个环境变量名；见 [Studio 能�
 - `createMemoryCapabilityPolicyStore(initial?)` — 测试/单进程示例用的内存存储；revision 为策略 JSON 的 SHA-256。
 - `createPostgresCapabilityPolicyStore(pool, { schema?, id?, lockTimeoutMs? })` — 结构化 `PostgresPool`/`acquirePostgres`（不依赖 `pg`；应用提供如 `postgresHaPool`/`pg.Pool`）；表 schema `postgresCapabilityPolicySchema`（`dsh_app.capability_policy`：id、revision bigint ≥1、policy jsonb、updated_at）；带 `lock_timeout`（默认 5,000 ms）的事务 CAS；过期 → `REVISION_CONFLICT`；数据库/连接/行错误 → `RUNTIME_FAILED`；`40001`/`40P01`/`55P03` → `TENANT_BUSY`；校验标识符；schema 在 primary 上部署一次（应用角色需要 SELECT/INSERT/UPDATE）；每次读取都访问数据库（无本地缓存）、每次写入都是单行 CAS，因此无状态节点共享状态并在数据库不可用时失败关闭（无脑裂写入）；HA 使用 Patroni 管理的 primary（`postgresHaPool`，见 [PostgreSQL HA](postgres-ha.zh-CN.md)）。没有内置审计表。
 
-配额（`createCapabilityQuotas({ requestsPerMinute = 60, concurrency = 8, maxTenants = 1024, now? })`）：固定 60 秒请求窗口与按租户并发；`acquire(tenant, signal?)` 返回幂等的 `release()`（在 `finally` 调用）；超限或活跃租户表满 → `TENANT_BUSY`（`capability quota`）；预先中止的信号 → `ABORTED`；租户隔离；`maxTenants` 限制保留计数，按最旧优先驱逐空闲/过期租户，绝不驱逐活跃租户。限制为按节点内存：副本独立执行；全局共享限流器是剩余决策。配额应用于每次 provider 调用（读取、`call` 与通过审批的写执行）之外；被拒绝在配额之前的调用不计数。
+配额（`createCapabilityQuotas({ requestsPerMinute = 60, concurrency = 8, maxTenants = 1024, now? })`）：固定 60 秒请求窗口与按租户并发；`acquire(tenant, signal?)` 返回幂等的 `release()`（在 `finally` 调用）；超限或活跃租户表满 → `TENANT_BUSY`（`capability quota`）；预先中止的信号 → `ABORTED`；租户隔离；`maxTenants` 限制保留计数，按最旧优先驱逐空闲/过期租户，绝不驱逐活跃租户。内存限流器（`createCapabilityQuotas`）是按节点/单节点回退；共享 PostgreSQL 限流器（`createPostgresCapabilityQuotas`，`quotas` 选项）跨副本执行全局限制。配额应用于每次 provider 调用（读取、`call` 与通过审批的写执行）之外；被拒绝在配额之前的调用不计数。
 
 审计（`CapabilityAuditEvent`、`CAPABILITY_AUDIT_TYPES`）：类型 `capability.invoke`、`capability.deny`、`capability.error`、`capability.quota`；结果 `ok`、`denied`、`error`、`limited`；字段 `tenant`、`user`、`app?`、`tool`、`source`、`provider`、`version`、`outcome`、`code?`、`durationMs?`、`at`；严格 schema——不含参数、提示词、结果、密钥或额外键（额外键被拒绝）。
 - `createSafeCapabilityAuditSink(sink, onError?)` — 尽力而为包装（规范化/传输/日志失败绝不让能力调用失败；可选观察者）；`createMemoryCapabilityAuditSink(max = 1000)` — 内存 sink；`createAuditJournalSink(journal)` — 结构化 `{ append(event) }`（现有治理 `AuditJournal` 没有通用 append；由宿主适配）。
@@ -403,7 +403,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Console-Tenant: shop" \
 - **温热 worker 串行化。** 每个 harness 上的调用按 FIFO 串行化；并行/租户扩展使用按租户的 worker 池。慢调用会串行化同一租户的 harness。崩溃/中止的 harness 会被拆除；下一次调用启动新的 harness（中止/超时的清理在后台继续）。
 - **插件 worker 中没有用户提问/审批提示。** sdk-minimal 是非交互式的；用户提问/审批流程留在 SDK/Studio 宿主流程。需要交互式宿主流程的官方预设（例如 `dsh-tool-ask-user`）在 P1 中是仅文档的安装指令。
 - **DSH 0.3 压缩特性。** 较大的工具输出会在回执前触发一次 `CONTEXT CHECKPOINT COMPACTION` 辅助模型请求；worker 以中性方式回答，并只接受 `call_0` `tool_result`。调用的模型调用上限为 8。
-- **不新增第 27 个错误码。** P1 复用现有 `DshError` 错误码；`CAPABILITY_UNAVAILABLE` 属于 P2 决策。DSH 缺失报告为 provider 健康状态 `unavailable`，错误码 `DSH_UNAVAILABLE`。
+- **不新增第 27 个错误码。** P1 复用现有 `DshError` 错误码；已决定保留 26 个 `DshError` 错误码，不新增第 27 个 `CAPABILITY_UNAVAILABLE`（见决策与剩余工作）。DSH 缺失报告为 provider 健康状态 `unavailable`，错误码 `DSH_UNAVAILABLE`。
 - **Studio 通知历史、策略编辑器与审计是尽力而为/有边界的。** 历史按租户存储在控制台 CheckpointStore（`studio.capabilities.notifications.v1.<sha256([tenant])>`，最新在前，硬上限 20；无 TTL、分页或导出；确定性通知 id 可重复并按多重集保留）；内存回退按 handler 实例存在、重启丢失；store 写入失败时条目可能永远不被持久化；损坏的存储历史在 append 时失败关闭（绝不覆盖），读取时回退到内存；`capabilityNotify` 审计事件使用控制台 CAS/写入路径（最多 4 次重试），可在 `GET /api/state` 与 Studio Operations Audit 查看，但审计写入失败会被吞掉、绝不使通知响应失败；被拒绝/无操作请求不写历史也不写审计；审计只保存固定结果字段/错误码/计数、通道标签与应用范围（不含 URL、密钥、主题、事件文本、参数或 PII）。只使用环境变量配置的 webhook/飞书通道；回环/私有目标被阻止，除非设置 `allowPrivateNotify`（仅测试/自托管）；`POST .../test` 要求控制台 `Origin` 头；没有持久化 outbox/投递队列或重试。Studio 策略编辑器只写入本地文件策略（核心文件策略存储的单节点/单进程 CAS；不接线 Postgres 策略存储——多节点网关部署仍以编程方式使用；文件 CAS 无法跨主机协调）；Studio 没有策略审批运行时（`policy.approval` 只被校验/存储/计数；宿主审批接线仍为编程方式）；能力审计只覆盖 `capabilityNotify`/`capabilityPolicy` 两个 Studio 动作（没有运行时 invoke 事件，除非宿主 sink 另行处理；审计列表只含最近事件——控制台事件上限 1000、API 每次最多 100；无分页/导出）；策略编辑器是原始 JSON（无按工具/租户结构化编辑器）；损坏的现有策略文件失败关闭（无法通过 API 覆盖；需带外修复/删除）；审计失败是尽力而为（策略保存成功、审计事件可能缺失）；`expectedRevision` 必须精确匹配当前 revision（无合并/强制）；租户管理员共享同一全局策略文件，而审计事件按操作者租户隔离。
 - **MCP/HTTP 连接器仍是现有适配器。** `mcpTool`、MCP 扩展、`openApiGetTool` 与业务连接器在 P1 中不是能力 provider 来源；官方 DSH 连接器 bundle 是文档/安装辅助（P2 包装决策）。
 - **P3 项是可选的。** 经审查的 MCP 预设（视觉/浏览器/计算机使用/产物/provider/TUI/移动端）与可选的面向模型记忆工具只在 P3，后者仅在证明存在官方 DSH 缺口时才构建。
