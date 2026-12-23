@@ -84,15 +84,30 @@ Runtime members:
 - `call(tool, args, { tenant, user, app?, signal? })` — direct invocation (validates args, policy, optional `authorize` hook and `AbortSignal`); returns the bounded text output.
 - `close()` — close providers/workers (idempotent).
 
-Provider contract (`CapabilityProvider`): `id`, `source`, `version`, `describe(): Promise<{ tools, blocked?, health }>` and `invoke(tool, args, context: { principal, app?, signal }): Promise<string>`, optional `close()`. `CapabilityTool` has `name`, `description`, `inputSchema` (closed JSON Schema object), `readOnly` and optional `origin`; `CapabilityHealth` is `{ state: 'ready' | 'degraded' | 'unavailable', code?, detail? }`.
+Provider contract (`CapabilityProvider`): `id`, `source`, `version`, `describe(): Promise<{ tools, blocked?, health }>` and `invoke(tool, args, context: { principal, app?, signal }): Promise<string>`, optional `close()`. `CapabilityTool` has `name`, `description`, `inputSchema` (closed JSON Schema object), `readOnly`, optional `origin` and optional `originalName` (declared tool name when a deterministic host alias was assigned); `CapabilityHealth` is `{ state: 'ready' | 'degraded' | 'unavailable', code?, detail? }`.
 
 Runtime behavior:
 - Tool arguments are validated against the compiled schema; args must be plain JSON objects; schema-invalid args fail with `INVALID_INPUT`.
-- Tool names are validated (`^[a-zA-Z][a-zA-Z0-9_]{0,63}$`); duplicate tool names, invalid names and unsupported input schemas are **blocked and unexposed** (fail closed; recorded in `blocked`/health), never silently overwritten. P1 has **no automatic alias mapping** (the host can rename native web tools via `name`).
+- Tool names are validated (`^[a-zA-Z][a-zA-Z0-9_]{0,63}$`); the first declaration keeps its name and colliding DSH plugin tools get deterministic host aliases (see [Tool names, collisions and aliases](#tool-names-collisions-and-aliases)); invalid names and unsupported input schemas are **blocked and unexposed** (fail closed; recorded in `blocked`/health), never silently overwritten.
 - Only `native` provider tools can be `readOnly: true`; plugin provider tools are normalized `readOnly: false` regardless of plugin metadata.
 - Native `web` tools are exposed by default; all other tools (including adopted DSH plugin tools) require a policy allowlist entry.
 - Output text is bounded to **63,000 UTF-8 bytes** with an explicit `…[truncated]` suffix when cut.
 - Failures map to existing `DshError` codes: `DENIED` (not allowlisted, unknown tool, host hook denies), `INVALID_INPUT` (bad args), `INVALID_OUTPUT` (provider/tool output invalid or over bounds), `TOOL_FAILED` (provider/tool failure), `ABORTED` (cancel/deadline), `TENANT_BUSY` (per-tenant worker capacity), `RUNTIME_FAILED` (worker crash/DSH runtime failure), `NOT_CONFIGURED` (provider/capability not configured). P1 adds no 27th error code (`CAPABILITY_UNAVAILABLE` is a P2 decision).
+
+### Tool names, collisions and aliases
+
+Providers are processed in order: built-in native `web` first, then the DSH plugin provider (manifest/plugin order), then custom providers. The first declaration of a tool name keeps it; **native web tools keep their names**. If a later tool collides with an existing name (a DSH plugin tool colliding with native `web`, with another plugin, or a duplicate inside one provider), the runtime assigns a **deterministic host alias** from its `origin` (for DSH plugins, the owning plugin id) or, when no origin is set, the provider id, plus the original tool name:
+
+- Sanitize the prefix: replace characters outside `[A-Za-z0-9_]` with `_`, strip leading underscores; if the result is empty use `dsh`; if it does not start with a letter prefix `dsh_`.
+- Base alias: `<prefix>_<original>` truncated to 64 characters.
+- Further collisions with the same base: append `_2`, `_3`, ... (the base is shortened if needed to stay ≤64 characters).
+- Aliases are deterministic across runs for the same provider/manifest order; changing provider/plugin order can change them, so keep the manifest order stable and re-check allowlists after upgrades.
+
+Examples:
+- Native `web_search` exists; a DSH plugin `acme.crm/v2` declaring `web_search` gets `acme_crm_v2_web_search` (`origin: 'acme.crm/v2'`, `originalName: 'web_search'`); another plugin `other` declaring `web_search` gets `other_web_search`.
+- One provider `dups` declaring `ping`, `ping`, `ping` gives `ping` (first), `dups_ping`, `dups_ping_2`.
+- Aliased tools carry `originalName` (declared name) and `origin` (plugin id or provider id) in descriptors and the flat tool list (`name` is the canonical alias); `provider.invoke` receives the original tool name internally.
+- `dsh.capabilities.json` allowlists and `dsh-app capabilities enable|disable` use the **canonical alias** (for example `enable acme_crm_v2_web_search --tenant shop`); `capabilities call <alias>` works; the original colliding plugin name is not separately callable. Invalid tool names and unsupported input schemas are still blocked/unexposed fail-closed (`blocked`/health), never aliased.
 
 ## Policy: `dsh.capabilities.json`
 
@@ -122,6 +137,7 @@ Rules:
 - An app-level `allow` list is authoritative for that app and replaces the tenant allow/deny defaults.
 - Tool names must match `^[a-zA-Z][a-zA-Z0-9_]{0,63}$`; scope names (tenant/app) are 1–128 characters without control characters.
 - File limits: **256 KiB** and **1,024 entries** (4,096 table entries counted); invalid, oversized or symlinked files fail closed with `INVALID_INPUT`; writes are atomic (`0600`, temp file + rename).
+- Allowlist entries use the **canonical tool name** — for a colliding plugin tool that is its deterministic alias, not the original declared name (see [Tool names, collisions and aliases](#tool-names-collisions-and-aliases)).
 - `dsh-app capabilities enable <tool...> --tenant t [--app a]` adds the tools to that scope's allow list and removes them from its deny list; `disable` adds them to deny and removes them from allow. `enable`/`disable` write the policy file only.
 - `dsh-app capabilities list|tools` reports `allowed`/`exposed` per tool (`isCapabilityAllowed`/`isCapabilityExposed`) for the requested tenant/app.
 
@@ -138,11 +154,11 @@ npx --no-install dsh-app capabilities list --tenant shop --app returns --json
 ```
 
 - **Default: no plugin tool is exposed.** Installed plugin tools are `readOnly: false` and require an explicit allowlist entry per tenant/app.
-- `dshPluginProvider({ plugins, timeoutMs?, maxTenants? })`: `plugins` is the installed manifest (`plugins.json` path/URL) or explicit entries; per-invocation `timeoutMs`; per-tenant warm worker pool **max 16** (`TENANT_BUSY` over capacity). `describe()` uses a probe worker and returns adopted tools (`readOnly: false`, `origin` = plugin id or `dsh-plugin`) plus blocked tools/health.
-- **Collisions/unsupported schemas fail closed:** duplicate/unsupported input schemas and invalid/duplicate tool names are blocked and unexposed (`health: degraded`, code `blocked-tools`), never overwritten; P1 has no automatic alias mapping.
+- `dshPluginProvider({ plugins, timeoutMs?, maxTenants? })`: `plugins` is the installed manifest (`plugins.json` path/URL) or explicit entries; per-invocation `timeoutMs`; per-tenant warm worker pool **max 16** (`TENANT_BUSY` over capacity). `describe()` uses a probe worker and returns adopted tools (`readOnly: false`, `origin` = plugin id or `dsh-plugin`, plus `originalName` when a deterministic host alias was assigned) plus blocked tools/health.
+- **Colliding tools and unsupported schemas:** the first declaration keeps its name (native `web` tools are processed first and keep theirs); colliding DSH plugin tools get deterministic host aliases (`<prefix>_<original>`, `_2` suffix; `origin`/`originalName` recorded; see [Tool names, collisions and aliases](#tool-names-collisions-and-aliases)); `provider.invoke` receives the original tool name; unsupported input schemas and invalid names are still blocked and unexposed (`health: degraded`, code `blocked-tools`), never overwritten or aliased.
 - **DSH absent:** the provider reports `health: unavailable` with code `DSH_UNAVAILABLE`; no plugin tools are exposed, and native `web`/`notify` still work. No silent fallback bypasses policy/authorization.
 - P1 adopted plugin tools are allowlisted read/allowlisted tools; **write-tool approval for plugin tools is P2**. A host that adopts write-capable plugins must keep them allowlisted only where appropriate.
-- Tool names/approval/audit stay stable across upgrades because plugin tools keep their declared names; installing a new pin or removing a plugin is done through `dsh-app plugins install`/`plugins.json` (Postgres registry/rollback is P2).
+- Canonical tool names (including aliases) are what policy/approval/audit use. Aliases are deterministic for a given provider/manifest order; adding a plugin that collides with an existing tool name can change aliases, so keep the manifest order stable and re-check allowlists after upgrades. Installing a new pin or removing a plugin is done through `dsh-app plugins install`/`plugins.json` (Postgres registry/rollback is P2).
 
 ## Warm DSH plugin worker
 
@@ -170,7 +186,7 @@ capabilities enable|disable <tool...> [--tenant t] [--app a] [--config file] [--
 - `--config` — local policy file; default `dsh.capabilities.json` (missing = empty policy).
 - `--tenant` — tenant scope; default `local`. `--user` — call principal; default `cli`. `--app` — optional app scope.
 - `call` arguments are a JSON object either positional or via `--file args.json`; ≤**64,000 bytes**; `--timeout ms` bounds the call (`ABORTED`). `call` prints the bounded text output, or `{ "ok": true, "tool": ..., "text": ... }` with `--json`.
-- `list` prints capability descriptors with health/blocked tools and per-tool `allowed`/`exposed`; `tools` prints the flat tool list; both return `{ "ok": true, ... }` and support `--json` (compact JSON; default pretty JSON). `enable`/`disable` write the policy file and report `{ policy, tenant, app?, enabled|disabled, tenants }`.
+- `list` prints capability descriptors with health/blocked tools and per-tool `name` (canonical alias), `originalName` (when aliased), `origin` (when set), `allowed`/`exposed`; `tools` prints the flat tool list with the same fields; both return `{ "ok": true, ... }` and support `--json` (compact JSON; default pretty JSON). Alias names are what `call`/`enable`/`disable` accept; the original colliding plugin name is not separately callable. `enable`/`disable` write the policy file and report `{ policy, tenant, app?, enabled|disabled, tenants }`.
 - All commands return exit `0` on success; errors print one JSON object to stderr (`{ "ok": false, "code": "...", "message": "..." }`) and exit `1`; `--help` prints usage.
 - Global `--json`/`--markdown` flags are stripped only **before a literal `--`**: `dsh-app capabilities list --json` works, while arguments after `--` pass through verbatim (for example `dsh-app add mcp <cmd> ... -- --json` keeps `--json` as an MCP server argument). Use `--json` for the capabilities command before any literal `--`.
 - `--` itself is not a capabilities command argument; the capabilities parser accepts no `--` separator.
@@ -253,6 +269,7 @@ Endpoints (all require an authenticated console session with **role `admin`**: r
 - `POST /api/capabilities/notifications/test` — no query; requires `Origin` equal to the Studio origin and `X-Console-Tenant` equal to the session tenant; `Content-Type: application/json`; JSON object body ≤4,096 bytes with `{}` or `{"app":"<scope>"}` only (unknown keys/array/other types → `400 INVALID_INPUT`); sends one bounded `system` event (`subject: "Studio notification test"`, fixed text) through the env-configured channels; responds `200` with `{ ok, id, type: 'system', at, app?, results: [{ channel, kind, ok, status?, error?, attempts }] }` and records the result in `recent`. Per-channel failures are captured with fixed error codes and HTTP status, still `200` with `ok: false`; no channels → `503 NOT_CONFIGURED`; invalid channel config (for example a non-Feishu host) → `400 INVALID_INPUT`; loopback/private destinations → `403 DENIED`; unexpected runtime failure → `RUNTIME_FAILED`. Request deadline is 25 s; the notifier timeout defaults to 8 s.
 - **Loopback limitation:** loopback/private notification targets are rejected by default (SSRF guard). For tests or a self-hosted local receiver, set `ConsoleHttpOptions.capabilities.allowPrivateNotify: true` (documented as tests/self-hosted only); this does not bypass the env channel/host guards otherwise.
 - **DSH absent degradation:** if `plugins.json` is present but the DSH runtime/plugin worker is unavailable, the provider list still includes native `web` (ready) and reports `dsh-plugins` with `health: { state: 'unavailable', code: 'DSH_UNAVAILABLE', detail: ... }`, no tools; a broken/unreadable plugin manifest falls back to the native web pack plus the same `dsh-plugins` unavailable row. Notifications work without DSH.
+- Colliding plugin tools appear under their canonical alias in `name` (with `origin` when set); Studio's read-only view does not include `originalName` in P1 (use `dsh-app capabilities list|tools --json` or `runtime.list()` for `originalName`).
 - Bounds: at most 50 providers, 200 tools and 100 blocked entries are included (`truncated: true` when cut); provider/tool names ≤64 chars, descriptions ≤300 chars, health details ≤200 chars, blocked reasons ≤120 chars, error text ≤64 chars; no filesystem paths, outbound URLs or secrets appear in responses; provider inventory is cached for `providerCacheTtlMs` (default 30 s, keyed by manifest size/mtime).
 
 Example (console handler token + tenant header):
@@ -302,7 +319,7 @@ Docs-only official presets (install commands; not manifest entries in `examples/
 
 ## Limitations (P1)
 
-- **No automatic tool alias mapping.** Duplicate/invalid tool names and unsupported schemas are blocked fail-closed (unexposed); native web tools can be renamed via `name`, but cross-provider/plugin aliasing is not implemented (P2/P3 decision).
+- **Tool aliases depend on provider/manifest order.** Colliding DSH plugin tools get deterministic aliases (`<prefix>_<original>`, `_2` suffix; native web tools keep their names; `originalName`/`origin` recorded); aliases are stable for the same provider/manifest order but can change if plugin/manifest order changes, so keep order stable and re-check allowlists. Invalid names and unsupported schemas remain blocked fail-closed.
 - **Write-tool approval for plugin tools is P2.** P1 adopted plugin tools are allowlisted read/allowlisted tools (`readOnly: false`); native web is read-only; notify has no model tools. Capability-level approval/reconcile for plugin writes is not implemented.
 - **No Postgres registry, tenant quotas or HA yet.** P1 uses local `dsh.capabilities.json` + `plugins.json`/`.dsh-plugins`; the only per-tenant pool bound is `maxTenants` 16 (`TENANT_BUSY`). Postgres registry, per-tenant policy/quotas/audit admin and HA multi-node are P2.
 - **No DSH UI/skill/context/session/service plugin adoption.** Only tool-capable DSH plugins are adopted as model tools; those other plugin types stay catalog/presets/docs only; skills go through the existing skill loader.

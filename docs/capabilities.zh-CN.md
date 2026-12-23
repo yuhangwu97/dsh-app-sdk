@@ -84,15 +84,30 @@ const runtime = await createCapabilityRuntime(options?)
 - `call(tool, args, { tenant, user, app?, signal? })` — 直接调用（校验参数、策略、可选 `authorize` 钩子与 `AbortSignal`）；返回受限的文本输出。
 - `close()` — 关闭 provider/worker（幂等）。
 
-Provider 契约（`CapabilityProvider`）：`id`、`source`、`version`、`describe(): Promise<{ tools, blocked?, health }>` 与 `invoke(tool, args, context: { principal, app?, signal }): Promise<string>`，可选 `close()`。`CapabilityTool` 包含 `name`、`description`、`inputSchema`（封闭的 JSON Schema 对象）、`readOnly` 与可选 `origin`；`CapabilityHealth` 为 `{ state: 'ready' | 'degraded' | 'unavailable', code?, detail? }`。
+Provider 契约（`CapabilityProvider`）：`id`、`source`、`version`、`describe(): Promise<{ tools, blocked?, health }>` 与 `invoke(tool, args, context: { principal, app?, signal }): Promise<string>`，可选 `close()`。`CapabilityTool` 包含 `name`、`description`、`inputSchema`（封闭的 JSON Schema 对象）、`readOnly`、可选 `origin` 与可选 `originalName`（因名称冲突被分配确定性宿主别名时的声明名）；`CapabilityHealth` 为 `{ state: 'ready' | 'degraded' | 'unavailable', code?, detail? }`。
 
 运行时行为：
 - 工具参数按编译后的 schema 校验；参数必须是普通 JSON 对象；schema 不合法的参数返回 `INVALID_INPUT`。
-- 工具名校验规则为 `^[a-zA-Z][a-zA-Z0-9_]{0,63}$`；重复工具名、非法名称与不支持的输入 schema 会被**阻止且不暴露**（失败关闭；记录在 `blocked`/健康状态中），绝不静默覆盖。P1 **没有自动别名映射**（宿主可通过 `name` 重命名原生 web 工具）。
+- 工具名校验规则为 `^[a-zA-Z][a-zA-Z0-9_]{0,63}$`；首次声明保留原名，冲突的 DSH 插件工具获得确定性的宿主别名（见[工具名、冲突与别名](#工具名冲突与别名)）；非法名称与不支持的输入 schema 会被**阻止且不暴露**（失败关闭；记录在 `blocked`/健康状态中），绝不静默覆盖。
 - 只有 `native` provider 的工具可以是 `readOnly: true`；插件 provider 的工具无论插件元数据如何都会归一化为 `readOnly: false`。
 - 原生 `web` 工具默认暴露；其他所有工具（包括接入的 DSH 插件工具）都需要策略白名单条目。
 - 输出文本限制为 **63,000 UTF-8 字节**，截断时附加显式 `…[truncated]` 后缀。
 - 失败映射为现有 `DshError` 错误码：`DENIED`（未加入白名单、未知工具、宿主钩子拒绝）、`INVALID_INPUT`（参数不合法）、`INVALID_OUTPUT`（provider/工具输出无效或超限）、`TOOL_FAILED`（provider/工具失败）、`ABORTED`（取消/超时）、`TENANT_BUSY`（按租户 worker 容量）、`RUNTIME_FAILED`（worker 崩溃/DSH 运行时失败）、`NOT_CONFIGURED`（provider/能力未配置）。P1 不新增第 27 个错误码（`CAPABILITY_UNAVAILABLE` 属于 P2 决策）。
+
+### 工具名、冲突与别名
+
+Provider 按顺序处理：先内置原生 `web`，再 DSH 插件 provider（清单/插件顺序），最后自定义 provider。工具名的首次声明保留原名；**原生 web 工具保留其名称**。后续工具若与已有名称冲突（DSH 插件工具与原生 `web`、与其他插件冲突，或同一 provider 内重复），运行时会根据其 `origin`（DSH 插件即所属插件 id）或未设置 origin 时的 provider id 加原工具名生成**确定性的宿主别名**：
+
+- 清理前缀：把 `[A-Za-z0-9_]` 之外的字符替换为 `_`，去掉开头的下划线；结果为空则用 `dsh`；若不以字母开头则加 `dsh_` 前缀。
+- 基础别名：`<prefix>_<original>`，截断到 64 个字符。
+- 同一基础别名再次冲突时追加 `_2`、`_3`……（必要时缩短基础部分以保持 ≤64 个字符）。
+- 别名对相同的 provider/清单顺序在不同运行间是确定的；更改 provider/插件顺序可能改变别名，请保持清单顺序稳定并在升级后复核白名单。
+
+示例：
+- 已有原生 `web_search`；DSH 插件 `acme.crm/v2` 声明 `web_search` → `acme_crm_v2_web_search`（`origin: 'acme.crm/v2'`，`originalName: 'web_search'`）；另一个插件 `other` 声明 `web_search` → `other_web_search`。
+- 同一 provider `dups` 声明 `ping`、`ping`、`ping` → `ping`（首个）、`dups_ping`、`dups_ping_2`。
+- 被别名的工具在描述符与扁平工具列表中携带 `originalName`（声明名）与 `origin`（插件 id 或 provider id），`name` 为规范别名；`provider.invoke` 内部接收原始工具名。
+- `dsh.capabilities.json` 白名单与 `dsh-app capabilities enable|disable` 使用**规范别名**（例如 `enable acme_crm_v2_web_search --tenant shop`）；`capabilities call <alias>` 有效；原始冲突插件名不能单独调用。非法工具名与不支持的输入 schema 仍失败关闭（`blocked`/健康状态），不会被别名化。
 
 ## 策略：`dsh.capabilities.json`
 
@@ -122,6 +137,7 @@ Provider 契约（`CapabilityProvider`）：`id`、`source`、`version`、`descr
 - 应用级 `allow` 列表对该应用具有权威性，并替代租户的 allow/deny 默认值。
 - 工具名必须匹配 `^[a-zA-Z][a-zA-Z0-9_]{0,63}$`；范围名（租户/应用）为 1–128 个字符且不含控制字符。
 - 文件限制：**256 KiB** 与 **1,024 个条目**（表条目计数共 4,096）；无效、超大或符号链接文件以 `INVALID_INPUT` 失败关闭；写入是原子的（`0600`，临时文件 + 重命名）。
+- 白名单条目使用**规范工具名**——对冲突的插件工具即其确定性别名，而不是原始声明名（见[工具名、冲突与别名](#工具名冲突与别名)）。
 - `dsh-app capabilities enable <tool...> --tenant t [--app a]` 把工具加入该范围的 allow 列表并从其 deny 列表移除；`disable` 把它们加入 deny 并从 allow 移除。`enable`/`disable` 只写入策略文件。
 - `dsh-app capabilities list|tools` 为所请求的租户/应用报告每个工具的 `allowed`/`exposed`（`isCapabilityAllowed`/`isCapabilityExposed`）。
 
@@ -138,11 +154,11 @@ npx --no-install dsh-app capabilities list --tenant shop --app returns --json
 ```
 
 - **默认不暴露任何插件工具。** 已安装插件工具为 `readOnly: false`，需要按租户/应用显式加入白名单。
-- `dshPluginProvider({ plugins, timeoutMs?, maxTenants? })`：`plugins` 为已安装清单（`plugins.json` 路径/URL）或显式条目；每次调用的 `timeoutMs`；按租户的温热 worker 池**最多 16 个**（超限返回 `TENANT_BUSY`）。`describe()` 使用探测 worker，返回已接入工具（`readOnly: false`，`origin` 为插件 id 或 `dsh-plugin`）以及被阻止的工具/健康状态。
-- **冲突/不支持的 schema 失败关闭：** 重复或不支持的输入 schema、非法或重复的工具名会被阻止且不暴露（`health: degraded`，错误码 `blocked-tools`），绝不覆盖；P1 没有自动别名映射。
+- `dshPluginProvider({ plugins, timeoutMs?, maxTenants? })`：`plugins` 为已安装清单（`plugins.json` 路径/URL）或显式条目；每次调用的 `timeoutMs`；按租户的温热 worker 池**最多 16 个**（超限返回 `TENANT_BUSY`）。`describe()` 使用探测 worker，返回已接入工具（`readOnly: false`，`origin` 为插件 id 或 `dsh-plugin`，被分配确定性宿主别名时还带 `originalName`）以及被阻止的工具/健康状态。
+- **冲突工具与不支持的 schema：** 首次声明保留原名（原生 `web` 工具先处理并保留其名称）；冲突的 DSH 插件工具获得确定性宿主别名（`<prefix>_<original>`、`_2` 后缀；记录 `origin`/`originalName`；见[工具名、冲突与别名](#工具名冲突与别名)）；`provider.invoke` 接收原始工具名；不支持的输入 schema 与非法名称仍被阻止且不暴露（`health: degraded`，错误码 `blocked-tools`），绝不覆盖或别名化。
 - **DSH 缺失：** provider 报告 `health: unavailable`，错误码 `DSH_UNAVAILABLE`；不暴露插件工具，原生 `web`/`notify` 仍可用。不会有静默回退绕过策略/授权。
 - P1 接入的插件工具是白名单内的只读/已批准工具；**插件工具的写操作审批属于 P2**。宿主若接入可写插件，应仅为适当范围加入白名单。
-- 插件工具保留其声明名称，因此工具名/审批/审计在升级中保持稳定；安装新固定版本或移除插件通过 `dsh-app plugins install`/`plugins.json` 完成（Postgres 注册表/回滚属于 P2）。
+- 规范工具名（含别名）是策略/审批/审计使用的名称。别名对给定的 provider/清单顺序是确定的；新增与已有工具名冲突的插件可能改变别名，请保持清单顺序稳定并在升级后复核白名单。安装新固定版本或移除插件通过 `dsh-app plugins install`/`plugins.json` 完成（Postgres 注册表/回滚属于 P2）。
 
 ## 温热的 DSH 插件 worker
 
@@ -170,7 +186,7 @@ capabilities enable|disable <tool...> [--tenant t] [--app a] [--config file] [--
 - `--config` — 本地策略文件；默认 `dsh.capabilities.json`（缺失即空策略）。
 - `--tenant` — 租户范围；默认 `local`。`--user` — 调用主体；默认 `cli`。`--app` — 可选应用范围。
 - `call` 参数是 JSON 对象，可位置传入或通过 `--file args.json`；≤**64,000 字节**；`--timeout ms` 限制调用（超时 `ABORTED`）。`call` 打印受限文本输出，加 `--json` 时打印 `{ "ok": true, "tool": ..., "text": ... }`。
-- `list` 打印带健康状态/被阻止工具及每个工具 `allowed`/`exposed` 的能力描述；`tools` 打印扁平工具列表；两者都返回 `{ "ok": true, ... }` 并支持 `--json`（紧凑 JSON；默认格式化 JSON）。`enable`/`disable` 写入策略文件并报告 `{ policy, tenant, app?, enabled|disabled, tenants }`。
+- `list` 打印带健康状态/被阻止工具及每个工具 `name`（规范别名）、`originalName`（被别名时）、`origin`（设置时）、`allowed`/`exposed` 的能力描述；`tools` 打印同样字段的扁平工具列表；两者都返回 `{ "ok": true, ... }` 并支持 `--json`（紧凑 JSON；默认格式化 JSON）。`call`/`enable`/`disable` 接受别名；原始冲突插件名不能单独调用。`enable`/`disable` 写入策略文件并报告 `{ policy, tenant, app?, enabled|disabled, tenants }`。
 - 所有命令成功退出码为 `0`；错误向 stderr 打印一个 JSON 对象（`{ "ok": false, "code": "...", "message": "..." }`）并退出 `1`；`--help` 打印用法。
 - 全局 `--json`/`--markdown` 参数只在**字面量 `--` 之前**剥离：`dsh-app capabilities list --json` 有效，而 `--` 之后的参数原样传递（例如 `dsh-app add mcp <cmd> ... -- --json` 会把 `--json` 保留为 MCP 服务器参数）。`capabilities` 命令请在字面量 `--` 之前使用 `--json`。
 - `--` 本身不是 capabilities 命令参数；capabilities 解析器不接受 `--` 分隔符。
@@ -253,6 +269,7 @@ Studio 控制台提供只读的 **Capabilities** 管理页与三个 HTTP 端点�
 - `POST /api/capabilities/notifications/test` — 不接受查询；要求 `Origin` 等于 Studio origin、`X-Console-Tenant` 等于会话租户、`Content-Type: application/json`；JSON 对象请求体 ≤4,096 字节且只允许 `{}` 或 `{"app":"<scope>"}`（未知键/数组/其他类型 → `400 INVALID_INPUT`）；通过环境变量配置的通道发送一条受限的 `system` 事件（`subject: "Studio notification test"`，固定文本）；响应 `200` 与 `{ ok, id, type: 'system', at, app?, results: [{ channel, kind, ok, status?, error?, attempts }] }` 并记录到 `recent`。单通道失败以固定错误码与 HTTP 状态捕获，仍返回 `200` 且 `ok: false`；未配置通道 → `503 NOT_CONFIGURED`；通道配置无效（例如非飞书主机）→ `400 INVALID_INPUT`；回环/私有目标 → `403 DENIED`；意外运行时失败 → `RUNTIME_FAILED`。请求期限为 25 秒；通知器超时默认 8 秒。
 - **回环限制：** 回环/私有通知目标默认被拒绝（SSRF 保护）。测试或自托管本地接收方请设置 Studio 选项 `capabilities.allowPrivateNotify: true`（默认 false）；这不会绕过其他环境通道/主机保护。
 - **DSH 缺失降级：** 如果 `plugins.json` 存在但 DSH 运行时/插件 worker 不可用，provider 列表仍包含原生 `web`（ready），并把 `dsh-plugins` 报告为 `health: { state: 'unavailable', code: 'DSH_UNAVAILABLE', detail: ... }`，无工具；损坏/不可读的插件清单会回退为原生 web 能力包加同样的 `dsh-plugins` 不可用行。通知不依赖 DSH。
+- 冲突的插件工具在 `name` 中显示为规范别名（设置时带 `origin`）；Studio 的只读视图在 P1 不包含 `originalName`（需要 `originalName` 时使用 `dsh-app capabilities list|tools --json` 或 `runtime.list()`）。
 - 边界：最多包含 50 个 provider、200 个工具与 100 个被阻止条目（截断时 `truncated: true`）；provider/工具名 ≤64 字符，描述 ≤300 字符，健康详情 ≤200 字符，被阻止原因 ≤120 字符，错误文本 ≤64 字符；响应中不出现文件系统路径、出站 URL 或密钥；provider 清单按 `providerCacheTtlMs` 缓存（默认 30 秒，以清单大小/mtime 为键）。
 
 示例（控制台 handler 令牌 + 租户头）：
@@ -302,7 +319,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Console-Tenant: shop" \
 
 ## 限制（P1）
 
-- **没有自动工具别名映射。** 重复/非法工具名与不支持的 schema 失败关闭（不暴露）；原生 web 工具可通过 `name` 重命名，但跨 provider/插件的别名映射未实现（P2/P3 决策）。
+- **工具别名依赖 provider/清单顺序。** 冲突的 DSH 插件工具获得确定性别名（`<prefix>_<original>`、`_2` 后缀；原生 web 工具保留名称；记录 `originalName`/`origin`）；别名对相同 provider/清单顺序稳定，但更改插件/清单顺序可能改变别名，请保持顺序稳定并复核白名单。非法名称与不支持的 schema 仍失败关闭。
 - **插件工具的写操作审批属于 P2。** P1 接入的插件工具是白名单内的只读/已批准工具（`readOnly: false`）；原生 web 只读；notify 没有模型工具。插件写操作的能力级审批/对账未实现。
 - **还没有 Postgres 注册表、租户配额或 HA。** P1 使用本地 `dsh.capabilities.json` + `plugins.json`/`.dsh-plugins`；唯一的按租户池限制是 `maxTenants` 16（`TENANT_BUSY`）。Postgres 注册表、按租户策略/配额/审计管理与 HA 多节点属于 P2。
 - **不接入 DSH UI/Skill/上下文/会话/服务类插件。** 只有工具型 DSH 插件作为模型工具接入；其他插件类型只作为目录/预设/文档；Skill 走现有 skill 加载器。
