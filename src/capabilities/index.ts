@@ -64,6 +64,11 @@ export {
   type CapabilityQuotas,
 } from './quota.js'
 export {
+  createPostgresCapabilityQuotas,
+  postgresCapabilityQuotaSchema,
+  type PostgresCapabilityQuotaOptions,
+} from './quota-postgres.js'
+export {
   CAPABILITY_AUDIT_TYPES,
   createAuditJournalSink,
   createMemoryCapabilityAuditSink,

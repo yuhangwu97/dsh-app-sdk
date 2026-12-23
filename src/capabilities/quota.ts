@@ -15,8 +15,10 @@ export interface CapabilityQuotas {
   /**
    * Reserve one request and one concurrency slot for a tenant. Returns an
    * idempotent release function; call it in a `finally` after the tool call.
+   * In-memory limiters acquire synchronously; shared limiters may return a
+   * Promise, so callers should `await` the result.
    */
-  acquire(tenant: string, signal?: AbortSignal): () => void
+  acquire(tenant: string, signal?: AbortSignal): (() => void) | Promise<() => void>
 }
 
 interface TenantState {

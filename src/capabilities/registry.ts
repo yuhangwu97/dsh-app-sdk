@@ -8,7 +8,7 @@ import { createCapabilityWriteTool, resolveCapabilityApprovalOptions } from './a
 import { createSafeCapabilityAuditSink, type CapabilityAuditEvent, type CapabilityAuditSink } from './audit.js'
 import { dshPluginProvider } from './dsh-plugin.js'
 import type { CapabilityPolicyStore } from './policy-store.js'
-import { createCapabilityQuotas, type CapabilityQuotaOptions } from './quota.js'
+import { createCapabilityQuotas, type CapabilityQuotaOptions, type CapabilityQuotas } from './quota.js'
 import {
   isCapabilityAllowed,
   isCapabilityApproval,
@@ -66,6 +66,8 @@ export interface CapabilityRuntimeOptions {
   policyRefreshMs?: number
   /** Per-tenant request-rate and concurrency limits for this process (in-memory, per node). */
   quota?: CapabilityQuotaOptions
+  /** Shared quota limiter instance (for example the PostgreSQL-backed limiter); takes precedence over quota options. */
+  quotas?: CapabilityQuotas
   /** Best-effort audit sink for capability invoke/deny/error/quota events (no args, prompts or results). */
   audit?: CapabilityAuditSink
 }
@@ -158,7 +160,7 @@ export async function createCapabilityRuntime(options: CapabilityRuntimeOptions 
     policy = parseCapabilityPolicy(snapshot.policy)
     policyLoadedAt = Date.now()
   }
-  const quotas = options.quota ? createCapabilityQuotas(options.quota) : undefined
+  const quotas = options.quotas ?? (options.quota ? createCapabilityQuotas(options.quota) : undefined)
   const auditSink = options.audit ? createSafeCapabilityAuditSink(options.audit) : undefined
   const emitAudit = async (event: Omit<CapabilityAuditEvent, 'at'> & { at?: string }) => {
     if (auditSink) await auditSink({ ...event, at: event.at ?? new Date().toISOString() })
@@ -289,7 +291,7 @@ export async function createCapabilityRuntime(options: CapabilityRuntimeOptions 
     const started = Date.now()
     let release: (() => void) | undefined
     try {
-      release = quotas?.acquire(owner.tenant, signal)
+      release = await quotas?.acquire(owner.tenant, signal)
       const text = await entry.provider.invoke(entry.invokeName, args, { principal: owner, ...(app !== undefined && { app }), signal })
       await emitAudit({
         type: 'capability.invoke',
