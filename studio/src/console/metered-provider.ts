@@ -96,6 +96,15 @@ export function createStudioBudget(options: Pick<BudgetOptions, 'tenant' | 'stor
     }
   }
 
+  async function entryId(ref: StudioBudgetRef) {
+    if (ref.user !== undefined) return chargeId(ref)
+    if (!('modelEntries' in ledger)) return chargeId(ref)
+    const rows = await ledger.modelEntries()
+    const found = rows.filter(row => row.call && row.application === ref.app &&
+      row.requestId === ref.requestId && row.call.revision === ref.revision && row.call.nodeId === ref.nodeId)
+    if (found.length > 1) throw new AppError('REVISION_CONFLICT')
+    return found[0]?.requestId ?? chargeId(ref)
+  }
   return Object.freeze({
     tenant,
     providers: modelLedger.providers,
@@ -104,9 +113,9 @@ export function createStudioBudget(options: Pick<BudgetOptions, 'tenant' | 'stor
     summary,
     page: ledger.page,
     async receipt(ref: StudioBudgetRef) {
-      return ledger.receipt(chargeId(ref))
+      return ledger.receipt(await entryId(ref))
     },
-    reconcile: (ref: StudioBudgetRef, billed: number) => ledger.settle(chargeId(ref), billed),
+    reconcile: async (ref: StudioBudgetRef, billed: number) => ledger.settle(await entryId(ref), billed),
   })
 }
 
@@ -160,7 +169,9 @@ function meteredProviders(options: LedgerOptions,
     const ref = reference.safeParse(input)
     if (!ref.success) throw new AppError('INVALID_INPUT')
     const { app, revision, requestId, nodeId } = ref.data
-    return `studio.${requestId}.${revision}.${hash([tenant, app, requestId, revision, nodeId])}`
+    // requestId is client-chosen; include the member so another member's run with
+    // the same app/requestId cannot occupy this ledger entry.
+    return `studio.${requestId}.${revision}.${hash([tenant, input.user ?? null, app, requestId, revision, nodeId])}`
   }
 
   const ids = new Set<string>()
@@ -186,14 +197,16 @@ function meteredProviders(options: LedgerOptions,
           throw new AppError('DENIED')
         if (!run?.id) throw new AppError('NOT_CONFIGURED')
         const { revision } = run
-        const charge = chargeId({ app, requestId, nodeId, revision })
+        const charge = chargeId({ app, requestId, nodeId, revision, user: who.user })
         signal.throwIfAborted()
         await ctx.checkAccess()
         signal.throwIfAborted()
 
-        // One immutable claim per request, including across periods and flow revisions.
-        // Parallel nodes share a run. Recovery authenticates the original input and owner.
-        const key = 'console.budget.run.v1.' + hash([tenant, app, requestId])
+        // One immutable claim per member and request, including across periods and
+        // flow revisions. requestId is client-chosen, so the member is part of the
+        // key; the claim still binds period, user, revision and run. Parallel
+        // nodes share a run. Recovery authenticates the original input and owner.
+        const key = 'console.budget.run.v2.' + hash([tenant, who.user, app, requestId])
         const claim = JSON.stringify([period, who.user, revision, run.id])
         if (await store.compareAndSwap(key, null, claim) !== true && await store.read(key) !== claim)
           throw new AppError('REVISION_CONFLICT')

@@ -68,7 +68,10 @@ export function recoveryCenter(store: CheckpointStore, option?: RecoveryKey) {
       return
     }
     const key = secret
-    const name = 'console.recovery.v1.' + hash([owner.tenant, request.id, request.requestId])
+    // One checkpoint namespace per member. requestId is client-chosen, so a shared
+    // tenant/app namespace would let another member pre-occupy it and block the
+    // owner until expiry; the stored scope still binds the full owner and input.
+    const name = 'console.recovery.v2.' + hash([owner.tenant, owner.user, request.id, request.requestId])
     let raw = await store.read(name)
     if (!mode) {
       if (raw !== null) throw new AppError('REVISION_CONFLICT')

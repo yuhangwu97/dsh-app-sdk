@@ -7,7 +7,10 @@ import { receipt, type StudioProvider } from './cost.js'
 
 type Account = ReturnType<typeof createModelCostAccount> | ReturnType<typeof createPostgresModelCostAccount>
 type Entry = NonNullable<Awaited<ReturnType<Account['modelReceipt']>>>
+// `user` is optional for compatibility; when omitted, receipt/reconcile resolve
+// a unique matching entry from the ledger's own rows.
 export const reference = receipt.pick({ app: true, requestId: true, revision: true, nodeId: true })
+  .extend({ user: z.string().min(1).max(160).optional() })
 export type StudioBudgetRef = z.infer<typeof reference>
 export type ModelBill = Parameters<Account['reconcileModel']>[1]
 
@@ -101,19 +104,27 @@ export function modelLedgerView(
     totals.spent = totals.estimated + totals.unverifiedAmount + totals.billed
     return totals
   }
+  async function entryId(ref: StudioBudgetRef) {
+    if (ref.user !== undefined) return chargeId(ref)
+    const rows = await entries(ref.app)
+    const found = rows.filter(row => row.requestId === ref.requestId &&
+      row.call?.revision === ref.revision && row.call?.nodeId === ref.nodeId)
+    if (found.length > 1) throw new AppError('REVISION_CONFLICT')
+    return found[0]?.requestId ?? chargeId(ref)
+  }
   return Object.freeze({
     tenant, period, providers, page, summary,
     async receipt(ref: StudioBudgetRef) {
-      const row = await account.modelReceipt(chargeId(ref))
+      const row = await account.modelReceipt(await entryId(ref))
       return row?.call ? project(row) : null
     },
     /** Host-only. First verify the interrupted worker has stopped and cannot return a late result. */
     async confirmInterrupted(ref: StudioBudgetRef) {
-      return project(await account.observeModel(chargeId(ref), 'interrupted'))
+      return project(await account.observeModel(await entryId(ref), 'interrupted'))
     },
     async reconcile(ref: StudioBudgetRef, bill: ModelBill, checkAccess?: () => Promise<void>) {
       await checkAccess?.()
-      return project(await account.reconcileModel(chargeId(ref), bill))
+      return project(await account.reconcileModel(await entryId(ref), bill))
     },
   })
 }
