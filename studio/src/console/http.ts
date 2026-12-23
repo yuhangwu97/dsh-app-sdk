@@ -16,6 +16,7 @@ import { identity, type Principal } from '@yuhangwu97/dsh-app-sdk/internal/contr
 import { createEnterpriseConsole, type EnterpriseConsole } from './console.js'
 import { memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk/internal/orchestration/checkpoint.js'
 import { createPublishedAppHandler } from './published.js'
+import { readRequestBody } from './request-body.js'
 import { markdownKnowledge } from '@yuhangwu97/dsh-app-sdk/internal/knowledge/adapters/memory.js'
 import { createKnowledgeRegistry } from '@yuhangwu97/dsh-app-sdk/internal/governance/resources.js'
 import type { Passage } from '@yuhangwu97/dsh-app-sdk/internal/contracts/knowledge.js'
@@ -48,18 +49,12 @@ export interface MultiTenantConsoleHttpOptions extends Omit<ConsoleHttpOptions, 
   tenants: readonly (ConsoleSlot & { name: string })[]
 }
 
-async function body(req: IncomingMessage, limit = 65536) {
+async function body(req: IncomingMessage, limit = 65536, signal?: AbortSignal) {
   if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json')
     throw new AppError('INVALID_INPUT')
-  const chunks: Buffer[] = []
-  let length = 0
-  for await (const chunk of req) {
-    length += chunk.length
-    if (length > limit) throw new AppError('INVALID_INPUT')
-    chunks.push(chunk)
-  }
+  const raw = await readRequestBody(req, limit, signal)
   try {
-    return JSON.parse(new TextDecoder('utf8', { fatal: true }).decode(Buffer.concat(chunks)))
+    return JSON.parse(new TextDecoder('utf8', { fatal: true }).decode(raw))
   } catch {
     throw new AppError('INVALID_INPUT')
   }
@@ -274,7 +269,7 @@ function handler(
         const snapshot = await admin.view(who)
         if (snapshot.role !== 'admin' || (design && req.headers.origin !== origin)) throw new AppError('DENIED')
         if (document && snapshot.policy.paused) throw new AppError('DENIED')
-        const input = await body(req, document ? 14 * 1024 * 1024 : design ? 2 * 1024 * 1024 : 65536)
+        const input = await body(req, document ? 14 * 1024 * 1024 : design ? 2 * 1024 * 1024 : 65536, signal)
         if (!input || typeof input !== 'object' || Array.isArray(input)) throw new AppError('INVALID_INPUT')
         let result
         if (design) {
@@ -306,19 +301,19 @@ function handler(
       }
       if (queue) {
         if (!binding.queue) throw new AppError('DENIED')
-        const result = await binding.queue.manage(who, await body(req), guard, signal)
+        const result = await binding.queue.manage(who, await body(req, 65536, signal), guard, signal)
         await guard()
         return reply(200, result)
       }
       if (schedule) {
         if (!binding.scheduler) throw new AppError('DENIED')
-        const result = await binding.scheduler.manage(who, await body(req), guard, signal)
+        const result = await binding.scheduler.manage(who, await body(req, 65536, signal), guard, signal)
         await guard()
         return reply(200, result)
       }
       if (keys || models) {
         if (models && demo) throw new AppError('NOT_CONFIGURED')
-        const input = await body(req)
+        const input = await body(req, 65536, signal)
         await guard()
         if (models && input?.type === 'modelProbe')
           signal = AbortSignal.any([AbortSignal.timeout(130000), controller.signal])
@@ -329,7 +324,7 @@ function handler(
       }
       if (evaluations) {
         if ((await admin.view(who)).role !== 'admin') throw new AppError('DENIED')
-        const input = await body(req, 65536)
+        const input = await body(req, 65536, signal)
         await guard()
         const result = await admin.evaluate(who, input, guard, signal)
         if ((await admin.view(who)).role !== 'admin') throw new AppError('DENIED')
@@ -337,7 +332,7 @@ function handler(
         return reply(200, result)
       }
       if (offers) {
-        const { version } = await body(req)
+        const { version } = await body(req, 65536, signal)
         const verify = async () => {
           await guard()
           const snapshot = await admin.view(who)
@@ -360,21 +355,21 @@ function handler(
           if (snapshot.role !== 'admin' || snapshot.policy.paused) throw new AppError('DENIED')
           await guard()
         }
-        const input = await body(req, fileImport ? 3 * 1024 * 1024 : 65536)
+        const input = await body(req, fileImport ? 3 * 1024 * 1024 : 65536, signal)
         if (fileImport !== (input?.type === 'extract')) throw new AppError('INVALID_INPUT')
         const result = await admin.inspect(who, input, guard, signal)
         await guard()
         return reply(200, result)
       }
       if (run) {
-        const input = await body(req)
+        const input = await body(req, 65536, signal)
         await guard()
         const result = await admin.runStudio(who, input, guard)
         await guard()
         return reply(200, result)
       }
       if (write) {
-        const input = await body(req)
+        const input = await body(req, 65536, signal)
         if (['smartRoute', 'promptSave', 'promptRestore', 'promptApply', 'suiteSave', 'suiteDelete'].includes(input?.type)) {
           if (req.headers.origin !== origin || !req.headersDistinct['x-console-tenant']) throw new AppError('DENIED')
           if ((await admin.view(who)).role !== 'admin') throw new AppError('DENIED')
@@ -382,7 +377,7 @@ function handler(
         }
         await admin.apply(who, input, guard, signal)
       }
-      const query = metrics ? await body(req) : undefined
+      const query = metrics ? await body(req, 65536, signal) : undefined
       const snapshot = await admin.view(who)
       const tasks = binding.queue && snapshot.role === 'admin'
         ? { queue: await binding.queue.view(who) } : {}
@@ -397,6 +392,7 @@ function handler(
       if (evaluations && error instanceof DOMException && error.name === 'TimeoutError')
         return reply(504, { code: 'ABORTED' })
       const code = error instanceof AppError ? error.code : 'RUNTIME_FAILED'
+      if (code === 'ABORTED') res.setHeader('Connection', 'close')
       const details = error instanceof ProbeStepError ? { code, step: error.step, trace: error.trace } : { code }
       switch (code) {
         case 'DENIED':

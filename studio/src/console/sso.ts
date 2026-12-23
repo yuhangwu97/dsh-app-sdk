@@ -7,7 +7,7 @@ import { AppError } from '@yuhangwu97/dsh-app-sdk/internal/contracts/errors.js'
 import type { Principal } from '@yuhangwu97/dsh-app-sdk/internal/contracts/principal.js'
 import { organizationLookup, type OrganizationProvider } from '@yuhangwu97/dsh-app-sdk/internal/governance/organization.js'
 import { readResponse } from '@yuhangwu97/dsh-app-sdk/internal/runtime/response-json.js'
-import { loginLifetime, sharedSessions, type Login, type Session, type SharedSsoOptions } from './shared-sso.js'
+import { loginBucket, loginLifetime, loginPerSource, sharedSessions, type Login, type Session, type SharedSsoOptions } from './shared-sso.js'
 
 export type { SharedSsoOptions } from './shared-sso.js'
 
@@ -64,6 +64,12 @@ function readCookie(req: IncomingMessage, name: string) {
 function prune(records: Map<string, { expires: number }>) {
   const now = Date.now()
   for (const [key, record] of records) if (record.expires <= now) records.delete(key)
+}
+
+/** Peer address only: forwarded headers are client input and are never trusted here. */
+function sourceOf(req: IncomingMessage) {
+  const remote = req.socket?.remoteAddress ?? ''
+  return remote.startsWith('::ffff:') ? remote.slice(7) : remote || 'unknown'
 }
 
 async function redeem(
@@ -236,16 +242,35 @@ function service(
       const app = login?.[1]
       if (req.method !== 'GET' || (site !== 'same-origin' && req.headers.origin !== origin) ||
           (purpose === 'console' ? path !== '/sso/login' : !app)) return deny()
-      const handle = opaque()
+      const source = sourceOf(req)
+      const sourceId = createHash('sha256').update('dsh-sso-source\0' + source).digest('hex')
+      // The bucket prefix lets the shared store find a login by its cookie without
+      // knowing the source address that created it (callbacks may come via a new path).
+      const handle = loginBucket(source) + opaque()
       const tx = {
         state: opaque(), nonce: opaque(), verifier: opaque(), expires: Date.now() + loginLifetime,
         destination: app ? '/apps/' + app + '?tenant=' + tenant + (login?.[2] ?? '') : '/',
+        source: sourceId,
       }
-      if (db) await db.begin(browser, handle, tx)
+      if (db) await db.begin(browser, handle, tx, source)
       else {
         prune(logins)
-        logins.delete(browser)
-        if (logins.size >= 1024) return deny(429)
+        if (browser) logins.delete(browser)
+        // Bound one source's pending sign-ins, then make room globally by evicting
+        // the oldest pending login instead of denying other users capacity.
+        let sameSource = 0
+        for (const row of logins.values()) if (row.source === sourceId) sameSource++
+        while (sameSource >= loginPerSource) {
+          const oldest = [...logins].find(([, row]) => row.source === sourceId)?.[0]
+          if (oldest === undefined) break
+          logins.delete(oldest)
+          sameSource--
+        }
+        while (logins.size >= 1024) {
+          const oldest = logins.keys().next().value
+          if (oldest === undefined) break
+          logins.delete(oldest)
+        }
         logins.set(handle, tx)
       }
       const url = new URL(config.authorizationEndpoint)

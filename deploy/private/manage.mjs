@@ -1,4 +1,4 @@
-// Node 24.9+; uses only the standard library. Never pass credentials in argv.
+// Node 22+ host (DSH runtime needs ^24.22.3 || >=26.13.1); uses only the standard library. Never pass credentials in argv.
 import { execFileSync } from 'node:child_process'
 import { randomBytes, randomUUID, createHash } from 'node:crypto'
 import { homedir } from 'node:os'

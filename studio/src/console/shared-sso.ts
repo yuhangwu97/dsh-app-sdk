@@ -1,11 +1,22 @@
-import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto'
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto'
 import { AppError } from '@yuhangwu97/dsh-app-sdk/internal/contracts/errors.js'
 import type { CheckpointStore } from '@yuhangwu97/dsh-app-sdk/internal/contracts/storage.js'
 
 export type SharedSsoOptions = { store: CheckpointStore; key: string }
-export type Login = { state: string; nonce: string; verifier: string; expires: number; destination: string }
+export type Login = {
+  state: string; nonce: string; verifier: string; expires: number; destination: string
+  /** Shared-store source digest; local pending entries also keep one for eviction. */
+  source?: string
+}
 export type Session = { subject: string; user: string; csrf: string; expires: number }
 export const loginLifetime = 300_000
+/** Pending sign-ins allowed per source address (socket peer; proxies are not trusted). */
+export const loginPerSource = 32
+const loginBucketCapacity = 64
+/** Login handle bucket derived from the source address; no secret is required to route it. */
+export function loginBucket(source: string) {
+  return createHash('sha256').update('dsh-sso-login\0' + source).digest('hex')[0]
+}
 
 type Purpose = 'console' | 'app'
 type Entry = { id: string } & (
@@ -13,7 +24,7 @@ type Entry = { id: string } & (
   | ({ kind: Purpose } & Session)
   | { kind: 'revoked'; user: string; expires: number }
 )
-const browserId = /^[A-Za-z0-9_-]{43}$/
+const browserId = /^[0-9a-f][A-Za-z0-9_-]{43}$/
 const sessionId = /^[a-f0-9]{2}[A-Za-z0-9_-]{43}$/
 
 // Fixed buckets bound the number of checkpoint keys even when abandoned sign-ins never return.
@@ -69,7 +80,7 @@ export function sharedSessions(tenant: string, binding: readonly unknown[], opti
   }
 
   function service(purpose: Purpose) {
-    const loginName = (handle: string) => prefix + 'login.' + purpose + '.' + digest(handle)[0]
+    const loginName = (handle: string) => prefix + 'login.' + purpose + '.' + handle[0]
     async function consume(handle: string, state?: string) {
       if (!browserId.test(handle)) return
       const id = digest(handle)
@@ -91,11 +102,23 @@ export function sharedSessions(tenant: string, binding: readonly unknown[], opti
       })
     }
     return {
-      async begin(previous: string, handle: string, tx: Login) {
+      async begin(previous: string, handle: string, tx: Login, source: string) {
+        if (!browserId.test(handle) || handle[0] !== loginBucket(source)) throw new AppError('DENIED')
         await consume(previous)
+        const sourceId = digest('source.' + source)
         await edit(loginName(handle), rows => {
-          if (rows.length >= 64) throw new AppError('TENANT_BUSY')
-          rows.push({ ...tx, kind: 'login', id: digest(handle) })
+          // load() already dropped expired rows. Keep each source's pending share
+          // bounded, then evict the oldest finished login before the bucket limit
+          // so a flood cannot deny capacity to other sources.
+          let sameSource = rows.filter(row => row.kind === 'login' && row.source === sourceId).length
+          while (sameSource >= loginPerSource) {
+            const index = rows.findIndex(row => row.kind === 'login' && row.source === sourceId)
+            if (index < 0) break
+            rows.splice(index, 1)
+            sameSource--
+          }
+          while (rows.length >= loginBucketCapacity) rows.shift()
+          rows.push({ ...tx, kind: 'login', id: digest(handle), source: sourceId })
           return true
         })
       },

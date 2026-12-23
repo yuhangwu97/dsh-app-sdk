@@ -7,6 +7,7 @@ import type { EnterpriseConsole } from './console.js'
 import { keyPrefix } from './keys.js'
 import { z } from 'zod'
 import { invocation } from './studio.js'
+import { readRequestBody } from './request-body.js'
 
 export interface PublishedAppHttpOptions {
   tenants: readonly EnterpriseConsole[]
@@ -41,23 +42,24 @@ const statuses = new Map<Code, number>([
   ['NOT_CONFIGURED', 503], ['RUNTIME_FAILED', 503], ['ABORTED', 504],
 ])
 
-async function readRaw(req: IncomingMessage) {
-  const chunks: Buffer[] = []
-  let size = 0
-  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
-    size += chunk.length
-    if (size > 65536) {
+async function readRaw(req: IncomingMessage, signal?: AbortSignal) {
+  let raw: Buffer | null
+  try {
+    raw = await readRequestBody(req, 65536, signal)
+  } catch (error) {
+    if (error instanceof AppError && error.code === 'INVALID_INPUT') {
       req.resume()
       return null
     }
-    chunks.push(chunk)
+    throw error
   }
+  if (raw === null) return null
   try {
-    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(Buffer.concat(chunks))
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(raw)
   } catch { throw new AppError('INVALID_INPUT') }
 }
-async function readInput(req: IncomingMessage) {
-  const raw = await readRaw(req)
+async function readInput(req: IncomingMessage, signal?: AbortSignal) {
+  const raw = await readRaw(req, signal)
   if (raw === null) return null
   try {
     const data = JSON.parse(raw)
@@ -147,7 +149,7 @@ export function createPublishedAppHandler({
         if (h['content-type']?.length !== 1 || h['content-encoding'] ||
             h['content-type'][0].split(';')[0].trim().toLowerCase() !== 'application/json')
           return reply(415, { code: 'INVALID_INPUT' })
-        const raw = await readRaw(req)
+        const raw = await readRaw(req, deadline)
         if (raw === null) return reply(413, { code: 'INVALID_INPUT' })
         return reply(200, await admin.receiveWebhook(hook[2], {
           'x-dsh-event': h['x-dsh-event'][0], 'x-dsh-time': h['x-dsh-time'][0],
@@ -171,7 +173,7 @@ export function createPublishedAppHandler({
       const inspect = target?.[2] !== 'run'
       let requestId: string | undefined
       if (inspect) {
-        const raw = await readRaw(req)
+        const raw = await readRaw(req, deadline)
         if (raw === null) return reply(413, { code: 'INVALID_INPUT' })
         try {
           const data = JSON.parse(raw)
@@ -179,7 +181,7 @@ export function createPublishedAppHandler({
           else z.strictObject({}).parse(data)
         } catch { throw new AppError('INVALID_INPUT') }
       }
-      const parsed = inspect ? undefined : await readInput(req)
+      const parsed = inspect ? undefined : await readInput(req, deadline)
       if (parsed === null) return reply(413, { code: 'INVALID_INPUT' })
       const input = parsed?.command
       const structured = parsed?.structured ?? false
@@ -234,6 +236,7 @@ export function createPublishedAppHandler({
       if (res.destroyed || res.headersSent) return
       const code = deadline.aborted ? 'ABORTED'
         : error instanceof AppError && statuses.has(error.code) ? error.code : 'RUNTIME_FAILED'
+      if (code === 'ABORTED') res.setHeader('Connection', 'close')
       reply(statuses.get(code) ?? 503, { code })
     }
   }

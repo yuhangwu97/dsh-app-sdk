@@ -2544,7 +2544,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     signal: AbortSignal = AbortSignal.timeout(60000)) {
     signal.throwIfAborted()
     if (typeof body !== 'string' || Buffer.byteLength(body) > 65536) throw new AppError('INVALID_INPUT')
-    const { app, user, requestId } = await hooks.accept(source, headers, body)
+    const { app, user, requestId, event } = hooks.verify(source, headers, body)
     let input: string
     try { input = invocation.pick({ input: true }).parse(JSON.parse(body)).input }
     catch { throw new AppError('INVALID_INPUT') }
@@ -2555,9 +2555,23 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
       if (data.webhooks.disabled.includes(source) || access(data, p).role !== 'member') deny()
       return (await allow(p, app, signal)) === true
     }
-    const { revision } = await runPublished(p, { id: app, input, requestId }, authorize, signal)
-    if (!await authorize()) deny()
-    return { requestId, revision }
+    const claim = await hooks.claim(source, event, requestId)
+    if (claim.state === 'completed') {
+      if (!(await authorize())) deny()
+      return claim.result
+    }
+    let result: Awaited<ReturnType<typeof runPublished>>
+    try {
+      result = await runPublished(p, { id: app, input, requestId }, authorize, signal)
+    } catch (error) {
+      // A failed attempt stays retryable; a duplicate while this claim is running conflicts.
+      await hooks.fail(source, event).catch(() => {})
+      throw error
+    }
+    const response = { requestId, revision: result.revision }
+    await hooks.complete(source, event, response)
+    if (!(await authorize())) deny()
+    return response
   }
   const flushWebhooks = (signal?: AbortSignal) => hooks.flush(load, signal)
   function startWebhooks(onError?: (error: AppError) => void) {

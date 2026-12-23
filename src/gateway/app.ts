@@ -109,7 +109,12 @@ function serve(handler: RequestListener) {
     },
     close() {
       return closing ??= Promise.all(Array.from(servers, server =>
-        new Promise<void>(resolve => server.close(() => resolve())))).then(() => undefined)
+        new Promise<void>(resolve => {
+          // Stop new accepts, then close idle and active sockets (streams included) so a
+          // keep-alive client cannot delay DshApp.close(). Matches runner/debug teardown.
+          server.close(() => resolve())
+          server.closeAllConnections()
+        }))).then(() => undefined)
     },
   }
 }
