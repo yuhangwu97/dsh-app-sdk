@@ -178,19 +178,67 @@ test('runtime: blocked tools, collisions, unsupported schemas and invalid names 
   const runtime = await createCapabilityRuntime({
     web: false,
     providers: [first, second],
-    policy: { version: 1, tenants: { shop: { allow: ['dup', 'bad_schema', 'open', 'fine', 'preblocked'] } } },
+    policy: { version: 1, tenants: { shop: { allow: ['second_dup', 'bad_schema', 'open', 'fine', 'preblocked'] } } },
   })
   const list = await runtime.list()
   assert.equal(list[0].tools.length, 2)
-  assert.deepEqual(list[1].tools.map(t => t.name), ['fine'])
-  assert.deepEqual(list[1].blocked.map(b => b.name).sort(), ['bad_schema', 'dup', 'open', 'preblocked'])
+  assert.deepEqual(list[1].tools.map(t => t.name).sort(), ['fine', 'second_dup'])
+  assert.equal(list[1].tools.find(t => t.name === 'second_dup').originalName, 'dup')
+  assert.equal(list[1].tools.find(t => t.name === 'second_dup').origin, 'second')
+  assert.deepEqual(list[1].blocked.map(b => b.name).sort(), ['bad_schema', 'open', 'preblocked'])
   assert.equal(list[1].health.state, 'degraded')
-  assert.deepEqual(runtime.tools.map(t => t.name).sort(), ['dup', 'fine', 'ok'])
+  assert.deepEqual(runtime.tools.map(t => t.name).sort(), ['dup', 'fine', 'ok', 'second_dup'])
   const fine = runtime.tools.find(t => t.name === 'fine')
   assert.equal(await fine.invoke({}, { principal: tenant, signal: new AbortController().signal }), 'second:fine')
-  await assert.rejects(runtime.call('bad_schema', {}, { tenant: 'shop', user: 'lin' }), e => e instanceof AppError && e.code === 'DENIED')
+  // The colliding plugin tool keeps its original invoke name behind a deterministic host alias.
+  const aliased = runtime.tools.find(t => t.name === 'second_dup')
+  assert.equal(await aliased.invoke({}, { principal: tenant, signal: new AbortController().signal }), 'second:dup')
+  assert.equal(await runtime.call('second_dup', {}, { tenant: 'shop', user: 'lin' }), 'second:dup')
+  await assert.rejects(runtime.call('second_dup', {}, { tenant: 'other', user: 'lin' }), e => e.code === 'DENIED')
+  await assert.rejects(runtime.call('bad_schema', {}, { tenant: 'shop', user: 'lin' }), e => e.code === 'DENIED')
   await assert.rejects(createCapabilityRuntime({ web: false, providers: [fakeProvider('x', 'native', []), fakeProvider('x', 'native', [])] }), e => e.code === 'INVALID_INPUT')
   await runtime.close()
+})
+
+test('runtime: colliding plugin tools get deterministic host aliases from origin and original name', async () => {
+  const web = fakeProvider('web', 'native', [tool('web_search', { readOnly: true })])
+  const first = fakeProvider('coexist', 'dsh-plugin', [{ ...tool('web_search'), origin: 'acme.crm/v2' }])
+  const second = fakeProvider('other', 'dsh-plugin', [{ ...tool('web_search'), origin: 'other' }])
+  const runtime = await createCapabilityRuntime({
+    web: false,
+    providers: [web, first, second],
+    policy: { version: 1, tenants: { shop: { allow: ['acme_crm_v2_web_search', 'other_web_search'] } } },
+  })
+  try {
+    assert.deepEqual(runtime.tools.map(t => t.name).sort(), ['acme_crm_v2_web_search', 'other_web_search', 'web_search'])
+    const list = await runtime.list()
+    assert.deepEqual(list[1].tools.map(t => t.name), ['acme_crm_v2_web_search'])
+    assert.equal(list[1].tools[0].originalName, 'web_search')
+    assert.equal(list[1].tools[0].origin, 'acme.crm/v2')
+    assert.deepEqual(list[2].tools.map(t => t.name), ['other_web_search'])
+    assert.equal(list[2].tools[0].originalName, 'web_search')
+    assert.equal(list[2].tools[0].origin, 'other')
+    assert.equal(await runtime.call('web_search', {}, { tenant: 'shop', user: 'lin' }), 'web_search:{}')
+    assert.equal(await runtime.call('acme_crm_v2_web_search', {}, { tenant: 'shop', user: 'lin' }), 'web_search:{}')
+    assert.equal(await runtime.call('other_web_search', {}, { tenant: 'shop', user: 'lin' }), 'web_search:{}')
+    await assert.rejects(runtime.call('acme_crm_v2_web_search', {}, { tenant: 'other', user: 'lin' }), e => e.code === 'DENIED')
+    assert.equal(await runtime.call('web_search', {}, { tenant: 'other', user: 'lin' }), 'web_search:{}')
+  } finally {
+    await runtime.close()
+  }
+  // Duplicate names inside one provider continue to alias deterministically with a numeric suffix.
+  const dups = fakeProvider('dups', 'dsh-plugin', [tool('ping'), tool('ping'), tool('ping')])
+  const dupRuntime = await createCapabilityRuntime({
+    web: false,
+    providers: [dups],
+    policy: { version: 1, tenants: { shop: { allow: ['ping', 'dups_ping', 'dups_ping_2'] } } },
+  })
+  try {
+    assert.deepEqual(dupRuntime.tools.map(t => t.name).sort(), ['dups_ping', 'dups_ping_2', 'ping'])
+    assert.equal(await dupRuntime.call('dups_ping_2', {}, { tenant: 'shop', user: 'lin' }), 'ping:{}')
+  } finally {
+    await dupRuntime.close()
+  }
 })
 
 test('runtime: argument validation, authorization hook, deny, output bounds and provider failure mapping', async () => {

@@ -148,6 +148,7 @@ function summarizeTools(
     exposed: isCapabilityExposed(policy, { ...tool, source }, app),
     allowed: isCapabilityAllowed(policy, { ...tool, source }, { tenant, user: 'capabilities' }, app),
     ...(tool.origin !== undefined && { origin: tool.origin }),
+    ...(tool.originalName !== undefined && { originalName: tool.originalName }),
     description: tool.description,
   }))
 }

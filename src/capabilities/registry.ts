@@ -59,9 +59,32 @@ export interface CapabilityRuntime {
 
 interface Entry {
   tool: CapabilityTool
+  /** Name passed to the provider; equals tool.name unless a collision alias was assigned. */
+  invokeName: string
   source: CapabilitySource
   provider: CapabilityProvider
   parameters: Record<string, unknown>
+}
+
+function aliasPrefix(value: string): string {
+  const cleaned = value.replace(/[^A-Za-z0-9_]/g, '_').replace(/^_+/, '')
+  const prefix = cleaned || 'dsh'
+  return /^[A-Za-z]/.test(prefix) ? prefix : 'dsh_' + prefix
+}
+
+/** Deterministic host alias for a colliding tool, derived from its origin/plugin id and original name. */
+function collisionAlias(origin: string, original: string, taken: Set<string>): string {
+  const prefix = aliasPrefix(origin)
+  let base = prefix + '_' + original
+  if (base.length > 64) base = base.slice(0, 64)
+  let alias = base
+  let suffix = 1
+  while (taken.has(alias)) {
+    suffix += 1
+    const marker = '_' + suffix
+    alias = (base.length + marker.length > 64 ? base.slice(0, 64 - marker.length) : base) + marker
+  }
+  return alias
 }
 
 function boundText(text: unknown, name: string): string {
@@ -118,10 +141,6 @@ export async function createCapabilityRuntime(options: CapabilityRuntimeOptions 
         blocked.push({ name: String(tool?.name ?? 'unknown'), reason: 'invalid tool name' })
         continue
       }
-      if (seen.has(tool.name)) {
-        blocked.push({ name: tool.name, reason: 'duplicate tool name' })
-        continue
-      }
       let parameters: Record<string, unknown>
       try {
         parameters = compileJsonObjectParameters(tool.inputSchema)
@@ -129,11 +148,23 @@ export async function createCapabilityRuntime(options: CapabilityRuntimeOptions 
         blocked.push({ name: tool.name, reason: 'unsupported input schema' })
         continue
       }
+      const original = tool.name
+      let canonical = original
+      let originalName: string | undefined
+      let origin = tool.origin
+      if (seen.has(canonical)) {
+        origin = typeof tool.origin === 'string' && tool.origin.length ? tool.origin : provider.id
+        canonical = collisionAlias(origin, original, new Set(seen.keys()))
+        originalName = original
+      }
       const normalized: CapabilityTool = {
         ...tool,
+        name: canonical,
+        ...(origin !== undefined && { origin }),
+        ...(originalName !== undefined && { originalName }),
         readOnly: provider.source === 'native' ? tool.readOnly === true : false,
       }
-      const entry: Entry = { tool: normalized, source: provider.source, provider, parameters }
+      const entry: Entry = { tool: normalized, invokeName: original, source: provider.source, provider, parameters }
       entries.push(entry)
       seen.set(normalized.name, entry)
       own.push(normalized)
@@ -168,7 +199,7 @@ export async function createCapabilityRuntime(options: CapabilityRuntimeOptions 
       const data = args as Record<string, unknown>
       await authorize(owner, entry, data, app)
       context.signal.throwIfAborted()
-      const text = await entry.provider.invoke(entry.tool.name, data, { principal: owner, ...(app !== undefined && { app }), signal: context.signal })
+      const text = await entry.provider.invoke(entry.invokeName, data, { principal: owner, ...(app !== undefined && { app }), signal: context.signal })
       context.signal.throwIfAborted()
       await context.checkAccess?.()
       return boundText(text, entry.tool.name)
@@ -188,7 +219,7 @@ export async function createCapabilityRuntime(options: CapabilityRuntimeOptions 
     await authorize(owner, entry, data, options2.app)
     const signal = options2.signal ?? new AbortController().signal
     signal.throwIfAborted()
-    const text = await entry.provider.invoke(tool, data, { principal: owner, ...(options2.app !== undefined && { app: options2.app }), signal })
+    const text = await entry.provider.invoke(entry.invokeName, data, { principal: owner, ...(options2.app !== undefined && { app: options2.app }), signal })
     signal.throwIfAborted()
     return boundText(text, tool)
   }

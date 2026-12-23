@@ -14,6 +14,8 @@ export interface CapabilityTool {
   readOnly: boolean
   /** Optional origin label, e.g. the installed DSH plugin id. */
   origin?: string
+  /** Declared tool name when a deterministic host alias was assigned because the name collided. */
+  originalName?: string
 }
 
 export interface CapabilityBlockedTool {

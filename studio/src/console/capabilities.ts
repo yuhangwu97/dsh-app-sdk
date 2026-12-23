@@ -68,6 +68,7 @@ export interface CapabilityToolView {
   allowed: boolean
   description: string
   origin?: string
+  originalName?: string
 }
 
 export interface CapabilityProviderView {
@@ -268,6 +269,8 @@ export function createCapabilitiesService(options: CapabilitiesOptions = {}): Ca
           description: clampText(tool.description, MAX_DESCRIPTION_CHARS),
           ...(typeof tool.origin === 'string' && tool.origin
             ? { origin: clampText(tool.origin, MAX_NAME_CHARS) } : {}),
+          ...(typeof tool.originalName === 'string' && tool.originalName
+            ? { originalName: clampText(tool.originalName, MAX_NAME_CHARS) } : {}),
         }
         tools.push(entry)
         return entry
