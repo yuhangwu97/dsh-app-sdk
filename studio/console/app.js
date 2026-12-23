@@ -26,6 +26,7 @@ const el = (id) => document.getElementById(id)
 const editor = el('editor')
 let state, token, flashTimer
 let renderedVersion
+let capabilityView = 0
 let pending = false
 let session = 0
 let demo = false
@@ -119,6 +120,7 @@ const paths = {
   apps: 'M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5',
   approvals: 'M8 4H4v17h16V4h-4M8 2h8v5H8zm0 12 3 3 5-6',
   audit: 'M12 21H4V3h16v7M8 8h8M8 12h3m9 4a4 4 0 1 1-8 0 4 4 0 1 1 8 0m-1 3 3 3',
+  capabilities: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
   report: 'M12 2 3 6v5c0 6 6 10 9 11 3-1 9-5 9-11V6zM8 12l3 3 5-6',
   logout: 'M10 3H4v18h6m-1-9h12m-5-5 5 5-5 5',
   menu: 'M3 6h18M3 12h18M3 18h18',
@@ -230,7 +232,7 @@ function approvalState(row) {
       : recovery?.running ? '正在按原单恢复' : recovery?.nextAt ? '自动恢复 · ' + stamp(new Date(recovery.nextAt).toISOString()) : '已授权自动恢复') : null)
 }
 const latest = () => [...state.events].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
-const adminPages = new Set(['prompts', 'evaluations', 'regressions'])
+const adminPages = new Set(['prompts', 'evaluations', 'regressions', 'capabilities'])
 const program = {
   overview: ['工作总览', overview],
   market: ['应用市场', studioPage(market, '选择模板安装到当前企业，再配置步骤与发布版本。')],
@@ -256,6 +258,7 @@ const program = {
   apps: ['应用与预算', applications],
   approvals: ['审批收件箱', approvals],
   audit: ['操作审计', audit],
+  capabilities: ['Capabilities', capabilities],
   report: ['生产验收', report],
 }
 function route() {
@@ -1023,6 +1026,118 @@ const metrics = {
   cases: '样本',
   correct: '符合预期',
   estimatedMicrounits: '估算费用（微单位）',
+}
+const capabilityState = (state) => state === 'ready' ? 'approved' : state === 'degraded' ? 'pending' : 'failed'
+function capabilityPanel(title, ...children) {
+  return node('section', 'panel', div('section-title', node('h2', '', title)), ...children)
+}
+function capabilities(main, title) {
+  const current = session
+  const credential = token
+  const view = ++capabilityView
+  const description = 'Read-only capability providers, tools, policy allow state and notification channels.'
+  const header = () => heading(title, description)
+  async function sendTestNotification() {
+    let result
+    try {
+      result = await request(credential, {}, '/api/capabilities/notifications/test')
+    } catch (error) {
+      if (current !== session) return
+      if (error.message === 'LOGIN') return logout('登录已失效，请重新登录。')
+      flash(error.message === 'NOT_CONFIGURED'
+        ? 'No notification channel is configured. Set NOTIFY_WEBHOOK_URL or FEISHU_WEBHOOK_URL on the Studio server.'
+        : error.message === 'DENIED'
+          ? 'The test notification was denied. Check the admin role and outbound destination policy.'
+          : 'Unable to send the test notification: ' + error.message, true)
+      return
+    }
+    if (current !== session) return
+    flash(result.ok ? 'Test notification sent.' : 'Test notification finished with channel failures.', !result.ok)
+    if (current === session && view === capabilityView && location.hash.slice(1) === 'capabilities')
+      void reload(false)
+  }
+  async function reload() {
+    let caps, notes
+    try {
+      [caps, notes] = await Promise.all([
+        request(credential, undefined, '/api/capabilities'),
+        request(credential, undefined, '/api/capabilities/notifications'),
+      ])
+    } catch (error) {
+      if (current !== session || view !== capabilityView) return
+      if (error.message === 'LOGIN') return logout('登录已失效，请重新登录。')
+      main.replaceChildren(header(), empty('Unable to load capabilities: ' + error.message))
+      return
+    }
+    if (current !== session || view !== capabilityView) return
+    const send = button('Send test notification', async () => {
+      if (current !== session || view !== capabilityView) return
+      send.disabled = true
+      await sendTestNotification()
+      if (current === session && view === capabilityView) send.disabled = false
+    }, 'primary', 'plus')
+    send.disabled = !notes.configured
+    const channels = notes.configured
+      ? notes.channels.map((channel) => channel.name + ' (' + channel.kind + ')').join(', ')
+      : 'None configured. Set NOTIFY_WEBHOOK_URL or FEISHU_WEBHOOK_URL on the Studio server.'
+    const providerRows = caps.providers.map((provider) => [
+      node('code', '', provider.id),
+      provider.source,
+      provider.version,
+      span('badge ' + capabilityState(provider.health.state), provider.health.state),
+      provider.blocked.length
+        ? provider.blocked.map((item) => item.name + ': ' + item.reason).join(', ')
+        : '—',
+      String(provider.tools.length),
+    ])
+    const toolRows = caps.tools.map((tool) => [
+      node('code', '', tool.name),
+      tool.provider,
+      tool.source,
+      tool.readOnly ? 'yes' : 'no',
+      span('badge ' + (tool.allowed ? 'approved' : 'failed'), tool.allowed ? 'allowed' : 'denied'),
+      tool.description || '—',
+    ])
+    const recentRows = notes.recent.map((entry) => [
+      stamp(entry.at),
+      node('code', '', entry.type),
+      span('badge ' + (entry.ok ? 'approved' : 'failed'), entry.ok ? 'ok' : 'failed'),
+      entry.results.length
+        ? entry.results.map((result) => result.channel + ' (' + result.kind + '): ' +
+            (result.ok ? 'ok' : 'failed') +
+            (result.status !== undefined ? ' HTTP ' + result.status : '') +
+            (result.error ? ' · ' + result.error : '')).join(', ')
+        : '—',
+    ])
+    const policy = div('title',
+      node('strong', '', 'Policy file'),
+      small(caps.policy.file + (caps.policy.present
+        ? ' · loaded (version ' + caps.policy.version + ')'
+        : ' · missing (empty policy)')),
+      small('Registry manifest: ' + caps.manifest.file + (caps.manifest.present ? ' · present' : ' · missing')),
+      small('App scope: ' + (caps.app ?? 'default') + ' · Tenant: ' + caps.tenant),
+      caps.truncated ? small('Output truncated to stay bounded.') : null,
+    )
+    main.replaceChildren(
+      header(),
+      div('panel stats',
+        div('stat', span('stat-title', 'Providers'), node('strong', 'numeric', String(caps.counts.providers)), small('Capability providers')),
+        div('stat', span('stat-title', 'Tools'), node('strong', 'numeric', String(caps.counts.tools)), small('Declared tools')),
+        div('stat', span('stat-title', 'Allowed'), node('strong', 'numeric', String(caps.counts.allowed)), small('Allowed for this scope')),
+        div('stat', span('stat-title', 'Blocked'), node('strong', 'numeric', String(caps.counts.blocked)), small('Blocked tools')),
+      ),
+      capabilityPanel('Policy', policy),
+      capabilityPanel('Providers', table(['Provider', 'Source', 'Version', 'Health', 'Blocked', 'Tools'], providerRows)),
+      capabilityPanel('Tools', table(['Tool', 'Provider', 'Source', 'Read only', 'Allowed', 'Description'], toolRows)),
+      capabilityPanel('Notifications',
+        div('title', small('Channels: ' + channels), small('Recent results are kept in memory for this tenant (last ' + notes.retention + ').')),
+        send,
+        table(['Time', 'Event', 'Result', 'Channels'], recentRows),
+      ),
+    )
+  }
+  main.append(header(), empty('Loading capabilities...'))
+  void reload()
 }
 function report(main, title) {
   main.append(
