@@ -1,6 +1,6 @@
 # Plugin kit: test, report, badge and matrix
 
-[Plugin compatibility reports](plugin-compatibility.md) · [Plugin API](plugin-api.md) · [Build a plugin](plugin-development.md) · [Examples index](../examples/README.md)
+[Plugin compatibility reports](plugin-compatibility.md) · [Plugin API](plugin-api.md) · [Build a plugin](plugin-development.md) · [Examples index](../examples/README.md) · 中文说明: [plugin-kit.zh-CN.md](plugin-kit.zh-CN.md)
 
 `@yuhangwu97/dsh-app-plugin-kit` (`0.12.0`, available from GitHub Release while first npm publication is pending) is the plugin-author and CI companion package for DSH plugins on `@yuhangwu97/dsh-app-sdk`. It ships the `dsh-plugin` CLI and a small programmatic API:
 

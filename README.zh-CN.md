@@ -29,7 +29,7 @@
 | `@yuhangwu97/dsh-app-plugin-kit`（plugin-kit） | 面向插件作者与 CI 的 `dsh-plugin` CLI 与编程 API：`test`（清单或已安装 profile 校验）、`report`（JSON/Markdown）、`badge`（SVG）、`matrix`（跨 DSH × SDK 版本的自包含 HTML 矩阵）。发布包含 `dist`、`README.md`、`LICENSE`。 | `npm install --save-dev --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-plugin-kit-0.12.0.tgz` |
 | `@yuhangwu97/dsh-app-client`（独立浏览器客户端） | 零运行时依赖的 Fetch/SSE 客户端与 React、Vue、Vercel AI SDK 适配器；同时由 `@yuhangwu97/dsh-app-sdk/client` 与 `/vercel` 再导出。`clients/browser/` 作为独立包发布（`0.12.0` 暂通过 GitHub Release tarball 分发）。 | `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-client-0.12.0.tgz` |
 
-`0.12.0` 把 Studio 与 plugin-kit CLI 拆出核心包，并同时发布四个包。控制台/企业 API 改为从 `@yuhangwu97/dsh-app-studio` 导入，不再从 `@yuhangwu97/dsh-app-sdk/tooling` 导入；`dsh-app console`、`verify --enterprise`、`verify --production`、`diagnose knowledge*` 与 `init enterprise` 会动态加载 Studio，缺失时输出 `NOT_CONFIGURED` 安装提示（提示安装 `@yuhangwu97/dsh-app-studio`）。插件作者与 CI 使用 `npx --no-install dsh-plugin ...`，见 [plugin-kit 指南](docs/plugin-kit.md)。核心 npm 包不再包含 `docs/`、`apps/`、大部分示例与 `skills/`（仅保留 `skills/dsh-app-sdk/SKILL.md`）；它们保留在 GitHub 仓库与官网，README/`llms.txt`/SKILL 使用绝对 GitHub 链接。
+`0.12.0` 把 Studio 与 plugin-kit CLI 拆出核心包，并同时发布四个包。控制台/企业 API 改为从 `@yuhangwu97/dsh-app-studio` 导入，不再从 `@yuhangwu97/dsh-app-sdk/tooling` 导入；`dsh-app console`、`verify --enterprise`、`verify --production`、`diagnose knowledge*` 与 `init enterprise` 会动态加载 Studio，缺失时输出 `NOT_CONFIGURED` 安装提示（提示安装 `@yuhangwu97/dsh-app-studio`）。插件作者与 CI 使用 `npx --no-install dsh-plugin ...`，见 [plugin-kit 指南](docs/plugin-kit.zh-CN.md)。核心 npm 包不再包含 `docs/`、`apps/`、大部分示例与 `skills/`（仅保留 `skills/dsh-app-sdk/SKILL.md`）；它们保留在 GitHub 仓库与官网，README/`llms.txt`/SKILL 使用绝对 GitHub 链接。
 
 如需从源码构建（同时构建核心、Studio、plugin-kit 与员工工作台；`main` 即发布分支）：
 
@@ -188,7 +188,7 @@ const { skills, plugins, tools } = await loadExtensions('./dsh.extensions.json')
 
 ### 5. 错误处理与离线测试（0.12.0）
 
-SDK 失败统一为 `DshError`（`AppError` 是它的别名）：带稳定 `code`、`hint`、`docUrl`、`retryable` 与 HTTP `status`（以及可选 `requestId`、`cause`），共 **26 个错误码**（20 个 SDK 码 + `UNAUTHORIZED`、`NOT_FOUND`、`METHOD_NOT_ALLOWED`、`BODY_TOO_LARGE`、`UNSUPPORTED_MEDIA_TYPE`、`TIMEOUT` 6 个 HTTP 边界码）；`DSH_ERROR_CODES`、`DSH_ERROR_DEFAULTS`、`isDshErrorCode()` 从 `/contracts` 导出，浏览器客户端的 `ClientError` 继承 `DshError`。请根据 `code`/`retryable` 分支，不要把上游原始错误暴露给调用方。详见[错误处理](docs/errors.md)。
+SDK 失败统一为 `DshError`（`AppError` 是它的别名）：带稳定 `code`、`hint`、`docUrl`、`retryable` 与 HTTP `status`（以及可选 `requestId`、`cause`），共 **26 个错误码**（20 个 SDK 码 + `UNAUTHORIZED`、`NOT_FOUND`、`METHOD_NOT_ALLOWED`、`BODY_TOO_LARGE`、`UNSUPPORTED_MEDIA_TYPE`、`TIMEOUT` 6 个 HTTP 边界码）；`DSH_ERROR_CODES`、`DSH_ERROR_DEFAULTS`、`isDshErrorCode()` 从 `/contracts` 导出，浏览器客户端的 `ClientError` 继承 `DshError`。请根据 `code`/`retryable` 分支，不要把上游原始错误暴露给调用方。详见[错误处理](docs/errors.zh-CN.md)。
 
 `@yuhangwu97/dsh-app-sdk/testing` 提供离线测试工具（六个运行时导出）：
 
@@ -199,7 +199,7 @@ SDK 失败统一为 `DshError`（`AppError` 是它的别名）：带稳定 `code
 | `expectToolCall(name)` | 断言已完成运行的宿主回执包含指定工具；缺少时抛 `MISSING_RECEIPT` |
 | `scripted(...steps)` / `frames` | 确定性脚本模型与 SSE 帧辅助 |
 
-Cassette 是宿主模型（`protocol: 'host'`）：仅支持宿主模式 Agent，不能配合 DSH 插件；只保存模型输出（`{ version: 1, steps: [...] }`，1–10,000 步，最大 1 MiB），回放按顺序匹配、不重查提示词或工具，因此请用 `expectToolCall` 断言回执。录制错误：无效/脚本/未知 `upstream` 为 `INVALID_INPUT`，缺少 DeepSeek 密钥为 `NOT_CONFIGURED`，取消为 `ABORTED`，供应商/网络失败为 `MODEL_UNAVAILABLE`，响应格式错误为 `INVALID_OUTPUT`。`dsh-app test [pattern] [--json]` 发现并运行 `**/*.agent.test.{mjs,js,ts}`，stdout 输出单个 JSON 结果 `{ ok, files, pattern?, hint? }`，测试输出走 stderr。详见[离线测试](docs/testing.md)。
+Cassette 是宿主模型（`protocol: 'host'`）：仅支持宿主模式 Agent，不能配合 DSH 插件；只保存模型输出（`{ version: 1, steps: [...] }`，1–10,000 步，最大 1 MiB），回放按顺序匹配、不重查提示词或工具，因此请用 `expectToolCall` 断言回执。录制错误：无效/脚本/未知 `upstream` 为 `INVALID_INPUT`，缺少 DeepSeek 密钥为 `NOT_CONFIGURED`，取消为 `ABORTED`，供应商/网络失败为 `MODEL_UNAVAILABLE`，响应格式错误为 `INVALID_OUTPUT`。`dsh-app test [pattern] [--json]` 发现并运行 `**/*.agent.test.{mjs,js,ts}`，stdout 输出单个 JSON 结果 `{ ok, files, pattern?, hint? }`，测试输出走 stderr。详见[离线测试](docs/testing.zh-CN.md)。
 
 ```js
 import { createAgent } from '@yuhangwu97/dsh-app-sdk'
@@ -323,7 +323,7 @@ cd my-service && npm install --ignore-scripts
 npm run studio -- --port 18874 --app-port 18875
 ```
 
-打开 `http://127.0.0.1:18874/#market`，选择示例租户 A 管理员，在画布试运行、发布并从「发布中心」打开员工页。演示使用合成数据，退出进程后清空；不要输入真实资料或对外开放端口。持久化部署见 [Docker 部署指南](docs/studio-deploy.zh-CN.md)（`npm run setup`、`npm run deploy`、`npm run stop`）；生产验收见[企业验收](docs/verification.md#中文指南)、[生产检查](docs/production.md)；Studio 拆分与安装细节见 [Studio 包指南](docs/studio-package.md)（英文）与 [Studio 中文指南](docs/studio.zh-CN.md)。
+打开 `http://127.0.0.1:18874/#market`，选择示例租户 A 管理员，在画布试运行、发布并从「发布中心」打开员工页。演示使用合成数据，退出进程后清空；不要输入真实资料或对外开放端口。持久化部署见 [Docker 部署指南](docs/studio-deploy.zh-CN.md)（`npm run setup`、`npm run deploy`、`npm run stop`）；生产验收见[企业验收](docs/verification.md#中文指南)、[生产检查](docs/production.md)；Studio 拆分与安装细节见 [Studio 包指南](docs/studio-package.zh-CN.md)与 [Studio 中文指南](docs/studio.zh-CN.md)。
 
 ## 插件作者与 CI：plugin-kit
 
@@ -346,7 +346,7 @@ dsh-plugin --help
 - **Node 与信任边界**：`badge`/`matrix` 仅读报告 JSON（Node.js 22+）；`test`/`report` 启动 DSH 子进程（Node.js `^24.22.3 || >=26.13.1` 与已安装的可选 DSH 包）。校验会在 DSH 子进程中执行第三方插件代码，**不是沙箱或安全认证**：先审核插件源码与清单，在容器或隔离 CI 中运行，不提供生产密钥，并假定插件可访问其子进程可触及的文件与网络。
 - **演示**：`examples/plugin-kit/calculator.json`（`dsh-plugin-calculator@0.2.1`，`evaluate_expression` 探针 `17*23` → `17*23 = 391`）与 `clock.json`（`dsh-message-datetime@0.1.3`，仅上下文）及生成的 `reports/*.json`、`badges/*.svg`、`matrix.html`；再生命令见 [examples/plugin-kit](examples/plugin-kit/README.md)。
 
-完整 CLI/报告 schema/CI 片段/安全说明见 [plugin-kit 指南](docs/plugin-kit.md)。核心侧的插件兼容性与清单格式见 [插件兼容性报告](docs/plugin-compatibility.zh-CN.md)、[插件 API](docs/plugin-api.zh-CN.md)、[内置插件](docs/plugin-catalog.md)、[开发插件](docs/plugin-development.md#中文说明)；核心 CLI 的 `dsh-app plugins verify|report` 仍可用于应用内校验。
+完整 CLI/报告 schema/CI 片段/安全说明见 [plugin-kit 指南](docs/plugin-kit.zh-CN.md)。核心侧的插件兼容性与清单格式见 [插件兼容性报告](docs/plugin-compatibility.zh-CN.md)、[插件 API](docs/plugin-api.zh-CN.md)、[内置插件](docs/plugin-catalog.md)、[开发插件](docs/plugin-development.md#中文说明)；核心 CLI 的 `dsh-app plugins verify|report` 仍可用于应用内校验。
 
 ## 升级与迁移
 
@@ -381,11 +381,11 @@ npx --no-install dsh-app migrate [dir] [--write] [--await]
 
 ## 文档索引
 
-- **入门与迁移**：[快速开始（中文）](docs/quickstart.zh-CN.md) · [安装与版本说明](docs/distribution.md#中文说明) · [迁移 0.12 → 1.0](docs/migration-0.12-to-1.0.md) · [Agent 指南（AGENTS.md 片段）](docs/agent-guide.md) · [Agent Skill](skills/dsh-app-sdk/SKILL.md)
-- **API、错误与测试**：[Node.js 指南](docs/node-api.zh-CN.md) · [参考速查](docs/reference.zh-CN.md) · [Agent API](docs/agent-api.zh-CN.md) · [组合应用](docs/composed-app.md) · [错误处理 `DshError`](docs/errors.md) · [离线测试与 `dsh-app test`](docs/testing.md) · [llms.txt](llms.txt)
+- **入门与迁移**：[快速开始（中文）](docs/quickstart.zh-CN.md) · [安装与版本说明](docs/distribution.md#中文说明) · [迁移 0.12 → 1.0](docs/migration-0.12-to-1.0.md) · [Agent 指南（AGENTS.md 片段）](docs/agent-guide.zh-CN.md) · [Agent Skill](skills/dsh-app-sdk/SKILL.md)
+- **API、错误与测试**：[Node.js 指南](docs/node-api.zh-CN.md) · [参考速查](docs/reference.zh-CN.md) · [Agent API](docs/agent-api.zh-CN.md) · [组合应用](docs/composed-app.md) · [错误处理 `DshError`](docs/errors.zh-CN.md) · [离线测试与 `dsh-app test`](docs/testing.zh-CN.md) · [llms.txt](llms.txt)
 - **工作流与审批**：[工作流（`workflow({ durable })`）](docs/workflow.zh-CN.md) · [持久化流程](docs/durable.md#中文说明) · [依赖图](docs/dag.md#中文说明) · [工具级人工审批](docs/tool-approval.md) · [审批检查点](docs/checkpoint.zh-CN.md) · [审批收件箱](docs/inbox.md)
-- **Studio 与员工工作台**：[Studio 包（安装/迁移）](docs/studio-package.md) · [Studio 中文指南](docs/studio.zh-CN.md) · [Docker 部署](docs/studio-deploy.zh-CN.md) · [发布与灰度](docs/publishing.zh-CN.md) · [企业开户/SSO/目录](docs/onboarding.zh-CN.md) · [企业验收](docs/verification.md#中文指南) · [生产检查](docs/production.md) · [工作空间定制](docs/workspace.zh-CN.md)
-- **插件与扩展**：[plugin-kit 指南](docs/plugin-kit.md) · [插件兼容性报告](docs/plugin-compatibility.zh-CN.md) · [插件 API](docs/plugin-api.zh-CN.md) · [内置插件](docs/plugin-catalog.md) · [开发插件](docs/plugin-development.md#中文说明) · [社区插件](docs/community.zh-CN.md) · [DSH 原生运行时](docs/dsh.md#中文说明) · [MCP](docs/mcp.md#中文说明) · [Agent Skills](docs/skills.md#中文说明) · [统一扩展](docs/app-extensions.md)
+- **Studio 与员工工作台**：[Studio 包（安装/迁移）](docs/studio-package.zh-CN.md) · [Studio 中文指南](docs/studio.zh-CN.md) · [Docker 部署](docs/studio-deploy.zh-CN.md) · [发布与灰度](docs/publishing.zh-CN.md) · [企业开户/SSO/目录](docs/onboarding.zh-CN.md) · [企业验收](docs/verification.md#中文指南) · [生产检查](docs/production.md) · [工作空间定制](docs/workspace.zh-CN.md)
+- **插件与扩展**：[plugin-kit 指南](docs/plugin-kit.zh-CN.md) · [插件兼容性报告](docs/plugin-compatibility.zh-CN.md) · [插件 API](docs/plugin-api.zh-CN.md) · [内置插件](docs/plugin-catalog.md) · [开发插件](docs/plugin-development.md#中文说明) · [社区插件](docs/community.zh-CN.md) · [DSH 原生运行时](docs/dsh.md#中文说明) · [MCP](docs/mcp.md#中文说明) · [Agent Skills](docs/skills.md#中文说明) · [统一扩展](docs/app-extensions.md)
 - **知识、连接器与业务**：[Dify 与 RAGFlow](docs/rag.md#中文说明) · [导入资料](docs/documents.md#中文指南) · [PostgreSQL](docs/postgres.md) · [业务连接器](docs/connectors.md) · [连接器映射](docs/connector-mapping.md) · [办公智能体](docs/business.md) · [业务模板](docs/business-templates.md) · [补货流程](docs/replenishment.md) · [OpenAPI 工具](docs/openapi-tools.md)
 - **企业接入与运维**：[网关与客户端](docs/gateway-api.md) · [HTTP 与流式响应](docs/http.md#中文说明) · [客户端兼容性](docs/client-compatibility.md#中文说明) · [模型网关](docs/model-gateway.zh-CN.md) · [模型中心](docs/model-center.zh-CN.md) · [可观测性](docs/observability.md#中文说明) · [配额](docs/quota.md#中文指南) · [审计](docs/audit.md#中文指南) · [预算](docs/budget.md#中文指南) · [企业指南](docs/enterprise-guide.zh-CN.md)
 - **工程深潜（9 篇中英双语文章）**：[全部文章](https://yuhangwu97.github.io/dsh-app-sdk/articles/) · [零信任运行时](https://yuhangwu97.github.io/dsh-app-sdk/articles/zero-trust-runtime/) · [请求中撤权 TOCTOU](https://yuhangwu97.github.io/dsh-app-sdk/articles/toctou-revocation/) · [PostgreSQL RLS 与混合检索](https://yuhangwu97.github.io/dsh-app-sdk/articles/postgres-rls/) · [持久化审批与回执对账](https://yuhangwu97.github.io/dsh-app-sdk/articles/durable-receipts/) · [五层架构与零依赖 CI 守卫](https://yuhangwu97.github.io/dsh-app-sdk/articles/five-layer-architecture/) · [三语言与可观测性](https://yuhangwu97.github.io/dsh-app-sdk/articles/multi-language-observability/)

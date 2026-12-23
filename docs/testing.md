@@ -1,5 +1,7 @@
 # Testing agents and apps
 
+中文说明: [testing.zh-CN.md](testing.zh-CN.md)
+
 `@yuhangwu97/dsh-app-sdk/testing` is a small test toolkit for agent and app tests. It keeps `scripted` and `frames` and adds `cassetteModel`, `recordModel`, `replayModel` and `expectToolCall`. The subpath exposes six runtime values; replay, `scripted` and `dsh-app test` need no model key, network access or running server. Recording can optionally call a real DeepSeek or OpenAI-compatible model through `upstream` (or your own host model) and then be replayed offline and keyless.
 
 ```js

@@ -1,5 +1,7 @@
 # Agent guide for projects using DSH App SDK
 
+中文说明: [agent-guide.zh-CN.md](agent-guide.zh-CN.md)
+
 Copy this file into your project as `AGENTS.md` (or merge its rules into your existing agent instructions) so coding agents write code that matches the SDK's actual API and safety boundaries. For a shorter machine-readable entry point, point agents at [`llms.txt`](../llms.txt) and the [`dsh-app-sdk` skill](../skills/dsh-app-sdk/SKILL.md).
 
 ## Version contract

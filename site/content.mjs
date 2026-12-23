@@ -306,6 +306,7 @@ const localizedDocs = new Set([
   ...studioPages.map(([id]) => id),
   'quickstart', 'workspace', 'service', 'node-api', 'enterprise-guide',
   'community', 'workflow', 'checkpoint', 'plugin-compatibility', 'ecosystem',
+  'errors', 'testing', 'plugin-kit', 'studio-package', 'agent-guide',
 ])
 export function sourceFor([id, , , src], lang) {
   if (src) return src

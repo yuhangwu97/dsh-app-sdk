@@ -49,7 +49,7 @@ docker compose --env-file .studio/config.env ps
 <a id="external-knowledge"></a>
 ## 用已有 Dify 或 RAGFlow 数据集发布制度问答
 
-此功能随当前源码提供。使用包含本次改造的企业项目包，或在已安装依赖的源码目录运行 `npm run build`、`node dist/cli.js init enterprise ./policy-workspace` 生成新项目（0.12.0 起 `init enterprise` 需要安装 [`@yuhangwu97/dsh-app-studio`](studio-package.md)）。保留该项目内的 SDK 压缩包。不要直接用旧工作区的同版本发布包替换。
+此功能随当前源码提供。使用包含本次改造的企业项目包，或在已安装依赖的源码目录运行 `npm run build`、`node dist/cli.js init enterprise ./policy-workspace` 生成新项目（0.12.0 起 `init enterprise` 需要安装 [`@yuhangwu97/dsh-app-studio`](studio-package.zh-CN.md)）。保留该项目内的 SDK 压缩包。不要直接用旧工作区的同版本发布包替换。
 
 在生产模式下将以下字段合入服务端挂载的 `.studio/sessions.json`。只使用受信 HTTPS 服务根地址，可带反向代理前缀，去掉 `/v1` 或 `/api/v1` 后缀。服务端凭据应只读，限制网络出口。不要将私有配置上传到画布或提交到仓库。
 
