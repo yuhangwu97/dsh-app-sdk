@@ -12,7 +12,7 @@ const manifestSource = readFileSync(manifestFile, 'utf8')
 const entries = manifest.parse(JSON.parse(manifestSource))
 const byId = new Map(entries.map((entry) => [entry.id, entry]))
 
-const officialPinnedIds = ['todo', 'time-context', 'tool-jobs', 'timeline', 'tool-present']
+const officialPinnedIds = ['todo', 'time-context', 'tool-jobs', 'timeline']
 const docsOnlyPackages = [
   '@deepseek-ai/dsh-tool-web',
   '@deepseek-ai/dsh-web-fetch-http',
@@ -24,6 +24,7 @@ const docsOnlyPackages = [
   '@deepseek-ai/dsh-experimental-session-search',
   '@deepseek-ai/dsh-experimental-auto-review',
   '@deepseek-ai/dsh-token-meter',
+  '@deepseek-ai/dsh-tool-present',
 ]
 const excludedFamilies = [
   /^@deepseek-ai\/cordis(?:-|$)/,
@@ -77,13 +78,6 @@ test('official DSH preset manifest parses with pinned safe entries', () => {
       '{"tree":null,"next":"plan","counts":{"active":0,"pending":0,"blocked":0,"paused":0,"done":0},"tasks":[],"total":0,"hasMore":false}',
   })
 
-  assert.match(byId.get('tool-present').package, /dsh-tool-present$/)
-  assert.deepEqual(byId.get('tool-present').tools, ['present'])
-  assert.deepEqual(byId.get('tool-present').probe, {
-    tool: 'present',
-    args: { files: [{ path: '/usr/bin/env', description: 'Runtime helper' }] },
-    expectedText: 'Presented /usr/bin/env',
-  })
 })
 
 test('official presets exclude OS, terminal, worktree, cordis and unverified candidates', () => {
@@ -100,6 +94,7 @@ test('official presets exclude OS, terminal, worktree, cordis and unverified can
   assert.ok(!ids.includes('auto-review'))
   assert.ok(!ids.includes('token-meter'))
   assert.ok(!ids.includes('tool-web'))
+  assert.ok(!ids.includes('tool-present'))
 })
 
 test('catalog search finds every official preset entry and tool', () => {
@@ -118,7 +113,6 @@ test('catalog search finds every official preset entry and tool', () => {
     ['todo_write', 'todo'],
     ['job_list', 'tool-jobs'],
     ['timeline_pull', 'timeline'],
-    ['present', 'tool-present'],
   ]) {
     assert.ok(
       searchPlugins(tool).some((plugin) => plugin.id === id),
@@ -147,19 +141,17 @@ test('CLI search and DSH verify accept the official preset manifest', () => {
   )
   assert.equal(verified.ok, true)
   assert.equal(verified.profile, 'sdk-minimal')
-  assert.deepEqual(verified.plugins, ['todo', 'time-context', 'tool-jobs', 'timeline', 'tool-present'])
+  assert.deepEqual(verified.plugins, ['todo', 'time-context', 'tool-jobs', 'timeline'])
   const checks = Object.fromEntries(verified.checks.map((row) => [row.id, row]))
   assert.equal(checks.todo.verifiedTool, 'todo_write')
   assert.equal(checks['time-context'].contextChecked, true)
   assert.equal(checks['time-context'].verifiedTool, null)
   assert.equal(checks['tool-jobs'].verifiedTool, 'job_list')
   assert.equal(checks.timeline.verifiedTool, 'timeline_pull')
-  assert.equal(checks['tool-present'].verifiedTool, 'present')
   assert.deepEqual(verified.tools, [
     'job_kill',
     'job_list',
     'job_output',
-    'present',
     'timeline_pull',
     'timeline_read',
     'timeline_reply',

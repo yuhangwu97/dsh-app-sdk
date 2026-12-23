@@ -3,11 +3,22 @@
     "id": "todo",
     "package": "@deepseek-ai/dsh-tool-todo",
     "version": "0.3.0-rc.4",
-    "tools": ["todo_write"],
-    "config": { "allowParallelInProgress": false },
+    "tools": [
+      "todo_write"
+    ],
+    "config": {
+      "allowParallelInProgress": false
+    },
     "probe": {
       "tool": "todo_write",
-      "args": { "todos": [{ "content": "Check the sample order", "status": "pending" }] },
+      "args": {
+        "todos": [
+          {
+            "content": "Check the sample order",
+            "status": "pending"
+          }
+        ]
+      },
       "expectedText": "Updated todo list: 1 pending, 0 in progress, 0 completed."
     }
   },
@@ -17,13 +28,19 @@
     "version": "0.3.0-rc.4",
     "tools": [],
     "contextIncludes": "Time sampled while preparing turn",
-    "config": { "timeZone": "UTC" }
+    "config": {
+      "timeZone": "UTC"
+    }
   },
   {
     "id": "tool-jobs",
     "package": "@deepseek-ai/dsh-tool-jobs",
     "version": "0.3.0-rc.4",
-    "tools": ["job_output", "job_list", "job_kill"],
+    "tools": [
+      "job_output",
+      "job_list",
+      "job_kill"
+    ],
     "probe": {
       "tool": "job_list",
       "args": {},
@@ -34,23 +51,20 @@
     "id": "timeline",
     "package": "@deepseek-ai/dsh-timeline",
     "version": "0.3.0-rc.4",
-    "tools": ["timeline_tree", "timeline_tasks", "timeline_pull", "timeline_read", "timeline_reply"],
-    "config": { "allowTodo": true },
+    "tools": [
+      "timeline_tree",
+      "timeline_tasks",
+      "timeline_pull",
+      "timeline_read",
+      "timeline_reply"
+    ],
+    "config": {
+      "allowTodo": true
+    },
     "probe": {
       "tool": "timeline_pull",
       "args": {},
       "expectedText": "{\"tree\":null,\"next\":\"plan\",\"counts\":{\"active\":0,\"pending\":0,\"blocked\":0,\"paused\":0,\"done\":0},\"tasks\":[],\"total\":0,\"hasMore\":false}"
-    }
-  },
-  {
-    "id": "tool-present",
-    "package": "@deepseek-ai/dsh-tool-present",
-    "version": "0.3.0-rc.4",
-    "tools": ["present"],
-    "probe": {
-      "tool": "present",
-      "args": { "files": [{ "path": "/usr/bin/env", "description": "Runtime helper" }] },
-      "expectedText": "Presented /usr/bin/env"
     }
   }
 ]

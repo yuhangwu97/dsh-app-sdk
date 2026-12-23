@@ -16,7 +16,6 @@ const descriptions: Record<string, string> = {
   'time-context': 'DSH time and elapsed time context · 时间上下文和间隔',
   'tool-jobs': 'Background jobs: list, read output and cancel · 后台任务：列表、输出与取消',
   timeline: 'Task trees, progress and timed reports · 任务树、进度与定时报告',
-  'tool-present': 'Present existing files as deliverables · 将已有文件作为交付物呈现',
 }
 
 // Only import manifests shipped alongside the SDK. Never search npm or load plugin code here.
