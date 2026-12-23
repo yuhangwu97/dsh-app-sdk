@@ -1,9 +1,8 @@
-import { lstat } from 'node:fs/promises'
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { AppError } from '../contracts/errors.js'
 import { loadSkill } from '../runtime/skills.js'
-import { loadRawExtensionConfig, saveRawExtensionConfig } from './extensions-file.js'
+import { updateRawExtensionConfig } from './extensions-file.js'
 
 const USAGE = 'add skill <path> [--config file]'
 const MAX_SKILLS = 8
@@ -98,16 +97,6 @@ function validateConfig(data: Record<string, unknown>) {
   return skills as string[]
 }
 
-async function readConfig(file: string): Promise<Record<string, unknown> | undefined> {
-  try {
-    await lstat(file)
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
-    throw invalid('Expected a readable dsh.extensions.json up to 1 MiB')
-  }
-  return loadRawExtensionConfig(file)
-}
-
 /**
  * `dsh-app add skill <path> [--config file]`: validate one reviewed local skill and
  * record it in the extension config. Existing keys and order are preserved.
@@ -122,33 +111,35 @@ export async function addSkillCommand(args: string[]): Promise<object> {
   const configFile = resolve(config)
   const configDir = dirname(configFile)
 
-  const existing = (await readConfig(configFile)) ?? {}
-  const skills = validateConfig(existing)
-  if (skills.length >= MAX_SKILLS) throw invalid('At most eight active skills are allowed')
-  const configured = skills.map((entry) => configuredLocation(entry.trim(), configDir))
-  if (new Set(configured).size !== configured.length)
-    throw invalid('Duplicate skill in dsh.extensions.json')
-  if (configured.includes(target)) throw invalid('Skill is already configured')
-  const names = await Promise.all(
-    configured.map((entry) =>
-      loadSkill(entry).then(
-        (loaded) => loaded.name,
-        () => {
-          throw invalid('Check configured skills')
-        },
+  // Slow skill loading happens before the lock; the short critical section re-reads the
+  // newest config so concurrent additions of other entries are never lost.
+  await updateRawExtensionConfig(configFile, async (current) => {
+    const existing = current ?? {}
+    const skills = validateConfig(existing)
+    if (skills.length >= MAX_SKILLS) throw invalid('At most eight active skills are allowed')
+    const configured = skills.map((entry) => configuredLocation(entry.trim(), configDir))
+    if (new Set(configured).size !== configured.length)
+      throw invalid('Duplicate skill in dsh.extensions.json')
+    if (configured.includes(target)) throw invalid('Skill is already configured')
+    const names = await Promise.all(
+      configured.map((entry) =>
+        loadSkill(entry).then(
+          (loaded) => loaded.name,
+          () => {
+            throw invalid('Check configured skills')
+          },
+        ),
       ),
-    ),
-  )
-  if (new Set(names).size !== names.length)
-    throw invalid('Duplicate skill name in dsh.extensions.json')
-  if (names.includes(skill.name)) throw invalid('Skill name is already configured')
-
-  const next = {
-    version: 1,
-    ...existing,
-    skills: [...skills, storedLocation(target, configDir)],
-  }
-  await saveRawExtensionConfig(configFile, next)
+    )
+    if (new Set(names).size !== names.length)
+      throw invalid('Duplicate skill name in dsh.extensions.json')
+    if (names.includes(skill.name)) throw invalid('Skill name is already configured')
+    return {
+      version: 1,
+      ...existing,
+      skills: [...skills, storedLocation(target, configDir)],
+    }
+  })
 
   const shown = displayPath(configFile)
   const hint = posix(shown.startsWith('.') || isAbsolute(shown) ? shown : './' + shown)

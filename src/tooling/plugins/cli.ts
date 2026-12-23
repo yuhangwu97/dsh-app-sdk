@@ -13,7 +13,7 @@ import { loadPlugins, readPluginManifest, resolvePlugins } from '../../runtime/p
 import {
   EXTENSION_CONFIG_KEYS,
   loadRawExtensionConfig,
-  saveRawExtensionConfig,
+  updateRawExtensionConfig,
 } from '../extensions-file.js'
 import { searchPlugins } from './catalog.js'
 import { dshWorksIndex } from './community-search.js'
@@ -216,17 +216,10 @@ async function readExtensionConfigForPlugin(
  */
 async function registerInstalledPlugin(
   configFile: string,
-  before: { exists: boolean; raw: Record<string, unknown> },
   options: { config?: Record<string, unknown>; contextIncludes?: string },
   result: { id: string; package: string; version: string; selector: string; tools: string[] },
 ): Promise<{ extensions: string; next: string }> {
   const configDir = dirname(configFile)
-  const current = await readExtensionConfigForPlugin(configFile)
-  if (
-    current.exists !== before.exists ||
-    (current.exists && !isDeepStrictEqual(current.raw, before.raw))
-  )
-    invalidExtension('dsh.extensions.json changed during install')
   const project = resolve('.')
   const pluginRoot = resolve(storePath(project, result.selector), 'node_modules', result.package)
   const source = configuredSource(pluginRoot, configDir)
@@ -240,54 +233,62 @@ async function registerInstalledPlugin(
     ...(options.contextIncludes !== undefined && { contextIncludes: options.contextIncludes }),
   }
   const resolvedSource = resolvedExtensionSource(source, configDir)
-  const existing = current.parsed.plugins
-  const tools = new Set([
-    ...existing.flatMap((plugin) => plugin.tools),
-    ...current.parsed.mcp.flatMap((mcp) => mcp.tools.map((tool) => tool.name)),
-    ...current.parsed.manifests.flatMap((item) => Object.values(item.allow).flat()),
-  ])
-  let alreadyRegistered = false
-  for (const plugin of existing) {
-    const otherSource = resolvedExtensionSource(String(plugin.source), configDir)
-    const sameEntry =
-      plugin.id === entry.id &&
-      otherSource === resolvedSource &&
-      plugin.version === entry.version &&
-      plugin.trust === true &&
-      (plugin.config === undefined
-        ? entry.config === undefined
-        : isDeepStrictEqual(plugin.config, entry.config)) &&
-      plugin.contextIncludes === entry.contextIncludes &&
-      isDeepStrictEqual([...plugin.tools].sort(), [...entry.tools].sort())
-    if (sameEntry) {
-      alreadyRegistered = true
-      continue
+  // The plugin installation already finished; the lock only covers re-reading the newest
+  // config, validating duplicates against it and the atomic save. Concurrent additions of
+  // unrelated entries therefore survive.
+  await updateRawExtensionConfig(configFile, (raw) => {
+    const current = raw ?? {}
+    const parsed = validateExtensionConfig(current, configDir)
+    const existing = parsed.plugins
+    const tools = new Set([
+      ...existing.flatMap((plugin) => plugin.tools),
+      ...parsed.mcp.flatMap((mcp) => mcp.tools.map((tool) => tool.name)),
+      ...parsed.manifests.flatMap((item) => Object.values(item.allow).flat()),
+    ])
+    let alreadyRegistered = false
+    for (const plugin of existing) {
+      const otherSource = resolvedExtensionSource(String(plugin.source), configDir)
+      const sameEntry =
+        plugin.id === entry.id &&
+        otherSource === resolvedSource &&
+        plugin.version === entry.version &&
+        plugin.trust === true &&
+        (plugin.config === undefined
+          ? entry.config === undefined
+          : isDeepStrictEqual(plugin.config, entry.config)) &&
+        plugin.contextIncludes === entry.contextIncludes &&
+        isDeepStrictEqual([...plugin.tools].sort(), [...entry.tools].sort())
+      if (sameEntry) {
+        alreadyRegistered = true
+        continue
+      }
+      if (otherSource === resolvedSource) invalidExtension('Plugin source is already configured')
+      if (plugin.id !== undefined && plugin.id === entry.id)
+        invalidExtension('Plugin id is already configured')
+      for (const tool of entry.tools)
+        if (plugin.tools.includes(tool)) invalidExtension('Tool name is already configured')
     }
-    if (otherSource === resolvedSource) invalidExtension('Plugin source is already configured')
-    if (plugin.id !== undefined && plugin.id === entry.id)
-      invalidExtension('Plugin id is already configured')
-    for (const tool of entry.tools)
-      if (plugin.tools.includes(tool)) invalidExtension('Tool name is already configured')
-  }
-  if (!alreadyRegistered) {
+    if (alreadyRegistered) return { ...current, version: 1 }
     for (const tool of entry.tools)
       if (tools.has(tool)) invalidExtension('Tool name is already configured')
     const reserved = new Set(['business-tools', 'app-llm-pi-ai'])
     if (reserved.has(entry.id)) invalidExtension('Plugin id is already configured')
-    const next = {
-      ...current.raw,
+    return {
+      ...current,
       version: 1,
       plugins: [...existing, entry],
     }
-    await saveRawExtensionConfig(configFile, next).catch((error) => {
-      if (error instanceof AppError)
-        throw new AppError(
-          'INVALID_INPUT',
-          'Could not update dsh.extensions.json; the plugin remains installed in plugins.json',
-        )
-      throw error
-    })
-  }
+  }).catch((error) => {
+    if (
+      error instanceof AppError &&
+      /^(Could not (write|lock|read)|dsh\.extensions\.json is locked|Expected a JSON-serializable)/.test(error.message)
+    )
+      throw new AppError(
+        'INVALID_INPUT',
+        'Could not update dsh.extensions.json; the plugin remains installed in plugins.json',
+      )
+    throw error
+  })
   const shown = shownPath(configFile)
   return {
     extensions: shown,
@@ -325,15 +326,16 @@ export async function communityInstall(input: string[]) {
   }
   const configFlag = flags.get('--config')
   const configFile = configFlag === undefined ? undefined : resolve(configFlag)
-  const before = configFile === undefined ? undefined : await readExtensionConfigForPlugin(configFile)
+  // Fail closed before installing when an existing config is unreadable or invalid.
+  if (configFile !== undefined) await readExtensionConfigForPlugin(configFile)
   const result = await installCommunityPlugin(args[0], {
     ...options,
     index: flags.get('--index'),
     dryRun: flags.has('--dry-run'),
     trust: flags.has('--trust'),
   })
-  if (result.dryRun || configFile === undefined || before === undefined) return result
-  const registered = await registerInstalledPlugin(configFile, before, options, result)
+  if (result.dryRun || configFile === undefined) return result
+  const registered = await registerInstalledPlugin(configFile, options, result)
   return { ...result, extensions: registered.extensions, next: registered.next }
 }
 

@@ -605,6 +605,270 @@ function findMatchingParen(tokens: Token[], openIdx: number): number {
   return -1
 }
 
+// ---------------------------------------------------------------------------
+// Await scope analysis (`--await`)
+// ---------------------------------------------------------------------------
+
+interface AwaitScope {
+  /** First and last token indices of a function-like body. */
+  start: number
+  end: number
+  async: boolean
+}
+
+const CONTROL_KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'catch', 'with'])
+const METHOD_MODIFIERS = new Set([
+  'async', 'static', 'get', 'set', 'public', 'private', 'protected', 'override', 'readonly', 'abstract', 'declare', 'accessor',
+])
+const EXPRESSION_CONTINUATION = new Set([
+  '.', '?.', '[', '(', '+', '-', '*', '/', '%', '=', '&&', '||', '??', '?', ':', ',', '=>', '&', '|', '^', '<', '>',
+])
+
+function findMatchingOpenParen(tokens: Token[], closeIdx: number): number {
+  let depth = 0
+  for (let j = closeIdx; j >= 0; j--) {
+    if (isPunct(tokens[j], ')')) depth += 1
+    else if (isPunct(tokens[j], '(')) {
+      depth -= 1
+      if (depth === 0) return j
+    }
+  }
+  return -1
+}
+
+function findMatchingOpenBracket(tokens: Token[], closeIdx: number): number {
+  let depth = 0
+  for (let j = closeIdx; j >= 0; j--) {
+    if (isPunct(tokens[j], ']')) depth += 1
+    else if (isPunct(tokens[j], '[')) {
+      depth -= 1
+      if (depth === 0) return j
+    }
+  }
+  return -1
+}
+
+/** Skip a `<...>` type parameter list starting at `<`; returns the index after `>` or -1. */
+function skipTypeParametersForward(tokens: Token[], start: number): number {
+  let depth = 0
+  for (let j = start; j < tokens.length; j++) {
+    const tok = tokens[j]
+    if (isPunct(tok, '<')) depth += 1
+    else if (isPunct(tok, '>') && !isPunct(tokens[j - 1], '=')) {
+      depth -= 1
+      if (depth === 0) return j + 1
+    } else if (isPunct(tok, ';') || isPunct(tok, '{') || isPunct(tok, '}')) return -1
+  }
+  return -1
+}
+
+/** Find the `<` matching a `>` type argument list; returns its index or -1. */
+function skipTypeParametersBackward(tokens: Token[], end: number): number {
+  let depth = 0
+  for (let j = end; j >= 0; j--) {
+    const tok = tokens[j]
+    if (isPunct(tok, '>') && !isPunct(tokens[j - 1], '=')) depth += 1
+    else if (isPunct(tok, '<')) {
+      depth -= 1
+      if (depth === 0) return j
+    } else if (isPunct(tok, ';') || isPunct(tok, '{') || isPunct(tok, '}')) return -1
+  }
+  return -1
+}
+
+/** Index of a function body `{` after a parameter list, skipping a TypeScript return type. */
+function functionBodyAfterParen(tokens: Token[], closeIdx: number): number | undefined {
+  let j = closeIdx + 1
+  if (isPunct(tokens[j], '{')) return j
+  if (!isPunct(tokens[j], ':')) return undefined
+  let angle = 0
+  let paren = 0
+  let bracket = 0
+  for (j += 1; j < tokens.length; j++) {
+    const tok = tokens[j]
+    if (isPunct(tok, '<')) angle += 1
+    else if (isPunct(tok, '>') && !isPunct(tokens[j - 1], '=')) angle = Math.max(0, angle - 1)
+    else if (isPunct(tok, '(')) paren += 1
+    else if (isPunct(tok, ')')) paren -= 1
+    else if (isPunct(tok, '[')) bracket += 1
+    else if (isPunct(tok, ']')) bracket -= 1
+    else if (isPunct(tok, ';') && angle === 0 && paren === 0 && bracket === 0) return undefined
+    else if (isPunct(tok, '{') && angle === 0 && paren === 0 && bracket === 0) {
+      const close = findMatchingBrace(tokens, j)
+      if (close === -1) return undefined
+      // `): { a: string } {` — the first brace pair is an object return type.
+      if (isPunct(tokens[close + 1], '{')) {
+        j = close
+        continue
+      }
+      return j
+    }
+  }
+  return undefined
+}
+
+/** Last token index of an arrow function's expression body starting at `start`. */
+function arrowExpressionEnd(tokens: Token[], start: number): number {
+  let paren = 0
+  let bracket = 0
+  let brace = 0
+  let last = start - 1
+  for (let j = start; j < tokens.length; j++) {
+    const tok = tokens[j]
+    if (paren === 0 && bracket === 0 && brace === 0) {
+      if (isPunct(tok, ',') || isPunct(tok, ';')) return last
+      if (isPunct(tok, ')') || isPunct(tok, ']') || isPunct(tok, '}')) return last
+      if (j > start && tok.line > tokens[j - 1].line) {
+        const prev = tokens[j - 1]
+        const continues =
+          (prev.type === 'punct' && EXPRESSION_CONTINUATION.has(prev.value)) ||
+          (tok.type === 'punct' && EXPRESSION_CONTINUATION.has(tok.value)) ||
+          isIdent(tok, 'instanceof') || isIdent(tok, 'in') || isIdent(tok, 'as')
+        if (!continues) return last
+      }
+    }
+    if (isPunct(tok, '(')) paren += 1
+    else if (isPunct(tok, ')')) paren -= 1
+    else if (isPunct(tok, '[')) bracket += 1
+    else if (isPunct(tok, ']')) bracket -= 1
+    else if (isPunct(tok, '{')) brace += 1
+    else if (isPunct(tok, '}')) brace -= 1
+    last = j
+  }
+  return last
+}
+
+/**
+ * Collect every function-like body (function declarations/expressions, methods, arrows
+ * with block or expression bodies, and class bodies). `await` is legal only at module
+ * top level or when the innermost enclosing body is async.
+ */
+function collectAwaitScopes(tokens: Token[]): AwaitScope[] {
+  const scopes: AwaitScope[] = []
+  const add = (start: number, end: number, isAsync: boolean) => {
+    if (start <= end) scopes.push({ start, end, async: isAsync })
+  }
+  const asyncAt = (index: number): boolean =>
+    isIdent(tokens[index], 'async') && !isPunct(tokens[index - 1], '.') && !isPunct(tokens[index - 1], '?.')
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i]
+    if (isIdent(tok, 'function')) {
+      const isAsync = asyncAt(i - 1)
+      let j = i + 1
+      if (isPunct(tokens[j], '*')) j += 1
+      if (tokens[j]?.type === 'ident') j += 1
+      if (isPunct(tokens[j], '<')) j = skipTypeParametersForward(tokens, j)
+      if (j === -1 || !isPunct(tokens[j], '(')) continue
+      const close = findMatchingParen(tokens, j)
+      if (close === -1) continue
+      const body = functionBodyAfterParen(tokens, close)
+      if (body === undefined) continue
+      const end = findMatchingBrace(tokens, body)
+      if (end === -1) continue
+      add(body + 1, end - 1, isAsync)
+      continue
+    }
+    if (isPunct(tok, '=') && isPunct(tokens[i + 1], '>')) {
+      // The tokenizer emits `=>` as two punctuation tokens.
+      const isAsync = arrowIsAsync(tokens, i)
+      const bodyStart = i + 2
+      if (isPunct(tokens[bodyStart], '{')) {
+        const end = findMatchingBrace(tokens, bodyStart)
+        if (end !== -1) add(bodyStart + 1, end - 1, isAsync)
+      } else {
+        const end = arrowExpressionEnd(tokens, bodyStart)
+        if (end >= bodyStart) add(bodyStart, end, isAsync)
+      }
+      i += 1
+      continue
+    }
+    if (isPunct(tok, '{')) {
+      // `[modifiers] name(params) { ... }` method definitions (class and object literals).
+      const closeParen = i - 1
+      if (!isPunct(tokens[closeParen], ')')) continue
+      const openParen = findMatchingOpenParen(tokens, closeParen)
+      if (openParen === -1) continue
+      let nameIdx = openParen - 1
+      if (isPunct(tokens[nameIdx], '>')) {
+        const lt = skipTypeParametersBackward(tokens, nameIdx)
+        if (lt === -1) continue
+        nameIdx = lt - 1
+      }
+      let nameStart: number
+      if (isPunct(tokens[nameIdx], ']')) {
+        const openBracket = findMatchingOpenBracket(tokens, nameIdx)
+        if (openBracket === -1) continue
+        nameStart = openBracket
+      } else if (tokens[nameIdx]?.type === 'ident' || tokens[nameIdx]?.type === 'string') {
+        if (CONTROL_KEYWORDS.has(tokens[nameIdx].value)) continue
+        nameStart = nameIdx
+      } else continue
+      let isAsync = false
+      let k = nameStart - 1
+      while (k >= 0) {
+        const mod = tokens[k]
+        if (isPunct(mod, '*')) { k -= 1; continue }
+        if (mod.type === 'ident' && METHOD_MODIFIERS.has(mod.value)) {
+          if (mod.value === 'async' && !isPunct(tokens[k - 1], '.')) isAsync = true
+          k -= 1
+          continue
+        }
+        break
+      }
+      if (isIdent(tokens[k], 'function')) continue
+      const end = findMatchingBrace(tokens, i)
+      if (end === -1) continue
+      add(i + 1, end - 1, isAsync)
+      continue
+    }
+    if (isIdent(tok, 'class')) {
+      // Class field initializers and static blocks cannot contain `await`; inner async
+      // methods or arrows still win because their bodies are smaller scopes.
+      let j = i + 1
+      while (j < tokens.length && !isPunct(tokens[j], '{')) j += 1
+      if (j >= tokens.length) continue
+      const end = findMatchingBrace(tokens, j)
+      if (end === -1) continue
+      add(j + 1, end - 1, false)
+    }
+  }
+  return scopes
+}
+
+/** Whether the arrow operator (`=` at `eqIdx`) belongs to an async arrow function. */
+function arrowIsAsync(tokens: Token[], eqIdx: number): boolean {
+  const prev = tokens[eqIdx - 1]
+  if (prev?.type === 'ident') return isIdent(tokens[eqIdx - 2], 'async') &&
+    !isPunct(tokens[eqIdx - 3], '.') && !isPunct(tokens[eqIdx - 3], '?.')
+  // Find the parameter list before an optional TypeScript return type annotation.
+  for (let j = eqIdx - 1; j >= 0; j--) {
+    const tok = tokens[j]
+    if (isPunct(tok, ')')) {
+      const open = findMatchingOpenParen(tokens, j)
+      if (open === -1) return false
+      if (isPunct(tokens[open - 1], '>')) {
+        const lt = skipTypeParametersBackward(tokens, open - 1)
+        return lt !== -1 && isIdent(tokens[lt - 1], 'async') &&
+          !isPunct(tokens[lt - 2], '.') && !isPunct(tokens[lt - 2], '?.')
+      }
+      return isIdent(tokens[open - 1], 'async') &&
+        !isPunct(tokens[open - 2], '.') && !isPunct(tokens[open - 2], '?.')
+    }
+    if (isPunct(tok, '=') || isPunct(tok, ';') || isPunct(tok, ',') || isPunct(tok, '{') || isPunct(tok, '}'))
+      return false
+  }
+  return false
+}
+
+function awaitAllowedAt(scopes: readonly AwaitScope[], index: number): boolean {
+  let inner: AwaitScope | undefined
+  for (const scope of scopes) {
+    if (index < scope.start || index > scope.end) continue
+    if (!inner || scope.end - scope.start < inner.end - inner.start) inner = scope
+  }
+  return inner === undefined || inner.async
+}
+
 const AWAIT_PREV_SKIP_IDENT = new Set([
   'function',
   'async',
@@ -640,6 +904,7 @@ function planAwaitEdits(
 ): { edits: Edit[]; count: number } {
   const edits: Edit[] = []
   let count = 0
+  const scopes = collectAwaitScopes(tokens)
   const inReserved = (pos: number) => reserved.some((span) => pos >= span.start && pos < span.end)
   for (let i = 0; i < tokens.length; i++) {
     const tok = tokens[i]
@@ -661,9 +926,10 @@ function planAwaitEdits(
       ) {
         continue
       }
-      // Non-async arrow bodies cannot contain `await`; leave them for manual migration.
-      if (isPunct(prev, '>') && isPunct(tokens[i - 2], '=')) continue
     }
+    // `await` is a syntax error inside a non-async function, method, arrow or class field
+    // initializer; leave those calls for manual migration (top-level await is unchanged).
+    if (!awaitAllowedAt(scopes, i)) continue
     const closeIdx = findMatchingParen(tokens, i + 1)
     if (closeIdx === -1) continue
     const after = tokens[closeIdx + 1]
@@ -680,7 +946,7 @@ function planAwaitEdits(
         : isPunct(after, '?')
           ? tokens[closeIdx + 3]?.value
           : isPunct(after, '!')
-            ? tokens[closeIdx + 4]?.value
+            ? tokens[closeIdx + 3]?.value
             : tokens[closeIdx + 2]?.value
       // `.then/.catch/.finally` already consume the promise or its rejection.
       if (member === 'then' || member === 'catch' || member === 'finally') continue

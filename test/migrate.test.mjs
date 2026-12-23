@@ -281,6 +281,94 @@ test('--await rewrites pending createApp calls, wraps chains, skips awaited call
   assert.deepEqual((await migrateCommand([dir, '--await'])).changed, [])
 })
 
+test('--await keeps non-null promise chains on .then/.catch/.finally and wraps other members', async () => {
+  const input = [
+    `import { createApp } from '${PKG}'`,
+    'export async function boot(config) {',
+    '  const then = createApp(config)!.then((app) => app)',
+    '  const caught = createApp(config)!.catch(() => null)',
+    '  const done = createApp(config)!.finally(() => null)',
+    "  const ready = createApp(config)!.run('s', 'i')",
+    '  return { then, caught, done, ready }',
+    '}',
+    '',
+  ].join('\n')
+  const output = await migrateSource(input, { await: true })
+  assert.equal(
+    output,
+    [
+      `import { createApp } from '${PKG}'`,
+      'export async function boot(config) {',
+      '  const then = createApp(config)!.then((app) => app)',
+      '  const caught = createApp(config)!.catch(() => null)',
+      '  const done = createApp(config)!.finally(() => null)',
+      "  const ready = (await createApp(config))!.run('s', 'i')",
+      '  return { then, caught, done, ready }',
+      '}',
+      '',
+    ].join('\n'),
+  )
+})
+
+test('--await skips calls in non-async scopes and rewrites async or top-level calls', async () => {
+  const input = [
+    `import { createApp } from '${PKG}'`,
+    'export function make(config) {',
+    '  return createApp(config)',
+    '}',
+    'class Deferred {',
+    '  make(config) { return createApp(config) }',
+    '  async boot(config) { return createApp(config) }',
+    '  static async load(config) { return createApp(config) }',
+    '  field = createApp({})',
+    '  static { createApp({}) }',
+    '}',
+    'export const blockArrow = (config) => { return createApp(config) }',
+    'export const expressionArrow = (config) => createApp(config)',
+    'export const asyncArrow = async (config) => { return createApp(config) }',
+    'export const asyncExpression = async (config) => createApp(config)',
+    'export async function outer(config) {',
+    '  const sync = () => createApp(config)',
+    '  const async = async () => createApp(config)',
+    '  const inner = function () { return createApp(config) }',
+    '  const innerAsync = async function () { return createApp(config) }',
+    '  return { sync, async, inner, innerAsync, app: createApp(config) }',
+    '}',
+    'const top = createApp({})',
+    '',
+  ].join('\n')
+  const output = await migrateSource(input, { await: true })
+  assert.equal(
+    output,
+    [
+      `import { createApp } from '${PKG}'`,
+      'export function make(config) {',
+      '  return createApp(config)',
+      '}',
+      'class Deferred {',
+      '  make(config) { return createApp(config) }',
+      '  async boot(config) { return await createApp(config) }',
+      '  static async load(config) { return await createApp(config) }',
+      '  field = createApp({})',
+      '  static { createApp({}) }',
+      '}',
+      'export const blockArrow = (config) => { return createApp(config) }',
+      'export const expressionArrow = (config) => createApp(config)',
+      'export const asyncArrow = async (config) => { return await createApp(config) }',
+      'export const asyncExpression = async (config) => await createApp(config)',
+      'export async function outer(config) {',
+      '  const sync = () => createApp(config)',
+      '  const async = async () => await createApp(config)',
+      '  const inner = function () { return createApp(config) }',
+      '  const innerAsync = async function () { return await createApp(config) }',
+      '  return { sync, async, inner, innerAsync, app: await createApp(config) }',
+      '}',
+      'const top = await createApp({})',
+      '',
+    ].join('\n'),
+  )
+})
+
 test('migrateSource respects comments, strings, namespace/default imports, and method definitions', async () => {
   const input = [
     `// import { createHttpHandler } from '${PKG}'`,

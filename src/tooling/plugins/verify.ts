@@ -1,4 +1,6 @@
-import { readFile } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { open } from 'node:fs/promises'
+import type { FileHandle } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -160,10 +162,47 @@ export async function verifyPluginEntries(file: string, entries: Entry[]): Promi
   }
 }
 
+/** Plugin manifests and reports are bounded JSON documents, like the catalog entries. */
+export const PLUGIN_FILE_MAX_BYTES = 4 * 1024 * 1024
+
+/**
+ * Read one bounded regular JSON file without following symlinks. Malformed JSON stays a
+ * SyntaxError so the CLIs keep reporting INVALID_MANIFEST; unreadable, non-regular,
+ * symlinked or oversized files fail with a fixed INVALID_INPUT error.
+ */
+async function readBoundedPluginFile(file: string, label: string): Promise<string> {
+  let handle: FileHandle | undefined
+  try {
+    handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+    const info = await handle.stat()
+    if (!info.isFile() || info.size > PLUGIN_FILE_MAX_BYTES)
+      throw new AppError('INVALID_INPUT', 'Expected a regular ' + label + ' up to 4 MiB')
+    const buffer = Buffer.alloc(PLUGIN_FILE_MAX_BYTES + 1)
+    let size = 0
+    while (size < buffer.length) {
+      const { bytesRead } = await handle.read(buffer, size, buffer.length - size, null)
+      if (!bytesRead) break
+      size += bytesRead
+    }
+    if (size > PLUGIN_FILE_MAX_BYTES)
+      throw new AppError('INVALID_INPUT', 'Expected a regular ' + label + ' up to 4 MiB')
+    try {
+      return new TextDecoder('utf-8', { fatal: true }).decode(buffer.subarray(0, size))
+    } catch {
+      throw new SyntaxError('Invalid JSON in ' + label)
+    }
+  } catch (error) {
+    if (error instanceof AppError || error instanceof SyntaxError) throw error
+    throw new AppError('INVALID_INPUT', 'Expected a readable ' + label + ' up to 4 MiB')
+  } finally {
+    await handle?.close().catch(() => {})
+  }
+}
+
 /** Strict manifest read: malformed JSON or schema throws (INVALID_MANIFEST at the CLI). */
 export async function verifyPluginManifest(file: string | URL): Promise<PluginVerifyResult> {
   const path = file instanceof URL ? fileURLToPath(file) : file
-  const entries = manifest.parse(JSON.parse(await readFile(path, 'utf8')))
+  const entries = manifest.parse(JSON.parse(await readBoundedPluginFile(path, 'plugin manifest')))
   return verifyPluginEntries(path, entries)
 }
 
@@ -277,7 +316,7 @@ export async function resolvePluginManifestInput(
   }
   if (input.manifest === undefined) throw new AppError('INVALID_INPUT', 'Expected a plugin manifest')
   const file = input.manifest instanceof URL ? fileURLToPath(input.manifest) : resolve(input.manifest)
-  const entries = manifest.parse(JSON.parse(await readFile(file, 'utf8')))
+  const entries = manifest.parse(JSON.parse(await readBoundedPluginFile(file, 'plugin manifest')))
   return { file, entries }
 }
 
@@ -291,7 +330,7 @@ export async function resolvePluginReportInput(
   }
   if (input.manifest === undefined) throw new AppError('INVALID_INPUT', 'Expected a plugin manifest')
   const file = input.manifest instanceof URL ? fileURLToPath(input.manifest) : resolve(input.manifest)
-  return { file, data: JSON.parse(await readFile(file, 'utf8')) }
+  return { file, data: JSON.parse(await readBoundedPluginFile(file, 'plugin manifest')) }
 }
 
 const checkFields = {
@@ -345,7 +384,7 @@ export function parsePluginReport(value: unknown): PluginReport {
 export async function readPluginReport(file: string | URL): Promise<PluginReport> {
   try {
     const path = file instanceof URL ? fileURLToPath(file) : file
-    return parsePluginReport(JSON.parse(await readFile(path, 'utf8')))
+    return parsePluginReport(JSON.parse(await readBoundedPluginFile(path, 'plugin report')))
   } catch (error) {
     if (error instanceof AppError) throw error
     throw new AppError('INVALID_INPUT', 'Invalid plugin report')

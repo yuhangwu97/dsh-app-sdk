@@ -12,10 +12,29 @@ import { tool } from '../runtime/tool.js'
 import { debugPage } from './debug-ui.js'
 
 export interface DebugTarget {
-  app: Pick<DshApp, 'stream'>
+  /**
+   * `close` is optional; when present it is awaited (best-effort) on reload and teardown.
+   * `app.close` is detected as well, so a `DshApp`-shaped target closes without extra wiring.
+   */
+  app: Pick<DshApp, 'stream'> & { close?: () => Promise<void> | void }
+  close?: () => Promise<void> | void
   session: string
   thread?: string
   query?: string
+}
+
+/** Best-effort disposal of a target: close errors and rejections never break the debugger. */
+async function closeTargetApp(target: DebugTarget | undefined): Promise<void> {
+  if (!target) return
+  const direct = target.close
+  const app = target.app as { close?: () => Promise<void> | void } | undefined
+  const close = typeof direct === 'function' ? direct.bind(target) : app?.close?.bind(app)
+  if (typeof close !== 'function') return
+  try {
+    await Promise.resolve(close())
+  } catch {
+    // The previous app may already be closed, broken or half-initialized; ignore and continue.
+  }
 }
 
 /** Resolve the current target per `/run` request so a host can swap it without restarting. */
@@ -133,12 +152,23 @@ export async function startAppDebugger(target?: DebugTargetSource, port = 0) {
   const address = server.address()
   if (!address || typeof address === 'string') throw new AppError('RUNTIME_FAILED')
   origin = 'http://127.0.0.1:' + address.port
+  let closing = false
   return { origin, close: async () => {
+    if (closing) return
+    closing = true
     active?.abort()
     const closed = once(server, 'close')
     server.close()
     server.closeAllConnections()
     await closed
+    // Close the current target app (a freshly resolved provider target wins over the initial one).
+    let last: DebugTarget | undefined
+    try {
+      last = await currentTarget()
+    } catch {
+      last = initial
+    }
+    await closeTargetApp(last)
   } }
 }
 
@@ -155,7 +185,10 @@ function warning(line: string) {
  * With a local module, the entry module is watched (directory watch filtered by
  * basename, so editors that save via rename work) and re-imported with a
  * cache-busting query after a short debounce. Static imports of the entry module
- * stay cached in Node's module graph; only the entry module itself reloads.
+ * stay cached in Node's module graph; only the entry module itself reloads, and
+ * query-busted modules cannot be evicted by Node (restart the debugger for long
+ * sessions). After a successful reload the previous target's `app.close()` is
+ * awaited best-effort; `handle.close()` closes the current target's app too.
  * Reload notices and warnings go to stderr; the CLI JSON on stdout is unchanged.
  * The returned handle exposes `close()` to stop the watcher and HTTP server.
  */
@@ -200,8 +233,15 @@ export async function debugCommand(args: string[]) {
     reloading = true
     try {
       const next = await loadTarget()
-      if (closed) return
+      if (closed) {
+        // The debugger closed while the module was loading; never leak the new app.
+        await closeTargetApp(next)
+        return
+      }
+      const previous = current
       current = next
+      // A swapped target keeps its resources (servers, pools, intervals) unless its app is closed.
+      await closeTargetApp(previous)
       warning('reloaded ' + file)
     } catch (error) {
       if (closed) return
