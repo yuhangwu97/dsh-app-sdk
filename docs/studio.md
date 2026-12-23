@@ -4,7 +4,7 @@ Start from nine general templates, connect nodes on a freeform canvas and [publi
 
 ## Run locally
 
-Use Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+). Extract the [workspace ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip) and run these commands next to its package.json.
+Use Node.js `^24.22.3 || >=26.13.1` (DSH-backed runtime used here; core/host-only use supports Node.js 22+). Extract the [workspace ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip) and run these commands next to its package.json.
 
 ```sh
 npm install --ignore-scripts
@@ -175,7 +175,7 @@ const host = createStudioHost({
 const result = await host.invoke(token, { id: 'expense', input, requestId }, signal)
 ```
 
-- `createMultiTenantConsoleHandler` routes by the verified session's tenant. Use Bearer authentication for `GET /api/state`, `POST /api/action` and preview-only `POST /api/studio/run`. Use `POST /api/library/inspect` for passage previews and search, and `POST /api/templates/offers` for shared templates. POST requests must include JSON, the current version and `X-Console-Tenant`. On 403 review session and grants. On 409 reload and reconcile changes.
+- `createMultiTenantConsoleHandler` routes by the verified session's tenant. Use Bearer authentication for `GET /api/state`, `POST /api/action` and preview-only `POST /api/studio/run`. Use `POST /api/library/inspect` for passage previews and search, and `POST /api/templates/offers` for shared templates. POST requests must include JSON, the current version and `X-Console-Tenant`; request bodies are read under the request deadline, and a slow or trickled body is aborted with `504 ABORTED` and `Connection: close`; oversized console bodies are still rejected with `400 INVALID_INPUT`. On 403 review session and grants. On 409 reload and reconcile changes.
 
 ## runPublished
 

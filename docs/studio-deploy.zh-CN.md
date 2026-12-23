@@ -1,6 +1,6 @@
 # Docker 部署与生产配置
 
-[下载企业项目 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip)，解压后进入 `dsh-workspace`。需要 Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）、npm 和带 Compose v2 的 Docker。每套 Compose 部署绑定一家企业，包含 PostgreSQL、管理控制台和员工应用服务。多企业共享宿主请按[企业开户](onboarding.zh-CN.md)注册各自的连接池。
+[下载企业项目 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip)，解压后进入 `dsh-workspace`。需要 Node.js `^24.22.3 || >=26.13.1`（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）、npm 和带 Compose v2 的 Docker。每套 Compose 部署绑定一家企业，包含 PostgreSQL、管理控制台和员工应用服务。多企业共享宿主请按[企业开户](onboarding.zh-CN.md)注册各自的连接池。
 
 ## 在本机一键启动
 

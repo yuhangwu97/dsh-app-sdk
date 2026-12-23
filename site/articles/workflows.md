@@ -2,7 +2,7 @@
 
 ## 把同一张图带回业务项目
 
-在[可视化编排器](https://yuhangwu97.github.io/dsh-app-sdk/preview/workflow/)分别输入「退货」和「换货」，比较引用的政策和工单去向。选择 Go、Python 或 Node.js，预览并下载包含当前流程、客户端和依赖锁的项目。准备页面所示语言工具链与 Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+），解压后执行以下命令。
+在[可视化编排器](https://yuhangwu97.github.io/dsh-app-sdk/preview/workflow/)分别输入「退货」和「换货」，比较引用的政策和工单去向。选择 Go、Python 或 Node.js，预览并下载包含当前流程、客户端和依赖锁的项目。准备页面所示语言工具链与 Node.js `^24.22.3 || >=26.13.1`（DSH 运行时需要；核心/宿主模式支持 Node.js 22+），解压后执行以下命令。
 
 ```sh
 npm run quickstart
@@ -13,7 +13,7 @@ Go 和 Python 通过标准输入把数据交给本机 Node.js SDK 进程，读�
 
 ## 先跑四个小实验
 
-在 SDK 源码仓库根目录使用 Node.js 24.9 或更高版本（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）。示例使用合成订单和本地脚本模型，无需模型密钥，也不会向物流公司发单。第一个示例会运行仓库指定的 DSH 插件。
+在 SDK 源码仓库根目录使用 Node.js `^24.22.3 || >=26.13.1`（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）。示例使用合成订单和本地脚本模型，无需模型密钥，也不会向物流公司发单。第一个示例会运行仓库指定的 DSH 插件。
 
 ```sh
 npm ci --ignore-scripts

@@ -19,7 +19,7 @@ function item(tag, value, parent) {
 const guide = t(
   `# DSH 插件批量检测
 
-本地运行需要 Node.js 24.9+、npm 和网络连接。项目的 app.mjs 使用仓库的批量检测逻辑，底层运行时和依赖固定在 package-lock.json。
+本地运行需要 Node.js 24.22.3+/26.13.1+、npm 和网络连接。项目的 app.mjs 使用仓库的批量检测逻辑，底层运行时和依赖固定在 package-lock.json。
 
 1. 审查 plugin-batch.json 中的来源、参数和预期结果。settings.json 的 concurrency 可设为 1 到 4。
 2. 执行 npm ci --ignore-scripts 安装 SDK，再用 npm start 预演。预演不执行第三方插件，也不会写入检测报告。
@@ -30,7 +30,7 @@ const guide = t(
 请勿在配置、参数和预期结果中填写密钥或客户资料。仅在一次检测中处理互相信任的来源。`,
   `# DSH plugin batch checks
 
-Use Node.js 24.9+, npm and network access. The entry point includes the batch logic from the repository and uses the runtime and dependencies pinned in package-lock.json.
+Use Node.js 24.22.3+/26.13.1+, npm and network access. The entry point includes the batch logic from the repository and uses the runtime and dependencies pinned in package-lock.json.
 
 1. Review plugin-batch.json. Set concurrency in settings.json to an integer from 1 to 4.
 2. Run npm ci --ignore-scripts to install the SDK. Run npm start to preview without executing third-party plugins or updating any report.

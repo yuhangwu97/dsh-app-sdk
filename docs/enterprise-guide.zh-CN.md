@@ -8,7 +8,7 @@
 
 ## 先跑通一张发票
 
-旧版 dev.10 会忽略 `validateAnswer`。下面固定使用 [v0.8.0 正式发布标签](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.8.0)（同版本的 [npm 包](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.12.0)）。在新目录使用 Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+），安装依赖后可离线运行，无需模型密钥。
+旧版 dev.10 会忽略 `validateAnswer`。下面固定使用 [v0.8.0 正式发布标签](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.8.0)（同版本的 [npm 包](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.12.0)）。在新目录使用 Node.js `^24.22.3 || >=26.13.1`（DSH 运行时需要；核心/宿主模式支持 Node.js 22+），安装依赖后可离线运行，无需模型密钥。
 
 ```sh
 git clone https://github.com/yuhangwu97/dsh-app-sdk.git expense-pilot

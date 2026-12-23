@@ -12,7 +12,7 @@ For a browser frontend with an existing gateway, install the [standalone client]
 npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-client-0.12.0.tgz
 ```
 
-For the server, use Node.js 22+ in an existing npm project (the DSH-backed runtime for `scripted`/DeepSeek/OpenAI models and DSH plugins requires Node.js 24.9+, recommended; on Node.js 22 npm skips optional DSH packages with `EBADENGINE`). The core install includes the [local debugger](dev-tools.en.md), [chat components](chat-ui.en.md), [background scheduler](app-worker.en.md) and `skills/dsh-app-sdk/SKILL.md`. Run the debugger to inspect a synthetic order without a model key. The core npm package no longer ships `docs/`, `apps/` or the Studio console/workbench assets; install [`@yuhangwu97/dsh-app-studio`](studio-package.md) alongside the core SDK for `dsh-app console`, `verify --enterprise|--production`, `diagnose knowledge*` and `init enterprise`.
+For the server, use Node.js 22+ in an existing npm project (the DSH-backed runtime for `scripted`/DeepSeek/OpenAI models and DSH plugins requires Node.js `^24.22.3 || >=26.13.1`, recommended; on Node.js versions outside the DSH 0.3 engine range (Node 22, Node 24 below 24.22.3, Node 25) npm skips optional DSH packages with `EBADENGINE`). The core install includes the [local debugger](dev-tools.en.md), [chat components](chat-ui.en.md), [background scheduler](app-worker.en.md) and `skills/dsh-app-sdk/SKILL.md`. Run the debugger to inspect a synthetic order without a model key. The core npm package no longer ships `docs/`, `apps/` or the Studio console/workbench assets; install [`@yuhangwu97/dsh-app-studio`](studio-package.md) alongside the core SDK for `dsh-app console`, `verify --enterprise|--production`, `diagnose knowledge*` and `init enterprise`.
 
 ```sh
 npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0
@@ -127,7 +127,7 @@ Run `npm ci --ignore-scripts`, `npm test` and `npm run test:pack` from a clean c
 
 ### Prepare an npm-only release
 
-Use a clean release checkout with Node.js 24.9+ (the repository test suite uses Node 24-only syntax; core/host-only use supports Node.js 22+) and Python 3.11+. The npm-only path checks all four npm packages, lockfile, Python source version, OpenAPI, CLI, entry points and bundled files. Go tags and Python distribution archives are only required for combined releases.
+Use a clean release checkout with Node.js `^24.22.3 || >=26.13.1` (the repository test suite uses Node 24-only syntax; core/host-only use supports Node.js 22+) and Python 3.11+. The npm-only path checks all four npm packages, lockfile, Python source version, OpenAPI, CLI, entry points and bundled files. Go tags and Python distribution archives are only required for combined releases.
 
 ```sh
 set -eu
@@ -176,7 +176,7 @@ done
 
 只接入现有网关时，在前端项目执行 `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-client-0.12.0.tgz`，然后参考[独立客户端指南](light-client.md)。
 
-在已有 Node.js 22+ 项目中安装 [npm 包 v0.12.0](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.12.0)（`scripted`/DeepSeek/OpenAI 模型与 DSH 插件使用 DSH 运行时，需要 Node.js 24.9+，推荐；Node.js 22 下 npm 以 `EBADENGINE` 跳过可选 DSH 依赖），用[本地调试器](dev-tools.md)体验订单助手，无需模型密钥。核心包不再包含 `docs/`、`apps/`、Studio 控制台与工作台资源，但会包含 `skills/dsh-app-sdk/SKILL.md`。接下来可[嵌入聊天界面](chat-ui.md)或[启用后台自动调度](app-worker.md)。
+在已有 Node.js 22+ 项目中安装 [npm 包 v0.12.0](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.12.0)（`scripted`/DeepSeek/OpenAI 模型与 DSH 插件使用 DSH 运行时，需要 Node.js `^24.22.3 || >=26.13.1`，推荐；在 DSH 0.3 引擎范围之外的 Node 版本（Node 22、Node 24 低于 24.22.3、Node 25）下，npm 以 `EBADENGINE` 跳过可选 DSH 依赖），用[本地调试器](dev-tools.md)体验订单助手，无需模型密钥。核心包不再包含 `docs/`、`apps/`、Studio 控制台与工作台资源，但会包含 `skills/dsh-app-sdk/SKILL.md`。接下来可[嵌入聊天界面](chat-ui.md)或[启用后台自动调度](app-worker.md)。
 
 ```sh
 npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0

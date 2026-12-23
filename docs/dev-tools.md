@@ -2,7 +2,7 @@
 
 ## dsh-app dev
 
-在已有 npm 项目中使用 Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）。
+在已有 npm 项目中使用 Node.js `^24.22.3 || >=26.13.1`（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）。
 
 ```sh
 npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0

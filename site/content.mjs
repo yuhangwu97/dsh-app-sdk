@@ -354,7 +354,7 @@ console.log(result.text)
 ]
 
 export const sdkLanguages = [
-  ['node-api', 'TypeScript', 'Node.js 22+ host (24.9+ DSH) · In-Process + Gateway'],
+  ['node-api', 'TypeScript', 'Node.js 22+ host (24.22.3+/26.13.1+ DSH) · In-Process + Gateway'],
   ['go', 'Go', 'Go 1.22+ · In-Process + Gateway'],
   ['python', 'Python', 'Python 3.10+ · In-Process + Gateway'],
   ['api', 'HTTP', 'OpenAPI 3.1 · Gateway'],

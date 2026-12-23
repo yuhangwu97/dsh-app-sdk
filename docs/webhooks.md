@@ -62,17 +62,18 @@ Send Unix seconds in `x-dsh-time`, an ID matching `^[A-Za-z0-9_-]{1,64}$` in `x-
 
 ## console.receiveWebhook
 
-The built-in employee handler calls `instance.receiveWebhook(source, headers, rawBody, allow, signal)`. Custom handlers must reject duplicate signature headers, compressed bodies and invalid UTF-8. The body accepts only `{"input":"..."}` up to 64 KiB, with 1–2000 characters after trimming. The source fixes the app and member. Every step rechecks tenant, active membership, release, source status and host permissions.
+The built-in employee handler calls `instance.receiveWebhook(source, headers, rawBody, allow, signal)`. Custom handlers must reject duplicate signature headers, compressed bodies and invalid UTF-8. The body accepts only `{"input":"..."}` up to 64 KiB, with 1–2000 characters after trimming. The HTTP handler reads the body under the request deadline before signature verification: a slow or trickled body is aborted with `504 ABORTED` and `Connection: close`, while an oversized body still returns `413`; the signature is verified before input parsing and event claiming. The source fixes the app and member. Every step rechecks tenant, active membership, release, source status and host permissions.
 
 | Response | Action |
 | --- | --- |
-| 200 | Look up `{requestId, revision}` in run history. Review steps still require approval |
+| 200 | First completion returns `{requestId, revision}`; a duplicate completed event returns the stored `{requestId, revision}` without re-executing the app. Look it up in run history. Review steps still require approval |
 | 400 / 413 / 415 | Check body, size and JSON content type |
 | 403 | Check signature, timestamp, endpoint and entitlement |
-| 409 | Duplicate or conflicting write. Inspect the original run |
+| 409 | Duplicate in flight or conflicting write (`REVISION_CONFLICT`). Inspect the original run |
 | 429 / 5xx / timeout | Check capacity, upstream receipts and history before scheduling further work |
+| 504 | `ABORTED`: the body read hit the request deadline and the connection closes (`Connection: close`). Check the original run before retrying |
 
-A verified event ID is reserved before input parsing and business execution. Each source holds up to 512 IDs for about 610 seconds, rejecting excess events. Keep durable business deduplication beyond this short replay window. To reconcile a lost response, prefix the first 48 lowercase hex digits of `SHA256(JSON.stringify([tenant, source, event]))` with `wh_`.
+Signature verification happens before input parsing, authorization and event claiming. The event ID is claimed as `running`; a duplicate delivery while the first run is still in flight returns `409 REVISION_CONFLICT`, and a failed run is marked retryable (its claim expires after 610 seconds, as does a running claim whose worker died). On success `{requestId, revision}` is persisted for 24 hours in the per-source store `studio.webhooks.v2.*`: up to 512 records, expired rows pruned on read, and the oldest non-running record evicted when full (running claims are never evicted). A duplicate completed event with a fresh valid signature returns the stored 200 response without re-execution, even after 610 seconds; after 24 hours or eviction, the normal duplicate/idempotency rules apply. Keep durable business deduplication beyond that window. To reconcile a lost response, prefix the first 48 lowercase hex digits of `SHA256(JSON.stringify([tenant, source, event]))` with `wh_`.
 
 ## verifyStudioWebhook
 

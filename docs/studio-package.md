@@ -17,7 +17,7 @@ The core npm tarball no longer includes `docs/`, `apps/`, most `examples/` or `s
 
 ## Install
 
-Node.js 22+ is required for the core SDK and Studio package installation/build; the DSH-backed runtime used by Studio demos and scripted/DeepSeek models requires Node.js 24.9+ (recommended). Install Studio in the same project as the core SDK and use the same exact version:
+Node.js 22+ is required for the core SDK and Studio package installation/build; the DSH-backed runtime used by Studio demos and scripted/DeepSeek models requires Node.js `^24.22.3 || >=26.13.1` (recommended). Install Studio in the same project as the core SDK and use the same exact version:
 
 ```sh
 npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-studio-0.12.0.tgz
@@ -46,7 +46,7 @@ The `dsh-app` binary stays in the core package, but these commands dynamically l
 
 ### Enterprise workbench and third-party notices
 
-The `enterprise-web/` workbench no longer deep-imports DSH client UI package sources at build time. Instead it vendors small, locally adapted MIT pieces (`AppFrame.tsx`, `DocumentTitle.tsx`, `columns.ts`, `AppFrame.module.css`, `HeroShell.module.css`, `control-row-layout.ts`, `message-clock.ts`; `frame-types.ts` is a hand-written local projection) from DeepSeek Harness 0.2.2-rc.5 client UI packages. Each adapted file carries a header naming its upstream source and license; the full attribution and MIT text are in `studio/enterprise-web/THIRD_PARTY_NOTICES.md`, and React/React DOM/Scheduler remain covered by `NOTICE.txt`. The workbench UI links `/NOTICE.txt`, and the `enterprise-web` directory (including both notice files) ships in the Studio tarball. The workbench build depends only on esbuild, React and React DOM.
+The `enterprise-web/` workbench no longer deep-imports DSH client UI package sources at build time. Instead it vendors small, locally adapted MIT pieces (`AppFrame.tsx`, `DocumentTitle.tsx`, `columns.ts`, `AppFrame.module.css`, `HeroShell.module.css`, `control-row-layout.ts`, `message-clock.ts`; `frame-types.ts` is a hand-written local projection) from DeepSeek Harness 0.2.2-rc.5 client UI packages (vendored from that DSH version; the SDK's pinned optional DSH packages are `0.3.0-rc.4`). Each adapted file carries a header naming its upstream source and license; the full attribution and MIT text are in `studio/enterprise-web/THIRD_PARTY_NOTICES.md`, and React/React DOM/Scheduler remain covered by `NOTICE.txt`. The workbench UI links `/NOTICE.txt`, and the `enterprise-web` directory (including both notice files) ships in the Studio tarball. The workbench build depends only on esbuild, React and React DOM.
 
 These commands stay in the core CLI and need no Studio package:
 

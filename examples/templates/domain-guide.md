@@ -1,6 +1,6 @@
-在本目录使用 Node.js 24.9+。首次安装需要访问 npm。示例无需模型密钥，每次启动从独立的合成数据开始。
+在本目录使用 Node.js `^24.22.3 || >=26.13.1`（DSH 0.3 引擎范围，Node 25 不支持；宿主模式支持 Node.js 22+）。首次安装需要访问 npm。示例无需模型密钥，每次启动从独立的合成数据开始。
 
-Use Node.js 24.9+ here. The first install needs npm access. Each demo run starts with fresh synthetic data and requires no model key.
+Use Node.js `^24.22.3 || >=26.13.1`（DSH 0.3 引擎范围，Node 25 不支持；宿主模式支持 Node.js 22+） here. The first install needs npm access. Each demo run starts with fresh synthetic data and requires no model key.
 
 ```sh
 npm install --ignore-scripts

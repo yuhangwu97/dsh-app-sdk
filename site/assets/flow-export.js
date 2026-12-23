@@ -92,7 +92,7 @@ if __name__ == "__main__":
 `
 
 export const targets = {
-  node: { label: 'Node.js', file: 'app.mjs', command: 'node app.mjs', requires: 'Node.js 22+ host (24.9+ DSH)' },
+  node: { label: 'Node.js', file: 'app.mjs', command: 'node app.mjs', requires: 'Node.js 22+ host (24.22.3+/26.13.1+ DSH)' },
   go: {
     label: 'Go',
     file: 'main.go',

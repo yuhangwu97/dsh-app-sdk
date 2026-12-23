@@ -6,7 +6,7 @@ One Node.js process serves the UI and API. Start with local document search. Mod
 
 ## 在线连接业务系统 · Visual connector setup
 
-使用 Node.js 24.9 或更高版本。交付包执行 `npm ci --ignore-scripts`，从源码生成且无锁文件的项目执行 `npm install --ignore-scripts`。只查询业务数据无需知识库或模型。
+使用 Node.js `^24.22.3 || >=26.13.1`（DSH 0.3 引擎范围，Node 25 不支持；宿主模式支持 Node.js 22+）。交付包执行 `npm ci --ignore-scripts`，从源码生成且无锁文件的项目执行 `npm install --ignore-scripts`。只查询业务数据无需知识库或模型。
 
 - **真实测试系统**　用 `npm run connectors` 打开本机向导，选择「在线设计 → 添加测试系统」。为各系统配置独立的 HTTPS 测试来源、凭据别名、只读令牌与授权连接器 ID。部署后在未保存的画布点「测试环境联调」，无需预填正式密钥。发现唯一可验证的新响应层级时，自动更正副本并严格复验。启用获权模型后可选择 AI 辅助处理 500、502、503，最多两次计费调用，核对回执后再应用到画布。
 - **持续监测与灰度发布**　在已发布主连接器点「联调与灰度」。先选择核验员工、测试来源和样本，检查回归结果，再决定是否授权持续巡检与自动灰度。写入流程按最近最多五张原单及本地业务回执做离线回归。纯查询核对同一版本的运行结构。缺少历史、变更有歧义或回归不通过均不自动发布。灰度与全量观察期间可自动回滚，已完成的业务写入不受配置回滚影响。
@@ -41,7 +41,7 @@ Use `npm run studio` to try the in-memory ticket examples. Use `npm run connecto
 
 ## 用向导创建企业应用 · Visual setup
 
-使用 Node.js 24.9 或更高版本。在全新的企业项目中先安装依赖。交付包带锁文件，运行 `npm ci --ignore-scripts`。从源码新生成的目录可用 `npm install --ignore-scripts`。然后运行 **`npm run configure`**，打开终端中的本机链接。链接 15 分钟内有效，请勿分享。保存后向导自动关闭。
+使用 Node.js `^24.22.3 || >=26.13.1`（DSH 0.3 引擎范围，Node 25 不支持；宿主模式支持 Node.js 22+）。在全新的企业项目中先安装依赖。交付包带锁文件，运行 `npm ci --ignore-scripts`。从源码新生成的目录可用 `npm install --ignore-scripts`。然后运行 **`npm run configure`**，打开终端中的本机链接。链接 15 分钟内有效，请勿分享。保存后向导自动关闭。
 
 1. 选本机私有模式，或为企业生产模式填写两个 HTTPS 域名、OIDC 配置、管理员和首位员工的身份映射。企业首次初始化会创建这两个成员。每个部署只服务一个租户。
 2. 选择 Dify 整库，或 RAGFlow 整库、指定文档。填写 HTTPS 根地址、知识库 ID 和只读密钥。新来源只绑定所选应用和员工。按需核验命中、拒绝和引用重查。
@@ -124,9 +124,9 @@ Use the [library](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/vectors/) to 
 
 ## 启动 · Start
 
-在生成目录使用 Node.js 24.9+。可直接从 npm 安装或升级 SDK（`npm install @yuhangwu97/dsh-app-sdk`），或在脚手架目录执行 `npm install --ignore-scripts`（如需离线安装，请保留附带的 `dsh-app-sdk-*.tgz`、核对 SHA-256 校验值及 `package-lock.json`）。使用密码管理器生成独立的 64 位十六进制随机令牌，保留它供页面登录。不要把模型密钥当作登录令牌。
+在生成目录使用 Node.js `^24.22.3 || >=26.13.1`（DSH 0.3 引擎范围，Node 25 不支持；宿主模式支持 Node.js 22+）。可直接从 npm 安装或升级 SDK（`npm install @yuhangwu97/dsh-app-sdk`），或在脚手架目录执行 `npm install --ignore-scripts`（如需离线安装，请保留附带的 `dsh-app-sdk-*.tgz`、核对 SHA-256 校验值及 `package-lock.json`）。使用密码管理器生成独立的 64 位十六进制随机令牌，保留它供页面登录。不要把模型密钥当作登录令牌。
 
-Use Node.js 24.9+ in the generated directory. Install or upgrade directly from npm (`npm install @yuhangwu97/dsh-app-sdk`), or run `npm install --ignore-scripts` inside the scaffolded directory (for offline installs, keep the bundled `dsh-app-sdk-*.tgz` archive with its SHA-256 checksum and lockfile). Generate a separate random 64-character hex token in a password manager. In Bash, paste it at the hidden prompt, then enter the same token in the workbench. Never enter the model key in the browser.
+Use Node.js `^24.22.3 || >=26.13.1`（DSH 0.3 引擎范围，Node 25 不支持；宿主模式支持 Node.js 22+） in the generated directory. Install or upgrade directly from npm (`npm install @yuhangwu97/dsh-app-sdk`), or run `npm install --ignore-scripts` inside the scaffolded directory (for offline installs, keep the bundled `dsh-app-sdk-*.tgz` archive with its SHA-256 checksum and lockfile). Generate a separate random 64-character hex token in a password manager. In Bash, paste it at the hidden prompt, then enter the same token in the workbench. Never enter the model key in the browser.
 
 ```bash
 npm install --ignore-scripts
@@ -204,7 +204,7 @@ All POST requests require JSON and an authenticated Bearer session. Missing cred
 3. **DSH 插件 · Plugins** — 在独立、无密钥的安装环境中先运行 `npx --no-install dsh-app plugins install dsh-calc-tool@0.1.0 --dry-run`。审核源码、配置和依赖后，使用受限工作进程将 `--dry-run` 换成 `--trust` 安装。将插件与清单置于生成项目目录，复核 `plugins.json`，在线模式下设置 `DSH_TRUST_CALC=1`。安装和运行可能执行第三方代码。Review code and dependencies before installation, which can execute third-party code. Restrict file and network access. Change the exact pin and entire tool list in `business.mjs` for other reviewed packages.
 
 4. **项目技能 · Project skills** — 先审核 `.dsh/skills/` 下的三份 `SKILL.md`。在线模式下，设置 `DSH_ENABLE_SKILLS=1` 并重启。工具页会显示 `policy-review`、`case-handoff`、`review-plan`。在 `business.mjs` 的 `loadSkillSet` 调用中调整名单。只加载列出的指令，不授予额外权限。Review these instructions before they are sent to the model. No filesystem tools are granted.
-5. **任务规划 · Task planning** — 审查后，安装 `npm install --save-exact --ignore-scripts @deepseek-ai/dsh-tool-todo@0.2.2-rc.5`。在线模式下设置 `DSH_TRUST_TODO=1` 并重启。用智能体整理一份多步骤审核计划，按响应的 `executedTools` 查看是否调用了 `todo_write`。The checklist belongs to one run. It does not create a persistent business task.
+5. **任务规划 · Task planning** — 审查后，安装 `npm install --save-exact --ignore-scripts @deepseek-ai/dsh-tool-todo@0.3.0-rc.4`。在线模式下设置 `DSH_TRUST_TODO=1` 并重启。用智能体整理一份多步骤审核计划，按响应的 `executedTools` 查看是否调用了 `todo_write`。The checklist belongs to one run. It does not create a persistent business task.
 
 **工作上下文 → 用量** 汇总本次连接中已返回的结果。知识问答不提供用量明细，智能体缺失的用量也不会折算成零。Usage covers this tab’s connected session and may be partial. Check the provider’s ledger for billing.
 

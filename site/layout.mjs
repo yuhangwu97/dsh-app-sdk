@@ -266,7 +266,7 @@ node dist/cli.js console --demo`
   }
   return `<h2>${t('安装 SDK，启动本地控制台', 'Install the SDK and run the console')}</h2>
   <p>${instructions}</p>${downloads}
-  <div class="snippet"><div><span>Node.js 22+ host (24.9+ DSH)</span><button type="button" class="copy">${icon('copy')}${t('复制', 'Copy')}</button></div><pre><code>${commands}</code></pre></div>
+  <div class="snippet"><div><span>Node.js 22+ host (24.22.3+/26.13.1+ DSH)</span><button type="button" class="copy">${icon('copy')}${t('复制', 'Copy')}</button></div><pre><code>${commands}</code></pre></div>
   <p>${t('打开终端输出的本机地址，使用合成数据体验审批、预算和验收报告。', 'Open the printed loopback URL to explore approvals, budgets and reports with synthetic data.')} <a href="${home}docs/console/">${t('控制台接入指南', 'Console guide')}</a></p>`
 }
 
@@ -440,7 +440,7 @@ npm install --ignore-scripts
           <h3>${t('用 CLI 生成项目', 'Generate a project with the CLI')}</h3>
           <p>${t('在空目录生成可编辑的 DeepSeek Harness 前端和 Node.js 网关。', 'Start in an empty directory to generate an editable DeepSeek Harness UI and Node.js gateway.')}</p>
           <div class="snippet sdk-command">
-            <div><span>Node.js 22+ host (24.9+ DSH) · Bash<br>v${npm.version} · ${core.source}</span><button class="copy" type="button" aria-live="polite">${icon('copy')}${t('复制', 'Copy')}</button></div>
+            <div><span>Node.js 22+ host (24.22.3+/26.13.1+ DSH) · Bash<br>v${npm.version} · ${core.source}</span><button class="copy" type="button" aria-live="polite">${icon('copy')}${t('复制', 'Copy')}</button></div>
             <pre tabindex="0"><code>${commands}</code></pre>
           </div>
           <p>${t('提示时输入随机生成的 64 位十六进制令牌。用同一令牌连接终端显示的地址，再搜索“报销”。', 'Enter a random 64-character hex token when prompted. Open the printed URL, connect with the same token and search for “expenses”.')}</p>
@@ -740,7 +740,7 @@ run = client.run_workflow(
 print(run.output, run.citations, run.trace)`
 
   const codeTabs = [
-    ['ts', 'TypeScript', 'typescript', 'Node.js 22+ host (24.9+ DSH) · In-Process + Gateway', initialTs],
+    ['ts', 'TypeScript', 'typescript', 'Node.js 22+ host (24.22.3+/26.13.1+ DSH) · In-Process + Gateway', initialTs],
     ['go', 'Go', 'go', 'Go 1.22+ · In-Process & Gateway', initialGo],
     ['py', 'Python', 'python', 'Python 3.10+ · In-Process & Gateway', initialPy],
   ]
@@ -783,7 +783,7 @@ print(run.output, run.citations, run.trace)`
     {
       id: 'ts',
       label: 'TypeScript',
-      runtime: 'Node.js 22+ host (24.9+ DSH) · ' + core.source,
+      runtime: 'Node.js 22+ host (24.22.3+/26.13.1+ DSH) · ' + core.source,
       desc: t(
         '核心 SDK 支持按子路径导入。通过 createApp 统一接入业务工具、会话和后台任务。',
         'Import the modules you need. Use createApp to connect business tools, conversations and background tasks.',

@@ -240,48 +240,95 @@ async def _async_events(
     request_id: str | None,
     sync_context: _SyncContext | None,
 ) -> Any:
-    event = b""
+    """Read one non-composed SSE stream with the browser client's terminal rules.
+
+    The first frame must be {"status": "processing"}; heartbeats may follow. A
+    response is provisional until a clean EOF, so any extra frame, stray field
+    or unterminated tail after it is a protocol error. An error frame resolves
+    immediately with its allowlisted code after the processing frame. Comments
+    and blank lines are ignored anywhere.
+    """
+    event: bytes | None = None
     data = bytearray()
     first = True
+    started = False
+    has_result = False
+    result: Any = None
+
+    def fail(code: str) -> ClientError:
+        return ClientError(200, code, request_id=request_id)
+
     while True:
         if monotonic() >= deadline:
-            raise ClientError(200, "TIMEOUT", request_id=request_id)
+            raise fail("TIMEOUT")
         line = await body.readline(limit + 1)
         if not line:
-            raise ClientError(200, "INCOMPLETE_STREAM", request_id=request_id)
+            # The browser client reports a missing terminal frame before tail errors.
+            if not has_result:
+                raise fail("INCOMPLETE_STREAM")
+            if event is not None or data:
+                raise fail("INVALID_RESPONSE")
+            return result
         limit -= len(line)
         if limit < 0:
-            raise ClientError(200, "RESPONSE_TOO_LARGE", request_id=request_id)
+            raise fail("RESPONSE_TOO_LARGE")
         if first:
             line = line.removeprefix(b"\xef\xbb\xbf")
             first = False
+        try:
+            line.decode("utf-8")
+        except UnicodeDecodeError:
+            raise fail("INVALID_RESPONSE") from None
+        if not line.endswith(b"\n"):
+            # A final line without a terminator is an unterminated tail, never a frame.
+            if not has_result:
+                raise fail("INCOMPLETE_STREAM")
+            raise fail("INVALID_RESPONSE")
         line = line.rstrip(b"\r\n")
+        if line.startswith(b":"):
+            continue
         if line:
+            if has_result:
+                raise fail("INVALID_RESPONSE")
             key, _, value = line.partition(b":")
             value = value.removeprefix(b" ")
             if key == b"event":
+                if event is not None:
+                    raise fail("INVALID_RESPONSE")
                 event = value
             elif key == b"data":
                 data.extend(value + b"\n")
-            continue
-        if data or event:
-            payload = _decode(data, 200, request_id=request_id)
-            if event == b"response":
-                return payload
-            if event == b"error":
-                raise _failure(200, payload, request_id=request_id, sync_context=sync_context)
-            if event == b"status" and payload == {"status": "processing"}:
-                res = callback("processing")
-                if inspect.isawaitable(res):
-                    await res
-            elif event == b"heartbeat" and payload == {}:
-                res = callback("heartbeat")
-                if inspect.isawaitable(res):
-                    await res
             else:
-                raise ClientError(200, "INVALID_RESPONSE", request_id=request_id)
-        event = b""
+                raise fail("INVALID_RESPONSE")
+            continue
+        if event is None and not data:
+            continue
+        if not event or not data:
+            raise fail("INVALID_RESPONSE")
+        name, event = event, None
+        payload = _decode(bytes(data), 200, request_id=request_id)
         data.clear()
+        if not started:
+            if name != b"status" or not isinstance(payload, dict) or payload.get("status") != "processing":
+                raise fail("INVALID_RESPONSE")
+            started = True
+            res = callback("processing")
+            if inspect.isawaitable(res):
+                await res
+            continue
+        if name == b"heartbeat":
+            if payload != {}:
+                raise fail("INVALID_RESPONSE")
+            res = callback("heartbeat")
+            if inspect.isawaitable(res):
+                await res
+        elif name == b"error":
+            raise _failure(200, payload, request_id=request_id, sync_context=sync_context)
+        elif name == b"response":
+            result = payload
+            has_result = True
+        else:
+            raise fail("INVALID_RESPONSE")
 
 
 async def _notify_app(stream: _AppStream, event: AppEvent) -> None:

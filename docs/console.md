@@ -2,11 +2,11 @@
 
 [自由画布](studio.zh-CN.md) · [应用发布和企业配额](publishing.zh-CN.md) · [Enterprise app studio](studio.md) · [Publishing and tenant policy](publishing.md)
 
-用管理控制台核对成员角色、应用预算、审批和操作记录。先用 Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）在本机试用，示例只监听回环地址，退出后清空数据。请勿通过代理公开演示环境。实际部署需使用独立来源、服务端会话和租户专属存储。
+用管理控制台核对成员角色、应用预算、审批和操作记录。先用 Node.js `^24.22.3 || >=26.13.1`（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）在本机试用，示例只监听回环地址，退出后清空数据。请勿通过代理公开演示环境。实际部署需使用独立来源、服务端会话和租户专属存储。
 
 [生产验收](production.md) · [授权策略](organization.md) · [PostgreSQL 测试](../test/integration/console-postgres.test.mjs) · [HTTP 测试](../test/console-http.test.mjs)
 
-Use Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) and [`@yuhangwu97/dsh-app-sdk@0.12.0`](distribution.md). From `0.12.0` the console lives in the separate [`@yuhangwu97/dsh-app-studio`](studio-package.md) package, and `dsh-app console` requires it installed (`npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-studio-0.12.0.tgz`); the CLI prints a `NOT_CONFIGURED` install hint when it is missing. The demo binds to loopback and stores synthetic data in memory. It includes administrator, reviewer and read-only auditor sessions. Never publish the demo through a proxy. For an actual deployment, use a dedicated origin, a server-side session resolver and a tenant-bound store. The static documentation site has no connection to your console.
+Use Node.js `^24.22.3 || >=26.13.1` (DSH-backed runtime used here; core/host-only use supports Node.js 22+) and [`@yuhangwu97/dsh-app-sdk@0.12.0`](distribution.md). From `0.12.0` the console lives in the separate [`@yuhangwu97/dsh-app-studio`](studio-package.md) package, and `dsh-app console` requires it installed (`npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-studio-0.12.0.tgz`); the CLI prints a `NOT_CONFIGURED` install hint when it is missing. The demo binds to loopback and stores synthetic data in memory. It includes administrator, reviewer and read-only auditor sessions. Never publish the demo through a proxy. For an actual deployment, use a dedicated origin, a server-side session resolver and a tenant-bound store. The static documentation site has no connection to your console.
 
 ## 本地体验
 

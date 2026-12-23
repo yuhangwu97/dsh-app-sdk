@@ -1,6 +1,6 @@
 # Docker deployment and production setup
 
-[Download the enterprise ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip), extract it and enter `dsh-workspace`. Use Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+), npm and Docker with Compose v2. Each stack serves one tenant with PostgreSQL, an admin console and a separate employee endpoint. For multiple organizations on the same host, use [enterprise onboarding](onboarding.md) with dedicated pools.
+[Download the enterprise ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip), extract it and enter `dsh-workspace`. Use Node.js `^24.22.3 || >=26.13.1` (DSH-backed runtime used here; core/host-only use supports Node.js 22+), npm and Docker with Compose v2. Each stack serves one tenant with PostgreSQL, an admin console and a separate employee endpoint. For multiple organizations on the same host, use [enterprise onboarding](onboarding.md) with dedicated pools.
 
 ## Start a local instance
 

@@ -4,6 +4,8 @@
 
 `npm test` uses local fixtures and does not call a hosted model. `npm run test:live` requires explicit model configuration. It sends synthetic questions, document fragments and tool results to that model. Hosted providers may charge for these requests. The optional `--plugins` flag executes installed third-party code.
 
+**Historical runs.** The recorded runs below (2026-12-12 and 2026-12-14) were measured against DSH `0.2.2-rc.5`; the SDK now pins the optional DSH packages at `0.3.0-rc.4`. They are kept as historical evidence and were not re-run by the DSH 0.3 upgrade.
+
 ## Official evaluation report
 
 From the current source checkout, install dependencies with `npm ci --ignore-scripts` and supply `DEEPSEEK_API_KEY` in the host environment. The official route ignores compatible endpoint overrides. To get a single JSON document on standard output, run these commands after reviewing the billing and data scope above.

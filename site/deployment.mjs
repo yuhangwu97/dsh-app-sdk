@@ -7,7 +7,7 @@ import { toolHeader } from './tool-nav.mjs'
 
 const readme = `# DSH App SDK · Private deployment / 私有化部署
 
-Linux or macOS · Node.js 22+ host (24.9+ DSH) · Docker Engine 28+ · Compose v2.24+
+Linux or macOS · Node.js 22+ host (24.22.3+/26.13.1+ DSH) · Docker Engine 28+ · Compose v2.24+
 First build requires access to the image and npm registries.
 首次构建需要下载镜像和 npm 依赖。请在本目录下运行。
 
@@ -81,7 +81,7 @@ export function deployment(ctx) {
  })}
  <div class="deploy-top">
  <section><h2>${t('准备环境', 'Prepare the host')}</h2>
- <p>${t('使用 Linux 或 macOS，安装 Node.js 22+（DSH 运行时 24.9+）、Docker Engine 28+ 和 Compose v2.24+。解压进入 dsh-private 目录。首次构建需要访问镜像仓库和 npm。', 'On Linux or macOS install Node.js 22+ host (24.9+ DSH), Docker Engine 28+ and Compose v2.24+. Extract and enter dsh-private. The first build needs image registry and npm access.')}</p>
+ <p>${t('使用 Linux 或 macOS，安装 Node.js 22+（DSH 运行时 24.22.3+/26.13.1+）、Docker Engine 28+ 和 Compose v2.24+。解压进入 dsh-private 目录。首次构建需要访问镜像仓库和 npm。', 'On Linux or macOS install Node.js 22+ host (24.22.3+/26.13.1+ DSH), Docker Engine 28+ and Compose v2.24+. Extract and enter dsh-private. The first build needs image registry and npm access.')}</p>
  ${snippet(t('首次初始化', 'First use'), cmd('init preflight'))}
  <p>${t('仅第一次执行 init。配置和密钥默认保存在 ~/.dsh-private，勿放入代码仓库。数据库不映射宿主机端口。', 'Run init only once. Keep configuration and keys in ~/.dsh-private outside source control. The database publishes no host port.')}</p>
  </section>

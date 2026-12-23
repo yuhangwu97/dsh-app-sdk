@@ -150,4 +150,4 @@ const { DshApprovalInbox, DshTaskCenter } = createVueChat(Vue)
 
 - `memoryCheckpointStore()` 仅适合本地体验。跨进程和重启恢复可使用 [`postgresCheckpointStore`](postgres.md)。自定义存储须实现 `read`、原子 `compareAndSwap` 和 `scanApprovals(prefix, after, limit)`。扫描只返回指定前缀下严格大于 `after` 的键，升序排列，最多 `limit` 个。未启用收件箱的旧存储可继续省略扫描方法。
 - 审批路线、历史和执行状态保存在同一记录中，原子比较更新防止并发覆盖。升级时为在途申请保留原租户、应用名、版本、路线、工具和存储。先处理旧单，再切换不兼容的策略。
-- 幂等保护以原单为界。下游须按 `Idempotency-Key` 去重并持久保存可查询的结果。重新发送聊天请求可能创建另一张申请，跨申请去重需结合业务唯一编号处理。
+- 幂等保护以原单为界。下游须按 `Idempotency-Key` 去重并持久保存可查询的结果。自动审批单号由摘要、工具名和完整规范化输入（递归按键排序）共同派生：相同摘要、工具与输入的重复提交返回原单；工具、摘要或输入不同的请求不会共用审批单（哈希碰撞返回 `409 REVISION_CONFLICT`）。显式 `requestId` 仍按调用方提供的编号生成原单，参数不同的相同编号不会复用原单。

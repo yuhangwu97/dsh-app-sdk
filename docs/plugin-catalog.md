@@ -23,12 +23,12 @@ Use `search --local` for the bundled catalog. A keyword without `--local` search
 | --- | --- | --- |
 | `calculator` | [dsh-plugin-calculator 0.2.1](https://www.npmjs.com/package/dsh-plugin-calculator/v/0.2.1) | Four registered tools. `evaluate_expression` returns 391 for 17 × 23. |
 | `clock` | [dsh-message-datetime 0.1.3](https://www.npmjs.com/package/dsh-message-datetime/v/0.1.3) | A current-time marker reaches the model request. |
-| `todo` | [@deepseek-ai/dsh-tool-todo 0.2.2-rc.5](https://www.npmjs.com/package/@deepseek-ai/dsh-tool-todo/v/0.2.2-rc.5) | `todo_write` records a pending item in this run. The SDK discards the session on close. |
-| `time-context` | [@deepseek-ai/dsh-time-context 0.2.2-rc.5](https://www.npmjs.com/package/@deepseek-ai/dsh-time-context/v/0.2.2-rc.5) | A time-sampling marker reaches the model request. |
-| `decimal` | [@qqiqiq/dsh-calculator 1.2.0](https://www.npmjs.com/package/@qqiqiq/dsh-calculator/v/1.2.0) | `calculate` returns 0.3 for 0.1 + 0.2 in exact mode. This plugin adds calculation instructions to the prompt. |
-| `noatmark` | [noatmark-dsh-plugin 0.1.0](https://www.npmjs.com/package/noatmark-dsh-plugin/v/0.1.0) | Four registered tools. `sanitize_csv` escapes a synthetic formula cell. |
+| `todo` | [@deepseek-ai/dsh-tool-todo 0.3.0-rc.4](https://www.npmjs.com/package/@deepseek-ai/dsh-tool-todo/v/0.3.0-rc.4) | `todo_write` records a pending item in this run. The SDK discards the session on close. |
+| `time-context` | [@deepseek-ai/dsh-time-context 0.3.0-rc.4](https://www.npmjs.com/package/@deepseek-ai/dsh-time-context/v/0.3.0-rc.4) | A time-sampling marker reaches the model request. |
+| `decimal` | [@qqiqiq/dsh-calculator 1.2.0](https://www.npmjs.com/package/@qqiqiq/dsh-calculator/v/1.2.0) | `calculate` returns 0.3 for 0.1 + 0.2 in exact mode. This plugin adds calculation instructions to the prompt. Verified on DSH 0.2.2-rc.5; fails `RUNTIME_FAILED` under DSH 0.3.0-rc.4 pending an upstream fix. |
+| `noatmark` | [noatmark-dsh-plugin 0.1.0](https://www.npmjs.com/package/noatmark-dsh-plugin/v/0.1.0) | Four registered tools. `sanitize_csv` escapes a synthetic formula cell. Direct manifest verify passes on DSH 0.3.0-rc.4; bundle install (`--trust`) fails discovery pending an upstream fix (last full pass on 0.2.2-rc.5). |
 
-On macOS arm64 with Node.js 26.13.1 and DSH 0.2.2-rc.5, all six passed standalone checks and one combined check. The probes used local scripted model responses. Only the named probes and markers were checked. Inspect the [original two entries](../examples/plugins.json), [upstream plugins](../examples/dsh-plugins.json) and [community extension](../examples/community-plugins.json) for exact parameters.
+On macOS arm64 with Node.js 24.24.0 and DSH 0.3.0-rc.4, four of the six catalog entries passed `dsh-app plugins verify`: `calculator` (`evaluate_expression`), `clock` (context marker), `todo` (`todo_write`, DSH 0.3.0-rc.4) and `time-context` (context marker, DSH 0.3.0-rc.4), via `examples/plugins.json` and `examples/dsh-plugins.json`. The two community plugins are not fully compatible with DSH 0.3.0-rc.4 as published: `noatmark` (`noatmark-dsh-plugin@0.1.0`) passes a direct manifest verify (`sanitize_csv`) but its bundle install (`dsh-app plugins install ... --trust`, using its `dsh.bundle.patch`) fails discovery with `PLUGIN_CAPABILITY_MISSING`; `@qqiqiq/dsh-calculator@1.2.0` (and `1.2.1`) (`decimal`) fails with `RUNTIME_FAILED` because its `system-prompt/assemble` listener needs an upstream DSH 0.3 fix. Both were last fully verified against DSH 0.2.2-rc.5, and need upstream plugin releases for DSH 0.3. The probes used local scripted model responses. Only the named probes and markers were checked. Inspect the [original two entries](../examples/plugins.json), [upstream plugins](../examples/dsh-plugins.json) and [community extension](../examples/community-plugins.json) for exact parameters.
 
 The installation command invokes [npm install](https://docs.npmjs.com/cli/v11/commands/npm-install/) with exact versions, lifecycle scripts disabled and workspaces disabled. It updates the current npm package and lockfile using your configured registry. It verifies package resolution and writes `plugins.json` in the current directory. Repeating an install preserves matching entries and their existing configuration. It rejects conflicting IDs, tool names, versions and dependency ranges. A concurrent SDK install in the same directory is refused. If interrupted, confirm the process has exited before removing a stale `.dsh-app-install.lock`.
 
@@ -46,7 +46,7 @@ console.log(await createAgent({ plugins }).ready())
 
 ## Reuse an existing DSH profile
 
-The SDK can read the pinned calculator and clock bundles from an explicit `sdk-minimal` profile. This path leaves the profile unchanged. For a reproducible test use a separate DSH home with [the DSH CLI](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/docs/cli-help.md) and pnpm installed.
+The SDK can read the pinned calculator and clock bundles from an explicit `sdk-minimal` profile. This path leaves the profile unchanged. For a reproducible test use a separate DSH home with [the DSH CLI](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/docs/cli-help.md) and pnpm installed.
 
 ```sh
 export DSH_HOME="$PWD/.demo-dsh"

@@ -1,8 +1,8 @@
 # Start your application · 应用模板
 
-In a generated directory, install dependencies with `npm install --ignore-scripts` and run `npm start`. Use the matching command for the template you generated. The scripts run offline by default. Use a supported Node.js version (24.9+).
+In a generated directory, install dependencies with `npm install --ignore-scripts` and run `npm start`. Use the matching command for the template you generated. The scripts run offline by default. Use a supported Node.js version (`^24.22.3 || >=26.13.1` for the DSH 0.3 runtime, Node 25 unsupported; host mode supports Node.js 22+).
 
-在新生成的目录执行 `npm install --ignore-scripts`并运行 `npm start`。根据创建的模板选择下列命令。默认离线运行，Node.js 需为 24.9 或更高版本。
+在新生成的目录执行 `npm install --ignore-scripts`并运行 `npm start`。根据创建的模板选择下列命令。默认离线运行，Node.js 需为 `^24.22.3 || >=26.13.1`（DSH 0.3 引擎范围；宿主模式支持 Node.js 22+）。
 
 | Template | Command | Behavior |
 | --- | --- | --- |

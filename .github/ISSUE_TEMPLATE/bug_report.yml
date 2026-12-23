@@ -38,8 +38,8 @@ body:
     id: environment
     attributes:
       label: Environment (Node.js, OS, Database)
-      description: Node.js version (requires >= 24.9.0), OS, and optional PostgreSQL / client runtime versions.
-      placeholder: "Node.js v24.10.1, macOS 15 / Ubuntu 24.04, PostgreSQL 16.16 + pgvector 1.0.0"
+      description: Node.js version (host/core requires >= 22; the DSH-backed runtime needs ^24.22.3 || >=26.13.1), OS, and optional PostgreSQL / client runtime versions.
+      placeholder: "Node.js v24.24.0 for DSH runtime (or v22.x host-only), macOS 15 / Ubuntu 24.04, PostgreSQL 16.16 + pgvector 1.0.0"
     validations:
       required: true
   - type: textarea

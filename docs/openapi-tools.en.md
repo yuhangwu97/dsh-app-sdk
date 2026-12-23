@@ -2,7 +2,7 @@
 
 Select operations from a reviewed OpenAPI 3.0.x or 3.1.x document at server startup. The generator returns `BusinessTool[]` in the order of `include`. GET tools work with `createApp` or `createAgent`. POST tools require explicit write policies and a [composed application](composed-app.en.md) with approvals.
 
-Build the `main` checkout with Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) using the [source build instructions](composed-app.en.md). The [read example](../examples/openapi-tools.mjs) and [refund example](../examples/openapi-approval.mjs) start temporary loopback services and need no provider key.
+Build the `main` checkout with Node.js `^24.22.3 || >=26.13.1` (DSH-backed runtime used here; core/host-only use supports Node.js 22+) using the [source build instructions](composed-app.en.md). The [read example](../examples/openapi-tools.mjs) and [refund example](../examples/openapi-approval.mjs) start temporary loopback services and need no provider key.
 
 ```sh
 node examples/openapi-tools.mjs
@@ -13,7 +13,7 @@ node examples/openapi-approval.mjs lost-reply
 
 ## OpenAPI setup wizard
 
-Use Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) at the root of a [`main` checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/main). Inspect the [order API](../examples/openapi-wizard/orders.json), generate a module and run the [loopback example](../examples/openapi-wizard/demo.mjs) without a model key.
+Use Node.js `^24.22.3 || >=26.13.1` (DSH-backed runtime used here; core/host-only use supports Node.js 22+) at the root of a [`main` checkout](https://github.com/yuhangwu97/dsh-app-sdk/tree/main). Inspect the [order API](../examples/openapi-wizard/orders.json), generate a module and run the [loopback example](../examples/openapi-wizard/demo.mjs) without a model key.
 
 ```sh
 npm ci --ignore-scripts

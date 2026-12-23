@@ -1,6 +1,6 @@
 # Use DSH plugins in any application
 
-[中文说明](#中文说明) · [Start from a general agent](../examples/templates/general.mjs) · [Upstream SDK](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/packages/sdk/client/README.md)
+[中文说明](#中文说明) · [Start from a general agent](../examples/templates/general.mjs) · [Upstream SDK](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/packages/sdk/client/README.md)
 
 Start in a project with [the SDK installed](distribution.md). Decide how the application will use each extension.
 
@@ -33,13 +33,19 @@ const agent = createAgent({ extensions: './dsh.extensions.json', model: 'deepsee
 
 `add plugin` writes the reviewed pin to `plugins.json`, which `dsh.extensions.json` references through `manifests` (or list `plugins` directly). `add skill` stores a local Skill path; `add mcp` connects, probes the server's tools and records an entry with `allow: { tenants: ["local"] }`. Relative paths resolve from the config file directory; unknown keys and versions other than `1` are rejected, and JSON cannot express `tools` functions or custom grants. `--tools` for `add mcp` matches remote tool names; local tool names are derived from them. See [Load DSH extensions](app-extensions.en.md#dshextensionsjson), [MCP](mcp.md#add-an-mcp-server-from-the-cli) and [Migrating from 0.12 to 1.0](migration-0.12-to-1.0.md).
 
+## DSH versions and compatibility matrix
+
+DSH `0.3.0-rc.4` requires Node.js `^24.22.3 || >=26.13.1` for the DSH-backed runtime (Node 25 is unsupported; Node 22+ remains supported for core/host-only use). The SDK pins its eight optional `@deepseek-ai/*` DSH packages (client, tools, model adapter, market index, boot, credentials, web tools) at **`0.3.0-rc.4`** (npm `latest` and `next` at the time of this upgrade); the lockfile resolves `@deepseek-ai/dsh`, the DSH runtime/UI packages and `dsh-sdk-minimal` in the same `0.3.0-rc.4` line. `dsh-app doctor` and plugin reports print the resolved client/runtime versions. Official example plugins in [examples/dsh-plugins.json](../examples/dsh-plugins.json) (`@deepseek-ai/dsh-tool-todo`, `@deepseek-ai/dsh-time-context`) and the [plugin-kit demo reports](../examples/plugin-kit/) use the same `0.3.0-rc.4` release.
+
+`.github/workflows/dsh-matrix.yml` runs nightly (03:17 UTC) and on `workflow_dispatch` with four jobs: `dsh-pinned` runs doctor and the DSH-facing tests against the pinned `0.3.0-rc.4` lockfile; `dsh-next` installs the `next` dist-tag in an isolated prefix (currently the same `0.3.0-rc.4`, report-only and tracked in one issue); `no-dsh` tests the core/host path without the optional DSH packages; and `node22` type-checks on Node.js 22, records the doctor warning while DSH is installed, then verifies the no-DSH path. See [CHANGELOG](../CHANGELOG.md).
+
 ## From a package to a running agent
 
 Inspect **only trusted code**. Inspection starts a DSH process with the selected module and a local scripted model. The SDK never asks to run a tool during inspection. Module initialization can still access files and the network. It is not sandboxed.
 
 ```sh
-npm install --ignore-scripts --save-exact @deepseek-ai/dsh-tool-todo@0.2.2-rc.5
-printf '%s\n' '{"version":"0.2.2-rc.5","config":{"allowParallelInProgress":false}}' > todo-options.json
+npm install --ignore-scripts --save-exact @deepseek-ai/dsh-tool-todo@0.3.0-rc.4
+printf '%s\n' '{"version":"0.3.0-rc.4","config":{"allowParallelInProgress":false}}' > todo-options.json
 npx --no-install dsh-app plugins inspect @deepseek-ai/dsh-tool-todo --options todo-options.json --json
 ```
 
@@ -51,7 +57,7 @@ import { scripted } from '@yuhangwu97/dsh-app-sdk/testing'
 
 const todo = await loadDshPlugin('@deepseek-ai/dsh-tool-todo', {
   from: import.meta.url,
-  version: '0.2.2-rc.5',
+  version: '0.3.0-rc.4',
   config: { allowParallelInProgress: false },
   tools: ['todo_write'],
 })
@@ -89,7 +95,7 @@ For plugin authors and CI, the separate [`@yuhangwu97/dsh-app-plugin-kit`](plugi
 
 ## Native client
 
-`@yuhangwu97/dsh-app-sdk/native` re-exports the project's pinned upstream `@deepseek-ai/dsh-sdk-client`. It gives a trusted host access to the upstream session and protocol APIs. The following example starts an SDK-compatible profile and closes it after the handshake.
+`@yuhangwu97/dsh-app-sdk/native` re-exports the project's pinned upstream `@deepseek-ai/dsh-sdk-client` (`0.3.0-rc.4`). It gives a trusted host access to the upstream session and protocol APIs. The following example starts an SDK-compatible profile and closes it after the handshake.
 
 ```js
 import { DeepSeekHarness } from '@yuhangwu97/dsh-app-sdk/native'
@@ -113,7 +119,7 @@ Choose a dedicated worker, directory and minimal environment. Use the [upstream 
 在[已安装 SDK](distribution.md#中文说明) 的项目里，按用途选择入口。
 
 1. **直接用现成插件**。运行 `npx --no-install dsh-app plugins install calculator clock`，通过 `loadPlugins('./plugins.json')` 加载[内置目录](plugin-catalog.md)的固定版本。
-2. **接入目录外的开源插件**。按文首示例安装官方任务清单插件，运行 `plugins inspect` 确认模型能看到 `todo_write`。缺少 `allowParallelInProgress` 时，插件可能启动却没有注册工具。将审查过的配置和工具名写入 `loadDshPlugin`。运行 `todo.mjs` 可真实调用一次工具，退出后示例清单随进程销毁。
+2. **接入目录外的开源插件**。按文首示例安装官方任务清单插件（`0.3.0-rc.4`），运行 `plugins inspect` 确认模型能看到 `todo_write`。缺少 `allowParallelInProgress` 时，插件可能启动却没有注册工具。将审查过的配置和工具名写入 `loadDshPlugin`。运行 `todo.mjs` 可真实调用一次工具，退出后示例清单随进程销毁。
 3. **开发本地插件**。按上面的命令创建工单插件，检查目录，执行清单中的样例调用。也可以直接传入编译后的 `./custom/index.mjs` 或本地文件 URL。直接指定文件只加载该入口，不解析包版本或补丁。
 4. **沿用 DSH 原生工程**。多入口组合包、自定义服务、复杂补丁和会话管理使用 [原生客户端](#native-client)。入口从同一版本的上游 SDK 直接导出。宿主需单独管理进程、凭证、目录、网络和租户边界，应用网关的鉴权和配额不会自动生效。
 

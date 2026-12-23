@@ -1,6 +1,6 @@
 # 页面刷新后继续查看后台任务
 
-服务端安装 [SDK v0.12.0](quickstart.zh-CN.md)，前端可使用同版的[独立客户端](light-client.md)或完整 SDK 的 `/client` 入口。用 Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）在 [`main` 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/main) 根目录启动[本地服务](../examples/task-ui/server.mjs)。
+服务端安装 [SDK v0.12.0](quickstart.zh-CN.md)，前端可使用同版的[独立客户端](light-client.md)或完整 SDK 的 `/client` 入口。用 Node.js `^24.22.3 || >=26.13.1`（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）在 [`main` 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/main) 根目录启动[本地服务](../examples/task-ui/server.mjs)。
 
 ```sh
 npm ci --ignore-scripts

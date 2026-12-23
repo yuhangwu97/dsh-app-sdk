@@ -4,7 +4,7 @@ Use the [v0.8.0 refund example](https://github.com/yuhangwu97/dsh-app-sdk/tree/v
 
 ## Run locally
 
-From the repository root with Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+), run the following commands. This loopback demo runs DeepSeek Harness with a scripted model, synthetic identities, orders and a simulated ledger. It requires no API key and moves no money. Use fictional data only.
+From the repository root with Node.js `^24.22.3 || >=26.13.1` (DSH-backed runtime used here; core/host-only use supports Node.js 22+), run the following commands. This loopback demo runs DeepSeek Harness with a scripted model, synthetic identities, orders and a simulated ledger. It requires no API key and moves no money. Use fictional data only.
 
 ```sh
 npm ci --ignore-scripts
@@ -73,8 +73,8 @@ const { turns } = await client.conversations.read(chatProps.thread)
 
 | Custom UI method | Contract |
 | --- | --- |
-| `send(thread, input, { turnId })` | Omit the ID to generate it. Reuse the ID and input on transport retries. One active turn per thread |
-| `answer(thread, turnId, answers, { questionId })` | Use the current `turn.question.id`. Stale or repeated answers return 409. Unknown fields and invalid choices return 400 |
+| `send(thread, input, { turnId })` | Omit the ID to generate it. Reuse the ID and input on transport retries. One active turn per thread. The acknowledgement re-reads the current stored row and may return `running`; keep polling with `read(thread)` |
+| `answer(thread, turnId, answers, { questionId })` | Use the current `turn.question.id`. Stale or repeated answers return 409. Unknown fields and invalid choices return 400. The acknowledgement and per-turn `authorize` see the complete current turn |
 | `cancel(thread, turnId)` | Request cancellation of eligible work. Closing the tab does not cancel the task. Cancellation cannot undo an approval or a committed write |
 | `review(thread, turnId, decision, { owner })` | A separate reviewer client sends `approve`, `reject` or `reconcile`. The server resolves the original approval and checks both the conversation and the tool policies. Review responses omit customer history |
 | `read(thread)` | The applicant reads the original thread. Supply `conversations.receipt` for synchronous approvals or `tasks.readResult` for background receipts |

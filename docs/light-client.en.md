@@ -36,6 +36,10 @@ Use a browser with Fetch, Streams and `AbortSignal.any`. Node.js clients need an
 
 Existing applications can keep the full SDK. If migrating, use one import source throughout the consumer so `instanceof ClientError` refers to the right class.
 
+## Stream protocol
+
+Non-composed calls (`run`, `chat`, `team`, `search`, `ask`, `sync`) use the same strict SSE contract as the browser/JS client. The stream opens with a `status` event whose JSON is `{"status":"processing"}`; optional `heartbeat` events must carry `{}`; exactly one terminal `response` (or an `error` after processing) is allowed. After `response` only comments or blank lines may appear until a clean EOF. Extra frames, stray or unknown fields, duplicate `event`/`data` fields, data without an event, a wrong first status, a heartbeat with fields, or an unterminated tail fail with `INVALID_RESPONSE`; EOF before the terminal frame fails with `INCOMPLETE_STREAM`. A terminal `error` resolves immediately with its allowlisted code without draining the tail. `progress` events are composed-app only; abort, timeout, size-limit and privacy behaviour are unchanged. Go and Python previously returned on the first `response` frame without validating processing or the tail; upgrade both gateway and client together.
+
 ## Restore a conversation
 
 Enable `conversations` on a preset gateway. Use the `client` above to retrieve an authorized thread for the current user.

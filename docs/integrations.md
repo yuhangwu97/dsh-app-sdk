@@ -14,7 +14,7 @@ A support rep asks how many days remain for a return. The order belongs in the o
 
 ## Reproduce the scenario
 
-From this repository with Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) installed, run the following commands. No external model, knowledge base or MCP credentials are needed.
+From this repository with Node.js `^24.22.3 || >=26.13.1` (DSH-backed runtime used here; core/host-only use supports Node.js 22+) installed, run the following commands. No external model, knowledge base or MCP credentials are needed.
 
 ```sh
 npm ci --ignore-scripts --no-audit --no-fund

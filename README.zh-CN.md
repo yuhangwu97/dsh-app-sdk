@@ -41,11 +41,11 @@ npm run build          # = build:core + build:studio + build:plugin-kit + build:
 # 只用核心时：npm run build:core
 ```
 
-**Node.js 要求：** 所有包在**核心/宿主模式（不启动 DSH 运行时）**下支持 **Node.js 22+**；**DSH 支持的运行时**——`scripted` / DeepSeek / OpenAI 模型、DSH 插件，以及 `dsh-plugin test`/`report`——需要 **Node.js 24.9+**（推荐）。在 Node.js 22 上，npm 会以 `EBADENGINE` 跳过可选的 DSH 依赖；`dsh-app doctor` 在缺少可选 DSH 时仍可运行（`dshInstalled: false`、`client: null`、`runtime: null`、`profile: 'host'`、`warnings`），并报告 `nodeMinimum`（`>=22`）、`dshNodeMinimum`（`>=24.9.0`）、`nodeSupportsDsh` 与 `warnings`。`dsh-plugin badge`/`matrix` 仅读取 JSON 报告，在 Node.js 22+ 即可运行。
+**Node.js 要求：** 所有包在**核心/宿主模式（不启动 DSH 运行时）**下支持 **Node.js 22+**；**DSH 支持的运行时**——`scripted` / DeepSeek / OpenAI 模型、DSH 插件，以及 `dsh-plugin test`/`report`——需要 **Node.js `^24.22.3 || >=26.13.1`**（推荐）。在 DSH 0.3 引擎范围之外的 Node 版本（Node 22、Node 24 低于 24.22.3、Node 25）上，npm 会以 `EBADENGINE` 跳过可选的 DSH 依赖；`dsh-app doctor` 在缺少可选 DSH 时仍可运行（`dshInstalled: false`、`client: null`、`runtime: null`、`profile: 'host'`、`warnings`），并报告 `nodeMinimum`（`>=22`）、`dshNodeMinimum`（`^24.22.3 || >=26.13.1`）、`nodeSupportsDsh` 与 `warnings`。`dsh-plugin badge`/`matrix` 仅读取 JSON 报告，在 Node.js 22+ 即可运行。DSH 0.3 的引擎范围为 `^24.22.3 || >=26.13.1`（Node 25 不支持）。可选的 `@deepseek-ai/*` DSH 依赖固定为 `0.3.0-rc.4`（本次升级时 npm `latest`/`next` 均为该版本）。
 
 ## 快速开始
 
-> 下面的安装示例固定使用 `0.12.0`。核心 SDK 来自 npm，Studio、plugin-kit 和独立客户端暂从 GitHub Release 安装。运行 DSH 支持的演示需要 **Node.js 24.9+**（核心 SDK 本身支持 Node.js 22+）。
+> 下面的安装示例固定使用 `0.12.0`。核心 SDK 来自 npm，Studio、plugin-kit 和独立客户端暂从 GitHub Release 安装。运行 DSH 支持的演示需要 **Node.js `^24.22.3 || >=26.13.1`**（核心 SDK 本身支持 Node.js 22+）。
 
 ### 1. 运行采购审批演示（npm 0.12.0）
 
@@ -341,9 +341,9 @@ dsh-plugin --help
 - `report`：默认输出格式化 JSON，`--json` 输出紧凑 JSON，`--markdown` 输出 Markdown（二者互斥）；`--output` 原子写入文件而不打印；报告不 ok 时退出码 `1`。
 - `badge`：由报告生成确定性 shields 风格 SVG（左侧 `--label`，默认 `dsh-app-sdk`；右侧 `verified` 绿色或 `not verified` 红色；XML 转义；无脚本/外部资源）。
 - `matrix`：把一份或多份 `schemaVersion: 1` 报告渲染为自包含静态 HTML（行 = 插件 `package@version` + id，列 = `SDK <sdk> · DSH <client>` 或 `client / runtime`，单元格为 PASS/FAIL、失败码与工具/上下文计数；仅内联 CSS、无脚本/链接/外部资源，全部转义、顺序确定；`--dir` 读取目录下所有 `schemaVersion: 1` 报告 JSON 并跳过其他 JSON）。
-- 报告（`schemaVersion: 1`）顶层含 `sdk`、`node`、`platform`、`arch`、`client`、`runtime`、`nodeMinimum`（`>=22`）、`dshNodeMinimum`（`>=24.9.0`）、`nodeSupportsDsh`、可选 `warnings`、`profile: 'sdk-minimal'`、`ok`、`plugins[]`（`index`、`id`、`package`、`version`、`ok`、`code`、`toolCount?`、`verifiedTools?`、`contextChecks?`；非法条目为 `{ index, ok: false, code: 'INVALID_MANIFEST' }`）与 `combined`（非法条目导致 `SKIPPED_INVALID_MANIFEST`）；常见码：`PASS`、`INVALID_MANIFEST`、`SKIPPED_INVALID_MANIFEST`、`INVALID_INPUT`、`PLUGIN_CAPABILITY_MISSING`、`UNEXPECTED_TOOL`、`MISSING_RECEIPT`、`CHECK_FAILED`。错误以单行 JSON 输出到 stderr，退出码 `0`/`1`。
+- 报告（`schemaVersion: 1`）顶层含 `sdk`、`node`、`platform`、`arch`、`client`、`runtime`、`nodeMinimum`（`>=22`）、`dshNodeMinimum`（`^24.22.3 || >=26.13.1`）、`nodeSupportsDsh`、可选 `warnings`、`profile: 'sdk-minimal'`、`ok`、`plugins[]`（`index`、`id`、`package`、`version`、`ok`、`code`、`toolCount?`、`verifiedTools?`、`contextChecks?`；非法条目为 `{ index, ok: false, code: 'INVALID_MANIFEST' }`）与 `combined`（非法条目导致 `SKIPPED_INVALID_MANIFEST`）；常见码：`PASS`、`INVALID_MANIFEST`、`SKIPPED_INVALID_MANIFEST`、`INVALID_INPUT`、`PLUGIN_CAPABILITY_MISSING`、`UNEXPECTED_TOOL`、`MISSING_RECEIPT`、`CHECK_FAILED`。错误以单行 JSON 输出到 stderr，退出码 `0`/`1`。
 - **与核心 `dsh-app plugins verify|report` 的区别**：同一引擎、同一报告 schema，核心命令继续保留且输出不变；plugin-kit 额外提供原子 `--report`/`--output` 文件、`badge`、`matrix` 与 `runTests`/`makeReport`/`renderBadgeSvg`/`renderMatrixHtml` 编程 API。`dsh-app plugins verify|report` 适合应用项目内校验插件；`dsh-plugin` 适合插件仓库与 CI 产物。
-- **Node 与信任边界**：`badge`/`matrix` 仅读报告 JSON（Node.js 22+）；`test`/`report` 启动 DSH 子进程（Node.js 24.9+ 与已安装的可选 DSH 包）。校验会在 DSH 子进程中执行第三方插件代码，**不是沙箱或安全认证**：先审核插件源码与清单，在容器或隔离 CI 中运行，不提供生产密钥，并假定插件可访问其子进程可触及的文件与网络。
+- **Node 与信任边界**：`badge`/`matrix` 仅读报告 JSON（Node.js 22+）；`test`/`report` 启动 DSH 子进程（Node.js `^24.22.3 || >=26.13.1` 与已安装的可选 DSH 包）。校验会在 DSH 子进程中执行第三方插件代码，**不是沙箱或安全认证**：先审核插件源码与清单，在容器或隔离 CI 中运行，不提供生产密钥，并假定插件可访问其子进程可触及的文件与网络。
 - **演示**：`examples/plugin-kit/calculator.json`（`dsh-plugin-calculator@0.2.1`，`evaluate_expression` 探针 `17*23` → `17*23 = 391`）与 `clock.json`（`dsh-message-datetime@0.1.3`，仅上下文）及生成的 `reports/*.json`、`badges/*.svg`、`matrix.html`；再生命令见 [examples/plugin-kit](examples/plugin-kit/README.md)。
 
 完整 CLI/报告 schema/CI 片段/安全说明见 [plugin-kit 指南](docs/plugin-kit.md)。核心侧的插件兼容性与清单格式见 [插件兼容性报告](docs/plugin-compatibility.zh-CN.md)、[插件 API](docs/plugin-api.zh-CN.md)、[内置插件](docs/plugin-catalog.md)、[开发插件](docs/plugin-development.md#中文说明)；核心 CLI 的 `dsh-app plugins verify|report` 仍可用于应用内校验。

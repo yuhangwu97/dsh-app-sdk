@@ -4,7 +4,7 @@
 
 ## 本地运行
 
-在仓库根目录使用 Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）。示例仅监听本机，使用脚本模型驱动 DeepSeek Harness，订单、身份和退款均为模拟数据。无需密钥，不会发生资金变动。请勿输入真实资料。
+在仓库根目录使用 Node.js `^24.22.3 || >=26.13.1`（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）。示例仅监听本机，使用脚本模型驱动 DeepSeek Harness，订单、身份和退款均为模拟数据。无需密钥，不会发生资金变动。请勿输入真实资料。
 
 ```sh
 npm ci --ignore-scripts
@@ -73,8 +73,8 @@ const { turns } = await client.conversations.read(chatProps.thread)
 
 | 自定义界面调用 | 约束 |
 | --- | --- |
-| `send(thread, input, { turnId })` | 可省略编号自动生成。网络重试复用同一编号和输入。一个会话同时只处理一轮 |
-| `answer(thread, turnId, answers, { questionId })` | 使用当前 `turn.question.id`。旧问题或重复提交返回 409，额外字段和无效选项返回 400 |
+| `send(thread, input, { turnId })` | 可省略编号自动生成。网络重试复用同一编号和输入。一个会话同时只处理一轮。确认会重新读取当前存储轮次，可能返回 `running`，继续用 `read(thread)` 轮询 |
+| `answer(thread, turnId, answers, { questionId })` | 使用当前 `turn.question.id`。旧问题或重复提交返回 409，额外字段和无效选项返回 400。确认与逐轮授权看到完整当前轮次 |
 | `cancel(thread, turnId)` | 请求取消允许停止的工作。关闭网页不会自动取消任务，已提交的审批和写入不能靠取消撤销 |
 | `review(thread, turnId, decision, { owner })` | 主管使用自己的客户端提交 `approve`、`reject` 或 `reconcile`。服务端从原轮次查找审批，双重检查会话与工具审批权限。响应不包含申请人的对话 |
 | `read(thread)` | 申请人重读原会话。同步审批可配置 `conversations.receipt`，后台任务用 `tasks.readResult` 取业务回执 |

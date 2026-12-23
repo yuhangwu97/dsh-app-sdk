@@ -6,7 +6,7 @@
 
 This two-tenant reference stack runs the SDK over HTTP, backed by PostgreSQL 16 and pgvector. It serves Markdown ingestion and text retrieval without an API key. No model, embedding provider, plugin execution or remote service is enabled. Start from the unzipped project root or a checkout.
 
-**Requirements** • Linux or macOS, Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+), local Docker Engine 28+ with Linux containers and Compose v2.24+. Keep loopback ports 18787 and 18788 free or export `DSH_ALPHA_PORT` and `DSH_BETA_PORT` before initialization. The first build needs access to the Node and pgvector base images and the npm registry. The host does not need npm dependencies.
+**Requirements** • Linux or macOS, Node.js `^24.22.3 || >=26.13.1` (DSH-backed runtime used here; core/host-only use supports Node.js 22+), local Docker Engine 28+ with Linux containers and Compose v2.24+. Keep loopback ports 18787 and 18788 free or export `DSH_ALPHA_PORT` and `DSH_BETA_PORT` before initialization. The first build needs access to the Node and pgvector base images and the npm registry. The host does not need npm dependencies.
 
 ```sh
 node deploy/private/manage.mjs init
@@ -135,7 +135,7 @@ The [worker](../deploy/tenant/server.mjs) expects one fixed TENANT and two diffe
 
 ### 私有化部署
 
-在解压后的项目根目录或源码仓库运行。需要 Linux 或 macOS、Node.js 24.9 以上（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）、本机 Docker Engine 28 以上（Linux 容器）及 Compose v2.24 以上。首次构建需要访问 Node、pgvector 基础镜像和 npm 仓库，宿主机无需安装项目依赖。默认监听 `127.0.0.1` 的 18787、18788 端口。需要改端口时，在初始化前设置 `DSH_ALPHA_PORT`、`DSH_BETA_PORT`。
+在解压后的项目根目录或源码仓库运行。需要 Linux 或 macOS、Node.js `^24.22.3 || >=26.13.1`（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）、本机 Docker Engine 28 以上（Linux 容器）及 Compose v2.24 以上。首次构建需要访问 Node、pgvector 基础镜像和 npm 仓库，宿主机无需安装项目依赖。默认监听 `127.0.0.1` 的 18787、18788 端口。需要改端口时，在初始化前设置 `DSH_ALPHA_PORT`、`DSH_BETA_PORT`。
 
 ```sh
 node deploy/private/manage.mjs init
