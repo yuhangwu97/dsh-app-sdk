@@ -14,6 +14,9 @@ const descriptions: Record<string, string> = {
   clock: 'Turn timestamp and timezone context · 每轮对话的时间和时区',
   todo: 'Update a task list for this run · 当前会话的任务清单和进度',
   'time-context': 'DSH time and elapsed time context · 时间上下文和间隔',
+  'tool-jobs': 'Background jobs: list, read output and cancel · 后台任务：列表、输出与取消',
+  timeline: 'Task trees, progress and timed reports · 任务树、进度与定时报告',
+  'tool-present': 'Present existing files as deliverables · 将已有文件作为交付物呈现',
 }
 
 // Only import manifests shipped alongside the SDK. Never search npm or load plugin code here.

@@ -243,6 +243,74 @@ function assertStrictKeysInNode(value: unknown, node: CompiledParamNode, toolNam
   }
 }
 
+/**
+ * Compile a closed JSON Schema object (for example the schema published by a DSH
+ * plugin tool) into the SDK's bounded tool parameter map. Unsupported shapes fail
+ * closed with INVALID_INPUT so callers can omit the tool instead of advertising an
+ * unvalidated schema.
+ */
+export function compileJsonObjectParameters(schema: unknown): Record<string, unknown> {
+  if (!isPlainRecord(schema)) throw new AppError('INVALID_INPUT', 'Unsupported tool parameter schema')
+  return compilePropertyMap(schema, '', 0, { totalKeys: 0, seen: new Set() })
+}
+
+function validateCompiledNode(value: unknown, node: CompiledParamNode, toolName: string) {
+  if (node.type === 'object') {
+    if (!isPlainRecord(value)) throw new AppError('INVALID_INPUT', toolName)
+    const properties = node.properties ?? {}
+    for (const key of Object.keys(value))
+      if (!Object.hasOwn(properties, key)) throw new AppError('INVALID_INPUT', toolName)
+    for (const [key, child] of Object.entries(properties)) {
+      if (!Object.hasOwn(value, key)) {
+        if (child.required) throw new AppError('INVALID_INPUT', toolName)
+        continue
+      }
+      validateCompiledNode(value[key], child, toolName)
+    }
+    return
+  }
+  if (node.type === 'array') {
+    if (!Array.isArray(value) || !node.items) throw new AppError('INVALID_INPUT', toolName)
+    for (const entry of value) validateCompiledNode(entry, node.items, toolName)
+    return
+  }
+  if (!scalarMatches(node.type, value)) throw new AppError('INVALID_INPUT', toolName)
+  if (
+    node.enum &&
+    !node.enum.some(entry => scalarMatches(node.type, entry) &&
+      (typeof entry === 'number' ? Object.is(entry, value) : entry === value))
+  )
+    throw new AppError('INVALID_INPUT', toolName)
+  if (
+    node.const !== undefined &&
+    !(typeof node.const === 'number' ? Object.is(node.const, value) : node.const === value)
+  )
+    throw new AppError('INVALID_INPUT', toolName)
+}
+
+/**
+ * Validate JSON arguments against a map compiled by compileJsonObjectParameters.
+ * Unknown keys, missing required keys, wrong scalar/array/object shapes and enum or
+ * const mismatches all fail with INVALID_INPUT.
+ */
+export function validateJsonObjectArguments(
+  parameters: Record<string, unknown>,
+  args: unknown,
+  toolName: string,
+): void {
+  if (!isPlainRecord(args)) throw new AppError('INVALID_INPUT', toolName)
+  const map = parameters as Record<string, CompiledParamNode>
+  for (const key of Object.keys(args))
+    if (!Object.hasOwn(map, key)) throw new AppError('INVALID_INPUT', toolName)
+  for (const [key, node] of Object.entries(map)) {
+    if (!Object.hasOwn(args, key)) {
+      if (node.required) throw new AppError('INVALID_INPUT', toolName)
+      continue
+    }
+    validateCompiledNode(args[key], node, toolName)
+  }
+}
+
 type Description<I extends z.ZodObject, O extends z.ZodType> = {
   name: string
   description: string

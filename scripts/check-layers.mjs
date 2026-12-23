@@ -41,6 +41,7 @@ const PROMISE_METHODS = new Set(['then', 'catch', 'finally'])
  *   L2c: src/connectors/**     (no cross-pillar L2 imports)
  *   L3a: src/governance/**     (never imports gateway/**)
  *   L3b: src/gateway/**        (one-way gateway -> governance)
+ *   L3c: src/capabilities/**   (native packs + DSH plugin adoption; no gateway/tooling imports)
  *   L4:  src/tooling/**
  *
  * Root entrypoints (ONLY 4 files allowed directly under src/):
@@ -103,6 +104,11 @@ export const DEFAULT_LAYER_CONFIG = {
         'gateway',
       ],
     },
+    capabilities: {
+      level: 3,
+      label: 'L3:capabilities',
+      allowed: ['contracts', 'runtime', 'connectors', 'capabilities'],
+    },
     tooling: {
       level: 4,
       label: 'L4:tooling',
@@ -115,6 +121,7 @@ export const DEFAULT_LAYER_CONFIG = {
         'governance',
         'gateway',
         'tooling',
+        'capabilities',
       ],
     },
   },
