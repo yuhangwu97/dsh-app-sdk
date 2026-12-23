@@ -267,7 +267,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Console-Tenant: shop" \
 
 ## Official DSH presets
 
-The official preset manifest is `examples/dsh-plugins.json` (all entries `@deepseek-ai/*` pinned at `0.3.0-rc.4`); catalog entries are searchable with `dsh-app plugins search <id|tool>` / `dsh-app plugins install <id>` and verifiable with `dsh-app plugins verify examples/dsh-plugins.json` or `dsh-plugin test`. Verify entries before enabling them, and enable their tools per tenant/app with `dsh-app capabilities enable <tool...>`.
+The official preset manifest is `examples/dsh-plugins.json` (all entries `@deepseek-ai/*` pinned at `0.3.0-rc.4`; **four manifest-verified presets** — `todo`, `time-context`, `tool-jobs`, `timeline`); catalog entries are searchable with `dsh-app plugins search <id|tool>` / `dsh-app plugins install <id>` and verifiable with `dsh-app plugins verify examples/dsh-plugins.json` or `dsh-plugin test`. `dsh-app plugins verify examples/dsh-plugins.json` passes for all four manifest presets. `tool-present` is docs-only because its probe presents a host path (`/usr/bin/env`) and is platform-dependent. Verify entries before enabling them, and enable their tools per tenant/app with `dsh-app capabilities enable <tool...>`.
 
 Manifest-verified presets (with probes/context markers; installed via `dsh-app plugins install <id>` or `@deepseek-ai/<pkg>@0.3.0-rc.4 --trust`):
 
@@ -277,7 +277,6 @@ Manifest-verified presets (with probes/context markers; installed via `dsh-app p
 | `time-context` | `@deepseek-ai/dsh-time-context` | (context only) | `contextIncludes: "Time sampled while preparing turn"`; `timeZone: UTC` |
 | `tool-jobs` | `@deepseek-ai/dsh-tool-jobs` | `job_output`, `job_list`, `job_kill` | probe `job_list` → `(no background jobs)` |
 | `timeline` | `@deepseek-ai/dsh-timeline` | `timeline_tree`, `timeline_tasks`, `timeline_pull`, `timeline_read`, `timeline_reply` | probe `timeline_pull`; `config.allowTodo: true` so it composes with `todo` |
-| `tool-present` | `@deepseek-ai/dsh-tool-present` | `present` | probe `present` → `Presented /usr/bin/env` |
 
 Docs-only official presets (install commands; not manifest entries in `examples/dsh-plugins.json` — install the pinned package with `dsh-app plugins install @deepseek-ai/<pkg>@0.3.0-rc.4 --trust` (or `--dry-run` first), then enable their tools as above):
 
@@ -293,10 +292,11 @@ Docs-only official presets (install commands; not manifest entries in `examples/
 | session-search | `@deepseek-ai/dsh-experimental-session-search` | Earlier-session search |
 | auto-review | `@deepseek-ai/dsh-experimental-auto-review` | LLM per-tool authorization review |
 | token-meter | `@deepseek-ai/dsh-token-meter` | Token metering/usage |
+| tool-present | `@deepseek-ai/dsh-tool-present` | Official `present` tool; the probe presents a host path (`/usr/bin/env`), so it is platform-dependent — install with `dsh-app plugins install @deepseek-ai/dsh-tool-present@0.3.0-rc.4` and verify on your platform before use |
 
 - **Official web presets are preferred when the DSH runtime is present**; the native `web` pack is the host-mode/enterprise-controlled fallback. `tool-web`, `web-fetch-http` and the other docs-only packages are intentionally not in the manifest presets until verified with plugin-kit/DSH matrix; track them via install commands and docs.
 - **Excluded from app-runtime presets:** `dsh-tool-fs`/`dsh-tool-fs-search`, `dsh-tool-bash`, `dsh-tool-pwsh`/`dsh-pwsh-sandbox`, `dsh-tool-terminal`, `cordis*`, `worktree*` and `office-frame*` packages. The SDK's DSH child deliberately disables OS tools; host-owned tools and explicit DSH web/desktop setups remain the supported path. Do not add these families to app-runtime presets.
-- `timeline` hides `todo_write` by default; its `config.allowTodo: true` keeps it composable with the `todo` preset. Start with the manifest presets (`todo`, `time-context`, `tool-jobs`, `timeline`, `tool-present`) and add docs-only presets after review.
+- `timeline` hides `todo_write` by default; its `config.allowTodo: true` keeps it composable with the `todo` preset. Start with the four manifest presets (`todo`, `time-context`, `tool-jobs`, `timeline`) and add docs-only presets after review; `tool-present` is docs-only because its probe presents a host path and is platform-dependent (verify it on your platform).
 - **Official connectors** (Feishu, WeCom, DingTalk, Tencent Meeting, Notion, Tencent Docs, Linear) are DSH-runtime bundles; in P1/P2 they stay docs/install helpers (the `dsh-app connectors install` SDK wrapper is a P2 decision) — use `dsh-app plugins install <package>@<version> --trust` / the official DSH bundle docs and keep credentials host-owned. The native `notify` pack is the host-mode outbound adapter, not a connector bridge.
 - Skills use the existing skill loader/`dsh-app add skill`/`.dsh/skills`; do not bundle third-party skills as presets.
 

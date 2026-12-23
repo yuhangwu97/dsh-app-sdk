@@ -267,7 +267,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Console-Tenant: shop" \
 
 ## 官方 DSH 预设
 
-官方预设清单是 `examples/dsh-plugins.json`（所有条目为 `@deepseek-ai/*`，固定 `0.3.0-rc.4`）；目录条目可用 `dsh-app plugins search <id|tool>` / `dsh-app plugins install <id>` 检索，并用 `dsh-app plugins verify examples/dsh-plugins.json` 或 `dsh-plugin test` 校验。启用前请先校验条目，并通过 `dsh-app capabilities enable <tool...>` 为租户/应用启用工具。
+官方预设清单是 `examples/dsh-plugins.json`（所有条目为 `@deepseek-ai/*`，固定 `0.3.0-rc.4`；**4 个经清单验证的预设**——`todo`、`time-context`、`tool-jobs`、`timeline`）；目录条目可用 `dsh-app plugins search <id|tool>` / `dsh-app plugins install <id>` 检索，并用 `dsh-app plugins verify examples/dsh-plugins.json` 或 `dsh-plugin test` 校验。`dsh-app plugins verify examples/dsh-plugins.json` 对 4 个清单预设全部通过。`tool-present` 为仅文档预设，因为其探针呈现主机路径（`/usr/bin/env`），依赖平台。启用前请先校验条目，并通过 `dsh-app capabilities enable <tool...>` 为租户/应用启用工具。
 
 经清单验证的预设（带探针/上下文标记；用 `dsh-app plugins install <id>` 或 `@deepseek-ai/<pkg>@0.3.0-rc.4 --trust` 安装）：
 
@@ -277,7 +277,6 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Console-Tenant: shop" \
 | `time-context` | `@deepseek-ai/dsh-time-context` | （仅上下文） | `contextIncludes: "Time sampled while preparing turn"`；`timeZone: UTC` |
 | `tool-jobs` | `@deepseek-ai/dsh-tool-jobs` | `job_output`、`job_list`、`job_kill` | 探针 `job_list` → `(no background jobs)` |
 | `timeline` | `@deepseek-ai/dsh-timeline` | `timeline_tree`、`timeline_tasks`、`timeline_pull`、`timeline_read`、`timeline_reply` | 探针 `timeline_pull`；`config.allowTodo: true` 以便与 `todo` 组合 |
-| `tool-present` | `@deepseek-ai/dsh-tool-present` | `present` | 探针 `present` → `Presented /usr/bin/env` |
 
 仅文档提供的官方预设（安装指令；不是 `examples/dsh-plugins.json` 的清单条目——用 `dsh-app plugins install @deepseek-ai/<pkg>@0.3.0-rc.4 --trust` 安装固定版本包（先 `--dry-run` 审查），然后按上文启用其工具）：
 
@@ -293,10 +292,11 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Console-Tenant: shop" \
 | session-search | `@deepseek-ai/dsh-experimental-session-search` | 历史会话检索 |
 | auto-review | `@deepseek-ai/dsh-experimental-auto-review` | LLM 逐工具授权审查 |
 | token-meter | `@deepseek-ai/dsh-token-meter` | Token 计量/用量 |
+| tool-present | `@deepseek-ai/dsh-tool-present` | 官方 `present` 工具；探针呈现主机路径（`/usr/bin/env`），依赖平台——用 `dsh-app plugins install @deepseek-ai/dsh-tool-present@0.3.0-rc.4` 安装，并在你的平台上先校验再使用 |
 
 - **DSH 运行时可用时，官方 web 预设是首选**；原生 `web` 能力包是宿主模式/企业可控的后备方案。`tool-web`、`web-fetch-http` 及其他仅文档包在通过 plugin-kit/DSH 矩阵验证前有意不放入清单预设；请通过安装指令与文档跟踪。
 - **应用运行时预设排除：** `dsh-tool-fs`/`dsh-tool-fs-search`、`dsh-tool-bash`、`dsh-tool-pwsh`/`dsh-pwsh-sandbox`、`dsh-tool-terminal`、`cordis*`、`worktree*` 与 `office-frame*` 包。SDK 的 DSH 子进程有意禁用 OS 工具；宿主自有工具与显式 DSH web/桌面配置仍是受支持路径。不要把这些家族加入应用运行时预设。
-- `timeline` 默认隐藏 `todo_write`；其 `config.allowTodo: true` 使它可与 `todo` 预设组合。请从清单预设（`todo`、`time-context`、`tool-jobs`、`timeline`、`tool-present`）开始，并审查后再添加仅文档预设。
+- `timeline` 默认隐藏 `todo_write`；其 `config.allowTodo: true` 使它可与 `todo` 预设组合。请从 4 个清单预设（`todo`、`time-context`、`tool-jobs`、`timeline`）开始，并审查后再添加仅文档预设；`tool-present` 为仅文档预设，因为其探针呈现主机路径、依赖平台（请在你的平台上校验）。
 - **官方连接器**（飞书、企业微信、钉钉、腾讯会议、Notion、腾讯文档、Linear）是 DSH 运行时 bundle；在 P1/P2 中保持文档/安装辅助（`dsh-app connectors install` SDK 包装是 P2 决策）——使用 `dsh-app plugins install <package>@<version> --trust` / 官方 DSH bundle 文档，并让凭据保留在宿主。原生 `notify` 能力包是宿主模式出站适配器，不是连接器桥接。
 - Skill 使用现有 skill 加载器/`dsh-app add skill`/`.dsh/skills`；不要把第三方 skill 打包为预设。
 
