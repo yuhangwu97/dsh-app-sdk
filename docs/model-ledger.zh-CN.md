@@ -36,13 +36,13 @@ Studio 自动传入运行标识。宿主直调包装后的 `provider.execute(con
 仅查账或对账时，无需重新提供模型密钥。独立模式使用 `createModelLedger({ tenant, store, period })`。预算模式使用 `createStudioBudget({ tenant, store, providers: [], managedRoutes: true, budget }).modelLedger` 并保留原账期策略。先验证操作者有该租户的相应账务权限，再核对 `ledger.tenant` 和 `ledger.period`。不要把宿主对象或原始存储透传给浏览器。
 
 ```ts
-const ref = { app: 'handbook', requestId: 'q-1001', revision: 3, nodeId: 'answer' }
+const ref = { app: 'handbook', requestId: 'q-1001', revision: 3, nodeId: 'answer', user: 'lin' } // user 可选
 const row = await ledger.receipt(ref)
 const pending = await ledger.page({ app: ref.app, status: 'unknown', offset: 0, limit: 25 })
 const totals = await ledger.summary({ app: ref.app })
 ```
 
-`receipt` 查无记录时返回 `null`。请先核对账期及四个定位字段。预算拒绝、初次验权失败等发生在登记之前的请求没有成本行。登记成功后只要费用未确认，就保留原单，禁止凭失败结果换号重发。
+`receipt` 查无记录时返回 `null`。请先核对账期及四个定位字段。`StudioBudgetRef` 支持可选 `user`；预算模式（`createStudioBudget`）的账本费用 ID 按成员区分——`studio.<requestId>.<revision>.<sha256([tenant, user, app, requestId, revision, nodeId])>`；省略 `user` 时按应用、请求号、版本和节点路径解析唯一匹配记录，匹配多条返回 `REVISION_CONFLICT`。旧的 v1 预算预占和不含成员的账本记录升级后不可达：请重启在途或带检查点的模型运行。预算拒绝、初次验权失败等发生在登记之前的请求没有成本行。登记成功后只要费用未确认，就保留原单，禁止凭失败结果换号重发。
 
 | 状态 | 对账处理 |
 | --- | --- |

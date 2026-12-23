@@ -11,7 +11,7 @@ npx --no-install dsh-app dev
 
 打开终端输出的 `origin`，点击「运行应用」。默认使用固定的订单 A41、退货条款和脚本模型，无需模型密钥。修改问题仍演示相同的业务步骤。可选 `--port 4320` 指定端口，默认使用随机端口。Ctrl+C 退出。
 
-传入本地调试模块时，`dsh-app dev` 会监视该入口模块并热重载其默认导出的目标，无需重启调试器：`origin`、端口与页面令牌保持不变；重载成功时在 stderr 输出 `[dsh-app dev] reloaded <file>`，重载失败（语法错误、缺少默认导出或目标无效）时保留上一个可用目标并输出 `[dsh-app dev] reload failed; keeping previous target (<code>)` 警告。只重载入口模块本身，其静态导入的兄弟模块仍留在 Node 模块缓存中；离线模式（不带模块参数）不启用监视。`close()` 或 Ctrl+C 会停止监视与 HTTP 服务。
+传入本地调试模块时，`dsh-app dev` 会监视该入口模块并热重载其默认导出的目标，无需重启调试器：`origin`、端口与页面令牌保持不变；重载成功时在 stderr 输出 `[dsh-app dev] reloaded <file>`，重载失败（语法错误、缺少默认导出或目标无效）时保留上一个可用目标并输出 `[dsh-app dev] reload failed; keeping previous target (<code>)` 警告。重载成功后会尽力关闭上一个目标的应用：支持目标顶层 `close` 或 `app.close`，同步抛错或 Promise 拒绝会被忽略，不会阻止重载或服务；没有 `close` 的目标不变。`handle.close()` 是幂等的，并会关闭当前目标的应用（固定目标与离线目标也一样）。只重载入口模块本身，其静态导入的兄弟模块仍留在 Node 模块缓存中；带查询参数入口模块与静态导入无法由 Node 驱逐，长时间会话请重启调试器。离线模式（不带模块参数）不启用监视。`close()` 或 Ctrl+C 会停止监视与 HTTP 服务。
 
 - 左侧显示本次回复和状态。右侧显示 [app.stream](runtime-events.md#appstream) 事件距开始的毫秒数、模型调用次数和用量。连续文本片段合并为一行，最多显示最近 200 行。用量缺失时显示横线。
 - 正常顺序为检索、调用和返回工具、回复文本、引用、用量、完成。待审批只展示摘要，由宿主在 [app.resume](tool-approval.md#appresume) 中单独处理。

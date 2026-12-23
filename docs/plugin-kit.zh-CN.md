@@ -37,7 +37,7 @@ dsh-plugin matrix <report.json... | --dir <dir>> [--output <file>]
 dsh-plugin --help
 ```
 
-清单是[插件兼容性](plugin-compatibility.zh-CN.md)（以及[插件 API](plugin-api.zh-CN.md)）所述的 JSON 数组；`--profile <dir>` 则读取已安装的 `sdk-minimal` DSH profile（固定版本的计算器与时钟 bundle）。`--profile` 不接受位置参数形式的清单。
+清单是[插件兼容性](plugin-compatibility.zh-CN.md)（以及[插件 API](plugin-api.zh-CN.md)）所述的 JSON 数组；`--profile <dir>` 则读取已安装的 `sdk-minimal` DSH profile（固定版本的计算器与时钟 bundle）。`--profile` 不接受位置参数形式的清单。清单与报告只读取普通文件且不超过 4 MiB，不跟随符号链接：符号链接、目录、缺失或超大文件返回固定 `INVALID_INPUT`；CLI 中畸形 JSON 仍返回 `INVALID_MANIFEST`，`readPluginReport` 返回 `INVALID_INPUT`（`Invalid plugin report`）。导出常量 `PLUGIN_FILE_MAX_BYTES` 为 4 MiB。
 
 | 命令 | 输出 | 参数 | 退出码 |
 | --- | --- | --- | --- |
@@ -196,7 +196,7 @@ const html = renderMatrixHtml([report, await readPluginReport('reports/clock.jso
 
 - `runTests(source, { environment? })`（别名 `makeReport`）：`source` 为清单路径/`URL`、`{ manifest }` 或 `{ profile }`；解析清单或 `sdk-minimal` profile，通过核心 SDK 运行探针并返回 `PluginReport`。`environment` 覆盖记录的环境（默认为已安装的 SDK/DSH 版本）。第三方插件代码在 DSH 子进程中执行。
 - `renderBadgeSvg(report, { label? })` 与 `renderMatrixHtml(reports, { title? })`：纯确定性渲染器；先校验每个报告，输入无效时抛出 `INVALID_INPUT`。
-- 从核心 `/tooling` 重新导出：`parsePluginReport`、`pluginEnvironment`、`pluginReport`、`pluginReportMarkdown`、`readPluginReport`、`verifyPluginEntries`、`verifyPluginManifest`，以及类型 `PluginCheck`、`PluginCheckRow`、`PluginEnvironment`、`PluginReport`、`PluginReportRow`、`PluginVerifyResult`。
+- 从核心 `/tooling` 重新导出：`parsePluginReport`、`pluginEnvironment`、`pluginReport`、`pluginReportMarkdown`、`readPluginReport`、`verifyPluginEntries`、`verifyPluginManifest`、`PLUGIN_FILE_MAX_BYTES`，以及类型 `PluginCheck`、`PluginCheckRow`、`PluginEnvironment`、`PluginReport`、`PluginReportRow`、`PluginVerifyResult`。
 
 核心 `@yuhangwu97/dsh-app-sdk/tooling` 直接导出相同的校验/报告辅助函数，因此只需要 `verifyPluginManifest`、`verifyPluginEntries`、`checkPluginEntries`、`pluginReport`、`pluginReportMarkdown`、`pluginEnvironment`、`nodeSupport`、`nodeSupportsDsh`、`resolvePluginManifestInput`、`resolvePluginReportInput`、`parsePluginReport` 或 `readPluginReport` 的应用与自定义 CI 脚本可跳过 plugin-kit。
 

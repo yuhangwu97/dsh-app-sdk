@@ -37,7 +37,7 @@ dsh-plugin matrix <report.json... | --dir <dir>> [--output <file>]
 dsh-plugin --help
 ```
 
-A manifest is the JSON array described in [Plugin compatibility](plugin-compatibility.md#add-your-plugin) (and [Plugin API](plugin-api.md)); `--profile <dir>` reads an installed `sdk-minimal` DSH profile instead (the calculator and clock bundles at pinned versions). `--profile` accepts no positional manifest.
+A manifest is the JSON array described in [Plugin compatibility](plugin-compatibility.md#add-your-plugin) (and [Plugin API](plugin-api.md)); `--profile <dir>` reads an installed `sdk-minimal` DSH profile instead (the calculator and clock bundles at pinned versions). `--profile` accepts no positional manifest. Manifest and report reads accept regular files up to 4 MiB only and never follow symlinks: a symlink, directory, missing or oversized file fails with a fixed `INVALID_INPUT`; malformed JSON in the CLI still returns `INVALID_MANIFEST`, and `readPluginReport` reports `INVALID_INPUT` (`Invalid plugin report`). `PLUGIN_FILE_MAX_BYTES` is exported as 4 MiB.
 
 | Command | Output | Flags | Exit |
 | --- | --- | --- | --- |
@@ -196,9 +196,9 @@ const html = renderMatrixHtml([report, await readPluginReport('reports/clock.jso
 
 - `runTests(source, { environment? })` (alias `makeReport`): `source` is a manifest path/`URL`, `{ manifest }` or `{ profile }`; resolves the manifest or `sdk-minimal` profile, runs the probes through the core SDK and returns a `PluginReport`. `environment` overrides the recorded environment (defaults to the installed SDK/DSH versions). Third-party plugin code executes in the DSH child.
 - `renderBadgeSvg(report, { label? })` and `renderMatrixHtml(reports, { title? })`: pure deterministic renderers; validate each report first and throw `INVALID_INPUT` for invalid input.
-- Re-exported from core `/tooling`: `parsePluginReport`, `pluginEnvironment`, `pluginReport`, `pluginReportMarkdown`, `readPluginReport`, `verifyPluginEntries`, `verifyPluginManifest`, and the types `PluginCheck`, `PluginCheckRow`, `PluginEnvironment`, `PluginReport`, `PluginReportRow`, `PluginVerifyResult`.
+- Re-exported from core `/tooling`: `parsePluginReport`, `pluginEnvironment`, `pluginReport`, `pluginReportMarkdown`, `readPluginReport`, `verifyPluginEntries`, `verifyPluginManifest`, `PLUGIN_FILE_MAX_BYTES`, and the types `PluginCheck`, `PluginCheckRow`, `PluginEnvironment`, `PluginReport`, `PluginReportRow`, `PluginVerifyResult`.
 
-Core `@yuhangwu97/dsh-app-sdk/tooling` exports the same verification/report helpers directly, so applications and custom CI scripts can skip plugin-kit when they only need `verifyPluginManifest`, `verifyPluginEntries`, `checkPluginEntries`, `pluginReport`, `pluginReportMarkdown`, `pluginEnvironment`, `nodeSupport`, `nodeSupportsDsh`, `resolvePluginManifestInput`, `resolvePluginReportInput`, `parsePluginReport` or `readPluginReport`.
+Core `@yuhangwu97/dsh-app-sdk/tooling` exports the same verification/report helpers directly, so applications and custom CI scripts can skip plugin-kit when they only need `verifyPluginManifest`, `verifyPluginEntries`, `checkPluginEntries`, `pluginReport`, `pluginReportMarkdown`, `pluginEnvironment`, `nodeSupport`, `nodeSupportsDsh`, `resolvePluginManifestInput`, `resolvePluginReportInput`, `parsePluginReport`, `readPluginReport` or `PLUGIN_FILE_MAX_BYTES`.
 
 ## Differences from `dsh-app plugins verify|report`
 

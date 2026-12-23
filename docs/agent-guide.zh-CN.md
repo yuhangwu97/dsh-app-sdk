@@ -194,7 +194,7 @@ try {
 
 - 用 `@yuhangwu97/dsh-app-sdk/testing` 的 `scripted(...)` 处理固定的确定性步骤；示例使用相同模式。
 - 用 `/testing` 的 `cassetteModel(file, options)` 默认回放已录制的 cassette；用 `{ mode: 'record', upstream }` 或 `recordModel(file, upstream)` 录制一次，其中 `upstream` 可为 `'deepseek'` / `'deepseek-<name>'`（读取 `DEEPSEEK_API_KEY`）、OpenAI 兼容的 `{ protocol: 'openai', baseURL, name, apiKey? }` 模型，或宿主模型/步骤，然后用 `cassetteModel(file)` 或 `replayModel(file)` 离线、无密钥回放。Cassette 是宿主模型（`protocol: 'host'`）：仅宿主模式 Agent，不使用 DSH 插件；只保存模型输出（`{ version: 1, steps: [...] }`，1–10,000 步，最大 1 MiB），回放按顺序匹配、不重查提示词或工具，因此请用 `expectToolCall('tool_name')(result)` 断言回执（缺少时抛 `MISSING_RECEIPT`）。录制错误：无效/脚本/未知 `upstream` → `INVALID_INPUT`；缺少 DeepSeek 密钥 → `NOT_CONFIGURED`；取消 → `ABORTED`；供应商/网络失败 → `MODEL_UNAVAILABLE`；响应格式错误 → `INVALID_OUTPUT`。运行 `dsh-app test [pattern] [--json]` 发现并运行 `**/*.agent.test.{mjs,js,ts}`。见[测试](testing.zh-CN.md)。
-- `dsh-app dev ./debug.mjs` 监视本地入口模块并原地热重载其默认导出目标：同一 origin 与页面令牌，重载通知输出到 stderr，重载失败保留上一个目标并打印警告，仅入口模块重载（静态导入保持缓存；不带模块的离线模式不变）。见[本地调试器](dev-tools.md)。
+- `dsh-app dev ./debug.mjs` 监视本地入口模块并原地热重载其默认导出目标：同一 origin 与页面令牌，重载通知输出到 stderr，重载失败保留上一个目标并打印警告，重载成功后会尽力关闭上一个目标的应用，`handle.close()` 幂等并关闭当前目标的应用，仅入口模块重载（静态导入保持缓存；带查询参数的模块无法由 Node 驱逐，长时间会话请重启调试器；不带模块的离线模式不变）。见[本地调试器](dev-tools.md)。
 - 在 `node examples/<name>.mjs` 或导入已构建包的测试前运行 `npm run build`（构建核心、Studio 包与工作台；仅核心用 `npm run build:core`）。
 - 在本仓库中：`npm run build`、`npm run check:layers`、`npm run audit:surface` 与 `node --test test/<name>.test.mjs`。见 [CONTRIBUTING.md](../CONTRIBUTING.md)。
 - 优先使用离线测试；真实供应商测试需要显式参数与密钥，可能产生费用，且必须使用合成数据。

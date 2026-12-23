@@ -44,7 +44,7 @@ node dist/cli.js plugins report examples/plugins.json --json
 
 In a project that has the SDK installed, use `npx --no-install dsh-app plugins report ./plugins.json --json`. Run `plugins verify` for the original single combined check.
 
-The report goes to stdout even when a plugin fails. Exit code 0 means all standalone checks and the combined check passed. Exit code 1 means at least one check failed or the command could not start. Invalid JSON, an empty list, an unreadable manifest and DSH version mismatches are startup errors reported on stderr.
+The report goes to stdout even when a plugin fails. Exit code 0 means all standalone checks and the combined check passed. Exit code 1 means at least one check failed or the command could not start. Invalid JSON, an empty list, an unreadable manifest and DSH version mismatches are startup errors reported on stderr. Manifest and report reads accept regular files up to 4 MiB only and never follow symlinks: a symlink, directory, missing or oversized file fails with a fixed `INVALID_INPUT` (label without path), while malformed JSON in the CLI still returns `INVALID_MANIFEST`; `readPluginReport` reports `INVALID_INPUT` (`Invalid plugin report`).
 
 ## Reuse the manifest in your application
 
