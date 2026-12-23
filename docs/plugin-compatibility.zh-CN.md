@@ -69,7 +69,7 @@ node dist/cli.js plugins report examples/plugins.json --markdown
 
 ## 读懂结果
 
-退出码为 0 表示单项与组合检查全部通过。退出码为 1 时，先看是否有报告。某个插件失败时，报告仍写入标准输出。文件不可读、JSON 无法解析、空数组或 DSH 客户端与运行时版本不一致时，启动错误写入标准错误，重定向生成的文件可能为空。
+清单与报告只读取普通文件且不超过 4 MiB，不跟随符号链接：符号链接、目录、缺失或超大文件返回固定 `INVALID_INPUT`（不带路径的标签），CLI 中畸形 JSON 仍返回 `INVALID_MANIFEST`；`readPluginReport` 返回 `INVALID_INPUT`（`Invalid plugin report`）。退出码为 0 表示单项与组合检查全部通过。退出码为 1 时，先看是否有报告。某个插件失败时，报告仍写入标准输出。文件不可读、JSON 无法解析、空数组或 DSH 客户端与运行时版本不一致时，启动错误写入标准错误，重定向生成的文件可能为空。
 
 | JSON 字段 | 判断方法 |
 | --- | --- |

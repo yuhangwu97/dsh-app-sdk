@@ -1,5 +1,7 @@
 # Errors
 
+中文说明: [errors.zh-CN.md](errors.zh-CN.md)
+
 DSH App SDK uses one error model across the host runtime, the HTTP/SSE gateway, and the browser client. Every failure is a `DshError` with a stable code, a secret-free hint, a documentation link, a retry flag, and an HTTP status.
 
 `AppError` is an alias of `DshError` (the same class object). Existing code that constructs `new AppError(...)`, checks `instanceof AppError`, subclasses it, or matches the `CODE · detail` message format keeps working.

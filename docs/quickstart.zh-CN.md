@@ -168,7 +168,7 @@ console.log(hits[0].text)
 
 ## 从应用模板开始
 
-在父项目安装 SDK 与 [`@yuhangwu97/dsh-app-studio`](studio-package.md) 后，可用 CLI 创建企业工作台。目标目录必须尚不存在。
+在父项目安装 SDK 与 [`@yuhangwu97/dsh-app-studio`](studio-package.zh-CN.md) 后，可用 CLI 创建企业工作台。目标目录必须尚不存在。
 
 ```sh
 npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-studio-0.12.0.tgz

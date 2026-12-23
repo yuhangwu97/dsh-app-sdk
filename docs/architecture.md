@@ -253,9 +253,9 @@ As an SDK grows to ~180 core modules spanning runtime bridges, RAG pipelines, co
 
 #### Decision
 Enforce the 5-layer dependency matrix mechanically with a zero-dependency static verifier (`scripts/check-layers.mjs`) run as a mandatory CI gate (`npm run check:layers`):
-1. Uses a custom zero-dependency TypeScript/ESM lexer and import parser (no third-party AST dependencies) to extract static `import`, `export ... from`, dynamic `import()`, and `import('...').Type` edges.
+1. Uses a custom zero-dependency TypeScript/ESM lexer and import parser (no third-party AST dependencies) to extract static `import`, `export ... from`, dynamic `import()`, `import('...').Type`, and CommonJS `require()` / `createRequire(...)()` / `import = require()` edges, including template/computed, string-concatenation, conditional and const-resolved specifiers. Unresolved dynamic specifiers fail with reason `dynamic` unless the file is in the allowlist (`runtime/dsh-adapter/**`, `tooling/debug.ts`).
 2. Classifies every file under `src/` into one of the 8 layer directories or 4 allowed root entrypoints; rejects unclassified or loose root files and unresolved relative imports.
-3. Fails with exit code `1` on any upward layer violation, cross-pillar `L2` import, `governance -> gateway` edge, intra-layer/forbidden edge (`runner-isolation`, `knowledge-sync-no-adapters`, `root-entry-no-tooling-or-postgres`), prohibited `@deepseek-ai/*` bare import (`deepseek-ai-import-boundary`), or circular dependency (both runtime cycles and `import type` cycles).
+3. Fails with exit code `1` on any upward layer violation, cross-pillar `L2` import, `governance -> gateway` edge, intra-layer/forbidden edge (`runner-isolation`, `knowledge-sync-no-adapters`, `root-entry-no-tooling-or-postgres`), prohibited `@deepseek-ai/*` bare import (`deepseek-ai-import-boundary`), unresolved dynamic specifier outside the allowlist, or circular dependency (both runtime cycles and `import type` cycles).
 4. Verified itself by unit tests in [`test/layers.test.mjs`](../test/layers.test.mjs) and executed before `npm test` on every PR in [`.github/workflows/sdk.yml`](../.github/workflows/sdk.yml).
 
 #### Consequences & Trade-offs
@@ -266,7 +266,7 @@ Enforce the 5-layer dependency matrix mechanically with a zero-dependency static
 
 ## 中文架构概览
 
-DSH App SDK 将核心 `src/` 中的全部 180 个源码模块划分为 **5 层严格单向依赖架构**（`L0`–`L4`）与 **4 个根入口文件**，并通过零依赖静态守卫 [`scripts/check-layers.mjs`](../scripts/check-layers.mjs)（`npm run check:layers`）在 CI 中强制保障 **825 条内部导入、0 跨层违规、0 运行时循环依赖、0 类型循环依赖**。自 0.12.0 起 Studio 位于同仓库的兄弟包 `studio/`（`@yuhangwu97/dsh-app-studio`，70 个源文件），不在该守卫扫描范围内，仅通过 `@yuhangwu97/dsh-app-sdk/internal/**` 单向依赖核心；插件作者/CI 包 `plugin-kit/`（`@yuhangwu97/dsh-app-plugin-kit`，4 个源文件）同样在守卫之外，只通过核心公开入口与 `/tooling` 的插件校验/报告辅助函数依赖核心：
+DSH App SDK 将核心 `src/` 中的全部 180 个源码模块划分为 **5 层严格单向依赖架构**（`L0`–`L4`）与 **4 个根入口文件**，并通过零依赖静态守卫 [`scripts/check-layers.mjs`](../scripts/check-layers.mjs)（`npm run check:layers`）在 CI 中强制保障 **825 条内部导入、0 跨层违规、0 运行时循环依赖、0 类型循环依赖**；守卫同时分析 CommonJS `require()`、`createRequire(...)()`、`import = require()` 与模板/计算、字符串拼接、条件及 `const` 解析出的动态说明符，无法解析的动态说明符除 `runtime/dsh-adapter/**` 与 `tooling/debug.ts` 白名单外以 `dynamic` 原因失败。自 0.12.0 起 Studio 位于同仓库的兄弟包 `studio/`（`@yuhangwu97/dsh-app-studio`，70 个源文件），不在该守卫扫描范围内，仅通过 `@yuhangwu97/dsh-app-sdk/internal/**` 单向依赖核心；插件作者/CI 包 `plugin-kit/`（`@yuhangwu97/dsh-app-plugin-kit`，4 个源文件）同样在守卫之外，只通过核心公开入口与 `/tooling` 的插件校验/报告辅助函数依赖核心：
 
 1. **五层分层契约：**
    - **L0 `src/contracts/**`（15 文件）：** 纯类型契约、`DshError`（`AppError` 为别名）统一错误码与默认提示/文档/重试/状态、主体身份与存储/网关接口，仅依赖自身。

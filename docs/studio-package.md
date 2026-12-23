@@ -1,5 +1,7 @@
 # Studio package: `@yuhangwu97/dsh-app-studio`
 
+中文说明: [studio-package.zh-CN.md](studio-package.zh-CN.md)
+
 Starting with `0.12.0`, the Studio console and enterprise verification code live in a separate npm package, [`@yuhangwu97/dsh-app-studio`](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-studio-0.12.0.tgz). The core SDK (`@yuhangwu97/dsh-app-sdk`) stays a small runtime library; Studio adds the admin console, tenant and publishing services, model gateway and ledger helpers, queues/schedules/webhooks, and the enterprise/production verifiers.
 
 Plugin authoring and CI verification live in a separate package, [`@yuhangwu97/dsh-app-plugin-kit`](plugin-kit.md) (`dsh-plugin` CLI); it is not part of Studio.

@@ -1,6 +1,6 @@
 # 应用市场与 Agent 编排
 
-从 9 个通用模板开始，在自由画布中配置执行路径。发布后可[打开员工网页、调用 API 或嵌入企业门户](publishing.zh-CN.md)。自 `0.12.0` 起，控制台位于独立的 [`@yuhangwu97/dsh-app-studio`](studio-package.md) 包（`0.11.0` 及更早版本内置在 `@yuhangwu97/dsh-app-sdk`）。安装后在本机运行，官网仅提供文档与下载。
+从 9 个通用模板开始，在自由画布中配置执行路径。发布后可[打开员工网页、调用 API 或嵌入企业门户](publishing.zh-CN.md)。自 `0.12.0` 起，控制台位于独立的 [`@yuhangwu97/dsh-app-studio`](studio-package.zh-CN.md) 包（`0.11.0` 及更早版本内置在 `@yuhangwu97/dsh-app-sdk`）。安装后在本机运行，官网仅提供文档与下载。
 
 ## 启动控制台
 
@@ -13,7 +13,7 @@ npm run studio -- --port 18874 --app-port 18875
 
 需保留应用、知识文档和运行记录时，请使用[持久化部署向导](studio-deploy.zh-CN.md)。
 
-已有 Node.js 项目可以直接从 npm 安装核心 SDK 与 Studio 包（`0.12.0` 为当前发布版本，见 [Studio 包](studio-package.md)；请让两个包保持同一精确版本），无需生成工作空间。
+已有 Node.js 项目可以直接从 npm 安装核心 SDK 与 Studio 包（`0.12.0` 为当前发布版本，见 [Studio 包](studio-package.zh-CN.md)；请让两个包保持同一精确版本），无需生成工作空间。
 
 ```sh
 npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-studio-0.12.0.tgz

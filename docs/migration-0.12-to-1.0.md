@@ -506,8 +506,9 @@ Because `createApp` is async, `--await` in the codemod rewrites pending calls:
 
 - `= createApp(` → `= await createApp(`
 - `return createApp(` → `return await createApp(`
-- `createApp(...).run(...)` → `(await createApp(...)).run(...)` (member chains are wrapped)
-- already-awaited calls and calls inside files that do not import `createApp` from the SDK are left unchanged. The enclosing function must be `async` (or the call must be top-level ESM).
+- `createApp(...).run(...)` → `(await createApp(...)).run(...)` (member chains are wrapped; a non-null member call such as `createApp(...)!.run(...)` becomes `(await createApp(...))!.run(...)`)
+- `createApp(...)!.then(...)`, `.catch(...)` and `.finally(...)` are left unchanged (they already handle the promise or its rejection)
+- Calls inside non-async scopes are left unchanged: function declarations and expressions, class/object methods, getters and setters, block and expression arrows, class field initializers and static blocks. Top-level calls and calls whose innermost enclosing scope is async — `async` functions/methods/arrows, including `static async`, async expression arrows, sync functions containing nested async, and TypeScript return types — are rewritten. Already-awaited calls and calls inside files that do not import `createApp` from the SDK are left unchanged.
 
 ## Extensions: `dsh.extensions.json` and `dsh-app add`
 
@@ -675,7 +676,7 @@ dsh-app migrate [dir] [--write] [--await]
 - `export * from '@yuhangwu97/dsh-app-sdk'` and `export * from '@yuhangwu97/dsh-app-sdk/tooling'` are left unchanged.
 - CommonJS `require('@yuhangwu97/dsh-app-sdk')` and `require('@yuhangwu97/dsh-app-sdk/tooling')` are not rewritten.
 - Aliased `createApp` imports (`createApp as makeApp`) are not awaited automatically; add `await` where needed.
-- Calls passed directly to `assert.rejects(...)` / `assert.throws(...)`, chained with `.then` / `.catch` / `.finally`, or inside non-`async` arrow bodies are left unchanged (they already handle the promise or cannot contain `await`). Calls inside other non-`async` functions are not made valid by `--await`; mark the enclosing function `async` or move the call to module top level.
+- Calls passed directly to `assert.rejects(...)` / `assert.throws(...)` or `assert.doesNotReject(...)`, chained with `.then` / `.catch` / `.finally` (including `createApp(...)!.then/.catch/.finally`), or inside any non-`async` scope (function declarations/expressions, class/object methods, getters/setters, block/expression arrows, class field initializers, static blocks) are left unchanged. Calls inside other non-`async` functions are not made valid by `--await`; mark the enclosing function `async` or move the call to module top level.
 - `.d.ts` files and files over 1 MiB are skipped; migrate generated declarations by rebuilding and update oversized files by hand.
 - Method definitions/type signatures named `createApp` are not treated as calls.
 

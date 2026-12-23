@@ -1,4 +1,3 @@
-import { lstat } from 'node:fs/promises'
 import { basename, isAbsolute, relative, resolve, sep } from 'node:path'
 import { AppError } from '../contracts/errors.js'
 import {
@@ -8,11 +7,7 @@ import {
   probeMcpTools,
   type McpExtensionConfig,
 } from '../runtime/mcp-extensions.js'
-import {
-  EXTENSION_CONFIG_KEYS,
-  loadRawExtensionConfig,
-  saveRawExtensionConfig,
-} from './extensions-file.js'
+import { EXTENSION_CONFIG_KEYS, updateRawExtensionConfig } from './extensions-file.js'
 
 const { idPattern, remoteNamePattern } = mcpNaming
 const defaultConfig = 'dsh.extensions.json'
@@ -117,18 +112,6 @@ function shownPath(target: string): string {
   return './' + relativePath.split(sep).join('/')
 }
 
-async function readConfig(file: string): Promise<Record<string, unknown>> {
-  try {
-    const info = await lstat(file)
-    if (!info.isFile()) invalid('Expected a regular dsh.extensions.json')
-    return await loadRawExtensionConfig(file)
-  } catch (error) {
-    if (error instanceof AppError) throw error
-    if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') return { version: 1 }
-    throw new AppError('INVALID_INPUT', 'Could not read dsh.extensions.json')
-  }
-}
-
 function validateExisting(
   raw: Record<string, unknown>,
   id: string,
@@ -210,12 +193,6 @@ export async function addMcpCommand(args: string[]): Promise<object> {
   if (!idPattern.test(id)) invalid('Invalid MCP extension id')
 
   const configPath = resolve(parsed.config)
-  const raw = await readConfig(configPath)
-  const existing = validateExisting(raw, id)
-  for (const name of names) {
-    if (existing.names.has(name)) invalid('MCP tool name already exists')
-  }
-
   const entry: Record<string, unknown> = {
     id,
     ...Object.fromEntries(Object.entries(transportConfig).filter(([, value]) => value !== undefined)),
@@ -225,10 +202,19 @@ export async function addMcpCommand(args: string[]): Promise<object> {
   const validated = mcpExtensionSchema.safeParse(entry)
   if (!validated.success) invalid('Invalid MCP extension configuration')
 
-  await saveRawExtensionConfig(configPath, {
-    ...raw,
-    version: 1,
-    mcp: [...existing.entries, validated.data],
+  // Probing and entry validation happened above; the lock only covers the config
+  // re-read, duplicate validation against the newest state and the atomic save.
+  await updateRawExtensionConfig(configPath, (current) => {
+    const raw = current ?? { version: 1 }
+    const existing = validateExisting(raw, id)
+    for (const name of names) {
+      if (existing.names.has(name)) invalid('MCP tool name already exists')
+    }
+    return {
+      ...raw,
+      version: 1,
+      mcp: [...existing.entries, validated.data],
+    }
   })
 
   return {

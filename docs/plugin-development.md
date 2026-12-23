@@ -56,7 +56,7 @@ npx --no-install dsh-app plugins report plugins.json --markdown
 npx --no-install dsh-app add plugin dsh-calc-tool@0.1.0 --trust --config dsh.extensions.json
 ```
 
-`--config <file>` (or `--config=<file>`) registers the installed plugin in the extension config's `plugins[]` after a successful trust install; `--dry-run --config <file>` validates the registration but writes nothing. Registration fails closed on duplicate plugin ID/source/tool names (against `plugins`, `mcp` and manifest tools), invalid existing configs or reserved IDs, and preserves existing config keys. If the install succeeds but the config write fails, the plugin stays installed in `plugins.json` and the CLI reports `INVALID_INPUT`.
+`--config <file>` (or `--config=<file>`) registers the installed plugin in the extension config's `plugins[]` after a successful trust install; `--dry-run --config <file>` validates the registration but writes nothing. Registration runs under the exclusive `<config>.lock` after the install and re-reads the latest config, merging entries added during the install while preserving existing keys; it fails closed on duplicate plugin ID/source/tool names (against `plugins`, `mcp` and manifest tools), invalid existing configs or reserved IDs, and a lock wait over about 2 seconds returns `INVALID_INPUT` with a retry hint (stale locks older than 30 seconds or non-regular are cleaned). Global `--json`/`--markdown` flags are stripped only before a literal `--`: `dsh-app add mcp <cmd> ... -- --json` passes `--json` to the server args, while trailing global flags before `--` still work. If the install succeeds but the config write fails, the plugin stays installed in `plugins.json` and the CLI reports `INVALID_INPUT`.
 
 For CI artifacts (report files, SVG badge and compatibility matrix), use `dsh-plugin test|report|badge|matrix` from [`@yuhangwu97/dsh-app-plugin-kit`](plugin-kit.md); both CLIs share the same verification engine.
 
@@ -88,7 +88,7 @@ npx --no-install dsh-app plugins install --manifest approved.json
 npx --no-install dsh-app plugins verify plugins.json
 ```
 
-The host supplies this file. Never take it from a request body or model output. Installation skips npm lifecycle scripts and preserves matching project settings, including existing probes. Review the merged `plugins.json`. A failed npm operation may have changed dependencies. Verification starts DSH and runs plugin code. Only use reviewed single-entry packages with exported package metadata. Run them in a suitably isolated host.
+Manifest and report reads accept regular files up to 4 MiB only and never follow symlinks: a symlink, directory, missing or oversized file fails with a fixed `INVALID_INPUT`, while malformed JSON in the CLI still returns `INVALID_MANIFEST` (`readPluginReport` reports `INVALID_INPUT` `Invalid plugin report`; `PLUGIN_FILE_MAX_BYTES` is 4 MiB). The host supplies this file. Never take it from a request body or model output. Installation skips npm lifecycle scripts and preserves matching project settings, including existing probes. Review the merged `plugins.json`. A failed npm operation may have changed dependencies. Verification starts DSH and runs plugin code. Only use reviewed single-entry packages with exported package metadata. Run them in a suitably isolated host.
 
 ## Create a local plugin
 

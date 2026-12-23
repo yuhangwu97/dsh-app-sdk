@@ -29,7 +29,7 @@ const enterprise = createEnterpriseConsole({ tenant, store, providers: meter.pro
 
 ## 派发失败后如何查账
 
-先用原请求号、版本和节点路径查询 `meter.receipt(ref)`。预占成功后，预算适配器会再次检查权限和取消信号。内置 `createModelGateway` 在调用 `fetch` 前标记派发，静态路由和控制台配置的路由沿用同一规则。
+先用原请求号、版本和节点路径查询 `meter.receipt(ref)`。`StudioBudgetRef` 支持可选 `user` 字段（成员 ID）：省略时按应用、请求号、版本和节点路径在账本中解析唯一匹配记录，匹配多条返回 `REVISION_CONFLICT`。预算预占键为 `console.budget.run.v2.` + sha256([tenant, user, app, requestId])；账本费用 ID 为 `studio.<requestId>.<revision>.<sha256([tenant, user, app, requestId, revision, nodeId])>`，包含成员信息。旧的 `console.budget.run.v1.` 预占与不含成员的账本记录升级后不可达：请重启在途或带检查点的模型运行（重新发起，勿尝试恢复旧预占）。预占成功后，预算适配器会再次检查权限和取消信号。内置 `createModelGateway` 在调用 `fetch` 前标记派发，静态路由和控制台配置的路由沿用同一规则。
 
 | 失败位置 | 账本结果 |
 | --- | --- |
@@ -107,7 +107,7 @@ const page = await meter.page({ status: 'pending', app: 'handbook', offset: 0, l
 从服务端运行记录保留应用 ID、原请求号、发布版本及完整节点路径。只向获权财务服务开放以下接口。账本含用户信息，不应透传给前端或模型。
 
 ```ts
-const ref = { app: 'handbook', requestId: 'q-1001', revision: 3, nodeId: 'answer' }
+const ref = { app: 'handbook', requestId: 'q-1001', revision: 3, nodeId: 'answer', user: 'lin' } // user 可选
 const entry = await meter.receipt(ref)
 const { held, spent, remaining } = await meter.snapshot()
 // 仅在供应商确认该笔账单为 0.0123 元后执行

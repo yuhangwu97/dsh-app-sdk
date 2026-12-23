@@ -217,3 +217,109 @@ test('CLI dev keeps JSON on stdout, sends reload notices to stderr, and exits on
   assert.notEqual(result, 'timeout', 'CLI dev must exit on SIGINT')
   assert.equal(stdout.trim().split('\n').length, 1, 'stdout must stay a single JSON line')
 })
+
+function closableSource(version, { failClose = false } = {}) {
+  return `export default {
+  session: 'reload-session',
+  query: 'reload-query',
+  app: {
+    async *stream(session, input) {
+      yield { type: 'run.finish', result: { text: ${JSON.stringify(version)} + ':' + session + ':' + input } }
+    },
+    close() {
+      globalThis.__dshDevCloses = (globalThis.__dshDevCloses ?? 0) + 1
+      ${failClose ? "return Promise.reject(new Error('close failed'))" : 'return Promise.resolve()'}
+    },
+  },
+}
+`
+}
+
+test('hot reload closes the previous target app and handle.close closes the current one', async (t) => {
+  globalThis.__dshDevCloses = 0
+  t.after(() => { delete globalThis.__dshDevCloses })
+  const file = await withFile(t, closableSource('v1'))
+  captureStderr(t)
+  const handle = await debugCommand([file, '--port', '0'])
+  t.after(() => handle.close())
+  const { token } = await tokenOf(handle.origin)
+  assert.equal(await ask(handle.origin, token), 'v1:reload-session:hello')
+  assert.equal(globalThis.__dshDevCloses, 0)
+
+  await writeFile(file, closableSource('v2'))
+  await waitFor(async () => (await ask(handle.origin, token)) === 'v2:reload-session:hello')
+  await waitFor(() => globalThis.__dshDevCloses === 1)
+  assert.equal(globalThis.__dshDevCloses, 1, 'a successful reload closes the previous target exactly once')
+  // A request after the swap still runs on the new target.
+  assert.equal(await ask(handle.origin, token), 'v2:reload-session:hello')
+  await handle.close()
+  assert.equal(globalThis.__dshDevCloses, 2, 'handle.close closes the current target exactly once')
+  await handle.close()
+  assert.equal(globalThis.__dshDevCloses, 2, 'handle.close is idempotent')
+})
+
+test('a rejecting target app.close never breaks reloads or teardown', async (t) => {
+  globalThis.__dshDevCloses = 0
+  t.after(() => { delete globalThis.__dshDevCloses })
+  const file = await withFile(t, closableSource('v1', { failClose: true }))
+  const stderr = captureStderr(t)
+  const handle = await debugCommand([file, '--port', '0'])
+  t.after(() => handle.close())
+  const { token } = await tokenOf(handle.origin)
+  assert.equal(await ask(handle.origin, token), 'v1:reload-session:hello')
+
+  // The failing close of v1 is ignored: the swap and reload notice still happen.
+  await writeFile(file, closableSource('v2', { failClose: true }))
+  await waitFor(async () => (await ask(handle.origin, token)) === 'v2:reload-session:hello')
+  await waitFor(() => globalThis.__dshDevCloses === 1)
+  await waitFor(() => stderr.some((line) => /reloaded /.test(line)))
+  assert.equal(await ask(handle.origin, token), 'v2:reload-session:hello')
+  await handle.close()
+  assert.equal(globalThis.__dshDevCloses, 2)
+})
+
+test('targets without close still reload, and startAppDebugger closes a fixed target once', async (t) => {
+  // Existing behavior: a target without app.close reloads and tears down cleanly.
+  const file = await withFile(t, source('v1'))
+  captureStderr(t)
+  const handle = await debugCommand([file, '--port', '0'])
+  t.after(() => handle.close())
+  const { token } = await tokenOf(handle.origin)
+  assert.equal(await ask(handle.origin, token), 'v1:reload-session:hello')
+  await writeFile(file, source('v2'))
+  await waitFor(async () => (await ask(handle.origin, token)) === 'v2:reload-session:hello')
+  await handle.close()
+
+  // A fixed DebugTarget passed to startAppDebugger is closed best-effort on handle.close.
+  let closes = 0
+  const fixed = {
+    session: 'fixed-session',
+    app: {
+      async *stream() {
+        yield { type: 'run.finish', result: { text: 'fixed' } }
+      },
+      close() { closes += 1 },
+    },
+  }
+  const debuggerHandle = await startAppDebugger(fixed)
+  const { token: fixedToken } = await tokenOf(debuggerHandle.origin)
+  assert.equal(await ask(debuggerHandle.origin, fixedToken), 'fixed')
+  await debuggerHandle.close()
+  await debuggerHandle.close()
+  assert.equal(closes, 1)
+
+  // A target may also expose `close` directly instead of on `app`.
+  let directCloses = 0
+  const direct = {
+    session: 'direct-session',
+    close() { directCloses += 1 },
+    app: {
+      async *stream() {
+        yield { type: 'run.finish', result: { text: 'direct' } }
+      },
+    },
+  }
+  const directHandle = await startAppDebugger(direct)
+  await directHandle.close()
+  assert.equal(directCloses, 1)
+})

@@ -194,7 +194,18 @@ jobs:
             test/retrieval.test.mjs \
             test/sync.test.mjs \
             test/sync-batch.test.mjs \
-            test/workflow.test.mjs
+            test/workflow.test.mjs \
+            test/agent-extensions-retry.test.mjs \
+            test/audit-fixes.test.mjs \
+            test/audit-fixes-studio.test.mjs \
+            test/cassette-real-upstream.test.mjs \
+            test/cli-add.test.mjs \
+            test/client-versions.test.mjs \
+            test/console-sso.test.mjs \
+            test/console-webhooks.test.mjs \
+            test/expense-policy.test.mjs \
+            test/office-inbox.test.mjs \
+            test/workflow-durable.test.mjs
       - name: Verify the root import and createAgent without optional DSH packages
         run: |
           # Scripted, DeepSeek and OpenAI models execute through the optional DSH
@@ -273,9 +284,13 @@ jobs:
           import { readFileSync } from 'node:fs'
           const report = JSON.parse(readFileSync(process.env.RUNNER_TEMP + '/doctor-node22.json', 'utf8'))
           assert.equal(report.ok, true)
+          assert.equal(report.dshInstalled, true)
+          assert.equal(report.profile, 'sdk-minimal')
           assert.equal(report.nodeSupportsDsh, false)
           assert.equal(report.nodeMinimum, '>=22')
           assert.equal(report.dshNodeMinimum, '^24.22.3 || >=26.13.1')
+          assert.equal(typeof report.client, 'string')
+          assert.equal(typeof report.runtime, 'string')
           assert.ok(report.warnings.some((warning) => warning.includes('>=26.13.1')))
           assert.equal(report.client, report.runtime)
           console.log('node22 doctor warning ok')
@@ -320,7 +335,18 @@ jobs:
             test/retrieval.test.mjs \
             test/sync.test.mjs \
             test/sync-batch.test.mjs \
-            test/workflow.test.mjs
+            test/workflow.test.mjs \
+            test/agent-extensions-retry.test.mjs \
+            test/audit-fixes.test.mjs \
+            test/audit-fixes-studio.test.mjs \
+            test/cassette-real-upstream.test.mjs \
+            test/cli-add.test.mjs \
+            test/client-versions.test.mjs \
+            test/console-sso.test.mjs \
+            test/console-webhooks.test.mjs \
+            test/expense-policy.test.mjs \
+            test/office-inbox.test.mjs \
+            test/workflow-durable.test.mjs
       - name: Verify the root import and host-model smoke on Node 22
         run: |
           # Scripted, DeepSeek and OpenAI models execute through the optional DSH

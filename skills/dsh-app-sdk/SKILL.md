@@ -59,7 +59,7 @@ npm install --save-exact @yuhangwu97/dsh-app-sdk@0.12.0
 npx --no-install dsh-app dev
 ```
 
-With a local module (`dsh-app dev ./debug.mjs`), `dsh-app dev` watches the entry module and hot-reloads its default-export target without restarting the inspector (same origin/token; `[dsh-app dev] reloaded ...` on stderr; a failed reload keeps the previous target and prints a warning; static imports of the entry module stay cached; offline mode without a module is unchanged).
+With a local module (`dsh-app dev ./debug.mjs`), `dsh-app dev` watches the entry module and hot-reloads its default-export target without restarting the inspector (same origin/token; `[dsh-app dev] reloaded ...` on stderr; a failed reload keeps the previous target and prints a warning; the previous target's app is closed best-effort on success; `handle.close()` is idempotent and closes the current target's app; static imports of the entry module stay cached and query-busted modules cannot be evicted, so restart the debugger for long sessions; offline mode without a module is unchanged).
 
 Verify with `dsh-app doctor` and run the generated `npm start` command. Keep generated sessions and approvals synthetic until replaced with host authentication, durable storage and authorized reviewers.
 

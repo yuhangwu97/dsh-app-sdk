@@ -17,6 +17,32 @@ def require(condition, message):
         raise SystemExit(message)
 
 
+def wildcard_targets(specifier, target, expected, label, field):
+    """Map a wildcard export entry onto the concrete payload files it covers.
+
+    Returns {star: 'package/<concrete file>'} for every payload file matching the
+    target pattern. A wildcard export must have exactly one '*' in both the
+    specifier and target, and must cover at least one concrete payload file.
+    """
+    require(target.count('*') == 1 and specifier.count('*') == 1,
+            f'Invalid wildcard {field} export for {label} {specifier}: {target}')
+    target_prefix, target_suffix = target.split('*')
+    target_prefix = target_prefix[2:]
+    matches = {}
+    for name in expected:
+        if not name.startswith('package/'):
+            continue
+        rel = name[len('package/'):]
+        if not rel.startswith(target_prefix) or not rel.endswith(target_suffix):
+            continue
+        end = len(rel) - len(target_suffix) if target_suffix else len(rel)
+        star = rel[len(target_prefix):end]
+        if star:
+            matches[star] = name
+    require(matches, f'Missing {field} files for wildcard export {label} {specifier}: {target}')
+    return matches
+
+
 def verify_exports(package, expected, label):
     exports = package.get('exports')
     require(isinstance(exports, dict) and exports, f'Missing {label} exports')
@@ -26,20 +52,32 @@ def verify_exports(package, expected, label):
             require('package/' + entry[2:] in expected, f'Missing {label} export target for {specifier}: {entry}')
             continue
         require(isinstance(entry, dict), f'Invalid {label} export entry for {specifier}')
+        wildcard = {}
         for field in ('types', 'import'):
             target = entry.get(field)
             require(isinstance(target, str) and target.startswith('./dist/'),
                     f'Missing {field} for {label} {specifier}: {target}')
             if '*' in target:
                 # Wildcard subpaths (for example ./internal/*.js) map onto emitted dist files.
-                require(target.count('*') == 1 and '*' in specifier,
-                        f'Invalid wildcard {field} export for {label} {specifier}: {target}')
-                prefix = target.split('*')[0][2:]
-                require(any(name.startswith('package/' + prefix) for name in expected),
-                        f'Missing {field} files for wildcard export {label} {specifier}: {target}')
+                # Every concrete payload file the pattern matches must be a valid export
+                # target, and import/types targets must agree on the concrete stars.
+                wildcard[field] = wildcard_targets(specifier, target, expected, label, field)
             else:
                 require('package/' + target[2:] in expected,
                         f'Missing {field} for {label} {specifier}: {target}')
+        if 'import' in wildcard and 'types' in wildcard:
+            types_target = entry['types']
+            import_target = entry['import']
+            for star in sorted(wildcard['import']):
+                concrete = 'package/' + types_target[2:].replace('*', star)
+                require(concrete in expected,
+                        f'Missing types target for wildcard export {label} {specifier}: '
+                        f'{types_target} (concrete {concrete[8:]})')
+            for star in sorted(wildcard['types']):
+                concrete = 'package/' + import_target[2:].replace('*', star)
+                require(concrete in expected,
+                        f'Missing import target for wildcard export {label} {specifier}: '
+                        f'{import_target} (concrete {concrete[8:]})')
 
 
 def packlist(base):

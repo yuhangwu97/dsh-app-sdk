@@ -212,7 +212,7 @@ const reviewer = createAgent({ skills, model })
 
 ## AppError
 
-`AppError` 是 `DshError` 的别名（`AppError === DshError`）；每个错误还提供 `hint`、`docUrl`、`retryable`、`status` 及可选的 `requestId` 与 `cause`，完整错误码见 [Errors](errors.md)。捕获异常后优先判断 `error instanceof DshError`（或 `AppError`）并读取 `error.code`。以下片段替换首例的 `agent.run` 和后续打印语句，演示将客户端取消传给 SDK。
+`AppError` 是 `DshError` 的别名（`AppError === DshError`）；每个错误还提供 `hint`、`docUrl`、`retryable`、`status` 及可选的 `requestId` 与 `cause`，完整错误码见 [错误处理](errors.zh-CN.md)。捕获异常后优先判断 `error instanceof DshError`（或 `AppError`）并读取 `error.code`。以下片段替换首例的 `agent.run` 和后续打印语句，演示将客户端取消传给 SDK。
 
 ```js
 import { AppError } from '@yuhangwu97/dsh-app-sdk'
