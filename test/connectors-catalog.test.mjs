@@ -1,15 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
   CONNECTOR_IDS,
+  CONNECTOR_INSTALL_PROFILE,
   CONNECTOR_PIN,
   connectorEntry,
   connectorInstallCommand,
   connectorsCommand,
+  installConnector,
   parseConnectorManifest,
   readConnectorCatalog,
   searchConnectors,
@@ -56,6 +58,30 @@ function runCli(args, options = {}) {
     timeout: 30000,
     ...options,
   })
+}
+
+async function withFakeDsh(dir, fn) {
+  const bin = join(dir, 'bin')
+  const record = join(dir, 'argv.txt')
+  await mkdir(bin, { recursive: true })
+  const script = [
+    '#!/bin/sh',
+    'printf "%s\\n" "$@" > "$FAKE_DSH_RECORD"',
+    'printf "FAKE_DSH_STDOUT_SECRET\\n"',
+    'printf "FAKE_DSH_STDERR_SECRET\\n" >&2',
+    'exit "${FAKE_DSH_EXIT:-0}"',
+    '',
+  ].join('\n')
+  const executable = join(bin, 'dsh')
+  await writeFile(executable, script)
+  await chmod(executable, 0o755)
+  const env = {
+    ...process.env,
+    PATH: bin + (process.env.PATH ? ':' + process.env.PATH : ''),
+    FAKE_DSH_RECORD: record,
+    ...(fn.exit !== undefined ? { FAKE_DSH_EXIT: String(fn.exit) } : {}),
+  }
+  return fn({ env, record })
 }
 
 test('official connector manifest has seven pinned DSH connector bundles', () => {
@@ -204,6 +230,23 @@ test('searchConnectors, connectorEntry and connectorInstallCommand resolve the c
     () => connectorInstallCommand({ package: '@deepseek-ai/dsh-tool-fs', version: '0.3.0-rc.4' }),
     { code: 'INVALID_INPUT' },
   )
+  assert.equal(
+    connectorInstallCommand(await connectorEntry('feishu'), 'tui'),
+    'dsh plugin --profile tui add @deepseek-ai/dsh-feishu@0.3.0-rc.4',
+  )
+  const feishuEntry = await connectorEntry('feishu')
+  assert.throws(
+    () => connectorInstallCommand(feishuEntry, 'Bad_Profile'),
+    { code: 'INVALID_INPUT' },
+  )
+  const preview = await installConnector('feishu')
+  assert.equal(preview.ok, true)
+  assert.equal(preview.executed, false)
+  assert.equal(preview.command, 'dsh plugin --profile web add @deepseek-ai/dsh-feishu@0.3.0-rc.4')
+  assert.equal((await installConnector('feishu', { profile: 'tui' })).command, 'dsh plugin --profile tui add @deepseek-ai/dsh-feishu@0.3.0-rc.4')
+  assert.equal((await installConnector('feishu', { trust: true, dryRun: true })).executed, false)
+  await assert.rejects(installConnector('feishu', { profile: 'Bad_Profile' }), { code: 'INVALID_INPUT' })
+  await assert.rejects(installConnector('missing', { trust: true }), { code: 'INVALID_INPUT' })
 })
 
 test('CLI connectors list returns the catalog, filters, and fails closed', async () => {
@@ -260,6 +303,118 @@ test('CLI connectors list returns the catalog, filters, and fails closed', async
   })
 })
 
+test('connectors install previews by default and never executes without trust', async () => {
+  await withTempDir(async (dir) => {
+    await withFakeDsh(dir, async ({ env, record }) => {
+      for (const args of [
+        ['connectors', 'install', 'feishu'],
+        ['connectors', 'install', 'feishu', '--dry-run'],
+        ['connectors', 'install', 'feishu', '--trust', '--dry-run'],
+        ['connectors', 'install', '--profile', 'tui', 'feishu'],
+        ['connectors', 'install', 'feishu', '--profile=tui'],
+      ]) {
+        const proc = runCli(args, { env })
+        assert.equal(proc.status, 0, proc.stderr)
+        const result = JSON.parse(proc.stdout)
+        assert.equal(result.ok, true)
+        assert.equal(result.executed, false)
+        assert.equal(result.connector.id, 'feishu')
+        assert.equal(
+          result.command,
+          `dsh plugin --profile ${args.includes('--profile') || args.some((a) => a.startsWith('--profile=')) ? 'tui' : CONNECTOR_INSTALL_PROFILE} add @deepseek-ai/dsh-feishu@0.3.0-rc.4`,
+        )
+        await assert.rejects(readFile(record), { code: 'ENOENT' })
+      }
+      // Invalid targets/flags must fail before any process can start.
+      for (const args of [
+        ['connectors', 'install'],
+        ['connectors', 'install', 'missing', '--trust'],
+        ['connectors', 'install', '@deepseek-ai/dsh-tool-fs', '--trust'],
+        ['connectors', 'install', 'feishu', '--profile', 'Bad_Profile', '--trust'],
+        ['connectors', 'install', 'feishu', '--profile', '--trust'],
+        ['connectors', 'install', 'feishu', '--profile', 'web', '--profile', 'tui', '--trust'],
+        ['connectors', 'install', 'feishu', 'extra', '--trust'],
+        ['connectors', 'install', 'feishu', '--unknown', '--trust'],
+        ['connectors', 'install', 'feishu;rm -rf /', '--trust'],
+        ['connectors', 'install', 'feishu', '--profile', '../web', '--trust'],
+      ]) {
+        const proc = runCli(args, { env })
+        assert.equal(proc.status, 1, args.join(' '))
+        const error = JSON.parse(proc.stderr)
+        assert.equal(error.ok, false)
+        assert.equal(error.code, 'INVALID_INPUT')
+        await assert.rejects(readFile(record), { code: 'ENOENT' })
+      }
+    })
+  })
+})
+
+test('connectors install --trust runs dsh with an argv array and no shell', async () => {
+  await withTempDir(async (dir) => {
+    await withFakeDsh(dir, async ({ env, record }) => {
+      const proc = runCli(['connectors', 'install', 'feishu', '--trust'], { env })
+      assert.equal(proc.status, 0, proc.stderr)
+      const result = JSON.parse(proc.stdout)
+      assert.equal(result.ok, true)
+      assert.equal(result.executed, true)
+      assert.equal(result.connector.id, 'feishu')
+      assert.equal(result.command, 'dsh plugin --profile web add @deepseek-ai/dsh-feishu@0.3.0-rc.4')
+      assert.doesNotMatch(proc.stdout, /FAKE_DSH_STDOUT_SECRET/)
+      assert.doesNotMatch(proc.stderr, /FAKE_DSH_STDERR_SECRET/)
+      assert.deepEqual((await readFile(record, 'utf8')).trim().split('\n'), [
+        'plugin',
+        '--profile',
+        'web',
+        'add',
+        '@deepseek-ai/dsh-feishu@0.3.0-rc.4',
+      ])
+
+      const custom = runCli(
+        ['connectors', 'install', '--profile', 'tui', '@deepseek-ai/dsh-linear', '--trust'],
+        { env },
+      )
+      assert.equal(custom.status, 0, custom.stderr)
+      const customResult = JSON.parse(custom.stdout)
+      assert.equal(customResult.executed, true)
+      assert.equal(customResult.command, 'dsh plugin --profile tui add @deepseek-ai/dsh-linear@0.3.0-rc.4')
+      assert.deepEqual((await readFile(record, 'utf8')).trim().split('\n'), [
+        'plugin',
+        '--profile',
+        'tui',
+        'add',
+        '@deepseek-ai/dsh-linear@0.3.0-rc.4',
+      ])
+    })
+  })
+})
+
+test('connectors install --trust reports fixed errors for nonzero exits and missing dsh', async () => {
+  await withTempDir(async (dir) => {
+    await withFakeDsh(dir, Object.assign(async ({ env }) => {
+      const proc = runCli(['connectors', 'install', 'feishu', '--trust'], { env })
+      assert.equal(proc.status, 1)
+      const error = JSON.parse(proc.stderr)
+      assert.equal(error.ok, false)
+      assert.equal(error.code, 'TOOL_FAILED')
+      assert.equal(error.message, 'TOOL_FAILED · DSH connector install failed')
+      assert.doesNotMatch(proc.stdout + proc.stderr, /FAKE_DSH_STDOUT_SECRET|FAKE_DSH_STDERR_SECRET/)
+      assert.doesNotMatch(proc.stderr, new RegExp(dir))
+    }, { exit: 7 }))
+
+    const empty = join(dir, 'empty-bin')
+    await mkdir(empty, { recursive: true })
+    const missing = runCli(['connectors', 'install', 'feishu', '--trust'], {
+      env: { ...process.env, PATH: empty },
+    })
+    assert.equal(missing.status, 1)
+    const error = JSON.parse(missing.stderr)
+    assert.equal(error.ok, false)
+    assert.equal(error.code, 'NOT_CONFIGURED')
+    assert.equal(error.message, 'NOT_CONFIGURED · DSH CLI not found')
+    assert.doesNotMatch(missing.stderr, new RegExp(dir))
+  })
+})
+
 test('MCP presets manifest is an honest unverified docs-only reviewed list', async () => {
   const presets = JSON.parse(await readFile(mcpPresetsFile, 'utf8'))
   assert.ok(Array.isArray(presets) && presets.length >= 15)
@@ -273,7 +428,10 @@ test('MCP presets manifest is an honest unverified docs-only reviewed list', asy
     ids.add(preset.id)
     assert.ok(typeof preset.name === 'string' && preset.name.trim())
     assert.ok(preset.package === null || (typeof preset.package === 'string' && preset.package.trim()))
-    assert.equal(preset.version, null)
+    assert.ok(
+      preset.version === null || (typeof preset.version === 'string' && preset.version.trim()),
+      `${preset.id} version metadata`,
+    )
     assert.equal(preset.pin, 'unverified')
     assert.ok(categories.has(preset.category), preset.category)
     assert.ok(typeof preset.capability === 'string' && preset.capability.trim())

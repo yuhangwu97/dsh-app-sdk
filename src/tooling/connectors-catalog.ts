@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { constants } from 'node:fs'
 import { open } from 'node:fs/promises'
 import type { FileHandle } from 'node:fs/promises'
@@ -31,6 +32,7 @@ const CONNECTOR_PACKAGES: Record<ConnectorId, string> = {
 
 export const CONNECTOR_PIN = '0.3.0-rc.4'
 export const CONNECTOR_INSTALL_PROFILE = 'web'
+const CONNECTOR_PROFILE_PATTERN = /^[a-z][a-z0-9-]{0,31}$/
 export const CONNECTOR_MANIFEST_MAX_BYTES = 256 * 1024
 const DEFAULT_MANIFEST = new URL('../../examples/dsh-connectors.json', import.meta.url)
 
@@ -39,8 +41,18 @@ const localizedText = z.strictObject({
   zh: z.string().trim().min(1).max(512),
 })
 
-function installCommandFor(packageName: string, version: string): string {
-  return `dsh plugin --profile ${CONNECTOR_INSTALL_PROFILE} add ${packageName}@${version}`
+function validateProfile(value: unknown): string {
+  if (typeof value !== 'string' || !CONNECTOR_PROFILE_PATTERN.test(value))
+    throw new AppError('INVALID_INPUT', 'Invalid DSH profile')
+  return value
+}
+
+function installCommandFor(
+  packageName: string,
+  version: string,
+  profile = CONNECTOR_INSTALL_PROFILE,
+): string {
+  return `dsh plugin --profile ${profile} add ${packageName}@${version}`
 }
 
 const connectorSchema = z
@@ -224,6 +236,7 @@ export async function connectorEntry(
 /** Return the fixed DSH profile install command for a validated connector; never executes it. */
 export function connectorInstallCommand(
   entry: Pick<ConnectorEntry, 'package' | 'version'>,
+  profile: string = CONNECTOR_INSTALL_PROFILE,
 ): string {
   const valid =
     entry !== null &&
@@ -232,25 +245,155 @@ export function connectorInstallCommand(
     Object.values(CONNECTOR_PACKAGES).includes(entry.package) &&
     entry.version === CONNECTOR_PIN
   if (!valid) invalid()
-  return installCommandFor(entry.package, entry.version)
+  return installCommandFor(entry.package, entry.version, validateProfile(profile))
 }
 
-export const connectorsUsage = 'connectors list [term] [--json]'
+function runDshInstall(args: readonly string[]): Promise<void> {
+  return new Promise((resolvePromise, rejectPromise) => {
+    let settled = false
+    const fail = (error: AppError) => {
+      if (settled) return
+      settled = true
+      rejectPromise(error)
+    }
+    const succeed = () => {
+      if (settled) return
+      settled = true
+      resolvePromise()
+    }
+    let child
+    try {
+      child = spawn('dsh', [...args], {
+        shell: false,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true,
+      })
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code === 'ENOENT')
+        fail(new AppError('NOT_CONFIGURED', 'DSH CLI not found'))
+      else fail(new AppError('TOOL_FAILED', 'DSH connector install failed'))
+      return
+    }
+    // Drain bounded child output; never replay it into errors or command output.
+    child.stdout?.resume()
+    child.stderr?.resume()
+    child.once('error', (error) => {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT')
+        fail(new AppError('NOT_CONFIGURED', 'DSH CLI not found'))
+      else fail(new AppError('TOOL_FAILED', 'DSH connector install failed'))
+    })
+    child.once('close', (code, signal) => {
+      if (code === 0 && signal === null) succeed()
+      else fail(new AppError('TOOL_FAILED', 'DSH connector install failed'))
+    })
+  })
+}
 
-/** Run one `dsh-app connectors` subcommand (`list [term] [--json]`). */
+export interface ConnectorInstallOptions {
+  /** DSH profile that receives the connector bundle; defaults to `web`. */
+  profile?: string
+  /** Preview only; never executes even when `trust` is also set. */
+  dryRun?: boolean
+  /** Explicit host trust: the only switch that permits executing `dsh`. */
+  trust?: boolean
+  manifest?: string | URL
+}
+
+export interface ConnectorInstallResult {
+  ok: true
+  connector: ConnectorEntry
+  command: string
+  executed: boolean
+}
+
+/**
+ * Preview or run one fixed `dsh plugin --profile <profile> add <package>@<version>`
+ * command for a validated connector. Without `trust` this never spawns a process;
+ * `dryRun` wins over `trust`. The exec path uses `spawn` with an args array and
+ * no shell, never interpolates target/profile text, and never runs arbitrary
+ * packages or commands.
+ */
+export async function installConnector(
+  key: string,
+  options: ConnectorInstallOptions = {},
+): Promise<ConnectorInstallResult> {
+  const profile = validateProfile(options.profile ?? CONNECTOR_INSTALL_PROFILE)
+  const connector = await connectorEntry(
+    key,
+    options.manifest !== undefined ? { manifest: options.manifest } : {},
+  )
+  const command = connectorInstallCommand(connector, profile)
+  if (!options.trust || options.dryRun)
+    return { ok: true, connector, command, executed: false }
+  await runDshInstall([
+    'plugin',
+    '--profile',
+    profile,
+    'add',
+    `${connector.package}@${connector.version}`,
+  ])
+  return { ok: true, connector, command, executed: true }
+}
+
+export const connectorsUsage =
+  'connectors list [term] [--json] | connectors install <id|package> [--profile web] [--dry-run] [--trust]'
+
+/** Run one `dsh-app connectors` subcommand (`list` or `install`). */
 export async function connectorsCommand(
   args: readonly string[],
   options: { manifest?: string | URL; json?: boolean } = {},
 ): Promise<unknown> {
   const normalized = args.filter((arg) => arg !== '--json')
   if (!normalized.length || normalized[0] === '--help') return { usage: connectorsUsage }
-  if (normalized[0] !== 'list') throw new AppError('INVALID_INPUT', connectorsUsage)
+  if (normalized[0] === 'list') {
+    const rest = normalized.slice(1)
+    if (rest.length > 1 || rest.some((arg) => arg.startsWith('-')))
+      throw new AppError('INVALID_INPUT', connectorsUsage)
+    const connectors = await searchConnectors(
+      rest[0] ?? '',
+      options.manifest !== undefined ? { manifest: options.manifest } : {},
+    )
+    return { connectors }
+  }
+  if (normalized[0] !== 'install') throw new AppError('INVALID_INPUT', connectorsUsage)
   const rest = normalized.slice(1)
-  if (rest.length > 1 || rest.some((arg) => arg.startsWith('-')))
+  let profile = CONNECTOR_INSTALL_PROFILE
+  let profileSet = false
+  let dryRun = false
+  let trust = false
+  const positionals: string[] = []
+  const invalidInstall = (): never => {
     throw new AppError('INVALID_INPUT', connectorsUsage)
-  const connectors = await searchConnectors(
-    rest[0] ?? '',
-    options.manifest !== undefined ? { manifest: options.manifest } : {},
-  )
-  return { connectors }
+  }
+  for (let i = 0; i < rest.length; i += 1) {
+    const arg = rest[i]!
+    if (arg === '--dry-run') {
+      if (dryRun) invalidInstall()
+      dryRun = true
+      continue
+    }
+    if (arg === '--trust') {
+      if (trust) invalidInstall()
+      trust = true
+      continue
+    }
+    if (arg === '--profile' || arg.startsWith('--profile=')) {
+      if (profileSet) invalidInstall()
+      const value = arg === '--profile' ? rest[i + 1] : arg.slice('--profile='.length)
+      if (arg === '--profile') i += 1
+      if (value === undefined || value.startsWith('-')) invalidInstall()
+      profile = validateProfile(value)
+      profileSet = true
+      continue
+    }
+    if (arg.startsWith('-')) invalidInstall()
+    positionals.push(arg)
+  }
+  if (positionals.length !== 1 || !positionals[0]) invalidInstall()
+  return installConnector(positionals[0], {
+    profile,
+    dryRun,
+    trust,
+    ...(options.manifest !== undefined && { manifest: options.manifest }),
+  })
 }

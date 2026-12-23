@@ -39,13 +39,17 @@ const excludedFamilies = [
 test('official DSH preset manifest parses with pinned safe entries', () => {
   assert.doesNotThrow(() => validateEntries(entries))
   for (const id of officialPinnedIds) assert.ok(byId.has(id), `missing official preset ${id}`)
+  assert.deepEqual(entries.map((entry) => entry.id), officialPinnedIds)
   for (const entry of entries) {
     assert.equal(entry.version, '0.3.0-rc.4', `${entry.id} version pin`)
     assert.match(entry.package, /^@deepseek-ai\/dsh-/, `${entry.id} official DSH package`)
     assert.ok(entry.tools.length > 0 || entry.contextIncludes, `${entry.id} capability`)
+    assert.ok(entry.probe || entry.contextIncludes, `${entry.id} probe or context marker`)
     if (entry.probe) {
       assert.ok(entry.tools.includes(entry.probe.tool), `${entry.id} probe tool declared`)
       assert.ok(entry.probe.expectedText.length > 0, `${entry.id} probe expectation`)
+      // Manifest probes must stay offline and platform-independent.
+      assert.doesNotMatch(JSON.stringify(entry.probe), /\/usr\/bin\/env|\/etc\/|https?:\/\//i)
     }
   }
 
