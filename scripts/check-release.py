@@ -223,7 +223,7 @@ def main(folder, npm_only):
             'Core package files must not ship apps/, docs/, studio/, plugin-kit/ or src/')
     allowed_examples = {
         'examples/templates', 'examples/plugins.json', 'examples/community-plugins.json',
-        'examples/dsh-plugins.json', 'examples/course.mjs',
+        'examples/dsh-plugins.json', 'examples/dsh-connectors.json', 'examples/mcp-presets.json', 'examples/course.mjs',
     }
     require(all(not (name == 'examples' or name.startswith('examples/')) or name in allowed_examples
                 for name in core_files),
@@ -339,7 +339,7 @@ def main(folder, npm_only):
     core_required = [
         'dist/index.js', 'dist/index.d.ts', 'dist/cli.js',
         'examples/plugins.json', 'examples/community-plugins.json', 'examples/dsh-plugins.json',
-        'examples/course.mjs',
+        'examples/dsh-connectors.json', 'examples/mcp-presets.json', 'examples/course.mjs',
         'examples/templates/enterprise.mjs', 'examples/templates/enterprise.md',
         'examples/templates/business.mjs', 'examples/templates/handbook.md',
         'skills/dsh-app-sdk/SKILL.md',

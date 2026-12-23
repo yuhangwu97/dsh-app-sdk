@@ -1,0 +1,121 @@
+[
+  {
+    "id": "feishu",
+    "package": "@deepseek-ai/dsh-feishu",
+    "version": "0.3.0-rc.4",
+    "title": { "en": "Feishu", "zh": "飞书" },
+    "description": {
+      "en": "Use Feishu documents, messages, and other authorized features in conversations.",
+      "zh": "在对话中使用飞书文档、消息及其他已授权的功能。"
+    },
+    "capabilities": ["documents", "messages", "authorized features"],
+    "kind": "connector-bundle",
+    "appRuntimePreset": false,
+    "requiresDshProfile": true,
+    "install": "dsh plugin --profile web add @deepseek-ai/dsh-feishu@0.3.0-rc.4",
+    "docsUrl": "https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/util/official-bundles/README.md",
+    "notes": "Install into a running DSH web profile; not an sdk-minimal app-runtime preset. Connector bundles are not shipped with DSH and install separately at the DSH version; review the host-owned account/OAuth permissions before enabling."
+  },
+  {
+    "id": "wecom",
+    "package": "@deepseek-ai/dsh-wecom",
+    "version": "0.3.0-rc.4",
+    "title": { "en": "WeCom", "zh": "企业微信" },
+    "description": {
+      "en": "Use WeCom docs, calendar, meetings, to-dos, and messages in conversations.",
+      "zh": "在对话中使用企业微信的文档、日程、会议、待办和消息。"
+    },
+    "capabilities": ["docs", "calendar", "meetings", "to-dos", "messages"],
+    "kind": "connector-bundle",
+    "appRuntimePreset": false,
+    "requiresDshProfile": true,
+    "install": "dsh plugin --profile web add @deepseek-ai/dsh-wecom@0.3.0-rc.4",
+    "docsUrl": "https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/util/official-bundles/README.md",
+    "notes": "Install into a running DSH web profile; not an sdk-minimal app-runtime preset. Connector bundles are not shipped with DSH and install separately at the DSH version; review the host-owned account/OAuth permissions before enabling."
+  },
+  {
+    "id": "dingtalk",
+    "package": "@deepseek-ai/dsh-dingtalk",
+    "version": "0.3.0-rc.4",
+    "title": { "en": "DingTalk", "zh": "钉钉" },
+    "description": {
+      "en": "Use DingTalk calendar, to-dos, docs, AI tables, group chats, and contacts in conversations.",
+      "zh": "在对话中使用钉钉的日程、待办、文档、AI 表格、群聊和通讯录。"
+    },
+    "capabilities": ["calendar", "to-dos", "docs", "ai-tables", "group-chats", "contacts"],
+    "kind": "connector-bundle",
+    "appRuntimePreset": false,
+    "requiresDshProfile": true,
+    "install": "dsh plugin --profile web add @deepseek-ai/dsh-dingtalk@0.3.0-rc.4",
+    "docsUrl": "https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/util/official-bundles/README.md",
+    "notes": "Install into a running DSH web profile; not an sdk-minimal app-runtime preset. Connector bundles are not shipped with DSH and install separately at the DSH version; review the host-owned account/OAuth permissions before enabling."
+  },
+  {
+    "id": "tencent-meeting",
+    "package": "@deepseek-ai/dsh-tencent-meeting",
+    "version": "0.3.0-rc.4",
+    "title": { "en": "Tencent Meeting", "zh": "腾讯会议" },
+    "description": {
+      "en": "Use Tencent Meeting meetings, recordings, minutes, and meeting reports in conversations.",
+      "zh": "在对话中使用腾讯会议的会议、录制、纪要和会议报告。"
+    },
+    "capabilities": ["meetings", "recordings", "minutes", "meeting reports"],
+    "kind": "connector-bundle",
+    "appRuntimePreset": false,
+    "requiresDshProfile": true,
+    "install": "dsh plugin --profile web add @deepseek-ai/dsh-tencent-meeting@0.3.0-rc.4",
+    "docsUrl": "https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/util/official-bundles/README.md",
+    "notes": "Install into a running DSH web profile; not an sdk-minimal app-runtime preset. Connector bundles are not shipped with DSH and install separately at the DSH version; review the host-owned account/OAuth permissions before enabling."
+  },
+  {
+    "id": "notion",
+    "package": "@deepseek-ai/dsh-notion",
+    "version": "0.3.0-rc.4",
+    "title": { "en": "Notion", "zh": "Notion" },
+    "description": {
+      "en": "Use Notion pages, databases, and other authorized content in conversations.",
+      "zh": "在对话中使用 Notion 页面、数据库及其他已授权的内容。"
+    },
+    "capabilities": ["pages", "databases", "authorized content"],
+    "kind": "connector-bundle",
+    "appRuntimePreset": false,
+    "requiresDshProfile": true,
+    "install": "dsh plugin --profile web add @deepseek-ai/dsh-notion@0.3.0-rc.4",
+    "docsUrl": "https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/util/official-bundles/README.md",
+    "notes": "Install into a running DSH web profile; not an sdk-minimal app-runtime preset. Connector bundles are not shipped with DSH and install separately at the DSH version; review the host-owned account/OAuth permissions before enabling."
+  },
+  {
+    "id": "tencent-docs",
+    "package": "@deepseek-ai/dsh-tencent-docs",
+    "version": "0.3.0-rc.4",
+    "title": { "en": "Tencent Docs", "zh": "腾讯文档" },
+    "description": {
+      "en": "Use the Tencent Docs content you can access in conversations.",
+      "zh": "在对话中使用你有权限的腾讯文档内容。"
+    },
+    "capabilities": ["documents", "authorized content"],
+    "kind": "connector-bundle",
+    "appRuntimePreset": false,
+    "requiresDshProfile": true,
+    "install": "dsh plugin --profile web add @deepseek-ai/dsh-tencent-docs@0.3.0-rc.4",
+    "docsUrl": "https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/util/official-bundles/README.md",
+    "notes": "Install into a running DSH web profile; not an sdk-minimal app-runtime preset. Connector bundles are not shipped with DSH and install separately at the DSH version; review the host-owned account/OAuth permissions before enabling."
+  },
+  {
+    "id": "linear",
+    "package": "@deepseek-ai/dsh-linear",
+    "version": "0.3.0-rc.4",
+    "title": { "en": "Linear", "zh": "Linear" },
+    "description": {
+      "en": "Use Linear issues, projects, and comments in conversations.",
+      "zh": "在对话中使用 Linear 的议题、项目与评论。"
+    },
+    "capabilities": ["issues", "projects", "comments"],
+    "kind": "connector-bundle",
+    "appRuntimePreset": false,
+    "requiresDshProfile": true,
+    "install": "dsh plugin --profile web add @deepseek-ai/dsh-linear@0.3.0-rc.4",
+    "docsUrl": "https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/util/official-bundles/README.md",
+    "notes": "Install into a running DSH web profile; not an sdk-minimal app-runtime preset. Connector bundles are not shipped with DSH and install separately at the DSH version; review the host-owned account/OAuth permissions before enabling."
+  }
+]

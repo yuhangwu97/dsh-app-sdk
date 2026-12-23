@@ -55,8 +55,8 @@ async function assertSlimCoreArchive(extracted, label, { enterprise = false } = 
   assert.deepEqual(
     (await readdir(join(extracted, 'examples'))).sort(),
     enterprise
-      ? ['community-plugins.json', 'dsh-plugins.json', 'plugins.json', 'templates']
-      : ['community-plugins.json', 'dsh-plugins.json', 'plugins.json'],
+      ? ['community-plugins.json', 'dsh-connectors.json', 'dsh-plugins.json', 'mcp-presets.json', 'plugins.json', 'templates']
+      : ['community-plugins.json', 'dsh-connectors.json', 'dsh-plugins.json', 'mcp-presets.json', 'plugins.json'],
     label + ' examples',
   )
   // Only the compiled core runtime is archived; Studio, docs, apps, sources and other examples stay out.
@@ -77,7 +77,7 @@ async function assertSlimCoreArchive(extracted, label, { enterprise = false } = 
   assert.deepEqual(await tree(join(extracted, 'dist')), await tree('dist'), label + ' dist tree')
   for (const path of [
     'package.json', 'LICENSE', 'examples/plugins.json',
-    'examples/community-plugins.json', 'examples/dsh-plugins.json',
+    'examples/community-plugins.json', 'examples/dsh-plugins.json', 'examples/dsh-connectors.json', 'examples/mcp-presets.json',
     'dist/index.js', 'dist/index.d.ts', 'dist/gateway/tenant.js', 'dist/cli.js',
   ]) {
     assert.ok((await readFile(join(extracted, path))).equals(await readFile(path)), `${label}/${path}`)
@@ -175,7 +175,7 @@ test('Studio commands fail closed with an install hint when Studio is not instal
   await cp(resolve('dist'), join(core, 'dist'), { recursive: true })
   for (const file of ['package.json', 'LICENSE']) await cp(resolve(file), join(core, file))
   await mkdir(join(core, 'examples'), { recursive: true })
-  for (const file of ['plugins.json', 'community-plugins.json', 'dsh-plugins.json'])
+  for (const file of ['plugins.json', 'community-plugins.json', 'dsh-plugins.json', 'dsh-connectors.json', 'mcp-presets.json'])
     await cp(resolve('examples', file), join(core, 'examples', file))
   await mkdir(join(core, 'node_modules', '@yuhangwu97'), { recursive: true })
   for (const entry of await readdir(resolve('node_modules'))) {

@@ -17,6 +17,8 @@
     "examples/plugins.json",
     "examples/community-plugins.json",
     "examples/dsh-plugins.json",
+    "examples/mcp-presets.json",
+    "examples/dsh-connectors.json",
     "examples/course.mjs",
     "README.md",
     "LICENSE",

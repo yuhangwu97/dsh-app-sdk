@@ -24,6 +24,8 @@ const assets = [
   'examples/plugins.json',
   'examples/community-plugins.json',
   'examples/dsh-plugins.json',
+  'examples/dsh-connectors.json',
+  'examples/mcp-presets.json',
 ]
 const exports = Object.fromEntries(
   Object.entries(pkg.exports).filter(([key]) => key !== './native' && key !== './testing'),

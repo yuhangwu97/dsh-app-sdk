@@ -61,6 +61,8 @@ async function snapshotRuntime(file: string, extra: readonly string[] = []) {
     'examples/plugins.json',
     'examples/community-plugins.json',
     'examples/dsh-plugins.json',
+    'examples/dsh-connectors.json',
+    'examples/mcp-presets.json',
     ...extra,
     ...dist
       .filter((entry) => entry.isFile())
