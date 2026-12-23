@@ -4,7 +4,7 @@ Use `createApp` without `mode` when one request needs more than one capability. 
 
 ## Run the order assistant
 
-Available in `@yuhangwu97/dsh-app-sdk@0.3.0`+ with Node.js 24.9 or later (DSH-backed runtime used here; core/host-only use supports Node.js 22+). From a repository checkout, build once and choose a command from the table.
+Available in `@yuhangwu97/dsh-app-sdk@0.3.0`+ with Node.js `^24.22.3 || >=26.13.1` (DSH-backed runtime used here; core/host-only use supports Node.js 22+). From a repository checkout, build once and choose a command from the table.
 
 ```sh
 npm ci --ignore-scripts

@@ -8,7 +8,7 @@ All contributors are expected to follow our [Code of Conduct](CODE_OF_CONDUCT.md
 
 ## Prerequisites
 
-- **Node.js `>= 24.9.0`** (required by `package.json` `engines.node`) and **npm**
+- **Node.js `>= 22`** (root `package.json` `engines.node`; core/host/no-DSH use) and **npm**. The DSH-backed runtime and the DSH-facing test suites need the DSH 0.3 engine range **`^24.22.3 || >=26.13.1`** (Node 25 is unsupported; Node 26.12.0 is outside the range, so run DSH tests/plugins on Node 24.24.x or >=26.13.1)
 - **Git**
 - Optional, for extended integration suites:
   - **PostgreSQL 16+ with `pgvector`** (for `npm run test:postgres`)

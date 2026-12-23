@@ -133,7 +133,7 @@ export function connector(ctx) {
           <p>${t('先审查插件来源、依赖与参数。在解压目录运行以下命令会安装依赖并执行第三方代码。带 --call 时还会实际调用工具。', 'Review source, dependencies and arguments. This command installs dependencies and runs third-party code in the extracted folder. With --call it also invokes the tool.')}</p>
           <div class="snippet"><div><span>${t('信任后运行一次', 'Run once after review')}</span><button type="button" class="copy">${icon('copy')}${t('复制', 'Copy')}</button></div><pre tabindex="0"><code id="fast-cmd"></code></pre></div></div>
           <details id="manual-steps"><summary>${t('分步预演与安装', 'Preview and install step by step')}</summary>
-          <p>${t('解压 ZIP，进入包含 package.json 的目录。使用 Node.js 24.9+（DSH 运行时；宿主模式支持 22+），先核对来源，检查预演结果。', 'Extract the ZIP and open the folder containing package.json. Use Node.js 24.9+ (DSH runtime; host mode supports 22+) to preview the source.')}</p>
+          <p>${t('解压 ZIP，进入包含 package.json 的目录。使用 Node.js 24.22.3+/26.13.1+（DSH 运行时；宿主模式支持 22+），先核对来源，检查预演结果。', 'Extract the ZIP and open the folder containing package.json. Use Node.js 24.22.3+/26.13.1+ (DSH runtime; host mode supports 22+) to preview the source.')}</p>
           <div class="snippet"><div><span>${t('准备与预演', 'Install SDK & preview')}</span><button class="copy" type="button">${icon('copy')}${t('复制', 'Copy')}</button></div><pre><code>npm ci --ignore-scripts
 npm run preview</code></pre></div>
           <p id="trust-hint"></p>

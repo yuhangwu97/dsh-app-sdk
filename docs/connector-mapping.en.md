@@ -55,7 +55,7 @@ The tool call `getStock({ warehouseId: 'W1', sku: 'USB' })` sends `GET /stock/W1
 
 ## Generate a mapping from OpenAPI
 
-Build the source with Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) and run this command at the repository root. Choose a new output file. The example uses a [local OpenAPI document](../examples/business/mapping.openapi.json) and [field aliases](../examples/business/mapping.aliases.json).
+Build the source with Node.js `^24.22.3 || >=26.13.1` (DSH-backed runtime used here; core/host-only use supports Node.js 22+) and run this command at the repository root. Choose a new output file. The example uses a [local OpenAPI document](../examples/business/mapping.openapi.json) and [field aliases](../examples/business/mapping.aliases.json).
 
 ```sh
 node dist/cli.js add business examples/business/mapping.openapi.json \

@@ -49,7 +49,7 @@ export async function businessCapabilities(principal, env) {
     : []
   if (env.DSH_TRUST_TODO === '1') {
     plugins.push(await loadDshPlugin('@deepseek-ai/dsh-tool-todo', {
-      from: import.meta.url, version: '0.2.2-rc.5',
+      from: import.meta.url, version: '0.3.0-rc.4',
       config: { allowParallelInProgress: false }, tools: ['todo_write'],
     }))
   }

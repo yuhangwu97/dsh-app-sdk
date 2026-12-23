@@ -42,10 +42,10 @@ You may explicitly point the loader to `.agents/skills/`. It accepts the [instru
 
 ## Enable task planning
 
-After reviewing the [official Todo package](https://github.com/deepseek-ai/deepseek-harness/tree/dsh-v0.2.2-rc.5/packages/todo/tool-todo) and dependencies, pin the release in an isolated installation environment.
+After reviewing the [official Todo package](https://github.com/deepseek-ai/deepseek-harness/tree/dsh-v0.3.0-rc.4/packages/todo/tool-todo) and dependencies, pin the release in an isolated installation environment.
 
 ```sh
-npm install --save-exact --ignore-scripts @deepseek-ai/dsh-tool-todo@0.2.2-rc.5
+npm install --save-exact --ignore-scripts @deepseek-ai/dsh-tool-todo@0.3.0-rc.4
 ```
 
 In live mode set `DSH_TRUST_TODO=1` on the server and restart. Ask the agent to plan a purchase review with a checklist. Check for `todo_write` in `executedTools`. The model may skip the tool. The list lasts one DSH run. Use [checkpoints](checkpoint.md) or [durable jobs](durable.md) for cross-request state.

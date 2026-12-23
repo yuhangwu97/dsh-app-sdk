@@ -6,7 +6,7 @@
 
 ## 本地体验
 
-在 [`main` 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/main) 根目录用 Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）执行以下命令。已有依赖时可以跳过第一步。
+在 [`main` 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/main) 根目录用 Node.js `^24.22.3 || >=26.13.1`（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）执行以下命令。已有依赖时可以跳过第一步。
 
 ```sh
 npm ci --ignore-scripts
@@ -119,7 +119,7 @@ React 使用 `<DshChat {...chatProps} />`，Vue 使用 `<DshChat v-bind="chatPro
 
 自定义界面调用 `useDshChat(chatProps)`，读取 `chat.turns` 中的原始轮次、问题、卡片、引用与状态。默认流式模式的 `chat.messages` 保持原类型。调用 `chat.answer?.(turn.id, answers, turn.question.id)` 回答当前问题，`chat.cancelTurn?.(turn.id)` 取消正在运行或等待填写的轮次，`chat.refresh?.()` 只读同步。网络失败时只重试读取，最多退避四次。若 `chat.conversationError` 仍有值，先查询原单，避免重复提交。
 
-直接使用 `client.conversations` 的应用可预先生成 `turnId` 并交给 `send(thread, input, { turnId })`。若回复丢失，用 `read(thread)` 查回同一轮。提交回答时调用 `answer(thread, turn.id, answers, { questionId: turn.question.id })`。多选值是字符串数组，勾选确认框传 `'true'`，空的可选字段省略。独立审批页面使用审批人自己的客户端，调用 `review(thread, turnId, decision, { owner })`，其中 `owner` 是申请人标识，决策为 `approve`、`reject` 或按回执核对的 `reconcile`。审批页不会收到申请人的会话历史。
+直接使用 `client.conversations` 的应用可预先生成 `turnId` 并交给 `send(thread, input, { turnId })`。发送与回答的确认都会重新读取当前已保存的轮次：`send` 可能在 Agent 完成前返回 `running`，客户端应继续用 `read(thread)` 轮询；`answer` 与逐轮 `authorize` 看到完整的当前轮次（已保存的问题、卡片、引用等），并发完成时确认返回最新存储状态。若回复丢失，用 `read(thread)` 查回同一轮。提交回答时调用 `answer(thread, turn.id, answers, { questionId: turn.question.id })`。多选值是字符串数组，勾选确认框传 `'true'`，空的可选字段省略。独立审批页面使用审批人自己的客户端，调用 `review(thread, turnId, decision, { owner })`，其中 `owner` 是申请人标识，决策为 `approve`、`reject` 或按回执核对的 `reconcile`。审批页不会收到申请人的会话历史。
 
 可用 `const { threads } = await client.conversations.list()` 读取当前身份获权的最近 32 个会话标识。选择后传给 `thread`，只读恢复时无需调用 `send`。HTTP 请求与返回字段见[会话契约](conversations.openapi.json)。
 

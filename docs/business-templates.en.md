@@ -1,6 +1,6 @@
 # Build a business agent from a template
 
-Use Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) in a source checkout that includes these templates. Pick a new directory. Installation needs npm access. The local demo requires no model key.
+Use Node.js `^24.22.3 || >=26.13.1` (DSH-backed runtime used here; core/host-only use supports Node.js 22+) in a source checkout that includes these templates. Pick a new directory. Installation needs npm access. The local demo requires no model key.
 
 ```sh
 npm ci --ignore-scripts

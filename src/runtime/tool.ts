@@ -331,10 +331,17 @@ async function invokeWithoutApprovals(policy: Policy, args: unknown, context: Co
   context.signal.throwIfAborted()
   const owner = identity(context.principal)
   const input = policy.prepare ? await policy.prepare(owner, structuredClone(args)) : args
+  // Authorize before the host `required` predicate runs: an unauthorized or revoked caller must
+  // never trigger host predicates or their side effects, and `required: true` is DENIED (not
+  // NOT_CONFIGURED) without a grant. This matches the approval scope's order.
+  await policy.check(owner, input)
+  await context.checkAccess?.()
+  context.signal.throwIfAborted()
   const needed = await policy.required(input)
   context.signal.throwIfAborted()
   if (needed) throw new AppError('NOT_CONFIGURED', 'approval')
-  await policy.check(owner, input)
+  // Re-check access after the predicate before the write, as the approval scope does.
+  await context.checkAccess?.()
   context.signal.throwIfAborted()
   if (!policy.executeDirect) throw new AppError('NOT_CONFIGURED', 'approval')
   const execution: ApprovalContext = {

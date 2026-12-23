@@ -2,7 +2,7 @@ The carrier issued a return label for order A41, but the support service never g
 
 ## Run the graph in your language
 
-In the [builder](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/workflow/), compare `退货` (return) and `换货` (exchange). Inspect the policy reference and routing decision, then choose Go, Python or Node.js. The ZIP includes the saved graph, client and SDK lockfile. Install the indicated toolchain and Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）, then run the following in the extracted directory.
+In the [builder](https://yuhangwu97.github.io/dsh-app-sdk/en/preview/workflow/), compare `退货` (return) and `换货` (exchange). Inspect the policy reference and routing decision, then choose Go, Python or Node.js. The ZIP includes the saved graph, client and SDK lockfile. Install the indicated toolchain and Node.js `^24.22.3 || >=26.13.1`（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）, then run the following in the extracted directory.
 
 ```sh
 npm run quickstart
@@ -13,7 +13,7 @@ Go and Python pass input over stdin to a local Node.js SDK process. The returned
 
 ## Run four experiments
 
-Start at the root of the SDK checkout with Node.js 24.9 or later (DSH-backed runtime used here; core/host-only use supports Node.js 22+). The examples use synthetic orders and scripted models. They require no model key and send no orders to a carrier. The first example runs the DSH plugins pinned in the project.
+Start at the root of the SDK checkout with Node.js `^24.22.3 || >=26.13.1` (DSH-backed runtime used here; core/host-only use supports Node.js 22+). The examples use synthetic orders and scripted models. They require no model key and send no orders to a carrier. The first example runs the DSH plugins pinned in the project.
 
 ```sh
 npm ci --ignore-scripts

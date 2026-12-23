@@ -38,6 +38,15 @@ function requestKey(...values: unknown[]) {
   const h = hash(...values)
   return [h.slice(0, 8), h.slice(8, 12), '8' + h.slice(13, 16), 'a' + h.slice(17, 20), h.slice(20, 32)].join('-')
 }
+/** Canonical JSON with recursively sorted keys for deterministic auto approval ids. */
+function stable(value: unknown): string {
+  if (value === null || value === undefined) return 'null'
+  if (typeof value !== 'object') return JSON.stringify(value)
+  if (Array.isArray(value)) return '[' + value.map(stable).join(',') + ']'
+  const record = value as Record<string, unknown>
+  return '{' + Object.keys(record).sort()
+    .map(key => JSON.stringify(key) + ':' + stable(record[key])).join(',') + '}'
+}
 
 /** First matching amount band wins. An uncovered amount cannot silently skip review. */
 export function defineApproval(config: InboxOptions): InboxOptions {
@@ -289,7 +298,7 @@ export function createOfficeInbox(config: ComposedConfig, approval: ToolApproval
       return view(who)
     }
     return {
-      owner, view, review, input, revision,
+      owner, tool, summary: order.summary, view, review, input, revision,
       async start() { await permission(); await execution.start(runId, input, owner) },
       async update(who: Principal, assignee?: string) {
         if (withdrawn() || (await status()).status !== 'pending') conflict()
@@ -329,8 +338,11 @@ export function createOfficeInbox(config: ComposedConfig, approval: ToolApproval
     } catch (error) {
       if (!(error instanceof AppError && error.code === 'INVALID_INPUT')) throw error
       const prior = await load(id, check)
-      if (!prior || prior.owner.user !== owner.user) throw error
-      if (prior.input.sku !== result.data.input.sku) conflict()
+      if (!prior || prior.owner.user !== owner.user || prior.owner.tenant !== owner.tenant) throw error
+      // Only an exact retry of the same request may reuse the existing order. A different
+      // tool, summary or input under the same id is a conflict, never a prior-order return.
+      if (prior.tool !== result.data.tool || prior.summary !== result.data.summary ||
+          !isDeepStrictEqual(prior.input, result.data.input)) conflict()
       return prior.view(owner)
     }
   }
@@ -347,7 +359,11 @@ export function createOfficeInbox(config: ComposedConfig, approval: ToolApproval
     } }),
     async submit(draft, check) {
       if (planner && !draft.summary && planner.route.targets.includes(draft.tool)) denied()
-      const id = draft.summary ? requestKey(prefix, draft.owner.user, "auto", draft.summary) : undefined
+      // Auto ids cover the summary, tool and canonical input, so two different requests that
+      // share a summary/SKU can never share (and cross-return) one approval order.
+      const id = draft.summary
+        ? requestKey(prefix, draft.owner.user, 'auto', draft.summary, draft.tool, stable(draft.input))
+        : undefined
       const item = await submit(draft, check, id)
       if (item.status !== 'pending_approval') conflict()
       return { runId: item.runId, status: 'pending_approval', approval: { tool: item.tool, message: item.message } }

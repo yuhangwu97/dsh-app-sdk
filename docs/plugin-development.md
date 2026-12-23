@@ -2,7 +2,7 @@
 
 [中文说明](#中文说明) · [Tested catalog](plugin-catalog.md) · [Compatibility reports](plugin-compatibility.md)
 
-Run the commands below in an npm project with the [SDK installed](node-api.md#use-it-in-an-existing-service). For plugin-author and CI verification, see [Plugin kit](plugin-kit.md) (`dsh-plugin test|report|badge|matrix`). Use [community search and automatic tool discovery](community.md) for npm and GitHub sources. This page covers the viewer, local snapshots, manual manifests and plugin development.
+The DSH-backed commands (`inspect`, `verify`, `report`, `test`) run against the SDK's pinned optional DSH packages (`0.3.0-rc.4`; npm `latest`/`next` at the time of this upgrade) and require Node.js `^24.22.3 || >=26.13.1`. Run the commands below in an npm project with the [SDK installed](node-api.md#use-it-in-an-existing-service). For plugin-author and CI verification, see [Plugin kit](plugin-kit.md) (`dsh-plugin test|report|badge|matrix`). Use [community search and automatic tool discovery](community.md) for npm and GitHub sources. This page covers the viewer, local snapshots, manual manifests and plugin development.
 
 ## Browse plugins offline
 

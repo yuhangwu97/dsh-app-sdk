@@ -16,7 +16,7 @@ export function isMissingDshDependency(error: unknown): boolean {
   )
 }
 
-// Node >=24.9 can require the pinned packages' synchronous ESM exports.
+// Node in the DSH 0.3 engine range (^24.22.3 || >=26.13.1) can require the pinned packages' synchronous ESM exports.
 export function requireDsh<T>(specifier: string): T {
   try {
     return require(specifier)

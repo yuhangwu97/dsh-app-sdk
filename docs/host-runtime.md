@@ -14,7 +14,7 @@ npm install --omit=optional /path/to/regular-sdk.tgz
 
 `--omit=optional` skips installing all optional dependencies, including optional packages unrelated to DSH. DSH entries can still appear in `package-lock.json`.
 
-**Slim Host tarball.** From the SDK source checkout, use Node.js 22+ (host runtime needs no DSH subprocess) and pass the absolute path to an existing output directory. DSH-backed components still require Node.js 24.9+.
+**Slim Host tarball.** From the SDK source checkout, use Node.js 22+ (host runtime needs no DSH subprocess) and pass the absolute path to an existing output directory. DSH-backed components still require Node.js `^24.22.3 || >=26.13.1`.
 
 ```sh
 npm ci --ignore-scripts
@@ -73,7 +73,7 @@ Call `agent.ready()` for the local inventory of registered tools. It does not ca
 npm install --omit=optional /path/to/regular-sdk.tgz
 ```
 
-**精简 Host 归档。** 在 SDK 源码目录使用 Node.js 22+（Host 运行时不需要 DSH 子进程），将输出路径设为已有目录的绝对路径。DSH 支持的组件仍需要 Node.js 24.9+。
+**精简 Host 归档。** 在 SDK 源码目录使用 Node.js 22+（Host 运行时不需要 DSH 子进程），将输出路径设为已有目录的绝对路径。DSH 支持的组件仍需要 Node.js `^24.22.3 || >=26.13.1`。
 
 ```sh
 npm ci --ignore-scripts

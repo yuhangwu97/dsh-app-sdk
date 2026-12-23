@@ -61,6 +61,19 @@ export function verifyStudioWebhook(key: string, message: Omit<Message, 'event'>
     return timingSafeEqual(Buffer.from(expected), Buffer.from(sig.slice(3)))
   } catch { return false }
 }
+// Inbound source events: a running claim is short-lived so a crashed worker can be
+// retried, a failed attempt is retryable, and a completed outcome is retained to
+// make duplicate deliveries idempotent beyond the signature replay window.
+const eventWindow = 610_000
+const completedWindow = 24 * 60 * 60 * 1000
+const eventCapacity = 512
+const eventRecord = z.strictObject({
+  id, state: z.enum(['running', 'failed', 'completed']), until: z.int().positive(),
+  requestId: id.optional(), revision: version.optional(),
+})
+const eventRecords = z.array(eventRecord).max(eventCapacity)
+type EventRecord = z.infer<typeof eventRecord>
+
 const receipt = z.strictObject({
   id, generation: z.int().nonnegative(), attempts: version, lease: id, due: z.int().nonnegative(),
   status: z.enum(['sending', 'delivered', 'retry', 'failed']), http: z.int().optional(),
@@ -185,23 +198,116 @@ export function webhookCenter(tenant: string, store: CheckpointStore, options?: 
     return 1
   }
 
-  async function accept(source: string, headers: StudioWebhookHeaders, body: string) {
+  // The signature is verified before the body is parsed or any idempotency state is
+  // read. Source events never reserve an "accepted" slot before the run outcome.
+  function verify(source: string, headers: StudioWebhookHeaders, body: string) {
     const s = sources.find(e => e.id === source) ?? denied()
     if (!verifyStudioWebhook(s.secret, { tenant, endpoint: source, body }, headers)) denied()
     const event = headers['x-dsh-event']
     const requestId = 'wh_' + digest([tenant, source, event]).slice(0, 48)
-    const inbox = 'studio.inbox.' + digest([tenant, source])
+    return { app: s.app, user: s.user, requestId, event }
+  }
+
+  async function events(source: string) {
+    const key = 'studio.webhooks.v2.' + digest([tenant, source])
+    const raw = await store.read(key)
+    let rows: EventRecord[]
+    try {
+      rows = raw === null ? [] : eventRecords.parse(JSON.parse(raw))
+    } catch {
+      throw new AppError('RUNTIME_FAILED')
+    }
+    const now = Date.now()
+    return { key, raw, rows: rows.filter(row => row.until > now) }
+  }
+
+  function evictable(rows: EventRecord[]) {
+    let index = -1
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i].state === 'running') continue
+      if (index === -1 || rows[i].until < rows[index].until) index = i
+    }
+    return index
+  }
+
+  /**
+   * Claim one source event. A completed outcome is returned without dispatch; a
+   * duplicate in flight conflicts; a failed attempt is retried. Expired rows are
+   * pruned before capacity checks and the oldest finished row is evicted when full.
+   */
+  async function claim(source: string, event: string, requestId: string) {
     for (let n = 0; n < 8; n++) {
-      const raw = await store.read(inbox)
+      const { key, raw, rows } = await events(source)
+      const existing = rows.find(row => row.id === event)
+      if (existing?.state === 'completed') {
+        if (existing.requestId !== requestId || existing.revision === undefined) conflict()
+        return { state: 'completed' as const, result: { requestId, revision: existing.revision } }
+      }
+      if (existing?.state === 'running') conflict()
       const now = Date.now()
-      const rows = raw === null ? [] : z.array(z.strictObject({ id, until: z.int() })).max(512)
-        .parse(JSON.parse(raw)).filter(r => r.until > now)
-      if (rows.some(r => r.id === event)) conflict()
-      if (rows.length >= 512) throw new AppError('TENANT_BUSY')
-      rows.push({ id: event, until: now + 610000 })
-      if (await store.compareAndSwap(inbox, raw, JSON.stringify(rows))) return { app: s.app, user: s.user, requestId }
+      let next: EventRecord[]
+      if (existing?.state === 'failed') {
+        existing.state = 'running'
+        existing.until = now + eventWindow
+        next = rows
+      } else {
+        next = [...rows]
+        if (next.length >= eventCapacity) {
+          const index = evictable(next)
+          if (index < 0) throw new AppError('TENANT_BUSY')
+          next.splice(index, 1)
+        }
+        next.push({ id: event, state: 'running', until: now + eventWindow })
+      }
+      if (await store.compareAndSwap(key, raw, JSON.stringify(next))) return { state: 'claimed' as const }
     }
     throw new AppError('TENANT_BUSY')
   }
-  return { enabled: endpoints.length > 0, enqueue, view, change, failed, flush, accept }
+
+  // Persist a completed outcome so a duplicate delivery returns the same response
+  // without re-running the app. If the running row expired during a long run, append
+  // the outcome record instead of forgetting it.
+  async function complete(source: string, event: string, response: { requestId: string; revision: number }) {
+    for (let n = 0; n < 8; n++) {
+      const { key, raw, rows } = await events(source)
+      const existing = rows.find(row => row.id === event)
+      const now = Date.now()
+      if (existing?.state === 'completed') {
+        if (existing.requestId === response.requestId && existing.revision === response.revision) return
+        conflict()
+      }
+      let next: EventRecord[]
+      if (existing?.state === 'running') {
+        existing.state = 'completed'
+        existing.until = now + completedWindow
+        existing.requestId = response.requestId
+        existing.revision = response.revision
+        next = rows
+      } else {
+        next = [...rows]
+        if (next.length >= eventCapacity) {
+          const index = evictable(next)
+          if (index < 0) throw new AppError('TENANT_BUSY')
+          next.splice(index, 1)
+        }
+        next.push({ id: event, state: 'completed', until: now + completedWindow, ...response })
+      }
+      if (await store.compareAndSwap(key, raw, JSON.stringify(next))) return
+    }
+    throw new AppError('TENANT_BUSY')
+  }
+
+  // A failed attempt becomes retryable; a storage failure here leaves the running
+  // claim to expire at eventWindow, so the sender can retry after that window.
+  async function fail(source: string, event: string) {
+    for (let n = 0; n < 8; n++) {
+      const { key, raw, rows } = await events(source)
+      const existing = rows.find(row => row.id === event && row.state === 'running')
+      if (existing === undefined) return
+      existing.state = 'failed'
+      existing.until = Date.now() + eventWindow
+      if (await store.compareAndSwap(key, raw, JSON.stringify(rows))) return
+    }
+  }
+  return { enabled: endpoints.length > 0, enqueue, view, change, failed, flush, verify, claim, complete, fail }
 }

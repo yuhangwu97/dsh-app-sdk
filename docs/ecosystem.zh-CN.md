@@ -42,10 +42,10 @@ console.log(skills.map(skill => skill.name))
 
 ## 给智能体加任务清单
 
-模板使用官方的 [DSH Todo](https://github.com/deepseek-ai/deepseek-harness/tree/dsh-v0.2.2-rc.5/packages/todo/tool-todo)。审查源码和依赖后，在独立安装环境固定版本。
+模板使用官方的 [DSH Todo](https://github.com/deepseek-ai/deepseek-harness/tree/dsh-v0.3.0-rc.4/packages/todo/tool-todo)。审查源码和依赖后，在独立安装环境固定版本。
 
 ```sh
-npm install --save-exact --ignore-scripts @deepseek-ai/dsh-tool-todo@0.2.2-rc.5
+npm install --save-exact --ignore-scripts @deepseek-ai/dsh-tool-todo@0.3.0-rc.4
 ```
 
 在已配置在线模型的服务端启用 `DSH_TRUST_TODO=1`，重启并打开 **工作上下文 → 工具 → 任务规划**。要求智能体“用任务清单规划采购审核，每次推进一步”。模型自行决定是否调用。检查回答下方的实际工具名或 `/v1/run` 的 `executedTools`。清单属于本次 DSH 运行。要跨请求接续任务，请接入[审批检查点](checkpoint.zh-CN.md)或[持久化任务](durable.md)。

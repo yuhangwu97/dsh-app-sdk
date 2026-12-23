@@ -4,7 +4,7 @@
 
 ## 启动控制台
 
-使用 Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）。下载[企业工作空间 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip)，解压后进入含 `package.json` 的目录。
+使用 Node.js `^24.22.3 || >=26.13.1`（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）。下载[企业工作空间 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip)，解压后进入含 `package.json` 的目录。
 
 ```sh
 npm install --ignore-scripts
@@ -196,7 +196,7 @@ const host = createStudioHost({
 const result = await host.invoke(token, { id: 'expense', input, requestId }, signal)
 ```
 
-- `createMultiTenantConsoleHandler({ tenants, origin, authenticate })` 通过服务端会话返回的 `{ tenant, user }` 选择租户。企业切换需重新认证。管理接口使用 Bearer 会话，`GET /api/state` 读快照，`POST /api/action` 提交命令，`POST /api/studio/run` 只做预览。管理端还支持 `POST /api/library/inspect` 预览分段或检索、`POST /api/templates/offers` 查询其他企业共享的模板。POST 需发送 JSON、当前 `version` 和 `X-Console-Tenant`。403 先核对会话和授权，409 先重新读取配置、核对差异。
+- `createMultiTenantConsoleHandler({ tenants, origin, authenticate })` 通过服务端会话返回的 `{ tenant, user }` 选择租户。企业切换需重新认证。管理接口使用 Bearer 会话，`GET /api/state` 读快照，`POST /api/action` 提交命令，`POST /api/studio/run` 只做预览。管理端还支持 `POST /api/library/inspect` 预览分段或检索、`POST /api/templates/offers` 查询其他企业共享的模板。POST 需发送 JSON、当前 `version` 和 `X-Console-Tenant`。请求体按请求截止时间读取，慢速或分段发送的正文会以 `504 ABORTED` 中止并返回 `Connection: close`；控制台超大正文仍返回 `400 INVALID_INPUT`。403 先核对会话和授权，409 先重新读取配置、核对差异。
 
 ## runPublished
 

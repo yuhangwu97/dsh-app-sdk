@@ -22,7 +22,7 @@ npx --no-install dsh-plugin badge examples/plugin-kit/reports/clock.json --outpu
 npx --no-install dsh-plugin matrix --dir examples/plugin-kit/reports --output examples/plugin-kit/matrix.html
 ```
 
-The `report` step runs each plugin's probe inside the DSH child process. It needs Node.js >= 24.9 and the optional `@deepseek-ai/dsh-*` packages installed with the SDK (the SDK's default install includes them). Reports also record the Node version and platform of the machine that generated them, so regenerated reports may differ in those fields. `badge` and `matrix` only read the JSON reports and do not start DSH.
+The `report` step runs each plugin's probe inside the DSH child process. It needs Node.js `^24.22.3 || >=26.13.1` (the DSH 0.3 engine range; Node 25 is unsupported) and the optional `@deepseek-ai/dsh-*` packages installed with the SDK (the SDK's default install includes them). Reports also record the Node version and platform of the machine that generated them, so regenerated reports may differ in those fields. `badge` and `matrix` only read the JSON reports and do not start DSH. On a fresh checkout, `node_modules/.bin/dsh-plugin` is linked only when `npm install` runs after `plugin-kit/dist/cli.js` exists: if `npx --no-install dsh-plugin` reports a missing executable, run `npm install --ignore-scripts` once after the first build or replace `npx --no-install dsh-plugin` with `node plugin-kit/dist/cli.js`.
 
 ## Try it interactively
 

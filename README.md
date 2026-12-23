@@ -30,7 +30,7 @@ const result = await agent.run('Has order A41 shipped?')
 console.log(result.text, result.receipts) // shipped [ 'lookup_order' ]
 ```
 
-`run()` uses the local principal `{ tenant: 'local', user: 'local' }`; in a service pass the verified session as the second argument (`agent.run(input, who)`) and check it in `authorize`. The core SDK supports **Node.js 22+**; `scripted`/DeepSeek models and DSH plugins need **Node.js 24.9+** (recommended) and `DEEPSEEK_API_KEY` on the server. Upgrading from `0.11.0` or `0.12.0`? Run `dsh-app migrate`; see the [migration guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/migration-0.12-to-1.0.md) and [Node.js guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/node-api.md).
+`run()` uses the local principal `{ tenant: 'local', user: 'local' }`; in a service pass the verified session as the second argument (`agent.run(input, who)`) and check it in `authorize`. The core SDK supports **Node.js 22+**; `scripted`/DeepSeek models and DSH plugins (pinned DSH `0.3.0-rc.4`) need **Node.js `^24.22.3 || >=26.13.1`** and `DEEPSEEK_API_KEY` on the server. Upgrading from `0.11.0` or `0.12.0`? Run `dsh-app migrate`; see the [migration guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/migration-0.12-to-1.0.md) and [Node.js guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/node-api.md).
 
 ## Install
 
@@ -51,7 +51,7 @@ npm install --save-dev --save-exact --ignore-scripts https://github.com/yuhangwu
 npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-client-0.12.0.tgz
 ```
 
-`dsh-app doctor --json` reports `nodeMinimum` (`>=22`), `dshNodeMinimum` (`>=24.9.0`) and DSH availability. The core tarball ships `dist`, `examples/templates`, the three plugin manifests, `examples/course.mjs`, `skills/dsh-app-sdk/SKILL.md`, `README.md`, `LICENSE` and `llms.txt`; docs, apps and other examples live in this [repository](https://github.com/yuhangwu97/dsh-app-sdk) and on the [documentation site](https://yuhangwu97.github.io/dsh-app-sdk/en/). Details: [Studio package](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/studio-package.md) · [Plugin kit](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/plugin-kit.md) · [Distribution](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/distribution.md).
+`dsh-app doctor --json` reports `nodeMinimum` (`>=22`), `dshNodeMinimum` (`^24.22.3 || >=26.13.1`) and DSH availability. The core tarball ships `dist`, `examples/templates`, the three plugin manifests, `examples/course.mjs`, `skills/dsh-app-sdk/SKILL.md`, `README.md`, `LICENSE` and `llms.txt`; docs, apps and other examples live in this [repository](https://github.com/yuhangwu97/dsh-app-sdk) and on the [documentation site](https://yuhangwu97.github.io/dsh-app-sdk/en/). Details: [Studio package](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/studio-package.md) · [Plugin kit](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/plugin-kit.md) · [Distribution](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/distribution.md).
 
 ## What you get
 

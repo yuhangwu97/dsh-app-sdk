@@ -1,6 +1,6 @@
 # Publish apps and manage tenants
 
-The employee page, portal iframe and HTTP API share tenant policy, authorization and rollout assignment. These instructions cover `@yuhangwu97/dsh-app-sdk@0.12.0` (with `@yuhangwu97/dsh-app-studio@0.12.0` for the console) and Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+).
+The employee page, portal iframe and HTTP API share tenant policy, authorization and rollout assignment. These instructions cover `@yuhangwu97/dsh-app-sdk@0.12.0` (with `@yuhangwu97/dsh-app-studio@0.12.0` for the console) and Node.js `^24.22.3 || >=26.13.1` (DSH-backed runtime used here; core/host-only use supports Node.js 22+).
 
 ## From the canvas to the employee page
 
@@ -75,7 +75,7 @@ curl -sS http://127.0.0.1:18875/api/apps/triage/run \
   --data "{\"input\":\"申请退款\",\"requestId\":\"$(node -p 'crypto.randomUUID()')\"}"
 ```
 
-`POST /api/apps/{id}/run` accepts a UTF-8 JSON object of up to 64 KiB with only `input` and `requestId`. An app ID or request ID is 1–64 ASCII letters, digits, hyphens or underscores. Trimmed input must be nonempty and at most 2,000 UTF-16 units. Clients cannot override the graph, identity or revision.
+`POST /api/apps/{id}/run` accepts a UTF-8 JSON object of up to 64 KiB with only `input` and `requestId`. An app ID or request ID is 1–64 ASCII letters, digits, hyphens or underscores. Trimmed input must be nonempty and at most 2,000 UTF-16 units. Clients cannot override the graph, identity or revision. Request bodies are read under the request deadline: a slow or trickled body is aborted with `504 ABORTED` and `Connection: close`, while an oversized body still returns `413`. Published webhooks read the body under the same deadline before signature verification.
 
 | Response field | Meaning |
 | --- | --- |
@@ -85,7 +85,7 @@ curl -sS http://127.0.0.1:18875/api/apps/triage/run \
 | `trace` | Executed node IDs, kinds and labels. Intermediate outputs are confined to administrator previews. |
 | `approvalId` | Pending approval ID or null. Store draft contents securely and verify authorization and the decision before business writes. |
 
-For errors read the JSON `code`. Check sessions on 401, tenant and app permissions, publication and suspension on 403, revisions, approvals or quotas on 409, missing knowledge on 422 and adapters on 503. Malformed requests return 400, oversized requests 413 and unsupported content types 415.
+For errors read the JSON `code`. Check sessions on 401, tenant and app permissions, publication and suspension on 403, revisions, approvals or quotas on 409, missing knowledge on 422 and adapters on 503. Malformed requests return 400, oversized requests 413, unsupported content types 415, and a body read past the request deadline returns 504 `ABORTED` with `Connection: close`.
 
 ![Reviewing the execution path and pending approval as an employee](assets/studio-employee.png)
 

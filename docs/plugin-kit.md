@@ -23,9 +23,9 @@ npx --no-install dsh-plugin --help
 
 The package declares `@yuhangwu97/dsh-app-sdk` as an exact `0.12.0` dependency, so it installs the core SDK transitively. Its tarball ships `dist`, `README.md` and `LICENSE`; it exports the package root (`.`) and `./package.json`, and installs the `dsh-plugin` binary.
 
-From this repository's checkout (`main` or a release tag), `npm ci --ignore-scripts && npm run build` builds core, Studio, plugin-kit (`npm run build:plugin-kit`) and the employee workbench; run the CLI directly with `node plugin-kit/dist/cli.js ...`, or use `npx --no-install dsh-plugin` once the local dependency is linked.
+From this repository's checkout (`main` or a release tag), `npm ci --ignore-scripts && npm run build` builds core, Studio, plugin-kit (`npm run build:plugin-kit`) and the employee workbench; run the CLI directly with `node plugin-kit/dist/cli.js ...`, or use `npx --no-install dsh-plugin` once the local dependency is linked. On a fresh checkout, `node_modules/.bin/dsh-plugin` appears only when `npm install` runs after `plugin-kit/dist/cli.js` exists: if `npx --no-install dsh-plugin` reports a missing executable, run `npm install --ignore-scripts` once after the first build or replace it with `node plugin-kit/dist/cli.js`.
 
-**Node.js requirements:** badge and matrix only read JSON reports and work on **Node.js 22+**. `test` and `report` run the DSH-backed verification runtime (DSH child, plugins and probes), which requires **Node.js 24.9+** and the optional `@deepseek-ai/dsh-*` packages installed with the SDK. On Node.js 22, npm skips the optional DSH packages with `EBADENGINE`, and verification cannot start; core/host-only SDK use still supports Node.js 22+. `test --json` prints the compact report JSON (the `--report` file is pretty-printed JSON); `report` prints pretty JSON by default and compact JSON with `--json`. Both return the same full `schemaVersion: 1` report for one or more plugins.
+**Node.js requirements:** badge and matrix only read JSON reports and work on **Node.js 22+**. `test` and `report` run the DSH-backed verification runtime (DSH child, plugins and probes), which requires **Node.js `^24.22.3 || >=26.13.1`** and the optional `@deepseek-ai/dsh-*` packages installed with the SDK. On Node.js versions outside the DSH 0.3 engine range (Node 22, Node 24 below 24.22.3, Node 25), npm skips the optional DSH packages with `EBADENGINE`, and verification cannot start; core/host-only SDK use still supports Node.js 22+. `test --json` prints the compact report JSON (the `--report` file is pretty-printed JSON); `report` prints pretty JSON by default and compact JSON with `--json`. Both return the same full `schemaVersion: 1` report for one or more plugins.
 
 ## Commands
 
@@ -61,13 +61,13 @@ A manifest is the JSON array described in [Plugin compatibility](plugin-compatib
 {
   "schemaVersion": 1,
   "sdk": "0.12.0",
-  "node": "v26.12.0",
+  "node": "v24.24.0",
   "platform": "darwin",
   "arch": "arm64",
-  "client": "0.2.2-rc.5",
-  "runtime": "0.2.2-rc.5",
+  "client": "0.3.0-rc.4",
+  "runtime": "0.3.0-rc.4",
   "nodeMinimum": ">=22",
-  "dshNodeMinimum": ">=24.9.0",
+  "dshNodeMinimum": "^24.22.3 || >=26.13.1",
   "nodeSupportsDsh": true,
   "profile": "sdk-minimal",
   "ok": true,
@@ -101,9 +101,9 @@ A manifest is the JSON array described in [Plugin compatibility](plugin-compatib
 | `node` | Node.js version (for example `v26.12.0`). |
 | `platform`, `arch` | `process.platform` and `process.arch`. |
 | `client`, `runtime` | Resolved optional DSH client and runtime versions (`@deepseek-ai/dsh-*`). They must match. |
-| `nodeMinimum`, `dshNodeMinimum` | `">=22"` and `">=24.9.0"`. |
+| `nodeMinimum`, `dshNodeMinimum` | `">=22"` and `"^24.22.3 || >=26.13.1"`. |
 | `nodeSupportsDsh` | Whether this Node version can run the DSH-backed runtime. |
-| `warnings` | Optional array; present when `nodeSupportsDsh` is false (for example on Node.js 22), explaining that host/no-DSH mode works but DSH-backed commands need Node.js 24.9+. |
+| `warnings` | Optional array; present when `nodeSupportsDsh` is false (for example on Node.js 22 or Node 25), explaining that host/no-DSH mode works but DSH-backed commands need Node.js `^24.22.3 || >=26.13.1`. |
 | `profile` | `"sdk-minimal"` — the verification runtime profile. |
 | `ok` | `combined.ok` **and** every `plugins[]` row's `ok` is true. |
 | `plugins[]` | Manifest order, zero-based `index`. A valid row has `id`, `package`, `version`, `ok`, `code`; on success it also has `toolCount`, `verifiedTools` (declared probe tools that produced the expected text) and `contextChecks` (declared `contextIncludes` markers that reached the model request). A failing check row carries only `ok: false` and `code` (no counts or tool lists). A malformed entry is reported as `{ "index": n, "ok": false, "code": "INVALID_MANIFEST" }`; valid rows are still checked, and the combined check becomes `SKIPPED_INVALID_MANIFEST`. |
@@ -125,7 +125,7 @@ Reports contain only declared identifiers (`id`, `package`, `version`, verified 
 
 ## CI usage
 
-A typical plugin-author or CI workflow (Node.js 24.9+ runner with the optional DSH packages installed, so do not use `--omit=optional` or Node.js 22):
+A typical plugin-author or CI workflow (Node.js `^24.22.3 || >=26.13.1` runner with the optional DSH packages installed, so do not use `--omit=optional` or Node.js 22):
 
 ```yaml
 - run: npm ci --ignore-scripts
@@ -160,9 +160,9 @@ A typical plugin-author or CI workflow (Node.js 24.9+ runner with the optional D
 | [`clock.json`](../examples/plugin-kit/clock.json) | Manifest entry for `dsh-message-datetime@0.1.3` (context-only plugin; `contextIncludes: "Current time:"`, `config.timeZone: "Asia/Singapore"`). |
 | [`reports/calculator.json`](../examples/plugin-kit/reports/calculator.json), [`reports/clock.json`](../examples/plugin-kit/reports/clock.json) | Generated `schemaVersion: 1` reports (`ok: true`, `PASS`). |
 | [`badges/calculator.svg`](../examples/plugin-kit/badges/calculator.svg), [`badges/clock.svg`](../examples/plugin-kit/badges/clock.svg) | Generated SVG badges (default `dsh-app-sdk` label, `verified`). |
-| [`matrix.html`](../examples/plugin-kit/matrix.html) | Generated self-contained HTML matrix with both plugins for SDK `0.12.0` and DSH `0.2.2-rc.5`. |
+| [`matrix.html`](../examples/plugin-kit/matrix.html) | Generated self-contained HTML matrix with both plugins for SDK `0.12.0` and DSH `0.3.0-rc.4`. |
 
-Regenerate them from the repository root after `npm install --ignore-scripts && npm run build` (requires Node.js 24.9+ and the installed DSH optional dependencies):
+Regenerate them from the repository root after `npm install --ignore-scripts && npm run build` (requires Node.js `^24.22.3 || >=26.13.1` and the installed DSH optional dependencies):
 
 ```sh
 npx --no-install dsh-plugin test examples/plugin-kit/calculator.json

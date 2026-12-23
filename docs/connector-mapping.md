@@ -55,7 +55,7 @@ const app = await createApp({
 
 ## 从 OpenAPI 生成映射
 
-在源码根目录用 Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）构建后，运行以下命令。输出文件必须尚不存在。示例使用[本地 OpenAPI](../examples/business/mapping.openapi.json)和[字段别名](../examples/business/mapping.aliases.json)。
+在源码根目录用 Node.js `^24.22.3 || >=26.13.1`（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）构建后，运行以下命令。输出文件必须尚不存在。示例使用[本地 OpenAPI](../examples/business/mapping.openapi.json)和[字段别名](../examples/business/mapping.aliases.json)。
 
 ```sh
 node dist/cli.js add business examples/business/mapping.openapi.json \

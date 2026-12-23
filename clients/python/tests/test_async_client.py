@@ -250,6 +250,77 @@ class AsyncDshClientTests(unittest.IsolatedAsyncioTestCase):
             first, second = await asyncio.gather(call("req-slow"), call("req-fast"))
             self.assertEqual((first, second), ("req-slow", "req-fast"))
 
+    async def test_terminal_frame_tail_and_processing_parity(self):
+        self.media = SSE
+        self.chunked = True
+        response = b"event: response\ndata: " + encode(RUN) + b"\n\n"
+        ok = PROGRESS + response
+        cases = [
+            ("valid single response", ok, None, ["processing"]),
+            ("trailing blank lines and comment", ok + b"\n\n: note\n", None, ["processing"]),
+            ("comment before status", b": note\n" + ok, None, ["processing"]),
+            ("status with extra private field",
+             b'event: status\ndata: {"status":"processing","draft":"private"}\n\n' + response,
+             None, ["processing"]),
+            ("multiline response data",
+             PROGRESS + b"event: response\ndata: "
+             + encode(RUN).replace(b",", b",\ndata: ", 1) + b"\n\n",
+             None, ["processing"]),
+            ("heartbeat between frames", PROGRESS + BEAT + response, None, ["processing", "heartbeat"]),
+            ("extra frame after response", ok + BEAT, "INVALID_RESPONSE", ["processing"]),
+            ("extra response after response", ok + response, "INVALID_RESPONSE", ["processing"]),
+            ("error after response", ok + b'event: error\ndata: {"error":{"code":"DENIED"}}\n\n',
+             "INVALID_RESPONSE", ["processing"]),
+            ("unterminated tail after response", ok + b"partial", "INVALID_RESPONSE", ["processing"]),
+            ("unterminated comment after response", ok + b": note", "INVALID_RESPONSE", ["processing"]),
+            ("unterminated response frame",
+             PROGRESS + b"event: response\ndata: " + encode(RUN) + b"\n",
+             "INCOMPLETE_STREAM", ["processing"]),
+            ("missing processing frame", response, "INVALID_RESPONSE", []),
+            ("heartbeat before processing", BEAT + ok, "INVALID_RESPONSE", []),
+            ("error before processing",
+             b'event: error\ndata: {"error":{"code":"DENIED"}}\n\n', "INVALID_RESPONSE", []),
+            ("unknown event before processing", b"event: token\ndata: private\n\n", "INVALID_RESPONSE", []),
+            ("second status frame", PROGRESS + PROGRESS + response, "INVALID_RESPONSE", ["processing"]),
+            ("status without processing", b'event: status\ndata: {"status":"done"}\n\n',
+             "INVALID_RESPONSE", []),
+            ("heartbeat with extra field",
+             PROGRESS + b'event: heartbeat\ndata: {"private":1}\n\n', "INVALID_RESPONSE", ["processing"]),
+            ("unknown field",
+             PROGRESS + b"id: 1\nevent: response\ndata: " + encode(RUN) + b"\n\n",
+             "INVALID_RESPONSE", ["processing"]),
+            ("duplicate event field",
+             PROGRESS + b"event: heartbeat\nevent: heartbeat\ndata: {}\n\n",
+             "INVALID_RESPONSE", ["processing"]),
+            ("data without event", PROGRESS + b"data: {}\n\n", "INVALID_RESPONSE", ["processing"]),
+            ("event without data", PROGRESS + b"event: heartbeat\n\n", "INVALID_RESPONSE", ["processing"]),
+            ("empty stream", b"", "INCOMPLETE_STREAM", []),
+            ("status only", PROGRESS, "INCOMPLETE_STREAM", ["processing"]),
+            ("terminal error",
+             PROGRESS + b'event: error\ndata: {"error":{"code":"DENIED","message":"private"}}\n\n',
+             "DENIED", ["processing"]),
+            ("terminal error ignores tail",
+             PROGRESS + b'event: error\ndata: {"error":{"code":"DENIED"}}\n\npartial',
+             "DENIED", ["processing"]),
+            ("malformed terminal error", PROGRESS + b"event: error\ndata: not-json\n\n",
+             "INVALID_RESPONSE", ["processing"]),
+            ("unknown event after processing", PROGRESS + b"event: token\ndata: private\n\n",
+             "INVALID_RESPONSE", ["processing"]),
+        ]
+        async with AsyncDshClient(self.url + "/", "private-session") as client:
+            for name, body, code, expected_events in cases:
+                with self.subTest(name=name):
+                    self.body = body
+                    events = []
+                    if code is None:
+                        self.assertEqual(await client.run("x", on_event=events.append), RUN)
+                    else:
+                        with self.assertRaises(ClientError) as caught:
+                            await client.run("x", on_event=events.append)
+                        self.assertEqual((caught.exception.status, caught.exception.code), (200, code))
+                        self.assertNotIn("private", str(caught.exception))
+                    self.assertEqual(events, expected_events)
+
     async def test_clean_cancellation_during_sse_stream(self):
         started = threading.Event()
         release = threading.Event()
@@ -305,7 +376,7 @@ class AsyncDshClientTests(unittest.IsolatedAsyncioTestCase):
             await client.run("x")
         self.assertEqual((caught.exception.status, caught.exception.code), (200, "RESPONSE_TOO_LARGE"))
 
-        self.media, self.body = SSE, BEAT * 4
+        self.media, self.body = SSE, PROGRESS + BEAT * 4
         with self.assertRaises(ClientError) as caught:
             await client.run("x", on_event=lambda _: None)
         self.assertEqual((caught.exception.status, caught.exception.code), (200, "RESPONSE_TOO_LARGE"))

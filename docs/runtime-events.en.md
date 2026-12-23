@@ -1,6 +1,6 @@
 # Stream application events and text
 
-Build [the `main` source](composed-app.en.md) with Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) and run the [offline example](../examples/stream.mjs). Use one method per request. Each call starts a separate run.
+Build [the `main` source](composed-app.en.md) with Node.js `^24.22.3 || >=26.13.1` (DSH-backed runtime used here; core/host-only use supports Node.js 22+) and run the [offline example](../examples/stream.mjs). Use one method per request. Each call starts a separate run.
 
 ```sh
 node examples/stream.mjs
@@ -53,7 +53,7 @@ for await (const event of client.stream(question, { signal })) {
 }
 ```
 
-The [HTTP route](composed.openapi.json) sends `status`, optional `heartbeat` and `progress` frames, then `response` or `error`. The client derives final events from the complete response. HTTP 200 alone does not confirm success. Existing explicit client modes keep their original `status` and `result` events.
+The [HTTP route](composed.openapi.json) sends `status`, optional `heartbeat` and `progress` frames, then `response` or `error`. The client derives final events from the complete response. Go and Python non-composed clients apply the same strict SSE validation as the browser/JS parser — see [client compatibility](client-compatibility.md). HTTP 200 alone does not confirm success. Existing explicit client modes keep their original `status` and `result` events.
 
 ## app.streamText
 

@@ -128,7 +128,7 @@ export function pilots(ctx) {
   })}
   <details class="tool-disclosure pilots-start">
     <summary>${t('准备本机环境', 'Set up locally')}</summary>
-    ${snippet(t('准备源码 · Node.js 24.9+（DSH 运行时；宿主模式 22+）', 'Source setup · Node.js 24.9+'), [
+    ${snippet(t('准备源码 · Node.js 24.22.3+/26.13.1+（DSH 运行时；宿主模式 22+）', 'Source setup · Node.js 24.22.3+/26.13.1+'), [
       'git clone --depth 1 ' + github + '.git',
       'cd dsh-app-sdk',
       'npm ci --ignore-scripts',

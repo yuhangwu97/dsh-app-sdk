@@ -66,7 +66,7 @@ if (result.status === 'pending_approval') {
 **`required` 返回 `false` 时：**
 
 - 在已配置 `approvals` 的作用域中：依次完成 `prepare`（如提供）、`authorize` 与 `checkAccess` 后，直接执行写入，不写持久化记录、不挂起。输出按输出 schema 校验并限制在 64 KiB 内；返回投影后的输出，并且在 `requiredTools` 中计为已完成回执。
-- 没有审批宿主时（`createAgent` 或未配置 `approvals` 的网关）：同样在 `authorize` / `checkAccess` 与输出校验后直接执行。此时若 `required` 返回 `true`，工具仍以 `NOT_CONFIGURED`（`approval`）拒绝直接调用。
+- 没有审批宿主时（`createAgent` 或未配置 `approvals` 的网关）：顺序为 `prepare` → `authorize`（策略检查）→ `checkAccess` → `required` 谓词 → 再次 `checkAccess` → 直接执行（与审批作用域顺序一致）。未授权调用者（`authorize` 抛出 `DENIED`）或访问已撤销（`checkAccess` 抛错）会在谓词运行前被拒绝，谓词及其副作用不会执行，也不会返回 `NOT_CONFIGURED`；`required: true` 的未授权调用同样返回 `DENIED`。授权通过后，`required` 返回 `true` 仍以 `NOT_CONFIGURED`（`approval`）拒绝直接调用；谓词可撤销访问，其后的第二次 `checkAccess` 会阻止执行，写入不会发生。无效输入、谓词抛错或返回非布尔值仍为 `INVALID_INPUT`。
 - 直接执行使用确定性键：由租户、审批作用域（配置了 `approvals` 时取 `approvals.name`，否则取工具名）、工具名和规范化（递归按键排序）参数派生 `idempotencyKey = sha256(JSON.stringify([tenant, scope, tool, canonicalArgs]))`，并派生 UUIDv4 形状的 `runId`（输入为 `['direct-run', tenant, scope, tool, canonicalArgs]`）。参数对象属性顺序不同但内容相同时会得到相同键，便于跨重试与跨进程保持写入幂等。
 
 `required` 返回 `true`（或省略）时，仍走原有的挂起 → `pending_approval` → `review`/`resume` → `reconcile` 流程。

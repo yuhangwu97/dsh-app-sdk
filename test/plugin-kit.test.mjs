@@ -48,7 +48,7 @@ test('test --json prints the schemaVersion 1 report and exits 0; human summary l
   assert.equal(report.profile, 'sdk-minimal')
   assert.equal(report.node, process.version)
   assert.equal(report.nodeMinimum, '>=22')
-  assert.equal(report.dshNodeMinimum, '>=24.9.0')
+  assert.equal(report.dshNodeMinimum, '^24.22.3 || >=26.13.1')
   assert.equal(report.nodeSupportsDsh, true)
   assert.match(report.client, /^\d+\./)
   assert.match(report.runtime, /^\d+\./)
@@ -214,13 +214,13 @@ test('matrix renders a self-contained escaped HTML matrix deterministically from
     const hostile = {
       schemaVersion: 1,
       sdk: '0.12.0',
-      node: 'v24.9.0',
+      node: 'v24.24.0',
       platform: 'linux',
       arch: 'x64',
-      client: '0.2.2-rc.5',
-      runtime: '0.2.2-rc.5',
+      client: '0.3.0-rc.4',
+      runtime: '0.3.0-rc.4',
       nodeMinimum: '>=22',
-      dshNodeMinimum: '>=24.9.0',
+      dshNodeMinimum: '^24.22.3 || >=26.13.1',
       nodeSupportsDsh: true,
       profile: 'sdk-minimal',
       ok: false,

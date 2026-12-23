@@ -83,11 +83,12 @@ jobs:
             printf '}}\n'
           } > "$probe/package.json"
           cat "$probe/package.json"
-          # The pinned lockfile keeps 0.2.2-rc.5 peer pins (for example cordis
-          # 4.1.0), so an in-place `npm install --no-save` either fails with
-          # ERESOLVE or reifies an incomplete peer tree. Resolve the next graph
-          # in its own prefix and overlay only the @deepseek-ai scope; the
-          # repository package.json and lockfile stay untouched.
+          # The pinned lockfile keeps peer pins that can differ from the next
+          # prerelease's peer ranges, so an in-place `npm install --no-save`
+          # either fails with ERESOLVE or reifies an incomplete peer tree.
+          # Resolve the next graph in its own prefix and overlay only the
+          # @deepseek-ai scope; the repository package.json and lockfile stay
+          # untouched.
           npm install --prefix "$probe" --ignore-scripts --no-audit --no-fund
           rm -rf node_modules/@deepseek-ai
           ln -s "$probe/node_modules/@deepseek-ai" node_modules/@deepseek-ai
@@ -247,7 +248,7 @@ jobs:
       - name: Install dependencies with npm 11
         # Node 22 ships npm 10, whose stricter clean-install check rejects the
         # npm 11 lockfile. npm also skips the optional DSH packages on Node 22
-        # because their engines require Node >= 24.9; this is the host/no-DSH
+        # because their engines require Node ^24.22.3 || >=26.13.1; this is the host/no-DSH
         # install users get there.
         run: npx --yes npm@11.20.0 ci --ignore-scripts --no-audit --no-fund
       - name: Install the pinned DSH packages for type-checking only
@@ -274,8 +275,8 @@ jobs:
           assert.equal(report.ok, true)
           assert.equal(report.nodeSupportsDsh, false)
           assert.equal(report.nodeMinimum, '>=22')
-          assert.equal(report.dshNodeMinimum, '>=24.9.0')
-          assert.ok(report.warnings.some((warning) => warning.includes('>=24.9.0')))
+          assert.equal(report.dshNodeMinimum, '^24.22.3 || >=26.13.1')
+          assert.ok(report.warnings.some((warning) => warning.includes('>=26.13.1')))
           assert.equal(report.client, report.runtime)
           console.log('node22 doctor warning ok')
           NODE

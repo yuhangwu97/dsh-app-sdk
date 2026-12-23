@@ -72,7 +72,7 @@ function connectPolicy(config, acl) {
 
 ## 在本机复现，再接真实实例
 
-在源码仓库根目录使用 Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）。以下用例无需模型密钥或客户数据。
+在源码仓库根目录使用 Node.js `^24.22.3 || >=26.13.1`（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）。以下用例无需模型密钥或客户数据。
 
 ```sh
 npm ci --ignore-scripts

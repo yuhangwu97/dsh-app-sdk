@@ -14,7 +14,7 @@
 
 ## Verification
 
-Run locally on Node.js >= 24.9.0 before requesting review:
+Run locally on Node.js `^24.22.3 || >=26.13.1` for DSH-backed tests/plugins (DSH 0.3 engine range; Node 25 is unsupported; core/host-only use supports Node.js 22+) before requesting review:
 
 - [ ] `npm run build` — zero TypeScript errors
 - [ ] `npm run check:layers` — `0` violations, `0` runtime/type cycles

@@ -2,7 +2,7 @@
   {
     "id": "todo",
     "package": "@deepseek-ai/dsh-tool-todo",
-    "version": "0.2.2-rc.5",
+    "version": "0.3.0-rc.4",
     "tools": ["todo_write"],
     "config": { "allowParallelInProgress": false },
     "probe": {
@@ -14,7 +14,7 @@
   {
     "id": "time-context",
     "package": "@deepseek-ai/dsh-time-context",
-    "version": "0.2.2-rc.5",
+    "version": "0.3.0-rc.4",
     "tools": [],
     "contextIncludes": "Time sampled while preparing turn",
     "config": { "timeZone": "UTC" }

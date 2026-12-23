@@ -2,7 +2,7 @@
 
 [Plugin kit](plugin-kit.md) covers the standalone `dsh-plugin` CLI for plugin authors and CI (`test`, `report`, `badge`, `matrix`).
 
-Run a standalone check for every entry in a manifest, then check the whole set in one DSH runtime. This helps detect duplicate tool names, missing dependencies, missing context markers and probes that return unexpected results.
+Run a standalone check for every entry in a manifest, then check the whole set in one DSH runtime. This helps detect duplicate tool names, missing dependencies, missing context markers and probes that return unexpected results. Reports record the resolved DSH `client`/`runtime` versions; the SDK currently pins the optional DSH packages at `0.3.0-rc.4` (npm `latest`/`next` at the time of this upgrade). The catalog verification record in [plugin-catalog](plugin-catalog.md) lists the four plugins verified on DSH `0.3.0-rc.4`, `noatmark` (direct verify passes, bundle install fails discovery) and `decimal` (fails `RUNTIME_FAILED`); the last full six-plugin verification was on `0.2.2-rc.5`.
 
 For package installation and native profile reuse, see [the plugin catalog](plugin-catalog.md).
 

@@ -1,6 +1,6 @@
 # 组合式应用与结构化输出
 
-让同一位客服助手读政策、查订单、记住上下文时，服务端调用 `createApp` 并省略 `mode`。已有的[四种单操作模式](app.md)可以继续使用。本文使用 TypeScript / Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+），自 `@yuhangwu97/dsh-app-sdk@0.3.0` 起内置支持。
+让同一位客服助手读政策、查订单、记住上下文时，服务端调用 `createApp` 并省略 `mode`。已有的[四种单操作模式](app.md)可以继续使用。本文使用 TypeScript / Node.js `^24.22.3 || >=26.13.1`（DSH 运行时需要；核心/宿主模式支持 Node.js 22+），自 `@yuhangwu97/dsh-app-sdk@0.3.0` 起内置支持。
 
 ## 选择调用方式
 

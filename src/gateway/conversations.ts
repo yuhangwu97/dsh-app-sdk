@@ -295,14 +295,21 @@ export function conversations(config: ComposedConfig, core: ComposedRuntime, tas
     const deadline = Date.now() + timeout + 5000
     const verifyPrior = historicalSource || turns.some(turn => turn.knowledgeEvidence !== undefined)
     let answers: ConversationAnswers | undefined
-    let accepted: Awaited<ReturnType<typeof snapshot>> | undefined
     async function acknowledged() {
-      if (!accepted) return snapshot()
+      // Acknowledge the stored row, never a pre-update snapshot or a synthetic turn: reload
+      // it so per-turn authorization sees the complete persisted turn and return current data.
       await check()
-      const turn = accepted.turns.find(turn => turn.id === id)
+      const current = await load()
+      const turn = current.turns.find(turn => turn.id === id)
       if (!turn) denied()
       await check(turn)
-      return accepted
+      // Reload again after the per-turn check: a concurrent finish may persist the answer while
+      // authorization is in flight, and the acknowledgement must reflect the latest stored row.
+      const latest = await load()
+      const updated = latest.turns.find(turn => turn.id === id)
+      if (!updated) denied()
+      if (updated !== turn) await check(updated)
+      return snapshot(latest.turns)
     }
     if (action.op === 'send') {
       if (original) {
@@ -312,8 +319,8 @@ export function conversations(config: ComposedConfig, core: ComposedRuntime, tas
       if (turns.length >= 32) throw new AppError('QUOTA_EXCEEDED')
       const last = turns.at(-1)
       if (verifyPrior) {
-        accepted = await snapshot(turns)
-        const previous = accepted.turns.at(-1)
+        const current = await snapshot(turns)
+        const previous = current.turns.at(-1)
         if (previous && !terminal(previous.status)) conflict()
       } else if (last) {
         const previous = await project(last)
@@ -322,10 +329,6 @@ export function conversations(config: ComposedConfig, core: ComposedRuntime, tas
       }
       const submitted: ConversationTurn = { id, input: action.input, status: 'running', text: '' }
       turns.push({ ...submitted, deadline })
-      if (accepted) {
-        accepted.turns.push(submitted)
-        size(JSON.stringify(accepted))
-      }
       await check()
       if (!await store.compareAndSwap(key, previous, size(JSON.stringify({ scope: key, turns })))) {
         const current = await load()
@@ -334,7 +337,7 @@ export function conversations(config: ComposedConfig, core: ComposedRuntime, tas
       }
     } else {
       if (!original) denied()
-      if (verifyPrior) accepted = await snapshot(turns)
+      if (verifyPrior) await snapshot(turns)
       const raw = action.answers
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) invalid()
       const fields = Object.entries(raw)
@@ -351,8 +354,6 @@ export function conversations(config: ComposedConfig, core: ComposedRuntime, tas
           ...(t.live ? { response: answers } : { deadline }) }
       })
       if (!ready) return snapshot()
-      if (accepted) accepted.turns[accepted.turns.findIndex(turn => turn.id === id)] =
-        { id, input: ready.input, status: 'running', text: '' }
       if (ready.live) return acknowledged()
     }
 

@@ -7,7 +7,7 @@
 
 只需连接已有网关时，在前端项目执行 `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-client-0.12.0.tgz`，然后按[独立客户端示例](light-client.md)调用。下面演示在服务端安装完整 SDK；使用控制台或企业验收时同时按[安装指南](distribution.md#中文说明)安装 Studio 的同版本 Release TGZ。
 
-准备 **Node.js 22+**，在已有 npm 项目中执行以下命令（下方演示与 Agent 使用 DSH 运行时，需要 **Node.js 24.9+**，推荐）。在空目录试用时先运行 `npm init -y`。
+准备 **Node.js 22+**，在已有 npm 项目中执行以下命令（下方演示与 Agent 使用 DSH 运行时，需要 **Node.js `^24.22.3 || >=26.13.1`**，推荐）。在空目录试用时先运行 `npm init -y`。
 
 ```sh
 npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0
@@ -37,7 +37,7 @@ npm start
 
 ## 从源码运行订单助手
 
-使用 Node.js 24.9+，在 `main` 或 [`v0.12.0` 标签](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.12.0)源码根目录执行（脚本模型使用 DSH 运行时；核心 SDK 本身支持 Node.js 22+）。示例使用合成订单和离线模型，无需模型密钥、数据库或 Docker。
+使用 Node.js `^24.22.3 || >=26.13.1`，在 `main` 或 [`v0.12.0` 标签](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.12.0)源码根目录执行（脚本模型使用 DSH 运行时；核心 SDK 本身支持 Node.js 22+）。示例使用合成订单和离线模型，无需模型密钥、数据库或 Docker。
 
 ```sh
 npm ci --ignore-scripts
@@ -57,7 +57,7 @@ node examples/composed.mjs --structured
 
 ## 创建企业工作台
 
-准备 **Node.js 24.9 或更高版本**（工作台演示使用 DSH 运行时，需要该版本；核心 SDK 支持 Node.js 22+）、npm 和约 1 GB 可用空间。首次安装依赖需要访问 npm 仓库。运行 `node -v` 和 `npm -v` 确认当前终端能找到它们。
+准备 **Node.js `^24.22.3 || >=26.13.1`**（工作台演示使用 DSH 运行时，需要该版本；核心 SDK 支持 Node.js 22+）、npm 和约 1 GB 可用空间。首次安装依赖需要访问 npm 仓库。运行 `node -v` 和 `npm -v` 确认当前终端能找到它们。
 
 1. [下载工作空间 ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-workspace.zip)，解压后找到同时包含 `app.mjs`、`handbook.md` 和 `package.json` 的目录。
 2. 在该目录打开终端，运行下方命令。ZIP 已有编译好的前端和本地 SDK 归档，保留 `dsh-app-sdk-*.tgz`。无需再执行 `init`。

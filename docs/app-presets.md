@@ -6,7 +6,7 @@
 
 **v0.6.0 新增** · [订单退款全流程](refund.md)把统一的预设应用入口、[主动追问与动态表单](chat-ui.md#会话恢复与动态表单)、[会话恢复](refund.md#clientconversations)、[审批回执](task-client.md#followapproval)和[自动生成的 React 或 Vue 组件](openapi-tools.md#生成-react-和-vue-业务界面)串在一起。
 
-[SDK v0.7.0](quickstart.zh-CN.md) 扩展了 v0.5.0 的预设入口。在 [v0.7.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0) 根目录使用 Node.js 24.9+（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）执行以下命令。示例使用合成订单和脚本模型，无需密钥。
+[SDK v0.7.0](quickstart.zh-CN.md) 扩展了 v0.5.0 的预设入口。在 [v0.7.0 源码](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.7.0) 根目录使用 Node.js `^24.22.3 || >=26.13.1`（DSH 运行时需要；核心/宿主模式支持 Node.js 22+）执行以下命令。示例使用合成订单和脚本模型，无需密钥。
 
 ```sh
 npm ci --ignore-scripts
@@ -29,7 +29,7 @@ const app = await createApp({
 const server = await app.listen(3000)
 ```
 
-`listen` 只监听本机，返回 Node HTTP Server，退出时调用 `await app.close()`，一并关闭监听器、会话和后台调度。已有服务可直接挂载 `app.handler`，由宿主自行关闭 HTTP 服务。单操作 `mode`、组合应用和 [HTTP v1](composed.openapi.json) 调用继续可用；单操作应用只提供 `run` 与 `handler`，`generate`、`stream`、`streamText`、`approvalStatus` 与 `resume` 会以 `NOT_CONFIGURED` 拒绝。不能同时设置 `mode` 与 `preset`。
+`listen` 只监听本机，返回 Node HTTP Server，退出时调用 `await app.close()`：先停止接受新连接，再关闭空闲与活动连接（含进行中的流），因此 keep-alive 客户端不会拖住关闭；同时关闭监听器、会话和后台调度。已有服务可直接挂载 `app.handler`，由宿主自行关闭 HTTP 服务。单操作 `mode`、组合应用和 [HTTP v1](composed.openapi.json) 调用继续可用；单操作应用只提供 `run` 与 `handler`，`generate`、`stream`、`streamText`、`approvalStatus` 与 `resume` 会以 `NOT_CONFIGURED` 拒绝。不能同时设置 `mode` 与 `preset`。
 
 | 预设 | 默认模型调用上限 | 历史轮数上限 | 推荐用途 |
 | --- | --- | --- | --- |

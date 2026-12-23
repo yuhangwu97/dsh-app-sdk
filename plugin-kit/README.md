@@ -10,7 +10,7 @@ Install the 0.12.0 GitHub Release archive while first npm publication is pending
 npm install --save-dev --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-plugin-kit-0.12.0.tgz
 ```
 
-Verification loads each plugin in a local DSH child process, so remaking reports requires Node.js >= 24.9 and the optional `@deepseek-ai/dsh-*` packages installed with the SDK. Badge and matrix rendering only read JSON reports and work on Node.js >= 22.
+Verification loads each plugin in a local DSH child process, so remaking reports requires Node.js `^24.22.3 || >=26.13.1` (the DSH 0.3 engine range; Node 25 is unsupported) and the optional `@deepseek-ai/dsh-*` packages installed with the SDK. Badge and matrix rendering only read JSON reports and work on Node.js >= 22.
 
 ## CLI
 
@@ -41,13 +41,13 @@ Manifest entries and probes follow the SDK plugin manifest format (`id`, `packag
 {
   "schemaVersion": 1,
   "sdk": "0.12.0",
-  "node": "v24.9.0",
+  "node": "v24.24.0",
   "platform": "darwin",
   "arch": "arm64",
-  "client": "0.2.2-rc.5",
-  "runtime": "0.2.2-rc.5",
+  "client": "0.3.0-rc.4",
+  "runtime": "0.3.0-rc.4",
   "nodeMinimum": ">=22",
-  "dshNodeMinimum": ">=24.9.0",
+  "dshNodeMinimum": "^24.22.3 || >=26.13.1",
   "nodeSupportsDsh": true,
   "profile": "sdk-minimal",
   "ok": true,

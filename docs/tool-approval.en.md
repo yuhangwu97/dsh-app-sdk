@@ -4,7 +4,7 @@ A [composed application](composed-app.en.md) can save a proposed tool call and p
 
 Approval is **conditional**: `approval.required` can be a predicate over the parsed input. When it returns `false`, the write executes directly (no durable record, no suspension) using a deterministic idempotency key and run id; when it returns `true`, the run pauses as `pending_approval`. Use `summary` (or its alias `message`) for the requester-visible text, and give exactly one receipt lookup via top-level `readReceipt`, `approval.reconcile` or top-level `reconcile`.
 
-Build the current checkout with Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) as described in the [application guide](composed-app.en.md). The [refund example](../examples/tool-approval.mjs) uses synthetic sessions and in-memory storage. Run each scenario separately.
+Build the current checkout with Node.js `^24.22.3 || >=26.13.1` (DSH-backed runtime used here; core/host-only use supports Node.js 22+) as described in the [application guide](composed-app.en.md). The [refund example](../examples/tool-approval.mjs) uses synthetic sessions and in-memory storage. Run each scenario separately.
 
 ```sh
 node examples/tool-approval.mjs auto        # below the threshold: direct execution, no approval
@@ -64,7 +64,7 @@ if (result.status === 'pending_approval') {
 **When `required` returns `false`:**
 
 - With an `approvals` scope: after `prepare` (when present), `authorize` and `checkAccess`, the write executes directly without a durable record or suspension. The output is validated against the output schema and encoded within the 64 KiB limit; the projected output is returned and the tool counts as a completed receipt for `requiredTools`.
-- Without an approvals scope (`createAgent` or a gateway without `approvals`): the write also executes directly after `authorize`/`checkAccess` and output validation. When `required` returns `true` there, the tool fails closed with `NOT_CONFIGURED` (`approval`), as before.
+- Without an approvals scope (`createAgent` or a gateway without `approvals`): the same order applies — `prepare` → `authorize` (policy check) → `checkAccess` → the `required` predicate → `checkAccess` again → direct execution. Unauthorized callers (`DENIED` from `authorize`) or revoked access (`checkAccess` throws) are rejected before the predicate runs, so the predicate and its side effects do not run and `NOT_CONFIGURED` is never returned for them; a `required: true` tool also returns `DENIED` for unauthorized callers. For authorized callers, `required: true` still fails closed with `NOT_CONFIGURED` (`approval`). A predicate can revoke access: the second `checkAccess` after the predicate blocks execution and no write runs. Invalid input, a throwing predicate or a non-boolean predicate still fail with `INVALID_INPUT`.
 - Direct execution derives deterministic keys from the tenant, the approval scope (`approvals.name` when approvals are configured, otherwise the tool name), the tool name and canonical (recursively key-sorted) arguments: `idempotencyKey = sha256(JSON.stringify([tenant, scope, tool, canonicalArgs]))`, and a UUIDv4-shaped `runId` from `['direct-run', tenant, scope, tool, canonicalArgs]`. Identical arguments in a different property order share the same keys, so downstream writes remain idempotent across retries and processes.
 
 When `required` returns `true` (or is omitted), the existing suspend → `pending_approval` → `review`/`resume` → `reconcile` flow applies.

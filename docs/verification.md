@@ -2,7 +2,7 @@
 
 [六项生产验收 / Production checks](production.md) · [管理控制台 / Console](console.md) · [中文指南](#中文指南) · [Pilot guide](enterprise-guide.md) · [CLI checks](../test/enterprise.test.mjs) · [Sample report](validation/enterprise-demo.json)
 
-Use Node.js 24.9+ (DSH-backed runtime used here; core/host-only use supports Node.js 22+) with [`@yuhangwu97/dsh-app-sdk@0.12.0`](distribution.md). From `0.12.0`, `verify --enterprise` loads the separate [`@yuhangwu97/dsh-app-studio`](studio-package.md) package (install `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-studio-0.12.0.tgz`); the CLI prints a `NOT_CONFIGURED` install hint when it is missing. The older GitHub `dev.10` downloads predate these commands. In a project with the SDK installed, skip the first two lines and replace `node dist/cli.js` with `npx --no-install dsh-app`.
+Use Node.js `^24.22.3 || >=26.13.1` (DSH-backed runtime used here; core/host-only use supports Node.js 22+) with [`@yuhangwu97/dsh-app-sdk@0.12.0`](distribution.md). From `0.12.0`, `verify --enterprise` loads the separate [`@yuhangwu97/dsh-app-studio`](studio-package.md) package (install `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-studio-0.12.0.tgz`); the CLI prints a `NOT_CONFIGURED` install hint when it is missing. The older GitHub `dev.10` downloads predate these commands. In a project with the SDK installed, skip the first two lines and replace `node dist/cli.js` with `npx --no-install dsh-app`.
 
 ```sh
 npm ci --ignore-scripts

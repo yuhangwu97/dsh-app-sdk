@@ -36,6 +36,10 @@ else console.log(result.runId, result.approval.message)
 
 已有项目可继续沿用完整 SDK。迁移时在同一个应用内统一导入来源，避免混用两个包的 `ClientError` 做 `instanceof` 判断。
 
+## 流协议（SSE）
+
+非组合调用（`run`、`chat`、`team`、`search`、`ask`、`sync`）的 Go/Python 客户端使用与浏览器/JS 客户端相同的严格 SSE 校验：流以 `status` 事件开始，JSON 为 `{"status":"processing"}`；可选 `heartbeat` 的负载必须为 `{}`；只允许一个终态 `response`（或处理后的 `error`）。`response` 之后只允许注释或空行直到干净 EOF。额外帧、未知或多余字段、重复的 `event`/`data` 字段、没有事件的数据、错误的首个 `status`、带字段的心跳或未终止的尾行返回 `INVALID_RESPONSE`；在终态前遇到 EOF 返回 `INCOMPLETE_STREAM`。终态 `error` 立即按其允许的错误码返回，不再读取尾部。`progress` 仅用于组合应用；取消、超时、大小限制与隐私行为不变。Go/Python 旧实现收到首个 `response` 即返回，未校验处理中状态与尾部；请同时升级网关与客户端。
+
 ## 恢复原会话
 
 在网关的预设应用启用 `conversations`，前端用上面的 `client` 读取当前用户有权访问的会话。
