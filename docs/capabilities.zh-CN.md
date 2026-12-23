@@ -47,7 +47,7 @@ dsh-app capabilities call web_search '{"query":"dsh-app-sdk release notes"}' --t
 
 ## 公开子路径与导出
 
-`@yuhangwu97/dsh-app-sdk/capabilities` 是公开子路径（`exports` **60 → 61**；根入口仍为 **18**）。它位于 5 层守卫内的新 `src/capabilities` 层（`check-layers`：192 个文件 / 882 条内部导入 / 0 违规；capabilities 可导入 `contracts`、`runtime`、`connectors` 与自身，绝不导入 gateway/tooling）。能力层位于核心包内；没有第五个 npm 包。
+`@yuhangwu97/dsh-app-sdk/capabilities` 是公开子路径（`exports` **60 → 61**；根入口仍为 **18**）。它位于 5 层守卫内的新 `src/capabilities` 层（14 个文件：契约、策略、运行时/路由、审批、schema、策略存储、PostgreSQL 存储、配额、审计、web provider、DSH 插件 provider、CLI；`check-layers`：199 个文件 / 913 条内部导入 / 0 违规；capabilities 仅可导入 `contracts`、`runtime`、`connectors`、`capabilities` 与 contracts 级存储，绝不导入 gateway/tooling）。核心随包提供五份示例清单：`examples/plugins.json`、`examples/community-plugins.json`、`examples/dsh-plugins.json`、`examples/dsh-connectors.json`、`examples/mcp-presets.json`。能力层位于核心包内；没有第五个 npm 包。
 
 | 导出 | 用途 |
 | --- | --- |
@@ -58,7 +58,8 @@ dsh-app capabilities call web_search '{"query":"dsh-app-sdk release notes"}' --t
 | `capabilitiesCommand`、`capabilitiesUsage` | `dsh-app capabilities` CLI 实现 |
 | `webSearch`、`webFetch`、`webTools`、`searchWeb`、`fetchWeb`、`WEB_*` 常量 | 从 `src/connectors/web.ts` 重新导出 |
 | `createNotifier`、`notifyChannel`、`notify`、`verifyNotifySignature`、`normalizeNotifyEvent`、`notificationId`、`notificationEvents`、`NOTIFY_EVENT_TYPES`、`NOTIFY_ENV_NAMES` | 从 `src/connectors/notify.ts` 重新导出 |
-| 类型 | `CapabilitySource`（`'native' \| 'dsh-plugin'`）、`CapabilityTool`、`CapabilityBlockedTool`、`CapabilityDescriptor`、`CapabilityHealth`、`CapabilityInvokeContext`、`CapabilityProvider`、`CapabilityPolicy`、`CapabilityPolicyRule`、`CapabilityPolicyTenant` |
+| 类型 | `CapabilitySource`、`CapabilityTool`、`CapabilityBlockedTool`、`CapabilityDescriptor`、`CapabilityHealth`、`CapabilityInvokeContext`、`CapabilityProvider`、`CapabilityPolicy`、`CapabilityPolicyRule`、`CapabilityPolicyTenant`、`CapabilityApprovalOptions`、`CapabilityApprovalContext`、`CapabilityApprovalReview`、`CapabilityPolicyStore`、`CapabilityPolicySnapshot`、`CapabilityQuotaOptions`、`CapabilityQuotas`、`CapabilityAuditEvent`、`CapabilityAuditSink`、`PostgresCapabilityPolicyStoreOptions` |
+| 审批与企业辅助 | `isCapabilityApproval`、`buildCapabilityInputSchema`、`boundCapabilityOutput`、`capabilityApprovalSummary`、`createCapabilityWriteTool`、`resolveCapabilityApprovalOptions`、`createFileCapabilityPolicyStore`、`createMemoryCapabilityPolicyStore`、`createPostgresCapabilityPolicyStore`、`postgresCapabilityPolicySchema`、`createCapabilityQuotas`、`CAPABILITY_AUDIT_TYPES`、`normalizeCapabilityAuditEvent`、`createSafeCapabilityAuditSink`、`createMemoryCapabilityAuditSink`、`createAuditJournalSink` |
 
 ### 运行时契约
 
@@ -74,6 +75,10 @@ const runtime = await createCapabilityRuntime(options?)
 - `policyFile?: string` — 本地策略文件（`dsh.capabilities.json`）；文件缺失即空策略。
 - `app?: string` — `tools` 与策略解析的默认应用范围。
 - `authorize?: (principal, tool, args) => boolean | Promise<boolean>` — 在策略解析之后调用的额外宿主授权钩子。
+- `approval?: CapabilityApprovalOptions` — 宿主写审批（`reviewer`、可选 `reconcile`/`summary`；见[工具级写审批](#工具级写审批)）。
+- `policyStore?: CapabilityPolicyStore`、`policyRefreshMs?: number`（默认 5,000；`0` 每次检查）— 共享企业策略（见[企业策略存储、配额与审计](#企业策略存储配额与审计)）。
+- `quota?: CapabilityQuotaOptions` — 本进程的按租户请求速率/并发限制。
+- `audit?: CapabilityAuditSink` — 尽力而为的能力审计事件。
 
 运行时成员：
 - `tools` — 在已加载策略（`app` 范围）下暴露的 `BusinessTool[]`；传给 `createAgent({ tools })` / `createApp({ tools })`。
@@ -116,6 +121,7 @@ Provider 按顺序处理：先内置原生 `web`，再 DSH 插件 provider（清
 ```json
 {
   "version": 1,
+  "approval": ["write_order"],
   "deny": ["dangerous_tool"],
   "tenants": {
     "shop": {
@@ -131,6 +137,7 @@ Provider 按顺序处理：先内置原生 `web`，再 DSH 插件 provider（清
 
 规则：
 - `version` 必须为 `1`；`deny` 为全局；`tenants.<tenant>` 有可选 `allow`/`deny`；`apps.<app>` 有可选 `allow`/`deny`。未知键、非法名称或无效 JSON 会以 `INVALID_INPUT` 失败关闭。
+- `approval` 是根级规范工具名（被别名时用别名）列表，表示需要宿主审批：全局宿主写分类（无按租户/应用审批列表），计入条目上限，旧策略不变。原生只读工具出现在 `approval` 中会被阻止（`approval cannot apply to a read-only native tool`）；非原生审批工具缺少运行时 `approval.reviewer` 会被阻止（`approval reviewer not configured`，不暴露，`call` 返回 `DENIED`）。见[工具级写审批](#工具级写审批)。
 - **原生只读工具**（`source: 'native'`、`readOnly: true`）默认启用，除非全局或租户 `deny` 阻止它们。
 - **其他所有工具**（接入的 DSH 插件工具、官方预设、非只读原生工具）需要租户的 `allow` 条目；当应用条目定义了自身的 allow 列表时，则需要该应用条目的 `allow` 条目。
 - 全局与应用 `deny` 始终优先；租户/应用 `deny` 甚至会阻止原生只读工具。
@@ -140,6 +147,18 @@ Provider 按顺序处理：先内置原生 `web`，再 DSH 插件 provider（清
 - 白名单条目使用**规范工具名**——对冲突的插件工具即其确定性别名，而不是原始声明名（见[工具名、冲突与别名](#工具名冲突与别名)）。
 - `dsh-app capabilities enable <tool...> --tenant t [--app a]` 把工具加入该范围的 allow 列表并从其 deny 列表移除；`disable` 把它们加入 deny 并从 allow 移除。`enable`/`disable` 只写入策略文件。
 - `dsh-app capabilities list|tools` 为所请求的租户/应用报告每个工具的 `allowed`/`exposed`（`isCapabilityAllowed`/`isCapabilityExposed`）。
+
+## 工具级写审批
+
+`dsh.capabilities.json` 可全局分类规范工具名（含别名）为需要宿主审批：根 `approval?: string[]`（工具名正则，最多 256 项；没有按租户/应用的审批列表；旧策略不变）。原生只读工具出现在 `approval` 中会被阻止（`approval cannot apply to a read-only native tool`）；非原生审批工具缺少运行时 `approval.reviewer` 会被阻止（`approval reviewer not configured`；不暴露、`call` 返回 `DENIED`、`list` 的 blocked 可见）。`isCapabilityApproval(policy, name)` 检查分类。
+
+运行时选项 `approval`：`{ reviewer(who, tool, args, { owner, runId, decision })`（审批工具必需）；`reconcile(context)` 返回 `{ status: 'completed', output: string } | { status: 'failed' } | null`（默认 `null`；响应丢失时任务保持 running，直到宿主提供回执读取器）；`summary(tool, args)` 自定义申请人可见文本（默认 `Approve <tool>` + 受限参数摘要 ≤200 字符；总计 ≤2,048 字符）}。
+
+审批分类工具以 SDK `tool()` 写规范构建（`requiresApproval: true`）：由编译参数映射生成严格 zod 输入（`buildCapabilityInputSchema`；保持 enum/const/array/object 保真）；输出为字符串，限制 30,000 UTF-8 字节且 JSON ≤63,000 字节（`\n…[truncated]`）；`authorize` = 策略允许 + 宿主 `authorize`（执行前复核）；执行使用原始工具名调用 provider（策略/摘要/审批人使用规范别名）；`readReceipt`/`reconcile` 来自 `options.reconcile`（默认 `null`）；`summary` 默认/自定义受限。
+
+- 无审批的 `runtime.call` 与 `createAgent` → 写工具返回 `NOT_CONFIGURED`（`approval`），即使已授权也零 provider 调用；被阻止/未知工具 → `DENIED`。
+- 配合 `createApp({ tools: runtime.tools, approvals: { name, version, store } })`：模型调用挂起为 `pending_approval`（零 provider 调用）；所有者不能批准（`DENIED`）；其他审批人 `app.resume(reviewerSession, runId, { decision: 'approve' })` 恰好执行一次 provider；拒绝执行 0 次；响应丢失时保持 `running` 直到 `reconcile` 完成（provider 仍只调用一次）；`app.run` 的策略/授权拒绝发生在 provider 之前。审批人必须是不同用户（SDK 强制）。
+- 限制：分类是全局宿主写分类（无按租户/应用审批）；插件写工具没有内置幂等键/下游事务；默认 `reconcile` 为 `null`（响应丢失可能保持 running 直到宿主核对）；`reconcile` 上下文的 `args` 来自当前运行缓存（重启/跨主机后可能为 `{}`——不要用 args 做幂等）；CLI `capabilities call` 没有审批路径（除非运行时提供 `approval`，否则写工具因缺少 reviewer 被阻止）；`enable`/`disable` 不变。
 
 ## DSH 插件接入（工具型插件）
 
@@ -158,7 +177,7 @@ npx --no-install dsh-app capabilities list --tenant shop --app returns --json
 - **冲突工具与不支持的 schema：** 首次声明保留原名（原生 `web` 工具先处理并保留其名称）；冲突的 DSH 插件工具获得确定性宿主别名（`<prefix>_<original>`、`_2` 后缀；记录 `origin`/`originalName`；见[工具名、冲突与别名](#工具名冲突与别名)）；`provider.invoke` 接收原始工具名；不支持的输入 schema 与非法名称仍被阻止且不暴露（`health: degraded`，错误码 `blocked-tools`），绝不覆盖或别名化。
 - **DSH 缺失：** provider 报告 `health: unavailable`，错误码 `DSH_UNAVAILABLE`；不暴露插件工具，原生 `web`/`notify` 仍可用。不会有静默回退绕过策略/授权。
 - P1 接入的插件工具是白名单内的只读/已批准工具；**插件工具的写操作审批属于 P2**。宿主若接入可写插件，应仅为适当范围加入白名单。
-- 规范工具名（含别名）是策略/审批/审计使用的名称。别名对给定的 provider/清单顺序是确定的；新增与已有工具名冲突的插件可能改变别名，请保持清单顺序稳定并在升级后复核白名单。安装新固定版本或移除插件通过 `dsh-app plugins install`/`plugins.json` 完成（Postgres 注册表/回滚属于 P2）。
+- 规范工具名（含别名）是策略/审批/审计使用的名称。别名对给定的 provider/清单顺序是确定的；新增与已有工具名冲突的插件可能改变别名，请保持清单顺序稳定并在升级后复核白名单。安装新固定版本或移除插件通过 `dsh-app plugins install`/`plugins.json` 完成（插件安装的注册表/回滚仍为剩余决策；企业策略存储已实现）。
 
 ## 温热的 DSH 插件 worker
 
@@ -255,21 +274,41 @@ const result = await notifier.send({
 
 Studio 通知使用同一个能力包与四个环境变量名；见 [Studio 能力与通知面板](#studio-能力与通知面板)。
 
+## 企业策略存储、配额与审计
+
+`CapabilityRuntimeOptions` 新增：
+- `policyStore?: CapabilityPolicyStore` — 创建时优先于内联 `policy` 与 `policyFile`；策略检查前最多每 `policyRefreshMs`（默认 5,000 ms；`0` 每次检查；最大 3,600,000 ms）重新读取策略。deny/allow 变更在刷新后生效；工具暴露列表在运行时创建时固定；存储读取失败以 `RUNTIME_FAILED` 失败关闭，不回退旧策略。
+- `quota?: CapabilityQuotaOptions` — 本进程的按租户请求速率与并发限制（内存、按节点）。
+- `audit?: CapabilityAuditSink` — 尽力而为的能力事件 sink（不含参数、提示词或结果）。
+
+策略存储（`CapabilityPolicyStore`）：`{ read(): { policy, revision }, write(policy, expectedRevision): { policy, revision } }`；`write` 是乐观 CAS（`expectedRevision` 为 null 表示策略必须尚不存在）；过期/竞争写入返回 `REVISION_CONFLICT`。
+- `createFileCapabilityPolicyStore(file)` — revision 为存储字节的 SHA-256；原子 `0600` 临时文件+重命名，256 KiB 上限，拒绝符号链接/非普通文件/损坏内容；CAS 仅在进程内串行（多节点用 Postgres）。
+- `createMemoryCapabilityPolicyStore(initial?)` — 测试/单进程示例用的内存存储；revision 为策略 JSON 的 SHA-256。
+- `createPostgresCapabilityPolicyStore(pool, { schema?, id?, lockTimeoutMs? })` — 结构化 `PostgresPool`/`acquirePostgres`（不依赖 `pg`；应用提供如 `postgresHaPool`/`pg.Pool`）；表 schema `postgresCapabilityPolicySchema`（`dsh_app.capability_policy`：id、revision bigint ≥1、policy jsonb、updated_at）；带 `lock_timeout`（默认 5,000 ms）的事务 CAS；过期 → `REVISION_CONFLICT`；数据库/连接/行错误 → `RUNTIME_FAILED`；`40001`/`40P01`/`55P03` → `TENANT_BUSY`；校验标识符；schema 在 primary 上部署一次（应用角色需要 SELECT/INSERT/UPDATE）；每次读取都访问数据库（无本地缓存）、每次写入都是单行 CAS，因此无状态节点共享状态并在数据库不可用时失败关闭（无脑裂写入）；HA 使用 Patroni 管理的 primary（`postgresHaPool`，见 [PostgreSQL HA](postgres-ha.zh-CN.md)）。没有内置审计表。
+
+配额（`createCapabilityQuotas({ requestsPerMinute = 60, concurrency = 8, maxTenants = 1024, now? })`）：固定 60 秒请求窗口与按租户并发；`acquire(tenant, signal?)` 返回幂等的 `release()`（在 `finally` 调用）；超限或活跃租户表满 → `TENANT_BUSY`（`capability quota`）；预先中止的信号 → `ABORTED`；租户隔离；`maxTenants` 限制保留计数，按最旧优先驱逐空闲/过期租户，绝不驱逐活跃租户。限制为按节点内存：副本独立执行；全局共享限流器是剩余决策。配额应用于每次 provider 调用（读取、`call` 与通过审批的写执行）之外；被拒绝在配额之前的调用不计数。
+
+审计（`CapabilityAuditEvent`、`CAPABILITY_AUDIT_TYPES`）：类型 `capability.invoke`、`capability.deny`、`capability.error`、`capability.quota`；结果 `ok`、`denied`、`error`、`limited`；字段 `tenant`、`user`、`app?`、`tool`、`source`、`provider`、`version`、`outcome`、`code?`、`durationMs?`、`at`；严格 schema——不含参数、提示词、结果、密钥或额外键（额外键被拒绝）。
+- `createSafeCapabilityAuditSink(sink, onError?)` — 尽力而为包装（规范化/传输/日志失败绝不让能力调用失败；可选观察者）；`createMemoryCapabilityAuditSink(max = 1000)` — 内存 sink；`createAuditJournalSink(journal)` — 结构化 `{ append(event) }`（现有治理 `AuditJournal` 没有通用 append；由宿主适配）。
+- 运行时 `audit` 在 provider 调用成功时发出 `capability.invoke`（`ok`；读取、通过审批的写执行或直接 `call`），策略/宿主授权拒绝与已知被阻止的 `call` 发出 `capability.deny`（`denied`），provider/其他失败（含 `ABORTED`，带 code）发出 `capability.error`（`error`），`TENANT_BUSY` 发出 `capability.quota`（`limited`）；记录耗时；写工具直接调用 `NOT_CONFIGURED`/待审批不发出 invoke 事件（写执行只在实际通过审批调用 provider 时审计）；审计失败被吞掉。
+- HA 摘要：无状态网关/API 节点共享 Postgres 策略存储（以及现有检查点/账本/记忆存储，经 `postgresHaPool`/Patroni）；DSH 插件 worker 是按节点/按租户的温热 harness；配额按节点；审计交给宿主 sink；策略存储失败时失败关闭。
+
 ## Studio 能力与通知面板
 
-Studio 控制台提供只读的 **Capabilities** 管理页与三个 HTTP 端点。它们使用公开的 `/capabilities` 子路径以及控制台工作目录中的本地 `dsh.capabilities.json` / `plugins.json` 文件（可通过 `ConsoleHttpOptions.capabilities` 配置——`root`、`allowPrivateNotify`、默认 30,000 的 `providerCacheTtlMs`、默认 8,000 的 `notifyTimeoutMs`、`env`）。能力服务是 Studio 内部实现（`studio/src/console/capabilities.ts`）；没有新的 Studio 根导出。
+Studio 控制台提供只读的 **Capabilities** 管理页与三个 HTTP 端点。它们使用公开的 `/capabilities` 子路径以及控制台工作目录中的本地 `dsh.capabilities.json` / `plugins.json` 文件（可通过 `ConsoleHttpOptions.capabilities` 配置——`root`、`allowPrivateNotify`、默认 30,000 的 `providerCacheTtlMs`、默认 8,000 的 `notifyTimeoutMs`、`env`）。通知测试历史与 `capabilityNotify` 审计事件自动使用控制台自己的 CheckpointStore（传给 `createEnterpriseConsole` 的 store）——`ConsoleHttpOptions.capabilities` 没有新选项。能力服务是 Studio 内部实现（`studio/src/console/capabilities.ts`）；`EnterpriseConsole` 新增 `capabilityNotificationHistory`、`appendCapabilityNotification` 与 `auditCapabilityNotification`（供 HTTP handler 使用）；没有新的 Studio 根导出。
 
 面板：
-- **Capabilities** 管理页：provider 清单（id、来源、版本、健康徽标、被阻止工具、工具数）、工具表（名称、provider、来源、只读、允许/拒绝、描述）、策略摘要（`dsh.capabilities.json` 已加载/缺失、版本；注册清单 `plugins.json` 存在/缺失；应用/租户范围；截断提示）、计数（providers/tools/allowed/blocked）、通知通道标签与最近内存结果，以及主按钮 **Send test notification**（未配置通道时禁用；成功/失败/`NOT_CONFIGURED`/`DENIED` 有英文提示）。英文导航项 **Capabilities**（网格图标）位于 安全与合规 下的 操作审计 之后。
-- 页面对于 provider/工具/策略是只读的；测试通知是唯一的写操作；应用范围仅通过 API 指定（`?app=` / `{"app":...}`——UI 没有应用范围输入）。只有控制台管理员能看到该管理页（`capabilities` 属于管理页面集合）。测试通知不写审计事件（未扩展 Studio 审计状态/操作）。
+- **Capabilities** 管理页：provider 清单（id、来源、版本、健康徽标、被阻止工具、工具数）、工具表（名称、provider、来源、只读、允许/拒绝、描述；被别名的工具在名称下方显示 `Original name: <originalName>`）、策略摘要（`dsh.capabilities.json` 已加载/缺失、版本；注册清单 `plugins.json` 存在/缺失；应用/租户范围；截断提示）、计数（providers/tools/allowed/blocked）、通知通道标签与最近测试结果（控制台 store 可用时按租户持久化，否则保存在内存；最多 20 条），以及主按钮 **Send test notification**（未配置通道时禁用；成功/失败/`NOT_CONFIGURED`/`DENIED` 有英文提示）。英文导航项 **Capabilities**（网格图标）位于 安全与合规 下的 操作审计 之后。
+- 页面对于 provider/工具/策略是只读的；测试通知是唯一的写操作；应用范围仅通过 API 指定（`?app=` / `{"app":...}`——UI 没有应用范围输入）。只有控制台管理员能看到该管理页（`capabilities` 属于管理页面集合）。测试发送会向租户控制台状态追加一条 `capabilityNotify` 审计事件，可在 Studio 的 Operations Audit 视图中以 `发送通知测试` 查看成功/失败、通道、失败数、应用范围与失败码。测试发送后 UI 会先尽力刷新 `GET /api/state` 再重新加载能力页，避免审计版本变化导致后续版本化 Studio 操作使用过期快照。
 
 端点（都需要已认证且**角色为 `admin`** 的控制台会话：reviewer/auditor/member 收到 `403 DENIED`；无令牌/未知令牌收到 `401`；跨源 GET/POST 收到 `403`；`X-Console-Tenant` 处理与其他管理操作一致）：
-- `GET /api/capabilities[?app=<app>]` — 管理员所属租户与可选应用的只读 provider/工具清单与策略允许状态。未知查询键或重复 `app` → `400 INVALID_INPUT`；策略文件无效 → `400 INVALID_INPUT`；缺少 `plugins.json` → 只有原生 `web`；DSH 缺失 → `200` 且带 `dsh-plugins` 不可用行。响应：`{ ok: true, tenant, app: string|null, manifest: { file: 'plugins.json', present }, policy: { file: 'dsh.capabilities.json', present, version }, providers: [{ id, source, version, health: { state, code?, detail? }, blocked: [{ name, reason }], tools: [{ name, provider, source, readOnly, allowed, description, origin? }] }], tools: [...], counts: { providers, tools, allowed, blocked }, truncated }`。
-- `GET /api/capabilities/notifications` — 不接受查询参数（任何查询 → `INVALID_INPUT`）。响应：`{ ok: true, tenant, configured, channels: [{ kind, name }], env: NOTIFY_ENV_NAMES, retention: 20, recent: [...] }`。只返回通道标签/类型与环境变量名——绝不返回 URL 或密钥。`recent` 是租户最近 **20** 条测试发送结果的内存列表（最新在前；进程重启丢失；进程本地）。
-- `POST /api/capabilities/notifications/test` — 不接受查询；要求 `Origin` 等于 Studio origin、`X-Console-Tenant` 等于会话租户、`Content-Type: application/json`；JSON 对象请求体 ≤4,096 字节且只允许 `{}` 或 `{"app":"<scope>"}`（未知键/数组/其他类型 → `400 INVALID_INPUT`）；通过环境变量配置的通道发送一条受限的 `system` 事件（`subject: "Studio notification test"`，固定文本）；响应 `200` 与 `{ ok, id, type: 'system', at, app?, results: [{ channel, kind, ok, status?, error?, attempts }] }` 并记录到 `recent`。单通道失败以固定错误码与 HTTP 状态捕获，仍返回 `200` 且 `ok: false`；未配置通道 → `503 NOT_CONFIGURED`；通道配置无效（例如非飞书主机）→ `400 INVALID_INPUT`；回环/私有目标 → `403 DENIED`；意外运行时失败 → `RUNTIME_FAILED`。请求期限为 25 秒；通知器超时默认 8 秒。
+- `GET /api/capabilities[?app=<app>]` — 管理员所属租户与可选应用的只读 provider/工具清单与策略允许状态。未知查询键或重复 `app` → `400 INVALID_INPUT`；策略文件无效 → `400 INVALID_INPUT`；缺少 `plugins.json` → 只有原生 `web`；DSH 缺失 → `200` 且带 `dsh-plugins` 不可用行。响应：`{ ok: true, tenant, app: string|null, manifest: { file: 'plugins.json', present }, policy: { file: 'dsh.capabilities.json', present, version }, providers: [{ id, source, version, health: { state, code?, detail? }, blocked: [{ name, reason }], tools: [{ name, provider, source, readOnly, allowed, description, origin?, originalName? }] }], tools: [...], counts: { providers, tools, allowed, blocked }, truncated }`。
+- `GET /api/capabilities/notifications` — 不接受查询参数（任何查询 → `INVALID_INPUT`）。响应：`{ ok: true, tenant, configured, channels: [{ kind, name }], env: NOTIFY_ENV_NAMES, retention: 20, recent: [...] }`。只返回通道标签/类型与环境变量名——绝不返回 URL 或密钥。`recent` 是租户的测试发送历史（最新在前，硬上限 **20**）：控制台 CheckpointStore 是权威来源（`studio.capabilities.notifications.v1.<sha256(JSON.stringify([tenant]))>`，每租户一个 JSON 数组）；本 handler 的内存结果会按最新在前合并到已存记录之前，用于尚未持久化的条目（按多重集匹配，因此重复的确定性通知 id 会保留）。store 读取失败时回退到内存 recent；损坏的存储历史在写入时失败关闭（append 绝不覆盖），全新的 handler 在修复前看到空历史。历史按租户隔离且只有租户管理员可读；除 20 条上限外没有 TTL、分页或导出。
+- `POST /api/capabilities/notifications/test` — 不接受查询；要求 `Origin` 等于 Studio origin、`X-Console-Tenant` 等于会话租户、`Content-Type: application/json`；JSON 对象请求体 ≤4,096 字节且只允许 `{}` 或 `{"app":"<scope>"}`（未知键/数组/其他类型 → `400 INVALID_INPUT`）；通过环境变量配置的通道发送一条受限的 `system` 事件（`subject: "Studio notification test"`，固定文本）；响应 `200` 与 `{ ok, id, type: 'system', at, app?, results: [{ channel, kind, ok, status?, error?, attempts }] }`。单通道失败以固定错误码与 HTTP 状态捕获，仍返回 `200` 且 `ok: false`；未配置通道 → `503 NOT_CONFIGURED`；通道配置无效（例如非飞书主机）→ `400 INVALID_INPUT`；回环/私有目标 → `403 DENIED`；意外运行时失败 → `RUNTIME_FAILED`。请求期限为 25 秒；通知器超时默认 8 秒。
+- **历史与审计写入（尽力而为）：** 发送后，handler 通过 CAS 把结果追加到租户的存储历史（最多 4 次尝试；最新在前，硬上限 20；损坏的 store 绝不被覆盖；store 失败时条目保留在内存回退中），并追加一条 `capabilityNotify` 审计事件（控制台状态 `events`；CAS/写入路径，最多 4 次重试）。两者都是尽力而为：历史或审计失败绝不使通知响应失败（仍返回 `200` 与结果）。被拒绝/无操作请求（`NOT_CONFIGURED` 503、`DENIED` 403、`INVALID_INPUT` 400、非管理员/未认证、GET 读取）不写历史也不写审计。审计事件为 `{ actor: <who.user>, action: 'capabilityNotify', target: <应用范围匹配 /^[a-zA-Z0-9_-]{1,64}$/ 时取应用范围，否则为 'notifications'>, at: <ISO 时间戳>, requestId: <通知事件 id，例如 ntf_<32hex>>, capabilityNotify: { ok, app?, channels: ['webhook'|'feishu'], failed: <数量>, results: [{ channel, kind, ok, status?, error?, attempts }], code?: <首个失败固定错误码> } }`——不含 URL、密钥、主题、事件文本、参数或 PII。历史条目只保留固定结果字段（`{ ok, id, type: 'system', at, app?, results: [...] }`）。
 - **回环限制：** 回环/私有通知目标默认被拒绝（SSRF 保护）。测试或自托管本地接收方请设置 Studio 选项 `capabilities.allowPrivateNotify: true`（默认 false）；这不会绕过其他环境通道/主机保护。
 - **DSH 缺失降级：** 如果 `plugins.json` 存在但 DSH 运行时/插件 worker 不可用，provider 列表仍包含原生 `web`（ready），并把 `dsh-plugins` 报告为 `health: { state: 'unavailable', code: 'DSH_UNAVAILABLE', detail: ... }`，无工具；损坏/不可读的插件清单会回退为原生 web 能力包加同样的 `dsh-plugins` 不可用行。通知不依赖 DSH。
-- 冲突的插件工具在 `name` 中显示为规范别名（设置时带 `origin`）；Studio 的只读视图在 P1 不包含 `originalName`（需要 `originalName` 时使用 `dsh-app capabilities list|tools --json` 或 `runtime.list()`）。
+- 冲突的插件工具在 `name` 中显示为规范别名，并带 `originalName`（声明名）与 `origin`；Studio 视图使用与 `capabilities list|tools` 相同的工具结构。
 - 边界：最多包含 50 个 provider、200 个工具与 100 个被阻止条目（截断时 `truncated: true`）；provider/工具名 ≤64 字符，描述 ≤300 字符，健康详情 ≤200 字符，被阻止原因 ≤120 字符，错误文本 ≤64 字符；响应中不出现文件系统路径、出站 URL 或密钥；provider 清单按 `providerCacheTtlMs` 缓存（默认 30 秒，以清单大小/mtime 为键）。
 
 示例（控制台 handler 令牌 + 租户头）：
@@ -281,6 +320,10 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Console-Tenant: shop" \
   -H "Origin: http://127.0.0.1:18874" -H 'Content-Type: application/json' \
   -d '{"app":"returns"}' "http://127.0.0.1:18874/api/capabilities/notifications/test"
 ```
+
+## 官方连接器目录
+
+官方连接器目录是 `examples/dsh-connectors.json`（7 个 DSH `0.3.0-rc.4` 连接器 bundle：`feishu`、`wecom`、`dingtalk`、`tencent-meeting`、`notion`、`tencent-docs`、`linear`，含本地化标题/描述/能力/备注、`kind: 'connector-bundle'`、`appRuntimePreset: false`、`requiresDshProfile: true`、安装命令与文档 URL）。连接器不在 `examples/dsh-plugins.json`/应用运行时预设中；它们在 DSH profile 层级安装：`dsh plugin --profile web add @deepseek-ai/dsh-<id>@0.3.0-rc.4`（DSH profile 级；不随 DSH 提供；宿主自有 OAuth/权限；没有 `dsh-app connectors install` 包装——只有列表与固定命令）。`dsh-app connectors list [term] [--json]` 按 id、package、本地化标题/描述、能力或备注过滤，返回 `{ ok: true, connectors: [...] }`；清单只读取普通文件 ≤256 KiB 且不跟随符号链接（`O_NOFOLLOW`），`DSH_CONNECTORS_MANIFEST` 覆盖路径，无效/超大/缺失/畸形清单或查询以 `INVALID_INPUT` 失败关闭。目录模块（`src/tooling/connectors-catalog.ts`）在 P2 是 CLI 内部实现（不是新的 `/tooling` 导出）；目录同时也是随包示例清单。
 
 ## 官方 DSH 预设
 
@@ -317,7 +360,11 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Console-Tenant: shop" \
 - **官方连接器**（飞书、企业微信、钉钉、腾讯会议、Notion、腾讯文档、Linear）是 DSH 运行时 bundle；在 P1/P2 中保持文档/安装辅助（`dsh-app connectors install` SDK 包装是 P2 决策）——使用 `dsh-app plugins install <package>@<version> --trust` / 官方 DSH bundle 文档，并让凭据保留在宿主。原生 `notify` 能力包是宿主模式出站适配器，不是连接器桥接。
 - Skill 使用现有 skill 加载器/`dsh-app add skill`/`.dsh/skills`；不要把第三方 skill 打包为预设。
 
-## 限制（P1）
+## P3 经审查的 MCP 预设
+
+`examples/mcp-presets.json` 是 **20** 个预置的仅文档经审查列表（全部 `appRuntimePreset: false`、`version: null`、`pin: 'unverified'`，无 `tools`/`probe`/`contextIncludes`）：vision（4：`modlens`、`dsh-vision-router`、`dsh-vision-toolkit`、`archify-dsh`）、browser（1：`browser-skill-dsh-plugin`）、computer-use（3：`dsh-windows-mcp`、`dsh-computer-use-win`、`dsh-cua-mcp`）、artifacts（4：`next-ai-drawio`、`dsh-genui`、`dsh-openpencil`、`guizang-design`）、providers（4：`workbuddy`、`openrouter`、`openai-compatible`、`image-gen`）与 tui-mobile（4：`dsh-tui`、`dsh-pocket`、`dsh-mobile`、`dsh-zen-remote`）。每条含安装/使用/信任说明：安装前审查源码、版本/提交、`engines.dsh`/DSH 0.3 兼容性与请求权限；不自动安装或接入，也不是应用运行时预设。`dsh-tui` 研究仅限 0.2；WorkBuddy 通过 `dsh-connect-workbuddy` 使用；OpenRouter/OpenAI-compatible 是 SDK 模型网关配置，不是 MCP 工具。面向模型的记忆工具仍未构建（仅在证明官方 DSH 缺口时考虑）。
+
+## 限制
 
 - **工具别名依赖 provider/清单顺序。** 冲突的 DSH 插件工具获得确定性别名（`<prefix>_<original>`、`_2` 后缀；原生 web 工具保留名称；记录 `originalName`/`origin`）；别名对相同 provider/清单顺序稳定，但更改插件/清单顺序可能改变别名，请保持顺序稳定并复核白名单。非法名称与不支持的 schema 仍失败关闭。
 - **插件工具的写操作审批属于 P2。** P1 接入的插件工具是白名单内的只读/已批准工具（`readOnly: false`）；原生 web 只读；notify 没有模型工具。插件写操作的能力级审批/对账未实现。
@@ -327,7 +374,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Console-Tenant: shop" \
 - **插件 worker 中没有用户提问/审批提示。** sdk-minimal 是非交互式的；用户提问/审批流程留在 SDK/Studio 宿主流程。需要交互式宿主流程的官方预设（例如 `dsh-tool-ask-user`）在 P1 中是仅文档的安装指令。
 - **DSH 0.3 压缩特性。** 较大的工具输出会在回执前触发一次 `CONTEXT CHECKPOINT COMPACTION` 辅助模型请求；worker 以中性方式回答，并只接受 `call_0` `tool_result`。调用的模型调用上限为 8。
 - **不新增第 27 个错误码。** P1 复用现有 `DshError` 错误码；`CAPABILITY_UNAVAILABLE` 属于 P2 决策。DSH 缺失报告为 provider 健康状态 `unavailable`，错误码 `DSH_UNAVAILABLE`。
-- **Studio 通知是进程本地的。** 最近列表在内存中为每个租户保留最近 20 条测试发送（重启丢失）；只使用环境变量配置的 webhook/飞书通道；回环/私有目标被阻止，除非设置 `allowPrivateNotify`（仅测试/自托管）；`POST .../test` 要求控制台 `Origin` 头；P1 没有持久化 outbox/投递历史。
+- **Studio 通知历史与审计是尽力而为的。** 历史按租户存储在控制台 CheckpointStore（`studio.capabilities.notifications.v1.<sha256([tenant])>`，最新在前，硬上限 20；无 TTL、分页或导出；确定性通知 id 可重复并按多重集保留）；内存回退按 handler 实例存在、重启丢失；store 写入失败时条目可能永远不被持久化；损坏的存储历史在 append 时失败关闭（绝不覆盖），读取时回退到内存；`capabilityNotify` 审计事件使用控制台 CAS/写入路径（最多 4 次重试），可在 `GET /api/state` 与 Studio Operations Audit 查看，但审计写入失败会被吞掉、绝不使通知响应失败；被拒绝/无操作请求不写历史也不写审计；审计只保存固定结果字段/错误码/计数、通道标签与应用范围（不含 URL、密钥、主题、事件文本、参数或 PII）。只使用环境变量配置的 webhook/飞书通道；回环/私有目标被阻止，除非设置 `allowPrivateNotify`（仅测试/自托管）；`POST .../test` 要求控制台 `Origin` 头；P1 没有持久化 outbox/投递队列或重试。
 - **MCP/HTTP 连接器仍是现有适配器。** `mcpTool`、MCP 扩展、`openApiGetTool` 与业务连接器在 P1 中不是能力 provider 来源；官方 DSH 连接器 bundle 是文档/安装辅助（P2 包装决策）。
 - **P3 项是可选的。** 经审查的 MCP 预设（视觉/浏览器/计算机使用/产物/provider/TUI/移动端）与可选的面向模型记忆工具只在 P3，后者仅在证明存在官方 DSH 缺口时才构建。
 
