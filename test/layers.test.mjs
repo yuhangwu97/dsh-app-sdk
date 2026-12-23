@@ -437,3 +437,166 @@ test('CLI --json reports deepseek import violations while keeping existing field
     },
   )
 })
+
+test('parseImports detects require, createRequire, import=require and dynamic template specifiers', () => {
+  const source = [
+    "const a = require('./a.js')",
+    "const b = createRequire(import.meta.url)('./b.js')",
+    "const r = createRequire(import.meta.url)",
+    "const c = r('./c.js')",
+    "import d = require('./d.js')",
+    "const e = require(flag ? './e.js' : 'pkg')",
+    "const f = (name) => import(`./f/${name}.js`)",
+    "const g = (name) => require(`./g/${name}.js`)",
+    "const h = (name) => import(name)",
+    "const i = createRequire(import.meta.url)('@deepseek-ai/dsh-tools')",
+    "const j = require('../package.json')",
+    "const k = createRequire(import.meta.resolve('@yuhangwu97/dsh-app-sdk'))('../package.json')",
+    "const target = './t.js'",
+    "const l = require(target)",
+  ].join('\n')
+
+  const parsed = parseImports(source).map(({ specifier, kind, statement, dynamic, computed }) => ({
+    specifier,
+    kind,
+    statement,
+    dynamic: dynamic === true,
+    computed: computed === true,
+  }))
+
+  assert.deepEqual(parsed, [
+    { specifier: './a.js', kind: 'runtime', statement: 'require', dynamic: false, computed: false },
+    { specifier: './b.js', kind: 'runtime', statement: 'require', dynamic: false, computed: false },
+    { specifier: './c.js', kind: 'runtime', statement: 'require', dynamic: false, computed: false },
+    { specifier: './d.js', kind: 'runtime', statement: 'import-equals', dynamic: false, computed: false },
+    { specifier: './e.js', kind: 'runtime', statement: 'require', dynamic: false, computed: false },
+    { specifier: 'pkg', kind: 'runtime', statement: 'require', dynamic: false, computed: false },
+    { specifier: './f/${…}.js', kind: 'dynamic', statement: 'dynamic-import', dynamic: true, computed: false },
+    { specifier: './g/${…}.js', kind: 'dynamic', statement: 'require', dynamic: true, computed: false },
+    { specifier: '<computed>', kind: 'dynamic', statement: 'dynamic-import', dynamic: false, computed: true },
+    { specifier: '@deepseek-ai/dsh-tools', kind: 'runtime', statement: 'require', dynamic: false, computed: false },
+    { specifier: '../package.json', kind: 'runtime', statement: 'require', dynamic: false, computed: false },
+    { specifier: './t.js', kind: 'runtime', statement: 'require', dynamic: false, computed: false },
+  ])
+})
+
+test('detects require, createRequire and import=require bypasses in layer and @deepseek-ai guards', () => {
+  withFixture(
+    {
+      ...validLayeredTree(),
+      'contracts/require-layer.ts': "export const cli = require('../tooling/cli.js')\n",
+      'contracts/require-dsh.ts': "export const dsh = require('@deepseek-ai/dsh-tools')\n",
+      'contracts/create-dsh.ts':
+        "const require = createRequire(import.meta.url)\nexport const dsh = require('@deepseek-ai/dsh-tools')\n",
+      'gateway/require-create.ts':
+        "import { createRequire } from 'node:module'\nconst require = createRequire(import.meta.url)\nexport const cli = require('../tooling/cli.js')\n",
+      'contracts/import-eq.ts':
+        "import cli = require('../tooling/cli.js')\nexport { cli }\n",
+      'knowledge/require-create-direct.ts':
+        "const r = createRequire(import.meta.url)\nexport const cli = r('../tooling/cli.js')\n",
+    },
+    (dir) => {
+      const result = analyzeProject(dir)
+      assert.equal(result.ok, false)
+      const pairs = result.layerViolations.map((v) => `${v.from}->${v.to}`)
+      for (const pair of [
+        'contracts/require-layer.ts->tooling/cli.ts',
+        'gateway/require-create.ts->tooling/cli.ts',
+        'contracts/import-eq.ts->tooling/cli.ts',
+        'knowledge/require-create-direct.ts->tooling/cli.ts',
+      ]) {
+        assert.ok(pairs.includes(pair), `expected layer violation ${pair}`)
+      }
+      const deepseek = result.deepseekImportViolations.map((v) => `${v.from}:${v.kind}`)
+      assert.ok(deepseek.includes('contracts/require-dsh.ts:runtime'))
+      assert.ok(deepseek.includes('contracts/create-dsh.ts:runtime'))
+      assert.match(formatReport(result), /Layer boundary violations/)
+      assert.match(formatReport(result), /Bare package import boundary violations/)
+    },
+  )
+})
+
+test('detects template/computed dynamic specifiers and const-resolved requires', () => {
+  withFixture(
+    {
+      ...validLayeredTree(),
+      'contracts/dynamic-template.ts': 'export const load = (name) => import(`../tooling/${name}.js`)\n',
+      'gateway/require-template.ts': 'export const load = (name) => require(`../tooling/${name}.js`)\n',
+      'contracts/dynamic-dsh.ts': 'export const load = (name) => import(`@deepseek-ai/${name}`)\n',
+      'contracts/computed-import.ts': 'export const load = (name) => import(name)\n',
+      'gateway/computed-require.ts': 'export const load = (name) => require(name)\n',
+      'tooling/other.ts': 'export const load = (name) => import(name)\n',
+      'contracts/concatenated.ts': "export const load = (name) => import('../tooling/' + name + '.js')\n",
+      'orchestration/resolved-const.ts':
+        "const target = '../tooling/cli.js'\nexport const cli = require(target)\n",
+      'knowledge/conditional-require.ts':
+        "export const load = (flag) => require(flag ? '../tooling/cli.js' : 'safe')\n",
+    },
+    (dir) => {
+      const result = analyzeProject(dir)
+      assert.equal(result.ok, false)
+      const dynamic = result.unresolvedImports
+        .filter((u) => u.reason === 'dynamic')
+        .map((u) => `${u.from}:${u.specifier}`)
+      assert.ok(dynamic.includes('contracts/dynamic-template.ts:../tooling/${…}.js'))
+      assert.ok(dynamic.includes('gateway/require-template.ts:../tooling/${…}.js'))
+      assert.ok(dynamic.includes('contracts/computed-import.ts:<computed>'))
+      assert.ok(dynamic.includes('gateway/computed-require.ts:<computed>'))
+      assert.ok(dynamic.includes('tooling/other.ts:<computed>'))
+      assert.ok(dynamic.includes('contracts/concatenated.ts:../tooling/${…}'))
+      const pairs = result.layerViolations.map((v) => `${v.from}->${v.to}`)
+      assert.ok(pairs.includes('orchestration/resolved-const.ts->tooling/cli.ts'))
+      assert.ok(pairs.includes('knowledge/conditional-require.ts->tooling/cli.ts'))
+      const deepseek = result.deepseekImportViolations.map((v) => `${v.from}:${v.kind}`)
+      assert.ok(deepseek.includes('contracts/dynamic-dsh.ts:dynamic'))
+      assert.match(formatReport(result), /dynamic\)/)
+    },
+  )
+})
+
+test('allows computed dynamic specifiers only in configured loader files and external createRequire bases', () => {
+  withFixture(
+    {
+      ...validLayeredTree(),
+      'runtime/dsh-adapter/loader.ts': 'export const load = (name) => import(name)\n',
+      'runtime/dsh-adapter/dsh-template.ts': 'export const load = (name) => import(`@deepseek-ai/${name}`)\n',
+      'runtime/dsh-adapter/dep.ts':
+        "import { createRequire } from 'node:module'\nconst require = createRequire(import.meta.url)\nexport const dsh = require('@deepseek-ai/dsh-tools')\n",
+      'tooling/debug.ts': 'export const load = (path) => import(path)\n',
+      'tooling/plugins/batch.ts':
+        "export const sdk = () => createRequire(import.meta.resolve('@yuhangwu97/dsh-app-sdk'))('../package.json')\n",
+    },
+    (dir) => {
+      const result = analyzeProject(dir)
+      assert.equal(result.ok, true, formatReport(result))
+      assert.equal(result.unresolvedImports.length, 0)
+      assert.equal(result.deepseekImportViolations.length, 0)
+    },
+  )
+})
+
+test('CLI --json fails on dynamic template imports with a dynamic reason', () => {
+  withFixture(
+    {
+      ...validLayeredTree(),
+      'contracts/dynamic-template.ts': 'export const load = (name) => import(`../tooling/${name}.js`)\n',
+    },
+    (dir) => {
+      assert.throws(
+        () =>
+          execFileSync(process.execPath, [scriptPath, '--src', dir, '--json'], {
+            encoding: 'utf8',
+          }),
+        (err) => {
+          assert.equal(err.status, 1)
+          const parsed = JSON.parse(err.stdout)
+          assert.equal(parsed.ok, false)
+          assert.equal(parsed.unresolvedImports.length, 1)
+          assert.equal(parsed.unresolvedImports[0].reason, 'dynamic')
+          assert.equal(parsed.unresolvedImports[0].statement, 'dynamic-import')
+          return true
+        },
+      )
+    },
+  )
+})

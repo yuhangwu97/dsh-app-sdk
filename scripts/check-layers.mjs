@@ -12,6 +12,9 @@
  *   - src/index.ts must not import tooling/** or knowledge/adapters/postgres*
  *   - @deepseek-ai/* bare imports only from runtime/dsh-adapter/** and native.ts
  *   - intra-layer isolation rules (runner isolation, knowledge sync/ingestion)
+ *   - CommonJS require() / createRequire()() / import = require / dynamic import
+ *     specifiers participate in the same layer and @deepseek-ai/* guards; dynamic
+ *     specifiers without a resolvable static target fail the scan
  *
  * Exit codes:
  *   0 — All architecture layering and acyclicity checks passed.
@@ -191,6 +194,21 @@ export const DEFAULT_LAYER_CONFIG = {
     specifierPrefix: '@deepseek-ai/',
     allowedFrom: ['runtime/dsh-adapter/', 'native.ts'],
   },
+
+  /**
+   * Dynamic specifier guard. `require('...')`, `createRequire()('...')`,
+   * `import x = require('...')` and `import()` are analyzed like static imports:
+   * relative/@deepseek-ai template or computed prefixes fail the scan. Files that
+   * legitimately load modules from computed values (the DSH adapter and the local
+   * debug-module reloader) are listed in `allowedFrom`; every other file must use a
+   * statically analyzable specifier.
+   */
+  dynamicImports: {
+    id: 'unresolved-dynamic-import',
+    description:
+      'Dynamic import()/require() specifiers must resolve statically; computed specifiers are only allowed in allowedFrom',
+    allowedFrom: ['runtime/dsh-adapter/', 'tooling/debug.ts'],
+  },
 }
 
 // ---------------------------------------------------------------------------
@@ -237,7 +255,7 @@ function canPrecedeRegex(prevToken) {
   if (prevToken.type === 'ident') {
     return REGEX_PRECEDING_KEYWORDS.has(prevToken.value)
   }
-  if (prevToken.type === 'string' || prevToken.type === 'number') {
+  if (prevToken.type === 'string' || prevToken.type === 'number' || prevToken.type === 'template') {
     return false
   }
   if (prevToken.type === 'punct') {
@@ -251,7 +269,7 @@ function canPrecedeRegex(prevToken) {
  * (comments stripped; strings, template literals, and regex literals handled safely).
  *
  * @param {string} source
- * @returns {Array<{ type: 'ident'|'string'|'number'|'punct'|'other', value: string, line: number }>}
+ * @returns {Array<{ type: 'ident'|'string'|'number'|'punct'|'other'|'template', value: string, part?: 'head'|'middle'|'tail', line: number }>}
  */
 export function tokenize(source) {
   const tokens = []
@@ -311,12 +329,15 @@ export function tokenize(source) {
           // Pure no-substitution template literal — treat as string token.
           tokens.push({ type: 'string', value, line: startLine })
         } else {
-          tokens.push({ type: 'other', value: '`', line: startLine })
+          // Tail chunk of an interpolated template literal.
+          tokens.push({ type: 'template', value, part: 'tail', line: startLine })
         }
         return
       }
       if (ch === '$' && source[i + 1] === '{') {
         i += 2
+        // Head or middle chunk of an interpolated template literal, followed by '${'.
+        tokens.push({ type: 'template', value, part: isHead ? 'head' : 'middle', line: startLine })
         tokens.push({ type: 'other', value: '${', line: startLine })
         templateBraceStack.push(0)
         return
@@ -529,78 +550,399 @@ function isPunct(tok, symbol) {
   return tok != null && tok.type === 'punct' && tok.value === symbol
 }
 
+function matchingParen(tokens, openIndex) {
+  let depth = 0
+  for (let j = openIndex; j < tokens.length; j++) {
+    const tok = tokens[j]
+    if (isPunct(tok, '(')) depth += 1
+    else if (isPunct(tok, ')')) {
+      depth -= 1
+      if (depth === 0) return j
+    }
+  }
+  return -1
+}
+
+/** Collect identifiers bound by `createRequire(...)` (e.g. `const require = ...`, `const r = ...`). */
+function collectRequireAliases(tokens) {
+  const aliases = new Set(['require'])
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i]
+    if (!(tok.type === 'ident' && (tok.value === 'const' || tok.value === 'let' || tok.value === 'var')))
+      continue
+    const name = tokens[i + 1]
+    if (!name || name.type !== 'ident' || !isPunct(tokens[i + 2], '=')) continue
+    if (tokens[i + 3]?.type === 'ident' && tokens[i + 3].value === 'createRequire' && isPunct(tokens[i + 4], '('))
+      aliases.add(name.value)
+  }
+  return aliases
+}
+
+/** Collect `createRequire` / aliased `import { createRequire as cr }` identifiers. */
+function collectCreateRequireNames(tokens) {
+  const names = new Set(['createRequire'])
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i]
+    if (tok.type === 'ident' && tok.value === 'createRequire' && isKeyword(tokens[i - 1], 'as')) {
+      const alias = tokens[i + 1]
+      if (alias && alias.type === 'ident') names.add(alias.value)
+    }
+  }
+  return names
+}
+
+/** Collect simple `const NAME = 'literal'` bindings so computed variables can be resolved. */
+function collectStringBindings(tokens) {
+  const bindings = new Map()
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i]
+    if (!(tok.type === 'ident' && (tok.value === 'const' || tok.value === 'let' || tok.value === 'var')))
+      continue
+    const name = tokens[i + 1]
+    if (!name || name.type !== 'ident' || bindings.has(name.value)) continue
+    let depth = 0
+    for (let j = i + 2; j < tokens.length; j++) {
+      const cur = tokens[j]
+      if (cur.type === 'punct' && (cur.value === '(' || cur.value === '{' || cur.value === '[')) depth += 1
+      else if (cur.type === 'punct' && (cur.value === ')' || cur.value === '}' || cur.value === ']'))
+        depth -= 1
+      if (depth !== 0) continue
+      if (cur.type === 'punct' && (cur.value === ';' || cur.value === ',')) break
+      if (cur.type === 'punct' && cur.value === '=') {
+        const value = tokens[j + 1]
+        const next = tokens[j + 2]
+        if (value && value.type === 'string' && !(next && next.type === 'punct' && next.value === '+'))
+          bindings.set(name.value, value.value)
+        break
+      }
+    }
+  }
+  return bindings
+}
+
+/** Reconstruct static chunks of an interpolated template literal from its token stream. */
+function templateInfo(tokens, headIndex) {
+  const chunks = [tokens[headIndex].value]
+  let i = headIndex + 1
+  const finish = (endIndex) => {
+    let preview = chunks[0] ?? ''
+    for (let k = 1; k < chunks.length; k++) preview += '${…}' + chunks[k]
+    return { chunks, endIndex, preview, prefix: chunks[0] ?? '' }
+  }
+  while (i < tokens.length) {
+    const tok = tokens[i]
+    if (tok.type === 'other' && tok.value === '${') {
+      i += 1
+      while (i < tokens.length) {
+        const inner = tokens[i]
+        if (inner.type === 'template' && inner.part === 'head') {
+          const nested = templateInfo(tokens, i)
+          if (nested.unterminated) return { chunks: [''], endIndex: nested.endIndex, preview: '', prefix: '', unterminated: true }
+          i = nested.endIndex + 1
+          continue
+        }
+        if (inner.type === 'template' && (inner.part === 'middle' || inner.part === 'tail')) break
+        i += 1
+      }
+      if (i >= tokens.length)
+        return { chunks, endIndex: tokens.length - 1, preview: '', prefix: '', unterminated: true }
+      chunks.push(tokens[i].value)
+      if (tokens[i].part === 'tail') return finish(i)
+      if (!(tokens[i + 1]?.type === 'other' && tokens[i + 1].value === '${'))
+        return { chunks, endIndex: i, preview: '', prefix: '', unterminated: true }
+      i += 1
+      continue
+    }
+    return { chunks, endIndex: i, preview: '', prefix: '', unterminated: true }
+  }
+  return { chunks, endIndex: tokens.length - 1, preview: '', prefix: '', unterminated: true }
+}
+
+function findTopLevelConditional(tokens, start, end) {
+  let depth = 0
+  let question = -1
+  let nestedQuestions = 0
+  for (let i = start; i < end; i++) {
+    const tok = tokens[i]
+    if (tok.type !== 'punct') continue
+    if (tok.value === '(' || tok.value === '[' || tok.value === '{') depth += 1
+    else if (tok.value === ')' || tok.value === ']' || tok.value === '}') depth -= 1
+    else if (depth === 0 && tok.value === '?') {
+      if (tokens[i + 1] && tokens[i + 1].type === 'punct' && tokens[i + 1].value === '.') continue
+      if (question === -1) {
+        question = i
+        nestedQuestions = 0
+      } else nestedQuestions += 1
+    } else if (depth === 0 && tok.value === ':') {
+      if (question !== -1 && nestedQuestions === 0) return { question, colon: i }
+      if (question !== -1) nestedQuestions -= 1
+    }
+  }
+  return null
+}
+
+/** Module specifier is the first argument; ignore trailing call options. */
+function firstArgumentEnd(tokens, start, end) {
+  let depth = 0
+  for (let i = start; i < end; i++) {
+    const tok = tokens[i]
+    if (tok.type !== 'punct') continue
+    if (tok.value === '(' || tok.value === '[' || tok.value === '{') depth += 1
+    else if (tok.value === ')' || tok.value === ']' || tok.value === '}') depth -= 1
+    else if (depth === 0 && tok.value === ',') return i
+  }
+  return end
+}
+
 /**
- * Parse all ES static imports, re-exports, dynamic `import()` calls, and
- * TypeScript `import('...').Type` type queries from TS/JS source code.
+ * Classify a template/concatenated dynamic specifier by its static prefix.
+ * `'unresolved'` means the target cannot be proven safe by static inspection.
+ */
+function isRelativeLike(specifier) {
+  return (
+    specifier.startsWith('.') ||
+    specifier.startsWith('/') ||
+    specifier.startsWith('\\') ||
+    specifier.startsWith('${') ||
+    /^[A-Za-z]:[\\/]/.test(specifier) ||
+    /^file:/i.test(specifier)
+  )
+}
+
+function isImportMetaUrl(tokens, start, end) {
+  return (
+    end - start === 5 &&
+    tokens[start]?.type === 'ident' && tokens[start].value === 'import' &&
+    isPunct(tokens[start + 1], '.') &&
+    tokens[start + 2]?.type === 'ident' && tokens[start + 2].value === 'meta' &&
+    isPunct(tokens[start + 3], '.') &&
+    tokens[start + 4]?.type === 'ident' && tokens[start + 4].value === 'url'
+  )
+}
+
+export function dynamicDisposition(specifier) {
+  if (specifier.startsWith('@deepseek-ai/')) return 'deepseek'
+  if (specifier.startsWith('@deepseek-ai')) return 'unresolved'
+  if (
+    specifier.startsWith('.') ||
+    specifier.startsWith('/') ||
+    specifier.startsWith('\\') ||
+    specifier.startsWith('${') ||
+    /^[A-Za-z]:[\\/]/.test(specifier) ||
+    /^file:/i.test(specifier)
+  )
+    return 'unresolved'
+  return 'external'
+}
+
+function analyzeModuleExpression(tokens, start, end, bindings) {
+  end = firstArgumentEnd(tokens, start, end)
+  if (start >= end) return [{ specifier: '<computed>', computed: true }]
+  const first = tokens[start]
+  if (first.type === 'template' && first.part === 'head') {
+    const info = templateInfo(tokens, start)
+    if (info.unterminated) return [{ specifier: '<computed>', computed: true }]
+    if (info.endIndex === end - 1) return [{ specifier: info.preview, dynamic: true }]
+    return [{ specifier: info.preview + '${…}', dynamic: true }]
+  }
+  if (end - start === 1) {
+    if (first.type === 'string') return [{ specifier: first.value }]
+    if (first.type === 'ident' && bindings.has(first.value))
+      return [{ specifier: bindings.get(first.value) }]
+    return [{ specifier: '<computed>', computed: true }]
+  }
+  const conditional = findTopLevelConditional(tokens, start, end)
+  if (conditional) {
+    return [
+      ...analyzeModuleExpression(tokens, conditional.question + 1, conditional.colon, bindings),
+      ...analyzeModuleExpression(tokens, conditional.colon + 1, end, bindings),
+    ]
+  }
+  if (first.type === 'string') return [{ specifier: first.value + '${…}', dynamic: true }]
+  if (first.type === 'ident' && bindings.has(first.value))
+    return [{ specifier: bindings.get(first.value) + '${…}', dynamic: true }]
+  return [{ specifier: '<computed>', computed: true }]
+}
+
+/**
+ * Parse ES static imports, re-exports, dynamic `import()` calls, TypeScript
+ * `import('...').Type` type queries, `import x = require('...')`, `require('...')`,
+ * `createRequire(...)('...')` and interpolated template-literal specifiers from
+ * TS/JS source code.
  *
  * @param {string} source
  * @returns {Array<{
  *   specifier: string,
  *   kind: 'runtime' | 'dynamic' | 'type',
- *   statement: 'import' | 'export' | 'dynamic-import' | 'import-type',
+ *   statement: 'import' | 'export' | 'dynamic-import' | 'import-type' | 'require' | 'import-equals',
  *   line: number,
+ *   dynamic?: boolean,
+ *   computed?: boolean,
  * }>}
  */
 export function parseImports(source) {
   const tokens = tokenize(source)
   const results = []
   const n = tokens.length
+  const bindings = collectStringBindings(tokens)
+  const requireAliases = collectRequireAliases(tokens)
+  const createRequireNames = collectCreateRequireNames(tokens)
+
+  const pushEntries = (entries, { statement, kindForLiteral, kindForDynamic, line }) => {
+    for (const entry of entries) {
+      const isDynamic = entry.dynamic === true || entry.computed === true
+      results.push({
+        specifier: entry.specifier,
+        kind: isDynamic ? kindForDynamic : kindForLiteral,
+        statement,
+        line,
+        ...(entry.dynamic && { dynamic: true }),
+        ...(entry.computed && { computed: true }),
+      })
+    }
+  }
 
   for (let i = 0; i < n; i++) {
     const tok = tokens[i]
     const prev = i > 0 ? tokens[i - 1] : null
 
-    // Ignore property accesses like `obj.import(...)` or `obj.export`
+    // Ignore property accesses like `obj.import(...)`, `obj.require(...)`
     if (isPunct(prev, '.')) continue
 
     // -----------------------------------------------------------------------
-    // 1. Dynamic `import('spec')` or TypeScript `import('spec').Type`
+    // 0. TypeScript `import x = require('spec')`
+    // -----------------------------------------------------------------------
+    if (
+      isKeyword(tok, 'import') &&
+      tokens[i + 1]?.type === 'ident' &&
+      isPunct(tokens[i + 2], '=') &&
+      isKeyword(tokens[i + 3], 'require') &&
+      isPunct(tokens[i + 4], '(')
+    ) {
+      const closeIndex = matchingParen(tokens, i + 4)
+      if (closeIndex !== -1) {
+        const entries = analyzeModuleExpression(tokens, i + 5, closeIndex, bindings)
+        pushEntries(entries, {
+          statement: 'import-equals',
+          kindForLiteral: 'runtime',
+          kindForDynamic: 'dynamic',
+          line: tok.line,
+        })
+        i = closeIndex
+        continue
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // 1. Dynamic `import(...)` or TypeScript `import(...).Type`
     // -----------------------------------------------------------------------
     if (isKeyword(tok, 'import') && isPunct(tokens[i + 1], '(')) {
+      const closeIndex = matchingParen(tokens, i + 1)
+      if (closeIndex === -1) continue
       const arg = tokens[i + 2]
-      if (arg && arg.type === 'string') {
-        // Find matching ')'
-        let depth = 1
-        let j = i + 2
-        while (j < n && depth > 0) {
-          if (isPunct(tokens[j], '(')) depth += 1
-          else if (isPunct(tokens[j], ')')) depth -= 1
-          if (depth > 0) j += 1
+      const after = tokens[closeIndex + 1]
+      const afterDot = tokens[closeIndex + 2]
+      const isTypeOf = isKeyword(prev, 'typeof')
+      const isAsCast = isKeyword(prev, 'as') || isKeyword(prev, 'satisfies')
+      const isTypeMemberAccess =
+        isPunct(after, '.') &&
+        afterDot?.type === 'ident' &&
+        !PROMISE_METHODS.has(afterDot.value)
+      const literalArg =
+        arg && arg.type === 'string' && (closeIndex === i + 3 || isPunct(tokens[i + 3], ','))
+      if (literalArg) {
+        if (isTypeOf || isAsCast || isTypeMemberAccess) {
+          results.push({
+            specifier: arg.value,
+            kind: 'type',
+            statement: 'import-type',
+            line: tok.line,
+          })
+        } else {
+          results.push({
+            specifier: arg.value,
+            kind: 'dynamic',
+            statement: 'dynamic-import',
+            line: tok.line,
+          })
         }
-        if (depth === 0) {
-          const after = tokens[j + 1]
-          const afterDot = tokens[j + 2]
-          const isTypeOf = isKeyword(prev, 'typeof')
-          const isAsCast = isKeyword(prev, 'as') || isKeyword(prev, 'satisfies')
-          const isTypeMemberAccess =
-            isPunct(after, '.') &&
-            afterDot?.type === 'ident' &&
-            !PROMISE_METHODS.has(afterDot.value)
-
-          if (isTypeOf || isAsCast || isTypeMemberAccess) {
-            results.push({
-              specifier: arg.value,
-              kind: 'type',
-              statement: 'import-type',
-              line: tok.line,
-            })
-          } else {
-            results.push({
-              specifier: arg.value,
-              kind: 'dynamic',
-              statement: 'dynamic-import',
-              line: tok.line,
-            })
-          }
-          i = j
-          continue
-        }
+        i = closeIndex
+        continue
       }
+      const typeContext = isTypeOf || isAsCast || isTypeMemberAccess
+      const entries = analyzeModuleExpression(tokens, i + 2, closeIndex, bindings)
+      pushEntries(entries, {
+        statement: 'dynamic-import',
+        kindForLiteral: typeContext ? 'type' : 'dynamic',
+        kindForDynamic: typeContext ? 'type' : 'dynamic',
+        line: tok.line,
+      })
+      i = closeIndex
       continue
     }
 
     // -----------------------------------------------------------------------
-    // 2. Static `import ...` declaration
+    // 2. CommonJS `require('spec')`
+    // -----------------------------------------------------------------------
+    if (
+      tok.type === 'ident' &&
+      requireAliases.has(tok.value) &&
+      isPunct(tokens[i + 1], '(') &&
+      !isKeyword(prev, 'function')
+    ) {
+      const closeIndex = matchingParen(tokens, i + 1)
+      if (closeIndex !== -1) {
+        const entries = analyzeModuleExpression(tokens, i + 2, closeIndex, bindings)
+        pushEntries(entries, {
+          statement: 'require',
+          kindForLiteral: 'runtime',
+          kindForDynamic: 'dynamic',
+          line: tok.line,
+        })
+        i = closeIndex
+        continue
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // 3. `createRequire(...)('spec')`
+    // -----------------------------------------------------------------------
+    if (
+      tok.type === 'ident' &&
+      createRequireNames.has(tok.value) &&
+      isPunct(tokens[i + 1], '(')
+    ) {
+      const createClose = matchingParen(tokens, i + 1)
+      if (createClose !== -1 && isPunct(tokens[createClose + 1], '(')) {
+        const callClose = matchingParen(tokens, createClose + 1)
+        if (callClose !== -1) {
+          let entries = analyzeModuleExpression(tokens, createClose + 2, callClose, bindings)
+          if (!isImportMetaUrl(tokens, i + 2, createClose)) {
+            // `createRequire(package-or-url)` resolves relative specifiers against
+            // that external base, not this source file. Package assets (.json) stay
+            // external; non-JSON relative targets cannot be proven safe.
+            entries = entries
+              .filter((entry) => !(isRelativeLike(entry.specifier) && entry.specifier.endsWith('.json')))
+              .map((entry) =>
+                isRelativeLike(entry.specifier)
+                  ? { specifier: entry.specifier, computed: true }
+                  : entry,
+              )
+          }
+          pushEntries(entries, {
+            statement: 'require',
+            kindForLiteral: 'runtime',
+            kindForDynamic: 'dynamic',
+            line: tok.line,
+          })
+          i = callClose
+          continue
+        }
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // 4. Static `import ...` declaration
     // -----------------------------------------------------------------------
     if (isKeyword(tok, 'import')) {
       const next = tokens[i + 1]
@@ -676,7 +1018,7 @@ export function parseImports(source) {
     }
 
     // -----------------------------------------------------------------------
-    // 3. Static `export ... from 'spec'` re-exports
+    // 5. Static `export ... from 'spec'` re-exports
     // -----------------------------------------------------------------------
     if (isKeyword(tok, 'export')) {
       const next = tokens[i + 1]
@@ -1053,6 +1395,42 @@ export function analyzeProject(srcDir, config = DEFAULT_LAYER_CONFIG) {
     const imports = parseImports(source)
 
     for (const imp of imports) {
+      if (imp.computed) {
+        if (matchesAllowedPath(file, config.dynamicImports?.allowedFrom ?? [])) continue
+        unresolvedImports.push({
+          from: file,
+          specifier: imp.specifier,
+          target: imp.specifier,
+          reason: 'dynamic',
+          kind: imp.kind,
+          statement: imp.statement,
+          line: imp.line,
+        })
+        continue
+      }
+      if (imp.dynamic) {
+        const disposition = dynamicDisposition(imp.specifier)
+        if (disposition === 'unresolved') {
+          unresolvedImports.push({
+            from: file,
+            specifier: imp.specifier,
+            target: imp.specifier,
+            reason: 'dynamic',
+            kind: imp.kind,
+            statement: imp.statement,
+            line: imp.line,
+          })
+          continue
+        }
+        externalImports.push({
+          from: file,
+          specifier: imp.specifier,
+          kind: imp.kind,
+          statement: imp.statement,
+          line: imp.line,
+        })
+        continue
+      }
       const resolved = resolveImportTarget(file, imp.specifier, allFilesSet, absSrc)
       if (resolved.status === 'external') {
         externalImports.push({
@@ -1303,7 +1681,9 @@ export function formatReport(result) {
   }
 
   if (result.unresolvedImports.length > 0) {
-    lines.push(`\n[7] Unresolved / out-of-src relative imports (${result.unresolvedImports.length}):`)
+    lines.push(
+      `\n[7] Unresolved / out-of-src / dynamic imports (${result.unresolvedImports.length}):`,
+    )
     for (const u of result.unresolvedImports) {
       lines.push(`  - ${u.from}:${u.line} --[${u.kind}]--> '${u.specifier}' (${u.reason})`)
     }
@@ -1341,6 +1721,8 @@ function parseArgs(argv) {
       console.log('Checks layer boundaries, entrypoints, circular imports, and guard rules:')
       console.log('  - src/index.ts must not import tooling/** or knowledge/adapters/postgres*')
       console.log('  - @deepseek-ai/* bare imports only from runtime/dsh-adapter/** and native.ts')
+      console.log('  - require()/import = require/dynamic import specifiers use the same guards')
+      console.log('  - computed dynamic specifiers fail unless the file is in dynamicImports.allowedFrom')
       console.log('  - intra-layer guards (runner isolation, knowledge sync/ingestion adapters)')
       console.log('Exit code 0 when all checks pass, 1 otherwise.')
       process.exit(0)

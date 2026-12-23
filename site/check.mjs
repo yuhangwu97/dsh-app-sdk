@@ -18,13 +18,16 @@ const files = new Set(
     .map((entry) => relative(out, join(entry.parentPath, entry.name)).split(sep).join('/')),
 )
 
-// The build verifies release assets before rendering the online directory. Check links
-// to the files, but never scan the embedded plugin directory as HTML.
+// The build verifies release assets before rendering the online directory. The
+// generated lab pages are real HTML: scan their nav links and anchors, ignoring only
+// the embedded JSON directory payload inside <script id="data" type="application/json">.
 const labs = new Set([
   'preview/plugins/index.html',
   'preview/plugins/offline.html',
   'preview/knowledge/index.html',
 ])
+const embeddedData = /<script\b[^>]*\bid\s*=\s*(["'])data\1[^>]*>[\s\S]*?<\/script>/gi
+const scanHtml = (html) => html.replace(embeddedData, '')
 const anchors = new Map()
 const errors = new Set()
 for (const file of ['index.html', 'en/index.html', '404.html', ...labs]) {
@@ -41,10 +44,10 @@ const decode = (value) =>
 // quoted attributes and escapes Markdown code samples, including HTML examples.
 const links = []
 for (const file of files) {
-  if (!file.endsWith('.html') || labs.has(file)) continue
+  if (!file.endsWith('.html')) continue
   const ids = new Set()
   anchors.set(file, ids)
-  for (const [, attrs] of read(file).matchAll(/<[a-z][\w:-]*\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi)) {
+  for (const [, attrs] of scanHtml(read(file)).matchAll(/<[a-z][\w:-]*\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi)) {
     for (const [, key, , raw] of attrs.matchAll(/\s([\w:-]+)\s*=\s*(["'])(.*?)\2/gs)) {
       const value = decode(raw)
       if (key === 'id') {
