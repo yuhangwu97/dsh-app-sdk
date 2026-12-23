@@ -451,7 +451,7 @@ import { postgresKnowledge } from '@yuhangwu97/dsh-app-sdk/postgres'
 import { searchPlugins } from '@yuhangwu97/dsh-app-sdk/tooling'
 ```
 
-The other declared subpaths remain available for direct use: `/app`, `/client`, `/testing`, `/native`, `/vercel`. Core also exports `./package.json` and an explicit whitelist of 44 `./internal/<path>.js` entries used by Studio's compiled imports (60 `exports` entries total: root + 14 subpaths + `./package.json` + 44 internal; no `./internal/*` wildcard); `internal` is a sibling-package bridge and is not public API.
+The other declared subpaths remain available for direct use: `/app`, `/client`, `/testing`, `/native`, `/vercel`, `/capabilities`. Core also exports `./package.json` and an explicit whitelist of 44 `./internal/<path>.js` entries used by Studio's compiled imports (61 `exports` entries total: root + 15 subpaths + `./package.json` + 44 internal; no `./internal/*` wildcard); `internal` is a sibling-package bridge and is not public API. `/capabilities` is the capability layer (native read-only web, outbound notifications, tool-capable DSH plugin adoption under `dsh.capabilities.json`); see [Capabilities](capabilities.md).
 
 Studio symbols (console and enterprise APIs) move to the separate Studio package, whether 0.12 code imported them from the root or from `/tooling`:
 

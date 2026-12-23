@@ -25,6 +25,7 @@
 | DAG、底层持久化构建器、审批检查点 | `dag`、`durableWorkflow`、`approvalCheckpoint` | `@yuhangwu97/dsh-app-sdk/orchestration`（不在根入口；`durableWorkflow` 与 `dag` 是底层/高级接口——优先使用 `workflow({ durable })` 或 `workflow()`） |
 | 知识检索与带引用回答 | `markdownKnowledge`、`textKnowledge`、`askKnowledge` | 根入口（或 `/knowledge`） |
 | 插件加载器 | `loadPlugins`、`loadApprovedPlugins` | `@yuhangwu97/dsh-app-sdk/runtime`（不在根入口） |
+| 能力层：原生 web、通知、工具型 DSH 插件接入 | `createCapabilityRuntime`、`nativeWebProvider`、`dshPluginProvider`、`webTools`、`notifyChannel`；`dsh.capabilities.json` 策略；`dsh-app capabilities` CLI | `@yuhangwu97/dsh-app-sdk/capabilities`（不在根入口） |
 | 离线测试 | `scripted`、`cassetteModel`、`expectToolCall` | `@yuhangwu97/dsh-app-sdk/testing` |
 | 类型化错误 | `DshError`（`AppError` 别名） | 根入口（见[错误处理](errors.zh-CN.md)） |
 | CLI、插件市场、试点与调试器辅助 | `dsh-app`、插件安装/搜索、`startAppDebugger` | `@yuhangwu97/dsh-app-sdk/tooling`（不在根入口） |
@@ -33,7 +34,7 @@
 | 持久化工作流构建器类型 | `DurableWorkflowBuilder`、`DurableConfig`、`DurableRunResult`、`DurableStepOptions`、`DurableApprovalReview`、`DurableParallelOptions`、`DurableBranchOptions` | `@yuhangwu97/dsh-app-sdk/orchestration` |
 | PostgreSQL 知识与检查点 | `postgresKnowledge`、`postgresCheckpointStore` | `/postgres`（不在根入口） |
 
-根入口只暴露 18 个运行时值：`AppError`、`askKnowledge`、`createAgent`、`createAgentTeam`、`createApp`、`createMemory`、`DshError`、`identity`、`loadDshPlugin`、`loadExtensions`、`loadSkill`、`markdownKnowledge`、`mcpTool`、`memoryCheckpointStore`、`textKnowledge`、`tool`、`workflow`、`z`（外加精选类型）。`AppError` 是 `DshError` 的别名。0.12 根入口导出的其他内容移到核心子路径，控制台/企业符号移到 `@yuhangwu97/dsh-app-studio`。`package.json` 有 60 个 `exports` 条目：根入口 + 14 个子路径 + `./package.json` + 44 个显式的 `./internal/<path>.js` Studio 桥接条目（不是公开 API；没有 `./internal/*` 通配符）。[迁移指南](migration-0.12-to-1.0.md)列出每个符号，`dsh-app migrate [dir] [--write] [--await]` 会把 0.12 根导入与 Studio 符号的核心 `/tooling` 导入改写到 `@yuhangwu97/dsh-app-studio`（拆分混合导入；核心 `/tooling` 符号保持不变）。`@yuhangwu97/dsh-app-sdk/internal/*.js` 是 Studio 的兄弟包桥接，不是公开 API。
+根入口只暴露 18 个运行时值：`AppError`、`askKnowledge`、`createAgent`、`createAgentTeam`、`createApp`、`createMemory`、`DshError`、`identity`、`loadDshPlugin`、`loadExtensions`、`loadSkill`、`markdownKnowledge`、`mcpTool`、`memoryCheckpointStore`、`textKnowledge`、`tool`、`workflow`、`z`（外加精选类型）。`AppError` 是 `DshError` 的别名。0.12 根入口导出的其他内容移到核心子路径，控制台/企业符号移到 `@yuhangwu97/dsh-app-studio`。`package.json` 有 61 个 `exports` 条目：根入口 + 15 个子路径（含 `/capabilities`）+ `./package.json` + 44 个显式的 `./internal/<path>.js` Studio 桥接条目（不是公开 API；没有 `./internal/*` 通配符）。[迁移指南](migration-0.12-to-1.0.md)列出每个符号，`dsh-app migrate [dir] [--write] [--await]` 会把 0.12 根导入与 Studio 符号的核心 `/tooling` 导入改写到 `@yuhangwu97/dsh-app-studio`（拆分混合导入；核心 `/tooling` 符号保持不变）。`@yuhangwu97/dsh-app-sdk/internal/*.js` 是 Studio 的兄弟包桥接，不是公开 API。
 
 ## 生成代码的规则
 
@@ -43,7 +44,7 @@
 4. **用 `requiredTools` 要求回执。** 必需工具必须出现在 `result.receipts` 中；跳过它会导致 `MISSING_RECEIPT`。
 5. **不要绕过引用校验。** `askKnowledge` 与启用知识的 `createApp` 会重新校验段落；处理 `INSUFFICIENT_EVIDENCE`，不要回退到无依据的回答。
 6. **不要用 `createAgent` 搭建多租户服务。** 它是单 Agent、宿主可信的 Layer 1 API。请使用带有 `authenticate`、配额与审计的 `createTenantGateway` 或 `createApp`。
-7. **18 个符号根入口之外的内容使用子路径，控制台/企业 API 使用 Studio 包。** 在 `0.12.0+` 中根入口不导出 tooling、PostgreSQL、gateway、connector、governance、orchestration 额外内容或运行时加载器；请从 `/tooling`、`/postgres`、`/gateway`、`/connectors`、`/governance`、`/orchestration`、`/runtime`、`/knowledge`、`/contracts` 或 `/app` 导入。控制台/企业 API（`createEnterpriseConsole`、`createConsoleHandler`、`createModelGateway`、`verifyEnterprise`、`verifyProduction`、`studioMetrics` 等）来自 `@yuhangwu97/dsh-app-studio`，不是核心 `/tooling`。应用代码绝不要导入 `@yuhangwu97/dsh-app-sdk/internal/<path>.js`（44 个白名单 Studio 桥接条目，不是公开 API）。升级现有 0.12 代码时运行 `dsh-app migrate [dir] [--write] [--await]` 并审查输出。
+7. **18 个符号根入口之外的内容使用子路径，控制台/企业 API 使用 Studio 包。** 在 `0.12.0+` 中根入口不导出 tooling、PostgreSQL、gateway、connector、governance、orchestration 额外内容或运行时加载器；请从 `/tooling`、`/postgres`、`/gateway`、`/connectors`、`/governance`、`/orchestration`、`/runtime`、`/knowledge`、`/contracts`、`/app` 或 `/capabilities` 导入。控制台/企业 API（`createEnterpriseConsole`、`createConsoleHandler`、`createModelGateway`、`verifyEnterprise`、`verifyProduction`、`studioMetrics` 等）来自 `@yuhangwu97/dsh-app-studio`，不是核心 `/tooling`。应用代码绝不要导入 `@yuhangwu97/dsh-app-sdk/internal/<path>.js`（44 个白名单 Studio 桥接条目，不是公开 API）。升级现有 0.12 代码时运行 `dsh-app migrate [dir] [--write] [--await]` 并审查输出。
 8. **在审查之前把插件、Skill 与 MCP 服务器视为不可信。** `dsh-app add plugin` 用 `--dry-run` 预览，并需要 `--trust` 才会安装并执行代码；`--trust --config <file>`（或 `--config=<file>`）还会把固定版本的插件登记到扩展配置的 `plugins[]` 中（遇到重复 ID/来源/工具或无效配置时失败关闭；配置写入失败时插件仍保留在 `plugins.json` 中并报告 `INVALID_INPUT`）；`dsh-app add skill` 与 `dsh-app add mcp` 校验单个条目，并仅在探测后写入 `dsh.extensions.json`（`add mcp` 在写入前拒绝跨服务器的本地工具名冲突与无效现有配置）。第三方代码与 MCP 服务器以工作进程的 OS 权限运行。请固定精确版本，避免在请求处理函数中安装，并隔离不受信任的扩展。
 9. **等待 `createApp` 并使用位置参数 `generate`。** `createApp` 是异步的，返回一个 `DshApp`；请调用 `await createApp(...)`。结构化输出为 `app.generate(session, input, { output, ... })`（0.12 的对象形式已移除）。单操作应用上的 `generate`、`stream`、`streamText`、`approvalStatus` 与 `resume` 会抛出 `NOT_CONFIGURED`。
 10. **用 `DshError` 表示失败。** `DshError`（根入口；`AppError` 是别名）带有稳定的 `code`、可操作的 `hint`、`docUrl`、`retryable` 标记与 HTTP `status`（外加可选 `requestId`）；按 `code`/`retryable` 分支。绝不转发上游原始消息、数据库或校验消息、提示词或 PII。见[错误处理](errors.zh-CN.md)与 `src/contracts/errors.ts`。
@@ -201,4 +202,4 @@ try {
 
 ## 延伸阅读
 
-- [README](../README.md) · [llms.txt](../llms.txt) · [Agent 与工具 API](agent-api.zh-CN.md) · [组合应用](composed-app.md) · [工具审批](tool-approval.md) · [知识 API](knowledge-api.zh-CN.md) · [扩展](app-extensions.md) · [错误处理](errors.zh-CN.md) · [测试](testing.zh-CN.md) · [Studio 包](studio-package.zh-CN.md) · [plugin-kit](plugin-kit.zh-CN.md) · [迁移 0.12 → 1.0](migration-0.12-to-1.0.md) · [示例](../examples/README.md) · [安全策略](../SECURITY.md)
+- [README](../README.md) · [llms.txt](../llms.txt) · [能力层](capabilities.zh-CN.md) · [Agent 与工具 API](agent-api.zh-CN.md) · [组合应用](composed-app.md) · [工具审批](tool-approval.md) · [知识 API](knowledge-api.zh-CN.md) · [扩展](app-extensions.md) · [错误处理](errors.zh-CN.md) · [测试](testing.zh-CN.md) · [Studio 包](studio-package.zh-CN.md) · [plugin-kit](plugin-kit.zh-CN.md) · [迁移 0.12 → 1.0](migration-0.12-to-1.0.md) · [示例](../examples/README.md) · [安全策略](../SECURITY.md)

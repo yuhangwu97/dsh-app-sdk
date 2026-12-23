@@ -1,0 +1,321 @@
+# 能力层：原生 web、通知与 DSH 插件接入
+
+[English](capabilities.md)
+
+`@yuhangwu97/dsh-app-sdk/capabilities` 是 SDK 的薄 **DSH 能力消费与治理层**。`dsh-app-sdk` 仍是企业 Agent 应用 SDK（`createAgent`、`createApp`、网关、知识、记忆、审批、工作流、Studio、客户端；**18 个根运行时导出**）；该子路径让应用在同一套企业控制下使用 DSH 生态能力——宿主授权、租户/应用白名单、受限输出、经由宿主工具路径的审计与健康状态——而不重新实现 DSH 官方能力、不把 DSH 插件代码放进宿主，也不会变成另一个 DSH 或插件市场。
+
+该层包含两个原生能力包与一条 DSH 插件接入路径：
+
+| 来源 | 内容 | 说明 |
+| --- | --- | --- |
+| 原生 `web`（只读） | 宿主持有的 `web_search` 与 `web_fetch` 工具 | 宿主模式/企业可控的后备方案；无需 DSH 运行时或 API 密钥（默认免密钥 DuckDuckGo，可配置其他 provider）；SSRF 安全、允许/拒绝列表与受限输出。DSH 运行时可用时，官方 DSH web 预设（`dsh-tool-web`、`dsh-web-fetch-http`）是首选的 web 能力。 |
+| 原生 `notify`（无模型工具） | 出站通知：通用 HMAC 签名 webhook + 飞书自定义机器人 | 不暴露给模型；供宿主/Studio 发送审批、提问、运行与系统通知；受限载荷、仅安全状态重试、SSRF/主机白名单保护。 |
+| DSH 插件接入 | 把已安装的工具型 DSH 插件通过温热的 DSH 插件 worker 暴露为能力工具 | 复用现有 `dsh-app plugins install` 的固定版本/信任路径；**未显式加入白名单前不暴露任何插件工具**；插件代码只在 DSH 子进程中运行。 |
+
+规划/目标/todo 复用现有 SDK 的持久化工作流/审批/知识/记忆以及官方 DSH 预设；不存在原生 `planning` 或 `memory` 能力包，MCP/HTTP/OpenAPI 连接器仍是现有 SDK 适配器（`mcpTool`、`openApiGetTool` 等），而不是能力 provider 来源。见[企业能力层设计](enterprise-capability-design.md)与[能力包研究与计划](capability-packs-plan.md)。
+
+## 快速开始（宿主模式，无需 DSH）
+
+```js
+import { createAgent } from '@yuhangwu97/dsh-app-sdk'
+import { createCapabilityRuntime } from '@yuhangwu97/dsh-app-sdk/capabilities'
+
+const capabilities = await createCapabilityRuntime({
+  web: { search: { provider: 'duckduckgo' }, fetch: { allow: ['docs.example.org'] } },
+  policyFile: './dsh.capabilities.json', // 可选；文件缺失即空策略
+})
+
+const agent = createAgent({
+  instructions: 'Use web tools when the answer needs current public sources.',
+  model: 'deepseek',
+  tools: [...capabilities.tools], // 或 capabilities.toolsFor({ tenant: 'shop', app: 'returns' })
+})
+
+const result = await agent.run('What is new in the release notes?', { tenant: 'shop', user: 'lin' })
+await capabilities.close()
+```
+
+原生 `web` 工具是只读的且默认允许，因此无需策略文件就会出现在 `capabilities.tools` 中。DSH 插件工具在存在租户/应用白名单条目之前不会被暴露（见 [策略](#策略dshcapabilitiesjson)）。
+
+使用已安装的 CLI（原生能力包不需要 DSH）：
+
+```sh
+dsh-app capabilities list --tenant shop --app returns
+dsh-app capabilities tools --json
+dsh-app capabilities call web_search '{"query":"dsh-app-sdk release notes"}' --tenant shop --user lin
+```
+
+## 公开子路径与导出
+
+`@yuhangwu97/dsh-app-sdk/capabilities` 是公开子路径（`exports` **60 → 61**；根入口仍为 **18**）。它位于 5 层守卫内的新 `src/capabilities` 层（`check-layers`：192 个文件 / 882 条内部导入 / 0 违规；capabilities 可导入 `contracts`、`runtime`、`connectors` 与自身，绝不导入 gateway/tooling）。能力层位于核心包内；没有第五个 npm 包。
+
+| 导出 | 用途 |
+| --- | --- |
+| `createCapabilityRuntime(options?)` | 基于内置 provider 与策略创建运行时；返回 `{ tools, providers, toolsFor, list, health, call, close }` |
+| `nativeWebProvider(options?)` | 基于宿主 web 工具的 `CapabilityProvider`（`web_search`、`web_fetch`；`readOnly: true`，来源 `native`） |
+| `dshPluginProvider({ plugins, timeoutMs?, maxTenants? })` | 通过温热的按租户 worker 池（默认最多 16 个）接入已安装 DSH 插件工具的 `CapabilityProvider` |
+| `parseCapabilityPolicy`、`readCapabilityPolicy`、`writeCapabilityPolicy`、`isCapabilityAllowed`、`isCapabilityExposed`、`enableCapabilityTool`、`disableCapabilityTool` | 策略校验、读取/原子写入与允许/拒绝判断 |
+| `capabilitiesCommand`、`capabilitiesUsage` | `dsh-app capabilities` CLI 实现 |
+| `webSearch`、`webFetch`、`webTools`、`searchWeb`、`fetchWeb`、`WEB_*` 常量 | 从 `src/connectors/web.ts` 重新导出 |
+| `createNotifier`、`notifyChannel`、`notify`、`verifyNotifySignature`、`normalizeNotifyEvent`、`notificationId`、`notificationEvents`、`NOTIFY_EVENT_TYPES`、`NOTIFY_ENV_NAMES` | 从 `src/connectors/notify.ts` 重新导出 |
+| 类型 | `CapabilitySource`（`'native' \| 'dsh-plugin'`）、`CapabilityTool`、`CapabilityBlockedTool`、`CapabilityDescriptor`、`CapabilityHealth`、`CapabilityInvokeContext`、`CapabilityProvider`、`CapabilityPolicy`、`CapabilityPolicyRule`、`CapabilityPolicyTenant` |
+
+### 运行时契约
+
+```ts
+const runtime = await createCapabilityRuntime(options?)
+```
+
+选项：
+- `providers?: readonly CapabilityProvider[]` — 在内置 provider 之后评估的额外自定义/原生 provider；重复的 provider id 会失败关闭。
+- `web?: WebToolsOptions | false` — 原生 web 能力包（`web_search`、`web_fetch`）；**默认启用**；`false` 禁用。
+- `plugins?: string | URL | readonly Plugin[] | false` — 已安装 DSH 插件清单（`plugins.json` 路径/URL）或显式条目；省略/`false` 时**默认禁用**。CLI 使用 `--manifest`（默认 `plugins.json`）。
+- `policy?: CapabilityPolicy` — 内联策略；优先于 `policyFile`。
+- `policyFile?: string` — 本地策略文件（`dsh.capabilities.json`）；文件缺失即空策略。
+- `app?: string` — `tools` 与策略解析的默认应用范围。
+- `authorize?: (principal, tool, args) => boolean | Promise<boolean>` — 在策略解析之后调用的额外宿主授权钩子。
+
+运行时成员：
+- `tools` — 在已加载策略（`app` 范围）下暴露的 `BusinessTool[]`；传给 `createAgent({ tools })` / `createApp({ tools })`。
+- `toolsFor({ tenant, app? })` — 某个租户/应用范围允许的工具；每次调用仍会检查运行时主体/策略。
+- `providers` — 生效的 provider（启用时的原生 `web`；设置 `plugins` 时的 `dsh-plugins`；以及自定义 provider）。
+- `list()` — `CapabilityDescriptor[]`（id、source、version、tools、blocked、health）。
+- `health()` — `{ providerId, source, version, health }[]`。
+- `call(tool, args, { tenant, user, app?, signal? })` — 直接调用（校验参数、策略、可选 `authorize` 钩子与 `AbortSignal`）；返回受限的文本输出。
+- `close()` — 关闭 provider/worker（幂等）。
+
+Provider 契约（`CapabilityProvider`）：`id`、`source`、`version`、`describe(): Promise<{ tools, blocked?, health }>` 与 `invoke(tool, args, context: { principal, app?, signal }): Promise<string>`，可选 `close()`。`CapabilityTool` 包含 `name`、`description`、`inputSchema`（封闭的 JSON Schema 对象）、`readOnly` 与可选 `origin`；`CapabilityHealth` 为 `{ state: 'ready' | 'degraded' | 'unavailable', code?, detail? }`。
+
+运行时行为：
+- 工具参数按编译后的 schema 校验；参数必须是普通 JSON 对象；schema 不合法的参数返回 `INVALID_INPUT`。
+- 工具名校验规则为 `^[a-zA-Z][a-zA-Z0-9_]{0,63}$`；重复工具名、非法名称与不支持的输入 schema 会被**阻止且不暴露**（失败关闭；记录在 `blocked`/健康状态中），绝不静默覆盖。P1 **没有自动别名映射**（宿主可通过 `name` 重命名原生 web 工具）。
+- 只有 `native` provider 的工具可以是 `readOnly: true`；插件 provider 的工具无论插件元数据如何都会归一化为 `readOnly: false`。
+- 原生 `web` 工具默认暴露；其他所有工具（包括接入的 DSH 插件工具）都需要策略白名单条目。
+- 输出文本限制为 **63,000 UTF-8 字节**，截断时附加显式 `…[truncated]` 后缀。
+- 失败映射为现有 `DshError` 错误码：`DENIED`（未加入白名单、未知工具、宿主钩子拒绝）、`INVALID_INPUT`（参数不合法）、`INVALID_OUTPUT`（provider/工具输出无效或超限）、`TOOL_FAILED`（provider/工具失败）、`ABORTED`（取消/超时）、`TENANT_BUSY`（按租户 worker 容量）、`RUNTIME_FAILED`（worker 崩溃/DSH 运行时失败）、`NOT_CONFIGURED`（provider/能力未配置）。P1 不新增第 27 个错误码（`CAPABILITY_UNAVAILABLE` 属于 P2 决策）。
+
+## 策略：`dsh.capabilities.json`
+
+本地策略是一个小型 JSON 文件（默认 `dsh.capabilities.json`；CLI `--config` 可覆盖）。它是可选的：文件缺失即空策略。
+
+```json
+{
+  "version": 1,
+  "deny": ["dangerous_tool"],
+  "tenants": {
+    "shop": {
+      "allow": ["job_list", "web_search"],
+      "deny": ["job_kill"],
+      "apps": {
+        "returns": { "allow": ["job_list"], "deny": ["job_kill"] }
+      }
+    }
+  }
+}
+```
+
+规则：
+- `version` 必须为 `1`；`deny` 为全局；`tenants.<tenant>` 有可选 `allow`/`deny`；`apps.<app>` 有可选 `allow`/`deny`。未知键、非法名称或无效 JSON 会以 `INVALID_INPUT` 失败关闭。
+- **原生只读工具**（`source: 'native'`、`readOnly: true`）默认启用，除非全局或租户 `deny` 阻止它们。
+- **其他所有工具**（接入的 DSH 插件工具、官方预设、非只读原生工具）需要租户的 `allow` 条目；当应用条目定义了自身的 allow 列表时，则需要该应用条目的 `allow` 条目。
+- 全局与应用 `deny` 始终优先；租户/应用 `deny` 甚至会阻止原生只读工具。
+- 应用级 `allow` 列表对该应用具有权威性，并替代租户的 allow/deny 默认值。
+- 工具名必须匹配 `^[a-zA-Z][a-zA-Z0-9_]{0,63}$`；范围名（租户/应用）为 1–128 个字符且不含控制字符。
+- 文件限制：**256 KiB** 与 **1,024 个条目**（表条目计数共 4,096）；无效、超大或符号链接文件以 `INVALID_INPUT` 失败关闭；写入是原子的（`0600`，临时文件 + 重命名）。
+- `dsh-app capabilities enable <tool...> --tenant t [--app a]` 把工具加入该范围的 allow 列表并从其 deny 列表移除；`disable` 把它们加入 deny 并从 allow 移除。`enable`/`disable` 只写入策略文件。
+- `dsh-app capabilities list|tools` 为所请求的租户/应用报告每个工具的 `allowed`/`exposed`（`isCapabilityAllowed`/`isCapabilityExposed`）。
+
+## DSH 插件接入（工具型插件）
+
+接入复用现有安装路径：`dsh-app plugins install <package[@version]|github:owner/repo[/dir][#sha]|id>`，支持 `--dry-run`、`--trust`、`--options`、`--config`，并在 `plugins.json` + `.dsh-plugins` 存储中固定精确版本；安装脚本保持关闭。只有暴露**工具**的插件会被接入（工具映射为 SDK `BusinessTool`）；Skill 走现有 skill 加载器/`dsh-app add skill`；UI、Skill、上下文、会话与服务类插件只作为目录/预设/文档，**不会**作为模型工具接入。
+
+```sh
+# 审查、安装（现有固定版本/信任路径），然后为租户/应用加入工具白名单：
+npx --no-install dsh-app plugins install <tool-capable-plugin>@<exact-version> --dry-run
+npx --no-install dsh-app plugins install <tool-capable-plugin>@<exact-version> --trust
+npx --no-install dsh-app capabilities enable <tool1> <tool2> --tenant shop --app returns
+npx --no-install dsh-app capabilities list --tenant shop --app returns --json
+```
+
+- **默认不暴露任何插件工具。** 已安装插件工具为 `readOnly: false`，需要按租户/应用显式加入白名单。
+- `dshPluginProvider({ plugins, timeoutMs?, maxTenants? })`：`plugins` 为已安装清单（`plugins.json` 路径/URL）或显式条目；每次调用的 `timeoutMs`；按租户的温热 worker 池**最多 16 个**（超限返回 `TENANT_BUSY`）。`describe()` 使用探测 worker，返回已接入工具（`readOnly: false`，`origin` 为插件 id 或 `dsh-plugin`）以及被阻止的工具/健康状态。
+- **冲突/不支持的 schema 失败关闭：** 重复或不支持的输入 schema、非法或重复的工具名会被阻止且不暴露（`health: degraded`，错误码 `blocked-tools`），绝不覆盖；P1 没有自动别名映射。
+- **DSH 缺失：** provider 报告 `health: unavailable`，错误码 `DSH_UNAVAILABLE`；不暴露插件工具，原生 `web`/`notify` 仍可用。不会有静默回退绕过策略/授权。
+- P1 接入的插件工具是白名单内的只读/已批准工具；**插件工具的写操作审批属于 P2**。宿主若接入可写插件，应仅为适当范围加入白名单。
+- 插件工具保留其声明名称，因此工具名/审批/审计在升级中保持稳定；安装新固定版本或移除插件通过 `dsh-app plugins install`/`plugins.json` 完成（Postgres 注册表/回滚属于 P2）。
+
+## 温热的 DSH 插件 worker
+
+`dshPluginProvider` 由 `src/runtime/plugin-worker.ts`（以及共享的 `src/runtime/plugin-worker-core.ts`，位于 DSH 适配器边界）中的 `createPluginWorker({ plugins, timeoutMs?, signal? })` 支撑：一个持久的 **`DeepSeekHarness` 子进程**（sdk-minimal profile、回环脚本模型端点、与 runner 相同的插件 profile 补丁）在调用之间保持温热；插件代码只在 DSH 子进程中运行，绝不在宿主中。`invoke(tool, args, { signal?, timeoutMs? })` 返回 `{ tool, text }`；`tools()` 条目带有可选的所属 `plugin` id。
+
+在 DSH 0.3.0-rc.4 / Node 24.24.0 上以计算器 `evaluate_expression` 实测：首次调用 **≈1.1–1.3 s**（启动 harness + 加载插件），温热调用 **≈37–43 ms**，而 `callPluginTool` 每次约 **1.1–2.0 s**（测试套件：baseline 1565 ms、cold 1344 ms、warm 43 ms、warm2 37 ms）。预热的逐调用 worker 池仍作为同一 provider API 下的后备方案。
+
+- 每个 harness 上的调用**按 FIFO 串行化**；每个 `invoke` 获得新的 DSH 会话，而插件模块状态保留在子进程中。并行/租户隔离使用 worker 池；能力 provider 维护按租户的 worker（最多 16 个）。
+- 保护措施：声明工具强制校验、插件工具清单/上下文标记检查、JSON 参数在启动 harness 前拒绝超过 **64,000 字节**、DSH/Ajv schema 校验；只接受匹配的 `call_0` `tool_result` 作为回执（绝不返回模型文本）；工具输出限制为 **4 MiB**（超限 `INVALID_OUTPUT`）。
+- 中止/超时 → 立即返回 `ABORTED`；子进程清理在后台继续，下一次调用等待并启动新的 harness。harness 崩溃 → 一次 `RUNTIME_FAILED`，随后下一次调用自动重启。`close()` 幂等并回收子进程。
+- 环境变量被清理，使用私有临时根目录，回环模型端点使用令牌认证。sdk-minimal 是非交互式的：worker 内**没有用户提问/审批提示**。
+- DSH 0.3 特性：较大的工具输出会在回执前触发一次 `CONTEXT CHECKPOINT COMPACTION` 辅助模型请求；worker 以中性方式回答它，并只接受 `call_0` `tool_result` 作为回执（调用时模型调用上限为 8）。
+- 现有 `callPluginTool`/`describePluginTools` 行为不变（共享辅助已重构；调用路径也容忍压缩请求）。`dsh-plugin test|report`、`dsh-app plugins install|verify` 与 plugin-kit 仍是校验/安装路径；见 [plugin-kit 指南](plugin-kit.zh-CN.md)、[插件兼容性报告](plugin-compatibility.zh-CN.md)、[DSH 原生运行时](dsh.md#中文说明)。
+
+## `dsh-app capabilities` CLI
+
+```text
+capabilities list [--tenant t] [--app a] [--manifest file] [--config file] [--json]
+capabilities tools [--tenant t] [--app a] [--manifest file] [--config file] [--json]
+capabilities call <tool> [json|--file args.json] [--tenant t] [--user u] [--app a] [--manifest file] [--config file] [--timeout ms] [--json]
+capabilities enable|disable <tool...> [--tenant t] [--app a] [--config file] [--json]
+```
+
+- `--manifest` — 已安装 DSH 插件清单；默认 `plugins.json`。文件不存在时只列出原生 `web` 能力包（宿主模式无需 DSH 或策略文件即可工作）。
+- `--config` — 本地策略文件；默认 `dsh.capabilities.json`（缺失即空策略）。
+- `--tenant` — 租户范围；默认 `local`。`--user` — 调用主体；默认 `cli`。`--app` — 可选应用范围。
+- `call` 参数是 JSON 对象，可位置传入或通过 `--file args.json`；≤**64,000 字节**；`--timeout ms` 限制调用（超时 `ABORTED`）。`call` 打印受限文本输出，加 `--json` 时打印 `{ "ok": true, "tool": ..., "text": ... }`。
+- `list` 打印带健康状态/被阻止工具及每个工具 `allowed`/`exposed` 的能力描述；`tools` 打印扁平工具列表；两者都返回 `{ "ok": true, ... }` 并支持 `--json`（紧凑 JSON；默认格式化 JSON）。`enable`/`disable` 写入策略文件并报告 `{ policy, tenant, app?, enabled|disabled, tenants }`。
+- 所有命令成功退出码为 `0`；错误向 stderr 打印一个 JSON 对象（`{ "ok": false, "code": "...", "message": "..." }`）并退出 `1`；`--help` 打印用法。
+- 全局 `--json`/`--markdown` 参数只在**字面量 `--` 之前**剥离：`dsh-app capabilities list --json` 有效，而 `--` 之后的参数原样传递（例如 `dsh-app add mcp <cmd> ... -- --json` 会把 `--json` 保留为 MCP 服务器参数）。`capabilities` 命令请在字面量 `--` 之前使用 `--json`。
+- `--` 本身不是 capabilities 命令参数；capabilities 解析器不接受 `--` 分隔符。
+
+## 原生 `web` 能力包
+
+`src/connectors/web.ts` 导出 `webSearch(options)`、`webFetch(options)`、`webTools(options)`（宿主 `BusinessTool`）、`searchWeb`/`fetchWeb` 与边界常量；`src/capabilities/web-provider.ts` 中的 `nativeWebProvider(options)` 把 `web_search` 与 `web_fetch` 暴露为 `readOnly: true`、来源 `native` 的工具。在宿主/无 DSH 模式（或需要企业 provider 控制）下，这是 web 能力；DSH 运行时可用时，官方 DSH web 预设（`dsh-tool-web`、`dsh-web-fetch-http`；见[官方 DSH 预设](#官方-dsh-预设)）是首选。
+
+搜索（`web_search`）：
+- Provider：`duckduckgo`（默认；免密钥 HTML）、`brave`、`tavily`、`exa`、`serper`、`custom`（宿主 endpoint/method/query/count/结果字段路径/`map`）。宿主通过 `apiKey` 或 `apiKeyEnv` 持有密钥；默认变量：`BRAVE_SEARCH_API_KEY`（或 `BRAVE_API_KEY`）、`TAVILY_API_KEY`、`EXA_API_KEY`、`SERPER_API_KEY`。密钥留在宿主，绝不发送到 DSH 子进程或模型输入。
+- 选项：`timeoutMs` 默认 15,000 / 最大 60,000；`maxBytes` 默认 1 MiB / 最大 4 MiB；`headers`（仅宿主；保留/敏感名称被拒绝）；`fetchImpl`、`authorize`、`name`/`description` 覆盖。
+- 输入/输出：查询 ≤500 字符，`count` 1–10（`WEB_MAX_RESULTS`），URL ≤2048 字符；结果是受限的 `{ title, url, snippet }`（标题/摘要/URL 长度截断；≤10 条结果）；输出 ≤63,000 字节。
+- 错误：`INVALID_INPUT`（选项/输入不合法）、`DENIED`（授权钩子/被阻止主机）、`ABORTED`（超时或调用方中止）、`TOOL_FAILED`（上游/解析失败）、`NOT_CONFIGURED`（缺少 provider 密钥/配置）、`INVALID_OUTPUT`（provider 响应格式错误）。
+
+抓取（`web_fetch`）：
+- `allow`/`deny` 主机列表：普通条目匹配精确主机（`docs.example.org`）；以 `.` 或 `*.` 开头匹配该域名及子域名；deny 优先。省略 allow 列表不施加主机白名单限制（私有地址仍被阻止）。
+- SSRF/网络：回环、私有、链路本地与元数据地址默认被阻止（`allowPrivate: true` 仅用于测试）；仅允许不含凭据的 `http(s)` URL；`redirect: 'error'`；内容类型白名单（默认 HTML/plain/Markdown/JSON/XML/CSV）；不携带 Cookie 或凭据；最小固定 User-Agent；测试可注入 `lookupImpl`/`fetchImpl`。
+- 边界：`timeoutMs` 默认 20,000 / 最大 60,000；`maxBytes` 默认与最大值均为 4 MiB（`WEB_MAX_RESPONSE_BYTES`）；`maxChars` 默认 20,000 / 硬上限 60,000；可选 `title`/`links` 提取（≤10 个链接、链接 URL ≤1024 字符）；输出 ≤63,000 字节。
+- 错误：`INVALID_INPUT`（URL/选项不合法）、`DENIED`（主机被阻止/授权钩子拒绝）、`ABORTED`（超时/调用方中止）、`TOOL_FAILED`（上游/解析失败）、`NOT_CONFIGURED`（缺少配置）、`INVALID_OUTPUT`（响应无效）。
+
+```js
+import { webTools } from '@yuhangwu97/dsh-app-sdk/capabilities'
+
+const tools = webTools({
+  search: { provider: 'duckduckgo' },
+  fetch: { allow: ['docs.example.org', '.example.org'], deny: ['internal.example.org'], maxChars: 20_000 },
+  authorize: (context, tool, input) => context.principal.tenant === 'shop',
+})
+```
+
+## 原生 `notify` 能力包
+
+`src/connectors/notify.ts` 是**没有模型工具**的出站通知适配器：它不注册到 `createCapabilityRuntime`，模型无法调用它。它供宿主代码与 Studio 控制台发送审批/提问/运行/系统通知。
+
+事件（`NotifyEvent`）：`type`（内置 `NOTIFY_EVENT_TYPES`：`approval.pending`、`question.pending`、`run.completed`、`run.failed`、`capability.installed`、`system`；宿主可发送其他小写点分类型）、`tenant`、`subject`、`text`（≤4 KiB UTF-8）、可选 `id`（省略时生成确定性的内容 id）、`app`、`url`、`at`、`data`（受限 JSON 对象）。事件会被归一化/校验（`normalizeNotifyEvent`），`notificationEvents` 可构造常见事件；`notificationId(event)` 计算稳定 id。
+
+通道：
+- `webhook` — `url`（默认环境变量 `NOTIFY_WEBHOOK_URL`）、`secret`（默认环境变量 `NOTIFY_WEBHOOK_SECRET`）、可选 `name`、`allowPrivate`（默认 false）、`headers`（保留签名/时间戳/帧头名称被拒绝）。有 secret 时发送 HMAC-SHA256 签名头与可由 `verifyNotifySignature(headers, rawBody, secret, { now?, toleranceMs? })` 校验的时间戳；无 secret 时发送稳定事件 id 且不带签名头。
+- `feishu` — 飞书自定义机器人 webhook（`webhookUrl`，默认环境变量 `FEISHU_WEBHOOK_URL`；`secret`，默认环境变量 `FEISHU_WEBHOOK_SECRET`；可选 `endpoint` 覆盖用于测试/自托管代理）、`format` 为 `'card'`（默认）或 `'text'`、可选 `name`、`allowPrivate`；卡片/文本载荷包含链接/备注与可选的自定义机器人签名。
+- `NOTIFY_ENV_NAMES` 列出四个环境变量名（`NOTIFY_WEBHOOK_URL`、`NOTIFY_WEBHOOK_SECRET`、`FEISHU_WEBHOOK_URL`、`FEISHU_WEBHOOK_SECRET`）。
+
+发送：`createNotifier({ channels, timeoutMs?, retries?, concurrency?, tenant?, allowHosts?, allowPrivate? })` → `{ channels, send(event, { signal? }) }`；`notifyChannel(channelConfig, options?)` 是单通道发送器；`notify(event, options)` 发送一次。
+- `timeoutMs` 默认 10,000（1–60,000）；`retries` 在首次尝试后 0–3 次（默认 0），仅针对网络错误、超时、`429` 与 `5xx`；`concurrency` 1–16（默认 4）。
+- `tenant`：设置后，其他租户的事件以 `DENIED` 失败；`allowHosts`：精确的出站主机白名单（小写主机名；不绕过私有地址阻止）；`allowPrivate` 默认 false。
+- 多渠道发送报告每个通道的 `{ channel, kind, ok, status?, error?, attempts }`，并共享一个稳定事件 id；某个通道失败不会掩盖成功通道；错误文本绝不包含上游响应体、URL 或密钥。
+- 错误：`INVALID_INPUT`（事件/配置/选项/URL 不合法）、`DENIED`（租户不匹配、主机不允许、私有主机被阻止）、`NOT_CONFIGURED`（通道/URL/密钥配置缺失）；单通道失败携带固定错误码（调用方中止/超时为 `ABORTED`，传输/响应失败为 `TOOL_FAILED`）。
+
+```js
+import { createNotifier, notifyChannel, verifyNotifySignature } from '@yuhangwu97/dsh-app-sdk/capabilities'
+
+const notifier = createNotifier({
+  channels: [
+    { kind: 'webhook', name: 'ops', url: process.env.NOTIFY_WEBHOOK_URL, secret: process.env.NOTIFY_WEBHOOK_SECRET },
+    { kind: 'feishu', name: 'feishu', webhookUrl: process.env.FEISHU_WEBHOOK_URL, secret: process.env.FEISHU_WEBHOOK_SECRET, format: 'card' },
+  ],
+  retries: 2,
+  concurrency: 2,
+})
+const result = await notifier.send({
+  type: 'approval.pending',
+  tenant: 'shop',
+  subject: 'Refund approval needed',
+  text: 'Order A41 refund approval is waiting in Studio.',
+})
+```
+
+Studio 通知使用同一个能力包与四个环境变量名；见 [Studio 能力与通知面板](#studio-能力与通知面板)。
+
+## Studio 能力与通知面板
+
+Studio 控制台提供只读的 **Capabilities** 管理页与三个 HTTP 端点。它们使用公开的 `/capabilities` 子路径以及控制台工作目录中的本地 `dsh.capabilities.json` / `plugins.json` 文件（可通过 `ConsoleHttpOptions.capabilities` 配置——`root`、`allowPrivateNotify`、默认 30,000 的 `providerCacheTtlMs`、默认 8,000 的 `notifyTimeoutMs`、`env`）。能力服务是 Studio 内部实现（`studio/src/console/capabilities.ts`）；没有新的 Studio 根导出。
+
+面板：
+- **Capabilities** 管理页：provider 清单（id、来源、版本、健康徽标、被阻止工具、工具数）、工具表（名称、provider、来源、只读、允许/拒绝、描述）、策略摘要（`dsh.capabilities.json` 已加载/缺失、版本；注册清单 `plugins.json` 存在/缺失；应用/租户范围；截断提示）、计数（providers/tools/allowed/blocked）、通知通道标签与最近内存结果，以及主按钮 **Send test notification**（未配置通道时禁用；成功/失败/`NOT_CONFIGURED`/`DENIED` 有英文提示）。英文导航项 **Capabilities**（网格图标）位于 安全与合规 下的 操作审计 之后。
+- 页面对于 provider/工具/策略是只读的；测试通知是唯一的写操作；应用范围仅通过 API 指定（`?app=` / `{"app":...}`——UI 没有应用范围输入）。只有控制台管理员能看到该管理页（`capabilities` 属于管理页面集合）。测试通知不写审计事件（未扩展 Studio 审计状态/操作）。
+
+端点（都需要已认证且**角色为 `admin`** 的控制台会话：reviewer/auditor/member 收到 `403 DENIED`；无令牌/未知令牌收到 `401`；跨源 GET/POST 收到 `403`；`X-Console-Tenant` 处理与其他管理操作一致）：
+- `GET /api/capabilities[?app=<app>]` — 管理员所属租户与可选应用的只读 provider/工具清单与策略允许状态。未知查询键或重复 `app` → `400 INVALID_INPUT`；策略文件无效 → `400 INVALID_INPUT`；缺少 `plugins.json` → 只有原生 `web`；DSH 缺失 → `200` 且带 `dsh-plugins` 不可用行。响应：`{ ok: true, tenant, app: string|null, manifest: { file: 'plugins.json', present }, policy: { file: 'dsh.capabilities.json', present, version }, providers: [{ id, source, version, health: { state, code?, detail? }, blocked: [{ name, reason }], tools: [{ name, provider, source, readOnly, allowed, description, origin? }] }], tools: [...], counts: { providers, tools, allowed, blocked }, truncated }`。
+- `GET /api/capabilities/notifications` — 不接受查询参数（任何查询 → `INVALID_INPUT`）。响应：`{ ok: true, tenant, configured, channels: [{ kind, name }], env: NOTIFY_ENV_NAMES, retention: 20, recent: [...] }`。只返回通道标签/类型与环境变量名——绝不返回 URL 或密钥。`recent` 是租户最近 **20** 条测试发送结果的内存列表（最新在前；进程重启丢失；进程本地）。
+- `POST /api/capabilities/notifications/test` — 不接受查询；要求 `Origin` 等于 Studio origin、`X-Console-Tenant` 等于会话租户、`Content-Type: application/json`；JSON 对象请求体 ≤4,096 字节且只允许 `{}` 或 `{"app":"<scope>"}`（未知键/数组/其他类型 → `400 INVALID_INPUT`）；通过环境变量配置的通道发送一条受限的 `system` 事件（`subject: "Studio notification test"`，固定文本）；响应 `200` 与 `{ ok, id, type: 'system', at, app?, results: [{ channel, kind, ok, status?, error?, attempts }] }` 并记录到 `recent`。单通道失败以固定错误码与 HTTP 状态捕获，仍返回 `200` 且 `ok: false`；未配置通道 → `503 NOT_CONFIGURED`；通道配置无效（例如非飞书主机）→ `400 INVALID_INPUT`；回环/私有目标 → `403 DENIED`；意外运行时失败 → `RUNTIME_FAILED`。请求期限为 25 秒；通知器超时默认 8 秒。
+- **回环限制：** 回环/私有通知目标默认被拒绝（SSRF 保护）。测试或自托管本地接收方请设置 Studio 选项 `capabilities.allowPrivateNotify: true`（默认 false）；这不会绕过其他环境通道/主机保护。
+- **DSH 缺失降级：** 如果 `plugins.json` 存在但 DSH 运行时/插件 worker 不可用，provider 列表仍包含原生 `web`（ready），并把 `dsh-plugins` 报告为 `health: { state: 'unavailable', code: 'DSH_UNAVAILABLE', detail: ... }`，无工具；损坏/不可读的插件清单会回退为原生 web 能力包加同样的 `dsh-plugins` 不可用行。通知不依赖 DSH。
+- 边界：最多包含 50 个 provider、200 个工具与 100 个被阻止条目（截断时 `truncated: true`）；provider/工具名 ≤64 字符，描述 ≤300 字符，健康详情 ≤200 字符，被阻止原因 ≤120 字符，错误文本 ≤64 字符；响应中不出现文件系统路径、出站 URL 或密钥；provider 清单按 `providerCacheTtlMs` 缓存（默认 30 秒，以清单大小/mtime 为键）。
+
+示例（控制台 handler 令牌 + 租户头）：
+
+```sh
+curl -s -H "Authorization: Bearer $TOKEN" -H "X-Console-Tenant: shop" \
+  "http://127.0.0.1:18874/api/capabilities?app=returns"
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Console-Tenant: shop" \
+  -H "Origin: http://127.0.0.1:18874" -H 'Content-Type: application/json' \
+  -d '{"app":"returns"}' "http://127.0.0.1:18874/api/capabilities/notifications/test"
+```
+
+## 官方 DSH 预设
+
+官方预设清单是 `examples/dsh-plugins.json`（所有条目为 `@deepseek-ai/*`，固定 `0.3.0-rc.4`）；目录条目可用 `dsh-app plugins search <id|tool>` / `dsh-app plugins install <id>` 检索，并用 `dsh-app plugins verify examples/dsh-plugins.json` 或 `dsh-plugin test` 校验。启用前请先校验条目，并通过 `dsh-app capabilities enable <tool...>` 为租户/应用启用工具。
+
+经清单验证的预设（带探针/上下文标记；用 `dsh-app plugins install <id>` 或 `@deepseek-ai/<pkg>@0.3.0-rc.4 --trust` 安装）：
+
+| 预设 id | 包 | 工具 | 探针/标记 |
+| --- | --- | --- | --- |
+| `todo` | `@deepseek-ai/dsh-tool-todo` | `todo_write` | 探针 `todo_write`（1 项待办），`allowParallelInProgress: false` |
+| `time-context` | `@deepseek-ai/dsh-time-context` | （仅上下文） | `contextIncludes: "Time sampled while preparing turn"`；`timeZone: UTC` |
+| `tool-jobs` | `@deepseek-ai/dsh-tool-jobs` | `job_output`、`job_list`、`job_kill` | 探针 `job_list` → `(no background jobs)` |
+| `timeline` | `@deepseek-ai/dsh-timeline` | `timeline_tree`、`timeline_tasks`、`timeline_pull`、`timeline_read`、`timeline_reply` | 探针 `timeline_pull`；`config.allowTodo: true` 以便与 `todo` 组合 |
+| `tool-present` | `@deepseek-ai/dsh-tool-present` | `present` | 探针 `present` → `Presented /usr/bin/env` |
+
+仅文档提供的官方预设（安装指令；不是 `examples/dsh-plugins.json` 的清单条目——用 `dsh-app plugins install @deepseek-ai/<pkg>@0.3.0-rc.4 --trust` 安装固定版本包（先 `--dry-run` 审查），然后按上文启用其工具）：
+
+| 预设 | 包 | 能力 |
+| --- | --- | --- |
+| tool-web | `@deepseek-ai/dsh-tool-web` | 官方面向模型的 `web_search`/`web_fetch`（DSH 运行时可用时首选的 web 能力） |
+| web-fetch-http | `@deepseek-ai/dsh-web-fetch-http` | 官方 HTTP 抓取能力 |
+| tool-ask-user | `@deepseek-ai/dsh-tool-ask-user` | 结构化用户提问 |
+| plan-mode | `@deepseek-ai/dsh-plan-mode` | 带用户审阅退出的单 Agent 计划模式 |
+| tool-goal | `@deepseek-ai/dsh-tool-goal` | 同一会话目标 |
+| tool-schedule | `@deepseek-ai/dsh-tool-schedule` | 宿主级持久提醒 |
+| tool-skill | `@deepseek-ai/dsh-tool-skill` | 官方 skill 工具 |
+| session-search | `@deepseek-ai/dsh-experimental-session-search` | 历史会话检索 |
+| auto-review | `@deepseek-ai/dsh-experimental-auto-review` | LLM 逐工具授权审查 |
+| token-meter | `@deepseek-ai/dsh-token-meter` | Token 计量/用量 |
+
+- **DSH 运行时可用时，官方 web 预设是首选**；原生 `web` 能力包是宿主模式/企业可控的后备方案。`tool-web`、`web-fetch-http` 及其他仅文档包在通过 plugin-kit/DSH 矩阵验证前有意不放入清单预设；请通过安装指令与文档跟踪。
+- **应用运行时预设排除：** `dsh-tool-fs`/`dsh-tool-fs-search`、`dsh-tool-bash`、`dsh-tool-pwsh`/`dsh-pwsh-sandbox`、`dsh-tool-terminal`、`cordis*`、`worktree*` 与 `office-frame*` 包。SDK 的 DSH 子进程有意禁用 OS 工具；宿主自有工具与显式 DSH web/桌面配置仍是受支持路径。不要把这些家族加入应用运行时预设。
+- `timeline` 默认隐藏 `todo_write`；其 `config.allowTodo: true` 使它可与 `todo` 预设组合。请从清单预设（`todo`、`time-context`、`tool-jobs`、`timeline`、`tool-present`）开始，并审查后再添加仅文档预设。
+- **官方连接器**（飞书、企业微信、钉钉、腾讯会议、Notion、腾讯文档、Linear）是 DSH 运行时 bundle；在 P1/P2 中保持文档/安装辅助（`dsh-app connectors install` SDK 包装是 P2 决策）——使用 `dsh-app plugins install <package>@<version> --trust` / 官方 DSH bundle 文档，并让凭据保留在宿主。原生 `notify` 能力包是宿主模式出站适配器，不是连接器桥接。
+- Skill 使用现有 skill 加载器/`dsh-app add skill`/`.dsh/skills`；不要把第三方 skill 打包为预设。
+
+## 限制（P1）
+
+- **没有自动工具别名映射。** 重复/非法工具名与不支持的 schema 失败关闭（不暴露）；原生 web 工具可通过 `name` 重命名，但跨 provider/插件的别名映射未实现（P2/P3 决策）。
+- **插件工具的写操作审批属于 P2。** P1 接入的插件工具是白名单内的只读/已批准工具（`readOnly: false`）；原生 web 只读；notify 没有模型工具。插件写操作的能力级审批/对账未实现。
+- **还没有 Postgres 注册表、租户配额或 HA。** P1 使用本地 `dsh.capabilities.json` + `plugins.json`/`.dsh-plugins`；唯一的按租户池限制是 `maxTenants` 16（`TENANT_BUSY`）。Postgres 注册表、按租户策略/配额/审计管理与 HA 多节点属于 P2。
+- **不接入 DSH UI/Skill/上下文/会话/服务类插件。** 只有工具型 DSH 插件作为模型工具接入；其他插件类型只作为目录/预设/文档；Skill 走现有 skill 加载器。
+- **温热 worker 串行化。** 每个 harness 上的调用按 FIFO 串行化；并行/租户扩展使用按租户的 worker 池。慢调用会串行化同一租户的 harness。崩溃/中止的 harness 会被拆除；下一次调用启动新的 harness（中止/超时的清理在后台继续）。
+- **插件 worker 中没有用户提问/审批提示。** sdk-minimal 是非交互式的；用户提问/审批流程留在 SDK/Studio 宿主流程。需要交互式宿主流程的官方预设（例如 `dsh-tool-ask-user`）在 P1 中是仅文档的安装指令。
+- **DSH 0.3 压缩特性。** 较大的工具输出会在回执前触发一次 `CONTEXT CHECKPOINT COMPACTION` 辅助模型请求；worker 以中性方式回答，并只接受 `call_0` `tool_result`。调用的模型调用上限为 8。
+- **不新增第 27 个错误码。** P1 复用现有 `DshError` 错误码；`CAPABILITY_UNAVAILABLE` 属于 P2 决策。DSH 缺失报告为 provider 健康状态 `unavailable`，错误码 `DSH_UNAVAILABLE`。
+- **Studio 通知是进程本地的。** 最近列表在内存中为每个租户保留最近 20 条测试发送（重启丢失）；只使用环境变量配置的 webhook/飞书通道；回环/私有目标被阻止，除非设置 `allowPrivateNotify`（仅测试/自托管）；`POST .../test` 要求控制台 `Origin` 头；P1 没有持久化 outbox/投递历史。
+- **MCP/HTTP 连接器仍是现有适配器。** `mcpTool`、MCP 扩展、`openApiGetTool` 与业务连接器在 P1 中不是能力 provider 来源；官方 DSH 连接器 bundle 是文档/安装辅助（P2 包装决策）。
+- **P3 项是可选的。** 经审查的 MCP 预设（视觉/浏览器/计算机使用/产物/provider/TUI/移动端）与可选的面向模型记忆工具只在 P3，后者仅在证明存在官方 DSH 缺口时才构建。
+
+## 相关
+
+- [企业能力层设计](enterprise-capability-design.md) · [能力包研究与计划](capability-packs-plan.md)
+- [plugin-kit 指南](plugin-kit.zh-CN.md) · [插件兼容性报告](plugin-compatibility.zh-CN.md) · [内置插件](plugin-catalog.md) · [开发插件](plugin-development.md#中文说明) · [DSH 原生运行时](dsh.md#中文说明) · [MCP](mcp.md#中文说明) · [Agent Skills](skills.md#中文说明)
+- [扩展](app-extensions.md) · [Agent 指南](agent-guide.zh-CN.md) · [错误处理](errors.zh-CN.md) · [Studio 包](studio-package.zh-CN.md) · [Studio 中文指南](studio.zh-CN.md) · [架构](architecture.md#中文架构概览) · [迁移 0.12 → 1.0](migration-0.12-to-1.0.md)

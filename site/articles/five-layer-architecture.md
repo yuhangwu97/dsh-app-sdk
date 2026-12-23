@@ -1,6 +1,6 @@
-当 TypeScript SDK 从一个 `createAgent` 封装长到 180 个核心模块（0.12.0 起控制台与企业验收另拆为兄弟包 `studio/`，插件作者/CI 工具另拆为兄弟包 `plugin-kit/`），横跨子进程桥接、知识检索、PostgreSQL 行级安全、企业连接器、多租户网关与 CLI 工具时，扁平的 `src/` 目录几乎必然演变成循环依赖网。TypeScript 编译器默认放行模块环，直到打包器产物异常、初始化顺序踩空，或者安全评审无法证明底层代码没有间接拉入 HTTP 网关与测试工具，问题才会集中爆发。
+当 TypeScript SDK 从一个 `createAgent` 封装长到 192 个核心模块（0.12.0 起控制台与企业验收另拆为兄弟包 `studio/`，插件作者/CI 工具另拆为兄弟包 `plugin-kit/`），横跨子进程桥接、知识检索、PostgreSQL 行级安全、企业连接器、多租户网关与 CLI 工具时，扁平的 `src/` 目录几乎必然演变成循环依赖网。TypeScript 编译器默认放行模块环，直到打包器产物异常、初始化顺序踩空，或者安全评审无法证明底层代码没有间接拉入 HTTP 网关与测试工具，问题才会集中爆发。
 
-本文复盘 `dsh-app-sdk` 如何将 180 个核心源码文件重构为 5 层严格单向架构，并用一个零外部依赖的静态守卫脚本在 CI 中锁死 **0 循环依赖、0 跨层违规**；0.12.0 拆分到兄弟包 `studio/` 的 Studio 代码通过白名单内 44 个 `@yuhangwu97/dsh-app-sdk/internal/<path>.js` 条目（无通配符）单向使用核心，不在该守卫扫描范围内；兄弟包 `plugin-kit/`（`@yuhangwu97/dsh-app-plugin-kit`，4 个源文件）同样在守卫之外，仅使用核心公开入口与 `/tooling` 的插件校验/报告辅助函数。完整设计记录见[架构与决策文档](../../docs/architecture.md)。
+本文复盘 `dsh-app-sdk` 如何将 192 个核心源码文件重构为 5 层严格单向架构（新增 L3c `capabilities` 子层），并用一个零外部依赖的静态守卫脚本在 CI 中锁死 **0 循环依赖、0 跨层违规**；0.12.0 拆分到兄弟包 `studio/` 的 Studio 代码通过白名单内 44 个 `@yuhangwu97/dsh-app-sdk/internal/<path>.js` 条目（无通配符）单向使用核心，不在该守卫扫描范围内；兄弟包 `plugin-kit/`（`@yuhangwu97/dsh-app-plugin-kit`，4 个源文件）同样在守卫之外，仅使用核心公开入口与 `/tooling` 的插件校验/报告辅助函数。完整设计记录见[架构与决策文档](../../docs/architecture.md)。
 
 ## 扁平 `src/` 目录里真实长出的三类坏依赖
 
@@ -14,35 +14,37 @@
 
 ## 五层单向依赖矩阵与四根入口
 
-我们把 `src/` 拆成 **5 层（8 个顶层目录）+ 4 个根入口**，依赖严格自上而下流动，禁止任何向上导入，也不允许 `src/` 根目录下散落未归类的文件。
+我们把 `src/` 拆成 **5 层（9 个顶层目录）+ 4 个根入口**，依赖严格自上而下流动，禁止任何向上导入，也不允许 `src/` 根目录下散落未归类的文件。
 
 ```text
 Root Entrypoints (禁止被内部导入): src/index.ts | src/testing.ts | src/native.ts | src/cli.ts
   └──▶ studio/**  (@yuhangwu97/dsh-app-studio: 控制台、企业验收、工作台；0.12.0 起的兄弟包)
   └──▶ L4  src/tooling/**       (30 文件: CLI、试点、插件市场、模板、迁移、调试器、插件校验/报告)
   └──▶ L3b src/gateway/**       ( 36 文件: 多租户网关、HTTP/SSE 处理器、OAuth 自省)
-         └──▶ L3a src/governance/** (17 文件: 审计、配额、成本、预算、记忆、组织、OTel)
+  └──▶ L3c src/capabilities/**  (  8 文件: 原生 web/notify 能力包、DSH 插件接入)
+  └──▶ L3a src/governance/**    ( 17 文件: 审计、配额、成本、预算、记忆、组织、OTel)
                 ├──▶ L2a src/orchestration/** ( 7 文件: workflow/durable 构建器、DAG、审批)
-                ├──▶ L2b src/knowledge/**     (16 文件: 检索 / 问答 / 同步 / 适配器)
-                └──▶ L2c src/connectors/**    ( 17 文件: OpenAPI / 飞书 / Gitea / PG 视图)
+                ├──▶ L2b src/knowledge/**     ( 16 文件: 检索 / 问答 / 同步 / 适配器)
+                └──▶ L2c src/connectors/**    ( 19 文件: OpenAPI / 飞书 / Gitea / PG 视图 / web+notify 能力包)
                        │  (三个 L2 领域支柱严禁交叉导入)
                        ▼
-                     L1  src/runtime/**       (38 文件: DSH 子进程桥接、Zod 工具、模型、插件、cassette)
+                     L1  src/runtime/**       (40 文件: DSH 子进程桥接、插件 worker、Zod 工具、模型、插件、cassette)
                        ▼
                      L0  src/contracts/**     (15 文件: 纯契约类型、AppError、主体与接口)
 ```
 
-核心 180 个模块精确落在这 9 个分区内（`4 + 15 + 38 + 7 + 16 + 17 + 17 + 36 + 30 = 180`）：
+核心 192 个模块精确落在这 10 个分区内（`4 + 15 + 40 + 7 + 16 + 19 + 8 + 17 + 36 + 30 = 192`）：
 
 | 层级 | 目录 / 文件 | 数量 | 允许依赖的下层目标 |
 | --- | --- | ---: | --- |
 | 根入口 | `src/index.ts`、`testing.ts`、`native.ts`、`cli.ts` | 4 | `index` 仅导出精选的 18 个 1.0 运行时符号（含 `DshError`；不得导入 `tooling/**` 或 PostgreSQL 适配器）；`testing` 仅 L0–L1；`cli` 仅 L4（并为 `console`、`verify --enterprise|--production`、`diagnose`、`init enterprise` 动态加载兄弟包 Studio）；`native` 仅外部依赖 |
 | L0 `contracts` | [`src/contracts/`](../../src/contracts/index.ts) | 15 | 仅自身（`contracts`） |
-| L1 `runtime` | `src/runtime/**`（含 `dsh-adapter/` 与 `cassette.ts`） | 38 | `contracts`、`runtime` |
+| L1 `runtime` | `src/runtime/**`（含 `dsh-adapter/`、`plugin-worker*.ts` 与 `cassette.ts`） | 40 | `contracts`、`runtime` |
 | L2a `orchestration` | `src/orchestration/**` | 7 | `contracts`、`runtime`、`orchestration` |
 | L2b `knowledge` | `src/knowledge/**`（含 `adapters/`） | 16 | `contracts`、`runtime`、`knowledge` |
-| L2c `connectors` | `src/connectors/**` | 17 | `contracts`、`runtime`、`connectors` |
+| L2c `connectors` | `src/connectors/**`（含 `web.ts` 与 `notify.ts`） | 19 | `contracts`、`runtime`、`connectors` |
 | L3a `governance` | `src/governance/**` | 17 | L0–L2、`governance`（严禁导入 `gateway`） |
+| L3c `capabilities` | `src/capabilities/**` | 8 | `contracts`、`runtime`、`connectors`、`capabilities`（不得导入 `gateway`/`tooling`） |
 | L3b `gateway` | `src/gateway/**` | 36 | L0–L2、`governance`、`gateway` |
 | L4 `tooling` | `src/tooling/**`（含插件校验/报告引擎 `plugins/verify.ts`） | 30 | L0–L4 全部业务层 |
 | 兄弟包 `studio/`（不在守卫内） | `studio/**`（70 个源文件，独立包） | 70 | 通过白名单内 44 个 `@yuhangwu97/dsh-app-sdk/internal/<path>.js` 条目单向使用核心；核心 `src/` 不得静态导入 `studio/**` |
@@ -119,7 +121,7 @@ export function getSyncMetadata(index: Knowledge): SyncMetadataReader | undefine
 
 ### 5. 与分层一一对应的 `package.json` 子路径导出
 
-分层理顺后，[`package.json`](../../package.json) 的 `exports` 字段按层开放子路径入口（根入口 + 14 个子路径 barrel），业务方无需为了用单个能力把整套控制台和 CLI 拖进依赖图。根入口仅保留 1.0 的 18 个精选运行时符号（含 `DshError`），其余核心符号通过对应子路径导入。核心还导出 `./package.json` 与仅限兄弟包使用的 44 个 `./internal/<path>.js` 白名单条目（`exports` 共 60 个条目 = 根入口 + 14 个子路径 + `./package.json` + 44 个 internal；无通配符，非公开 API）；Studio 是独立的 `@yuhangwu97/dsh-app-studio` 包，拥有自己的根导出。下方块列出 16 个公开条目与一个代表性的 internal 白名单条目（其余 43 个 `./internal/<path>.js` 条目形式相同；不存在 `./internal/*` 通配符）：
+分层理顺后，[`package.json`](../../package.json) 的 `exports` 字段按层开放子路径入口（根入口 + 15 个子路径 barrel，含 `/capabilities`），业务方无需为了用单个能力把整套控制台和 CLI 拖进依赖图。根入口仅保留 1.0 的 18 个精选运行时符号（含 `DshError`），其余核心符号通过对应子路径导入。核心还导出 `./package.json` 与仅限兄弟包使用的 44 个 `./internal/<path>.js` 白名单条目（`exports` 共 61 个条目 = 根入口 + 15 个子路径 + `./package.json` + 44 个 internal；无通配符，非公开 API）；Studio 是独立的 `@yuhangwu97/dsh-app-studio` 包，拥有自己的根导出。下方块列出 17 个公开条目与一个代表性的 internal 白名单条目（其余 43 个 `./internal/<path>.js` 条目形式相同；不存在 `./internal/*` 通配符）：
 
 ```json
 {
@@ -135,6 +137,7 @@ export function getSyncMetadata(index: Knowledge): SyncMetadataReader | undefine
     "./orchestration": { "types": "./dist/orchestration/index.d.ts", "import": "./dist/orchestration/index.js" },
     "./knowledge": { "types": "./dist/knowledge/index.d.ts", "import": "./dist/knowledge/index.js" },
     "./connectors": { "types": "./dist/connectors/index.d.ts", "import": "./dist/connectors/index.js" },
+    "./capabilities": { "types": "./dist/capabilities/index.d.ts", "import": "./dist/capabilities/index.js" },
     "./governance": { "types": "./dist/governance/index.d.ts", "import": "./dist/governance/index.js" },
     "./gateway": { "types": "./dist/gateway/index.d.ts", "import": "./dist/gateway/index.js" },
     "./postgres": { "types": "./dist/knowledge/adapters/postgres.d.ts", "import": "./dist/knowledge/adapters/postgres.js" },
@@ -167,7 +170,7 @@ node --test test/layers.test.mjs
 通过时输出精确统计：
 
 ```text
-PASS: Architecture layering check passed (180 files, 825 internal imports, 0 violations).
+PASS: Architecture layering check passed (192 files, 882 internal imports, 0 violations).
 ```
 
 ## 诚实的工程权衡
