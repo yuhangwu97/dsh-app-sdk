@@ -70,7 +70,19 @@ test('read connectors expose one strict scalar and project named fields before t
   const result = await agent.run('Claim A41?', who)
   assert.deepEqual(result.receipts, [connector.name])
   assert.match(seen, /paid/)
-  assert.doesNotMatch(seen, /private|notes/)
+  // The tool result carries only the projected scalar field. DSH 0.3 injects a
+  // <system-reminder> with the session working directory (a host temp path on
+  // macOS); strip that runtime-context block before checking that the row's
+  // notes/private fields never reach the model.
+  const messages = JSON.parse(seen)
+  const toolResult = messages
+    .flatMap((message) => (Array.isArray(message.content) ? message.content : []))
+    .find((block) => block?.type === 'tool_result')
+  assert.equal(toolResult?.tool_use_id, 'call_0')
+  assert.deepEqual(JSON.parse(toolResult.content[0].text), { state: 'paid' })
+  const withoutRuntimeContext = seen.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '')
+  assert.doesNotMatch(withoutRuntimeContext, /notes|private/)
+  assert.doesNotMatch(seen, /"notes"|"private"/)
 })
 
 test('a connector binds its tenant and resource before contacting the source', async () => {

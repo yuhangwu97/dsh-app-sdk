@@ -14,7 +14,8 @@ import { profileEntries } from './catalog.js'
 const require = createRequire(import.meta.url)
 
 export const NODE_MINIMUM = '>=22'
-export const DSH_NODE_MINIMUM = '>=24.9.0'
+/** @deepseek-ai/dsh@0.3 engines; host-only mode still supports Node >= 22. */
+export const DSH_NODE_MINIMUM = '^24.22.3 || >=26.13.1'
 
 export interface NodeSupport {
   nodeMinimum: string
@@ -24,14 +25,18 @@ export interface NodeSupport {
 }
 
 export function nodeSupportsDsh(version: string = process.version): boolean {
-  const match = /^v?(\d+)\.(\d+)\./.exec(version)
+  const match = /^v?(\d+)\.(\d+)\.(\d+)/.exec(version)
   if (!match) return false
-  const major = Number(match[1])
-  const minor = Number(match[2])
-  return major > 24 || (major === 24 && minor >= 9)
+  const [major, minor, patch] = [Number(match[1]), Number(match[2]), Number(match[3])]
+  // Matches the DSH 0.3 engine range `^24.22.3 || >=26.13.1`; Node 25 is unsupported.
+  return (
+    (major === 24 && (minor > 22 || (minor === 22 && patch >= 3))) ||
+    major > 26 ||
+    (major === 26 && (minor > 13 || (minor === 13 && patch >= 1)))
+  )
 }
 
-/** Node 22 LTS runs the core/host path; DSH-backed commands still need Node >= 24.9. */
+/** Node 22 LTS runs the core/host path; DSH-backed commands need the DSH 0.3 engine range. */
 export function nodeSupport(version: string = process.version): NodeSupport {
   const supported = nodeSupportsDsh(version)
   return {

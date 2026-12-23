@@ -257,7 +257,7 @@ export async function scaffoldApp(name: string, dir: string) {
         [
           '# ' + pilot.title + ' · ' + pilot.titleEn,
           '',
-          'Node.js 24.9+ · npm install --ignore-scripts · npm test · npm start',
+          'Node.js 22+ host (DSH ^24.22.3 || >=26.13.1) · npm install --ignore-scripts · npm test · npm start',
           '',
           '修改 fixture.json 的 fields 后执行 npm start。npm test 运行内置合成用例。',
           '',
