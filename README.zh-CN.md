@@ -17,14 +17,14 @@
 ### 版本状态
 
 - **当前版本为 `0.12.0`**。核心 SDK 已通过 npm 的 `latest` 标签发布并附带 provenance。Studio、plugin-kit 与独立浏览器客户端的 npm 首次发布暂待完成，请使用 [GitHub Release v0.12.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.12.0) 中的同版本 TGZ。包名、版本和 import 路径一致。
-- `0.12.0` 保留了单 Agent、应用、知识与网关 API，并带来：Studio 与 plugin-kit 拆分、18 个根运行时导出（`package.json` 共 60 个 `exports` 条目：根入口 + 14 个子路径 + `./package.json` + 44 个白名单 `./internal/<path>.js` 桥接）、异步统一 `createApp` 与位置参数 `app.generate`、`workflow({ durable })`、条件工具审批、`DshError`、`dsh.extensions.json` 与 `dsh-app add|test|migrate`、离线测试工具、Node.js 22 宿主支持，以及精简后的核心 npm 包。
+- `0.12.0` 保留了单 Agent、应用、知识与网关 API，并带来：Studio 与 plugin-kit 拆分、18 个根运行时导出（`package.json` 共 61 个 `exports` 条目：根入口 + 15 个子路径（含 `/capabilities`）+ `./package.json` + 44 个白名单 `./internal/<path>.js` 桥接）、能力层（`/capabilities`：原生只读 web、出站通知与工具型 DSH 插件接入）、异步统一 `createApp` 与位置参数 `app.generate`、`workflow({ durable })`、条件工具审批、`DshError`、`dsh.extensions.json` 与 `dsh-app add|test|migrate`、离线测试工具、Node.js 22 宿主支持，以及精简后的核心 npm 包。
 - `0.11.0` 及更早版本的根入口更大、Studio 内置在核心包中、浏览器客户端以 Release 归档分发；升级见[迁移指南](docs/migration-0.12-to-1.0.md)（运行 `dsh-app migrate [dir] [--write] [--await]`）。
 
 ### 四个包
 
 | 包 | 内容 | 安装（`0.12.0`） |
 | --- | --- | --- |
-| `@yuhangwu97/dsh-app-sdk`（核心） | Agent 运行时、工具、组合应用、知识、审批、网关 API、插件目录/安装/调用、试点、本地调试器、`dsh-app` CLI。npm 包仅含 `dist`、`examples/templates`、`examples/plugins.json`、`examples/community-plugins.json`、`examples/dsh-plugins.json`、`examples/course.mjs`、`skills/dsh-app-sdk/SKILL.md`、`README.md`、`LICENSE`、`llms.txt`；文档、apps 与其他示例留在仓库和官网。 | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0` |
+| `@yuhangwu97/dsh-app-sdk`（核心） | Agent 运行时、工具、组合应用、知识、审批、网关 API、插件目录/安装/调用、能力层（`/capabilities`：原生只读 web、出站通知、工具型 DSH 插件接入与 `dsh.capabilities.json` 策略）、试点、本地调试器、`dsh-app` CLI。npm 包仅含 `dist`、`examples/templates`、`examples/plugins.json`、`examples/community-plugins.json`、`examples/dsh-plugins.json`、`examples/course.mjs`、`skills/dsh-app-sdk/SKILL.md`、`README.md`、`LICENSE`、`llms.txt`；文档、apps 与其他示例留在仓库和官网。 | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0` |
 | `@yuhangwu97/dsh-app-studio`（Studio） | 管理控制台、租户/发布服务、连接器设计、模型网关/账本、队列/定时任务/Webhook、企业与生产验收器、员工工作台。工作台不再深层导入 DSH 客户端 UI 源码，改用本地适配的 MIT 片段并提供 `enterprise-web/THIRD_PARTY_NOTICES.md`。发布包含 `dist`、`console`、`enterprise-web`、`README.md`、`LICENSE`。 | `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-studio-0.12.0.tgz` |
 | `@yuhangwu97/dsh-app-plugin-kit`（plugin-kit） | 面向插件作者与 CI 的 `dsh-plugin` CLI 与编程 API：`test`（清单或已安装 profile 校验）、`report`（JSON/Markdown）、`badge`（SVG）、`matrix`（跨 DSH × SDK 版本的自包含 HTML 矩阵）。发布包含 `dist`、`README.md`、`LICENSE`。 | `npm install --save-dev --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-plugin-kit-0.12.0.tgz` |
 | `@yuhangwu97/dsh-app-client`（独立浏览器客户端） | 零运行时依赖的 Fetch/SSE 客户端与 React、Vue、Vercel AI SDK 适配器；同时由 `@yuhangwu97/dsh-app-sdk/client` 与 `/vercel` 再导出。`clients/browser/` 作为独立包发布（`0.12.0` 暂通过 GitHub Release tarball 分发）。 | `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-client-0.12.0.tgz` |
@@ -263,11 +263,11 @@ expectToolCall('lookup_order')(result)
 - **核心层（受信宿主运行时与多租户网关）**：持有 OIDC/目录身份校验、配额、预算、HMAC 审计、`createApp`/预设/会话/多级审批/任务 workers，并通过临时 `127.0.0.1` 回环代理隔离零凭据的 DSH 子进程。
 - **资产层**：HR/ERP/WMS 连接器（`defineConnector`/`openapi()`）、PostgreSQL `FORCE RLS` + `pgvector`、Dify/RAGFlow、DeepSeek/OpenAI 兼容/vLLM/Ollama 模型、MCP、Agent Skills 与 DSH 插件。
 
-核心 `src/` 按 **5 层单向依赖**组织：**180 个源文件、825 条内部导入、0 跨层违规、0 循环依赖**（`npm run check:layers` 在 CI 强制）。`studio/`（`@yuhangwu97/dsh-app-studio`，70 个源文件）与 `plugin-kit/`（`@yuhangwu97/dsh-app-plugin-kit`，4 个源文件）是仓库内的兄弟包，不在层守卫扫描范围内：Studio 仅通过白名单内的 44 个 `@yuhangwu97/dsh-app-sdk/internal/<path>.js` 桥接使用核心（无通配符），plugin-kit 仅使用核心公开入口与 `/tooling` 导出；核心 `src/` 不静态导入两个兄弟包（CLI 对 Studio 使用动态加载）。`@deepseek-ai/*` 裸导入只允许出现在 `src/runtime/dsh-adapter/**` 与 `src/native.ts`。
+核心 `src/` 按 **5 层单向依赖**组织：**192 个源文件、882 条内部导入、0 跨层违规、0 循环依赖**（`npm run check:layers` 在 CI 强制）。能力层（`src/capabilities`，8 个文件）是 L3c；`/capabilities` 导出原生只读 web、出站通知与工具型 DSH 插件接入及 `dsh.capabilities.json` 策略。`studio/`（`@yuhangwu97/dsh-app-studio`，70 个源文件）与 `plugin-kit/`（`@yuhangwu97/dsh-app-plugin-kit`，4 个源文件）是仓库内的兄弟包，不在层守卫扫描范围内：Studio 仅通过白名单内的 44 个 `@yuhangwu97/dsh-app-sdk/internal/<path>.js` 桥接使用核心（无通配符），plugin-kit 仅使用核心公开入口与 `/tooling` 导出；核心 `src/` 不静态导入两个兄弟包（CLI 对 Studio 使用动态加载）。`@deepseek-ai/*` 裸导入只允许出现在 `src/runtime/dsh-adapter/**` 与 `src/native.ts`。
 
 **根入口恰好 18 个运行时导出**（另有精选类型）：`AppError`、`askKnowledge`、`createAgent`、`createAgentTeam`、`createApp`、`createMemory`、`DshError`、`identity`、`loadDshPlugin`、`loadExtensions`、`loadSkill`、`markdownKnowledge`、`mcpTool`、`memoryCheckpointStore`、`textKnowledge`、`tool`、`workflow`、`z`。`AppError` 是 `DshError` 的别名。其余符号都在子路径或 Studio/plugin-kit 包中。
 
-`package.json` 的 `exports` 共 60 个条目：根入口、14 个核心子路径 barrel、`./package.json`，以及**仅供 Studio 编译产物使用、显式列出 44 个、非公开 API** 的 `./internal/<path>.js` 白名单（不再有 `./internal/*.js` 通配符，任意内部路径不可达）。
+`package.json` 的 `exports` 共 61 个条目：根入口、15 个核心子路径 barrel（含 `/capabilities`）、`./package.json`，以及**仅供 Studio 编译产物使用、显式列出 44 个、非公开 API** 的 `./internal/<path>.js` 白名单（不再有 `./internal/*.js` 通配符，任意内部路径不可达）。
 
 | 子路径 / 入口 | 层级或包 | 典型内容 |
 | --- | --- | --- |
@@ -278,7 +278,8 @@ expectToolCall('lookup_order')(result)
 | `/runtime` | L1 | Agent 运行时、工具、模型、MCP、Skills、DSH 插件加载（`loadPlugins`、`loadApprovedPlugins`） |
 | `/orchestration` | L2 | `workflow`、`workflow({ durable })` 及持久化类型、低层 `durableWorkflow`、`dag`、`createAgentTeam`、`approvalCheckpoint`、`memoryCheckpointStore`、工具审批辅助 |
 | `/knowledge` | L2 | 检索、Dify/RAGFlow、增量同步、评测与引用校验 |
-| `/connectors` | L2 | `defineConnector`、`openapi`、`readConnector`、业务工具、飞书/Gitea/PostgreSQL 视图连接器 |
+| `/connectors` | L2 | `defineConnector`、`openapi`、`readConnector`、业务工具、飞书/Gitea/PostgreSQL 视图连接器、原生 web/notify 能力包（`webTools`、`createNotifier`、`notifyChannel` 等，另由 `/capabilities` 重新导出） |
+| `/capabilities` | L3c | 能力层：`createCapabilityRuntime`、`nativeWebProvider`、`dshPluginProvider`、策略辅助（`readCapabilityPolicy`、`writeCapabilityPolicy`、`enableCapabilityTool` 等）、`capabilitiesCommand`、web/notify 能力包与类型；`dsh-app capabilities list\|tools\|call\|enable\|disable` |
 | `/postgres` | L2 | PostgreSQL `FORCE RLS` 存储适配器（`postgresKnowledge`、`postgresCheckpointStore` 等） |
 | `/governance` | L3 | 组织权限、预算/配额、审计日志、模型成本账本、会话记忆、OpenTelemetry / Prometheus |
 | `/gateway` | L3 | 多租户网关、`createHttpHandler`、`oauthIntrospection`、`/healthz` `/readyz` `/metrics`、审批收件箱/任务/会话 |
@@ -385,7 +386,7 @@ npx --no-install dsh-app migrate [dir] [--write] [--await]
 - **API、错误与测试**：[Node.js 指南](docs/node-api.zh-CN.md) · [参考速查](docs/reference.zh-CN.md) · [Agent API](docs/agent-api.zh-CN.md) · [组合应用](docs/composed-app.md) · [错误处理 `DshError`](docs/errors.zh-CN.md) · [离线测试与 `dsh-app test`](docs/testing.zh-CN.md) · [llms.txt](llms.txt)
 - **工作流与审批**：[工作流（`workflow({ durable })`）](docs/workflow.zh-CN.md) · [持久化流程](docs/durable.md#中文说明) · [依赖图](docs/dag.md#中文说明) · [工具级人工审批](docs/tool-approval.md) · [审批检查点](docs/checkpoint.zh-CN.md) · [审批收件箱](docs/inbox.md)
 - **Studio 与员工工作台**：[Studio 包（安装/迁移）](docs/studio-package.zh-CN.md) · [Studio 中文指南](docs/studio.zh-CN.md) · [Docker 部署](docs/studio-deploy.zh-CN.md) · [发布与灰度](docs/publishing.zh-CN.md) · [企业开户/SSO/目录](docs/onboarding.zh-CN.md) · [企业验收](docs/verification.md#中文指南) · [生产检查](docs/production.md) · [工作空间定制](docs/workspace.zh-CN.md)
-- **插件与扩展**：[plugin-kit 指南](docs/plugin-kit.zh-CN.md) · [插件兼容性报告](docs/plugin-compatibility.zh-CN.md) · [插件 API](docs/plugin-api.zh-CN.md) · [内置插件](docs/plugin-catalog.md) · [开发插件](docs/plugin-development.md#中文说明) · [社区插件](docs/community.zh-CN.md) · [DSH 原生运行时](docs/dsh.md#中文说明) · [MCP](docs/mcp.md#中文说明) · [Agent Skills](docs/skills.md#中文说明) · [统一扩展](docs/app-extensions.md)
+- **插件与扩展**：[能力层（web、通知与 DSH 插件接入）](docs/capabilities.zh-CN.md) · [plugin-kit 指南](docs/plugin-kit.zh-CN.md) · [插件兼容性报告](docs/plugin-compatibility.zh-CN.md) · [插件 API](docs/plugin-api.zh-CN.md) · [内置插件](docs/plugin-catalog.md) · [开发插件](docs/plugin-development.md#中文说明) · [社区插件](docs/community.zh-CN.md) · [DSH 原生运行时](docs/dsh.md#中文说明) · [MCP](docs/mcp.md#中文说明) · [Agent Skills](docs/skills.md#中文说明) · [统一扩展](docs/app-extensions.md)
 - **知识、连接器与业务**：[Dify 与 RAGFlow](docs/rag.md#中文说明) · [导入资料](docs/documents.md#中文指南) · [PostgreSQL](docs/postgres.md) · [业务连接器](docs/connectors.md) · [连接器映射](docs/connector-mapping.md) · [办公智能体](docs/business.md) · [业务模板](docs/business-templates.md) · [补货流程](docs/replenishment.md) · [OpenAPI 工具](docs/openapi-tools.md)
 - **企业接入与运维**：[网关与客户端](docs/gateway-api.md) · [HTTP 与流式响应](docs/http.md#中文说明) · [客户端兼容性](docs/client-compatibility.md#中文说明) · [模型网关](docs/model-gateway.zh-CN.md) · [模型中心](docs/model-center.zh-CN.md) · [可观测性](docs/observability.md#中文说明) · [配额](docs/quota.md#中文指南) · [审计](docs/audit.md#中文指南) · [预算](docs/budget.md#中文指南) · [企业指南](docs/enterprise-guide.zh-CN.md)
 - **工程深潜（9 篇中英双语文章）**：[全部文章](https://yuhangwu97.github.io/dsh-app-sdk/articles/) · [零信任运行时](https://yuhangwu97.github.io/dsh-app-sdk/articles/zero-trust-runtime/) · [请求中撤权 TOCTOU](https://yuhangwu97.github.io/dsh-app-sdk/articles/toctou-revocation/) · [PostgreSQL RLS 与混合检索](https://yuhangwu97.github.io/dsh-app-sdk/articles/postgres-rls/) · [持久化审批与回执对账](https://yuhangwu97.github.io/dsh-app-sdk/articles/durable-receipts/) · [五层架构与零依赖 CI 守卫](https://yuhangwu97.github.io/dsh-app-sdk/articles/five-layer-architecture/) · [三语言与可观测性](https://yuhangwu97.github.io/dsh-app-sdk/articles/multi-language-observability/)

@@ -1,0 +1,321 @@
+# Capabilities: native web, notifications, and DSH plugin adoption
+
+中文说明: [capabilities.zh-CN.md](capabilities.zh-CN.md)
+
+`@yuhangwu97/dsh-app-sdk/capabilities` is the thin **DSH capability consumption and governance layer** of the SDK. `dsh-app-sdk` stays an enterprise agent application SDK (`createAgent`, `createApp`, gateway, knowledge, memory, approvals, workflows, Studio, clients; **18 root runtime exports**); this subpath lets applications use DSH ecosystem capabilities under the same enterprise controls — host authorization, tenant/app allowlists, bounded output, audit via the host tool path, and health reporting — without reimplementing DSH official capabilities, without putting DSH plugin code in the host, and without becoming another DSH or plugin marketplace.
+
+The layer has two native packs and a DSH plugin adoption path:
+
+| Source | What it is | Notes |
+| --- | --- | --- |
+| Native `web` (read-only) | Host-owned `web_search` and `web_fetch` tools | Host-mode / enterprise-controlled fallback; no DSH runtime or API key required (keyless DuckDuckGo default, configurable providers); SSRF-safe, allow/deny lists and bounded output. When the DSH runtime is present, official DSH web presets (`dsh-tool-web`, `dsh-web-fetch-http`) are the preferred web capability. |
+| Native `notify` (no model tools) | Outbound notifications: generic HMAC-signed webhook + Feishu custom bot | Not exposed to the model; used by hosts/Studio for approval, question, run and system notifications; bounded payload, retries for safe statuses, SSRF/allowlist guards. |
+| DSH plugin adoption | Installed tool-capable DSH plugins exposed as capability tools through a warm DSH plugin worker | Reuses the existing `dsh-app plugins install` pins/trust path; **no plugin tool is exposed until explicitly allowlisted**; plugin code runs only in the DSH child subprocess. |
+
+Planning/goals/todo reuse the existing SDK durable workflows/approvals/knowledge/memory plus official DSH presets; there are no native `planning` or `memory` packs, and MCP/HTTP/OpenAPI connectors remain the existing SDK adapters (`mcpTool`, `openApiGetTool`, etc.) rather than capability provider sources. See [enterprise capability layer design](enterprise-capability-design.md) and [capability packs research and plan](capability-packs-plan.md).
+
+## Quick start (host mode, no DSH)
+
+```js
+import { createAgent } from '@yuhangwu97/dsh-app-sdk'
+import { createCapabilityRuntime } from '@yuhangwu97/dsh-app-sdk/capabilities'
+
+const capabilities = await createCapabilityRuntime({
+  web: { search: { provider: 'duckduckgo' }, fetch: { allow: ['docs.example.org'] } },
+  policyFile: './dsh.capabilities.json', // optional; a missing file is the empty policy
+})
+
+const agent = createAgent({
+  instructions: 'Use web tools when the answer needs current public sources.',
+  model: 'deepseek',
+  tools: [...capabilities.tools], // or capabilities.toolsFor({ tenant: 'shop', app: 'returns' })
+})
+
+const result = await agent.run('What is new in the release notes?', { tenant: 'shop', user: 'lin' })
+await capabilities.close()
+```
+
+Native `web` tools are read-only and allowed by default, so they appear in `capabilities.tools` without a policy file. DSH plugin tools are not exposed until a tenant/app allowlist entry exists (see [Policy](#policy-dshcapabilitiesjson)).
+
+With the installed CLI (no DSH required for the native pack):
+
+```sh
+dsh-app capabilities list --tenant shop --app returns
+dsh-app capabilities tools --json
+dsh-app capabilities call web_search '{"query":"dsh-app-sdk release notes"}' --tenant shop --user lin
+```
+
+## Public subpath and exports
+
+`@yuhangwu97/dsh-app-sdk/capabilities` is a public subpath (exports **60 → 61**; root stays **18**). It lives in the new `src/capabilities` layer under the 5-layer guard (`check-layers`: 192 files / 882 internal imports / 0 violations; capabilities may import `contracts`, `runtime`, `connectors` and itself, never gateway/tooling). The capability layer is in core; there is no fifth npm package.
+
+| Export | Purpose |
+| --- | --- |
+| `createCapabilityRuntime(options?)` | Create a runtime over built-in providers and policy; returns `{ tools, providers, toolsFor, list, health, call, close }` |
+| `nativeWebProvider(options?)` | `CapabilityProvider` over the host web tools (`web_search`, `web_fetch`; `readOnly: true`, source `native`) |
+| `dshPluginProvider({ plugins, timeoutMs?, maxTenants? })` | `CapabilityProvider` adopting installed DSH plugin tools through a warm per-tenant worker pool (default max 16) |
+| `parseCapabilityPolicy`, `readCapabilityPolicy`, `writeCapabilityPolicy`, `isCapabilityAllowed`, `isCapabilityExposed`, `enableCapabilityTool`, `disableCapabilityTool` | Policy validation, read/atomic write and allow/deny checks |
+| `capabilitiesCommand`, `capabilitiesUsage` | `dsh-app capabilities` CLI implementation |
+| `webSearch`, `webFetch`, `webTools`, `searchWeb`, `fetchWeb`, `WEB_*` constants | Re-exported from `src/connectors/web.ts` |
+| `createNotifier`, `notifyChannel`, `notify`, `verifyNotifySignature`, `normalizeNotifyEvent`, `notificationId`, `notificationEvents`, `NOTIFY_EVENT_TYPES`, `NOTIFY_ENV_NAMES` | Re-exported from `src/connectors/notify.ts` |
+| Types | `CapabilitySource` (`'native' \| 'dsh-plugin'`), `CapabilityTool`, `CapabilityBlockedTool`, `CapabilityDescriptor`, `CapabilityHealth`, `CapabilityInvokeContext`, `CapabilityProvider`, `CapabilityPolicy`, `CapabilityPolicyRule`, `CapabilityPolicyTenant` |
+
+### Runtime contract
+
+```ts
+const runtime = await createCapabilityRuntime(options?)
+```
+
+Options:
+- `providers?: readonly CapabilityProvider[]` — extra custom/native providers evaluated after built-ins; duplicate provider ids fail closed.
+- `web?: WebToolsOptions | false` — native web pack (`web_search`, `web_fetch`); **enabled by default**; `false` disables it.
+- `plugins?: string | URL | readonly Plugin[] | false` — installed DSH plugin manifest (`plugins.json` path/URL) or explicit entries; **disabled by default** when omitted/`false`. The CLI uses `--manifest` (default `plugins.json`).
+- `policy?: CapabilityPolicy` — inline policy; takes precedence over `policyFile`.
+- `policyFile?: string` — local policy file (`dsh.capabilities.json`); a missing file is the empty policy.
+- `app?: string` — default app scope for `tools` and policy resolution.
+- `authorize?: (principal, tool, args) => boolean | Promise<boolean>` — extra host authorization hook called after policy resolution.
+
+Runtime members:
+- `tools` — `BusinessTool[]` exposed under the loaded policy (`app` scope); pass to `createAgent({ tools })` / `createApp({ tools })`.
+- `toolsFor({ tenant, app? })` — tools allowed for one tenant/app scope; every call still checks the runtime principal/policy.
+- `providers` — the active providers (`native` web when enabled; `dsh-plugins` when `plugins` is set; plus custom providers).
+- `list()` — `CapabilityDescriptor[]` (id, source, version, tools, blocked, health).
+- `health()` — `{ providerId, source, version, health }[]`.
+- `call(tool, args, { tenant, user, app?, signal? })` — direct invocation (validates args, policy, optional `authorize` hook and `AbortSignal`); returns the bounded text output.
+- `close()` — close providers/workers (idempotent).
+
+Provider contract (`CapabilityProvider`): `id`, `source`, `version`, `describe(): Promise<{ tools, blocked?, health }>` and `invoke(tool, args, context: { principal, app?, signal }): Promise<string>`, optional `close()`. `CapabilityTool` has `name`, `description`, `inputSchema` (closed JSON Schema object), `readOnly` and optional `origin`; `CapabilityHealth` is `{ state: 'ready' | 'degraded' | 'unavailable', code?, detail? }`.
+
+Runtime behavior:
+- Tool arguments are validated against the compiled schema; args must be plain JSON objects; schema-invalid args fail with `INVALID_INPUT`.
+- Tool names are validated (`^[a-zA-Z][a-zA-Z0-9_]{0,63}$`); duplicate tool names, invalid names and unsupported input schemas are **blocked and unexposed** (fail closed; recorded in `blocked`/health), never silently overwritten. P1 has **no automatic alias mapping** (the host can rename native web tools via `name`).
+- Only `native` provider tools can be `readOnly: true`; plugin provider tools are normalized `readOnly: false` regardless of plugin metadata.
+- Native `web` tools are exposed by default; all other tools (including adopted DSH plugin tools) require a policy allowlist entry.
+- Output text is bounded to **63,000 UTF-8 bytes** with an explicit `…[truncated]` suffix when cut.
+- Failures map to existing `DshError` codes: `DENIED` (not allowlisted, unknown tool, host hook denies), `INVALID_INPUT` (bad args), `INVALID_OUTPUT` (provider/tool output invalid or over bounds), `TOOL_FAILED` (provider/tool failure), `ABORTED` (cancel/deadline), `TENANT_BUSY` (per-tenant worker capacity), `RUNTIME_FAILED` (worker crash/DSH runtime failure), `NOT_CONFIGURED` (provider/capability not configured). P1 adds no 27th error code (`CAPABILITY_UNAVAILABLE` is a P2 decision).
+
+## Policy: `dsh.capabilities.json`
+
+Local policy is a small JSON file (default `dsh.capabilities.json`; CLI `--config` overrides). It is optional: a missing file is the empty policy.
+
+```json
+{
+  "version": 1,
+  "deny": ["dangerous_tool"],
+  "tenants": {
+    "shop": {
+      "allow": ["job_list", "web_search"],
+      "deny": ["job_kill"],
+      "apps": {
+        "returns": { "allow": ["job_list"], "deny": ["job_kill"] }
+      }
+    }
+  }
+}
+```
+
+Rules:
+- `version` must be `1`; `deny` is global; `tenants.<tenant>` has optional `allow`/`deny`; `apps.<app>` has optional `allow`/`deny`. Unknown keys, bad names or invalid JSON fail closed with `INVALID_INPUT`.
+- **Native read-only tools** (`source: 'native'`, `readOnly: true`) are enabled by default unless a global or tenant `deny` blocks them.
+- **Every other tool** (adopted DSH plugin tools, official presets, non-read-only native tools) needs an `allow` entry for the tenant, or for the app when the app entry defines its own allow list.
+- Global and app `deny` entries always win; a tenant/app `deny` blocks even a native read-only tool.
+- An app-level `allow` list is authoritative for that app and replaces the tenant allow/deny defaults.
+- Tool names must match `^[a-zA-Z][a-zA-Z0-9_]{0,63}$`; scope names (tenant/app) are 1–128 characters without control characters.
+- File limits: **256 KiB** and **1,024 entries** (4,096 table entries counted); invalid, oversized or symlinked files fail closed with `INVALID_INPUT`; writes are atomic (`0600`, temp file + rename).
+- `dsh-app capabilities enable <tool...> --tenant t [--app a]` adds the tools to that scope's allow list and removes them from its deny list; `disable` adds them to deny and removes them from allow. `enable`/`disable` write the policy file only.
+- `dsh-app capabilities list|tools` reports `allowed`/`exposed` per tool (`isCapabilityAllowed`/`isCapabilityExposed`) for the requested tenant/app.
+
+## DSH plugin adoption (tool-capable plugins)
+
+Adoption reuses the existing install path unchanged: `dsh-app plugins install <package[@version]|github:owner/repo[/dir][#sha]|id>` with `--dry-run`, `--trust`, `--options`, `--config` and exact pins in `plugins.json` + `.dsh-plugins` store; install scripts stay off. Only plugins that expose **tools** are adopted (tools mapped to SDK `BusinessTool`s); skills go through the existing skill loader/`dsh-app add skill`; UI, skill, context, session and service plugins are catalog/presets/docs only and are **not** adopted as model tools.
+
+```sh
+# Review, install (existing pinned/trust path), then allowlist tools for a tenant/app:
+npx --no-install dsh-app plugins install <tool-capable-plugin>@<exact-version> --dry-run
+npx --no-install dsh-app plugins install <tool-capable-plugin>@<exact-version> --trust
+npx --no-install dsh-app capabilities enable <tool1> <tool2> --tenant shop --app returns
+npx --no-install dsh-app capabilities list --tenant shop --app returns --json
+```
+
+- **Default: no plugin tool is exposed.** Installed plugin tools are `readOnly: false` and require an explicit allowlist entry per tenant/app.
+- `dshPluginProvider({ plugins, timeoutMs?, maxTenants? })`: `plugins` is the installed manifest (`plugins.json` path/URL) or explicit entries; per-invocation `timeoutMs`; per-tenant warm worker pool **max 16** (`TENANT_BUSY` over capacity). `describe()` uses a probe worker and returns adopted tools (`readOnly: false`, `origin` = plugin id or `dsh-plugin`) plus blocked tools/health.
+- **Collisions/unsupported schemas fail closed:** duplicate/unsupported input schemas and invalid/duplicate tool names are blocked and unexposed (`health: degraded`, code `blocked-tools`), never overwritten; P1 has no automatic alias mapping.
+- **DSH absent:** the provider reports `health: unavailable` with code `DSH_UNAVAILABLE`; no plugin tools are exposed, and native `web`/`notify` still work. No silent fallback bypasses policy/authorization.
+- P1 adopted plugin tools are allowlisted read/allowlisted tools; **write-tool approval for plugin tools is P2**. A host that adopts write-capable plugins must keep them allowlisted only where appropriate.
+- Tool names/approval/audit stay stable across upgrades because plugin tools keep their declared names; installing a new pin or removing a plugin is done through `dsh-app plugins install`/`plugins.json` (Postgres registry/rollback is P2).
+
+## Warm DSH plugin worker
+
+`dshPluginProvider` is backed by `createPluginWorker({ plugins, timeoutMs?, signal? })` in `src/runtime/plugin-worker.ts` (+ shared `src/runtime/plugin-worker-core.ts`, at the DSH adapter boundary): one persistent **`DeepSeekHarness` subprocess** (sdk-minimal profile, loopback scripted-model endpoint, same plugin profile patch as the runner) stays warm across calls; plugin code runs only inside the DSH child, never in the host. `invoke(tool, args, { signal?, timeoutMs? })` returns `{ tool, text }`; `tools()` items carry an optional owning `plugin` id.
+
+Measured on DSH 0.3.0-rc.4 / Node 24.24.0 with calculator `evaluate_expression`: first call **≈1.1–1.3 s** (harness start + plugin load), warm calls **≈37–43 ms**, versus `callPluginTool` **≈1.1–2.0 s** per call (suite run: baseline 1565 ms, cold 1344 ms, warm 43 ms, warm2 37 ms). A pre-warmed per-call pool remains the fallback behind the same provider API.
+
+- Calls are **serialized FIFO per harness**; each `invoke` gets a fresh DSH session while plugin module state persists in the child. Parallel/tenant isolation uses a pool of workers; the capability provider keeps per-tenant workers (max 16).
+- Safeguards: declared-tool enforcement, plugin inventory/context-marker checks, JSON arguments ≤**64,000 bytes** rejected before harness start, DSH/Ajv schema validation; the receipt is accepted only from the matching `call_0` `tool_result` (model text is never returned); tool output ≤**4 MiB** (`INVALID_OUTPUT`).
+- Abort/timeout → `ABORTED` promptly; child teardown continues in the background and the next call waits and starts a fresh harness. A crashed harness → `RUNTIME_FAILED` once, then auto-restarts on the next call. `close()` is idempotent and reaps the child.
+- Environment is scrubbed, a private temp root is used, and the loopback model endpoint uses token authentication. sdk-minimal is non-interactive: **no user questions/approval prompts** inside the worker.
+- DSH 0.3 quirk: large tool outputs trigger a `CONTEXT CHECKPOINT COMPACTION` auxiliary model request before the receipt; the worker answers it neutrally and accepts only the `call_0` `tool_result` as receipt (model-call bound 8 for calls).
+- Existing `callPluginTool`/`describePluginTools` behavior is unchanged (shared helpers refactored; the call path also tolerates compaction). `dsh-plugin test|report`, `dsh-app plugins install|verify` and plugin-kit remain the verification/install path; see [Plugin kit](plugin-kit.md), [Plugin compatibility](plugin-compatibility.md), [Native DSH](dsh.md).
+
+## `dsh-app capabilities` CLI
+
+```text
+capabilities list [--tenant t] [--app a] [--manifest file] [--config file] [--json]
+capabilities tools [--tenant t] [--app a] [--manifest file] [--config file] [--json]
+capabilities call <tool> [json|--file args.json] [--tenant t] [--user u] [--app a] [--manifest file] [--config file] [--timeout ms] [--json]
+capabilities enable|disable <tool...> [--tenant t] [--app a] [--config file] [--json]
+```
+
+- `--manifest` — installed DSH plugin manifest; default `plugins.json`. If the file is absent, only the native `web` pack is listed (host mode works without DSH or a policy file).
+- `--config` — local policy file; default `dsh.capabilities.json` (missing = empty policy).
+- `--tenant` — tenant scope; default `local`. `--user` — call principal; default `cli`. `--app` — optional app scope.
+- `call` arguments are a JSON object either positional or via `--file args.json`; ≤**64,000 bytes**; `--timeout ms` bounds the call (`ABORTED`). `call` prints the bounded text output, or `{ "ok": true, "tool": ..., "text": ... }` with `--json`.
+- `list` prints capability descriptors with health/blocked tools and per-tool `allowed`/`exposed`; `tools` prints the flat tool list; both return `{ "ok": true, ... }` and support `--json` (compact JSON; default pretty JSON). `enable`/`disable` write the policy file and report `{ policy, tenant, app?, enabled|disabled, tenants }`.
+- All commands return exit `0` on success; errors print one JSON object to stderr (`{ "ok": false, "code": "...", "message": "..." }`) and exit `1`; `--help` prints usage.
+- Global `--json`/`--markdown` flags are stripped only **before a literal `--`**: `dsh-app capabilities list --json` works, while arguments after `--` pass through verbatim (for example `dsh-app add mcp <cmd> ... -- --json` keeps `--json` as an MCP server argument). Use `--json` for the capabilities command before any literal `--`.
+- `--` itself is not a capabilities command argument; the capabilities parser accepts no `--` separator.
+
+## Native `web` pack
+
+`src/connectors/web.ts` exports `webSearch(options)`, `webFetch(options)`, `webTools(options)` (host `BusinessTool`s), `searchWeb`/`fetchWeb` and bounds constants; `nativeWebProvider(options)` in `src/capabilities/web-provider.ts` exposes `web_search` and `web_fetch` as `readOnly: true`, source `native` tools. In host/no-DSH mode (or when enterprise provider control is required) this is the web capability; when the DSH runtime is present, official DSH web presets (`dsh-tool-web`, `dsh-web-fetch-http`; see [Official presets](#official-dsh-presets)) are preferred.
+
+Search (`web_search`):
+- Providers: `duckduckgo` (default; keyless HTML), `brave`, `tavily`, `exa`, `serper`, `custom` (host endpoint/method/query/count/result-field paths/`map`). Host-owned keys via `apiKey` or `apiKeyEnv`; defaults: `BRAVE_SEARCH_API_KEY` (or `BRAVE_API_KEY`), `TAVILY_API_KEY`, `EXA_API_KEY`, `SERPER_API_KEY`. Keys stay in the host and are never sent to the DSH child or model input.
+- Options: `timeoutMs` default 15,000 / max 60,000; `maxBytes` default 1 MiB / max 4 MiB; `headers` (host-only; reserved/sensitive names rejected); `fetchImpl`, `authorize`, `name`/`description` overrides.
+- Input/output: query ≤500 chars, `count` 1–10 (`WEB_MAX_RESULTS`), URL ≤2048 chars; results are bounded `{ title, url, snippet }` (title/snippet/URL lengths clamped; ≤10 results); output ≤63,000 bytes.
+- Errors: `INVALID_INPUT` (bad options/input), `DENIED` (authorization hook / blocked host), `ABORTED` (timeout or caller abort), `TOOL_FAILED` (upstream/parse failure), `NOT_CONFIGURED` (missing provider key/config), `INVALID_OUTPUT` (malformed provider response).
+
+Fetch (`web_fetch`):
+- `allow`/`deny` host lists: plain entries match the exact host (`docs.example.org`); a leading `.` or `*.` matches that domain and subdomains; deny wins. An omitted allow list imposes no allowlist restriction (private addresses are still blocked).
+- SSRF/network: loopback, private, link-local and metadata addresses are blocked by default (`allowPrivate: true` is a tests-only opt-in); only `http(s)` URLs without credentials; `redirect: 'error'`; content-type allowlist (HTML/plain/Markdown/JSON/XML/CSV default); no cookies or credentials; minimal fixed User-Agent; `lookupImpl`/`fetchImpl` injectable for tests.
+- Bounds: `timeoutMs` default 20,000 / max 60,000; `maxBytes` default and max 4 MiB (`WEB_MAX_RESPONSE_BYTES`); `maxChars` default 20,000 / hard cap 60,000; optional `title`/`links` extraction (≤10 links, ≤1024-char link URLs); output ≤63,000 bytes.
+- Errors: `INVALID_INPUT` (bad URL/options), `DENIED` (blocked host/authorization hook), `ABORTED` (timeout/caller abort), `TOOL_FAILED` (upstream/parse failure), `NOT_CONFIGURED` (missing config), `INVALID_OUTPUT` (invalid response).
+
+```js
+import { webTools } from '@yuhangwu97/dsh-app-sdk/capabilities'
+
+const tools = webTools({
+  search: { provider: 'duckduckgo' },
+  fetch: { allow: ['docs.example.org', '.example.org'], deny: ['internal.example.org'], maxChars: 20_000 },
+  authorize: (context, tool, input) => context.principal.tenant === 'shop',
+})
+```
+
+## Native `notify` pack
+
+`src/connectors/notify.ts` is an outbound notification adapter with **no model tools**: it is not registered in `createCapabilityRuntime` and cannot be called by the model. It is used by host code and the Studio console to send approval/question/run/system notifications.
+
+Events (`NotifyEvent`): `type` (built-in `NOTIFY_EVENT_TYPES`: `approval.pending`, `question.pending`, `run.completed`, `run.failed`, `capability.installed`, `system`; hosts may send other lowercase dotted types), `tenant`, `subject`, `text` (≤4 KiB UTF-8), optional `id` (a deterministic content id is generated when omitted), `app`, `url`, `at`, `data` (bounded JSON object). Events are normalised/validated (`normalizeNotifyEvent`), and `notificationEvents` builds common events; `notificationId(event)` computes the stable id.
+
+Channels:
+- `webhook` — `url` (default env `NOTIFY_WEBHOOK_URL`), `secret` (default env `NOTIFY_WEBHOOK_SECRET`), optional `name`, `allowPrivate` (default false), `headers` (reserved signature/timestamp/framing names rejected). With a secret it sends HMAC-SHA256 signature headers and a timestamp that `verifyNotifySignature(headers, rawBody, secret, { now?, toleranceMs? })` verifies; without a secret it sends stable event ids and no signature headers.
+- `feishu` — Feishu custom-bot webhook (`webhookUrl`, default env `FEISHU_WEBHOOK_URL`; `secret`, default env `FEISHU_WEBHOOK_SECRET`; optional `endpoint` override for tests/self-hosted proxy), `format` `'card'` (default) or `'text'`, optional `name`, `allowPrivate`; card/text payloads include links/notes and the optional custom-bot signature.
+- `NOTIFY_ENV_NAMES` lists the four env names (`NOTIFY_WEBHOOK_URL`, `NOTIFY_WEBHOOK_SECRET`, `FEISHU_WEBHOOK_URL`, `FEISHU_WEBHOOK_SECRET`).
+
+Sending: `createNotifier({ channels, timeoutMs?, retries?, concurrency?, tenant?, allowHosts?, allowPrivate? })` → `{ channels, send(event, { signal? }) }`; `notifyChannel(channelConfig, options?)` is a single-channel sender; `notify(event, options)` sends once.
+- `timeoutMs` default 10,000 (1–60,000); `retries` 0–3 after the first attempt (default 0) for network errors, timeouts, `429` and `5xx` only; `concurrency` 1–16 (default 4).
+- `tenant`: when set, events for another tenant fail with `DENIED`; `allowHosts`: exact outbound host allowlist (lowercase hostnames; does not bypass the private-address block); `allowPrivate` default false.
+- Multi-channel sends report per-channel `{ channel, kind, ok, status?, error?, attempts }` and share one stable event id; a failed channel does not hide successful channels; error text never includes upstream bodies, URLs or secrets.
+- Errors: `INVALID_INPUT` (bad event/config/options/URL), `DENIED` (tenant mismatch, host not allowed, private host blocked), `NOT_CONFIGURED` (no channel/URL/secret configuration); per-channel failures carry fixed codes (`ABORTED` for caller abort/timeout, `TOOL_FAILED` for transport/response failures).
+
+```js
+import { createNotifier, notifyChannel, verifyNotifySignature } from '@yuhangwu97/dsh-app-sdk/capabilities'
+
+const notifier = createNotifier({
+  channels: [
+    { kind: 'webhook', name: 'ops', url: process.env.NOTIFY_WEBHOOK_URL, secret: process.env.NOTIFY_WEBHOOK_SECRET },
+    { kind: 'feishu', name: 'feishu', webhookUrl: process.env.FEISHU_WEBHOOK_URL, secret: process.env.FEISHU_WEBHOOK_SECRET, format: 'card' },
+  ],
+  retries: 2,
+  concurrency: 2,
+})
+const result = await notifier.send({
+  type: 'approval.pending',
+  tenant: 'shop',
+  subject: 'Refund approval needed',
+  text: 'Order A41 refund approval is waiting in Studio.',
+})
+```
+
+Studio notifications use the same pack with the four env names; see [Studio capabilities and notifications panel](#studio-capabilities-and-notifications-panel).
+
+## Studio capabilities and notifications panel
+
+The Studio console exposes a read-only **Capabilities** admin page and three HTTP endpoints. They use the public `/capabilities` subpath and the local `dsh.capabilities.json` / `plugins.json` files in the console working directory (configurable via `ConsoleHttpOptions.capabilities` — `root`, `allowPrivateNotify`, `providerCacheTtlMs` default 30,000, `notifyTimeoutMs` default 8,000, `env`). The capabilities service is internal to Studio (`studio/src/console/capabilities.ts`); no new Studio root exports.
+
+Panel:
+- **Capabilities** admin page: provider inventory (id, source, version, health badge, blocked tools, tool count), tool table (name, provider, source, read-only, allowed/denied, description), policy summary (`dsh.capabilities.json` loaded/missing, version; registry manifest `plugins.json` present/missing; app/tenant scope; truncation notice), counts (providers/tools/allowed/blocked), notification channel labels and recent in-memory results, and a primary **Send test notification** button (disabled when no channel is configured; English flash messages for success/failure/`NOT_CONFIGURED`/`DENIED`). The English nav entry **Capabilities** (grid icon) sits under 安全与合规 after 操作审计.
+- The page is read-only for providers/tools/policy; test notifications are the only write action; app scope is API-only (`?app=` / `{"app":...}` — no app-scope input in the UI). Only console admins see the admin page (`capabilities` is in the admin page set). No audit event is written for test notifications (Studio audit state/actions are not extended).
+
+Endpoints (all require an authenticated console session with **role `admin`**: reviewer/auditor/member get `403 DENIED`; no/unknown token gets `401`; cross-origin GET/POST gets `403`; `X-Console-Tenant` handling matches other admin operations):
+- `GET /api/capabilities[?app=<app>]` — read-only provider/tool inventory + policy allow state for the admin's tenant and optional app. Unknown query keys or repeated `app` → `400 INVALID_INPUT`; an invalid policy file → `400 INVALID_INPUT`; missing `plugins.json` → native `web` only; DSH absent → `200` with the `dsh-plugins` unavailable row. Response: `{ ok: true, tenant, app: string|null, manifest: { file: 'plugins.json', present }, policy: { file: 'dsh.capabilities.json', present, version }, providers: [{ id, source, version, health: { state, code?, detail? }, blocked: [{ name, reason }], tools: [{ name, provider, source, readOnly, allowed, description, origin? }] }], tools: [...], counts: { providers, tools, allowed, blocked }, truncated }`.
+- `GET /api/capabilities/notifications` — no query params (any query → `INVALID_INPUT`). Response: `{ ok: true, tenant, configured, channels: [{ kind, name }], env: NOTIFY_ENV_NAMES, retention: 20, recent: [...] }`. Only channel labels/kinds and env names are returned — never URLs or secrets. `recent` is the tenant's in-memory list of the last **20** test send results (newest first; lost on restart; process-local).
+- `POST /api/capabilities/notifications/test` — no query; requires `Origin` equal to the Studio origin and `X-Console-Tenant` equal to the session tenant; `Content-Type: application/json`; JSON object body ≤4,096 bytes with `{}` or `{"app":"<scope>"}` only (unknown keys/array/other types → `400 INVALID_INPUT`); sends one bounded `system` event (`subject: "Studio notification test"`, fixed text) through the env-configured channels; responds `200` with `{ ok, id, type: 'system', at, app?, results: [{ channel, kind, ok, status?, error?, attempts }] }` and records the result in `recent`. Per-channel failures are captured with fixed error codes and HTTP status, still `200` with `ok: false`; no channels → `503 NOT_CONFIGURED`; invalid channel config (for example a non-Feishu host) → `400 INVALID_INPUT`; loopback/private destinations → `403 DENIED`; unexpected runtime failure → `RUNTIME_FAILED`. Request deadline is 25 s; the notifier timeout defaults to 8 s.
+- **Loopback limitation:** loopback/private notification targets are rejected by default (SSRF guard). For tests or a self-hosted local receiver, set `ConsoleHttpOptions.capabilities.allowPrivateNotify: true` (documented as tests/self-hosted only); this does not bypass the env channel/host guards otherwise.
+- **DSH absent degradation:** if `plugins.json` is present but the DSH runtime/plugin worker is unavailable, the provider list still includes native `web` (ready) and reports `dsh-plugins` with `health: { state: 'unavailable', code: 'DSH_UNAVAILABLE', detail: ... }`, no tools; a broken/unreadable plugin manifest falls back to the native web pack plus the same `dsh-plugins` unavailable row. Notifications work without DSH.
+- Bounds: at most 50 providers, 200 tools and 100 blocked entries are included (`truncated: true` when cut); provider/tool names ≤64 chars, descriptions ≤300 chars, health details ≤200 chars, blocked reasons ≤120 chars, error text ≤64 chars; no filesystem paths, outbound URLs or secrets appear in responses; provider inventory is cached for `providerCacheTtlMs` (default 30 s, keyed by manifest size/mtime).
+
+Example (console handler token + tenant header):
+
+```sh
+curl -s -H "Authorization: Bearer $TOKEN" -H "X-Console-Tenant: shop" \
+  "http://127.0.0.1:18874/api/capabilities?app=returns"
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Console-Tenant: shop" \
+  -H "Origin: http://127.0.0.1:18874" -H 'Content-Type: application/json' \
+  -d '{"app":"returns"}' "http://127.0.0.1:18874/api/capabilities/notifications/test"
+```
+
+## Official DSH presets
+
+The official preset manifest is `examples/dsh-plugins.json` (all entries `@deepseek-ai/*` pinned at `0.3.0-rc.4`); catalog entries are searchable with `dsh-app plugins search <id|tool>` / `dsh-app plugins install <id>` and verifiable with `dsh-app plugins verify examples/dsh-plugins.json` or `dsh-plugin test`. Verify entries before enabling them, and enable their tools per tenant/app with `dsh-app capabilities enable <tool...>`.
+
+Manifest-verified presets (with probes/context markers; installed via `dsh-app plugins install <id>` or `@deepseek-ai/<pkg>@0.3.0-rc.4 --trust`):
+
+| Preset id | Package | Tools | Probe / marker |
+| --- | --- | --- | --- |
+| `todo` | `@deepseek-ai/dsh-tool-todo` | `todo_write` | probe `todo_write` (1 pending) with `allowParallelInProgress: false` |
+| `time-context` | `@deepseek-ai/dsh-time-context` | (context only) | `contextIncludes: "Time sampled while preparing turn"`; `timeZone: UTC` |
+| `tool-jobs` | `@deepseek-ai/dsh-tool-jobs` | `job_output`, `job_list`, `job_kill` | probe `job_list` → `(no background jobs)` |
+| `timeline` | `@deepseek-ai/dsh-timeline` | `timeline_tree`, `timeline_tasks`, `timeline_pull`, `timeline_read`, `timeline_reply` | probe `timeline_pull`; `config.allowTodo: true` so it composes with `todo` |
+| `tool-present` | `@deepseek-ai/dsh-tool-present` | `present` | probe `present` → `Presented /usr/bin/env` |
+
+Docs-only official presets (install commands; not manifest entries in `examples/dsh-plugins.json` — install the pinned package with `dsh-app plugins install @deepseek-ai/<pkg>@0.3.0-rc.4 --trust` (or `--dry-run` first), then enable their tools as above):
+
+| Preset | Package | Capability |
+| --- | --- | --- |
+| tool-web | `@deepseek-ai/dsh-tool-web` | Official model-facing `web_search`/`web_fetch` (preferred web capability when the DSH runtime is present) |
+| web-fetch-http | `@deepseek-ai/dsh-web-fetch-http` | Official HTTP fetch capability |
+| tool-ask-user | `@deepseek-ai/dsh-tool-ask-user` | Structured ask-user questions |
+| plan-mode | `@deepseek-ai/dsh-plan-mode` | Per-agent plan mode with user-reviewed exit |
+| tool-goal | `@deepseek-ai/dsh-tool-goal` | Same-session goals |
+| tool-schedule | `@deepseek-ai/dsh-tool-schedule` | Host-wide durable reminders |
+| tool-skill | `@deepseek-ai/dsh-tool-skill` | Official skill tool |
+| session-search | `@deepseek-ai/dsh-experimental-session-search` | Earlier-session search |
+| auto-review | `@deepseek-ai/dsh-experimental-auto-review` | LLM per-tool authorization review |
+| token-meter | `@deepseek-ai/dsh-token-meter` | Token metering/usage |
+
+- **Official web presets are preferred when the DSH runtime is present**; the native `web` pack is the host-mode/enterprise-controlled fallback. `tool-web`, `web-fetch-http` and the other docs-only packages are intentionally not in the manifest presets until verified with plugin-kit/DSH matrix; track them via install commands and docs.
+- **Excluded from app-runtime presets:** `dsh-tool-fs`/`dsh-tool-fs-search`, `dsh-tool-bash`, `dsh-tool-pwsh`/`dsh-pwsh-sandbox`, `dsh-tool-terminal`, `cordis*`, `worktree*` and `office-frame*` packages. The SDK's DSH child deliberately disables OS tools; host-owned tools and explicit DSH web/desktop setups remain the supported path. Do not add these families to app-runtime presets.
+- `timeline` hides `todo_write` by default; its `config.allowTodo: true` keeps it composable with the `todo` preset. Start with the manifest presets (`todo`, `time-context`, `tool-jobs`, `timeline`, `tool-present`) and add docs-only presets after review.
+- **Official connectors** (Feishu, WeCom, DingTalk, Tencent Meeting, Notion, Tencent Docs, Linear) are DSH-runtime bundles; in P1/P2 they stay docs/install helpers (the `dsh-app connectors install` SDK wrapper is a P2 decision) — use `dsh-app plugins install <package>@<version> --trust` / the official DSH bundle docs and keep credentials host-owned. The native `notify` pack is the host-mode outbound adapter, not a connector bridge.
+- Skills use the existing skill loader/`dsh-app add skill`/`.dsh/skills`; do not bundle third-party skills as presets.
+
+## Limitations (P1)
+
+- **No automatic tool alias mapping.** Duplicate/invalid tool names and unsupported schemas are blocked fail-closed (unexposed); native web tools can be renamed via `name`, but cross-provider/plugin aliasing is not implemented (P2/P3 decision).
+- **Write-tool approval for plugin tools is P2.** P1 adopted plugin tools are allowlisted read/allowlisted tools (`readOnly: false`); native web is read-only; notify has no model tools. Capability-level approval/reconcile for plugin writes is not implemented.
+- **No Postgres registry, tenant quotas or HA yet.** P1 uses local `dsh.capabilities.json` + `plugins.json`/`.dsh-plugins`; the only per-tenant pool bound is `maxTenants` 16 (`TENANT_BUSY`). Postgres registry, per-tenant policy/quotas/audit admin and HA multi-node are P2.
+- **No DSH UI/skill/context/session/service plugin adoption.** Only tool-capable DSH plugins are adopted as model tools; those other plugin types stay catalog/presets/docs only; skills go through the existing skill loader.
+- **Warm worker serialization.** Calls are FIFO per harness; parallel/tenant scale-out uses a per-tenant worker pool. A slow call serializes the same tenant's harness. A crashed/aborted harness tears down; the next call starts a fresh one (abort/timeout teardown continues in the background).
+- **No user questions/approval prompts in the plugin worker.** sdk-minimal is non-interactive; user-question/approval flows stay in the SDK/Studio host flows. Official presets that require interactive host flows (for example `dsh-tool-ask-user`) are docs-only install commands in P1.
+- **DSH 0.3 compaction quirk.** Large tool outputs trigger a `CONTEXT CHECKPOINT COMPACTION` auxiliary model request before the receipt; the worker answers neutrally and accepts only the `call_0` `tool_result`. Model-call bound is 8 for calls.
+- **No 27th error code.** P1 reuses existing `DshError` codes; `CAPABILITY_UNAVAILABLE` is a P2 decision. Missing DSH is reported as provider health `unavailable` with code `DSH_UNAVAILABLE`.
+- **Studio notifications are process-local.** The recent list keeps the last 20 test sends per tenant in memory (lost on restart); only env-configured webhook/Feishu channels are used; loopback/private targets are blocked unless `allowPrivateNotify` (tests/self-hosted only); `POST .../test` requires the console `Origin` header; no durable outbox/delivery history in P1.
+- **MCP/HTTP connectors stay existing adapters.** `mcpTool`, MCP extensions, `openApiGetTool` and business connectors are not capability provider sources in P1; official DSH connector bundles are docs/install helpers (P2 wrapper decision).
+- **P3 items are optional.** Reviewed MCP presets (vision/browser/computer-use/artifacts/providers/TUI/mobile) and optional model-facing memory tools are P3 only, the latter only if an official DSH gap is proven.
+
+## Related
+
+- [Enterprise capability layer design](enterprise-capability-design.md) · [Capability packs research and plan](capability-packs-plan.md)
+- [Plugin kit](plugin-kit.md) · [Plugin compatibility](plugin-compatibility.md) · [Bundled plugins](plugin-catalog.md) · [Build a plugin](plugin-development.md) · [Native DSH](dsh.md) · [MCP](mcp.md) · [Agent Skills](skills.md)
+- [Extensions](app-extensions.en.md) · [Agent guide](agent-guide.md) · [Errors](errors.md) · [Studio package](studio-package.md) · [Studio guide](studio.md) · [Architecture](architecture.md) · [Migration 0.12 → 1.0](migration-0.12-to-1.0.md)

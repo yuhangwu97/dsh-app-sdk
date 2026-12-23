@@ -2,8 +2,8 @@ import { createServer, type IncomingMessage } from 'node:http'
 import { once } from 'node:events'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
-import { mkdtemp, rm, writeFile, access, mkdir, symlink, realpath } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { pipeline } from 'node:stream/promises'
 import { Readable } from 'node:stream'
@@ -12,14 +12,13 @@ import { AppError } from '../contracts/errors.js'
 import type { Context } from '../contracts/principal.js'
 import type { RunStatus } from '../contracts/trace.js'
 import {
-  SDK_MINIMAL_BUNDLE,
   dshNotConfigured,
   interactiveQuestionEntries,
   isMissingDshDependency,
   loadDshSdkClient,
-  resolveBundleDirFor,
   type DshHarness,
 } from './dsh-adapter/index.js'
+import { executedPluginTools, writePluginPatch } from './plugin-worker-core.js'
 import { eventWriter, publicTextStream } from './events.js'
 import { bindQuestions } from './questions.js'
 import { frames } from './script-frames.js'
@@ -48,13 +47,12 @@ async function patchFile(
   target?: ReturnType<typeof modelTarget>,
   interactive = false,
 ) {
-  const path = join(root, 'service.patch.yml')
   const tools = opts.tools.map(({ name, description, parameters }) => ({
     name,
     description,
     parameters,
   }))
-  const insert = []
+  const insert: unknown[] = []
   if (target?.openAI) {
     insert.push(
       openAiAdapter(target.name, url, {
@@ -74,71 +72,7 @@ async function patchFile(
       name: fileURLToPath(new URL('./dsh-adapter/bridge.js', import.meta.url)),
       config: { tools },
     })
-  const bundles: Record<string, string> = Object.create(null)
-  const profile = join(root, 'dsh', 'profiles', 'sdk-minimal')
-  for (const p of opts.plugins) {
-    try {
-      const name = fileURLToPath(p.entry)
-      await access(name)
-      if (p.bundle) {
-        const pkg = p.bundle.package
-        if (
-          !/^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/.test(pkg) ||
-          Object.hasOwn(bundles, pkg) ||
-          pkg === SDK_MINIMAL_BUNDLE ||
-          p.config
-        )
-          throw Error()
-        const link = join(profile, 'node_modules', pkg)
-        await mkdir(dirname(link), { recursive: true })
-        await symlink(name, link, 'junction')
-        const actual = await resolveBundleDirFor(pkg, profile)
-        if ((await realpath(actual)) !== (await realpath(name))) {
-          // DSH checks its own installation first. A different copy may
-          // exist there. Mount only an unambiguous self-insert by absolute
-          // path in that case, or fail rather than executing the other copy.
-          const { resolveSource } = await import('./plugin-source.js')
-          const resolved = await resolveSource(name, { id: p.id, version: p.bundle.version })
-          insert.push({
-            id: p.id,
-            name: fileURLToPath(resolved.plugin.entry),
-            config: resolved.plugin.config ?? {},
-          })
-          continue
-        }
-        bundles[pkg] = p.bundle.version
-      } else insert.push({ id: p.id, name, config: p.config ?? {} })
-    } catch (error) {
-      if (isMissingDshDependency(error)) throw error
-      throw new AppError(
-        'PLUGIN_CAPABILITY_MISSING',
-        p.id + ' · check entry URL and package version',
-      )
-    }
-  }
-  // Let DSH resolve its own entry names, multi-file overlays and service graph.
-  // User-selected bundles load below the host's final restrictions.
-  if (Object.keys(bundles).length) {
-    await writeFile(
-      join(profile, 'package.json'),
-      JSON.stringify({
-        name: 'dsh-profile-sdk-minimal',
-        private: true,
-        dependencies: bundles,
-        dsh: { profile: { bundles: [SDK_MINIMAL_BUNDLE, ...Object.keys(bundles)] } },
-      }),
-      { mode: 0o600 },
-    )
-  }
-  const patch: unknown[] = [
-    'persistent-bash',
-    'persistent-pwsh',
-    'tool-fs',
-    'tool-working-directory',
-  ].map((id) => ({ id, disabled: true }))
-  if (insert.length) patch.push({ insert })
-  await writeFile(path, JSON.stringify(patch), { mode: 0o600 })
-  return path
+  return writePluginPatch(root, opts.plugins, insert)
 }
 
 /** Validate the actual request, including the first turn of a scoped run. */
@@ -355,18 +289,7 @@ export async function runOnce(
         throw new AppError('RUNTIME_FAILED')
       if (preview && preview !== result.finalResponse) throw new AppError('INVALID_OUTPUT')
       // Publish correlated tool names, never the arguments, prompts or raw return values.
-      const calls = new Map<string, string>()
-      const executedTools: string[] = []
-      for (const event of result.events) {
-        if (event.type === 'assistant/message') {
-          for (const block of event.data.message.content) {
-            if (block.type === 'tool-call') calls.set(block.id, block.name)
-          }
-        } else if (event.type === 'tool/result') {
-          const name = calls.get(event.data.message.toolCallId)
-          if (name) executedTools.push(name)
-        }
-      }
+      const executedTools = executedPluginTools(result)
       return {
         text: result.finalResponse,
         receipts,

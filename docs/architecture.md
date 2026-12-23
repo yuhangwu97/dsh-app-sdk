@@ -12,7 +12,7 @@ From `0.12.0`, Studio (the admin console, connector design, model gateway/ledger
 
 ## 1. Five-Layer Dependency Graph
 
-Dependencies flow strictly downward (higher layers may depend on lower layers, never upward). The three `L2` domain pillars (`orchestration`, `knowledge`, `connectors`) are mutually isolated from one another, and within `L3`, `gateway` depends one-way on `governance` (`governance` never imports `gateway`).
+Dependencies flow strictly downward (higher layers may depend on lower layers, never upward). The three `L2` domain pillars (`orchestration`, `knowledge`, `connectors`) are mutually isolated from one another, and within `L3`, `gateway` depends one-way on `governance` (`governance` never imports `gateway`). The capability layer (`capabilities`, `L3c`) uses only `contracts`, `runtime`, `connectors` and itself; it never imports `gateway` or `tooling`.
 
 ![DSH App SDK — System Architecture Overview](assets/overview-architecture.svg)
 
@@ -36,6 +36,7 @@ flowchart TD
     subgraph L3["L3: Policy & External Boundary"]
         L3_GW["L3b: src/gateway/** (tenant gateway, HTTP API, OAuth introspection)"]
         L3_GOV["L3a: src/governance/** (audit, budget, cost, quota, memory, org)"]
+        L3_CAP["L3c: src/capabilities/** (native web/notify packs, DSH plugin adoption)"]
     end
 
     subgraph L2["L2: Isolated Domain Pillars (no cross-pillar L2 imports)"]
@@ -55,6 +56,7 @@ flowchart TD
     STUDIO --> L2_ORCH
     STUDIO --> L2_KNOW
     STUDIO --> L2_CONN
+    STUDIO --> L3_CAP
     STUDIO --> L1
     STUDIO --> L0
     E_INDEX --> L3_GW
@@ -69,6 +71,7 @@ flowchart TD
 
     L4 --> L3_GW
     L4 --> L3_GOV
+    L4 --> L3_CAP
     L4 --> L2_ORCH
     L4 --> L2_KNOW
     L4 --> L2_CONN
@@ -87,6 +90,10 @@ flowchart TD
     L3_GOV --> L2_CONN
     L3_GOV --> L1
     L3_GOV --> L0
+
+    L3_CAP --> L2_CONN
+    L3_CAP --> L1
+    L3_CAP --> L0
 
     L2_ORCH --> L1
     L2_ORCH --> L0
@@ -111,21 +118,22 @@ These rules are enforced over `src/**`. The sibling `studio/` package is not sca
 
 ---
 
-## 2. Source Directory Map (180 Modules)
+## 2. Source Directory Map (192 Modules)
 
-Verified against `node scripts/check-layers.mjs --json` (`180` files, `825` internal edges, `0` cycles, `0` violations). Counts below cover core `src/` only and are measured on `main`; rerun the command for the current tree. Studio source lives in `studio/src/` (70 files) and plugin-kit source in `plugin-kit/src/` (4 files), both outside the layer guard.
+Verified against `node scripts/check-layers.mjs --json` (`192` files, `882` internal edges, `0` cycles, `0` violations). Counts below cover core `src/` only and are measured on `main`; rerun the command for the current tree. Studio source lives in `studio/src/` (70 files) and plugin-kit source in `plugin-kit/src/` (4 files), both outside the layer guard.
 
 | Layer / Zone | Directory / Files | Count | Responsibilities |
 | --- | --- | ---: | --- |
-| **Root Entrypoints** | [`src/index.ts`](../src/index.ts), [`src/testing.ts`](../src/testing.ts), [`src/native.ts`](../src/native.ts), [`src/cli.ts`](../src/cli.ts) | 4 | Public package surface (`@yuhangwu97/dsh-app-sdk` with 18 runtime values, `/testing`, `/native`, `./package.json`, and the sibling-only whitelist of 44 `./internal/<path>.js` entries; 60 `exports` entries total) and `dsh-app` CLI entry. Never imported by internal modules. |
+| **Root Entrypoints** | [`src/index.ts`](../src/index.ts), [`src/testing.ts`](../src/testing.ts), [`src/native.ts`](../src/native.ts), [`src/cli.ts`](../src/cli.ts) | 4 | Public package surface (`@yuhangwu97/dsh-app-sdk` with 18 runtime values, `/testing`, `/native`, `/capabilities`, `./package.json`, and the sibling-only whitelist of 44 `./internal/<path>.js` entries; 61 `exports` entries total) and `dsh-app` CLI entry. Never imported by internal modules. |
 | **L0: `contracts`** | [`src/contracts/`](../src/contracts/index.ts): `app.ts`, `client-events.ts`, `errors.ts`, `gateway.ts`, `inbox.ts`, `index.ts`, `knowledge.ts`, `model.ts`, `plugin.ts`, `principal.ts`, `questions.ts`, `resources.ts`, `storage.ts`, `tool.ts`, `trace.ts` | 15 | Pure domain types, `DshError` (`AppError` alias) taxonomy with hints/docs/retry/status defaults, principal identity freezing, storage/knowledge/model/plugin/gateway/inbox interfaces, and `./contracts` barrel. Imports only `contracts`. |
-| **L1: `runtime`** | [`src/runtime/`](../src/runtime/index.ts): 27 top-level modules (`agent.ts`, `runner.ts`, `tool.ts`, `model.ts`, `mcp.ts`, `skills.ts`, `extensions.ts`, `cassette.ts`, `dsh-plugin.ts`, `plugin-loader.ts`, `plugin-source.ts`, `probe.ts`, `structured.ts`, `trace.ts`, `usage.ts`, ...)<br>Adapter ([`src/runtime/dsh-adapter/`](../src/runtime/dsh-adapter/index.ts), 11): `boot.ts`, `bridge.js`, `credentials.ts`, `dependencies.ts`, `index.ts`, `market.ts`, `packages.ts`, `runtime.ts`, `tools.ts`, `versions.ts`, `web.ts` | 38 | DeepSeek Harness child-process execution, loopback credential bridge, strict Zod `tool()` wrapper, model transport, MCP/Skills/DSH plugin loading, extensions, structured output, cassette record/replay, traces, token usage, and `./runtime` barrel. `dsh-adapter/` is the only production directory (plus `src/native.ts`) allowed to import `@deepseek-ai/*`. |
+| **L1: `runtime`** | [`src/runtime/`](../src/runtime/index.ts): 29 top-level modules (`agent.ts`, `runner.ts`, `tool.ts`, `model.ts`, `mcp.ts`, `skills.ts`, `extensions.ts`, `cassette.ts`, `dsh-plugin.ts`, `plugin-loader.ts`, `plugin-source.ts`, `plugin-worker.ts`, `plugin-worker-core.ts`, `probe.ts`, `structured.ts`, `trace.ts`, `usage.ts`, ...)<br>Adapter ([`src/runtime/dsh-adapter/`](../src/runtime/dsh-adapter/index.ts), 11): `boot.ts`, `bridge.js`, `credentials.ts`, `dependencies.ts`, `index.ts`, `market.ts`, `packages.ts`, `runtime.ts`, `tools.ts`, `versions.ts`, `web.ts` | 40 | DeepSeek Harness child-process execution, loopback credential bridge, strict Zod `tool()` wrapper, model transport, MCP/Skills/DSH plugin loading, extensions, structured output, cassette record/replay, traces, token usage, and `./runtime` barrel. `dsh-adapter/` is the only production directory (plus `src/native.ts`) allowed to import `@deepseek-ai/*`. |
 | **L2a: `orchestration`** | [`src/orchestration/`](../src/orchestration/index.ts): `checkpoint.ts`, `dag.ts`, `durable.ts`, `index.ts`, `team.ts`, `tool-approval.ts`, `workflow.ts` | 7 | Fluent workflows (`workflow()` in-process and `workflow({ durable })` durable mode), bounded parallel DAGs (advanced), multi-agent team delegation, single-step approval checkpoints, durable receipt-reconciled workflows, tool-approval policy, and `./orchestration` barrel. |
 | **L2b: `knowledge`** | [`src/knowledge/`](../src/knowledge/index.ts): `answer.ts`, `chunking.ts`, `document-office.ts`, `documents.ts`, `evidence.ts`, `index.ts`, `ingestion.ts`, `retrieval.ts`, `sync-batch.ts`, `sync.ts`<br>Adapters (`src/knowledge/adapters/`, 6): `memory.ts`, `postgres-ha.ts`, `postgres-patroni.ts`, `postgres-schema.ts`, `postgres.ts`, `rag.ts` | 16 | Markdown/Office document parsing, chunking, retrieval, citation-checked Q&A (`askKnowledge`), evidence checks, idempotent sync & batch persistence, `./knowledge` & `./postgres` barrels, plus memory, PostgreSQL/pgvector, and Dify/RAGFlow adapters. |
-| **L2c: `connectors`** | [`src/connectors/`](../src/connectors/index.ts): `base.ts`, `business.ts`, `business-catalog.ts`, `business-http.ts`, `define-connector.ts`, `directory.ts`, `expense.ts`, `features.ts`, `feishu.ts`, `gitea.ts`, `http-plan.ts`, `index.ts`, `mapped.ts`, `openapi.ts`, `order.ts`, `postgres-view.ts`, `receipt-connector.ts` | 17 | Read-only enterprise-system connectors, business operation catalog and receipt connector, OpenAPI/Feishu/Gitea/PostgreSQL-view adapters, and connector directory with scoped access checks. |
+| **L2c: `connectors`** | [`src/connectors/`](../src/connectors/index.ts): `base.ts`, `business.ts`, `business-catalog.ts`, `business-http.ts`, `define-connector.ts`, `directory.ts`, `expense.ts`, `features.ts`, `feishu.ts`, `gitea.ts`, `http-plan.ts`, `index.ts`, `mapped.ts`, `notify.ts`, `openapi.ts`, `order.ts`, `postgres-view.ts`, `receipt-connector.ts`, `web.ts` | 19 | Read-only enterprise-system connectors, business operation catalog and receipt connector, OpenAPI/Feishu/Gitea/PostgreSQL-view adapters, and connector directory with scoped access checks. |
+| **L3c: `capabilities`** | [`src/capabilities/`](../src/capabilities/index.ts): `cli.ts`, `dsh-plugin.ts`, `index.ts`, `policy.ts`, `registry.ts`, `types.ts`, `version.ts`, `web-provider.ts` | 8 | Thin capability layer: contracts/policy (`dsh.capabilities.json`), runtime/router (`createCapabilityRuntime`), native read-only `web` provider, warm DSH plugin adoption provider (`dshPluginProvider`/`createPluginWorker`), `dsh-app capabilities` CLI (`list|tools|call|enable|disable`). Imports `contracts`/`runtime`/`connectors`/`capabilities` only; never `gateway`/`tooling`. |
 | **L3a: `governance`** | [`src/governance/`](../src/governance/index.ts): `audit.ts`, `budget.ts`, `cost.ts`, `governance.ts`, `index.ts`, `memory.ts`, `model-observation-journal.ts`, `office-identity.ts`, `organization.ts`, `otel.ts`, `postgres-bill-schema.ts`, `postgres-model-cost.ts`, `postgres-model-schema.ts`, `postgres-settlement.ts`, `quota.ts`, `resources.ts`, `usage-monitor.ts` | 17 | Append-only audit journal, tenant quotas, cost estimation, spend budgets, usage threshold monitoring, organization grant policies, knowledge governance, model cost ledgers and settlement, versioned conversation memory, office identity, OpenTelemetry/Prometheus observability, and `./governance` barrel. |
 | **L3b: `gateway`** | [`src/gateway/`](../src/gateway/index.ts): app factory (`app.ts`, `app-core.ts`, `app-events.ts`, `composed.ts`, `presets.ts`), HTTP/SSE (`http.ts`, `stream.ts`), tenant gateway and introspection, conversations/inbox/tasks (`conversations.ts`, `office-inbox.ts`, `production-tasks.ts`), browser adapters (`client.ts`, `react.ts`, `vue.ts`, `vercel.ts`), production helpers, `index.ts`, `app-entry.ts` | 36 | Unified async app factory (`createApp` → `DshApp`), multi-tenant runtime boundary (`createTenantGateway`), strict HTTP/SSE gateway (`createHttpHandler`) with `/healthz`, `/readyz`, `/metrics`, OAuth2 token introspection, conversation/inbox/task services, browser client adapters, and `./gateway` / `./app` barrels. |
-| **L4: `tooling`** | [`src/tooling/`](../src/tooling/index.ts): 15 top-level modules (`cli.ts`, `index.ts`, `migrate.ts`, `migrate-map.ts`, `ecosystem.ts`, `extensions-file.ts`, `mcp-add.ts`, `pilots.ts`, `templates.ts`, `debug.ts`, `debug-ui.ts`, `openapi.ts`, `openapi-ui.ts`, `business-openapi.ts`, `test.ts`)<br>`plugins/` (15): catalog, search, install, call, batch, market, scaffold, verification/report engine (`verify.ts`) | 30 | `dsh-app` CLI, migration codemod, ecosystem commands (`add plugin`, `add skill`, `add mcp`), test-runner discovery (`dsh-app test`), starter templates, DSH plugin marketplace/installer, plugin verification/report helpers (`verifyPluginManifest`, `pluginReport`, `pluginReportMarkdown`, ... shared with `dsh-plugin`), pilots, local debugger, and `./tooling` barrel. Console and enterprise verification moved to the sibling Studio package in `0.12.0`. |
+| **L4: `tooling`** | [`src/tooling/`](../src/tooling/index.ts): 15 top-level modules (`cli.ts`, `index.ts`, `migrate.ts`, `migrate-map.ts`, `ecosystem.ts`, `extensions-file.ts`, `mcp-add.ts`, `pilots.ts`, `templates.ts`, `debug.ts`, `debug-ui.ts`, `openapi.ts`, `openapi-ui.ts`, `business-openapi.ts`, `test.ts`)<br>`plugins/` (15): catalog, search, install, call, batch, market, scaffold, verification/report engine (`verify.ts`) | 30 | `dsh-app` CLI (including `capabilities`, implemented in `src/capabilities/cli.ts`), migration codemod, ecosystem commands (`add plugin`, `add skill`, `add mcp`), test-runner discovery (`dsh-app test`), starter templates, DSH plugin marketplace/installer, plugin verification/report helpers (`verifyPluginManifest`, `pluginReport`, `pluginReportMarkdown`, ... shared with `dsh-plugin`), pilots, local debugger, and `./tooling` barrel. Console and enterprise verification moved to the sibling Studio package in `0.12.0`. |
 
 ### Studio package boundary
 
@@ -249,12 +257,12 @@ Make state transitions atomic and make recovery explicit rather than automatic:
 - **References:** [`scripts/check-layers.mjs`](../scripts/check-layers.mjs), [`test/layers.test.mjs`](../test/layers.test.mjs), [`.github/workflows/sdk.yml`](../.github/workflows/sdk.yml)
 
 #### Context
-As an SDK grows to ~180 core modules spanning runtime bridges, RAG pipelines, connectors, governance, HTTP gateways, and CLI tooling—with Studio split into the sibling `studio/` package—undocumented conventions drift rapidly. Flat `src/` layouts accumulate hidden cross-pillar coupling and circular imports that break tree-shaking, complicate security audits, and prevent clean modular subpath exports.
+As an SDK grows to ~190 core modules spanning runtime bridges, RAG pipelines, connectors, governance, capabilities, HTTP gateways, and CLI tooling—with Studio split into the sibling `studio/` package—undocumented conventions drift rapidly. Flat `src/` layouts accumulate hidden cross-pillar coupling and circular imports that break tree-shaking, complicate security audits, and prevent clean modular subpath exports.
 
 #### Decision
 Enforce the 5-layer dependency matrix mechanically with a zero-dependency static verifier (`scripts/check-layers.mjs`) run as a mandatory CI gate (`npm run check:layers`):
 1. Uses a custom zero-dependency TypeScript/ESM lexer and import parser (no third-party AST dependencies) to extract static `import`, `export ... from`, dynamic `import()`, `import('...').Type`, and CommonJS `require()` / `createRequire(...)()` / `import = require()` edges, including template/computed, string-concatenation, conditional and const-resolved specifiers. Unresolved dynamic specifiers fail with reason `dynamic` unless the file is in the allowlist (`runtime/dsh-adapter/**`, `tooling/debug.ts`).
-2. Classifies every file under `src/` into one of the 8 layer directories or 4 allowed root entrypoints; rejects unclassified or loose root files and unresolved relative imports.
+2. Classifies every file under `src/` into one of the 9 layer directories or 4 allowed root entrypoints; rejects unclassified or loose root files and unresolved relative imports.
 3. Fails with exit code `1` on any upward layer violation, cross-pillar `L2` import, `governance -> gateway` edge, intra-layer/forbidden edge (`runner-isolation`, `knowledge-sync-no-adapters`, `root-entry-no-tooling-or-postgres`), prohibited `@deepseek-ai/*` bare import (`deepseek-ai-import-boundary`), unresolved dynamic specifier outside the allowlist, or circular dependency (both runtime cycles and `import type` cycles).
 4. Verified itself by unit tests in [`test/layers.test.mjs`](../test/layers.test.mjs) and executed before `npm test` on every PR in [`.github/workflows/sdk.yml`](../.github/workflows/sdk.yml).
 
@@ -266,16 +274,16 @@ Enforce the 5-layer dependency matrix mechanically with a zero-dependency static
 
 ## 中文架构概览
 
-DSH App SDK 将核心 `src/` 中的全部 180 个源码模块划分为 **5 层严格单向依赖架构**（`L0`–`L4`）与 **4 个根入口文件**，并通过零依赖静态守卫 [`scripts/check-layers.mjs`](../scripts/check-layers.mjs)（`npm run check:layers`）在 CI 中强制保障 **825 条内部导入、0 跨层违规、0 运行时循环依赖、0 类型循环依赖**；守卫同时分析 CommonJS `require()`、`createRequire(...)()`、`import = require()` 与模板/计算、字符串拼接、条件及 `const` 解析出的动态说明符，无法解析的动态说明符除 `runtime/dsh-adapter/**` 与 `tooling/debug.ts` 白名单外以 `dynamic` 原因失败。自 0.12.0 起 Studio 位于同仓库的兄弟包 `studio/`（`@yuhangwu97/dsh-app-studio`，70 个源文件），不在该守卫扫描范围内，仅通过 `@yuhangwu97/dsh-app-sdk/internal/**` 单向依赖核心；插件作者/CI 包 `plugin-kit/`（`@yuhangwu97/dsh-app-plugin-kit`，4 个源文件）同样在守卫之外，只通过核心公开入口与 `/tooling` 的插件校验/报告辅助函数依赖核心：
+DSH App SDK 将核心 `src/` 中的全部 192 个源码模块划分为 **5 层严格单向依赖架构**（`L0`–`L4`，其中 L3 含 `capabilities` 子层 L3c）与 **4 个根入口文件**，并通过零依赖静态守卫 [`scripts/check-layers.mjs`](../scripts/check-layers.mjs)（`npm run check:layers`）在 CI 中强制保障 **882 条内部导入、0 跨层违规、0 运行时循环依赖、0 类型循环依赖**；守卫同时分析 CommonJS `require()`、`createRequire(...)()`、`import = require()` 与模板/计算、字符串拼接、条件及 `const` 解析出的动态说明符，无法解析的动态说明符除 `runtime/dsh-adapter/**` 与 `tooling/debug.ts` 白名单外以 `dynamic` 原因失败。自 0.12.0 起 Studio 位于同仓库的兄弟包 `studio/`（`@yuhangwu97/dsh-app-studio`，70 个源文件），不在该守卫扫描范围内，仅通过 `@yuhangwu97/dsh-app-sdk/internal/**` 单向依赖核心；插件作者/CI 包 `plugin-kit/`（`@yuhangwu97/dsh-app-plugin-kit`，4 个源文件）同样在守卫之外，只通过核心公开入口与 `/tooling` 的插件校验/报告辅助函数依赖核心：
 
 1. **五层分层契约：**
    - **L0 `src/contracts/**`（15 文件）：** 纯类型契约、`DshError`（`AppError` 为别名）统一错误码与默认提示/文档/重试/状态、主体身份与存储/网关接口，仅依赖自身。
-   - **L1 `src/runtime/**`（38 文件，含 `dsh-adapter/` 11 文件与 `cassette.ts`）：** DSH 子进程运行器、本地回环凭据桥接、严格 Zod `tool()` 边界、模型适配、MCP/Skills/插件加载、离线 cassette 录制/回放与 trace/usage 统计。`src/runtime/dsh-adapter/`（以及 `src/native.ts`）是唯一允许导入 `@deepseek-ai/*` 的目录。
-   - **L2 并行领域支柱（互不交叉导入）：** `orchestration`（7 文件：`workflow()` 流式构建器与 `workflow({ durable })` 持久化模式、DAG、Team、审批、持久化流程）、`knowledge`（16 文件：文档解析、检索、引用校验问答、批次同步及 Memory/PostgreSQL/RAG 适配器）、`connectors`（17 文件：连接器目录与 OpenAPI/飞书/Gitea/PostgreSQL 视图只读连接器）。
-   - **L3 治理与网关边界：** `governance`（17 文件：审计、配额、成本、预算、组织授权、会话记忆、模型成本账本、OTel/Prometheus 可观测性；**严禁**导入 `gateway`）与 `gateway`（36 文件：统一异步 `createApp`、多租户网关、HTTP/SSE 网关、会话/待办/任务服务、OAuth 自省与浏览器适配；单向依赖 `governance`）。
+   - **L1 `src/runtime/**`（40 文件，含 `dsh-adapter/` 11 文件、`plugin-worker.ts`/`plugin-worker-core.ts` 与 `cassette.ts`）：** DSH 子进程运行器、本地回环凭据桥接、严格 Zod `tool()` 边界、模型适配、MCP/Skills/插件加载、温热 DSH 插件 worker（`createPluginWorker`）、离线 cassette 录制/回放与 trace/usage 统计。`src/runtime/dsh-adapter/`（以及 `src/native.ts`）是唯一允许导入 `@deepseek-ai/*` 的目录。
+   - **L2 并行领域支柱（互不交叉导入）：** `orchestration`（7 文件：`workflow()` 流式构建器与 `workflow({ durable })` 持久化模式、DAG、Team、审批、持久化流程）、`knowledge`（16 文件：文档解析、检索、引用校验问答、批次同步及 Memory/PostgreSQL/RAG 适配器）、`connectors`（19 文件：连接器目录与 OpenAPI/飞书/Gitea/PostgreSQL 视图只读连接器、原生 `web`/`notify` 能力包）。
+   - **L3 治理与网关边界：** `governance`（17 文件：审计、配额、成本、预算、组织授权、会话记忆、模型成本账本、OTel/Prometheus 可观测性；**严禁**导入 `gateway`）、`gateway`（36 文件：统一异步 `createApp`、多租户网关、HTTP/SSE 网关、会话/待办/任务服务、OAuth 自省与浏览器适配；单向依赖 `governance`）与能力层 `capabilities`（8 文件，L3c：`dsh.capabilities.json` 策略、`createCapabilityRuntime`、原生只读 `web` provider、温热 DSH 插件接入 provider、`dsh-app capabilities` CLI；仅依赖 `contracts`/`runtime`/`connectors`/自身，不导入 `gateway`/`tooling`）。
    - **L4 `src/tooling/**`（30 文件）：** `dsh-app` CLI、迁移 codemod、生态命令（`add plugin|skill|mcp`）、`dsh-app test` 发现逻辑、脚手架模板、插件市场、插件校验/报告辅助函数（`plugins/verify.ts`，与 `dsh-plugin` 共用）、试点与本地调试器。控制台（`console/**`）与企业验收（`enterprise/**`）已于 0.12.0 迁至兄弟包 `studio/`（`@yuhangwu97/dsh-app-studio`）。
    - **4 个根入口：** `src/index.ts`、`src/testing.ts`、`src/native.ts`、`src/cli.ts`（禁止被任何内部模块反向导入）。
-   - **包入口：** `package.json` 共 60 个 `exports` 条目 = 根入口 + 14 个核心子路径 + `./package.json` + 44 个显式的 `./internal/<path>.js` 白名单（仅 Studio 编译产物使用，非公开 API；不再暴露 `./internal/*` 通配符）。
+   - **包入口：** `package.json` 共 61 个 `exports` 条目 = 根入口 + 15 个核心子路径（含 `/capabilities`）+ `./package.json` + 44 个显式的 `./internal/<path>.js` 白名单（仅 Studio 编译产物使用，非公开 API；不再暴露 `./internal/*` 通配符）。
 2. **五大核心工程决策（ADR）：**
    - **ADR-001 宿主-子进程回环桥接与三语言进程内对等：** 真实模型 API Key、数据库连接池、会话与业务工具执行留在宿主进程；子进程仅持单次随机回环令牌，且自动禁用 DSH 内置 shell/文件系统工具并校验首轮工具清单。该安全模型与工具/知识/持久化审批契约现已在 TypeScript、纯标准库 Go（`clients/go/`，`StartDSHBridge`）与纯标准库 Python（`clients/python/`，`DSHBridgeServer`）三语言进程内模式下对等实现，同时完整保留统一 HTTP/SSE 网关模式。
    - **ADR-002 全链路多点 TOCTOU 重验与引用重载：** 在准入、配额、模型调用、工具执行、记忆落盘、审计提交及答案校验前后持续复核身份与操作权限；问答输出前通过 `reload` + `assertSources` 对模型见过的所有段落（含未引用段落）逐一校验版本与正文。

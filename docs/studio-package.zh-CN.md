@@ -89,7 +89,7 @@ import { postgresKnowledge } from '@yuhangwu97/dsh-app-sdk/postgres'
 
 ### 包子路径与内部桥接
 
-- 核心 `@yuhangwu97/dsh-app-sdk` 保留文档中的子路径（`/app`、`/client`、`/runtime`、`/gateway`、`/tooling`、`/postgres` 等），还导出 `./package.json` 与一份**显式的 44 个 `./internal/<path>.js` 白名单**（`exports` 共 60 个条目：根入口 + 14 个子路径 + `./package.json` + 44 个 internal 条目），供 Studio 编译后的导入使用。没有 `./internal/*` 通配符：只有列出的路径能解析。**内部桥接不是公开 API，可能随时变化。** 应用代码不得导入 `@yuhangwu97/dsh-app-sdk/internal/...`；Studio 新增内部导入时，必须把对应路径加入根 `package.json` 白名单。
+- 核心 `@yuhangwu97/dsh-app-sdk` 保留文档中的子路径（`/app`、`/client`、`/runtime`、`/gateway`、`/tooling`、`/postgres`、`/capabilities` 等），还导出 `./package.json` 与一份**显式的 44 个 `./internal/<path>.js` 白名单**（`exports` 共 61 个条目：根入口 + 15 个子路径 + `./package.json` + 44 个 internal 条目），供 Studio 编译后的导入使用。Studio 的只读 **Capabilities** 管理页与通知测试端点使用公开的 `/capabilities` 子路径（见[能力层](capabilities.zh-CN.md)）。没有 `./internal/*` 通配符：只有列出的路径能解析。**内部桥接不是公开 API，可能随时变化。** 应用代码不得导入 `@yuhangwu97/dsh-app-sdk/internal/...`；Studio 新增内部导入时，必须把对应路径加入根 `package.json` 白名单。
 - Studio 只导出包根（`.` → `dist/index.js`）与 `./package.json`。应用需要的一切都从 `@yuhangwu97/dsh-app-studio` 导出。
 - Studio 依赖 `@yuhangwu97/dsh-app-sdk@0.12.0`；核心 SDK 运行时不依赖 Studio（只有 CLI 会为上述命令动态加载 Studio，根开发工作区会链接 `studio/`）。
 

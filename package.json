@@ -84,6 +84,10 @@
       "types": "./dist/tooling/index.d.ts",
       "import": "./dist/tooling/index.js"
     },
+    "./capabilities": {
+      "types": "./dist/capabilities/index.d.ts",
+      "import": "./dist/capabilities/index.js"
+    },
     "./internal/connectors/base.js": {
       "types": "./dist/connectors/base.d.ts",
       "import": "./dist/connectors/base.js"

@@ -17,6 +17,7 @@ import { createEnterpriseConsole, type EnterpriseConsole } from './console.js'
 import { memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk/internal/orchestration/checkpoint.js'
 import { createPublishedAppHandler } from './published.js'
 import { readRequestBody } from './request-body.js'
+import { capabilityAppScope, createCapabilitiesService, type CapabilitiesOptions } from './capabilities.js'
 import { markdownKnowledge } from '@yuhangwu97/dsh-app-sdk/internal/knowledge/adapters/memory.js'
 import { createKnowledgeRegistry } from '@yuhangwu97/dsh-app-sdk/internal/governance/resources.js'
 import type { Passage } from '@yuhangwu97/dsh-app-sdk/internal/contracts/knowledge.js'
@@ -42,6 +43,8 @@ export interface ConsoleHttpOptions extends ConsoleSlot {
   origin: string
   /** Optional dedicated service for employee app pages and API requests. */
   publishOrigin?: string
+  /** Optional read-only capabilities panel and notification test settings. */
+  capabilities?: CapabilitiesOptions
 }
 
 export interface MultiTenantConsoleHttpOptions extends Omit<ConsoleHttpOptions, keyof ConsoleSlot> {
@@ -162,11 +165,12 @@ function assetUrl(entry: string) {
 }
 
 function handler(
-  { authenticate, origin, publishOrigin }: Omit<ConsoleHttpOptions, 'console'>,
+  { authenticate, origin, publishOrigin, capabilities: capabilitiesOptions }: Omit<ConsoleHttpOptions, 'console'>,
   consoles: ReadonlyMap<string, ConsoleSlot & { name?: string }>,
   demo = false,
 ): RequestListener {
   if (typeof authenticate !== 'function') throw new AppError('INVALID_INPUT')
+  const capabilityService = createCapabilitiesService(capabilitiesOptions)
   let host: string
   try {
     const url = new URL(origin)
@@ -215,13 +219,18 @@ function handler(
         return
       }
       if (req.url === '/api/info' && req.method === 'GET') return reply(200, { demo })
+      const queryIndex = (req.url ?? '').indexOf('?')
+      const requestPath = queryIndex === -1 ? (req.url ?? '') : req.url!.slice(0, queryIndex)
+      const capabilitiesGet = requestPath === '/api/capabilities' && req.method === 'GET'
+      const notificationsGet = requestPath === '/api/capabilities/notifications' && req.method === 'GET'
+      const notificationTest = requestPath === '/api/capabilities/notifications/test' && req.method === 'POST'
       const write = req.url === '/api/action' && req.method === 'POST'
       const run = req.url === '/api/studio/run' && req.method === 'POST'
       const inspect = req.url === '/api/library/inspect' && req.method === 'POST'
       const offers = req.url === '/api/templates/offers' && req.method === 'POST'
       const keys = req.url === '/api/keys' && req.method === 'POST'
       const models = req.url === '/api/models' && req.method === 'POST'
-      if ((models || evaluations) && req.headers.origin !== origin) return reply(403, { code: 'DENIED' })
+      if ((models || evaluations || notificationTest) && req.headers.origin !== origin) return reply(403, { code: 'DENIED' })
       const schedule = req.url === '/api/schedules' && req.method === 'POST'
       const fileImport = req.url === '/api/library/import' && req.method === 'POST'
       const queue = req.url === '/api/queue' && req.method === 'POST'
@@ -230,14 +239,14 @@ function handler(
       const document = req.url === '/api/connector-document' && req.method === 'POST'
       const design = management || document || (req.url === '/api/connector-design' && req.method === 'POST')
       const budget = req.url === '/api/budget' && req.method === 'POST'
-      if (!design && !budget && !metrics && !queue && !fileImport && !schedule && !keys && !write && !run && !inspect && !offers && !models && !evaluations && !(req.url === '/api/state' && req.method === 'GET'))
+      if (!design && !budget && !metrics && !queue && !fileImport && !schedule && !keys && !write && !run && !inspect && !offers && !models && !evaluations && !capabilitiesGet && !notificationsGet && !notificationTest && !(req.url === '/api/state' && req.method === 'GET'))
         return reply(404, { code: 'NOT_FOUND' })
       const authHeaders = req.headersDistinct.authorization
       const token = authHeaders?.length === 1
         ? authHeaders[0].match(/^Bearer ([a-zA-Z0-9._~+/-]{1,8192}=*)$/i)?.[1]
         : undefined
       if (!token || token.startsWith(keyPrefix)) return reply(401, { code: 'DENIED' })
-      const deadline = AbortSignal.timeout(evaluations ? 125000 : write ? 190000 : schedule || inspect || fileImport || document ? 65000 : 15000)
+      const deadline = AbortSignal.timeout(evaluations ? 125000 : write ? 190000 : schedule || inspect || fileImport || document ? 65000 : notificationTest ? 25000 : 15000)
       const controller = new AbortController()
       let signal = AbortSignal.any([deadline, controller.signal])
       res.on('close', () => controller.abort())
@@ -254,9 +263,9 @@ function handler(
       const binding = consoles.get(who.tenant)
       if (!binding) throw new AppError('DENIED')
       const { console: admin, name: tenantName } = binding
-      if (design || write || run || budget || metrics || queue || fileImport || inspect || offers || keys || schedule || models || evaluations) {
+      if (design || write || run || budget || metrics || queue || fileImport || inspect || offers || keys || schedule || models || evaluations || notificationTest) {
         const expected = req.headersDistinct['x-console-tenant']
-        const required = design || budget || fileImport || metrics || queue || schedule || keys || models || evaluations || (tenantName !== undefined && !(demo && !publishOrigin && who.tenant === 'demo'))
+        const required = design || budget || fileImport || metrics || queue || schedule || keys || models || evaluations || notificationTest || (tenantName !== undefined && !(demo && !publishOrigin && who.tenant === 'demo'))
         if (expected ? expected.length !== 1 || expected[0] !== who.tenant : required)
           throw new AppError('DENIED')
       }
@@ -264,6 +273,41 @@ function handler(
         const next = await auth()
         if (!next || next.tenant !== who.tenant || next.user !== who.user)
           throw new AppError('DENIED')
+      }
+      if (capabilitiesGet || notificationsGet || notificationTest) {
+        const snapshot = await admin.view(who)
+        if (snapshot.role !== 'admin') throw new AppError('DENIED')
+        if (capabilitiesGet) {
+          let app: string | undefined
+          const rawQuery = queryIndex === -1 ? '' : req.url!.slice(queryIndex + 1)
+          const params = new URLSearchParams(rawQuery)
+          for (const key of params.keys()) {
+            if (key !== 'app') throw new AppError('INVALID_INPUT')
+          }
+          if (params.getAll('app').length > 1) throw new AppError('INVALID_INPUT')
+          const rawApp = params.get('app')
+          if (rawApp !== null) app = capabilityAppScope(rawApp)
+          const result = await capabilityService.view(who, app)
+          await guard()
+          return reply(200, result)
+        }
+        if (notificationsGet) {
+          if (queryIndex !== -1) throw new AppError('INVALID_INPUT')
+          await guard()
+          return reply(200, capabilityService.notifications(who.tenant))
+        }
+        if (queryIndex !== -1) throw new AppError('INVALID_INPUT')
+        const input = await body(req, 4096, signal)
+        if (!input || typeof input !== 'object' || Array.isArray(input) ||
+            Object.keys(input).some((key) => key !== 'app'))
+          throw new AppError('INVALID_INPUT')
+        let app: string | undefined
+        if ((input as { app?: unknown }).app !== undefined)
+          app = capabilityAppScope((input as { app?: unknown }).app)
+        await guard()
+        const result = await capabilityService.sendTestNotification(who, app, signal)
+        await guard()
+        return reply(200, result)
       }
       if (budget || design) {
         const snapshot = await admin.view(who)

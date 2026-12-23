@@ -126,6 +126,7 @@ export const groups = [
     ['插件与工具', 'Plugins & tools'],
     [
       ['ecosystem', '复用 DSH 生态方案', 'DSH ecosystem patterns'],
+      ['capabilities', '能力层（web、通知与插件接入）', 'Capability layer (web, notify, plugins)'],
       ['community', '社区插件接入', 'Community plugins'],
       ['plugin-catalog', '内置插件', 'Bundled plugins'],
       ['plugin-compatibility', '兼容性测试', 'Compatibility'],
@@ -306,7 +307,7 @@ const localizedDocs = new Set([
   ...studioPages.map(([id]) => id),
   'quickstart', 'workspace', 'service', 'node-api', 'enterprise-guide',
   'community', 'workflow', 'checkpoint', 'plugin-compatibility', 'ecosystem',
-  'errors', 'testing', 'plugin-kit', 'studio-package', 'agent-guide',
+  'errors', 'testing', 'plugin-kit', 'studio-package', 'agent-guide', 'capabilities',
 ])
 export function sourceFor([id, , , src], lang) {
   if (src) return src

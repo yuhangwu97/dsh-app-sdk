@@ -1,0 +1,403 @@
+/**
+ * Read-only Studio capabilities and notification helpers.
+ *
+ * Consumes the public core `@yuhangwu97/dsh-app-sdk/capabilities` subpath to list
+ * native web tools and installed DSH plugin tools under the local capability
+ * policy, and to send bounded test notifications through environment-configured
+ * channels. Responses never include filesystem paths, outbound URLs or secrets.
+ */
+import { existsSync, statSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import {
+  NOTIFY_ENV_NAMES,
+  createCapabilityRuntime,
+  createNotifier,
+  isCapabilityAllowed,
+  notificationEvents,
+  readCapabilityPolicy,
+  type CapabilityDescriptor,
+  type CapabilityHealth,
+  type CapabilityPolicy,
+  type CapabilityTool,
+  type NotifyChannelConfig,
+  type NotifyChannelKind,
+} from '@yuhangwu97/dsh-app-sdk/capabilities'
+import { AppError } from '@yuhangwu97/dsh-app-sdk/internal/contracts/errors.js'
+import type { Principal } from '@yuhangwu97/dsh-app-sdk/internal/contracts/principal.js'
+
+const POLICY_FILE = 'dsh.capabilities.json'
+const MANIFEST_FILE = 'plugins.json'
+const RECENT_LIMIT = 20
+const MAX_PROVIDERS = 50
+const MAX_TOOLS = 200
+const MAX_BLOCKED = 100
+const MAX_DESCRIPTION_CHARS = 300
+const MAX_DETAIL_CHARS = 200
+const MAX_REASON_CHARS = 120
+const MAX_NAME_CHARS = 64
+const MAX_ERROR_CHARS = 64
+const DEFAULT_CACHE_TTL_MS = 30_000
+const DEFAULT_NOTIFY_TIMEOUT_MS = 8_000
+/** Policy-scope name rule from the capability layer (non-control characters, 1..128). */
+const APP_NAME = /^[^\u0000-\u001f]{1,128}$/
+
+export interface CapabilitiesOptions {
+  /** Directory holding plugins.json and dsh.capabilities.json. Defaults to process.cwd(). */
+  root?: string
+  /** Allow loopback/private notification targets (tests and self-hosted only; default false). */
+  allowPrivateNotify?: boolean
+  /** Provider inventory cache lifetime in milliseconds. Defaults to 30000. */
+  providerCacheTtlMs?: number
+  /** Notification timeout per attempt in milliseconds (1..60000). Defaults to 8000. */
+  notifyTimeoutMs?: number
+  /** Environment used for notification channels. Defaults to process.env. */
+  env?: Readonly<Record<string, string | undefined>>
+}
+
+export interface CapabilityHealthView {
+  state: CapabilityHealth['state']
+  code?: string
+  detail?: string
+}
+
+export interface CapabilityToolView {
+  name: string
+  provider: string
+  source: string
+  readOnly: boolean
+  allowed: boolean
+  description: string
+  origin?: string
+}
+
+export interface CapabilityProviderView {
+  id: string
+  source: string
+  version: string
+  health: CapabilityHealthView
+  blocked: { name: string; reason: string }[]
+  tools: CapabilityToolView[]
+}
+
+export interface CapabilitiesView {
+  ok: true
+  tenant: string
+  app: string | null
+  manifest: { file: string; present: boolean }
+  policy: { file: string; present: boolean; version: number }
+  providers: CapabilityProviderView[]
+  tools: CapabilityToolView[]
+  counts: { providers: number; tools: number; allowed: number; blocked: number }
+  truncated: boolean
+}
+
+export interface NotificationChannelView {
+  kind: NotifyChannelKind
+  name: string
+}
+
+export interface NotificationSendResultView {
+  channel: string
+  kind: NotifyChannelKind
+  ok: boolean
+  status?: number
+  error?: string
+  attempts: number
+}
+
+export interface NotificationSendView {
+  ok: boolean
+  id: string
+  type: 'system'
+  at: string
+  app?: string
+  results: NotificationSendResultView[]
+}
+
+export interface NotificationsView {
+  ok: true
+  tenant: string
+  configured: boolean
+  channels: NotificationChannelView[]
+  env: typeof NOTIFY_ENV_NAMES
+  retention: number
+  recent: NotificationSendView[]
+}
+
+export interface CapabilitiesService {
+  /** Read-only provider/tool inventory and tenant/app policy allow state. */
+  view(principal: Principal, app?: string): Promise<CapabilitiesView>
+  /** Configured channel labels only plus bounded recent in-memory send results for one tenant. */
+  notifications(tenant: string): NotificationsView
+  /** Send one bounded system test event through environment-configured channels. */
+  sendTestNotification(principal: Principal, app?: string, signal?: AbortSignal): Promise<NotificationSendView>
+}
+
+function clampText(value: unknown, limit: number): string {
+  if (typeof value !== 'string') return ''
+  return value.length > limit ? value.slice(0, limit) : value
+}
+
+function healthView(health: CapabilityHealth): CapabilityHealthView {
+  return {
+    state: health.state,
+    ...(typeof health.code === 'string' && health.code
+      ? { code: clampText(health.code, MAX_ERROR_CHARS) } : {}),
+    ...(typeof health.detail === 'string' && health.detail
+      ? { detail: clampText(health.detail, MAX_DETAIL_CHARS) } : {}),
+  }
+}
+
+/** Validate an optional app scope name using the same rule as the capability policy. */
+export function capabilityAppScope(value: unknown): string | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== 'string' || !APP_NAME.test(value) || !value.trim())
+    throw new AppError('INVALID_INPUT')
+  return value
+}
+
+export function createCapabilitiesService(options: CapabilitiesOptions = {}): CapabilitiesService {
+  const root = resolve(options.root ?? process.cwd())
+  const manifestPath = join(root, MANIFEST_FILE)
+  const policyPath = join(root, POLICY_FILE)
+  const env = options.env ?? process.env
+  const cacheTtlMs = options.providerCacheTtlMs ?? DEFAULT_CACHE_TTL_MS
+  const allowPrivateNotify = options.allowPrivateNotify === true
+  const notifyTimeoutMs = options.notifyTimeoutMs ?? DEFAULT_NOTIFY_TIMEOUT_MS
+  const recentByTenant = new Map<string, NotificationSendView[]>()
+  let cached: { key: string; at: number; providers: CapabilityDescriptor[] } | undefined
+
+  const manifestSignature = () => {
+    try {
+      const info = statSync(manifestPath)
+      return `${info.size}:${info.mtimeMs}`
+    } catch {
+      return 'unreadable'
+    }
+  }
+
+  const loadProviders = async (): Promise<CapabilityDescriptor[]> => {
+    const present = existsSync(manifestPath)
+    const key = present ? manifestSignature() : 'missing'
+    const now = Date.now()
+    if (cached && cached.key === key && now - cached.at < cacheTtlMs) return cached.providers
+    let descriptors: CapabilityDescriptor[] = []
+    let runtime: Awaited<ReturnType<typeof createCapabilityRuntime>> | undefined
+    try {
+      runtime = await createCapabilityRuntime({
+        web: {},
+        plugins: present ? manifestPath : false,
+      })
+      descriptors = [...await runtime.list()]
+    } catch {
+      // A broken or unavailable plugin manifest must not hide the native web pack.
+      try {
+        const fallback = await createCapabilityRuntime({ web: {}, plugins: false })
+        try {
+          descriptors = [...await fallback.list()]
+        } finally {
+          await fallback.close().catch(() => {})
+        }
+      } catch {
+        descriptors = []
+      }
+      if (present) {
+        descriptors = [...descriptors, {
+          id: 'dsh-plugins',
+          source: 'dsh-plugin',
+          version: 'unavailable',
+          tools: [],
+          blocked: [],
+          health: { state: 'unavailable', code: 'DSH_UNAVAILABLE', detail: 'DSH runtime or plugin manifest unavailable' },
+        }]
+      }
+    } finally {
+      if (runtime) await runtime.close().catch(() => {})
+    }
+    cached = { key, at: Date.now(), providers: descriptors }
+    return descriptors
+  }
+
+  const view = async (principal: Principal, app?: string): Promise<CapabilitiesView> => {
+    const policyPresent = existsSync(policyPath)
+    let policy: CapabilityPolicy
+    if (policyPresent) {
+      try {
+        policy = await readCapabilityPolicy(policyPath)
+      } catch (error) {
+        if (error instanceof AppError) throw error
+        throw new AppError('INVALID_INPUT')
+      }
+    } else {
+      policy = { version: 1 }
+    }
+    const descriptors = await loadProviders()
+    const providers: CapabilityProviderView[] = []
+    const tools: CapabilityToolView[] = []
+    let blocked = 0
+    let truncated = false
+    for (const descriptor of descriptors) {
+      if (providers.length >= MAX_PROVIDERS) {
+        truncated = true
+        break
+      }
+      const providerTools: CapabilityTool[] = []
+      for (const tool of descriptor.tools) {
+        if (tools.length >= MAX_TOOLS) {
+          truncated = true
+          break
+        }
+        providerTools.push(tool)
+      }
+      const providerBlocked = descriptor.blocked.slice(0, Math.max(0, MAX_BLOCKED - blocked))
+      if (descriptor.blocked.length > providerBlocked.length) truncated = true
+      blocked += providerBlocked.length
+      const toolViews = providerTools.map((tool) => {
+        const allowed = isCapabilityAllowed(
+          policy,
+          { name: tool.name, source: descriptor.source, readOnly: tool.readOnly === true },
+          principal,
+          app,
+        )
+        const entry: CapabilityToolView = {
+          name: clampText(tool.name, MAX_NAME_CHARS),
+          provider: clampText(descriptor.id, MAX_NAME_CHARS),
+          source: descriptor.source,
+          readOnly: tool.readOnly === true,
+          allowed,
+          description: clampText(tool.description, MAX_DESCRIPTION_CHARS),
+          ...(typeof tool.origin === 'string' && tool.origin
+            ? { origin: clampText(tool.origin, MAX_NAME_CHARS) } : {}),
+        }
+        tools.push(entry)
+        return entry
+      })
+      providers.push({
+        id: clampText(descriptor.id, MAX_NAME_CHARS),
+        source: descriptor.source,
+        version: clampText(descriptor.version, MAX_NAME_CHARS),
+        health: healthView(descriptor.health),
+        blocked: providerBlocked.map((item) => ({
+          name: clampText(item.name, MAX_NAME_CHARS),
+          reason: clampText(item.reason, MAX_REASON_CHARS),
+        })),
+        tools: toolViews,
+      })
+    }
+    return {
+      ok: true,
+      tenant: principal.tenant,
+      app: app ?? null,
+      manifest: { file: MANIFEST_FILE, present: existsSync(manifestPath) },
+      policy: { file: POLICY_FILE, present: policyPresent, version: policy.version },
+      providers,
+      tools,
+      counts: {
+        providers: providers.length,
+        tools: tools.length,
+        allowed: tools.filter((tool) => tool.allowed).length,
+        blocked,
+      },
+      truncated,
+    }
+  }
+
+  const channelConfigs = (): { configs: NotifyChannelConfig[]; labels: NotificationChannelView[] } => {
+    const configs: NotifyChannelConfig[] = []
+    const labels: NotificationChannelView[] = []
+    const webhookUrl = env[NOTIFY_ENV_NAMES.webhookUrl]
+    if (typeof webhookUrl === 'string' && webhookUrl.trim()) {
+      const secret = env[NOTIFY_ENV_NAMES.webhookSecret]
+      configs.push({
+        kind: 'webhook',
+        name: 'webhook',
+        url: webhookUrl.trim(),
+        ...(typeof secret === 'string' && secret ? { secret } : {}),
+      })
+      labels.push({ kind: 'webhook', name: 'webhook' })
+    }
+    const feishuUrl = env[NOTIFY_ENV_NAMES.feishuWebhookUrl]
+    if (typeof feishuUrl === 'string' && feishuUrl.trim()) {
+      const secret = env[NOTIFY_ENV_NAMES.feishuSecret]
+      configs.push({
+        kind: 'feishu',
+        name: 'feishu',
+        webhookUrl: feishuUrl.trim(),
+        ...(typeof secret === 'string' && secret ? { secret } : {}),
+      })
+      labels.push({ kind: 'feishu', name: 'feishu' })
+    }
+    return { configs, labels }
+  }
+
+  const notifications = (tenant: string): NotificationsView => {
+    const { configs, labels } = channelConfigs()
+    return {
+      ok: true,
+      tenant,
+      configured: configs.length > 0,
+      channels: labels,
+      env: { ...NOTIFY_ENV_NAMES },
+      retention: RECENT_LIMIT,
+      recent: (recentByTenant.get(tenant) ?? []).map((entry) => ({
+        ...entry,
+        results: entry.results.map((result) => ({ ...result })),
+      })),
+    }
+  }
+
+  const sendTestNotification = async (
+    principal: Principal,
+    app?: string,
+    signal?: AbortSignal,
+  ): Promise<NotificationSendView> => {
+    const { configs } = channelConfigs()
+    if (!configs.length) throw new AppError('NOT_CONFIGURED')
+    let notifier: ReturnType<typeof createNotifier>
+    try {
+      notifier = createNotifier({
+        channels: configs,
+        tenant: principal.tenant,
+        allowPrivate: allowPrivateNotify,
+        timeoutMs: notifyTimeoutMs,
+      })
+    } catch (error) {
+      if (error instanceof AppError) throw error
+      throw new AppError('NOT_CONFIGURED')
+    }
+    const event = notificationEvents.system({
+      tenant: principal.tenant,
+      ...(app !== undefined && { app }),
+      subject: 'Studio notification test',
+      text: 'This is a test notification from the DSH App SDK Studio console.',
+    })
+    let result: Awaited<ReturnType<typeof notifier.send>>
+    try {
+      result = await notifier.send(event, signal === undefined ? undefined : { signal })
+    } catch (error) {
+      if (error instanceof AppError) throw error
+      throw new AppError('RUNTIME_FAILED')
+    }
+    const record: NotificationSendView = {
+      ok: result.ok,
+      id: clampText(result.id, MAX_NAME_CHARS),
+      type: 'system',
+      at: new Date().toISOString(),
+      ...(app !== undefined && { app }),
+      results: result.results.slice(0, 16).map((item) => ({
+        channel: clampText(item.channel, MAX_NAME_CHARS),
+        kind: item.kind,
+        ok: item.ok,
+        ...(typeof item.status === 'number' ? { status: item.status } : {}),
+        ...(typeof item.error === 'string' && item.error
+          ? { error: clampText(item.error, MAX_ERROR_CHARS) } : {}),
+        attempts: Number.isInteger(item.attempts) ? item.attempts : 0,
+      })),
+    }
+    const recent = recentByTenant.get(principal.tenant) ?? []
+    recentByTenant.set(principal.tenant, [record, ...recent].slice(0, RECENT_LIMIT))
+    return record
+  }
+
+  return { view, notifications, sendTestNotification }
+}

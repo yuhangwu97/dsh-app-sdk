@@ -22,6 +22,7 @@ const MODULAR_SUBPATHS = [
   './gateway',
   './postgres',
   './tooling',
+  './capabilities',
 ]
 const STUDIO = '@yuhangwu97/dsh-app-studio'
 const INTERNAL_SPECIFIER = /@yuhangwu97\/dsh-app-sdk\/internal\/([A-Za-z0-9_./-]+\.js)/g
