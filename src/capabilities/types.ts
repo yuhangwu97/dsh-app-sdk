@@ -85,4 +85,54 @@ export interface CapabilityPolicy {
   /** Tools denied for every tenant. */
   deny?: readonly string[]
   tenants?: Record<string, CapabilityPolicyTenant>
+  /**
+   * Canonical tool names (the alias when a deterministic alias was assigned) that
+   * require host approval. This is a global host write classification for P2; there
+   * are no per-tenant/app approval lists. Native read-only tools cannot be
+   * approval-classified and fail closed as blocked.
+   */
+  approval?: readonly string[]
+}
+
+/** The persisted approval decision handed to the host reviewer callback. */
+export interface CapabilityApprovalReview {
+  owner: Principal
+  runId: string
+  decision: 'approve' | 'reject'
+}
+
+/** Context for an optional host receipt reader used to reconcile an approved write. */
+export interface CapabilityApprovalContext {
+  principal: Principal
+  tool: string
+  args: Record<string, unknown>
+  runId: string
+  idempotencyKey: string
+  signal: AbortSignal
+  checkAccess?: () => Promise<void>
+}
+
+/**
+ * Runtime approval wiring for policy-approval-classified tools. `reviewer` is
+ * required for those tools to be exposed; without it they are blocked fail-closed
+ * (never thrown at creation, so capability listing still works). `reconcile` reads an
+ * authoritative downstream receipt for lost replies (default null: unknown outcome
+ * stays running until the host supplies a receipt reader). `summary` customizes the
+ * bounded requester-visible approval text (default `Approve <tool>` + bounded args).
+ */
+export interface CapabilityApprovalOptions {
+  reviewer: (
+    who: Principal,
+    tool: string,
+    args: Record<string, unknown>,
+    review: CapabilityApprovalReview,
+  ) => Promise<boolean> | boolean
+  reconcile?: (
+    context: CapabilityApprovalContext,
+  ) =>
+    | Promise<{ status: 'completed'; output: string } | { status: 'failed' } | null>
+    | { status: 'completed'; output: string }
+    | { status: 'failed' }
+    | null
+  summary?: (tool: string, args: Record<string, unknown>) => string
 }

@@ -25,6 +25,7 @@ const policySpec = z.strictObject({
   version: z.literal(1),
   deny: toolNames.optional(),
   tenants: z.record(scopeName, tenantSpec).optional(),
+  approval: toolNames.optional(),
 })
 
 function invalid(): never {
@@ -36,7 +37,7 @@ export function parseCapabilityPolicy(value: unknown): CapabilityPolicy {
   const parsed = policySpec.safeParse(value)
   if (!parsed.success) invalid()
   const tenants = parsed.data.tenants ?? {}
-  let count = Object.keys(tenants).length + (parsed.data.deny?.length ?? 0)
+  let count = Object.keys(tenants).length + (parsed.data.deny?.length ?? 0) + (parsed.data.approval?.length ?? 0)
   for (const tenant of Object.values(tenants)) {
     count += (tenant.allow?.length ?? 0) + (tenant.deny?.length ?? 0) + Object.keys(tenant.apps ?? {}).length
     for (const app of Object.values(tenant.apps ?? {}))
@@ -106,6 +107,11 @@ export async function writeCapabilityPolicy(file: string, policy: CapabilityPoli
   return parsed
 }
 
+/** Whether the canonical tool name is globally classified as requiring host approval. */
+export function isCapabilityApproval(policy: CapabilityPolicy, name: string): boolean {
+  return TOOL_NAME.test(name) && policy.approval?.includes(name) === true
+}
+
 function ruleAllows(rule: CapabilityPolicyRule | undefined, name: string): boolean {
   return rule?.allow?.includes(name) === true
 }
@@ -129,6 +135,8 @@ export function isCapabilityAllowed(
   if (!principal.tenant || !principal.user) return false
   if (policy.deny?.includes(tool.name)) return false
   if (!TOOL_NAME.test(tool.name)) return false
+  // A read-only native tool cannot be approval-classified; fail closed everywhere.
+  if (tool.source === 'native' && tool.readOnly && policy.approval?.includes(tool.name)) return false
   const tenant = policy.tenants?.[principal.tenant]
   const appRule = app && tenant?.apps ? tenant.apps[app] : undefined
   if (ruleDenies(appRule, tool.name)) return false
@@ -152,6 +160,8 @@ export function isCapabilityExposed(
   app?: string,
 ): boolean {
   if (policy.deny?.includes(tool.name)) return false
+  // A read-only native tool cannot be approval-classified; fail closed everywhere.
+  if (tool.source === 'native' && tool.readOnly && policy.approval?.includes(tool.name)) return false
   if (tool.source === 'native' && tool.readOnly) return true
   for (const tenant of Object.values(policy.tenants ?? {})) {
     const appRule = app !== undefined ? tenant.apps?.[app] : undefined

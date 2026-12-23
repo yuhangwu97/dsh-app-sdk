@@ -4,9 +4,20 @@ import type { Plugin } from '../contracts/plugin.js'
 import type { BusinessTool } from '../contracts/tool.js'
 import { compileJsonObjectParameters, validateJsonObjectArguments } from '../runtime/tool.js'
 import type { WebToolsOptions } from '../connectors/web.js'
+import { createCapabilityWriteTool, resolveCapabilityApprovalOptions } from './approval.js'
+import { createSafeCapabilityAuditSink, type CapabilityAuditEvent, type CapabilityAuditSink } from './audit.js'
 import { dshPluginProvider } from './dsh-plugin.js'
-import { isCapabilityAllowed, isCapabilityExposed, parseCapabilityPolicy, readCapabilityPolicy } from './policy.js'
+import type { CapabilityPolicyStore } from './policy-store.js'
+import { createCapabilityQuotas, type CapabilityQuotaOptions } from './quota.js'
+import {
+  isCapabilityAllowed,
+  isCapabilityApproval,
+  isCapabilityExposed,
+  parseCapabilityPolicy,
+  readCapabilityPolicy,
+} from './policy.js'
 import type {
+  CapabilityApprovalOptions,
   CapabilityBlockedTool,
   CapabilitySource,
   CapabilityDescriptor,
@@ -36,6 +47,27 @@ export interface CapabilityRuntimeOptions {
   app?: string
   /** Extra host authorization hook called after policy resolution. */
   authorize?: (principal: Principal, tool: string, args: Record<string, unknown>) => Promise<boolean> | boolean
+  /**
+   * Host approval wiring for policy `approval`-classified tools (global write
+   * classification). Without a reviewer, those tools stay blocked fail-closed and
+   * the runtime still lists/calls other tools. `reconcile` reads an authoritative
+   * receipt for lost replies (default null); `summary` customizes approval text.
+   */
+  approval?: CapabilityApprovalOptions
+  /**
+   * Shared enterprise policy store (file, memory or PostgreSQL). Takes precedence
+   * over inline policy and policyFile at creation; the policy is re-read before
+   * policy checks at most every policyRefreshMs (default 5000 ms; 0 re-reads each
+   * check). Tool exposure is fixed when the runtime is created; deny/allow changes
+   * take effect after a refresh. Store read failures fail closed.
+   */
+  policyStore?: CapabilityPolicyStore
+  /** Max age of a policy read from policyStore before re-reading; default 5000 ms, 0 re-reads each check. */
+  policyRefreshMs?: number
+  /** Per-tenant request-rate and concurrency limits for this process (in-memory, per node). */
+  quota?: CapabilityQuotaOptions
+  /** Best-effort audit sink for capability invoke/deny/error/quota events (no args, prompts or results). */
+  audit?: CapabilityAuditSink
 }
 
 export interface CapabilityCallOptions {
@@ -64,6 +96,8 @@ interface Entry {
   source: CapabilitySource
   provider: CapabilityProvider
   parameters: Record<string, unknown>
+  /** True when the policy classifies the canonical tool name as requiring host approval. */
+  write: boolean
 }
 
 function aliasPrefix(value: string): string {
@@ -107,11 +141,29 @@ function boundText(text: unknown, name: string): string {
  * authorization and bounded output; no capability is exposed without policy.
  */
 export async function createCapabilityRuntime(options: CapabilityRuntimeOptions = {}): Promise<CapabilityRuntime> {
-  const policy: CapabilityPolicy = options.policy
-    ? parseCapabilityPolicy(options.policy)
-    : options.policyFile
-      ? await readCapabilityPolicy(options.policyFile)
-      : { version: 1 }
+  let policy: CapabilityPolicy
+  if (options.policyStore) {
+    const snapshot = await options.policyStore.read()
+    policy = parseCapabilityPolicy(snapshot.policy)
+  } else if (options.policy) policy = parseCapabilityPolicy(options.policy)
+  else if (options.policyFile) policy = await readCapabilityPolicy(options.policyFile)
+  else policy = { version: 1 }
+  const policyRefreshMs = options.policyRefreshMs ?? 5_000
+  if (!Number.isSafeInteger(policyRefreshMs) || policyRefreshMs < 0 || policyRefreshMs > 3_600_000)
+    throw new AppError('INVALID_INPUT', 'Invalid capability runtime options')
+  let policyLoadedAt = Date.now()
+  const refreshPolicy = async () => {
+    if (!options.policyStore || Date.now() - policyLoadedAt < policyRefreshMs) return
+    const snapshot = await options.policyStore.read()
+    policy = parseCapabilityPolicy(snapshot.policy)
+    policyLoadedAt = Date.now()
+  }
+  const quotas = options.quota ? createCapabilityQuotas(options.quota) : undefined
+  const auditSink = options.audit ? createSafeCapabilityAuditSink(options.audit) : undefined
+  const emitAudit = async (event: Omit<CapabilityAuditEvent, 'at'> & { at?: string }) => {
+    if (auditSink) await auditSink({ ...event, at: event.at ?? new Date().toISOString() })
+  }
+  const approval = resolveCapabilityApprovalOptions(options.approval)
   const providers: CapabilityProvider[] = []
   if (options.web !== false) providers.push(nativeWebProvider(options.web ?? {}))
   if (options.plugins) providers.push(dshPluginProvider({ plugins: options.plugins }))
@@ -164,9 +216,30 @@ export async function createCapabilityRuntime(options: CapabilityRuntimeOptions 
         ...(originalName !== undefined && { originalName }),
         readOnly: provider.source === 'native' ? tool.readOnly === true : false,
       }
-      const entry: Entry = { tool: normalized, invokeName: original, source: provider.source, provider, parameters }
-      entries.push(entry)
+      const entry: Entry = {
+        tool: normalized,
+        invokeName: original,
+        source: provider.source,
+        provider,
+        parameters,
+        write: false,
+      }
+      // Reserve the canonical name for deterministic aliases before approval classification;
+      // blocked tools keep their names reserved so later collisions still alias correctly.
       seen.set(normalized.name, entry)
+      const approvalRequired = isCapabilityApproval(policy, normalized.name)
+      const blockReason =
+        approvalRequired && provider.source === 'native' && normalized.readOnly
+          ? 'approval cannot apply to a read-only native tool'
+          : approvalRequired && !approval.configured
+            ? 'approval reviewer not configured'
+            : undefined
+      if (blockReason !== undefined) {
+        blocked.push({ name: normalized.name, reason: blockReason })
+        continue
+      }
+      entry.write = approvalRequired
+      entries.push(entry)
       own.push(normalized)
     }
     descriptors.push({
@@ -181,45 +254,150 @@ export async function createCapabilityRuntime(options: CapabilityRuntimeOptions 
 
   const authorizeHost = options.authorize
   const authorize = async (principal: Principal, entry: Entry, args: Record<string, unknown>, app?: string) => {
-    if (!isCapabilityAllowed(policy, { ...entry.tool, source: entry.source }, principal, app)) throw new AppError('DENIED', entry.tool.name)
-    if (authorizeHost && (await authorizeHost(principal, entry.tool.name, args)) !== true)
-      throw new AppError('DENIED', entry.tool.name)
+    await refreshPolicy()
+    try {
+      if (!isCapabilityAllowed(policy, { ...entry.tool, source: entry.source }, principal, app))
+        throw new AppError('DENIED', entry.tool.name)
+      if (authorizeHost && (await authorizeHost(principal, entry.tool.name, args)) !== true)
+        throw new AppError('DENIED', entry.tool.name)
+    } catch (error) {
+      if (error instanceof AppError && error.code === 'DENIED')
+        await emitAudit({
+          type: 'capability.deny',
+          tenant: principal.tenant,
+          user: principal.user,
+          ...(app !== undefined && { app }),
+          tool: entry.tool.name,
+          source: entry.source,
+          provider: entry.provider.id,
+          version: entry.provider.version,
+          outcome: 'denied',
+          code: 'DENIED',
+        })
+      throw error
+    }
   }
 
-  const makeTool = (entry: Entry, app?: string): BusinessTool => ({
-    name: entry.tool.name,
-    description: entry.tool.description,
-    parameters: entry.parameters,
-    async invoke(args, context) {
-      context.signal.throwIfAborted()
-      const owner = identity(context.principal)
-      await context.checkAccess?.()
-      context.signal.throwIfAborted()
-      validateJsonObjectArguments(entry.parameters, args, entry.tool.name)
-      const data = args as Record<string, unknown>
-      await authorize(owner, entry, data, app)
-      context.signal.throwIfAborted()
-      const text = await entry.provider.invoke(entry.invokeName, data, { principal: owner, ...(app !== undefined && { app }), signal: context.signal })
-      context.signal.throwIfAborted()
-      await context.checkAccess?.()
-      return boundText(text, entry.tool.name)
-    },
-  })
+  // Shared quota/audit wrapper around every provider invocation (read, write and call).
+  const invokeProvider = async (
+    entry: Entry,
+    owner: Principal,
+    args: Record<string, unknown>,
+    app: string | undefined,
+    signal: AbortSignal,
+  ): Promise<string> => {
+    const started = Date.now()
+    let release: (() => void) | undefined
+    try {
+      release = quotas?.acquire(owner.tenant, signal)
+      const text = await entry.provider.invoke(entry.invokeName, args, { principal: owner, ...(app !== undefined && { app }), signal })
+      await emitAudit({
+        type: 'capability.invoke',
+        tenant: owner.tenant,
+        user: owner.user,
+        ...(app !== undefined && { app }),
+        tool: entry.tool.name,
+        source: entry.source,
+        provider: entry.provider.id,
+        version: entry.provider.version,
+        outcome: 'ok',
+        durationMs: Date.now() - started,
+      })
+      return text
+    } catch (error) {
+      const code = error instanceof AppError ? error.code : 'TOOL_FAILED'
+      const limited = code === 'TENANT_BUSY'
+      await emitAudit({
+        type: limited ? 'capability.quota' : 'capability.error',
+        tenant: owner.tenant,
+        user: owner.user,
+        ...(app !== undefined && { app }),
+        tool: entry.tool.name,
+        source: entry.source,
+        provider: entry.provider.id,
+        version: entry.provider.version,
+        outcome: limited ? 'limited' : 'error',
+        code,
+        durationMs: Date.now() - started,
+      })
+      throw error
+    } finally {
+      release?.()
+    }
+  }
+
+  const makeTool = (entry: Entry, app?: string): BusinessTool => {
+    if (entry.write) {
+      return createCapabilityWriteTool({
+        name: entry.tool.name,
+        description: entry.tool.description,
+        parameters: entry.parameters,
+        ...(app !== undefined ? { app } : {}),
+        invokeName: entry.invokeName,
+        provider: {
+          ...entry.provider,
+          invoke: (name, args, context) =>
+            invokeProvider(entry, context.principal, args, context.app, context.signal),
+        },
+        authorize: (principal, args) =>
+          authorize(principal, entry, args, app).then(() => true, () => false),
+        approval,
+      })
+    }
+    return {
+      name: entry.tool.name,
+      description: entry.tool.description,
+      parameters: entry.parameters,
+      async invoke(args, context) {
+        context.signal.throwIfAborted()
+        const owner = identity(context.principal)
+        await context.checkAccess?.()
+        context.signal.throwIfAborted()
+        validateJsonObjectArguments(entry.parameters, args, entry.tool.name)
+        const data = args as Record<string, unknown>
+        await authorize(owner, entry, data, app)
+        context.signal.throwIfAborted()
+        const text = await invokeProvider(entry, owner, data, app, context.signal)
+        context.signal.throwIfAborted()
+        await context.checkAccess?.()
+        return boundText(text, entry.tool.name)
+      },
+    }
+  }
 
   const tools = entries
     .filter(entry => isCapabilityExposed(policy, { ...entry.tool, source: entry.source }, options.app))
     .map(entry => makeTool(entry, options.app))
 
   const call = async (tool: string, args: unknown, options2: CapabilityCallOptions): Promise<string> => {
-    const entry = seen.get(tool)
-    if (!entry) throw new AppError('DENIED', tool)
+    const entry = entries.find(candidate => candidate.tool.name === tool)
+    if (!entry) {
+      const known = seen.get(tool)
+      const owner = identity({ tenant: options2.tenant, user: options2.user })
+      if (known)
+        await emitAudit({
+          type: 'capability.deny',
+          tenant: owner.tenant,
+          user: owner.user,
+          ...(options2.app !== undefined && { app: options2.app }),
+          tool: known.tool.name,
+          source: known.source,
+          provider: known.provider.id,
+          version: known.provider.version,
+          outcome: 'denied',
+          code: 'DENIED',
+        })
+      throw new AppError('DENIED', tool)
+    }
     const owner = identity({ tenant: options2.tenant, user: options2.user })
     validateJsonObjectArguments(entry.parameters, args, tool)
     const data = args as Record<string, unknown>
     await authorize(owner, entry, data, options2.app)
+    // A write tool has no direct execution path: it only runs through host approval.
+    if (entry.write) throw new AppError('NOT_CONFIGURED', 'approval')
     const signal = options2.signal ?? new AbortController().signal
     signal.throwIfAborted()
-    const text = await entry.provider.invoke(entry.invokeName, data, { principal: owner, ...(options2.app !== undefined && { app: options2.app }), signal })
+    const text = await invokeProvider(entry, owner, data, options2.app, signal)
     signal.throwIfAborted()
     return boundText(text, tool)
   }
