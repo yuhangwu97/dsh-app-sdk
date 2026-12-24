@@ -47,7 +47,7 @@ dsh-app capabilities call web_search '{"query":"dsh-app-sdk release notes"}' --t
 
 ## 公开子路径与导出
 
-`@yuhangwu97/dsh-app-sdk/capabilities` 是公开子路径（`exports` **60 → 61**；根入口仍为 **18**）。它位于 5 层守卫内的新 `src/capabilities` 层（17 个文件：契约、策略、运行时/路由、审批、schema、策略存储、PostgreSQL 存储、配额、审计、web provider、DSH 插件 provider、CLI；`check-layers`：203 个文件 / 937 条内部导入 / 0 违规；capabilities 仅可导入 `contracts`、`runtime`、`connectors`、`capabilities` 与 contracts 级存储，绝不导入 gateway/tooling）。核心随包提供五份示例清单：`examples/plugins.json`、`examples/community-plugins.json`、`examples/dsh-plugins.json`、`examples/dsh-connectors.json`、`examples/mcp-presets.json`。能力层位于核心包内；没有第五个 npm 包。
+`@yuhangwu97/dsh-app-sdk/capabilities` 是公开子路径（`exports` **60 → 61**；根入口仍为 **18**）。它位于 5 层守卫内的新 `src/capabilities` 层（17 个文件：契约、策略、运行时/路由、审批、schema、策略存储、PostgreSQL 存储、配额、审计、web provider、DSH 插件 provider、CLI；`check-layers`：203 个文件 / 938 条内部导入 / 0 违规；capabilities 仅可导入 `contracts`、`runtime`、`connectors`、`capabilities` 与 contracts 级存储，绝不导入 gateway/tooling）。核心随包提供五份示例清单：`examples/plugins.json`、`examples/community-plugins.json`、`examples/dsh-plugins.json`、`examples/dsh-connectors.json`、`examples/mcp-presets.json`。能力层位于核心包内；没有第五个 npm 包。
 
 | 导出 | 用途 |
 | --- | --- |

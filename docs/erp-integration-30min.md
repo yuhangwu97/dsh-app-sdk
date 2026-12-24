@@ -50,7 +50,7 @@ npm install --ignore-scripts
 npm start -- --memory
 ```
 
-Once a release includes the template, replace the first three commands with `npx --package=@yuhangwu97/dsh-app-sdk@<version> dsh-app init procurement-feishu ./procurement-agent`.
+Use `npx --package=@yuhangwu97/dsh-app-sdk@0.13.0 dsh-app init procurement-feishu ./procurement-agent` (or the source tree).
 
 `npm run demo` is the same as `npm start -- --memory`. `--demo` and `PROCUREMENT_FEISHU_DEMO=1` are equivalent; `--reject`, `--small` and `--pending` match the positional modes. `npm start -- --help` prints the modes.
 
@@ -126,28 +126,49 @@ The default demo request (`120000` cents) uses both stages; `small` (`20000` cen
 
 ### Idempotency keys
 
-The template uses the **approval** path, so it does not set `approval.idempotencyKey`. The approval workflow derives its own durable key from the tenant, workflow name, version, run ID, owner and step (`sha256(JSON.stringify([...]))` in `src/orchestration/durable.ts`), passes it to `execute` as `idempotencyKey`, and the connector forwards it as `Idempotency-Key`. A retry of the same approval run uses the same key; the ERP must deduplicate on it. The template's demo ERP stores the receipt once per key and returns the stored `{ reference }` on a duplicate POST.
-
-If you add a custom `tool()` whose `approval.required` predicate returns `false` below a threshold (a **direct** write), the SDK derives the key from the arguments hash unless you provide a business key. Set `approval.idempotencyKey` (available in `0.13.0` and later; not in `0.12.0`):
+The template passes a **business idempotency key** to `defineConnector`:
 
 ```ts
-const purchase = tool({
-  name: 'requestPurchase', description: 'Create a purchase order', input, output, authorize,
-  approval: {
-    required: ({ maxTotalCents }) => maxTotalCents > 50_000,
-    summary: ({ quoteId, maxTotalCents }) => `采购 ${quoteId} · ${maxTotalCents} 分`,
-    reviewer: canReview,
-    // For direct (below-threshold) writes: a stable business key, e.g. the quote ID.
-    idempotencyKey: (input) => input.quoteId,
-    reconcile: readReceipt,
+const connector = defineConnector({
+  baseURL: erp.baseURL,
+  token,
+  authorize: identity.authorize,
+  reviewer: identity.reviewer,
+  // A stable business key, e.g. the quote ID. The default approval route still
+  // uses the approval workflow's own run key; this key is for direct conditional writes.
+  idempotencyKey: ({ quoteId }) => quoteId,
+  operations: {
+    getBudget: { path: '/finance/getBudget' },
+    requestPurchase: {
+      path: '/procurement/requestPurchase',
+      receiptPath: '/procurement/requestPurchase/receipts/{idempotencyKey}',
+    },
   },
-  execute: submitPurchase,
 })
 ```
 
-The callback receives parsed input and the principal; return a non-empty string matching `^[A-Za-z0-9][A-Za-z0-9._:@/#+-]{0,255}$` (for example `input.quoteId`). The direct key becomes `sha256(JSON.stringify(["business", tenant, scope, tool, businessKey]))`; retries with the same business key share one write, and different business keys with identical arguments produce different writes. Invalid callbacks fail closed with `INVALID_INPUT` and never execute. If you omit `idempotencyKey`, the SDK keeps the args-hash fallback for compatibility but emits `DSH_APP_APPROVAL_IDEMPOTENCY_FALLBACK` once per scope+tool in development (`NODE_ENV !== "production"`); in production the fallback is silent. Two legitimate same-args purchase orders can then merge into one write. Give a business key to every direct write. See [Tool approval](tool-approval.md) for the full contract.
+`defineConnector` accepts `required` and `idempotencyKey` at the top level, or as `approval: { required, idempotencyKey }`; `businessTools`/`businessBindings` accept the same (the nested `approval` object accepts only those two keys). This connector-level business-key option is available in `0.13.0`; it is not in `0.12.0`. Do not specify the same option in both forms; invalid configuration or callbacks fail closed with `INVALID_INPUT`. `required` defaults to `true`.
 
-The approval path's key is not the same as `approval.idempotencyKey`: it is derived from the approval run ID and step. Both paths are deterministic; do not mix keys between them. The downstream ERP should treat the key as an opaque string and make the (write, receipt) pair atomic.
+**Default: approval path.** With `required` omitted (or `true`), `requestPurchase` still pauses for `buyer`/`finance` and executes under the durable approval workflow. Its key is derived from the tenant, workflow name, version, run ID, owner and step (`sha256(JSON.stringify([...]))` in `src/orchestration/durable.ts`) and forwarded as `Idempotency-Key`; the `idempotencyKey` callback is validated but not called. A retry of the same approval run gets the same key; the ERP must deduplicate on it. The template's demo ERP stores the receipt once per key and returns the stored `{ reference }` on a duplicate POST. The default demo (`PO-Q-001`, two stages) is unchanged by the business-key configuration.
+
+**Direct conditional writes.** `idempotencyKey` is used only when `required` is `false` or a predicate returns `false` for the input, for example a custom auto-approval threshold:
+
+```ts
+const connector = defineConnector({
+  baseURL, token, authorize, reviewer,
+  required: ({ maxTotalCents }) => maxTotalCents > 50_000,
+  idempotencyKey: ({ quoteId }) => quoteId,
+  operations: { /* getBudget, requestPurchase */ },
+})
+```
+
+A below-threshold request then writes directly (no durable approval record) using the business key. The SDK derives `idempotencyKey = sha256(JSON.stringify(["business", tenant, scope, tool, businessKey]))` and a UUID-shaped run ID; retries with the same business key share one write, and two same-args purchase orders with different `quoteId`s remain two writes. Above the threshold, the request still takes the approval path and its durable key. The callback receives parsed input and the principal; return a non-empty string matching `^[A-Za-z0-9][A-Za-z0-9._:@/#+-]{0,255}$` (for example `input.quoteId`). Invalid declarations or callback results throw `INVALID_INPUT` and never execute.
+
+If you omit `idempotencyKey` for a direct write, the SDK keeps the args-hash fallback for compatibility but emits `DSH_APP_APPROVAL_IDEMPOTENCY_FALLBACK` once per scope+tool in development (`NODE_ENV !== "production"`); in production the fallback is silent. Two legitimate same-args purchase orders can then merge into one write. Give a business key to every direct write. See [Tool approval](tool-approval.md) and [Connector mapping](connector-mapping.md).
+
+For a custom `tool()` (not a catalog connector), the same option is `approval.idempotencyKey`; `approval.required` and `approval.idempotencyKey` live inside the tool's `approval` block. The template itself uses the connector form above and does not replace its catalog tools with a custom `tool()`.
+
+The approval path key and the business key are different derivations; do not mix them. The downstream ERP should treat the key as an opaque string and make the (write, receipt) pair atomic.
 
 ## 5. Receipts, reconciliation and audit evidence
 
@@ -171,7 +192,7 @@ if (item.status === 'running') {
 
 ## 6. Production checklist
 
-- [ ] Use a release that includes `procurement-feishu` (or build the source), and keep `dsh-app-sdk-<version>.tgz` beside `package.json`.
+- [ ] Use `0.13.0` or later (or build the source), and keep `dsh-app-sdk-<version>.tgz` beside `package.json`.
 - [ ] Provision PostgreSQL: `dsh_app` schema, `bindings`, `checkpoints`, a workflow-only login bound to `PROCUREMENT_TENANT`, and least-privilege grants. Do not run `db/init.sh` on an existing database.
 - [ ] Set `DATABASE_URL` (secret manager); verify the tenant matches the binding; do not set `PROCUREMENT_FEISHU_DEMO` or pass `--memory`/`--demo`.
 - [ ] Set `PROCUREMENT_ERP_BASE_URL` and `PROCUREMENT_ERP_TOKEN`; verify the ERP paths, request/response mapping and receipt envelope; do not rely on the local demo ERP.

@@ -4,7 +4,7 @@
  * pinned by this checkout. Offline and deterministic: no network, no install.
  *
  * Expected values come from:
- * - package.json optionalDependencies `@deepseek-ai/*` (one shared exact version)
+ * - dsh-runtime/package.json dependencies `@deepseek-ai/*` (one shared exact version)
  * - src/tooling/plugins/verify.ts `NODE_MINIMUM` and `DSH_NODE_MINIMUM`
  *
  * Checked documents: README.md, README.en.md, README.zh-CN.md, llms.txt.
@@ -29,9 +29,18 @@ const STALE_NODE_FLOOR = /\b24\.9(?:\.\d+)?\b|(?:>=|≥)\s*24(?!\.22\.3\b)\b/g
 
 export function readExpectedVersions(root) {
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-  const pins = Object.entries(pkg.optionalDependencies ?? {})
-    .filter(([name]) => name.startsWith('@deepseek-ai/'))
-  if (pins.length === 0) throw new Error('package.json has no optional @deepseek-ai/* DSH packages')
+  // DSH runtime dependencies live in the runtime package (older trees kept them
+  // as optionalDependencies on the SDK); fall back for compatibility.
+  let dshPins = {}
+  const runtimePath = join(root, 'dsh-runtime/package.json')
+  if (existsSync(runtimePath)) {
+    const runtime = JSON.parse(readFileSync(runtimePath, 'utf8'))
+    dshPins = runtime.dependencies ?? {}
+  }
+  if (Object.keys(dshPins).length === 0) dshPins = pkg.optionalDependencies ?? {}
+  if (Object.keys(dshPins).length === 0) dshPins = pkg.devDependencies ?? {}
+  const pins = Object.entries(dshPins).filter(([name]) => name.startsWith('@deepseek-ai/'))
+  if (pins.length === 0) throw new Error('no @deepseek-ai/* DSH package pins found (expected in dsh-runtime/package.json dependencies)')
   const versions = new Set(pins.map(([, version]) => version))
   if (versions.size !== 1) {
     throw new Error('optional @deepseek-ai/* packages must share one version: ' +

@@ -10,6 +10,7 @@ const npm = process.env.npm_execpath
 if (!npm) throw Error('Use npm run test:pack')
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'))
 const studioPkg = JSON.parse(readFileSync('studio/package.json', 'utf8'))
+const runtimePkg = JSON.parse(readFileSync('dsh-runtime/package.json', 'utf8'))
 const root = await mkdtemp(join(tmpdir(), 'sdk-consumer-'))
 const dir = join(root, 'consumer')
 const cleanEnv = {
@@ -146,9 +147,14 @@ try {
     cwd: resolve('studio'),
     stdio: 'inherit',
   })
+  execFileSync(process.execPath, [npm, 'pack', '--pack-destination', dir, '--silent'], {
+    cwd: resolve('dsh-runtime'),
+    stdio: 'inherit',
+  })
   const file = archiveName(pkg.name, pkg.version)
   const studioFile = archiveName(studioPkg.name, studioPkg.version)
-  for (const archive of [file, studioFile])
+  const runtimeFile = archiveName(runtimePkg.name, runtimePkg.version)
+  for (const archive of [file, studioFile, runtimeFile])
     assert.ok(existsSync(join(dir, archive)), 'missing packed archive ' + archive)
   packed = {
     coreDist: await snapshotTree('dist', 'core dist'),
@@ -162,6 +168,7 @@ try {
   }
   const dependencies = {
     [pkg.name]: 'file:./' + file,
+    [runtimePkg.name]: 'file:./' + runtimeFile,
     [studioPkg.name]: 'file:./' + studioFile,
     pg: pkg.devDependencies.pg,
     '@types/pg': pkg.devDependencies['@types/pg'],
@@ -201,7 +208,7 @@ try {
   run(cli, ['plugins', 'tools', '--json'])
   run(cli, ['plugins', 'call', 'evaluate_expression', '{"expression":"7-3"}', '--json'])
   run(cli, ['plugins', 'report', manifest, '--json'])
-  for (const name of ['knowledge', 'general', 'support', 'approval', 'pilot-finance']) {
+  for (const name of ['knowledge', 'general', 'support', 'procurement-feishu', 'pilot-finance']) {
     // A preview must install its own runtime without resolving the consumer's SDK.
     const preview = pkg.version.includes('-dev.')
     const app = join(preview ? root : dir, name)
@@ -215,7 +222,7 @@ try {
       install(app)
       await verifyCore(app)
     }
-    run(process.execPath, ['app.mjs'], app)
+    run(process.execPath, name === 'procurement-feishu' ? ['app.mjs', '--memory'] : ['app.mjs'], app)
     await rm(app, { recursive: true })
     console.log('PASS generated application', name)
   }

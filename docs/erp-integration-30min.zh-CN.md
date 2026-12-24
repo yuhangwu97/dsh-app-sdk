@@ -50,7 +50,7 @@ npm install --ignore-scripts
 npm start -- --memory
 ```
 
-存在包含该模板的发布版本后，把前三条换成 `npx --package=@yuhangwu97/dsh-app-sdk@<version> dsh-app init procurement-feishu ./procurement-agent`。
+使用 `npx --package=@yuhangwu97/dsh-app-sdk@0.13.0 dsh-app init procurement-feishu ./procurement-agent`（或从源码树构建）。
 
 `npm run demo` 等价于 `npm start -- --memory`；`--demo` 与 `PROCUREMENT_FEISHU_DEMO=1` 等价；`--reject`、`--small`、`--pending` 与对应位置参数等价。`npm start -- --help` 打印用法。
 
@@ -126,28 +126,49 @@ npm start
 
 ### 幂等键
 
-本模板走**审批**路径，因此没有设置 `approval.idempotencyKey`。审批工作流从租户、工作流名、版本、run ID、申请人和步骤派生持久幂等键（`src/orchestration/durable.ts` 中 `sha256(JSON.stringify([...]))`），把它作为 `idempotencyKey` 传给 `execute`，连接器再以 `Idempotency-Key` 发给 ERP。同一审批 run 重试得到同一键，ERP 必须按键去重。模板的示例 ERP 对同一键只保存一次回执，重复 POST 返回已保存的 `{ reference }`。
-
-如果你新增一个自定义 `tool()`，并用 `approval.required` 在阈值以下返回 `false` 来**直接**写入，SDK 默认会按参数哈希派生键；请提供业务键（`0.13.0` 及更新版本支持；`0.12.0` 不支持）：
+本模板向 `defineConnector` 传入**业务幂等键**：
 
 ```ts
-const purchase = tool({
-  name: 'requestPurchase', description: 'Create a purchase order', input, output, authorize,
-  approval: {
-    required: ({ maxTotalCents }) => maxTotalCents > 50_000,
-    summary: ({ quoteId, maxTotalCents }) => `采购 ${quoteId} · ${maxTotalCents} 分`,
-    reviewer: canReview,
-    // 直接（低于阈值）写入的业务键，例如报价单号。
-    idempotencyKey: (input) => input.quoteId,
-    reconcile: readReceipt,
+const connector = defineConnector({
+  baseURL: erp.baseURL,
+  token,
+  authorize: identity.authorize,
+  reviewer: identity.reviewer,
+  // 稳定业务键，例如报价单号；默认审批路径仍用审批工作流自己的 run 键，
+  // 该业务键用于直接条件写入。
+  idempotencyKey: ({ quoteId }) => quoteId,
+  operations: {
+    getBudget: { path: '/finance/getBudget' },
+    requestPurchase: {
+      path: '/procurement/requestPurchase',
+      receiptPath: '/procurement/requestPurchase/receipts/{idempotencyKey}',
+    },
   },
-  execute: submitPurchase,
 })
 ```
 
-回调接收已校验的输入与 principal；返回非空字符串并匹配 `^[A-Za-z0-9][A-Za-z0-9._:@/#+-]{0,255}$`（例如 `input.quoteId`）。直接写入的键变为 `sha256(JSON.stringify(["business", tenant, scope, tool, businessKey]))`；同一业务键重试共享一次写入，不同业务键即使参数相同也会分别写入。回调无效会以 `INVALID_INPUT` 失败关闭且不执行。省略 `idempotencyKey` 时保留参数哈希回退，开发模式（`NODE_ENV !== "production"`）每个 scope+tool 只警告一次，告警码 `DSH_APP_APPROVAL_IDEMPOTENCY_FALLBACK`；生产模式不告警。此时两笔参数相同的合法采购单可能被合并成一次写入；请为每个直接写入提供业务键。完整契约见[工具审批](tool-approval.md)。
+`defineConnector` 可在顶层接受 `required` 与 `idempotencyKey`，也可写成 `approval: { required, idempotencyKey }`；`businessTools`/`businessBindings` 同样接受（嵌套 `approval` 只接受这两个键）。该连接器级业务键选项自 `0.13.0` 起提供（`0.12.0` 不含）。不要同时在两种形式中声明同一选项；配置或回调无效会以 `INVALID_INPUT` 失败关闭。`required` 默认为 `true`。
 
-审批路径的键与 `approval.idempotencyKey` 不同：前者由审批 run ID 与步骤派生。两条路径都是确定性的，不要混用；ERP 应把键当作不透明字符串，保证（写入、回执）原子配对。
+**默认：审批路径。** 省略 `required`（或设为 `true`）时，`requestPurchase` 仍等待 `buyer`/`finance` 审批，并按持久审批工作流执行。幂等键由租户、工作流名、版本、run ID、申请人与步骤派生（`src/orchestration/durable.ts` 中 `sha256(JSON.stringify([...]))`），再以 `Idempotency-Key` 发给 ERP；`idempotencyKey` 回调会被校验但不会调用。同一审批 run 重试得到同一键，ERP 必须按键去重。示例 ERP 对同一键只保存一次回执，重复 POST 返回已保存的 `{ reference }`。默认演示（`PO-Q-001`、两级审批）不受业务键配置影响。
+
+**直接条件写入。** 只有 `required` 为 `false`，或谓词对当前输入返回 `false`（例如自定义自动审批阈值）时，才会使用 `idempotencyKey`：
+
+```ts
+const connector = defineConnector({
+  baseURL, token, authorize, reviewer,
+  required: ({ maxTotalCents }) => maxTotalCents > 50_000,
+  idempotencyKey: ({ quoteId }) => quoteId,
+  operations: { /* getBudget, requestPurchase */ },
+})
+```
+
+低于阈值的请求随后直接写入（不写持久审批记录），使用业务键派生 `idempotencyKey = sha256(JSON.stringify(["business", tenant, scope, tool, businessKey]))` 与 UUID 形状的 run ID；同一业务键重试共享一次写入，参数相同但 `quoteId` 不同的两笔采购单仍是两次写入。高于阈值时仍走审批路径与审批键。回调接收已校验输入与 principal；返回非空字符串并匹配 `^[A-Za-z0-9][A-Za-z0-9._:@/#+-]{0,255}$`（例如 `input.quoteId`）。声明或回调无效会抛出 `INVALID_INPUT`，且不会执行写入。
+
+直接写入省略 `idempotencyKey` 时，SDK 保留参数哈希回退，开发模式（`NODE_ENV !== "production"`）每个 scope+tool 只警告一次 `DSH_APP_APPROVAL_IDEMPOTENCY_FALLBACK`；生产模式不告警。此时两笔参数相同的合法采购单可能被合并成一次写入；请为每个直接写入提供业务键。见[工具审批](tool-approval.md)与[连接器映射](connector-mapping.md)。
+
+自定义 `tool()`（非业务目录连接器）使用同名选项，写在工具的 `approval` 块内：`approval.required` 与 `approval.idempotencyKey`。本模板使用上面的连接器形式，没有用自定义 `tool()` 替换业务目录工具。
+
+审批路径的键与业务键是两种派生，不要混用；ERP 应把键当作不透明字符串，保证（写入、回执）原子配对。
 
 ## 5. 回执、对账与审计证据
 
@@ -171,7 +192,7 @@ if (item.status === 'running') {
 
 ## 6. 生产检查清单
 
-- [ ] 使用包含 `procurement-feishu` 的版本（或构建源码），保留 `dsh-app-sdk-<version>.tgz`。
+- [ ] 使用 `0.13.0` 或更新版本（或构建源码），保留 `dsh-app-sdk-<version>.tgz`。
 - [ ] 准备 PostgreSQL：`dsh_app` schema、`bindings`、`checkpoints`、绑定到 `PROCUREMENT_TENANT` 的 workflow 登录及最小权限；不要在已有库上运行 `db/init.sh`。
 - [ ] 用密钥管理设置 `DATABASE_URL`；确认租户与绑定一致；不设置 `PROCUREMENT_FEISHU_DEMO`，不传 `--memory`/`--demo`。
 - [ ] 设置 `PROCUREMENT_ERP_BASE_URL` 与 `PROCUREMENT_ERP_TOKEN`；核对 ERP 路径、请求/响应映射与回执信封；不要依赖示例 ERP。

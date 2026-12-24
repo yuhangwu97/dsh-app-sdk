@@ -170,7 +170,7 @@ node --test test/layers.test.mjs
 A clean tree reports exact graph counts:
 
 ```text
-PASS: Architecture layering check passed (203 files, 937 internal imports, 0 violations).
+PASS: Architecture layering check passed (203 files, 938 internal imports, 0 violations).
 ```
 
 ## Honest trade-offs

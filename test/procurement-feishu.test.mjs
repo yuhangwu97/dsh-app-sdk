@@ -140,6 +140,7 @@ test('init procurement-feishu generates the runnable project, README, compose an
     assert.ok(templateSource.includes('postgresCheckpointStore'))
     assert.ok(templateSource.includes('memoryCheckpointStore'))
     assert.ok(templateSource.includes('notifyChannel'))
+    assert.ok(templateSource.includes('idempotencyKey: ({ quoteId }) => quoteId'))
 
     const help = runApp(dir, ['--help'])
     assert.equal(help.status, 0, help.stderr)

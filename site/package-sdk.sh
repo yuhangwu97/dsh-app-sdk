@@ -7,6 +7,8 @@ stage="$(mktemp -d)"
 trap 'rm -rf -- "$stage"' EXIT
 npm run build
 archive="$(npm pack --ignore-scripts --silent --pack-destination "$stage")"
+runtime="$(npm pack ./dsh-runtime --ignore-scripts --silent --pack-destination "$stage")"
+guardrails="$(npm pack ./guardrails --ignore-scripts --silent --pack-destination "$stage")"
 studio="$(npm pack ./studio --ignore-scripts --silent --pack-destination "$stage")"
 plugins="$(npm pack ./plugin-kit --ignore-scripts --silent --pack-destination "$stage")"
 npm run pack:client -- --pack-destination "$stage"
@@ -15,9 +17,9 @@ python3 scripts/check-release.py --npm-only "$stage"
 
 # Keep the existing Pages URLs and per-directory checksum manifests.
 mkdir -p "$out/client"
-cp "$stage/$archive" "$stage/$studio" "$stage/$plugins" "$out/"
+cp "$stage/$archive" "$stage/$runtime" "$stage/$guardrails" "$stage/$studio" "$stage/$plugins" "$out/"
 cp "$stage"/yuhangwu97-dsh-app-client-*.tgz "$out/client/dsh-app-client.tgz"
-(cd "$out" && shasum -a 256 "$archive" "$studio" "$plugins" > SHA256SUMS)
+(cd "$out" && shasum -a 256 "$archive" "$runtime" "$guardrails" "$studio" "$plugins" > SHA256SUMS)
 (cd "$out/client" && shasum -a 256 dsh-app-client.tgz > SHA256SUMS)
 git rev-parse HEAD > "$out/SOURCE_COMMIT"
 

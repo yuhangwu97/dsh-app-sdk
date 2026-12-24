@@ -11,14 +11,14 @@ import pkg from '../package.json' with { type: 'json' }
 import studioPkg from '../studio/package.json' with { type: 'json' }
 import { expenseFlow } from '../examples/templates/approval.mjs'
 import { memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
-import { PRIMARY_TEMPLATES, templateCatalog, templateTier } from '../dist/tooling/templates.js'
+import { PRIMARY_TEMPLATES, TEMPLATE_ALIASES, TEMPLATE_INIT_USAGE, templateAlias, templateCatalog, templateTier } from '../dist/tooling/templates.js'
 
 const run = promisify(execFile)
 const cli = resolve('dist/cli.js')
 const coreArchive = 'dsh-app-sdk-' + pkg.version + '.tgz'
 const studioArchive = 'dsh-app-studio-' + studioPkg.version + '.tgz'
 const nonEnterpriseTemplates = [
-  'knowledge', 'general', 'support', 'approval', 'returns', 'web', 'office', 'replenishment', 'procurement-feishu',
+  'knowledge', 'general', 'support', 'returns', 'web', 'office', 'replenishment', 'procurement-feishu',
   'hr', 'finance', 'inventory', 'procurement', 'sales', 'service',
   'pilot-office', 'pilot-hr', 'pilot-finance', 'pilot-education', 'pilot-engineering',
   'pilot-sales', 'pilot-support', 'pilot-manufacturing', 'pilot-government',
@@ -210,6 +210,54 @@ test('Studio commands fail closed with an install hint when Studio is not instal
     assert.equal(result.code, 'NOT_CONFIGURED')
     assert.match(result.message, command)
     assert.match(result.message, hint)
+  }
+})
+
+test('init emits fixed warnings for secondary templates and aliases approval to procurement-feishu', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-template-warning-'))
+  try {
+    for (const name of ['returns', 'replenishment', 'procurement-feishu']) {
+      const target = join(root, name)
+      const { stderr } = await run(process.execPath, [cli, 'init', name, target])
+      assert.equal(stderr, '', `${name} must not emit a warning`)
+      assert.ok(existsSync(join(target, 'app.mjs')))
+    }
+    const officeTarget = join(root, 'office')
+    const office = await run(process.execPath, [cli, 'init', 'office', officeTarget])
+    assert.match(office.stderr, /Template "office" is a secondary template/)
+    assert.match(office.stderr, /replenishment/)
+    assert.match(office.stderr, /procurement-feishu/)
+    assert.match(office.stderr, /returns/)
+    assert.ok(existsSync(join(officeTarget, 'app.mjs')))
+
+    const aliasTarget = join(root, 'approval-aliased')
+    const aliased = await run(process.execPath, [cli, 'init', 'approval', aliasTarget])
+    assert.match(aliased.stderr, /Template "approval" is a deprecated alias for "procurement-feishu"/)
+    assert.match(aliased.stderr, /replenishment/)
+    assert.ok(existsSync(join(aliasTarget, 'app.mjs')))
+    assert.equal(
+      await readFile(join(aliasTarget, 'app.mjs'), 'utf8'),
+      await readFile('examples/templates/procurement-feishu.mjs', 'utf8'),
+    )
+    const metadata = JSON.parse(await readFile(join(aliasTarget, 'package.json'), 'utf8'))
+    assert.equal(metadata.name, 'dsh-procurement-feishu')
+    assert.ok(existsSync(join(aliasTarget, 'compose.yaml')))
+    assert.ok(existsSync(join(aliasTarget, 'db/init.sh')))
+
+    assert.equal(TEMPLATE_ALIASES.approval, 'procurement-feishu')
+    assert.equal(templateAlias('approval'), 'procurement-feishu')
+    assert.equal(templateAlias('returns'), 'returns')
+    assert.ok(TEMPLATE_INIT_USAGE.includes('approval -> procurement-feishu'))
+    assert.ok(TEMPLATE_INIT_USAGE.includes('replenishment, procurement-feishu, returns'))
+
+    const help = JSON.parse((await run(process.execPath, [cli, 'init', '--help'])).stdout)
+    assert.equal(help.ok, true)
+    assert.match(help.usage, /Primary templates \(no warning\): replenishment, procurement-feishu, returns/)
+    assert.match(help.usage, /Aliases .*approval -> procurement-feishu/)
+    const aliasHelp = JSON.parse((await run(process.execPath, [cli, 'init', 'approval', '--help'])).stdout)
+    assert.equal(aliasHelp.usage, help.usage)
+  } finally {
+    await rm(root, { recursive: true, force: true })
   }
 })
 

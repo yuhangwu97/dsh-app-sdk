@@ -6,6 +6,8 @@ import { bindToolInput, tool } from '../runtime/tool.js'
 import { businessHttp, type BusinessHttpOptions } from './business-http.js'
 import { businessCatalog } from './business-catalog.js'
 
+const APPROVAL_METADATA_KEY = '__dshBusinessApproval'
+
 type Catalog = typeof businessCatalog
 export type BusinessOperation = keyof Catalog
 export type BusinessDomain = Catalog[BusinessOperation]['domain']
@@ -37,6 +39,17 @@ export interface BusinessGateway extends BusinessHttpOptions {
   operations: readonly BusinessOperation[]
   authorize(who: Principal, operation: BusinessOperation, input: Fields): Awaitable<boolean>
   reviewer?(who: Principal, operation: BusinessOperation, input: Fields, review: Review): Awaitable<boolean>
+  /** Optional connector-level approval override forwarded to tool approval; default required: true. */
+  approval?: {
+    /** `false`/predicate executes the write directly via approval.idempotencyKey (no durable approval record). */
+    required?: true | ((input: Fields) => Awaitable<boolean>)
+    /** Business idempotency key for direct conditional writes: (input, principal) => stable key. */
+    idempotencyKey?: (input: Fields, who: Principal) => Awaitable<string>
+  }
+  /** Shorthand for approval.idempotencyKey. */
+  idempotencyKey?: (input: Fields, who: Principal) => Awaitable<string>
+  /** Shorthand for approval.required. */
+  required?: true | ((input: Fields) => Awaitable<boolean>)
 }
 
 export interface BusinessIdentity {
@@ -71,10 +84,59 @@ export function listBusinessOperations(domain?: BusinessDomain) {
 }
 
 function keys(value: unknown, path: string) {
-  if (!value || typeof value !== 'object' || ![Object.prototype, null].includes(Object.getPrototypeOf(value)) ||
-      Reflect.ownKeys(value).some(key => typeof key !== 'string' || !Object.prototype.propertyIsEnumerable.call(value, key)))
+  if (!value || typeof value !== 'object' || Array.isArray(value) ||
+      ![Object.prototype, null].includes(Object.getPrototypeOf(value)) ||
+      Reflect.ownKeys(value).some(key =>
+        key !== APPROVAL_METADATA_KEY &&
+        (typeof key !== 'string' || !Object.prototype.propertyIsEnumerable.call(value, key))))
     invalid(path)
   return Object.keys(value)
+}
+
+function embeddedApproval(options: object): unknown {
+  const operations = (options as Record<string, unknown>).operations
+  if (!operations || typeof operations !== 'object' || Array.isArray(operations)) return undefined
+  return Object.getOwnPropertyDescriptor(operations, APPROVAL_METADATA_KEY)?.value
+}
+
+function approvalOptions(
+  options: object,
+  embedded?: unknown,
+): {
+  required?: true | ((input: Fields) => Awaitable<boolean>)
+  idempotencyKey?: (input: Fields, who: Principal) => Awaitable<string>
+} {
+  const raw = options as Record<string, unknown>
+  const nested = raw.approval
+  if (nested !== undefined) {
+    if (!nested || typeof nested !== 'object' || Array.isArray(nested) ||
+        ![Object.prototype, null].includes(Object.getPrototypeOf(nested))) invalid('approval')
+    const nestedKeys = keys(nested, 'approval')
+    if (nestedKeys.some((key) => key !== 'required' && key !== 'idempotencyKey')) invalid('approval')
+  }
+  if (embedded !== undefined) {
+    if (!embedded || typeof embedded !== 'object' || Array.isArray(embedded) ||
+        ![Object.prototype, null].includes(Object.getPrototypeOf(embedded))) invalid('approval')
+    const embeddedKeys = keys(embedded, 'approval')
+    if (embeddedKeys.some((key) => key !== 'required' && key !== 'idempotencyKey')) invalid('approval')
+  }
+  const nestedConfig = (nested ?? {}) as Record<string, unknown>
+  const embeddedConfig = (embedded ?? {}) as Record<string, unknown>
+  const pick = (key: 'required' | 'idempotencyKey'): unknown => {
+    const values = [raw[key], nestedConfig[key], embeddedConfig[key]].filter((value) => value !== undefined)
+    if (values.length > 1) invalid('approval')
+    return values[0]
+  }
+  const required = pick('required')
+  const idempotencyKey = pick('idempotencyKey')
+  if (required !== undefined && required !== true && typeof required !== 'function') invalid('approval')
+  if (idempotencyKey !== undefined && typeof idempotencyKey !== 'function') invalid('approval')
+  return {
+    ...(required !== undefined && { required: required as true | ((input: Fields) => Awaitable<boolean>) }),
+    ...(idempotencyKey !== undefined && {
+      idempotencyKey: idempotencyKey as (input: Fields, who: Principal) => Awaitable<string>,
+    }),
+  }
 }
 
 function validate(name: BusinessOperation, fields: Fields) {
@@ -110,7 +172,15 @@ function validateBinding(name: BusinessOperation, binding: Read<Fields> | Write<
       required.some(k => !Object.hasOwn(binding, k) || typeof Reflect.get(binding, k) !== 'function')) invalid(name)
 }
 
-function bind(tenant: string, name: BusinessOperation, binding: Read<Fields> | Write<Fields>): BusinessTool {
+function bind(
+  tenant: string,
+  name: BusinessOperation,
+  binding: Read<Fields> | Write<Fields>,
+  approval: {
+    required?: true | ((input: Fields) => Awaitable<boolean>)
+    idempotencyKey?: (input: Fields, who: Principal) => Awaitable<string>
+  } = {},
+): BusinessTool {
   const spec = businessCatalog[name]
   const { authorize } = binding
   const allowed = (who: Principal, input: Fields) =>
@@ -125,6 +195,7 @@ function bind(tenant: string, name: BusinessOperation, binding: Read<Fields> | W
   if ('message' in spec) {
     if (!('execute' in binding)) invalid(name)
     const { execute, readReceipt, reviewer } = binding
+    const { required = true, idempotencyKey } = approval
     const project = (raw: unknown) => {
       const parsed = spec.output.safeParse(raw)
       if (!parsed.success) throw new AppError('INVALID_OUTPUT')
@@ -133,9 +204,13 @@ function bind(tenant: string, name: BusinessOperation, binding: Read<Fields> | W
     return tool({
       ...common, output: spec.output,
       approval: {
-        required: true, message: spec.message,
+        required: required as true | ((input: Fields) => Awaitable<boolean>),
+        message: spec.message,
         reviewer: (who, input, review) => who.tenant === tenant && who.user !== review.owner.user &&
           permitted(() => reviewer(who, Object.freeze(input), review)),
+        ...(idempotencyKey !== undefined && {
+          idempotencyKey: (input: Fields, who: Principal) => idempotencyKey(input, who),
+        }),
       },
       async execute(input, ctx) {
         return project(await call(ctx.signal, () => execute(Object.freeze(input), ctx)))
@@ -168,7 +243,10 @@ function bind(tenant: string, name: BusinessOperation, binding: Read<Fields> | W
 
 function gatewayBindings(options: IdentityGateway & { tenant: string }, identity?: BusinessIdentity): BusinessOperations {
   const { operations, authorize = identity?.authorize, reviewer = identity?.reviewer } = options
-  const fields = ['tenant', 'operations', 'authorize', 'reviewer', 'baseURL', 'token', 'timeoutMs']
+  const fields = [
+    'tenant', 'operations', 'authorize', 'reviewer', 'baseURL', 'token', 'timeoutMs',
+    'approval', 'idempotencyKey', 'required',
+  ]
   if (keys(options, 'gateway').some(key => !fields.includes(key)) ||
       typeof authorize !== 'function' || (reviewer !== undefined && typeof reviewer !== 'function') ||
       !Array.isArray(operations) || !operations.length || new Set(operations).size !== operations.length)
@@ -198,7 +276,9 @@ export function businessBindings(options: Options, identity?: BusinessIdentity):
   if (identity !== undefined && (!identity || typeof identity.bind !== 'function' ||
       typeof identity.authorize !== 'function' || typeof identity.reviewer !== 'function')) invalid('identity')
   const gateway = 'baseURL' in options
-  if (!gateway && fields.some(k => k !== 'tenant' && k !== 'operations')) invalid('config')
+  if (!gateway && fields.some(k =>
+    k !== 'tenant' && k !== 'operations' && k !== 'approval' && k !== 'idempotencyKey' && k !== 'required')) invalid('config')
+  approvalOptions(options, embeddedApproval(options))
   const operations = gateway ? gatewayBindings(options, identity) : options.operations
   const names = keys(operations, 'operations')
   if (!names.length) invalid('operations')
@@ -225,9 +305,10 @@ export function businessBindings(options: Options, identity?: BusinessIdentity):
 
 export function businessTools(options: Options, identity?: BusinessIdentity): BusinessTool[] {
   const operations = businessBindings(options, identity)
+  const approval = approvalOptions(options, embeddedApproval(options))
   const { tenant } = options
   return (Object.keys(operations) as BusinessOperation[]).map(name => {
-    const source = bind(tenant, name, operations[name] as Read<Fields> | Write<Fields>)
+    const source = bind(tenant, name, operations[name] as Read<Fields> | Write<Fields>, approval)
     if (!identity) return source
     const defaults = ['employeeId', 'costCenter', 'warehouseId'].filter(key => Object.hasOwn(source.parameters, key))
     if (!defaults.length) return source

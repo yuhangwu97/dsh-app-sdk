@@ -59,7 +59,7 @@ PROCUREMENT_ERP_BASE_URL is required for production ERP; pass --memory or set PR
 - 路由：`requestPurchase` 的 `maxTotalCents <= 50000` 仅 `buyer`；`> 50000` 依次 `buyer`、`finance`。金额使用整数分；缺少阶段覆盖时 SDK 的 `defineApproval` 会拒绝。
 - 默认演示请求：`2 × LAPTOP-14`，成本中心 `IT`，总额上限 `120000` 分，报价单 `Q-001` → 审批通过后示例 ERP 返回回执 `PO-Q-001`。`small` 使用 `2 × HEADSET-01`，`20000` 分，`Q-002` → `PO-Q-002`。
 - 命令输出是单个确定性 JSON 对象（离线演示）：`template`、`mode`、`demo`、`storage`（`mode: "memory" | "postgres"`、`tenant`、`persistent`）、`policy`（`buyerOnlyUpToCents`、`stages`）、`request`、`status`、`receipt`（完成时 `{reference, status:"completed"}`，驳回/待审批为 `null`）、`audit`（`approval.pending` / `approval.approved` / `approval.rejected` / `receipt.completed`，无时间戳）与 `notifications`（dry-run 卡片预览或生产发送结果）。
-- 幂等与回执：审批写入使用 SDK 的持久化审批流程与回执键（`runId` / 幂等键；下游收到 `Idempotency-Key`），示例 ERP 按该键只写入一次并可按原键查询回执。核心 SDK 现已支持 `approval.idempotencyKey`（例如自定义写入工具可设置 `approval: { idempotencyKey: (input) => input.quoteId }` 用于直接执行/条件审批写入）；本模板沿用业务目录 `requestPurchase` + 审批路由路径，不伪造自定义工具。若替换成自定义 `tool()` 写入，请为业务键提供稳定的 `approval.idempotencyKey`，并继续把下游回执绑定到原审批。
+- 幂等与回执：`defineConnector` 现在接受 `idempotencyKey` / `approval.idempotencyKey`（`(input, who) => key`），并转发到工具审批的 `approval.idempotencyKey`；本模板为 `requestPurchase` 传入 `idempotencyKey: ({ quoteId }) => quoteId`，因此同参数、不同报价单号的订单不会被合并；相同业务键重试则交给下游按 `Idempotency-Key` 只写入一次并查询同一回执。直接条件写入（`approval.required` 返回 `false` 或谓词，例如自定义的自动审批阈值）才使用该业务键派生直接执行的 `idempotencyKey`/`runId`；本模板默认的 `buyer`/`finance` 审批流程仍使用 SDK 持久化审批流程的 `runId`/幂等键，审批流程保持不变。替换 ERP/写入工具时请提供稳定业务键并继续把下游回执绑定到原审批。
 
 ## Limits and next steps
 

@@ -124,6 +124,7 @@ export function docsHome(c) {
         <span>${t('核心 SDK', 'Core SDK')} <code>@yuhangwu97/dsh-app-sdk@${npm.version}</code> · ${coreStatus}</span>
         <span>${t('模板预览包', 'Template preview')} <code>${version}</code></span>
         <a class="doc-link" href="${url('distribution')}">${t('版本与校验', 'Versions and checksums')}${icon('next')}</a>
+        <a class="doc-link" href="https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/README.md">${t('文档索引', 'Documentation index')}${icon('next')}</a>
       </div>
     </section>
     <section class="doc-section doc-languages">
@@ -236,6 +237,10 @@ export function splitGuide(id, body, file, t) {
 
 // Preserve bookmarked fragments when a shared reference gets a separate Chinese edition.
 export const oldFragments = {
+  'erp-integration-30min': {
+    '2-run-the-offline-demo': '2-运行离线演示',
+    '4-approval-policy-and-idempotency': '4-审批策略与幂等键',
+  },
   'node-api': { 'use-it-in-an-existing-service': '将包引入现有应用' },
   community: {
     '中文说明': '选择安装方式',

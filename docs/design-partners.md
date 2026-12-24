@@ -2,7 +2,7 @@
 
 A working kit for the first three design partners of the enterprise write workflows (procurement, expense, replenishment and refund approvals). **Status: proposed. No design partners have been confirmed or quoted here.** Use this page to run the program, not as evidence that it has already happened.
 
-Related: [30-minute ERP integration tutorial](erp-integration-30min.md) · [Audit report sample](audit-report-sample.md) · [Template convergence](template-convergence.md) · [Replenishment](replenishment.md) · [Business templates](business-templates.md) · [Audit journal](audit.md) · [Console](console.md)
+Related: [30-minute ERP integration tutorial](erp-integration-30min.md) · [Audit report sample](audit-report-sample.md) · [Outreach kit](design-partner-outreach.md) · [Template convergence](template-convergence.md) · [Open-core boundary](open-core.md) · [Replenishment](replenishment.md) · [Business templates](business-templates.md) · [Audit journal](audit.md) · [Console](console.md)
 
 ## Who this is for
 
@@ -25,7 +25,7 @@ Poor fit:
 
 ## The three-partner goal
 
-Recruit **three** teams in one 8-week cohort. The point is not three logos: it is three independent paths from `dsh-app init procurement-feishu` to a **real approved write** in production, with the friction written down.
+Recruit **three** teams in one 8-week cohort. The point is not three logos: it is three independent paths from `dsh-app init procurement-feishu` to a **real approved write** in production, with the friction written down. Use the [outreach kit](design-partner-outreach.md) for target profiles, channels, email templates, the 30-minute call script and the onboarding checklist.
 
 **North Star:** an approved write in **production** that a real reviewer approved and a real receipt matched, using the SDK without hand-patching its stores.
 
@@ -68,7 +68,7 @@ Exit: read-only run in staging returns the real record and is audited; no write 
 
 ### Step 4 — Approval and idempotency (Week 2)
 
-Configure the approval policy: who may approve, in what order, and the threshold. The template's `requestPurchase` always takes the approval path, so its key comes from the approval run. If you add a conditional direct write (`approval.required` returns `false` below a threshold), set `approval.idempotencyKey(input, who)` to a stable business identifier such as the purchase request ID, never the arguments hash. Keep durable storage: PostgreSQL for checkpoints and receipts is the production default; memory is only for the demo. See [the tutorial](erp-integration-30min.md#4-approval-policy-and-idempotency) and [tool approval](tool-approval.md).
+Configure the approval policy: who may approve, in what order, and the threshold. The template passes `idempotencyKey: ({ quoteId }) => quoteId` to `defineConnector`; its default `required` is `true`, so the approval route still uses the approval run's durable key. If you add a conditional direct write (`required` returns `false` below a threshold), the SDK uses that business key (or `approval.idempotencyKey` on a custom `tool()`); always choose a stable business identifier such as the purchase request ID, never the arguments hash. Keep durable storage: PostgreSQL for checkpoints and receipts is the production default; memory is only for the demo. See [the tutorial](erp-integration-30min.md#4-approval-policy-and-idempotency) and [tool approval](tool-approval.md).
 
 Exit: a staging write pauses, a second user approves, one write occurs, and a retry with the same request ID does not write again.
 
@@ -164,4 +164,5 @@ The numbers above are targets, not results. Do not quote a metric as achieved un
 - [Audit report sample](audit-report-sample.md) — the evidence page an auditor should be able to read.
 - [Template convergence](template-convergence.md) — which templates are primary and what happens to the others.
 - [Tool approval](tool-approval.md) · [Inbox](inbox.md) · [Audit journal](audit.md) · [Console](console.md) · [Replenishment](replenishment.md)
+- [Design partner outreach kit](design-partner-outreach.md) — target profiles, channels, email templates, the 30-minute call script, onboarding checklist and consent.
 - Questions or a partner candidate: open an issue in the repository with the label `design-partner` (no customer data or secrets).

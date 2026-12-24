@@ -38,6 +38,8 @@ jobs:
         run: npm run build:studio
       - name: Build the plugin kit package
         run: npm run build:plugin-kit
+      - name: Build the guardrails package
+        run: npm run build:guardrails
       - run: npm test
       - name: Audit the SDK surface
         run: node scripts/audit-surface.mjs | tee -a "$GITHUB_STEP_SUMMARY"
@@ -76,7 +78,7 @@ jobs:
         run: |
           set -eu
           dsh=$(node -e "process.stdout.write(require('./package-lock.json').packages['node_modules/@deepseek-ai/dsh'].version)")
-          client=$(node -e "process.stdout.write(require('./package.json').optionalDependencies['@deepseek-ai/dsh-sdk-client'])")
+          client=$(node -e "process.stdout.write(require('./dsh-runtime/package.json').dependencies['@deepseek-ai/dsh-sdk-client'])")
           npx --yes npm@11.21.3 install --no-save --force --ignore-scripts --no-audit --no-fund \
             "@deepseek-ai/dsh@$dsh" "@deepseek-ai/dsh-sdk-client@$client"
       - run: npm run check:layers

@@ -1,0 +1,48 @@
+{
+  "name": "@yuhangwu97/dsh-app-runtime-dsh",
+  "version": "0.13.0",
+  "publishConfig": {
+    "access": "public",
+    "tag": "latest",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "description": "DSH runtime dependencies for DSH App SDK (DSH mode, scripted legacy, plugins and capability worker)",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1"
+  },
+  "files": [
+    "README.md",
+    "LICENSE",
+    "index.js"
+  ],
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "@yuhangwu97/dsh-app-sdk": ">=0.12.0"
+  },
+  "peerDependenciesMeta": {
+    "@yuhangwu97/dsh-app-sdk": {
+      "optional": true
+    }
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh-app-boot": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-credentials": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-llm-pi-ai": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-plugin-market-index": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-sdk-client": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-tool-web": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-web-fetch-http": "0.3.0-rc.4"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yuhangwu97/dsh-app-sdk.git",
+    "directory": "dsh-runtime"
+  }
+}

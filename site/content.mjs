@@ -76,6 +76,21 @@ export const groups = [
     ],
     'rocket',
   ],
+  [
+    ['新指南（0.13.0）', 'New guides (0.13.0)'],
+    [
+      ['erp-integration-30min', '30 分钟接入 ERP', 'Connect your ERP in 30 minutes'],
+      ['audit-report-sample', '审计报告样例', 'Audit report sample'],
+      ['design-partners', '设计伙伴计划', 'Design partner program'],
+      ['template-convergence', '模板收敛', 'Template convergence'],
+      ['write-guardrail-kernel', '写护栏内核规范', 'Write guardrail kernel'],
+      ['mcp-approval-proxy', 'MCP 审批代理原型', 'MCP approval proxy'],
+      ['guardrails-package', '护栏包（独立包）', 'Guardrails package'],
+      ['open-core', '开放核心与许可边界', 'Open-core boundary'],
+      ['design-partner-outreach', '设计伙伴外联工具包', 'Design partner outreach'],
+    ],
+    'refresh',
+  ],
   [['应用 SDK', 'Application SDK'], applicationPages, 'order'],
   [['企业应用', 'Enterprise apps'], appPages, 'user'],
   [['自动化与运行监控', 'Automation & monitoring'], automationPages, 'activity'],
@@ -308,6 +323,7 @@ const localizedDocs = new Set([
   'quickstart', 'workspace', 'service', 'node-api', 'enterprise-guide',
   'community', 'workflow', 'checkpoint', 'plugin-compatibility', 'ecosystem',
   'errors', 'testing', 'plugin-kit', 'studio-package', 'agent-guide', 'capabilities',
+  'erp-integration-30min', 'open-core',
 ])
 export function sourceFor([id, , , src], lang) {
   if (src) return src

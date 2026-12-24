@@ -120,7 +120,7 @@ These rules are enforced over `src/**`. The sibling `studio/` package is not sca
 
 ## 2. Source Directory Map (203 Modules)
 
-Verified against `node scripts/check-layers.mjs --json` (`203` files, `937` internal edges, `0` cycles, `0` violations). Counts below cover core `src/` only and are measured on `main`; rerun the command for the current tree. Studio source lives in `studio/src/` (70 files) and plugin-kit source in `plugin-kit/src/` (4 files), both outside the layer guard.
+Verified against `node scripts/check-layers.mjs --json` (`203` files, `938` internal edges, `0` cycles, `0` violations). Counts below cover core `src/` only and are measured on `main`; rerun the command for the current tree. Studio source lives in `studio/src/` (70 files) and plugin-kit source in `plugin-kit/src/` (4 files), both outside the layer guard.
 
 | Layer / Zone | Directory / Files | Count | Responsibilities |
 | --- | --- | ---: | --- |
@@ -274,7 +274,7 @@ Enforce the 5-layer dependency matrix mechanically with a zero-dependency static
 
 ## 中文架构概览
 
-DSH App SDK 将核心 `src/` 中的全部 203 个源码模块划分为 **5 层严格单向依赖架构**（`L0`–`L4`，其中 L3 含 `capabilities` 子层 L3c）与 **4 个根入口文件**，并通过零依赖静态守卫 [`scripts/check-layers.mjs`](../scripts/check-layers.mjs)（`npm run check:layers`）在 CI 中强制保障 **937 条内部导入、0 跨层违规、0 运行时循环依赖、0 类型循环依赖**；守卫同时分析 CommonJS `require()`、`createRequire(...)()`、`import = require()` 与模板/计算、字符串拼接、条件及 `const` 解析出的动态说明符，无法解析的动态说明符除 `runtime/dsh-adapter/**` 与 `tooling/debug.ts` 白名单外以 `dynamic` 原因失败。自 0.12.0 起 Studio 位于同仓库的兄弟包 `studio/`（`@yuhangwu97/dsh-app-studio`，70 个源文件），不在该守卫扫描范围内，仅通过 `@yuhangwu97/dsh-app-sdk/internal/**` 单向依赖核心；插件作者/CI 包 `plugin-kit/`（`@yuhangwu97/dsh-app-plugin-kit`，4 个源文件）同样在守卫之外，只通过核心公开入口与 `/tooling` 的插件校验/报告辅助函数依赖核心：
+DSH App SDK 将核心 `src/` 中的全部 203 个源码模块划分为 **5 层严格单向依赖架构**（`L0`–`L4`，其中 L3 含 `capabilities` 子层 L3c）与 **4 个根入口文件**，并通过零依赖静态守卫 [`scripts/check-layers.mjs`](../scripts/check-layers.mjs)（`npm run check:layers`）在 CI 中强制保障 **938 条内部导入、0 跨层违规、0 运行时循环依赖、0 类型循环依赖**；守卫同时分析 CommonJS `require()`、`createRequire(...)()`、`import = require()` 与模板/计算、字符串拼接、条件及 `const` 解析出的动态说明符，无法解析的动态说明符除 `runtime/dsh-adapter/**` 与 `tooling/debug.ts` 白名单外以 `dynamic` 原因失败。自 0.12.0 起 Studio 位于同仓库的兄弟包 `studio/`（`@yuhangwu97/dsh-app-studio`，70 个源文件），不在该守卫扫描范围内，仅通过 `@yuhangwu97/dsh-app-sdk/internal/**` 单向依赖核心；插件作者/CI 包 `plugin-kit/`（`@yuhangwu97/dsh-app-plugin-kit`，4 个源文件）同样在守卫之外，只通过核心公开入口与 `/tooling` 的插件校验/报告辅助函数依赖核心：
 
 1. **五层分层契约：**
    - **L0 `src/contracts/**`（15 文件）：** 纯类型契约、`DshError`（`AppError` 为别名）统一错误码与默认提示/文档/重试/状态、主体身份与存储/网关接口，仅依赖自身。

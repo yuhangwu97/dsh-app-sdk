@@ -497,6 +497,7 @@ export async function runProcurement({
       token: (who) => (who.tenant === tenant && who.user === 'employee' ? erp.token : ''),
       authorize: identity.authorize,
       reviewer: identity.reviewer,
+      idempotencyKey: ({ quoteId }) => quoteId,
       operations: {
         getBudget: { path: '/finance/getBudget' },
         requestPurchase: {
