@@ -11,13 +11,14 @@ import pkg from '../package.json' with { type: 'json' }
 import studioPkg from '../studio/package.json' with { type: 'json' }
 import { expenseFlow } from '../examples/templates/approval.mjs'
 import { memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { PRIMARY_TEMPLATES, templateCatalog, templateTier } from '../dist/tooling/templates.js'
 
 const run = promisify(execFile)
 const cli = resolve('dist/cli.js')
 const coreArchive = 'dsh-app-sdk-' + pkg.version + '.tgz'
 const studioArchive = 'dsh-app-studio-' + studioPkg.version + '.tgz'
 const nonEnterpriseTemplates = [
-  'knowledge', 'general', 'support', 'approval', 'returns', 'web', 'office', 'replenishment',
+  'knowledge', 'general', 'support', 'approval', 'returns', 'web', 'office', 'replenishment', 'procurement-feishu',
   'hr', 'finance', 'inventory', 'procurement', 'sales', 'service',
   'pilot-office', 'pilot-hr', 'pilot-finance', 'pilot-education', 'pilot-engineering',
   'pilot-sales', 'pilot-support', 'pilot-manufacturing', 'pilot-government',
@@ -210,6 +211,16 @@ test('Studio commands fail closed with an install hint when Studio is not instal
     assert.match(result.message, command)
     assert.match(result.message, hint)
   }
+})
+
+test('template convergence metadata keeps three primary scenarios and preserves secondary templates', () => {
+  assert.deepEqual(PRIMARY_TEMPLATES, ['replenishment', 'procurement-feishu', 'returns'])
+  const catalog = templateCatalog()
+  assert.deepEqual(catalog.filter((row) => row.tier === 'primary').map((row) => row.name), [...PRIMARY_TEMPLATES])
+  for (const name of ['approval', 'office', 'enterprise', 'knowledge', 'general', 'support', 'web', 'hr', 'finance', 'inventory', 'procurement', 'sales', 'service', 'pilot-office'])
+    assert.equal(templateTier(name), 'secondary', name)
+  for (const name of PRIMARY_TEMPLATES) assert.equal(templateTier(name), 'primary')
+  assert.throws(() => templateTier('not-a-template'), { code: 'INVALID_INPUT' })
 })
 
 test('approvals default to pending and record only on explicit approval', async () => {
