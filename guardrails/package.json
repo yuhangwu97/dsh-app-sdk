@@ -44,9 +44,9 @@
     "@modelcontextprotocol/client": "2.2.0"
   },
   "peerDependencies": {
-    "ai": ">=4.0.0",
+    "@langchain/langgraph": ">=0.2.0",
     "@mastra/core": ">=0.1.0",
-    "@langchain/langgraph": ">=0.2.0"
+    "ai": ">=4.0.0"
   },
   "peerDependenciesMeta": {
     "ai": {
@@ -60,8 +60,10 @@
     }
   },
   "devDependencies": {
+    "@langchain/langgraph": "1.8.2",
     "@modelcontextprotocol/server": "2.2.0",
     "@types/node": "24.10.1",
+    "ai": "7.1.20",
     "typescript": "5.9.3",
     "zod": "4.6.6"
   }

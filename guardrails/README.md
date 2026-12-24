@@ -4,7 +4,7 @@ Framework-agnostic **write guardrail kernel** for agent tools: **authorize → a
 
 It is an **independent package**: no DSH runtime and no `@yuhangwu97/dsh-app-sdk` dependency. The root entry is self-contained; the MCP adapter lives in `./mcp` and adds `@modelcontextprotocol/client` 2.2.0; optional structural adapters live in `./adapters/*`.
 
-Status: **0.13.0, independent package ready for release integration; not published yet.** The core SDK in this repository is still 0.12.0 until the release branch bumps versions. See [docs/guardrails-package.md](../docs/guardrails-package.md) for release/publish wiring notes and limitations, and [docs/write-guardrail-kernel.md](../docs/write-guardrail-kernel.md) for the framework-agnostic spec.
+Status: **0.13.0, independent package ready for release integration; not published yet.** The core SDK in this repository is still 0.12.0 until the release branch bumps versions. **Real-framework evidence (offline):** the Vercel AI SDK adapter is tested with real `ai@7.1.20` (`tool()` + `generateText` + `MockLanguageModelV4`); the LangGraph node adapter is tested with real `@langchain/langgraph@1.8.2` (`StateGraph` + `interrupt()` + `Command(resume)`); Mastra and Dify remain structural-only (see the verification matrix below). See [docs/guardrails-package.md](../docs/guardrails-package.md) for release/publish wiring notes and limitations, and [docs/write-guardrail-kernel.md](../docs/write-guardrail-kernel.md) for the framework-agnostic spec.
 
 ## Why
 
@@ -28,6 +28,8 @@ npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-guardrails@0.13.0
 ```
 
 Dependencies: `@modelcontextprotocol/client@2.2.0` (used by `./mcp`; the root entry does not import it). Optional peers `ai`, `@mastra/core`, `@langchain/langgraph` are declared for adapter consumers but **not imported or required** by the adapters; the Dify adapter uses `fetch`. No peer is needed for the root kernel or MCP proxy.
+
+**Development/test-only dependencies** (`devDependencies`, never packed and never runtime requirements): `@modelcontextprotocol/server@2.2.0`, `@types/node@24.10.1`, `typescript@5.9.3`, `zod@4.6.6`, plus **`ai@7.1.20`** and **`@langchain/langgraph@1.8.2`** for the offline real-adapter tests. `guardrails/package-lock.json` pins this dev tree (60 packages, ~127 MB `guardrails/node_modules` when installed). Root `npm ci` does **not** install guardrails devDependencies; run `npm ci --prefix guardrails --ignore-scripts` (or `npm install --prefix guardrails --ignore-scripts`) to enable the real-adapter tests. Without it, `test/guardrails-real-adapters.test.mjs` skips the `ai`/LangGraph tests with an explicit reason; the structural tests and `test/guardrails-package.test.mjs` still run. `@mastra/core` is deliberately not installed (size policy; see below).
 
 Build from this repository checkout:
 
@@ -196,9 +198,16 @@ try {
 - `close()` closes the client; `auditEvents()`, `approvals()`, `listTools()`, `tools` are available.
 - MCP annotations, elicitation, server-side idempotency, HTTP auth headers, SSRF allowlists and reconnect-after-dead-connection are **not** solved by this prototype-grade adapter; see limitations.
 
-## Structural adapters (`./adapters/*`)
+## Adapters (`./adapters/*`): real vs structural verification
 
-**Honest caveat:** the Vercel AI SDK, Mastra and LangGraph adapters are **structural/interface-level wrappers** tested against fake shapes in `test/guardrails-package.test.mjs`. They do **not** import or install `ai`, `@mastra/core` or `@langchain/langgraph` (optional peers only) and have **not** been verified against real framework versions. Verify APIs/versions in your own app. The Dify adapter targets a small JSON tool-gateway shape over HTTP (with injectable `fetch`), tested against a fake fetch, not a real Dify server or a specific Dify version.
+The adapter source still imports **no** framework packages (optional peers only); real packages are loaded only in `test/guardrails-real-adapters.test.mjs` (devDependencies) and are never part of `dist/` or the packed archive.
+
+| Adapter | Verification in this repo | Tested version | Evidence / caveat |
+| --- | --- | --- | --- |
+| **Vercel AI SDK** | **Real integration** (offline) | `ai@7.1.20` (devDependency) | `ai.tool()` accepts `guardrailToVercelTool(...)` unchanged; real `generateText` + `StepCountIs` + `MockLanguageModelV4` ran a tool loop: call → `pending_approval` (no write) → manager approve → same-key replay `completed` (`idempotent: true`, one write); read tool returned `completed`. No provider/network calls. Tested only with `ai@7.1.20`; peer range is `>=4.0.0` and other versions are not verified. |
+| **LangGraph** | **Real node-level integration** (offline) | `@langchain/langgraph@1.8.2` (devDependency) | Real `StateGraph` + `Annotation.Root` + `MemorySaver` + `interrupt()` + `Command({resume})`: `guardrailToLangGraphNode` returns `pending_approval`; `langGraphInterruptFromResult` payload is passed to `interrupt()`; owner self-approval is denied; manager approval writes once; resume returns the completed receipt; replay is idempotent; direct `guardrailToLangGraphTool().invoke` works. The tool shape `{name, description, schema, invoke}` remains **structural** and is not a `@langchain/core` `tool()` drop-in (that API expects `func`/a LangChain schema); host wraps it if needed. Tested only with 1.8.2; peer range is `>=0.2.0`. |
+| **Mastra** | **Structural only** | `@mastra/core@1.91.0` **not installed** | `npm view` shows ~48.4 MB unpacked, 2,604 files, 30 direct dependencies plus transitive packages (ws, hono, execa, posthog-node, AI provider bridges, …); skipped under the size/time policy. Only the fake-shape test in `test/guardrails-package.test.mjs` and `mastraSuspendFromResult` structural payload are verified. |
+| **Dify** | **Structural only** | No Dify server/API verified | `createDifyGuardrail` is tested with a fake `fetch` against the JSON tool-gateway contract (`GET /tools`, `POST /tools/call`); no real Dify server, workflow/app response shape, auth flow or version was tested. Dify's public API is workflow/app-oriented; the gateway shape is an adapter contract, not a verified Dify API. |
 
 All adapters call the same kernel `call`/`decide`/`reconcile` and return the kernel result so the host can route `pending_approval`/`unknown`/`pending` states. The host binds the principal (closure/callback or framework context) and owns the approval UI and reconcile reader.
 
@@ -251,21 +260,25 @@ The core SDK's `tool({ approval })` / `createToolApprovals` / `createApp` approv
 - **Same key with different arguments is not detected**: replay returns the existing receipt; store an args fingerprint and reject mismatches in production (open kernel item).
 - **No exactly-once across systems**: downstream idempotency + atomic receipts are required; external retries outside the kernel can duplicate effects if the downstream ignores the key.
 - **MCP**: annotations/elicitation are untrusted/not used as approval; stdio is tested, HTTP transport is basic URL validation only (no custom headers/OAuth/redirect/SSRF guard); no automatic reconnect; a dead server on lost reply is handled by reconcile only. The proxy is a client-side wrapper, not a transparent proxy server.
-- **Dify**: the structural gateway shape is an adapter contract, not a verified Dify API; no real Dify server was tested; no workflow-specific response parsing beyond `{output}`/`{isError}`.
-- **Frameworks**: Vercel AI SDK/Mastra/LangGraph wrappers are structural, not tested against real versions; peers optional; `execute` returns the kernel result rather than raw output (unwrap `output` only when `status === 'completed'`), and approval/suspend/interrupt mapping is host-driven.
+- **Dify**: the structural gateway shape is an adapter contract, not a verified Dify API; no real Dify server/API was tested; no workflow/app-specific response parsing beyond `{output}`/`{isError}`; no SSRF allowlist; `apiKey` only as `Authorization: Bearer`.
+- **Frameworks**: Vercel AI SDK is verified with real `ai@7.1.20` only; LangGraph is verified at the node/`StateGraph`/`interrupt()` level with real `@langchain/langgraph@1.8.2` only (its structural tool shape is not a `@langchain/core` `tool()` drop-in); Mastra (`@mastra/core@1.91.0`, ~48 MB) and Dify are structural-only; other versions/peers are not verified. `execute` returns the kernel result rather than raw output (unwrap `output` only when `status === 'completed'`), and approval/suspend/interrupt mapping is host-driven. Real tests use mock models/state; no real model provider, API key, GUI or Dify server is used.
 - **Secrets/PII**: args are never audited/logged by the kernel, but they are held in memory in approval requests; default summaries show non-secret args (custom `summarize` for PII); receipts store bounded output (business data, not audited); no encryption at rest.
 - **Audit**: best-effort, bounded in-memory buffer; no durable/tamper-evident archive.
 - **No new error codes**; 26 existing names only. Unavailable providers map to `NOT_CONFIGURED`/health, not a 27th code.
-- **No framework installs or network tests** in this package; tests are offline.
+- **No network tests**: real adapter tests are offline (`MockLanguageModelV4` for `ai`; `MemorySaver` + fake state for LangGraph); no real model/provider calls, no Dify server, no real Mastra install. `ai` and `@langchain/langgraph` are devDependencies only; `@mastra/core` is not installed (size blocked).
 
 ## Verify
 
 ```sh
 # from the repository root (Node 24.24.0)
 npx tsc -p guardrails/tsconfig.json
-node --test test/guardrails-package.test.mjs
+# optional: install guardrails devDependencies to enable the real-adapter tests
+npm ci --prefix guardrails --ignore-scripts
+node --test test/guardrails-package.test.mjs test/guardrails-real-adapters.test.mjs
 ```
 
-The tests build artifact checks, kernel invariants, MCP proxy (offline stdio fixture), all four structural adapters (fakes/fake fetch), and receipt-store CAS/file behavior. They require no network, no DSH runtime, no model key and no framework packages. See [docs/guardrails-package.md](../docs/guardrails-package.md) for release/publish integration notes.
+- `test/guardrails-package.test.mjs` (17 tests, always runs): build artifacts/manifest/`npm pack` payload, kernel invariants, MCP proxy (offline stdio fixture), structural adapters (fakes/fake fetch), receipt-store CAS/file behavior.
+- `test/guardrails-real-adapters.test.mjs` (4 tests): real `ai@7.1.20` (`tool()`/`generateText`/`MockLanguageModelV4`), real `@langchain/langgraph@1.8.2` (`StateGraph`/`interrupt()`/`Command(resume)`), devDependency pin/pack-safety checks, and Mastra/Dify structural-only assertions. The `ai` and LangGraph tests skip with an explicit reason if their devDependencies are not installed (root `npm ci` does not install guardrails devDependencies).
+- No network, no DSH runtime, no model key; real adapter tests use mocks/fakes. See [docs/guardrails-package.md](../docs/guardrails-package.md) for release/publish integration notes and the verification matrix.
 
 MIT License.
