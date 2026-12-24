@@ -120,9 +120,19 @@ SDK 保证什么，哪些要你自己负责：
 
 - **SDK 保证**：只有 `authorize` 通过（需要审批时，还要另一个审批人批准）才执行写入；审批状态在进程重启后仍然有效（检查点用原子 CAS 写入）；中断的执行只会对账，不会自动重试。
 - **业务服务必须**：在**同一个事务**里完成写入，并以同一个 `idempotencyKey` 保存回执。SDK 没法把一个本身不幂等的接口变成幂等。
-- **注意**：不走审批的直接写入，幂等键由 `租户 + 作用域 + 工具 + 参数` 推导，参数完全相同的两次调用会被当成同一笔。如果业务上允许完全相同的重复操作（比如同一天下两张一样的采购单），请在输入里带上业务请求 ID。
+- **注意**：不走审批的直接写入，请给写工具加上 `approval.idempotencyKey: (input, who) => input.orderId`（例如订单号；返回值 1..256 字符，首字符 `[A-Za-z0-9]`，其余 `[A-Za-z0-9._:@/#+-]`）。SDK 会把业务键哈希成 `idempotencyKey = sha256(['business', tenant, scope, tool, businessKey])` 与 UUID 形状的 `runId`，同一业务键重试落到同一笔写入，不同业务键（即使参数相同）是不同写入；业务键不会原样传给下游。未提供回调的旧工具仍按 `租户 + 作用域 + 工具 + 参数` 推导（参数完全相同的两次调用会被合并），开发环境会发出一次 `DSH_APP_APPROVAL_IDEMPOTENCY_FALLBACK` 警告（`NODE_ENV=production` 静默）；非法声明/返回值/抛错 → `INVALID_INPUT`（`approval.idempotencyKey`），不执行写入。挂起审批的写入仍使用按运行持久化的幂等键（execute 与 reconcile/readReceipt 共用），不调用 `idempotencyKey` 回调；跨不同审批运行的业务键去重尚未实现。
 
 详见：[工具审批](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/tool-approval.md) · [审批检查点](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/checkpoint.zh-CN.md) · [持久化运行](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/durable.md) · [审计](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/audit.md) · [错误码](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/errors.zh-CN.md)
+
+## 新指南与模板（0.13.0）
+
+以下文档随 `0.13.0` 提供：
+
+- [30 分钟接入你的 ERP：采购审批与飞书通知](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/erp-integration-30min.zh-CN.md)（[English](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/erp-integration-30min.md)）— 生成 `procurement-feishu`、离线演示、接入 ERP、审批/幂等/回执与审计。
+- [procurement-feishu 模板指南](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/examples/templates/procurement-feishu.md) — 文件、环境变量、PostgreSQL 默认/失败关闭、飞书通知、确定性离线演示与限制。
+- [模板收敛](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/template-convergence.md) — `dsh-app init` 共 **25** 个名称（10 base + 6 domain + 9 pilot）；主推 3 个：`replenishment`、`procurement-feishu`、`returns`（其余 22 个为 secondary）；0.13.0 不删除旧名称。
+- [审计报告样例](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/audit-report-sample.md) · [设计伙伴计划](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/design-partners.md) · [文档索引](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/README.md)。
+- [写护栏内核规范](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/write-guardrail-kernel.md)（概念/设计规范；未来可能作为 `@yuhangwu97/dsh-app-guardrails` 发布，尚未成包）与 [MCP 审批代理原型](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/mcp-approval-proxy.md)（离线可运行 MVP 原型，非生产包；MCP 注解不可信、业务键幂等、回执 CAS、丢回包对账、仍用 26 个错误码）。
 
 ## 安装
 
@@ -162,7 +172,8 @@ npm install --save-exact @yuhangwu97/dsh-app-sdk@0.13.0
 - **目前只有核心包发布在 npm 上**。Studio、plugin-kit 和浏览器客户端暂时从 [GitHub Release 的 tarball](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.13.0) 安装，包名和 import 路径不变（[分发说明](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/distribution.md)）。
 - **安装体积较大**：可选的 DSH 依赖会额外拉取几百 MB。
 - **DSH 运行时仍是候选版**（0.13.0 使用 `0.3.0-rc.4`；0.12.0 使用 `0.2.2-rc.5`）。
-- **直接写入的幂等键由参数推导**（见[一次写入怎么走](#一次写入怎么走)）。
+- **直接写入请提供 `approval.idempotencyKey`**（例如订单号）；未提供时回退到按参数推导的幂等键，开发环境会发出 `DSH_APP_APPROVAL_IDEMPOTENCY_FALLBACK` 警告（见[一次写入怎么走](#一次写入怎么走)）。
+- **0.13.0 已发布**（`main` 为 0.13.0 之后的 Unreleased）；发布内容含 DSH 0.3.0-rc.4 升级、能力层 P1/P2/P3、`scripted()` HostModel、业务幂等键 `approval.idempotencyKey`、`procurement-feishu` 模板与 ERP 指南、写护栏内核规范/MCP 审批代理原型、发布基础设施与文档更新；`npm ci` 需要 npm 11（`packageManager: npm@11.21.3`；本地可用 `npx --yes npm@11.21.3 ci`），`build:core` 在 Node 22 上需要 DSH 声明；提交前运行 `npm run check:docs` 校验 README/llms 的 DSH/Node 版本声明。
 
 欢迎提交问题和设计反馈：[提 issue](https://github.com/yuhangwu97/dsh-app-sdk/issues)。
 

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { AppError } from '../contracts/errors.js'
-import type { HostModel, Model, ModelUsage } from '../contracts/model.js'
+import type { HostModel, HostStepResult, Model, ModelUsage, Script } from '../contracts/model.js'
 import type { Plugin } from '../contracts/plugin.js'
 import { identity, type Principal } from '../contracts/principal.js'
 import type { BusinessTool } from '../contracts/tool.js'
@@ -98,14 +98,89 @@ function promptPrefix(instructions: string, skills: Skill[]) {
   return skillPrompt ? instructions + '\n\n' + skillPrompt : instructions + '\n\n'
 }
 
+/** Detect the legacy `{ script: HostModel }` wrapper around an inner host model. */
+function wrappedHostModel(raw: unknown): HostModel | undefined {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const prototype = Object.getPrototypeOf(raw)
+  if ((prototype !== Object.prototype && prototype !== null) || !Object.hasOwn(raw, 'script')) return undefined
+  const keys = Reflect.ownKeys(raw)
+  if (keys.length !== 1 || keys[0] !== 'script') return undefined
+  const inner = (raw as { script?: unknown }).script
+  if (inner === null || typeof inner !== 'object' || Array.isArray(inner)) return undefined
+  return parseHostModel(inner)
+}
+
+function scriptText(content: unknown): string {
+  if (typeof content === 'string') return content
+  if (!Array.isArray(content)) return ''
+  return content
+    .filter((part): part is { type: 'text'; text: string } =>
+      part !== null && typeof part === 'object' &&
+      (part as { type?: unknown }).type === 'text' &&
+      typeof (part as { text?: unknown }).text === 'string')
+    .map((part) => part.text)
+    .join('')
+}
+
+/**
+ * Adapt a HostModel to the legacy DSH `Script` shape. Only used for the compatibility
+ * wrapper `{ script: HostModel }` on agents that also use DSH plugins: those must still run
+ * through the DSH runtime. `scripted(...)` models are synchronous, so the common case works;
+ * an async host step cannot be driven by the synchronous DSH script hook and fails closed.
+ */
+function hostWrapperScript(host: HostModel): Script {
+  return (request, index) => {
+    const messages = Array.isArray(request.messages) ? request.messages : []
+    let input = ''
+    for (let position = messages.length - 1; position >= 0; position -= 1) {
+      const message = messages[position]
+      if (!message || message.role !== 'user') continue
+      const text = scriptText(message.content)
+      if (text) {
+        input = text
+        break
+      }
+    }
+    const tools = (Array.isArray(request.tools) ? request.tools : []).map((tool) => ({
+      name: tool.name,
+      description: typeof tool.description === 'string' ? tool.description : '',
+      parameters:
+        tool.input_schema !== null && typeof tool.input_schema === 'object' && !Array.isArray(tool.input_schema)
+          ? (tool.input_schema as Record<string, unknown>)
+          : { type: 'object', properties: {} },
+    }))
+    const results = Array.from({ length: Math.max(0, index) }, () => ({ tool: 'tool', args: {}, result: '' }))
+    let reply: unknown
+    try {
+      reply = host.step({ input, tools, results, signal: new AbortController().signal })
+    } catch (error) {
+      throw error instanceof AppError ? error : new AppError('MODEL_UNAVAILABLE')
+    }
+    if (reply !== null && typeof reply === 'object' && typeof (reply as PromiseLike<unknown>).then === 'function')
+      throw new AppError('INVALID_INPUT', 'Host model script must be synchronous')
+    const value = reply as Partial<HostStepResult> | null
+    if (value !== null && value !== undefined && typeof value === 'object' && 'text' in value && typeof value.text === 'string')
+      return value.text
+    if (value !== null && value !== undefined && typeof value === 'object' && 'tool' in value &&
+        typeof value.tool === 'string' && value.args !== null && typeof value.args === 'object')
+      return { tool: value.tool, args: value.args as Record<string, unknown> }
+    throw new AppError('INVALID_OUTPUT')
+  }
+}
+
 function selectedModel(config: AgentOptions): Model {
   const raw = config.model
+  if (typeof raw === 'string') return parseModelShorthand(raw)
+  const wrapped = wrappedHostModel(raw)
   const host = parseHostModel(raw)
   const plugins = config.plugins
   if (host && plugins !== undefined && (!Array.isArray(plugins) || plugins.length)) {
+    // `{ script: HostModel }` keeps the historical DSH script path for plugin agents; a
+    // direct HostModel cannot use DSH plugins.
+    if (wrapped !== undefined && raw !== null && typeof raw === 'object' && !('protocol' in raw))
+      return { script: hostWrapperScript(wrapped) }
     throw new AppError('INVALID_INPUT', 'Host model cannot use DSH plugins')
   }
-  if (typeof raw === 'string') return parseModelShorthand(raw)
   return host ?? (raw ? { ...raw } : { apiKey: process.env.DEEPSEEK_API_KEY ?? '' })
 }
 

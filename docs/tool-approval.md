@@ -34,6 +34,8 @@ const refund = tool({
   approval: {
     // 可选，默认 true。返回 false 时直接执行（不写持久化记录、不挂起）。
     required: ({ amountCents }) => amountCents > SMALL_LIMIT_CENTS,
+    // 直接写入的业务幂等键（例如订单号）；未提供时回退参数哈希并在开发环境警告。
+    idempotencyKey: ({ id }) => id,
     // summary（规范名）与 message（别名）二选一。
     summary: ({ id, revision, amountCents }) =>
       '申请退款 ' + id + '，订单版本 ' + revision + '，金额 ' + amountCents + ' 分',
@@ -61,13 +63,14 @@ if (result.status === 'pending_approval') {
 | `required` | 可选，默认 `true`（总是挂起审批）。只接受字面量 `true` 或谓词 `(input) => boolean | Promise<boolean>`，其他值返回 `INVALID_INPUT`。谓词在 `authorize` / `checkAccess` 之后、针对已解析且不改变值的输入快照执行，且只在首次调用时求值；finalize、`approvalStatus`、`resume`、`reconcile` 都不会重新求值（已挂起的申请始终执行审批通过时的快照）。谓词抛错或返回非布尔值返回 `INVALID_INPUT`。 |
 | `summary` / `message` | 二选一。`summary` 是规范名，`message` 作为别名保留。接受非空字符串或基于已校验输入返回脱敏摘要的函数，最多 2048 字符。摘要对申请人可见，应按纯文本展示。 |
 | `reviewer` | 必填。`(who, input, { owner, decision, runId }) => boolean | Promise<boolean>`，核实审批人有权做出该决定；重启后会重新校验。 |
+| `idempotencyKey` | 可选，`(input, who) => string | Promise<string>`（`who` 为 `{ tenant, user }`）；为直接执行（`required` 返回 `false` 或无审批宿主）提供业务幂等键：非空 ≤256 字符，首字符 `[A-Za-z0-9]`，其余 `[A-Za-z0-9._:@/#+-]`；非法声明/返回值/抛错 → `INVALID_INPUT`（`approval.idempotencyKey`）。挂起的审批写入会校验声明但不调用它（仍用按运行持久化的键）。未提供时回退参数哈希并在开发环境警告 `DSH_APP_APPROVAL_IDEMPOTENCY_FALLBACK`。 |
 | 回执查询 | 顶层 `readReceipt`、`approval.reconcile`、顶层 `reconcile` 三选一，签名相同：`(context: ApprovalContext) => { status: 'completed', output } | { status: 'failed' } | null`。没有 `approval` 时顶层的 `readReceipt` / `reconcile` 会被拒绝；`approval` 内再写 `readReceipt` 也会被拒绝。 |
 
 **`required` 返回 `false` 时：**
 
 - 在已配置 `approvals` 的作用域中：依次完成 `prepare`（如提供）、`authorize` 与 `checkAccess` 后，直接执行写入，不写持久化记录、不挂起。输出按输出 schema 校验并限制在 64 KiB 内；返回投影后的输出，并且在 `requiredTools` 中计为已完成回执。
 - 没有审批宿主时（`createAgent` 或未配置 `approvals` 的网关）：顺序为 `prepare` → `authorize`（策略检查）→ `checkAccess` → `required` 谓词 → 再次 `checkAccess` → 直接执行（与审批作用域顺序一致）。未授权调用者（`authorize` 抛出 `DENIED`）或访问已撤销（`checkAccess` 抛错）会在谓词运行前被拒绝，谓词及其副作用不会执行，也不会返回 `NOT_CONFIGURED`；`required: true` 的未授权调用同样返回 `DENIED`。授权通过后，`required` 返回 `true` 仍以 `NOT_CONFIGURED`（`approval`）拒绝直接调用；谓词可撤销访问，其后的第二次 `checkAccess` 会阻止执行，写入不会发生。无效输入、谓词抛错或返回非布尔值仍为 `INVALID_INPUT`。
-- 直接执行使用确定性键：由租户、审批作用域（配置了 `approvals` 时取 `approvals.name`，否则取工具名）、工具名和规范化（递归按键排序）参数派生 `idempotencyKey = sha256(JSON.stringify([tenant, scope, tool, canonicalArgs]))`，并派生 UUIDv4 形状的 `runId`（输入为 `['direct-run', tenant, scope, tool, canonicalArgs]`）。参数对象属性顺序不同但内容相同时会得到相同键，便于跨重试与跨进程保持写入幂等。
+- 直接执行使用业务幂等键：写工具可声明 `approval.idempotencyKey?: (input, who) => string | Promise<string>`（`who` 为 `{ tenant, user }`，输入为解析后输入快照的克隆）。返回值必须是非空 ≤256 字符，首字符 `[A-Za-z0-9]`，其余 `[A-Za-z0-9._:@/#+-]`（例如 `orderId`）；非法声明/返回值/抛错 → `INVALID_INPUT`（`approval.idempotencyKey`），不执行写入。SDK 派生 `idempotencyKey = sha256(['business', tenant, scope, tool, businessKey])`（`approvalBusinessKey`）与 UUID 形状 `runId = sha256(['direct-run','business',tenant,scope,tool,businessKey])`（`approvalBusinessRunId`）；`scope` 为配置了 `approvals` 时的 `approvals.name`，否则为工具名；按租户/作用域/工具隔离；业务键被哈希，不传给下游。同一业务键重试得到同一 key/runId；不同业务键即使参数相同也是不同写入。未提供回调的旧工具回退到 `租户 + 作用域 + 工具 + 规范化参数` 的参数哈希键，开发环境每个 (scope, tool) 通过 `process.emitWarning` 发出一次 `DSH_APP_APPROVAL_IDEMPOTENCY_FALLBACK`（消息含工具/作用域，绝不回显参数；`NODE_ENV=production` 静默）。挂起审批的写入仍使用按运行持久化的幂等键（execute 与 reconcile/readReceipt 共用；`idempotencyKey` 回调会被校验但不调用），跨不同审批运行的业务键去重尚未实现。
 
 `required` 返回 `true`（或省略）时，仍走原有的挂起 → `pending_approval` → `review`/`resume` → `reconcile` 流程。
 

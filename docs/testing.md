@@ -10,14 +10,16 @@ import { scripted, cassetteModel, expectToolCall } from '@yuhangwu97/dsh-app-sdk
 
 | Export | Purpose |
 | --- | --- |
-| `scripted(...steps)` | Fixed `Step` list for `model: { script }`: text or `{ tool, args }` per call |
+| `scripted(...steps)` | Host model (`protocol: 'host'`, `name: 'scripted'`) from a fixed `Step` list — text or `{ tool, args }` per call; pass `model: scripted(...)` (legacy `model: { script: scripted(...) }` accepted; raw `{ script: fn }` stays DSH) |
 | `frames(step, index)` | Serialize one `Step` as a DeepSeek/Anthropic-compatible SSE response, for HTTP doubles |
 | `cassetteModel(file, options?)` | Host model that records concrete steps to a JSON cassette (from a host model/step or a real DeepSeek/OpenAI-compatible model) or replays them offline |
 | `recordModel(file, upstream)` | Shortcut for `cassetteModel(file, { mode: 'record', upstream })`; `upstream` may be `'deepseek'`, `'deepseek-<name>'`, a provider `Model`, or a host model/step |
 | `replayModel(file)` | Shortcut for `cassetteModel(file, { mode: 'replay' })` |
 | `expectToolCall(name)` | Assert that a completed run's host receipts include `name` |
 
-Types exported by the subpath: `ModelRequest`, `Step`, `Script`, `CassetteMode`, `CassetteModelOptions`. `scripted` and `frames` keep their 0.12 behavior; `Step` is `string | { tool: string; args: Record<string, unknown> }`.
+Types exported by the subpath: `ModelRequest`, `Step`, `Script`, `HostModel`, `HostStep`, `CassetteMode`, `CassetteModelOptions`. `Step` is `string | { tool: string; args: Record<string, unknown> }`.
+
+`scripted(...steps)` now returns a `HostModel` (`protocol: 'host'`, `name: 'scripted'`): pass `model: scripted(...)` directly (recommended). The legacy `model: { script: scripted(...) }` wrapper is still accepted via `parseHostModel`; a raw `{ script: fn }` remains the DSH path. Host/scripted steps are indexed by `results.length` (usage 10/5/15 in the suite); steps beyond the list yield `'No more scripted steps'`; an undeclared tool under host/scripted yields `UNEXPECTED_TOOL` (raw DSH scripted keeps `TOOL_FAILED`); a direct HostModel combined with DSH plugins is still `INVALID_INPUT`, while a `createAgent` wrapper + plugins keeps the DSH legacy path; the trace model label is `script`. No-DSH examples are verified (`tool-approval` auto/approve/reject/lost-reply; composed openapi-approval/stream/tenant/usage-monitor). Migration: write `model: scripted(...)`; the wrapper stays compatible.
 
 ## Choosing a test level
 
@@ -203,7 +205,7 @@ test('order lookup cites its receipt', async () => {
     execute: () => ({ days: 4 }),
   })
   const agent = createAgent({
-    model: { script: scripted({ tool: 'lookup_order', args: { id: 'A41' } }, 'Four days left.') },
+    model: scripted({ tool: 'lookup_order', args: { id: 'A41' } }, 'Four days left.'),
     tools: [lookup],
     requiredTools: ['lookup_order'],
   })

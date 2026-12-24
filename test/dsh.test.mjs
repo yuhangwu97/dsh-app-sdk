@@ -88,8 +88,9 @@ test('DSH registers scalar fields, while stricter validation runs in host', asyn
   assert.equal(calls.length, 0)
 })
 test('tool error overrides a completed model turn', async () => {
+  // scripted() is a host model now; an undeclared tool name is rejected before dispatch.
   const agent = createAgent({ model: { script: scripted({ tool: 'no_such_tool', args: {} }, 'ok') } })
-  await assert.rejects(agent.run('test', who), { code: 'TOOL_FAILED' })
+  await assert.rejects(agent.run('test', who), { code: 'UNEXPECTED_TOOL' })
 })
 test('an in-flight abort stops the child and releases the server', async () => {
   const controller = new AbortController()

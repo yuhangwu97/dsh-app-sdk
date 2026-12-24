@@ -8,7 +8,7 @@ All contributors are expected to follow our [Code of Conduct](CODE_OF_CONDUCT.md
 
 ## Prerequisites
 
-- **Node.js `>= 22`** (root `package.json` `engines.node`; core/host/no-DSH use) and **npm**. The DSH-backed runtime and the DSH-facing test suites need the DSH 0.3 engine range **`^24.22.3 || >=26.13.1`** (Node 25 is unsupported; Node 26.12.0 is outside the range, so run DSH tests/plugins on Node 24.24.x or >=26.13.1)
+- **Node.js `>= 22`** (root `package.json` `engines.node`; core/host/no-DSH use) and **npm 11** (root `package.json` `packageManager` is `npm@11.21.3`; Node 22 ships npm 10, so use `npx --yes npm@11.21.3 ci` there). The DSH-backed runtime and the DSH-facing test suites need the DSH 0.3 engine range **`^24.22.3 || >=26.13.1`** (Node 25 is unsupported; Node 26.12.0 is outside the range, so run DSH tests/plugins on Node 24.24.x or >=26.13.1)
 - **Git**
 - Optional, for extended integration suites:
   - **PostgreSQL 16+ with `pgvector`** (for `npm run test:postgres`)
@@ -97,12 +97,30 @@ Changes that weaken any of the following invariants will not be merged:
 
 ---
 
+## Versioning and Release Cadence
+
+- **0.x release line:** minor releases are cut at most monthly. Patch releases carry fixes, documentation and lockfile-only changes and do not add features.
+- **Breaking changes:** at most one breaking change per minor release, announced at least one minor release ahead with a deprecation window (documented in `CHANGELOG.md` and the relevant guide). Pre-1.0, keep the old surface until the announced minor and add migration notes (see [`docs/migration-0.12-to-1.0.md`](docs/migration-0.12-to-1.0.md)).
+- **Release freeze:** before cutting a release, freeze `main` for user-facing changes; only release-blocking fixes land during the freeze. Move changelog entries from `[Unreleased]` to `## [x.y.z] - YYYY-MM-DD`, leave a fresh empty `[Unreleased]`, and update all package versions, lockfiles, `clients/python/pyproject.toml`, `docs/openapi.json` / `docs/composed.openapi.json`, README/llms/SKILL version and DSH/Node references, and `docs/distribution.md` archive links.
+- **Docs policy:** `main` docs describe the latest published release and clearly label unreleased behavior; `[Unreleased]` exists only in `CHANGELOG.md` until it is released. `npm run check:docs` enforces that `README.md`, `README.en.md`, `README.zh-CN.md` and `llms.txt` state the DSH version pinned by `package.json` `optionalDependencies` and the Node ranges from `src/tooling/plugins/verify.ts`, while allowing explicitly historical pins (for example the `0.12.0` → `0.2.2-rc.5` note).
+- **Toolchain:** use npm 11 (`packageManager` `npm@11.21.3`) for lockfile updates and clean installs. Node 24 (or Node >= 26.13.1) is required for the DSH-backed runtime; Node 22 covers core/host-only use.
+- **Release checklist:**
+  1. **Bump and verify:** update `package.json`, `studio/package.json`, `plugin-kit/package.json`, `clients/browser/package.json`, the exact `@yuhangwu97/dsh-app-sdk` dependencies, `package-lock.json`, Python/OpenAPI versions, `CHANGELOG.md`, and the docs. Run `npm ci --ignore-scripts`, `npm run build`, the full test suite, `npm run test:pack`, `npm run check:layers`, `npm run check:docs`, `node scripts/audit-surface.mjs`, build the four npm tarballs and run `python3 scripts/check-release.py packages --npm-only` (full check when Python/Go archives are released), then build and check the site when README/docs change.
+  2. **Tag and verify:** push tag `vX.Y.Z` at the release commit on `main` (tag glob `v[0-9]+.[0-9]+.[0-9]+`). `publish.yml` creates the GitHub release with the verified tarballs and `SHA256SUMS`; the `verify` job re-downloads the assets, rebuilds from the tag, runs `scripts/check-release.py`, and dry-runs `npm publish` for each archive.
+  3. **Publish:** `publish_core` publishes `@yuhangwu97/dsh-app-sdk` then `@yuhangwu97/dsh-app-client` with npm OIDC trusted publishing (`id-token: write`, `environment: npm`); `publish_dependents` waits until the exact SDK version and `latest` dist-tag are visible, then publishes `@yuhangwu97/dsh-app-studio` and `@yuhangwu97/dsh-app-plugin-kit`. Never add npm tokens as repository secrets.
+  4. **Companion first publication:** npm trusted publishing cannot create a new package (the first publish returns 404). Before the tag workflow can publish a brand-new companion package (`@yuhangwu97/dsh-app-client`, `@yuhangwu97/dsh-app-studio`, `@yuhangwu97/dsh-app-plugin-kit`), a maintainer with npm token/2FA must publish that package once from the verified release archives and enable trusted publishing for the repository/workflow. Later versions then use OIDC.
+  5. **Partial releases:** the publish jobs read back each package's SHA-512 integrity and dist-tag. If a run fails partway, already-published packages are verified and skipped, never blindly re-uploaded; `publish_dependents` starts only after the exact SDK version is visible on the registry. Re-run the failed job from the release tag (`workflow_dispatch`, destination `npm` or `both`) after checking the registry state; never force-publish over an existing version.
+  6. **Read-back:** confirm `npm view @yuhangwu97/dsh-app-sdk@X.Y.Z dist.integrity` and `npm view @yuhangwu97/dsh-app-sdk dist-tags.latest`, and the same for the companion packages, match the tagged build and the release `SHA256SUMS`; only then announce the release and update distribution notes.
+
+---
+
 ## Pull Request Checklist
 
 Before requesting review, confirm:
 
 - [ ] `npm run build` succeeds with zero TypeScript errors.
 - [ ] `npm run check:layers` passes with `0` violations and `0` cycles.
+- [ ] `npm run check:docs` passes when README/llms/docs version pins or DSH/Node statements change.
 - [ ] `npm test` passes completely, including new regression tests covering your change.
 - [ ] `npm run test:pack` passes if you modified exports, CLI, templates, `package.json`, or `src/` layout.
 - [ ] All [Non-Negotiable Security Invariants](#non-negotiable-security-invariants) are preserved.

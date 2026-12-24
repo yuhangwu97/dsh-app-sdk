@@ -10,8 +10,12 @@ const require = createRequire(import.meta.url)
 const STUDIO_PACKAGE = '@yuhangwu97/dsh-app-studio'
 const STUDIO_INSTALL_HINT = `Install the Studio package: npm install ${STUDIO_PACKAGE}`
 
-const templates = ['knowledge', 'general', 'support', 'approval', 'returns', 'web', 'enterprise', 'office', 'replenishment']
+const templates = ['knowledge', 'general', 'support', 'approval', 'returns', 'web', 'enterprise', 'office', 'replenishment', 'procurement-feishu']
 const domains = ['hr', 'finance', 'inventory', 'procurement', 'sales', 'service']
+
+/** P1 convergence: these three templates are the recommended primary scenarios. */
+export const PRIMARY_TEMPLATES = Object.freeze(['replenishment', 'procurement-feishu', 'returns'])
+export const TEMPLATE_STATUS = Object.freeze({ primary: 'primary', secondary: 'secondary' })
 const domainFiles = ['domain-app.mjs', 'domain-demo.mjs', 'domain-fixtures.json', 'domain-guide.md']
 // Studio's console HTTP handler serves these shared config examples from the core
 // package (`@core/examples/templates/...`). Generated enterprise projects install
@@ -44,6 +48,29 @@ const enterpriseFiles = [
   '.dsh/skills/policy-review/SKILL.md', '.dsh/skills/case-handoff/SKILL.md',
   '.dsh/skills/review-plan/SKILL.md',
 ]
+
+/** Template tier metadata for convergence: primary scenarios vs retained secondary templates. */
+export function templateTier(name: string): 'primary' | 'secondary' {
+  const known = templates.includes(name) || domains.includes(name) ||
+    enterprisePilots.some((pilot) => 'pilot-' + pilot.id === name)
+  if (!known) throw new AppError('INVALID_INPUT', 'Unknown template')
+  return PRIMARY_TEMPLATES.includes(name) ? 'primary' : 'secondary'
+}
+
+/** Stable template catalog for docs/reporting; all existing templates remain available. */
+export function templateCatalog(): Array<{ name: string; tier: 'primary' | 'secondary' }> {
+  const names = [
+    ...templates,
+    ...domains,
+    ...enterprisePilots.map((pilot) => 'pilot-' + pilot.id),
+  ]
+  const primary = PRIMARY_TEMPLATES.filter((name) => names.includes(name))
+  const secondary = names.filter((name) => !PRIMARY_TEMPLATES.includes(name))
+  return [...primary, ...secondary].map((name) => ({
+    name,
+    tier: PRIMARY_TEMPLATES.includes(name) ? 'primary' : 'secondary',
+  }))
+}
 
 /**
  * A checkout may be ahead of the public registry. Ship its compiled core runtime
@@ -195,6 +222,7 @@ export async function scaffoldApp(name: string, dir: string) {
     type: 'module',
     scripts: {
       start: 'node app.mjs',
+      ...(name === 'procurement-feishu' ? { demo: 'node app.mjs --memory' } : {}),
       ...(name === 'enterprise' ? {
         studio: 'dsh-app console --studio',
         configure: 'node configure/server.mjs',
@@ -212,14 +240,14 @@ export async function scaffoldApp(name: string, dir: string) {
         fflate: '0.8.4',
         saxes: '6.0.0',
         [studio!.name]: 'file:./' + studioArchive,
-      } : {}),
+      } : name === 'procurement-feishu' ? { pg: '8.23.1' } : {}),
       [sdk]: 'file:./' + archive,
     },
   }
   const files: Array<[string, string | Buffer]> = [
     ['app.mjs', await readFile(source, 'utf8')],
     ['package.json', JSON.stringify(pkg, null, 2) + '\n'],
-    ['.gitignore', 'node_modules/\n.env*\n.studio/\n'],
+    ['.gitignore', 'node_modules/\n.env*\n.studio/\n' + (name === 'procurement-feishu' ? '!.env.example\n' : '')],
   ]
   if (name === 'office' || name === 'replenishment' || domain) {
     const module = (domain ? 'domain' : name) + '-demo.mjs'
@@ -287,7 +315,17 @@ export async function scaffoldApp(name: string, dir: string) {
       ],
     )
   } else {
-    const guide = name === 'office' || name === 'replenishment' ? name + '.md' : 'README.md'
+    if (name === 'procurement-feishu') {
+      files.push(
+        ['compose.yaml', await readFile(new URL('procurement-feishu.compose.yaml', source), 'utf8')],
+        ['db/init.sh', await readFile(new URL('procurement-feishu.init.sh', source), 'utf8')],
+        ['.env.example', await readFile(new URL('procurement-feishu.env.example', source), 'utf8')],
+      )
+    }
+    const guide =
+      name === 'office' || name === 'replenishment' || name === 'procurement-feishu'
+        ? name + '.md'
+        : 'README.md'
     files.push(['README.md', await readFile(new URL(guide, source), 'utf8')])
   }
   await mkdir(directory, { mode: 0o700 })
@@ -302,7 +340,10 @@ export async function scaffoldApp(name: string, dir: string) {
     for (const [file, data] of files) {
       if (file.includes('/'))
         await mkdir(dirname(resolve(directory, file)), { mode: 0o700, recursive: true })
-      await writeFile(resolve(directory, file), data, { flag: 'wx' })
+      await writeFile(resolve(directory, file), data, {
+        flag: 'wx',
+        ...(file === 'db/init.sh' && { mode: 0o755 }),
+      })
     }
   } catch (error) {
     await rm(directory, { recursive: true, force: true })

@@ -295,9 +295,19 @@ test('the testing subpath keeps scripted and frames within its value budget', ()
   assert.equal(typeof frames, 'function')
   for (const name of ['cassetteModel', 'recordModel', 'replayModel', 'expectToolCall'])
     assert.equal(typeof testing[name], 'function', name)
-  const step = scripted('one', { tool: 'lookup_order', args: {} })
-  assert.equal(step({ messages: [] }, 0), 'one')
-  assert.deepEqual(step({ messages: [] }, 1), { tool: 'lookup_order', args: {} })
+  const model = scripted('one', { tool: 'lookup_order', args: {} })
+  assert.equal(model.protocol, 'host')
+  assert.equal(model.name, 'scripted')
+  const hostRequest = (results) => ({
+    input: 'x', tools: [], results, signal: new AbortController().signal,
+  })
+  assert.equal(model.step(hostRequest([])).text, 'one')
+  assert.deepEqual(
+    { tool: model.step(hostRequest([{ tool: 't', args: {}, result: '' }])).tool,
+      args: model.step(hostRequest([{ tool: 't', args: {}, result: '' }])).args },
+    { tool: 'lookup_order', args: {} },
+  )
+  assert.equal(model.step(hostRequest([{}, {}, {}])).text, 'No more scripted steps')
   assert.match(frames('hello', 0), /event: message_start/)
   const values = Object.keys(testing)
   assert.ok(values.length <= 10, 'testing subpath values: ' + values.join(', '))
