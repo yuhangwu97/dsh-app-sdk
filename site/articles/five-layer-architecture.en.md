@@ -1,6 +1,6 @@
-When a TypeScript SDK grows from a single `createAgent` wrapper to 200 core modules spanning child-process bridges, RAG pipelines, PostgreSQL row-level security, enterprise connectors, multi-tenant gateways, and CLI tooling, a flat `src/` folder almost inevitably turns into a web of circular imports. The TypeScript compiler allows import cycles by default, so the debt stays invisible until bundlers break, runtime initialization fails in surprising order, or a security review cannot prove that low-level code never pulls in HTTP handlers or test helpers.
+When a TypeScript SDK grows from a single `createAgent` wrapper to 203 core modules spanning child-process bridges, RAG pipelines, PostgreSQL row-level security, enterprise connectors, multi-tenant gateways, and CLI tooling, a flat `src/` folder almost inevitably turns into a web of circular imports. The TypeScript compiler allows import cycles by default, so the debt stays invisible until bundlers break, runtime initialization fails in surprising order, or a security review cannot prove that low-level code never pulls in HTTP handlers or test helpers.
 
-This note documents how `dsh-app-sdk` reorganized all 200 core source files into five strict unidirectional layers (with the new L3c `capabilities` sublayer) and locked **0 cycles and 0 layer violations** in CI using a zero-dependency static guard. In `0.12.0` the admin console and enterprise verifiers moved to the sibling `studio/` package (`@yuhangwu97/dsh-app-studio`), which consumes core through an explicit whitelist of 44 sibling-only `@yuhangwu97/dsh-app-sdk/internal/<path>.js` entries (no wildcard) and stays outside this `src/` guard; the plugin-author/CI package `plugin-kit/` (`@yuhangwu97/dsh-app-plugin-kit`, 4 source files) is a second sibling outside the guard that uses only core's public root and `/tooling` helpers. See the full [architecture and decision records](../../docs/architecture.md) for the broader system design.
+This note documents how `dsh-app-sdk` reorganized all 203 core source files into five strict unidirectional layers (with the new L3c `capabilities` sublayer) and locked **0 cycles and 0 layer violations** in CI using a zero-dependency static guard. In `0.12.0` the admin console and enterprise verifiers moved to the sibling `studio/` package (`@yuhangwu97/dsh-app-studio`), which consumes core through an explicit whitelist of 44 sibling-only `@yuhangwu97/dsh-app-sdk/internal/<path>.js` entries (no wildcard) and stays outside this `src/` guard; the plugin-author/CI package `plugin-kit/` (`@yuhangwu97/dsh-app-plugin-kit`, 4 source files) is a second sibling outside the guard that uses only core's public root and `/tooling` helpers. See the full [architecture and decision records](../../docs/architecture.md) for the broader system design.
 
 ## Three real dependency smells that grew in a flat `src/`
 
@@ -21,7 +21,7 @@ Root Entrypoints (never imported internally): src/index.ts | src/testing.ts | sr
   └──▶ studio/**  (@yuhangwu97/dsh-app-studio: console, enterprise verifiers, workbench; sibling package, from 0.12.0)
   └──▶ L4  src/tooling/**       (30 files: CLI, pilots, plugin manager, templates, migration, debugger, plugin verification/report)
   └──▶ L3b src/gateway/**       ( 36 files: tenant gateway, HTTP/SSE handler, OAuth introspection)
-  └──▶ L3c src/capabilities/**  ( 15 files: native web/notify packs, approval/policy store/quota/audit, DSH plugin adoption)
+  └──▶ L3c src/capabilities/**  ( 17 files: native web/notify/memory packs, approval/policy store/quota/audit, DSH plugin adoption)
   └──▶ L3a src/governance/**    ( 17 files: audit, quota, cost, budget, memory, org, OTel)
                 ├──▶ L2a src/orchestration/** ( 7 files: workflow/durable builder, DAG, approvals)
                 ├──▶ L2b src/knowledge/**     (16 files: retrieval / Q&A / sync / adapters)
@@ -33,7 +33,7 @@ Root Entrypoints (never imported internally): src/index.ts | src/testing.ts | sr
                      L0  src/contracts/**     (15 files: pure types, AppError, principal, interfaces)
 ```
 
-Every one of the 200 core modules belongs to an explicit zone (`4 + 15 + 40 + 7 + 16 + 19 + 15 + 17 + 36 + 31 = 200`):
+Every one of the 203 core modules belongs to an explicit zone (`4 + 15 + 40 + 7 + 16 + 19 + 17 + 17 + 36 + 32 = 203`):
 
 | Layer / Zone | Directory / Files | Count | Permitted internal targets |
 | --- | --- | ---: | --- |
@@ -44,9 +44,9 @@ Every one of the 200 core modules belongs to an explicit zone (`4 + 15 + 40 + 7 
 | L2b `knowledge` | `src/knowledge/**` (incl. `adapters/`) | 16 | `contracts`, `runtime`, `knowledge` |
 | L2c `connectors` | `src/connectors/**` (incl. `web.ts` and `notify.ts`) | 19 | `contracts`, `runtime`, `connectors` |
 | L3a `governance` | `src/governance/**` | 17 | L0–L2, `governance` (never `gateway`) |
-| L3c `capabilities` | `src/capabilities/**` | 15 | `contracts`, `runtime`, `connectors`, `capabilities` (never `gateway`/`tooling`) |
+| L3c `capabilities` | `src/capabilities/**` | 17 | `contracts`, `runtime`, `connectors`, `capabilities` (never `gateway`/`tooling`) |
 | L3b `gateway` | `src/gateway/**` | 36 | L0–L2, `governance`, `gateway` |
-| L4 `tooling` | `src/tooling/**` (incl. `plugins/verify.ts`, `connectors-catalog.ts`) | 31 | All production layers L0–L4 |
+| L4 `tooling` | `src/tooling/**` (incl. `plugins/verify.ts`, `plugins/registry.ts`, `connectors-catalog.ts`) | 32 | All production layers L0–L4 |
 | Sibling `studio/` (outside guard) | `studio/**` (70 source files, separate package) | 70 | Core through the 44 whitelisted `@yuhangwu97/dsh-app-sdk/internal/<path>.js` entries; core `src/` never statically imports `studio/**` |
 | Sibling `plugin-kit/` (outside guard) | `plugin-kit/**` (4 source files, separate package) | 4 | Core through public root + `/tooling` plugin verification/report helpers; core `src/` never imports `plugin-kit/**` |
 
@@ -170,7 +170,7 @@ node --test test/layers.test.mjs
 A clean tree reports exact graph counts:
 
 ```text
-PASS: Architecture layering check passed (200 files, 917 internal imports, 0 violations).
+PASS: Architecture layering check passed (203 files, 937 internal imports, 0 violations).
 ```
 
 ## Honest trade-offs

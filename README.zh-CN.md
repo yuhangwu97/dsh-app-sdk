@@ -6,6 +6,38 @@
 
 [项目首页](README.md) · [English](README.en.md) · [官网](https://yuhangwu97.github.io/dsh-app-sdk/) · [概览](#概览) · [四个包](#四个包) · [快速开始](#快速开始) · [核心开发体验](#核心开发体验0120) · [架构与子路径](#架构与子路径导出) · [Studio](#企业控制台与工作台studio-包) · [插件与-plugin-kit](#插件作者与-ciplugin-kit) · [升级与迁移](#升级与迁移) · [文档索引](#文档索引)
 
+<a id="定位"></a>
+
+## 定位
+
+**像普通 SDK 一样构建 Agent 与企业应用，同时把 DSH 生态能力安全接进来。** DSH App SDK 是构建在 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 之上的企业级 AI Agent 应用 SDK：`createAgent`/`createApp`、多租户网关、知识库与记忆、审批与持久化工作流、连接器、客户端与可观测性一应俱全；其上还带一层**薄 DSH 能力消费与治理层**（`@yuhangwu97/dsh-app-sdk/capabilities`）——原生只读 web 与出站通知、工具型 DSH 插件接入、官方预设、连接器目录与经审查的 MCP 预设——统一纳入策略、审批、配额、审计、可观测与 Studio 管控。
+
+## 它是什么 / 它不是什么
+
+- **它是** 企业级 Agent **应用** SDK，外加一层在企业治理下消费 DSH 生态能力的薄层。
+- **它不是** DSH UI 克隆、插件市场或 DSH 运行时替代品；DSH 提供 harness/运行时，SDK 负责企业应用 + 治理侧。
+- **它不是** 对官方 DSH 能力的重新实现：官方预设经过验证并固定版本，连接器与 P3 MCP 预设通过 DSH 工具链列出和安装。
+- 核心保持精简：**18 个根运行时导出**，宿主/无 DSH 模式可用，DSH 插件代码只在 DSH 子进程 worker 中运行。
+
+## 能力地图
+
+| 领域 | 包含内容 | 文档 |
+| --- | --- | --- |
+| Agent 运行时 | `createAgent`、宿主授权 `tool()`/`z`、`run`/`stream`/`generate`、指令、宿主与 DeepSeek/OpenAI 兼容模型 | [Agent API](docs/agent-api.zh-CN.md) · [Node.js](docs/node-api.zh-CN.md) |
+| 组合应用与工作流 | `createApp`/HTTP/SSE、预设、会话、`workflow({ durable })`、DAG、团队、审批检查点 | [组合应用](docs/composed-app.md) · [持久化工作流](docs/workflow.md) |
+| 知识与记忆 | 文档导入、带引用校验的 `askKnowledge`、PostgreSQL RLS + pgvector、Dify/RAGFlow、会话记忆 | [知识 API](docs/knowledge-api.zh-CN.md) · [RAG](docs/rag.md) |
+| 业务连接器 | 六大领域、`defineConnector`、OpenAPI 工具/UI、飞书/Gitea/PostgreSQL 视图 | [连接器](docs/connectors.md) |
+| 审批与可靠性 | 条件审批、确定性键、`reconcile`、检查点、持久化运行、`DshError`（26 个错误码）、恢复 | [工具审批](docs/tool-approval.md) · [持久化](docs/durable.md) |
+| 网关与治理 | 租户网关/HTTP、OIDC/SSO、收件箱/任务、审计、预算/账本、配额、OTel/Prometheus、PostgreSQL HA | [HTTP](docs/http.md) · [架构](docs/architecture.md#中文架构概览) |
+| **DSH 能力层** | `/capabilities`：原生 web/notify、温热 worker 接入 DSH 插件 + 别名、策略 allow/deny/approval、审批写工具、文件/内存/Postgres 策略存储、共享 Postgres 配额、审计、Studio 策略编辑器/审计/通知、官方预设、连接器目录 + `connectors list`/`install`、P3 MCP 预设 | [能力层](docs/capabilities.zh-CN.md) · [设计](docs/enterprise-capability-design.md) |
+| Studio | 控制台/连接器设计/模型网关/账本/队列/Webhook/验收器、员工工作台、Capabilities 管理页 | [Studio 包](docs/studio-package.zh-CN.md) |
+| 客户端与接口 | TypeScript/Node.js、Go、Python 进程内 + HTTP/SSE、浏览器客户端 + React/Vue/Vercel、OpenAPI | [客户端兼容性](docs/client-compatibility.md) |
+| CLI 与模板 | `dsh-app`（`doctor`/`add`/`plugins`/`capabilities`/`connectors`/`migrate`/`test`/`dev`/`console`/`verify`/`init`）+ 15 个模板 | [DSH](docs/dsh.md#中文说明) · [模板](examples/templates/README.md) |
+| 测试与工程 | `scripted`、cassette 录制/回放、`expectToolCall`、`dsh-app test`、plugin-kit `test`/`report`/`badge`/`matrix`、5 层守卫 | [测试](docs/testing.zh-CN.md) · [plugin-kit](docs/plugin-kit.zh-CN.md) · [架构](docs/architecture.md#中文架构概览) |
+| 文档与站点 | 文档站（中/英）、9 篇深度文章、演练/在线试跑、`llms.txt`、Agent 指南、迁移指南 | [官网](https://yuhangwu97.github.io/dsh-app-sdk/) · [Agent 指南](docs/agent-guide.zh-CN.md) |
+
+详见[能力层中文指南](docs/capabilities.zh-CN.md)；当前成熟度与剩余工作见 [README.md 的 Current maturity & boundaries](README.md#current-maturity--boundaries) 与 [CHANGELOG](CHANGELOG.md)。
+
 ## 概览
 
 **DSH App SDK** 是构建在 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 之上的开源**企业 AI Agent 应用 SDK**。它把模型编排、知识检索、持久会话、六类企业业务连接器、OpenAPI 工具与界面生成、React / Vue 组件、多级人工审批和生产可观测性统一在一套强类型 API 中。
@@ -263,7 +295,7 @@ expectToolCall('lookup_order')(result)
 - **核心层（受信宿主运行时与多租户网关）**：持有 OIDC/目录身份校验、配额、预算、HMAC 审计、`createApp`/预设/会话/多级审批/任务 workers，并通过临时 `127.0.0.1` 回环代理隔离零凭据的 DSH 子进程。
 - **资产层**：HR/ERP/WMS 连接器（`defineConnector`/`openapi()`）、PostgreSQL `FORCE RLS` + `pgvector`、Dify/RAGFlow、DeepSeek/OpenAI 兼容/vLLM/Ollama 模型、MCP、Agent Skills 与 DSH 插件。
 
-核心 `src/` 按 **5 层单向依赖**组织：**200 个源文件、917 条内部导入、0 跨层违规、0 循环依赖**（`npm run check:layers` 在 CI 强制）。能力层（`src/capabilities`，15 个文件）是 L3c；`/capabilities` 导出原生只读 web、出站通知、工具型 DSH 插件接入、写审批（策略 `approval` + 运行时 `approval`/`policyStore`/`quota`/`audit`）、企业策略存储（文件/内存/PostgreSQL CAS、`postgresHaPool`/Patroni、刷新 TTL、失败关闭）、按租户配额、审计事件、`examples/dsh-connectors.json` + `dsh-app connectors list`（7 个 DSH profile 级连接器）、`examples/mcp-presets.json`（20 个仅文档 P3 预设）及 `dsh.capabilities.json` 策略。`studio/`（`@yuhangwu97/dsh-app-studio`，70 个源文件）与 `plugin-kit/`（`@yuhangwu97/dsh-app-plugin-kit`，4 个源文件）是仓库内的兄弟包，不在层守卫扫描范围内：Studio 仅通过白名单内的 44 个 `@yuhangwu97/dsh-app-sdk/internal/<path>.js` 桥接使用核心（无通配符），plugin-kit 仅使用核心公开入口与 `/tooling` 导出；核心 `src/` 不静态导入两个兄弟包（CLI 对 Studio 使用动态加载）。`@deepseek-ai/*` 裸导入只允许出现在 `src/runtime/dsh-adapter/**` 与 `src/native.ts`。
+核心 `src/` 按 **5 层单向依赖**组织：**203 个源文件、937 条内部导入、0 跨层违规、0 循环依赖**（`npm run check:layers` 在 CI 强制）。能力层（`src/capabilities`，17 个文件）是 L3c；`/capabilities` 导出原生只读 web、出站通知、工具型 DSH 插件接入、写审批（策略 `approval` + 运行时 `approval`/`policyStore`/`quota`/`audit`）、企业策略存储（文件/内存/PostgreSQL CAS、`postgresHaPool`/Patroni、刷新 TTL、失败关闭）、按租户配额、审计事件、`examples/dsh-connectors.json` + `dsh-app connectors list`（7 个 DSH profile 级连接器）、`examples/mcp-presets.json`（20 个仅文档 P3 预设）及 `dsh.capabilities.json` 策略。`studio/`（`@yuhangwu97/dsh-app-studio`，70 个源文件）与 `plugin-kit/`（`@yuhangwu97/dsh-app-plugin-kit`，4 个源文件）是仓库内的兄弟包，不在层守卫扫描范围内：Studio 仅通过白名单内的 44 个 `@yuhangwu97/dsh-app-sdk/internal/<path>.js` 桥接使用核心（无通配符），plugin-kit 仅使用核心公开入口与 `/tooling` 导出；核心 `src/` 不静态导入两个兄弟包（CLI 对 Studio 使用动态加载）。`@deepseek-ai/*` 裸导入只允许出现在 `src/runtime/dsh-adapter/**` 与 `src/native.ts`。
 
 **根入口恰好 18 个运行时导出**（另有精选类型）：`AppError`、`askKnowledge`、`createAgent`、`createAgentTeam`、`createApp`、`createMemory`、`DshError`、`identity`、`loadDshPlugin`、`loadExtensions`、`loadSkill`、`markdownKnowledge`、`mcpTool`、`memoryCheckpointStore`、`textKnowledge`、`tool`、`workflow`、`z`。`AppError` 是 `DshError` 的别名。其余符号都在子路径或 Studio/plugin-kit 包中。
 

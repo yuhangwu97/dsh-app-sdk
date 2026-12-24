@@ -484,7 +484,7 @@ export function landing(c) {
       <div class="sdk-copy">
         <a class="sdk-release" href="${releaseUrl}">Node.js SDK ${sdkVersion} · ${releaseStatus} ${icon('open')}</a>
         <h1 id="home-title">${t('<span style="white-space: nowrap">把 <span style="color: var(--accent)">AI Agent</span></span><br> <span style="white-space: nowrap">接入现有业务</span>', 'Connect AI agents to your systems')}</h1>
-        <p>${t('用基于 DeepSeek Harness 的开源 SDK 调用业务 API、检索知识库和复用 DSH 插件。', 'Use this open-source SDK built on DeepSeek Harness to call your APIs, search knowledge bases and reuse DSH plugins.')}</p>
+        <p>${t('用基于 DeepSeek Harness 的企业级 Agent 应用 SDK 构建 Agent、应用与网关，并在策略、审批、配额、审计与 Studio 管控下安全接入 DSH 插件和连接器。', 'Build agents, apps and gateways with an enterprise agent application SDK on DeepSeek Harness — and bring DSH plugins and connectors under policy, approval, quota, audit and Studio control.')}</p>
         <div class="buttons">
           <a class="btn primary" href="#console">${t('快速开始', 'Quickstart')} ${icon('arrow')}</a>
           <a class="btn" href="#trial">${icon('play')} ${t('在线试跑', 'Try in browser')}</a>

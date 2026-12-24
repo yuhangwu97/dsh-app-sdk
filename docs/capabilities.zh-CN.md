@@ -47,7 +47,7 @@ dsh-app capabilities call web_search '{"query":"dsh-app-sdk release notes"}' --t
 
 ## 公开子路径与导出
 
-`@yuhangwu97/dsh-app-sdk/capabilities` 是公开子路径（`exports` **60 → 61**；根入口仍为 **18**）。它位于 5 层守卫内的新 `src/capabilities` 层（15 个文件：契约、策略、运行时/路由、审批、schema、策略存储、PostgreSQL 存储、配额、审计、web provider、DSH 插件 provider、CLI；`check-layers`：200 个文件 / 917 条内部导入 / 0 违规；capabilities 仅可导入 `contracts`、`runtime`、`connectors`、`capabilities` 与 contracts 级存储，绝不导入 gateway/tooling）。核心随包提供五份示例清单：`examples/plugins.json`、`examples/community-plugins.json`、`examples/dsh-plugins.json`、`examples/dsh-connectors.json`、`examples/mcp-presets.json`。能力层位于核心包内；没有第五个 npm 包。
+`@yuhangwu97/dsh-app-sdk/capabilities` 是公开子路径（`exports` **60 → 61**；根入口仍为 **18**）。它位于 5 层守卫内的新 `src/capabilities` 层（17 个文件：契约、策略、运行时/路由、审批、schema、策略存储、PostgreSQL 存储、配额、审计、web provider、DSH 插件 provider、CLI；`check-layers`：203 个文件 / 937 条内部导入 / 0 违规；capabilities 仅可导入 `contracts`、`runtime`、`connectors`、`capabilities` 与 contracts 级存储，绝不导入 gateway/tooling）。核心随包提供五份示例清单：`examples/plugins.json`、`examples/community-plugins.json`、`examples/dsh-plugins.json`、`examples/dsh-connectors.json`、`examples/mcp-presets.json`。能力层位于核心包内；没有第五个 npm 包。
 
 | 导出 | 用途 |
 | --- | --- |
@@ -77,6 +77,7 @@ const runtime = await createCapabilityRuntime(options?)
 - `authorize?: (principal, tool, args) => boolean | Promise<boolean>` — 在策略解析之后调用的额外宿主授权钩子。
 - `approval?: CapabilityApprovalOptions` — 宿主写审批（`reviewer`、可选 `reconcile`/`summary`；见[工具级写审批](#工具级写审批)）。
 - `policyStore?: CapabilityPolicyStore`、`policyRefreshMs?: number`（默认 5,000；`0` 每次检查）— 共享企业策略（见[企业策略存储、配额与审计](#企业策略存储配额与审计)）。
+- `memory?: CapabilityMemoryOptions | boolean` — 可选启用的原生记忆能力包（默认禁用；`true`/`{}` = 新内存存储；`{ store, capabilityId? }` = 宿主存储；见[原生记忆能力包](#原生记忆能力包p3可选启用)）。
 - `quota?: CapabilityQuotaOptions` — 本进程的按租户请求速率/并发限制（内存、按节点）。
 - `quotas?: CapabilityQuotas` — 共享限流器实例（例如 PostgreSQL 支持）；优先于 `quota`（见[共享 PostgreSQL 配额限流器](#共享-postgresql-配额限流器已实现)）。
 - `audit?: CapabilityAuditSink` — 尽力而为的能力审计事件。
@@ -179,6 +180,14 @@ npx --no-install dsh-app capabilities list --tenant shop --app returns --json
 - **DSH 缺失：** provider 报告 `health: unavailable`，错误码 `DSH_UNAVAILABLE`；不暴露插件工具，原生 `web`/`notify` 仍可用。不会有静默回退绕过策略/授权。
 - P1 接入的插件工具是白名单内的只读/已批准工具；**插件工具的写操作审批属于 P2**。宿主若接入可写插件，应仅为适当范围加入白名单。
 - 规范工具名（含别名）是策略/审批/审计使用的名称。别名对给定的 provider/清单顺序是确定的；新增与已有工具名冲突的插件可能改变别名，请保持清单顺序稳定并在升级后复核白名单。安装新固定版本或移除插件通过 `dsh-app plugins install`/`plugins.json` 完成（插件安装的注册表/回滚仍为剩余决策；企业策略存储已实现）。
+
+### 安装注册表与回滚（本地，P3 已实现）
+
+- **注册表：** `.dsh-plugins/registry.v1.json`（严格 `{ version: 1, plugins: [record] }`；0600、普通文件、无符号链接、≤256 KiB、≤128 条记录）。记录：`{ id, package, version, selector, kind: 'manifest'|'package'|'community', trust: true, installedAt, tools[], previous?: { version, package, selector, installedAt, snapshot }, history[] }`（每 id 历史 ≤10，丢弃最旧；不含配置/密钥/绝对路径/URL；不伪造 tarball 完整性）。写入获取 `.dsh-app-install.lock`（忙 → `PLUGIN_CONFLICT`），CAS 重读 + 原子临时文件+重命名；损坏/符号链接/超大/模式错误 → 固定 `INVALID_INPUT`（`Plugin install registry is corrupt or unreadable`），绝不覆盖；dry-run/preview 不写入。
+- **快照：** 替换不同固定版本/selector 时，将之前 `.dsh-plugins/<sha256(selector)>/` 存储内容 + 之前 `plugins.json` 行/记录保存到 `.dsh-plugins/.rollback/<id>/<sha256(identity)>/{manifest.json,store/}`（≤2048 文件 / 32 MiB / manifest ≤2 MiB；跳过符号链接且不恢复；阶段+重命名；失败安装丢弃新快照；首次安装无 previous；同固定版本重装不改历史）。
+- **回滚：** `dsh-app plugins rollback <id> [--dry-run] [--trust]` — 默认或 `--dry-run` 是无写入预览（`{ ok: true, executed: false, plugin: <current>, previous: <target>, command }`）；`--trust` 校验快照（manifest/摘要/ref/行/存储哈希、普通文件/无符号链接穿越/边界）、获取安装锁、校验当前 registry + `plugins.json`、原子恢复之前存储目录 + 之前 `plugins.json` 行、更新 registry（当前 = previous）、**消费单层 `previous`**（不可来回切换；历史保留回滚记录）、无网络。无 previous → `INVALID_INPUT`（`No previous plugin version recorded`）；快照损坏/缺失 → `INVALID_INPUT`（`Previous plugin snapshot is missing or corrupt`）；manifest/package 之前版本无本地存储快照 → 仅预览，`--trust` → `NOT_CONFIGURED`（`Previous plugin version has no local store snapshot; reinstall it with plugins install`）；失败时补偿、无部分恢复。
+- **查看/API：** `dsh-app plugins registry [--json]`、`dsh-app plugins history <id> [--json]`；`/tooling` 导出 `rollbackPlugin`、`pluginRegistry`、`pluginHistory`（+类型）。`plugins restore --trust` 不变，但为恢复的同 selector 安装记录缺失的 registry 条目；`plugins list --json` 不变；安装结果新增 `updated`。
+- **限制：** 仅按项目本地；无远程注册表/自动升级；仅本地计算的快照哈希（无包 tarball 完整性）；仅从本地存储快照回滚；回滚消费 `previous`（不可来回切换）；旧/新存储目录不 GC；快照跳过符号链接/`.bin` 链接/空目录；注册表损坏会阻止安装/回滚直到修复；无跨文件 journal。
 
 ## 温热的 DSH 插件 worker
 
@@ -300,6 +309,17 @@ Studio 通知使用同一个能力包与四个环境变量名；见 [Studio 能�
 - 运行时 `audit` 在 provider 调用成功时发出 `capability.invoke`（`ok`；读取、通过审批的写执行或直接 `call`），策略/宿主授权拒绝与已知被阻止的 `call` 发出 `capability.deny`（`denied`），provider/其他失败（含 `ABORTED`，带 code）发出 `capability.error`（`error`），`TENANT_BUSY` 发出 `capability.quota`（`limited`）；记录耗时；写工具直接调用 `NOT_CONFIGURED`/待审批不发出 invoke 事件（写执行只在实际通过审批调用 provider 时审计）；审计失败被吞掉。
 - HA 摘要：无状态网关/API 节点共享 Postgres 策略存储（以及现有检查点/账本/记忆存储，经 `postgresHaPool`/Patroni）；DSH 插件 worker 是按节点/按租户的温热 harness；配额按节点；审计交给宿主 sink；策略存储失败时失败关闭。
 
+## 原生记忆能力包（P3，可选启用）
+
+原生 `memory` 能力包（`nativeMemoryProvider({ store?, capabilityId? })`；source `native`，id 默认 `memory`）是**可选启用**的：运行时选项 `memory?: CapabilityMemoryOptions | boolean` 默认禁用；`true`/`{}` 创建新的内存存储；`{ store, capabilityId? }` 接入宿主存储；`false`/`undefined` 禁用。CLI `capabilities list|tools` 会以临时内存存储包含记忆能力包。
+
+- **工具：** `memory_remember`（写，内在 `requiresApproval: true`；文本 1..4000 字符非空、tags ≤8（每个 ≤64）、namespace ≤64、source ≤256；按调用者 `{tenant, user}` 隔离；返回 `{ id, revision, createdAt }`）、`memory_search`（只读，**原生默认启用**，同 `web`；query ≤512、tags 全匹配过滤、精确 namespace、limit 1..10 默认 5；按租户+用户隔离；确定性词法+新近度评分；返回 `{ records: [{ id, revision, text, tags, namespace?, source?, createdAt, updatedAt, score }], truncated }`，有效 JSON ≤62,000 字节）、`memory_recall`（只读；按 id 精确读取；未知/跨范围 → `DENIED`）、`memory_forget`（写，内在 `requiresApproval: true`；删除一条记录；未知/已忘记 → `DENIED`；返回 `{ id, forgotten: true }`）。
+- **写操作需审批：** 内在 `requiresApproval` + 策略 allowlist 条目 + 运行时 `approval.reviewer`；缺少 reviewer 被阻止（`approval reviewer not configured`）；原生只读工具出现在策略 `approval` 中被阻止（`approval cannot apply to a read-only native tool`——读取工具不受影响）。`createApp` 审批流：`memory_remember` 挂起，审批人批准 → 存储一次，拒绝 → 0 次，所有者不能批准，响应丢失保持 running（默认 `reconcile: null`）；无审批的 `call`/agent → `NOT_CONFIGURED`（`approval`）。读取工具可被策略 deny 禁用，默认启用。默认审批摘要含 ≤200 字符参数摘录——宿主可传 `approval.summary` 避免展示记忆文本。
+- **存储接缝：** `CapabilityMemoryStore { remember(scope, input), get(scope, id), search(scope, query), forget(scope, id), close?() }`；`createMemoryCapabilityMemoryStore()`（内存）与 `createFileCapabilityMemoryStore(file, { maxRecords?, maxScopes?, now? })`（明文 0600 原子文件存储、O_NOFOLLOW、严格版本化 JSON、≤4 MiB、拒绝损坏/符号链接/超大）。租户+用户 ACL，按范围单调 revision（forget 也推进计数）。上限：默认每范围 1000 条（最大 10,000）、默认 10,000 范围（最大 100,000）、文本 ≤4000 字符/16 KiB、tags ≤8、query ≤512、搜索 limit ≤10；满 → `TENANT_BUSY`；非法输入 → `INVALID_INPUT`；其他存储错误 → `TOOL_FAILED` 且不回显内容。**尚无 Postgres 记忆存储**——宿主可实现该接口。能力层是 provider；会话记忆（`createMemory`/`/memory`）保持独立。
+- **安全：** 记忆文本是不可信模型数据，作为数据返回、绝不当指令（提示注入风险）；不静默采集、不从会话/模型输出抽取——只有显式 `memory_remember` 写入；审计事件绝不含记忆文本、tags、query 或 id；错误不回显内容。不保证 PII/密钥安全：保留期由宿主存储负责（文件存储明文 0600）。
+- **CLI：** `dsh-app capabilities list|tools` 显示记忆能力包；读取默认启用，可用临时内存存储调用；写操作在 CLI 中被阻止（无审批人/审批流）；策略 deny 可禁用工具。
+- **测试：** `test/capability-memory.test.mjs`（11 个测试）。
+
 ## Studio 能力与通知面板
 
 Studio 控制台提供只读的 **Capabilities** 管理页与三个 HTTP 端点。它们使用公开的 `/capabilities` 子路径以及控制台工作目录中的本地 `dsh.capabilities.json` / `plugins.json` 文件（可通过 `ConsoleHttpOptions.capabilities` 配置——`root`、`allowPrivateNotify`、默认 30,000 的 `providerCacheTtlMs`、默认 8,000 的 `notifyTimeoutMs`、`env`）。通知测试历史与 `capabilityNotify` 审计事件自动使用控制台自己的 CheckpointStore（传给 `createEnterpriseConsole` 的 store）——`ConsoleHttpOptions.capabilities` 没有新选项。能力服务是 Studio 内部实现（`studio/src/console/capabilities.ts`）；`EnterpriseConsole` 新增 `capabilityNotificationHistory`、`appendCapabilityNotification` 与 `auditCapabilityNotification`（供 HTTP handler 使用）；没有新的 Studio 根导出。
@@ -316,7 +336,7 @@ Studio 控制台提供只读的 **Capabilities** 管理页与三个 HTTP 端点�
 - **回环限制：** 回环/私有通知目标默认被拒绝（SSRF 保护）。测试或自托管本地接收方请设置 Studio 选项 `capabilities.allowPrivateNotify: true`（默认 false）；这不会绕过其他环境通道/主机保护。
 - **DSH 缺失降级：** 如果 `plugins.json` 存在但 DSH 运行时/插件 worker 不可用，provider 列表仍包含原生 `web`（ready），并把 `dsh-plugins` 报告为 `health: { state: 'unavailable', code: 'DSH_UNAVAILABLE', detail: ... }`，无工具；损坏/不可读的插件清单会回退为原生 web 能力包加同样的 `dsh-plugins` 不可用行。通知不依赖 DSH。
 - 冲突的插件工具在 `name` 中显示为规范别名，并带 `originalName`（声明名）与 `origin`；Studio 视图使用与 `capabilities list|tools` 相同的工具结构。
-- 边界：最多包含 50 个 provider、200 个工具与 100 个被阻止条目（截断时 `truncated: true`）；provider/工具名 ≤64 字符，描述 ≤300 字符，健康详情 ≤200 字符，被阻止原因 ≤120 字符，错误文本 ≤64 字符；响应中不出现文件系统路径、出站 URL 或密钥；provider 清单按 `providerCacheTtlMs` 缓存（默认 30 秒，以清单大小/mtime 为键）。
+- 边界：最多包含 50 个 provider、203 个工具与 100 个被阻止条目（截断时 `truncated: true`）；provider/工具名 ≤64 字符，描述 ≤300 字符，健康详情 ≤200 字符，被阻止原因 ≤120 字符，错误文本 ≤64 字符；响应中不出现文件系统路径、出站 URL 或密钥；provider 清单按 `providerCacheTtlMs` 缓存（默认 30 秒，以清单大小/mtime 为键）。
 
 - **策略端点（已实现）：** `GET /api/capabilities/policy`（仅管理员；不接受查询 → `INVALID_INPUT`）通过核心文件策略存储读取 `<root>/dsh.capabilities.json`，返回 `{ ok: true, file: 'dsh.capabilities.json', present, revision: <精确存储字节的 SHA-256 hex>|null, policy }`；文件缺失为 `{ present: false, revision: null, policy: { version: 1 } }`；损坏/无效/非普通/超大（>256 KiB）文件 → `400 INVALID_INPUT`（固定；无路径/详情）；受核心策略解析器限制；无路径/密钥。`POST /api/capabilities/policy`（管理员 + `Origin` == Studio origin + `X-Console-Tenant` == 会话租户 + `Content-Type: application/json`；请求体 ≤64 KiB 且恰为 `{ expectedRevision, policy }` 的严格 JSON 对象；未知/缺失键、数组、坏 JSON、超大请求体或查询 → `400 INVALID_INPUT`）要求 `expectedRevision` 为 `null` 或 64 位小写 SHA-256 hex，并用 `parseCapabilityPolicy` 校验 `policy`；先预读当前策略（损坏/不可读 → `400 INVALID_INPUT`，绝不被覆盖），过期 → `409 REVISION_CONFLICT`，缺失 + `null` → 创建，然后由核心文件存储执行原子 CAS 写入（`0600` 临时文件+重命名）；成功响应 `{ ok: true, revision, policy }`（无 file/path；不接受路径覆盖）；成功后尽力追加 `capabilityPolicy` 审计事件（审计失败被吞掉；失败/过期/无效写入不记录审计）。
 - **审计列表（已实现）：** `GET /api/capabilities/audit?limit=<1..100>`（仅管理员、绑定租户）只返回 `capabilityNotify` 与 `capabilityPolicy` 控制台事件，按 `at` 降序最新在前（对插入稳定）：`{ ok: true, limit, events: [{ actor, action, target, at, requestId?, revision?, capabilityNotify?, capabilityPolicy? }] }`；`limit` 默认 50，严格十进制 1..100（`0`/`101`/负数/小数/前导零/空/重复/未知查询 → `400 INVALID_INPUT`）；不含主题/正文/URL/密钥；其他动作永不返回；每个租户管理员只能看到自己租户的事件。
@@ -375,25 +395,28 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Console-Tenant: shop" \
 
 ## P3 经审查的 MCP 预设
 
-`examples/mcp-presets.json` 是 **20** 个预置的仅文档经审查列表（全部 `appRuntimePreset: false`、`version: null`、`pin: 'unverified'`，无 `tools`/`probe`/`contextIncludes`）：vision（4：`modlens`、`dsh-vision-router`、`dsh-vision-toolkit`、`archify-dsh`）、browser（1：`browser-skill-dsh-plugin`）、computer-use（3：`dsh-windows-mcp`、`dsh-computer-use-win`、`dsh-cua-mcp`）、artifacts（4：`next-ai-drawio`、`dsh-genui`、`dsh-openpencil`、`guizang-design`）、providers（4：`workbuddy`、`openrouter`、`openai-compatible`、`image-gen`）与 tui-mobile（4：`dsh-tui`、`dsh-pocket`、`dsh-mobile`、`dsh-zen-remote`）。每条含安装/使用/信任说明：安装前审查源码、版本/提交、`engines.dsh`/DSH 0.3 兼容性与请求权限；不自动安装或接入，也不是应用运行时预设。`dsh-tui` 研究仅限 0.2；WorkBuddy 通过 `dsh-connect-workbuddy` 使用；OpenRouter/OpenAI-compatible 是 SDK 模型网关配置，不是 MCP 工具。面向模型的记忆工具仍未构建（仅在证明官方 DSH 缺口时考虑）。
+`examples/mcp-presets.json` 是 **20** 个预置的仅文档经审查列表（全部 `appRuntimePreset: false`，无 `tools`/`probe`/`contextIncludes`；**3 个 `pin: 'verified'`**、17 个 `pin: 'unverified'`；见[元数据快照](#元数据快照2026-12-23-检查仍未验证)与[安装验证](#安装验证隔离环境2026-12-24)）：vision（4：`modlens`、`dsh-vision-router`、`dsh-vision-toolkit`、`archify-dsh`）、browser（1：`browser-skill-dsh-plugin`）、computer-use（3：`dsh-windows-mcp`、`dsh-computer-use-win`、`dsh-cua-mcp`）、artifacts（4：`next-ai-drawio`、`dsh-genui`、`dsh-openpencil`、`guizang-design`）、providers（4：`workbuddy`、`openrouter`、`openai-compatible`、`image-gen`）与 tui-mobile（4：`dsh-tui`、`dsh-pocket`、`dsh-mobile`、`dsh-zen-remote`）。每条含安装/使用/信任说明：安装前审查源码、版本/提交、`engines.dsh`/DSH 0.3 兼容性与请求权限；不自动安装或接入，也不是应用运行时预设。`dsh-tui` 研究仅限 0.2；WorkBuddy 通过 `dsh-connect-workbuddy` 使用；OpenRouter/OpenAI-compatible 是 SDK 模型网关配置，不是 MCP 工具。面向模型的记忆工具仍未构建（仅在证明官方 DSH 缺口时考虑）。
 
 ### 元数据快照（2026-12-23 检查；仍未验证）
 
 `examples/mcp-presets.json` 条目现在带有 `version`（最新已发布版本或 `null`）、`published`（`true`/`false`/`null`）、`enginesDsh`（声明的范围或 `null`）、`dsh03`（`declared-compatible` | `declared-incompatible` | `unknown` | `null`）与 `checkedAt: '2026-12-23'`，并更新了备注；它们仍是 `pin: 'unverified'`、`appRuntimePreset: false`，无 tools/probe。快照：**17 个已发布**，1 个未找到（`dsh-openpencil`，404 → `published: false`、`version: null`），2 个无包 provider（`openrouter`、`openai-compatible`，均为 `null`）；`dsh03`：**6 个声明兼容**（`dsh-vision-router`、`dsh-computer-use-win`、`dsh-genui`、`guizang-design`、`workbuddy`、`dsh-zen-remote`）、0 个声明不兼容、**12 个未知**、2 个 `null`。**该元数据不是 plugin-kit 或 DSH 运行时验证**——`declared-compatible` 仅来自 `engines.dsh` 的 semver `includePrerelease`。注意：`guizang-design`/`dsh-vision-router` 的范围只在 `includePrerelease` 下允许 `0.3.0-rc.4`（上界可能只针对 0.2.x）；`dsh-tui` 研究备注仅限 0.2；`@deepseek-ai/dsh-cua-mcp` 最新是 `0.2.3-alpha.1` 预发布。安装指引：审查包/源码并固定精确版本；DSH 插件管理器/`dsh plugin --profile <profile> add`、MCP 用 `dsh-app add mcp`、provider 用 SDK 模型网关/DSH 设置、client/TUI 用 DSH profile；SDK 不安装也不验证任何预设。
+### 安装验证（隔离环境，2026-12-24）
+
+每条带 `installVerification: { status, method, checkedAt: '2026-12-24', detail }`。**`pin: 'verified'` 仅限 3 个隔离安装+探针成功**——`modlens`（`modlens_read_image`）、`dsh-genui`（`render_ui`/`validate_dsh_ui`）、`next-ai-drawio`（经 `tools/list` 的 draw.io MCP 工具；注意未固定版本的 npx MCP 服务器）；**17 个仍未验证**（`pin: 'unverified'`）；全部 20 个保持 `appRuntimePreset: false`、仅文档、不自动安装或接入应用运行时。快照：**verified 3、failed 7、skipped 3、dry-run 4、not-found 1、not-applicable 2**。失败：`dsh-vision-router`、`dsh-vision-toolkit`、`archify-dsh`、`browser-skill-dsh-plugin`、`workbuddy`、`image-gen`（Web-UI/skill/provider bundle → `PLUGIN_CAPABILITY_MISSING`）、`guizang-design`（`INSTALL_FAILED`）。跳过（computer-use/OS 未执行）：`dsh-windows-mcp`、`dsh-computer-use-win`、`dsh-cua-mcp`。Dry-run（client/TUI 仅检查 + selector dry-run）：`dsh-tui`、`dsh-pocket`、`dsh-mobile`、`dsh-zen-remote`。未找到：`dsh-openpencil`（npm 404）。不适用：`openrouter`、`openai-compatible`（provider 配置）。方法：npm pack 检查（全部 18 个已发布）；`plugins install --dry-run`（全部 17 个已发布）；隔离临时 `--trust` + DSH 0.3.0-rc.4 探针（尝试 10 个；仅 `tools/list`，无工具调用）。`pin: 'verified'` 仅限该隔离检查——不是 plugin-kit matrix、全局 DSH 兼容性或应用运行时接入；`trust` 文案仍为未验证/需审查。注意：`next-ai-drawio` 未固定版本的 npx MCP 服务器、`dsh-vision-toolkit` 声明 `compatibility.dsh` 含 `0.3.0-rc.4` 但无 `engines.dsh`、`dsh-tui` 研究仅限 0.2。安装指引不变。
+
 ## 决策与剩余工作
 
 **已决定：**
 - **保留 26 个 `DshError` 错误码；不新增第 27 个 `CAPABILITY_UNAVAILABLE`。** 能力状态映射到现有错误码/健康状态：被阻止/禁用/未加入白名单/未知/重复工具 → `DENIED`（403）；输入 → `INVALID_INPUT`（400）；输出 → `INVALID_OUTPUT`（502）；provider/工具失败 → `TOOL_FAILED`（502）；取消/超时/中止 → `ABORTED`（504）；按租户 worker 容量/配额/背压 → `TENANT_BUSY`（429）；worker 崩溃/DSH 运行时 → `RUNTIME_FAILED`（500）；审批/provider/能力未配置 → `NOT_CONFIGURED`（503）；不可用/禁用的能力从暴露工具中省略，并在 provider 健康状态中报告（`state: 'unavailable'|'degraded'`、`code: 'DSH_UNAVAILABLE'|'blocked-tools'`；`DSH_UNAVAILABLE` 是健康详情码，不是 `DshError` 错误码）。理由：没有消费者需求；新增第 27 个码会波及 TS/错误/文档/测试/Go/Python 映射/OpenAPI/Studio 枚举；仅当真实调用方需要时再考虑。
-- **记忆工具保持 P3 可选（DSH 0.3.0-rc.4 官方缺口已证明）。** 官方 DSH 提供会话持久化/投影/查询/检索（只读 `session_search` 等）、跨会话不可信引用、Skill、最新提醒元数据与 token 计量；没有面向模型的持久化精选记忆工具（`remember`/`recall`/`forget`），也没有 `@deepseek-ai/dsh-memory`（npm 404）。社区记忆插件存在但属第三方。若以后构建：在现有 SDK 记忆/知识接缝上实现 `remember`/`recall`/`search_memory`/`forget`（不新增原生引擎）、写操作需审批（审批人 + CAS/revision）、只读检索带租户/读者 ACL、引用/版本与受限输出、不静默采集/密钥/PII、与官方会话检索/Skill/社区插件划清边界。风险：与社区能力重复、PII 保留、ACL/TOCTOU、审批疲劳、租户隔离、无官方标准、维护承诺。
-- **插件安装注册表/回滚推迟到 P3。** 当前 `plugins.json` 固定版本 + `.dsh-plugins/` 项目存储（原子安装、分阶段目录、锁）是事实来源；策略存储只存策略（不存已安装版本/摘要/快照）；通过策略禁用；通过新的已验证固定版本升级；回滚 = 恢复之前的 `plugins.json` + 存储检出；没有 `uninstall`/`rollback` 命令或共享注册表/安装历史审计。若优先处理，最小下一步：在现有策略/检查点存储中记录安装条目（id、包、精确版本、sha256/来源、trust、installedAt、工具、上一个固定版本/版本）带 CAS，并在 `plugins list --json`/`capabilities list` 暴露 + 显式 `plugins rollback <id>`；现在不要构建远程注册表/自动升级。
-- **可选兄弟包拆分推迟到 P3/P4。** 保留核心 `capabilities` 子路径；该层自包含（导入 contracts + 自身模块；原生 web/notify 在 connectors）因此未来抽取是机械的；仅当子路径过载（>~2-3k 行代码/测试、独立发布节奏）或 npm 发布摩擦变化时再考虑。
+- **记忆能力包已实现（P3，可选启用）。** 官方 DSH 0.3.0-rc.4 缺口证明：官方 DSH 有会话持久化/检索、Skill、元数据与 token 计量，但没有面向模型的精选 `remember`/`recall`/`forget`。原生 `memory` 能力包以可选启用方式实现（运行时 `memory?`；默认禁用），带租户+用户 ACL、内在审批写操作、内存/文件存储、不静默采集且审计/错误不含记忆文本；尚无 Postgres 记忆存储（宿主可实现 `CapabilityMemoryStore`）；提示注入/不可信数据与 PII/保留风险已记录；会话记忆保持独立。见[原生记忆能力包](#原生记忆能力包p3可选启用)。
+- **插件安装注册表/回滚已实现（P3，本地）。** `.dsh-plugins/registry.v1.json` 在 `.dsh-app-install.lock` 下以 CAS 记录已安装固定版本/历史；替换不同固定版本时把之前存储+行快照到 `.dsh-plugins/.rollback/<id>/<sha256(identity)>/`；`dsh-app plugins rollback <id> [--dry-run] [--trust]` 预览或原子恢复之前版本（消费单层 `previous`、无网络）；`plugins registry`/`plugins history` 查看；`/tooling` 导出 `rollbackPlugin`/`pluginRegistry`/`pluginHistory`。事实来源仍是 `plugins.json` + `.dsh-plugins/`；限制：仅按项目本地、无远程注册表/自动升级、无 tarball 完整性、不可来回切换、不 GC、注册表损坏阻止安装/回滚直到修复。见[安装注册表与回滚](#安装注册表与回滚本地p3-已实现)。
+- **可选兄弟包拆分已评估并推迟。** 能力层保留为核心 `./capabilities` 子路径。证据：该层 17 个文件，只导入核心 contracts（经 `/contracts` 公开）加上内部 runtime/connector 辅助（`compileJsonObjectParameters`/`validateJsonObjectArguments`、`createPluginWorker`/plugin-worker-core、`resolveDshVersions`、`connectors/web`/`notify` 未经 `/connectors` 公开）；拆分需要公开/桥接导出、移除或重新导出核心 `./capabilities`、Studio/CLI/测试/check-release/发布 5 个归档/文档改动，以及第 5 个包，而 Studio/plugin-kit/client 的 npm 发布仍在等待。仅当该层超出子路径规模（>~2–3k 行代码/测试）或需要独立发布节奏时再考虑。
 - **官方预设晋升已调查——没有候选合格。** 清单保持 4 个清单验证预设（`todo`、`time-context`、`tool-jobs`、`timeline`）+ 11 个仅文档预设。在 DSH 0.3.0-rc.4/sdk-minimal 下测试：`tool-web`（sdk-minimal 无 web 服务/provider；探针会访问网络）；`web-fetch-http`（仅服务 provider，无模型工具/上下文标记）；`tool-ask-user`（缺少交互式用户提问通道）；`plan-mode`（exit_plan_mode 仅在 plan 模式下生效）；`tool-goal`/`tool-schedule`/`tool-skill`（+ goal/schedule/skill 服务 bundle 是 Cordis 服务，无模型工具/上下文标记；清单无法表示仅服务条目；只有工具缺少服务）；`session-search`（复杂的多插入 bundle patch 被原生 DSH 客户端解析器拒绝）；`auto-review`（无模型工具/上下文标记）；`token-meter`（已内置于 sdk-minimal；无工具）；`tool-present`（没有平台无关的确定性探针：需要已存在的普通文件；相对路径解析到随机临时根；`/usr/bin/env` 依赖主机，在 Ubuntu CI 失败；`/etc/hosts` 因 OS 而异）。
 
 **剩余：**
-1. 记忆工具：仅在证明存在官方 DSH 缺口时构建 `remember`/`recall`/`forget`（可选；范围/风险如上）。
-2. P3 经审查的 MCP 预设安装/审查（元数据快照与仅文档列表已存在；不自动安装或接入工具）。
-3. 插件安装注册表/回滚（最小下一步如上）。
-4. 可选未来把能力层拆为兄弟包，仅在它超出核心子路径时考虑。
+1. P3 预设更深入的安装/审查（桌面/OS/客户端预设：3 个隔离验证、7 个失败、3 个跳过、4 个 dry-run、1 个未找到、2 个不适用；全部仅文档、不自动安装或接入应用运行时）。
+2. 可选兄弟包拆分——已评估并推迟（见上）；仅当该层超出核心子路径规模时再考虑。
+3. 现有边界：写审批为全局宿主分类、无内置幂等键/下游事务且默认 `reconcile: null`；Studio 策略编辑器仅本地文件/原始 JSON，能力审计仅覆盖两个 Studio 动作；`connectors install` 需要本地 DSH CLI；无 DSH UI/shell/fs/桌面/视觉能力。
 ## 限制
 
 - **工具别名依赖 provider/清单顺序。** 冲突的 DSH 插件工具获得确定性别名（`<prefix>_<original>`、`_2` 后缀；原生 web 工具保留名称；记录 `originalName`/`origin`）；别名对相同 provider/清单顺序稳定，但更改插件/清单顺序可能改变别名，请保持顺序稳定并复核白名单。非法名称与不支持的 schema 仍失败关闭。

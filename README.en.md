@@ -22,6 +22,40 @@
   <a href="https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CHANGELOG.md">Changelog</a>
 </p>
 
+<a id="positioning"></a>
+
+## Positioning
+
+**Build agents and enterprise apps like a normal SDK; bring DSH ecosystem capabilities in safely.** DSH App SDK is an enterprise AI agent application SDK on [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness): `createAgent`/`createApp`, multi-tenant gateway, knowledge and memory, approvals and durable workflows, connectors, clients and observability. On top of that it carries a **thin DSH capability consumption and governance layer** (`@yuhangwu97/dsh-app-sdk/capabilities`) — native read-only web + outbound notifications, tool-capable DSH plugin adoption, official presets, connector catalogs and reviewed MCP presets — under one policy, approval, quota, audit, observability and Studio control plane.
+
+## What it is / what it is not
+
+- **It is** an enterprise agent **application** SDK with a thin layer that consumes DSH ecosystem capabilities under enterprise governance.
+- **It is not** a DSH UI clone, a plugin marketplace or a DSH runtime replacement; DSH provides the harness/runtime and the SDK stays the enterprise app + governance side.
+- **It is not** a reimplementation of official DSH capabilities: official presets are verified and pinned; connectors and P3 MCP presets are listed and installed through DSH tooling.
+- The core stays lean: **18 root runtime exports**, host/no-DSH mode works, and DSH plugin code runs only in the DSH child worker.
+
+## Capability map
+
+| Domain | What is included | Docs |
+| --- | --- | --- |
+| Agent runtime | `createAgent`, host-authorized `tool()`/`z`, `run`/`stream`/`generate`, instructions, host and DeepSeek/OpenAI-compatible models | [Agent API](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/agent-api.md) · [Node.js](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/node-api.md) |
+| Composed apps & workflows | `createApp`/HTTP/SSE, presets, conversations, `workflow({ durable })`, DAGs, teams, approval checkpoints | [Composed apps](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/composed-app.en.md) · [Durable workflows](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/workflow.md) |
+| Knowledge & memory | Ingestion, citation-checked `askKnowledge`, PostgreSQL RLS + pgvector, Dify/RAGFlow, conversation memory | [Knowledge API](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/knowledge-api.md) · [RAG](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/rag.md) |
+| Business connectors | Six domains, `defineConnector`, OpenAPI tools/UI, Feishu/Gitea/PostgreSQL view | [Connectors](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/connectors.md) |
+| Approvals & reliability | Conditional approval, deterministic keys, `reconcile`, checkpoints, durable runs, `DshError` (26 codes), recovery | [Tool approval](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/tool-approval.md) · [Durable](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/durable.md) |
+| Gateway & governance | Tenant gateway/http, OIDC/SSO, inbox/tasks, audit, budgets/ledger, quotas, OTel/Prometheus, PostgreSQL HA | [HTTP](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/http.md) · [Architecture](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/architecture.md) |
+| **DSH capability layer** | `/capabilities`: native web/notify, warm-worker DSH plugin adoption + aliases, policy allow/deny/approval, approval-gated writes, file/memory/Postgres policy store, shared Postgres quotas, audit, Studio policy editor/audit/notifications, official presets, connector catalog + `connectors list`/`install`, P3 MCP presets | [Capabilities](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/capabilities.md) · [Design](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/enterprise-capability-design.md) |
+| Studio | Console/connector design/model gateway/ledgers/queues/webhooks/verifiers, workbench, Capabilities admin page | [Studio package](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/studio-package.md) |
+| Clients & interfaces | TypeScript/Node.js, Go, Python in-process + HTTP/SSE, browser client + React/Vue/Vercel, OpenAPI | [Client compatibility](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/client-compatibility.md) |
+| CLI & templates | `dsh-app` (`doctor`/`add`/`plugins`/`capabilities`/`connectors`/`migrate`/`test`/`dev`/`console`/`verify`/`init`) + 15 templates | [DSH](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/dsh.md) · [Templates](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/examples/templates/README.md) |
+| Testing & engineering | `scripted`, cassette record/replay, `expectToolCall`, `dsh-app test`, plugin-kit `test`/`report`/`badge`/`matrix`, 5-layer guard | [Testing](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/testing.md) · [Plugin kit](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/plugin-kit.md) · [Architecture](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/architecture.md) |
+| Docs & site | Documentation site (zh/en), 9 deep-dive articles, tours/playground, `llms.txt`, agent guide, migration | [Website](https://yuhangwu97.github.io/dsh-app-sdk/en/) · [Agent guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/agent-guide.md) |
+
+See the quick [README capability map](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/README.md#capability-map) and the full [Capabilities](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/capabilities.md) reference for details. Maturity and remaining work are summarized under [Current maturity & boundaries](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/README.md#current-maturity--boundaries).
+
+---
+
 <a id="what-is-dsh-app-sdk"></a>
 
 ## What Is DSH App SDK?
@@ -79,14 +113,14 @@
 
 ### Capabilities Layer
 
-`@yuhangwu97/dsh-app-sdk/capabilities` (exports 60 → 61; root stays 18; new `src/capabilities` layer; 200 files / 917 internal imports in `check-layers`) is the thin DSH capability consumption and governance layer:
+`@yuhangwu97/dsh-app-sdk/capabilities` (exports 60 → 61; root stays 18; new `src/capabilities` layer; 203 files / 937 internal imports in `check-layers`) is the thin DSH capability consumption and governance layer:
 
 - **Native `web` (read-only)**: host `web_search`/`web_fetch` with keyless DuckDuckGo + configurable providers, SSRF/allow-deny, redirect/content-type/output bounds; official DSH web presets are preferred when the DSH runtime is present.
 - **Native `notify` (no model tools)**: HMAC-signed webhook + Feishu custom bot with retries for safe statuses, SSRF/host allowlist guards, plus Studio notifications and test-send panel (`/api/capabilities/notifications`).
 - **DSH plugin adoption**: reuse `dsh-app plugins install` pins/trust; only tool-capable plugins; no plugin tool exposed until a tenant/app allowlist entry; plugin code runs in a warm per-tenant DSH worker (first call ≈1.1–1.3 s, warm ≈37–43 ms vs `callPluginTool` ≈1.1–2.0 s); DSH absent → provider `unavailable` (`DSH_UNAVAILABLE`).
 - **Tool aliases for collisions**: the first declaration keeps its name (native `web` tools are processed first and keep theirs); colliding DSH plugin tools get deterministic host aliases from origin/provider id + original name (`<prefix>_<original>`, `_2` suffix); aliased descriptors carry `originalName`/`origin`; policy allowlist and CLI `call` use the canonical alias; invalid names/unsupported schemas remain blocked fail-closed.
 - **CLI**: `dsh-app capabilities list|tools|call|enable|disable`; local policy `dsh.capabilities.json` (native read-only default; every other tool needs an allowlist; 256 KiB/1,024 entries; atomic `0600` writes).
-- **Write-tool approval and enterprise governance**: policy root `approval` classifies canonical/alias tools as write tools (native read-only tools blocked; missing `approval.reviewer` blocked `approval reviewer not configured`); runtime `approval` provides `reviewer`/`reconcile`/`summary`; write tools use `requiresApproval: true` with strict zod input and bounded output; `createApp` suspend/approve/reject/reconcile flow; `policyStore` (file/memory/PostgreSQL CAS, `postgresHaPool`/Patroni, refresh TTL, fail-closed), per-tenant `quota` (per-node in-memory), best-effort `audit` events/sinks; `examples/dsh-connectors.json` + `dsh-app connectors list [term] [--json]` (7 profile-level DSH connectors; no `dsh-app connectors install` wrapper); `examples/mcp-presets.json` (20 docs-only unverified P3 presets). Remaining: memory tools P3 optional (gap proven), P3 preset install/review, plugin install registry/rollback, optional sibling package. Decided: keep 26 `DshError` codes (no 27th); official preset promotion investigated (no candidate qualifies).
+- **Write-tool approval and enterprise governance**: policy root `approval` classifies canonical/alias tools as write tools (native read-only tools blocked; missing `approval.reviewer` blocked `approval reviewer not configured`); runtime `approval` provides `reviewer`/`reconcile`/`summary`; write tools use `requiresApproval: true` with strict zod input and bounded output; `createApp` suspend/approve/reject/reconcile flow; `policyStore` (file/memory/PostgreSQL CAS, `postgresHaPool`/Patroni, refresh TTL, fail-closed), per-tenant `quota` (per-node in-memory), best-effort `audit` events/sinks; `examples/dsh-connectors.json` + `dsh-app connectors list [term] [--json]` (7 profile-level DSH connectors; no `dsh-app connectors install` wrapper); `examples/mcp-presets.json` (20 docs-only unverified P3 presets). Remaining: P3 preset deeper install/review, optional sibling split (evaluated/deferred), existing limits. Decided: keep 26 `DshError` codes (no 27th); official preset promotion investigated (no candidate qualifies).
 - **Studio**: admin **Capabilities** page + `GET /api/capabilities`, `GET /api/capabilities/notifications`, `POST /api/capabilities/notifications/test` (admin only; read-only provider/tool view; env-configured webhook/Feishu channels; per-tenant notification history persisted in the console CheckpointStore, last 20, in-memory fallback; best-effort `capabilityNotify` audit event in Operations Audit; no URLs/secrets).
 
 See [Capabilities](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/capabilities.md), [Enterprise capability layer design](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/enterprise-capability-design.md) and [Official DSH presets](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/capabilities.md#official-dsh-presets).

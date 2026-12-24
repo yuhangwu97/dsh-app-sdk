@@ -1,6 +1,6 @@
-当 TypeScript SDK 从一个 `createAgent` 封装长到 200 个核心模块（0.12.0 起控制台与企业验收另拆为兄弟包 `studio/`，插件作者/CI 工具另拆为兄弟包 `plugin-kit/`），横跨子进程桥接、知识检索、PostgreSQL 行级安全、企业连接器、多租户网关与 CLI 工具时，扁平的 `src/` 目录几乎必然演变成循环依赖网。TypeScript 编译器默认放行模块环，直到打包器产物异常、初始化顺序踩空，或者安全评审无法证明底层代码没有间接拉入 HTTP 网关与测试工具，问题才会集中爆发。
+当 TypeScript SDK 从一个 `createAgent` 封装长到 203 个核心模块（0.12.0 起控制台与企业验收另拆为兄弟包 `studio/`，插件作者/CI 工具另拆为兄弟包 `plugin-kit/`），横跨子进程桥接、知识检索、PostgreSQL 行级安全、企业连接器、多租户网关与 CLI 工具时，扁平的 `src/` 目录几乎必然演变成循环依赖网。TypeScript 编译器默认放行模块环，直到打包器产物异常、初始化顺序踩空，或者安全评审无法证明底层代码没有间接拉入 HTTP 网关与测试工具，问题才会集中爆发。
 
-本文复盘 `dsh-app-sdk` 如何将 200 个核心源码文件重构为 5 层严格单向架构（新增 L3c `capabilities` 子层），并用一个零外部依赖的静态守卫脚本在 CI 中锁死 **0 循环依赖、0 跨层违规**；0.12.0 拆分到兄弟包 `studio/` 的 Studio 代码通过白名单内 44 个 `@yuhangwu97/dsh-app-sdk/internal/<path>.js` 条目（无通配符）单向使用核心，不在该守卫扫描范围内；兄弟包 `plugin-kit/`（`@yuhangwu97/dsh-app-plugin-kit`，4 个源文件）同样在守卫之外，仅使用核心公开入口与 `/tooling` 的插件校验/报告辅助函数。完整设计记录见[架构与决策文档](../../docs/architecture.md)。
+本文复盘 `dsh-app-sdk` 如何将 203 个核心源码文件重构为 5 层严格单向架构（新增 L3c `capabilities` 子层），并用一个零外部依赖的静态守卫脚本在 CI 中锁死 **0 循环依赖、0 跨层违规**；0.12.0 拆分到兄弟包 `studio/` 的 Studio 代码通过白名单内 44 个 `@yuhangwu97/dsh-app-sdk/internal/<path>.js` 条目（无通配符）单向使用核心，不在该守卫扫描范围内；兄弟包 `plugin-kit/`（`@yuhangwu97/dsh-app-plugin-kit`，4 个源文件）同样在守卫之外，仅使用核心公开入口与 `/tooling` 的插件校验/报告辅助函数。完整设计记录见[架构与决策文档](../../docs/architecture.md)。
 
 ## 扁平 `src/` 目录里真实长出的三类坏依赖
 
@@ -21,7 +21,7 @@ Root Entrypoints (禁止被内部导入): src/index.ts | src/testing.ts | src/na
   └──▶ studio/**  (@yuhangwu97/dsh-app-studio: 控制台、企业验收、工作台；0.12.0 起的兄弟包)
   └──▶ L4  src/tooling/**       (30 文件: CLI、试点、插件市场、模板、迁移、调试器、插件校验/报告)
   └──▶ L3b src/gateway/**       ( 36 文件: 多租户网关、HTTP/SSE 处理器、OAuth 自省)
-  └──▶ L3c src/capabilities/**  ( 15 文件: 原生 web/notify 能力包、审批/策略存储/配额/审计、DSH 插件接入)
+  └──▶ L3c src/capabilities/**  ( 17 文件: 原生 web/notify/memory 能力包、审批/策略存储/配额/审计、DSH 插件接入)
   └──▶ L3a src/governance/**    ( 17 文件: 审计、配额、成本、预算、记忆、组织、OTel)
                 ├──▶ L2a src/orchestration/** ( 7 文件: workflow/durable 构建器、DAG、审批)
                 ├──▶ L2b src/knowledge/**     ( 16 文件: 检索 / 问答 / 同步 / 适配器)
@@ -33,7 +33,7 @@ Root Entrypoints (禁止被内部导入): src/index.ts | src/testing.ts | src/na
                      L0  src/contracts/**     (15 文件: 纯契约类型、AppError、主体与接口)
 ```
 
-核心 200 个模块精确落在这 10 个分区内（`4 + 15 + 40 + 7 + 16 + 19 + 15 + 17 + 36 + 31 = 200`）：
+核心 203 个模块精确落在这 10 个分区内（`4 + 15 + 40 + 7 + 16 + 19 + 17 + 17 + 36 + 32 = 203`）：
 
 | 层级 | 目录 / 文件 | 数量 | 允许依赖的下层目标 |
 | --- | --- | ---: | --- |
@@ -44,9 +44,9 @@ Root Entrypoints (禁止被内部导入): src/index.ts | src/testing.ts | src/na
 | L2b `knowledge` | `src/knowledge/**`（含 `adapters/`） | 16 | `contracts`、`runtime`、`knowledge` |
 | L2c `connectors` | `src/connectors/**`（含 `web.ts` 与 `notify.ts`） | 19 | `contracts`、`runtime`、`connectors` |
 | L3a `governance` | `src/governance/**` | 17 | L0–L2、`governance`（严禁导入 `gateway`） |
-| L3c `capabilities` | `src/capabilities/**` | 15 | `contracts`、`runtime`、`connectors`、`capabilities`（不得导入 `gateway`/`tooling`） |
+| L3c `capabilities` | `src/capabilities/**` | 17 | `contracts`、`runtime`、`connectors`、`capabilities`（不得导入 `gateway`/`tooling`） |
 | L3b `gateway` | `src/gateway/**` | 36 | L0–L2、`governance`、`gateway` |
-| L4 `tooling` | `src/tooling/**`（含插件校验/报告引擎 `plugins/verify.ts` 与 `connectors-catalog.ts`） | 31 | L0–L4 全部业务层 |
+| L4 `tooling` | `src/tooling/**`（含插件校验/报告引擎 `plugins/verify.ts`、`plugins/registry.ts` 与 `connectors-catalog.ts`） | 32 | L0–L4 全部业务层 |
 | 兄弟包 `studio/`（不在守卫内） | `studio/**`（70 个源文件，独立包） | 70 | 通过白名单内 44 个 `@yuhangwu97/dsh-app-sdk/internal/<path>.js` 条目单向使用核心；核心 `src/` 不得静态导入 `studio/**` |
 | 兄弟包 `plugin-kit/`（不在守卫内） | `plugin-kit/**`（4 个源文件，独立包） | 4 | 通过核心公开入口与 `/tooling` 插件校验/报告辅助函数使用核心；核心 `src/` 不得导入 `plugin-kit/**` |
 
@@ -170,7 +170,7 @@ node --test test/layers.test.mjs
 通过时输出精确统计：
 
 ```text
-PASS: Architecture layering check passed (200 files, 917 internal imports, 0 violations).
+PASS: Architecture layering check passed (203 files, 937 internal imports, 0 violations).
 ```
 
 ## 诚实的工程权衡

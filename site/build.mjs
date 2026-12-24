@@ -252,10 +252,10 @@ for (const lang of ['zh', 'en']) {
     highlight: (code, language) =>
       hljs.getLanguage(language) ? hljs.highlight(code, { language }).value : esc(code),
   }
-  const product = t('基于 DeepSeek Harness 的开源 Agent SDK', 'Open-source agent SDK for DeepSeek Harness')
+  const product = t('基于 DeepSeek Harness 的企业级 AI Agent 应用 SDK + 薄 DSH 能力治理层', 'Enterprise AI agent application SDK on DeepSeek Harness + thin DSH capability governance layer')
   const description = t(
-    '通过 DeepSeek Harness 接入现有业务系统和知识库，使用多语言 SDK 构建 Agent、工作流和插件。',
-    'Build agents with DeepSeek Harness, existing knowledge bases, business APIs and DSH plugins.',
+    '像普通 SDK 一样构建 Agent、应用、网关与审批流，并在策略、审批、配额、审计与 Studio 下安全接入 DSH 插件/连接器生态能力。',
+    'Build agents, apps, gateways and approval flows like a normal SDK — and bring DSH plugin/connector ecosystem capabilities under policy, approval, quota, audit and Studio control.',
   )
   function page(path, title, body, desc = description) {
     const url = home + path
