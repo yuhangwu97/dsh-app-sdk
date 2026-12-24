@@ -213,7 +213,7 @@ interface AuditEvent {
 | Port | Responsibility | Minimum semantics | Reference implementations |
 | --- | --- | --- | --- |
 | Approval store | Requests, snapshots, decisions, execution claim | CAS/revision per request; tenant-scoped; fail closed on corruption; single execution claim | Checkpoint store / memory / file / PostgreSQL (shared CAS) |
-| Receipt store | `pending`/`completed`/`failed` receipts keyed by receipt key | Atomic `compareAndSwap`; fail closed on unreadable/corrupt data; no cross-tenant listing | Prototype: memory + atomic 0600 file; production: PostgreSQL or downstream receipt store |
+| Receipt store | `pending`/`completed`/`failed` receipts keyed by receipt key | Atomic `compareAndSwap`; fail closed on unreadable/corrupt data; no cross-tenant listing | Memory + atomic 0600 file (single process) + `createPostgresReceiptStore` (shared CAS, tenant-scoped list, bounded output/args hash) |
 | Audit sink | Append-only events | Best-effort, bounded, allowlisted fields; retention policy host-owned | Trace/audit journal, external log/archive |
 | Optional checkpoint/workflow store | Durable workflow state around approvals | Existing SDK/durable workflow semantics | `memoryCheckpointStore`, file/SQLite/PostgreSQL adapters |
 
@@ -355,7 +355,7 @@ sequenceDiagram
 | Tenant and tool scoped | Same key under another tenant or tool must not collide or leak | Receipt key = hash(`[tenant, tool, businessKey]`); never a global raw key |
 | Bounded and validated | Length/character limits fail closed before any execution | DSH: `^[A-Za-z0-9][A-Za-z0-9._:@/#+-]{0,255}$`; prototype: `^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$` |
 | Never an args hash for non-idempotent writes | Args hashes merge equal-args legitimate writes and split cosmetic edits; they are not a privacy control | Anti-pattern: `sha256(args)` as the only key; a changed note or amount would create a second write |
-| Same key, same write | Reusing a key for different arguments is a conflict, not a replay | Store an args fingerprint or request binding; reject mismatch (open question for the kernel; prototype does not yet compare args on replay) |
+| Same key, same write | Reusing a key for different arguments is a conflict, not a replay | **Resolved (P0b):** the kernel stores a canonical `argsHash` on receipts/approvals and rejects a different snapshot with `INVALID_INPUT` before execute; secret-like keys are excluded from the fingerprint, legacy receipts without a hash keep replay compatibility, and raw arguments are never stored |
 | No secrets / minimal PII | Keys are business references; hash before logs/audit | Never put tokens, card numbers or free-form PII in a key; audit records only the receipt key hash |
 
 DSH's current `approval.idempotencyKey(input, who)` callback plus `approvalBusinessKey`/`approvalBusinessRunId` ([`src/runtime/tool.ts`](../src/runtime/tool.ts)) implement the business-key path. Direct execution without `approval.idempotencyKey` falls back to an args-based key with a development warning (`DSH_APP_APPROVAL_IDEMPOTENCY_FALLBACK`); that is a compatibility path, not the kernel default. Kernel-conformant writes should require the business key.
@@ -401,13 +401,13 @@ DSH's current `approval.idempotencyKey(input, who)` callback plus `approvalBusin
 
 1. **TTL/expiry:** default approval lifetime, expiry notification, and whether expired requests are retained for audit.
 2. **Direct-write fallback:** keep the DSH args-hash fallback with a warning, tighten it to `INVALID_INPUT`, or require `approval.idempotencyKey` for all writes in the next major.
-3. **Same-key different-args binding:** store a canonical args fingerprint with the pending receipt and reject mismatches (`REVISION_CONFLICT`/`INVALID_INPUT`); the prototype does not yet compare args on replay.
-4. **Execution claim portability:** approval store claim vs receipt CAS claim; multi-node PostgreSQL/Redis semantics and lease recovery for crashes during execution.
-5. **Reconcile automation:** who calls reconcile (host worker, operator, retry scheduler), cadence/backoff, and how unknown receipts age out.
+3. **Same-key different-args binding (resolved P0b):** implemented as `argsHash` on receipts/approvals; a different snapshot rejects with `INVALID_INPUT` before execute. Secret-like args are excluded so a retry can omit/rotate credentials; legacy receipts without a hash stay replay-compatible. Raw args are never stored. The PostgreSQL receipt store (`createPostgresReceiptStore`) provides shared CAS and tenant-scoped pending listing; approval state/claims remain in-memory, and execution-claim lease recovery across nodes is still open.
+4. **Execution claim portability:** approval store claim vs receipt CAS claim; multi-node PostgreSQL/Redis semantics and lease recovery for crashes during execution. P0b provides the PostgreSQL receipt store (shared CAS), but approval/execution claims remain in memory.
+5. **Reconcile automation (partially resolved P0b):** `createReconcileWorker` is host-invoked (no timers/daemon), scans unknown/pending receipts, defaults to `reconcile` returning `null`, applies bounded attempts/backoff and CAS retries, and never resubmits/executes; attempts/backoff are process-local and there is no scheduler or retention expiry for unknown receipts yet.
 6. **Reviewer model:** single reviewer vs N-eyes/delegation/role policy; notification transport and approval UI ownership.
 7. **MCP semantics:** server-side idempotency conventions, tool-annotation trust policy, whether a transparent MCP proxy server (not just a client wrapper) is needed, and how elicitation interacts with host approvals.
 8. **Output/receipt schema versioning:** migration of stored receipts when tool output schemas change; retention and redaction of stored outputs.
-9. **Audit durability:** best-effort events vs an immutable archive; required fields for enterprise audit and correlation across services.
+9. **Audit durability (partially resolved P0b):** `createAuditExporter` adds allowlist-only JSON/CSV export, field-name redaction, retention pruning and structural Splunk HEC/Elastic bulk/Teams adapters with injectable fetch. It is still an in-memory exporter; there is no PDF export, WORM/immutable archive, durable archive, SIEM acknowledgement/retry queue, or verification against real SIEM services.
 10. **PII policy:** kernel defaults only redact secret-like keys; hosts need a policy for names, addresses, notes and free-form business output in receipts/summaries.
 11. **Costs/quotas:** whether guardrails add a per-tenant write budget or approval-rate quota.
 12. **Package boundary:** whether the kernel package owns its own error/identity contract or depends on the SDK; package naming and release timing.

@@ -11,9 +11,10 @@ A short entry point for the guides added around the next release (0.13.0 candida
 | [Design partners](design-partners.md) | The three-partner, eight-week program: target profile, onboarding, weekly questions, success criteria and data handling. |
 | [Template convergence](template-convergence.md) | The 25 `dsh-app init` names, the primary three (`replenishment`, `procurement-feishu`, `returns`), the `approval` alias, secondary warnings and the no-deletion rule for 0.13.0. |
 | [Template guide](../examples/templates/procurement-feishu.md) | The generated project's own setup, env and limits. |
-| [Write guardrail kernel](write-guardrail-kernel.md) | The framework-agnostic write-guardrail spec: authorize/approve/execute/reconcile/receipt, failure taxonomy, invariants, adapter seam; future `@yuhangwu97/dsh-app-guardrails` package is provisional (not packaged). |
+| [Write guardrail kernel](write-guardrail-kernel.md) | The framework-agnostic write-guardrail spec: authorize/approve/execute/reconcile/receipt, failure taxonomy, invariants, adapter seam; extracted as `@yuhangwu97/dsh-app-guardrails` (0.13.0, not published yet; see Guardrails package). |
 | [MCP approval proxy](mcp-approval-proxy.md) | The runnable offline MVP prototype for MCP write guardrails: conservative read/write classification, approval, receipt CAS, lost-reply reconcile, redacted audit; not a production package. |
-| [Guardrails package](guardrails-package.md) | `@yuhangwu97/dsh-app-guardrails` (0.13.0, **not published yet**): independent kernel + MCP proxy; Vercel AI SDK + LangGraph real verified offline, Mastra/Dify structural only; 21 tests (17+4); `ai`/`@langchain/langgraph` devDependencies only; no DSH/core dependency. |
+| [Write-Safe conformance](write-safe-conformance.md) | Self-check/badge spec for the guardrail contract: 14 invariants, levels (self-check/kernel/MCP/HTTP/adapters), report shape, honest skips, `renderWriteSafeBadge`; self-check label — **not certification/audit/security guarantee**, no central authority, single maintainer. HTTP sidecar/OpenAPI (`@yuhangwu97/dsh-app-guardrails/http`, `guardrails/openapi.json`; no TLS/OAuth/SSE). |
+| [Guardrails package](guardrails-package.md) | `@yuhangwu97/dsh-app-guardrails` (0.13.0, **not published yet**): independent kernel + MCP proxy; Vercel AI SDK + LangGraph real verified offline, Mastra/Dify structural only; 21 documented tests (17+4) plus new P0 modules in the tree (inbox, HTTP sidecar, audit export/SIEM, reconcile worker, conformance, recipes, `argsHash`; `test/guardrails-p0-ops.test.mjs` 8 tests; package README/docs may lag); `ai`/`@langchain/langgraph` devDependencies only; no DSH/core dependency; P0 productization: MCP HTTP hardening, approval inbox, Postgres receipts, reconcile worker, audit export/SIEM (structural), policy engine, agent-on-behalf-of identity, same-key-different-args, 11 contract-skeleton write recipes + offline mock ERP sandbox; 70 tests; package not published/not production-hardened. |
 | [Install size budget](size-budget.md) · [中文](size-budget.zh-CN.md) | Adopted budgets: core-only ≤30 MiB (29.4 MiB/30 packages), DSH mode ≤750 MiB (748.5 MiB/670 packages); `<15 MiB` not adopted (cut analysis); `node scripts/core-size.mjs` gate. |
 
 ## Licensing and partner outreach
@@ -22,6 +23,15 @@ A short entry point for the guides added around the next release (0.13.0 candida
 | --- | --- |
 | [Open-core and license boundary](open-core.md) · [中文](open-core.zh-CN.md) | Decision proposal: what stays MIT, what could be paid/hosted/enterprise, pricing anchors, gates, risks and the future-code checklist. Not legal advice; no license change in 0.13.0. |
 | [Design partner outreach kit](design-partner-outreach.md) | 0 partners now: target profiles, channels, email templates, 30-minute call script, onboarding checklist, metrics and consent. Program details in [Design partners](design-partners.md). |
+
+## Security, compliance and migration
+
+| Guide | Read it for |
+| --- | --- |
+| [Threat model](threat-model.md) | Assets, trust boundaries, threats/controls, known gaps (MCP annotations untrusted; Dify/Mastra structural; no WORM/PDF/Helm/K8s/Terraform/SCIM/KMS; single maintainer; no certification), test mapping and reporting. Not a certification or legal advice. |
+| [External security review plan](security-review.md) | Proposed external review/pen-test scope, exclusions, evidence/artifacts, reviewer checklist, timeline/budget placeholders and coordinated disclosure. **No external review has been completed.** |
+| [Compliance mapping](compliance.md) | Self-assessment mapping to SOC 2, ISO 27001 and GDPR control areas, PII/KMS/data-residency/DPA notes and current gaps. **No certification; not legal advice.** |
+| [Migrating from 0.12 to 0.13](migration-0.12-to-0.13.md) | 0.12.0 → 0.13.0 release-candidate guidance: DSH runtime split/package install, scripted HostModel, idempotency keys, template aliases, size budgets, breaking/deprecation, checklist and rollback. 0.13.0 is **not published yet**; verify the release artifact/pre-split candidate status. |
 
 ## Core guides these pages build on
 
