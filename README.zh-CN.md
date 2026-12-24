@@ -4,7 +4,7 @@
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/"><img src="https://raw.githubusercontent.com/yuhangwu97/dsh-app-sdk/main/site/assets/sdk-banner.svg" width="100%" alt="DSH App SDK · 面向 DeepSeek Harness 的开源企业 AI Agent SDK"></a>
 </p>
 
-[中文速览](README.md) · [English](README.en.md) · [官网](https://yuhangwu97.github.io/dsh-app-sdk/) · [概览](#概览) · [四个包](#四个包) · [快速开始](#快速开始) · [核心开发体验](#核心开发体验0120) · [架构与子路径](#架构与子路径导出) · [Studio](#企业控制台与工作台studio-包) · [插件与-plugin-kit](#插件作者与-ciplugin-kit) · [升级与迁移](#升级与迁移) · [文档索引](#文档索引)
+[中文速览](README.md) · [English](README.en.md) · [官网](https://yuhangwu97.github.io/dsh-app-sdk/) · [概览](#概览) · [包](#包) · [快速开始](#快速开始) · [核心开发体验](#核心开发体验0120) · [架构与子路径](#架构与子路径导出) · [Studio](#企业控制台与工作台studio-包) · [插件与-plugin-kit](#插件作者与-ciplugin-kit) · [升级与迁移](#升级与迁移) · [文档索引](#文档索引)
 
 <a id="定位"></a>
 
@@ -40,9 +40,9 @@
 
 ## 当前成熟度与边界
 
-**优势：** 带回执与确定性键的审批写操作；持久化工作流与恢复/回滚；带审计/账本/配额与 PostgreSQL HA 的多租户网关；真正轻薄的 DSH 生态接入层（插件、连接器、预设）与确定性别名、企业策略/配额/审计；离线测试与 cassette 回放；Studio 控制台 + 能力治理。当前代码树：**203 个源文件 / 938 条内部导入 / 0 个分层违规**，**490 个打包文件**（约 866 KiB 打包），**780 个测试**全部通过。
+**优势：** 带回执与确定性键的审批写操作；持久化工作流与恢复/回滚；带审计/账本/配额与 PostgreSQL HA 的多租户网关；真正轻薄的 DSH 生态接入层（插件、连接器、预设）与确定性别名、企业策略/配额/审计；离线测试与 cassette 回放；Studio 控制台 + 能力治理。当前代码树：**203 个源文件 / 938 条内部导入 / 0 个分层违规**，**490 个打包文件**（约 868 KiB 打包），**787 个测试**全部通过。
 
-**限制与剩余工作：** `main` Unreleased 新增：DSH 运行时拆分为 `@yuhangwu97/dsh-app-runtime-dsh`（核心不再自动安装 DSH；发布版 0.12.0 仍含可选 DSH 依赖；仅核心约 29 MB/30 个包——<15 MB 目标未达成；核心+运行时约 747 MB/670 个包）；独立 `@yuhangwu97/dsh-app-guardrails` 包（仅 fake/结构测试，尚未发布）；模板别名（`approval` → `procurement-feishu`，secondary 弃用警告，`init --help`）；`defineConnector`/`BusinessGateway` 连接器级 `idempotencyKey`（顶层或嵌套 `approval`；`procurement-feishu` 使用 `({ quoteId }) => quoteId`；同一业务键重试去重、不同业务键保持独立；审批流程不变；非法配置 → `INVALID_INPUT`）；开放核心/外联文档均为提案（0 个确认伙伴）。P3 已实现：**可选启用的原生记忆能力包**（`memory_remember`/`memory_search`/`memory_recall`/`memory_forget`；运行时 `memory?` 默认禁用；写操作内在审批、读取默认启用；租户+用户 ACL；内存/文件存储 4 MiB/0600/原子；尚无 Postgres 存储；不可信数据/不静默采集/审计不含记忆文本）、**本地插件安装注册表 + 回滚**（`plugins rollback`/`registry`/`history`；`.dsh-plugins/registry.v1.json` + 快照；单层 `previous` 消费；无远端注册表/自动升级/tarball 完整性/GC）、**P3 预设隔离安装验证**（3 个验证——`modlens`/`dsh-genui`/`next-ai-drawio`；7 个失败、3 个跳过、4 个 dry-run、1 个未找到、2 个不适用；17 个未验证；全部仅文档、不自动安装/接入应用运行时）。**剩余：** P3 预设更深入的安装/审查（桌面/OS/客户端），可选兄弟包拆分（已评估并推迟——保留核心 `./capabilities` 子路径），以及现有边界：写审批是全局宿主分类、无内置幂等键/下游事务且默认 `reconcile: null`；Studio 策略编辑器只写本地文件策略（原始 JSON；审计只覆盖 `capabilityNotify`/`capabilityPolicy`）；`dsh-app connectors install` 需要本地 DSH CLI；不实现 DSH UI/shell/fs/桌面/视觉；官方预设晋升已关闭（4 个清单验证 + 11 个仅文档）。**npm：** 核心 `@yuhangwu97/dsh-app-sdk@0.12.0` 已发布；Studio、plugin-kit 与浏览器客户端暂通过 GitHub Release 归档分发，等待首次 npm 发布；`main` 包含 Unreleased 变更（见 [CHANGELOG](CHANGELOG.md)）。
+**限制与剩余工作：** `main` Unreleased 新增：DSH 运行时拆分为 `@yuhangwu97/dsh-app-runtime-dsh`（核心不再自动安装 DSH；发布版 0.12.0 仍含可选 DSH 依赖；核心包 **≤30 MiB** 预算（实测 29.4 MiB/30 个包）；DSH 模式 **≤750 MiB** 预算（实测 748.5 MiB/670 个包）；`<15 MiB` 目标未采纳（见 docs/size-budget.zh-CN.md））；独立 `@yuhangwu97/dsh-app-guardrails` 包（仅 fake/结构测试，尚未发布）；模板别名（`approval` → `procurement-feishu`，secondary 弃用警告，`init --help`）；`defineConnector`/`BusinessGateway` 连接器级 `idempotencyKey`（顶层或嵌套 `approval`；`procurement-feishu` 使用 `({ quoteId }) => quoteId`；同一业务键重试去重、不同业务键保持独立；审批流程不变；非法配置 → `INVALID_INPUT`）；开放核心/外联文档均为提案（0 个确认伙伴）。P3 已实现：**可选启用的原生记忆能力包**（`memory_remember`/`memory_search`/`memory_recall`/`memory_forget`；运行时 `memory?` 默认禁用；写操作内在审批、读取默认启用；租户+用户 ACL；内存/文件存储 4 MiB/0600/原子；尚无 Postgres 存储；不可信数据/不静默采集/审计不含记忆文本）、**本地插件安装注册表 + 回滚**（`plugins rollback`/`registry`/`history`；`.dsh-plugins/registry.v1.json` + 快照；单层 `previous` 消费；无远端注册表/自动升级/tarball 完整性/GC）、**P3 预设隔离安装验证**（3 个验证——`modlens`/`dsh-genui`/`next-ai-drawio`；7 个失败、3 个跳过、4 个 dry-run、1 个未找到、2 个不适用；17 个未验证；全部仅文档、不自动安装/接入应用运行时）。**剩余：** P3 预设更深入的安装/审查（桌面/OS/客户端），可选兄弟包拆分（已评估并推迟——保留核心 `./capabilities` 子路径），以及现有边界：写审批是全局宿主分类、无内置幂等键/下游事务且默认 `reconcile: null`；Studio 策略编辑器只写本地文件策略（原始 JSON；审计只覆盖 `capabilityNotify`/`capabilityPolicy`）；`dsh-app connectors install` 需要本地 DSH CLI；不实现 DSH UI/shell/fs/桌面/视觉；官方预设晋升已关闭（4 个清单验证 + 11 个仅文档）。**npm：** 核心 `@yuhangwu97/dsh-app-sdk@0.12.0` 已发布；Studio、plugin-kit 与浏览器客户端暂通过 GitHub Release 归档分发，等待首次 npm 发布；`main` 包含 Unreleased 变更（见 [CHANGELOG](CHANGELOG.md)）。
 
 ## 新指南与模板（下个版本 / Unreleased）
 
@@ -52,7 +52,7 @@
 - [procurement-feishu 模板指南](examples/templates/procurement-feishu.md) — 文件、环境变量、PostgreSQL 默认/失败关闭、飞书通知、确定性离线演示与限制。
 - [模板收敛](docs/template-convergence.md) — `dsh-app init` 共 **25** 个名称（10 base + 6 domain + 9 pilot）；主推 3 个：`replenishment`、`procurement-feishu`、`returns`（其余 22 个为 secondary）；0.13.0 不删除旧名称。
 - [审计报告样例](docs/audit-report-sample.md) · [设计伙伴计划](docs/design-partners.md) · [文档索引](docs/README.md)。
-- [写护栏内核规范](docs/write-guardrail-kernel.md) 与 [MCP 审批代理原型](docs/mcp-approval-proxy.md) 已提取为独立包 [`@yuhangwu97/dsh-app-guardrails`](docs/guardrails-package.md)（`guardrails/`，0.13.0，**尚未发布**；不依赖 DSH/core；kernel + MCP proxy + Vercel AI SDK/Mastra/LangGraph/Dify 结构适配器；仅 fake/结构测试；26 个错误码、无第 27 个；发布集成待完成）；`@yuhangwu97/dsh-app-runtime-dsh` 为新的 DSH 运行时包（尚未发布）。
+- [写护栏内核规范](docs/write-guardrail-kernel.md) 与 [MCP 审批代理原型](docs/mcp-approval-proxy.md) 已提取为独立包 [`@yuhangwu97/dsh-app-guardrails`](docs/guardrails-package.md)（`guardrails/`，0.13.0，**尚未发布**；不依赖 DSH/core；kernel + MCP proxy；Vercel AI SDK 与 LangGraph 真实离线验证（`ai@7.1.20`、`@langchain/langgraph@1.8.2`；LangGraph 为结构工具形状、不是 `@langchain/core` `tool()` 直接替换）；Mastra 仅结构（`@mastra/core@1.91.0` 未安装）、Dify 仅结构 fake fetch；`ai`/`@langchain/langgraph` 仅 devDependencies 不打包；共 21 个测试（17+4）；26 个错误码、无第 27 个；发布集成待完成）；`@yuhangwu97/dsh-app-runtime-dsh` 为新的 DSH 运行时包（尚未发布）。
 - [开放核心与许可边界](docs/open-core.zh-CN.md)（提案） · [设计伙伴外联工具包](docs/design-partner-outreach.md)（0 个确认伙伴） · 模板别名：`dsh-app init approval` 现生成 `procurement-feishu` 并提示弃用别名；secondary 模板在 stderr 警告并指向主推 3 个；primary 静默；`init --help` 可用（见[模板收敛](docs/template-convergence.md)）。
 
 ## 概览
@@ -69,7 +69,9 @@
 - `0.12.0` 保留了单 Agent、应用、知识与网关 API，并带来：Studio 与 plugin-kit 拆分、18 个根运行时导出（`package.json` 共 61 个 `exports` 条目：根入口 + 15 个子路径（含 `/capabilities`）+ `./package.json` + 44 个白名单 `./internal/<path>.js` 桥接）、能力层（`/capabilities`：原生只读 web、出站通知与工具型 DSH 插件接入）、异步统一 `createApp` 与位置参数 `app.generate`、`workflow({ durable })`、条件工具审批、`DshError`、`dsh.extensions.json` 与 `dsh-app add|test|migrate`、离线测试工具、Node.js 22 宿主支持，以及精简后的核心 npm 包。
 - `0.11.0` 及更早版本的根入口更大、Studio 内置在核心包中、浏览器客户端以 Release 归档分发；升级见[迁移指南](docs/migration-0.12-to-1.0.md)（运行 `dsh-app migrate [dir] [--write] [--await]`）。
 
-### 四个包
+### 包
+
+4 个已发布包（`0.12.0`）与 2 个待发布包（`0.13.0` 候选）：
 
 | 包 | 内容 | 安装（`0.12.0`） |
 | --- | --- | --- |
@@ -78,7 +80,7 @@
 | `@yuhangwu97/dsh-app-plugin-kit`（plugin-kit） | 面向插件作者与 CI 的 `dsh-plugin` CLI 与编程 API：`test`（清单或已安装 profile 校验）、`report`（JSON/Markdown）、`badge`（SVG）、`matrix`（跨 DSH × SDK 版本的自包含 HTML 矩阵）。发布包含 `dist`、`README.md`、`LICENSE`。 | `npm install --save-dev --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-plugin-kit-0.12.0.tgz` |
 | `@yuhangwu97/dsh-app-client`（独立浏览器客户端） | 零运行时依赖的 Fetch/SSE 客户端与 React、Vue、Vercel AI SDK 适配器；同时由 `@yuhangwu97/dsh-app-sdk/client` 与 `/vercel` 再导出。`clients/browser/` 作为独立包发布（`0.12.0` 暂通过 GitHub Release tarball 分发）。 | `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-client-0.12.0.tgz` |
 
-| `@yuhangwu97/dsh-app-runtime-dsh`（DSH 运行时，**尚未发布**） | `main` Unreleased 的 `0.13.0`：8 个固定 `@deepseek-ai/*@0.3.0-rc.4` 依赖，供 DSH 模式/插件/能力 worker 使用；核心不再自动安装 DSH——需 `npm install @yuhangwu97/dsh-app-runtime-dsh`；仅核心安装约 29 MB/30 个包（<15 MB 目标未达成），核心+运行时约 747 MB/670 个包；DSH 模式仍需 Node `^24.22.3 || >=26.13.1`；0.13.0 发布候选分支早于本次拆分。 |
+| `@yuhangwu97/dsh-app-runtime-dsh`（DSH 运行时，**尚未发布**） | `main` Unreleased 的 `0.13.0`：8 个固定 `@deepseek-ai/*@0.3.0-rc.4` 依赖，供 DSH 模式/插件/能力 worker 使用；核心不再自动安装 DSH——需 `npm install @yuhangwu97/dsh-app-runtime-dsh`；核心包 ≤30 MiB 预算（实测 29.4 MiB/30 个包），DSH 模式 ≤750 MiB 预算（实测 748.5 MiB/670 个包）；`<15 MiB` 未采纳（见 docs/size-budget.zh-CN.md）；DSH 模式仍需 Node `^24.22.3 || >=26.13.1`；0.13.0 发布候选分支早于本次拆分。 |
 | `@yuhangwu97/dsh-app-guardrails`（护栏包，**尚未发布**） | `main` Unreleased 的 `0.13.0`：独立 kernel + MCP 审批代理 + 结构适配器（Vercel AI SDK/Mastra/LangGraph/Dify）；不依赖 DSH/core；仅 fake/结构测试；仍为 26 个错误码、无第 27 个；发布集成待完成——[包指南](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/guardrails-package.md)。 |
 
 `0.12.0` 把 Studio 与 plugin-kit CLI 拆出核心包，并同时发布四个包。控制台/企业 API 改为从 `@yuhangwu97/dsh-app-studio` 导入，不再从 `@yuhangwu97/dsh-app-sdk/tooling` 导入；`dsh-app console`、`verify --enterprise`、`verify --production`、`diagnose knowledge*` 与 `init enterprise` 会动态加载 Studio，缺失时输出 `NOT_CONFIGURED` 安装提示（提示安装 `@yuhangwu97/dsh-app-studio`）。插件作者与 CI 使用 `npx --no-install dsh-plugin ...`，见 [plugin-kit 指南](docs/plugin-kit.zh-CN.md)。核心 npm 包不再包含 `docs/`、`apps/`、大部分示例与 `skills/`（仅保留 `skills/dsh-app-sdk/SKILL.md`）；它们保留在 GitHub 仓库与官网，README/`llms.txt`/SKILL 使用绝对 GitHub 链接。
@@ -94,7 +96,7 @@ npm run build          # = build:core + build:studio + build:plugin-kit + build:
 # 只用核心时：npm run build:core
 ```
 
-**DSH 运行时拆分（`main` Unreleased）：** 核心不再包含 `@deepseek-ai/*` 可选依赖；DSH 模式、DSH 插件与能力层 DSH worker 需 `npm install @yuhangwu97/dsh-app-runtime-dsh`（缺失 → `NOT_CONFIGURED` `Install the DSH runtime package for DSH mode: npm install @yuhangwu97/dsh-app-runtime-dsh`）。已发布 `0.12.0` 仍包含可选 DSH 依赖；仅核心安装约 29 MB/30 个包（<15 MB 目标未达成），核心+运行时约 747 MB/670 个包；DSH Node 范围不变（`^24.22.3 || >=26.13.1`）。
+**DSH 运行时拆分（`main` Unreleased）：** 核心不再包含 `@deepseek-ai/*` 可选依赖；DSH 模式、DSH 插件与能力层 DSH worker 需 `npm install @yuhangwu97/dsh-app-runtime-dsh`；生成的 `general`/`enterprise` 模板在 `package.json` 的 `optionalDependencies` 声明 `@yuhangwu97/dsh-app-runtime-dsh`（`0.13.0`），仅宿主模板（含 `procurement-feishu`）不声明（缺失 → `NOT_CONFIGURED` `Install the DSH runtime package for DSH mode: npm install @yuhangwu97/dsh-app-runtime-dsh`）。已发布 `0.12.0` 仍包含可选 DSH 依赖；核心包 ≤30 MiB 预算（实测 29.4 MiB/30 个包；<15 MiB 未采纳 — docs/size-budget.zh-CN.md），DSH 模式 ≤750 MiB 预算（实测 748.5 MiB/670 个包）；DSH Node 范围不变（`^24.22.3 || >=26.13.1`）。
 
 **Node.js 要求：** 所有包在**核心/宿主模式（不启动 DSH 运行时）**下支持 **Node.js 22+**；**DSH 支持的运行时**——`scripted` / DeepSeek / OpenAI 模型、DSH 插件，以及 `dsh-plugin test`/`report`——需要 **Node.js `^24.22.3 || >=26.13.1`**（推荐）。在 DSH 0.3 引擎范围之外的 Node 版本（Node 22、Node 24 低于 24.22.3、Node 25）上，npm 会以 `EBADENGINE` 跳过可选的 DSH 依赖；`dsh-app doctor` 在缺少可选 DSH 时仍可运行（`dshInstalled: false`、`client: null`、`runtime: null`、`profile: 'host'`、`warnings`），并报告 `nodeMinimum`（`>=22`）、`dshNodeMinimum`（`^24.22.3 || >=26.13.1`）、`nodeSupportsDsh` 与 `warnings`。`dsh-plugin badge`/`matrix` 仅读取 JSON 报告，在 Node.js 22+ 即可运行。DSH 0.3 的引擎范围为 `^24.22.3 || >=26.13.1`（Node 25 不支持）。可选的 `@deepseek-ai/*` DSH 依赖固定为 `0.3.0-rc.4`（本次升级时 npm `latest`/`next` 均为该版本）。
 

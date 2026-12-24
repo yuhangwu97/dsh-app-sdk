@@ -108,6 +108,9 @@ test('init procurement-feishu generates the runnable project, README, compose an
     assert.equal(metadata.scripts.demo, 'node app.mjs --memory')
     assert.equal(metadata.dependencies[packageJson.name], 'file:./dsh-app-sdk-' + packageJson.version + '.tgz')
     assert.equal(metadata.dependencies.pg, '8.23.1')
+    assert.equal(metadata.dependencies['@yuhangwu97/dsh-app-runtime-dsh'], undefined)
+    assert.equal(metadata.optionalDependencies?.['@yuhangwu97/dsh-app-runtime-dsh'], undefined)
+    assert.doesNotMatch(await readFile(join(dir, 'README.md'), 'utf8'), /@yuhangwu97\/dsh-app-runtime-dsh/)
     assert.match(await readFile(join(dir, '.gitignore'), 'utf8'), /!\.env\.example/)
     assert.equal((await stat(join(dir, 'db/init.sh'))).mode & 0o111, 0o111)
 
