@@ -4,7 +4,7 @@
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/"><img src="https://raw.githubusercontent.com/yuhangwu97/dsh-app-sdk/main/site/assets/sdk-banner.svg" width="100%" alt="DSH App SDK · 面向 DeepSeek Harness 的开源企业 AI Agent SDK"></a>
 </p>
 
-[项目首页](README.md) · [English](README.en.md) · [官网](https://yuhangwu97.github.io/dsh-app-sdk/) · [概览](#概览) · [四个包](#四个包) · [快速开始](#快速开始) · [核心开发体验](#核心开发体验0120) · [架构与子路径](#架构与子路径导出) · [Studio](#企业控制台与工作台studio-包) · [插件与-plugin-kit](#插件作者与-ciplugin-kit) · [升级与迁移](#升级与迁移) · [文档索引](#文档索引)
+[中文速览](README.md) · [English](README.en.md) · [官网](https://yuhangwu97.github.io/dsh-app-sdk/) · [概览](#概览) · [四个包](#四个包) · [快速开始](#快速开始) · [核心开发体验](#核心开发体验0120) · [架构与子路径](#架构与子路径导出) · [Studio](#企业控制台与工作台studio-包) · [插件与-plugin-kit](#插件作者与-ciplugin-kit) · [升级与迁移](#升级与迁移) · [文档索引](#文档索引)
 
 <a id="定位"></a>
 
@@ -36,7 +36,13 @@
 | 测试与工程 | `scripted`、cassette 录制/回放、`expectToolCall`、`dsh-app test`、plugin-kit `test`/`report`/`badge`/`matrix`、5 层守卫 | [测试](docs/testing.zh-CN.md) · [plugin-kit](docs/plugin-kit.zh-CN.md) · [架构](docs/architecture.md#中文架构概览) |
 | 文档与站点 | 文档站（中/英）、9 篇深度文章、演练/在线试跑、`llms.txt`、Agent 指南、迁移指南 | [官网](https://yuhangwu97.github.io/dsh-app-sdk/) · [Agent 指南](docs/agent-guide.zh-CN.md) |
 
-详见[能力层中文指南](docs/capabilities.zh-CN.md)；当前成熟度与剩余工作见 [README.md 的 Current maturity & boundaries](README.md#current-maturity--boundaries) 与 [CHANGELOG](CHANGELOG.md)。
+详见[能力层中文指南](docs/capabilities.zh-CN.md)；当前成熟度与剩余工作见下文与 [CHANGELOG](CHANGELOG.md)。
+
+## 当前成熟度与边界
+
+**优势：** 带回执与确定性键的审批写操作；持久化工作流与恢复/回滚；带审计/账本/配额与 PostgreSQL HA 的多租户网关；真正轻薄的 DSH 生态接入层（插件、连接器、预设）与确定性别名、企业策略/配额/审计；离线测试与 cassette 回放；Studio 控制台 + 能力治理。当前代码树：**203 个源文件 / 937 条内部导入 / 0 个分层违规**，**485 个打包文件**（约 841 KiB 打包），**723 个测试**全部通过。
+
+**限制与剩余工作：** P3 已实现：**可选启用的原生记忆能力包**（`memory_remember`/`memory_search`/`memory_recall`/`memory_forget`；运行时 `memory?` 默认禁用；写操作内在审批、读取默认启用；租户+用户 ACL；内存/文件存储 4 MiB/0600/原子；尚无 Postgres 存储；不可信数据/不静默采集/审计不含记忆文本）、**本地插件安装注册表 + 回滚**（`plugins rollback`/`registry`/`history`；`.dsh-plugins/registry.v1.json` + 快照；单层 `previous` 消费；无远端注册表/自动升级/tarball 完整性/GC）、**P3 预设隔离安装验证**（3 个验证——`modlens`/`dsh-genui`/`next-ai-drawio`；7 个失败、3 个跳过、4 个 dry-run、1 个未找到、2 个不适用；17 个未验证；全部仅文档、不自动安装/接入应用运行时）。**剩余：** P3 预设更深入的安装/审查（桌面/OS/客户端），可选兄弟包拆分（已评估并推迟——保留核心 `./capabilities` 子路径），以及现有边界：写审批是全局宿主分类、无内置幂等键/下游事务且默认 `reconcile: null`；Studio 策略编辑器只写本地文件策略（原始 JSON；审计只覆盖 `capabilityNotify`/`capabilityPolicy`）；`dsh-app connectors install` 需要本地 DSH CLI；不实现 DSH UI/shell/fs/桌面/视觉；官方预设晋升已关闭（4 个清单验证 + 11 个仅文档）。**npm：** 核心 `@yuhangwu97/dsh-app-sdk@0.12.0` 已发布；Studio、plugin-kit 与浏览器客户端暂通过 GitHub Release 归档分发，等待首次 npm 发布；`main` 包含 Unreleased 变更（见 [CHANGELOG](CHANGELOG.md)）。
 
 ## 概览
 

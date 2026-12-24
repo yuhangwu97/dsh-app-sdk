@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/yuhangwu97/dsh-app-sdk/blob/main/README.zh-CN.md">中文</a> ·
+  <a href="https://github.com/yuhangwu97/dsh-app-sdk/blob/main/README.md">中文速览</a> · <a href="https://github.com/yuhangwu97/dsh-app-sdk/blob/main/README.zh-CN.md">中文完整指南</a> ·
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/"><strong>Website</strong></a> ·
   <a href="#what-is-dsh-app-sdk">Overview</a> ·
   <a href="#feature-list">Features</a> ·
@@ -52,9 +52,16 @@
 | Testing & engineering | `scripted`, cassette record/replay, `expectToolCall`, `dsh-app test`, plugin-kit `test`/`report`/`badge`/`matrix`, 5-layer guard | [Testing](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/testing.md) · [Plugin kit](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/plugin-kit.md) · [Architecture](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/architecture.md) |
 | Docs & site | Documentation site (zh/en), 9 deep-dive articles, tours/playground, `llms.txt`, agent guide, migration | [Website](https://yuhangwu97.github.io/dsh-app-sdk/en/) · [Agent guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/agent-guide.md) |
 
-See the quick [README capability map](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/README.md#capability-map) and the full [Capabilities](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/capabilities.md) reference for details. Maturity and remaining work are summarized under [Current maturity & boundaries](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/README.md#current-maturity--boundaries).
+See the quick [Chinese README capability map](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/README.md#能力地图) and the full [Capabilities](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/capabilities.md) reference for details.
+
+## Current maturity & boundaries
+
+**Strengths:** approval-gated writes with receipts and deterministic keys; durable workflows and recovery/rollback; multi-tenant gateway with audit/ledger/quotas and PostgreSQL HA; a genuinely thin DSH ecosystem adoption layer (plugins, connectors, presets) with deterministic aliases and enterprise policy/quota/audit; offline testing and cassette replay; Studio console + capability governance. Current tree: **203 source files / 937 internal imports / 0 layer violations**, **485 pack files** (~841 KiB packed), **723 tests** passing.
+
+**Limits & remaining work:** P3 implemented: the **opt-in native memory pack** (`memory_remember`/`memory_search`/`memory_recall`/`memory_forget`; runtime `memory?` default disabled; writes intrinsic approval-gated, reads default-enabled; tenant+user ACL; in-memory/file stores 4 MiB/0600/atomic; no Postgres store yet; untrusted data/no silent capture/no memory text in audit), **local plugin install registry + rollback** (`plugins rollback`/`registry`/`history`; `.dsh-plugins/registry.v1.json` + snapshots; single-level `previous` consumed; no remote registry/auto-upgrades/tarball integrity/GC), and **P3 preset isolated install verification** (3 verified — `modlens`/`dsh-genui`/`next-ai-drawio` — 7 failed, 3 skipped, 4 dry-run, 1 not-found, 2 not-applicable; 17 unverified; all docs-only, no automatic install/app-runtime adoption). **Remaining:** P3 preset deeper install/review (desktop/OS/client), optional sibling-package split (evaluated and deferred — keep the core `./capabilities` subpath), plus existing limits: write approval is a global host classification with no built-in idempotency key/downstream transaction and default `reconcile: null`; Studio policy editor writes only the local file policy (raw JSON; audit covers only `capabilityNotify`/`capabilityPolicy`); `dsh-app connectors install` needs a local DSH CLI; no DSH UI/shell/fs/desktop/vision; official preset promotion closed (4 manifest-verified + 11 docs-only). **npm:** core `@yuhangwu97/dsh-app-sdk@0.12.0` is published; Studio, plugin-kit and the browser client ship via GitHub Release archives pending first npm publication; `main` carries Unreleased changes (see [CHANGELOG](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CHANGELOG.md)).
 
 ---
+
 
 <a id="what-is-dsh-app-sdk"></a>
 
