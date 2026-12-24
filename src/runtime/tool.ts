@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { AppError } from '../contracts/errors.js'
 import { identity, type Context, type Principal } from '../contracts/principal.js'
-import type { BusinessTool } from '../contracts/tool.js'
+import type { ApprovalIdempotencyKey, BusinessTool } from '../contracts/tool.js'
 import { createHash } from 'node:crypto'
 
 type MaybePromise<T> = T | Promise<T>
@@ -46,6 +46,67 @@ export function approvalDirectKey(tenant: string, scope: string, tool: string, i
 /** Deterministic UUID-shaped run id for a directly executed approval write. */
 export function approvalDirectRunId(tenant: string, scope: string, tool: string, input: unknown): string {
   const hex = approvalHash(['direct-run', tenant, scope, tool, JSON.parse(JSON.stringify(canonicalApprovalValue(input)))])
+  const variant = ((Number.parseInt(hex[16], 16) & 0x3) | 0x8).toString(16)
+  return [
+    hex.slice(0, 8), hex.slice(8, 12), '4' + hex.slice(13, 16),
+    variant + hex.slice(17, 20), hex.slice(20, 32),
+  ].join('-')
+}
+
+/** Warning code emitted when a direct write falls back to the args-based key. */
+export const APPROVAL_IDEMPOTENCY_FALLBACK_CODE = 'DSH_APP_APPROVAL_IDEMPOTENCY_FALLBACK'
+const businessKeyPattern = /^[A-Za-z0-9][A-Za-z0-9._:@/#+-]{0,255}$/
+const warnedFallbacks = new Set<string>()
+
+function warnFallback(scope: string, tool: string) {
+  if (process.env.NODE_ENV === 'production') return
+  const key = scope + '\0' + tool
+  if (warnedFallbacks.has(key)) return
+  warnedFallbacks.add(key)
+  process.emitWarning(
+    (scope !== tool ? 'Tool "' + tool + '" in approvals scope "' + scope + '"' : 'Tool "' + tool + '"') +
+      ' executes directly without approval.idempotencyKey; falling back to an args-based idempotency key. ' +
+      'Two legitimate same-args writes can be merged. Provide approval.idempotencyKey(input, who) ' +
+      '(for example an order id) so retries map to the same write.',
+    { code: APPROVAL_IDEMPOTENCY_FALLBACK_CODE },
+  )
+}
+
+async function resolveBusinessKey(
+  callback: ApprovalIdempotencyKey,
+  input: unknown,
+  who: Principal,
+  tool: string,
+): Promise<string> {
+  let value: unknown
+  try {
+    value = await callback(structuredClone(input) as never, { ...who })
+  } catch {
+    throw new AppError('INVALID_INPUT', 'approval.idempotencyKey')
+  }
+  if (typeof value !== 'string' || !businessKeyPattern.test(value))
+    throw new AppError('INVALID_INPUT', 'approval.idempotencyKey')
+  return value
+}
+
+/** Deterministic direct-write key derived from a validated business idempotency key. */
+export function approvalBusinessKey(
+  tenant: string,
+  scope: string,
+  tool: string,
+  businessKey: string,
+): string {
+  return approvalHash(['business', tenant, scope, tool, businessKey])
+}
+
+/** Deterministic UUID-shaped direct run id derived from a validated business idempotency key. */
+export function approvalBusinessRunId(
+  tenant: string,
+  scope: string,
+  tool: string,
+  businessKey: string,
+): string {
+  const hex = approvalHash(['direct-run', 'business', tenant, scope, tool, businessKey])
   const variant = ((Number.parseInt(hex[16], 16) & 0x3) | 0x8).toString(16)
   return [
     hex.slice(0, 8), hex.slice(8, 12), '4' + hex.slice(13, 16),
@@ -342,6 +403,8 @@ type Write<I extends z.ZodObject, O extends z.ZodType> = Description<I, O> & {
   approval: ApprovalText<I> & {
     /** Default true: always suspend for review. A predicate executes the write directly when it returns false. */
     required?: RequiredPredicate<I>
+    /** Business key for directly executed writes; retries with the same key share one write. */
+    idempotencyKey?: ApprovalIdempotencyKey<z.output<I>>
     reviewer: (who: Principal, data: z.output<I>, review: Review) => MaybePromise<boolean>
     /** Alias of the top-level `readReceipt`; give exactly one of readReceipt / approval.reconcile / reconcile. */
     reconcile?: ReceiptReader<I, O>
@@ -365,6 +428,10 @@ type Prepare = (owner: Principal, input: unknown) => Promise<unknown>
 type Policy = {
   name: string
   prepare?: Prepare
+  /** Validated business key callback, when configured. */
+  idempotencyKey?: (input: unknown, who: Principal) => MaybePromise<string>
+  /** Direct-write key material: business-key derivation when configured, args-hash fallback otherwise. */
+  directKeys(owner: Principal, scope: string, tool: string, input: unknown): Promise<{ runId: string; idempotencyKey: string }>
   /** Evaluated on the parsed, non-transforming snapshot; false executes the write directly. */
   required(input: unknown): MaybePromise<boolean>
   /** Direct execution returns the encoded, output-validated JSON string (like a direct tool). */
@@ -412,11 +479,12 @@ async function invokeWithoutApprovals(policy: Policy, args: unknown, context: Co
   await context.checkAccess?.()
   context.signal.throwIfAborted()
   if (!policy.executeDirect) throw new AppError('NOT_CONFIGURED', 'approval')
+  const { runId, idempotencyKey } = await policy.directKeys(owner, policy.name, policy.name, input)
   const execution: ApprovalContext = {
     ...context,
     principal: owner,
-    runId: approvalDirectRunId(owner.tenant, policy.name, policy.name, input),
-    idempotencyKey: approvalDirectKey(owner.tenant, policy.name, policy.name, input),
+    runId,
+    idempotencyKey,
     checkAccess: async () => { await context.checkAccess?.() },
   }
   const output = await policy.executeDirect(input, execution)
@@ -477,10 +545,10 @@ export function tool<I extends z.ZodObject, O extends z.ZodType>(
     function invalidApproval(): never { throw new AppError('INVALID_INPUT', 'approval') }
     const approval = spec.approval as Write<I, O>['approval'] | null
     if (!approval || typeof approval !== 'object' || Array.isArray(approval)) invalidApproval()
-    const approvalKeys = new Set(['required', 'message', 'summary', 'reviewer', 'reconcile'])
+    const approvalKeys = new Set(['required', 'message', 'summary', 'reviewer', 'reconcile', 'idempotencyKey'])
     if (Reflect.ownKeys(approval).some(key => typeof key !== 'string' || !approvalKeys.has(key)))
       invalidApproval()
-    const { required: requiredSpec, reviewer, reconcile: approvalReconcile } = approval
+    const { required: requiredSpec, reviewer, reconcile: approvalReconcile, idempotencyKey: idempotencyKeySpec } = approval
     const { execute } = spec
     // Exactly one of message / summary (nonblank string or function).
     const messageSpec = approval.message
@@ -493,6 +561,8 @@ export function tool<I extends z.ZodObject, O extends z.ZodType>(
     if (requiredSpec !== undefined && requiredSpec !== true && typeof requiredSpec !== 'function')
       invalidApproval()
     if (typeof reviewer !== 'function' || typeof execute !== 'function' || typeof authorize !== 'function')
+      invalidApproval()
+    if (idempotencyKeySpec !== undefined && typeof idempotencyKeySpec !== 'function')
       invalidApproval()
     // Exactly one receipt reader: top-level readReceipt, approval.reconcile or top-level reconcile.
     const readers = [spec.readReceipt, approvalReconcile, (spec as { reconcile?: unknown }).reconcile]
@@ -533,8 +603,35 @@ export function tool<I extends z.ZodObject, O extends z.ZodType>(
       if (receipt.status !== 'completed') throw new AppError('INVALID_OUTPUT', name)
       return { status: 'completed' as const, output: JSON.parse(encode(receipt.output)) as unknown }
     }
+    async function directKeys(
+      owner: Principal,
+      scope: string,
+      toolName: string,
+      input: unknown,
+    ): Promise<{ runId: string; idempotencyKey: string }> {
+      if (idempotencyKeySpec === undefined) {
+        warnFallback(scope, toolName)
+        return {
+          runId: approvalDirectRunId(owner.tenant, scope, toolName, input),
+          idempotencyKey: approvalDirectKey(owner.tenant, scope, toolName, input),
+        }
+      }
+      const businessKey = await resolveBusinessKey(
+        idempotencyKeySpec as ApprovalIdempotencyKey,
+        snapshot(input),
+        owner,
+        toolName,
+      )
+      return {
+        runId: approvalBusinessRunId(owner.tenant, scope, toolName, businessKey),
+        idempotencyKey: approvalBusinessKey(owner.tenant, scope, toolName, businessKey),
+      }
+    }
     const policy: Policy = {
-      name, required, executeDirect, executeResult, receiptResult,
+      name, required, executeDirect, executeResult, receiptResult, directKeys,
+      ...(idempotencyKeySpec !== undefined && {
+        idempotencyKey: idempotencyKeySpec as (input: unknown, who: Principal) => MaybePromise<string>,
+      }),
       async check(owner, args) {
         if ((await authorize(owner, snapshot(args))) !== true) throw new AppError('DENIED', name)
       },

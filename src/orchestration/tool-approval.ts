@@ -5,7 +5,7 @@ import { identity, type Context, type Principal } from '../contracts/principal.j
 import type { CheckpointStore } from '../contracts/storage.js'
 import type { BusinessTool } from '../contracts/tool.js'
 import type { PendingApproval } from '../contracts/client-events.js'
-import { approvalDirectKey, approvalDirectRunId, approvalPolicy } from '../runtime/tool.js'
+import { approvalPolicy } from '../runtime/tool.js'
 import { durableWorkflow } from './durable.js'
 
 export type { PendingApproval } from '../contracts/client-events.js'
@@ -217,11 +217,12 @@ export function createToolApprovals({
             // Conditional approval: below the predicate threshold the write executes directly,
             // without a durable record or suspension, using a deterministic idempotency key.
             if (!policy.executeDirect) throw new AppError('NOT_CONFIGURED', 'approval')
+            const { runId, idempotencyKey } = await policy.directKeys(owner, name, tool.name, input)
             const execution = {
               ...context,
               principal: owner,
-              runId: approvalDirectRunId(owner.tenant, name, tool.name, input),
-              idempotencyKey: approvalDirectKey(owner.tenant, name, tool.name, input),
+              runId,
+              idempotencyKey,
               checkAccess: async () => { await context.checkAccess?.() },
             }
             const output = await policy.executeDirect(input, execution)

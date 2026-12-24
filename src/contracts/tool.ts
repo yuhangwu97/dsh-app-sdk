@@ -1,4 +1,7 @@
-import type { Context } from './principal.js'
+import type { Context, Principal } from './principal.js'
+
+/** Business idempotency key callback for approval-capable writes. */
+export type ApprovalIdempotencyKey<T = unknown> = (input: T, who: Principal) => string | Promise<string>
 
 export interface BusinessTool {
   name: string
