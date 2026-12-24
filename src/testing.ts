@@ -4,8 +4,17 @@ export type {
   ModelRequest, Step, Script, HostModel, HostStep, HostStepRequest, HostStepResult,
 } from './contracts/model.js'
 export type { CassetteMode, CassetteModelOptions, CassetteUpstream } from './runtime/cassette.js'
+export type {
+  EvalCase, EvalCaseChange, EvalCaseReport, EvalComparison, EvalComparisonCase, EvalDefinition,
+  EvalExpectation, EvalFormatOptions, EvalJudge, EvalJudgeContext, EvalJudgeResult,
+  EvalLatencyLimits, EvalRates, EvalReceiptExpectation, EvalReceiptInput, EvalReport,
+  EvalRun, EvalRunContext, EvalRunOptions, EvalRunResult, EvalSchema, EvalSummary,
+  EvalTextExpectation, EvalThresholdReport, EvalThresholds, EvalToolCallLimits,
+  EvalToolCallOutcome, EvalUsageLimits, EvalUsageSummary,
+} from './runtime/eval.js'
 export { frames } from './runtime/script-frames.js'
 export { cassetteModel, recordModel, replayModel, expectToolCall } from './runtime/cassette.js'
+export { defineEval, runEval, compareEval, formatEvalReport } from './runtime/eval.js'
 
 // Same synthetic per-call usage that `frames()` reports for scripted DSH models, so
 // usage/trace accounting stays comparable when scripted runs on the host path.

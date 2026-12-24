@@ -1,8 +1,15 @@
-import { copyFile, readFile, open, mkdir, writeFile } from 'node:fs/promises'
+import { copyFile, lstat, mkdtemp, readFile, rm, open, mkdir, writeFile } from 'node:fs/promises'
 import { constants } from 'node:fs'
+import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
-import { resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { z } from 'zod'
+import { DSH_ERROR_CODES, type DshErrorCode } from '../contracts/errors.js'
+import {
+  compareEval, formatEvalReport, loadEvalBaseline, saveEvalBaseline, writeEvalOutput,
+  type EvalReport,
+} from '../runtime/eval.js'
 import { searchPlugins } from './plugins/catalog.js'
 import { capabilitiesCommand } from '../capabilities/cli.js'
 import { connectorsCommand } from './connectors-catalog.js'
@@ -107,7 +114,7 @@ function parseCliFlags(argv: readonly string[]) {
 }
 const { args, json, markdown } = parseCliFlags(process.argv.slice(2))
 const usage =
-  'dsh-app doctor | business [domain] [--json] | add plugin <package[@version]|github:owner/repo[/dir][#sha]> --dry-run|--trust [--index file-or-url] [--options file.json] [--config file] | add skill <path> [--config file] | add mcp <url|command [args...]> [--id id] [--config file] [--tools a,b] | migrate [dir] [--write] [--await] | test [pattern] [--json] | add business <spec.json> --select operation=getId write=postId:receiptId [--mapping aliases.json] --output operations.json | add openapi <spec.json> [--list | --select id:field,field ...] [--ui] [--output directory] [--json] | dev [./debug.mjs] [--port n] (reloads the entry module on change; static imports stay cached) | console --demo|--studio [--port n] [--app-port n] [requires @yuhangwu97/dsh-app-studio] | diagnose knowledge|knowledge-access --config private.json [--json] [requires @yuhangwu97/dsh-app-studio] | verify --production [--config private.json] [--allow-paid] [--allow-load] [--json] [--output new-directory] [requires @yuhangwu97/dsh-app-studio] | verify --enterprise [--json] [--output new-directory] [--max-p95-ms n] [requires @yuhangwu97/dsh-app-studio] | pilot [industry] [--json] | init [enterprise (requires @yuhangwu97/dsh-app-studio)|office|hr|finance|inventory|procurement|sales|service|replenishment|procurement-feishu|general|knowledge|support|approval|returns|web|pilot-<industry> <dir>] (primary: replenishment, procurement-feishu, returns; alias: approval -> procurement-feishu; init --help) | plugins digest <directory> [--json] | plugins inspect <installed-package|local-path> [--options file.json] | plugins search [term] [--community|--local|--github] [--index file-or-url] [--limit n] [--offset n] [--json] | plugins search --dshworks [term] [--limit n] [--offset n] [--json] | plugins discover <index.json> <query> | plugins browse <output.html> [--community|--index index.json] [--report compatibility.json] | plugins create <id> | plugins install <id... | --manifest file> [--dry-run] | plugins install <package[@version]|github:owner/repo[/dir][#sha]> --dry-run|--trust [--index file-or-url] [--options file.json] [--config file] | plugins batch <file.json> [--dry-run | --trust [--call]] [--concurrency 1-4] [--json] | plugins tools [--manifest file] | plugins call <tool> [json|--file args.json] [--manifest file] [--timeout ms] | plugins restore --dry-run|--trust | plugins rollback <id> [--dry-run|--trust] | plugins registry | plugins history <id> | plugins list | plugins verify|report <manifest.json | --profile directory> [--json | --markdown] | capabilities list|tools|call|enable|disable ... [--json] | connectors list [term] [--json] | connectors install <id|package> [--profile web] [--dry-run] [--trust]'
+  'dsh-app doctor | business [domain] [--json] | add plugin <package[@version]|github:owner/repo[/dir][#sha]> --dry-run|--trust [--index file-or-url] [--options file.json] [--config file] | add skill <path> [--config file] | add mcp <url|command [args...]> [--id id] [--config file] [--tools a,b] | migrate [dir] [--write] [--await] | test [pattern] [--json] | add business <spec.json> --select operation=getId write=postId:receiptId [--mapping aliases.json] --output operations.json | add openapi <spec.json> [--list | --select id:field,field ...] [--ui] [--output directory] [--json] | dev [./debug.mjs] [--port n] (reloads the entry module on change; static imports stay cached) | console --demo|--studio [--port n] [--app-port n] [requires @yuhangwu97/dsh-app-studio] | diagnose knowledge|knowledge-access --config private.json [--json] [requires @yuhangwu97/dsh-app-studio] | verify --production [--config private.json] [--allow-paid] [--allow-load] [--json] [--output new-directory] [requires @yuhangwu97/dsh-app-studio] | verify --enterprise [--json] [--output new-directory] [--max-p95-ms n] [requires @yuhangwu97/dsh-app-studio] | pilot [industry] [--json] | init [enterprise (requires @yuhangwu97/dsh-app-studio)|office|hr|finance|inventory|procurement|sales|service|replenishment|procurement-feishu|general|knowledge|support|approval|returns|web|pilot-<industry> <dir>] (primary: replenishment, procurement-feishu, returns; alias: approval -> procurement-feishu; init --help) | plugins digest <directory> [--json] | plugins inspect <installed-package|local-path> [--options file.json] | plugins search [term] [--community|--local|--github] [--index file-or-url] [--limit n] [--offset n] [--json] | plugins search --dshworks [term] [--limit n] [--offset n] [--json] | plugins discover <index.json> <query> | plugins browse <output.html> [--community|--index index.json] [--report compatibility.json] | plugins create <id> | plugins install <id... | --manifest file> [--dry-run] | plugins install <package[@version]|github:owner/repo[/dir][#sha]> --dry-run|--trust [--index file-or-url] [--options file.json] [--config file] | plugins batch <file.json> [--dry-run | --trust [--call]] [--concurrency 1-4] [--json] | plugins tools [--manifest file] | plugins call <tool> [json|--file args.json] [--manifest file] [--timeout ms] | plugins restore --dry-run|--trust | plugins rollback <id> [--dry-run|--trust] | plugins registry | plugins history <id> | plugins list | plugins verify|report <manifest.json | --profile directory> [--json | --markdown] | capabilities list|tools|call|enable|disable ... [--json] | connectors list [term] [--json] | connectors install <id|package> [--profile web] [--dry-run] [--trust] | eval <file> [--json | --markdown] [--output file] [--baseline file] [--save-baseline [file]] [--include-input] [--include-actual] [--include-details] [--redact secret]'
 
 /**
  * Diagnostics work without the optional DSH packages: host/no-DSH mode reports
@@ -186,11 +193,181 @@ async function readPrivateConfig(path: string) {
   }
 }
 
+const EVAL_USAGE = 'Usage: dsh-app eval <file> [--json | --markdown] [--output file] [--baseline file] [--save-baseline [file]] [--include-input] [--include-actual] [--include-details] [--redact secret]'
+
+// The eval definition is host-authored ESM/JSON. Node loads it in a short-lived child
+// process (so definition console output and module errors cannot corrupt the CLI's JSON)
+// and the parent handles baseline/output files, formatting and exit codes.
+const EVAL_CHILD_SOURCE = [
+  "import { readFileSync, writeFileSync } from 'node:fs'",
+  "import { pathToFileURL } from 'node:url'",
+  'const [file, testingUrl, optionsJson, resultFile] = process.argv.slice(1)',
+  'const write = (value) => writeFileSync(resultFile, JSON.stringify(value), { mode: 0o600 })',
+  "const known = (error) => error && typeof error === 'object' && typeof error.code === 'string' && /^[A-Z][A-Z0-9_]*$/.test(error.code) && typeof error.message === 'string' && error.message.startsWith(error.code + ' · ')",
+  'try {',
+  '  const { defineEval, runEval } = await import(testingUrl)',
+  '  let definition',
+  '  try {',
+  "    if (file.toLowerCase().endsWith('.json')) definition = JSON.parse(readFileSync(file, 'utf8'))",
+  '    else {',
+  '      const module = await import(pathToFileURL(file).href)',
+  '      definition = module.default ?? module.eval ?? module.definition',
+  '    }',
+  '  } catch (error) {',
+  "    write({ error: { code: 'INVALID_INPUT', message: known(error) ? error.message : 'Invalid eval definition' } })",
+  '    process.exit(1)',
+  '  }',
+  '  try {',
+  '    const report = await runEval(defineEval(definition), JSON.parse(optionsJson))',
+  '    write(report)',
+  '  } catch (error) {',
+  "    write({ error: { code: known(error) ? error.code : 'INVALID_INPUT', message: known(error) ? error.message : 'Invalid eval definition' } })",
+  '    process.exit(1)',
+  '  }',
+  '} catch {',
+  "  write({ error: { code: 'RUNTIME_FAILED', message: 'Eval failed' } })",
+  '  process.exit(1)',
+  '}',
+].join('\n')
+
+function appErrorFromChild(error: unknown): AppError {
+  if (error === null || typeof error !== 'object') return new AppError('RUNTIME_FAILED', 'Eval failed')
+  const { code: rawCode, message: rawMessage } = error as { code?: unknown; message?: unknown }
+  const code = typeof rawCode === 'string' && (DSH_ERROR_CODES as readonly string[]).includes(rawCode)
+    ? (rawCode as DshErrorCode)
+    : 'RUNTIME_FAILED'
+  const raw = typeof rawMessage === 'string' ? rawMessage : ''
+  const detail = raw.startsWith(code + ' · ') ? raw.slice(code.length + 3) : raw
+  return new AppError(code, detail || undefined)
+}
+
+async function evalCommand(rawArgs: string[], flags: { json: boolean; markdown: boolean }) {
+  if (rawArgs.includes('--help') || rawArgs.includes('-h')) return { usage: EVAL_USAGE }
+  let file: string | undefined
+  let output: string | undefined
+  let baseline: string | undefined
+  let saveBaseline: string | undefined
+  const include: {
+    includeInput?: boolean
+    includeActual?: boolean
+    includeArgs?: boolean
+    includeResults?: boolean
+    includeOutput?: boolean
+    includeJudgeReason?: boolean
+    includeTrace?: boolean
+    includeDetails?: boolean
+  } = {}
+  const redact: string[] = []
+  const takeValue = (flag: string, inline: string | undefined, index: number): [string, number] => {
+    if (inline !== undefined && inline.trim()) return [inline, index]
+    const value = rawArgs[index + 1]
+    if (value === undefined || value.startsWith('-')) throw new AppError('INVALID_INPUT', EVAL_USAGE)
+    return [value, index + 1]
+  }
+  for (let index = 0; index < rawArgs.length; index += 1) {
+    const arg = rawArgs[index]
+    if (!arg.startsWith('-')) {
+      if (file !== undefined || !arg.trim()) throw new AppError('INVALID_INPUT', EVAL_USAGE)
+      file = arg
+      continue
+    }
+    const equals = arg.indexOf('=')
+    const flag = equals > 0 ? arg.slice(0, equals) : arg
+    const inline = equals > 0 ? arg.slice(equals + 1) : undefined
+    if (flag === '--output' || flag === '--baseline') {
+      const [value, next] = takeValue(flag, inline, index)
+      index = next
+      if (flag === '--output') {
+        if (output !== undefined) throw new AppError('INVALID_INPUT', EVAL_USAGE)
+        output = value
+      } else {
+        if (baseline !== undefined) throw new AppError('INVALID_INPUT', EVAL_USAGE)
+        baseline = value
+      }
+      continue
+    }
+    if (flag === '--save-baseline') {
+      if (saveBaseline !== undefined) throw new AppError('INVALID_INPUT', EVAL_USAGE)
+      if (inline !== undefined) {
+        if (!inline.trim()) throw new AppError('INVALID_INPUT', EVAL_USAGE)
+        saveBaseline = inline
+      } else if (rawArgs[index + 1] !== undefined && !rawArgs[index + 1].startsWith('-')) {
+        index += 1
+        saveBaseline = rawArgs[index]
+      } else saveBaseline = ''
+      continue
+    }
+    if (flag === '--redact' || flag === '--secret') {
+      const [value, next] = takeValue(flag, inline, index)
+      index = next
+      if (!value) throw new AppError('INVALID_INPUT', EVAL_USAGE)
+      redact.push(value)
+      continue
+    }
+    if (flag === '--include-input') { include.includeInput = true; continue }
+    if (flag === '--include-actual') { include.includeActual = true; continue }
+    if (flag === '--include-args') { include.includeArgs = true; continue }
+    if (flag === '--include-results') { include.includeResults = true; continue }
+    if (flag === '--include-output') { include.includeOutput = true; continue }
+    if (flag === '--include-reason') { include.includeJudgeReason = true; continue }
+    if (flag === '--include-trace') { include.includeTrace = true; continue }
+    if (flag === '--include-details' || flag === '--include') { include.includeDetails = true; continue }
+    if (flag === '--verbose') { include.includeDetails = true; continue }
+    throw new AppError('INVALID_INPUT', EVAL_USAGE)
+  }
+  if (file === undefined) throw new AppError('INVALID_INPUT', EVAL_USAGE)
+  const target = resolve(process.cwd(), file)
+  let info
+  try {
+    info = await lstat(target)
+  } catch {
+    throw new AppError('INVALID_INPUT', EVAL_USAGE)
+  }
+  if (!info.isFile()) throw new AppError('INVALID_INPUT', EVAL_USAGE)
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-eval-cli-'))
+  let report: EvalReport
+  try {
+    const resultFile = join(dir, 'result.json')
+    const testingUrl = new URL('../testing.js', import.meta.url).href
+    const child = spawnSync(
+      process.execPath,
+      ['--input-type=module', '-e', EVAL_CHILD_SOURCE, target, testingUrl, JSON.stringify({ ...include, redact }), resultFile],
+      { cwd: process.cwd(), encoding: 'utf8', timeout: 300_000, maxBuffer: 16 * 1024 * 1024 },
+    )
+    let payload: unknown
+    try {
+      payload = JSON.parse(await readFile(resultFile, 'utf8'))
+    } catch {
+      if (child.error) throw new AppError('RUNTIME_FAILED', 'Eval process failed')
+      throw new AppError('INVALID_INPUT', EVAL_USAGE)
+    }
+    if (payload !== null && typeof payload === 'object' && 'error' in payload)
+      throw appErrorFromChild((payload as { error: unknown }).error)
+    report = payload as EvalReport
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+  if (baseline !== undefined) {
+    const baselineReport = await loadEvalBaseline(resolve(process.cwd(), baseline))
+    report = { ...report, comparison: compareEval(baselineReport, report) }
+  }
+  const baselinePath = saveBaseline === undefined
+    ? undefined
+    : saveBaseline === '' ? (baseline ?? 'eval-baseline.json') : saveBaseline
+  if (baselinePath !== undefined) await saveEvalBaseline(resolve(process.cwd(), baselinePath), report)
+  if (output !== undefined) await writeEvalOutput(resolve(process.cwd(), output), report)
+  if (flags.markdown) process.stdout.write(formatEvalReport(report, 'markdown'))
+  else process.stdout.write(JSON.stringify(report, null, flags.json ? 0 : 2) + '\n')
+  if (!report.ok) process.exitCode = 1
+  return undefined
+}
+
 async function main() {
   const profile = args.length === 4 && args[2] === '--profile'
   const checkArgs = (args.length === 3 && args[2] !== '--profile') || profile
   const isReport = checkArgs && args[0] === 'plugins' && args[1] === 'report'
-  if (markdown && (json || !isReport)) throw new AppError('INVALID_INPUT', usage)
+  const isEval = args[0] === 'eval'
+  if (markdown && (json || !(isReport || isEval))) throw new AppError('INVALID_INPUT', usage)
   if (!args.length || args[0] === '--help') return { usage }
   if (args[0] === 'business' && args.length <= 2) {
     const { listBusinessOperations } = await import('../connectors/business.js')
@@ -387,6 +564,7 @@ async function main() {
   if (args.length === 1 && args[0] === 'doctor') return doctor()
   if (args[0] === 'capabilities') return capabilitiesCommand(args.slice(1), { json })
   if (args[0] === 'connectors') return connectorsCommand(args.slice(1), { json })
+  if (args[0] === 'eval') return evalCommand(args.slice(1), { json, markdown })
   const environment = pluginEnvironment()
   if (environment.client !== environment.runtime)
     throw new AppError('RUNTIME_FAILED', 'DSH version mismatch')
