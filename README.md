@@ -51,7 +51,7 @@ npm start -- lost-reply    # 调拨已提交但回包丢失 → SDK 对账
 业务台账 { EAST: 10, WEST: 12, purchase: null, writeCalls: 1, receiptQueries: 1 }
 ```
 
-演示需要 Node.js `^24.22.3 || >=26.13.1`（见[环境要求](#环境要求)）。场景详解见[补货指南](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/replenishment.md)。
+演示需要 Node.js 24（见[环境要求](#环境要求)）。场景详解见[补货指南](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/replenishment.md)。
 
 ## 核心用法：一个写工具
 
@@ -135,7 +135,7 @@ npm install --save-exact @yuhangwu97/dsh-app-sdk@0.12.0
 | 模式 | Node.js | 说明 |
 | --- | --- | --- |
 | 宿主模式（自带模型适配，不启动 DSH 运行时） | `>=22` | `createAgent`、工具、审批、网关 |
-| DSH 模式（`model: 'deepseek'`、`scripted()` 测试模型、DSH 插件） | `^24.22.3 \|\| >=26.13.1` | DSH `0.3.0-rc.4` 作为可选依赖固定版本 |
+| DSH 模式（`model: 'deepseek'`、`scripted()` 测试模型、DSH 插件） | `>=24.9.0` | 0.12.0 将 DSH `0.2.2-rc.5` 作为可选依赖固定版本；`main` 已升级到 DSH `0.3.0-rc.4`，下个版本起要求 `^24.22.3 \|\| >=26.13.1` |
 
 运行 `npx dsh-app doctor` 可以查看当前环境支持哪种模式。
 
@@ -161,7 +161,7 @@ npm install --save-exact @yuhangwu97/dsh-app-sdk@0.12.0
 - **小版本之间 API 仍可能变化**。`dsh-app migrate` 能自动改写大部分破坏性变更，详见[更新日志](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CHANGELOG.md)。
 - **目前只有核心包发布在 npm 上**。Studio、plugin-kit 和浏览器客户端暂时从 [GitHub Release 的 tarball](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.12.0) 安装，包名和 import 路径不变（[分发说明](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/distribution.md)）。
 - **安装体积较大**：可选的 DSH 依赖会额外拉取几百 MB。
-- **DSH 运行时仍是候选版**（`0.3.0-rc.4`）。
+- **DSH 运行时仍是候选版**（0.12.0 使用 `0.2.2-rc.5`，`main` 使用 `0.3.0-rc.4`）。
 - **直接写入的幂等键由参数推导**（见[一次写入怎么走](#一次写入怎么走)）。
 
 欢迎提交问题和设计反馈：[提 issue](https://github.com/yuhangwu97/dsh-app-sdk/issues)。
