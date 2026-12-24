@@ -751,7 +751,12 @@ test('capabilities CLI reports approval-blocked tools and still lists/calls othe
     assert.deepEqual(web.tools.map(tool => tool.name), ['web_fetch'])
     const tools = run(['tools', '--tenant', 'local', '--json'])
     assert.equal(tools.status, 0, tools.stderr)
-    assert.deepEqual(tools.output.tools.map(tool => tool.name), ['web_fetch'])
+    // The CLI also exposes the native memory read tools; the approval-blocked web_search is absent.
+    assert.deepEqual(
+      tools.output.tools.filter(tool => tool.name.startsWith('web_')).map(tool => tool.name),
+      ['web_fetch'],
+    )
+    assert.equal(tools.output.tools.some(tool => tool.name === 'web_search'), false)
     const call = run(['call', 'web_search', '{"query":"x"}', '--tenant', 'local', '--config', policy, '--json'])
     assert.equal(call.status, 1)
     assert.equal(call.error.code, 'DENIED')

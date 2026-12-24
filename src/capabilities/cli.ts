@@ -130,6 +130,9 @@ async function openRuntime(parsed: Parsed, policy: CapabilityPolicy): Promise<Ca
   return createCapabilityRuntime({
     ...(manifest !== undefined && { plugins: manifest }),
     ...(parsed.app !== undefined && { app: parsed.app }),
+    // CLI discovery/calls include the native memory pack with an ephemeral in-memory
+    // store. Write tools stay blocked without an approval reviewer (`call` -> DENIED).
+    memory: true,
     policy,
   })
 }
@@ -149,6 +152,7 @@ function summarizeTools(
     allowed: isCapabilityAllowed(policy, { ...tool, source }, { tenant, user: 'capabilities' }, app),
     ...(tool.origin !== undefined && { origin: tool.origin }),
     ...(tool.originalName !== undefined && { originalName: tool.originalName }),
+    ...(tool.requiresApproval === true && { requiresApproval: true }),
     description: tool.description,
   }))
 }

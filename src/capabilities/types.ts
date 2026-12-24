@@ -12,6 +12,12 @@ export interface CapabilityTool {
   inputSchema: Record<string, unknown>
   /** Host-declared read-only flag. Read-only native tools are enabled by default; all other tools require an allowlist entry. */
   readOnly: boolean
+  /**
+   * Intrinsic write classification: the runtime gates this tool behind host
+   * approval (`tool()`) exactly like a policy `approval`-classified tool. Native
+   * read-only tools cannot set it (they are blocked fail-closed).
+   */
+  requiresApproval?: boolean
   /** Optional origin label, e.g. the installed DSH plugin id. */
   origin?: string
   /** Declared tool name when a deterministic host alias was assigned because the name collided. */

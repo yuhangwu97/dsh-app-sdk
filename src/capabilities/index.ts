@@ -37,6 +37,43 @@ export {
   type CapabilityRuntimeOptions,
 } from './registry.js'
 export { nativeWebProvider } from './web-provider.js'
+export {
+  CAPABILITY_MEMORY_PROVIDER_ID,
+  CAPABILITY_MEMORY_SEARCH_OUTPUT_BYTES,
+  CAPABILITY_MEMORY_TOOL_NAMES,
+  nativeMemoryProvider,
+  type CapabilityMemoryOptions,
+  type CapabilityMemoryToolName,
+} from './memory.js'
+export {
+  CAPABILITY_MEMORY_DEFAULT_LIMIT,
+  CAPABILITY_MEMORY_FILE_MAX_BYTES,
+  CAPABILITY_MEMORY_MAX_ID_CHARS,
+  CAPABILITY_MEMORY_MAX_LIMIT,
+  CAPABILITY_MEMORY_MAX_NAMESPACE_CHARS,
+  CAPABILITY_MEMORY_MAX_QUERY_CHARS,
+  CAPABILITY_MEMORY_MAX_RECORDS,
+  CAPABILITY_MEMORY_MAX_SCOPES,
+  CAPABILITY_MEMORY_MAX_SOURCE_CHARS,
+  CAPABILITY_MEMORY_MAX_TAGS,
+  CAPABILITY_MEMORY_MAX_TAG_CHARS,
+  CAPABILITY_MEMORY_MAX_TEXT_BYTES,
+  CAPABILITY_MEMORY_MAX_TEXT_CHARS,
+  CAPABILITY_MEMORY_RECORD_LIMIT,
+  clipMemoryText,
+  createCapabilityMemoryStore,
+  createFileCapabilityMemoryStore,
+  createMemoryCapabilityMemoryStore,
+  memoryMatchScore,
+  type CapabilityMemoryForgetResult,
+  type CapabilityMemoryQuery,
+  type CapabilityMemoryRecord,
+  type CapabilityMemoryScope,
+  type CapabilityMemoryStore,
+  type CapabilityMemoryStoreFactoryOptions,
+  type CapabilityMemoryStoreOptions,
+  type CapabilityMemoryWrite,
+} from './memory-store.js'
 export { dshPluginProvider, type DshPluginProviderOptions } from './dsh-plugin.js'
 export { capabilitiesCommand, capabilitiesUsage } from './cli.js'
 export { buildCapabilityInputSchema } from './schema.js'

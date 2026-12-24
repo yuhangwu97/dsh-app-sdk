@@ -7,6 +7,8 @@ import type { WebToolsOptions } from '../connectors/web.js'
 import { createCapabilityWriteTool, resolveCapabilityApprovalOptions } from './approval.js'
 import { createSafeCapabilityAuditSink, type CapabilityAuditEvent, type CapabilityAuditSink } from './audit.js'
 import { dshPluginProvider } from './dsh-plugin.js'
+import { nativeMemoryProvider, type CapabilityMemoryOptions } from './memory.js'
+import { createMemoryCapabilityMemoryStore } from './memory-store.js'
 import type { CapabilityPolicyStore } from './policy-store.js'
 import { createCapabilityQuotas, type CapabilityQuotaOptions, type CapabilityQuotas } from './quota.js'
 import {
@@ -37,6 +39,15 @@ export interface CapabilityRuntimeOptions {
   providers?: readonly CapabilityProvider[]
   /** Native web pack options; false disables the built-in web pack. Default enabled. */
   web?: WebToolsOptions | false
+  /**
+   * Native memory pack options (explicit tenant/user-scoped store; default store is
+   * a fresh in-memory store). Disabled unless provided (`true` enables the pack
+   * with an ephemeral in-memory store; `false`/undefined disables it). The pack's
+   * read tools are default-enabled native read-only tools; `memory_remember` and
+   * `memory_forget` are write-classified (`requiresApproval`) and also need a
+   * policy allowlist and a configured `approval.reviewer`.
+   */
+  memory?: CapabilityMemoryOptions | boolean
   /** Installed DSH plugins manifest, URL, or explicit entries; false/undefined disables the DSH plugin provider. */
   plugins?: string | URL | readonly Plugin[] | false
   /** Inline policy; takes precedence over policyFile. */
@@ -168,6 +179,15 @@ export async function createCapabilityRuntime(options: CapabilityRuntimeOptions 
   const approval = resolveCapabilityApprovalOptions(options.approval)
   const providers: CapabilityProvider[] = []
   if (options.web !== false) providers.push(nativeWebProvider(options.web ?? {}))
+  if (options.memory !== undefined && options.memory !== false) {
+    providers.push(
+      nativeMemoryProvider(
+        options.memory === true || options.memory === undefined
+          ? { store: createMemoryCapabilityMemoryStore() }
+          : options.memory,
+      ),
+    )
+  }
   if (options.plugins) providers.push(dshPluginProvider({ plugins: options.plugins }))
   for (const provider of options.providers ?? []) providers.push(provider)
   const providerIds = new Set<string>()
@@ -229,7 +249,9 @@ export async function createCapabilityRuntime(options: CapabilityRuntimeOptions 
       // Reserve the canonical name for deterministic aliases before approval classification;
       // blocked tools keep their names reserved so later collisions still alias correctly.
       seen.set(normalized.name, entry)
-      const approvalRequired = isCapabilityApproval(policy, normalized.name)
+      // Policy `approval` classification or the tool's intrinsic `requiresApproval` flag.
+      const approvalRequired =
+        isCapabilityApproval(policy, normalized.name) || normalized.requiresApproval === true
       const blockReason =
         approvalRequired && provider.source === 'native' && normalized.readOnly
           ? 'approval cannot apply to a read-only native tool'

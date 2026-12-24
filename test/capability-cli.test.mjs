@@ -32,17 +32,30 @@ test('capabilities list/tools work in host mode without DSH plugins or a policy 
     assert.equal(list.status, 0, list.stderr)
     assert.equal(list.output.ok, true)
     assert.equal(list.output.tenant, 'local')
-    assert.equal(list.output.capabilities.length, 1)
-    const web = list.output.capabilities[0]
-    assert.equal(web.id, 'web')
+    assert.equal(list.output.capabilities.length, 2)
+    const web = list.output.capabilities.find(capability => capability.id === 'web')
     assert.equal(web.source, 'native')
     assert.equal(web.health.state, 'ready')
     assert.deepEqual(web.tools.map(tool => tool.name).sort(), ['web_fetch', 'web_search'])
     assert.ok(web.tools.every(tool => tool.readOnly && tool.exposed && tool.allowed))
+    // The native memory pack is discoverable in the CLI with an ephemeral in-memory store:
+    // read tools are default-enabled; write tools are blocked without an approval reviewer.
+    const memory = list.output.capabilities.find(capability => capability.id === 'memory')
+    assert.equal(memory.source, 'native')
+    assert.equal(memory.health.state, 'ready')
+    assert.deepEqual(memory.tools.map(tool => tool.name).sort(), ['memory_recall', 'memory_search'])
+    assert.ok(memory.tools.every(tool => tool.readOnly && tool.exposed && tool.allowed))
+    assert.ok(memory.blocked.some(entry =>
+      entry.name === 'memory_remember' && entry.reason === 'approval reviewer not configured'))
+    assert.ok(memory.blocked.some(entry =>
+      entry.name === 'memory_forget' && entry.reason === 'approval reviewer not configured'))
     const tools = run(['capabilities', 'tools', '--tenant', 'shop', '--json'], dir)
     assert.equal(tools.status, 0, tools.stderr)
     assert.equal(tools.output.tenant, 'shop')
-    assert.deepEqual(tools.output.tools.map(tool => tool.name).sort(), ['web_fetch', 'web_search'])
+    assert.deepEqual(
+      tools.output.tools.map(tool => tool.name).sort(),
+      ['memory_recall', 'memory_search', 'web_fetch', 'web_search'],
+    )
     assert.equal(run(['capabilities', '--help']).output.ok, true)
   } finally {
     await rm(dir, { recursive: true, force: true })
