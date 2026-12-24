@@ -13,7 +13,8 @@ A short entry point for the guides added around the next release (0.13.0 candida
 | [Template guide](../examples/templates/procurement-feishu.md) | The generated project's own setup, env and limits. |
 | [Write guardrail kernel](write-guardrail-kernel.md) | The framework-agnostic write-guardrail spec: authorize/approve/execute/reconcile/receipt, failure taxonomy, invariants, adapter seam; future `@yuhangwu97/dsh-app-guardrails` package is provisional (not packaged). |
 | [MCP approval proxy](mcp-approval-proxy.md) | The runnable offline MVP prototype for MCP write guardrails: conservative read/write classification, approval, receipt CAS, lost-reply reconcile, redacted audit; not a production package. |
-| [Guardrails package](guardrails-package.md) | `@yuhangwu97/dsh-app-guardrails` (0.13.0, **not published yet**): independent kernel + MCP proxy + Vercel AI SDK/Mastra/LangGraph/Dify structural adapters; fake/structural tests only; no DSH/core dependency. |
+| [Guardrails package](guardrails-package.md) | `@yuhangwu97/dsh-app-guardrails` (0.13.0, **not published yet**): independent kernel + MCP proxy; Vercel AI SDK + LangGraph real verified offline, Mastra/Dify structural only; 21 tests (17+4); `ai`/`@langchain/langgraph` devDependencies only; no DSH/core dependency. |
+| [Install size budget](size-budget.md) · [中文](size-budget.zh-CN.md) | Adopted budgets: core-only ≤30 MiB (29.4 MiB/30 packages), DSH mode ≤750 MiB (748.5 MiB/670 packages); `<15 MiB` not adopted (cut analysis); `node scripts/core-size.mjs` gate. |
 
 ## Licensing and partner outreach
 

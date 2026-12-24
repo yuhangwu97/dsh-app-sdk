@@ -86,6 +86,7 @@ export const groups = [
       ['write-guardrail-kernel', '写护栏内核规范', 'Write guardrail kernel'],
       ['mcp-approval-proxy', 'MCP 审批代理原型', 'MCP approval proxy'],
       ['guardrails-package', '护栏包（独立包）', 'Guardrails package'],
+      ['size-budget', '安装体积预算', 'Install size budget'],
       ['open-core', '开放核心与许可边界', 'Open-core boundary'],
       ['design-partner-outreach', '设计伙伴外联工具包', 'Design partner outreach'],
     ],
@@ -323,7 +324,7 @@ const localizedDocs = new Set([
   'quickstart', 'workspace', 'service', 'node-api', 'enterprise-guide',
   'community', 'workflow', 'checkpoint', 'plugin-compatibility', 'ecosystem',
   'errors', 'testing', 'plugin-kit', 'studio-package', 'agent-guide', 'capabilities',
-  'erp-integration-30min', 'open-core',
+  'erp-integration-30min', 'open-core', 'size-budget',
 ])
 export function sourceFor([id, , , src], lang) {
   if (src) return src
