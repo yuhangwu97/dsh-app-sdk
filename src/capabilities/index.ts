@@ -120,3 +120,23 @@ export {
 } from './audit.js'
 export * from '../connectors/web.js'
 export * from '../connectors/notify.js'
+export {
+  createPostgresCapabilityMemoryStore,
+  postgresCapabilityMemoryStoreSchema,
+  type PostgresCapabilityMemoryStoreOptions,
+} from './memory-postgres.js'
+export {
+  createCompressedMemory,
+  createMemoryDepthStore,
+  createSemanticMemoryStore,
+  type MemoryAuthorize,
+  type MemoryAuthorizeAction,
+  type MemoryCompress,
+  type MemoryDepthOptions,
+  type MemoryDepthPruneResult,
+  type MemoryDepthStore,
+  type MemoryEmbedding,
+  type MemoryRerank,
+  type SemanticMemoryCandidate,
+  type SemanticMemoryOptions,
+} from './memory-depth.js'

@@ -103,6 +103,10 @@ export interface CapabilityMemoryRecord {
   createdAt: string
   /** ISO 8601 timestamp; equal to createdAt for immutable P3 records. */
   updatedAt: string
+  /** Optional semantic/hybrid score attached by a wrapper search; never persisted or exposed as a vector. */
+  score?: number
+  /** Optional ranking kind attached by a semantic/hybrid wrapper search. */
+  kind?: 'lexical' | 'semantic' | 'hybrid' | 'rerank'
 }
 
 export interface CapabilityMemoryWrite {
@@ -151,6 +155,8 @@ export interface CapabilityMemoryStore {
   search(scope: CapabilityMemoryScope, query?: CapabilityMemoryQuery): Promise<CapabilityMemoryRecord[]>
   /** Delete one record in this scope; unknown/foreign/already forgotten ids throw DENIED. */
   forget(scope: CapabilityMemoryScope, id: string): Promise<CapabilityMemoryForgetResult>
+  /** Optional listing of one scope's records (used by retention/compression wrappers). */
+  list?(scope: CapabilityMemoryScope): Promise<CapabilityMemoryRecord[]>
   close?(): Promise<void> | void
 }
 
@@ -228,14 +234,14 @@ function normalizeSource(value: unknown): string | undefined {
   return labelValue(value, CAPABILITY_MEMORY_MAX_SOURCE_CHARS)
 }
 
-interface NormalizedWrite {
+export interface NormalizedMemoryWrite {
   text: string
   tags: string[]
   namespace?: string
   source?: string
 }
 
-function normalizeWrite(input: unknown): NormalizedWrite {
+function normalizeWrite(input: unknown): NormalizedMemoryWrite {
   if (!isPlainRecord(input)) invalidInputFixed()
   const text = normalizeText(input.text)
   const tags = normalizeTags(input.tags)
@@ -256,14 +262,14 @@ function normalizeId(value: unknown): string {
   return value
 }
 
-interface NormalizedQuery {
+export interface NormalizedMemoryQuery {
   query: string
   tags: string[]
   namespace?: string
   limit: number
 }
 
-function normalizeQuery(value: unknown): NormalizedQuery {
+function normalizeQuery(value: unknown): NormalizedMemoryQuery {
   if (value !== undefined && !isPlainRecord(value)) invalidInput('Invalid capability memory query')
   const raw = (value ?? {}) as Record<string, unknown>
   let query = ''
@@ -294,7 +300,7 @@ function timestamp(now: () => number): string {
 
 function newRecord(
   state: { revision: number },
-  write: NormalizedWrite,
+  write: NormalizedMemoryWrite,
   now: () => number,
 ): CapabilityMemoryRecord {
   state.revision += 1
@@ -340,7 +346,7 @@ interface RankedRecord {
   score: number
 }
 
-function rankRecords(records: Iterable<CapabilityMemoryRecord>, query: NormalizedQuery): RankedRecord[] {
+function rankRecords(records: Iterable<CapabilityMemoryRecord>, query: NormalizedMemoryQuery): RankedRecord[] {
   const ranked: RankedRecord[] = []
   for (const record of records) {
     if (query.namespace !== undefined && record.namespace !== query.namespace) continue
@@ -424,6 +430,11 @@ export function createMemoryCapabilityMemoryStore(
       state.records.delete(recordId)
       state.revision += 1
       return { id: recordId, forgotten: true as const }
+    },
+    async list(scope) {
+      const normalizedScope = normalizeScope(scope)
+      const state = scopes.get(scopeKey(normalizedScope))
+      return state ? [...state.records.values()].map(cloneRecord) : []
     },
   }
   return Object.freeze(store)
@@ -673,6 +684,13 @@ export function createFileCapabilityMemoryStore(
         return { id: recordId, forgotten: true as const }
       })
     },
+    list(scope) {
+      const normalizedScope = normalizeScope(scope)
+      return serial(async () => {
+        const state = await readState()
+        return (state.scopes[scopeKey(normalizedScope)]?.records ?? []).map(cloneRecord)
+      })
+    },
   }
   return Object.freeze(store)
 }
@@ -697,4 +715,37 @@ export function createCapabilityMemoryStore(
     return createFileCapabilityMemoryStore(file as string, rest as CapabilityMemoryStoreOptions)
   }
   return createMemoryCapabilityMemoryStore(options as CapabilityMemoryStoreOptions)
+}
+
+// ---------------------------------------------------------------------------
+// Exported normalization/ranking helpers for alternate stores (e.g. PostgreSQL)
+// ---------------------------------------------------------------------------
+
+/** Validate/normalize one tenant/user scope (fixed errors; never echoes content). */
+export function normalizeCapabilityMemoryScope(scope: unknown): CapabilityMemoryScope {
+  return normalizeScope(scope)
+}
+/** Validate/normalize one write payload. */
+export function normalizeCapabilityMemoryWrite(input: unknown): NormalizedMemoryWrite {
+  return normalizeWrite(input)
+}
+/** Validate/normalize one search query. */
+export function normalizeCapabilityMemoryQuery(query: unknown): NormalizedMemoryQuery {
+  return normalizeQuery(query)
+}
+/** Validate/normalize one record id. */
+export function normalizeCapabilityMemoryId(id: unknown): string {
+  return normalizeId(id)
+}
+/** Deep-enough copy of one record (text, tags, optional metadata). */
+export function cloneCapabilityMemoryRecord(record: CapabilityMemoryRecord): CapabilityMemoryRecord {
+  return cloneRecord(record)
+}
+/** Lexical rank + filter + limit over arbitrary records (same order as the in-memory store). */
+export function rankCapabilityMemoryRecords(
+  records: Iterable<CapabilityMemoryRecord>,
+  query?: CapabilityMemoryQuery,
+): CapabilityMemoryRecord[] {
+  const normalized = normalizeQuery(query)
+  return rankRecords(records, normalized).slice(0, normalized.limit).map(({ record }) => cloneRecord(record))
 }

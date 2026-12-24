@@ -288,6 +288,9 @@ function checkedRecord(value: unknown, tool: string): CapabilityMemoryRecord {
   if (!Array.isArray(value.tags) || value.tags.some((tag) => typeof tag !== 'string')) invalidOutput(tool)
   if (value.namespace !== undefined && typeof value.namespace !== 'string') invalidOutput(tool)
   if (value.source !== undefined && typeof value.source !== 'string') invalidOutput(tool)
+  if (value.score !== undefined && (typeof value.score !== 'number' || !Number.isFinite(value.score))) invalidOutput(tool)
+  if (value.kind !== undefined && value.kind !== 'lexical' && value.kind !== 'semantic' && value.kind !== 'hybrid' && value.kind !== 'rerank')
+    invalidOutput(tool)
   return value as unknown as CapabilityMemoryRecord
 }
 
@@ -314,11 +317,18 @@ function searchOutput(
   records: readonly CapabilityMemoryRecord[],
   query: string | undefined,
 ): string {
-  const ranked = records.map((record) => ({ record, score: memoryMatchScore(record, query) }))
+  const ranked = records.map((record) => ({
+    record,
+    score: typeof record.score === 'number' && Number.isFinite(record.score) ? record.score : memoryMatchScore(record, query),
+  }))
   const build = (textCap: number, count: number): { records: Record<string, unknown>[]; truncated: boolean } => {
     const kept = ranked.slice(0, count)
     return {
-      records: kept.map(({ record, score }) => ({ ...recordFields(record, textCap), score })),
+      records: kept.map(({ record, score }) => ({
+        ...recordFields(record, textCap),
+        score,
+        ...(record.kind !== undefined && { kind: record.kind }),
+      })),
       truncated: count < ranked.length || kept.some(({ record }) => record.text.length > textCap),
     }
   }

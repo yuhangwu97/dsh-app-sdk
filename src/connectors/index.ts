@@ -16,3 +16,49 @@ export * from './define-connector.js'
 export * from './features.js'
 export { expenseStatusFields, expenseStatusTool, type ExpenseStatusOptions } from './expense.js'
 export { orderStatusFields, orderStatusTool, type OrderStatusOptions } from './order.js'
+export {
+  createGraphQLTools,
+  graphqlTools,
+  type GraphQLOperation,
+  type GraphQLTool,
+  type GraphQLToolsOptions,
+} from './graphql.js'
+export {
+  createMemoryOAuthTokenStore,
+  createOAuthTokenProvider,
+  type OAuthTokenProvider,
+  type OAuthTokenProviderOptions,
+  type OAuthTokenState,
+  type OAuthTokenStore,
+} from './oauth-refresh.js'
+export {
+  createInboundWebhook,
+  createMemoryWebhookDedupeStore,
+  type InboundWebhook,
+  type InboundWebhookDedupeStore,
+  type InboundWebhookEvent,
+  type InboundWebhookListenResult,
+  type InboundWebhookOptions,
+  type InboundWebhookResult,
+  type WebhookHttpRequest,
+} from './inbound-webhook.js'
+export {
+  assertConnectorContract,
+  createConnectorSandbox,
+  createPaginator,
+  idempotencyKey,
+  paginate,
+  runConnectorContractTests,
+  type ConnectorContractCheck,
+  type ConnectorContractOptions,
+  type ConnectorContractReport,
+  type ConnectorSandbox,
+  type ConnectorSandboxCall,
+  type ConnectorSandboxOptions,
+  type PaginateResult,
+  type Paginator,
+  type PaginatorOptions,
+  type PaginatorPage,
+  type PaginatorRequest,
+  type PaginatorStep,
+} from './contract.js'
