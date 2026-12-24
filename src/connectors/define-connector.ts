@@ -31,8 +31,40 @@ export interface ConnectorOptions extends Omit<BusinessGateway, 'operations'> {
   operations: ConnectorMappings
 }
 
+const APPROVAL_METADATA_KEY = '__dshBusinessApproval'
 type Fields = Readonly<Record<string, string | number>>
 type Review = Parameters<NonNullable<BusinessGateway['reviewer']>>[3]
+
+function approvalOptions(options: object): {
+  required?: true | ((input: Fields) => boolean | Promise<boolean>)
+  idempotencyKey?: (input: Fields, who: Principal) => string | Promise<string>
+} {
+  const raw = options as Record<string, unknown>
+  const nested = raw.approval
+  if (nested !== undefined) {
+    if (!nested || typeof nested !== 'object' || Array.isArray(nested) ||
+        ![Object.prototype, null].includes(Object.getPrototypeOf(nested))) invalid()
+    const keys = Reflect.ownKeys(nested)
+    if (keys.some(key => typeof key !== 'string' || !['required', 'idempotencyKey'].includes(key) ||
+        !Object.prototype.propertyIsEnumerable.call(nested, key))) invalid()
+  }
+  const nestedConfig = (nested ?? {}) as Record<string, unknown>
+  const pick = (key: 'required' | 'idempotencyKey'): unknown => {
+    const values = [raw[key], nestedConfig[key]].filter(value => value !== undefined)
+    if (values.length > 1) invalid()
+    return values[0]
+  }
+  const required = pick('required')
+  const idempotencyKey = pick('idempotencyKey')
+  if (required !== undefined && required !== true && typeof required !== 'function') invalid()
+  if (idempotencyKey !== undefined && typeof idempotencyKey !== 'function') invalid()
+  return {
+    ...(required !== undefined && { required: required as true | ((input: Fields) => boolean | Promise<boolean>) }),
+    ...(idempotencyKey !== undefined && {
+      idempotencyKey: idempotencyKey as (input: Fields, who: Principal) => string | Promise<string>,
+    }),
+  }
+}
 
 function outputError(): never {
   throw new AppError('INVALID_OUTPUT')
@@ -62,6 +94,7 @@ export function defineConnector(options: ConnectorOptions): BusinessOperations {
   if (typeof authorize !== 'function' || (reviewer !== undefined && typeof reviewer !== 'function') ||
     !operations || typeof operations !== 'object' || ![null, Object.prototype].includes(Object.getPrototypeOf(operations)) ||
     !Object.keys(operations).length) invalid()
+  const approval = approvalOptions(options)
 
   const result: Record<string, BusinessOperations[BusinessOperation]> = {}
   for (const name of Object.keys(operations) as BusinessOperation[]) {
@@ -120,5 +153,7 @@ export function defineConnector(options: ConnectorOptions): BusinessOperations {
       }
     }
   }
+  if (approval.required !== undefined || approval.idempotencyKey !== undefined)
+    Object.defineProperty(result, APPROVAL_METADATA_KEY, { value: approval, enumerable: false })
   return result
 }
