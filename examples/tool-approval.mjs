@@ -56,7 +56,7 @@ const app = await createApp({
     const user = sessions.get(session)
     return user ? { tenant: 'shop', user } : null
   },
-  model: { script: scripted({ tool: 'refund', args: { id: 'A41', revision: 7, amountCents } }, '已提交退款申请。') },
+  model: scripted({ tool: 'refund', args: { id: 'A41', revision: 7, amountCents } }, '已提交退款申请。'),
   tools: [refund],
   approvals: { name: 'returns', version: '1', store },
 })

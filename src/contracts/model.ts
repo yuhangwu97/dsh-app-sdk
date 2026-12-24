@@ -1,10 +1,18 @@
-/** Scripted local model for integration tests. Each step is one model request. */
+/** Scripted local model for integration tests (legacy DSH script shape). Each step is one model request. */
 export interface ModelRequest {
   tools?: { name: string; description?: string; input_schema?: Record<string, unknown> }[]
   messages: { role: string; content: unknown }[]
 }
 export type Step = string | { tool: string; args: Record<string, unknown> }
 export type Script = (request: ModelRequest, index: number) => Step
+
+/**
+ * A host model (`{ protocol: 'host', name, step }`) runs entirely in the host runtime and
+ * needs no optional DSH dependency. `scripted(...)` in `@yuhangwu97/dsh-app-sdk/testing`
+ * returns one. The legacy `{ script: Script }` wrapper keeps the DSH runtime path; wrapping
+ * a HostModel as `{ script: HostModel }` is accepted for compatibility and runs on the host
+ * path (except DSH plugin agents, which keep the legacy DSH script path).
+ */
 
 export interface HostModel {
   protocol: 'host'
@@ -28,7 +36,8 @@ export type HostStepResult = (
 
 export type Model =
   | HostModel
-  | { script: Script }
+  /** Legacy script model: a `Script` callback runs on the DSH runtime; a `HostModel` (e.g. `scripted(...)`) runs on the host path. */
+  | { script: Script | HostModel }
   | { apiKey: string; name?: string; protocol?: 'deepseek' }
   | {
       protocol: 'openai'

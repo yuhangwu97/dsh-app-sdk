@@ -10,7 +10,7 @@ export function captureTrace(
   if (!capture) return sink
   const name = typeof model === 'string'
     ? model === 'deepseek' ? 'deepseek-v4-flash' : model
-    : model && 'script' in model ? 'script' : model?.name ?? 'deepseek-v4-flash'
+    : model && ('script' in model || model.name === 'scripted') ? 'script' : model?.name ?? 'deepseek-v4-flash'
   return (trace) => {
     capture(trace, name)
     return sink?.(trace)

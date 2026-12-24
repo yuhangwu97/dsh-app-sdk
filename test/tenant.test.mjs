@@ -90,13 +90,13 @@ test('revocation during lookup withholds its output from further model requests'
     },
   })
   let calls = 0
-  const next = scripted({ tool: 'lookup', args: {} }, 'not reached')
+  const steps = [{ tool: 'lookup', args: {} }, 'not reached']
   const agent = {
     tools: [read],
     model: {
-      script: (request, index) => {
+      script: (_request, index) => {
         calls++
-        return next(request, index)
+        return steps[index] ?? 'No more scripted steps'
       },
     },
   }

@@ -103,7 +103,7 @@ export async function runOnce(
   if ('protocol' in model && model.protocol === 'host') {
     throw new AppError('INVALID_INPUT', 'Use the host runtime for a host model')
   }
-  const script = 'script' in model ? model.script : undefined
+  const script = 'script' in model && typeof model.script === 'function' ? model.script : undefined
   const target = modelTarget(model)
   if (!script && !target?.openAI && (!('apiKey' in model) || !model.apiKey?.trim()))
     throw new AppError('NOT_CONFIGURED')

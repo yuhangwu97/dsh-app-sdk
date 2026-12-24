@@ -23,6 +23,19 @@ export function parseModelShorthand(value: string): Model {
 
 export function parseHostModel(value: unknown): HostModel | undefined {
   if (value === null || typeof value !== 'object') return undefined
+  // Legacy `{ script: HostModel }` wrapper (e.g. `model: { script: scripted(...) }`):
+  // unwrap it so old wrapper call sites run through the host model path.
+  if (Object.hasOwn(value, 'script') && !('protocol' in value)) {
+    const keys = Reflect.ownKeys(value)
+    if (keys.length === 1 && keys[0] === 'script') {
+      const inner = (value as { script?: unknown }).script
+      if (inner !== null && typeof inner === 'object' && !Array.isArray(inner)) {
+        const host = parseHostModel(inner)
+        if (host) return host
+      }
+    }
+    return undefined
+  }
   const { protocol } = value as Partial<HostModel>
   if (protocol !== 'host' && !('step' in value)) return undefined
 
