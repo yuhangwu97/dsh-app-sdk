@@ -93,7 +93,7 @@ test('doctor works without the optional DSH packages and points to host mode', a
     assert.equal(info.profile, 'host')
     assert.deepEqual(info.tools, [])
     assert.ok(Array.isArray(info.warnings))
-    assert.match(info.warnings.join(' '), /optional DSH packages/)
+    assert.match(info.warnings.join(' '), /dsh-app-runtime-dsh/)
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
