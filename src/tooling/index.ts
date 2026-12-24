@@ -21,6 +21,16 @@ export {
   type CommunityInstallOptions,
 } from './plugins/community-install.js'
 export { searchPluginDirectory, type PluginDirectoryOptions } from './plugins/directory.js'
+export {
+  rollbackPlugin,
+  pluginRegistry,
+  pluginHistory,
+  type PluginRollbackOptions,
+  type PluginInstallKind,
+  type Registry,
+  type RegistryRecord,
+  type RegistryHistoryEntry,
+} from './plugins/registry.js'
 export * from './plugins/verify.js'
 export * from './pilots.js'
 export { startAppDebugger, type DebugTarget } from './debug.js'

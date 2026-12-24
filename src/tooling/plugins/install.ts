@@ -7,6 +7,15 @@ import { AppError } from '../../contracts/errors.js'
 import { manifest, validateEntries, type Entry } from '../../contracts/plugin.js'
 import { resolvePlugins } from '../../runtime/plugin-loader.js'
 import { catalogEntry } from './catalog.js'
+import {
+  discardSnapshot,
+  prepareSnapshot,
+  readRegistry,
+  recordInstalls,
+  type InstallRecordInput,
+  type PluginInstallKind,
+  type RegistryRecord,
+} from './registry.js'
 
 const execute = promisify(execFile)
 const conflict = () =>
@@ -51,8 +60,12 @@ export async function pluginList() {
   )
 }
 
-async function change(items: Entry[], dryRun: boolean) {
+async function change(items: Entry[], dryRun: boolean, kind: PluginInstallKind) {
+  const project = resolve('.')
   const file = resolve('plugins.json')
+  // Read the bounded registry before touching the project; a corrupt registry
+  // fails closed and must never be overwritten by this install.
+  const registryState = await readRegistry(project)
   const before = await contents(file)
   const entries = parseEntries(before)
   const raw = await contents(resolve('package.json'))
@@ -60,24 +73,16 @@ async function change(items: Entry[], dryRun: boolean) {
   const pkg = JSON.parse(raw)
   if (!pkg || typeof pkg !== 'object' || Array.isArray(pkg)) throw new AppError('INVALID_INPUT')
   const additions: Entry[] = []
+  const replacements: { item: Entry; previous: Entry; record?: RegistryRecord }[] = []
   const toInstall: string[] = []
   const selected: Entry[] = []
+  const updated: string[] = []
   for (const item of items) {
     if (selected.some((e) => e.id === item.id)) continue
     selected.push(item)
-    const current = entries.find((e) => e.id === item.id || e.package === item.package)
-    if (current) {
-      // Keep host-specific configuration and probe inputs on repeated installs.
-      if (
-        current.community !== undefined ||
-        current.package !== item.package ||
-        current.version !== item.version ||
-        current.id !== item.id ||
-        !isDeepStrictEqual([...current.tools].sort(), [...item.tools].sort()) ||
-        current.contextIncludes !== item.contextIncludes
-      )
-        throw conflict()
-    } else additions.push(item)
+    const matches = entries.filter((e) => e.id === item.id || e.package === item.package)
+    if (matches.length > 1) throw conflict()
+    const current = matches[0]
     const specs = [
       'dependencies',
       'devDependencies',
@@ -86,6 +91,53 @@ async function change(items: Entry[], dryRun: boolean) {
     ].flatMap((field) =>
       Object.hasOwn(pkg[field] ?? {}, item.package) ? [pkg[field][item.package]] : [],
     )
+    if (current) {
+      // Manifest/package installs never replace a community store pin or change
+      // the package behind an existing id.
+      if (current.community !== undefined || current.package !== item.package) throw conflict()
+      if (current.version !== item.version) {
+        // Replacing a version requires a locally resolvable previous install so
+        // the old row is real; otherwise fail closed as a conflict.
+        try {
+          await resolvePlugins(file, [current])
+        } catch {
+          throw conflict()
+        }
+        const record = registryState.registry.plugins.find(
+          (entry) =>
+            entry.id === current.id &&
+            entry.package === current.package &&
+            entry.version === current.version,
+        )
+        replacements.push({
+          item,
+          previous: current,
+          ...(record && { record }),
+        })
+        updated.push(item.id)
+        toInstall.push(item.package + '@' + item.version)
+        continue
+      }
+      // Keep host-specific configuration and probe inputs on repeated installs.
+      if (
+        current.id !== item.id ||
+        !isDeepStrictEqual([...current.tools].sort(), [...item.tools].sort()) ||
+        current.contextIncludes !== item.contextIncludes
+      )
+        throw conflict()
+      if (specs.some((v) => v !== item.version)) throw conflict()
+      if (specs.length) {
+        try {
+          await resolvePlugins(file, [item])
+          continue
+        } catch {
+          /* Let npm repair the missing entry. */
+        }
+      }
+      toInstall.push(item.package + '@' + item.version)
+      continue
+    }
+    additions.push(item)
     if (specs.some((v) => v !== item.version)) throw conflict()
     if (specs.length) {
       try {
@@ -98,59 +150,104 @@ async function change(items: Entry[], dryRun: boolean) {
     toInstall.push(item.package + '@' + item.version)
   }
 
-  const merged = [...entries, ...additions]
+  const merged = [
+    ...entries.map((entry) => replacements.find((r) => r.previous === entry)?.item ?? entry),
+    ...additions,
+  ]
   validateEntries(merged)
   const result = {
     dryRun,
     manifest: 'plugins.json',
     packages: toInstall,
     added: additions.map((p) => p.id),
+    updated,
     plugins: selected.map(({ id, package: pkg, version }) => ({ id, package: pkg, version })),
   }
   if (dryRun) return result
-  if (toInstall.length) {
-    try {
-      await execute(
-        'npm',
-        [
-          'install',
-          '--prefix',
-          process.cwd(),
-          '--workspaces=false',
-          '--save-exact',
-          '--ignore-scripts',
-          '--no-audit',
-          '--no-fund',
-          '--prefer-offline',
-          ...toInstall,
-        ],
-        { timeout: 180000, maxBuffer: 1024 * 1024, windowsHide: true },
-      )
-    } catch {
-      throw new AppError(
-        'INSTALL_FAILED',
-        'npm install failed. Check the registry and project dependencies',
-      )
+  const prepared: {
+    item: Entry
+    previous: Entry
+    snapshot: Awaited<ReturnType<typeof prepareSnapshot>>
+  }[] = []
+  try {
+    // Snapshot previous versions before npm can replace anything.
+    for (const replacement of replacements) {
+      const snapshot = await prepareSnapshot(project, {
+        row: replacement.previous,
+        ...(replacement.record && { record: replacement.record }),
+        kind,
+      })
+      prepared.push({ item: replacement.item, previous: replacement.previous, snapshot })
     }
+  } catch (error) {
+    for (const entry of prepared) await discardSnapshot(project, entry.snapshot.ref)
+    throw error
   }
-  // No plugin or probe executes here. Only check installed package metadata and resolution.
-  await resolvePlugins(file, selected)
-  if (additions.length) {
-    const temp = file + '.' + randomUUID() + '.tmp'
-    try {
-      await writeFile(temp, JSON.stringify(merged, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
-      if ((await contents(file)) !== before) throw conflict()
-      await rename(temp, file)
-    } finally {
-      await unlink(temp).catch(() => {})
+  let committed = false
+  try {
+    if (toInstall.length) {
+      try {
+        await execute(
+          'npm',
+          [
+            'install',
+            '--prefix',
+            process.cwd(),
+            '--workspaces=false',
+            '--save-exact',
+            '--ignore-scripts',
+            '--no-audit',
+            '--no-fund',
+            '--prefer-offline',
+            ...toInstall,
+          ],
+          { timeout: 180000, maxBuffer: 1024 * 1024, windowsHide: true },
+        )
+      } catch {
+        throw new AppError(
+          'INSTALL_FAILED',
+          'npm install failed. Check the registry and project dependencies',
+        )
+      }
     }
+    // No plugin or probe executes here. Only check installed package metadata and resolution.
+    await resolvePlugins(file, selected)
+    if (additions.length || updated.length) {
+      const temp = file + '.' + randomUUID() + '.tmp'
+      try {
+        await writeFile(temp, JSON.stringify(merged, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
+        if ((await contents(file)) !== before) throw conflict()
+        await rename(temp, file)
+      } finally {
+        await unlink(temp).catch(() => {})
+      }
+    }
+    const records: InstallRecordInput[] = selected.map((item) => {
+      const replacement = prepared.find((entry) => entry.item === item)
+      return {
+        entry: item,
+        kind,
+        selector: item.community ?? item.package + '@' + item.version,
+        ...(replacement && {
+          previous: {
+            row: replacement.previous,
+            record: replacement.snapshot.record,
+            ref: replacement.snapshot.ref,
+          },
+        }),
+      }
+    })
+    await recordInstalls(project, registryState, records)
+    committed = true
+  } finally {
+    if (!committed) for (const entry of prepared) await discardSnapshot(project, entry.snapshot.ref)
   }
   return result
 }
 
 export async function installPlugins(keys: string[], dryRun: boolean) {
   if (!keys.length) throw new AppError('INVALID_INPUT', 'Specify at least one catalog id')
-  return install(keys.map(catalogEntry), dryRun)
+  return install(keys.map(catalogEntry), dryRun, 'package')
 }
 
 /** The host supplies a reviewed SDK manifest, never a market index or npm spec. */
@@ -172,17 +269,17 @@ export async function installManifest(file: string, dryRun: boolean) {
     names.add(pkg)
   }
   if (!entries.length) throw new AppError('INVALID_INPUT', 'Provide a reviewed SDK plugin manifest')
-  return install(entries, dryRun)
+  return install(entries, dryRun, 'manifest')
 }
 
-async function install(items: Entry[], dryRun: boolean) {
-  if (dryRun) return change(items, true)
+async function install(items: Entry[], dryRun: boolean, kind: PluginInstallKind) {
+  if (dryRun) return change(items, true, kind)
   const lock = resolve('.dsh-app-install.lock')
   const handle = await open(lock, 'wx', 0o600).catch(() => {
     throw conflict()
   })
   try {
-    return await change(items, false)
+    return await change(items, false, kind)
   } finally {
     await handle.close()
     await unlink(lock)

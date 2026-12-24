@@ -21,6 +21,7 @@ import { searchPluginDirectory } from './directory.js'
 import { callPluginTool, describePluginTools } from './call.js'
 import { installCommunityPlugin } from './community-install.js'
 import { localJson } from './market.js'
+import { pluginHistory, pluginRegistry, rollbackPlugin } from './registry.js'
 
 function parse(input: string[], switches: string[], values: string[]) {
   const flags = new Map<string, string>()
@@ -365,6 +366,30 @@ export async function useTools(command: string, input: string[]) {
   if (selected.length !== 1)
     throw new AppError('DENIED', 'Tool is not installed. Use plugins tools')
   return callPluginTool(selected, args[0], data as Record<string, unknown>, { timeoutMs })
+}
+
+export async function rollback(input: string[]) {
+  const { args, flags } = parse(input, ['--dry-run', '--trust'], [])
+  if (args.length !== 1 || !manifest.element.shape.id.safeParse(args[0]).success)
+    throw new AppError('INVALID_INPUT', 'Specify one plugin id for rollback')
+  return rollbackPlugin(args[0], {
+    dryRun: flags.has('--dry-run'),
+    trust: flags.has('--trust'),
+  })
+}
+
+export async function registry(input: string[]) {
+  const { args, flags } = parse(input, [], [])
+  if (args.length !== 0 || flags.size)
+    throw new AppError('INVALID_INPUT', 'plugins registry takes no arguments')
+  return pluginRegistry()
+}
+
+export async function history(input: string[]) {
+  const { args, flags } = parse(input, [], [])
+  if (args.length !== 1 || !manifest.element.shape.id.safeParse(args[0]).success)
+    throw new AppError('INVALID_INPUT', 'Specify one plugin id for history')
+  return pluginHistory(args[0])
 }
 
 export async function batch(input: string[]) {

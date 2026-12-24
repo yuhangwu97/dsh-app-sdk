@@ -25,9 +25,17 @@ import {
 } from '../../contracts/plugin.js'
 import { resolveCommunityModule, storePath } from '../../runtime/community-module.js'
 import { probeRuntime } from '../../runtime/probe.js'
+import { resolvePlugins } from '../../runtime/plugin-loader.js'
 import { contents, parseEntries } from './install.js'
 import { searchCommunityPlugins } from './community-search.js'
 import { pinGithubSource, stageGithubSource } from './github-source.js'
+import {
+  discardSnapshot,
+  prepareSnapshot,
+  readRegistry,
+  recordInstalls,
+  type PreparedSnapshot,
+} from './registry.js'
 
 const semver = createRequire(import.meta.url)('semver') as { valid(input: string): string | null }
 const execute = promisify(execFile)
@@ -83,7 +91,7 @@ async function exists(file: string) {
   }
 }
 
-async function download(stage: string, spec: Awaited<ReturnType<typeof pin>>) {
+async function download(stage: string, spec: Awaited<ReturnType<typeof pin>>, replacing = false) {
   const { name, version } = spec.github
     ? await stageGithubSource(spec.selector, join(stage, 'source'))
     : spec
@@ -132,7 +140,16 @@ async function download(stage: string, spec: Awaited<ReturnType<typeof pin>>) {
         windowsHide: true,
       },
     )
-  } catch {
+  } catch (error) {
+    const detail = [
+      (error as { stderr?: string }).stderr ?? '',
+      (error as { stdout?: string }).stdout ?? '',
+      error instanceof Error ? error.message : '',
+    ].join('\n')
+    // Replacing an installed package with a version the registry cannot resolve
+    // stays a conflict with the existing pin instead of a generic install error.
+    if (replacing && /ETARGET|E404|No matching version|404 Not Found/i.test(detail))
+      throw conflict()
     throw new AppError(
       'INSTALL_FAILED',
       'Check package availability, npm registry and dependency versions',
@@ -196,8 +213,11 @@ export async function installCommunityPlugin(input: string, options: CommunityIn
   const { selector } = spec
   const project = resolve(opts.directory ?? '.')
   const file = join(project, 'plugins.json')
-  if (opts.dryRun)
+  if (opts.dryRun) {
+    // Preview still fails closed on a corrupt registry, but never writes.
+    await readRegistry(project)
     return { dryRun: true as const, selector, manifest: 'plugins.json', executesPlugin: false }
+  }
   const lock = join(project, '.dsh-app-install.lock')
   const handle = await open(lock, 'wx', 0o600).catch(() => {
     throw conflict()
@@ -211,12 +231,14 @@ export async function installCommunityPlugin(input: string, options: CommunityIn
     committed = false,
     createdFolder = false,
     createdIgnore = false
+  let snapshot: PreparedSnapshot | undefined
   try {
+    const registryState = await readRegistry(project)
     const before = await contents(file)
     const entries = parseEntries(before)
-    const existing = entries.find((e) => e.community === selector)
-    if (!spec.github && entries.some((e) => e !== existing && e.package === spec.name))
-      throw conflict()
+    const bySelector = entries.find((e) => e.community === selector)
+    const replacing =
+      !spec.github && entries.some((e) => e.community !== selector && e.package === spec.name)
     createdFolder = (await mkdir(folder, { recursive: true, mode: 0o700 })) !== undefined
     if (!(await lstat(folder)).isDirectory()) throw conflict()
     if (!(await exists(ignore))) {
@@ -225,54 +247,114 @@ export async function installCommunityPlugin(input: string, options: CommunityIn
     }
     let name: string, version: string
     if (await exists(destination)) {
-      if (!existing || !(await lstat(destination)).isDirectory()) throw conflict()
-      name = existing.package
-      version = existing.version
+      if (!bySelector || !(await lstat(destination)).isDirectory()) throw conflict()
+      name = bySelector.package
+      version = bySelector.version
     } else {
       stage = await mkdtemp(join(folder, '.install-'))
-      const result = await download(stage, spec)
+      const result = await download(stage, spec, replacing)
       name = result.name
       version = result.version
     }
-    if (entries.some((e) => e !== existing && e.package === name)) throw conflict()
-    const id = opts.id ?? existing?.id ?? defaultId(name)
-    const config = opts.config ?? existing?.config
-    const contextIncludes = opts.contextIncludes ?? existing?.contextIncludes
+    const same =
+      bySelector && bySelector.package === name && bySelector.version === version
+        ? bySelector
+        : undefined
+    if (bySelector && !same) throw conflict()
+    let id = opts.id ?? bySelector?.id ?? defaultId(name)
+    let previous: Entry | undefined
+    if (!same) {
+      const byId = entries.find((e) => e.id === id)
+      const byPackage = entries.find((e) => e.package === name && e !== bySelector)
+      if (byId && byPackage && byId !== byPackage) throw conflict()
+      previous = byId ?? byPackage
+      if (previous) {
+        if (entries.some((e) => e !== previous && (e.id === id || e.package === name)))
+          throw conflict()
+        // The previous pin must be a real local install so the snapshot
+        // describes restorable contents; otherwise fail closed as a conflict.
+        try {
+          if (previous.community)
+            await resolveCommunityModule(storePath(project, previous.community), previous)
+          else await resolvePlugins(file, [previous])
+        } catch {
+          throw conflict()
+        }
+      }
+      id = previous?.id ?? id
+    }
+    const inherited = same ?? previous
+    const config = opts.config ?? inherited?.config
+    const contextIncludes = opts.contextIncludes ?? inherited?.contextIncludes
     const row: Entry = {
       id,
       package: name,
       version,
       community: selector,
-      tools: existing?.tools ?? [],
+      tools: same ? same.tools : [],
       ...(config && { config }),
       ...(contextIncludes && { contextIncludes }),
-      ...(existing?.probe && { probe: existing.probe }),
+      ...(inherited?.probe && { probe: inherited.probe }),
     }
-    if (existing && !isDeepStrictEqual(existing, row)) throw conflict()
-    if (entries.some((e) => e !== existing && e.id === id)) throw conflict()
+    if (same && !isDeepStrictEqual(same, row)) throw conflict()
     const tools = await discover(stage ?? destination, row)
-    if (existing && !isDeepStrictEqual([...existing.tools].sort(), tools))
+    if (same && !isDeepStrictEqual([...same.tools].sort(), tools))
       throw new AppError('UNEXPECTED_TOOL', 'Installed plugin inventory changed')
     row.tools = tools
-    const next = existing ? entries : [...entries, row]
+    if (row.probe && !tools.includes(row.probe.tool)) delete row.probe
+    const next = previous
+      ? entries.map((e) => (e === previous ? row : e))
+      : same
+        ? entries
+        : [...entries, row]
     validateEntries(manifest.parse(next))
     if ((await contents(file)) !== before) throw conflict()
+    if (previous) {
+      const record = registryState.registry.plugins.find(
+        (entry) =>
+          entry.id === previous.id &&
+          entry.package === previous.package &&
+          entry.version === previous.version,
+      )
+      snapshot = await prepareSnapshot(project, {
+        row: previous,
+        ...(record && { record }),
+        kind: 'community',
+      })
+    }
     if (stage) {
       if (await exists(destination)) throw conflict()
       await rename(stage, destination)
       promoted = true
     }
-    if (!existing) {
+    if (!same) {
       await writeFile(temp, JSON.stringify(next, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
       if ((await contents(file)) !== before) throw conflict()
       await rename(temp, file)
     }
     committed = true
+    try {
+      await recordInstalls(project, registryState, [
+        {
+          entry: row,
+          kind: 'community',
+          selector,
+          ...(snapshot &&
+            previous && {
+              previous: { row: previous, record: snapshot.record, ref: snapshot.ref },
+            }),
+        },
+      ])
+    } catch (error) {
+      if (snapshot) await discardSnapshot(project, snapshot.ref)
+      throw error
+    }
     return {
       dryRun: false as const,
       selector,
       manifest: 'plugins.json',
-      added: !existing,
+      added: !same && !previous,
+      ...(previous && { updated: true }),
       id,
       package: name,
       version,
@@ -284,6 +366,7 @@ export async function installCommunityPlugin(input: string, options: CommunityIn
       if (stage && !promoted) await rm(stage, { recursive: true, force: true })
       if (promoted && !committed) await rm(destination, { recursive: true, force: true })
       await rm(temp, { force: true })
+      if (!committed && snapshot) await discardSnapshot(project, snapshot.ref)
       if (!committed && createdIgnore && (await contents(ignore)) === '*\n')
         await rm(ignore, { force: true })
       if (!committed && createdFolder) await rmdir(folder).catch(() => {})
