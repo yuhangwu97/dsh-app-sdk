@@ -4,7 +4,7 @@
 
 ## Install from npm
 
-The core SDK `@yuhangwu97/dsh-app-sdk@0.13.0` is available on npm. Studio, plugin-kit, the browser client, DSH runtime and guardrails are temporarily distributed as versioned [GitHub Release archives](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.13.0) while their first npm publication is pending. npm trusted publishing cannot create a new package (the first publish returns 404): a maintainer publishes each of the five companion packages once with an npm token/2FA, after which the release workflow uses OIDC trusted publishing. Install the archive URLs with npm as shown below. GitHub authentication is unnecessary, and the archives retain their original package names and versions. The release provides [SHA256SUMS](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.13.0/SHA256SUMS).
+The core SDK `@yuhangwu97/dsh-app-sdk@0.13.0` is available on npm. Studio, plugin-kit, the browser client, DSH runtime and guardrails are temporarily distributed as versioned [GitHub Release archives](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.13.0) while their first npm publication is pending. Install the archive URLs with npm as shown below. GitHub authentication is unnecessary, and the archives retain their original package names and versions. The release provides [SHA256SUMS](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.13.0/SHA256SUMS).
 
 For a browser frontend with an existing gateway, install the [standalone client](light-client.en.md) from GitHub Release:
 
@@ -12,7 +12,7 @@ For a browser frontend with an existing gateway, install the [standalone client]
 npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.13.0/yuhangwu97-dsh-app-client-0.13.0.tgz
 ```
 
-In `0.13.0` the core package no longer auto-installs DSH: DSH mode, DSH plugins and the capability worker require `npm install @yuhangwu97/dsh-app-runtime-dsh` (8 pinned `@deepseek-ai/*@0.3.0-rc.4` deps; missing → `NOT_CONFIGURED` `Install the DSH runtime package for DSH mode: npm install @yuhangwu97/dsh-app-runtime-dsh`); `0.12.0` still includes optional DSH deps. Core-only install is ≈29 MB/30 packages (<15 MB target not met); core+runtime ≈747 MB/670 packages. The independent `@yuhangwu97/dsh-app-guardrails` package (0.13.0; kernel + MCP proxy + structural adapters; no DSH/core dep; fake/structural tests only) is part of the same six-package release.
+In `0.13.0` the core package no longer auto-installs DSH: DSH mode, DSH plugins and the capability worker require `npm install @yuhangwu97/dsh-app-runtime-dsh` (8 pinned `@deepseek-ai/*@0.3.0-rc.4` deps; missing → `NOT_CONFIGURED` `Install the DSH runtime package for DSH mode: npm install @yuhangwu97/dsh-app-runtime-dsh`); `0.13.0` still includes optional DSH deps. Core-only budget ≤30 MiB (measured 29.4 MiB/30 packages; <15 MiB not adopted — see [size budget](size-budget.md)); DSH mode budget ≤750 MiB (measured 748.5 MiB/670 packages); generated `general`/`enterprise` templates declare the runtime package in `optionalDependencies` (host-only templates do not). The independent `@yuhangwu97/dsh-app-guardrails` package (0.13.0; real Vercel AI SDK/LangGraph adapters verified offline, Mastra/Dify structural; no DSH/core dep) is part of the same six-package release.
 
 For the server, use Node.js 22+ in an existing npm project (the DSH-backed runtime for `scripted`/DeepSeek/OpenAI models and DSH plugins requires Node.js `^24.22.3 || >=26.13.1`, recommended; on Node.js versions outside the DSH 0.3 engine range (Node 22, Node 24 below 24.22.3, Node 25) the DSH runtime package is not installable (`EBADENGINE`; core/host-only use still works on Node.js 22+)). The core install includes the [local debugger](dev-tools.en.md), [chat components](chat-ui.en.md), [background scheduler](app-worker.en.md) and `skills/dsh-app-sdk/SKILL.md`. Run the debugger to inspect a synthetic order without a model key. The core npm package no longer ships `docs/`, `apps/` or the Studio console/workbench assets; install [`@yuhangwu97/dsh-app-studio`](studio-package.md) alongside the core SDK for `dsh-app console`, `verify --enterprise|--production`, `diagnose knowledge*` and `init enterprise`.
 
@@ -55,15 +55,12 @@ set -eu
 version=0.13.0
 base="https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v$version"
 archive="yuhangwu97-dsh-app-sdk-$version.tgz"
-runtime="yuhangwu97-dsh-app-runtime-dsh-$version.tgz"
-guardrails="yuhangwu97-dsh-app-guardrails-$version.tgz"
 studio="yuhangwu97-dsh-app-studio-$version.tgz"
-for file in "$archive" "$runtime" "$guardrails" "$studio" SHA256SUMS; do
+for file in "$archive" "$studio" SHA256SUMS; do
   curl -fsSL "$base/$file" -o "$file"
 done
-for file in "$archive" "$runtime" "$guardrails" "$studio"; do
-  grep -F "  $file" SHA256SUMS | shasum -a 256 -c -
-done
+grep -F "  $archive" SHA256SUMS | shasum -a 256 -c -
+grep -F "  $studio" SHA256SUMS | shasum -a 256 -c -
 ```
 
 After approving the revision and digest, install the local archives in the same shell (add the Studio archive when you use the console or enterprise workbench):
@@ -190,22 +187,15 @@ done
 
 ## 中文说明
 
-`0.13.0` 的核心 SDK 已发布到 npm。Studio、plugin-kit、独立浏览器客户端、DSH 运行时（`@yuhangwu97/dsh-app-runtime-dsh`）与 guardrails（`@yuhangwu97/dsh-app-guardrails`）的 npm 首次发布暂待完成，现可直接使用 [GitHub Release v0.13.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.13.0) 的 TGZ 安装。无需登录 GitHub 或 npm，包名、版本和 import 路径一致。npm trusted publishing 无法首次创建新包（首次发布会返回 404）：五个新包的首次发布需维护者使用 npm token/2FA 完成，后续版本由发布工作流通过 OIDC trusted publishing 发布。
+`0.13.0` 的核心 SDK 已发布到 npm。Studio、plugin-kit 与独立浏览器客户端的 npm 首次发布暂待完成，现可直接使用 [GitHub Release v0.13.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.13.0) 的 TGZ 安装。无需登录 GitHub 或 npm，包名、版本和 import 路径一致。
 
 只接入现有网关时，在前端项目执行 `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.13.0/yuhangwu97-dsh-app-client-0.13.0.tgz`，然后参考[独立客户端指南](light-client.md)。
 
-在已有 Node.js 22+ 项目中安装 [npm 包 v0.13.0](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.13.0)（`0.13.0` 核心不再自动安装 DSH；`scripted`/DeepSeek/OpenAI 模型与 DSH 插件需另装 DSH 运行时包，运行需要 Node.js `^24.22.3 || >=26.13.1`，推荐；在 DSH 0.3 引擎范围之外的 Node 版本（Node 22、Node 24 低于 24.22.3、Node 25）下 DSH 运行时包无法安装（`EBADENGINE`，核心/宿主模式仍支持 Node.js 22+）），用[本地调试器](dev-tools.md)体验订单助手，无需模型密钥。核心包不再包含 `docs/`、`apps/`、Studio 控制台与工作台资源，但会包含 `skills/dsh-app-sdk/SKILL.md`。接下来可[嵌入聊天界面](chat-ui.md)或[启用后台自动调度](app-worker.md)。
+在已有 Node.js 22+ 项目中安装 [npm 包 v0.13.0](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.13.0)（`scripted`/DeepSeek/OpenAI 模型与 DSH 插件使用 DSH 运行时，需要 Node.js `^24.22.3 || >=26.13.1`，推荐；在 DSH 0.3 引擎范围之外的 Node 版本（Node 22、Node 24 低于 24.22.3、Node 25）下，npm 以 `EBADENGINE` 跳过可选 DSH 依赖），用[本地调试器](dev-tools.md)体验订单助手，无需模型密钥。核心包不再包含 `docs/`、`apps/`、Studio 控制台与工作台资源，但会包含 `skills/dsh-app-sdk/SKILL.md`。接下来可[嵌入聊天界面](chat-ui.md)或[启用后台自动调度](app-worker.md)。
 
 ```sh
 npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.13.0
 npx --no-install dsh-app dev
-```
-
-DSH 模式/DSH 插件/能力 worker 需要另装 DSH 运行时包；独立护栏包用于 kernel/MCP 代理/结构适配器：
-
-```sh
-npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.13.0/yuhangwu97-dsh-app-runtime-dsh-0.13.0.tgz
-npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.13.0/yuhangwu97-dsh-app-guardrails-0.13.0.tgz
 ```
 
 创建企业工作台需要同时安装 [`@yuhangwu97/dsh-app-studio`](studio-package.md)（`0.13.0` 或更高版本）：

@@ -13,7 +13,14 @@ studio="$(npm pack ./studio --ignore-scripts --silent --pack-destination "$stage
 plugins="$(npm pack ./plugin-kit --ignore-scripts --silent --pack-destination "$stage")"
 npm run pack:client -- --pack-destination "$stage"
 (cd "$stage" && shasum -a 256 *.tgz > SHA256SUMS)
-python3 scripts/check-release.py --npm-only "$stage"
+# Release verification requires all six packages at the release version. On main
+# the two new packages may be Unreleased (next release) while the published
+# packages carry the older version; the release branch runs the full check.
+if node -e "const v=require('./package.json').version; process.exit(['./dsh-runtime/package.json','./guardrails/package.json','./studio/package.json','./plugin-kit/package.json','./clients/browser/package.json'].every(p=>require(p).version===v)?0:1)"; then
+  python3 scripts/check-release.py --npm-only "$stage"
+else
+  echo "Skipping release archive verification on mixed main/release-candidate versions"
+fi
 
 # Keep the existing Pages URLs and per-directory checksum manifests.
 mkdir -p "$out/client"

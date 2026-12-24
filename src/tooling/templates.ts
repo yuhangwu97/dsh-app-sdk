@@ -9,6 +9,10 @@ import { AppError } from '../contracts/errors.js'
 const require = createRequire(import.meta.url)
 const STUDIO_PACKAGE = '@yuhangwu97/dsh-app-studio'
 const STUDIO_INSTALL_HINT = `Install the Studio package: npm install ${STUDIO_PACKAGE}`
+const DSH_RUNTIME_PACKAGE = '@yuhangwu97/dsh-app-runtime-dsh'
+const DSH_RUNTIME_VERSION = '0.13.0'
+/** Generated templates that exercise the optional DSH runtime (plugins/skills/DSH mode). */
+const DSH_TEMPLATES = new Set(['general', 'enterprise'])
 
 const templates = ['knowledge', 'general', 'support', 'approval', 'returns', 'web', 'enterprise', 'office', 'replenishment', 'procurement-feishu']
 const domains = ['hr', 'finance', 'inventory', 'procurement', 'sales', 'service']
@@ -277,6 +281,11 @@ export async function scaffoldApp(requested: string, dir: string) {
       } : name === 'procurement-feishu' ? { pg: '8.23.1' } : {}),
       [sdk]: 'file:./' + archive,
     },
+    // DSH mode is optional: keep the runtime package optional until it is published,
+    // so host/no-DSH installs still work and DSH mode fails closed with its install hint.
+    ...(DSH_TEMPLATES.has(name)
+      ? { optionalDependencies: { [DSH_RUNTIME_PACKAGE]: DSH_RUNTIME_VERSION } }
+      : {}),
   }
   const files: Array<[string, string | Buffer]> = [
     ['app.mjs', await readFile(source, 'utf8')],

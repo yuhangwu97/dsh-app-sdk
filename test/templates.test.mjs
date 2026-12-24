@@ -99,6 +99,14 @@ test('init produces runnable standalone projects with a slim core archive and ne
       assert.equal(metadata.dependencies[pkg.name], 'file:./' + coreArchive)
       assert.equal(metadata.dependencies[studioPkg.name], undefined, `${name} must not depend on Studio`)
       assert.equal(metadata.scripts.start, 'node app.mjs')
+      const runtime = '@yuhangwu97/dsh-app-runtime-dsh'
+      if (name === 'general') {
+        assert.equal(metadata.optionalDependencies?.[runtime], '0.13.0')
+        assert.equal(metadata.dependencies[runtime], undefined)
+      } else {
+        assert.equal(metadata.optionalDependencies?.[runtime], undefined, `${name} must not declare the DSH runtime package`)
+        assert.equal(metadata.dependencies[runtime], undefined)
+      }
       const extracted = await extractArchive(join(target, coreArchive), join(target, 'extracted'))
       await assertSlimCoreArchive(extracted, name)
       const app = await readFile(join(target, 'app.mjs'), 'utf8')
@@ -125,6 +133,8 @@ test('init enterprise archives core and Studio, copies Studio assets, and depend
     assert.equal(metadata.private, true)
     assert.equal(metadata.dependencies[pkg.name], 'file:./' + coreArchive)
     assert.equal(metadata.dependencies[studioPkg.name], 'file:./' + studioArchive)
+  assert.equal(metadata.optionalDependencies?.['@yuhangwu97/dsh-app-runtime-dsh'], '0.13.0')
+  assert.equal(metadata.dependencies['@yuhangwu97/dsh-app-runtime-dsh'], undefined)
     for (const script of ['studio', 'configure', 'connectors', 'setup', 'deploy', 'stop'])
       assert.ok(metadata.scripts[script], 'enterprise script ' + script)
     assert.match(metadata.scripts.studio, /dsh-app console --studio/)

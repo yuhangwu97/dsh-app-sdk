@@ -1,6 +1,6 @@
 # Documentation index
 
-A short entry point for the guides added in 0.13.0 (released 2026-12-24: `procurement-feishu` template/ERP guide, guardrail kernel/MCP proxy, release infrastructure) with a procurement/approval focus. The full documentation set is linked from the [README](../README.md) and the [site](https://yuhangwu97.github.io/dsh-app-sdk/). The site's curated ordering lives in `site/content.mjs`; this page only gets you to the right guide from a checkout.
+A short entry point for the guides added in 0.13.0 (six-package release; size-budget, real adapter matrix, DSH runtime split, guardrails) with a procurement/approval focus. The full documentation set is linked from the [README](../README.md) and the [site](https://yuhangwu97.github.io/dsh-app-sdk/). The site's curated ordering lives in `site/content.mjs`; this page only gets you to the right guide from a checkout.
 
 ## New in 0.13.0: ERP write workflows
 
@@ -13,7 +13,8 @@ A short entry point for the guides added in 0.13.0 (released 2026-12-24: `procur
 | [Template guide](../examples/templates/procurement-feishu.md) | The generated project's own setup, env and limits. |
 | [Write guardrail kernel](write-guardrail-kernel.md) | The framework-agnostic write-guardrail spec: authorize/approve/execute/reconcile/receipt, failure taxonomy, invariants, adapter seam; packaged as `@yuhangwu97/dsh-app-guardrails` 0.13.0 (six-package release). |
 | [MCP approval proxy](mcp-approval-proxy.md) | The runnable offline MVP prototype for MCP write guardrails: conservative read/write classification, approval, receipt CAS, lost-reply reconcile, redacted audit; not a production package. |
-| [Guardrails package](guardrails-package.md) | `@yuhangwu97/dsh-app-guardrails` (0.13.0, six-package release; first npm publication pending): independent kernel + MCP proxy + Vercel AI SDK/Mastra/LangGraph/Dify structural adapters; fake/structural tests only; no DSH/core dependency. |
+| [Guardrails package](guardrails-package.md) | `@yuhangwu97/dsh-app-guardrails` (0.13.0, six-package release; first npm publication pending): independent kernel + MCP proxy; Vercel AI SDK + LangGraph real verified offline, Mastra/Dify structural only; 21 tests (17+4); `ai`/`@langchain/langgraph` devDependencies only; no DSH/core dependency. |
+| [Install size budget](size-budget.md) · [中文](size-budget.zh-CN.md) | Adopted budgets: core-only ≤30 MiB (29.4 MiB/30 packages), DSH mode ≤750 MiB (748.5 MiB/670 packages); `<15 MiB` not adopted (cut analysis); `node scripts/core-size.mjs` gate. |
 
 ## Licensing and partner outreach
 
