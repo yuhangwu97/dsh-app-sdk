@@ -2,7 +2,7 @@
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/"><img src="https://raw.githubusercontent.com/yuhangwu97/dsh-app-sdk/main/site/assets/sdk-banner.svg" width="100%" alt="DSH App SDK"></a>
 </p>
 
-<h3 align="center">让 AI Agent 安全地写业务系统：不重复写、不越权写、写了能对上账。</h3>
+<h3 align="center">企业级 AI Agent 应用 SDK（基于 DeepSeek Harness）+ 薄 DSH 能力消费/治理层：既能像普通 SDK 一样构建 Agent/应用、网关、知识库、审批流，又能把 DSH 插件/连接器生态能力安全接进来，统一做策略、审批、配额、审计、可观测与 Studio 管控。</h3>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.12.0"><img src="https://img.shields.io/badge/npm-v0.12.0-0ea5e9?style=flat-square" alt="npm v0.12.0"></a>
