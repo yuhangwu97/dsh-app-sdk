@@ -4,7 +4,10 @@ import { AppError } from '../../contracts/errors.js'
 const require = createRequire(import.meta.url)
 
 export function dshNotConfigured() {
-  return new AppError('NOT_CONFIGURED', 'Install the full SDK with DSH dependencies')
+  return new AppError(
+    'NOT_CONFIGURED',
+    'DSH mode requires @yuhangwu97/dsh-app-runtime-dsh. Install it beside the SDK: npm install @yuhangwu97/dsh-app-runtime-dsh',
+  )
 }
 
 export function isMissingDshDependency(error: unknown): boolean {

@@ -17,12 +17,38 @@ export async function scaffoldPlugin(id: string) {
   const name = 'dsh-plugin-' + id
   const version = '0.1.0'
   const tool = id.replaceAll('-', '_') + '_reference'
-  const { optionalDependencies, dependencies } = createRequire(import.meta.url)(
-    '../../../package.json',
-  ) as { optionalDependencies?: Record<string, string>; dependencies?: Record<string, string> }
-  const toolsVersion =
-    optionalDependencies?.[DSH_TOOLS_PACKAGE] ??
-    dependencies?.[DSH_TOOLS_PACKAGE]
+  const require = createRequire(import.meta.url)
+  let toolsVersion: string | undefined
+  try {
+    toolsVersion = (require('@yuhangwu97/dsh-app-runtime-dsh/package.json') as {
+      dependencies?: Record<string, string>
+    }).dependencies?.[DSH_TOOLS_PACKAGE]
+  } catch {
+    // The runtime package is not installed here; fall back to local pins.
+  }
+  if (!toolsVersion) {
+    try {
+      const pkg = require('../../../dsh-runtime/package.json') as { dependencies?: Record<string, string> }
+      toolsVersion = pkg.dependencies?.[DSH_TOOLS_PACKAGE]
+    } catch {
+      // The runtime package is not installed here; fall back to local pins.
+    }
+  }
+  if (!toolsVersion) {
+    try {
+      const pkg = require('../../../package.json') as {
+        optionalDependencies?: Record<string, string>
+        dependencies?: Record<string, string>
+        devDependencies?: Record<string, string>
+      }
+      toolsVersion =
+        pkg.optionalDependencies?.[DSH_TOOLS_PACKAGE] ??
+        pkg.dependencies?.[DSH_TOOLS_PACKAGE] ??
+        pkg.devDependencies?.[DSH_TOOLS_PACKAGE]
+    } catch {
+      // The local package metadata is not available here.
+    }
+  }
   if (!toolsVersion) throw dshNotConfigured()
   const entry = [
     "import { defineTool } from '" + DSH_TOOLS_PACKAGE + "'",

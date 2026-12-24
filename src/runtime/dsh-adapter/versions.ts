@@ -5,7 +5,7 @@ const require = createRequire(import.meta.url)
 
 /**
  * Resolve the installed DSH SDK-client and runtime package versions.
- * Used by `dsh-app doctor`; missing optional dependencies fail closed with
+ * Used by `dsh-app doctor`; missing DSH runtime dependencies fail closed with
  * NOT_CONFIGURED and never leak filesystem paths.
  */
 export function resolveDshVersions(): { client: string; runtime: string } {
@@ -18,7 +18,7 @@ export function resolveDshVersions(): { client: string; runtime: string } {
     if ((error as NodeJS.ErrnoException)?.code !== 'MODULE_NOT_FOUND') throw error
     throw new AppError(
       'NOT_CONFIGURED',
-      'Install the full SDK with its optional DSH dependencies: npm install --include=optional @yuhangwu97/dsh-app-sdk',
+      'Install the DSH runtime package for DSH mode: npm install @yuhangwu97/dsh-app-runtime-dsh',
     )
   }
   const client = require(clientPath) as { version: string }

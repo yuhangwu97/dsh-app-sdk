@@ -38,6 +38,8 @@ jobs:
         run: npm run build:studio
       - name: Build the plugin kit package
         run: npm run build:plugin-kit
+      - name: Build the guardrails package
+        run: npm run build:guardrails
       - run: npm test
       - name: Audit the SDK surface
         run: node scripts/audit-surface.mjs | tee -a "$GITHUB_STEP_SUMMARY"
