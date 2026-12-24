@@ -41,7 +41,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - name: Build the SDK, Studio, plugin kit and standalone browser client from the tagged main revision
+      - name: Build the SDK, DSH runtime, guardrails, Studio, plugin kit and standalone browser client from the tagged main revision
         run: |
           set -eu
           test "$(git rev-parse origin/main)" = "$GITHUB_SHA"
@@ -50,10 +50,14 @@ jobs:
           test "$(node -p 'require("./studio/package.json").dependencies["@yuhangwu97/dsh-app-sdk"]')" = "$(node -p 'require("./package.json").version')"
           test "$(node -p 'require("./plugin-kit/package.json").version')" = "$(node -p 'require("./package.json").version')"
           test "$(node -p 'require("./plugin-kit/package.json").dependencies["@yuhangwu97/dsh-app-sdk"]')" = "$(node -p 'require("./package.json").version')"
+          test "$(node -p 'require("./dsh-runtime/package.json").version')" = "$(node -p 'require("./package.json").version')"
+          test "$(node -p 'require("./guardrails/package.json").version')" = "$(node -p 'require("./package.json").version')"
           npm ci --ignore-scripts --no-fund --no-audit
           npm run build
           mkdir packages
           npm pack --ignore-scripts --silent --pack-destination packages
+          npm pack ./dsh-runtime --ignore-scripts --silent --pack-destination packages
+          npm pack ./guardrails --ignore-scripts --silent --pack-destination packages
           npm pack ./studio --ignore-scripts --silent --pack-destination packages
           npm pack ./plugin-kit --ignore-scripts --silent --pack-destination packages
           npm run pack:client -- --pack-destination packages
@@ -69,11 +73,14 @@ jobs:
           gh api "$ref/tags/$tag" > tag.json
           test "$(jq -r .object.sha tag.json)" = "$GITHUB_SHA"
           jq -r .message tag.json > notes.md
+          grep -q 'dsh-app-sdk' notes.md
+          grep -q 'dsh-app-runtime-dsh' notes.md
+          grep -q 'dsh-app-guardrails' notes.md
           grep -q 'dsh-app-client' notes.md
           grep -q 'dsh-app-studio' notes.md
           grep -q 'dsh-app-plugin-kit' notes.md
           gh release create "$GITHUB_REF_NAME" --verify-tag --latest \
-            --title "DSH App SDK, Studio, Plugin Kit & Browser Client $GITHUB_REF_NAME" --notes-file notes.md \
+            --title "DSH App SDK, DSH Runtime, Guardrails, Studio, Plugin Kit & Browser Client $GITHUB_REF_NAME" --notes-file notes.md \
             packages/*.tgz packages/SHA256SUMS
   verify:
     needs: github_release
@@ -109,6 +116,8 @@ jobs:
           test "$(node -p 'require("./studio/package.json").dependencies["@yuhangwu97/dsh-app-sdk"]')" = "$(node -p 'require("./package.json").version')"
           test "$(node -p 'require("./plugin-kit/package.json").version')" = "$(node -p 'require("./package.json").version')"
           test "$(node -p 'require("./plugin-kit/package.json").dependencies["@yuhangwu97/dsh-app-sdk"]')" = "$(node -p 'require("./package.json").version')"
+          test "$(node -p 'require("./dsh-runtime/package.json").version')" = "$(node -p 'require("./package.json").version')"
+          test "$(node -p 'require("./guardrails/package.json").version')" = "$(node -p 'require("./package.json").version')"
           echo "version=$(node -p 'require("./package.json").version')" >> "$GITHUB_OUTPUT"
           echo "tag=$(node -p 'require("./package.json").publishConfig.tag')" >> "$GITHUB_OUTPUT"
           patterns=(-p SHA256SUMS -p '*.tgz')
@@ -117,7 +126,7 @@ jobs:
             patterns+=(-p '*.whl' -p '*.tar.gz')
           fi
           gh release download "$GITHUB_REF_NAME" -D packages "${patterns[@]}"
-      - name: Rebuild and compare the packaged SDK, Studio, plugin kit and client
+      - name: Rebuild and compare the packaged SDK, DSH runtime, guardrails, Studio, plugin kit and client
         run: |
           npm ci --ignore-scripts --no-fund --no-audit
           npm run build
@@ -203,9 +212,10 @@ jobs:
           exit 1
   publish_dependents:
     name: Publish dependents (${{ matrix.package }})
-    # Studio and plugin-kit declare an exact "@yuhangwu97/dsh-app-sdk": "$VERSION"
-    # dependency, so they publish only after every core package succeeded and the
-    # SDK release is visible on the registry. A stage 1 failure skips this stage.
+    # DSH runtime (optional peer @yuhangwu97/dsh-app-sdk >=0.12.0), guardrails
+    # (standalone), Studio and plugin-kit (exact core 0.13.0) publish only after
+    # every core package succeeded and the SDK release is visible on the registry.
+    # A stage 1 failure skips this stage.
     if: ${{ !cancelled() && needs.verify.result == 'success' && needs.publish_core.result == 'success' && (github.event_name == 'push' || inputs.destination == 'npm' || inputs.destination == 'both') }}
     needs: [verify, publish_core]
     runs-on: ubuntu-latest
@@ -214,7 +224,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [dsh-app-studio, dsh-app-plugin-kit]
+        package: [dsh-app-runtime-dsh, dsh-app-guardrails, dsh-app-studio, dsh-app-plugin-kit]
     permissions:
       contents: read
       id-token: write
