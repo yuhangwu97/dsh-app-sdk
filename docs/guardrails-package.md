@@ -11,7 +11,7 @@ Related: [write guardrail kernel spec](write-guardrail-kernel.md) · [MCP approv
 - **No DSH dependency and no `@yuhangwu97/dsh-app-sdk` (core) dependency.** The kernel is self-contained, with its own `GuardrailError` and the same 26 error-code names as the SDK error table (**no 27th `CAPABILITY_UNAVAILABLE` code**).
 - **Root entry is kernel-only.** `@yuhangwu97/dsh-app-guardrails` exports the kernel, error contract, identity, receipt stores, summary helper, classification helpers and limits. It does **not** import `@modelcontextprotocol/client` or any framework at module load.
 - **`./mcp`** exports `createMcpApprovalProxy`, `classifyMcpTool` and related types; it uses `@modelcontextprotocol/client@2.2.0` (the package's only runtime dependency).
-- **`./adapters/*`** exports structural adapters (`vercel-ai-sdk`, `mastra`, `langgraph`, `dify`). They depend only on the kernel and Node builtins; no framework packages are imported.
+- **`./adapters/*`** exports adapters (`vercel-ai-sdk` and `langgraph` real verified offline; `mastra` and `dify` structural only). They depend only on the kernel and Node builtins; no framework packages are imported at runtime (real framework packages are devDependencies for tests only).
 - **Optional peers:** `ai`, `@mastra/core`, `@langchain/langgraph` are declared as optional peer dependencies for consumers, not required or imported by the adapter code. Dify uses standard `fetch`; no peer is needed.
 - **Dev/test-only dependencies:** `guardrails/package.json` `devDependencies` include `@modelcontextprotocol/server@2.2.0`, `@types/node@24.10.1`, `typescript@5.9.3`, `zod@4.6.6`, plus **`ai@7.1.20`** and **`@langchain/langgraph@1.8.2`** for the offline real-adapter tests. `guardrails/package-lock.json` pins the 60-package dev tree (~127 MB `guardrails/node_modules` when installed). These are never runtime dependencies and are not in the packed archive (`npm pack` payload is still `dist`, `README.md`, `LICENSE`, `package.json`). Root `npm ci` does not install guardrails devDependencies; run `npm ci --prefix guardrails --ignore-scripts` to enable the real-adapter tests (otherwise those two tests skip with an explicit reason). `@mastra/core` is intentionally not installed (size policy).
 
@@ -150,9 +150,9 @@ Observed on 2026-12-24: build succeeds (`dist/` generated); `test/guardrails-pac
 11. MCP proxy reads/authorization/tenant/unknown/bad input + clean audit.
 12. MCP proxy approval flow/replay/audit.
 13. MCP proxy unknown annotations, lost-reply reconcile, output bounds.
-14. Vercel AI SDK structural adapter.
+14. Vercel AI SDK adapter (real `ai@7.1.20`, offline verified: `tool()`/`generateText`/`MockLanguageModelV4`).
 15. Mastra structural adapter (suspend payload).
-16. LangGraph structural adapter (tool/node/interrupt payload).
+16. LangGraph adapter (real `@langchain/langgraph@1.8.2` node/`StateGraph`/`interrupt()`/`Command(resume)`; tool shape structural, not a `@langchain/core` `tool()` drop-in).
 17. Dify structural adapter (fake fetch, API key not audited, approval/replay/lost-reply/known-failure).
 
 `test/guardrails-real-adapters.test.mjs` (4 tests, offline; skips `ai`/LangGraph tests with explicit reasons if guardrails devDependencies are not installed) covers:
@@ -184,7 +184,7 @@ Recommended additions (not applied here):
 - `test` already runs `node --test test/*.test.mjs`, so `test/guardrails-package.test.mjs` is picked up; ensure the build step runs first. Optional `"test:guardrails": "npm run build:guardrails && node --test test/guardrails-package.test.mjs"`.
 - Optional consistency: add `"@yuhangwu97/dsh-app-guardrails": "file:./guardrails"` to root `devDependencies` and the `node_modules/@yuhangwu97/dsh-app-guardrails -> ../../guardrails` link (matching plugin-kit/studio), then update `package-lock.json`. **Not required for the current test**, which imports `../guardrails/dist/*` directly; add only if repo tests/examples should import the package by name.
 - Do **not** add guardrails to the core `files` array; the core tarball unchanged. Guardrails is its own archive.
-- CI: `sdk.yml` Node 22 and Node 24 jobs build with root `npm run build`; if `build:guardrails` is added to `build`, no extra CI dependency is needed for the structural tests (TypeScript/@types/node are root devDependencies; `@modelcontextprotocol/server` + `zod` are root devDependencies for the fixture). To run the **real-adapter** tests, add a step `npm ci --prefix guardrails --ignore-scripts` (60 packages; ~127 MB; ~3 s observed) before `node --test`; without it, `test/guardrails-real-adapters.test.mjs` skips the `ai`/LangGraph tests with explicit reasons while the pin/Mastra/Dify checks still run. Node engine `>=22` is compatible; devDeps are never packed and do not change the published package size.
+- CI: `sdk.yml` Node 22 and Node 24 jobs build with root `npm run build`; if `build:guardrails` is added to `build`, no extra CI dependency is needed for the kernel/MCP/structural tests (TypeScript/@types/node are root devDependencies; `@modelcontextprotocol/server` + `zod` are root devDependencies for the fixture). To run the **real-adapter** tests, add a step `npm ci --prefix guardrails --ignore-scripts` (60 packages; ~127 MB; ~3 s observed) before `node --test`; without it, `test/guardrails-real-adapters.test.mjs` skips the `ai`/LangGraph tests with explicit reasons while the pin/Mastra/Dify checks still run. Node engine `>=22` is compatible; devDeps are never packed and do not change the published package size.
 
 ### 4.3 `scripts/check-release.py` (ci-release owns)
 
