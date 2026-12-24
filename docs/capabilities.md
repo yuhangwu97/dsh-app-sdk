@@ -48,7 +48,7 @@ dsh-app capabilities call web_search '{"query":"dsh-app-sdk release notes"}' --t
 
 ## Public subpath and exports
 
-`@yuhangwu97/dsh-app-sdk/capabilities` is a public subpath (exports **60 → 61**; root stays **18**). It lives in the new `src/capabilities` layer (17 files: contracts, policy, runtime/router, approval, schema, policy stores, PostgreSQL store, quotas, audit, web provider, DSH plugin provider, CLI) under the 5-layer guard (`check-layers`: 203 files / 937 internal imports / 0 violations; capabilities may import `contracts`, `runtime`, `connectors`, `capabilities` and contracts-level storage only, never gateway/tooling). Core ships five example manifests: `examples/plugins.json`, `examples/community-plugins.json`, `examples/dsh-plugins.json`, `examples/dsh-connectors.json` and `examples/mcp-presets.json`. The capability layer is in core; there is no fifth npm package.
+`@yuhangwu97/dsh-app-sdk/capabilities` is a public subpath (exports **60 → 61**; root stays **18**). It lives in the new `src/capabilities` layer (17 files: contracts, policy, runtime/router, approval, schema, policy stores, PostgreSQL store, quotas, audit, web provider, DSH plugin provider, CLI) under the 5-layer guard (`check-layers`: 203 files / 938 internal imports / 0 violations; capabilities may import `contracts`, `runtime`, `connectors`, `capabilities` and contracts-level storage only, never gateway/tooling). Core ships five example manifests: `examples/plugins.json`, `examples/community-plugins.json`, `examples/dsh-plugins.json`, `examples/dsh-connectors.json` and `examples/mcp-presets.json`. The capability layer is in core; there is no fifth npm package.
 
 | Export | Purpose |
 | --- | --- |
