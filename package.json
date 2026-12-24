@@ -11,6 +11,7 @@
   "engines": {
     "node": ">=22"
   },
+  "packageManager": "npm@11.21.3",
   "files": [
     "dist",
     "examples/templates",
@@ -277,6 +278,7 @@
     "build:plugin-kit": "tsc -p plugin-kit/tsconfig.json",
     "build:web": "node studio/enterprise-web/build.mjs",
     "check:layers": "node scripts/check-layers.mjs",
+    "check:docs": "node scripts/check-docs-versions.mjs",
     "audit:surface": "node scripts/audit-surface.mjs",
     "test": "npm run build && node --test --test-concurrency=2 test/*.test.mjs",
     "demo:support": "npm run build && node examples/service-team.mjs",

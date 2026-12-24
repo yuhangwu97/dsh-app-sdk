@@ -31,6 +31,8 @@ jobs:
             node --check "$f"
           done
       - run: npm run check:layers
+      - name: Check documentation DSH/Node pins against package.json
+        run: npm run check:docs
       - run: npm run build:core
       - name: Build the Studio package
         run: npm run build:studio
@@ -52,6 +54,35 @@ jobs:
         run: DSH_TEST_LOCAL_OAUTH=1 bash scripts/check-postgres.sh
       - name: Install and exercise the packed SDK and generated applications
         run: npm run test:pack
+  node22:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Install dependencies with npm 11 on Node 22
+        # package.json declares packageManager npm@11.21.3. Node 22 ships npm 10,
+        # whose clean-install check rejects this npm 11 lockfile; the dsh-matrix
+        # node22 job covers the full Node 22 build, doctor and host test path.
+        run: npx --yes npm@11.21.3 ci --ignore-scripts --no-audit --no-fund
+      - name: Install pinned DSH declarations for type-checking on Node 22
+        # npm skips the optional DSH packages on Node 22 because DSH 0.3 requires
+        # Node ^24.22.3 || >=26.13.1, but tsc still needs their declarations.
+        run: |
+          set -eu
+          dsh=$(node -e "process.stdout.write(require('./package-lock.json').packages['node_modules/@deepseek-ai/dsh'].version)")
+          client=$(node -e "process.stdout.write(require('./package.json').optionalDependencies['@deepseek-ai/dsh-sdk-client'])")
+          npx --yes npm@11.21.3 install --no-save --force --ignore-scripts --no-audit --no-fund \
+            "@deepseek-ai/dsh@$dsh" "@deepseek-ai/dsh-sdk-client@$client"
+      - run: npm run check:layers
+      - run: npm run check:docs
+      - run: npm run build:core
+      - run: node --test test/core.test.mjs
   clients:
     runs-on: ubuntu-latest
     timeout-minutes: 15
