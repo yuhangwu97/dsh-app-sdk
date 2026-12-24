@@ -1,0 +1,223 @@
+{
+  "id": "payment-refund",
+  "name": "Payment / Refund",
+  "system": "Payment / Refund",
+  "version": "0.1.0",
+  "status": "contract-skeleton",
+  "verified": false,
+  "description": "Refund and payout creation mapping for payment/refund systems (contract skeleton).",
+  "risk": {
+    "level": "high",
+    "reasons": [
+      "Money movement write",
+      "Dual-control and finance escalation candidate"
+    ]
+  },
+  "approval": {
+    "mode": "threshold",
+    "reviewerRoles": [
+      "manager",
+      "finance"
+    ],
+    "chain": [
+      "manager",
+      "finance"
+    ],
+    "dualControl": false,
+    "thresholds": [
+      {
+        "field": "amountCents",
+        "operator": ">",
+        "amount": 5000,
+        "reviewerRoles": [
+          "manager"
+        ],
+        "dualControl": false
+      },
+      {
+        "field": "amountCents",
+        "operator": ">",
+        "amount": 500000,
+        "reviewerRoles": [
+          "manager",
+          "finance"
+        ],
+        "dualControl": true
+      }
+    ],
+    "notes": "At or below 5000 cents the write executes directly with a business key and receipt; above 5000 it requires approval; above 500000 declares finance/dual-control escalation (host chain)."
+  },
+  "sandbox": {
+    "supported": true,
+    "basePath": "/payment-refund",
+    "lostReply": true,
+    "notes": "Exercised against examples/guardrails/mock-erp.mjs only; no real vendor endpoint is called."
+  },
+  "tools": [
+    {
+      "name": "payment.refund.create",
+      "description": "Create a refund (contract skeleton).",
+      "operation": "create",
+      "readOnly": false,
+      "write": true,
+      "method": "POST",
+      "path": "/payment-refund/refunds",
+      "input": [
+        {
+          "name": "refundId",
+          "type": "string",
+          "required": true,
+          "description": "Caller business key mapped to the refund/payment idempotency key.",
+          "maxLength": 128
+        },
+        {
+          "name": "orderId",
+          "type": "string",
+          "required": true,
+          "description": "Business order identifier.",
+          "maxLength": 128
+        },
+        {
+          "name": "amountCents",
+          "type": "integer",
+          "required": true,
+          "description": "Refund amount in cents.",
+          "min": 1,
+          "max": 1000000000000
+        },
+        {
+          "name": "currency",
+          "type": "string",
+          "required": true,
+          "description": "ISO 4217 currency code.",
+          "maxLength": 3
+        }
+      ],
+      "idempotencyKey": {
+        "field": "refundId",
+        "description": "Caller-supplied business key for this write; retries with the same key map to one write."
+      },
+      "receipt": {
+        "method": "GET",
+        "path": "/payment-refund/refunds/{idempotencyKey}",
+        "statusField": "status",
+        "outputField": "output",
+        "idField": "id",
+        "statusMap": {
+          "completed": [
+            "completed",
+            "approved",
+            "posted",
+            "succeeded"
+          ],
+          "failed": [
+            "failed",
+            "rejected",
+            "cancelled"
+          ],
+          "pending": [
+            "pending",
+            "submitted",
+            "processing",
+            "unknown"
+          ]
+        }
+      }
+    },
+    {
+      "name": "payment.payout.create",
+      "description": "Create a payout (contract skeleton).",
+      "operation": "create",
+      "readOnly": false,
+      "write": true,
+      "method": "POST",
+      "path": "/payment-refund/payouts",
+      "input": [
+        {
+          "name": "payoutId",
+          "type": "string",
+          "required": true,
+          "description": "Caller business key mapped to the payout idempotency key.",
+          "maxLength": 128
+        },
+        {
+          "name": "recipientId",
+          "type": "string",
+          "required": true,
+          "description": "Payee identifier.",
+          "maxLength": 128
+        },
+        {
+          "name": "amountCents",
+          "type": "integer",
+          "required": true,
+          "description": "Payout amount in cents.",
+          "min": 1,
+          "max": 1000000000000
+        },
+        {
+          "name": "currency",
+          "type": "string",
+          "required": true,
+          "description": "ISO 4217 currency code.",
+          "maxLength": 3
+        }
+      ],
+      "idempotencyKey": {
+        "field": "payoutId",
+        "description": "Caller-supplied business key for this write; retries with the same key map to one write."
+      },
+      "receipt": {
+        "method": "GET",
+        "path": "/payment-refund/payouts/{idempotencyKey}",
+        "statusField": "status",
+        "outputField": "output",
+        "idField": "id",
+        "statusMap": {
+          "completed": [
+            "completed",
+            "approved",
+            "posted",
+            "succeeded"
+          ],
+          "failed": [
+            "failed",
+            "rejected",
+            "cancelled"
+          ],
+          "pending": [
+            "pending",
+            "submitted",
+            "processing",
+            "unknown"
+          ]
+        }
+      }
+    },
+    {
+      "name": "payment.refund.list",
+      "description": "List refunds (contract skeleton).",
+      "operation": "list",
+      "readOnly": true,
+      "write": false,
+      "method": "GET",
+      "path": "/payment-refund/refunds",
+      "input": [
+        {
+          "name": "status",
+          "type": "string",
+          "required": false,
+          "description": "Optional status filter.",
+          "maxLength": 32
+        }
+      ],
+      "notes": [
+        "Read-only list/filter call; no receipt or approval required."
+      ]
+    }
+  ],
+  "notes": [
+    "Contract skeleton with typical mapping only; not verified against a real Payment / Refund tenant/API. Adapt paths, auth, fields, statuses and receipt lookup to your vendor API version.",
+    "Payment/refund APIs, settlement states and receipt semantics are provider-specific and not verified here."
+  ]
+}

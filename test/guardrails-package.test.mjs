@@ -166,16 +166,17 @@ test('guardrails package manifest, exports and built payload are standalone', as
     tag: 'latest',
     registry: 'https://registry.npmjs.org/',
   })
-  assert.deepEqual(Object.keys(pkg.exports), ['.', './mcp', './adapters/*', './package.json'])
+  assert.deepEqual(Object.keys(pkg.exports), ['.', './http', './conformance', './mcp', './adapters/*', './package.json'])
   assert.deepEqual(pkg.dependencies, { '@modelcontextprotocol/client': '2.2.0' })
   assert.equal(pkg.dependencies['@yuhangwu97/dsh-app-sdk'], undefined)
   assert.equal(pkg.dependencies['@deepseek-ai/dsh'], undefined)
   assert.equal(pkg.dependencies.zod, undefined)
   assert.deepEqual(Object.keys(pkg.peerDependencies ?? {}).sort(), ['@langchain/langgraph', '@mastra/core', 'ai'])
   for (const peer of Object.values(pkg.peerDependenciesMeta ?? {})) assert.equal(peer.optional, true)
-  assert.deepEqual(pkg.files, ['dist', 'README.md', 'LICENSE'])
+  assert.deepEqual(pkg.files, ['dist', 'README.md', 'LICENSE', 'openapi.json'])
   for (const target of [
     'dist/index.js', 'dist/index.d.ts', 'dist/mcp.js', 'dist/mcp.d.ts',
+    'dist/http.js', 'dist/http.d.ts', 'dist/conformance.js', 'dist/conformance.d.ts',
     'dist/adapters/vercel-ai-sdk.js', 'dist/adapters/vercel-ai-sdk.d.ts',
     'dist/adapters/mastra.js', 'dist/adapters/mastra.d.ts',
     'dist/adapters/langgraph.js', 'dist/adapters/langgraph.d.ts',
@@ -204,7 +205,7 @@ test('guardrails package manifest, exports and built payload are standalone', as
   })
   const report = JSON.parse(packed.stdout.slice(packed.stdout.indexOf('['), packed.stdout.lastIndexOf(']') + 1))[0]
   const files = report.files.map((entry) => entry.path)
-  for (const required of ['package.json', 'README.md', 'LICENSE', 'dist/index.js', 'dist/mcp.js', 'dist/adapters/dify.js'])
+  for (const required of ['package.json', 'README.md', 'LICENSE', 'openapi.json', 'dist/index.js', 'dist/mcp.js', 'dist/http.js', 'dist/conformance.js', 'dist/adapters/dify.js'])
     assert.ok(files.includes(required), `pack payload missing ${required}`)
   assert.equal(files.some((file) => file.startsWith('src/') || file.startsWith('test/')), false, 'tests/sources not packed')
   assert.equal(files.some((file) => file.endsWith('.tmp')), false)

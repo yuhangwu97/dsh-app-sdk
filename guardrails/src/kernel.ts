@@ -4,12 +4,14 @@ import {
   cloneJson,
   fail,
   isPlainObject,
+  MAX_ARGS_BYTES,
   MAX_SUMMARY_CHARS,
   MAX_TOOL_DESCRIPTION,
   MAX_TOOL_NAME,
   measureOutput,
   normalizeArgs,
   normalizeLimits,
+  SECRET_KEY,
   type MaybePromise,
   validateIdempotencyKey,
 } from './internal.js'
@@ -79,6 +81,8 @@ export interface ApprovalRequest {
   tenant: string
   owner: GuardrailPrincipal
   inputSnapshot: Record<string, unknown>
+  /** SHA-256 of the canonical argument snapshot; never raw arguments. */
+  argsHash?: string
   businessKey: string
   summary: string
   receiptKey: string
@@ -201,6 +205,31 @@ type AnyTool = GuardrailTool<any, any>
 
 function receiptKeyFor(tenant: string, tool: string, businessKey: string): string {
   return createHash('sha256').update(JSON.stringify([tenant, tool, businessKey])).digest('hex')
+}
+
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return '[' + value.map(canonicalJson).join(',') + ']'
+  if (isPlainObject(value)) {
+    // Secret-like fields (token/secret/password/apiKey/authorization/...) are not
+    // part of the business identity: a retry may omit or rotate them. All other
+    // keys, including nested business fields, are hashed deterministically.
+    return '{' + Object.keys(value).sort().filter((key) => !SECRET_KEY.test(key))
+      .map((key) => JSON.stringify(key) + ':' + canonicalJson(value[key])).join(',') + '}'
+  }
+  return JSON.stringify(value)
+}
+
+function fingerprintSnapshot(snapshot: Record<string, unknown>): string {
+  return createHash('sha256').update(canonicalJson(snapshot)).digest('hex')
+}
+
+/**
+ * Deterministic fingerprint of canonical argument JSON (object keys sorted, arrays
+ * in order). The raw arguments are never stored by the receipt store; only this
+ * SHA-256 hex digest is bound to a receipt/approval for same-key reuse detection.
+ */
+export function argsFingerprint(input: unknown, maxArgsBytes = MAX_ARGS_BYTES): string {
+  return fingerprintSnapshot(normalizeArgs(input, maxArgsBytes))
 }
 
 function normalizeOptions(options: unknown): {
@@ -404,6 +433,10 @@ export function createWriteGuardrail(options: WriteGuardrailOptions): WriteGuard
     const signal = sendOptions.signal
     if (signal?.aborted) throw new GuardrailError('ABORTED')
     const existing = await receiptStore.read(request.receiptKey)
+    if (existing?.argsHash !== undefined && request.argsHash !== undefined && existing.argsHash !== request.argsHash) {
+      deny(principal, request.tool, 'INVALID_INPUT', false)
+      throw new GuardrailError('INVALID_INPUT', 'Idempotency key reuse with different arguments')
+    }
     if (existing) {
       if (existing.status === 'completed') {
         request.status = 'executed'
@@ -449,6 +482,8 @@ export function createWriteGuardrail(options: WriteGuardrailOptions): WriteGuard
         createdAt: now,
         updatedAt: now,
         revision: 0,
+        ...(request.argsHash !== undefined && { argsHash: request.argsHash }),
+        requestId: request.id,
       },
     )
     if (claimed === false) {
@@ -608,7 +643,14 @@ export function createWriteGuardrail(options: WriteGuardrailOptions): WriteGuard
       }
       const businessKey = await resolveBusinessKey(tool, principal, snapshot)
       const receiptKey = receiptKeyFor(principal.tenant, tool.name, businessKey)
+      const argsHash = fingerprintSnapshot(snapshot)
       const existing = await receiptStore.read(receiptKey)
+      // Legacy receipts written before argument binding have no argsHash; they keep
+      // idempotent replay compatibility. New receipts reject a different snapshot.
+      if (existing?.argsHash !== undefined && existing.argsHash !== argsHash) {
+        deny(principal, tool.name, 'INVALID_INPUT', false)
+        throw new GuardrailError('INVALID_INPUT', 'Idempotency key reuse with different arguments')
+      }
       if (existing) {
         if (existing.status === 'completed') {
           recordAudit({
@@ -627,6 +669,10 @@ export function createWriteGuardrail(options: WriteGuardrailOptions): WriteGuard
         return { status: 'pending', tool: tool.name, receipt: existing, needsReconcile: true }
       }
       const existingRequest = requestByKey.get(receiptKey)
+      if (existingRequest?.argsHash !== undefined && existingRequest.argsHash !== argsHash) {
+        deny(principal, tool.name, 'INVALID_INPUT', false)
+        throw new GuardrailError('INVALID_INPUT', 'Idempotency key reuse with different arguments')
+      }
       if (existingRequest) {
         if (existingRequest.status === 'rejected')
           return { status: 'rejected', tool: tool.name, requestId: existingRequest.id }
@@ -663,6 +709,7 @@ export function createWriteGuardrail(options: WriteGuardrailOptions): WriteGuard
           tenant: principal.tenant,
           owner: { ...principal },
           inputSnapshot: snapshot,
+          argsHash,
           businessKey,
           summary,
           receiptKey,
@@ -693,6 +740,7 @@ export function createWriteGuardrail(options: WriteGuardrailOptions): WriteGuard
         tenant: principal.tenant,
         owner: { ...principal },
         inputSnapshot: snapshot,
+        argsHash,
         businessKey,
         summary,
         receiptKey,
@@ -844,6 +892,8 @@ export function createWriteGuardrail(options: WriteGuardrailOptions): WriteGuard
         createdAt: expected?.createdAt ?? request.createdAt,
         updatedAt: new Date().toISOString(),
         revision: 0,
+        ...((expected?.argsHash ?? request.argsHash) !== undefined && { argsHash: expected?.argsHash ?? request.argsHash }),
+        requestId: existing?.requestId ?? request.id,
       })
       if (next === false) {
         const raced = await receiptStore.read(request.receiptKey)

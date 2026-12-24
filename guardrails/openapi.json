@@ -1,0 +1,593 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "DSH App Guardrails HTTP sidecar",
+    "version": "0.13.0",
+    "summary": "Strict JSON write-guardrail gateway over the guardrail kernel, MCP approval proxy and Write-Safe conformance suite.",
+    "description": "HTTP sidecar for @yuhangwu97/dsh-app-guardrails. Routes expose the guarded write flow: authorize, reviewer approve/reject, approval-gated execute, tenant-scoped receipt lookup, read-only reconcile and bounded tenant-scoped audit. Authentication is required and injectable (custom authenticate callback, bearer token validator or static token map); no insecure anonymous mode exists. The gateway is a structural integration point, not an identity provider: it does not terminate TLS, issue OAuth tokens, stream/SSE, or persist approvals/receipts beyond the configured guardrail stores. Run it on loopback or behind a TLS reverse proxy and an authenticated caller boundary. Errors map to the 26 guardrail error codes (no 27th); responses always carry a requestId and never include arguments, output, tokens or secrets. See docs/guardrails-package.md and docs/write-safe-conformance.md.",
+    "x-package": "@yuhangwu97/dsh-app-guardrails/http",
+    "x-authorization": "Required by default: authenticate callback, validateBearerToken callback or static bearerTokens map. Without auth configuration every request fails closed with NOT_CONFIGURED (503).",
+    "x-limitations": [
+      "No TLS termination: run behind a TLS reverse proxy.",
+      "No OAuth/OIDC authorization server or login flow: supply an injectable authenticator or bearer validator.",
+      "No persistent gateway state: approvals and receipts live in the supplied kernel/MCP stores (in-memory or single-process file in 0.13.0).",
+      "No streaming/SSE: request/response JSON only; MCP SSE is separate.",
+      "Rate limit is per-process fixed-window per principal, not distributed.",
+      "Receipt lookup requires the same receiptStore used by the guardrail/MCP proxy.",
+      "The /v1/execute route is approval-gated like /v1/authorize; there is no raw execute endpoint.",
+      "No logging of request bodies, arguments, outputs, headers or tokens."
+    ],
+    "x-error-status-map": {
+      "ABORTED": 504,
+      "BODY_TOO_LARGE": 413,
+      "DELEGATION_LIMIT": 502,
+      "DENIED": 403,
+      "INSTALL_FAILED": 500,
+      "INSUFFICIENT_EVIDENCE": 422,
+      "INVALID_INPUT": 400,
+      "INVALID_OUTPUT": 502,
+      "MEMORY_CONFLICT": 409,
+      "METHOD_NOT_ALLOWED": 405,
+      "MISSING_RECEIPT": 502,
+      "MODEL_LIMIT": 502,
+      "MODEL_UNAVAILABLE": 502,
+      "NOT_CONFIGURED": 503,
+      "NOT_FOUND": 404,
+      "PLUGIN_CAPABILITY_MISSING": 500,
+      "PLUGIN_CONFLICT": 409,
+      "QUOTA_EXCEEDED": 429,
+      "REVISION_CONFLICT": 409,
+      "RUNTIME_FAILED": 500,
+      "TENANT_BUSY": 429,
+      "TIMEOUT": 504,
+      "TOOL_FAILED": 502,
+      "UNAUTHORIZED": 401,
+      "UNEXPECTED_TOOL": 500,
+      "UNSUPPORTED_MEDIA_TYPE": 415
+    }
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8787",
+      "description": "Example loopback sidecar; deploy behind TLS in production."
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/v1/authorize": {
+      "post": {
+        "operationId": "authorizeToolCall",
+        "summary": "Authorize a read or file a write approval request",
+        "description": "Calls guardrail.call for the authenticated principal. Reads execute after authorization; writes return pending_approval unless a host predicate explicitly permits direct execution (still receipt-CAS, business-key and audit gated). If `principal` is supplied it must exactly match the authenticated caller or the request is denied (403).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/AuthorizeRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Guardrail call result.",
+            "headers": { "X-Request-Id": { "$ref": "#/components/headers/X-Request-Id" } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthorizeResponse" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
+          "422": { "$ref": "#/components/responses/Unprocessable" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "500": { "$ref": "#/components/responses/RuntimeError" },
+          "502": { "$ref": "#/components/responses/UpstreamFailure" },
+          "503": { "$ref": "#/components/responses/NotConfigured" },
+          "504": { "$ref": "#/components/responses/Timeout" }
+        }
+      }
+    },
+    "/v1/approve": {
+      "post": {
+        "operationId": "approveRequest",
+        "summary": "Reviewer approves or rejects a pending request; approval executes once",
+        "description": "Calls guardrail.decide. The authenticated reviewer must be in the same tenant as the request owner and must be a different user; the owner cannot self-approve. Approval claims the pending receipt by CAS and executes once; replays never re-execute. Body `principal` (if present) must match the authenticated caller.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ApproveRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Reviewer decision result.",
+            "headers": { "X-Request-Id": { "$ref": "#/components/headers/X-Request-Id" } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApproveResponse" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "500": { "$ref": "#/components/responses/RuntimeError" },
+          "502": { "$ref": "#/components/responses/UpstreamFailure" },
+          "503": { "$ref": "#/components/responses/NotConfigured" },
+          "504": { "$ref": "#/components/responses/Timeout" }
+        }
+      }
+    },
+    "/v1/execute": {
+      "post": {
+        "operationId": "executeToolCall",
+        "summary": "Run a tool through the guardrail; writes stay approval-gated",
+        "description": "Calls guardrail.call through the same approval gate as /v1/authorize. There is no raw execute endpoint: a write returns pending_approval until a reviewer approves it. Optional `idempotencyKey` is a business-key convenience for tools whose policy reads args.idempotencyKey; it is validated (1..256 chars, safe charset), must match args.idempotencyKey if both are present, and is merged into args only when absent. It never overrides the host-derived business key or bypasses approval.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ExecuteRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Guardrail call result (receipt/outcome or pending approval).",
+            "headers": { "X-Request-Id": { "$ref": "#/components/headers/X-Request-Id" } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ExecuteResponse" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "500": { "$ref": "#/components/responses/RuntimeError" },
+          "502": { "$ref": "#/components/responses/UpstreamFailure" },
+          "503": { "$ref": "#/components/responses/NotConfigured" },
+          "504": { "$ref": "#/components/responses/Timeout" }
+        }
+      }
+    },
+    "/v1/receipts/{key}": {
+      "get": {
+        "operationId": "getReceipt",
+        "summary": "Tenant-scoped receipt lookup by hashed receipt key",
+        "description": "Reads the receipt store supplied to the gateway. The receipt must belong to the authenticated principal's tenant; cross-tenant and missing keys both return 404 NOT_FOUND without confirming existence. Without a configured receiptStore the route fails closed with 503 NOT_CONFIGURED.",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "description": "Hashed receipt key (sha256 hex from the kernel, or the store's safe key).",
+            "schema": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,256}$" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Receipt for the authenticated tenant.",
+            "headers": { "X-Request-Id": { "$ref": "#/components/headers/X-Request-Id" } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReceiptResponse" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "500": { "$ref": "#/components/responses/RuntimeError" },
+          "503": { "$ref": "#/components/responses/NotConfigured" },
+          "504": { "$ref": "#/components/responses/Timeout" }
+        }
+      }
+    },
+    "/v1/reconcile": {
+      "post": {
+        "operationId": "reconcileRequest",
+        "summary": "Read-only reconcile by requestId, or receipt lookup by key",
+        "description": "With `requestId`, calls guardrail.reconcile: the kernel reads the receipt store and the tool's read-only reconcile callback; it never resubmits the write. A lost reply stays pending until reconcile confirms completed/failed. With `key` only, the gateway reads the supplied receiptStore and returns the stored receipt state (pending receipts have no requestId to reconcile). At least one of requestId or key is required.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ReconcileRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Reconcile or stored-receipt result.",
+            "headers": { "X-Request-Id": { "$ref": "#/components/headers/X-Request-Id" } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReconcileResponse" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "500": { "$ref": "#/components/responses/RuntimeError" },
+          "502": { "$ref": "#/components/responses/UpstreamFailure" },
+          "503": { "$ref": "#/components/responses/NotConfigured" },
+          "504": { "$ref": "#/components/responses/Timeout" }
+        }
+      }
+    },
+    "/v1/audit": {
+      "get": {
+        "operationId": "listAuditEvents",
+        "summary": "Tenant-scoped, bounded audit events without args/output/secrets",
+        "description": "Returns recent allowlisted audit events for the authenticated principal's tenant from the guardrail/MCP adapter plus gateway-level denials. Audit events never contain arguments, output, approval summaries, raw business keys, tokens or PII. `limit` is capped by the gateway maxAuditEvents bound (default 200).",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Maximum number of most-recent events (default 100, capped by maxAuditEvents).",
+            "schema": { "type": "integer", "minimum": 1, "maximum": 1000 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tenant-scoped audit events.",
+            "headers": { "X-Request-Id": { "$ref": "#/components/headers/X-Request-Id" } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuditResponse" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "500": { "$ref": "#/components/responses/RuntimeError" },
+          "503": { "$ref": "#/components/responses/NotConfigured" },
+          "504": { "$ref": "#/components/responses/Timeout" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "opaque",
+        "description": "Opaque bearer token validated by the injectable validateBearerToken callback or static bearerTokens map. The gateway does not issue tokens and is not an OAuth server; authenticate callbacks may use any host mechanism."
+      }
+    },
+    "headers": {
+      "X-Request-Id": {
+        "description": "Gateway-generated request correlation id; also present as requestId in every response body.",
+        "schema": { "type": "string" }
+      },
+      "Retry-After": {
+        "description": "Present on 429 responses; retry after the given seconds.",
+        "schema": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "schemas": {
+      "Principal": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tenant", "user"],
+        "properties": {
+          "tenant": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "user": { "type": "string", "minLength": 1, "maxLength": 256 }
+        }
+      },
+      "GuardrailError": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "hint", "retryable"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "ABORTED", "BODY_TOO_LARGE", "DELEGATION_LIMIT", "DENIED", "INSTALL_FAILED", "INSUFFICIENT_EVIDENCE",
+              "INVALID_INPUT", "INVALID_OUTPUT", "MEMORY_CONFLICT", "METHOD_NOT_ALLOWED", "MISSING_RECEIPT", "MODEL_LIMIT",
+              "MODEL_UNAVAILABLE", "NOT_CONFIGURED", "NOT_FOUND", "PLUGIN_CAPABILITY_MISSING", "PLUGIN_CONFLICT",
+              "QUOTA_EXCEEDED", "REVISION_CONFLICT", "RUNTIME_FAILED", "TENANT_BUSY", "TIMEOUT", "TOOL_FAILED",
+              "UNAUTHORIZED", "UNEXPECTED_TOOL", "UNSUPPORTED_MEDIA_TYPE"
+            ]
+          },
+          "detail": { "type": "string", "maxLength": 200 },
+          "hint": { "type": "string" },
+          "retryable": { "type": "boolean" }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["requestId", "error"],
+        "properties": {
+          "requestId": { "type": "string" },
+          "error": { "$ref": "#/components/schemas/GuardrailError" }
+        }
+      },
+      "ApprovalView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["requestId", "tool", "tenant", "owner", "summary", "status", "createdAt", "updatedAt"],
+        "properties": {
+          "requestId": { "type": "string" },
+          "tool": { "type": "string" },
+          "tenant": { "type": "string" },
+          "owner": { "$ref": "#/components/schemas/Principal" },
+          "summary": { "type": "string" },
+          "status": { "type": "string", "enum": ["pending", "approved", "rejected", "executed", "failed", "unknown"] },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Receipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "status", "output", "tool", "tenant", "user", "createdAt", "updatedAt", "revision"],
+        "properties": {
+          "key": { "type": "string" },
+          "status": { "type": "string", "enum": ["completed", "failed", "pending"] },
+          "output": {},
+          "tool": { "type": "string" },
+          "tenant": { "type": "string" },
+          "user": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" },
+          "revision": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "AuditEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "at"],
+        "properties": {
+          "type": { "type": "string", "enum": ["invoke", "deny", "approval", "execute", "receipt", "reconcile"] },
+          "at": { "type": "string", "format": "date-time" },
+          "tenant": { "type": "string" },
+          "user": { "type": "string" },
+          "tool": { "type": "string" },
+          "requestId": { "type": "string" },
+          "key": { "type": "string", "description": "Hashed receipt key only; never a raw business key, argument or secret." },
+          "decision": { "type": "string", "enum": ["requested", "approved", "rejected"] },
+          "status": { "type": "string" },
+          "code": { "type": "string" },
+          "readOnly": { "type": "boolean" },
+          "replayed": { "type": "boolean" }
+        }
+      },
+      "CallResult": {
+        "type": "object",
+        "required": ["status", "tool"],
+        "properties": {
+          "status": { "type": "string", "enum": ["completed", "failed", "pending_approval", "pending", "rejected"] },
+          "tool": { "type": "string" },
+          "readOnly": { "type": "boolean" },
+          "output": {},
+          "receipt": { "$ref": "#/components/schemas/Receipt" },
+          "idempotent": { "type": "boolean" },
+          "requestId": { "type": "string" },
+          "approval": { "$ref": "#/components/schemas/ApprovalView" },
+          "reused": { "type": "boolean" },
+          "needsReconcile": { "type": "boolean" },
+          "error": { "type": "string" }
+        }
+      },
+      "DecisionResult": {
+        "type": "object",
+        "required": ["status"],
+        "properties": {
+          "status": { "type": "string", "enum": ["rejected", "completed", "failed", "unknown", "pending"] },
+          "requestId": { "type": "string" },
+          "tool": { "type": "string" },
+          "output": {},
+          "receipt": { "$ref": "#/components/schemas/Receipt" },
+          "idempotent": { "type": "boolean" },
+          "needsReconcile": { "type": "boolean" },
+          "error": { "type": "string" }
+        }
+      },
+      "ReconcileResult": {
+        "type": "object",
+        "required": ["status"],
+        "properties": {
+          "status": { "type": "string", "enum": ["completed", "failed", "pending"] },
+          "requestId": { "type": "string" },
+          "tool": { "type": "string" },
+          "output": {},
+          "receipt": { "$ref": "#/components/schemas/Receipt" },
+          "needsReconcile": { "type": "boolean" }
+        }
+      },
+      "AuthorizeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tool"],
+        "properties": {
+          "principal": { "$ref": "#/components/schemas/Principal" },
+          "tool": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "args": { "type": "object" }
+        }
+      },
+      "ApproveRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["requestId", "decision"],
+        "properties": {
+          "principal": { "$ref": "#/components/schemas/Principal" },
+          "requestId": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "decision": { "type": "string", "enum": ["approve", "reject"] }
+        }
+      },
+      "ExecuteRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tool"],
+        "properties": {
+          "principal": { "$ref": "#/components/schemas/Principal" },
+          "tool": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "args": { "type": "object" },
+          "idempotencyKey": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$" }
+        }
+      },
+      "ReconcileRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "principal": { "$ref": "#/components/schemas/Principal" },
+          "requestId": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "key": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,256}$" }
+        },
+        "anyOf": [
+          { "required": ["requestId"] },
+          { "required": ["key"] }
+        ]
+      },
+      "AuthorizeResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["requestId", "result"],
+        "properties": {
+          "requestId": { "type": "string" },
+          "result": { "$ref": "#/components/schemas/CallResult" }
+        }
+      },
+      "ApproveResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["requestId", "result"],
+        "properties": {
+          "requestId": { "type": "string" },
+          "result": { "$ref": "#/components/schemas/DecisionResult" }
+        }
+      },
+      "ExecuteResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["requestId", "result"],
+        "properties": {
+          "requestId": { "type": "string" },
+          "result": { "$ref": "#/components/schemas/CallResult" }
+        }
+      },
+      "ReceiptResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["requestId", "receipt"],
+        "properties": {
+          "requestId": { "type": "string" },
+          "receipt": { "$ref": "#/components/schemas/Receipt" }
+        }
+      },
+      "ReconcileResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["requestId", "result"],
+        "properties": {
+          "requestId": { "type": "string" },
+          "result": { "$ref": "#/components/schemas/ReconcileResult" }
+        }
+      },
+      "AuditResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["requestId", "events", "count", "bounded"],
+        "properties": {
+          "requestId": { "type": "string" },
+          "events": { "type": "array", "items": { "$ref": "#/components/schemas/AuditEvent" } },
+          "count": { "type": "integer", "minimum": 0 },
+          "bounded": { "type": "boolean", "const": true }
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "INVALID_INPUT (400): malformed JSON, unknown field, invalid value or oversized arguments.",
+        "headers": { "X-Request-Id": { "$ref": "#/components/headers/X-Request-Id" } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+      },
+      "Unauthorized": {
+        "description": "UNAUTHORIZED (401): missing or invalid authentication token/principal.",
+        "headers": { "X-Request-Id": { "$ref": "#/components/headers/X-Request-Id" } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+      },
+      "Forbidden": {
+        "description": "DENIED (403): authenticated principal is not authorized (host authorization, tenant mismatch, owner self-approval, body-principal mismatch).",
+        "headers": { "X-Request-Id": { "$ref": "#/components/headers/X-Request-Id" } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+      },
+      "NotFound": {
+        "description": "NOT_FOUND (404): unknown endpoint, tool, approval request or receipt (cross-tenant receipts are indistinguishable from missing).",
+        "headers": { "X-Request-Id": { "$ref": "#/components/headers/X-Request-Id" } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+      },
+      "MethodNotAllowed": {
+        "description": "METHOD_NOT_ALLOWED (405): documented endpoint with an unsupported method.",
+        "headers": { "X-Request-Id": { "$ref": "#/components/headers/X-Request-Id" } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+      },
+      "Conflict": {
+        "description": "Conflict (409): REVISION_CONFLICT, MEMORY_CONFLICT or PLUGIN_CONFLICT from the kernel/store.",
+        "headers": { "X-Request-Id": { "$ref": "#/components/headers/X-Request-Id" } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+      },
+      "PayloadTooLarge": {
+        "description": "BODY_TOO_LARGE (413): request body exceeds maxBodyBytes.",
+        "headers": { "X-Request-Id": { "$ref": "#/components/headers/X-Request-Id" } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+      },
+      "UnsupportedMediaType": {
+        "description": "UNSUPPORTED_MEDIA_TYPE (415): send application/json (optional UTF-8 charset) with no content encoding.",
+        "headers": { "X-Request-Id": { "$ref": "#/components/headers/X-Request-Id" } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+      },
+      "Unprocessable": {
+        "description": "INSUFFICIENT_EVIDENCE (422): host policy declined to proceed without sufficient evidence.",
+        "headers": { "X-Request-Id": { "$ref": "#/components/headers/X-Request-Id" } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+      },
+      "TooManyRequests": {
+        "description": "QUOTA_EXCEEDED or TENANT_BUSY (429): per-principal gateway rate limit or kernel capacity limit.",
+        "headers": {
+          "X-Request-Id": { "$ref": "#/components/headers/X-Request-Id" },
+          "Retry-After": { "$ref": "#/components/headers/Retry-After" }
+        },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+      },
+      "RuntimeError": {
+        "description": "RUNTIME_FAILED or another 5xx code (500): fail-closed internal error; details are never leaked.",
+        "headers": { "X-Request-Id": { "$ref": "#/components/headers/X-Request-Id" } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+      },
+      "UpstreamFailure": {
+        "description": "TOOL_FAILED/INVALID_OUTPUT/MODEL_* (502): business tool, MCP server or output validation failure. For writes, an unknown outcome stays pending and requires reconcile.",
+        "headers": { "X-Request-Id": { "$ref": "#/components/headers/X-Request-Id" } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+      },
+      "NotConfigured": {
+        "description": "NOT_CONFIGURED (503): missing authentication configuration, receiptStore for receipt reads, or runtime dependency.",
+        "headers": { "X-Request-Id": { "$ref": "#/components/headers/X-Request-Id" } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+      },
+      "Timeout": {
+        "description": "TIMEOUT or ABORTED (504): operation deadline/abort. For writes, inspect the receipt and reconcile; do not assume non-execution.",
+        "headers": { "X-Request-Id": { "$ref": "#/components/headers/X-Request-Id" } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+      }
+    }
+  }
+}

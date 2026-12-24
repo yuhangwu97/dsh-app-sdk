@@ -1,0 +1,214 @@
+{
+  "id": "dynamics",
+  "name": "Microsoft Dynamics 365",
+  "system": "Microsoft Dynamics 365",
+  "version": "0.1.0",
+  "status": "contract-skeleton",
+  "verified": false,
+  "description": "Sales order and invoice creation mapping for Microsoft Dynamics 365 (contract skeleton).",
+  "risk": {
+    "level": "high",
+    "reasons": [
+      "Financial order/invoice write",
+      "Approval escalation candidate"
+    ]
+  },
+  "approval": {
+    "mode": "always",
+    "reviewerRoles": [
+      "manager",
+      "finance"
+    ],
+    "chain": [
+      "manager",
+      "finance"
+    ],
+    "dualControl": false,
+    "thresholds": [
+      {
+        "field": "amountCents",
+        "operator": ">",
+        "amount": 1000000,
+        "reviewerRoles": [
+          "manager",
+          "finance"
+        ],
+        "dualControl": true
+      }
+    ],
+    "notes": "Always require approval for writes in the kernel; high-value escalation metadata is for the host chain."
+  },
+  "sandbox": {
+    "supported": true,
+    "basePath": "/dynamics",
+    "lostReply": true,
+    "notes": "Exercised against examples/guardrails/mock-erp.mjs only; no real vendor endpoint is called."
+  },
+  "tools": [
+    {
+      "name": "dynamics.salesOrder.create",
+      "description": "Create a sales order (contract skeleton).",
+      "operation": "create",
+      "readOnly": false,
+      "write": true,
+      "method": "POST",
+      "path": "/dynamics/sales-orders",
+      "input": [
+        {
+          "name": "orderId",
+          "type": "string",
+          "required": true,
+          "description": "Caller business key mapped to the Dynamics order idempotency key.",
+          "maxLength": 128
+        },
+        {
+          "name": "accountId",
+          "type": "string",
+          "required": true,
+          "description": "Customer account identifier.",
+          "maxLength": 128
+        },
+        {
+          "name": "amountCents",
+          "type": "integer",
+          "required": true,
+          "description": "Order amount in cents.",
+          "min": 1,
+          "max": 1000000000000
+        },
+        {
+          "name": "currency",
+          "type": "string",
+          "required": true,
+          "description": "ISO 4217 currency code.",
+          "maxLength": 3
+        }
+      ],
+      "idempotencyKey": {
+        "field": "orderId",
+        "description": "Caller-supplied business key for this write; retries with the same key map to one write."
+      },
+      "receipt": {
+        "method": "GET",
+        "path": "/dynamics/sales-orders/{idempotencyKey}",
+        "statusField": "status",
+        "outputField": "output",
+        "idField": "id",
+        "statusMap": {
+          "completed": [
+            "completed",
+            "approved",
+            "posted",
+            "succeeded"
+          ],
+          "failed": [
+            "failed",
+            "rejected",
+            "cancelled"
+          ],
+          "pending": [
+            "pending",
+            "submitted",
+            "processing",
+            "unknown"
+          ]
+        }
+      }
+    },
+    {
+      "name": "dynamics.invoice.create",
+      "description": "Create an invoice (contract skeleton).",
+      "operation": "create",
+      "readOnly": false,
+      "write": true,
+      "method": "POST",
+      "path": "/dynamics/invoices",
+      "input": [
+        {
+          "name": "invoiceId",
+          "type": "string",
+          "required": true,
+          "description": "Caller business key mapped to the Dynamics invoice idempotency key.",
+          "maxLength": 128
+        },
+        {
+          "name": "accountId",
+          "type": "string",
+          "required": true,
+          "description": "Customer account identifier.",
+          "maxLength": 128
+        },
+        {
+          "name": "amountCents",
+          "type": "integer",
+          "required": true,
+          "description": "Invoice amount in cents.",
+          "min": 1,
+          "max": 1000000000000
+        },
+        {
+          "name": "currency",
+          "type": "string",
+          "required": true,
+          "description": "ISO 4217 currency code.",
+          "maxLength": 3
+        }
+      ],
+      "idempotencyKey": {
+        "field": "invoiceId",
+        "description": "Caller-supplied business key for this write; retries with the same key map to one write."
+      },
+      "receipt": {
+        "method": "GET",
+        "path": "/dynamics/invoices/{idempotencyKey}",
+        "statusField": "status",
+        "outputField": "output",
+        "idField": "id",
+        "statusMap": {
+          "completed": [
+            "completed",
+            "approved",
+            "posted",
+            "succeeded"
+          ],
+          "failed": [
+            "failed",
+            "rejected",
+            "cancelled"
+          ],
+          "pending": [
+            "pending",
+            "submitted",
+            "processing",
+            "unknown"
+          ]
+        }
+      }
+    },
+    {
+      "name": "dynamics.invoice.list",
+      "description": "List invoices (contract skeleton).",
+      "operation": "list",
+      "readOnly": true,
+      "write": false,
+      "method": "GET",
+      "path": "/dynamics/invoices",
+      "input": [
+        {
+          "name": "status",
+          "type": "string",
+          "required": false,
+          "description": "Optional status filter.",
+          "maxLength": 32
+        }
+      ],
+      "notes": [
+        "Read-only list/filter call; no receipt or approval required."
+      ]
+    }
+  ],
+  "notes": [
+    "Contract skeleton with typical mapping only; not verified against a real Microsoft Dynamics 365 tenant/API. Adapt paths, auth, fields, statuses and receipt lookup to your vendor API version.",
+    "Dynamics Web API paths, auth and change tracking are not verified here."
+  ]
+}

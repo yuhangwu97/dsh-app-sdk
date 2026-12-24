@@ -6,7 +6,7 @@
     "tag": "latest",
     "registry": "https://registry.npmjs.org/"
   },
-  "description": "Framework-agnostic write guardrail kernel, MCP approval proxy and structural adapters for Vercel AI SDK, Mastra, LangGraph and Dify: approve before write, business-key idempotency, receipt CAS, reconcile without resubmit, and PII-free audit.",
+  "description": "Framework-agnostic write guardrail kernel, MCP approval proxy, HTTP/OpenAPI sidecar gateway, Write-Safe conformance suite and adapters for Vercel AI SDK, Mastra, LangGraph and Dify: approve before write, business-key idempotency, receipt CAS, reconcile without resubmit, PII-free audit and offline conformance checks.",
   "type": "module",
   "license": "MIT",
   "repository": {
@@ -22,6 +22,14 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./http": {
+      "types": "./dist/http.d.ts",
+      "import": "./dist/http.js"
+    },
+    "./conformance": {
+      "types": "./dist/conformance.d.ts",
+      "import": "./dist/conformance.js"
+    },
     "./mcp": {
       "types": "./dist/mcp.d.ts",
       "import": "./dist/mcp.js"
@@ -35,7 +43,8 @@
   "files": [
     "dist",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "openapi.json"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json"

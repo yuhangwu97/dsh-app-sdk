@@ -1,0 +1,214 @@
+{
+  "id": "kingdee",
+  "name": "金蝶 Kingdee",
+  "system": "金蝶云星空 (Kingdee)",
+  "version": "0.1.0",
+  "status": "contract-skeleton",
+  "verified": false,
+  "description": "Purchase order and payment creation mapping for 金蝶 (contract skeleton).",
+  "risk": {
+    "level": "high",
+    "reasons": [
+      "Financial procurement/payment write",
+      "Dual-control candidate"
+    ]
+  },
+  "approval": {
+    "mode": "always",
+    "reviewerRoles": [
+      "manager",
+      "finance"
+    ],
+    "chain": [
+      "manager",
+      "finance"
+    ],
+    "dualControl": true,
+    "thresholds": [
+      {
+        "field": "amountCents",
+        "operator": ">",
+        "amount": 500000,
+        "reviewerRoles": [
+          "manager",
+          "finance"
+        ],
+        "dualControl": true
+      }
+    ],
+    "notes": "Always require approval for writes in the kernel; dual control and finance escalation are host-chain requirements."
+  },
+  "sandbox": {
+    "supported": true,
+    "basePath": "/kingdee",
+    "lostReply": true,
+    "notes": "Exercised against examples/guardrails/mock-erp.mjs only; no real vendor endpoint is called."
+  },
+  "tools": [
+    {
+      "name": "kingdee.purchaseOrder.create",
+      "description": "Create a purchase order (contract skeleton).",
+      "operation": "create",
+      "readOnly": false,
+      "write": true,
+      "method": "POST",
+      "path": "/kingdee/purchase-orders",
+      "input": [
+        {
+          "name": "billNo",
+          "type": "string",
+          "required": true,
+          "description": "Caller business key mapped to the Kingdee purchase order bill number.",
+          "maxLength": 128
+        },
+        {
+          "name": "supplierId",
+          "type": "string",
+          "required": true,
+          "description": "Supplier identifier.",
+          "maxLength": 128
+        },
+        {
+          "name": "amountCents",
+          "type": "integer",
+          "required": true,
+          "description": "Order amount in cents.",
+          "min": 1,
+          "max": 1000000000000
+        },
+        {
+          "name": "currency",
+          "type": "string",
+          "required": true,
+          "description": "ISO 4217 currency code.",
+          "maxLength": 3
+        }
+      ],
+      "idempotencyKey": {
+        "field": "billNo",
+        "description": "Caller-supplied business key for this write; retries with the same key map to one write."
+      },
+      "receipt": {
+        "method": "GET",
+        "path": "/kingdee/purchase-orders/{idempotencyKey}",
+        "statusField": "status",
+        "outputField": "output",
+        "idField": "id",
+        "statusMap": {
+          "completed": [
+            "completed",
+            "approved",
+            "posted",
+            "succeeded"
+          ],
+          "failed": [
+            "failed",
+            "rejected",
+            "cancelled"
+          ],
+          "pending": [
+            "pending",
+            "submitted",
+            "processing",
+            "unknown"
+          ]
+        }
+      }
+    },
+    {
+      "name": "kingdee.payment.create",
+      "description": "Create a payment bill (contract skeleton).",
+      "operation": "create",
+      "readOnly": false,
+      "write": true,
+      "method": "POST",
+      "path": "/kingdee/payments",
+      "input": [
+        {
+          "name": "paymentNo",
+          "type": "string",
+          "required": true,
+          "description": "Caller business key mapped to the Kingdee payment bill number.",
+          "maxLength": 128
+        },
+        {
+          "name": "supplierId",
+          "type": "string",
+          "required": true,
+          "description": "Supplier identifier.",
+          "maxLength": 128
+        },
+        {
+          "name": "amountCents",
+          "type": "integer",
+          "required": true,
+          "description": "Payment amount in cents.",
+          "min": 1,
+          "max": 1000000000000
+        },
+        {
+          "name": "currency",
+          "type": "string",
+          "required": true,
+          "description": "ISO 4217 currency code.",
+          "maxLength": 3
+        }
+      ],
+      "idempotencyKey": {
+        "field": "paymentNo",
+        "description": "Caller-supplied business key for this write; retries with the same key map to one write."
+      },
+      "receipt": {
+        "method": "GET",
+        "path": "/kingdee/payments/{idempotencyKey}",
+        "statusField": "status",
+        "outputField": "output",
+        "idField": "id",
+        "statusMap": {
+          "completed": [
+            "completed",
+            "approved",
+            "posted",
+            "succeeded"
+          ],
+          "failed": [
+            "failed",
+            "rejected",
+            "cancelled"
+          ],
+          "pending": [
+            "pending",
+            "submitted",
+            "processing",
+            "unknown"
+          ]
+        }
+      }
+    },
+    {
+      "name": "kingdee.purchaseOrder.list",
+      "description": "List purchase orders (contract skeleton).",
+      "operation": "list",
+      "readOnly": true,
+      "write": false,
+      "method": "GET",
+      "path": "/kingdee/purchase-orders",
+      "input": [
+        {
+          "name": "status",
+          "type": "string",
+          "required": false,
+          "description": "Optional status filter.",
+          "maxLength": 32
+        }
+      ],
+      "notes": [
+        "Read-only list/filter call; no receipt or approval required."
+      ]
+    }
+  ],
+  "notes": [
+    "Contract skeleton with typical mapping only; not verified against a real 金蝶 Kingdee tenant/API. Adapt paths, auth, fields, statuses and receipt lookup to your vendor API version.",
+    "金蝶 API paths, auth and bill number/receipt semantics are not verified here."
+  ]
+}

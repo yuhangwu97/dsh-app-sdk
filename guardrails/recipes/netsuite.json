@@ -1,0 +1,228 @@
+{
+  "id": "netsuite",
+  "name": "Oracle NetSuite",
+  "system": "Oracle NetSuite",
+  "version": "0.1.0",
+  "status": "contract-skeleton",
+  "verified": false,
+  "description": "Purchase order and vendor bill creation mapping for Oracle NetSuite (contract skeleton).",
+  "risk": {
+    "level": "high",
+    "reasons": [
+      "Financial procurement/payables write",
+      "External idempotency mapping required"
+    ]
+  },
+  "approval": {
+    "mode": "always",
+    "reviewerRoles": [
+      "manager",
+      "finance"
+    ],
+    "chain": [
+      "manager",
+      "finance"
+    ],
+    "dualControl": false,
+    "thresholds": [
+      {
+        "field": "amountCents",
+        "operator": ">",
+        "amount": 1000000,
+        "reviewerRoles": [
+          "manager",
+          "finance"
+        ],
+        "dualControl": true
+      }
+    ],
+    "notes": "Always require approval for writes in the kernel; high-value escalation metadata is for the host chain."
+  },
+  "sandbox": {
+    "supported": true,
+    "basePath": "/netsuite",
+    "lostReply": true,
+    "notes": "Exercised against examples/guardrails/mock-erp.mjs only; no real vendor endpoint is called."
+  },
+  "tools": [
+    {
+      "name": "netsuite.purchaseOrder.create",
+      "description": "Create a purchase order (contract skeleton).",
+      "operation": "create",
+      "readOnly": false,
+      "write": true,
+      "method": "POST",
+      "path": "/netsuite/purchase-orders",
+      "input": [
+        {
+          "name": "purchaseOrderId",
+          "type": "string",
+          "required": true,
+          "description": "Caller business key mapped to the NetSuite PO external id.",
+          "maxLength": 128
+        },
+        {
+          "name": "vendorId",
+          "type": "string",
+          "required": true,
+          "description": "Vendor identifier.",
+          "maxLength": 128
+        },
+        {
+          "name": "amountCents",
+          "type": "integer",
+          "required": true,
+          "description": "Order amount in cents.",
+          "min": 1,
+          "max": 1000000000000
+        },
+        {
+          "name": "currency",
+          "type": "string",
+          "required": true,
+          "description": "ISO 4217 currency code.",
+          "maxLength": 3
+        },
+        {
+          "name": "memo",
+          "type": "string",
+          "required": false,
+          "description": "Optional memo.",
+          "maxLength": 512
+        }
+      ],
+      "idempotencyKey": {
+        "field": "purchaseOrderId",
+        "description": "Caller-supplied business key for this write; retries with the same key map to one write."
+      },
+      "receipt": {
+        "method": "GET",
+        "path": "/netsuite/purchase-orders/{idempotencyKey}",
+        "statusField": "status",
+        "outputField": "output",
+        "idField": "id",
+        "statusMap": {
+          "completed": [
+            "completed",
+            "approved",
+            "posted",
+            "succeeded"
+          ],
+          "failed": [
+            "failed",
+            "rejected",
+            "cancelled"
+          ],
+          "pending": [
+            "pending",
+            "submitted",
+            "processing",
+            "unknown"
+          ]
+        }
+      }
+    },
+    {
+      "name": "netsuite.vendorBill.create",
+      "description": "Create a vendor bill (contract skeleton).",
+      "operation": "create",
+      "readOnly": false,
+      "write": true,
+      "method": "POST",
+      "path": "/netsuite/vendor-bills",
+      "input": [
+        {
+          "name": "vendorBillId",
+          "type": "string",
+          "required": true,
+          "description": "Caller business key mapped to the vendor bill external id.",
+          "maxLength": 128
+        },
+        {
+          "name": "vendorId",
+          "type": "string",
+          "required": true,
+          "description": "Vendor identifier.",
+          "maxLength": 128
+        },
+        {
+          "name": "amountCents",
+          "type": "integer",
+          "required": true,
+          "description": "Bill amount in cents.",
+          "min": 1,
+          "max": 1000000000000
+        },
+        {
+          "name": "currency",
+          "type": "string",
+          "required": true,
+          "description": "ISO 4217 currency code.",
+          "maxLength": 3
+        },
+        {
+          "name": "invoiceRef",
+          "type": "string",
+          "required": false,
+          "description": "Optional vendor invoice reference.",
+          "maxLength": 128
+        }
+      ],
+      "idempotencyKey": {
+        "field": "vendorBillId",
+        "description": "Caller-supplied business key for this write; retries with the same key map to one write."
+      },
+      "receipt": {
+        "method": "GET",
+        "path": "/netsuite/vendor-bills/{idempotencyKey}",
+        "statusField": "status",
+        "outputField": "output",
+        "idField": "id",
+        "statusMap": {
+          "completed": [
+            "completed",
+            "approved",
+            "posted",
+            "succeeded"
+          ],
+          "failed": [
+            "failed",
+            "rejected",
+            "cancelled"
+          ],
+          "pending": [
+            "pending",
+            "submitted",
+            "processing",
+            "unknown"
+          ]
+        }
+      }
+    },
+    {
+      "name": "netsuite.vendorBill.list",
+      "description": "List vendor bills (contract skeleton).",
+      "operation": "list",
+      "readOnly": true,
+      "write": false,
+      "method": "GET",
+      "path": "/netsuite/vendor-bills",
+      "input": [
+        {
+          "name": "status",
+          "type": "string",
+          "required": false,
+          "description": "Optional status filter.",
+          "maxLength": 32
+        }
+      ],
+      "notes": [
+        "Read-only list/filter call; no receipt or approval required."
+      ]
+    }
+  ],
+  "notes": [
+    "Contract skeleton with typical mapping only; not verified against a real Oracle NetSuite tenant/API. Adapt paths, auth, fields, statuses and receipt lookup to your vendor API version.",
+    "NetSuite external id semantics and REST/SuiteTalk paths are not verified here."
+  ]
+}

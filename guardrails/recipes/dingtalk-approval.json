@@ -1,0 +1,186 @@
+{
+  "id": "dingtalk-approval",
+  "name": "钉钉审批 DingTalk Approval",
+  "system": "钉钉审批 (DingTalk)",
+  "version": "0.1.0",
+  "status": "contract-skeleton",
+  "verified": false,
+  "description": "Approval instance create/cancel mapping for 钉钉审批 (DingTalk) (contract skeleton).",
+  "risk": {
+    "level": "medium",
+    "reasons": [
+      "External approval instance write",
+      "Target system is itself an approval workflow"
+    ]
+  },
+  "approval": {
+    "mode": "always",
+    "reviewerRoles": [
+      "manager"
+    ],
+    "chain": [
+      "manager"
+    ],
+    "dualControl": false,
+    "thresholds": [],
+    "notes": "The target system is an approval workflow; the kernel gate here approves creating or cancelling the instance. No amount threshold is enforced by the kernel."
+  },
+  "sandbox": {
+    "supported": true,
+    "basePath": "/dingtalk-approval",
+    "lostReply": true,
+    "notes": "Exercised against examples/guardrails/mock-erp.mjs only; no real vendor endpoint is called."
+  },
+  "tools": [
+    {
+      "name": "dingtalk.approval.create",
+      "description": "Create an approval instance (contract skeleton).",
+      "operation": "create",
+      "readOnly": false,
+      "write": true,
+      "method": "POST",
+      "path": "/dingtalk-approval/approvals",
+      "input": [
+        {
+          "name": "requestId",
+          "type": "string",
+          "required": true,
+          "description": "Caller business key mapped to the approval request/instance id.",
+          "maxLength": 128
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "Approval title.",
+          "maxLength": 128
+        },
+        {
+          "name": "amountCents",
+          "type": "integer",
+          "required": true,
+          "description": "Requested amount in cents.",
+          "min": 1,
+          "max": 1000000000000
+        },
+        {
+          "name": "approverRole",
+          "type": "string",
+          "required": false,
+          "description": "Requested approver role or group label.",
+          "maxLength": 64
+        }
+      ],
+      "idempotencyKey": {
+        "field": "requestId",
+        "description": "Caller-supplied business key for this write; retries with the same key map to one write."
+      },
+      "receipt": {
+        "method": "GET",
+        "path": "/dingtalk-approval/approvals/{idempotencyKey}",
+        "statusField": "status",
+        "outputField": "output",
+        "idField": "id",
+        "statusMap": {
+          "completed": [
+            "completed",
+            "approved",
+            "posted",
+            "succeeded"
+          ],
+          "failed": [
+            "failed",
+            "rejected",
+            "cancelled"
+          ],
+          "pending": [
+            "pending",
+            "submitted",
+            "processing",
+            "unknown"
+          ]
+        }
+      }
+    },
+    {
+      "name": "dingtalk.approval.cancel",
+      "description": "Cancel an approval instance (contract skeleton).",
+      "operation": "cancel",
+      "readOnly": false,
+      "write": true,
+      "method": "POST",
+      "path": "/dingtalk-approval/approvals/{idempotencyKey}/cancel",
+      "input": [
+        {
+          "name": "requestId",
+          "type": "string",
+          "required": true,
+          "description": "Business key of the approval instance to cancel.",
+          "maxLength": 128
+        },
+        {
+          "name": "reason",
+          "type": "string",
+          "required": false,
+          "description": "Optional cancellation reason.",
+          "maxLength": 256
+        }
+      ],
+      "idempotencyKey": {
+        "field": "requestId",
+        "description": "Caller-supplied business key for this write; retries with the same key map to one write."
+      },
+      "receipt": {
+        "method": "GET",
+        "path": "/dingtalk-approval/approvals/{idempotencyKey}",
+        "statusField": "status",
+        "outputField": "output",
+        "idField": "id",
+        "statusMap": {
+          "completed": [
+            "completed",
+            "approved",
+            "posted",
+            "succeeded"
+          ],
+          "failed": [
+            "failed",
+            "rejected",
+            "cancelled"
+          ],
+          "pending": [
+            "pending",
+            "submitted",
+            "processing",
+            "unknown"
+          ]
+        }
+      }
+    },
+    {
+      "name": "dingtalk.approval.list",
+      "description": "List approval instances (contract skeleton).",
+      "operation": "list",
+      "readOnly": true,
+      "write": false,
+      "method": "GET",
+      "path": "/dingtalk-approval/approvals",
+      "input": [
+        {
+          "name": "status",
+          "type": "string",
+          "required": false,
+          "description": "Optional status filter.",
+          "maxLength": 32
+        }
+      ],
+      "notes": [
+        "Read-only list/filter call; no receipt or approval required."
+      ]
+    }
+  ],
+  "notes": [
+    "Contract skeleton with typical mapping only; not verified against a real 钉钉审批 (DingTalk) tenant/API. Adapt paths, auth, fields, statuses and receipt lookup to your vendor API version.",
+    "The target system approval state is separate from the kernel approval state; map instance status/receipt fields per vendor."
+  ]
+}

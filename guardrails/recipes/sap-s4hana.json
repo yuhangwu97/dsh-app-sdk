@@ -1,0 +1,206 @@
+{
+  "id": "sap-s4hana",
+  "name": "SAP S/4HANA",
+  "system": "SAP S/4HANA",
+  "version": "0.1.0",
+  "status": "contract-skeleton",
+  "verified": false,
+  "description": "Purchase order creation and approval mapping for SAP S/4HANA (contract skeleton).",
+  "risk": {
+    "level": "high",
+    "reasons": [
+      "Financial procurement write",
+      "Approval/dual-control candidate"
+    ]
+  },
+  "approval": {
+    "mode": "always",
+    "reviewerRoles": [
+      "manager",
+      "finance"
+    ],
+    "chain": [
+      "manager",
+      "finance"
+    ],
+    "dualControl": false,
+    "thresholds": [
+      {
+        "field": "amountCents",
+        "operator": ">",
+        "amount": 1000000,
+        "reviewerRoles": [
+          "manager",
+          "finance"
+        ],
+        "dualControl": true
+      }
+    ],
+    "notes": "Always require approval for create/approve in the kernel; the threshold marks high-value dual-control escalation for the host chain."
+  },
+  "sandbox": {
+    "supported": true,
+    "basePath": "/sap-s4hana",
+    "lostReply": true,
+    "notes": "Exercised against examples/guardrails/mock-erp.mjs only; no real vendor endpoint is called."
+  },
+  "tools": [
+    {
+      "name": "sap.purchaseOrder.create",
+      "description": "Create a purchase order (contract skeleton).",
+      "operation": "create",
+      "readOnly": false,
+      "write": true,
+      "method": "POST",
+      "path": "/sap-s4hana/purchase-orders",
+      "input": [
+        {
+          "name": "purchaseOrderId",
+          "type": "string",
+          "required": true,
+          "description": "Caller business key mapped to the PO reference/idempotency key.",
+          "maxLength": 128
+        },
+        {
+          "name": "vendorId",
+          "type": "string",
+          "required": true,
+          "description": "Vendor identifier.",
+          "maxLength": 128
+        },
+        {
+          "name": "amountCents",
+          "type": "integer",
+          "required": true,
+          "description": "Order amount in cents.",
+          "min": 1,
+          "max": 1000000000000
+        },
+        {
+          "name": "currency",
+          "type": "string",
+          "required": true,
+          "description": "ISO 4217 currency code.",
+          "maxLength": 3
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "required": false,
+          "description": "Optional order description.",
+          "maxLength": 512
+        }
+      ],
+      "idempotencyKey": {
+        "field": "purchaseOrderId",
+        "description": "Caller-supplied business key for this write; retries with the same key map to one write."
+      },
+      "receipt": {
+        "method": "GET",
+        "path": "/sap-s4hana/purchase-orders/{idempotencyKey}",
+        "statusField": "status",
+        "outputField": "output",
+        "idField": "id",
+        "statusMap": {
+          "completed": [
+            "completed",
+            "approved",
+            "posted",
+            "succeeded"
+          ],
+          "failed": [
+            "failed",
+            "rejected",
+            "cancelled"
+          ],
+          "pending": [
+            "pending",
+            "submitted",
+            "processing",
+            "unknown"
+          ]
+        }
+      }
+    },
+    {
+      "name": "sap.purchaseOrder.approve",
+      "description": "Approve a purchase order (contract skeleton).",
+      "operation": "approve",
+      "readOnly": false,
+      "write": true,
+      "method": "POST",
+      "path": "/sap-s4hana/purchase-orders/{idempotencyKey}/approve",
+      "input": [
+        {
+          "name": "purchaseOrderId",
+          "type": "string",
+          "required": true,
+          "description": "Business key of the purchase order to approve.",
+          "maxLength": 128
+        },
+        {
+          "name": "approvalNote",
+          "type": "string",
+          "required": false,
+          "description": "Optional reviewer note.",
+          "maxLength": 512
+        }
+      ],
+      "idempotencyKey": {
+        "field": "purchaseOrderId",
+        "description": "Caller-supplied business key for this write; retries with the same key map to one write."
+      },
+      "receipt": {
+        "method": "GET",
+        "path": "/sap-s4hana/purchase-orders/{idempotencyKey}",
+        "statusField": "status",
+        "outputField": "output",
+        "idField": "id",
+        "statusMap": {
+          "completed": [
+            "completed",
+            "approved",
+            "posted",
+            "succeeded"
+          ],
+          "failed": [
+            "failed",
+            "rejected",
+            "cancelled"
+          ],
+          "pending": [
+            "pending",
+            "submitted",
+            "processing",
+            "unknown"
+          ]
+        }
+      }
+    },
+    {
+      "name": "sap.purchaseOrder.list",
+      "description": "List purchase orders (contract skeleton).",
+      "operation": "list",
+      "readOnly": true,
+      "write": false,
+      "method": "GET",
+      "path": "/sap-s4hana/purchase-orders",
+      "input": [
+        {
+          "name": "status",
+          "type": "string",
+          "required": false,
+          "description": "Optional status filter.",
+          "maxLength": 32
+        }
+      ],
+      "notes": [
+        "Read-only list/filter call; no receipt or approval required."
+      ]
+    }
+  ],
+  "notes": [
+    "Contract skeleton with typical mapping only; not verified against a real SAP S/4HANA tenant/API. Adapt paths, auth, fields, statuses and receipt lookup to your vendor API version.",
+    "Real SAP OData/API paths, authentication and receipt status fields must be verified per tenant; not done here."
+  ]
+}

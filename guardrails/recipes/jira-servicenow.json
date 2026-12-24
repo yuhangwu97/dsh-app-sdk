@@ -1,0 +1,302 @@
+{
+  "id": "jira-servicenow",
+  "name": "Jira / ServiceNow",
+  "system": "Jira / ServiceNow",
+  "version": "0.1.0",
+  "status": "contract-skeleton",
+  "verified": false,
+  "description": "Change, incident and service request creation mapping for Jira and ServiceNow (contract skeleton).",
+  "risk": {
+    "level": "medium",
+    "reasons": [
+      "Change management/ITSM write",
+      "CAB/approval escalation candidate"
+    ]
+  },
+  "approval": {
+    "mode": "always",
+    "reviewerRoles": [
+      "manager"
+    ],
+    "chain": [
+      "manager"
+    ],
+    "dualControl": false,
+    "thresholds": [],
+    "notes": "Always require approval for writes in the kernel; CAB/change-approval chain is a host-chain requirement."
+  },
+  "sandbox": {
+    "supported": true,
+    "basePath": "/jira-servicenow",
+    "lostReply": true,
+    "notes": "Exercised against examples/guardrails/mock-erp.mjs only; no real vendor endpoint is called."
+  },
+  "tools": [
+    {
+      "name": "jira.change.create",
+      "description": "Create a Jira change issue (contract skeleton).",
+      "operation": "create",
+      "readOnly": false,
+      "write": true,
+      "method": "POST",
+      "path": "/jira-servicenow/jira-changes",
+      "input": [
+        {
+          "name": "changeId",
+          "type": "string",
+          "required": true,
+          "description": "Caller business key mapped to the Jira change issue key/idempotency key.",
+          "maxLength": 128
+        },
+        {
+          "name": "summary",
+          "type": "string",
+          "required": true,
+          "description": "Change summary.",
+          "maxLength": 256
+        },
+        {
+          "name": "impact",
+          "type": "string",
+          "required": false,
+          "description": "Optional impact note.",
+          "maxLength": 512
+        }
+      ],
+      "idempotencyKey": {
+        "field": "changeId",
+        "description": "Caller-supplied business key for this write; retries with the same key map to one write."
+      },
+      "receipt": {
+        "method": "GET",
+        "path": "/jira-servicenow/jira-changes/{idempotencyKey}",
+        "statusField": "status",
+        "outputField": "output",
+        "idField": "id",
+        "statusMap": {
+          "completed": [
+            "completed",
+            "approved",
+            "posted",
+            "succeeded"
+          ],
+          "failed": [
+            "failed",
+            "rejected",
+            "cancelled"
+          ],
+          "pending": [
+            "pending",
+            "submitted",
+            "processing",
+            "unknown"
+          ]
+        }
+      }
+    },
+    {
+      "name": "servicenow.change.create",
+      "description": "Create a ServiceNow change request (contract skeleton).",
+      "operation": "create",
+      "readOnly": false,
+      "write": true,
+      "method": "POST",
+      "path": "/jira-servicenow/servicenow-changes",
+      "input": [
+        {
+          "name": "changeId",
+          "type": "string",
+          "required": true,
+          "description": "Caller business key mapped to the ServiceNow change idempotency key.",
+          "maxLength": 128
+        },
+        {
+          "name": "summary",
+          "type": "string",
+          "required": true,
+          "description": "Change summary.",
+          "maxLength": 256
+        },
+        {
+          "name": "impact",
+          "type": "string",
+          "required": false,
+          "description": "Optional impact note.",
+          "maxLength": 512
+        }
+      ],
+      "idempotencyKey": {
+        "field": "changeId",
+        "description": "Caller-supplied business key for this write; retries with the same key map to one write."
+      },
+      "receipt": {
+        "method": "GET",
+        "path": "/jira-servicenow/servicenow-changes/{idempotencyKey}",
+        "statusField": "status",
+        "outputField": "output",
+        "idField": "id",
+        "statusMap": {
+          "completed": [
+            "completed",
+            "approved",
+            "posted",
+            "succeeded"
+          ],
+          "failed": [
+            "failed",
+            "rejected",
+            "cancelled"
+          ],
+          "pending": [
+            "pending",
+            "submitted",
+            "processing",
+            "unknown"
+          ]
+        }
+      }
+    },
+    {
+      "name": "servicenow.incident.create",
+      "description": "Create a ServiceNow incident (contract skeleton).",
+      "operation": "create",
+      "readOnly": false,
+      "write": true,
+      "method": "POST",
+      "path": "/jira-servicenow/servicenow-incidents",
+      "input": [
+        {
+          "name": "incidentId",
+          "type": "string",
+          "required": true,
+          "description": "Caller business key mapped to the ServiceNow incident idempotency key.",
+          "maxLength": 128
+        },
+        {
+          "name": "summary",
+          "type": "string",
+          "required": true,
+          "description": "Incident summary.",
+          "maxLength": 256
+        },
+        {
+          "name": "severity",
+          "type": "string",
+          "required": false,
+          "description": "Optional severity label.",
+          "maxLength": 32
+        }
+      ],
+      "idempotencyKey": {
+        "field": "incidentId",
+        "description": "Caller-supplied business key for this write; retries with the same key map to one write."
+      },
+      "receipt": {
+        "method": "GET",
+        "path": "/jira-servicenow/servicenow-incidents/{idempotencyKey}",
+        "statusField": "status",
+        "outputField": "output",
+        "idField": "id",
+        "statusMap": {
+          "completed": [
+            "completed",
+            "approved",
+            "posted",
+            "succeeded"
+          ],
+          "failed": [
+            "failed",
+            "rejected",
+            "cancelled"
+          ],
+          "pending": [
+            "pending",
+            "submitted",
+            "processing",
+            "unknown"
+          ]
+        }
+      }
+    },
+    {
+      "name": "servicenow.request.create",
+      "description": "Create a ServiceNow service request (contract skeleton).",
+      "operation": "create",
+      "readOnly": false,
+      "write": true,
+      "method": "POST",
+      "path": "/jira-servicenow/servicenow-requests",
+      "input": [
+        {
+          "name": "requestId",
+          "type": "string",
+          "required": true,
+          "description": "Caller business key mapped to the ServiceNow request idempotency key.",
+          "maxLength": 128
+        },
+        {
+          "name": "summary",
+          "type": "string",
+          "required": true,
+          "description": "Request summary.",
+          "maxLength": 256
+        }
+      ],
+      "idempotencyKey": {
+        "field": "requestId",
+        "description": "Caller-supplied business key for this write; retries with the same key map to one write."
+      },
+      "receipt": {
+        "method": "GET",
+        "path": "/jira-servicenow/servicenow-requests/{idempotencyKey}",
+        "statusField": "status",
+        "outputField": "output",
+        "idField": "id",
+        "statusMap": {
+          "completed": [
+            "completed",
+            "approved",
+            "posted",
+            "succeeded"
+          ],
+          "failed": [
+            "failed",
+            "rejected",
+            "cancelled"
+          ],
+          "pending": [
+            "pending",
+            "submitted",
+            "processing",
+            "unknown"
+          ]
+        }
+      }
+    },
+    {
+      "name": "servicenow.request.list",
+      "description": "List ServiceNow service requests (contract skeleton).",
+      "operation": "list",
+      "readOnly": true,
+      "write": false,
+      "method": "GET",
+      "path": "/jira-servicenow/servicenow-requests",
+      "input": [
+        {
+          "name": "status",
+          "type": "string",
+          "required": false,
+          "description": "Optional status filter.",
+          "maxLength": 32
+        }
+      ],
+      "notes": [
+        "Read-only list/filter call; no receipt or approval required."
+      ]
+    }
+  ],
+  "notes": [
+    "Contract skeleton with typical mapping only; not verified against a real Jira / ServiceNow tenant/API. Adapt paths, auth, fields, statuses and receipt lookup to your vendor API version.",
+    "Change/incident/request fields, transitions and approval semantics differ per vendor and project; not verified here."
+  ]
+}
