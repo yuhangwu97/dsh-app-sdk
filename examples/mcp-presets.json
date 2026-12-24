@@ -8,7 +8,7 @@
     "enginesDsh": null,
     "dsh03": "unknown",
     "checkedAt": "2026-12-23",
-    "pin": "unverified",
+    "pin": "verified",
     "category": "vision",
     "capability": "Vision for text-only models: image understanding via a DSH bundle.",
     "kind": "plugin-preset",
@@ -16,7 +16,13 @@
     "install": "Review the package, pin a reviewed version, then install through the DSH plugin manager or `dsh plugin --profile web add @liustack/modlens`; not installed by the SDK.",
     "usage": "Use the plugin's image-understanding entry points to feed images to text-only models; verify DSH 0.3 compatibility before enabling.",
     "trust": "Unverified community preset: review source, version/commit, engines.dsh/DSH 0.3 compatibility and requested permissions before install; not enabled by default and not adopted as an SDK app-runtime preset.",
-    "notes": "npm metadata check 2026-12-23: published 3.28.1; no engines.dsh declared, so DSH 0.3 declared compatibility is unknown. Metadata only; pin remains unverified and not plugin-kit or DSH runtime verification."
+    "notes": "npm metadata check 2026-12-23: published 3.28.1; no engines.dsh declared, so DSH 0.3 declared compatibility is unknown. Install verification 2026-12-24: isolated temp install and DSH 0.3.0-rc.4 probe succeeded; observed 1 tool (modlens_read_image). Pin verified for this isolated check only (not plugin-kit matrix, global DSH compatibility or app-runtime adoption).",
+    "installVerification": {
+      "status": "verified",
+      "method": "npm pack inspection + isolated plugins install --trust + DSH probe",
+      "checkedAt": "2026-12-24",
+      "detail": "Isolated install/probe succeeded under DSH 0.3.0-rc.4; observed 1 tool (modlens_read_image)."
+    }
   },
   {
     "id": "dsh-vision-router",
@@ -35,7 +41,13 @@
     "install": "Review the package, pin a reviewed version, then install through the DSH plugin manager or `dsh plugin --profile web add dsh-vision-router`; not installed by the SDK.",
     "usage": "Route image turns to configured vision providers with fallbacks and cached descriptions; verify provider configuration and DSH 0.3 compatibility before enabling.",
     "trust": "Unverified community preset: review source, version/commit, engines.dsh/DSH 0.3 compatibility, provider credentials and permissions before install; not enabled by default and not adopted as an SDK app-runtime preset.",
-    "notes": "npm metadata check 2026-12-23: published 3.7.0; engines.dsh \">=0.2.1-rc.5 <0.3.1-0\" admits 0.3.0-rc.4 with semver includePrerelease (declared-compatible). Metadata only; pin remains unverified and not plugin-kit or DSH runtime verification."
+    "notes": "npm metadata check 2026-12-23: published 3.7.0; engines.dsh \">=0.2.1-rc.5 <0.3.1-0\" admits 0.3.0-rc.4 with semver includePrerelease (declared-compatible). Install verification 2026-12-24: isolated temp install/probe failed (PLUGIN_CAPABILITY_MISSING); pin remains unverified.",
+    "installVerification": {
+      "status": "failed",
+      "method": "npm pack inspection + isolated plugins install --trust + DSH probe",
+      "checkedAt": "2026-12-24",
+      "detail": "Isolated install succeeded but the DSH probe observed no tools or context marker (PLUGIN_CAPABILITY_MISSING); bundle includes a DSH Web client half."
+    }
   },
   {
     "id": "dsh-vision-toolkit",
@@ -54,7 +66,13 @@
     "install": "Review the package, pin a reviewed version, then install through the DSH plugin manager or `dsh plugin --profile web add @anionex/dsh-vision-toolkit`; not installed by the SDK.",
     "usage": "Use the toolkit's image Q&A/OCR/UI-restoration tools with text-only models; verify DSH 0.3 compatibility and vision backends before enabling.",
     "trust": "Unverified community preset: review source, version/commit, engines.dsh/DSH 0.3 compatibility and image/provider permissions before install; not enabled by default and not adopted as an SDK app-runtime preset.",
-    "notes": "npm metadata check 2026-12-23: published 0.1.56; no engines.dsh declared, so DSH 0.3 declared compatibility is unknown. Metadata only; pin remains unverified and not plugin-kit or DSH runtime verification."
+    "notes": "npm metadata check 2026-12-23: published 0.1.56; no engines.dsh declared, so DSH 0.3 declared compatibility is unknown. Install verification 2026-12-24: isolated temp install/probe failed (PLUGIN_CAPABILITY_MISSING); pin remains unverified.",
+    "installVerification": {
+      "status": "failed",
+      "method": "npm pack inspection + isolated plugins install --trust + DSH probe",
+      "checkedAt": "2026-12-24",
+      "detail": "Isolated install succeeded but the DSH probe observed no tools or context marker (PLUGIN_CAPABILITY_MISSING); bundle declares DSH 0.3 compatibility metadata and ships SKILL.md."
+    }
   },
   {
     "id": "archify-dsh",
@@ -73,7 +91,13 @@
     "install": "Review the package, pin a reviewed version, then install through the DSH plugin manager or `dsh plugin --profile web add @tt-a1i/archify-dsh`; not installed by the SDK.",
     "usage": "Invoke the bundled architecture-diagram skill from a DSH session; verify DSH 0.3 compatibility and any rendering tools before enabling.",
     "trust": "Unverified community preset: review source, version/commit, engines.dsh/DSH 0.3 compatibility and rendering permissions before install; not enabled by default and not adopted as an SDK app-runtime preset.",
-    "notes": "npm metadata check 2026-12-23: published 1.2.0; no engines.dsh declared, so DSH 0.3 declared compatibility is unknown. Metadata only; pin remains unverified and not plugin-kit or DSH runtime verification."
+    "notes": "npm metadata check 2026-12-23: published 1.2.0; no engines.dsh declared, so DSH 0.3 declared compatibility is unknown. Install verification 2026-12-24: isolated temp install/probe failed (PLUGIN_CAPABILITY_MISSING); pin remains unverified.",
+    "installVerification": {
+      "status": "failed",
+      "method": "npm pack inspection + isolated plugins install --trust + DSH probe",
+      "checkedAt": "2026-12-24",
+      "detail": "Isolated install succeeded but the DSH probe observed no tools or context marker (PLUGIN_CAPABILITY_MISSING); skill bundle ships skills/archify/SKILL.md but no sdk-minimal tool/context registration."
+    }
   },
   {
     "id": "browser-skill-dsh-plugin",
@@ -92,7 +116,13 @@
     "install": "Review the package, pin a reviewed version, then install through the DSH plugin manager or `dsh plugin --profile web add @wxg-prc-cpg/browser-skill-dsh-plugin`; not installed by the SDK.",
     "usage": "Drive browser automation through the plugin's browser_* tools; verify DSH 0.3 compatibility, browser runtime and site permissions before enabling.",
     "trust": "Unverified community preset: review source, version/commit, engines.dsh/DSH 0.3 compatibility and browser/session permissions before install; not enabled by default and not adopted as an SDK app-runtime preset.",
-    "notes": "npm metadata check 2026-12-23: published 0.7.1; no engines.dsh declared, so DSH 0.3 declared compatibility is unknown. Metadata only; pin remains unverified and not plugin-kit or DSH runtime verification."
+    "notes": "npm metadata check 2026-12-23: published 0.7.1; no engines.dsh declared, so DSH 0.3 declared compatibility is unknown. Install verification 2026-12-24: isolated temp install/probe failed (PLUGIN_CAPABILITY_MISSING); pin remains unverified.",
+    "installVerification": {
+      "status": "failed",
+      "method": "npm pack inspection + isolated plugins install --trust + DSH probe",
+      "checkedAt": "2026-12-24",
+      "detail": "Isolated install succeeded but the DSH probe observed no tools or context marker (PLUGIN_CAPABILITY_MISSING); package includes skill/SKILL.md."
+    }
   },
   {
     "id": "dsh-windows-mcp",
@@ -111,7 +141,13 @@
     "install": "Review the MCP server and its launch command, then configure it with `dsh-app add mcp <command [args...]>` or the client MCP settings; not installed or verified by the SDK.",
     "usage": "Expose reviewed Windows desktop tools through MCP with least-privilege access; verify DSH 0.3 compatibility and OS permissions before enabling.",
     "trust": "Unverified community preset: review server source, pin/version, OS/desktop permissions and DSH 0.3 compatibility before install; not enabled by default and not adopted as an SDK app-runtime preset.",
-    "notes": "npm metadata check 2026-12-23: published 0.2.24; no engines.dsh declared, so DSH 0.3 declared compatibility is unknown. Metadata only; pin remains unverified and not plugin-kit or DSH runtime verification."
+    "notes": "npm metadata check 2026-12-23: published 0.2.24; no engines.dsh declared, so DSH 0.3 declared compatibility is unknown. Install verification 2026-12-24: package contents inspected and selector dry-run passed; install/probe not executed; pin remains unverified.",
+    "installVerification": {
+      "status": "skipped",
+      "method": "npm pack inspection + plugins install --dry-run",
+      "checkedAt": "2026-12-24",
+      "detail": "Windows desktop automation preset; package contents inspected and selector dry-run passed; plugin install/probe and MCP handshake not executed (no OS/desktop automation)."
+    }
   },
   {
     "id": "dsh-computer-use-win",
@@ -130,7 +166,13 @@
     "install": "Review the package, pin a reviewed version, then install through the DSH plugin manager or `dsh plugin --profile web add dsh-computer-use-win`; not installed by the SDK.",
     "usage": "Use the plugin's Windows computer-use tools with explicit host approval; verify DSH 0.3 compatibility and desktop permissions before enabling.",
     "trust": "Unverified community preset: review source, version/commit, engines.dsh/DSH 0.3 compatibility and desktop control permissions before install; not enabled by default and not adopted as an SDK app-runtime preset.",
-    "notes": "npm metadata check 2026-12-23: published 0.7.2; engines.dsh \">=0.1.0-0\" admits 0.3.0-rc.4 with semver includePrerelease (declared-compatible). Metadata only; pin remains unverified and not plugin-kit or DSH runtime verification."
+    "notes": "npm metadata check 2026-12-23: published 0.7.2; engines.dsh \">=0.1.0-0\" admits 0.3.0-rc.4 with semver includePrerelease (declared-compatible). Install verification 2026-12-24: package contents inspected and selector dry-run passed; install/probe not executed; pin remains unverified.",
+    "installVerification": {
+      "status": "skipped",
+      "method": "npm pack inspection + plugins install --dry-run",
+      "checkedAt": "2026-12-24",
+      "detail": "Windows computer-use preset; package contents inspected and selector dry-run passed; plugin install/probe and OS/desktop automation not executed."
+    }
   },
   {
     "id": "dsh-cua-mcp",
@@ -149,7 +191,13 @@
     "install": "Review the profile bundle and platform requirements, then install through the DSH plugin manager or `dsh plugin --profile web add @deepseek-ai/dsh-cua-mcp`; not installed or verified by the SDK.",
     "usage": "Run computer-use MCP through a DSH profile with explicit host approval; verify DSH 0.3 compatibility, platform support and OS permissions before enabling.",
     "trust": "Unverified in this catalog: review source, exact version pin, engines.dsh/DSH 0.3 compatibility and computer-use permissions before install; not enabled by default and not adopted as an SDK app-runtime preset.",
-    "notes": "npm metadata check 2026-12-23: published 0.2.3-alpha.1; no engines.dsh declared, so DSH 0.3 declared compatibility is unknown. Metadata only; pin remains unverified and not plugin-kit or DSH runtime verification."
+    "notes": "npm metadata check 2026-12-23: published 0.2.3-alpha.1; no engines.dsh declared, so DSH 0.3 declared compatibility is unknown. Install verification 2026-12-24: package contents inspected and selector dry-run passed; install/probe not executed; pin remains unverified.",
+    "installVerification": {
+      "status": "skipped",
+      "method": "npm pack inspection + plugins install --dry-run",
+      "checkedAt": "2026-12-24",
+      "detail": "Computer-use MCP profile bundle; package contents inspected and selector dry-run passed; desktop/OS automation not executed."
+    }
   },
   {
     "id": "next-ai-drawio",
@@ -160,7 +208,7 @@
     "enginesDsh": null,
     "dsh03": "unknown",
     "checkedAt": "2026-12-23",
-    "pin": "unverified",
+    "pin": "verified",
     "category": "artifacts",
     "capability": "AI draws on a live draw.io canvas in the sidebar; hand-editable and versioned.",
     "kind": "plugin-preset",
@@ -168,7 +216,13 @@
     "install": "Review the package, pin a reviewed version, then install through the DSH plugin manager or `dsh plugin --profile web add @next-ai-drawio/dsh`; not installed by the SDK.",
     "usage": "Create and edit draw.io diagrams in the DSH sidebar; verify DSH 0.3 compatibility and rendering/diagram permissions before enabling.",
     "trust": "Unverified community preset: review source, version/commit, engines.dsh/DSH 0.3 compatibility and UI permissions before install; not enabled by default and not adopted as an SDK app-runtime preset.",
-    "notes": "npm metadata check 2026-12-23: published 0.1.1; no engines.dsh declared, so DSH 0.3 declared compatibility is unknown. Metadata only; pin remains unverified and not plugin-kit or DSH runtime verification."
+    "notes": "npm metadata check 2026-12-23: published 0.1.1; no engines.dsh declared, so DSH 0.3 declared compatibility is unknown. Install verification 2026-12-24: isolated temp install and DSH 0.3.0-rc.4 probe succeeded; bundle registered draw.io MCP tools (tools/list only) and launches an unpinned npx MCP server. Pin verified for this isolated check only (not plugin-kit matrix, global DSH compatibility or app-runtime adoption).",
+    "installVerification": {
+      "status": "verified",
+      "method": "npm pack inspection + isolated plugins install --trust + DSH probe",
+      "checkedAt": "2026-12-24",
+      "detail": "Isolated install/probe succeeded under DSH 0.3.0-rc.4; bundle registered draw.io MCP tools (tools/list only) and launches an unpinned npx MCP server."
+    }
   },
   {
     "id": "dsh-genui",
@@ -179,7 +233,7 @@
     "enginesDsh": "^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0",
     "dsh03": "declared-compatible",
     "checkedAt": "2026-12-23",
-    "pin": "unverified",
+    "pin": "verified",
     "category": "artifacts",
     "capability": "Inline interactive UI components in assistant replies via the dsh-ui fence.",
     "kind": "plugin-preset",
@@ -187,7 +241,13 @@
     "install": "Review the package, pin a reviewed version, then install through the DSH plugin manager or `dsh plugin --profile web add @changfenhuang/dsh-genui`; not installed by the SDK.",
     "usage": "Render inline interactive UI components in assistant replies; verify DSH 0.3 compatibility and UI/script permissions before enabling.",
     "trust": "Unverified community preset: review source, version/commit, engines.dsh/DSH 0.3 compatibility and UI permissions before install; not enabled by default and not adopted as an SDK app-runtime preset.",
-    "notes": "npm metadata check 2026-12-23: published 0.21.0; engines.dsh \"^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0\" admits 0.3.0-rc.4 with semver includePrerelease (declared-compatible). Metadata only; pin remains unverified and not plugin-kit or DSH runtime verification."
+    "notes": "npm metadata check 2026-12-23: published 0.21.0; engines.dsh \"^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0\" admits 0.3.0-rc.4 with semver includePrerelease (declared-compatible). Install verification 2026-12-24: isolated temp install and DSH 0.3.0-rc.4 probe succeeded; observed 2 tools (render_ui, validate_dsh_ui). Pin verified for this isolated check only (not plugin-kit matrix, global DSH compatibility or app-runtime adoption).",
+    "installVerification": {
+      "status": "verified",
+      "method": "npm pack inspection + isolated plugins install --trust + DSH probe",
+      "checkedAt": "2026-12-24",
+      "detail": "Isolated install/probe succeeded under DSH 0.3.0-rc.4; observed 2 tools (render_ui, validate_dsh_ui)."
+    }
   },
   {
     "id": "dsh-openpencil",
@@ -206,7 +266,13 @@
     "install": "Review the package, pin a reviewed version, then install through the DSH plugin manager or `dsh plugin --profile web add dsh-openpencil`; not installed by the SDK.",
     "usage": "Use the design/artifact workbench from a DSH session; verify package identity, DSH 0.3 compatibility and UI/file permissions before enabling.",
     "trust": "Unverified community preset: review package/source identity, version/commit, engines.dsh/DSH 0.3 compatibility and permissions before install; not enabled by default and not adopted as an SDK app-runtime preset.",
-    "notes": "npm metadata check 2026-12-23: Package not found on npm at check date; version null and published false, so DSH 0.3 declared compatibility is unknown. Metadata only; pin remains unverified and not plugin-kit or DSH runtime verification."
+    "notes": "npm metadata check 2026-12-23: Package not found on npm at check date; version null and published false, so DSH 0.3 declared compatibility is unknown. Install verification 2026-12-24: not found on npm; no package contents, selector dry-run or install possible; pin remains unverified.",
+    "installVerification": {
+      "status": "not-found",
+      "method": "npm registry metadata + pack lookup",
+      "checkedAt": "2026-12-24",
+      "detail": "Package not found on npm at check date; no package contents, selector dry-run or install possible."
+    }
   },
   {
     "id": "guizang-design",
@@ -225,7 +291,13 @@
     "install": "Review the package, pin a reviewed version, then install through the DSH plugin manager or `dsh plugin --profile web add dsh-guizang-design`; not installed by the SDK.",
     "usage": "Invoke the bundled design skills for decks, cards and typography; verify DSH 0.3 compatibility and any rendering tools before enabling.",
     "trust": "Unverified community preset: review source, version/commit, engines.dsh/DSH 0.3 compatibility and rendering permissions before install; not enabled by default and not adopted as an SDK app-runtime preset.",
-    "notes": "npm metadata check 2026-12-23: published 0.1.4; engines.dsh \">=0.2.1-rc.2 <0.3.0\" admits 0.3.0-rc.4 with semver includePrerelease (declared-compatible). Metadata only; pin remains unverified and not plugin-kit or DSH runtime verification."
+    "notes": "npm metadata check 2026-12-23: published 0.1.4; engines.dsh \">=0.2.1-rc.2 <0.3.0\" admits 0.3.0-rc.4 with semver includePrerelease (declared-compatible). Install verification 2026-12-24: isolated temp install/probe failed (INSTALL_FAILED); pin remains unverified.",
+    "installVerification": {
+      "status": "failed",
+      "method": "npm pack inspection + isolated plugins install --trust + DSH probe",
+      "checkedAt": "2026-12-24",
+      "detail": "Isolated package install failed (INSTALL_FAILED); package inspected (skills present) and selector dry-run passed before the attempt."
+    }
   },
   {
     "id": "workbuddy",
@@ -244,7 +316,13 @@
     "install": "Review the package, pin a reviewed version, then install through the DSH plugin manager or `dsh plugin --profile web add dsh-connect-workbuddy`; not installed by the SDK.",
     "usage": "Route model turns to locally signed-in WorkBuddy models with the plugin's read-only credits overview; verify DSH 0.3 compatibility and local account handling before enabling.",
     "trust": "Unverified community preset: review source, version/commit, engines.dsh/DSH 0.3 compatibility and local account/credential handling before install; not enabled by default and not adopted as an SDK app-runtime preset.",
-    "notes": "npm metadata check 2026-12-23: published 5.43.1; engines.dsh \">=0.1.7-rc.1 <0.4.0-0\" admits 0.3.0-rc.4 with semver includePrerelease (declared-compatible). Metadata only; pin remains unverified and not plugin-kit or DSH runtime verification."
+    "notes": "npm metadata check 2026-12-23: published 5.43.1; engines.dsh \">=0.1.7-rc.1 <0.4.0-0\" admits 0.3.0-rc.4 with semver includePrerelease (declared-compatible). Install verification 2026-12-24: isolated temp install/probe failed (PLUGIN_CAPABILITY_MISSING); pin remains unverified.",
+    "installVerification": {
+      "status": "failed",
+      "method": "npm pack inspection + isolated plugins install --trust + DSH probe",
+      "checkedAt": "2026-12-24",
+      "detail": "Isolated install succeeded but the DSH probe observed no tools or context marker (PLUGIN_CAPABILITY_MISSING); provider bundle registers a model provider rather than sdk-minimal tools."
+    }
   },
   {
     "id": "openrouter",
@@ -263,7 +341,13 @@
     "install": "No plugin package install: configure an OpenRouter route in the SDK model gateway (or DSH model settings) with host-owned credentials; this catalog does not configure or verify providers.",
     "usage": "Use OpenRouter models through an explicit host-owned route; verify model/tool compatibility, pricing and data handling before enabling.",
     "trust": "Unverified provider preset: review model compatibility, credential ownership and data handling before use; not enabled by default and not adopted as an SDK app-runtime preset.",
-    "notes": "No npm package to check: provider/model-gateway configuration preset; version, published and dsh03 are null (checked 2026-12-23). Metadata only; pin remains unverified."
+    "notes": "No npm package to check: provider/model-gateway configuration preset; version, published and dsh03 are null (checked 2026-12-23). Install verification 2026-12-24: not applicable (no npm package); pin remains unverified.",
+    "installVerification": {
+      "status": "not-applicable",
+      "method": "none",
+      "checkedAt": "2026-12-24",
+      "detail": "Provider/model-gateway configuration preset; no npm package to install or probe."
+    }
   },
   {
     "id": "openai-compatible",
@@ -282,7 +366,13 @@
     "install": "No plugin package install: configure an OpenAI-compatible endpoint in the SDK model gateway (or DSH model settings) with host-owned credentials; this catalog does not configure or verify providers.",
     "usage": "Use an audited OpenAI-compatible endpoint through an explicit host-owned route; verify streaming/tool compatibility and data handling before enabling.",
     "trust": "Unverified provider preset: review endpoint ownership, model compatibility, credential handling and data policy before use; not enabled by default and not adopted as an SDK app-runtime preset.",
-    "notes": "No npm package to check: provider/model-gateway configuration preset; version, published and dsh03 are null (checked 2026-12-23). Metadata only; pin remains unverified."
+    "notes": "No npm package to check: provider/model-gateway configuration preset; version, published and dsh03 are null (checked 2026-12-23). Install verification 2026-12-24: not applicable (no npm package); pin remains unverified.",
+    "installVerification": {
+      "status": "not-applicable",
+      "method": "none",
+      "checkedAt": "2026-12-24",
+      "detail": "Provider/model-gateway configuration preset; no npm package to install or probe."
+    }
   },
   {
     "id": "image-gen",
@@ -301,7 +391,13 @@
     "install": "Review the package, pin a reviewed version, then install through the DSH plugin manager or `dsh plugin --profile web add dsh-image-gen`; not installed by the SDK.",
     "usage": "Generate or edit images through the plugin's reviewed provider configuration; verify DSH 0.3 compatibility, provider credentials and content/data policy before enabling.",
     "trust": "Unverified community preset: review source, version/commit, engines.dsh/DSH 0.3 compatibility and image-provider/data permissions before install; not enabled by default and not adopted as an SDK app-runtime preset.",
-    "notes": "npm metadata check 2026-12-23: published 0.14.1; no engines.dsh declared, so DSH 0.3 declared compatibility is unknown. Metadata only; pin remains unverified and not plugin-kit or DSH runtime verification."
+    "notes": "npm metadata check 2026-12-23: published 0.14.1; no engines.dsh declared, so DSH 0.3 declared compatibility is unknown. Install verification 2026-12-24: isolated temp install/probe failed (PLUGIN_CAPABILITY_MISSING); pin remains unverified.",
+    "installVerification": {
+      "status": "failed",
+      "method": "npm pack inspection + isolated plugins install --trust + DSH probe",
+      "checkedAt": "2026-12-24",
+      "detail": "Isolated install succeeded but the DSH probe observed no tools or context marker (PLUGIN_CAPABILITY_MISSING); package ships skills/install-dsh-image-gen/SKILL.md."
+    }
   },
   {
     "id": "dsh-tui",
@@ -320,7 +416,13 @@
     "install": "Review the package and its DSH engine range, pin a reviewed version, then install through the DSH plugin manager or `dsh plugin --profile tui add @deepseek-harness-tui/dsh-tui`; not installed by the SDK.",
     "usage": "Use the terminal client to open DSH sessions; research indicates older DSH 0.2 compatibility only, so verify DSH 0.3 support before enabling.",
     "trust": "Unverified client preset: review source, version/commit, DSH 0.3 compatibility (research shows 0.2-only) and terminal permissions before install; not enabled by default and not adopted as an SDK app-runtime preset.",
-    "notes": "npm metadata check 2026-12-23: published 0.21.3; no engines.dsh declared, so DSH 0.3 declared compatibility is unknown. Metadata only; pin remains unverified and not plugin-kit or DSH runtime verification. Research notes older DSH 0.2-only compatibility; npm metadata declares no engines.dsh."
+    "notes": "npm metadata check 2026-12-23: published 0.21.3; no engines.dsh declared, so DSH 0.3 declared compatibility is unknown. Research notes older DSH 0.2-only compatibility; npm metadata declares no engines.dsh. Install verification 2026-12-24: package contents inspected and selector dry-run passed; install/probe not executed; pin remains unverified.",
+    "installVerification": {
+      "status": "dry-run",
+      "method": "npm pack inspection + plugins install --dry-run",
+      "checkedAt": "2026-12-24",
+      "detail": "Client/TUI package; package contents inspected and selector dry-run passed; not installed and GUI/TUI not started."
+    }
   },
   {
     "id": "dsh-pocket",
@@ -339,7 +441,13 @@
     "install": "Review the package and remote-access model, pin a reviewed version, then install through the DSH plugin manager or `dsh plugin --profile web add dsh-pocket`; not installed by the SDK.",
     "usage": "Reach DSH sessions from a phone through the reviewed client/remote setup; verify DSH 0.3 compatibility, authentication and network exposure before enabling.",
     "trust": "Unverified community preset: review source, version/commit, DSH 0.3 compatibility, authentication and remote-access permissions before install; not enabled by default and not adopted as an SDK app-runtime preset.",
-    "notes": "npm metadata check 2026-12-23: published 2.13.4; no engines.dsh declared, so DSH 0.3 declared compatibility is unknown. Metadata only; pin remains unverified and not plugin-kit or DSH runtime verification."
+    "notes": "npm metadata check 2026-12-23: published 2.13.4; no engines.dsh declared, so DSH 0.3 declared compatibility is unknown. Install verification 2026-12-24: package contents inspected and selector dry-run passed; install/probe not executed; pin remains unverified.",
+    "installVerification": {
+      "status": "dry-run",
+      "method": "npm pack inspection + plugins install --dry-run",
+      "checkedAt": "2026-12-24",
+      "detail": "Client/web-access package; package contents inspected and selector dry-run passed; not installed or started."
+    }
   },
   {
     "id": "dsh-mobile",
@@ -358,7 +466,13 @@
     "install": "Review the package and remote-access model, pin a reviewed version, then install through the DSH plugin manager or `dsh plugin --profile web add dsh-mobile`; not installed by the SDK.",
     "usage": "Access DSH sessions from a mobile client through the reviewed setup; verify DSH 0.3 compatibility, authentication and network exposure before enabling.",
     "trust": "Unverified community preset: review source, version/commit, DSH 0.3 compatibility, authentication and remote-access permissions before install; not enabled by default and not adopted as an SDK app-runtime preset.",
-    "notes": "npm metadata check 2026-12-23: published 0.9.19; no engines.dsh declared, so DSH 0.3 declared compatibility is unknown. Metadata only; pin remains unverified and not plugin-kit or DSH runtime verification."
+    "notes": "npm metadata check 2026-12-23: published 0.9.19; no engines.dsh declared, so DSH 0.3 declared compatibility is unknown. Install verification 2026-12-24: package contents inspected and selector dry-run passed; install/probe not executed; pin remains unverified.",
+    "installVerification": {
+      "status": "dry-run",
+      "method": "npm pack inspection + plugins install --dry-run",
+      "checkedAt": "2026-12-24",
+      "detail": "Client/mobile-access package; package contents inspected and selector dry-run passed; not installed or started."
+    }
   },
   {
     "id": "dsh-zen-remote",
@@ -377,6 +491,12 @@
     "install": "Review the package and remote-access model, pin a reviewed version, then install through the DSH plugin manager or `dsh plugin --profile web add dsh-zen-remote`; not installed by the SDK.",
     "usage": "Reach DSH sessions through the reviewed remote client; verify DSH 0.3 compatibility, authentication and network exposure before enabling.",
     "trust": "Unverified community preset: review source, version/commit, DSH 0.3 compatibility, authentication and remote-access permissions before install; not enabled by default and not adopted as an SDK app-runtime preset.",
-    "notes": "npm metadata check 2026-12-23: published 3.1.7; engines.dsh \">=0.2.1-alpha.2 <0.4.0-0\" admits 0.3.0-rc.4 with semver includePrerelease (declared-compatible). Metadata only; pin remains unverified and not plugin-kit or DSH runtime verification."
+    "notes": "npm metadata check 2026-12-23: published 3.1.7; engines.dsh \">=0.2.1-alpha.2 <0.4.0-0\" admits 0.3.0-rc.4 with semver includePrerelease (declared-compatible). Install verification 2026-12-24: package contents inspected and selector dry-run passed; install/probe not executed; pin remains unverified.",
+    "installVerification": {
+      "status": "dry-run",
+      "method": "npm pack inspection + plugins install --dry-run",
+      "checkedAt": "2026-12-24",
+      "detail": "Client/remote-access package; package contents inspected and selector dry-run passed; not installed or started."
+    }
   }
 ]

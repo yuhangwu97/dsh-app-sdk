@@ -432,7 +432,17 @@ test('MCP presets manifest is an honest unverified docs-only reviewed list', asy
       preset.version === null || (typeof preset.version === 'string' && preset.version.trim()),
       `${preset.id} version metadata`,
     )
-    assert.equal(preset.pin, 'unverified')
+    assert.ok(
+      preset.installVerification && typeof preset.installVerification === 'object',
+      `${preset.id} vendor verification metadata`,
+    )
+    assert.ok(['verified', 'dry-run', 'failed', 'skipped', 'not-found', 'not-applicable'].includes(preset.installVerification.status))
+    assert.equal(preset.installVerification.checkedAt, '2026-12-24')
+    assert.equal(
+      preset.pin,
+      preset.installVerification.status === 'verified' ? 'verified' : 'unverified',
+      `${preset.id} pin matches isolated verification status`,
+    )
     assert.ok(categories.has(preset.category), preset.category)
     assert.ok(typeof preset.capability === 'string' && preset.capability.trim())
     assert.ok(kinds.has(preset.kind), preset.kind)
