@@ -375,12 +375,14 @@ def main(folder, npm_only):
     require(guardrails_package.get('license') == 'MIT', 'Guardrails license must be MIT')
     require((guardrails_root / 'LICENSE').read_bytes() == Path('LICENSE').read_bytes(),
             'Guardrails LICENSE must match the repository LICENSE')
-    require(guardrails_package.get('files') == ['dist', 'README.md', 'LICENSE'],
-            'Guardrails files must be dist, README.md and LICENSE')
+    require(guardrails_package.get('files') == ['dist', 'README.md', 'LICENSE', 'openapi.json'],
+            'Guardrails files must be dist, README.md, LICENSE and openapi.json')
     guardrails_exports = guardrails_package.get('exports', {})
-    require(set(guardrails_exports) == {'.', './mcp', './adapters/*', './package.json'},
+    require(set(guardrails_exports) == {'.', './http', './conformance', './mcp', './adapters/*', './package.json'},
             'Unexpected guardrails exports')
     require(guardrails_exports.get('.') == {'types': './dist/index.d.ts', 'import': './dist/index.js'} and
+            guardrails_exports.get('./http') == {'types': './dist/http.d.ts', 'import': './dist/http.js'} and
+            guardrails_exports.get('./conformance') == {'types': './dist/conformance.d.ts', 'import': './dist/conformance.js'} and
             guardrails_exports.get('./mcp') == {'types': './dist/mcp.d.ts', 'import': './dist/mcp.js'} and
             guardrails_exports.get('./adapters/*') ==
             {'types': './dist/adapters/*.d.ts', 'import': './dist/adapters/*.js'} and
