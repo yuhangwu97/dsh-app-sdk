@@ -1043,6 +1043,51 @@ export default {
   assert.equal(runOnly.output.cases[0].status, 'passed')
 })
 
+test('docs-style aliases work: expect, thresholds.passRate/score and positional run(input)', async () => {
+  const docDef = defineEval({
+    name: 'lookup',
+    cases: [{ name: 'A41', input: 'A41', expect: { text: 'shipped', tools: ['lookup_order'] } }],
+    thresholds: { passRate: 1 },
+  })
+  const docReport = await runEval(docDef, {
+    run: async (input) => ({ text: 'shipped', receipts: ['lookup_order'], input }),
+  })
+  assert.equal(docReport.ok, true)
+  assert.equal(docReport.cases[0].id, 'A41')
+  assert.equal(docReport.cases[0].expected.text, 'shipped')
+  assert.equal(docReport.summary.passed, 1)
+  assert.equal(docReport.thresholds.minPassRate, 1)
+  assert.equal(docReport.cases[0].actual.text, undefined)
+
+  // Positional run(input, context) and context-object run(context) both work.
+  const positional = await runEval(defineEval({
+    name: 'positional',
+    cases: [
+      { id: 'good', input: 'good', expected: { contains: 'yes' } },
+      { id: 'bad', input: 'bad', expected: { contains: 'yes' } },
+      { id: 'ctx', input: 'ctx', expected: { contains: 'yes' } },
+    ],
+    thresholds: { passRate: 0.6, score: 0.6 },
+  }), {
+    run: async (input) => ({ text: input === 'good' || input === 'ctx' ? 'yes' : 'no' }),
+  })
+  assert.equal(positional.ok, true)
+  assert.equal(positional.summary.passRate, 0.666667)
+  const mixed = await runEval(defineEval({
+    name: 'mixed-run-forms',
+    cases: [{ id: 'a', input: 'a', expected: { contains: 'a' }, run: async function (input) { return { text: input } } }],
+    run: async (context) => ({ text: context.input }),
+  }), { run: async (context) => ({ text: context.input }) })
+  assert.equal(mixed.ok, true)
+  // The docs example from docs/eval.md runs as written.
+  const docsExample = await runEval(defineEval({
+    name: 'lookup',
+    cases: [{ name: 'A41', input: 'A41', expect: { text: 'shipped', tools: ['lookup_order'] } }],
+    thresholds: { passRate: 1 },
+  }), { run: async (input) => ({ text: 'shipped', receipts: ['lookup_order'] }) })
+  assert.equal(docsExample.ok, true)
+})
+
 test('eval runs cassetteModel/replayModel offline through the same harness', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'dsh-eval-cassette-'))
   t.after(() => rm(dir, { recursive: true, force: true }))

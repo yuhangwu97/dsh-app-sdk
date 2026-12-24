@@ -177,6 +177,8 @@ export interface EvalCase {
   name?: string
   input: string
   expected?: EvalExpectation
+  /** Alias for `expected`. */
+  expect?: EvalExpectation
   /** `true` skips the case; a string is a redacted skip reason. */
   skip?: boolean | string
   metadata?: Record<string, unknown>
@@ -196,8 +198,12 @@ export interface EvalCase {
 export interface EvalThresholds {
   /** Minimum pass rate over evaluated cases (0..1; default 1 when thresholds are used). */
   minPassRate?: number
+  /** Alias for `minPassRate`. */
+  passRate?: number
   /** Minimum average score over evaluated cases (0..1; default 0). */
   minScore?: number
+  /** Alias for `minScore`. */
+  score?: number
   maxTokens?: number
   maxCost?: number
   /** Total wall duration budget for the eval run. */
@@ -661,7 +667,7 @@ function validateExpectation(value: unknown, detail: string): void {
 
 function validateThresholds(value: unknown, detail: string): void {
   if (!isPlainObject(value)) invalid(detail)
-  for (const key of ['minPassRate', 'minScore'] as const)
+  for (const key of ['minPassRate', 'passRate', 'minScore', 'score'] as const)
     if (value[key] !== undefined) unitInterval(value[key], detail)
   for (const key of ['maxTokens', 'maxCost', 'maxDurationMs', 'maxLatencyMs'] as const)
     if (value[key] !== undefined) nonNegative(value[key], detail)
@@ -689,6 +695,7 @@ function validateCase(caseDef: unknown, detail: string): EvalCase {
   if (caseDef.skip !== undefined && typeof caseDef.skip !== 'boolean' && typeof caseDef.skip !== 'string')
     invalid(detail)
   if (caseDef.expected !== undefined) validateExpectation(caseDef.expected, detail)
+  if (caseDef.expect !== undefined) validateExpectation(caseDef.expect, detail)
   for (const key of ['principal', 'who'] as const)
     if (caseDef[key] !== undefined) validatePrincipal(caseDef[key], detail)
   for (const key of ['maxTokens', 'maxInputTokens', 'maxOutputTokens', 'maxCost'] as const)
@@ -739,7 +746,11 @@ export function defineEval(definition: unknown): EvalDefinition {
   if (definition.judgeModel !== undefined) validateModelValue(definition.judgeModel, detail)
   const frozen: EvalDefinition = {
     ...definition,
-    cases: cases.map((caseDef) => Object.freeze({ ...caseDef })),
+    cases: cases.map((caseDef) => {
+      const expected = caseDef.expected ?? caseDef.expect
+      const { expect: _expect, ...rest } = caseDef
+      return Object.freeze({ ...rest, ...(expected !== undefined && { expected }) })
+    }),
   }
   return Object.freeze(frozen)
 }
@@ -1633,6 +1644,21 @@ function collectRedactors(options: { redact?: (string | RegExp)[]; secrets?: (st
 // runEval
 // ---------------------------------------------------------------------------
 
+/** Detect positional `run(input, context)` callbacks while keeping `run(context)` support. */
+function runTakesInput(run: EvalRun): boolean {
+  try {
+    const source = Function.prototype.toString.call(run).trim()
+    const match = /^(?:async\s+)?(?:function\b[^(]*\(([^)]*)\)|\(([^)]*)\)|([A-Za-z_$][\w$]*)\s*=>)/.exec(source)
+    const params = match ? (match[1] ?? match[2] ?? match[3] ?? '') : ''
+    const first = params.split(',')[0]?.trim() ?? ''
+    if (!first || first.startsWith('{') || first.startsWith('[')) return false
+    if (/^(?:context|ctx|options|opts|case|caseDef|evaluation)$/i.test(first)) return false
+    return true
+  } catch {
+    return false
+  }
+}
+
 export async function runEval(definition: unknown, inputOptions?: EvalRunOptions): Promise<EvalReport> {
   const def = defineEval(definition)
   const options = validateRunOptions(inputOptions)
@@ -1686,25 +1712,28 @@ export async function runEval(definition: unknown, inputOptions?: EvalRunOptions
     let partial: NormalizedToolCall[] = []
     try {
       const runner = caseDef.run ?? run
+      const runContext: EvalRunContext = {
+        input: caseDef.input,
+        case: caseDef,
+        id,
+        ...(name !== undefined && { name }),
+        index,
+        ...(expected !== undefined && { expected }),
+        principal: casePrincipal,
+        signal,
+        ...(model !== undefined && { model }),
+        tools,
+        ...(def.agentOptions !== undefined && {
+          agentOptions: (() => {
+            const { model: _model, tools: _tools, ...rest } = def.agentOptions!
+            return rest
+          })(),
+        }),
+      }
       const raw: EvalRunResult = runner
-        ? await runner({
-            input: caseDef.input,
-            case: caseDef,
-            id,
-            ...(name !== undefined && { name }),
-            index,
-            ...(expected !== undefined && { expected }),
-            principal: casePrincipal,
-            signal,
-            ...(model !== undefined && { model }),
-            tools,
-            ...(def.agentOptions !== undefined && {
-              agentOptions: (() => {
-                const { model: _model, tools: _tools, ...rest } = def.agentOptions!
-                return rest
-              })(),
-            }),
-          })
+        ? await (runTakesInput(runner)
+            ? (runner as unknown as (input: string, context: EvalRunContext) => EvalRunResult | Promise<EvalRunResult>)(caseDef.input, runContext)
+            : runner(runContext))
         : await defaultRun(model as Model, tools, def.agentOptions, casePrincipal, caseDef.input, signal)
       const measured = performance.now() - caseStarted
       outcome = normalizeOutcome(raw, measured, partial, rates)
@@ -1838,8 +1867,8 @@ export async function runEval(definition: unknown, inputOptions?: EvalRunOptions
     ? costFn({ usage, toolCalls: [], caseId: '' })
     : computeCost(usage ?? null, rates, undefined)
   const modelCalls = cases.reduce((sum, entry) => sum + (entry.modelCalls ?? 0), 0)
-  const minPassRate = thresholds?.minPassRate ?? 1
-  const minScore = thresholds?.minScore ?? 0
+  const minPassRate = thresholds?.minPassRate ?? thresholds?.passRate ?? 1
+  const minScore = thresholds?.minScore ?? thresholds?.score ?? 0
   const thresholdFailures: string[] = []
   if (passRate + 1e-12 < minPassRate)
     thresholdFailures.push('minPassRate: ' + roundScore(passRate) + ' < ' + minPassRate)
