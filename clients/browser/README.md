@@ -1,18 +1,18 @@
 # DSH App Client
 
-**v0.12.0** · Connect one browser client to an [office agent](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/business/) for HR, finance, inventory, procurement, sales and support. The gateway selects which of the eight queries and seven approval-backed actions to enable. The client keeps the same `run` and `stream` APIs.
+**v0.13.0** · Connect one browser client to an [office agent](https://yuhangwu97.github.io/dsh-app-sdk/en/docs/business/) for HR, finance, inventory, procurement, sales and support. The gateway selects which of the eight queries and seven approval-backed actions to enable. The client keeps the same `run` and `stream` APIs.
 
 A standalone ESM client for an existing DSH App SDK gateway. The package contains the same Fetch, JSON and SSE client as `@yuhangwu97/dsh-app-sdk/client`. It has no runtime dependencies. The application supplies React or Vue only if it needs the corresponding chat view.
 
-Install the 0.12.0 GitHub Release archive in your frontend project while first npm publication is pending. Keep an existing `@yuhangwu97/dsh-app-sdk/client` import if you already depend on the full SDK.
+Install the 0.13.0 GitHub Release archive in your frontend project while first npm publication is pending. Keep an existing `@yuhangwu97/dsh-app-sdk/client` import if you already depend on the full SDK.
 
 ```sh
-npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-client-0.12.0.tgz
+npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.13.0/yuhangwu97-dsh-app-client-0.13.0.tgz
 ```
 
-Use the [v0.12.0 gateway](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.12.0) for task recovery, business cards and conversation history. To install offline, use the client TGZ and SHA256SUMS from the same [GitHub Release](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.12.0).
+Use the [v0.13.0 gateway](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.13.0) for task recovery, business cards and conversation history. To install offline, use the client TGZ and SHA256SUMS from the same [GitHub Release](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.13.0).
 
-To build from source, run `npm ci --ignore-scripts` and `npm run pack:client` at the root of a local candidate checkout. Install the resulting archive in the frontend with `npm install --save-exact --ignore-scripts /path/to/yuhangwu97-dsh-app-client-0.12.0.tgz`. Use a gateway built from the same revision.
+To build from source, run `npm ci --ignore-scripts` and `npm run pack:client` at the root of a local candidate checkout. Install the resulting archive in the frontend with `npm install --save-exact --ignore-scripts /path/to/yuhangwu97-dsh-app-client-0.13.0.tgz`. Use a gateway built from the same revision.
 
 ```ts
 import { createClient } from '@yuhangwu97/dsh-app-client'

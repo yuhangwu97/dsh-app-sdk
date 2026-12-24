@@ -5,7 +5,7 @@
 <h3 align="center">企业级 AI Agent 应用 SDK（基于 DeepSeek Harness）+ 薄 DSH 能力消费/治理层：既能像普通 SDK 一样构建 Agent/应用、网关、知识库、审批流，又能把 DSH 插件/连接器生态能力安全接进来，统一做策略、审批、配额、审计、可观测与 Studio 管控。</h3>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.12.0"><img src="https://img.shields.io/badge/npm-v0.12.0-0ea5e9?style=flat-square" alt="npm v0.12.0"></a>
+  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.13.0"><img src="https://img.shields.io/badge/npm-v0.13.0-0ea5e9?style=flat-square" alt="npm v0.13.0"></a>
   <a href="https://github.com/yuhangwu97/dsh-app-sdk/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-64748b?style=flat-square" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/status-pre--1.0-f59e0b?style=flat-square" alt="pre-1.0">
 </p>
@@ -39,7 +39,7 @@ DSH App SDK 是基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek
 补货 Agent 场景：东仓缺 8 件，Agent 核对西仓库存、报价和预算，经采购、财务审批后下单。全程用脚本模型离线运行，不需要 API Key 或数据库。
 
 ```sh
-npx --package=@yuhangwu97/dsh-app-sdk@0.12.0 dsh-app init replenishment ./restock-agent
+npx --package=@yuhangwu97/dsh-app-sdk@0.13.0 dsh-app init replenishment ./restock-agent
 cd restock-agent && npm install --ignore-scripts
 npm start -- purchase      # 采购 + 财务两级审批 → 生成 PO-001
 npm start -- lost-reply    # 调拨已提交但回包丢失 → SDK 对账
@@ -127,7 +127,7 @@ SDK 保证什么，哪些要你自己负责：
 ## 安装
 
 ```sh
-npm install --save-exact @yuhangwu97/dsh-app-sdk@0.12.0
+npm install --save-exact @yuhangwu97/dsh-app-sdk@0.13.0
 ```
 
 ### 环境要求
@@ -135,7 +135,7 @@ npm install --save-exact @yuhangwu97/dsh-app-sdk@0.12.0
 | 模式 | Node.js | 说明 |
 | --- | --- | --- |
 | 宿主模式（自带模型适配，不启动 DSH 运行时） | `>=22` | `createAgent`、工具、审批、网关 |
-| DSH 模式（`model: 'deepseek'`、`scripted()` 测试模型、DSH 插件） | `>=24.9.0` | 0.12.0 将 DSH `0.2.2-rc.5` 作为可选依赖固定版本；`main` 已升级到 DSH `0.3.0-rc.4`，下个版本起要求 `^24.22.3 \|\| >=26.13.1` |
+| DSH 模式（`model: 'deepseek'`、`scripted()` 测试模型、DSH 插件） | `^24.22.3 \|\| >=26.13.1` | 0.13.0 将 DSH `0.3.0-rc.4` 作为可选依赖固定版本（0.12.0 使用 `0.2.2-rc.5`）；DSH 0.3 的引擎范围为 `^24.22.3 \|\| >=26.13.1` |
 
 运行 `npx dsh-app doctor` 可以查看当前环境支持哪种模式。
 
@@ -159,9 +159,9 @@ npm install --save-exact @yuhangwu97/dsh-app-sdk@0.12.0
 项目仍处于 **1.0 之前**，依赖它之前请先了解：
 
 - **小版本之间 API 仍可能变化**。`dsh-app migrate` 能自动改写大部分破坏性变更，详见[更新日志](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CHANGELOG.md)。
-- **目前只有核心包发布在 npm 上**。Studio、plugin-kit 和浏览器客户端暂时从 [GitHub Release 的 tarball](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.12.0) 安装，包名和 import 路径不变（[分发说明](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/distribution.md)）。
+- **目前只有核心包发布在 npm 上**。Studio、plugin-kit 和浏览器客户端暂时从 [GitHub Release 的 tarball](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.13.0) 安装，包名和 import 路径不变（[分发说明](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/distribution.md)）。
 - **安装体积较大**：可选的 DSH 依赖会额外拉取几百 MB。
-- **DSH 运行时仍是候选版**（0.12.0 使用 `0.2.2-rc.5`，`main` 使用 `0.3.0-rc.4`）。
+- **DSH 运行时仍是候选版**（0.13.0 使用 `0.3.0-rc.4`；0.12.0 使用 `0.2.2-rc.5`）。
 - **直接写入的幂等键由参数推导**（见[一次写入怎么走](#一次写入怎么走)）。
 
 欢迎提交问题和设计反馈：[提 issue](https://github.com/yuhangwu97/dsh-app-sdk/issues)。

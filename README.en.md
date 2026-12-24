@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.12.0"><img src="https://img.shields.io/badge/npm-v0.12.0-0ea5e9?style=flat-square" alt="npm v0.12.0"></a>
+  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.13.0"><img src="https://img.shields.io/badge/npm-v0.13.0-0ea5e9?style=flat-square" alt="npm v0.13.0"></a>
   <a href="#three-language-sdk"><img src="https://img.shields.io/badge/SDK-TS%20%C2%B7%20Go%20%C2%B7%20Python-10b981?style=flat-square" alt="TS · Go · Python"></a>
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/preview/"><img src="https://img.shields.io/badge/Playground-Live%20Demo-6366f1?style=flat-square" alt="Live Playground"></a>
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/articles/"><img src="https://img.shields.io/badge/Articles-9%20Deep--Dives-f59e0b?style=flat-square" alt="9 Engineering Deep-Dives"></a>
@@ -58,7 +58,7 @@ See the quick [Chinese README capability map](https://github.com/yuhangwu97/dsh-
 
 **Strengths:** approval-gated writes with receipts and deterministic keys; durable workflows and recovery/rollback; multi-tenant gateway with audit/ledger/quotas and PostgreSQL HA; a genuinely thin DSH ecosystem adoption layer (plugins, connectors, presets) with deterministic aliases and enterprise policy/quota/audit; offline testing and cassette replay; Studio console + capability governance. Current tree: **203 source files / 937 internal imports / 0 layer violations**, **485 pack files** (~841 KiB packed), **723 tests** passing.
 
-**Limits & remaining work:** P3 implemented: the **opt-in native memory pack** (`memory_remember`/`memory_search`/`memory_recall`/`memory_forget`; runtime `memory?` default disabled; writes intrinsic approval-gated, reads default-enabled; tenant+user ACL; in-memory/file stores 4 MiB/0600/atomic; no Postgres store yet; untrusted data/no silent capture/no memory text in audit), **local plugin install registry + rollback** (`plugins rollback`/`registry`/`history`; `.dsh-plugins/registry.v1.json` + snapshots; single-level `previous` consumed; no remote registry/auto-upgrades/tarball integrity/GC), and **P3 preset isolated install verification** (3 verified — `modlens`/`dsh-genui`/`next-ai-drawio` — 7 failed, 3 skipped, 4 dry-run, 1 not-found, 2 not-applicable; 17 unverified; all docs-only, no automatic install/app-runtime adoption). **Remaining:** P3 preset deeper install/review (desktop/OS/client), optional sibling-package split (evaluated and deferred — keep the core `./capabilities` subpath), plus existing limits: write approval is a global host classification with no built-in idempotency key/downstream transaction and default `reconcile: null`; Studio policy editor writes only the local file policy (raw JSON; audit covers only `capabilityNotify`/`capabilityPolicy`); `dsh-app connectors install` needs a local DSH CLI; no DSH UI/shell/fs/desktop/vision; official preset promotion closed (4 manifest-verified + 11 docs-only). **npm:** core `@yuhangwu97/dsh-app-sdk@0.12.0` is published; Studio, plugin-kit and the browser client ship via GitHub Release archives pending first npm publication; `main` carries Unreleased changes (see [CHANGELOG](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CHANGELOG.md)).
+**Limits & remaining work:** P3 implemented: the **opt-in native memory pack** (`memory_remember`/`memory_search`/`memory_recall`/`memory_forget`; runtime `memory?` default disabled; writes intrinsic approval-gated, reads default-enabled; tenant+user ACL; in-memory/file stores 4 MiB/0600/atomic; no Postgres store yet; untrusted data/no silent capture/no memory text in audit), **local plugin install registry + rollback** (`plugins rollback`/`registry`/`history`; `.dsh-plugins/registry.v1.json` + snapshots; single-level `previous` consumed; no remote registry/auto-upgrades/tarball integrity/GC), and **P3 preset isolated install verification** (3 verified — `modlens`/`dsh-genui`/`next-ai-drawio` — 7 failed, 3 skipped, 4 dry-run, 1 not-found, 2 not-applicable; 17 unverified; all docs-only, no automatic install/app-runtime adoption). **Remaining:** P3 preset deeper install/review (desktop/OS/client), optional sibling-package split (evaluated and deferred — keep the core `./capabilities` subpath), plus existing limits: write approval is a global host classification with no built-in idempotency key/downstream transaction and default `reconcile: null`; Studio policy editor writes only the local file policy (raw JSON; audit covers only `capabilityNotify`/`capabilityPolicy`); `dsh-app connectors install` needs a local DSH CLI; no DSH UI/shell/fs/desktop/vision; official preset promotion closed (4 manifest-verified + 11 docs-only). **npm:** core `@yuhangwu97/dsh-app-sdk@0.13.0` is available on npm; Studio, plugin-kit and the browser client ship via GitHub Release v0.13.0 archives pending first npm publication (first publication needs an npm token/2FA; later releases use OIDC trusted publishing — see [CONTRIBUTING](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CONTRIBUTING.md)); see [CHANGELOG](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CHANGELOG.md) for the 0.13.0 release.
 
 ---
 
@@ -73,14 +73,14 @@ See the quick [Chinese README capability map](https://github.com/yuhangwu97/dsh-
 
 | Package | Contents | Install |
 | --- | --- | --- |
-| `@yuhangwu97/dsh-app-sdk` (core) | Agent runtime, tools, composed apps, knowledge, approvals, gateway APIs, plugin catalog/install/call, pilots, local debugger, `dsh-app` CLI, and the thin capabilities layer (`/capabilities`: native read-only web, outbound notifications, tool-capable DSH plugin adoption). Root exposes 18 runtime exports; `package.json` has 61 `exports` entries (root + 15 subpaths including `/capabilities` + `./package.json` + 44 explicit `./internal/<path>.js` Studio-bridge entries, no wildcard). Ships `dist`, `examples/templates`, `examples/plugins.json`, `examples/community-plugins.json`, `examples/dsh-plugins.json`, `examples/dsh-connectors.json`, `examples/mcp-presets.json`, `examples/course.mjs`, `skills/dsh-app-sdk/SKILL.md`, `README.md`, `LICENSE` and `llms.txt`. | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0` |
-| `@yuhangwu97/dsh-app-studio` (Studio) | Admin console, tenant/publishing services, connector design, model gateway/ledgers, queues/schedules/webhooks, enterprise and production verifiers, employee workbench (locally adapted MIT frame pieces; `enterprise-web/THIRD_PARTY_NOTICES.md`; no DSH client UI deep imports). Ships `dist`, `console`, `enterprise-web`. | `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-studio-0.12.0.tgz` |
-| `@yuhangwu97/dsh-app-plugin-kit` (plugin-kit) | `dsh-plugin` CLI and programmatic helpers for plugin authors and CI: `test` (manifest or installed-profile verification), `report` (JSON/Markdown), `badge` (SVG) and `matrix` (self-contained HTML across DSH × SDK versions). Ships `dist`, `README.md`, `LICENSE`. | `npm install --save-dev --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-plugin-kit-0.12.0.tgz` |
-| `@yuhangwu97/dsh-app-client` (browser client) | Zero-dependency Fetch/SSE client with React, Vue and Vercel AI SDK adapters; also re-exported as `@yuhangwu97/dsh-app-sdk/client`. Shipped from `clients/browser` as its own package. | `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-client-0.12.0.tgz` |
+| `@yuhangwu97/dsh-app-sdk` (core) | Agent runtime, tools, composed apps, knowledge, approvals, gateway APIs, plugin catalog/install/call, pilots, local debugger, `dsh-app` CLI, and the thin capabilities layer (`/capabilities`: native read-only web, outbound notifications, tool-capable DSH plugin adoption). Root exposes 18 runtime exports; `package.json` has 61 `exports` entries (root + 15 subpaths including `/capabilities` + `./package.json` + 44 explicit `./internal/<path>.js` Studio-bridge entries, no wildcard). Ships `dist`, `examples/templates`, `examples/plugins.json`, `examples/community-plugins.json`, `examples/dsh-plugins.json`, `examples/dsh-connectors.json`, `examples/mcp-presets.json`, `examples/course.mjs`, `skills/dsh-app-sdk/SKILL.md`, `README.md`, `LICENSE` and `llms.txt`. | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.13.0` |
+| `@yuhangwu97/dsh-app-studio` (Studio) | Admin console, tenant/publishing services, connector design, model gateway/ledgers, queues/schedules/webhooks, enterprise and production verifiers, employee workbench (locally adapted MIT frame pieces; `enterprise-web/THIRD_PARTY_NOTICES.md`; no DSH client UI deep imports). Ships `dist`, `console`, `enterprise-web`. | `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.13.0/yuhangwu97-dsh-app-studio-0.13.0.tgz` |
+| `@yuhangwu97/dsh-app-plugin-kit` (plugin-kit) | `dsh-plugin` CLI and programmatic helpers for plugin authors and CI: `test` (manifest or installed-profile verification), `report` (JSON/Markdown), `badge` (SVG) and `matrix` (self-contained HTML across DSH × SDK versions). Ships `dist`, `README.md`, `LICENSE`. | `npm install --save-dev --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.13.0/yuhangwu97-dsh-app-plugin-kit-0.13.0.tgz` |
+| `@yuhangwu97/dsh-app-client` (browser client) | Zero-dependency Fetch/SSE client with React, Vue and Vercel AI SDK adapters; also re-exported as `@yuhangwu97/dsh-app-sdk/client`. Shipped from `clients/browser` as its own package. | `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.13.0/yuhangwu97-dsh-app-client-0.13.0.tgz` |
 
-**Node.js requirements:** all packages support **Node.js 22+** for core/host-only use (no DSH runtime). The DSH-backed runtime — `scripted` / DeepSeek / OpenAI models, DSH plugins and `dsh-plugin` verification — requires **Node.js `^24.22.3 || >=26.13.1`**, which is recommended; on Node.js versions outside the DSH 0.3 engine range (Node 22, Node 24 below 24.22.3, Node 25) npm skips the optional DSH packages with `EBADENGINE`. `dsh-app doctor` works without optional DSH and reports `nodeMinimum` (`>=22`), `dshNodeMinimum` (`^24.22.3 || >=26.13.1`), `nodeSupportsDsh` and `warnings` (plus `dshInstalled`, `client`, `runtime` and `profile`). The DSH 0.3 engine range is `^24.22.3 || >=26.13.1` (Node 25 is unsupported). The optional `@deepseek-ai/*` DSH packages are pinned at `0.3.0-rc.4` (npm `latest`/`next` at the time of this upgrade).
+**Node.js requirements:** all packages support **Node.js 22+** for core/host-only use (no DSH runtime). The DSH-backed runtime — `scripted` / DeepSeek / OpenAI models, DSH plugins and `dsh-plugin` verification — requires **Node.js `^24.22.3 || >=26.13.1`**, which is recommended; on Node.js versions outside the DSH 0.3 engine range (Node 22, Node 24 below 24.22.3, Node 25) npm skips the optional DSH packages with `EBADENGINE`. `dsh-app doctor` works without optional DSH and reports `nodeMinimum` (`>=22`), `dshNodeMinimum` (`^24.22.3 || >=26.13.1`), `nodeSupportsDsh` and `warnings` (plus `dshInstalled`, `client`, `runtime` and `profile`). The DSH 0.3 engine range is `^24.22.3 || >=26.13.1` (Node 25 is unsupported). The optional `@deepseek-ai/*` DSH packages are pinned at `0.3.0-rc.4` in `0.13.0` (npm `latest`/`next` at the time of this upgrade).
 
-`0.12.0` splits Studio and the plugin-kit CLI out of the core package. The core SDK `@yuhangwu97/dsh-app-sdk@0.12.0` is available on npm. Studio, plugin-kit and the browser client are temporarily distributed as versioned [GitHub Release archives](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.12.0) while their first npm publication is pending. Console and enterprise APIs now come from `@yuhangwu97/dsh-app-studio` instead of `@yuhangwu97/dsh-app-sdk/tooling`; `dsh-app console`, `verify --enterprise`, `verify --production`, `diagnose knowledge*` and `init enterprise` load Studio dynamically and print an install hint when it is missing. Plugin authors and CI use `npx --no-install dsh-plugin test ./plugins.json --report report.json`, then `dsh-plugin badge` / `dsh-plugin matrix`; see the [plugin kit guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/plugin-kit.md). Core npm no longer ships `docs/`, `apps/`, most examples or skills other than `skills/dsh-app-sdk/SKILL.md`; they remain in this GitHub repository and on the [documentation site](https://yuhangwu97.github.io/dsh-app-sdk/en/), and README/`llms.txt`/SKILL links use absolute GitHub URLs. See the [Studio package guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/studio-package.md).
+`0.12.0` splits Studio and the plugin-kit CLI out of the core package. The core SDK `@yuhangwu97/dsh-app-sdk@0.13.0` is available on npm. Studio, plugin-kit and the browser client are temporarily distributed as versioned [GitHub Release archives](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.13.0) while their first npm publication is pending. Console and enterprise APIs now come from `@yuhangwu97/dsh-app-studio` instead of `@yuhangwu97/dsh-app-sdk/tooling`; `dsh-app console`, `verify --enterprise`, `verify --production`, `diagnose knowledge*` and `init enterprise` load Studio dynamically and print an install hint when it is missing. Plugin authors and CI use `npx --no-install dsh-plugin test ./plugins.json --report report.json`, then `dsh-plugin badge` / `dsh-plugin matrix`; see the [plugin kit guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/plugin-kit.md). Core npm no longer ships `docs/`, `apps/`, most examples or skills other than `skills/dsh-app-sdk/SKILL.md`; they remain in this GitHub repository and on the [documentation site](https://yuhangwu97.github.io/dsh-app-sdk/en/), and README/`llms.txt`/SKILL links use absolute GitHub URLs. See the [Studio package guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/studio-package.md).
 
 ### Why Choose DSH App SDK?
 
@@ -140,16 +140,16 @@ See [Capabilities](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/capa
 
 ## Quickstart
 
-Use **Node.js 22+** for the SDK core or **Node.js `^24.22.3 || >=26.13.1`** (recommended) for the DSH-backed runtime used by the scripted-model demos, DeepSeek/OpenAI models and DSH plugins; the quickstart demos below run DSH and need Node.js `^24.22.3 || >=26.13.1`. An internet connection is needed for the initial install. The `0.12.0` replenishment and office demos use simulated inventory and reviewers and a scripted model. No API key is required.
+Use **Node.js 22+** for the SDK core or **Node.js `^24.22.3 || >=26.13.1`** (recommended) for the DSH-backed runtime used by the scripted-model demos, DeepSeek/OpenAI models and DSH plugins; the quickstart demos below run DSH and need Node.js `^24.22.3 || >=26.13.1`. An internet connection is needed for the initial install. The `0.13.0` replenishment and office demos use simulated inventory and reviewers and a scripted model. No API key is required.
 
-`createApp` is async and resolves to a unified `DshApp`; `app.generate` takes positional arguments `(session, input, { output, ...options })`. Upgrading from `0.11.0` or `0.12.0`? Run `npx dsh-app migrate [dir] [--write] [--await]`; see [Migrating from 0.12 to 1.0](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/migration-0.12-to-1.0.md). For [single-turn reads](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/client-compatibility.md#conversations-and-cards) or [PostgreSQL usage recovery](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/postgres-model-ledger.zh-CN.md), use the same `0.12.0` versions for the gateway and clients. Before upgrading Studio, pause submissions, drain the old queue and reconcile outstanding requests. See the [rollout checklist](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/sdk-rollout.md).
+`createApp` is async and resolves to a unified `DshApp`; `app.generate` takes positional arguments `(session, input, { output, ...options })`. Upgrading from `0.11.0` or `0.12.0`? Run `npx dsh-app migrate [dir] [--write] [--await]`; see [Migrating from 0.12 to 1.0](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/migration-0.12-to-1.0.md). For [single-turn reads](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/client-compatibility.md#conversations-and-cards) or [PostgreSQL usage recovery](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/postgres-model-ledger.zh-CN.md), use the same `0.13.0` versions for the gateway and clients. Before upgrading Studio, pause submissions, drain the old queue and reconcile outstanding requests. See the [rollout checklist](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/sdk-rollout.md).
 
 <a id="1-run-a-complete-business-agent-in-30-seconds-offline-zero-keys"></a>
 
 ### 1. Run a purchase approval
 
 ```sh
-npx --package=@yuhangwu97/dsh-app-sdk@0.12.0 dsh-app init replenishment ./restock-agent
+npx --package=@yuhangwu97/dsh-app-sdk@0.13.0 dsh-app init replenishment ./restock-agent
 cd restock-agent
 npm install --ignore-scripts
 npm start -- purchase
@@ -165,7 +165,7 @@ Run `npm start -- lost-reply` to simulate a connection dropping after a stock tr
 **Office agent.** From a separate directory, create an app for HR, finance, inventory, procurement, sales and support.
 
 ```sh
-npx --package=@yuhangwu97/dsh-app-sdk@0.12.0 dsh-app init office ./travel-agent
+npx --package=@yuhangwu97/dsh-app-sdk@0.13.0 dsh-app init office ./travel-agent
 cd travel-agent
 npm install --ignore-scripts
 npm start
@@ -174,7 +174,7 @@ npm start
 **Existing Node.js app.** Install the SDK and launch the [local debugger](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/dev-tools.en.md).
 
 ```sh
-npm install --save-exact @yuhangwu97/dsh-app-sdk@0.12.0
+npm install --save-exact @yuhangwu97/dsh-app-sdk@0.13.0
 npx --no-install dsh-app dev
 ```
 
@@ -183,7 +183,7 @@ With a local module (`dsh-app dev ./debug.mjs`), the entry module is watched and
 **Existing gateway.** Install the [standalone browser client](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/light-client.en.md) in your frontend project.
 
 ```sh
-npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-client-0.12.0.tgz
+npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.13.0/yuhangwu97-dsh-app-client-0.13.0.tgz
 ```
 
 [Replenishment ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-replenishment.zip) ([SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-replenishment.zip.sha256)) · [Office Agent ZIP](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip) ([SHA-256](https://yuhangwu97.github.io/dsh-app-sdk/downloads/dsh-office.zip.sha256))
@@ -386,7 +386,7 @@ expectToolCall('lookup_order')(result)
 
 ## 3-Language SDK & Browser Transports
 
-| Capability | TypeScript SDK / Browser Client 0.12.0 | Go 1.22+ / Python 3.10+ |
+| Capability | TypeScript SDK / Browser Client 0.13.0 | Go 1.22+ / Python 3.10+ |
 | --- | --- | --- |
 | Local agents and composed apps | In-process Node.js agents (Harness / `host`) and `/v1/app` over JSON / SSE | In-process agents and `/v1/app` clients over JSON / SSE |
 | [Task HTTP API](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/task-client.en.md) | `start`, `status`, `cancel`, `result`, plus client-side `watch` | Supported by the Go and Python SDKs |
@@ -394,7 +394,7 @@ expectToolCall('lookup_order')(result)
 | [Conversations HTTP contract](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/conversations.openapi.json) | `/v1/conversations` client | Supports `list`, `read`, `send`, `answer`, `cancel`, `review`, multilingual forms, and opt-in business cards |
 | [React / Vue](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/chat-ui.en.md) components | Provided by the TypeScript browser client | — |
 
-Use the Go or Python client and gateway from the same `0.12.0` release. Enable `conversations` on the preset app. Opt in to cards with `WithCards()` in Go or `cards=True` in the synchronous or `asyncio` Python client. [Conversations and cards](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/client-compatibility.md#conversations-and-cards)
+Use the Go or Python client and gateway from the same `0.13.0` release. Enable `conversations` on the preset app. Opt in to cards with `WithCards()` in Go or `cards=True` in the synchronous or `asyncio` Python client. [Conversations and cards](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/client-compatibility.md#conversations-and-cards)
 
 Go and Python versions are independent of the npm release. See the [client compatibility matrix](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/client-compatibility.md), [Go SDK](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/clients/go/README.md), and [Python SDK](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/clients/python/README.md). Other languages can use the [HTTP contract](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/http.md).
 
@@ -424,7 +424,7 @@ Go and Python versions are independent of the npm release. See the [client compa
 The core SDK requires zero frontend components. For a visual admin console or an editable employee workbench, install the separate `@yuhangwu97/dsh-app-studio` package alongside the same core version:
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-studio-0.12.0.tgz
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.13.0 https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.13.0/yuhangwu97-dsh-app-studio-0.13.0.tgz
 ```
 
 | Companion App | Now ships in | Launch & Docs |

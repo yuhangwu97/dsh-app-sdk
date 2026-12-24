@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-24
+
+**0.13.0 is the capability-governance release:** upgrades the pinned DSH runtime to `0.3.0-rc.4`; adds the capability layer P1/P2/P3 (native web/notify packs, deterministic tool aliases, write approvals, file/PostgreSQL policy stores and quotas, audit, native memory pack, plugin install registry/rollback, official connectors and reviewed MCP presets) with its Studio panel, policy editor, notifications and audit; and refreshes README positioning and maturity docs. See the sections below for the full list.
+
 ### Added
 
 - **Cassette recording from real models:** `cassetteModel`/`recordModel` `upstream` now accepts `'deepseek'`, `'deepseek-<name>'` (DeepSeek shorthand, reads `DEEPSEEK_API_KEY`) and a non-host provider `Model` — DeepSeek `{ apiKey, name?, protocol?: 'deepseek' }` or OpenAI-compatible `{ protocol: 'openai', baseURL, name, apiKey?, contextWindow?, maxTokens? }` — in addition to `HostModel`/`HostStep`; `CassetteUpstream` is exported as a type from `@yuhangwu97/dsh-app-sdk/testing`. Record once with a real model, then replay offline and keyless with `replayModel(file)` or default `cassetteModel(file)`. Only model outputs are stored (`{ text }`, `{ tool, args }`, optional `usage`; never prompts, tool results, keys or environment values); cassettes are host models, so host-mode agents only (no DSH plugins; `createAgent` rejects host models with plugins as `INVALID_INPUT`). Errors: invalid/scripted/unknown upstream `INVALID_INPUT`; missing DeepSeek key `NOT_CONFIGURED` when constructing for `record`/`auto` (never on replay); abort `ABORTED`; provider/network failure `MODEL_UNAVAILABLE` with a fixed message; malformed or oversized (>4 MiB) provider response `INVALID_OUTPUT`. Recording maps Anthropic (`input_tokens`/`output_tokens`/cache reads and writes) and OpenAI (`prompt_tokens`/`completion_tokens`/`total_tokens`/`cached_tokens`) usage into the cassette's four counters. Tests in `test/cassette-real-upstream.test.mjs`; documented in `docs/testing.md`.
@@ -430,7 +434,8 @@ Published [`@yuhangwu97/dsh-app-sdk@0.1.0`](https://www.npmjs.com/package/@yuhan
 
 - Multi-language workflow support across TypeScript/Node.js, Go, Python, and Java 17 / Spring Boot (removed in [0.2.0]), plus starter enterprise application templates ([`clients/go/README.md`](clients/go/README.md), [`clients/python/README.md`](clients/python/README.md)).
 
-[Unreleased]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.12.0...v0.13.0
 [0.7.0]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/yuhangwu97/dsh-app-sdk/compare/v0.4.0...v0.5.0

@@ -13,10 +13,10 @@ import {
 } from '@yuhangwu97/dsh-app-studio'
 ```
 
-Install the core SDK from npm and the matching Studio 0.12.0 GitHub Release archive while first npm publication is pending.
+Install the core SDK from npm and the matching Studio 0.13.0 GitHub Release archive while first npm publication is pending.
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-studio-0.12.0.tgz
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.13.0 https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.13.0/yuhangwu97-dsh-app-studio-0.13.0.tgz
 ```
 
 Node.js requirements: core and Studio support Node.js 22+ for core/host-only use; the DSH-backed runtime (`scripted`/DeepSeek/OpenAI models, DSH plugins) requires Node.js 24.9+ and is recommended. On Node.js 22, npm skips the optional DSH packages with `EBADENGINE`.
