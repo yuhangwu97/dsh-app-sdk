@@ -26,10 +26,10 @@ const lookup = tool({
 const agent = createAgent({
   tools: [lookup],
   requiredTools: ['lookup_order'],
-  model: { script: scripted(
+  model: scripted(
     { tool: 'lookup_order', args: { id: 'A41' } },
     '订单 A41 已发货。'
-  ) }
+  )
 })
 const who = { tenant: 'shop', user: 'lin' }
 const report = await agent.ready()

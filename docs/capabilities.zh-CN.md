@@ -160,7 +160,7 @@ Provider 按顺序处理：先内置原生 `web`，再 DSH 插件 provider（清
 
 - 无审批的 `runtime.call` 与 `createAgent` → 写工具返回 `NOT_CONFIGURED`（`approval`），即使已授权也零 provider 调用；被阻止/未知工具 → `DENIED`。
 - 配合 `createApp({ tools: runtime.tools, approvals: { name, version, store } })`：模型调用挂起为 `pending_approval`（零 provider 调用）；所有者不能批准（`DENIED`）；其他审批人 `app.resume(reviewerSession, runId, { decision: 'approve' })` 恰好执行一次 provider；拒绝执行 0 次；响应丢失时保持 `running` 直到 `reconcile` 完成（provider 仍只调用一次）；`app.run` 的策略/授权拒绝发生在 provider 之前。审批人必须是不同用户（SDK 强制）。
-- 限制：分类是全局宿主写分类（无按租户/应用审批）；插件写工具没有内置幂等键/下游事务；默认 `reconcile` 为 `null`（响应丢失可能保持 running 直到宿主核对）；`reconcile` 上下文的 `args` 来自当前运行缓存（重启/跨主机后可能为 `{}`——不要用 args 做幂等）；CLI `capabilities call` 没有审批路径（除非运行时提供 `approval`，否则写工具因缺少 reviewer 被阻止）；`enable`/`disable` 不变。
+- 限制：分类是全局宿主写分类（无按租户/应用审批）；插件写工具的直接写入可提供 `approval.idempotencyKey`（业务键哈希为 `idempotencyKey`/`runId`；租户/作用域/工具隔离；旧工具回退参数哈希并在开发环境每个 (scope, tool) 警告一次 `DSH_APP_APPROVAL_IDEMPOTENCY_FALLBACK`，生产静默；非法键/声明 → `INVALID_INPUT` `approval.idempotencyKey`，不执行写入），但没有下游事务；挂起审批写入仍使用按运行持久化的键（回调被校验但不调用；尚无跨运行业务键去重）；默认 `reconcile` 为 `null`（响应丢失可能保持 running 直到宿主核对）；`reconcile` 上下文的 `args` 来自当前运行缓存（重启/跨主机后可能为 `{}`——不要用 args 做幂等）；CLI `capabilities call` 没有审批路径（除非运行时提供 `approval`，否则写工具因缺少 reviewer 被阻止）；`enable`/`disable` 不变。
 
 ## DSH 插件接入（工具型插件）
 
@@ -416,7 +416,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Console-Tenant: shop" \
 **剩余：**
 1. P3 预设更深入的安装/审查（桌面/OS/客户端预设：3 个隔离验证、7 个失败、3 个跳过、4 个 dry-run、1 个未找到、2 个不适用；全部仅文档、不自动安装或接入应用运行时）。
 2. 可选兄弟包拆分——已评估并推迟（见上）；仅当该层超出核心子路径规模时再考虑。
-3. 现有边界：写审批为全局宿主分类、无内置幂等键/下游事务且默认 `reconcile: null`；Studio 策略编辑器仅本地文件/原始 JSON，能力审计仅覆盖两个 Studio 动作；`connectors install` 需要本地 DSH CLI；无 DSH UI/shell/fs/桌面/视觉能力。
+3. 现有边界：写审批为全局宿主分类；直接写入可提供 `approval.idempotencyKey`（无下游事务）；挂起写入无跨运行业务键去重；默认 `reconcile: null`；Studio 策略编辑器仅本地文件/原始 JSON，能力审计仅覆盖两个 Studio 动作；`connectors install` 需要本地 DSH CLI；无 DSH UI/shell/fs/桌面/视觉能力。
 ## 限制
 
 - **工具别名依赖 provider/清单顺序。** 冲突的 DSH 插件工具获得确定性别名（`<prefix>_<original>`、`_2` 后缀；原生 web 工具保留名称；记录 `originalName`/`origin`）；别名对相同 provider/清单顺序稳定，但更改插件/清单顺序可能改变别名，请保持顺序稳定并复核白名单。非法名称与不支持的 schema 仍失败关闭。

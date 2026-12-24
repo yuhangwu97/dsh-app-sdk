@@ -35,7 +35,7 @@ const lookup = tool({
 const agent = createAgent({
   tools: [lookup],
   requiredTools: ['lookup_order'],
-  model: { script: scripted({ tool: 'lookup_order', args: { id: '41' } }, 'Shipped') }
+  model: scripted({ tool: 'lookup_order', args: { id: '41' } }, 'Shipped')
 })
 await agent.ready()
 const result = await agent.run('Where is order 41?', { tenant: 'shop', user: 'lin' })

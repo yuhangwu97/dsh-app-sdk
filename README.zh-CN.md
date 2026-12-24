@@ -32,7 +32,7 @@
 | **DSH 能力层** | `/capabilities`：原生 web/notify、温热 worker 接入 DSH 插件 + 别名、策略 allow/deny/approval、审批写工具、文件/内存/Postgres 策略存储、共享 Postgres 配额、审计、Studio 策略编辑器/审计/通知、官方预设、连接器目录 + `connectors list`/`install`、P3 MCP 预设 | [能力层](docs/capabilities.zh-CN.md) · [设计](docs/enterprise-capability-design.md) |
 | Studio | 控制台/连接器设计/模型网关/账本/队列/Webhook/验收器、员工工作台、Capabilities 管理页 | [Studio 包](docs/studio-package.zh-CN.md) |
 | 客户端与接口 | TypeScript/Node.js、Go、Python 进程内 + HTTP/SSE、浏览器客户端 + React/Vue/Vercel、OpenAPI | [客户端兼容性](docs/client-compatibility.md) |
-| CLI 与模板 | `dsh-app`（`doctor`/`add`/`plugins`/`capabilities`/`connectors`/`migrate`/`test`/`dev`/`console`/`verify`/`init`）+ 15 个模板 | [DSH](docs/dsh.md#中文说明) · [模板](examples/templates/README.md) |
+| CLI 与模板 | `dsh-app`（`doctor`/`add`/`plugins`/`capabilities`/`connectors`/`migrate`/`test`/`dev`/`console`/`verify`/`init`）+ **25** 个 `init` 名称（3 个主推：`replenishment`、`procurement-feishu`、`returns`；22 个 secondary） | [DSH](docs/dsh.md#中文说明) · [模板](examples/templates/README.md) · [模板收敛](docs/template-convergence.md) |
 | 测试与工程 | `scripted`、cassette 录制/回放、`expectToolCall`、`dsh-app test`、plugin-kit `test`/`report`/`badge`/`matrix`、5 层守卫 | [测试](docs/testing.zh-CN.md) · [plugin-kit](docs/plugin-kit.zh-CN.md) · [架构](docs/architecture.md#中文架构概览) |
 | 文档与站点 | 文档站（中/英）、9 篇深度文章、演练/在线试跑、`llms.txt`、Agent 指南、迁移指南 | [官网](https://yuhangwu97.github.io/dsh-app-sdk/) · [Agent 指南](docs/agent-guide.zh-CN.md) |
 
@@ -40,9 +40,19 @@
 
 ## 当前成熟度与边界
 
-**优势：** 带回执与确定性键的审批写操作；持久化工作流与恢复/回滚；带审计/账本/配额与 PostgreSQL HA 的多租户网关；真正轻薄的 DSH 生态接入层（插件、连接器、预设）与确定性别名、企业策略/配额/审计；离线测试与 cassette 回放；Studio 控制台 + 能力治理。当前代码树：**203 个源文件 / 937 条内部导入 / 0 个分层违规**，**485 个打包文件**（约 841 KiB 打包），**723 个测试**全部通过。
+**优势：** 带回执与确定性键的审批写操作；持久化工作流与恢复/回滚；带审计/账本/配额与 PostgreSQL HA 的多租户网关；真正轻薄的 DSH 生态接入层（插件、连接器、预设）与确定性别名、企业策略/配额/审计；离线测试与 cassette 回放；Studio 控制台 + 能力治理。当前代码树：**203 个源文件 / 937 条内部导入 / 0 个分层违规**，**490 个打包文件**（约 861 KiB 打包），**755 个测试**全部通过。
 
 **限制与剩余工作：** P3 已实现：**可选启用的原生记忆能力包**（`memory_remember`/`memory_search`/`memory_recall`/`memory_forget`；运行时 `memory?` 默认禁用；写操作内在审批、读取默认启用；租户+用户 ACL；内存/文件存储 4 MiB/0600/原子；尚无 Postgres 存储；不可信数据/不静默采集/审计不含记忆文本）、**本地插件安装注册表 + 回滚**（`plugins rollback`/`registry`/`history`；`.dsh-plugins/registry.v1.json` + 快照；单层 `previous` 消费；无远端注册表/自动升级/tarball 完整性/GC）、**P3 预设隔离安装验证**（3 个验证——`modlens`/`dsh-genui`/`next-ai-drawio`；7 个失败、3 个跳过、4 个 dry-run、1 个未找到、2 个不适用；17 个未验证；全部仅文档、不自动安装/接入应用运行时）。**剩余：** P3 预设更深入的安装/审查（桌面/OS/客户端），可选兄弟包拆分（已评估并推迟——保留核心 `./capabilities` 子路径），以及现有边界：写审批是全局宿主分类、无内置幂等键/下游事务且默认 `reconcile: null`；Studio 策略编辑器只写本地文件策略（原始 JSON；审计只覆盖 `capabilityNotify`/`capabilityPolicy`）；`dsh-app connectors install` 需要本地 DSH CLI；不实现 DSH UI/shell/fs/桌面/视觉；官方预设晋升已关闭（4 个清单验证 + 11 个仅文档）。**npm：** 核心 `@yuhangwu97/dsh-app-sdk@0.12.0` 已发布；Studio、plugin-kit 与浏览器客户端暂通过 GitHub Release 归档分发，等待首次 npm 发布；`main` 包含 Unreleased 变更（见 [CHANGELOG](CHANGELOG.md)）。
+
+## 新指南与模板（下个版本 / Unreleased）
+
+以下文档随 `main` 的 Unreleased 变更提供；当前 npm 发布版仍是 `0.12.0`，下个版本（0.13.0 候选）尚未发布：
+
+- [30 分钟接入你的 ERP：采购审批与飞书通知](docs/erp-integration-30min.zh-CN.md)（[English](docs/erp-integration-30min.md)）— 生成 `procurement-feishu`、离线演示、接入 ERP、审批/幂等/回执与审计。
+- [procurement-feishu 模板指南](examples/templates/procurement-feishu.md) — 文件、环境变量、PostgreSQL 默认/失败关闭、飞书通知、确定性离线演示与限制。
+- [模板收敛](docs/template-convergence.md) — `dsh-app init` 共 **25** 个名称（10 base + 6 domain + 9 pilot）；主推 3 个：`replenishment`、`procurement-feishu`、`returns`（其余 22 个为 secondary）；0.13.0 不删除旧名称。
+- [审计报告样例](docs/audit-report-sample.md) · [设计伙伴计划](docs/design-partners.md) · [文档索引](docs/README.md)。
+- [写护栏内核规范](docs/write-guardrail-kernel.md)（概念/设计规范；未来可能作为 `@yuhangwu97/dsh-app-guardrails` 发布，尚未成包）与 [MCP 审批代理原型](docs/mcp-approval-proxy.md)（离线可运行 MVP 原型，非生产包；MCP 注解不可信、业务键幂等、回执 CAS、丢回包对账、仍用 26 个错误码）。
 
 ## 概览
 
@@ -74,8 +84,9 @@
 ```sh
 git clone https://github.com/yuhangwu97/dsh-app-sdk.git
 cd dsh-app-sdk
-npm ci --ignore-scripts
+npx --yes npm@11.21.3 ci --ignore-scripts   # packageManager 固定 npm@11.21.3
 npm run build          # = build:core + build:studio + build:plugin-kit + build:web
+# 提交前可运行 npm run check:docs 校验 README/llms 的 DSH/Node 版本声明
 # 只用核心时：npm run build:core
 ```
 
@@ -144,7 +155,7 @@ const agent = createAgent({
   instructions: 'Answer using order data only.',
   tools: [lookup],
   requiredTools: ['lookup_order'],
-  model: 'deepseek', // 服务端读取 DEEPSEEK_API_KEY；测试用 { script: scripted(...) }
+  model: 'deepseek', // 服务端读取 DEEPSEEK_API_KEY；测试用 scripted(...)
 })
 const result = await agent.run('Has order A41 shipped?')
 console.log(result.text, result.receipts) // shipped [ 'lookup_order' ]

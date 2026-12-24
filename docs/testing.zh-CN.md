@@ -10,14 +10,16 @@ import { scripted, cassetteModel, expectToolCall } from '@yuhangwu97/dsh-app-sdk
 
 | 导出 | 用途 |
 | --- | --- |
-| `scripted(...steps)` | 用于 `model: { script }` 的固定 `Step` 列表：每次调用返回文本或 `{ tool, args }` |
+| `scripted(...steps)` | 返回宿主模型（`protocol: 'host'`、`name: 'scripted'`），由固定 `Step` 列表构成：每次调用返回文本或 `{ tool, args }`；直接传 `model: scripted(...)`（旧 `model: { script: scripted(...) }` 仍接受；原始 `{ script: fn }` 仍是 DSH） |
 | `frames(step, index)` | 把单个 `Step` 序列化为 DeepSeek/Anthropic 兼容 SSE 响应，供 HTTP 替身使用 |
 | `cassetteModel(file, options?)` | 宿主模型，把具体步骤录制到 JSON cassette（来源为宿主模型/步骤或真实 DeepSeek/OpenAI 兼容模型），或离线回放 |
 | `recordModel(file, upstream)` | `cassetteModel(file, { mode: 'record', upstream })` 的快捷方式；`upstream` 可为 `'deepseek'`、`'deepseek-<name>'`、供应商 `Model` 或宿主模型/步骤 |
 | `replayModel(file)` | `cassetteModel(file, { mode: 'replay' })` 的快捷方式 |
 | `expectToolCall(name)` | 断言已完成运行的宿主回执包含 `name` |
 
-该子路径导出的类型：`ModelRequest`、`Step`、`Script`、`CassetteMode`、`CassetteModelOptions`。`scripted` 与 `frames` 保持 0.12 行为；`Step` 为 `string | { tool: string; args: Record<string, unknown> }`。
+该子路径导出的类型：`ModelRequest`、`Step`、`Script`、`HostModel`、`HostStep`、`CassetteMode`、`CassetteModelOptions`。`Step` 为 `string | { tool: string; args: Record<string, unknown> }`。
+
+`scripted(...steps)` 现在返回 `HostModel`（`protocol: 'host'`、`name: 'scripted'`）：直接传 `model: scripted(...)`（推荐）。旧的 `model: { script: scripted(...) }` 包装仍经 `parseHostModel` 接受；原始 `{ script: fn }` 仍是 DSH 路径。宿主/scripted 步骤按 `results.length` 索引（套件中用量 10/5/15）；超出步骤列表返回 `'No more scripted steps'`；宿主/scripted 下未声明工具返回 `UNEXPECTED_TOOL`（原始 DSH scripted 仍为 `TOOL_FAILED`）；直接 HostModel 与 DSH 插件组合仍为 `INVALID_INPUT`，而 `createAgent` 包装 + 插件保留 DSH 旧路径；trace 模型标签为 `script`。无 DSH 示例已验证（`tool-approval` auto/approve/reject/lost-reply；composed openapi-approval/stream/tenant/usage-monitor）。迁移：写成 `model: scripted(...)`；包装保持兼容。
 
 ## 选择测试层级
 
@@ -203,7 +205,7 @@ test('order lookup cites its receipt', async () => {
     execute: () => ({ days: 4 }),
   })
   const agent = createAgent({
-    model: { script: scripted({ tool: 'lookup_order', args: { id: 'A41' } }, 'Four days left.') },
+    model: scripted({ tool: 'lookup_order', args: { id: 'A41' } }, 'Four days left.'),
     tools: [lookup],
     requiredTools: ['lookup_order'],
   })

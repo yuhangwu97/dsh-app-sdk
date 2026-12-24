@@ -360,4 +360,4 @@ await channel.send({ type: 'run.failed', tenant: 'shop', subject: 'Run failed', 
 **Remaining:**
 1. P3 preset deeper install/review (desktop/OS/client presets: 3 isolated verified, 7 failed, 3 skipped, 4 dry-run, 1 not-found, 2 not-applicable; all docs-only, no automatic install or app-runtime adoption).
 2. Optional sibling package split — evaluated and deferred; keep the core `./capabilities` subpath, revisit only if the layer outgrows it (>~2–3k LOC/tests/independent cadence).
-3. Existing limits (write approval global classification/no built-in idempotency key/default `reconcile: null`; Studio policy editor local-file/raw-JSON only and audit two actions; `connectors install` needs a local DSH CLI; no DSH UI/shell/fs/desktop/vision).
+3. Existing limits (write approval global classification; direct writes can supply `approval.idempotencyKey` (business key hashed; legacy args-hash fallback warns in dev; no downstream transaction); suspended writes have no cross-run business-key dedupe; default `reconcile: null`; Studio policy editor local-file/raw-JSON only and audit two actions; `connectors install` needs a local DSH CLI; no DSH UI/shell/fs/desktop/vision).
