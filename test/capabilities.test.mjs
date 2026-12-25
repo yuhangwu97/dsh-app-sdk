@@ -296,7 +296,7 @@ test('runtime: argument validation, authorization hook, deny, output bounds and 
 
 test('runtime: DSH plugin adoption through the warm worker (calculator fixture)', async () => {
   const policy = enableCapabilityTool({ version: 1 }, 'evaluate_expression', 'local')
-  const runtime = await createCapabilityRuntime({ web: false, plugins: 'examples/plugins.json', policy })
+  const runtime = await createCapabilityRuntime({ web: false, plugins: 'examples/plugins.json', dshPlugins: { readOnlyPlugins: ['calculator'] }, policy })
   try {
     const list = await runtime.list()
     assert.equal(list.length, 1)

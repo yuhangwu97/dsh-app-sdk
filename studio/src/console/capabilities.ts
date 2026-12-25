@@ -22,6 +22,7 @@ import {
   type CapabilityHealth,
   type CapabilityPolicy,
   type CapabilityTool,
+  type DshPluginProviderOptions,
   type NotifyChannelConfig,
   type NotifyChannelKind,
 } from '@yuhangwu97/dsh-app-sdk/capabilities'
@@ -65,6 +66,8 @@ export interface CapabilitiesOptions {
   notifyTimeoutMs?: number
   /** Environment used for notification channels. Defaults to process.env. */
   env?: Readonly<Record<string, string | undefined>>
+  /** Optional DSH plugin read-only/write classification (readOnlyTools, readOnlyPlugins, writeTools); DSH plugin tools require approval by default. */
+  dshPlugins?: Omit<DshPluginProviderOptions, 'plugins'>
 }
 
 export interface CapabilityHealthView {
@@ -288,6 +291,7 @@ export function createCapabilitiesService(options: CapabilitiesOptions = {}): Ca
       runtime = await createCapabilityRuntime({
         web: {},
         plugins: present ? manifestPath : false,
+        ...(present && options.dshPlugins !== undefined && { dshPlugins: options.dshPlugins }),
       })
       descriptors = [...await runtime.list()]
     } catch {

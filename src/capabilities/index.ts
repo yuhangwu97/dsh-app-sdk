@@ -74,7 +74,15 @@ export {
   type CapabilityMemoryStoreOptions,
   type CapabilityMemoryWrite,
 } from './memory-store.js'
-export { dshPluginProvider, type DshPluginProviderOptions } from './dsh-plugin.js'
+export {
+  classifyDshPluginTool,
+  dshPluginProvider,
+  type DshPluginClassificationOptions,
+  type DshPluginProviderOptions,
+  type DshPluginToolClassification,
+  type DshPluginWorkerFactory,
+  type DshPluginWorkerLike,
+} from './dsh-plugin.js'
 export { capabilitiesCommand, capabilitiesUsage } from './cli.js'
 export { buildCapabilityInputSchema } from './schema.js'
 export {

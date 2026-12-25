@@ -18,7 +18,7 @@ const NAME = /^[^\u0000-\u001f]{1,128}$/
 const TOOL_NAME = /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/
 
 export const capabilitiesUsage =
-  'capabilities list [--tenant t] [--app a] [--manifest file] [--config file] [--json] | capabilities tools [--tenant t] [--app a] [--manifest file] [--config file] [--json] | capabilities call <tool> [json|--file args.json] [--tenant t] [--user u] [--app a] [--manifest file] [--config file] [--timeout ms] [--json] | capabilities enable|disable <tool...> [--tenant t] [--app a] [--config file] [--json]'
+  'capabilities list [--tenant t] [--app a] [--manifest file] [--config file] [--json] | capabilities tools [--tenant t] [--app a] [--manifest file] [--config file] [--json] | capabilities call <tool> [json|--file args.json] [--tenant t] [--user u] [--app a] [--manifest file] [--config file] [--timeout ms] [--read-only-tools a,b] [--read-only-plugins a,b] [--write-tools a,b] [--json] | capabilities enable|disable <tool...> [--tenant t] [--app a] [--config file] [--json]'
 
 interface Parsed {
   positionals: string[]
@@ -29,6 +29,9 @@ interface Parsed {
   config?: string
   file?: string
   timeoutMs?: number
+  readOnlyTools?: string[]
+  readOnlyPlugins?: string[]
+  writeTools?: string[]
 }
 
 function invalid(): never {
@@ -74,6 +77,18 @@ function parse(args: readonly string[]): Parsed {
         const timeout = Number(value)
         if (!Number.isInteger(timeout) || timeout < 1 || timeout > 2_147_483_647) invalid()
         parsed.timeoutMs = timeout
+        break
+      }
+      case '--read-only-tools':
+      case '--read-only-plugins':
+      case '--write-tools': {
+        const value = take()
+        const items = value.split(',').map(item => item.trim())
+        if (!items.length || items.some(item => !TOOL_NAME.test(item))) invalid()
+        if (new Set(items).size !== items.length) invalid()
+        if (arg === '--read-only-tools') parsed.readOnlyTools = items
+        else if (arg === '--read-only-plugins') parsed.readOnlyPlugins = items
+        else parsed.writeTools = items
         break
       }
       default:
@@ -127,8 +142,17 @@ async function openRuntime(parsed: Parsed, policy: CapabilityPolicy): Promise<Ca
       : (await exists(DEFAULT_MANIFEST))
         ? DEFAULT_MANIFEST
         : undefined
+  const dshPlugins =
+    parsed.readOnlyTools !== undefined || parsed.readOnlyPlugins !== undefined || parsed.writeTools !== undefined
+      ? {
+          ...(parsed.readOnlyTools !== undefined && { readOnlyTools: parsed.readOnlyTools }),
+          ...(parsed.readOnlyPlugins !== undefined && { readOnlyPlugins: parsed.readOnlyPlugins }),
+          ...(parsed.writeTools !== undefined && { writeTools: parsed.writeTools }),
+        }
+      : undefined
   return createCapabilityRuntime({
     ...(manifest !== undefined && { plugins: manifest }),
+    ...(dshPlugins !== undefined && { dshPlugins }),
     ...(parsed.app !== undefined && { app: parsed.app }),
     // CLI discovery/calls include the native memory pack with an ephemeral in-memory
     // store. Write tools stay blocked without an approval reviewer (`call` -> DENIED).

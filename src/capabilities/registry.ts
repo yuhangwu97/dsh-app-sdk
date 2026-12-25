@@ -6,7 +6,7 @@ import { compileJsonObjectParameters, validateJsonObjectArguments } from '../run
 import type { WebToolsOptions } from '../connectors/web.js'
 import { createCapabilityWriteTool, resolveCapabilityApprovalOptions } from './approval.js'
 import { createSafeCapabilityAuditSink, type CapabilityAuditEvent, type CapabilityAuditSink } from './audit.js'
-import { dshPluginProvider } from './dsh-plugin.js'
+import { dshPluginProvider, type DshPluginProviderOptions } from './dsh-plugin.js'
 import { nativeMemoryProvider, type CapabilityMemoryOptions } from './memory.js'
 import { createMemoryCapabilityMemoryStore } from './memory-store.js'
 import type { CapabilityPolicyStore } from './policy-store.js'
@@ -50,6 +50,13 @@ export interface CapabilityRuntimeOptions {
   memory?: CapabilityMemoryOptions | boolean
   /** Installed DSH plugins manifest, URL, or explicit entries; false/undefined disables the DSH plugin provider. */
   plugins?: string | URL | readonly Plugin[] | false
+  /**
+   * DSH plugin classification and advanced worker options (readOnlyTools, readOnlyPlugins,
+   * writeTools, timeoutMs, maxTenants, workerFactory). DSH tool definitions have no
+   * read-only marker, so every DSH plugin tool requires intrinsic approval by default;
+   * hosts opt safe tools/plugins into read-only explicitly. Requires plugins.
+   */
+  dshPlugins?: Omit<DshPluginProviderOptions, 'plugins'>
   /** Inline policy; takes precedence over policyFile. */
   policy?: CapabilityPolicy
   /** Local policy file; a missing file is the empty policy. */
@@ -188,7 +195,8 @@ export async function createCapabilityRuntime(options: CapabilityRuntimeOptions 
       ),
     )
   }
-  if (options.plugins) providers.push(dshPluginProvider({ plugins: options.plugins }))
+  if (options.dshPlugins && !options.plugins) throw new AppError('INVALID_INPUT', 'dshPlugins requires plugins')
+  if (options.plugins) providers.push(dshPluginProvider({ plugins: options.plugins, ...(options.dshPlugins ?? {}) }))
   for (const provider of options.providers ?? []) providers.push(provider)
   const providerIds = new Set<string>()
   for (const provider of providers) {

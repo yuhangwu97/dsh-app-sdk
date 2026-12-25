@@ -30,7 +30,7 @@ const sessions = new Map([
 const authenticate = (token) => sessions.get(token) ?? null
 const pluginsExample = readFileSync(resolve('examples/plugins.json'), 'utf8')
 
-async function fixture(t, { policy, plugins, env = {}, allowPrivateNotify = false, multi = false, linkModules = false } = {}) {
+async function fixture(t, { policy, plugins, env = {}, allowPrivateNotify = false, multi = false, linkModules = false, dshPlugins } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'studio-capabilities-'))
   const server = createServer()
   t.after(async () => {
@@ -55,7 +55,7 @@ async function fixture(t, { policy, plugins, env = {}, allowPrivateNotify = fals
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const origin = 'http://127.0.0.1:' + server.address().port
-  const options = { origin, authenticate, capabilities: { root: dir, env, allowPrivateNotify } }
+  const options = { origin, authenticate, capabilities: { root: dir, env, allowPrivateNotify, ...(dshPlugins !== undefined && { dshPlugins }) } }
   server.on('request', multi
     ? createMultiTenantConsoleHandler({
         ...options,
@@ -232,7 +232,7 @@ test('capabilities adopt DSH plugin tools under tenant and app allowlists', asyn
       north: {},
     },
   }
-  const { origin, dir } = await fixture(t, { policy, plugins: pluginsExample, linkModules: true })
+  const { origin, dir } = await fixture(t, { policy, plugins: pluginsExample, linkModules: true, dshPlugins: { readOnlyPlugins: ['calculator'] } })
   const result = await call(origin, 'admin', '/api/capabilities')
   assert.equal(result.status, 200)
   assert.equal(result.data.manifest.present, true)
