@@ -823,14 +823,14 @@ export function preview(c) {
     },
   ]
 
-  const initialTs = `import { textKnowledge } from '@yuhangwu97/dsh-app-sdk'
+  const initialTs = `import { DshError, textKnowledge } from '@yuhangwu97/dsh-app-sdk'
 import { dag } from '@yuhangwu97/dsh-app-sdk/orchestration'
 
 const principal = { tenant: 'shop', user: 'lin' }
 const flow = dag({ concurrency: 2 })
   .node('policy', [], async ({ principal, signal }) => {
     const [p] = await knowledge.search('returns', principal, 1)
-    if (p?.revision !== '1') throw new AppError('INSUFFICIENT_EVIDENCE')
+    if (p?.revision !== '1') throw new DshError('INSUFFICIENT_EVIDENCE')
     return { source: p.id, days: 7 }
   }, { retry: { idempotentRead: true, on: ['TENANT_BUSY'], maxAttempts: 2 } })
   .node('delivery', [], ({ principal }) => lookupOrder(principal, 'A41'))
@@ -916,13 +916,41 @@ print(run.output, run.citations, run.trace)`
       label: 'TypeScript',
       runtime: 'Node.js 22+ host (24.22.3+/26.13.1+ DSH) · ' + core.source,
       desc: t(
-        '核心 SDK 支持按子路径导入。通过 createApp 统一接入业务工具、会话和后台任务。',
-        'Import the modules you need. Use createApp to connect business tools, conversations and background tasks.',
+        '安装核心 SDK 与统一 DSH Workspace（Studio），按子路径导入所需模块。',
+        'Install the core SDK and unified DSH Workspace (Studio), then import only the subpaths you need.',
       ),
       cmd: `${core.install}\nnpx --no-install dsh-app console --demo`,
       links: [
         [home + 'docs/quickstart/', t('快速开始指南', 'Quickstart guide'), 'arrow'],
-        [liveTagUrl, releasePublished ? 'GitHub v' + npm.version : 'GitHub ' + npm.sourceCommit.slice(0, 7), 'open'],
+        [liveTagUrl, 'GitHub v' + npm.version, 'open'],
+      ],
+    },
+    {
+      id: 'guardrails',
+      label: 'Guardrails',
+      runtime: 'Node.js 22+ · Zero DSH dependency',
+      desc: t(
+        '独立写护栏包：不依赖核心 SDK 或 DSH，直接保护 Vercel AI SDK、LangGraph、Mastra、Dify 与 MCP 写工具。',
+        'Standalone write-guardrail kernel with zero core/DSH dependency for Vercel AI SDK, LangGraph, Mastra, Dify, and MCP.',
+      ),
+      cmd: `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-guardrails@${npm.version}`,
+      links: [
+        [home + 'docs/guardrails-package/', t('护栏包指南', 'Guardrails guide'), 'arrow'],
+        [home + 'docs/write-safe-conformance/', t('Write-Safe 自检', 'Write-Safe conformance'), 'arrow'],
+      ],
+    },
+    {
+      id: 'dsh',
+      label: t('DSH 与插件 CI', 'DSH & Plugin CI'),
+      runtime: 'Node.js ^24.22.3 || >=26.13.1 (DSH) · 22+ (CLI badge/matrix)',
+      desc: t(
+        '如需启用原生 DSH 插件与模型，按需安装 runtime-dsh；插件作者与 CI 可安装 plugin-kit。',
+        'Add runtime-dsh for native DSH plugins/models, and plugin-kit for plugin testing and CI compatibility matrices.',
+      ),
+      cmd: `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-runtime-dsh@${npm.version}\nnpm install --save-dev --save-exact --ignore-scripts @yuhangwu97/dsh-app-plugin-kit@${npm.version}`,
+      links: [
+        [home + 'docs/size-budget/', t('安装体积预算', 'Install size budget'), 'arrow'],
+        [home + 'docs/plugin-kit/', t('plugin-kit 指南', 'Plugin-kit guide'), 'arrow'],
       ],
     },
     ...(npm.clientVersion ? [{
@@ -956,8 +984,8 @@ print(run.output, run.citations, run.trace)`
       label: 'Python 3.10+',
       runtime: 'Python · In-Process + Gateway',
       desc: t(
-        '从发行标签安装 Python 客户端，支持进程内直调和同步、异步 HTTP/SSE。下方历史预览版 Wheel 不含组合应用接口。',
-        'Install from the release tag for in-process execution and sync or async HTTP/SSE. The archived preview wheel below predates the composed client.',
+        '从发行标签安装 Python 客户端，支持进程内直调和同步、异步 HTTP/SSE。下方历史预览版 Wheel 仅用于历史快照。',
+        'Install from the release tag for in-process execution and sync or async HTTP/SSE. The historical preview wheel below is for legacy snapshots.',
       ),
       cmd: `python3 -m pip install "dsh-app-sdk @ git+${github}.git@v${pythonVersion}#subdirectory=clients/python"`,
       links: [
@@ -970,15 +998,17 @@ print(run.output, run.citations, run.trace)`
   return `<main class="wrap preview-page" id="main">
   <section class="pg-hero" aria-labelledby="pg-hero-title">
     <div class="pg-hero-copy">
-      <h1 id="pg-hero-title">${t('在线演练', 'Playground')}</h1>
-      <p>${t('用合成订单运行退货工作流，查看执行结果、政策引用和权限检查。', 'Run a returns workflow with sample orders and inspect the result, policy citation and access checks.')}</p>
+      <div class="pg-eyebrow">${icon('rocket')} <span>DSH App SDK v${npm.version} · ${t('交互实验室', 'Interactive Playground')}</span></div>
+      <h1 id="pg-hero-title">${t('在线演练与实验室', 'Playground & Interactive Lab')}</h1>
+      <p>${t('在浏览器直接试跑并行的退货工作流与写操作护栏（鉴权、审批挂起、幂等键与断线对账），并一站式体验生成模板、插件检查与 0.14.0 全家桶安装。', 'Run parallel workflows and write guardrails (authorization, approval suspension, idempotency keys, and lost-reply reconciliation) in your browser, plus template builders, plugin tools, and 0.14.0 installs.')}</p>
       ${pageTourLinks(c, 'preview/')}
     </div>
     <nav class="pg-jump" aria-label="${t('本页导航', 'On this page')}">
-      <a href="#trial">${t('工作流', 'Workflow')}</a>
+      <a href="#trial">${t('工作流演练', 'Workflow')}</a>
+      <a href="#guardrail-sim">${t('写护栏演练', 'Write Guardrail')}</a>
       <a href="#labs">${t('实验室工具', 'Lab tools')}</a>
       <a href="#receipts">${t('插件回执', 'Plugin receipts')}</a>
-      <a href="#downloads">${t('安装与下载', 'Install and download')}</a>
+      <a href="#downloads">${t('0.14.0 安装', 'Install 0.14.0')}</a>
     </nav>
   </section>
 
@@ -1171,9 +1201,55 @@ print(run.output, run.citations, run.trace)`
     </div>
   </section>
 
+  <section class="pg-section pg-guardrail-sim" id="guardrail-sim" aria-labelledby="pg-gr-title">
+    <div class="pg-sec-head">
+      <div>
+        <h2 id="pg-gr-title">${t('写操作护栏演练：审批挂起、SoD 与断线对账', 'Write-Guardrail Simulator: Approvals, SoD & Reconciliation')}</h2>
+        <p>${t('体验 DSH App SDK 与 @yuhangwu97/dsh-app-guardrails 的核心写入路径：鉴权 → 条件审批 → 业务幂等键 → 断线回执对账。', 'Explore the core write path shared by DSH App SDK and @yuhangwu97/dsh-app-guardrails: authorize → conditional approval → business key → reconcile.')}</p>
+      </div>
+      <a class="more" href="${home}docs/guardrails-package/">${t('查看护栏包指南', 'Guardrails package guide')} ${icon('arrow')}</a>
+    </div>
+    <div class="pg-gr-shell">
+      <div class="pg-gr-controls" role="group" aria-label="${t('选择写护栏场景', 'Choose a guardrail scenario')}">
+        <button type="button" class="pg-gr-btn" data-gr-case="auto" aria-pressed="true">
+          <strong>${t('1. 小额直通 (auto)', '1. Below Threshold (auto)')}</strong>
+          <small>${t('采购 ¥3,200 ≤ 5,000，鉴权通过后直接幂等写入 1 次', 'Amount $32 <= $50; authorizes and executes once')}</small>
+        </button>
+        <button type="button" class="pg-gr-btn" data-gr-case="approve" aria-pressed="false">
+          <strong>${t('2. 大额审批通过 (approve)', '2. Manager Approval (approve)')}</strong>
+          <small>${t('采购 ¥24,000 超阈值挂起，财务复核通过后写入 1 次', 'Amount $240 suspends; manager approves and executes once')}</small>
+        </button>
+        <button type="button" class="pg-gr-btn" data-gr-case="self_approve" aria-pressed="false">
+          <strong>${t('3. 同人自批拦截 (SoD)', '3. Self-Approval Blocked (SoD)')}</strong>
+          <small>${t('申请人尝试自己批准，被 SoD 策略拒绝（0 次写入）', 'Owner attempts self-review; blocked with DENIED (0 writes)')}</small>
+        </button>
+        <button type="button" class="pg-gr-btn" data-gr-case="lost_reply" aria-pressed="false">
+          <strong>${t('4. 写入后断线对账 (reconcile)', '4. Lost Reply Reconcile')}</strong>
+          <small>${t('ERP 已落单但回包丢失，reconcile 查回执不重复下单', 'ERP committed before drop; reconcile resolves receipt (1 write)')}</small>
+        </button>
+      </div>
+      <div class="pg-gr-stage">
+        <div class="pg-gr-steps" id="pg-gr-steps" aria-live="polite"></div>
+        <div class="pg-gr-meta">
+          <div class="pg-gr-stat"><span>writeCalls</span><strong id="pg-gr-writes" class="pg-nums">1</strong></div>
+          <div class="pg-gr-stat"><span>receiptQueries</span><strong id="pg-gr-queries" class="pg-nums">0</strong></div>
+          <div class="pg-gr-stat"><span>idempotencyKey</span><strong id="pg-gr-key" class="pg-nums">PO:Q-104</strong></div>
+          <div class="pg-gr-stat"><span>status</span><strong id="pg-gr-status" class="pg-nums">COMPLETED</strong></div>
+        </div>
+        <div class="snippet pg-gr-json">
+          <div><span id="pg-gr-summary">authorize → direct execute → receipt</span><button type="button" class="copy" aria-live="polite">${icon('copy')}${t('复制', 'Copy')}</button></div>
+          <pre tabindex="0"><code id="pg-gr-output">{}</code></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section class="pg-section" id="labs" aria-labelledby="pg-labs-title">
     <div class="pg-sec-head">
-      <h2 id="pg-labs-title">${t('实验室工具', 'Lab tools')}</h2>
+      <div>
+        <h2 id="pg-labs-title">${t('实验室工具', 'Lab tools')}</h2>
+        <p>${t('0.14.0 重点专题：', '0.14.0 highlights: ')}<a href="${home}docs/erp-integration-30min/">${t('30 分钟接 ERP（procurement-feishu）', 'ERP in 30 min')}</a> · <a href="${home}docs/eval/">${t('Eval 基准评测', 'Eval benchmarks')}</a> · <a href="${home}docs/studio/">${t('统一 DSH Workspace', 'Unified DSH Workspace')}</a></p>
+      </div>
       <a class="more" href="${home}docs/enterprise-guide/">${t('企业接入与验收指南', 'Enterprise integration guide')} ${icon('arrow')}</a>
     </div>
     <div class="pg-lab-groups">
@@ -1282,10 +1358,10 @@ print(run.output, run.citations, run.trace)`
 
     <div class="pg-archives-card">
       <div class="pg-archives-top">
-        <h3>${t('固定预览归档', 'Pinned preview archives')} <a href="${release}">${version} ${icon('open')}</a></h3>
-        <a class="more" href="${liveTagUrl}">${releasePublished ? t('查看 v' + npm.version + ' 正式版', 'View v' + npm.version + ' release') : t('查看 0.12.0 源码提交', 'View 0.12.0 source commit')} ${icon('open')}</a>
+        <h3>${t('历史预览快照', 'Historical preview snapshot')} <a href="${release}">${version} ${icon('open')}</a></h3>
+        <a class="more" href="${liveTagUrl}">${t('查看 v' + npm.version + ' 正式版', 'View v' + npm.version + ' release')} ${icon('open')}</a>
       </div>
-      <p>${t('在线生成项目与 Python 离线安装包当前固定在', 'Browser-generated projects and offline Python archives are pinned to')} <code>${version}</code>${t('。官方 DeepSeek 端点与生产级多租户隔离部署前仍需完成实测：', '. Complete target-environment verification before production rollout:')} <a href="${home}docs/production/">${t('六项生产验收', 'Production checks')}</a></p>
+      <p>${t('上方在线生成器与离线插件目录快照固定于历史归档', 'Browser-generated starters and offline directory snapshots above remain pinned to')} <code>${version}</code>${t('；正式业务项目请直接安装上方 0.14.0 npm 包，并在上线前执行：', '. For production apps, install the 0.14.0 npm packages above and run:')} <a href="${home}docs/production/">${t('六项生产验收', 'Production checks')}</a></p>
       <nav class="pg-archives-nav" aria-label="${t('下载发行归档', 'Release downloads')}">
         ${[
           ['Node.js · TGZ', download + archiveName(suffix)],

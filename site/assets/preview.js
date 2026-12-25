@@ -89,15 +89,15 @@ if (shell) {
                 '// policy & delivery run in parallel; draft cites verified revision',
               )
 
-    const ts = `import { textKnowledge } from '@yuhangwu97/dsh-app-sdk'
+    const ts = `import { DshError, textKnowledge } from '@yuhangwu97/dsh-app-sdk'
 import { dag } from '@yuhangwu97/dsh-app-sdk/orchestration'
 
 ${retryNote}
 const principal = { tenant: 'shop', user: '${userVal}' }
 const flow = dag({ concurrency: 2 })
   .node('policy', [], async ({ attempt, principal, signal }) => {
-    ${faultVal === 'busy' ? "if (attempt === 1) throw new AppError('TENANT_BUSY')\n    " : ''}const [p] = await knowledge.search('returns', principal, 1)
-    if (p?.revision !== '1') throw new AppError('INSUFFICIENT_EVIDENCE')
+    ${faultVal === 'busy' ? "if (attempt === 1) throw new DshError('TENANT_BUSY')\n    " : ''}const [p] = await knowledge.search('returns', principal, 1)
+    if (p?.revision !== '1') throw new DshError('INSUFFICIENT_EVIDENCE')
     return { source: p.id, days: 7 }
   }, { retry: { idempotentRead: true, on: ['TENANT_BUSY'], maxAttempts: 2 } })
   .node('delivery', [], ({ principal }) => lookupOrder(principal, '${state.order}'))
@@ -514,4 +514,137 @@ print(run.output, run.citations, run.trace)`
   })
 
   execute()
+}
+
+// Write-Guardrail Simulator (#guardrail-sim)
+const grShell = document.getElementById('guardrail-sim')
+if (grShell) {
+  const isZh = document.documentElement.lang.startsWith('zh')
+  const t = (zh, en) => (isZh ? zh : en)
+  const $ = (sel) => grShell.querySelector(sel)
+  const $$ = (sel) => Array.from(grShell.querySelectorAll(sel))
+
+  const CASES = {
+    auto: {
+      writes: 1,
+      queries: 0,
+      key: 'PO:Q-104',
+      status: 'COMPLETED',
+      tone: 'ok',
+      summary: t('authorize 通过 → 小额免批直接写入 → 生成回执', 'authorize passed -> auto-execute -> receipt recorded'),
+      steps: [
+        [t('1. authorize 鉴权', '1. authorize'), 'pass', t('buyer:alice ∈ tenant:erp', 'buyer:alice in tenant:erp')],
+        [t('2. approval 阈值判定', '2. approval gate'), 'pass', t('¥3,200 ≤ ¥5,000（免批）', '$32 <= $50 (skip review)')],
+        [t('3. CAS 占位与执行', '3. CAS & execute'), 'pass', t('幂等键 PO:Q-104 执行 1 次', '1 write with key PO:Q-104')],
+        [t('4. 回执与脱敏审计', '4. receipt & audit'), 'pass', t('PO-881 已落账，无敏感参数', 'PO-881 saved, redacted audit')],
+      ],
+      payload: {
+        status: 'completed',
+        tool: 'create_po',
+        idempotencyKey: 'PO:Q-104',
+        approval: { required: false },
+        receipt: { poId: 'PO-881', amountCents: 320000 },
+        audit: { event: 'tool.executed', tenant: 'erp', actor: 'alice', redacted: true },
+      },
+    },
+    approve: {
+      writes: 1,
+      queries: 0,
+      key: 'PO:Q-209',
+      status: 'COMPLETED',
+      tone: 'ok',
+      summary: t('超阈值挂起 → 财务经理批准（SoD）→ 按同一键只写 1 次', 'suspended -> finance approved (SoD) -> executed once'),
+      steps: [
+        [t('1. authorize 鉴权', '1. authorize'), 'pass', t('buyer:alice 授权通过', 'buyer:alice authorized')],
+        [t('2. approval 挂起复核', '2. approval gate'), 'pass', t('¥24,000 > ¥5,000 → manager:bob 批准', '$240 > $50 -> approved by bob')],
+        [t('3. CAS 占位与执行', '3. CAS & execute'), 'pass', t('resume 后按 PO:Q-209 执行 1 次', '1 write under PO:Q-209')],
+        [t('4. 回执与脱敏审计', '4. receipt & audit'), 'pass', t('PO-882 已落账，记录审批人 bob', 'PO-882 saved, reviewer=bob')],
+      ],
+      payload: {
+        status: 'completed',
+        tool: 'create_po',
+        idempotencyKey: 'PO:Q-209',
+        approval: { required: true, owner: 'alice', reviewer: 'bob', decision: 'approve' },
+        receipt: { poId: 'PO-882', amountCents: 2400000 },
+        audit: { event: 'approval.decided', tenant: 'erp', reviewer: 'bob', redacted: true },
+      },
+    },
+    self_approve: {
+      writes: 0,
+      queries: 0,
+      key: 'PO:Q-301',
+      status: 'DENIED',
+      tone: 'error',
+      summary: t('SoD 职责分离拦截：申请人 alice 不能审批自己的申请', 'SoD blocked: requester alice cannot self-approve'),
+      steps: [
+        [t('1. authorize 鉴权', '1. authorize'), 'pass', t('buyer:alice 授权通过', 'buyer:alice authorized')],
+        [t('2. approval 挂起复核', '2. approval gate'), 'blocked', t('alice 尝试自批 → DENIED', 'alice tried self-review -> DENIED')],
+        [t('3. CAS 占位与执行', '3. CAS & execute'), 'skipped', t('未获批，下游 0 次写入', '0 downstream writes')],
+        [t('4. 回执与脱敏审计', '4. receipt & audit'), 'pass', t('审计已记录拒绝决策', 'DENIED decision audited')],
+      ],
+      payload: {
+        status: 'pending_approval',
+        error: { code: 'DENIED', message: 'Separation of duties: owner cannot approve own write' },
+        writeCalls: 0,
+        audit: { event: 'approval.denied', tenant: 'erp', actor: 'alice', reason: 'SOD_CONFLICT' },
+      },
+    },
+    lost_reply: {
+      writes: 1,
+      queries: 1,
+      key: 'PO:Q-405',
+      status: 'RECONCILED',
+      tone: 'ok',
+      summary: t('提交后断线 → 检查点保留 → reconcile 查回执恢复（绝不重复下单）', 'reply dropped -> reconcile reads receipt -> no duplicate write'),
+      steps: [
+        [t('1. authorize & approval', '1. authorize & approval'), 'pass', t('bob 已批准 PO:Q-405', 'bob approved PO:Q-405')],
+        [t('2. 下游提交后断线', '2. execute (reply lost)'), 'warn', t('ERP 已创建 PO-889，回包超时', 'ERP committed PO-889, reply lost')],
+        [t('3. reconcile 只读对账', '3. reconcile lookup'), 'pass', t('按 PO:Q-405 查到原回执（不重发）', 'Found receipt by key (no retry)')],
+        [t('4. 状态收敛与审计', '4. settled & audited'), 'pass', t('writeCalls=1, receiptQueries=1', 'writeCalls=1, receiptQueries=1')],
+      ],
+      payload: {
+        status: 'completed',
+        tool: 'create_po',
+        idempotencyKey: 'PO:Q-405',
+        writeCalls: 1,
+        receiptQueries: 1,
+        receipt: { poId: 'PO-889', reconciled: true },
+        audit: { event: 'write.reconciled', tenant: 'erp', key: 'PO:Q-405' },
+      },
+    },
+  }
+
+  function renderGuardrail(id) {
+    const data = CASES[id]
+    if (!data) return
+    for (const btn of $$('[data-gr-case]')) {
+      btn.setAttribute('aria-pressed', String(btn.dataset.grCase === id))
+    }
+    const stepsEl = $('#pg-gr-steps')
+    stepsEl.replaceChildren()
+    for (const [label, state, detail] of data.steps) {
+      const card = document.createElement('div')
+      card.className = 'pg-gr-step'
+      card.dataset.state = state
+      const strong = document.createElement('strong')
+      strong.textContent = label
+      const span = document.createElement('span')
+      span.textContent = detail
+      card.append(strong, span)
+      stepsEl.append(card)
+    }
+    $('#pg-gr-writes').textContent = String(data.writes)
+    $('#pg-gr-queries').textContent = String(data.queries)
+    $('#pg-gr-key').textContent = data.key
+    const statusEl = $('#pg-gr-status')
+    statusEl.textContent = data.status
+    statusEl.dataset.tone = data.tone
+    $('#pg-gr-summary').textContent = data.summary
+    $('#pg-gr-output').textContent = JSON.stringify(data.payload, null, 2)
+  }
+
+  for (const btn of $$('[data-gr-case]')) {
+    btn.addEventListener('click', () => renderGuardrail(btn.dataset.grCase))
+  }
+  renderGuardrail('auto')
 }
