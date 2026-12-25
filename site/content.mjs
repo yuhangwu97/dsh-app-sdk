@@ -77,7 +77,7 @@ export const groups = [
     'rocket',
   ],
   [
-    ['新指南（Unreleased）', 'New guides (Unreleased)'],
+    ['新指南（0.13.0 已发布 / Unreleased）', 'New guides (0.13.0 released / Unreleased)'],
     [
       ['erp-integration-30min', '30 分钟接入 ERP', 'Connect your ERP in 30 minutes'],
       ['audit-report-sample', '审计报告样例', 'Audit report sample'],
