@@ -186,6 +186,7 @@ export function readingList(c) {
     ['workflows', 'workflow', t('插件与工作流', 'Plugins and workflows'), ['plugins', 'workflows', 'durable-receipts']],
     ['access', 'shield', t('知识检索与访问控制', 'Retrieval and access control'), ['rag', 'toctou-revocation', 'postgres-rls']],
     ['runtime', 'layers', t('运行时与 SDK 架构', 'Runtime and SDK architecture'), ['zero-trust-runtime', 'five-layer-architecture', 'multi-language-observability']],
+    ['execution', 'lock', t('执行安全与边缘可观测', 'Execution safety & observability'), ['write-guardrail-kernel', 'middleware-and-tool-execution', 'edge-and-trace-observability']],
   ]
   const grouped = new Set(groups.flatMap(([, , , ids]) => ids))
   groups.push(['more', 'book', t('更多文章', 'More articles'), articles.filter(({ id }) => !grouped.has(id)).map(({ id }) => id)])

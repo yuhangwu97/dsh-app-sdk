@@ -344,6 +344,45 @@ export const articles = [
     ],
     readTime: ['8 分钟', '8 min read'],
   },
+  {
+    id: 'write-guardrail-kernel',
+    topic: ['独立写护栏', 'Write Guardrails'],
+    title: [
+      'Framework-Agnostic 写护栏内核：argsHash 防串改、CAS 回执与 14 项 Write-Safe 验证',
+      'Framework-Agnostic Write Guardrail Kernel: argsHash Binding, CAS Receipts & 14 Write-Safe Checks',
+    ],
+    blurb: [
+      '拆解独立写护栏包：Fail-Closed 工具分类、同键不同参拦截、丢失回包显式对账、MCP SSRF 代理与 14 项一致性测试。',
+      'Inside @yuhangwu97/dsh-app-guardrails: fail-closed classification, argsHash mismatch blocking, CAS claims, MCP SSRF proxy & 14 checks.',
+    ],
+    readTime: ['8 分钟', '8 min read'],
+  },
+  {
+    id: 'middleware-and-tool-execution',
+    topic: ['中间件与并发执行', 'Middleware & Execution'],
+    title: [
+      '写入默认禁重试：wrapTool 安全边界、有界并行流式调度与 approvalScope 隔离',
+      'No Implicit Write Retries: wrapTool Defaults, Bounded Parallel Streaming & approvalScope Isolation',
+    ],
+    blurb: [
+      '解析为什么写入工具默认屏蔽 retry/cache，以及 executeTools/streamTools 如何守住并发上限、事件脱敏与审批防绕过。',
+      'Why wrapTool keeps retry and cache inactive on writes, and how executeTools/streamTools enforce bounded concurrency, redacted events & approvalScope.',
+    ],
+    readTime: ['7 分钟', '7 min read'],
+  },
+  {
+    id: 'edge-and-trace-observability',
+    topic: ['边缘与 Trace 回放', 'Edge & Trace Replay'],
+    title: [
+      '零 Node 依赖 Edge 网关与离线 Trace 时间旅行：traceAt、Diff 比对与 Fail-Closed 成本归因',
+      'Zero-Node-Builtin Edge Gateway & Offline Trace Replay: traceAt, Diffs & Fail-Closed Cost Attribution',
+    ],
+    blurb: [
+      '深入纯 Web Fetch Edge 处理器、不重跑模型的 traceAt 时间线重建、结构化回归对比与缺失单价返回 null 的成本归因。',
+      'Pure Web Fetch edge handler, offline recorded-state traceAt replay, span regression diffs, and fail-closed null-preserving cost attribution.',
+    ],
+    readTime: ['8 分钟', '8 min read'],
+  },
 ]
 const localizedDocs = new Set([
   ...apiPages.map(([id]) => id),
