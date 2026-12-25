@@ -77,10 +77,31 @@ export const groups = [
     'rocket',
   ],
   [
-    ['新指南（0.14.0 已发布 / Unreleased）', 'New guides (0.14.0 released / Unreleased)'],
+    ['0.14.0 核心扩展与协议', '0.14.0 Extensions & Protocols'],
+    [
+      ['middleware', '工具与模型中间件', 'Tool and model middleware'],
+      ['definitions', '定义与注册表', 'Definitions and registry'],
+      ['eval', 'Eval 与基准测试', 'Eval and benchmarks'],
+      ['a2a-mcp-server', 'A2A 与 MCP 服务端模式', 'A2A and MCP server modes'],
+      ['openai-compatible', 'OpenAI 兼容端点与可恢复 SSE', 'OpenAI-compatible endpoints and recoverable SSE'],
+      ['context-engineering', '上下文工程', 'Context engineering'],
+      ['memory-depth', '记忆深度', 'Memory depth'],
+      ['connectors-breadth', '连接器广度', 'Connectors breadth'],
+      ['knowledge-depth', '知识深度', 'Knowledge depth'],
+      ['saga', '持久化 Saga', 'Durable sagas'],
+      ['tool-execution', '并行与流式工具执行', 'Parallel and streaming tool execution'],
+      ['ui-sdk', '客户端/UI SDK', 'Client/UI SDK'],
+      ['plugin-skill-sdk', '插件与 Skill SDK', 'Plugin and Skill SDK'],
+      ['trace-observability', '轨迹可观测性', 'Trace observability'],
+      ['edge-serverless', 'Edge/Serverless 处理器', 'Edge/serverless handlers'],
+    ],
+    'doc',
+  ],
+  [
+    ['写护栏、模板与治理', 'Guardrails, Templates & Governance'],
     [
       ['erp-integration-30min', '30 分钟接入 ERP', 'Connect your ERP in 30 minutes'],
-      ['unreleased', '0.14.0 特性与 Unreleased 路线图', '0.14.0 & Unreleased roadmap'],
+      ['unreleased', '0.14.0 特性明细与验证边界', '0.14.0 feature notes & boundaries'],
       ['audit-report-sample', '审计报告样例', 'Audit report sample'],
       ['design-partners', '设计伙伴计划', 'Design partner program'],
       ['template-convergence', '模板收敛', 'Template convergence'],
@@ -93,21 +114,6 @@ export const groups = [
       ['threat-model', '威胁模型', 'Threat model'],
       ['security-review', '外部安全审查', 'External security review'],
       ['migration-0.12-to-0.13', '从 0.12 迁移到 0.13', 'Migrating 0.12 to 0.13'],
-      ['middleware', '工具与模型中间件', 'Tool and model middleware'],
-      ['eval', 'Eval 与基准测试', 'Eval and benchmarks'],
-      ['a2a-mcp-server', 'A2A 与 MCP 服务端模式', 'A2A and MCP server modes'],
-      ['openai-compatible', 'OpenAI 兼容端点与可恢复 SSE', 'OpenAI-compatible endpoints and recoverable SSE'],
-      ['context-engineering', '上下文工程', 'Context engineering'],
-      ['definitions', '定义与注册表', 'Definitions and registry'],
-      ['memory-depth', '记忆深度', 'Memory depth'],
-      ['connectors-breadth', '连接器广度', 'Connectors breadth'],
-      ['knowledge-depth', '知识深度', 'Knowledge depth'],
-      ['saga', '持久化 Saga', 'Durable sagas'],
-      ['tool-execution', '并行与流式工具执行', 'Parallel and streaming tool execution'],
-      ['ui-sdk', '客户端/UI SDK', 'Client/UI SDK'],
-      ['plugin-skill-sdk', '插件与 Skill SDK', 'Plugin and Skill SDK'],
-      ['trace-observability', '轨迹可观测性', 'Trace observability'],
-      ['edge-serverless', 'Edge/Serverless 处理器', 'Edge/serverless handlers'],
       ['open-core', '开放核心与许可边界', 'Open-core boundary'],
       ['design-partner-outreach', '设计伙伴外联工具包', 'Design partner outreach'],
     ],
@@ -354,42 +360,72 @@ export function sourceFor([id, , , src], lang) {
   return 'docs/' + id + (lang === 'zh' && localizedDocs.has(id) ? '.zh-CN' : '') + '.md'
 }
 
-// Both examples use the published GitHub preview API, independent of main-only exports.
 export const homeExamples = (t) => [
   {
-    id: 'agent',
-    doc: 'live-evaluation',
-    hint: t('需配置服务端密钥，调用可能计费', 'Server key required. API charges may apply.'),
-    link: t('模型配置', 'Model setup'),
-    code: `import { createAgent } from '@yuhangwu97/dsh-app-sdk'
+    id: 'approval',
+    doc: 'tool-approval',
+    hint: t('大额写入挂起审批，断线查询回执对账', 'Suspend large writes for review; reconcile lost replies'),
+    link: t('工具审批指南', 'Approval guide'),
+    code: `import { createApp, tool, z } from '@yuhangwu97/dsh-app-sdk/app'
 
-const agent = createAgent({
-  model: { apiKey: process.env.DEEPSEEK_API_KEY },
+const refund = tool({
+  name: 'refund',
+  input: z.object({ id: z.string(), amountCents: z.int().positive() }),
+  output: z.object({ reference: z.string() }),
+  authorize: (who, { id }) => who.tenant === 'shop' && ownsOrder(who.user, id),
+  approval: {
+    required: ({ amountCents }) => amountCents > 5000,
+    reviewer: (who, _in, review) => who.user !== review.owner.user,
+    idempotencyKey: ({ id }) => \`refund:\${id}\`,
+    reconcile: ({ idempotencyKey }) => receipts.get(idempotencyKey) ?? null,
+  },
+  execute: (input, { idempotencyKey }) => refundApi.apply(input, idempotencyKey),
 })
 
-const reply = await agent.run(
-  '${t('退货期 7 天，已签收 3 天。帮我起草客服回复。', 'Draft a reply. Returns close 7 days after delivery.')}',
-  { tenant: 'shop', user: 'lin' },
-)
-
-console.log(reply.text)`,
+const app = await createApp({ tenant: 'shop', authenticate, model: 'deepseek', tools: [refund], approvals })`,
   },
   {
-    id: 'plugin',
-    doc: 'community',
-    hint: t('先审核并安装 dsh-calc-tool@0.1.0', 'Review and install dsh-calc-tool@0.1.0 first.'),
-    link: t('插件安装', 'Plugin setup'),
-    code: `import {
-  loadPlugins, callPluginTool,
-} from '@yuhangwu97/dsh-app-sdk/tooling'
+    id: 'guardrails',
+    doc: 'guardrails-package',
+    hint: t('独立包，不依赖 DSH，适配 Vercel AI SDK / LangGraph / MCP', 'Standalone kernel — zero DSH dep, works with AI SDK / LangGraph / MCP'),
+    link: t('护栏包文档', 'Guardrails guide'),
+    code: `import { createGuardrailKernel } from '@yuhangwu97/dsh-app-guardrails'
 
-const plugins = await loadPlugins('./plugins.json')
-const result = await callPluginTool(plugins, 'calc', {
-  expression: '15 + 27 * sqrt(9)',
+const kernel = createGuardrailKernel({
+  tools: {
+    create_po: {
+      authorize: (who) => who.tenant === 'erp',
+      idempotencyKey: ({ quoteId }) => quoteId,
+      reconcile: ({ key }) => erpReceipts.get(key) ?? null,
+      execute: (input, { key }) => erp.createPO(input, key),
+    },
+  },
 })
 
-console.log(result.text)
-// 15 + 27 * sqrt(9) = 96`,
+const step = await kernel.authorize({ tenant: 'erp', user: 'alice' }, 'create_po', { quoteId: 'Q-9' })`,
+  },
+  {
+    id: 'agent',
+    doc: 'agent-api',
+    hint: t('宿主模式支持 Node.js 22+，测试可用 scripted() 离线替代', 'Host mode works on Node.js 22+; use scripted() offline in tests'),
+    link: t('Agent API', 'Agent API'),
+    code: `import { createAgent, tool, z } from '@yuhangwu97/dsh-app-sdk'
+
+const lookup = tool({
+  name: 'lookup_order',
+  input: z.object({ id: z.string() }),
+  output: z.object({ status: z.string() }),
+  authorize: (who) => who.tenant === 'local',
+  execute: async () => ({ status: 'shipped' }),
+})
+
+const agent = createAgent({
+  instructions: '${t('只根据订单回执回答用户问题。', 'Answer using verified order records only.')}',
+  tools: [lookup],
+  model: 'deepseek',
+})
+
+const reply = await agent.run('${t('订单 A41 发货了吗？', 'Has order A41 shipped?')}')`,
   },
 ]
 

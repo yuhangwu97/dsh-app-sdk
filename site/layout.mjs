@@ -347,8 +347,8 @@ function architectureShowcase({ t, base, home }) {
         'DSH App SDK strict 5-layer unidirectional architecture diagram (119 modules, 580 internal imports, 0 cycles)',
       ),
       meta: t(
-        'npm run check:layers · 119 个模块 · 580 条内部导入 · 0 循环依赖 · 按层子路径导出',
-        'npm run check:layers · 119 modules · 580 internal imports · 0 cycles · modular subpath exports',
+        'npm run check:layers · 231 个模块 · 1062 条内部导入 · 0 循环依赖 · 按层子路径导出',
+        'npm run check:layers · 231 modules · 1062 internal imports · 0 cycles · modular subpath exports',
       ),
     },
   ]
@@ -449,6 +449,88 @@ function workspaceShowcase({ t, base, home }) {
   </section>`
 }
 
+function packageMatrix({ t, home, npm }) {
+  const cards = [
+    {
+      name: '@yuhangwu97/dsh-app-sdk',
+      badge: t('核心 SDK · ≤30 MiB', 'Core SDK · ≤30 MiB'),
+      desc: t('createAgent、createApp、写审批、工作流/Saga、知识库、连接器与网关。', 'createAgent, createApp, write approvals, workflows/sagas, knowledge, connectors & gateway.'),
+      cmd: `npm install --save-exact @yuhangwu97/dsh-app-sdk@${npm.version}`,
+      doc: 'docs/quickstart/',
+      docLabel: t('快速开始', 'Quickstart'),
+    },
+    {
+      name: '@yuhangwu97/dsh-app-guardrails',
+      badge: t('独立写护栏包 · 零 DSH', 'Standalone Guardrails'),
+      desc: t('框架无关护栏内核、MCP 审批代理、HTTP Sidecar 与 Write-Safe 自检。', 'Framework-agnostic write kernel, MCP approval proxy, HTTP sidecar & Write-Safe conformance.'),
+      cmd: `npm install --save-exact @yuhangwu97/dsh-app-guardrails@${npm.version}`,
+      doc: 'docs/guardrails-package/',
+      docLabel: t('护栏包指南', 'Guardrails guide'),
+    },
+    {
+      name: '@yuhangwu97/dsh-app-studio',
+      badge: t('统一 DSH Workspace', 'Unified Workspace'),
+      desc: t('AppFrame 合一控制台：对话审批表单、收件箱、策略编辑、审计与生产验收。', 'AppFrame console + workbench: chat approval forms, inbox, policy editor, audit & verifiers.'),
+      cmd: `npm install --save-exact @yuhangwu97/dsh-app-studio@${npm.version}`,
+      doc: 'docs/studio-package/',
+      docLabel: t('Studio 指南', 'Studio guide'),
+    },
+    {
+      name: '@yuhangwu97/dsh-app-runtime-dsh',
+      badge: t('可选 DSH 运行时', 'Opt-in DSH Runtime'),
+      desc: t('固定 8 个 @deepseek-ai/*@0.3.0-rc.4 依赖，供原生 DSH 插件与能力 worker 使用。', 'Pins 8 @deepseek-ai/*@0.3.0-rc.4 packages for native DSH plugins and capability workers.'),
+      cmd: `npm install --save-exact @yuhangwu97/dsh-app-runtime-dsh@${npm.version}`,
+      doc: 'docs/size-budget/',
+      docLabel: t('体积与环境', 'Size & Node'),
+    },
+    {
+      name: '@yuhangwu97/dsh-app-plugin-kit',
+      badge: t('插件校验与 CI', 'Plugin Testing & CI'),
+      desc: t('dsh-plugin CLI（test / report / badge / matrix）与兼容矩阵生成。', 'dsh-plugin CLI (test, report, badge, matrix) and compatibility matrix builder.'),
+      cmd: `npm install --save-dev --save-exact @yuhangwu97/dsh-app-plugin-kit@${npm.version}`,
+      doc: 'docs/plugin-kit/',
+      docLabel: t('plugin-kit 指南', 'Plugin-kit guide'),
+    },
+    {
+      name: '@yuhangwu97/dsh-app-client',
+      badge: t('零依赖浏览器客户端', 'Browser Fetch/SSE'),
+      desc: t('零运行时依赖 Fetch/SSE 客户端，附带 React、Vue 与 Vercel AI SDK 适配器。', 'Zero-dependency Fetch/SSE browser client with React, Vue, and Vercel AI SDK adapters.'),
+      cmd: `npm install --save-exact @yuhangwu97/dsh-app-client@${npm.version}`,
+      doc: 'docs/light-client/',
+      docLabel: t('客户端指南', 'Client guide'),
+    },
+  ]
+  return `<section class="sdk-band" id="packages" aria-labelledby="packages-title">
+    <div class="wrap compact sdk-section">
+      <div class="sdk-heading">
+        <div>
+          <h2 id="packages-title">${t(`0.14.0 全家桶：6 个独立 npm 包`, `0.14.0 Suite: Six Published npm Packages`)}</h2>
+          <p>${t('按需组合：宿主模式默认只装核心包（Node.js 22+）；只加护栏可单装 guardrails；需要工作台或 DSH 插件再加装 Studio 与 runtime-dsh。', 'Mix and match what you need: host mode needs only core (Node.js 22+); adopt guardrails standalone, or add Studio and runtime-dsh.')}</p>
+        </div>
+        <a class="more" href="${home}docs/distribution/">${t('完整安装与校验说明', 'Full distribution guide')} ${icon('arrow')}</a>
+      </div>
+      <div class="sdk-packages-grid">
+        ${cards
+          .map(
+            (card) => `<article class="sdk-pkg-card">
+              <div class="sdk-pkg-head">
+                <strong>${card.name}</strong>
+                <span>${card.badge}</span>
+              </div>
+              <p>${card.desc}</p>
+              <div class="snippet sdk-pkg-cmd">
+                <div><span>npm v${npm.version}</span><button type="button" class="copy" aria-live="polite">${icon('copy')}${t('复制', 'Copy')}</button></div>
+                <pre tabindex="0"><code>${card.cmd}</code></pre>
+              </div>
+              <a class="more" href="${home + card.doc}">${card.docLabel} ${icon('arrow')}</a>
+            </article>`,
+          )
+          .join('')}
+      </div>
+    </div>
+  </section>`
+}
+
 function enterpriseInstall({ t, base, home, sourceVersion, github, npm }) {
   const core = coreDistribution({ github, npm })
   const file = archiveName(sourceVersion.slice(1))
@@ -545,14 +627,16 @@ export function landing(c) {
   <nav class="sdk-nav" aria-label="${t('首页章节', 'On this page')}">
     <div class="wrap compact">
       <a href="#workspace">${icon('shield')}${t('审批工作台', 'Workspace')}</a>
+      <a href="#packages">${icon('boxes')}${t('6 个包', 'Packages')}</a>
       <a href="#console">${icon('terminal')}${t('安装', 'Install')}</a>
+      <a href="#trial">${icon('play')}${t('在线试跑', 'Playground')}</a>
       <a href="#business">${icon('source')}${t('业务接入', 'Integration')}</a>
       <a href="#plugins">${icon('plug')}${t('插件', 'Plugins')}</a>
       <a href="#architecture">${icon('layers')}${t('架构', 'Architecture')}</a>
-      <a href="#automation">${icon('workflow')}${t('企业工具', 'Enterprise tools')}</a>
     </div>
   </nav>
   ${workspaceShowcase(c)}
+  ${packageMatrix(c)}
   <section class="wrap compact sdk-section" id="console" aria-label="${t('服务端 SDK 安装', 'Server SDK installation')}">
     <div class="downloads sdk-install">${sdkInstall(c)}</div>
     <nav class="sdk-links" aria-label="${t('安装后续步骤', 'Next steps after installation')}">

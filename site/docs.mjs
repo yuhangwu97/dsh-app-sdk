@@ -25,6 +25,15 @@ export function docsHome(c) {
   const guide = (id, label = links.get(id), anchor = '') =>
     `<a href="${url(id)}${anchor ? '#' + encodeURIComponent(anchor) : ''}">${esc(label)}${icon('next')}</a>`
   const tasks = [
+    ['shield', '0.14.0 写护栏与新特性', '0.14.0 Guardrails & New Features', [
+      ['guardrails-package', t('独立写护栏包（AI SDK / LangGraph / MCP）', 'Standalone guardrails package')],
+      ['erp-integration-30min', t('30 分钟接入 ERP（采购审批 + 飞书）', 'Connect ERP in 30 minutes')],
+      ['middleware', t('工具与模型中间件（wrapTool / wrapModel）', 'Tool and model middleware')],
+      ['eval', t('Eval 基准评测与 dsh-app eval', 'Eval benchmarks and CLI')],
+      ['a2a-mcp-server', t('A2A Server 与 MCP Server 模式', 'A2A and MCP server modes')],
+      ['edge-serverless', t('Edge / Serverless Web Fetch 处理器', 'Edge and serverless handlers')],
+      ['trace-observability', t('Trace 时间线、回溯与成本归因', 'Trace timeline and cost attribution')],
+    ]],
     ['order', '业务流程', 'Business workflows', [
       ['replenishment', t('智能补货与两级审批', 'Replenish stock with review')],
       ['business', t('接入办公智能体', 'Connect an office agent')],
@@ -121,9 +130,10 @@ export function docsHome(c) {
         </div>
       </div>
       <div class="doc-release">
-        <span>${t('核心 SDK', 'Core SDK')} <code>@yuhangwu97/dsh-app-sdk@${npm.version}</code> · ${coreStatus}</span>
+        <span>${t('核心与伴随包', 'Core & companions')} <code>0.14.0</code> · ${coreStatus}</span>
         <span>${t('模板预览包', 'Template preview')} <code>${version}</code></span>
         <a class="doc-link" href="${url('distribution')}">${t('版本与校验', 'Versions and checksums')}${icon('next')}</a>
+        <a class="doc-link" href="${url('unreleased')}">${t('0.14.0 特性明细', '0.14.0 feature notes')}${icon('next')}</a>
         <a class="doc-link" href="https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/README.md">${t('文档索引', 'Documentation index')}${icon('next')}</a>
       </div>
     </section>
