@@ -531,7 +531,7 @@ The core SDK's `tool({ approval })` / `createToolApprovals` / `createApp` approv
 
 ## Limitations
 
-- **Not published yet**; ready for release integration. Version 0.13.0 is a release candidate choice; the core SDK on `main` remains 0.12.0 until the release branch bumps versions.
+- **First npm publication pending**; 0.13.0 is released/tagged (v0.13.0) and core SDK 0.13.0 is on npm; the package awaits its first npm publication.
 - **Approval state is in memory** (requests, decisions, execution claims); a process restart loses pending approvals. Receipts can be memory, single-process file (`0600`, no cross-process lock) or PostgreSQL (`createPostgresReceiptStore`; structural pool, shared CAS, tenant-scoped listing, no raw args). Use PostgreSQL/downstream receipts for multi-node deployments.
 - **No TTL/expiry**, no approval UI/notification, no delegation/N-eyes. Reconcile is host-invoked via `createReconcileWorker` (no timers/daemon; attempts/backoff are process-local; `null`/default reconcile leaves the outcome pending); there is no scheduler or automatic retry loop in the package.
 - **Same-key/args binding**: new receipts/approvals carry an `argsHash` and reject a different snapshot with `INVALID_INPUT` before execute; secret-like keys (tokens, secrets, passwords, API keys, etc.) are excluded from the fingerprint so retries may omit/rotate them, and legacy receipts without a hash keep replay compatibility. Stored receipts do not contain raw arguments.
