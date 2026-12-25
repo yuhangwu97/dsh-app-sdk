@@ -31,6 +31,20 @@ export function isSkill(value: unknown): value is Skill {
   return typeof value === 'object' && value !== null && loaded.has(value as Skill)
 }
 
+/**
+ * Register a host-defined frozen skill (for example from defineSkill in the
+ * runtime subpath) so createAgent() can activate it. Loaded SKILL.md skills are
+ * already registered by loadSkill(); this is for reviewed, code-defined skills.
+ */
+export function markSkill(skill: Skill): Skill {
+  if (
+    typeof skill !== 'object' || skill === null || !Object.isFrozen(skill) ||
+    typeof skill.name !== 'string' || typeof skill.description !== 'string' || typeof skill.instructions !== 'string'
+  ) throw new AppError('INVALID_INPUT', 'Expected a frozen skill')
+  loaded.add(skill)
+  return skill
+}
+
 function resolveLocal(location: string | URL) {
   if (typeof location === 'string') {
     if (!location.trim() || /(?:^|[\\/])(?:\.|%2e){2}(?=[\\/]|$)/i.test(location)) throw inaccessible()

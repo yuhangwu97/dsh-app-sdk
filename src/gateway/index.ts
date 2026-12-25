@@ -11,6 +11,27 @@ export {
   type HttpOptions,
   type HealthCheckOptions,
 } from './http.js'
+export {
+  createEdgeHandler,
+  createFetchHandler,
+  createServerlessHandler,
+  createVercelEdgeHandler,
+  createCloudflareWorker,
+  createDenoHandler,
+  createBunHandler,
+  type EdgeAgent,
+  type EdgeApp,
+  type EdgeAuthenticate,
+  type EdgeCorsOptions,
+  type EdgeCustomHandler,
+  type EdgeEvent,
+  type EdgeFetchHandler,
+  type EdgeHandlerOptions,
+  type EdgePath,
+  type EdgeResult,
+  type EdgeRun,
+  type EdgeRunContext,
+} from './edge.js'
 export { oauthIntrospection, type IntrospectionOptions } from './introspection.js'
 export * from './presets.js'
 export { createKnowledgeRegistry } from '../governance/resources.js'
@@ -71,3 +92,47 @@ export {
   type McpServerOptions,
   type McpToolDescriptor,
 } from './mcp-server.js'
+export {
+  ApprovalCard,
+  Artifact,
+  Citations,
+  ToolCallCard,
+  createReactApproval,
+  createReactArtifacts,
+  createReactCitations,
+  createReactToolCall,
+  createReactUi,
+  createVueUi,
+  renderApprovalCard,
+  renderArtifact,
+  renderArtifacts,
+  renderCitations,
+  renderToolCall,
+  summarizeToolInput,
+  type ApprovalCardProps,
+  type ApprovalCardState,
+  type ArtifactModel,
+  type ArtifactType,
+  type CitationInput,
+  type ToolCallCardProps,
+  type ToolCallStatus,
+} from './ui-kit.js'
+export {
+  createReactStreamingChat,
+  createStreamingChat,
+  createVueStreamingChat,
+  parseUiNdjson,
+  parseUiSse,
+  type StreamEvent,
+  type StreamMessage,
+  type StreamToolEvent,
+  type StreamingChat,
+  type StreamingChatActions,
+  type StreamingChatOptions,
+  type StreamingChatState,
+} from './ui-stream.js'
+export {
+  createNextProxyHandler,
+  createReactServerUi,
+  type NextProxyOptions,
+} from './next.js'

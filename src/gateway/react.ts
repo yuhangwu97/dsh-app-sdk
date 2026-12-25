@@ -2,6 +2,8 @@ import { inboxController, renderInbox, type InboxProps } from './approval-view.j
 import { taskController, type TaskViewOptions } from './task-client.js'
 import { chatController, type Chat, type ChatOptions, type ChatProps } from './chat.js'
 import { renderChat, type ElementFactory } from './chat-view.js'
+import { createReactUi } from './ui-kit.js'
+import { createReactStreamingChat } from './ui-stream.js'
 
 // A structural interface keeps the standalone HTTP client free of framework dependencies.
 interface ReactRuntime<Node> {
@@ -41,5 +43,9 @@ export function createReactChat<Node>(React: ReactRuntime<Node>) {
   }
   function DshApprovalInbox(props: InboxProps) { return useInbox(props, 'pending') }
   function DshTaskCenter(props: InboxProps) { return useInbox(props, 'mine') }
-  return { useDshChat, DshChat, useDshTask, DshApprovalInbox, DshTaskCenter }
+  return {
+    useDshChat, DshChat, useDshTask, DshApprovalInbox, DshTaskCenter,
+    ...createReactUi(React),
+    useDshStreamingChat: createReactStreamingChat<Node>(React),
+  }
 }

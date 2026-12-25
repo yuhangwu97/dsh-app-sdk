@@ -492,3 +492,47 @@ export function createClient(config: ClientConfig<ClientMode>): {
 }
 
 export type { InboxProps } from './approval-view.js'
+export {
+  ApprovalCard,
+  Artifact,
+  Citations,
+  ToolCallCard,
+  createReactApproval,
+  createReactArtifacts,
+  createReactCitations,
+  createReactToolCall,
+  createReactUi,
+  createVueUi,
+  renderApprovalCard,
+  renderArtifact,
+  renderArtifacts,
+  renderCitations,
+  renderToolCall,
+  summarizeToolInput,
+  type ApprovalCardProps,
+  type ApprovalCardState,
+  type ArtifactModel,
+  type ArtifactType,
+  type CitationInput,
+  type ToolCallCardProps,
+  type ToolCallStatus,
+} from './ui-kit.js'
+export {
+  createReactStreamingChat,
+  createStreamingChat,
+  createVueStreamingChat,
+  parseUiNdjson,
+  parseUiSse,
+  type StreamEvent,
+  type StreamMessage,
+  type StreamToolEvent,
+  type StreamingChat,
+  type StreamingChatActions,
+  type StreamingChatOptions,
+  type StreamingChatState,
+} from './ui-stream.js'
+export {
+  createNextProxyHandler,
+  createReactServerUi,
+  type NextProxyOptions,
+} from './next.js'

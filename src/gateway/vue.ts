@@ -2,6 +2,8 @@ import { inboxController, renderInbox, type InboxProps } from './approval-view.j
 import { taskController, type TaskViewOptions } from './task-client.js'
 import { chatController, type Chat, type ChatOptions, type ChatProps } from './chat.js'
 import { renderChat } from './chat-view.js'
+import { createVueUi } from './ui-kit.js'
+import { createVueStreamingChat } from './ui-stream.js'
 
 interface VueRuntime<Node> {
   h(tag: string, props: Record<string, unknown>, children: (string | NoInfer<Node>)[]): Node
@@ -92,5 +94,9 @@ export function createVueChat<Node>(Vue: VueRuntime<Node>) {
   }
   const DshApprovalInbox = inboxView('DshApprovalInbox', 'pending')
   const DshTaskCenter = inboxView('DshTaskCenter', 'mine')
-  return { useDshChat, DshChat, useDshTask, DshApprovalInbox, DshTaskCenter }
+  return {
+    useDshChat, DshChat, useDshTask, DshApprovalInbox, DshTaskCenter,
+    ...createVueUi<Node>(Vue),
+    useDshStreamingChat: createVueStreamingChat<Node>(Vue),
+  }
 }
