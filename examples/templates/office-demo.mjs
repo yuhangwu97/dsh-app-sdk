@@ -65,9 +65,11 @@ export async function startOfficeDemo() {
   return {
     authenticate: session => sessions.has(session) ? { tenant: 'shop', user: sessions.get(session) } : null,
     model: {
-      script({ messages }, index) {
-        if (JSON.stringify(messages).includes('复查库存')) return index === 0 ? plan[2] : '查询完成'
-        return plan[index] ?? '已提交申请'
+      protocol: 'host',
+      name: 'office-demo',
+      step({ input, results }) {
+        if (input.includes('复查库存')) return results.length === 0 ? plan[2] : { text: '查询完成' }
+        return plan[results.length] ?? { text: '已提交申请' }
       },
     },
     business: {

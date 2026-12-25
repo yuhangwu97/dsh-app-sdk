@@ -1,8 +1,8 @@
 # 办公智能体 · Office agent
 
-使用 Node.js `^24.22.3 || >=26.13.1`（DSH 0.3 引擎范围，Node 25 不支持；宿主模式支持 Node.js 22+），在本目录执行以下命令。首次安装需要访问 npm，演示无需模型密钥。
+使用 **Node.js 22+** 即可在宿主模式下直接运行（无需 DSH 运行时或模型密钥）；首次安装需要访问 npm。
 
-Use Node.js `^24.22.3 || >=26.13.1`（DSH 0.3 引擎范围，Node 25 不支持；宿主模式支持 Node.js 22+） in this directory. Installation requires npm access. The demo needs no model key.
+Runs directly on **Node.js 22+** in host mode (no DSH runtime or model key required); npm access is only needed for initial install.
 
 ```sh
 npm install --ignore-scripts

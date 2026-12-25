@@ -79,7 +79,11 @@ async function body(req: IncomingMessage, limit = 65536, signal?: AbortSignal) {
 }
 
 const files = new Map([
-  ['/', ['index.html', 'text/html']],
+  ['/', ['@web/index.html', 'text/html']],
+  ['/workbench.js', ['@web/workbench.js', 'text/javascript']],
+  ['/workbench.css', ['@web/workbench.css', 'text/css']],
+  ['/NOTICE.txt', ['@web/NOTICE.txt', 'text/plain']],
+  ['/legacy', ['index.html', 'text/html']],
   ['/style.css', ['style.css', 'text/css']],
   ['/app.js', ['app.js', 'text/javascript']],
   ['/releases.js', ['releases.js', 'text/javascript']],
@@ -168,14 +172,16 @@ const files = new Map([
   ['/market.css', ['market.css', 'text/css']],
 ])
 
-// Console assets live in studio/console. Shared config examples stay in the core
-// package (`examples/templates`), and generated YAML support lives in studio/dist.
+// Console assets live in studio/console; the unified React Studio & Workbench UI
+// lives in studio/enterprise-web. Shared config examples stay in the core package.
 const consoleAssets = new URL('../../console/', import.meta.url)
+const workbenchAssets = new URL('../../enterprise-web/', import.meta.url)
 function corePackageRoot() {
   return dirname(createRequire(import.meta.url).resolve('@yuhangwu97/dsh-app-sdk/package.json'))
 }
 function assetUrl(entry: string) {
   if (entry.startsWith('@core/')) return pathToFileURL(join(corePackageRoot(), entry.slice('@core/'.length)))
+  if (entry.startsWith('@web/')) return new URL(entry.slice('@web/'.length), workbenchAssets)
   return new URL(entry, consoleAssets)
 }
 

@@ -374,18 +374,85 @@ const STARTER_META = {
   '采购流程': ['wallet', 'wb-tile wb-tile-violet', '查询报价门槛与采购下单流程'],
 }
 
-export function StarterTasks({ chapters, choose }) {
+const APPROVAL_STARTERS = [
+  {
+    title: '发起采购审批表单',
+    tag: 'request_purchase',
+    icon: 'wallet',
+    tileClass: 'wb-tile wb-tile-violet',
+    desc: '帮我申请采购 5 台 MacBook Pro，成本中心研发部，总预算 65000 元，报价单 Q-2026-88',
+  },
+  {
+    title: '发起售后退款审批',
+    tag: 'request_refund',
+    icon: 'shieldCheck',
+    tileClass: 'wb-tile wb-tile-amber',
+    desc: '请帮我提交订单 ORD-9021 的售后退款申请，金额 680 元，原因是客户七天无理由退货',
+  },
+  {
+    title: '发起跨仓调拨审批',
+    tag: 'transfer_stock',
+    icon: 'layers',
+    tileClass: 'wb-tile wb-tile-teal',
+    desc: '帮我申请从 WEST 仓调拨 12 台 4K 显示器到 EAST 仓，用于新员工入职备货',
+  },
+]
+
+export function StarterTasks({ chapters, mode, liveRunEnabled, choose, chooseApproval }) {
   const [offset, setOffset] = useState(0)
+  const showApprovals = mode === 'run' || (liveRunEnabled && mode !== 'ask')
   const entries = useMemo(
     () => (chapters?.length ? chapters.map(c => c.title) : Object.keys(STARTER_META)),
     [chapters],
   )
   const count = Math.min(3, entries.length)
 
+  if (mode === 'run' && chooseApproval) {
+    return (
+      <section className="wb-tasks" aria-label="对话驱动审批表单示例">
+        <div className="wb-tasks-head">
+          <span className="wb-tasks-title">对话驱动表单 · 点击直接触发写操作护栏审批卡</span>
+        </div>
+        <div className="wb-cards">
+          {APPROVAL_STARTERS.map(card => (
+            <button type="button" key={card.tag} className="wb-card" onClick={() => chooseApproval(card.desc)}>
+              <div className="wb-card-top">
+                <span className={card.tileClass}>
+                  <Icon name={card.icon} />
+                </span>
+                <span className="wb-card-tag">{card.tag}</span>
+              </div>
+              <span className="wb-card-body">
+                <span className="wb-card-title">{card.title}</span>
+                <span className="wb-card-desc">{card.desc}</span>
+              </span>
+              <Icon name="arrow" className="wb-card-arrow" />
+            </button>
+          ))}
+        </div>
+
+        <div className="wb-trust-strip" aria-label="安全与能力概览">
+          <span className="wb-trust-item">
+            <Icon name="shieldCheck" />
+            <span>写操作先挂起审批卡，绝不越权落库</span>
+          </span>
+          <span className="wb-trust-item">
+            <Icon name="check" />
+            <span>对话内直接修订字段、通过或驳回</span>
+          </span>
+          <span className="wb-trust-item">
+            <Icon name="terminal" />
+            <span>与审批收件箱实时同步并留存回执</span>
+          </span>
+        </div>
+      </section>
+    )
+  }
+
   return (
     <section className="wb-tasks" aria-label="快捷示例">
       <div className="wb-tasks-head">
-        <span className="wb-tasks-title">快捷示例 · 点击一键检索企业手册</span>
+        <span className="wb-tasks-title">快捷示例 · 点击一键检索企业手册{showApprovals ? '或切换智能体发起审批' : ''}</span>
         {entries.length > 3 && (
           <button
             type="button"
@@ -419,6 +486,28 @@ export function StarterTasks({ chapters, choose }) {
           )
         })}
       </div>
+
+      {liveRunEnabled && chooseApproval && (
+        <div className="wb-approval-quickbar">
+          <span className="wb-approval-quickbar-label">
+            <Icon name="spark" />
+            <span>试试用对话直接生成审批表单：</span>
+          </span>
+          <div className="wb-approval-quickbar-chips">
+            {APPROVAL_STARTERS.map(card => (
+              <button
+                key={card.tag}
+                type="button"
+                className="wb-btn wb-btn-soft wb-btn-sm"
+                onClick={() => chooseApproval(card.desc)}
+              >
+                <span>{card.title}</span>
+                <Icon name="arrow" />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="wb-trust-strip" aria-label="安全与能力概览">
         <span className="wb-trust-item">
@@ -473,7 +562,7 @@ function copyTextForTurn(item) {
   return item.result.text || ''
 }
 
-export function TurnCard({ item, chapters, activeDetailId, inspect, onRetry }) {
+export function TurnCard({ item, chapters, activeDetailId, inspect, onRetry, renderApprovals }) {
   const { mode, query, time, startedAt, elapsedMs, result, error } = item
   const meta = MODE_META[mode] ?? MODE_META.search
   const clock = formatMessageClock(time, (_, d) => [d.y, d.m, d.d].join('/'))
@@ -646,6 +735,7 @@ export function TurnCard({ item, chapters, activeDetailId, inspect, onRetry }) {
         ) : (
           <>
             <p className="wb-answer-text">{result.text}</p>
+            {renderApprovals && renderApprovals(item)}
             <div className="wb-telemetry-bar" aria-label="执行回执与调用遥测">
               {Array.isArray(result.receipts) &&
                 result.receipts.map(receipt => (
@@ -706,6 +796,33 @@ const CAPABILITIES = [
     name: '知识问答',
     env: 'DSH_LIVE_MODEL=1',
     desc: '基于检索命中的证据片段生成结构化回答，并强制附带可追溯引用。',
+  },
+  {
+    key: 'request_purchase',
+    mode: 'run',
+    icon: 'wallet',
+    tileClass: 'wb-tile wb-tile-violet',
+    name: '采购审批表单',
+    env: 'DSH_LIVE_MODEL=1',
+    desc: '对话触发受控采购写操作：自动在对话内渲染可修订审批表单并挂起至收件箱。',
+  },
+  {
+    key: 'request_refund',
+    mode: 'run',
+    icon: 'shieldCheck',
+    tileClass: 'wb-tile wb-tile-amber',
+    name: '退款审批表单',
+    env: 'DSH_LIVE_MODEL=1',
+    desc: '对话触发售后退款审批：强制经独立复核确认后再按幂等键生成退款回执。',
+  },
+  {
+    key: 'transfer_stock',
+    mode: 'run',
+    icon: 'layers',
+    tileClass: 'wb-tile wb-tile-teal',
+    name: '跨仓调拨表单',
+    env: 'DSH_LIVE_MODEL=1',
+    desc: '对话触发跨仓补货调拨审批，审批通过后写入一次并同步至审计轨迹。',
   },
   {
     key: 'calc',

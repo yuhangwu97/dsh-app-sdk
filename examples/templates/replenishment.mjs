@@ -20,7 +20,14 @@ async function createOffice() {
       ],
     } },
     conversations: { authorize: who => who.user === 'employee' },
-    model: { script: (_, i) => i ? '本次未发起写入，请查看库存或预算。' : { tool: 'replenishStock', args: demo.stock } },
+    model: {
+      protocol: 'host',
+      name: 'replenishment-demo',
+      step: ({ results }) =>
+        results.length
+          ? { text: '本次未发起写入，请查看库存或预算。' }
+          : { tool: 'replenishStock', args: demo.stock },
+    },
   })
 }
 

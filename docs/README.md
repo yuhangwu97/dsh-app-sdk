@@ -7,6 +7,7 @@ A short entry point for the guides added around 0.13.0 (released: tag `v0.13.0` 
 | Guide | Read it for |
 | --- | --- |
 | [Connect your ERP in 30 minutes](erp-integration-30min.md) · [中文](erp-integration-30min.zh-CN.md) | Generate `procurement-feishu`, run the offline demo, connect an ERP, configure approvals, idempotency, receipts and Feishu. |
+| [0.13.0 feature notes & Unreleased roadmap](unreleased.md) | Full capability matrix, verification boundaries, and post-0.13.0 (`main` Unreleased) batch summary moved out of the top-level READMEs. |
 | [Audit report sample](audit-report-sample.md) | Who approved what, when, and the receipt: real audit/approval/receipt fields, export snippets, retention and PII. |
 | [Design partners](design-partners.md) | The three-partner, eight-week program: target profile, onboarding, weekly questions, success criteria and data handling. |
 | [Template convergence](template-convergence.md) | The 25 `dsh-app init` names, the primary three (`replenishment`, `procurement-feishu`, `returns`), the `approval` alias, secondary warnings and the no-deletion rule for 0.13.0. |

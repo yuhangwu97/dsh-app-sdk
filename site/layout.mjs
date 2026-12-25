@@ -407,6 +407,48 @@ function browserInstall(c) {
   </section>`
 }
 
+function workspaceShowcase({ t, base, home }) {
+  return `<section class="wrap compact sdk-section sdk-showcase" id="workspace" aria-labelledby="workspace-title">
+    <div class="sdk-heading">
+      <div>
+        <h2 id="workspace-title">${t('统一 DSH Workspace：对话驱动审批表单 + 护栏收件箱', 'Unified DSH Workspace: Chat-Driven Approval Forms & Guardrail Inbox')}</h2>
+        <p>${t('基于 DeepSeek Harness AppFrame 把员工工作台与 Studio 治理台合二为一。对话发起采购、退款或调拨时原地弹出可编辑审批表单；审核通过后按幂等键写入一次并同步至审批收件箱与审计轨迹。', 'Studio governance and the employee workbench unified in one DeepSeek Harness AppFrame UI. Natural-language purchase, refund, or stock transfer requests render an editable approval form inline and sync live with the Write-Guardrail Approval Inbox.')}</p>
+      </div>
+      <a class="more" href="#install">${t('零令牌本地一键启动', 'Start locally with zero token setup')} ${icon('arrow')}</a>
+    </div>
+    <div class="sdk-showcase-grid">
+      <figure class="sdk-shot-card">
+        <a href="${base}assets/chat-approval-form.png">
+          <img loading="lazy" src="${base}assets/chat-approval-form.png" width="1440" height="900" alt="${t('DSH Workspace 对话驱动采购审批表单截图', 'DSH Workspace chat-driven inline purchase approval form screenshot')}">
+        </a>
+        <figcaption>
+          <strong>${t('1. 对话原地生成可编辑审批表单', '1. Inline Editable Approval Form in Chat')}</strong>
+          <span>${t('模型调用写护栏工具后不直接落库，而是挂起检查点并在对话内弹出表单：支持审核前修订数量/预算、填写审批意见，一键通过或驳回。', 'Write tools suspend instead of mutating downstream systems, rendering an editable inline form with field-edit audit tracking, approve/reject controls, and verified receipts.')}</span>
+        </figcaption>
+      </figure>
+      <figure class="sdk-shot-card">
+        <a href="${base}assets/studio-approvals.png">
+          <img loading="lazy" src="${base}assets/studio-approvals.png" width="1440" height="900" alt="${t('DSH Workspace 审批收件箱与写操作护栏检查器截图', 'DSH Workspace Approval Inbox and Write-Guardrail Inspector screenshot')}">
+        </a>
+        <figcaption>
+          <strong>${t('2. 审批收件箱与写操作护栏检查器', '2. Approval Inbox & Write-Guardrail Inspector')}</strong>
+          <span>${t('同一界面内集中查看 authorize 鉴权、SoD 双人复核、幂等键、CAS 版本号与三步审批回执链路，并可切换应用预算、能力策略与操作审计。', 'Inspect authorization checks, separation of duties (SoD), idempotency keys, CAS revisions, and 3-step receipt pipelines alongside app budgets, policies, and audit trails.')}</span>
+        </figcaption>
+      </figure>
+    </div>
+    <div class="sdk-showcase-pills" aria-label="${t('核心亮点', 'Key highlights')}">
+      <span>${icon('check')}${t('本地免密直进 · 生产显式令牌 fail-closed', 'Zero-token local demo · fail-closed production tokens')}</span>
+      <span>${icon('shield')}${t('先鉴权 → 人工审批 → 幂等写入 → 断线对账', 'Authorize → Human approval → Idempotent write → Reconcile')}</span>
+      <span>${icon('layers')}${t('一套 React 18 前端统一 Studio 与工作台', 'Single React 18 UI unifying Studio & Workbench')}</span>
+    </div>
+    <nav class="sdk-links" aria-label="${t('工作空间相关指南', 'Workspace guides')}">
+      <a href="${home}docs/tool-approval/">${t('工具审批与回执恢复', 'Tool approval & reconciliation')} ${icon('arrow')}</a>
+      <a href="${home}docs/erp-integration-30min/">${t('30 分钟接入你的 ERP', 'Connect your ERP in 30 minutes')} ${icon('arrow')}</a>
+      <a href="${home}docs/studio-package/">${t('Studio 统一包指南', 'Unified Studio package guide')} ${icon('arrow')}</a>
+    </nav>
+  </section>`
+}
+
 function enterpriseInstall({ t, base, home, sourceVersion, github, npm }) {
   const core = coreDistribution({ github, npm })
   const file = archiveName(sourceVersion.slice(1))
@@ -416,34 +458,36 @@ ${core.install}
 npx --no-install dsh-app init enterprise my-service
 cd my-service
 npm install --ignore-scripts
-(read -rs -p "Local workbench token: " token &amp;&amp; DSH_SESSION_TOKEN="$token" npm start)`
+npm start                     # ${t('本地回环免密直进，打开即用', 'Zero-token local loopback demo')}
+# ${t('接入真实 DeepSeek 对话驱动审批表单：', 'Enable live DeepSeek + chat-driven approval forms:')}
+# DSH_LIVE_MODEL=1 DEEPSEEK_API_KEY=sk-... npm start`
   return `<section class="sdk-band" id="install" aria-labelledby="install-title">
     <div class="wrap compact sdk-section">
       <div class="sdk-heading">
         <div>
-          <h2 id="install-title">${t('部署企业工作台', 'Deploy the enterprise workbench')}</h2>
-          <p>${t('在同一个工作空间里管理对话、检索企业手册和核对引用。', 'Manage conversations, search handbooks and inspect citations in one workspace.')}</p>
+          <h2 id="install-title">${t('部署统一 DSH Workspace', 'Deploy the Unified DSH Workspace')}</h2>
+          <p>${t('在一个基于 DeepSeek Harness AppFrame 的工作空间里完成对话审批表单、护栏收件箱、知识检索与 Studio 治理。', 'Run chat-driven approval forms, the guardrail inbox, handbook retrieval, and Studio governance in one DeepSeek Harness AppFrame workspace.')}</p>
         </div>
         <a class="more" href="${home}docs/studio-deploy/">${t('Docker 部署指南', 'Docker deployment guide')} ${icon('arrow')}</a>
       </div>
       <div class="sdk-columns sdk-workbench">
         <div>
           <h3>${t('工作空间 ZIP', 'Workspace ZIP')}</h3>
-          <p>${t('解压并安装依赖后，运行', 'Unzip, install dependencies and run')} <code>npm run studio</code> ${t('打开', 'to open')} <a href="${home}docs/studio/">${t('应用市场、编排画布和租户设置', 'the app market, workflow canvas and tenant settings')}</a>${t('。', '.')}</p>
+          <p>${t('解压并安装依赖后，运行', 'Unzip, install dependencies and run')} <code>npm run studio</code> ${t('打开', 'to open')} <a href="${home}docs/studio/">${t('统一 DSH Workspace（审批、应用、策略与审计）', 'the unified DSH Workspace (approvals, apps, policies, and audit)')}</a>${t('。', '.')}</p>
           <div class="buttons">
             <a class="btn" href="${downloads}dsh-workspace.zip">${icon('download')}${t('下载工作空间', 'Download workspace')}</a>
             <a class="btn" href="${downloads}dsh-workspace.zip.sha256">SHA-256</a>
           </div>
-          <a class="sdk-workbench-image" href="${base}assets/enterprise-workbench.png"><img loading="lazy" src="${base}assets/enterprise-workbench.png" width="1440" height="900" alt="${t('企业工作台运行截图', 'Enterprise workbench screenshot')}"></a>
+          <a class="sdk-workbench-image" href="${base}assets/enterprise-workbench.png"><img loading="lazy" src="${base}assets/enterprise-workbench.png" width="1440" height="900" alt="${t('统一 DSH Workspace 企业知识检索运行截图', 'Unified DSH Workspace enterprise knowledge retrieval screenshot')}"></a>
         </div>
         <div>
-          <h3>${t('用 CLI 生成项目', 'Generate a project with the CLI')}</h3>
-          <p>${t('在空目录生成可编辑的 DeepSeek Harness 前端和 Node.js 网关。', 'Start in an empty directory to generate an editable DeepSeek Harness UI and Node.js gateway.')}</p>
+          <h3>${t('用 CLI 生成项目（本地免密直进）', 'Generate a project with the CLI (zero-token local demo)')}</h3>
+          <p>${t('在空目录生成统一的 DeepSeek Harness React 18 前端与 Node.js 22+ 网关。', 'Start in an empty directory to generate the unified DeepSeek Harness React 18 UI and Node.js 22+ gateway.')}</p>
           <div class="snippet sdk-command">
             <div><span>Node.js 22+ host (24.22.3+/26.13.1+ DSH) · Bash<br>v${npm.version} · ${core.source}</span><button class="copy" type="button" aria-live="polite">${icon('copy')}${t('复制', 'Copy')}</button></div>
             <pre tabindex="0"><code>${commands}</code></pre>
           </div>
-          <p>${t('提示时输入随机生成的 64 位十六进制令牌。用同一令牌连接终端显示的地址，再搜索“报销”。', 'Enter a random 64-character hex token when prompted. Open the printed URL, connect with the same token and search for “expenses”.')}</p>
+          <p>${t('本地体验无需配置令牌，打开终端输出的地址即可直接使用；生产环境显式设置 <code>DSH_SESSION_TOKEN</code> 即可切回严格鉴权模式。', 'Local loopback demos auto-unlock with no manual token entry; set <code>DSH_SESSION_TOKEN</code> explicitly in production for strict fail-closed session verification.')}</p>
           <nav class="sdk-links" aria-label="${t('工作台开发指南', 'Workbench developer resources')}">
             <a href="${home}docs/quickstart/">${t('SDK 接入指南', 'SDK quickstart')} ${icon('arrow')}</a>
             <a href="${github}/tree/main/studio/enterprise-web">${t('前端源码', 'UI source')} ${icon('open')}</a>
@@ -484,9 +528,10 @@ export function landing(c) {
       <div class="sdk-copy">
         <a class="sdk-release" href="${releaseUrl}">Node.js SDK ${sdkVersion} · ${releaseStatus} ${icon('open')}</a>
         <h1 id="home-title">${t('<span style="white-space: nowrap">把 <span style="color: var(--accent)">AI Agent</span></span><br> <span style="white-space: nowrap">接入现有业务</span>', 'Connect AI agents to your systems')}</h1>
-        <p>${t('用基于 DeepSeek Harness 的企业级 Agent 应用 SDK 构建 Agent、应用与网关，并在策略、审批、配额、审计与 Studio 管控下安全接入 DSH 插件和连接器。', 'Build agents, apps and gateways with an enterprise agent application SDK on DeepSeek Harness — and bring DSH plugins and connectors under policy, approval, quota, audit and Studio control.')}</p>
+        <p>${t('基于 DeepSeek Harness 的企业级 AI Agent 应用与写操作护栏 SDK：让 Agent 查数据简单，让下单、退款、调库存先鉴权、对话弹出可编辑审批表单、幂等写入、断线对账、全程审计。', 'Enterprise AI Agent & write-guardrail SDK on DeepSeek Harness: keep reads fast and make purchase orders, refunds, and inventory writes authorized, human-approved via inline forms, idempotent, reconcilable, and audited.')}</p>
         <div class="buttons">
-          <a class="btn primary" href="#console">${t('快速开始', 'Quickstart')} ${icon('arrow')}</a>
+          <a class="btn primary" href="#workspace">${t('体验统一工作台', 'Explore DSH Workspace')} ${icon('arrow')}</a>
+          <a class="btn" href="#console">${t('快速安装', 'Quickstart')}</a>
           <a class="btn" href="#trial">${icon('play')} ${t('在线试跑', 'Try in browser')}</a>
         </div>
         <div class="sdk-films">
@@ -499,6 +544,7 @@ export function landing(c) {
   </section>
   <nav class="sdk-nav" aria-label="${t('首页章节', 'On this page')}">
     <div class="wrap compact">
+      <a href="#workspace">${icon('shield')}${t('审批工作台', 'Workspace')}</a>
       <a href="#console">${icon('terminal')}${t('安装', 'Install')}</a>
       <a href="#business">${icon('source')}${t('业务接入', 'Integration')}</a>
       <a href="#plugins">${icon('plug')}${t('插件', 'Plugins')}</a>
@@ -506,6 +552,7 @@ export function landing(c) {
       <a href="#automation">${icon('workflow')}${t('企业工具', 'Enterprise tools')}</a>
     </div>
   </nav>
+  ${workspaceShowcase(c)}
   <section class="wrap compact sdk-section" id="console" aria-label="${t('服务端 SDK 安装', 'Server SDK installation')}">
     <div class="downloads sdk-install">${sdkInstall(c)}</div>
     <nav class="sdk-links" aria-label="${t('安装后续步骤', 'Next steps after installation')}">

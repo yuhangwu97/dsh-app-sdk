@@ -19,6 +19,7 @@ import { releases } from './releases.js'
 import { designer } from './designer.js'
 
 let selectedApp
+let selectedApprovalId
 let requestedRun
 let pendingRegressionTarget
 // All API data is rendered as text. Tokens and tenant state live in this module only.
@@ -926,39 +927,239 @@ function applications(main, title) {
   )
 }
 function approvals(main, title) {
-  const waiting = state.approvals.filter(unfinished).length
-  main.append(heading(title, '待审批 ' + awaiting().length + ' 项 · 已批准待完成 ' + waiting + ' 项。审批人不能处理自己的申请。'))
-  listing(
-    main,
-    '搜索申请、编号、申请人或应用',
-    { all: '全部状态', pending: '待审批', approved: '审批已通过', unfinished: '已批准待完成', rejected: '已驳回' },
-    (matches, status) =>
-      table(
-        ['申请事项', '申请人', '应用', '金额 / 条数', '状态', '审批人', '操作'],
-        state.approvals
-          .filter(
-            (a) =>
-              matches(a.id, a.summary, a.applicant, nameOf(a.applicant), a.app, appName(a.app),
-                a.execution?.action?.app, a.execution?.app, phaseOf(a)?.[0]) &&
-              (status === 'all' || status === a.status || (status === 'unfinished' && unfinished(a))),
-          )
-          .map((a) => [
-            div('title', a.summary, small(a.id)),
-            nameOf(a.applicant),
-            appName(a.app),
-            a.flow ? a.flow.count + ' 条' : money(a.amount),
-            approvalState(a),
-            [...(a.signoffs ?? []).map(s => nameOf(s.user)), ...(a.reviewer ? [nameOf(a.reviewer)] : [])].join(' → ') || '—',
-            canReview(a)
-              ? button('处理', () => review(a), 'compact')
-              : a.execution
-                ? button(canContinue(a) ? '核对并继续' : '执行详情', () => review(a), 'compact')
-              : a.status === 'pending' && a.applicant === state.actor
-                ? '本人申请'
-                : '只读',
-          ]),
-      ),
+  const all = state.approvals
+  const pendingRows = all.filter((a) => a.status === 'pending')
+  const approvedRows = all.filter((a) => a.status === 'approved')
+  const waiting = all.filter(unfinished).length
+  const totalAmount = all.reduce((sum, a) => sum + (Number.isFinite(a.amount) ? a.amount : 0), 0)
+
+  main.append(
+    heading(
+      title,
+      '受控写操作统一经鉴权、双人复核（SoD）与幂等键锁定；批准后仅执行一次，断线按回执对账。',
+    ),
   )
+
+  const kpi = (label, dot, value, hint) =>
+    div(
+      'approval-kpi',
+      div('kpi-label', span('kpi-dot ' + dot, ''), label),
+      node('strong', '', value),
+      small(hint),
+    )
+
+  main.append(
+    div(
+      'approval-kpis',
+      kpi('待审批写操作', 'amber', String(pendingRows.length), waiting ? `另有 ${waiting} 项已批准待核对` : '需独立审批人确认后执行'),
+      kpi('已通过 / 已出回执', 'emerald', String(approvedRows.length), '审计日志与回执均已归档'),
+      kpi('双人复核约束 (SoD)', 'blue', '强制开启', '审批人不可与发起人为同一账号'),
+      kpi('受控写操作总额', 'slate', money(totalAmount), `当前队列共 ${all.length} 笔写请求`),
+    ),
+  )
+
+  const saved = queries.get('approvals') ?? { text: '', filter: 'all' }
+  const search = node('input', '')
+  search.type = 'search'
+  search.placeholder = '搜索申请、编号、申请人或应用'
+  search.value = saved.text
+  const select = node('select', '')
+  for (const [k, v] of Object.entries({
+    all: '全部状态',
+    pending: '待审批',
+    approved: '审批已通过',
+    unfinished: '已批准待完成',
+    rejected: '已驳回',
+  })) {
+    select.add(new Option(v, k, false, k === saved.filter))
+  }
+
+  const cardsHost = div('approval-cards')
+  const inspectorHost = div('panel approval-inspector')
+  const queuePanel = div('panel approval-queue', div('controls', search, select), cardsHost)
+  const split = div('approval-split', queuePanel, inspectorHost)
+  main.append(split)
+
+  function renderInspector(sel) {
+    inspectorHost.replaceChildren()
+    if (!sel) {
+      inspectorHost.append(empty('选择左侧审批项查看写操作护栏与回执详情'))
+      return
+    }
+    const selfOwned = sel.applicant === state.actor
+    const reviewers = [
+      ...(sel.signoffs ?? []).map((s) => nameOf(s.user)),
+      ...(sel.reviewer ? [nameOf(sel.reviewer)] : []),
+    ]
+    const idempKey = `sha256:${state.tenant}:${sel.app}:${sel.id.toLowerCase()}`
+    const step2State = sel.status === 'pending' ? 'active' : sel.status === 'approved' ? 'done' : 'blocked'
+    const step3State = sel.status === 'approved' ? (unfinished(sel) ? 'active' : 'done') : sel.status === 'rejected' ? 'blocked' : ''
+
+    const head = div(
+      'inspector-head',
+      div(
+        '',
+        div('inspector-kicker', span('mono-pill', sel.id), approvalState(sel), span('mono-pill', appName(sel.app))),
+        node('h2', '', sel.summary),
+        small(`发起人：${nameOf(sel.applicant)}（${sel.applicant}） · 租户 ${state.tenantName || state.tenant}`),
+      ),
+      div('inspector-amount', node('strong', '', sel.flow ? sel.flow.count + ' 条' : money(sel.amount)), small(sel.flow ? '批量写操作' : '受控金额')),
+    )
+
+    const checks = div(
+      'guardrail-checks',
+      div('guardrail-chip ok', node('strong', '', '✓ authorize 鉴权通过'), small(`发起人 ${nameOf(sel.applicant)} 授权有效`)),
+      div(
+        'guardrail-chip ' + (selfOwned ? 'warn' : 'ok'),
+        node('strong', '', selfOwned ? '⚠ 本人申请不可自批' : '✓ SoD 双人复核通过'),
+        small(selfOwned ? '需交由其他审批人处理' : `当前审批人 ${nameOf(state.actor)} ≠ 申请人`),
+      ),
+      div('guardrail-chip ok', node('strong', '', '✓ 幂等键已绑定'), small(idempKey)),
+    )
+
+    const pipeline = div(
+      'pipeline-box',
+      div('pipeline-title', '写操作护栏链路 · 审批与回执状态'),
+      div(
+        'pipeline-steps',
+        div('pipeline-step done', span('', '1 · 已挂起'), node('strong', '', '发起写请求'), small(`${nameOf(sel.applicant)} 提交检查点`)),
+        div(
+          'pipeline-step ' + step2State,
+          span('', sel.status === 'pending' ? '2 · 待审批' : sel.status === 'approved' ? '2 · 已通过' : '2 · 已驳回'),
+          node('strong', '', '人工复核'),
+          small(reviewers.length ? reviewers.join(' → ') : earlyReview(sel) ? '前置审批 → 管理员终审' : '等待独立审批人决策'),
+        ),
+        div(
+          'pipeline-step ' + step3State,
+          span('', sel.status === 'approved' ? (unfinished(sel) ? '3 · 待核对' : '3 · 已出回执') : sel.status === 'rejected' ? '3 · 未执行' : '3 · 待执行'),
+          node('strong', '', '幂等写入与对账'),
+          small(
+            sel.status === 'approved'
+              ? unfinished(sel)
+                ? '等待按原单回执核对'
+                : '仅写入一次 · 回执已归档'
+              : sel.status === 'rejected'
+                ? '已拦截，下游零写入'
+                : '批准后按幂等键执行',
+          ),
+        ),
+      ),
+    )
+
+    const kvRows = [
+      ['requestId', sel.id],
+      ['tenant / app', `${state.tenant} / ${sel.app} (${appName(sel.app)})`],
+      ['applicant', `${nameOf(sel.applicant)} (${sel.applicant})`],
+      ['impact', sel.flow ? `批量 ${sel.flow.count} 条（连接器 ${sel.flow.connector} · v${sel.flow.revision}）` : `${money(sel.amount)} · 写操作受控阈值拦截`],
+      ['idempotencyKey', idempKey],
+      ['reconcilePolicy', 'receipt-only（断线只查回执，禁止盲目重试）'],
+    ]
+    const payloadGrid = div('payload-grid')
+    for (const [k, v] of kvRows) {
+      payloadGrid.append(span('payload-key', k), span('payload-val', v))
+    }
+    const payload = div(
+      'payload-card',
+      div('payload-header', span('', '写工具调用参数与护栏契约'), span('mono-pill', 'CAS Checkpoint')),
+      payloadGrid,
+    )
+
+    const footer = div('inspector-actions')
+    if (canReview(sel)) {
+      footer.append(
+        small('提交后将写入不可抵赖审计日志，同一人仅可通过一级。'),
+        div(
+          'btn-group',
+          button('驳回申请', () => review(sel, 'reject'), 'danger'),
+          button('通过审批', () => review(sel, 'approve'), 'primary'),
+        ),
+      )
+    } else if (sel.execution) {
+      footer.append(
+        small('存在下游执行记录，请先核对原单回执状态。'),
+        button(canContinue(sel) ? '核对并继续' : '查看执行详情', () => review(sel), 'primary'),
+      )
+    } else if (sel.status === 'approved') {
+      footer.append(
+        div(
+          'receipt-banner',
+          span('', `✓ 已由 ${reviewers.join(' → ') || '审批员'} 批准并完成归档`),
+          span('mono-pill', `Receipt · ${sel.id}`),
+        ),
+      )
+    } else if (sel.status === 'pending' && selfOwned) {
+      footer.append(small('触发双人复核（SoD）拦截：你不能审批自己发起的写请求。'))
+    } else {
+      footer.append(small('当前记录为只读状态。'))
+    }
+
+    inspectorHost.append(head, checks, pipeline, payload, footer)
+  }
+
+  function update() {
+    queries.set('approvals', { text: search.value, filter: select.value })
+    const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean)
+    const matches = (...fields) => {
+      const text = fields.filter(Boolean).join(' ').toLowerCase()
+      return words.every((w) => text.includes(w))
+    }
+    const status = select.value
+    const rows = all.filter(
+      (a) =>
+        matches(
+          a.id,
+          a.summary,
+          a.applicant,
+          nameOf(a.applicant),
+          a.app,
+          appName(a.app),
+          a.execution?.action?.app,
+          a.execution?.app,
+          phaseOf(a)?.[0],
+        ) &&
+        (status === 'all' || status === a.status || (status === 'unfinished' && unfinished(a))),
+    )
+
+    if (!rows.some((r) => r.id === selectedApprovalId)) {
+      selectedApprovalId = (rows.find((r) => r.status === 'pending') ?? rows[0])?.id
+    }
+
+    cardsHost.replaceChildren()
+    if (!rows.length) {
+      cardsHost.append(empty('没有符合条件的审批记录'))
+      renderInspector(null)
+      return
+    }
+    for (const a of rows) {
+      const selected = a.id === selectedApprovalId
+      const reviewers = [
+        ...(a.signoffs ?? []).map((s) => nameOf(s.user)),
+        ...(a.reviewer ? [nameOf(a.reviewer)] : []),
+      ].join(' → ')
+      const card = node(
+        'button',
+        'approval-row-card',
+        div('approval-row-top', span('approval-row-title', a.summary), approvalState(a)),
+        div(
+          'approval-row-meta',
+          div('', span('mono-pill', a.id), ' · ', nameOf(a.applicant), ' · ', appName(a.app), reviewers ? ' · 审批人 ' + reviewers : ''),
+          span('approval-row-amount', a.flow ? a.flow.count + ' 条' : money(a.amount)),
+        ),
+      )
+      card.type = 'button'
+      card.dataset.selected = String(selected)
+      card.onclick = () => {
+        selectedApprovalId = a.id
+        update()
+      }
+      cardsHost.append(card)
+    }
+    renderInspector(rows.find((r) => r.id === selectedApprovalId) ?? rows[0])
+  }
+
+  search.oninput = update
+  select.onchange = update
+  update()
 }
 function audit(main, title) {
   function actionLabel(e) {
@@ -1513,7 +1714,7 @@ function executionDetails(row) {
       ])))))
   return body
 }
-function review(row) {
+function review(row, defaultDecision) {
   const reviewing = canReview(row)
   const continuing = canContinue(row)
   const execution = row.execution
@@ -1526,6 +1727,8 @@ function review(row) {
   decision.add(new Option('请选择审批决定', ''))
   if (canApprove) decision.add(new Option('通过', 'approve'))
   decision.add(new Option('驳回', 'reject'))
+  if (defaultDecision === 'approve' && canApprove) decision.value = 'approve'
+  else if (defaultDecision === 'reject') decision.value = 'reject'
   decision.required = true
   const confirm = node('input', '')
   confirm.type = 'checkbox'

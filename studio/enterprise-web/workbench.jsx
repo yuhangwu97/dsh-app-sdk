@@ -15,6 +15,17 @@ import {
   StarterTasks,
   TurnCard,
 } from './workspace.jsx'
+import { ApprovalInboxView, ApprovalInspector, InlineApprovalFormCard, callInbox } from './inbox.jsx'
+import {
+  StudioAppsView,
+  StudioAuditView,
+  StudioCapabilitiesView,
+  StudioMembersView,
+  fetchStudioState,
+  mapStudioApprovals,
+  postStudioAction,
+  probeStudioInfo,
+} from './studio.jsx'
 import './theme.css'
 
 /* ==========================================================================
@@ -84,10 +95,11 @@ function useTheme() {
    Gateway Health Probe (/healthz) & Client Helpers
    ========================================================================== */
 
-function useHealthz() {
+function useHealthz(enabled = true) {
   const [status, setStatus] = useState('checking')
 
   const check = useCallback(async () => {
+    if (!enabled) return
     try {
       const response = await fetch('/healthz', {
         method: 'GET',
@@ -103,15 +115,16 @@ function useHealthz() {
     } catch {
       setStatus('offline')
     }
-  }, [])
+  }, [enabled])
 
   useEffect(() => {
+    if (!enabled) return
     check()
     const id = setInterval(() => {
       if (document.visibilityState === 'visible') check()
     }, 30000)
     return () => clearInterval(id)
-  }, [check])
+  }, [check, enabled])
 
   return { status, recheck: check }
 }
@@ -171,8 +184,8 @@ async function fetchSession(token, signal) {
     err.status = response.status
     throw err
   }
-  const { modes = ['search'], tools = [], chapters = [], skills = [] } = await response.json()
-  return { token, modes, tools, chapters, skills }
+  const { modes = ['search'], tools = [], chapters = [], skills = [], inbox = false } = await response.json()
+  return { token, modes, tools, chapters, skills, inbox: Boolean(inbox) }
 }
 
 async function callGateway(mode, query, token, signal) {
@@ -207,13 +220,17 @@ async function callGateway(mode, query, token, signal) {
    Harness Layout Frame Wrapper
    ========================================================================== */
 
-function Frame({ sidebar, panel, children }) {
+function Frame({ sidebar, panel, rightbarWidth = 336, children }) {
   const [layoutInfo, setLayoutInfo] = useState({
     viewportWidth: innerWidth,
     sidebar: 264,
-    rightbar: 336,
+    rightbar: rightbarWidth,
     narrowExpanded: false,
   })
+
+  useEffect(() => {
+    setLayoutInfo(s => (s.rightbar === rightbarWidth ? s : { ...s, rightbar: rightbarWidth }))
+  }, [rightbarWidth])
 
   const actions = useMemo(
     () => ({
@@ -271,14 +288,16 @@ function Frame({ sidebar, panel, children }) {
    Hardware-Key-Grade Session Unlock Dialog
    ========================================================================== */
 
-function LoginDialog({ onConnect, onClose }) {
+function LoginDialog({ studioInfo, onConnect, onConnectStudio, onClose }) {
   const requestRef = useRef()
   const fieldRef = useRef()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [reveal, setReveal] = useState(false)
+  const [demoTenant, setDemoTenant] = useState('demo')
   // Store only derived validation metadata — never hold raw token in React state.
   const [tokenCheck, setTokenCheck] = useState({ length: 0, valid: false })
+  const isStudio = Boolean(studioInfo)
 
   useEffect(() => {
     fieldRef.current?.focus()
@@ -287,8 +306,27 @@ function LoginDialog({ onConnect, onClose }) {
 
   function handleInputChange(event) {
     const trimmed = event.currentTarget.value.trim()
-    setTokenCheck({ length: trimmed.length, valid: TOKEN_PATTERN.test(trimmed) })
+    setTokenCheck({ length: trimmed.length, valid: isStudio ? trimmed.length >= 3 : TOKEN_PATTERN.test(trimmed) })
     if (error) setError('')
+  }
+
+  async function signInStudio(token) {
+    setError('')
+    setBusy(true)
+    requestRef.current = new AbortController()
+    try {
+      const studioState = await fetchStudioState(token, requestRef.current.signal)
+      onConnectStudio(token, studioState)
+    } catch (err) {
+      setError(
+        err?.status === 401 || err?.status === 403
+          ? '登录未获授权，请核对控制台访问令牌。'
+          : '无法连接 Studio 控制台服务，请检查终端运行状态。',
+      )
+      fieldRef.current?.focus()
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function handleSubmit(event) {
@@ -299,6 +337,16 @@ function LoginDialog({ onConnect, onClose }) {
     inputEl.value = ''
     setReveal(false)
     setTokenCheck({ length: 0, valid: false })
+
+    if (isStudio) {
+      if (!token) {
+        setError('请输入控制台访问令牌，或使用上方演示角色一键登录。')
+        fieldRef.current?.focus()
+        return
+      }
+      await signInStudio(token)
+      return
+    }
 
     if (!TOKEN_PATTERN.test(token)) {
       setError('令牌格式不符，请粘贴启动服务时设置的 DSH_SESSION_TOKEN（至少 32 位安全字符）。')
@@ -325,14 +373,59 @@ function LoginDialog({ onConnect, onClose }) {
   }
 
   return (
-    <Dialog title="零信任本地会话解锁" icon="shieldCheck" close={onClose}>
-      <p className="wb-dialog-desc">
-        请输入启动本机宿主网关时生成的 <span className="wb-mono">DSH_SESSION_TOKEN</span>，以在内存级隔离会话中解锁企业手册与受控能力。
-      </p>
+    <Dialog title={isStudio ? '登录 DSH Studio 统一工作台' : '零信任本地会话解锁'} icon="shieldCheck" close={onClose}>
+      {studioInfo?.demo ? (
+        <div className="wb-studio-demo-box">
+          <div className="wb-studio-demo-head">
+            <span>选择演示租户</span>
+            <select
+              className="wb-studio-select"
+              value={demoTenant}
+              onChange={e => setDemoTenant(e.target.value)}
+              disabled={busy}
+            >
+              <option value="demo">示例租户 A</option>
+              <option value="north">示例租户 B</option>
+            </select>
+          </div>
+          <button
+            type="button"
+            className="wb-btn wb-btn-primary wb-studio-demo-primary"
+            disabled={busy}
+            onClick={() => signInStudio(demoTenant === 'north' ? 'demo-north-admin' : 'demo-admin')}
+          >
+            <Icon name="shieldCheck" />
+            <span>管理员演示（审批 + 应用 + 审计 + 策略）</span>
+          </button>
+          <div className="wb-studio-demo-pair">
+            <button
+              type="button"
+              className="wb-btn wb-btn-ghost"
+              disabled={busy}
+              onClick={() => signInStudio(demoTenant === 'north' ? 'demo-north-reviewer' : 'demo-reviewer')}
+            >
+              <span>审批员演示</span>
+            </button>
+            <button
+              type="button"
+              className="wb-btn wb-btn-ghost"
+              disabled={busy}
+              onClick={() => signInStudio(demoTenant === 'north' ? 'demo-north-auditor' : 'demo-auditor')}
+            >
+              <span>审计员演示</span>
+            </button>
+          </div>
+          <div className="wb-studio-divider">或使用访问令牌</div>
+        </div>
+      ) : (
+        <p className="wb-dialog-desc">
+          请输入启动本机宿主网关时生成的 <span className="wb-mono">DSH_SESSION_TOKEN</span>，以在内存级隔离会话中解锁企业手册与受控能力。
+        </p>
+      )}
       <form className="wb-field" onSubmit={handleSubmit}>
         <div className="wb-field-label-row">
           <label className="wb-field-label" htmlFor="wb-session-token">
-            会话令牌 (Bearer Token)
+            {isStudio ? '控制台访问令牌 (Bearer Token)' : '会话令牌 (Bearer Token)'}
           </label>
           {tokenCheck.length > 0 ? (
             tokenCheck.valid ? (
@@ -361,7 +454,7 @@ function LoginDialog({ onConnect, onClose }) {
             autoComplete="off"
             spellCheck={false}
             maxLength={512}
-            placeholder="粘贴 32 位以上随机 Bearer 令牌…"
+            placeholder={isStudio ? '粘贴组织签发的访问令牌…' : '粘贴 32 位以上随机 Bearer 令牌…'}
             onChange={handleInputChange}
             aria-invalid={Boolean(error)}
             aria-describedby={error ? 'wb-login-error' : 'wb-login-note'}
@@ -408,6 +501,8 @@ function LoginDialog({ onConnect, onClose }) {
 
 function TopBar({
   session,
+  studioState,
+  activeView,
   health,
   onRecheckHealth,
   effectiveTheme,
@@ -418,19 +513,29 @@ function TopBar({
   onLogin,
   onDisconnect,
 }) {
+  const connected = Boolean(session || studioState)
   const liveEnabled = Boolean(session?.modes.includes('ask') || session?.modes.includes('run'))
   const toolCount = session?.tools.length ?? 0
 
+  const viewTitle = {
+    chat: '智能助手',
+    approvals: '审批收件箱',
+    apps: '应用与预算',
+    audit: '操作审计',
+    capabilities: '能力与策略',
+    members: '成员与权限',
+  }[activeView] || '智能助手'
+
   const healthLabel =
-    health === 'ok' ? '网关正常' : health === 'checking' ? '检测中' : '网关离线'
+    studioState ? '在线' : health === 'ok' ? '网关正常' : health === 'checking' ? '检测中' : '网关离线'
   const healthDot =
-    health === 'ok'
+    studioState || health === 'ok'
       ? 'wb-dot wb-dot-green'
       : health === 'checking'
         ? 'wb-dot wb-dot-pulse-accent'
         : 'wb-dot wb-dot-red'
   const healthPillClass =
-    health === 'ok' || health === 'checking'
+    studioState || health === 'ok' || health === 'checking'
       ? 'wb-status-pill wb-status-pill-compact-mobile'
       : 'wb-status-pill wb-status-pill-error wb-status-pill-compact-mobile'
 
@@ -440,15 +545,20 @@ function TopBar({
         <div className="wb-breadcrumb">
           <span className="wb-breadcrumb-root">
             <Icon name="grid" />
-            <span>工作空间</span>
+            <span>{studioState ? studioState.tenantName || studioState.tenant : '工作空间'}</span>
           </span>
           <Icon name="next" className="wb-breadcrumb-sep" />
-          <span className="wb-breadcrumb-current">智能助手</span>
+          <span className="wb-breadcrumb-current">{viewTitle}</span>
         </div>
 
         <span className="wb-header-divider" aria-hidden="true" />
 
-        {session ? (
+        {studioState ? (
+          <span className="wb-status-pill wb-status-pill-live wb-hide-mobile">
+            <span className="wb-dot wb-dot-green" />
+            <span>Studio</span>
+          </span>
+        ) : session ? (
           <span
             className={
               liveEnabled
@@ -471,8 +581,8 @@ function TopBar({
           type="button"
           className={healthPillClass}
           onClick={onRecheckHealth}
-          title={`GET /healthz 状态：${healthLabel}（点击刷新）`}
-          aria-label={`服务健康状态：${healthLabel}，点击重新检测`}
+          title={`状态：${healthLabel}（点击刷新）`}
+          aria-label={`服务状态：${healthLabel}`}
         >
           <span className={healthDot} />
           <span className="wb-pill-label">{healthLabel}</span>
@@ -502,12 +612,12 @@ function TopBar({
           <Icon name={effectiveTheme === 'dark' ? 'sun' : 'moon'} />
         </button>
 
-        {session ? (
+        {connected ? (
           <button
             type="button"
             className="wb-btn wb-btn-danger-ghost wb-btn-sm wb-btn-mobile-icon"
             onClick={onDisconnect}
-            title="锁定工作台并清除内存中的会话令牌与对话记录"
+            title="锁定工作台并清除内存中的会话令牌"
             aria-label="锁定并断开会话"
           >
             <Icon name="lock" />
@@ -523,8 +633,8 @@ function TopBar({
         <button
           type="button"
           className="wb-icon-btn"
-          title={openPanel ? '收起手册与证据检查器' : '展开手册与证据检查器'}
-          aria-label="手册与证据检查器"
+          title={openPanel ? '收起检查器' : '展开检查器'}
+          aria-label="检查器"
           aria-expanded={openPanel}
           onClick={onTogglePanel}
         >
@@ -544,21 +654,36 @@ function Sidebar({
   rail,
   closeDrawer,
   session,
+  studioState,
+  studioInfo,
+  activeView,
+  pendingApprovals,
   history,
   activeThreadId,
   onNewThread,
+  onSelectView,
   onOpenThread,
   onOpenFinder,
   onOpenTab,
   onLogin,
   onDisconnect,
 }) {
+  const connected = Boolean(session || studioState)
+  const isStudioMode = Boolean(studioState || studioInfo)
   const liveEnabled = Boolean(session?.modes.includes('ask') || session?.modes.includes('run'))
   const enabledCapCount = session
-    ? ['search', 'ask', 'calc', 'ticket_status', 'todo_write'].filter(
+    ? ['search', 'ask', 'request_purchase', 'request_refund', 'transfer_stock', 'calc', 'ticket_status', 'todo_write'].filter(
         k => session.modes.includes(k) || session.tools.includes(k),
       ).length
     : 0
+  const actorName = studioState
+    ? studioState.members?.find(m => m.id === studioState.actor)?.name || studioState.actor
+    : '本地操作者'
+  const actorRole = studioState
+    ? ({ admin: '管理员', reviewer: '审批员', auditor: '审计员', member: '成员' }[studioState.role] || studioState.role)
+    : liveEnabled
+      ? '已解锁 · 在线模型可用'
+      : '已解锁 · 仅本地检索'
 
   return (
     <aside className={rail ? 'wb-sidebar wb-sidebar-rail' : 'wb-sidebar'}>
@@ -570,131 +695,243 @@ function Sidebar({
             </span>
             <span className="wb-brand-text">
               <span className="wb-brand-name">DSH Workspace</span>
-              <span className="wb-brand-sub">Enterprise Workbench</span>
+              <span className="wb-brand-sub">{isStudioMode ? 'Unified Studio & Workbench' : 'Enterprise Workbench'}</span>
             </span>
           </>
         )}
         {toggle}
       </div>
 
-      <button
-        type="button"
-        className="wb-btn wb-btn-primary wb-new-chat"
-        aria-label="新建对话"
-        title="新建对话"
-        onClick={() => onNewThread(closeDrawer)}
-      >
-        <Icon name="add" />
-        {!rail && <span>新建对话</span>}
-      </button>
+      {!isStudioMode && (
+        <button
+          type="button"
+          className="wb-btn wb-btn-primary wb-new-chat"
+          aria-label="新建对话"
+          title="新建对话"
+          onClick={() => onNewThread(closeDrawer)}
+        >
+          <Icon name="add" />
+          {!rail && <span>新建对话</span>}
+        </button>
+      )}
 
       <div className="wb-nav-group">
+        {!isStudioMode && (
+          <button
+            type="button"
+            className="wb-nav-item"
+            title="搜索对话 (⌘K)"
+            aria-label="搜索对话"
+            onClick={() => {
+              closeDrawer()
+              onOpenFinder()
+            }}
+          >
+            <Icon name="search" />
+            {!rail && (
+              <>
+                <span className="wb-nav-item-label">搜索对话</span>
+                <kbd className="wb-kbd">⌘K</kbd>
+              </>
+            )}
+          </button>
+        )}
+
         <button
           type="button"
-          className="wb-nav-item"
-          title="搜索对话 (⌘K)"
-          aria-label="搜索对话"
+          className={activeView === 'approvals' ? 'wb-nav-item wb-nav-item-active' : 'wb-nav-item'}
+          aria-current={activeView === 'approvals' ? 'page' : undefined}
+          title="审批收件箱"
+          aria-label="审批收件箱"
           onClick={() => {
             closeDrawer()
-            onOpenFinder()
+            onSelectView('approvals')
           }}
         >
-          <Icon name="search" />
+          <Icon name="shieldCheck" />
           {!rail && (
             <>
-              <span className="wb-nav-item-label">搜索对话</span>
-              <kbd className="wb-kbd">⌘K</kbd>
+              <span className="wb-nav-item-label">审批收件箱</span>
+              {pendingApprovals > 0 && (
+                <span className="wb-nav-count wb-nav-count-amber">{pendingApprovals}</span>
+              )}
             </>
           )}
         </button>
 
-        <button
-          type="button"
-          className="wb-nav-item"
-          title="企业手册知识库"
-          aria-label="企业手册知识库"
-          onClick={() => {
-            closeDrawer()
-            onOpenTab('知识库')
-          }}
-        >
-          <Icon name="book" />
-          {!rail && (
-            <>
-              <span className="wb-nav-item-label">企业知识库</span>
-              {session && <span className="wb-nav-count">{session.chapters.length}</span>}
-            </>
-          )}
-        </button>
+        {!isStudioMode && (
+          <>
+            <button
+              type="button"
+              className="wb-nav-item"
+              title="企业手册知识库"
+              aria-label="企业手册知识库"
+              onClick={() => {
+                closeDrawer()
+                onOpenTab('知识库')
+              }}
+            >
+              <Icon name="book" />
+              {!rail && (
+                <>
+                  <span className="wb-nav-item-label">企业知识库</span>
+                  {session && <span className="wb-nav-count">{session.chapters.length}</span>}
+                </>
+              )}
+            </button>
 
-        <button
-          type="button"
-          className="wb-nav-item"
-          title="能力与工具中心"
-          aria-label="能力与工具中心"
-          onClick={() => {
-            closeDrawer()
-            onOpenTab('工具')
-          }}
-        >
-          <Icon name="plug" />
-          {!rail && (
-            <>
-              <span className="wb-nav-item-label">能力与工具</span>
-              {session && <span className="wb-nav-count">{enabledCapCount}</span>}
-            </>
-          )}
-        </button>
+            <button
+              type="button"
+              className="wb-nav-item"
+              title="能力与工具中心"
+              aria-label="能力与工具中心"
+              onClick={() => {
+                closeDrawer()
+                onOpenTab('工具')
+              }}
+            >
+              <Icon name="plug" />
+              {!rail && (
+                <>
+                  <span className="wb-nav-item-label">能力与工具</span>
+                  {session && <span className="wb-nav-count">{enabledCapCount}</span>}
+                </>
+              )}
+            </button>
 
-        <button
-          type="button"
-          className="wb-nav-item"
-          title="会话用量统计"
-          aria-label="会话用量统计"
-          onClick={() => {
-            closeDrawer()
-            onOpenTab('用量')
-          }}
-        >
-          <Icon name="usage" />
-          {!rail && <span className="wb-nav-item-label">用量统计</span>}
-        </button>
+            <button
+              type="button"
+              className="wb-nav-item"
+              title="会话用量统计"
+              aria-label="会话用量统计"
+              onClick={() => {
+                closeDrawer()
+                onOpenTab('用量')
+              }}
+            >
+              <Icon name="usage" />
+              {!rail && <span className="wb-nav-item-label">用量统计</span>}
+            </button>
+          </>
+        )}
+
+        {isStudioMode && (
+          <>
+            {!rail && <div className="wb-section-heading"><span>企业治理 · Studio</span></div>}
+
+            <button
+              type="button"
+              className={activeView === 'apps' ? 'wb-nav-item wb-nav-item-active' : 'wb-nav-item'}
+              aria-current={activeView === 'apps' ? 'page' : undefined}
+              onClick={() => {
+                closeDrawer()
+                onSelectView('apps')
+              }}
+            >
+              <Icon name="layers" />
+              {!rail && (
+                <>
+                  <span className="wb-nav-item-label">应用与预算</span>
+                  {studioState && <span className="wb-nav-count">{studioState.apps.length}</span>}
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              className={activeView === 'audit' ? 'wb-nav-item wb-nav-item-active' : 'wb-nav-item'}
+              aria-current={activeView === 'audit' ? 'page' : undefined}
+              onClick={() => {
+                closeDrawer()
+                onSelectView('audit')
+              }}
+            >
+              <Icon name="clock" />
+              {!rail && <span className="wb-nav-item-label">操作审计</span>}
+            </button>
+
+            {(!studioState || studioState.role === 'admin') && (
+              <button
+                type="button"
+                className={activeView === 'capabilities' ? 'wb-nav-item wb-nav-item-active' : 'wb-nav-item'}
+                aria-current={activeView === 'capabilities' ? 'page' : undefined}
+                onClick={() => {
+                  closeDrawer()
+                  onSelectView('capabilities')
+                }}
+              >
+                <Icon name="plug" />
+                {!rail && <span className="wb-nav-item-label">能力与策略</span>}
+              </button>
+            )}
+
+            <button
+              type="button"
+              className={activeView === 'members' ? 'wb-nav-item wb-nav-item-active' : 'wb-nav-item'}
+              aria-current={activeView === 'members' ? 'page' : undefined}
+              onClick={() => {
+                closeDrawer()
+                onSelectView('members')
+              }}
+            >
+              <Icon name="user" />
+              {!rail && (
+                <>
+                  <span className="wb-nav-item-label">成员与权限</span>
+                  {studioState && <span className="wb-nav-count">{studioState.members.length}</span>}
+                </>
+              )}
+            </button>
+
+            {!rail && (
+              <a className="wb-nav-item wb-studio-legacy-link" href="/legacy">
+                <Icon name="terminal" />
+                <span className="wb-nav-item-label">高级运维工具</span>
+                <Icon name="arrow" className="wb-studio-ext-icon" />
+              </a>
+            )}
+          </>
+        )}
       </div>
 
       {!rail && (
         <>
-          <div className="wb-section-heading">
-            <span>最近对话</span>
-            {history.length > 0 && <span className="wb-num">{history.length}</span>}
-          </div>
+          {!isStudioMode && (
+            <>
+              <div className="wb-section-heading">
+                <span>最近对话</span>
+                {history.length > 0 && <span className="wb-num">{history.length}</span>}
+              </div>
 
-          <nav className="wb-history" aria-label="最近对话">
-            {history.map(thread => {
-              const first = thread.items[0]
-              const dotClass =
-                first?.mode === 'run'
-                  ? 'wb-dot wb-dot-green'
-                  : first?.mode === 'ask'
-                    ? 'wb-dot wb-dot-amber'
-                    : 'wb-dot'
-              return (
-                <button
-                  type="button"
-                  key={thread.id}
-                  className="wb-thread-btn"
-                  aria-current={thread.id === activeThreadId ? 'true' : undefined}
-                  onClick={() => onOpenThread(thread.id, closeDrawer)}
-                >
-                  <span className={dotClass} aria-hidden="true" />
-                  <span className="wb-thread-title">{first?.query}</span>
-                  {thread.items.length > 1 && (
-                    <span className="wb-thread-count">{thread.items.length}</span>
-                  )}
-                </button>
-              )
-            })}
-            {!history.length && <p className="wb-history-empty">当前会话尚无对话记录</p>}
-          </nav>
+              <nav className="wb-history" aria-label="最近对话">
+                {history.map(thread => {
+                  const first = thread.items[0]
+                  const dotClass =
+                    first?.mode === 'run'
+                      ? 'wb-dot wb-dot-green'
+                      : first?.mode === 'ask'
+                        ? 'wb-dot wb-dot-amber'
+                        : 'wb-dot'
+                  return (
+                    <button
+                      type="button"
+                      key={thread.id}
+                      className="wb-thread-btn"
+                      aria-current={thread.id === activeThreadId ? 'true' : undefined}
+                      onClick={() => onOpenThread(thread.id, closeDrawer)}
+                    >
+                      <span className={dotClass} aria-hidden="true" />
+                      <span className="wb-thread-title">{first?.query}</span>
+                      {thread.items.length > 1 && (
+                        <span className="wb-thread-count">{thread.items.length}</span>
+                      )}
+                    </button>
+                  )
+                })}
+                {!history.length && <p className="wb-history-empty">当前会话尚无对话记录</p>}
+              </nav>
+            </>
+          )}
 
           <div className="wb-sidebar-foot">
             <a className="wb-notice-link" href="/NOTICE.txt" target="_blank" rel="noreferrer">
@@ -707,27 +944,23 @@ function Sidebar({
               className="wb-operator-card"
               onClick={() => {
                 closeDrawer()
-                session ? onDisconnect() : onLogin()
+                connected ? onDisconnect() : onLogin()
               }}
             >
               <span
                 className={
-                  session ? 'wb-operator-avatar wb-operator-avatar-live' : 'wb-operator-avatar'
+                  connected ? 'wb-operator-avatar wb-operator-avatar-live' : 'wb-operator-avatar'
                 }
               >
                 <Icon name="user" />
               </span>
               <span className="wb-operator-meta">
-                <span className="wb-operator-name">{session ? '本地操作者' : '未连接工作台'}</span>
+                <span className="wb-operator-name">{connected ? actorName : '未连接工作台'}</span>
                 <span className="wb-operator-sub">
-                  {session
-                    ? liveEnabled
-                      ? '已解锁 · 在线模型可用'
-                      : '已解锁 · 仅本地检索'
-                    : '点击输入会话令牌'}
+                  {connected ? actorRole : '点击登录或演示解锁'}
                 </span>
               </span>
-              <Icon name={session ? 'logout' : 'next'} className="wb-operator-action" />
+              <Icon name={connected ? 'logout' : 'next'} className="wb-operator-action" />
             </button>
           </div>
         </>
@@ -759,7 +992,7 @@ function Composer({
       ? '输入关键词检索企业手册原文（如：差旅报销、远程办公、采购流程）…'
       : mode === 'ask'
         ? '输入问题，基于授权手册生成带可核验引用的回答…'
-        : '输入业务任务，调用已授权工具执行并生成回执…'
+        : '输入业务任务或审批诉求（如：帮我申请采购 5 台 MacBook Pro，研发部，预算 65000 元）…'
 
   return (
     <>
@@ -865,9 +1098,13 @@ function Composer({
 
 function Workbench() {
   const { effective: effectiveTheme, toggleTheme } = useTheme()
-  const { status: healthStatus, recheck: recheckHealth } = useHealthz()
 
   const [session, setSession] = useState(null)
+  const [studioInfo, setStudioInfo] = useState(null)
+  const [studioToken, setStudioToken] = useState('')
+  const [studioState, setStudioState] = useState(null)
+  const { status: healthStatus, recheck: recheckHealth } = useHealthz(!studioInfo && !studioState)
+  const [activeView, setActiveView] = useState('chat')
   const [loginOpen, setLoginOpen] = useState(false)
   const [mode, setMode] = useState('search')
   const [modeNotice, setModeNotice] = useState('')
@@ -880,6 +1117,13 @@ function Workbench() {
   const [tab, setTab] = useState('知识库')
   const [detail, setDetail] = useState(null)
   const [finderOpen, setFinderOpen] = useState(false)
+  const [inboxItems, setInboxItems] = useState([])
+  const [inboxLoading, setInboxLoading] = useState(false)
+  const [inboxError, setInboxError] = useState('')
+  const [inboxFilter, setInboxFilter] = useState('all')
+  const [selectedApprovalId, setSelectedApprovalId] = useState(null)
+  const [reviewBusy, setReviewBusy] = useState(false)
+  const [reviewFeedback, setReviewFeedback] = useState(null)
 
   const activeRequest = useRef(null)
   const inputRef = useRef(null)
@@ -932,6 +1176,193 @@ function Workbench() {
     }
   }, [currentThread])
 
+  useEffect(() => {
+    const controller = new AbortController()
+    probeStudioInfo(controller.signal).then(async info => {
+      if (info) {
+        setStudioInfo(info)
+        setActiveView('approvals')
+        setLoginOpen(true)
+        return
+      }
+      try {
+        const res = await fetch('/demo-session', {
+          method: 'POST',
+          redirect: 'error',
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(4000)]),
+        })
+        if (!res.ok) return
+        const data = await res.json().catch(() => null)
+        if (!data?.token) return
+        const nextSession = {
+          token: data.token,
+          modes: data.modes ?? ['search'],
+          tools: data.tools ?? [],
+          chapters: data.chapters ?? [],
+          skills: data.skills ?? [],
+          inbox: Boolean(data.inbox),
+        }
+        setSession(nextSession)
+        if (nextSession.modes.includes('run')) setMode('run')
+        if (nextSession.inbox) {
+          const inboxRes = await callInbox({ op: 'list', view: 'all' }, nextSession.token, controller.signal).catch(() => null)
+          if (inboxRes?.ok && Array.isArray(inboxRes.data?.items)) {
+            const list = inboxRes.data.items
+            setInboxItems(list)
+            setSelectedApprovalId(
+              (list.find(i => i.status === 'pending_approval' || i.status === 'running') ?? list[0])?.runId ?? null,
+            )
+          }
+        }
+      } catch {
+        // Production gateway without local demo auto-unlock stays in token-lock mode.
+      }
+    })
+    return () => controller.abort()
+  }, [])
+
+  const refreshStudio = useCallback(async (tok = studioToken) => {
+    if (!tok) return
+    setInboxLoading(true)
+    try {
+      const next = await fetchStudioState(tok)
+      setStudioState(next)
+      const mapped = mapStudioApprovals(next)
+      setInboxItems(mapped)
+      setSelectedApprovalId(prev =>
+        mapped.some(i => i.runId === prev)
+          ? prev
+          : (mapped.find(i => i.status === 'pending_approval') ?? mapped[0])?.runId ?? null,
+      )
+    } catch {
+      setInboxError('无法刷新 Studio 状态，请检查连接或重新登录。')
+    } finally {
+      setInboxLoading(false)
+    }
+  }, [studioToken])
+
+  const handleToggleStudioApp = useCallback(async app => {
+    if (!studioToken || !studioState || reviewBusy) return
+    setReviewBusy(true)
+    const outcome = await postStudioAction(studioToken, studioState.tenant, {
+      type: 'app',
+      id: app.id,
+      name: app.name,
+      budget: app.budget,
+      enabled: !app.enabled,
+      version: studioState.version,
+    })
+    setReviewBusy(false)
+    if (outcome.ok) {
+      setStudioState(outcome.data)
+      setInboxItems(mapStudioApprovals(outcome.data))
+    }
+  }, [studioToken, studioState, reviewBusy])
+
+  const loadInbox = useCallback(async activeSession => {
+    if (studioToken) return refreshStudio(studioToken)
+    const target = activeSession ?? session
+    if (!target) return
+    setInboxLoading(true)
+    setInboxError('')
+    try {
+      const outcome = await callInbox({ op: 'list', view: 'all' }, target.token)
+      if (!outcome.ok) {
+        if (outcome.status === 404) {
+          setInboxItems([])
+          setInboxError('当前网关未挂载 /v1/inbox；启用 inbox 选项后即可在此处理写操作审批。')
+        } else {
+          setInboxError(`未能加载审批队列（${outcome.code || outcome.status}）。`)
+        }
+        return
+      }
+      const list = Array.isArray(outcome.data?.items) ? outcome.data.items : []
+      setInboxItems(list)
+      setSelectedApprovalId(prev =>
+        list.some(i => i.runId === prev)
+          ? prev
+          : (list.find(i => i.status === 'pending_approval' || i.status === 'running') ?? list[0])?.runId ?? null,
+      )
+    } catch {
+      setInboxError('无法连接 /v1/inbox，请检查本地网关状态。')
+    } finally {
+      setInboxLoading(false)
+    }
+  }, [session, studioToken, refreshStudio])
+
+  const handleReviewDecision = useCallback(async (item, decision, comment, editedArgs) => {
+    if (studioToken && studioState) {
+      if (reviewBusy) return { ok: false, message: '请等待当前提交完成。' }
+      setReviewBusy(true)
+      setReviewFeedback(null)
+      try {
+        const outcome = await postStudioAction(studioToken, studioState.tenant, {
+          type: 'review',
+          id: item.runId,
+          decision: decision === 'reject' ? 'reject' : 'approve',
+          version: studioState.version,
+        })
+        if (!outcome.ok) {
+          const text = outcome.code === 'REVISION_CONFLICT'
+            ? '记录版本已变化（CAS 冲突），请刷新后核对再操作。'
+            : outcome.message || `审批提交失败（${outcome.code || outcome.status}）。`
+          setReviewFeedback({ error: true, text })
+          return { ok: false, message: text }
+        }
+        setStudioState(outcome.data)
+        setInboxItems(mapStudioApprovals(outcome.data))
+        setReviewFeedback({
+          error: false,
+          text: decision === 'reject' ? '已驳回该写操作申请 · 已写入审计日志' : `审批已通过 · 编号 ${item.runId}`,
+        })
+        return { ok: true }
+      } finally {
+        setReviewBusy(false)
+      }
+    }
+    if (!session || reviewBusy) return { ok: false, message: '当前会话不可提交。' }
+    setReviewBusy(true)
+    setReviewFeedback(null)
+    try {
+      const outcome = await callInbox(
+        {
+          op: 'review',
+          runId: item.runId,
+          decision,
+          ...(comment ? { comment } : {}),
+          ...(editedArgs ? { args: editedArgs } : {}),
+          ...(item.revision ? { expectedRevision: item.revision } : {}),
+        },
+        session.token,
+      )
+      if (!outcome.ok) {
+        const text = outcome.code === 'REVISION_CONFLICT'
+          ? '审批版本已变化（CAS 冲突），请刷新后核对最新状态。'
+          : outcome.message || `审批提交失败（${outcome.code || outcome.status}）。`
+        setReviewFeedback({ error: true, text })
+        return { ok: false, message: text }
+      }
+      const updated = outcome.data
+      setInboxItems(prev => prev.map(row => (row.runId === updated.runId ? updated : row)))
+      setReviewFeedback({
+        error: false,
+        text:
+          decision === 'approve'
+            ? `已通过审批${updated.reference ? ` · 回执 ${updated.reference}` : ''}`
+            : decision === 'reject'
+              ? '已驳回申请 · 未执行下游写入'
+              : `回执核对完成 · ${updated.status}`,
+      })
+      return { ok: true, item: updated }
+    } catch {
+      const text = '未确认执行结果，请刷新后按原单核对回执，勿重复提交。'
+      setReviewFeedback({ error: true, text })
+      return { ok: false, message: text }
+    } finally {
+      setReviewBusy(false)
+    }
+  }, [session, studioToken, studioState, reviewBusy])
+
   const disconnect = useCallback(() => {
     activeRequest.current?.abort()
     activeRequest.current = null
@@ -939,20 +1370,40 @@ function Workbench() {
     setDetail(null)
     setFinderOpen(false)
     setSession(null)
+    setStudioToken('')
+    setStudioState(null)
+    setActiveView(studioInfo ? 'approvals' : 'chat')
     setHistory([])
     setActiveThreadId(null)
+    setInboxItems([])
+    setSelectedApprovalId(null)
+    setInboxError('')
+    setReviewFeedback(null)
     setDraft('')
     setMode('search')
     setModeNotice('')
-  }, [])
+  }, [studioInfo])
 
   function openThread(id, closeDrawer = () => {}) {
+    setActiveView('chat')
     setDetail(null)
     setActiveThreadId(id)
     setDraft('')
     setModeNotice('')
     closeDrawer()
     inputRef.current?.focus()
+  }
+
+  function selectView(nextView) {
+    setActiveView(nextView)
+    setReviewFeedback(null)
+    if (nextView === 'approvals') {
+      if (wide) setOpenPanel(true)
+      if (studioToken) refreshStudio(studioToken)
+      else if (session) loadInbox(session)
+    } else if (nextView !== 'chat') {
+      setOpenPanel(false)
+    }
   }
 
   function openInspector(nextTab, nextDetail = null) {
@@ -1019,12 +1470,31 @@ function Workbench() {
     }
 
     try {
+      const turnStartedAt = Date.now()
       const outcome = await callGateway(selectedMode, query, session.token, controller.signal)
       if (activeRequest.current !== controller) return
       const elapsedMs = performance.now() - startedAt
 
       if (outcome.ok) {
-        updateTurn({ result: outcome.data, elapsedMs })
+        let approvalRunIds
+        if (selectedMode === 'run' && session.inbox) {
+          const inboxOutcome = await callInbox({ op: 'list', view: 'all' }, session.token, controller.signal).catch(() => null)
+          if (inboxOutcome?.ok && Array.isArray(inboxOutcome.data?.items)) {
+            const list = inboxOutcome.data.items
+            setInboxItems(list)
+            const replyText = typeof outcome.data?.text === 'string' ? outcome.data.text : ''
+            const matched = list.filter(
+              row =>
+                (typeof row.createdAt === 'number' && row.createdAt >= turnStartedAt - 1500) ||
+                (replyText && replyText.includes(row.runId)),
+            )
+            if (matched.length > 0) {
+              approvalRunIds = matched.map(row => row.runId)
+              setSelectedApprovalId(matched[0].runId)
+            }
+          }
+        }
+        updateTurn({ result: outcome.data, elapsedMs, ...(approvalRunIds ? { approvalRunIds } : {}) })
         return
       }
 
@@ -1064,21 +1534,69 @@ function Workbench() {
     }
   }
 
-  const inspectorNode = openPanel && (
-    <EvidenceInspector
-      key={session ? 'connected' : 'offline'}
-      session={session}
-      history={history}
-      tab={tab}
-      switchTab={nextTab => openInspector(nextTab)}
-      close={() => setOpenPanel(false)}
-      detail={detail}
-      inspect={setDetail}
-      login={() => setLoginOpen(true)}
-      choose={chooseTopic}
-      useMode={selectWorkMode}
-    />
+  function chooseApprovalPrompt(promptText) {
+    setModeNotice('')
+    setDraft(promptText)
+    if (!wide) setOpenPanel(false)
+    if (!session) {
+      setLoginOpen(true)
+      return
+    }
+    if (!session.modes.includes('run')) {
+      selectWorkMode('run')
+      return
+    }
+    setMode('run')
+    if (!activeRequest.current) {
+      send(promptText, 'run')
+    }
+  }
+
+  function openApprovalInInbox(runId) {
+    setSelectedApprovalId(runId)
+    setReviewFeedback(null)
+    setActiveView('approvals')
+    if (wide) setOpenPanel(true)
+    else setOpenPanel(true)
+  }
+
+  const pendingApprovals = useMemo(
+    () => inboxItems.filter(i => i.status === 'pending_approval' || i.status === 'running').length,
+    [inboxItems],
   )
+  const selectedApproval = useMemo(
+    () => inboxItems.find(i => i.runId === selectedApprovalId) ?? inboxItems[0] ?? null,
+    [inboxItems, selectedApprovalId],
+  )
+
+  const showRightbar = activeView === 'approvals' || activeView === 'chat'
+  const inspectorNode =
+    openPanel &&
+    showRightbar &&
+    (activeView === 'approvals' ? (
+      <ApprovalInspector
+        key={selectedApproval?.runId ?? 'none'}
+        item={selectedApproval}
+        busy={reviewBusy}
+        feedback={reviewFeedback}
+        onDecision={handleReviewDecision}
+        close={() => setOpenPanel(false)}
+      />
+    ) : (
+      <EvidenceInspector
+        key={session ? 'connected' : 'offline'}
+        session={session}
+        history={history}
+        tab={tab}
+        switchTab={nextTab => openInspector(nextTab)}
+        close={() => setOpenPanel(false)}
+        detail={detail}
+        inspect={setDetail}
+        login={() => setLoginOpen(true)}
+        choose={chooseTopic}
+        useMode={selectWorkMode}
+      />
+    ))
 
   const heroSubtitle =
     mode === 'search'
@@ -1091,18 +1609,27 @@ function Workbench() {
 
   return (
     <Frame
+      rightbarWidth={activeView === 'approvals' ? 372 : 336}
       sidebar={(toggle, rail, closeDrawer) => (
         <Sidebar
           toggle={toggle}
           rail={rail}
           closeDrawer={closeDrawer}
           session={session}
+          studioState={studioState}
+          studioInfo={studioInfo}
+          activeView={activeView}
+          pendingApprovals={pendingApprovals}
           history={history}
-          activeThreadId={activeThreadId}
+          activeThreadId={activeView === 'chat' ? activeThreadId : null}
           onNewThread={close => openThread(null, close)}
+          onSelectView={selectView}
           onOpenThread={openThread}
           onOpenFinder={() => setFinderOpen(true)}
-          onOpenTab={name => openInspector(name)}
+          onOpenTab={name => {
+            setActiveView('chat')
+            openInspector(name)
+          }}
           onLogin={() => setLoginOpen(true)}
           onDisconnect={disconnect}
         />
@@ -1111,17 +1638,57 @@ function Workbench() {
     >
       <TopBar
         session={session}
+        studioState={studioState}
+        activeView={activeView}
         health={healthStatus}
-        onRecheckHealth={recheckHealth}
+        onRecheckHealth={() => (studioToken ? refreshStudio(studioToken) : recheckHealth())}
         effectiveTheme={effectiveTheme}
         onToggleTheme={toggleTheme}
         openPanel={openPanel}
         onTogglePanel={() => setOpenPanel(prev => !prev)}
-        onOpenTools={() => openInspector('工具')}
+        onOpenTools={() => {
+          setActiveView('chat')
+          openInspector('工具')
+        }}
         onLogin={() => setLoginOpen(true)}
         onDisconnect={disconnect}
       />
 
+      {activeView === 'approvals' ? (
+        <ApprovalInboxView
+          session={session || studioState}
+          items={inboxItems}
+          loading={inboxLoading}
+          error={inboxError}
+          filter={inboxFilter}
+          onChangeFilter={setInboxFilter}
+          selectedId={selectedApproval?.runId ?? null}
+          onSelect={id => {
+            setSelectedApprovalId(id)
+            setReviewFeedback(null)
+            if (!wide) setOpenPanel(true)
+          }}
+          onRefresh={() => (studioToken ? refreshStudio(studioToken) : loadInbox(session))}
+          onLogin={() => setLoginOpen(true)}
+        />
+      ) : activeView === 'apps' ? (
+        <StudioAppsView
+          studioState={studioState}
+          busy={reviewBusy}
+          onToggleApp={handleToggleStudioApp}
+          onRefresh={() => refreshStudio(studioToken)}
+        />
+      ) : activeView === 'audit' ? (
+        <StudioAuditView
+          studioState={studioState}
+          busy={inboxLoading}
+          onRefresh={() => refreshStudio(studioToken)}
+        />
+      ) : activeView === 'capabilities' ? (
+        <StudioCapabilitiesView token={studioToken} studioState={studioState} />
+      ) : activeView === 'members' ? (
+        <StudioMembersView studioState={studioState} onRefresh={() => refreshStudio(studioToken)} />
+      ) : (
       <main className={currentThread ? 'wb-main wb-main-conversation' : `${hero.root} wb-main wb-main-welcome`}>
         {currentThread && (
           <div className="wb-log" role="log" aria-live="polite" ref={logRef}>
@@ -1134,6 +1701,26 @@ function Workbench() {
                   activeDetailId={activeDetailId}
                   inspect={resolved => openInspector('知识库', resolved)}
                   onRetry={(q, m) => send(q, m)}
+                  renderApprovals={turn => {
+                    if (!Array.isArray(turn.approvalRunIds) || !turn.approvalRunIds.length) return null
+                    const rows = turn.approvalRunIds
+                      .map(id => inboxItems.find(row => row.runId === id))
+                      .filter(Boolean)
+                    if (!rows.length) return null
+                    return (
+                      <div className="wb-inline-forms-stack">
+                        {rows.map(row => (
+                          <InlineApprovalFormCard
+                            key={row.runId}
+                            item={row}
+                            busy={reviewBusy}
+                            onDecision={handleReviewDecision}
+                            onOpenInbox={openApprovalInInbox}
+                          />
+                        ))}
+                      </div>
+                    )
+                  }}
                 />
               ))}
             </div>
@@ -1199,16 +1786,20 @@ function Workbench() {
 
           {!currentThread && (
             <StarterTasks
-              key={session ? 'connected' : 'starter'}
+              key={session ? `connected-${mode}` : 'starter'}
               chapters={session?.chapters}
+              mode={mode}
+              liveRunEnabled={Boolean(session?.modes.includes('run'))}
               choose={chooseTopic}
+              chooseApproval={chooseApprovalPrompt}
             />
           )}
         </div>
       </main>
+      )}
 
       {openPanel && !wide && (
-        <Dialog title="手册与证据检查器" close={() => setOpenPanel(false)} sheet>
+        <Dialog title={activeView === 'approvals' ? '写操作护栏检查器' : '手册与证据检查器'} close={() => setOpenPanel(false)} sheet>
           {inspectorNode}
         </Dialog>
       )}
@@ -1223,11 +1814,23 @@ function Workbench() {
 
       {loginOpen && (
         <LoginDialog
+          studioInfo={studioInfo}
           onConnect={nextSession => {
             setSession(nextSession)
             setLoginOpen(false)
             setModeNotice('')
+            if (nextSession.inbox) loadInbox(nextSession)
             inputRef.current?.focus()
+          }}
+          onConnectStudio={(tok, nextState) => {
+            setStudioToken(tok)
+            setStudioState(nextState)
+            const mapped = mapStudioApprovals(nextState)
+            setInboxItems(mapped)
+            setSelectedApprovalId((mapped.find(i => i.status === 'pending_approval') ?? mapped[0])?.runId ?? null)
+            setActiveView('approvals')
+            setOpenPanel(wide)
+            setLoginOpen(false)
           }}
           onClose={() => setLoginOpen(false)}
         />

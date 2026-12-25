@@ -80,6 +80,7 @@ export const groups = [
     ['新指南（0.13.0 已发布 / Unreleased）', 'New guides (0.13.0 released / Unreleased)'],
     [
       ['erp-integration-30min', '30 分钟接入 ERP', 'Connect your ERP in 30 minutes'],
+      ['unreleased', '0.13.0 特性与 Unreleased 路线图', '0.13.0 & Unreleased roadmap'],
       ['audit-report-sample', '审计报告样例', 'Audit report sample'],
       ['design-partners', '设计伙伴计划', 'Design partner program'],
       ['template-convergence', '模板收敛', 'Template convergence'],
