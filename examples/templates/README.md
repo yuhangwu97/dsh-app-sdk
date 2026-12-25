@@ -34,9 +34,9 @@ Knowledge and support use a scripted model by default. Only set USE_DEEPSEEK=1 w
 
 ## DSH runtime package · DSH 运行时包
 
-DSH 模式的生成模板（`general`、`enterprise`）在 `package.json` 的 `optionalDependencies` 中声明 `@yuhangwu97/dsh-app-runtime-dsh`（当前 `0.14.0`，尚未发布；核心不再自带 `@deepseek-ai/*` 可选依赖）。启用 DSH 插件、技能或 DSH 模型前，请与 SDK 一并安装运行时包：`npm install --ignore-scripts @yuhangwu97/dsh-app-runtime-dsh@0.14.0`（发布前可使用本仓库 `dsh-runtime/` 打包的 tarball）。宿主/无 DSH 模式（如 `general` 不带 `DSH_PLUGIN_MANIFEST`/`DSH_APP_*` 的能力检查、`enterprise` 的本机工作台）无需安装运行时包；缺少运行时包的 DSH 模式会失败关闭并提示安装。其它宿主模板不声明该依赖。
+DSH 模式的生成模板（`general`、`enterprise`）在 `package.json` 的 `optionalDependencies` 中声明 `@yuhangwu97/dsh-app-runtime-dsh`（当前 `0.14.0`，已发布到 npm；核心不再自带 `@deepseek-ai/*` 可选依赖）。启用 DSH 插件、技能或 DSH 模型前，请与 SDK 一并安装运行时包：`npm install --ignore-scripts @yuhangwu97/dsh-app-runtime-dsh@0.14.0`。宿主/无 DSH 模式（如 `general` 不带 `DSH_PLUGIN_MANIFEST`/`DSH_APP_*` 的能力检查、`enterprise` 的本机工作台）无需安装运行时包；缺少运行时包的 DSH 模式会失败关闭并提示安装。其它宿主模板不声明该依赖。
 
-The DSH-mode generated templates (`general`, `enterprise`) declare `@yuhangwu97/dsh-app-runtime-dsh` (`0.14.0`, not yet published) in `optionalDependencies`; the core no longer installs the optional `@deepseek-ai/*` packages. Install the runtime package beside the SDK before enabling DSH plugins, skills or DSH models: `npm install --ignore-scripts @yuhangwu97/dsh-app-runtime-dsh@0.14.0` (or use a local `dsh-runtime/` tarball before publication). Host/no-DSH paths (for example `general` capability checks without `DSH_PLUGIN_MANIFEST`/`DSH_APP_*`, and the `enterprise` local workbench) work without it; DSH mode without the package fails closed with an install hint. Host-only templates do not declare it.
+The DSH-mode generated templates (`general`, `enterprise`) declare `@yuhangwu97/dsh-app-runtime-dsh` (`0.14.0`, published on npm) in `optionalDependencies`; the core no longer installs the optional `@deepseek-ai/*` packages. Install the runtime package beside the SDK before enabling DSH plugins, skills or DSH models: `npm install --ignore-scripts @yuhangwu97/dsh-app-runtime-dsh@0.14.0`. Host/no-DSH paths (for example `general` capability checks without `DSH_PLUGIN_MANIFEST`/`DSH_APP_*`, and the `enterprise` local workbench) work without it; DSH mode without the package fails closed with an install hint. Host-only templates do not declare it.
 
 ## General agent · 通用 Agent
 

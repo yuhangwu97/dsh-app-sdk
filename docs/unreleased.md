@@ -7,13 +7,13 @@ This page holds the detailed capability matrix, verification boundaries, and `0.
 | Package | Version | npm Status | Notes |
 | --- | --- | --- | --- |
 | `@yuhangwu97/dsh-app-sdk` | `0.14.0` | Published on npm | Core SDK; host/no-DSH mode supports Node.js `>=22` (install size budget ≤30 MiB, measured 29.4 MiB / 30 packages). |
-| `@yuhangwu97/dsh-app-runtime-dsh` | `0.14.0` | First npm publish pending | Pins 8 `@deepseek-ai/*@0.3.0-rc.4` packages for DSH mode, DSH plugins, and the capability worker (Node.js `^24.22.3 \|\| >=26.13.1`; DSH mode budget ≤750 MiB, measured 748.5 MiB / 670 packages). |
-| `@yuhangwu97/dsh-app-guardrails` | `0.14.0` | First npm publish pending | Standalone write-guardrail kernel, MCP approval proxy, HTTP sidecar/OpenAPI, Write-Safe conformance suite, and framework adapters (no DSH/core dependency). |
-| `@yuhangwu97/dsh-app-studio` | `0.14.0` | First npm publish pending | Admin console, enterprise/production verifiers, unified DSH Workspace, and Capabilities panel. |
-| `@yuhangwu97/dsh-app-plugin-kit` | `0.14.0` | First npm publish pending | `dsh-plugin` CLI (`test`, `report`, `badge`, `matrix`) for plugin authors and CI. |
-| `@yuhangwu97/dsh-app-client` | `0.14.0` | First npm publish pending | Zero-dependency browser Fetch/SSE client with React, Vue, and Vercel AI SDK adapters. |
+| `@yuhangwu97/dsh-app-runtime-dsh` | `0.14.0` | Published on npm | Pins 8 `@deepseek-ai/*@0.3.0-rc.4` packages for DSH mode, DSH plugins, and the capability worker (Node.js `^24.22.3 \|\| >=26.13.1`; DSH mode budget ≤750 MiB, measured 748.5 MiB / 670 packages). |
+| `@yuhangwu97/dsh-app-guardrails` | `0.14.0` | Published on npm | Standalone write-guardrail kernel, MCP approval proxy, HTTP sidecar/OpenAPI, Write-Safe conformance suite, and framework adapters (no DSH/core dependency). |
+| `@yuhangwu97/dsh-app-studio` | `0.14.0` | Published on npm | Admin console, enterprise/production verifiers, unified DSH Workspace, and Capabilities panel. |
+| `@yuhangwu97/dsh-app-plugin-kit` | `0.14.0` | Published on npm | `dsh-plugin` CLI (`test`, `report`, `badge`, `matrix`) for plugin authors and CI. |
+| `@yuhangwu97/dsh-app-client` | `0.14.0` | Published on npm | Zero-dependency browser Fetch/SSE client with React, Vue, and Vercel AI SDK adapters. |
 
-Pending companion packages can be installed from [GitHub Release v0.14.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.14.0) tarballs using the same package names and import paths.
+Matching tarballs and `SHA256SUMS` are also archived on [GitHub Release v0.14.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.14.0).
 
 ---
 

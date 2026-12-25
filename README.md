@@ -173,7 +173,7 @@ npm install --save-exact @yuhangwu97/dsh-app-sdk@0.14.0
 
 项目处于 **1.0 之前（pre-1.0）**，采用前请了解以下现状：
 
-- **发布闭环进行中**：核心包 `@yuhangwu97/dsh-app-sdk@0.14.0` 发布到 npm；5 个伴随包（`client`、`studio`、`plugin-kit`、`runtime-dsh`、`guardrails`）首次 npm 发布待完成，暂通过 [GitHub Release v0.14.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.14.0) tarball 安装（包名与导入路径一致，见[分发说明](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/distribution.md)）。
+- **全部 6 个包已上线 npm**：`@yuhangwu97/dsh-app-sdk@0.14.0` 及 5 个伴随包（`client`、`studio`、`plugin-kit`、`runtime-dsh`、`guardrails`）均已发布到 npm（同时保留 [GitHub Release v0.14.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.14.0) 离线归档，见[分发说明](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/distribution.md)）。
 - **验证边界如实标注**：核心护栏与工作流具备完整离线确定性测试；部分扩展模块（11 个厂商写入 recipe 骨架、SIEM/OPA/SCIM/Edge 适配等）目前为结构化契约与离线测试，尚未针对真实第三方厂商 API 完成线上验证，详见 [unreleased.md](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/unreleased.md)。
 - **DSH 运行时仍为候选版**：当前固定 `@deepseek-ai/*@0.3.0-rc.4`（旧版 `0.12.0` 曾内嵌 `0.2.2-rc.5`）；从 `0.13.0` 起核心包不再默认安装 DSH，升级变更见 [0.12 → 0.13 迁移指南](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/migration-0.12-to-0.13.md)。
 - **API 仍可能演进**：小版本间如有破坏性改动，提供 `dsh-app migrate` 自动改写与完整[更新日志](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CHANGELOG.md)。

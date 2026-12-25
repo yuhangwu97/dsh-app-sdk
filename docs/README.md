@@ -1,6 +1,6 @@
 # Documentation index
 
-A short entry point for the guides added in 0.13.0–0.14.0 (current release: `0.14.0`, tag `v0.14.0` / GitHub Release; core SDK on npm; five companion packages first npm publication pending) procurement/approval focus. The full documentation set is linked from the [README](../README.md) and the [site](https://yuhangwu97.github.io/dsh-app-sdk/). The site's curated ordering lives in `site/content.mjs`; this page only gets you to the right guide from a checkout.
+A short entry point for the guides added in 0.13.0–0.14.0 (current release: `0.14.0`, tag `v0.14.0` / GitHub Release; all six packages published on npm) procurement/approval focus. The full documentation set is linked from the [README](../README.md) and the [site](https://yuhangwu97.github.io/dsh-app-sdk/). The site's curated ordering lives in `site/content.mjs`; this page only gets you to the right guide from a checkout.
 
 ## New in 0.13.0: ERP write workflows
 
