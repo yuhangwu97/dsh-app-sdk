@@ -1,6 +1,6 @@
 # `@yuhangwu97/dsh-app-guardrails` package
 
-Status: **independent package 0.13.0 released; first npm publication pending.** Source lives in [`guardrails/`](../guardrails/); tests live in [`test/guardrails-package.test.mjs`](../test/guardrails-package.test.mjs); package usage is in [`guardrails/README.md`](../guardrails/README.md). This document covers the package surface, structural adapters, and the **release/publish integration notes** for the release owner and docs/site owners.
+Status: **independent package 0.14.0 released; first npm publication pending.** Source lives in [`guardrails/`](../guardrails/); tests live in [`test/guardrails-package.test.mjs`](../test/guardrails-package.test.mjs); package usage is in [`guardrails/README.md`](../guardrails/README.md). This document covers the package surface, structural adapters, and the **release/publish integration notes** for the release owner and docs/site owners.
 
 Related: [write guardrail kernel spec](write-guardrail-kernel.md) · [MCP approval proxy prototype note](mcp-approval-proxy.md) · [Write-Safe conformance](write-safe-conformance.md) · [tool approval](tool-approval.md) · [errors](errors.md) · [distribution](distribution.md).
 
@@ -21,7 +21,7 @@ Layout:
 
 ```text
 guardrails/
-├── package.json          name @yuhangwu97/dsh-app-guardrails, version 0.13.0, MIT, engines >=22
+├── package.json          name @yuhangwu97/dsh-app-guardrails, version 0.14.0, MIT, engines >=22
 ├── tsconfig.json         NodeNext, ES2023, strict, declarations -> dist/
 ├── LICENSE               MIT
 ├── openapi.json          OpenAPI 3.1.0 sidecar contract (shipped)
@@ -365,7 +365,7 @@ Add guardrails as a fifth/sixth npm archive (`yuhangwu97-dsh-app-guardrails-<ver
 
 ## 5. Limitations and caveats
 
-- **First npm publication pending**; 0.13.0 is the released version (tag `v0.13.0`). Build/tests were verified locally against the repository root's installed dependencies plus guardrails devDependencies (`ai@7.1.20`, `@langchain/langgraph@1.8.2`); no real model/provider/network calls, no Mastra install, no Dify server. Only the tested versions are verified; peer ranges are wider than the tested versions.
+- **First npm publication pending**; 0.14.0 is the released version (tag `v0.14.0`). Build/tests were verified locally against the repository root's installed dependencies plus guardrails devDependencies (`ai@7.1.20`, `@langchain/langgraph@1.8.2`); no real model/provider/network calls, no Mastra install, no Dify server. Only the tested versions are verified; peer ranges are wider than the tested versions.
 - **Approval state is in memory**; restart loses pending approvals and execution claims. Receipts can be memory, single-process file (`0600`, atomic replace, no cross-process lock) or PostgreSQL (`createPostgresReceiptStore`; shared CAS, tenant-scoped listing, no raw args). Use PostgreSQL/downstream receipts for multi-node deployments.
 - **No TTL, no approval UI/notification, no delegation/N-eyes**; host owns reviewer identity/UI. Reconcile is host-invoked via `createReconcileWorker` (no timers/daemon; attempts/backoff process-local; default `null` keeps receipts pending); there is no scheduler/retention expiry for unknown receipts.
 - **Same-key/args binding**: a new receipt/approval binds `argsHash` and rejects a different snapshot with `INVALID_INPUT` before execute; secret-like keys are excluded from the fingerprint (so retries may omit/rotate credentials) and legacy receipts without a hash keep replay compatibility. Stored receipts contain no raw args.

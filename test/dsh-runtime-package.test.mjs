@@ -32,7 +32,7 @@ test('core install carries no DSH optional dependencies while the runtime packag
   )
   for (const name of pins) assert.equal(rootPkg.devDependencies[name], dshVersion, name)
   assert.equal(runtimePkg.name, '@yuhangwu97/dsh-app-runtime-dsh')
-  assert.equal(runtimePkg.version, '0.13.0')
+  assert.equal(runtimePkg.version, '0.14.0')
   assert.equal(runtimePkg.type, 'module')
   assert.deepEqual(runtimePkg.publishConfig, {
     access: 'public', tag: 'latest', registry: 'https://registry.npmjs.org/',
@@ -63,7 +63,7 @@ test('lockfile matches the split: no DSH optionalDependencies, DSH packages are 
   assert.equal(lock.packages['node_modules/@yuhangwu97/dsh-app-runtime-dsh'].resolved, 'dsh-runtime')
   const runtime = lock.packages['dsh-runtime']
   assert.equal(runtime.name, '@yuhangwu97/dsh-app-runtime-dsh')
-  assert.equal(runtime.version, '0.13.0')
+  assert.equal(runtime.version, '0.14.0')
   assert.deepEqual(Object.keys(runtime.dependencies).sort(), [...pins].sort())
 })
 

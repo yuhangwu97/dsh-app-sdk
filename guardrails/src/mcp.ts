@@ -470,7 +470,7 @@ function createHardenedFetch(transport: ValidatedHttpTransport): typeof fetch {
 }
 
 async function connectMcp(transport: ValidatedTransport, timeoutMs: number): Promise<{ client: Client; effectiveTimeoutMs: number }> {
-  const client = new Client({ name: 'dsh-app-guardrails', version: '0.13.0' })
+  const client = new Client({ name: 'dsh-app-guardrails', version: '0.14.0' })
   const effectiveTimeoutMs = 'command' in transport ? timeoutMs : (transport.timeoutMs ?? timeoutMs)
   const mcpTransport =
     'command' in transport

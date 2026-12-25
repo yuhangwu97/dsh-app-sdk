@@ -1,6 +1,6 @@
 {
   "name": "@yuhangwu97/dsh-app-plugin-kit",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "publishConfig": {
     "access": "public",
     "tag": "latest",
@@ -36,6 +36,6 @@
     "build": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@yuhangwu97/dsh-app-sdk": "0.13.0"
+    "@yuhangwu97/dsh-app-sdk": "0.14.0"
   }
 }

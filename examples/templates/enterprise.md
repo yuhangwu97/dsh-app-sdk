@@ -55,9 +55,9 @@ Run `npm run configure` **before** `setup` or `deploy` for a fresh project. Open
 
 ## DSH 运行时包 · DSH runtime package
 
-本模板的 `package.json` 在 `optionalDependencies` 中声明 `@yuhangwu97/dsh-app-runtime-dsh`（当前 `0.13.0`，尚未发布）：DSH 插件、项目技能、任务规划（`DSH_TRUST_*`/`DSH_ENABLE_*`）需要它。启用前请与 SDK 一并安装：`npm install --ignore-scripts @yuhangwu97/dsh-app-runtime-dsh@0.13.0`（发布前可使用 `dsh-runtime/` 本地 tarball）。默认的本机知识检索/工作台（不设置 `DSH_LIVE_MODEL=1` 和 DSH 开关）不需要运行时包；缺少运行时包的 DSH 模式会以 `NOT_CONFIGURED` 失败并提示安装。核心不再自动安装 `@deepseek-ai/*` 依赖。
+本模板的 `package.json` 在 `optionalDependencies` 中声明 `@yuhangwu97/dsh-app-runtime-dsh`（当前 `0.14.0`，尚未发布）：DSH 插件、项目技能、任务规划（`DSH_TRUST_*`/`DSH_ENABLE_*`）需要它。启用前请与 SDK 一并安装：`npm install --ignore-scripts @yuhangwu97/dsh-app-runtime-dsh@0.14.0`（发布前可使用 `dsh-runtime/` 本地 tarball）。默认的本机知识检索/工作台（不设置 `DSH_LIVE_MODEL=1` 和 DSH 开关）不需要运行时包；缺少运行时包的 DSH 模式会以 `NOT_CONFIGURED` 失败并提示安装。核心不再自动安装 `@deepseek-ai/*` 依赖。
 
-This template declares `@yuhangwu97/dsh-app-runtime-dsh` (`0.13.0`, not yet published) in `optionalDependencies`: DSH plugins, project skills and task planning (`DSH_TRUST_*`/`DSH_ENABLE_*`) require it. Install it beside the SDK before enabling DSH mode: `npm install --ignore-scripts @yuhangwu97/dsh-app-runtime-dsh@0.13.0` (or a local `dsh-runtime/` tarball before publication). The default local knowledge/workbench mode without DSH flags works without it; DSH mode without the package fails closed with `NOT_CONFIGURED` and an install hint. The core no longer installs the optional `@deepseek-ai/*` packages.
+This template declares `@yuhangwu97/dsh-app-runtime-dsh` (`0.14.0`, not yet published) in `optionalDependencies`: DSH plugins, project skills and task planning (`DSH_TRUST_*`/`DSH_ENABLE_*`) require it. Install it beside the SDK before enabling DSH mode: `npm install --ignore-scripts @yuhangwu97/dsh-app-runtime-dsh@0.14.0` (or a local `dsh-runtime/` tarball before publication). The default local knowledge/workbench mode without DSH flags works without it; DSH mode without the package fails closed with `NOT_CONFIGURED` and an install hint. The core no longer installs the optional `@deepseek-ai/*` packages.
 
 ## 选择启动方式 · Choose a service
 

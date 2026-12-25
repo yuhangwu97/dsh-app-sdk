@@ -5,7 +5,7 @@
 <h3 align="center">企业级 AI Agent 应用与写操作护栏 SDK（基于 DeepSeek Harness）：让 Agent 查数据简单，让 Agent 下单、退款、调库存做到先鉴权、大额审批、幂等写入、断线对账、全程审计。</h3>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.13.0"><img src="https://img.shields.io/badge/npm-v0.13.0-0ea5e9?style=flat-square" alt="npm v0.13.0"></a>
+  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.14.0"><img src="https://img.shields.io/badge/npm-v0.14.0-0ea5e9?style=flat-square" alt="npm v0.14.0"></a>
   <a href="https://github.com/yuhangwu97/dsh-app-sdk/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-64748b?style=flat-square" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/status-pre--1.0-f59e0b?style=flat-square" alt="pre-1.0">
 </p>
@@ -45,7 +45,7 @@ DSH App SDK 是基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek
 补货 Agent 场景：东仓缺 8 件，Agent 核对西仓库存、报价和预算，经采购、财务两级审批后下单。**默认宿主模式离线运行，只需 Node.js 22+（无需 DSH 运行时、API Key 或数据库）**：
 
 ```sh
-npx --package=@yuhangwu97/dsh-app-sdk@0.13.0 dsh-app init replenishment ./restock-agent
+npx --package=@yuhangwu97/dsh-app-sdk@0.14.0 dsh-app init replenishment ./restock-agent
 cd restock-agent && npm install --ignore-scripts
 npm start -- purchase      # 采购 + 财务两级审批 → 生成 PO-001
 npm start -- lost-reply    # 调拨已提交但回包丢失 → SDK 对账
@@ -133,7 +133,7 @@ await app.resume(managerSession, run.runId, { decision: 'approve' })
 ## 安装与环境要求
 
 ```sh
-npm install --save-exact @yuhangwu97/dsh-app-sdk@0.13.0
+npm install --save-exact @yuhangwu97/dsh-app-sdk@0.14.0
 ```
 
 ### 环境要求
@@ -167,13 +167,13 @@ npm install --save-exact @yuhangwu97/dsh-app-sdk@0.13.0
 - **快速落地**：[30 分钟接入你的 ERP（采购审批 + 飞书）](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/erp-integration-30min.zh-CN.md) · [模板收敛（主推 `replenishment` / `procurement-feishu` / `returns`）](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/template-convergence.md)
 - **安全与合规参考**：[审计报告样例](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/audit-report-sample.md) · [威胁模型](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/threat-model.md) · [合规映射（自评）](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/compliance.md) · [安装体积预算](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/size-budget.zh-CN.md)
 - **完整开发参考**：[中文完整指南](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/README.zh-CN.md) · [English README](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/README.en.md) · [文档索引](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/README.md)
-- **0.13.0 明细与 `main` 开发中特性（Unreleased）**：Middleware、Definitions、Eval、A2A/MCP Server、Saga、UI/Plugin/Trace/Edge 等完整边界与验证状态见 [0.13.0 特性与 Unreleased 路线图](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/unreleased.md) 与 [CHANGELOG](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CHANGELOG.md)。
+- **0.14.0 明细与特性边界**：Middleware、Definitions、Eval、A2A/MCP Server、Saga、UI/Plugin/Trace/Edge 等完整边界与验证状态见 [0.14.0 特性与路线图](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/unreleased.md) 与 [CHANGELOG](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CHANGELOG.md)。
 
 ## 项目状态与已知边界
 
 项目处于 **1.0 之前（pre-1.0）**，采用前请了解以下现状：
 
-- **发布闭环进行中**：核心包 `@yuhangwu97/dsh-app-sdk@0.13.0` 已发布到 npm；5 个伴随包（`client`、`studio`、`plugin-kit`、`runtime-dsh`、`guardrails`）首次 npm 发布待完成，暂通过 [GitHub Release v0.13.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.13.0) tarball 安装（包名与导入路径一致，见[分发说明](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/distribution.md)）。
+- **发布闭环进行中**：核心包 `@yuhangwu97/dsh-app-sdk@0.14.0` 发布到 npm；5 个伴随包（`client`、`studio`、`plugin-kit`、`runtime-dsh`、`guardrails`）首次 npm 发布待完成，暂通过 [GitHub Release v0.14.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.14.0) tarball 安装（包名与导入路径一致，见[分发说明](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/distribution.md)）。
 - **验证边界如实标注**：核心护栏与工作流具备完整离线确定性测试；部分扩展模块（11 个厂商写入 recipe 骨架、SIEM/OPA/SCIM/Edge 适配等）目前为结构化契约与离线测试，尚未针对真实第三方厂商 API 完成线上验证，详见 [unreleased.md](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/unreleased.md)。
 - **DSH 运行时仍为候选版**：当前固定 `@deepseek-ai/*@0.3.0-rc.4`（旧版 `0.12.0` 曾内嵌 `0.2.2-rc.5`）；从 `0.13.0` 起核心包不再默认安装 DSH，升级变更见 [0.12 → 0.13 迁移指南](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/migration-0.12-to-0.13.md)。
 - **API 仍可能演进**：小版本间如有破坏性改动，提供 `dsh-app migrate` 自动改写与完整[更新日志](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CHANGELOG.md)。

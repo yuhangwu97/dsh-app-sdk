@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "DSH App Guardrails HTTP sidecar",
-    "version": "0.13.0",
+    "version": "0.14.0",
     "summary": "Strict JSON write-guardrail gateway over the guardrail kernel, MCP approval proxy and Write-Safe conformance suite.",
     "description": "HTTP sidecar for @yuhangwu97/dsh-app-guardrails. Routes expose the guarded write flow: authorize, reviewer approve/reject, approval-gated execute, tenant-scoped receipt lookup, read-only reconcile and bounded tenant-scoped audit. Authentication is required and injectable (custom authenticate callback, bearer token validator or static token map); no insecure anonymous mode exists. The gateway is a structural integration point, not an identity provider: it does not terminate TLS, issue OAuth tokens, stream/SSE, or persist approvals/receipts beyond the configured guardrail stores. Run it on loopback or behind a TLS reverse proxy and an authenticated caller boundary. Errors map to the 26 guardrail error codes (no 27th); responses always carry a requestId and never include arguments, output, tokens or secrets. See docs/guardrails-package.md and docs/write-safe-conformance.md.",
     "x-package": "@yuhangwu97/dsh-app-guardrails/http",

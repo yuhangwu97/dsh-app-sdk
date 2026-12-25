@@ -5,7 +5,7 @@
 <h3 align="center">Enterprise AI Agent Application &amp; Write-Guardrail SDK (built on DeepSeek Harness): sits between LLMs and business systems so purchase orders, refunds, and inventory changes are authorized, human-approved, idempotent, reconcilable, and audited.</h3>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.13.0"><img src="https://img.shields.io/badge/npm-v0.13.0-0ea5e9?style=flat-square" alt="npm v0.13.0"></a>
+  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.14.0"><img src="https://img.shields.io/badge/npm-v0.14.0-0ea5e9?style=flat-square" alt="npm v0.14.0"></a>
   <a href="#three-language-sdk"><img src="https://img.shields.io/badge/SDK-TS%20%C2%B7%20Go%20%C2%B7%20Python-10b981?style=flat-square" alt="TS · Go · Python"></a>
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/preview/"><img src="https://img.shields.io/badge/Playground-Live%20Demo-6366f1?style=flat-square" alt="Live Playground"></a>
   <a href="https://github.com/yuhangwu97/dsh-app-sdk/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-64748b?style=flat-square" alt="MIT License"></a>
@@ -52,7 +52,7 @@ DSH App SDK is a TypeScript SDK built on [DeepSeek Harness](https://github.com/d
 Replenishment scenario: East warehouse is short 8 units. The agent checks West stock, quotes, and budget, pauses for purchasing and finance approval, and creates purchase order `PO-001`. **Runs completely offline in host mode on Node.js 22+ — no DSH runtime, API keys, or database required:**
 
 ```sh
-npx --package=@yuhangwu97/dsh-app-sdk@0.13.0 dsh-app init replenishment ./restock-agent
+npx --package=@yuhangwu97/dsh-app-sdk@0.14.0 dsh-app init replenishment ./restock-agent
 cd restock-agent && npm install --ignore-scripts
 npm start -- purchase      # Purchasing + Finance two-stage approval -> PO-001
 npm start -- lost-reply    # Transfer committed, reply dropped -> SDK reconciles receipt
@@ -131,14 +131,14 @@ Run all four paths (`auto`, `approve`, `reject`, `lost-reply`) offline via [`exa
 
 **Positioning:** Build agents, workflows, knowledge apps, and gateways like a normal SDK — and optionally consume [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugins, connectors, and presets under one enterprise policy, approval, quota, audit, and Studio control plane. The core stays lean (**18 root runtime exports**, host/no-DSH mode supported, DSH plugin code isolated in a child worker).
 
-| Package | Role | `0.13.0` Availability |
+| Package | Role | `0.14.0` Availability |
 | --- | --- | --- |
-| `@yuhangwu97/dsh-app-sdk` | Core SDK: `createAgent`, `createApp`, tools, approvals, knowledge, connectors, gateway, `/capabilities`, `/testing`, and `dsh-app` CLI (core-only budget ≤30 MiB; measured 29.4 MiB) | **npm**: `npm install --save-exact @yuhangwu97/dsh-app-sdk@0.13.0` |
-| `@yuhangwu97/dsh-app-guardrails` | Standalone framework-agnostic write-guardrail kernel, MCP approval proxy, HTTP sidecar/OpenAPI, Write-Safe conformance suite, and Vercel AI SDK / LangGraph / Mastra / Dify adapters (no DSH/core dependency) | First npm publish pending · [GitHub Release v0.13.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.13.0) · [Guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/guardrails-package.md) |
-| `@yuhangwu97/dsh-app-runtime-dsh` | Opt-in DSH runtime pinning 8 `@deepseek-ai/*@0.3.0-rc.4` packages for DSH mode, DSH plugins, and the capability worker (DSH mode budget ≤750 MiB; measured 748.5 MiB) | First npm publish pending · [GitHub Release v0.13.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.13.0) |
-| `@yuhangwu97/dsh-app-studio` | Admin console, tenant/publishing services, connector designer, model ledger, queues/webhooks, enterprise/production verifiers, Capabilities panel, and employee workbench | First npm publish pending · [GitHub Release v0.13.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.13.0) · [Guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/studio-package.md) |
-| `@yuhangwu97/dsh-app-plugin-kit` | `dsh-plugin` CLI (`test`, `report`, `badge`, `matrix`) for plugin authors and CI | First npm publish pending · [GitHub Release v0.13.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.13.0) · [Guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/plugin-kit.md) |
-| `@yuhangwu97/dsh-app-client` | Zero-dependency Fetch/SSE browser client with React, Vue, and Vercel AI SDK adapters (also re-exported from `/client` and `/vercel`) | First npm publish pending · [GitHub Release v0.13.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.13.0) · [Guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/light-client.en.md) |
+| `@yuhangwu97/dsh-app-sdk` | Core SDK: `createAgent`, `createApp`, tools, approvals, knowledge, connectors, gateway, `/capabilities`, `/testing`, and `dsh-app` CLI (core-only budget ≤30 MiB; measured 29.4 MiB) | **npm**: `npm install --save-exact @yuhangwu97/dsh-app-sdk@0.14.0` |
+| `@yuhangwu97/dsh-app-guardrails` | Standalone framework-agnostic write-guardrail kernel, MCP approval proxy, HTTP sidecar/OpenAPI, Write-Safe conformance suite, and Vercel AI SDK / LangGraph / Mastra / Dify adapters (no DSH/core dependency) | First npm publish pending · [GitHub Release v0.14.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.14.0) · [Guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/guardrails-package.md) |
+| `@yuhangwu97/dsh-app-runtime-dsh` | Opt-in DSH runtime pinning 8 `@deepseek-ai/*@0.3.0-rc.4` packages for DSH mode, DSH plugins, and the capability worker (DSH mode budget ≤750 MiB; measured 748.5 MiB) | First npm publish pending · [GitHub Release v0.14.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.14.0) |
+| `@yuhangwu97/dsh-app-studio` | Admin console, tenant/publishing services, connector designer, model ledger, queues/webhooks, enterprise/production verifiers, Capabilities panel, and unified DSH Workspace | First npm publish pending · [GitHub Release v0.14.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.14.0) · [Guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/studio-package.md) |
+| `@yuhangwu97/dsh-app-plugin-kit` | `dsh-plugin` CLI (`test`, `report`, `badge`, `matrix`) for plugin authors and CI | First npm publish pending · [GitHub Release v0.14.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.14.0) · [Guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/plugin-kit.md) |
+| `@yuhangwu97/dsh-app-client` | Zero-dependency Fetch/SSE browser client with React, Vue, and Vercel AI SDK adapters (also re-exported from `/client` and `/vercel`) | First npm publish pending · [GitHub Release v0.14.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.14.0) · [Guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/light-client.en.md) |
 
 See [Distribution & offline install](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/distribution.md) for checksum-verified Release archive instructions and [Install size budget](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/size-budget.md) for footprint measurements.
 
@@ -301,7 +301,7 @@ See the [client compatibility matrix](https://github.com/yuhangwu97/dsh-app-sdk/
 The core SDK ships zero frontend assets. For the unified DeepSeek Harness `AppFrame` interface combining **chat-driven approval forms, visual Approval Inbox, enterprise knowledge retrieval, app budgets, capability policies, and audit logs**, install `@yuhangwu97/dsh-app-studio` alongside the same core version (see [Studio package guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/studio-package.md)). Local loopback demos auto-unlock with zero manual token entry; production deployments with an explicit `DSH_SESSION_TOKEN` stay fail-closed.
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.13.0 https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.13.0/yuhangwu97-dsh-app-studio-0.13.0.tgz
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.14.0 https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.14.0/yuhangwu97-dsh-app-studio-0.14.0.tgz
 npx --no-install dsh-app console --studio
 ```
 
@@ -333,8 +333,8 @@ npx --no-install dsh-app console --studio
 
 This project is **pre-1.0**. Before adopting it, keep these boundaries in mind:
 
-- **Package distribution**: Core `@yuhangwu97/dsh-app-sdk@0.13.0` is published on npm; five companion packages (`guardrails`, `runtime-dsh`, `studio`, `plugin-kit`, `client`) are pending first npm publication and currently install from [GitHub Release v0.13.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.13.0).
-- **Verification scope**: Core write approvals, checkpoints, and offline tests are verified end-to-end; newer structural extensions (11 vendor write-recipe skeletons, SIEM/OPA/SCIM/Edge adapters, and post-`0.13.0` `main` Unreleased modules) are offline/structural and not verified against live vendor APIs. Full matrix and boundaries live in [0.13.0 Feature Notes & Unreleased Roadmap](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/unreleased.md).
+- **Package distribution**: Core `@yuhangwu97/dsh-app-sdk@0.14.0` is published on npm; five companion packages (`guardrails`, `runtime-dsh`, `studio`, `plugin-kit`, `client`) are pending first npm publication and currently install from [GitHub Release v0.14.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.14.0).
+- **Verification scope**: Core write approvals, checkpoints, and offline tests are verified end-to-end; newer structural extensions (11 vendor write-recipe skeletons, SIEM/OPA/SCIM/Edge adapters, and `0.14.0` UI/tool-execution/plugin-skill/trace-observability/edge modules) are offline/structural and not verified against live vendor APIs. Full matrix and boundaries live in [0.14.0 Feature Notes & Unreleased Roadmap](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/unreleased.md).
 - **Upstream DSH prerelease**: DSH mode pins `@deepseek-ai/*@0.3.0-rc.4` and requires Node.js `^24.22.3 || >=26.13.1`; host-only mode works on Node.js `>=22` without installing DSH.
 - **Security & compliance docs**: [Threat model](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/threat-model.md), [Compliance mapping](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/compliance.md), and [Security review plan](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/security-review.md) are self-assessments / proposals — not third-party certifications.
 - **Design partners**: Currently 0 confirmed external partners; see [Design partner program](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/design-partners.md) or [open an issue](https://github.com/yuhangwu97/dsh-app-sdk/issues).
@@ -343,4 +343,4 @@ This project is **pre-1.0**. Before adopting it, keep these boundaries in mind:
 
 ---
 
-[Documentation index](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/README.md) · [0.13.0 & Unreleased notes](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/unreleased.md) · [Migrating 0.12 → 0.13](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/migration-0.12-to-0.13.md) · [Template convergence](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/template-convergence.md) · [Enterprise guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/enterprise-guide.md) · [Contributing](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CONTRIBUTING.md) · [Changelog](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CHANGELOG.md) · [MIT License](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/LICENSE)
+[Documentation index](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/README.md) · [0.14.0 & Unreleased notes](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/unreleased.md) · [Migrating 0.12 → 0.13](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/migration-0.12-to-0.13.md) · [Template convergence](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/template-convergence.md) · [Enterprise guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/enterprise-guide.md) · [Contributing](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CONTRIBUTING.md) · [Changelog](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CHANGELOG.md) · [MIT License](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/LICENSE)

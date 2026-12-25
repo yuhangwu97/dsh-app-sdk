@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url)
 const STUDIO_PACKAGE = '@yuhangwu97/dsh-app-studio'
 const STUDIO_INSTALL_HINT = `Install the Studio package: npm install ${STUDIO_PACKAGE}`
 const DSH_RUNTIME_PACKAGE = '@yuhangwu97/dsh-app-runtime-dsh'
-const DSH_RUNTIME_VERSION = '0.13.0'
+const DSH_RUNTIME_VERSION = '0.14.0'
 /** Generated templates that exercise the optional DSH runtime (plugins/skills/DSH mode). */
 const DSH_TEMPLATES = new Set(['general', 'enterprise'])
 

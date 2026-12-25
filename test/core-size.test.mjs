@@ -25,7 +25,7 @@ test('core dependencies exclude DSH runtime packages; DSH stays dev-only and in 
   ])
   assert.equal(report.dshInDevDependencies.length, 8)
   assert.equal(report.runtime.name, '@yuhangwu97/dsh-app-runtime-dsh')
-  assert.equal(report.runtime.version, '0.13.0')
+  assert.equal(report.runtime.version, '0.14.0')
   assert.equal(report.runtime.dshDependencies.length, 8)
   assert.deepEqual(report.runtime.dshDependencies, report.dshInDevDependencies)
   assert.deepEqual(report.guardrails.dependencies, ['@modelcontextprotocol/client'])

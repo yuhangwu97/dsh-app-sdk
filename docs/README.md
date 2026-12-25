@@ -1,13 +1,13 @@
 # Documentation index
 
-A short entry point for the guides added around 0.13.0 (released: tag `v0.13.0` / GitHub Release; core SDK 0.13.0 on npm; five companion packages first npm publication pending; latest UI/tool-execution/plugin-skill/trace/observability/edge batch is post-0.13.0 Unreleased) procurement/approval focus. The full documentation set is linked from the [README](../README.md) and the [site](https://yuhangwu97.github.io/dsh-app-sdk/). The site's curated ordering lives in `site/content.mjs`; this page only gets you to the right guide from a checkout.
+A short entry point for the guides added in 0.13.0–0.14.0 (current release: `0.14.0`, tag `v0.14.0` / GitHub Release; core SDK on npm; five companion packages first npm publication pending) procurement/approval focus. The full documentation set is linked from the [README](../README.md) and the [site](https://yuhangwu97.github.io/dsh-app-sdk/). The site's curated ordering lives in `site/content.mjs`; this page only gets you to the right guide from a checkout.
 
 ## New in 0.13.0: ERP write workflows
 
 | Guide | Read it for |
 | --- | --- |
 | [Connect your ERP in 30 minutes](erp-integration-30min.md) · [中文](erp-integration-30min.zh-CN.md) | Generate `procurement-feishu`, run the offline demo, connect an ERP, configure approvals, idempotency, receipts and Feishu. |
-| [0.13.0 feature notes & Unreleased roadmap](unreleased.md) | Full capability matrix, verification boundaries, and post-0.13.0 (`main` Unreleased) batch summary moved out of the top-level READMEs. |
+| [0.14.0 feature notes & Unreleased roadmap](unreleased.md) | Full capability matrix, verification boundaries, and `0.14.0` feature notes moved out of the top-level READMEs. |
 | [Audit report sample](audit-report-sample.md) | Who approved what, when, and the receipt: real audit/approval/receipt fields, export snippets, retention and PII. |
 | [Design partners](design-partners.md) | The three-partner, eight-week program: target profile, onboarding, weekly questions, success criteria and data handling. |
 | [Template convergence](template-convergence.md) | The 25 `dsh-app init` names, the primary three (`replenishment`, `procurement-feishu`, `returns`), the `approval` alias, secondary warnings and the no-deletion rule for 0.13.0. |

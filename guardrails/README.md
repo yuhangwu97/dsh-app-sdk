@@ -4,7 +4,7 @@ Framework-agnostic **write guardrail kernel** for agent tools: **authorize → a
 
 It is an **independent package**: no DSH runtime and no `@yuhangwu97/dsh-app-sdk` dependency. The root entry is self-contained; the MCP adapter lives in `./mcp` and adds `@modelcontextprotocol/client` 2.2.0; the HTTP sidecar/OpenAPI gateway lives in `./http` (self-contained `node:http`, spec in `guardrails/openapi.json`); the Write-Safe conformance suite lives in `./conformance`; optional real/structural adapters live in `./adapters/*`.
 
-Status: **0.13.0 released in v0.13.0; first npm publication pending.** Core SDK 0.13.0 is on npm; five companion packages await first npm publication. **Real-framework evidence (offline):** the Vercel AI SDK adapter is tested with real `ai@7.1.20` (`tool()` + `generateText` + `MockLanguageModelV4`); the LangGraph node adapter is tested with real `@langchain/langgraph@1.8.2` (`StateGraph` + `interrupt()` + `Command(resume)`); Mastra and Dify remain structural-only (see the verification matrix below). See [docs/guardrails-package.md](../docs/guardrails-package.md) for release/publish wiring notes and limitations, and [docs/write-guardrail-kernel.md](../docs/write-guardrail-kernel.md) for the framework-agnostic spec.
+Status: **0.14.0 released in v0.14.0; first npm publication pending.** Core SDK 0.14.0 is on npm; five companion packages await first npm publication. **Real-framework evidence (offline):** the Vercel AI SDK adapter is tested with real `ai@7.1.20` (`tool()` + `generateText` + `MockLanguageModelV4`); the LangGraph node adapter is tested with real `@langchain/langgraph@1.8.2` (`StateGraph` + `interrupt()` + `Command(resume)`); Mastra and Dify remain structural-only (see the verification matrix below). See [docs/guardrails-package.md](../docs/guardrails-package.md) for release/publish wiring notes and limitations, and [docs/write-guardrail-kernel.md](../docs/write-guardrail-kernel.md) for the framework-agnostic spec.
 
 ## Why
 
@@ -24,7 +24,7 @@ Exactly-once **effects** still require the downstream business system or MCP/Dif
 ## Install
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-guardrails@0.13.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-guardrails@0.14.0
 ```
 
 Dependencies: `@modelcontextprotocol/client@2.2.0` (used by `./mcp`; the root entry does not import it). Optional peers `ai`, `@mastra/core`, `@langchain/langgraph` are declared for adapter consumers but **not imported or required** by the adapters; the Dify adapter uses `fetch`. No peer is needed for the root kernel or MCP proxy.
@@ -531,7 +531,7 @@ The core SDK's `tool({ approval })` / `createToolApprovals` / `createApp` approv
 
 ## Limitations
 
-- **First npm publication pending**; 0.13.0 is released/tagged (v0.13.0) and core SDK 0.13.0 is on npm; the package awaits its first npm publication.
+- **First npm publication pending**; 0.14.0 is released/tagged (v0.14.0) and core SDK 0.14.0 is on npm; the package awaits its first npm publication.
 - **Approval state is in memory** (requests, decisions, execution claims); a process restart loses pending approvals. Receipts can be memory, single-process file (`0600`, no cross-process lock) or PostgreSQL (`createPostgresReceiptStore`; structural pool, shared CAS, tenant-scoped listing, no raw args). Use PostgreSQL/downstream receipts for multi-node deployments.
 - **No TTL/expiry**, no approval UI/notification, no delegation/N-eyes. Reconcile is host-invoked via `createReconcileWorker` (no timers/daemon; attempts/backoff are process-local; `null`/default reconcile leaves the outcome pending); there is no scheduler or automatic retry loop in the package.
 - **Same-key/args binding**: new receipts/approvals carry an `argsHash` and reject a different snapshot with `INVALID_INPUT` before execute; secret-like keys (tokens, secrets, passwords, API keys, etc.) are excluded from the fingerprint so retries may omit/rotate them, and legacy receipts without a hash keep replay compatibility. Stored receipts do not contain raw arguments.

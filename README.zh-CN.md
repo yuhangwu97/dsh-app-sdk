@@ -41,19 +41,19 @@
 ## 当前成熟度与边界
 
 - **已跑通的核心能力**：带回执与业务幂等键的审批写操作；原子 CAS 持久化工作流与恢复/回滚；带审计/账本/配额与 PostgreSQL `FORCE RLS` / HA 的多租户网关；轻薄 DSH 能力治理层（`/capabilities`）；离线确定性测试与真实模型录制/无 Key 回放（`cassetteModel`）；Studio 控制台与能力面板。
-- **发布状态**：核心包 `@yuhangwu97/dsh-app-sdk@0.13.0` 已上 npm；5 个伴随包（`client`、`studio`、`plugin-kit`、`runtime-dsh`、`guardrails`）首次 npm 发布待完成，暂通过 [GitHub Release v0.13.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.13.0) tarball 安装。
+- **发布状态**：核心包 `@yuhangwu97/dsh-app-sdk@0.14.0` 发布到 npm；5 个伴随包（`client`、`studio`、`plugin-kit`、`runtime-dsh`、`guardrails`）首次 npm 发布待完成，暂通过 [GitHub Release v0.14.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.14.0) tarball 安装。
 - **安装体积与 Node 边界**：宿主模式仅核心包 **≤30 MiB**（实测 29.4 MiB / 30 个包，支持 Node.js `>=22`）；DSH 模式需安装 `@yuhangwu97/dsh-app-runtime-dsh`（固定 `@deepseek-ai/*@0.3.0-rc.4`，**≤750 MiB** 预算，实测 748.5 MiB / 670 个包，要求 Node.js `^24.22.3 || >=26.13.1`；旧版 `0.12.0` 曾将 DSH 作为核心可选依赖）。详见[体积预算](docs/size-budget.zh-CN.md)。
-- **已知限制**：扩展模块中 11 个厂商写入 recipe 骨架、SIEM/OPA/SCIM/Edge 适配及 `main` 上 post-0.13.0 Unreleased 批次目前为离线/结构验证，尚未针对真实厂商 API 线上验收；挂起审批运行的跨运行业务键去重尚未实现；开放核心与安全审查文档均为提案（当前 0 个确认外部设计伙伴）。
+- **已知限制**：扩展模块中 11 个厂商写入 recipe 骨架、SIEM/OPA/SCIM/Edge 适配及 `0.14.0` 新增批次（UI/Plugin/Trace/Edge 等）目前为离线/结构验证，尚未针对真实厂商 API 线上验收；挂起审批运行的跨运行业务键去重尚未实现；开放核心与安全审查文档均为提案（当前 0 个确认外部设计伙伴）。
 
-## 新指南与 0.13.0 / Unreleased 特性索引
+## 新指南与 0.14.0 / Unreleased 特性索引
 
-以下指南随 `0.13.0` 提供；完整的 0.13.0 特性边界与 `main` 分支 Unreleased 批次（Middleware、Definitions、Eval、A2A/MCP Server、Saga、UI/Plugin/Trace/Edge 等）已整理至独立文档，避免主指南冗长：
+以下指南与明细包含 `0.14.0` 特性边界（Middleware、Definitions、Eval、A2A/MCP Server、Saga、UI/Plugin/Trace/Edge 与统一 DSH Workspace 等），已整理至独立文档，避免主指南冗长：
 
 - [30 分钟接入你的 ERP：采购审批与飞书通知](docs/erp-integration-30min.zh-CN.md)（[English](docs/erp-integration-30min.md)）· [`procurement-feishu` 模板指南](examples/templates/procurement-feishu.md)
 - [独立写护栏包 `@yuhangwu97/dsh-app-guardrails`](docs/guardrails-package.md) · [写护栏内核规范](docs/write-guardrail-kernel.md) · [MCP 审批代理](docs/mcp-approval-proxy.md) · [Write-Safe 自检](docs/write-safe-conformance.md)
 - [模板收敛](docs/template-convergence.md)（主推 `replenishment`、`procurement-feishu`、`returns`；`dsh-app init approval` 为 `procurement-feishu` 弃用别名）
 - [审计报告样例](docs/audit-report-sample.md) · [威胁模型](docs/threat-model.md) · [合规映射](docs/compliance.md) · [0.12 → 0.13 迁移指南](docs/migration-0.12-to-0.13.md)
-- [0.13.0 特性明细与 Unreleased 路线图](docs/unreleased.md) · [文档索引](docs/README.md) · [开放核心（提案）](docs/open-core.zh-CN.md) · [设计伙伴计划](docs/design-partners.md)
+- [0.14.0 特性明细与路线图](docs/unreleased.md) · [文档索引](docs/README.md) · [开放核心（提案）](docs/open-core.zh-CN.md) · [设计伙伴计划](docs/design-partners.md)
 
 ## 概览
 
@@ -65,22 +65,22 @@
 
 ### 版本状态
 
-- **当前版本为 `0.13.0`**。核心 SDK 0.13.0 已通过 npm 发布；五个伴随包（client、Studio、plugin-kit、runtime-dsh、guardrails）首次 npm 发布待完成，请使用 [GitHub Release v0.13.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.13.0) 中的同版本 TGZ。包名、版本和 import 路径一致。
+- **当前版本为 `0.14.0`**。核心 SDK `0.14.0` 通过 npm 发布；五个伴随包（client、Studio、plugin-kit、runtime-dsh、guardrails）首次 npm 发布待完成，请使用 [GitHub Release v0.14.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.14.0) 中的同版本 TGZ。包名、版本和 import 路径一致。
 - `0.12.0` 保留了单 Agent、应用、知识与网关 API，并带来：Studio 与 plugin-kit 拆分、18 个根运行时导出（`package.json` 共 61 个 `exports` 条目：根入口 + 15 个子路径（含 `/capabilities`）+ `./package.json` + 44 个白名单 `./internal/<path>.js` 桥接）、能力层（`/capabilities`：原生只读 web、出站通知与工具型 DSH 插件接入）、异步统一 `createApp` 与位置参数 `app.generate`、`workflow({ durable })`、条件工具审批、`DshError`、`dsh.extensions.json` 与 `dsh-app add|test|migrate`、离线测试工具、Node.js 22 宿主支持，以及精简后的核心 npm 包。
 - `0.11.0` 及更早版本的根入口更大、Studio 内置在核心包中、浏览器客户端以 Release 归档分发；升级见[迁移指南](docs/migration-0.12-to-1.0.md)（运行 `dsh-app migrate [dir] [--write] [--await]`）。
 
 ### 包
 
-6 个 0.13.0 包：核心 SDK 已在 npm；五个伴随包（client、Studio、plugin-kit、runtime-dsh、guardrails）首次 npm 发布待完成（GitHub Release v0.13.0 归档）：
+6 个 `0.14.0` 包：核心 SDK 上架 npm；五个伴随包（client、Studio、plugin-kit、runtime-dsh、guardrails）首次 npm 发布待完成（GitHub Release v0.14.0 归档）：
 
-| 包 | 内容 | 安装（`0.13.0`） |
+| 包 | 内容 | 安装（`0.14.0`） |
 | --- | --- | --- |
-| `@yuhangwu97/dsh-app-sdk`（核心） | Agent 运行时、工具、组合应用、知识、审批、网关 API、插件目录/安装/调用、能力层（`/capabilities`）、本地调试器与 `dsh-app` CLI（18 个根运行时导出；核心体积预算 ≤30 MiB）。 | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.13.0` |
-| `@yuhangwu97/dsh-app-guardrails`（护栏包，首次 npm 发布待完成） | 独立写护栏内核、MCP 审批代理、HTTP Sidecar/OpenAPI、Write-Safe 自检及框架适配（不依赖 DSH/core，见[护栏包指南](docs/guardrails-package.md)）。 | [GitHub Release v0.13.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.13.0) |
-| `@yuhangwu97/dsh-app-runtime-dsh`（DSH 运行时，首次 npm 发布待完成） | 固定 8 个 `@deepseek-ai/*@0.3.0-rc.4` 依赖，供 DSH 模式/插件/能力 worker 使用（Node `^24.22.3 \|\| >=26.13.1`；DSH 模式预算 ≤750 MiB）。 | [GitHub Release v0.13.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.13.0) |
-| `@yuhangwu97/dsh-app-studio`（Studio，首次 npm 发布待完成） | 管理控制台、租户/发布服务、连接器设计、模型网关/账本、队列/定时任务/Webhook、企业与生产验收器、员工工作台（见[Studio 包指南](docs/studio-package.zh-CN.md)）。 | `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.13.0/yuhangwu97-dsh-app-studio-0.13.0.tgz` |
-| `@yuhangwu97/dsh-app-plugin-kit`（plugin-kit，首次 npm 发布待完成） | 面向插件作者与 CI 的 `dsh-plugin` CLI（`test` / `report` / `badge` / `matrix`），复用核心校验引擎（见[plugin-kit 指南](docs/plugin-kit.zh-CN.md)）。 | `npm install --save-dev --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.13.0/yuhangwu97-dsh-app-plugin-kit-0.13.0.tgz` |
-| `@yuhangwu97/dsh-app-client`（独立浏览器客户端，首次 npm 发布待完成） | 零运行时依赖 Fetch/SSE 客户端与 React、Vue、Vercel AI SDK 适配器（亦由 `/client` 与 `/vercel` 再导出）。 | `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.13.0/yuhangwu97-dsh-app-client-0.13.0.tgz` |
+| `@yuhangwu97/dsh-app-sdk`（核心） | Agent 运行时、工具、组合应用、知识、审批、网关 API、插件目录/安装/调用、能力层（`/capabilities`）、本地调试器与 `dsh-app` CLI（18 个根运行时导出；核心体积预算 ≤30 MiB）。 | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.14.0` |
+| `@yuhangwu97/dsh-app-guardrails`（护栏包，首次 npm 发布待完成） | 独立写护栏内核、MCP 审批代理、HTTP Sidecar/OpenAPI、Write-Safe 自检及框架适配（不依赖 DSH/core，见[护栏包指南](docs/guardrails-package.md)）。 | [GitHub Release v0.14.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.14.0) |
+| `@yuhangwu97/dsh-app-runtime-dsh`（DSH 运行时，首次 npm 发布待完成） | 固定 8 个 `@deepseek-ai/*@0.3.0-rc.4` 依赖，供 DSH 模式/插件/能力 worker 使用（Node `^24.22.3 \|\| >=26.13.1`；DSH 模式预算 ≤750 MiB）。 | [GitHub Release v0.14.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.14.0) |
+| `@yuhangwu97/dsh-app-studio`（Studio，首次 npm 发布待完成） | 管理控制台、租户/发布服务、连接器设计、模型网关/账本、队列/定时任务/Webhook、企业与生产验收器、统一 DSH Workspace（见[Studio 包指南](docs/studio-package.zh-CN.md)）。 | `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.14.0/yuhangwu97-dsh-app-studio-0.14.0.tgz` |
+| `@yuhangwu97/dsh-app-plugin-kit`（plugin-kit，首次 npm 发布待完成） | 面向插件作者与 CI 的 `dsh-plugin` CLI（`test` / `report` / `badge` / `matrix`），复用核心校验引擎（见[plugin-kit 指南](docs/plugin-kit.zh-CN.md)）。 | `npm install --save-dev --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.14.0/yuhangwu97-dsh-app-plugin-kit-0.14.0.tgz` |
+| `@yuhangwu97/dsh-app-client`（独立浏览器客户端，首次 npm 发布待完成） | 零运行时依赖 Fetch/SSE 客户端与 React、Vue、Vercel AI SDK 适配器（亦由 `/client` 与 `/vercel` 再导出）。 | `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.14.0/yuhangwu97-dsh-app-client-0.14.0.tgz` |
 
 `0.12.0` 把 Studio 与 plugin-kit CLI 拆出核心包，并同时发布四个包。控制台/企业 API 改为从 `@yuhangwu97/dsh-app-studio` 导入，不再从 `@yuhangwu97/dsh-app-sdk/tooling` 导入；`dsh-app console`、`verify --enterprise`、`verify --production`、`diagnose knowledge*` 与 `init enterprise` 会动态加载 Studio，缺失时输出 `NOT_CONFIGURED` 安装提示（提示安装 `@yuhangwu97/dsh-app-studio`）。插件作者与 CI 使用 `npx --no-install dsh-plugin ...`，见 [plugin-kit 指南](docs/plugin-kit.zh-CN.md)。核心 npm 包不再包含 `docs/`、`apps/`、大部分示例与 `skills/`（仅保留 `skills/dsh-app-sdk/SKILL.md`）；它们保留在 GitHub 仓库与官网，README/`llms.txt`/SKILL 使用绝对 GitHub 链接。
 
@@ -95,18 +95,18 @@ npm run build          # = build:core + build:studio + build:plugin-kit + build:
 # 只用核心时：npm run build:core
 ```
 
-**DSH 运行时拆分（0.13.0）：** 核心不再包含 `@deepseek-ai/*` 可选依赖；DSH 模式、DSH 插件与能力层 DSH worker 需 `npm install @yuhangwu97/dsh-app-runtime-dsh`；生成的 `general`/`enterprise` 模板在 `package.json` 的 `optionalDependencies` 声明 `@yuhangwu97/dsh-app-runtime-dsh`（`0.13.0`），仅宿主模板（含 `procurement-feishu`）不声明（缺失 → `NOT_CONFIGURED` `Install the DSH runtime package for DSH mode: npm install @yuhangwu97/dsh-app-runtime-dsh`）。已发布 `0.12.0` 仍包含可选 DSH 依赖；核心包 ≤30 MiB 预算（实测 29.4 MiB/30 个包；<15 MiB 未采纳 — docs/size-budget.zh-CN.md），DSH 模式 ≤750 MiB 预算（实测 748.5 MiB/670 个包）；DSH Node 范围不变（`^24.22.3 || >=26.13.1`）。
+**DSH 运行时拆分（0.13.0+）：** 核心不再包含 `@deepseek-ai/*` 可选依赖；DSH 模式、DSH 插件与能力层 DSH worker 需 `npm install @yuhangwu97/dsh-app-runtime-dsh`；生成的 `general`/`enterprise` 模板在 `package.json` 的 `optionalDependencies` 声明 `@yuhangwu97/dsh-app-runtime-dsh`（`0.14.0`），仅宿主模板（含 `procurement-feishu`）不声明（缺失 → `NOT_CONFIGURED` `Install the DSH runtime package for DSH mode: npm install @yuhangwu97/dsh-app-runtime-dsh`）。已发布 `0.12.0` 仍包含可选 DSH 依赖；核心包 ≤30 MiB 预算（实测 29.4 MiB/30 个包；<15 MiB 未采纳 — docs/size-budget.zh-CN.md），DSH 模式 ≤750 MiB 预算（实测 748.5 MiB/670 个包）；DSH Node 范围不变（`^24.22.3 || >=26.13.1`）。
 
 **Node.js 要求：** 所有包在**核心/宿主模式（不启动 DSH 运行时）**下支持 **Node.js 22+**；**DSH 支持的运行时**——`scripted` / DeepSeek / OpenAI 模型、DSH 插件，以及 `dsh-plugin test`/`report`——需要 **Node.js `^24.22.3 || >=26.13.1`**（推荐）。在 DSH 0.3 引擎范围之外的 Node 版本（Node 22、Node 24 低于 24.22.3、Node 25）上，npm 会以 `EBADENGINE` 跳过可选的 DSH 依赖；`dsh-app doctor` 在缺少可选 DSH 时仍可运行（`dshInstalled: false`、`client: null`、`runtime: null`、`profile: 'host'`、`warnings`），并报告 `nodeMinimum`（`>=22`）、`dshNodeMinimum`（`^24.22.3 || >=26.13.1`）、`nodeSupportsDsh` 与 `warnings`。`dsh-plugin badge`/`matrix` 仅读取 JSON 报告，在 Node.js 22+ 即可运行。DSH 0.3 的引擎范围为 `^24.22.3 || >=26.13.1`（Node 25 不支持）。可选的 `@deepseek-ai/*` DSH 依赖固定为 `0.3.0-rc.4`（本次升级时 npm `latest`/`next` 均为该版本）。
 
 ## 快速开始
 
-> 下面的安装示例固定使用 `0.13.0`。核心 SDK 来自 npm，伴随包暂从 GitHub Release 安装。`replenishment`、`procurement-feishu`、`office` 均默认运行在**宿主模式（Node.js 22+ 即可，无需 DSH 运行时或 API Key）**；如需运行 DSH 插件或原生 DSH 模型，使用 **Node.js `^24.22.3 || >=26.13.1`**。
+> 下面的安装示例固定使用 `0.14.0`。核心 SDK 来自 npm，伴随包暂从 GitHub Release 安装。`replenishment`、`procurement-feishu`、`office` 均默认运行在**宿主模式（Node.js 22+ 即可，无需 DSH 运行时或 API Key）**；如需运行 DSH 插件或原生 DSH 模型，使用 **Node.js `^24.22.3 || >=26.13.1`**。
 
-### 1. 运行采购审批演示（npm 0.13.0）
+### 1. 运行采购审批演示（npm 0.14.0）
 
 ```sh
-npx --package=@yuhangwu97/dsh-app-sdk@0.13.0 dsh-app init replenishment ./restock-agent
+npx --package=@yuhangwu97/dsh-app-sdk@0.14.0 dsh-app init replenishment ./restock-agent
 cd restock-agent
 npm install --ignore-scripts
 npm start -- purchase
@@ -120,7 +120,7 @@ npm start -- purchase
 **办公智能体**（HR、财务、库存、采购、销售、工单）：
 
 ```sh
-npx --package=@yuhangwu97/dsh-app-sdk@0.13.0 dsh-app init office ./travel-agent
+npx --package=@yuhangwu97/dsh-app-sdk@0.14.0 dsh-app init office ./travel-agent
 cd travel-agent
 npm install --ignore-scripts
 npm start
@@ -129,7 +129,7 @@ npm start
 **已有 Node.js 项目**：安装 SDK 并启动[本地调试器](docs/dev-tools.md)。
 
 ```sh
-npm install --save-exact @yuhangwu97/dsh-app-sdk@0.13.0
+npm install --save-exact @yuhangwu97/dsh-app-sdk@0.14.0
 npx --no-install dsh-app dev
 ```
 

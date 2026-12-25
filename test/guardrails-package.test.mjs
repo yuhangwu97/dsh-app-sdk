@@ -156,7 +156,7 @@ const writeArgs = (orderId, extra = {}) => ({ orderId, idempotencyKey: 'refund-'
 test('guardrails package manifest, exports and built payload are standalone', async () => {
   const pkg = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8'))
   assert.equal(pkg.name, '@yuhangwu97/dsh-app-guardrails')
-  assert.equal(pkg.version, '0.13.0')
+  assert.equal(pkg.version, '0.14.0')
   assert.equal(pkg.license, 'MIT')
   assert.equal(pkg.type, 'module')
   assert.equal(pkg.engines.node, '>=22')
