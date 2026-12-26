@@ -1,6 +1,6 @@
 # 一个智能体接入六个业务场景
 
-**自 v0.8.0 起提供，0.12.0 当前发布** · 通过[智能库存补货](replenishment.md)体验[配置连接器](connector-mapping.md)、[员工身份绑定](office-identity.md)与[多级审批](inbox.md)，或从[六类业务模板](business-templates.md)起步。
+**自 v0.8.0 起提供，0.14.0 当前发布** · 通过[智能库存补货](replenishment.md)体验[配置连接器](connector-mapping.md)、[员工身份绑定](office-identity.md)与[多级审批](inbox.md)，或从[六类业务模板](business-templates.md)起步。
 
 从 [v0.7.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.7.0) 起，`createApp` 可通过 `office` 预设和 `business` 配置接入人事、财务、库存、采购、销售和工单。服务端选择所需的查询和写操作，前端可沿用原有的[独立客户端](light-client.md)。
 
@@ -9,7 +9,7 @@
 使用 Node.js `^24.22.3 || >=26.13.1`（DSH 运行时需要；核心/宿主模式支持 Node.js 22+），确保目标目录 `travel-agent` 尚未创建。脚手架会创建目录并附带与 CLI 版本一致的 SDK 压缩包。
 
 ```sh
-npx --package=@yuhangwu97/dsh-app-sdk@0.12.0 dsh-app init office ./travel-agent
+npx --package=@yuhangwu97/dsh-app-sdk@0.14.0 dsh-app init office ./travel-agent
 cd travel-agent
 npm install --ignore-scripts
 npm start

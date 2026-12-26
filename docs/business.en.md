@@ -1,6 +1,6 @@
 # One agent across six business domains
 
-**Available since v0.8.0; current release 0.12.0** · [Replenish stock](replenishment.en.md) with [mapped connectors](connector-mapping.en.md), [directory roles](office-identity.en.md) and [sequential approvals](inbox.en.md). See [six domain templates](business-templates.en.md).
+**Available since v0.8.0; current release 0.14.0** · [Replenish stock](replenishment.en.md) with [mapped connectors](connector-mapping.en.md), [directory roles](office-identity.en.md) and [sequential approvals](inbox.en.md). See [six domain templates](business-templates.en.md).
 
 Starting with [v0.7.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.7.0), use the `office` preset and `business` option in `createApp` to connect HR, finance, inventory, procurement, sales and support. Select queries and writes on the server. Frontends can keep the existing [standalone client](light-client.en.md).
 
@@ -9,7 +9,7 @@ Starting with [v0.7.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0
 Use Node.js `^24.22.3 || >=26.13.1` (DSH-backed runtime used here; core/host-only use supports Node.js 22+) and choose a directory that does not exist yet. The generator creates it and bundles the matching SDK archive.
 
 ```sh
-npx --package=@yuhangwu97/dsh-app-sdk@0.12.0 dsh-app init office ./travel-agent
+npx --package=@yuhangwu97/dsh-app-sdk@0.14.0 dsh-app init office ./travel-agent
 cd travel-agent
 npm install --ignore-scripts
 npm start

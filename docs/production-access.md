@@ -127,7 +127,7 @@ The CLI reads the same `{ "provider": "dify", "config": ... }` object from a pri
 dsh-app diagnose knowledge --config /secure/knowledge.json --json
 ```
 
-From `0.12.0`, `dsh-app diagnose` loads the separate [`@yuhangwu97/dsh-app-studio`](studio-package.md) package; install it alongside the core SDK (`npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-studio-0.12.0.tgz`). The result contains `scope: 'single-provider'`, the selected `provider`, the `unverifiedProvider`, `passed` and numeric `metrics`. Success requires `reads=3` and `denied=1`. Invalid configuration raises a generic `INVALID_INPUT` error. `externalKnowledgeDiagnosticSchema.safeParse` supports offline validation. Log only its `success` flag. `verifyProduction` requires evidence from both providers to pass its `externalKnowledge` check.
+Since `0.12.0`, `dsh-app diagnose` loads the separate [`@yuhangwu97/dsh-app-studio`](studio-package.md) package; install it alongside the core SDK (`npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-studio@0.14.0`). The result contains `scope: 'single-provider'`, the selected `provider`, the `unverifiedProvider`, `passed` and numeric `metrics`. Success requires `reads=3` and `denied=1`. Invalid configuration raises a generic `INVALID_INPUT` error. `externalKnowledgeDiagnosticSchema.safeParse` supports offline validation. Log only its `success` flag. `verifyProduction` requires evidence from both providers to pass its `externalKnowledge` check.
 
 ## 中文说明
 

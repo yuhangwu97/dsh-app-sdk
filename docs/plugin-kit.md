@@ -2,7 +2,7 @@
 
 [Plugin compatibility reports](plugin-compatibility.md) · [Plugin API](plugin-api.md) · [Build a plugin](plugin-development.md) · [Examples index](../examples/README.md) · 中文说明: [plugin-kit.zh-CN.md](plugin-kit.zh-CN.md)
 
-`@yuhangwu97/dsh-app-plugin-kit` (`0.12.0`, available from GitHub Release while first npm publication is pending) is the plugin-author and CI companion package for DSH plugins on `@yuhangwu97/dsh-app-sdk`. It ships the `dsh-plugin` CLI and a small programmatic API:
+`@yuhangwu97/dsh-app-plugin-kit` (`0.14.0`, published on npm) is the plugin-author and CI companion package for DSH plugins on `@yuhangwu97/dsh-app-sdk`. It ships the `dsh-plugin` CLI and a small programmatic API:
 
 - **`dsh-plugin test`** validates a plugin manifest (or an installed `sdk-minimal` profile), loads each plugin in a local DSH child process, runs every declared probe and checks the combined set. It exits `1` unless everything passes.
 - **`dsh-plugin report`** prints the same engine's `schemaVersion: 1` compatibility report as JSON or Markdown.
@@ -13,15 +13,14 @@ Verification uses the same engine as the core [`dsh-app plugins verify|report`](
 
 ## Install and requirements
 
-Install the plugin kit alongside the core SDK at the same exact version:
+Install the plugin kit directly from [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-plugin-kit/v/0.14.0) alongside the core SDK at the same exact version:
 
 ```sh
-# Install the 0.12.0 GitHub Release archive
-npm install --save-dev --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-plugin-kit-0.12.0.tgz
+npm install --save-dev --save-exact --ignore-scripts @yuhangwu97/dsh-app-plugin-kit@0.14.0
 npx --no-install dsh-plugin --help
 ```
 
-The package declares `@yuhangwu97/dsh-app-sdk` as an exact `0.12.0` dependency, so it installs the core SDK transitively. Its tarball ships `dist`, `README.md` and `LICENSE`; it exports the package root (`.`) and `./package.json`, and installs the `dsh-plugin` binary.
+The package declares `@yuhangwu97/dsh-app-sdk` as an exact `0.14.0` dependency, so it installs the core SDK transitively. Its tarball ships `dist`, `README.md` and `LICENSE`; it exports the package root (`.`) and `./package.json`, and installs the `dsh-plugin` binary.
 
 From this repository's checkout (`main` or a release tag), `npm ci --ignore-scripts && npm run build` builds core, Studio, plugin-kit (`npm run build:plugin-kit`) and the employee workbench; run the CLI directly with `node plugin-kit/dist/cli.js ...`, or use `npx --no-install dsh-plugin` once the local dependency is linked. On a fresh checkout, `node_modules/.bin/dsh-plugin` appears only when `npm install` runs after `plugin-kit/dist/cli.js` exists: if `npx --no-install dsh-plugin` reports a missing executable, run `npm install --ignore-scripts` once after the first build or replace it with `node plugin-kit/dist/cli.js`.
 
@@ -60,7 +59,7 @@ A manifest is the JSON array described in [Plugin compatibility](plugin-compatib
 ```json
 {
   "schemaVersion": 1,
-  "sdk": "0.12.0",
+  "sdk": "0.14.0",
   "node": "v24.24.0",
   "platform": "darwin",
   "arch": "arm64",

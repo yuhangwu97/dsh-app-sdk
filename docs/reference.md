@@ -37,7 +37,7 @@ The [POST /v1/app contract](composed.openapi.json) accepts input, a thread and a
 
 ## Choose a method
 
-Import the functions you need from `@yuhangwu97/dsh-app-sdk` with Node.js 22+ for core/host use (Node.js `^24.22.3 || >=26.13.1` is required for the DSH-backed runtime: `scripted`/DeepSeek/OpenAI models and DSH plugins). This reference covers `@yuhangwu97/dsh-app-sdk@0.12.0`. See [installation options](quickstart.md#choose-your-integration).
+Import the functions you need from `@yuhangwu97/dsh-app-sdk` with Node.js 22+ for core/host use (add `@yuhangwu97/dsh-app-runtime-dsh` with Node.js `^24.22.3 || >=26.13.1` for the DSH-backed runtime and DSH plugins). This reference covers `0.14.0`. See [installation options](quickstart.md#choose-your-integration).
 
 | Goal | Call sequence | What to check |
 | --- | --- | --- |

@@ -13,10 +13,10 @@ npm run studio -- --port 18874 --app-port 18875
 
 To retain apps, documents and runs, use the [persistent deployment wizard](studio-deploy.md).
 
-In an existing Node.js project, install the core SDK and the Studio package from npm (`0.12.0` is the current release; see [Studio package](studio-package.md)). Use the same exact version for both packages.
+In an existing Node.js project, install the core SDK and the Studio package from npm (`0.14.0` is the current release; see [Studio package](studio-package.md)). Use the same exact version for both packages.
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-studio-0.12.0.tgz
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.14.0 @yuhangwu97/dsh-app-studio@0.14.0
 npx --no-install dsh-app console --studio --port 18874 --app-port 18875
 ```
 

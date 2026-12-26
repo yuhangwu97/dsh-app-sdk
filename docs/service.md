@@ -8,7 +8,7 @@ Use Node.js `^24.22.3 || >=26.13.1` (DSH-backed runtime used here; core/host-onl
 
 ```sh
 npm init -y
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.14.0
 ```
 
 ## 2. Save the server

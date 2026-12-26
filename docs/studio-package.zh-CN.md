@@ -2,11 +2,11 @@
 
 [English](studio-package.md)
 
-自 `0.12.0` 起，Studio 控制台与企业验收代码位于独立的 npm 包 [`@yuhangwu97/dsh-app-studio`](https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-studio-0.12.0.tgz)。核心 SDK（`@yuhangwu97/dsh-app-sdk`）仍是精简的运行时库；Studio 提供管理控制台、租户与发布服务、模型网关与账本辅助、队列/定时任务/Webhook，以及企业与生产验收器。
+自历史版本 `0.12.0` 拆分后，Studio 控制台与企业验收代码位于独立 npm 包 [`@yuhangwu97/dsh-app-studio`](https://www.npmjs.com/package/@yuhangwu97/dsh-app-studio/v/0.14.0)。核心 SDK（`@yuhangwu97/dsh-app-sdk`）仍是精简的运行时库；Studio 提供管理控制台、租户与发布服务、模型网关与账本辅助、队列/定时任务/Webhook，以及企业与生产验收器。
 
 插件作者与 CI 校验位于独立包 [`@yuhangwu97/dsh-app-plugin-kit`](plugin-kit.zh-CN.md)（`dsh-plugin` CLI），不属于 Studio。
 
-核心 SDK 与 Studio 共用版本 `0.12.0`。核心已发布到 npm；Studio 在首次 npm 发布完成前暂从同版本 GitHub Release 归档提供。在 `0.11.0` 中 Studio 代码仍内置在 `@yuhangwu97/dsh-app-sdk`。请安装精确匹配的版本，或从源码构建两个包（见下文）。
+当前核心 SDK 与 Studio 均已在 npm 发布 `0.14.0`（离线归档也可从 [GitHub Release v0.14.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.14.0) 获取）。在更早的 `0.11.0` 历史版本中 Studio 代码曾内置在 `@yuhangwu97/dsh-app-sdk` 中。请安装精确匹配的版本，或从源码构建两个包（见下文）。
 
 ## 各包包含什么
 
@@ -19,13 +19,13 @@
 
 ## 安装
 
-核心 SDK 与 Studio 包的安装/构建需要 Node.js 22+；Studio 演示与 `scripted`/DeepSeek 模型使用的 DSH 运行时需要 Node.js `^24.22.3 || >=26.13.1`（推荐）。请在与核心 SDK 相同的项目中安装 Studio，并使用相同的精确版本：
+核心 SDK 与 Studio 包的安装/构建需要 Node.js 22+；Studio 演示与 `scripted`/DeepSeek 模型若启用 DSH 运行时，需要 Node.js `^24.22.3 || >=26.13.1`（推荐）。请在与核心 SDK 相同的项目中直接从 npm 安装同版本 Studio：
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-studio-0.12.0.tgz
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.14.0 @yuhangwu97/dsh-app-studio@0.14.0
 ```
 
-Studio 将 `@yuhangwu97/dsh-app-sdk` 声明为精确的 `0.12.0` 依赖。若改为从源码构建并链接两个包：
+Studio 将 `@yuhangwu97/dsh-app-sdk` 声明为精确的 `0.14.0` 依赖。若改为从源码构建并链接两个包：
 
 ```sh
 npm ci --ignore-scripts
@@ -63,17 +63,17 @@ dsh-app pilot [industry] [--json]
 dsh-app init chat|office|hr|finance|inventory|procurement|sales|service|replenishment|general|knowledge|support|approval|returns|web|pilot-<industry> <dir>
 ```
 
-缺少 Studio 时，请安装与核心 SDK 精确匹配的版本（`0.12.0` 使用 `npm install --save-exact https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-studio-0.12.0.tgz`），然后重新运行命令。如果 Studio 能解析但缺少所需函数或资产，CLI 会返回 `NOT_CONFIGURED`，并提示 `requires @yuhangwu97/dsh-app-studio@0.12.0 or newer` 或 `requires a complete @yuhangwu97/dsh-app-studio installation`。由 `dsh-app init enterprise` 生成的项目通过本地归档（`file:./dsh-app-studio-0.12.0.tgz`）固定 Studio，并包含 `npm run studio`；请保留该归档与生成的项目。以下指南已为拆分更新：[控制台指南](console.md)、[Studio 画布指南](studio.zh-CN.md)、[Docker 部署](studio-deploy.zh-CN.md)、[企业验收](verification.md#中文指南)与[生产检查](production.md)。
+缺少 Studio 时，请安装与核心 SDK 精确匹配的版本（`npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-studio@0.14.0`），然后重新运行命令。如果 Studio 能解析但缺少所需函数或资产，CLI 会返回 `NOT_CONFIGURED`，并提示 `requires @yuhangwu97/dsh-app-studio@0.12.0 or newer` 或 `requires a complete @yuhangwu97/dsh-app-studio installation`。由 `dsh-app init enterprise` 生成的项目通过本地归档或精确版本声明固定 Studio，并包含 `npm run studio`；请保留配套归档与生成的项目。以下指南已为拆分更新：[控制台指南](console.md)、[Studio 画布指南](studio.zh-CN.md)、[Docker 部署](studio-deploy.zh-CN.md)、[企业验收](verification.md#中文指南)与[生产检查](production.md)。
 
 ## 导入方式：拆分前后
 
 控制台与企业 API 以前从 `@yuhangwu97/dsh-app-sdk/tooling` 导入。现在从 Studio 包根入口导入；核心 `/tooling` 保留插件目录/搜索/安装/调用、试点、本地调试器、`add`/`migrate`/`test` 辅助与其他核心工具。
 
 ```js
-// 0.11.0 (and before the 0.12.0 split)
+// 0.11.0 (historical pre-split)
 import { createEnterpriseConsole, createConsoleHandler, verifyEnterprise } from '@yuhangwu97/dsh-app-sdk/tooling'
 
-// 0.12.0
+// 0.12.0+ / 0.14.0
 import { createEnterpriseConsole, createConsoleHandler, verifyEnterprise } from '@yuhangwu97/dsh-app-studio'
 ```
 
@@ -91,7 +91,7 @@ import { postgresKnowledge } from '@yuhangwu97/dsh-app-sdk/postgres'
 
 - 核心 `@yuhangwu97/dsh-app-sdk` 保留文档中的子路径（`/app`、`/client`、`/runtime`、`/gateway`、`/tooling`、`/postgres`、`/capabilities` 等），还导出 `./package.json` 与一份**显式的 44 个 `./internal/<path>.js` 白名单**（`exports` 共 61 个条目：根入口 + 15 个子路径 + `./package.json` + 44 个 internal 条目），供 Studio 编译后的导入使用。Studio 的只读 **Capabilities** 管理页与通知测试端点使用公开的 `/capabilities` 子路径（见[能力层](capabilities.zh-CN.md)）。没有 `./internal/*` 通配符：只有列出的路径能解析。**内部桥接不是公开 API，可能随时变化。** 应用代码不得导入 `@yuhangwu97/dsh-app-sdk/internal/...`；Studio 新增内部导入时，必须把对应路径加入根 `package.json` 白名单。
 - Studio 只导出包根（`.` → `dist/index.js`）与 `./package.json`。应用需要的一切都从 `@yuhangwu97/dsh-app-studio` 导出。
-- Studio 依赖 `@yuhangwu97/dsh-app-sdk@0.12.0`；核心 SDK 运行时不依赖 Studio（只有 CLI 会为上述命令动态加载 Studio，根开发工作区会链接 `studio/`）。
+- Studio 依赖 `@yuhangwu97/dsh-app-sdk@0.14.0`；核心 SDK 运行时不依赖 Studio（只有 CLI 会为上述命令动态加载 Studio，根开发工作区会链接 `studio/`）。
 
 ## 相关指南
 

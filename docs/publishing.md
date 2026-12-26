@@ -1,6 +1,6 @@
 # Publish apps and manage tenants
 
-The employee page, portal iframe and HTTP API share tenant policy, authorization and rollout assignment. These instructions cover `@yuhangwu97/dsh-app-sdk@0.12.0` (with `@yuhangwu97/dsh-app-studio@0.12.0` for the console) and Node.js `^24.22.3 || >=26.13.1` (DSH-backed runtime used here; core/host-only use supports Node.js 22+).
+The employee page, portal iframe and HTTP API share tenant policy, authorization and rollout assignment. These instructions cover `@yuhangwu97/dsh-app-sdk@0.14.0` (with `@yuhangwu97/dsh-app-studio@0.14.0` for the console) and Node.js `^24.22.3 || >=26.13.1` (DSH-backed runtime used here; core/host-only use supports Node.js 22+).
 
 ## From the canvas to the employee page
 

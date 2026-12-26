@@ -2,7 +2,7 @@
 
 [English](plugin-kit.md) · [插件兼容性报告](plugin-compatibility.zh-CN.md) · [插件 API](plugin-api.zh-CN.md) · [开发插件](plugin-development.md#中文说明) · [示例索引](../examples/README.md)
 
-`@yuhangwu97/dsh-app-plugin-kit`（`0.12.0`，首次 npm 发布完成前暂从 GitHub Release 获取）是 `@yuhangwu97/dsh-app-sdk` 上 DSH 插件的插件作者与 CI 配套包。它提供 `dsh-plugin` CLI 和一组小型编程 API：
+`@yuhangwu97/dsh-app-plugin-kit`（`0.14.0`，已发布至 npm）是 `@yuhangwu97/dsh-app-sdk` 上 DSH 插件的插件作者与 CI 配套包。它提供 `dsh-plugin` CLI 和一组小型编程 API：
 
 - **`dsh-plugin test`** 校验插件清单（或已安装的 `sdk-minimal` profile），在本地 DSH 子进程中加载每个插件，运行全部声明的探针并检查组合集合。除非全部通过，否则退出码为 `1`。
 - **`dsh-plugin report`** 以 JSON 或 Markdown 打印同一引擎的 `schemaVersion: 1` 兼容性报告。
@@ -13,15 +13,14 @@
 
 ## 安装与要求
 
-请与核心 SDK 以相同的精确版本安装 plugin kit：
+请与核心 SDK 以相同的精确版本安装 plugin kit（直接从 [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-plugin-kit/v/0.14.0) 安装）：
 
 ```sh
-# Install the 0.12.0 GitHub Release archive
-npm install --save-dev --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-plugin-kit-0.12.0.tgz
+npm install --save-dev --save-exact --ignore-scripts @yuhangwu97/dsh-app-plugin-kit@0.14.0
 npx --no-install dsh-plugin --help
 ```
 
-该包把 `@yuhangwu97/dsh-app-sdk` 声明为精确的 `0.12.0` 依赖，因此会传递安装核心 SDK。它的 tarball 包含 `dist`、`README.md` 与 `LICENSE`；导出包根（`.`）与 `./package.json`，并安装 `dsh-plugin` 二进制。
+该包把 `@yuhangwu97/dsh-app-sdk` 声明为精确的 `0.14.0` 依赖，因此会传递安装核心 SDK。它的 tarball 包含 `dist`、`README.md` 与 `LICENSE`；导出包根（`.`）与 `./package.json`，并安装 `dsh-plugin` 二进制。
 
 从本仓库源码检出（`main` 或发布标签）执行 `npm ci --ignore-scripts && npm run build` 可构建核心、Studio、plugin-kit（`npm run build:plugin-kit`）与员工工作台；可直接用 `node plugin-kit/dist/cli.js ...` 运行 CLI，或在本地依赖已链接后使用 `npx --no-install dsh-plugin`。在全新检出的仓库中，只有 `plugin-kit/dist/cli.js` 存在后再运行 `npm install` 才会生成 `node_modules/.bin/dsh-plugin`：如果 `npx --no-install dsh-plugin` 提示找不到可执行文件，请在首次构建后运行一次 `npm install --ignore-scripts`，或改用 `node plugin-kit/dist/cli.js`。
 
@@ -60,7 +59,7 @@ dsh-plugin --help
 ```json
 {
   "schemaVersion": 1,
-  "sdk": "0.12.0",
+  "sdk": "0.14.0",
   "node": "v24.24.0",
   "platform": "darwin",
   "arch": "arm64",

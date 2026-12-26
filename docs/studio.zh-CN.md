@@ -13,10 +13,10 @@ npm run studio -- --port 18874 --app-port 18875
 
 需保留应用、知识文档和运行记录时，请使用[持久化部署向导](studio-deploy.zh-CN.md)。
 
-已有 Node.js 项目可以直接从 npm 安装核心 SDK 与 Studio 包（`0.12.0` 为当前发布版本，见 [Studio 包](studio-package.zh-CN.md)；请让两个包保持同一精确版本），无需生成工作空间。
+已有 Node.js 项目可以直接从 npm 安装核心 SDK 与 Studio 包（`0.14.0` 为当前发布版本，见 [Studio 包](studio-package.zh-CN.md)；请让两个包保持同一精确版本），无需生成工作空间。
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-studio-0.12.0.tgz
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.14.0 @yuhangwu97/dsh-app-studio@0.14.0
 npx --no-install dsh-app console --studio --port 18874 --app-port 18875
 ```
 

@@ -14,7 +14,7 @@ npm run build
 node examples/templates/web.mjs
 ```
 
-Open the printed loopback URL. This offline example serves one synthetic course policy and a browser client. No provider credentials, account or database are required. The session and model are demo-only. For an editable starter from `@yuhangwu97/dsh-app-sdk@0.12.0`, run `npx --no-install dsh-app init web my-app` (or `node dist/cli.js init web my-app` in a source checkout), then `cd my-app`, `npm install --ignore-scripts` and `npm start`. Keep the included archive.
+Open the printed loopback URL. This offline example serves one synthetic course policy and a browser client. No provider credentials, account or database are required. The session and model are demo-only. For an editable starter from `@yuhangwu97/dsh-app-sdk@0.14.0`, run `npx --no-install dsh-app init web my-app` (or `node dist/cli.js init web my-app` in a source checkout), then `cd my-app`, `npm install --ignore-scripts` and `npm start`. Keep the included archive.
 
 ## One service, one operation
 

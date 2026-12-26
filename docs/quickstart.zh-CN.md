@@ -1,26 +1,26 @@
 # 企业接入快速开始
 
-使用 `0.12.0` 发布版本与 `/client` 入口或[独立轻量客户端](light-client.md)。`0.12.0` 带来 Studio 拆分（`@yuhangwu97/dsh-app-studio`）、plugin-kit、异步统一 `createApp`、`workflow({ durable })`、条件工具审批、`DshError`、`dsh.extensions.json` 与 `dsh-app add|test|migrate`，以及离线 cassette 测试工具；详见[迁移指南](migration-0.12-to-1.0.md)与 [CHANGELOG](../CHANGELOG.md)。
+使用 `0.14.0` 正式发布版本（6 个 npm 包均已全量发布：`@yuhangwu97/dsh-app-sdk`、[`@yuhangwu97/dsh-app-client`](light-client.md)、[`@yuhangwu97/dsh-app-runtime-dsh`](distribution.md#中文说明)、[`@yuhangwu97/dsh-app-guardrails`](guardrails-package.md)、[`@yuhangwu97/dsh-app-studio`](studio-package.zh-CN.md)、[`@yuhangwu97/dsh-app-plugin-kit`](plugin-kit.zh-CN.md)）。核心 SDK 默认轻量安装（核心模式仅 Node.js 22+），可选拆出 DSH 运行时包和零 DSH 依赖的独立写护栏内核，主推 ERP/审批/退货三大业务模板（`replenishment`、`procurement-feishu`、`returns`）；详见 [0.14.0 特性明细](unreleased.md)与 [CHANGELOG](../CHANGELOG.md)。
 
 <a id="用-npm-体验-v070"></a>
 ## 用 npm 安装 SDK
 
-只需连接已有网关时，在前端项目执行 `npm install --save-exact --ignore-scripts https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-client-0.12.0.tgz`，然后按[独立客户端示例](light-client.md)调用。下面演示在服务端安装完整 SDK；使用控制台或企业验收时同时按[安装指南](distribution.md#中文说明)安装 Studio 的同版本 Release TGZ。
+只需连接已有网关时，在前端项目直接安装已上架 npm 的轻量客户端：`npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-client@0.14.0`，然后按[独立客户端示例](light-client.md)调用。下面演示在服务端安装完整核心 SDK；若需触发 DSH 托管模型/插件（`scripted`、DeepSeek 或内置 `web`/`tools`），同时安装 `@yuhangwu97/dsh-app-runtime-dsh@0.14.0`；使用控制台或企业验收时同时按[安装指南](distribution.md#中文说明)安装 `@yuhangwu97/dsh-app-studio@0.14.0`。
 
-准备 **Node.js 22+**，在已有 npm 项目中执行以下命令（下方演示与 Agent 使用 DSH 运行时，需要 **Node.js `^24.22.3 || >=26.13.1`**，推荐）。在空目录试用时先运行 `npm init -y`。
+准备 **Node.js 22+**，在已有 npm 项目中执行以下命令（下方演示与 Agent 若运行 DSH 运行时，需要 **Node.js `^24.22.3 || >=26.13.1`**，推荐）。在空目录试用时先运行 `npm init -y`。
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.14.0
 npx --no-install dsh-app dev
 ```
 
-打开终端打印的本机地址，点击「运行应用」，查看订单 A41 的工具调用、退货政策引用和回答。默认使用合成数据和脚本模型，无需密钥。按 Ctrl+C 退出。[调试自己的应用](dev-tools.md)时，传入本机可信模块即可。
+打开终端打印的本机地址，点击「运行应用」，查看订单 A41 的工具调用、退货政策引用和回答。默认使用合成数据和宿主脚本模型，无需密钥。按 Ctrl+C 退出。[调试自己的应用](dev-tools.md)时，传入本机可信模块即可。
 
-在新目录创建办公助手。示例自带模拟身份、网关和脚本模型，批准后库存从 12 变为 10。
+在新目录创建主推业务模板（例如[30 分钟接入 ERP 采购审批](erp-integration-30min.zh-CN.md) `procurement-feishu`，或 `replenishment`、`returns`；旧 `office` / `enterprise` 作为二级模板仍可生成）。示例自带模拟身份、审批与回执对账：
 
 ```sh
-npx --no-install dsh-app init office travel-agent
-cd travel-agent
+npx --no-install dsh-app init procurement-feishu erp-approval
+cd erp-approval
 npm install --ignore-scripts
 npm start
 ```
@@ -29,6 +29,7 @@ npm start
 | --- | --- |
 | 让助手查订单、读政策、返回结构化字段 | [createApp 和 app.generate](composed-app.md)，按需加上 [OpenAPI 工具](openapi-tools.md)与[写入审批](tool-approval.md) |
 | 复用已有扩展 | [loadExtensions](app-extensions.md) 一次加载 Skill、已审核插件和业务工具 |
+| 在 Vercel AI SDK / LangGraph / MCP 加写护栏 | 安装独立包 `@yuhangwu97/dsh-app-guardrails@0.14.0`，见[护栏包文档](guardrails-package.md) |
 | 放进现有网页 | [React 与 Vue 组件](chat-ui.md) 复用同一个 [HTTP/SSE 客户端](composed-app.md#createclient) |
 | 在后台运行并处理进程中断 | 给 [createAppTasks](app-worker.md) 配置 `scheduler`，持久化任务，按原单核对交付回执 |
 | 判断能否上线 | 比较[上下文预算与评测结果](app-production.md)，分开核对[压测数据](app-load.md)和[真实模型回答](app-live.md) |
@@ -37,7 +38,7 @@ npm start
 
 ## 从源码运行订单助手
 
-使用 Node.js `^24.22.3 || >=26.13.1`，在 `main` 或 [`v0.12.0` 标签](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.12.0)源码根目录执行（脚本模型使用 DSH 运行时；核心 SDK 本身支持 Node.js 22+）。示例使用合成订单和离线模型，无需模型密钥、数据库或 Docker。
+使用 Node.js `^24.22.3 || >=26.13.1`，在 `main` 或 [`v0.14.0` 标签](https://github.com/yuhangwu97/dsh-app-sdk/tree/v0.14.0)源码根目录执行（脚本模型若切换至 DSH 模式则使用 DSH 运行时；核心与宿主模式支持 Node.js 22+）。示例使用合成订单和离线模型，无需模型密钥、数据库或 Docker。
 
 ```sh
 npm ci --ignore-scripts
@@ -140,10 +141,10 @@ npm install --ignore-scripts
 
 ### TypeScript 直接调用
 
-在已有 npm 项目根目录直接从 [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.12.0) 安装 `@yuhangwu97/dsh-app-sdk@0.12.0`（企业工作台模板在 Studio 包中，见[分发说明](distribution.md#中文说明)）。也可在新目录先运行 `npm init -y`。离线归档与校验清单见[分发说明](distribution.md#中文说明)。
+在已有 npm 项目根目录直接从 [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.14.0) 安装 `@yuhangwu97/dsh-app-sdk@0.14.0`（企业工作台模板在 Studio 包中，可选 DSH 运行时与独立写护栏包同样直接从 npm 安装，见[分发说明](distribution.md#中文说明)）。也可在新目录先运行 `npm init -y`。
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.14.0
 ```
 
 只需要检索能力时，将下方代码保存为 `demo.mjs`，运行 `node demo.mjs`。终端应打印 7 天退货条款。[Node.js 接口指南](node-api.zh-CN.md)
@@ -168,16 +169,16 @@ console.log(hits[0].text)
 
 ## 从应用模板开始
 
-在父项目安装 SDK 与 [`@yuhangwu97/dsh-app-studio`](studio-package.zh-CN.md) 后，可用 CLI 创建企业工作台。目标目录必须尚不存在。
+在父项目直接从 npm 安装核心 SDK 与 [`@yuhangwu97/dsh-app-studio`](studio-package.zh-CN.md) 后，可用 CLI 创建企业工作台或业务模板。目标目录必须尚不存在。
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0 https://github.com/yuhangwu97/dsh-app-sdk/releases/download/v0.12.0/yuhangwu97-dsh-app-studio-0.12.0.tgz
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.14.0 @yuhangwu97/dsh-app-studio@0.14.0
 npx --no-install dsh-app init enterprise my-service
 cd my-service
 npm install --ignore-scripts
 ```
 
-在 `my-service` 中继续[设置令牌并启动](#设置令牌并启动)。如需纯命令行示例，可将 `enterprise` 换成 `general`、`knowledge`、`support` 或 `approval`，另选新目录。[模板对照](../examples/templates/README.md)
+在 `my-service` 中继续[设置令牌并启动](#设置令牌并启动)。新项目推荐优先使用主推模板 `replenishment`、`procurement-feishu` 或 `returns`，也可按需使用 `general`、`knowledge`、`support` 或 `approval`，另选新目录。[模板对照](../examples/templates/README.md) · [模板收敛说明](template-convergence.md)
 
 ### 先跑通一笔退货咨询
 

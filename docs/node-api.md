@@ -8,10 +8,10 @@ For a composed app, start with [application methods](reference.md#typescript-app
 
 ## Use it in an existing service
 
-Install `@yuhangwu97/dsh-app-sdk@0.12.0` directly from [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.12.0) in your Node.js 22+ project; running agents with `scripted`/DeepSeek/OpenAI models or DSH plugins uses the DSH-backed runtime and needs Node.js `^24.22.3 || >=26.13.1` (recommended). Offline archives and SHA-256 checksums are in [distribution](distribution.md). `npx --no-install dsh-app doctor` reports `nodeMinimum`, `dshNodeMinimum`, `nodeSupportsDsh` and `warnings`.
+Install `@yuhangwu97/dsh-app-sdk@0.14.0` directly from [npm](https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.14.0) in your Node.js 22+ project; running agents with DSH-backed models or DSH plugins requires `@yuhangwu97/dsh-app-runtime-dsh@0.14.0` and Node.js `^24.22.3 || >=26.13.1` (recommended). Offline archives and SHA-256 checksums are in [distribution](distribution.md). `npx --no-install dsh-app doctor` reports `nodeMinimum`, `dshNodeMinimum`, `nodeSupportsDsh` and `warnings`.
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.12.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.14.0
 npx --no-install dsh-app doctor
 npx --no-install dsh-app init
 node dsh-example.mjs

@@ -118,9 +118,9 @@ These rules are enforced over `src/**`. The sibling `studio/` package is not sca
 
 ---
 
-## 2. Source Directory Map (203 Modules)
+## 2. Source Directory Map (231 Modules)
 
-Verified against `node scripts/check-layers.mjs --json` (`203` files, `938` internal edges, `0` cycles, `0` violations). Counts below cover core `src/` only and are measured on `main`; rerun the command for the current tree. Studio source lives in `studio/src/` (70 files) and plugin-kit source in `plugin-kit/src/` (4 files), both outside the layer guard.
+Verified against `node scripts/check-layers.mjs --json` (`231` files, `1062` internal edges, `0` cycles, `0` violations). Counts below cover core `src/` only and are measured on `main`; rerun the command for the current tree. Sibling packages live in `studio/src/`, `plugin-kit/src/`, `guardrails/src/`, and `dsh-runtime/`, all outside the core `src/` layer guard.
 
 | Layer / Zone | Directory / Files | Count | Responsibilities |
 | --- | --- | ---: | --- |
@@ -141,9 +141,9 @@ Studio is a sibling package under `studio/`, not an L4 module:
 
 | Item | Detail |
 | --- | --- |
-| Package | `@yuhangwu97/dsh-app-studio` `0.12.0`, root exports from `studio/src/index.ts` plus `./package.json`; ships `dist`, `console`, `enterprise-web`, `README.md`, `LICENSE` |
+| Package | `@yuhangwu97/dsh-app-studio` `0.14.0`, root exports from `studio/src/index.ts` plus `./package.json`; ships `dist`, `console`, `enterprise-web`, `README.md`, `LICENSE` |
 | Sources | `studio/src/{console,enterprise}` (70 TypeScript files); console web assets in `studio/console/` and `studio/enterprise-web/`. The enterprise workbench vendors locally adapted MIT DSH client UI pieces (attribution in `studio/enterprise-web/THIRD_PARTY_NOTICES.md`, React notice in `NOTICE.txt`) and imports no `@deepseek-ai/*` packages at build time; the workbench build needs only esbuild, React and React DOM |
-| Dependencies | Depends on `@yuhangwu97/dsh-app-sdk@0.12.0`; imports core modules only through the sibling-only whitelist of 44 `@yuhangwu97/dsh-app-sdk/internal/<path>.js` entries (no wildcard; not public API) |
+| Dependencies | Depends on `@yuhangwu97/dsh-app-sdk@0.14.0`; imports core modules only through the sibling-only whitelist of 44 `@yuhangwu97/dsh-app-sdk/internal/<path>.js` entries (no wildcard; not public API) |
 | Direction | One-way Studio → core. Core `src/` never statically imports `studio/**`; the core CLI dynamically loads Studio for `console`, `verify --enterprise`, `verify --production`, `diagnose knowledge|knowledge-access` and `init enterprise`, failing with `NOT_CONFIGURED` and an install hint when Studio is absent |
 | Build | `npm run build:studio` (`tsc -p studio/tsconfig.json`); `npm run build` builds core, Studio, plugin-kit and the workbench |
 
@@ -153,9 +153,9 @@ The plugin-author/CI package is a second sibling package under `plugin-kit/`, no
 
 | Item | Detail |
 | --- | --- |
-| Package | `@yuhangwu97/dsh-app-plugin-kit` `0.12.0`; root exports from `plugin-kit/src/index.ts` plus `./package.json`; `bin.dsh-plugin` → `dist/cli.js`; ships `dist`, `README.md`, `LICENSE` |
+| Package | `@yuhangwu97/dsh-app-plugin-kit` `0.14.0`; root exports from `plugin-kit/src/index.ts` plus `./package.json`; `bin.dsh-plugin` → `dist/cli.js`; ships `dist`, `README.md`, `LICENSE` |
 | Sources | `plugin-kit/src/{badge.ts, cli.ts, index.ts, matrix.ts}` (4 TypeScript files) |
-| Dependencies | Depends on `@yuhangwu97/dsh-app-sdk@0.12.0` and uses only core public exports: root (`AppError`, `DshError`) and `/tooling` plugin verification/report helpers |
+| Dependencies | Depends on `@yuhangwu97/dsh-app-sdk@0.14.0` and uses only core public exports: root (`AppError`, `DshError`) and `/tooling` plugin verification/report helpers |
 | Direction | One-way plugin-kit → core. Core `src/` never imports `plugin-kit/**`; the core `dsh-app plugins verify|report` commands call the shared `src/tooling/plugins/verify.ts` helpers directly and do not require plugin-kit |
 | Build / tests | `npm run build:plugin-kit` (`tsc -p plugin-kit/tsconfig.json`); root devDependency `file:./plugin-kit`; `test/plugin-kit.test.mjs`; demos and generated reports/badges/matrix in `examples/plugin-kit/` |
 
@@ -274,7 +274,7 @@ Enforce the 5-layer dependency matrix mechanically with a zero-dependency static
 
 ## 中文架构概览
 
-DSH App SDK 将核心 `src/` 中的全部 203 个源码模块划分为 **5 层严格单向依赖架构**（`L0`–`L4`，其中 L3 含 `capabilities` 子层 L3c）与 **4 个根入口文件**，并通过零依赖静态守卫 [`scripts/check-layers.mjs`](../scripts/check-layers.mjs)（`npm run check:layers`）在 CI 中强制保障 **938 条内部导入、0 跨层违规、0 运行时循环依赖、0 类型循环依赖**；守卫同时分析 CommonJS `require()`、`createRequire(...)()`、`import = require()` 与模板/计算、字符串拼接、条件及 `const` 解析出的动态说明符，无法解析的动态说明符除 `runtime/dsh-adapter/**` 与 `tooling/debug.ts` 白名单外以 `dynamic` 原因失败。自 0.12.0 起 Studio 位于同仓库的兄弟包 `studio/`（`@yuhangwu97/dsh-app-studio`，70 个源文件），不在该守卫扫描范围内，仅通过 `@yuhangwu97/dsh-app-sdk/internal/**` 单向依赖核心；插件作者/CI 包 `plugin-kit/`（`@yuhangwu97/dsh-app-plugin-kit`，4 个源文件）同样在守卫之外，只通过核心公开入口与 `/tooling` 的插件校验/报告辅助函数依赖核心：
+DSH App SDK 将核心 `src/` 中的全部 231 个源码模块划分为 **5 层严格单向依赖架构**（`L0`–`L4`，其中 L3 含 `capabilities` 子层 L3c）与 **4 个根入口文件**，并通过零依赖静态守卫 [`scripts/check-layers.mjs`](../scripts/check-layers.mjs)（`npm run check:layers`）在 CI 中强制保障 **1062 条内部导入、0 跨层违规、0 运行时循环依赖、0 类型循环依赖**；守卫同时分析 CommonJS `require()`、`createRequire(...)()`、`import = require()` 与模板/计算、字符串拼接、条件及 `const` 解析出的动态说明符，无法解析的动态说明符除 `runtime/dsh-adapter/**` 与 `tooling/debug.ts` 白名单外以 `dynamic` 原因失败。自 0.12.0 起 Studio 位于同仓库的兄弟包 `studio/`（`@yuhangwu97/dsh-app-studio`），插件作者/CI 包位于 `plugin-kit/`（`@yuhangwu97/dsh-app-plugin-kit`），同时 `0.13.0–0.14.0` 新增可选 DSH 运行时包 `dsh-runtime/`（`@yuhangwu97/dsh-app-runtime-dsh`）与零依赖写护栏内核 `guardrails/`（`@yuhangwu97/dsh-app-guardrails`），均不在核心 `src/` 守卫范围内：
 
 1. **五层分层契约：**
    - **L0 `src/contracts/**`（15 文件）：** 纯类型契约、`DshError`（`AppError` 为别名）统一错误码与默认提示/文档/重试/状态、主体身份与存储/网关接口，仅依赖自身。
