@@ -548,6 +548,48 @@
   border-radius: 8px;
 }
 
+.sdk-video-frame {
+  margin: 18px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface, var(--bg));
+  overflow: hidden;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, .08);
+}
+
+.sdk-video-frame video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  background: #0b1120;
+}
+
+.sdk-video-frame figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.sdk-video-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.sdk-video-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 560;
+}
+
 .sdk-showcase-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

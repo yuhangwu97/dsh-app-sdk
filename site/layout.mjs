@@ -408,6 +408,30 @@ function browserInstall(c) {
   </section>`
 }
 
+function promoVideoShowcase({ t, base, home }) {
+  return `<section class="wrap compact sdk-section sdk-promo" id="promo" aria-labelledby="promo-title">
+    <div class="sdk-heading">
+      <div>
+        <h2 id="promo-title">${t('产品介绍视频：为什么企业 AI 应用需要写操作护栏', 'Product Overview: Why Enterprise AI Needs Write Guardrails')}</h2>
+        <p>${t('3 分 36 秒完整拆解 DSH App SDK 0.14.0 的三层宿主桥接架构、先鉴权后审批的写护栏闭环、断线对账回执以及 6 个独立 npm 包的组合方式。', 'A 3m36s walkthrough of DSH App SDK 0.14.0: 3-layer host bridge isolation, human-approved write guardrails, lost-reply receipt reconciliation, and the 6-package modular design.')}</p>
+      </div>
+      <a class="more" href="${base}assets/tour/dsh-app-sdk-promo.mp4" target="_blank" rel="noopener">${t('打开 1080p 原视频', 'Open 1080p MP4')} ${icon('open')}</a>
+    </div>
+    <figure class="sdk-video-frame">
+      <video controls playsinline preload="metadata" poster="${base}assets/tour/promo-poster.webp" width="1280" height="720" aria-label="${t('DSH App SDK 产品介绍视频（3 分 36 秒）', 'DSH App SDK product overview video (3 min 36 sec)')}">
+        <source src="${base}assets/tour/dsh-app-sdk-promo.mp4" type="video/mp4">
+      </video>
+      <figcaption>
+        <span>${t('1080p HD · 03:36 · MIT 开源 · 基于 DeepSeek Harness 与独立写护栏内核', '1080p HD · 03:36 · MIT Open Source · Built on DeepSeek Harness & Standalone Guardrail Kernel')}</span>
+        <nav class="sdk-video-links" aria-label="${t('视频相关入口', 'Video related links')}">
+          <a href="${home}docs/quickstart/">${t('3 分钟快速开始', 'Quickstart')} ${icon('arrow')}</a>
+          <a href="${home}preview/">${t('在线演练场', 'Interactive Playground')} ${icon('arrow')}</a>
+        </nav>
+      </figcaption>
+    </figure>
+  </section>`
+}
+
 function workspaceShowcase({ t, base, home }) {
   return `<section class="wrap compact sdk-section sdk-showcase" id="workspace" aria-labelledby="workspace-title">
     <div class="sdk-heading">
@@ -618,7 +642,8 @@ export function landing(c) {
           <a class="btn" href="#trial">${icon('play')} ${t('在线试跑', 'Try in browser')}</a>
         </div>
         <div class="sdk-films">
-          ${tourLink(c, overview, 'tour', { className: 'sdk-tour-link', label: t('观看 SDK 介绍', 'Watch the SDK overview'), duration: 36 })}
+          <a class="sdk-tour-link" href="#promo">${icon('play')} <span>${t('产品介绍视频', 'Product video')}</span> <time datetime="PT3M36S">03:36</time></a>
+          ${tourLink(c, overview, 'tour', { className: 'sdk-tour-link', label: t('快速概览', 'Quick tour'), duration: 36 })}
           <a class="sdk-tour-link" href="${home}tours/">${t('全部功能演示', 'All feature demos')} ${icon('arrow')}</a>
         </div>
       </div>
@@ -627,6 +652,7 @@ export function landing(c) {
   </section>
   <nav class="sdk-nav" aria-label="${t('首页章节', 'On this page')}">
     <div class="wrap compact">
+      <a href="#promo">${icon('play')}${t('介绍视频', 'Video')}</a>
       <a href="#workspace">${icon('shield')}${t('审批工作台', 'Workspace')}</a>
       <a href="#packages">${icon('boxes')}${t('6 个包', 'Packages')}</a>
       <a href="#console">${icon('terminal')}${t('安装', 'Install')}</a>
@@ -636,6 +662,7 @@ export function landing(c) {
       <a href="#architecture">${icon('layers')}${t('架构', 'Architecture')}</a>
     </div>
   </nav>
+  ${promoVideoShowcase(c)}
   ${workspaceShowcase(c)}
   ${packageMatrix(c)}
   <section class="wrap compact sdk-section" id="console" aria-label="${t('服务端 SDK 安装', 'Server SDK installation')}">

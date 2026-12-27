@@ -4,7 +4,12 @@
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/"><img src="https://raw.githubusercontent.com/yuhangwu97/dsh-app-sdk/main/site/assets/sdk-banner.svg" width="100%" alt="DSH App SDK · 面向 DeepSeek Harness 的开源企业 AI Agent SDK"></a>
 </p>
 
-[中文速览](README.md) · [English](README.en.md) · [官网与演练场](https://yuhangwu97.github.io/dsh-app-sdk/) · [包与环境](#包与环境要求) · [快速开始](#快速开始) · [核心开发体验](#核心开发体验) · [写护栏与扩展能力](#写护栏与-0140-扩展能力) · [统一工作台](#统一-dsh-workspace与-plugin-kit) · [升级与迁移](#升级与迁移)
+[中文速览](README.md) · [English](README.en.md) · [官网与演练场](https://yuhangwu97.github.io/dsh-app-sdk/) · [产品介绍视频（03:36）](https://yuhangwu97.github.io/dsh-app-sdk/#promo) · [包与环境](#包与环境要求) · [快速开始](#快速开始) · [核心开发体验](#核心开发体验) · [写护栏与扩展能力](#写护栏与-0140-扩展能力) · [统一工作台](#统一-dsh-workspace与-plugin-kit) · [升级与迁移](#升级与迁移)
+
+<p align="center">
+  <a href="https://yuhangwu97.github.io/dsh-app-sdk/#promo"><img src="https://raw.githubusercontent.com/yuhangwu97/dsh-app-sdk/main/site/assets/promo-poster.png" width="100%" alt="点击观看产品介绍视频（1080p · 03:36）"></a>
+</p>
+<p align="center"><em><a href="https://yuhangwu97.github.io/dsh-app-sdk/#promo">点击封面在 GitHub Pages 播放 1080p 产品介绍视频（03:36）</a></em></p>
 
 ---
 

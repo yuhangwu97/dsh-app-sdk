@@ -14,11 +14,17 @@
 
 <p align="center">
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/">官网与在线演练</a> ·
+  <a href="https://yuhangwu97.github.io/dsh-app-sdk/#promo">观看产品视频（3 分 36 秒）</a> ·
   <a href="https://github.com/yuhangwu97/dsh-app-sdk/blob/main/README.zh-CN.md">中文完整指南</a> ·
   <a href="https://github.com/yuhangwu97/dsh-app-sdk/blob/main/README.en.md">English</a> ·
   <a href="https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/erp-integration-30min.zh-CN.md">30 分钟接 ERP</a> ·
   <a href="https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CHANGELOG.md">更新日志</a>
 </p>
+
+<p align="center">
+  <a href="https://yuhangwu97.github.io/dsh-app-sdk/#promo"><img src="https://raw.githubusercontent.com/yuhangwu97/dsh-app-sdk/main/site/assets/promo-poster.png" width="100%" alt="点击观看产品介绍视频（1080p · 03:36）"></a>
+</p>
+<p align="center"><em><a href="https://yuhangwu97.github.io/dsh-app-sdk/#promo">点击封面在 GitHub Pages 播放 1080p 产品介绍视频（03:36）</a>：完整拆解三层宿主桥接架构、写操作护栏、断线对账与 6 个 npm 包。</em></p>
 
 ---
 

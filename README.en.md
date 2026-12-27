@@ -14,6 +14,7 @@
 
 <p align="center">
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/"><strong>Website &amp; Playground</strong></a> ·
+  <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/#promo"><strong>Product Video (03:36)</strong></a> ·
   <a href="https://github.com/yuhangwu97/dsh-app-sdk/blob/main/README.md">中文速览</a> ·
   <a href="https://github.com/yuhangwu97/dsh-app-sdk/blob/main/README.zh-CN.md">中文完整指南</a> ·
   <a href="#quickstart">Quickstart</a> ·
@@ -22,6 +23,11 @@
   <a href="#architecture">Architecture</a> ·
   <a href="https://github.com/yuhangwu97/dsh-app-sdk/blob/main/CHANGELOG.md">Changelog</a>
 </p>
+
+<p align="center">
+  <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/#promo"><img src="https://raw.githubusercontent.com/yuhangwu97/dsh-app-sdk/main/site/assets/promo-poster.png" width="100%" alt="Watch the product overview video (1080p, 03:36)"></a>
+</p>
+<p align="center"><em><a href="https://yuhangwu97.github.io/dsh-app-sdk/en/#promo">Click the poster to watch the 1080p product overview video on GitHub Pages (03:36)</a>: 3-layer host bridge isolation, write guardrails, receipt reconciliation, and all 6 npm packages.</em></p>
 
 ---
 
