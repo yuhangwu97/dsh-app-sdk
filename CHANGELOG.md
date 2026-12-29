@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-29
+
+### Fixed
+
+- Restored the PostgreSQL private deployment and tenant gateway entrypoints after the SDK export split.
+- Fixed pinned DSH client selection for the Node.js 22 host compatibility job.
+- Added a read-only model catalog preflight to official DeepSeek evaluation. Unknown flags are rejected before requests.
+- Clarified the downstream idempotency and receipt requirements for protected writes.
+
 ## [0.14.0] - 2026-12-25
 
 ### Added
