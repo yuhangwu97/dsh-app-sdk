@@ -113,8 +113,8 @@ Use an approved test dataset with a known query and document. The live checker u
 
 | Variable | Setting | 配置 |
 | --- | --- | --- |
-| `DSH_RAG_PROVIDER` | `dify` or `ragflow` | 选择服务 |
-| `DSH_RAG_BASE_URL` | Service root including any proxy prefix | 服务根地址，可带代理前缀 |
+| `DSH_RAG_PROVIDER` | `dify`, `ragflow` or `custom` | 选择服务 |
+| `DSH_RAG_BASE_URL` | Service root, or full retrieval URL for `custom` | 服务根地址，自建服务填完整 URL |
 | `DSH_RAG_DATASET` | Dataset ID | 知识库或数据集 ID |
 | `DSH_RAG_API_KEY` | Server-held API key | 仅保存在服务端的密钥 |
 | `DSH_RAG_QUERY` | A test question suitable for sending upstream | 允许发送到检索服务的测试问题 |
@@ -140,11 +140,37 @@ To collect one JSON report on standard output, use the following command after b
 node --env-file-if-exists=.env.local scripts/check-rag.mjs --json
 ```
 
-- Require exit status zero and `passed: true`. The default text output stays `PASS dify retrieval` or `PASS ragflow retrieval`. On failure the checker exits with status 1. JSON includes the provider name if recognized, UTC start time, elapsed milliseconds, checks attempted, and a fixed error code and missing variable names when applicable. It omits addresses, keys, queries, identifiers, content and hashes.
+- Require exit status zero and `passed: true`. The default text output stays `PASS dify retrieval` , `PASS ragflow retrieval` or `PASS custom retrieval`. On failure the checker exits with status 1. JSON includes the provider name if recognized, UTC start time, elapsed milliseconds, checks attempted, and a fixed error code and missing variable names when applicable. It omits addresses, keys, queries, identifiers, content and hashes.
 - `scope: retrieval` checks the response from the configured endpoint. The host permits only the expected document and checks every returned citation ID. Other candidates may still reach the host. To check edited content, optionally supply the revision of one expected passage from a trusted reference. At least one of the first five permitted passages must match. Hash the exact UTF-8 text without adding a trailing newline. For Dify Q&A with a nonblank answer, hash the content followed by a newline and the answer. The revision and expected document ID stay local.
 - `scope: host` checks synthetic access rules in the SDK. An unlisted user is denied before sending a query. The checker observes a second authorization after the expected document passes filtering, withdraws the reader grant and confirms that a new search is denied locally. It makes no provider-side permission changes. Verify actual end-user identities, provider access controls and model answers separately.
 
-验收时同时检查退出码 0 和 `passed: true`。默认文本输出保持 `PASS dify retrieval` 或 `PASS ragflow retrieval`。失败退出码为 1。报告只记录已识别的服务类型、UTC 开始时间、耗时、检查结果及必要的固定错误码和缺失变量名。不会输出地址、密钥、查询、标识、原文或摘要。
+验收时同时检查退出码 0 和 `passed: true`。默认文本输出保持 `PASS dify retrieval` 、`PASS ragflow retrieval` 或 `PASS custom retrieval`。失败退出码为 1。报告只记录已识别的服务类型、UTC 开始时间、耗时、检查结果及必要的固定错误码和缺失变量名。不会输出地址、密钥、查询、标识、原文或摘要。
 
 - `retrieval` 核对配置端点返回的结果。宿主只放行预期文档，逐条核对引用。其他候选仍可能到达宿主。资料更新后，可用独立核准的一段原文预先计算 `DSH_RAG_EXPECTED_REVISION`，要求返回的至多五段中至少一段匹配。按实际 UTF-8 文本计算 SHA-256，不额外添加行尾换行。Dify 问答有非空回答时，按正文、一个换行符及回答拼接后计算。预期文档 ID 和摘要只在本地比对。
 - `host` 验证合成身份的本地授权。未获授权的用户在发出查询前即被拒绝。匹配预期文档后检查适配器是否复核访问权，再撤销读者权限并确认后续读取被本地拒绝。检查不会修改服务端权限。真实用户身份、服务端权限和模型答案仍须单独验收。日常回归的 [HTTP 模拟测试](../test/rag-live.test.mjs) 仅使用本机回环服务。
+
+## Enterprise HTTP and federated retrieval
+
+From the source build for 0.15.0, use `customRagKnowledge` with the full HTTPS retrieval URL. Plain HTTP is permitted on loopback for local validation. The server receives a Bearer key and a POST JSON body with `query`, `dataset_id`, `limit`, `tenant` and `user`. Treat the principal fields as trusted only after authenticating the SDK host. Return HTTP 200 with JSON, including the exact dataset even for zero hits.
+
+```json
+{"dataset_id":"handbooks","hits":[{"id":"returns-1","document_id":"returns","content":"Returns are accepted within 30 days."}]}
+```
+
+An existing endpoint with a different schema can use a server-side translation route. Supply an `authorize` callback and, when users have narrower access than the dataset, an `allowDocument` callback. Search permissions are checked on the SDK host. The enterprise RAG service should also enforce upstream access using the authenticated caller and principal.
+
+```ts
+import { markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { customRagKnowledge, difyKnowledge, ragflowKnowledge, unifiedKnowledge }
+  from '@yuhangwu97/dsh-app-sdk/knowledge'
+
+const knowledge = unifiedKnowledge({
+  tenant: 'alpha',
+  local: markdownKnowledge(),
+  sources: [difyKnowledge(difyConfig), ragflowKnowledge(ragflowConfig), customRagKnowledge(httpConfig)],
+})
+```
+
+All three configurations must use the same tenant as the composite. Search interleaves the results by rank in source order, with the local index first. Each source must authorize the request. A failure or denial on any source blocks the result. Identical citations are deduplicated. Conflicting content under the same citation ID is rejected, so use distinct dataset IDs for instances of the same provider. The optional local index remains writable through the normal sync APIs. Provider documents stay in their source systems.
+
+企业自建 RAG 可以配置完整的检索 URL。多源组合按来源顺序轮询各来源的排名。任一来源拒绝访问或检索失败时，整次查询失败。只有本地索引接收 SDK 同步写入。工作台配置见 [Studio 私有部署](studio-deploy.md#external-knowledge)。

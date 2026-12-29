@@ -1,6 +1,6 @@
 // Explicit read against a host-configured service. Never print provider responses or inputs.
 import { AppError } from '../dist/index.js'
-import { difyKnowledge, ragDocumentId, ragflowKnowledge } from '../dist/knowledge/index.js'
+import { customRagKnowledge, difyKnowledge, ragDocumentId, ragflowKnowledge } from '../dist/knowledge/index.js'
 
 const required = [
   'DSH_RAG_PROVIDER',
@@ -13,7 +13,7 @@ const required = [
 const env = process.env
 const json = process.argv.includes('--json')
 const missing = required.filter((name) => !env[name]?.trim())
-const provider = ['dify', 'ragflow'].includes(env.DSH_RAG_PROVIDER) ? env.DSH_RAG_PROVIDER : null
+const provider = ['dify', 'ragflow', 'custom'].includes(env.DSH_RAG_PROVIDER) ? env.DSH_RAG_PROVIDER : null
 const checks = []
 const checkedAt = new Date().toISOString()
 const start = performance.now()
@@ -41,7 +41,7 @@ async function check() {
   let active = true
   let matched = false
   let rechecked = false
-  const connect = provider === 'dify' ? difyKnowledge : ragflowKnowledge
+  const connect = { dify: difyKnowledge, ragflow: ragflowKnowledge, custom: customRagKnowledge }[provider]
   const knowledge = connect({
     baseURL: env.DSH_RAG_BASE_URL,
     datasetId: env.DSH_RAG_DATASET,

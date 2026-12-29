@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added (0.15.0 scope)
+
+- The knowledge subpath adds an enterprise HTTP RAG adapter and tenant-bound federation with optional local writes.
+- Studio deployment configuration accepts enterprise HTTP knowledge sources and federated references with pinned source revisions and access policies.
+
+### Fixed (0.14.1 scope)
+
+- Fixed private deployment imports and the Node 22 compatibility job's DSH dependency lookup.
+- Restored a read-only DeepSeek model catalog preflight. Unknown arguments are rejected before any model request.
+
 ## [0.14.0] - 2026-12-25
 
 ### Added

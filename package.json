@@ -231,6 +231,10 @@
       "types": "./dist/knowledge/retrieval.d.ts",
       "import": "./dist/knowledge/retrieval.js"
     },
+    "./internal/knowledge/unified.js": {
+      "types": "./dist/knowledge/unified.d.ts",
+      "import": "./dist/knowledge/unified.js"
+    },
     "./internal/orchestration/checkpoint.js": {
       "types": "./dist/orchestration/checkpoint.d.ts",
       "import": "./dist/orchestration/checkpoint.js"

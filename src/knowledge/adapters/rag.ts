@@ -28,12 +28,17 @@ export interface RagKnowledgeOptions {
   maxResponseBytes?: number
 }
 
+export interface CustomRagKnowledgeOptions extends RagKnowledgeOptions {
+  /** Full server-side retrieval URL, including the path. */
+  baseURL: string
+}
+
 export interface RagFlowKnowledgeOptions extends RagKnowledgeOptions {
   /** Resolve 1–100 permitted raw document IDs before retrieval and again before returning. */
   documentIds?: (who: Principal) => readonly string[] | Promise<readonly string[]>
 }
 
-type Provider = 'dify' | 'ragflow'
+type Provider = 'dify' | 'ragflow' | 'custom'
 type RagPassageRef = Readonly<{
   id: string
   provider: Provider
@@ -91,9 +96,9 @@ const ragflowSettings = settings.extend({
 
 function configure(provider: Provider, options: RagFlowKnowledgeOptions) {
   try {
-    if (provider === 'dify' && 'documentIds' in options) throw Error()
+    if (provider !== 'ragflow' && 'documentIds' in options) throw Error()
     const config =
-      provider === 'dify'
+      provider !== 'ragflow'
         ? { ...settings.parse(options), documentIds: undefined }
         : ragflowSettings.parse(options)
     const url = new URL(config.baseURL)
@@ -104,7 +109,7 @@ function configure(provider: Provider, options: RagFlowKnowledgeOptions) {
       (url.protocol === 'http:' && !local && !config.allowInsecureHttp)
     )
       throw Error()
-    return { ...config, baseURL: url.href.replace(/\/+$/, '') }
+    return { ...config, baseURL: provider === 'custom' ? url.href : url.href.replace(/\/+$/, '') }
   } catch {
     throw new AppError('INVALID_INPUT')
   }
@@ -136,7 +141,7 @@ function parseSourceId(passageId: string): RagPassageRef {
   const match =
     typeof passageId === 'string' &&
     passageId.length <= maxSourceIdLength &&
-    /^(dify|ragflow):([^:#]+):([^:#]+)#([^:#]+)$/.exec(passageId)
+    /^(dify|ragflow|custom):([^:#]+):([^:#]+)#([^:#]+)$/.exec(passageId)
   if (match) {
     try {
       const [, kind, datasetId, doc, chunk] = match
@@ -204,15 +209,25 @@ const ragflowResponse = z.object({
   data: z.object({ chunks: bounded.pipe(z.array(chunk)) }),
 })
 
+const customResponse = z.object({
+  dataset_id: dataset,
+  hits: bounded.pipe(z.array(chunk)),
+  code: z.literal(0).optional(),
+  error: z.null().optional(),
+})
+
 function passages(provider: Provider, datasetId: string, raw: unknown) {
   try {
-    const rows =
+    const custom = provider === 'custom' ? customResponse.parse(raw) : undefined
+    if (custom && custom.dataset_id !== datasetId) throw Error()
+    const rows = custom?.hits ?? (
       provider === 'dify'
         ? difyResponse.parse(raw).records.map(({ segment: s }) => ({
             ...s,
             content: s.answer?.trim() ? s.content + '\n' + s.answer : s.content,
           }))
         : ragflowResponse.parse(raw).data.chunks
+    )
     const seen = new Set<string>()
     return rows.map((row) => {
       if (row.dataset_id !== undefined && row.dataset_id !== datasetId) throw Error()
@@ -288,6 +303,7 @@ export async function retrieveRagRows(
   limit: number,
   signal: AbortSignal,
   scope?: ReadonlySet<string>,
+  principal?: Principal,
 ) {
   validateQuery(provider, query)
   if (scope !== undefined) {
@@ -295,13 +311,16 @@ export async function retrieveRagRows(
     if (scope.size < 1 || scope.size > maxDocumentIds) throw new AppError('DENIED')
   }
   const { baseURL, datasetId, apiKey, maxResponseBytes } = config
-  const path = provider === 'dify' ? '/v1/datasets/' + datasetId + '/retrieve' : '/api/v1/retrieval'
+  if (provider === 'custom' && !principal) throw new AppError('INVALID_INPUT')
+  const path = provider === 'dify' ? '/v1/datasets/' + datasetId + '/retrieve'
+    : provider === 'custom' ? '' : '/api/v1/retrieval'
   const endpoint = baseURL + path
   // Preserve Dify's configured retrieval policy. RAGFlow's page_size
   // limits returned chunks, whereas top_k affects candidate generation.
   const body =
     provider === 'dify'
       ? { query }
+      : provider === 'custom' ? { query, dataset_id: datasetId, limit, tenant: principal!.tenant, user: principal!.user }
       : {
           question: query,
           dataset_ids: [datasetId],
@@ -385,7 +404,7 @@ function remoteKnowledge(provider: Provider, options: RagFlowKnowledgeOptions): 
       await check()
       const scope = documentIds && (await resolveDocumentScope(documentIds, principal))
       if (scope) checkPrincipal()
-      const result = await retrieveRagRows(provider, config, query, limit, signal, scope)
+      const result = await retrieveRagRows(provider, config, query, limit, signal, scope, principal)
       if (!result.ok) {
         await result.response.body?.cancel().catch(() => {})
         throw new AppError('RUNTIME_FAILED')
@@ -485,4 +504,10 @@ export function difyKnowledge(options: RagKnowledgeOptions & { documentIds?: nev
 /** Read ordinary RAGFlow chunks from one dataset. */
 export function ragflowKnowledge(options: RagFlowKnowledgeOptions): Knowledge {
   return remoteKnowledge('ragflow', options)
+}
+
+
+/** Read a host-managed HTTP RAG service implementing the custom retrieval contract. */
+export function customRagKnowledge(options: CustomRagKnowledgeOptions): Knowledge {
+  return remoteKnowledge('custom', options)
 }

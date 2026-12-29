@@ -193,3 +193,17 @@ test('JSON rejects missing and invalid settings before sending any request', asy
   await report({ ...env, DSH_RAG_EXPECTED_REVISION: 'private_bad' }, 'INVALID_INPUT')
   assert.equal(calls.length, 0)
 })
+
+test('custom checker sends the synthetic authorized principal to the full configured URL', async (t) => {
+  const { env, calls } = await fixture(t, () => ({ dataset_id: segment.dataset_id, hits: [other, segment] }))
+  const result = await report({
+    ...env, DSH_RAG_PROVIDER: 'custom', DSH_RAG_BASE_URL: env.DSH_RAG_BASE_URL + '/company/query/',
+  })
+  assert.equal(result.provider, 'custom')
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].path, '/private_proxy/company/query/')
+  assert.deepEqual(calls[0].body, {
+    query: config.DSH_RAG_QUERY, dataset_id: segment.dataset_id, limit: 5,
+    tenant: 'rag-check', user: 'reader',
+  })
+})

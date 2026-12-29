@@ -47,7 +47,7 @@ Add any of the following top-level fields to the protected production `.studio/s
 The deployment starts workers when both listeners are ready and stops them on SIGTERM. Custom `createStudioHost` callers supply `vectors`, `queue`, `connectors`, `studio.recovery`, `schedules` and `webhooks` per tenant. Call `const stop = host.startWorkers()` and `await stop()` before closing the database. Pause jobs and endpoints and reconcile in-flight work before removing configuration. Back up the checkpoint store before upgrading. Avoid mixing old and new writers.
 
 <a id="external-knowledge"></a>
-## Publish an application using Dify or RAGFlow
+## Publish an application using external knowledge
 
 Use a workspace that includes these source changes. From an installed source checkout, run `npm run build` and `node dist/cli.js init enterprise ./policy-workspace` (`init enterprise` requires [`@yuhangwu97/dsh-app-studio`](studio-package.md) from `0.12.0`). Keep the bundled SDK archive.
 
@@ -68,6 +68,20 @@ Merge this section into the server-only `.studio/sessions.json` in production mo
 ```
 
 Use installed application IDs and local member IDs. Every reader must also have an application grant. Dataset scope permits each reader to see the entire dataset. For Dify, partition datasets by readership. For RAGFlow, select `"provider": "ragflow"` and set the service root, dataset and key. To scope access to individual documents, use `"scope": "documents"` and replace `readers` with `"grants": [{"user":"employee-17","documents":["doc-1","doc-2"]}]`. Allow 1–100 IDs per member.
+
+For company-managed RAG, use `"provider": "custom"` with `"scope": "dataset"` and the full HTTPS retrieval URL in `baseURL`. The service must implement the [enterprise HTTP contract](rag.md#enterprise-http-and-federated-retrieval).
+
+To query multiple sources in the same protected node, add a group alongside their individual definitions. Every member must already grant the application. The application cannot extend a member's reader or document grants. Groups point to individual sources and cannot be nested.
+
+```json
+{
+  "ref": "all-policies", "name": "统一制度库", "revision": 1,
+  "apps": ["policy"], "scope": "federated",
+  "sources": ["staff-policy", "support-ragflow", "company-rag"]
+}
+```
+
+Select the group in the designer. Changing a member's revision, endpoint or grants invalidates the published binding. Redeploy and republish it before running queries again.
 
 After deployment, install 制度问答 with ID `policy`. In the designer choose 切换为受保护知识问答, select the source, save and publish. This replaces the canvas with a single protected node. Preview never calls the live provider. Run the employee page to get a metered answer and verified citations. The node is excluded from portable templates. Increment `revision`, redeploy and republish after changing a target or grant. Rotating an equivalent credential leaves the binding intact. For dynamic policies, pass a [host registry](app-presets.en.md) as `studio.knowledgeRegistry`.
 
