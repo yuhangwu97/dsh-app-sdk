@@ -3,7 +3,8 @@ import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { timingSafeEqual } from 'node:crypto'
 import { once } from 'node:events'
-import { createTenantGateway, createHttpHandler, markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { markdownKnowledge } from '@yuhangwu97/dsh-app-sdk'
+import { createTenantGateway, createHttpHandler } from '@yuhangwu97/dsh-app-sdk/gateway'
 
 function matches(token, expected) {
   const actual = Buffer.from(token)

@@ -6,6 +6,12 @@
 
 **Historical runs.** The recorded runs below (2026-12-12 and 2026-12-14) were measured against DSH `0.2.2-rc.5`; the SDK now pins the optional DSH packages at `0.3.0-rc.4`. They are kept as historical evidence and were not re-run by the DSH 0.3 upgrade.
 
+## Official model catalog preflight
+
+After building the source and configuring `DEEPSEEK_API_KEY`, run `node examples/live.mjs --official --preflight --json`. It sends one GET to the official model catalog. Use `DSH_APP_MODEL` to select the model to check. A successful check confirms catalog visibility. Inference access, tool calls and billing are verified separately by live evaluation.
+
+中文预检命令同上。该命令只请求模型目录，不发送提示词或触发推理。
+
 ## Official evaluation report
 
 From the current source checkout, install dependencies with `npm ci --ignore-scripts` and supply `DEEPSEEK_API_KEY` in the host environment. The official route ignores compatible endpoint overrides. To get a single JSON document on standard output, run these commands after reviewing the billing and data scope above.

@@ -269,7 +269,7 @@ jobs:
         run: |
           set -eu
           dsh=$(node -e "process.stdout.write(require('./package-lock.json').packages['node_modules/@deepseek-ai/dsh'].version)")
-          client=$(node -e "process.stdout.write(require('./package.json').optionalDependencies['@deepseek-ai/dsh-sdk-client'])")
+          client=$(node -e "process.stdout.write(require('./dsh-runtime/package.json').dependencies['@deepseek-ai/dsh-sdk-client'])")
           npx --yes npm@11.20.0 install --no-save --force --ignore-scripts \
             --no-audit --no-fund \
             "@deepseek-ai/dsh@$dsh" "@deepseek-ai/dsh-sdk-client@$client"

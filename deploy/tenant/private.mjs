@@ -2,7 +2,7 @@
 import { readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { Pool } from 'pg'
-import { postgresKnowledge, postgresSchema } from '@yuhangwu97/dsh-app-sdk'
+import { postgresKnowledge, postgresSchema } from '@yuhangwu97/dsh-app-sdk/postgres'
 import { startWorker } from './server.mjs'
 
 const tenants = ['alpha', 'beta']
@@ -99,21 +99,23 @@ async function serve() {
   process.once('SIGTERM', () => server.close(() => Promise.all([reader.end(), writer.end()])))
 }
 
-try {
-  if (process.argv[2] === 'init') await initialize()
-  else if (process.argv[2] === 'health') {
-    const r = await fetch('http://127.0.0.1:8787/v1/search', {
-      method: 'POST',
-      signal: AbortSignal.timeout(3500),
-      headers: {
-        authorization: 'Bearer ' + (await secret('reader')),
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify({ query: 'healthprobe', limit: 1 }),
-    })
-    if (!r.ok) throw Error()
-  } else await serve()
-} catch {
-  console.error('Private gateway failed. Check database, reviewed schema, tenant and secret files.')
-  process.exitCode = 1
+if (import.meta.main) {
+  try {
+    if (process.argv[2] === 'init') await initialize()
+    else if (process.argv[2] === 'health') {
+      const r = await fetch('http://127.0.0.1:8787/v1/search', {
+        method: 'POST',
+        signal: AbortSignal.timeout(3500),
+        headers: {
+          authorization: 'Bearer ' + (await secret('reader')),
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ query: 'healthprobe', limit: 1 }),
+      })
+      if (!r.ok) throw Error()
+    } else await serve()
+  } catch {
+    console.error('Private gateway failed. Check database, reviewed schema, tenant and secret files.')
+    process.exitCode = 1
+  }
 }

@@ -11,7 +11,13 @@ import {
   createTenantGateway,
 } from '@yuhangwu97/dsh-app-sdk/gateway'
 
-const official = process.argv.includes('--official')
+import { checkDeepSeekModel } from './deepseek-preflight.mjs'
+
+const args = process.argv.slice(2)
+const official = args.includes('--official')
+const preflight = args.includes('--preflight')
+const invalid = args.some((arg) => !['--official', '--preflight', '--json', '--plugins'].includes(arg)) ||
+  (preflight && (!official || args.includes('--plugins')))
 const url = official ? undefined : process.env.DSH_APP_BASE_URL
 const name = official ? 'deepseek-v4-flash' : process.env.DSH_APP_MODEL
 const json = process.argv.includes('--json')
@@ -22,7 +28,19 @@ const report = {
   checks: [],
 }
 const missing = !url && !process.env.DEEPSEEK_API_KEY?.trim()
-if (missing || (url && !name?.trim())) {
+if (invalid) {
+  if (json) console.log(JSON.stringify({ ...report, passed: false, code: 'INVALID_INPUT' }))
+  else console.error('Usage: node examples/live.mjs [--official] [--preflight | --plugins] [--json]')
+  process.exitCode = 1
+} else if (preflight) {
+  const { ok, ...result } = await checkDeepSeekModel({
+    apiKey: process.env.DEEPSEEK_API_KEY,
+    name: process.env.DSH_APP_MODEL ?? name,
+  })
+  if (json) console.log(JSON.stringify({ ...result, mode: 'preflight', passed: ok }))
+  else console.log(ok ? 'PASS' : 'FAIL', 'DeepSeek model catalog', result.model, result.code ?? '')
+  if (!ok) process.exitCode = 1
+} else if (missing || (url && !name?.trim())) {
   if (json) console.log(JSON.stringify({ ...report, passed: false, code: 'NOT_CONFIGURED' }))
   else
     console.error(
