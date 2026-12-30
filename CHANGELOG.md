@@ -6,10 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Added (0.15.0 scope)
+## [0.15.0] - 2026-12-30
 
-- The knowledge subpath adds an enterprise HTTP RAG adapter and tenant-bound federation with optional local writes.
-- Studio deployment configuration accepts enterprise HTTP knowledge sources and federated references with pinned source revisions and access policies.
+### Added
+
+- **Enterprise HTTP RAG & federated knowledge (`/knowledge`):** added `customRagKnowledge` for server-side custom HTTP RAG endpoints and `unifiedKnowledge()` for tenant-bound federation across up to 8 remote sources plus an optional local writable `SyncableKnowledge` index with namespaced citations (`federated:<ref>:<id>`).
+- **Studio enterprise knowledge workflows (`@yuhangwu97/dsh-app-studio`):** added graphical configuration, readiness `probe`/`trial` checks, and end-to-end published workflows for Dify, RAGFlow, custom HTTP RAG, and federated knowledge groups with pinned revisions and access policies.
+
+### Fixed
+
+- Authorized federated knowledge group queries against every member grant before invoking any downstream connector, and preserved combined knowledge metadata (`revalidateHistory`) on Studio federated groups.
+
+### Changed
+
+- **Release `0.15.0`:** bumped all six npm packages (`@yuhangwu97/dsh-app-sdk`, `@yuhangwu97/dsh-app-runtime-dsh`, `@yuhangwu97/dsh-app-guardrails`, `@yuhangwu97/dsh-app-studio`, `@yuhangwu97/dsh-app-plugin-kit`, `@yuhangwu97/dsh-app-client`), Python package, OpenAPI specs, template runtime pins, and release docs to `0.15.0` (`latest`).
 
 ## [0.14.1] - 2026-12-29
 

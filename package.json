@@ -1,9 +1,9 @@
 {
   "name": "@yuhangwu97/dsh-app-sdk",
-  "version": "0.15.0-dev.1",
+  "version": "0.15.0",
   "publishConfig": {
     "access": "public",
-    "tag": "next",
+    "tag": "latest",
     "registry": "https://registry.npmjs.org/"
   },
   "type": "module",

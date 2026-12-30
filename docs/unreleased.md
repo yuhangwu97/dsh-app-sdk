@@ -1,19 +1,19 @@
-# 0.14.0 Feature Notes & Unreleased Roadmap
+# 0.15.0 Feature Notes & Unreleased Roadmap
 
-This page holds the detailed capability matrix, verification boundaries, and `0.14.0` release notes moved out of the top-level READMEs to keep the front door focused. For chronological commit-level history, see [CHANGELOG.md](../CHANGELOG.md). For installation and package availability, see [distribution.md](distribution.md).
+This page holds the detailed capability matrix, verification boundaries, and recent release notes moved out of the top-level READMEs to keep the front door focused. For chronological commit-level history, see [CHANGELOG.md](../CHANGELOG.md). For installation and package availability, see [distribution.md](distribution.md).
 
 ## Release & Package Status
 
 | Package | Version | npm Status | Notes |
 | --- | --- | --- | --- |
-| `@yuhangwu97/dsh-app-sdk` | `0.14.0` | Published on npm | Core SDK; host/no-DSH mode supports Node.js `>=22` (install size budget ≤30 MiB, measured 29.4 MiB / 30 packages). |
-| `@yuhangwu97/dsh-app-runtime-dsh` | `0.14.0` | Published on npm | Pins 8 `@deepseek-ai/*@0.3.0-rc.4` packages for DSH mode, DSH plugins, and the capability worker (Node.js `^24.22.3 \|\| >=26.13.1`; DSH mode budget ≤750 MiB, measured 748.5 MiB / 670 packages). |
-| `@yuhangwu97/dsh-app-guardrails` | `0.14.0` | Published on npm | Standalone write-guardrail kernel, MCP approval proxy, HTTP sidecar/OpenAPI, Write-Safe conformance suite, and framework adapters (no DSH/core dependency). |
-| `@yuhangwu97/dsh-app-studio` | `0.14.0` | Published on npm | Admin console, enterprise/production verifiers, unified DSH Workspace, and Capabilities panel. |
-| `@yuhangwu97/dsh-app-plugin-kit` | `0.14.0` | Published on npm | `dsh-plugin` CLI (`test`, `report`, `badge`, `matrix`) for plugin authors and CI. |
-| `@yuhangwu97/dsh-app-client` | `0.14.0` | Published on npm | Zero-dependency browser Fetch/SSE client with React, Vue, and Vercel AI SDK adapters. |
+| `@yuhangwu97/dsh-app-sdk` | `0.15.0` | Preparing release | Core SDK; host/no-DSH mode supports Node.js `>=22` (install size budget ≤30 MiB, measured 29.4 MiB / 30 packages). |
+| `@yuhangwu97/dsh-app-runtime-dsh` | `0.15.0` | Preparing release | Pins 8 `@deepseek-ai/*@0.3.0-rc.4` packages for DSH mode, DSH plugins, and the capability worker (Node.js `^24.22.3 \|\| >=26.13.1`; DSH mode budget ≤750 MiB, measured 748.5 MiB / 670 packages). |
+| `@yuhangwu97/dsh-app-guardrails` | `0.15.0` | Preparing release | Standalone write-guardrail kernel, MCP approval proxy, HTTP sidecar/OpenAPI, Write-Safe conformance suite, and framework adapters (no DSH/core dependency). |
+| `@yuhangwu97/dsh-app-studio` | `0.15.0` | Preparing release | Admin console, enterprise/production verifiers, unified DSH Workspace, enterprise knowledge workflows, and Capabilities panel. |
+| `@yuhangwu97/dsh-app-plugin-kit` | `0.15.0` | Preparing release | `dsh-plugin` CLI (`test`, `report`, `badge`, `matrix`) for plugin authors and CI. |
+| `@yuhangwu97/dsh-app-client` | `0.15.0` | Preparing release | Zero-dependency browser Fetch/SSE client with React, Vue, and Vercel AI SDK adapters. |
 
-Matching tarballs and `SHA256SUMS` are also archived on [GitHub Release v0.14.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.14.0).
+Matching tarballs and `SHA256SUMS` are archived on [GitHub Release v0.15.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.15.0).
 
 ---
 
@@ -27,7 +27,7 @@ Full reference: [docs/guardrails-package.md](guardrails-package.md) · [docs/wri
 | **Framework adapters** | Vercel AI SDK, LangGraph, Mastra, Dify. | Vercel AI SDK (`ai@7.1.20`) and LangGraph (`@langchain/langgraph@1.8.2`, structural tool shape rather than `@langchain/core` `tool()` drop-in) verified offline with real packages (`devDependencies` only, not packed). Mastra and Dify are structural/fake-fetch only. |
 | **HTTP sidecar & OpenAPI** | `@yuhangwu97/dsh-app-guardrails/http` (`/v1/authorize\|approve\|execute\|reconcile\|receipts/{key}\|audit`) + `guardrails/openapi.json`. | Bearer auth only; no TLS, OAuth, or SSE. |
 | **Write-Safe self-check** | `@yuhangwu97/dsh-app-guardrails/conformance` (14 invariants; kernel/HTTP 14/14, MCP 13 pass + 1 honest skip) + `renderWriteSafeBadge`. | Self-check label only — **not** third-party certification, audit opinion, or security guarantee. |
-| **Guardrails P0 modules** | `createApprovalInbox` (chains, SoD, delegation without widening, escalation/timeouts, structured Feishu/DingTalk/WeCom/Slack/Teams/Email payload builders), `createPostgresReceiptStore` (structural pool, CAS + `lock_timeout`, `argsHash`), `createReconcileWorker` (host-driven `runOnce`, never executes/resubmits), `createAuditExporter` (JSON/CSV RFC4180 + structural Splunk HEC/Elastic bulk/Teams webhook), `createGuardrailPolicy` (dual control, chains, SoD, budgets, simulate/explain, structural OPA/Cedar), `createAgentIdentity` (delegation chains, RBAC/ABAC, structural OIDC/SCIM), same-key-different-args rejection (`argsHash` → `INVALID_INPUT`). | Library in tree (70 guardrails tests passing); package not yet published on npm and not production-hardened. Channel payloads, SIEM exporters, OPA/Cedar, and OIDC/SCIM are structural and not verified against live vendor backends. |
+| **Guardrails P0 modules** | `createApprovalInbox` (chains, SoD, delegation without widening, escalation/timeouts, structured Feishu/DingTalk/WeCom/Slack/Teams/Email payload builders), `createPostgresReceiptStore` (structural pool, CAS + `lock_timeout`, `argsHash`), `createReconcileWorker` (host-driven `runOnce`, never executes/resubmits), `createAuditExporter` (JSON/CSV RFC4180 + structural Splunk HEC/Elastic bulk/Teams webhook), `createGuardrailPolicy` (dual control, chains, SoD, budgets, simulate/explain, structural OPA/Cedar), `createAgentIdentity` (delegation chains, RBAC/ABAC, structural OIDC/SCIM), same-key-different-args rejection (`argsHash` → `INVALID_INPUT`). | Published in `@yuhangwu97/dsh-app-guardrails` (70 guardrails tests passing); not yet production-hardened against live backends. Channel payloads, SIEM exporters, OPA/Cedar, and OIDC/SCIM are structural and not verified against live vendor backends. |
 | **Write recipes & mock ERP** | 11 contract-skeleton recipes (SAP, NetSuite, Dynamics, Salesforce, Kingdee, Yonyou, DingTalk, WeCom, Feishu, Jira, ServiceNow, payment/refund; 35 tools) + offline loopback `examples/guardrails/mock-erp.mjs`. | All recipes are `contract-skeleton` / `verified: false` — not verified against live vendor APIs. |
 
 ---

@@ -1,10 +1,10 @@
 {
   "name": "@yuhangwu97/dsh-app-client",
-  "version": "0.15.0-dev.1",
+  "version": "0.15.0",
   "description": "Dependency-free Fetch and SSE client for DSH App SDK gateways with React, Vue and Vercel AI SDK adapters.",
   "publishConfig": {
     "access": "public",
-    "tag": "next",
+    "tag": "latest",
     "registry": "https://registry.npmjs.org/"
   },
   "homepage": "https://yuhangwu97.github.io/dsh-app-sdk/docs/light-client/",

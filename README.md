@@ -6,7 +6,7 @@
 <p align="center">让 Agent 查数据简单；让 Agent 下采购单、退款、调库存做到<strong>先鉴权、大额审批、幂等写入、断线对账、全程审计</strong>。</p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.14.0"><img src="https://img.shields.io/badge/npm-v0.14.0-0ea5e9?style=flat-square" alt="npm v0.14.0"></a>
+  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.15.0"><img src="https://img.shields.io/badge/npm-v0.15.0-0ea5e9?style=flat-square" alt="npm v0.15.0"></a>
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/"><img src="https://img.shields.io/badge/Docs-GitHub%20Pages-6366f1?style=flat-square" alt="GitHub Pages"></a>
   <a href="https://github.com/yuhangwu97/dsh-app-sdk/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-64748b?style=flat-square" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/Node-%3E%3D22%20(Host)%20%7C%2024.22.3%2B%20(DSH)-10b981?style=flat-square" alt="Node.js">
@@ -57,13 +57,13 @@ DSH App SDK 夹在模型与业务系统之间，把“写”这条高风险路�
 补货 Agent 场景：东仓缺 8 件，Agent 核对西仓库存、报价和预算，经采购、财务两级审批后生成 `PO-001`。**默认宿主模式纯离线运行，只需 Node.js 22+（无需 DSH 运行时、API Key 或数据库）**：
 
 ```sh
-npx --package=@yuhangwu97/dsh-app-sdk@0.14.0 dsh-app init replenishment ./restock-agent
+npx --package=@yuhangwu97/dsh-app-sdk@0.15.0 dsh-app init replenishment ./restock-agent
 cd restock-agent && npm install --ignore-scripts
 npm start -- purchase      # 采购 + 财务两级审批 → 生成 PO-001
 npm start -- lost-reply    # 调拨已提交但回包丢失 → SDK 查询回执对账（只写 1 次）
 ```
 
-> 希望直接体验「采购审批 + 飞书通知」ERP 落地模板？运行 `npx --package=@yuhangwu97/dsh-app-sdk@0.14.0 dsh-app init procurement-feishu ./erp-agent`，详见 [30 分钟接入你的 ERP](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/erp-integration-30min.zh-CN.md)。
+> 希望直接体验「采购审批 + 飞书通知」ERP 落地模板？运行 `npx --package=@yuhangwu97/dsh-app-sdk@0.15.0 dsh-app init procurement-feishu ./erp-agent`，详见 [30 分钟接入你的 ERP](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/erp-integration-30min.zh-CN.md)。
 
 ---
 
@@ -119,25 +119,25 @@ await app.resume(managerSession, run.runId, { decision: 'approve' })
 如果你已经在使用 Vercel AI SDK、LangGraph、Mastra、Dify 或 MCP，可以直接接入独立的 `@yuhangwu97/dsh-app-guardrails`（含护栏内核、MCP 审批代理、HTTP Sidecar/OpenAPI 与 Write-Safe 自检）：
 
 ```sh
-npm install --save-exact @yuhangwu97/dsh-app-guardrails@0.14.0
+npm install --save-exact @yuhangwu97/dsh-app-guardrails@0.15.0
 ```
 
 详见[护栏包指南](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/guardrails-package.md)与 [Write-Safe 自检规范](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/write-safe-conformance.md)。
 
 ---
 
-## 6 个 `0.14.0` npm 包与环境要求
+## 6 个 `0.15.0` npm 包与环境要求
 
-全部 6 个包均已发布至 npm（同时在 [GitHub Release v0.14.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.14.0) 提供离线 tarball 与 `SHA256SUMS`）：
+全部 6 个包均已发布至 npm（同时在 [GitHub Release v0.15.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.15.0) 提供离线 tarball 与 `SHA256SUMS`）：
 
 | 包 | 定位与内容 | 安装命令 |
 | --- | --- | --- |
-| **`@yuhangwu97/dsh-app-sdk`** | 核心 SDK：`createAgent`、`createApp`、写审批、工作流/Saga、知识库、连接器、网关、`/capabilities`、`/testing` 与 `dsh-app` CLI（18 个根导出；核心包 ≤30 MiB） | `npm install --save-exact @yuhangwu97/dsh-app-sdk@0.14.0` |
-| **`@yuhangwu97/dsh-app-guardrails`** | 独立写护栏内核、MCP 审批代理、HTTP Sidecar/OpenAPI、Write-Safe 自检与框架适配（不依赖核心 SDK / DSH） | `npm install --save-exact @yuhangwu97/dsh-app-guardrails@0.14.0` |
-| **`@yuhangwu97/dsh-app-studio`** | 统一 DSH Workspace（Studio 控制台 + 对话审批工作台）、企业/生产验收器与能力策略管理 | `npm install --save-exact @yuhangwu97/dsh-app-studio@0.14.0` |
-| **`@yuhangwu97/dsh-app-runtime-dsh`** | 可选 DSH 运行时包：固定 8 个 `@deepseek-ai/*@0.3.0-rc.4` 依赖，供 DSH 模式、DSH 插件与能力 worker 使用（总预算 ≤750 MiB） | `npm install --save-exact @yuhangwu97/dsh-app-runtime-dsh@0.14.0` |
-| **`@yuhangwu97/dsh-app-plugin-kit`** | 面向插件作者与 CI 的 `dsh-plugin` CLI（`test` / `report` / `badge` / `matrix`） | `npm install --save-dev --save-exact @yuhangwu97/dsh-app-plugin-kit@0.14.0` |
-| **`@yuhangwu97/dsh-app-client`** | 零运行时依赖浏览器 Fetch/SSE 客户端与 React / Vue / Vercel AI SDK 适配器（核心 `/client` 与 `/vercel` 同步再导出） | `npm install --save-exact @yuhangwu97/dsh-app-client@0.14.0` |
+| **`@yuhangwu97/dsh-app-sdk`** | 核心 SDK：`createAgent`、`createApp`、写审批、工作流/Saga、知识库、连接器、网关、`/capabilities`、`/testing` 与 `dsh-app` CLI（18 个根导出；核心包 ≤30 MiB） | `npm install --save-exact @yuhangwu97/dsh-app-sdk@0.15.0` |
+| **`@yuhangwu97/dsh-app-guardrails`** | 独立写护栏内核、MCP 审批代理、HTTP Sidecar/OpenAPI、Write-Safe 自检与框架适配（不依赖核心 SDK / DSH） | `npm install --save-exact @yuhangwu97/dsh-app-guardrails@0.15.0` |
+| **`@yuhangwu97/dsh-app-studio`** | 统一 DSH Workspace（Studio 控制台 + 对话审批工作台）、企业/生产验收器与能力策略管理 | `npm install --save-exact @yuhangwu97/dsh-app-studio@0.15.0` |
+| **`@yuhangwu97/dsh-app-runtime-dsh`** | 可选 DSH 运行时包：固定 8 个 `@deepseek-ai/*@0.3.0-rc.4` 依赖，供 DSH 模式、DSH 插件与能力 worker 使用（总预算 ≤750 MiB） | `npm install --save-exact @yuhangwu97/dsh-app-runtime-dsh@0.15.0` |
+| **`@yuhangwu97/dsh-app-plugin-kit`** | 面向插件作者与 CI 的 `dsh-plugin` CLI（`test` / `report` / `badge` / `matrix`） | `npm install --save-dev --save-exact @yuhangwu97/dsh-app-plugin-kit@0.15.0` |
+| **`@yuhangwu97/dsh-app-client`** | 零运行时依赖浏览器 Fetch/SSE 客户端与 React / Vue / Vercel AI SDK 适配器（核心 `/client` 与 `/vercel` 同步再导出） | `npm install --save-exact @yuhangwu97/dsh-app-client@0.15.0` |
 
 | 运行模式 | Node.js 要求 | 说明 |
 | --- | --- | --- |
