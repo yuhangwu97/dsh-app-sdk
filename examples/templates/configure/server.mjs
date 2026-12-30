@@ -232,8 +232,22 @@ function save({ settings, sessions, ports }) {
 async function diagnose(path, body, signal) {
   const tenant = current?.settings.tenant ?? id.parse(body.tenant)
   if (path === '/api/knowledge') {
-    if (body.cases?.length !== 3) fail('请核对知识库核验条件。')
-    return checkKnowledgeReadiness({ tenant, knowledgeSources: [body.source], cases: body.cases }, signal)
+    const { cases, source, sourceRef } = body
+    if (!Array.isArray(cases) || cases.length < 1 || cases.length > 3 ||
+        !cases.every(row => row?.sourceRef === (sourceRef ?? source?.ref)) ||
+        (sourceRef !== undefined) === (source !== undefined))
+      fail('请核对知识库核验条件。')
+    let knowledgeSources = [source]
+    if (sourceRef !== undefined) {
+      if (!current) fail('没有可核验的已保存来源。')
+      const latest = readCurrent()
+      if (latest?.raw !== current.raw || latest.config !== current.config)
+        fail('部署配置已变更，请重新打开向导。')
+      knowledgeSources = latest.resources.knowledgeSources ?? []
+      if (!knowledgeSources.some(row => row.ref === sourceRef))
+        fail('没有可核验的已保存来源。')
+    }
+    return checkKnowledgeReadiness({ tenant, knowledgeSources, cases }, signal)
   }
   const user = id.parse(body.user)
   const [entry] = parseStudioConnectorSettings([body.connector])

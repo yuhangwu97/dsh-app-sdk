@@ -1,15 +1,15 @@
 const resourceId = /^[A-Za-z0-9_-]{1,64}$/
-const providerNames = { dify: 'Dify', ragflow: 'RAGFlow' }
-const caseNames = { hit: '目标文档命中', denied: '受限用户拒绝', recheck: '证据重查' }
+const providerNames = { dify: 'Dify', ragflow: 'RAGFlow', custom: '企业自建 HTTP RAG' }
+const caseNames = { probe: '连接检测', trial: '试检索', hit: '目标文档命中', denied: '受限用户拒绝', recheck: '证据重查' }
 const statusNames = {
-  hit: '命中', miss: '未命中目标文档', empty: '未返回片段', allowed: '实际允许访问',
+  connected: '连接与响应校验通过', retrieved: '收到检索结果', hit: '命中', miss: '未命中目标文档', empty: '未返回片段', allowed: '实际允许访问',
   denied: '权限明确拒绝', rechecked: '证据仍可读取', evidence_mismatch: '证据无法核对',
   binding_changed: '来源绑定已变更', invalid_binding: '来源绑定无效', invalid_input: '输入无效',
   invalid_output: '上游返回无效', upstream_error: '上游请求失败', timeout: '超时', cancelled: '已取消',
 }
 
-function validBaseURL(value) {
-  if (!/^https:\/\/[^\s\\?#]+$/.test(value) || /\/(?:api\/)?v1\/*$/i.test(value)) return false
+function validBaseURL(value, provider) {
+  if (!/^https:\/\/[^\s\\?#]+$/.test(value) || (provider !== 'custom' && /\/(?:api\/)?v1\/*$/i.test(value))) return false
   try {
     const { hostname, username, password } = new URL(value)
     return !username && !password && /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(hostname) &&
@@ -67,13 +67,17 @@ export function knowledgePanel({ root, context, request }) {
   const restrictedUser = field(caseGrid, '受限用户 ID', element('input', { name: 'restrictedUser', maxLength: 64 }))
   const target = field(caseGrid, '目标原始文档 ID', element('input', { name: 'documentId', maxLength: 512 }))
   const query = field(caseGrid, '核验查询', element('textarea', { name: 'query', rows: 2, maxLength: 16384 }), { className: 'full' })
+  const connect = element('button', { type: 'button', className: 'secondary', textContent: '检测连接' })
+  const trial = element('button', { type: 'button', className: 'secondary', textContent: '试检索' })
   const verify = element('button', { type: 'button', className: 'secondary', textContent: '核验知识库' })
+  const actions = element('div', { className: 'knowledge-actions' })
+  actions.append(connect, trial, verify)
   const reportArea = element('div', { className: 'notice', hidden: true })
   reportArea.setAttribute('role', 'status')
   root.append(binding, grid, sourceHint, element('h3', { textContent: '只读核验（可选）' }),
     element('p', {
-      className: 'hint', textContent: '用当前用户核验查询是否命中目标文档、能否重查证据，再用受限用户核验是否被明确拒绝。',
-    }), caseGrid, verify, reportArea)
+      className: 'hint', textContent: '输入一条可发送给上游的查询。连接检测允许零命中；试检索可选填目标文档 ID；完整核验还检查拒绝访问和证据重查。',
+    }), caseGrid, actions, reportArea)
 
   let identity = {}
   let defaultRef = ''
@@ -94,6 +98,11 @@ export function knowledgePanel({ root, context, request }) {
 
   function updateScope() {
     const supportsDocuments = provider.value === 'ragflow'
+    const custom = provider.value === 'custom'
+    baseURL.placeholder = custom ? 'https://knowledge.example.com/internal/retrieve' : 'https://knowledge.example.com'
+    sourceHint.textContent = custom
+      ? '填写完整的 HTTPS 检索端点。端点须接收 JSON POST，并返回匹配的数据集 ID 和 hits。'
+      : '填写服务根地址，可包含反向代理前缀。结尾省略 /v1 或 /api/v1。'
     documentsOption.hidden = documentsOption.disabled = !supportsDocuments
     if (!supportsDocuments) scope.value = 'dataset'
     const documentScope = scope.value === 'documents'
@@ -124,7 +133,8 @@ export function knowledgePanel({ root, context, request }) {
     const sourceRef = ref.value.trim()
     if (!resourceId.test(sourceRef)) throw new Error('知识源引用须为 1–64 位字母、数字、下划线或连字符。')
     if (!Number.isSafeInteger(revision.valueAsNumber) || revision.valueAsNumber < 1) throw new Error('配置版本须为正整数。')
-    if (!validBaseURL(baseURL.value) || baseURL.value.length > 2048) throw new Error('请填写使用 HTTPS 域名的知识库服务根地址。')
+    if (!validBaseURL(baseURL.value, provider.value) || baseURL.value.length > 2048)
+      throw new Error(provider.value === 'custom' ? '请填写完整的 HTTPS 检索端点。' : '请填写使用 HTTPS 域名的知识库服务根地址。')
     if (!/^[A-Za-z0-9_-][A-Za-z0-9._~-]{0,255}$/.test(datasetId.value)) throw new Error('请填写有效的知识库 ID。')
     if (apiKey.value.length > 8192 || !/^[\x21-\x7e]+$/.test(apiKey.value)) throw new Error('请填写有效的 API 密钥，密钥不能含空白字符。')
     const source = {
@@ -148,21 +158,25 @@ export function knowledgePanel({ root, context, request }) {
     return `${providerNames[provider.value] ?? '知识库'} · ${range} · 当前应用与用户`
   }
 
-  function readCases(source) {
+  function readCases(source, mode) {
     const { app, user, tenant } = identity
     const deniedUser = restrictedUser.value.trim()
     const searchQuery = query.value.trim()
     const expected = target.value.trim()
     if (typeof tenant !== 'string' || !resourceId.test(tenant)) throw new Error('请先填写有效的租户 ID。')
-    if (!resourceId.test(deniedUser) || deniedUser === user) throw new Error('请填写与当前授权用户不同的有效受限用户 ID。')
     if (!searchQuery || searchQuery.length > 16384 || /[\0\p{Surrogate}]/u.test(searchQuery)) throw new Error('请填写有效的核验查询。')
     if (source.provider === 'dify' && Array.from(searchQuery).length > 250) throw new Error('Dify 核验查询最多 250 字符。')
+    const base = { app, sourceRef: source.ref, query: searchQuery }
+    if (mode === 'probe') return [{ ...base, kind: 'probe', user, limit: 1 }]
+    if (mode === 'trial' && !expected) return [{ ...base, kind: 'trial', user }]
     if (!expected || expected.length > 512 || /[\p{Cc}\p{Cf}\p{Surrogate}]/u.test(expected)) {
       throw new Error('请填写有效的目标原始文档 ID。')
     }
-    const base = { app, sourceRef: source.ref, query: searchQuery }
+    const hit = { ...base, kind: 'hit', user, documentId: expected }
+    if (mode === 'trial') return [hit]
+    if (!resourceId.test(deniedUser) || deniedUser === user) throw new Error('请填写与当前授权用户不同的有效受限用户 ID。')
     return [
-      { ...base, kind: 'hit', user, documentId: expected },
+      hit,
       { ...base, kind: 'denied', user: deniedUser },
       { ...base, kind: 'recheck', user },
     ]
@@ -182,6 +196,7 @@ export function knowledgePanel({ root, context, request }) {
       const label = Object.hasOwn(caseNames, row.kind) ? caseNames[row.kind] : '核验案例'
       const status = Object.hasOwn(statusNames, row.status) ? statusNames[row.status] : '状态未知'
       const details = []
+      if (Number.isInteger(row.returned) && row.kind !== 'denied') details.push(`返回 ${row.returned} 个片段`)
       if (Number.isInteger(row.hits) && row.kind === 'hit') details.push(`命中 ${row.hits} 个片段`)
       if (Number.isInteger(row.firstRank)) details.push(`首次命中排名 ${row.firstRank}`)
       if (Number.isInteger(row.evidenceCount) && row.kind === 'recheck') details.push(`核对 ${row.evidenceCount} 个证据片段`)
@@ -196,12 +211,12 @@ export function knowledgePanel({ root, context, request }) {
     updateScope()
     clearReport()
   })
-  verify.addEventListener('click', async () => {
+  async function run(mode) {
     if (pending) return
     let source, cases
     try {
       source = read()
-      cases = readCases(source)
+      cases = readCases(source, mode)
     } catch (error) {
       showReport(error.message, 'error')
       return
@@ -212,7 +227,7 @@ export function knowledgePanel({ root, context, request }) {
     }
 
     const currentGeneration = generation
-    pending = verify.disabled = true
+    pending = connect.disabled = trial.disabled = verify.disabled = true
     showReport('正在核验知识库…')
     try {
       const report = await request('knowledge', { source, cases })
@@ -226,10 +241,21 @@ export function knowledgePanel({ root, context, request }) {
         else showReport('知识库核验请求失败，请稍后重试。', 'error')
       }
     } finally {
-      pending = verify.disabled = false
+      pending = connect.disabled = trial.disabled = verify.disabled = false
     }
-  })
+  }
+  connect.onclick = () => run('probe')
+  trial.onclick = () => run('trial')
+  verify.onclick = () => run('full')
 
   refresh()
   return { read, summary, refresh }
+}
+
+// Diagnostics for a configured source send only its reference and the test case.
+export function describeKnowledgeCheck(report) {
+  const row = report?.cases?.[0]
+  if (!row) return '配置无效或未收到核验结果。'
+  const status = statusNames[row.status] ?? '状态未知'
+  return status + ' · 返回 ' + row.returned + ' 个片段 · 耗时 ' + row.elapsedMs + ' 毫秒'
 }

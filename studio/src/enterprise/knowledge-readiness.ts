@@ -24,6 +24,8 @@ const cases = z.discriminatedUnion('kind', [
       value === value.trim() && !/[\p{Cc}\p{Cf}\p{Surrogate}]/u.test(value)),
   }),
   z.strictObject({ ...request, kind: z.literal('denied') }),
+  z.strictObject({ ...request, kind: z.literal('probe') }),
+  z.strictObject({ ...request, kind: z.literal('trial') }),
   z.strictObject({
     ...request, kind: z.literal('recheck'), evidence: original.optional(),
     expect: z.enum(['rechecked', 'denied']).default('rechecked'),
@@ -34,7 +36,7 @@ const settings = z.strictObject({
 })
 
 type Case = z.output<typeof cases>
-type Status = 'hit' | 'miss' | 'empty' | 'allowed' | 'denied' | 'rechecked'
+type Status = 'connected' | 'retrieved' | 'hit' | 'miss' | 'empty' | 'allowed' | 'denied' | 'rechecked'
   | 'evidence_mismatch' | 'binding_changed' | 'invalid_binding' | 'invalid_input'
   | 'invalid_output' | 'upstream_error' | 'timeout' | 'cancelled'
 type CaseResult = {
@@ -71,8 +73,10 @@ async function checkCase(registry: KnowledgeRegistry, tenant: string, item: Case
   const start = performance.now()
   let returned = 0, hits = 0, evidenceCount = 0
   let firstRank: number | null = null
+  const expected = item.kind === 'recheck' ? item.expect
+    : item.kind === 'probe' ? 'connected' : item.kind === 'trial' ? 'retrieved' : item.kind
   const finish = (status: Status): CaseResult => ({
-    index, kind: item.kind, status, passed: status === (item.kind === 'recheck' ? item.expect : item.kind),
+    index, kind: item.kind, status, passed: status === expected,
     returned, hits, firstRank, evidenceCount, elapsedMs: Math.round(performance.now() - start),
   })
   if (signal.aborted) return finish(failure(undefined, signal))
@@ -125,9 +129,14 @@ async function checkCase(registry: KnowledgeRegistry, tenant: string, item: Case
     }
 
     const rows = await search()
+    if (item.kind === 'probe') return 'connected'
     if (!rows.length) return 'empty'
     if (item.kind === 'denied') return 'allowed'
-    const relevant = rows.filter(row => ragDocumentId(row.id) === item.documentId).map(row => row.id)
+    if (item.kind === 'trial') return 'retrieved'
+    const relevant = rows.filter(row => {
+      const originalId = row.id.replace(/^federated:[A-Za-z0-9_-]{1,64}:/, '')
+      return ragDocumentId(originalId) === item.documentId
+    }).map(row => row.id)
     const evaluated = await evaluateRetrieval({ search: async () => rows }, [
       { principal, query: item.query, relevant },
     ], item.limit, signal)

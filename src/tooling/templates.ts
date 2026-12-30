@@ -49,7 +49,7 @@ const enterpriseFiles = [
   'config-examples/crm-api.md', 'config-examples/benefits-api.md', 'config-examples/tickets-api-brief.md',
   'config-examples/cross-system.md', 'config-examples/cross-system.pdf', 'config-examples/cross-system.docx',
   'config-examples/oauth-tickets.openapi.json', 'config-examples/ticket-details.template.json',
-  'config-examples/dify.json', 'config-examples/ragflow.json', 'config-examples/claims.json', 'config-examples/access-cases.json',
+  'config-examples/dify.json', 'config-examples/ragflow.json', 'config-examples/custom-rag.json', 'config-examples/claims.json', 'config-examples/access-cases.json',
   'enterprise.md', 'business.mjs', 'handbook.md', 'studio-host.mjs', 'onboarding.mjs',
   '.dsh/skills/policy-review/SKILL.md', '.dsh/skills/case-handoff/SKILL.md',
   '.dsh/skills/review-plan/SKILL.md',

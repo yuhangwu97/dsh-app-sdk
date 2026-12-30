@@ -1,3 +1,5 @@
+import { describeKnowledgeCheck } from './knowledge.js'
+
 // Keep private values out of labels, error text, history and storage.
 export async function managePanel({ root, request, done }) {
   const document = root.ownerDocument
@@ -29,7 +31,7 @@ export async function managePanel({ root, request, done }) {
       return
     }
     const inputs = { tenant: '登录企业', user: '登录员工', id: '单号', constant: '固定值（隐藏）' }
-    const scope = row.scope === 'dataset' ? '整库' : row.scope === 'documents'
+    const scope = row.scope === 'federated' ? '组合 · ' + row.count + ' 个来源' : row.scope === 'dataset' ? '整库' : row.scope === 'documents'
       ? '指定文档 · ' + row.count + ' 项授权' : row.count + ' 项单号或记录授权'
     for (const [name, text] of [
       ['资源与版本', row.name + ' · ' + row.type + ' · ' + row.revision],
@@ -134,16 +136,67 @@ export async function managePanel({ root, request, done }) {
     }
     explain()
   }
+  function addKnowledgeChecks(current, sourceRef) {
+    if (!current.users.length) {
+      detail.append(el('p', '没有共同授权的员工，无法复测。', 'hint'))
+      return
+    }
+    const fields = el('div', '', 'grid')
+    const app = field(fields, '测试应用', el('select'))
+    const reader = field(fields, '测试员工', el('select'))
+    for (const value of current.apps) option(app, value, value)
+    for (const value of current.users) option(reader, value, value)
+    const query = field(fields, '发送给知识库的查询', el('textarea'))
+    query.maxLength = current.type === 'dify' ? 250 : 16384
+    const report = el('p', '', 'notice')
+    report.setAttribute('role', 'status')
+    const probe = el('button', '检测连接', 'secondary')
+    const trial = el('button', '试检索', 'secondary')
+    probe.type = trial.type = 'button'
+    let generation = 0
+    for (const input of [app, reader, query]) input.oninput = () => {
+      generation++
+      report.textContent = ''
+    }
+    async function check(kind) {
+      if (!query.value.trim()) {
+        report.textContent = '请输入一条可发送给上游的查询。'
+        return
+      }
+      const currentGeneration = generation
+      probe.disabled = trial.disabled = true
+      report.textContent = '正在核验…'
+      try {
+        const result = await request('knowledge', { sourceRef, cases: [{
+          kind, sourceRef, app: app.value, user: reader.value, query: query.value.trim(),
+          limit: kind === 'probe' ? 1 : 5,
+        }] })
+        if (generation === currentGeneration) report.textContent = describeKnowledgeCheck(result)
+      } catch (error) {
+        if (generation === currentGeneration) report.textContent = error.message
+      } finally {
+        probe.disabled = trial.disabled = false
+      }
+    }
+    probe.onclick = () => check('probe')
+    trial.onclick = () => check('trial')
+    const actions = el('div', '', 'knowledge-actions')
+    actions.append(probe, trial)
+    detail.append(el('h3', '复测已保存的知识源'), fields, actions, report)
+  }
   function render() {
-    const { current, prior } = item()
+    const { current, prior, kind, id } = item()
     detail.replaceChildren(el('h3', '当前配置'))
     if (current?.type === 'openapi') detail.append(el('p', '这里管理部署文件。若已在 Studio 在线发布本连接器，请到「连接器市场」更改凭据、权限和版本，部署文件不会覆盖在线配置。', 'notice'))
-    if (current) summary(detail, current)
+    if (current) {
+      summary(detail, current)
+      if (kind === 'knowledge') addKnowledgeChecks(current, id)
+    }
     else detail.append(el('p', '此资源已从当前配置移除。', 'hint'))
     detail.append(el('p', prior ? '选择「恢复上一版本」核对上次备份中的权限。'
       : '上次备份中没有可恢复的变更。旧版或不匹配的备份仅供手工核对。', 'hint'))
     operation.replaceChildren()
-    if (current) for (const key of ['rotate', 'revoke', 'remove']) {
+    if (current) for (const key of current.scope === 'federated' ? ['remove'] : ['rotate', 'revoke', 'remove']) {
       if (key !== 'revoke' || current.type !== 'staging') option(operation, key, options[key])
     }
     if (prior) option(operation, 'restore', options.restore)

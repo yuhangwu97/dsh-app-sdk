@@ -49,6 +49,12 @@ The deployment starts workers when both listeners are ready and stops them on SI
 <a id="external-knowledge"></a>
 ## Publish an application using external knowledge
 
+In the generated enterprise workspace, run `npm run configure` on the Studio host and open its loopback link. Choose the app and reader in **Enterprise and app**, then select Dify, RAGFlow or Company HTTP RAG in **Knowledge**. Dify and RAGFlow take a service root without the API version suffix. Company HTTP RAG takes the full retrieval endpoint. Only RAGFlow supports restricting the configuration to individual document IDs.
+
+Enter a non-sensitive query that may be sent to the provider. **Test connection** checks a real read-only retrieval response and allows an empty result. **Test retrieval** reports the number of passages and optionally checks a known document ID. **Verify knowledge** also checks a denied reader and citation revalidation. No model is called, and the report shows counts and fixed status messages. On an upstream error, check the HTTPS endpoint, read key and dataset grant. Saving still requires reviewing the app, reader and model route.
+
+To retest a saved source, open **Manage resources** in the same wizard, select the knowledge source and use its check controls. The host reads the current saved credential. After a configuration change, reopen the wizard so the test runs against the updated source.
+
 Use a workspace that includes these source changes. From an installed source checkout, run `npm run build` and `node dist/cli.js init enterprise ./policy-workspace` (`init enterprise` requires [`@yuhangwu97/dsh-app-studio`](studio-package.md) from `0.12.0`). Keep the bundled SDK archive.
 
 Merge this section into the server-only `.studio/sessions.json` in production mode. Use an approved HTTPS service root without the API version suffix. Restrict network egress and keep credentials out of templates, browser requests and version control.

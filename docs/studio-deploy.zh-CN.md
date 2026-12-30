@@ -36,7 +36,7 @@ docker compose --env-file .studio/config.env ps
 
 | 字段 | 配置与核验 |
 | --- | --- |
-| [knowledgeSources](#用已有-dify-或-ragflow-数据集发布制度问答) | 从 Dify 或 RAGFlow 绑定已有数据集。使用应用 ID 和员工 ID 分别限制应用与读者 |
+| [knowledgeSources](#用已有-dify-或-ragflow-数据集发布制度问答) | 从 Dify、RAGFlow 或企业自建 RAG 绑定已有数据集。使用应用 ID 和员工 ID 分别限制应用与读者 |
 | [queue](queue.zh-CN.md) | 配置独立的 `queue.key` 和 `recovery`，每个密钥单独执行一次 `openssl rand -hex 32`。多个消费者共享同一企业的 PostgreSQL 工作流存储，启动后核查[积压与死信](operations.zh-CN.md) |
 | [connectors](connector-market.zh-CN.md) | 仅在服务端填写连接器数组和授权范围，部署后到市场批准使用。PostgreSQL 视图需宿主注入专用只读池 |
 | [vectors](vectors.zh-CN.md) | `{"provider":"local","mode":"hybrid"}` 在本机使用词项哈希。语义模型需指定受信地址、密钥、模型及维度，评估资料出域和独立费用 |
@@ -48,6 +48,10 @@ docker compose --env-file .studio/config.env ps
 
 <a id="external-knowledge"></a>
 ## 用已有 Dify 或 RAGFlow 数据集发布制度问答
+
+在生成的企业工作区运行 `npm run configure`，打开终端显示的本机向导。选择应用和员工后，在「知识库」中选择 Dify、RAGFlow 或企业自建 HTTP RAG。Dify 和 RAGFlow 填 HTTPS 服务根地址，自建 RAG 填完整检索端点。仅 RAGFlow 提供指定文档授权。
+
+输入一条允许发送给知识库的查询。「检测连接」会验证一次真实检索响应，空结果也可以通过。「试检索」展示返回片段数，可选填目标原始文档 ID。「核验知识库」还会检验受限用户拒绝和证据重查。以上步骤均为只读，也不调用模型。保存配置后，可在「管理资源」中复测，向导会从服务端读取已保存的密钥。修改配置后，请重新打开向导再测试。
 
 此功能随当前源码提供。使用包含本次改造的企业项目包，或在已安装依赖的源码目录运行 `npm run build`、`node dist/cli.js init enterprise ./policy-workspace` 生成新项目（0.12.0 起 `init enterprise` 需要安装 [`@yuhangwu97/dsh-app-studio`](studio-package.zh-CN.md)）。保留该项目内的 SDK 压缩包。不要直接用旧工作区的同版本发布包替换。
 

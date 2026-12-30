@@ -68,11 +68,22 @@ function predecessor(current) {
 
 // Never send credentials, the input document, constant parameters, record IDs,
 // user subjects, file names or file content to the browser.
-function describe(kind, row) {
+function describe(kind, row, all) {
   if (!row) return
   if (kind === 'staging') return {
     name: row.alias, type: 'staging', host: new URL(row.baseURL).host,
     auth: row.authHeader ?? 'Bearer', connectors: row.connectors, ...(row.trialWrite && { trialWrite: true }),
+  }
+  if (kind === 'knowledge' && row.scope === 'federated') {
+    const readers = row.sources.map(ref => {
+      const member = all.get(ref)
+      return new Set(member?.readers ?? member?.grants?.map(grant => grant.user) ?? [])
+    })
+    return {
+      name: row.name, type: '组合知识源', scope: 'federated', revision: row.revision, apps: row.apps,
+      users: [...(readers[0] ?? [])].filter(user => readers.every(set => set.has(user))),
+      count: row.sources.length,
+    }
   }
   const users = row.readers ?? row.grants.map(grant => grant.user)
   return {
@@ -99,8 +110,8 @@ function list(current) {
     for (const id of new Set([...active.keys(), ...history.keys()])) {
       const row = active.get(id), prior = history.get(id)
       const changed = prior && JSON.stringify(row) !== JSON.stringify(prior)
-      items.push({ kind, id, current: describe(kind, row),
-        ...(changed && { prior: describe(kind, prior), changedKey: row?.[secretOf(kind)] !== prior[secretOf(kind)] }) })
+      items.push({ kind, id, current: describe(kind, row, active),
+        ...(changed && { prior: describe(kind, prior, history), changedKey: row?.[secretOf(kind)] !== prior[secretOf(kind)] }) })
     }
   }
   const preview = randomBytes(16).toString('hex')
@@ -135,7 +146,7 @@ export function manageResources({ current, action, validate, save }) {
     row = history.resources[collection(kind)]?.find(item => keyOf(kind, item) === id)
     if (!row || JSON.stringify(row) === JSON.stringify(active)) reject()
   } else {
-    if (!active) reject()
+    if (!active || (kind === 'knowledge' && active.scope === 'federated' && cmd.type !== 'remove')) reject()
     if (cmd.type === 'rotate') {
       const key = secretOf(kind)
       if (active[key] === cmd.credential) reject()

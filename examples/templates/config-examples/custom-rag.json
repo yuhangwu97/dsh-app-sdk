@@ -1,0 +1,16 @@
+{
+  "knowledgeSources": [
+    {
+      "ref": "company-returns",
+      "name": "公司退货制度",
+      "revision": 1,
+      "apps": ["policy"],
+      "provider": "custom",
+      "scope": "dataset",
+      "baseURL": "https://knowledge.example.com/internal/retrieve",
+      "datasetId": "returns",
+      "apiKey": "<server-side-read-key>",
+      "readers": ["employee-17"]
+    }
+  ]
+}
