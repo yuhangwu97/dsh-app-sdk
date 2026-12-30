@@ -1,35 +1,37 @@
 # Go SDK & Client
 
-[中文说明](#中文说明) · [In-process example](examples/inprocess/main.go) · [Gateway contract](../../docs/http.md) · [Gateway example](examples/support/main.go)
+[中文说明](#中文说明) · [In-process example](examples/inprocess/main.go) · [Enterprise example](examples/enterprise/main.go) · [Gateway contract](../../docs/http.md) · [Gateway example](examples/support/main.go)
 
 [DSH App SDK](../../README.md) is an open-source framework for enterprise AI agent applications built on DeepSeek Harness. The Go 1.22+ module (`github.com/yuhangwu97/dsh-app-sdk/clients/go`) uses **only the Go standard library (zero external runtime dependencies)** and supports two deployment modes:
 
-1. **In-Process Mode (Zero Node.js required)** — run host-authorized business tools (`NewTool`), native in-process agents (`NewAgent` with `DeepSeekModel`, `OpenAIModel`, or offline `ScriptedModel`), tenant/ACL Markdown knowledge & cited Q&A (`TextKnowledge`, `MarkdownKnowledge`, `AskKnowledge`), durable approval workflows with receipt reconciliation (`NewDurableWorkflow`), and an optional ephemeral loopback DSH subprocess bridge (`StartDSHBridge` / `RunWithDSHBridge`) directly inside your Go service.
+1. **In-Process Mode (Zero Node.js required)** — run host-authorized business tools (`NewTool`), native streaming in-process agents (`NewAgent`, `RunStream`, `RunState`, `AgentMiddleware`, `FailoverModel`), tool-level HITL approval with SoD & cross-run business-key idempotency (`ToolApproval`, `ValidateWriteTools`, `ResumeApproval`), `database/sql` checkpoints (`NewSQLCheckpointStore`), federated/scoped knowledge with metadata (`NewUnifiedKnowledge`, `NewScopedKnowledge`, `TextKnowledge`, `MarkdownKnowledge`, `AskKnowledge`), in-process MCP (`InMemoryMCPServer`, `MCPServerToTools`), field masking & policy fingerprints (`FieldMaskingPolicy`, `PolicyFingerprint`), durable workflows (`NewDurableWorkflow`), and an optional ephemeral loopback DSH subprocess bridge (`StartDSHBridge` / `RunWithDSHBridge`) directly inside your Go service.
 2. **HTTP Gateway Mode** — connect to the Node.js gateway over HTTP (`dshapp.New`) with JSON or SSE progress, local `Workflow` / `Parallel` orchestration, batch `Sync`, and `/healthz`, `/readyz`, `/metrics` probes.
 
-## Install v0.4.0
+## Install v0.5.0
 
-Install the module from the `clients/go/v0.4.0` tag in your Go project.
+Install the module from the `clients/go/v0.5.0` tag in your Go project.
 
 ```sh
-go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.4.0
+go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.5.0
 ```
 
 | Version | Capabilities | Required services | Examples |
 | --- | --- | --- | --- |
 | [v0.1.0](https://github.com/yuhangwu97/dsh-app-sdk/tree/clients/go/v0.1.0/clients/go) | HTTP/SSE client, local workflow orchestration and gateway knowledge sync | Running DSH gateway for remote calls | [Support and publishing examples at the release tag](https://github.com/yuhangwu97/dsh-app-sdk/tree/clients/go/v0.1.0/clients/go/examples) |
 | [v0.4.0](https://github.com/yuhangwu97/dsh-app-sdk/tree/clients/go/v0.4.0/clients/go) | Includes `RunApp`, `AskQuestion`, in-process tools, Agent, knowledge, durable workflows and the optional DSH bridge | Running gateway for HTTP calls. Scripted local agents run offline. Direct model adapters require a model endpoint. The bridge requires a local DSH subprocess. | [Gateway Q&A](examples/ask/main.go), [offline Agent](examples/inprocess/main.go) |
+| [v0.5.0](https://github.com/yuhangwu97/dsh-app-sdk/tree/clients/go/v0.5.0/clients/go) | Adds `RunStream` / `StreamingModel` / `RunState`, `AgentMiddleware` & `NewToolAllowlistMiddleware`, `NewFailoverModel` with circuit breaker, tool-level `ToolApproval` + `ValidateWriteTools` + `ResumeApproval` + cross-run idempotency, `NewSQLCheckpointStore`, `NewUnifiedKnowledge` / `NewScopedKnowledge` + `Passage.Metadata`, `InMemoryMCPServer` / `MCPServerToTools`, and `FieldMaskingPolicy` / `PolicyFingerprint` | Zero external services for offline in-process runs. Direct models require a model endpoint. SQL checkpoints use any `database/sql` driver (PostgreSQL/SQLite). HTTP calls require a running gateway. | [Enterprise in-process](examples/enterprise/main.go), [offline Agent](examples/inprocess/main.go), [Gateway Q&A](examples/ask/main.go) |
 
 To try the unreleased v0.11.0 candidate, use `go mod edit -replace=github.com/yuhangwu97/dsh-app-sdk/clients/go=/path/to/dsh-app-sdk/clients/go` in your Go project, pointing to a local candidate checkout. After importing the client, run `go mod tidy`. Use a gateway built from the same revision.
 
 ## Mode 1: In-Process Agent SDK
 
-Run the self-contained offline example from `clients/go` with no gateway, no Node.js, and no API keys:
+Run the self-contained offline examples from `clients/go` with no gateway, no Node.js, and no API keys:
 
 ```sh
 cd clients/go
 go test -race ./...
 go run ./examples/inprocess
+go run ./examples/enterprise
 ```
 
 ### Tools, Models & In-Process Agent
@@ -77,14 +79,84 @@ agent, err := dshapp.NewAgent(dshapp.AgentConfig{
 res, err := agent.Run(ctx, "How many days left to return order A41?", who)
 ```
 
-### In-Process Knowledge & Cited Q&A
+### Streaming, RunState, Middleware & Failover (`v0.5.0`)
+
+- **Streaming & `RunState` (`agent_stream.go`)**: Call `agent.RunStream(ctx, input, who, onEvent)` to receive synchronous `AgentEvent` callbacks (`AgentEventTurnStart`, `AgentEventTextDelta`, `AgentEventToolStart`, `AgentEventToolFinish`, `AgentEventToolError`, `AgentEventInterrupt`, `AgentEventRunFinish`). Both `OpenAIModel` and `DeepSeekModel` implement `StreamingModel` (`GenerateStream`) with SSE parsing and receipt validation. Attach a thread-safe `RunState` via `NewRunState()` / `ContextWithRunState(ctx, state)` and read it inside middlewares or tools with `RunStateFromContext(ctx)`.
+- **Middleware (`middleware.go`)**: Register `AgentConfig.Middlewares` (`AgentMiddleware{FilterTools, WrapToolCall, WrapModelCall}`) to dynamically narrow visible tools and wrap tool/model calls in onion order. `NewToolAllowlistMiddleware(resolveAllowed)` restricts both model-visible tools and execution, failing closed with `DENIED` on errors.
+- **Model Failover & Circuit Breaker (`failover.go`)**: `NewFailoverModel(candidates, FailoverOptions{AttemptTimeout, CircuitCooldown, FailureThreshold})` implements both `Model` and `StreamingModel`, trying candidates in order with per-attempt timeouts and a thread-safe circuit breaker (streaming failover occurs before the first emitted delta).
+
+```go
+model, err := dshapp.NewFailoverModel([]dshapp.FailoverCandidate{
+    {Provider: "deepseek", ModelName: "deepseek-v4-flash", Model: dshapp.DeepSeekModel{APIKey: dsKey}},
+    {Provider: "openai", ModelName: "gpt-4o-mini", Model: dshapp.OpenAIModel{BaseURL: oaiURL, APIKey: oaiKey, Name: "gpt-4o-mini"}},
+}, dshapp.FailoverOptions{
+    AttemptTimeout:   15 * time.Second,
+    CircuitCooldown:  60 * time.Second,
+    FailureThreshold: 2,
+})
+
+allowlist := dshapp.NewToolAllowlistMiddleware(func(ctx context.Context, who dshapp.Principal) ([]string, bool, error) {
+    return []string{"lookup_order", "issue_refund"}, true, nil
+})
+
+runCtx := dshapp.ContextWithRunState(ctx, dshapp.NewRunState())
+res, err := agent.RunStream(runCtx, "Check order A41", who, func(ev dshapp.AgentEvent) {
+    if ev.Type == dshapp.AgentEventTextDelta {
+        fmt.Print(ev.Delta)
+    }
+})
+```
+
+### Tool HITL Approval, Write Guards & SQL Checkpoints (`v0.5.0`)
+
+- **Tool Approval & Write Guards (`approval.go`)**: Mark state-mutating tools with `ToolSpec.Write = true` and attach `ToolSpec.Approval = &dshapp.ToolApproval{Required, Summary, Reviewer, IdempotencyKey, Reconcile, Write}`. `NewAgent` (and standalone `ValidateWriteTools(tools)`) statically rejects any `Write: true` tool missing `Authorize` or `Approval`. Configure `AgentConfig.ApprovalStore` (and optional `ApprovalScope`) to suspend approval-gated calls with `Status: "pending_approval"` and `PendingApproval`.
+- **Resume, SoD & Cross-Run Business-Key Idempotency**: Call `agent.ResumeApproval(ctx, reviewer, runID, decision)` or `ResumeApprovalStream` with `ApprovalDecision{Action: "approve" | "reject" | "reconcile", Reason}`. Separation of Duties (SoD) blocks `reviewer.User == owner.User` with `DENIED`. Setting `ToolApproval.IdempotencyKey` deduplicates execution across runs by storing the business receipt in `ApprovalStore`; `Action: "reconcile"` queries `ToolApproval.Reconcile(ctx, idempotencyKey)` for uncertain in-flight writes.
+- **SQL Checkpoint Store (`sql_store.go`)**: `NewSQLCheckpointStore(db, opts...)` implements `CheckpointStore` and `TenantScopedCheckpointStore` on top of Go's standard `database/sql` using optimistic revision-checked CAS. Use `SQLCheckpointSchema(table)` for DDL and configure with `WithSQLTable`, `WithSQLDialect(dshapp.SQLDialectPostgres | dshapp.SQLDialectSQLite)`, and `WithSQLTenant`.
+
+```go
+if _, err := db.ExecContext(ctx, dshapp.SQLCheckpointSchema("dsh_checkpoints")); err != nil {
+    return err
+}
+store, err := dshapp.NewSQLCheckpointStore(db,
+    dshapp.WithSQLDialect(dshapp.SQLDialectPostgres),
+    dshapp.WithSQLTenant("shop"),
+)
+// After agent.RunStream returns res.Status == "pending_approval":
+finalRes, err := agent.ResumeApproval(ctx, manager, res.RunID, dshapp.ApprovalDecision{
+    Action: "approve",
+    Reason: "verified receipt",
+})
+```
+
+### In-Process Knowledge, Federated RAG & Cited Q&A
 
 - `NewTextKnowledge` / `NewMarkdownKnowledge`: tenant + reader ACL isolation, optimistic `expectedRevision` concurrency (`REVISION_CONFLICT`), heading-aware Markdown chunking, and Han bigram + Unicode word tokenization.
 - `AskKnowledge`: prompts `Agent` for strict JSON citations, rebuilds citations from host passages, and re-verifies every passage shown to the model via `Reload` / `AssertSources` (TOCTOU protection, including a second recheck after `ValidateAnswer`).
+- **Federated & Scoped Knowledge (`unified_knowledge.go`, `v0.5.0`)**: `NewUnifiedKnowledge(UnifiedKnowledgeOptions{Tenant, Local, Sources, Merge, Rerank, OnSourceError, OnDegraded})` queries local and named remote `KnowledgeMember` sources concurrently, namespaces named citation IDs (`federated:<ref>:<id>`), merges with `"round-robin"` (default) or `"rrf"`, supports fail-closed `Rerank`, and opt-in transient degradation (`OnSourceError: "degrade"`). `NewScopedKnowledge(ScopedKnowledgeConfig{Tenant, ProductID, Scope, Authorize, SearchFn, ReloadFn, AllowPassage})` wraps external vector/RAG backends with fail-closed tenant/product validation, `HistoryRevalidatingKnowledge` bindings, and validated scalar `Passage.Metadata`.
+
+### In-Process MCP Server & Field Masking (`v0.5.0`)
+
+- **In-Process MCP (`mcp.go`)**: `NewInMemoryMCPServer(InMemoryMCPServerOptions{Name, Version, Tools, MaxCalls, MaxOutputBytes, CallTimeout, CheckAccess})` exposes host-authorized `MCPToolDef` tools with bounded schemas, per-request call budgets (`WithMCPRequestState`), per-call timeouts, and JSON-RPC 2.0 `HandleJSONRPC` (`initialize`, `ping`, `tools/list`, `tools/call`) ready to back `/api/mcp`. Bridge all server tools directly into an `Agent` with `MCPServerToTools(server)`.
+- **Field Masking & Policy Fingerprints (`masking.go`)**: `NewFieldMaskingPolicy(rules...)` recursively masks maps and slices without mutating inputs using `MaskRedact`, `MaskKeepTail` (with `KeepTail`), `MaskHash` (`sha256:...`), or `MaskDrop` by field name or dot-separated path. Wrap agent tool outputs automatically with `NewFieldMaskingMiddleware(resolve)`. Compute and constant-time verify canonical SHA-256 policy digests with `PolicyFingerprint(parts...)` and `VerifyPolicyFingerprint(expected, actual)`.
+
+```go
+policy, err := dshapp.NewFieldMaskingPolicy(
+    dshapp.FieldMaskRule{Field: "phone", Action: dshapp.MaskKeepTail, KeepTail: 4},
+    dshapp.FieldMaskRule{Field: "cardNo", Action: dshapp.MaskRedact},
+    dshapp.FieldMaskRule{Field: "internal", Action: dshapp.MaskDrop},
+)
+fp := dshapp.PolicyFingerprint("shop", policy)
+if err := dshapp.VerifyPolicyFingerprint(expectedFP, fp); err != nil {
+    return err
+}
+maskMW := dshapp.NewFieldMaskingMiddleware(func(ctx context.Context, who dshapp.Principal, tool string) (*dshapp.FieldMaskingPolicy, error) {
+    return policy, nil
+})
+```
 
 ### Durable Approval Workflows & Receipt Reconciliation
 
-`NewDurableWorkflow` persists checkpoints via `CheckpointStore` (`NewMemoryCheckpointStore` uses thread-safe CAS), binds checkpoints to a SHA-256 `plan` digest, generates deterministic SHA-256 `IdempotencyKey` values per step, rechecks all historical approvals on `Resume` / `Status` / `Result`, and supports `ReconcileOnError` + `ReadReceipt` via `.Reconcile(...)` for uncertain side effects.
+`NewDurableWorkflow` persists checkpoints via `CheckpointStore` (`NewMemoryCheckpointStore` or `NewSQLCheckpointStore` with CAS), binds checkpoints to a SHA-256 `plan` digest, generates deterministic SHA-256 `IdempotencyKey` values per step, rechecks all historical approvals on `Resume` / `Status` / `Result`, and supports `ReconcileOnError` + `ReadReceipt` via `.Reconcile(...)` for uncertain side effects.
 
 ### Optional Local DSH Subprocess Bridge
 
@@ -294,20 +366,20 @@ text, err := client.Metrics(ctx, os.Getenv("DSH_METRICS_TOKEN"))
 
 [DSH App SDK](../../README.zh-CN.md) 是基于 DeepSeek Harness 的开源企业级 AI Agent 应用开发框架。Go 1.22+ 模块（`github.com/yuhangwu97/dsh-app-sdk/clients/go`）**仅依赖 Go 标准库（零第三方运行时依赖）**，同时支持两种接入模式：
 
-1. **进程内原生模式（零 Node.js 依赖）**：直接在 Go 进程内运行宿主授权业务工具（`NewTool`）、原生工具调用 Agent（`NewAgent`，支持 `DeepSeekModel`、`OpenAIModel` 和离线 `ScriptedModel`）、租户/ACL 隔离的 Markdown 知识库与带引用问答（`TextKnowledge`、`MarkdownKnowledge`、`AskKnowledge`）、持久化审批与回执对账工作流（`NewDurableWorkflow`），以及可选的本机回环 DSH 子进程桥接（`StartDSHBridge` / `RunWithDSHBridge`）。
+1. **进程内原生模式（零 Node.js 依赖）**：直接在 Go 进程内运行宿主授权业务工具（`NewTool`）、原生流式工具调用 Agent（`NewAgent` / `RunStream` / `RunState` / `AgentMiddleware` / `FailoverModel`）、工具级 HITL 审批与跨运行业务键幂等（`ToolApproval` / `ValidateWriteTools` / `ResumeApproval`）、基于 `database/sql` 的检查点存储（`NewSQLCheckpointStore`）、联邦/受限作用域知识检索与元数据（`NewUnifiedKnowledge` / `NewScopedKnowledge` / `TextKnowledge` / `MarkdownKnowledge` / `AskKnowledge`）、进程内 MCP 服务与桥接（`InMemoryMCPServer` / `MCPServerToTools`）、字段脱敏与策略指纹（`FieldMaskingPolicy` / `PolicyFingerprint`）、持久化审批与回执对账工作流（`NewDurableWorkflow`），以及可选的本机回环 DSH 子进程桥接（`StartDSHBridge` / `RunWithDSHBridge`）。
 2. **HTTP 网关模式**：通过 `dshapp.New` 调用 Node.js 网关（支持 JSON / SSE 进度、`Workflow` / `Parallel` 编排、批量 `Sync` 同步及 `/healthz`、`/readyz`、`/metrics` 运维接口）。
 
-在 Go 项目中安装模块，对应仓库标签 `clients/go/v0.4.0`。
+在 Go 项目中安装模块，对应仓库标签 `clients/go/v0.5.0`。
 
 ```sh
-go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.4.0
+go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.5.0
 ```
 
 体验未发布的 v0.11.0 候选时，在 Go 项目中用 `go mod edit -replace` 将模块指向本地候选源码的 `clients/go`，导入客户端后执行 `go mod tidy`。网关使用同一提交构建。
 
 ### 模式一：进程内原生 Agent SDK
 
-进程内工具、Agent、本地知识库、持久化工作流和可选 DSH 桥接适用于 `v0.4.0` 源码。离线脚本模型无需外部服务，直连模型需配置模型端点，桥接需本地 DSH 子进程。
+进程内工具、流式 Agent、中间件、故障转移、工具级审批、SQL 检查点、联邦知识库、进程内 MCP、字段脱敏、持久化工作流和可选 DSH 桥接均适用于 `v0.5.0` 源码。离线脚本模型无需外部服务，直连模型需配置模型端点，SQL 检查点可接入任意 `database/sql` 驱动，桥接需本地 DSH 子进程。
 
 在 `clients/go` 目录下无需启动网关或配置密钥即可直接运行离线示例：
 
@@ -315,6 +387,7 @@ go get github.com/yuhangwu97/dsh-app-sdk/clients/go@v0.4.0
 cd clients/go
 go test -race ./...
 go run ./examples/inprocess
+go run ./examples/enterprise
 ```
 
 - **身份与业务工具（`runtime.go`、`tool.go`）**：`Principal{Tenant, User}` 与 `ValidatePrincipal`（空值或纯空白返回 `DENIED`）；`NewTool` 对参数做有界 JSON Schema 严格校验，在 `Execute` 前后双重触发 `CheckAccess`（防 TOCTOU 撤权），限制输出上限 64 KB，并彻底屏蔽内部敏感错误泄漏。
@@ -322,9 +395,16 @@ go run ./examples/inprocess
 - **模型完成原因**。旧网关完全省略完成原因字段时沿用原有逻辑。内置模型遇到截断、过滤、拒答、显式空值或未知的完成原因时返回 `INVALID_OUTPUT`，本轮文本与工具调用均被丢弃。Go 的 `ModelResponse` 字段不变。
 - **直连模型回执（当前源码）**。在 `DeepSeekModel` 或 `OpenAIModel` 设置 `StrictReceipts: true`，每轮采纳文本或执行工具前核验回执。缺少 `usage` 返回 `MISSING_RECEIPT`。模型 ID 缺失或不符、计数无效、总量矛盾或输出超限返回 `INVALID_OUTPUT`。默认按请求模型名精确匹配。若供应商返回版本别名，可用 `ResponseModels: dshapp.AllowedResponseModels("approved-model-v2")` 指定完整允许列表，设置后始终核验 ID。
 - **用量汇总**。默认兼容省略模型 ID 或用量的旧端点。任一轮缺少有效用量时，`AgentResult.Usage` 为 `nil`。仅缺缓存读取数时，`CacheReadTokens` 为 `nil`。Messages 输入计入缓存读取和创建，Chat Completions 的输入已含缓存命中，DeepSeek 命中数不重复累加。
+- **流式执行与运行态（`agent_stream.go`，`v0.5.0`）**：`agent.RunStream` 同步推送 `AgentEvent`（`turn.start`、`text.delta`、`tool.start`、`tool.finish`、`tool.error`、`interrupt`、`run.finish`）；`OpenAIModel` 与 `DeepSeekModel` 均实现 `StreamingModel`（`GenerateStream`）；`NewRunState` / `ContextWithRunState` / `RunStateFromContext` 提供线程安全的单次运行键值状态。
+- **中间件与工具白名单（`middleware.go`，`v0.5.0`）**：通过 `AgentConfig.Middlewares` 注册 `AgentMiddleware`（`FilterTools`、`WrapToolCall`、`WrapModelCall`）；`NewToolAllowlistMiddleware` 同时限制模型可见工具与实际调用，异常时默认失败关闭（`DENIED`）。
+- **多模型故障转移与熔断（`failover.go`，`v0.5.0`）**：`NewFailoverModel` 同时实现 `Model` 与 `StreamingModel`，按顺序尝试候选模型，支持单次超时（`AttemptTimeout`）与线程安全熔断器（`CircuitCooldown`、`FailureThreshold`），流式模式下在输出首个文本分片前自动切换。
+- **工具级审批、写操作护栏与跨运行幂等（`approval.go`，`v0.5.0`）**：写工具标记 `ToolSpec.Write = true` 并配置 `ToolApproval`（`Required`、`Summary`、`Reviewer`、`IdempotencyKey`、`Reconcile`）；`NewAgent` 与 `ValidateWriteTools` 静态拒绝未设防写工具；`ResumeApproval` / `ResumeApprovalStream` 校验审批人职责分离（SoD，禁止自审）、支持 `approve` / `reject` / `reconcile`，并按业务键实现跨运行幂等去重。
+- **SQL 检查点存储（`sql_store.go`，`v0.5.0`）**：`NewSQLCheckpointStore` 基于标准库 `database/sql` 实现乐观版本 CAS 的 `CheckpointStore` / `TenantScopedCheckpointStore`，提供 `SQLCheckpointSchema`、`WithSQLTable`、`WithSQLDialect`（`SQLDialectPostgres` / `SQLDialectSQLite`）与 `WithSQLTenant`。
+- **知识库、联邦检索与引用问答（`knowledge.go`、`unified_knowledge.go`）**：`TextKnowledge` / `MarkdownKnowledge`（租户与读者 ACL 隔离、`expectedRevision` 乐观并发、中文双字 bigram + 词项分词）；`AskKnowledge` 严格校验 JSON 引用并复核上下文段落；`v0.5.0` 新增 `NewUnifiedKnowledge`（并发联邦检索、`round-robin` / `rrf` 归并、失败关闭重排、可选 `degrade` 降级）与 `NewScopedKnowledge`（租户/产品作用域绑定、`HistoryRevalidatingKnowledge` 及标量 `Passage.Metadata` 校验）。
+- **进程内 MCP 服务与工具桥接（`mcp.go`，`v0.5.0`）**：`NewInMemoryMCPServer` 提供零依赖进程内 MCP 服务（Schema 校验、宿主授权、单请求调用配额 `WithMCPRequestState`、输出上限、超时与 `/api/mcp` 可直接使用的 JSON-RPC 2.0 `HandleJSONRPC`），可通过 `MCPServerToTools` 无缝桥接为 `Agent` 工具。
+- **字段脱敏与策略指纹（`masking.go`，`v0.5.0`）**：`NewFieldMaskingPolicy` 支持按字段名或点分路径递归脱敏（`MaskRedact`、`MaskKeepTail`、`MaskHash`、`MaskDrop`），`NewFieldMaskingMiddleware` 自动拦截并脱敏工具输出；`PolicyFingerprint` / `VerifyPolicyFingerprint` 提供规范化 SHA-256 策略摘要与常量时间比对。
 - **可选本机 DSH 子进程桥接（`dsh_bridge.go`）**：`StartDSHBridge` / `RunWithDSHBridge` 启动临时 `127.0.0.1:0` 回环服务与随机单次令牌，`/invoke` 直接回调 Go 进程内 `Tool.Invoke`，模型代理将真实 API Key 严格保留在 Go 宿主内，与 TypeScript 保持一致的宿主-子进程隔离契约。
-- **知识库与引用问答（`knowledge.go`）**：`TextKnowledge` / `MarkdownKnowledge`（租户与读者 ACL 隔离、`expectedRevision` 乐观并发、中文双字 bigram + 词项分词）；`AskKnowledge` 严格校验 JSON 引用并在返回前（及 `ValidateAnswer` 之后）通过 `Reload` / `AssertSources` 复核所有上下文段落。
-- **持久化审批与回执对账（`durable.go`）**：`CheckpointStore` + 线程安全 CAS `MemoryCheckpointStore`、`NewDurableWorkflow`（`.Step` / `.Approval` / `.Start` / `.Review` / `.Resume` / `.Retry` / `.Reconcile` / `.Status` / `.Result`），支持 SHA-256 `plan` 摘要、确定性 `IdempotencyKey`、恢复时复核历史审批决策，以及 `ReconcileOnError` + `ReadReceipt` 对账。
+- **持久化审批与回执对账（`durable.go`）**：`CheckpointStore` + `MemoryCheckpointStore` / `SQLCheckpointStore`、`NewDurableWorkflow`（`.Step` / `.Approval` / `.Start` / `.Review` / `.Resume` / `.Retry` / `.Reconcile` / `.Status` / `.Result`），支持 SHA-256 `plan` 摘要、确定性 `IdempotencyKey`、恢复时复核历史审批决策，以及 `ReconcileOnError` + `ReadReceipt` 对账。
 
 ### 模式二：HTTP 网关客户端
 
