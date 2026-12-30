@@ -113,6 +113,7 @@ test('Studio checks every member grant before an authorized source can receive a
     { ...common, ref: 'all', scope: 'federated', sources: ['region-a', 'region-b'] },
   ])
   const group = registry.resolve('alpha', 'assistant', 'all').knowledge
+  assert.equal(group.revalidateHistory, true)
   await assert.rejects(group.search('policy', { ...who, user: 'only-a' }), { code: 'DENIED' })
   assert.equal(fetch.mock.callCount(), 0)
   const hits = await group.search('policy', who)

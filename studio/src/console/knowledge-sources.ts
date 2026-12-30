@@ -89,6 +89,7 @@ export function parseStudioKnowledgeSettings(tenant: string, input: unknown): Kn
       tenant, sources: members.map(({ ref, knowledge }) => ({ ref, knowledge })),
     })
     const knowledge: Knowledge = {
+      ...combined,
       bindingId,
       async search(query, who, limit) {
         // Reject a disallowed group before sending the query to any connector.
