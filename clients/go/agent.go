@@ -63,6 +63,8 @@ type ModelResponse struct {
 	Text      string          `json:"text,omitempty"`
 	ToolCalls []ModelToolCall `json:"toolCalls,omitempty"`
 	Usage     *Usage          `json:"usage,omitempty"`
+	Provider  string          `json:"provider,omitempty"`
+	ModelName string          `json:"modelName,omitempty"`
 }
 
 // Model generates assistant text or tool calls for an in-process Agent.
@@ -159,14 +161,10 @@ func (m DeepSeekModel) validateModel() error {
 	return err
 }
 
-// Generate calls the DeepSeek Anthropic-compatible Messages API.
-func (m DeepSeekModel) Generate(ctx context.Context, req ModelRequest) (ModelResponse, error) {
-	if err := checkContextAborted(ctx); err != nil {
-		return ModelResponse{}, err
-	}
+func (m DeepSeekModel) buildPayload(req ModelRequest, stream bool) (string, string, int, map[string]string, map[string]any, error) {
 	endpoint, modelName, maxTokens, _, err := m.resolvedEndpoint()
 	if err != nil {
-		return ModelResponse{}, err
+		return "", "", 0, nil, nil, err
 	}
 	if req.MaxTokens > 0 {
 		maxTokens = req.MaxTokens
@@ -223,6 +221,9 @@ func (m DeepSeekModel) Generate(ctx context.Context, req ModelRequest) (ModelRes
 		"max_tokens": maxTokens,
 		"messages":   messages,
 	}
+	if stream {
+		payload["stream"] = true
+	}
 	if req.System != "" {
 		payload["system"] = req.System
 	}
@@ -246,13 +247,33 @@ func (m DeepSeekModel) Generate(ctx context.Context, req ModelRequest) (ModelRes
 	if nonempty(m.APIKey) {
 		headers["x-api-key"] = m.APIKey
 	}
+	return endpoint, modelName, maxTokens, headers, payload, nil
+}
+
+// Generate calls the DeepSeek Anthropic-compatible Messages API.
+func (m DeepSeekModel) Generate(ctx context.Context, req ModelRequest) (ModelResponse, error) {
+	if err := checkContextAborted(ctx); err != nil {
+		return ModelResponse{}, err
+	}
+	endpoint, modelName, maxTokens, headers, payload, err := m.buildPayload(req, false)
+	if err != nil {
+		return ModelResponse{}, err
+	}
 
 	policy := receiptPolicy{m.ResponseModels.expected(modelName, m.StrictReceipts), m.StrictReceipts, maxTokens}
 	body, err := doModelJSONPost(ctx, m.HTTPClient, endpoint, headers, payload)
 	if err != nil {
 		return ModelResponse{}, err
 	}
-	return parseAnthropicResponse(body, policy)
+	resp, err := parseAnthropicResponse(body, policy)
+	if err != nil {
+		return ModelResponse{}, err
+	}
+	resp.Provider = "deepseek"
+	if resp.ModelName == "" {
+		resp.ModelName = modelName
+	}
+	return resp, nil
 }
 
 // OpenAIModel calls an OpenAI-compatible /chat/completions endpoint directly from Go.
@@ -320,14 +341,10 @@ func (m OpenAIModel) validateModel() error {
 	return err
 }
 
-// Generate calls the OpenAI-compatible Chat Completions API.
-func (m OpenAIModel) Generate(ctx context.Context, req ModelRequest) (ModelResponse, error) {
-	if err := checkContextAborted(ctx); err != nil {
-		return ModelResponse{}, err
-	}
+func (m OpenAIModel) buildPayload(req ModelRequest, stream bool) (string, string, int, map[string]string, map[string]any, error) {
 	endpoint, modelName, _, maxTokens, err := m.resolvedEndpoint()
 	if err != nil {
-		return ModelResponse{}, err
+		return "", "", 0, nil, nil, err
 	}
 	if req.MaxTokens > 0 {
 		maxTokens = req.MaxTokens
@@ -365,7 +382,7 @@ func (m OpenAIModel) Generate(ctx context.Context, req ModelRequest) (ModelRespo
 					}
 					argBytes, err := json.Marshal(args)
 					if err != nil {
-						return ModelResponse{}, &AppError{Code: ErrInvalidInput, Detail: "marshal tool args"}
+						return "", "", 0, nil, nil, &AppError{Code: ErrInvalidInput, Detail: "marshal tool args"}
 					}
 					tcs[i] = map[string]any{
 						"id":   tc.ID,
@@ -393,6 +410,10 @@ func (m OpenAIModel) Generate(ctx context.Context, req ModelRequest) (ModelRespo
 		"max_tokens": maxTokens,
 		"messages":   messages,
 	}
+	if stream {
+		payload["stream"] = true
+		payload["stream_options"] = map[string]any{"include_usage": true}
+	}
 	if len(req.Tools) > 0 {
 		tools := make([]map[string]any, len(req.Tools))
 		for i, t := range req.Tools {
@@ -415,13 +436,33 @@ func (m OpenAIModel) Generate(ctx context.Context, req ModelRequest) (ModelRespo
 	if nonempty(m.APIKey) {
 		headers["Authorization"] = "Bearer " + m.APIKey
 	}
+	return endpoint, modelName, maxTokens, headers, payload, nil
+}
+
+// Generate calls the OpenAI-compatible Chat Completions API.
+func (m OpenAIModel) Generate(ctx context.Context, req ModelRequest) (ModelResponse, error) {
+	if err := checkContextAborted(ctx); err != nil {
+		return ModelResponse{}, err
+	}
+	endpoint, modelName, maxTokens, headers, payload, err := m.buildPayload(req, false)
+	if err != nil {
+		return ModelResponse{}, err
+	}
 
 	policy := receiptPolicy{m.ResponseModels.expected(modelName, m.StrictReceipts), m.StrictReceipts, maxTokens}
 	body, err := doModelJSONPost(ctx, m.HTTPClient, endpoint, headers, payload)
 	if err != nil {
 		return ModelResponse{}, err
 	}
-	return parseOpenAIResponse(body, policy)
+	resp, err := parseOpenAIResponse(body, policy)
+	if err != nil {
+		return ModelResponse{}, err
+	}
+	resp.Provider = "openai"
+	if resp.ModelName == "" {
+		resp.ModelName = modelName
+	}
+	return resp, nil
 }
 
 func validateModelBaseURL(raw string) (*url.URL, error) {
@@ -433,7 +474,7 @@ func validateModelBaseURL(raw string) (*url.URL, error) {
 	return u, nil
 }
 
-func doModelJSONPost(ctx context.Context, customClient *http.Client, endpoint string, headers map[string]string, payload any) ([]byte, error) {
+func doModelPost(ctx context.Context, customClient *http.Client, endpoint string, headers map[string]string, payload any) (*http.Response, error) {
 	data, err := json.Marshal(payload)
 	if err != nil {
 		return nil, &AppError{Code: ErrInvalidInput, Detail: "model request encoding"}
@@ -461,17 +502,22 @@ func doModelJSONPost(ctx context.Context, customClient *http.Client, endpoint st
 		}
 		return nil, &AppError{Code: ErrModelUnavailable}
 	}
-	defer res.Body.Close()
-
 	if res.StatusCode >= 300 && res.StatusCode < 400 {
+		res.Body.Close()
 		return nil, &AppError{Code: ErrModelUnavailable, Detail: "redirect refused"}
 	}
 	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
 		return nil, &AppError{Code: ErrModelUnavailable, Detail: fmt.Sprintf("HTTP %d", res.StatusCode)}
 	}
 	if res.ContentLength > maxResponse {
+		res.Body.Close()
 		return nil, &AppError{Code: ErrInvalidOutput, Detail: "model response too large"}
 	}
+	return res, nil
+}
+
+func readBoundedModelBody(ctx context.Context, res *http.Response) ([]byte, error) {
 	limited := &io.LimitedReader{R: res.Body, N: maxResponse + 1}
 	body, err := io.ReadAll(limited)
 	if err != nil {
@@ -484,6 +530,15 @@ func doModelJSONPost(ctx context.Context, customClient *http.Client, endpoint st
 		return nil, &AppError{Code: ErrInvalidOutput, Detail: "model response invalid"}
 	}
 	return body, nil
+}
+
+func doModelJSONPost(ctx context.Context, customClient *http.Client, endpoint string, headers map[string]string, payload any) ([]byte, error) {
+	res, err := doModelPost(ctx, customClient, endpoint, headers, payload)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	return readBoundedModelBody(ctx, res)
 }
 
 // Some existing gateways omit this field entirely. Preserve those wire contracts,
@@ -711,10 +766,13 @@ func parseAnthropicResponse(body []byte, policy receiptPolicy) (ModelResponse, e
 	if err != nil {
 		return ModelResponse{}, err
 	}
+	var respModel string
+	_ = json.Unmarshal(fields["model"], &respModel)
 	return ModelResponse{
 		Text:      strings.Join(textParts, ""),
 		ToolCalls: calls,
 		Usage:     usage,
+		ModelName: respModel,
 	}, nil
 }
 
@@ -776,10 +834,13 @@ func parseOpenAIResponse(body []byte, policy receiptPolicy) (ModelResponse, erro
 	if err != nil {
 		return ModelResponse{}, err
 	}
+	var respModel string
+	_ = json.Unmarshal(fields["model"], &respModel)
 	return ModelResponse{
 		Text:      text,
 		ToolCalls: calls,
 		Usage:     usage,
+		ModelName: respModel,
 	}, nil
 }
 
@@ -913,19 +974,28 @@ type AgentConfig struct {
 	MaxTokens     int
 	Timeout       time.Duration
 	CheckAccess   CheckAccessFunc
+	Middlewares   []AgentMiddleware
+	ApprovalStore CheckpointStore
+	ApprovalScope string
 }
 
 // AgentResult holds the verified outcome of one in-process Agent run.
 type AgentResult struct {
-	Text          string   `json:"text"`
-	Receipts      []string `json:"receipts"`
-	ExecutedTools []string `json:"executedTools"`
-	ModelCalls    int      `json:"modelCalls"`
-	Usage         *Usage   `json:"usage"`
+	Text            string               `json:"text"`
+	Receipts        []string             `json:"receipts"`
+	ExecutedTools   []string             `json:"executedTools"`
+	ModelCalls      int                  `json:"modelCalls"`
+	Usage           *Usage               `json:"usage"`
+	Provider        string               `json:"provider,omitempty"`
+	ModelName       string               `json:"modelName,omitempty"`
+	Status          string               `json:"status,omitempty"`
+	RunID           string               `json:"runId,omitempty"`
+	PendingApproval *PendingToolApproval `json:"pendingApproval,omitempty"`
 }
 
 // Agent runs a native in-process tool-calling loop with host-side authorization,
-// TOCTOU access checks, skill instructions, and required receipt enforcement.
+// TOCTOU access checks, skill instructions, middlewares, HITL approvals, and
+// required receipt enforcement.
 type Agent struct {
 	tools         []*Tool
 	toolsByName   map[string]*Tool
@@ -936,6 +1006,9 @@ type Agent struct {
 	maxTokens     int
 	timeout       time.Duration
 	checkAccess   CheckAccessFunc
+	middlewares   []AgentMiddleware
+	approvalStore CheckpointStore
+	approvalScope string
 }
 
 // NewAgent validates AgentConfig and constructs a reusable, concurrency-safe Agent.
@@ -979,6 +1052,9 @@ func NewAgent(cfg AgentConfig) (*Agent, error) {
 		toolsByName[t.name] = t
 		toolsCopy = append(toolsCopy, t)
 	}
+	if err := ValidateWriteTools(toolsCopy); err != nil {
+		return nil, err
+	}
 
 	reqCopy := make([]string, 0, len(cfg.RequiredTools))
 	seenReq := make(map[string]bool, len(cfg.RequiredTools))
@@ -990,6 +1066,13 @@ func NewAgent(cfg AgentConfig) (*Agent, error) {
 			seenReq[name] = true
 			reqCopy = append(reqCopy, name)
 		}
+	}
+
+	approvalScope := cfg.ApprovalScope
+	if approvalScope == "" {
+		approvalScope = defaultApprovalScope
+	} else if !validDurableID(approvalScope) {
+		return nil, &AppError{Code: ErrInvalidInput, Detail: "invalid approval scope"}
 	}
 
 	systemPrompt, err := buildSkillInstructions(cfg.Skills)
@@ -1007,6 +1090,9 @@ func NewAgent(cfg AgentConfig) (*Agent, error) {
 		maxTokens:     cfg.MaxTokens,
 		timeout:       timeout,
 		checkAccess:   cfg.CheckAccess,
+		middlewares:   slices.Clone(cfg.Middlewares),
+		approvalStore: cfg.ApprovalStore,
+		approvalScope: approvalScope,
 	}, nil
 }
 
@@ -1034,6 +1120,12 @@ func buildSkillInstructions(skills []Skill) (string, error) {
 
 // Run executes the in-process tool-calling loop for input under principal.
 func (a *Agent) Run(ctx context.Context, input string, principal Principal) (AgentResult, error) {
+	return a.RunStream(ctx, input, principal, nil)
+}
+
+// RunStream executes the in-process tool-calling loop for input under principal,
+// invoking onEvent synchronously for lifecycle, streaming text, tool, and interrupt events.
+func (a *Agent) RunStream(ctx context.Context, input string, principal Principal, onEvent func(AgentEvent)) (AgentResult, error) {
 	if a == nil {
 		return AgentResult{}, &AppError{Code: ErrInvalidInput, Detail: "nil agent"}
 	}
@@ -1048,27 +1140,234 @@ func (a *Agent) Run(ctx context.Context, input string, principal Principal) (Age
 		return AgentResult{}, &AppError{Code: ErrInvalidInput}
 	}
 
+	runID, err := generateRunID()
+	if err != nil {
+		return AgentResult{}, err
+	}
+
 	runCtx, cancel := context.WithTimeout(ctx, a.timeout)
 	defer cancel()
-
-	toolDefs := make([]ModelToolDef, len(a.tools))
-	for i, t := range a.tools {
-		toolDefs[i] = ModelToolDef{
-			Name:        t.Name(),
-			Description: t.Description(),
-			Parameters:  t.Parameters(),
-		}
+	if RunStateFromContext(runCtx) == nil {
+		runCtx = ContextWithRunState(runCtx, NewRunState())
 	}
 
 	messages := []ModelMessage{
 		{Role: "user", Content: input},
 	}
-
-	receipts := []string{}
-	executedTools := []string{}
-	modelCalls := 0
 	var usageAgg usageAccumulator
+	return a.runLoop(runCtx, runID, who, messages, []string{}, []string{}, 0, &usageAgg, time.Now(), onEvent)
+}
+
+func (a *Agent) applyFilterTools(ctx context.Context, who Principal) (map[string]*Tool, error) {
+	visible := slices.Clone(a.tools)
+	for _, mw := range a.middlewares {
+		if mw.FilterTools == nil {
+			continue
+		}
+		filtered, err := mw.FilterTools(ctx, who, visible)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, &AppError{Code: ErrAborted}
+			}
+			if appErr, ok := AsAppError(err); ok {
+				return nil, appErr
+			}
+			return nil, &AppError{Code: ErrDenied}
+		}
+		visible = filtered
+	}
+	allowedMap := make(map[string]*Tool, len(visible))
+	for _, t := range visible {
+		if t == nil || a.toolsByName[t.name] != t {
+			return nil, &AppError{Code: ErrDenied}
+		}
+		allowedMap[t.name] = t
+	}
+	return allowedMap, nil
+}
+
+func (a *Agent) orderedToolDefs(allowedMap map[string]*Tool) []ModelToolDef {
+	defs := make([]ModelToolDef, 0, len(allowedMap))
+	for _, t := range a.tools {
+		if _, ok := allowedMap[t.name]; ok {
+			defs = append(defs, ModelToolDef{
+				Name:        t.Name(),
+				Description: t.Description(),
+				Parameters:  t.Parameters(),
+			})
+		}
+	}
+	return defs
+}
+
+func (a *Agent) invokeModelWithMiddleware(ctx context.Context, turn int, req ModelRequest, onEvent func(AgentEvent)) (ModelResponse, error) {
+	base := func(c context.Context, r ModelRequest) (ModelResponse, error) {
+		if onEvent != nil {
+			if sm, ok := a.model.(StreamingModel); ok {
+				return sm.GenerateStream(c, r, func(delta string) {
+					if delta != "" {
+						onEvent(AgentEvent{
+							Type:  AgentEventTextDelta,
+							Turn:  turn,
+							Delta: delta,
+						})
+					}
+				})
+			}
+		}
+		return a.model.Generate(c, r)
+	}
+	next := base
+	for i := len(a.middlewares) - 1; i >= 0; i-- {
+		mw := a.middlewares[i]
+		if mw.WrapModelCall != nil {
+			curNext := next
+			wrap := mw.WrapModelCall
+			next = func(c context.Context, r ModelRequest) (ModelResponse, error) {
+				return wrap(c, r, curNext)
+			}
+		}
+	}
+	return next(ctx, req)
+}
+
+func (a *Agent) invokeToolWithMiddleware(
+	ctx context.Context,
+	turn int,
+	callID string,
+	tool *Tool,
+	toolCtx ToolContext,
+	args map[string]any,
+	onEvent func(AgentEvent),
+) (string, error) {
+	start := time.Now()
+	if onEvent != nil {
+		onEvent(AgentEvent{
+			Type:     AgentEventToolStart,
+			Turn:     turn,
+			ToolName: tool.Name(),
+		})
+	}
+
+	var innerOut string
+	var innerCalled bool
+	base := func(c context.Context, info ToolCallInfo) (any, error) {
+		out, err := tool.Invoke(c, ToolContext{
+			Principal:      info.Principal,
+			CheckAccess:    toolCtx.CheckAccess,
+			IdempotencyKey: toolCtx.IdempotencyKey,
+		}, info.Args)
+		if err != nil {
+			return nil, err
+		}
+		innerCalled = true
+		innerOut = out
+		return out, nil
+	}
+
+	next := base
+	for i := len(a.middlewares) - 1; i >= 0; i-- {
+		mw := a.middlewares[i]
+		if mw.WrapToolCall != nil {
+			curNext := next
+			wrap := mw.WrapToolCall
+			next = func(c context.Context, info ToolCallInfo) (any, error) {
+				return wrap(c, info, curNext)
+			}
+		}
+	}
+
+	res, err := next(ctx, ToolCallInfo{
+		Turn:      turn,
+		CallID:    callID,
+		Tool:      tool,
+		Principal: toolCtx.Principal,
+		Args:      cloneMap(args),
+	})
+	durMs := time.Since(start).Milliseconds()
+	if err != nil {
+		errCode := ErrToolFailed
+		if ctx.Err() != nil {
+			errCode = ErrAborted
+			err = &AppError{Code: ErrAborted}
+		} else if appErr, ok := AsAppError(err); ok {
+			errCode = appErr.Code
+		} else {
+			err = &AppError{Code: ErrToolFailed, Detail: tool.Name()}
+		}
+		if onEvent != nil {
+			onEvent(AgentEvent{
+				Type:       AgentEventToolError,
+				Turn:       turn,
+				ToolName:   tool.Name(),
+				DurationMs: durMs,
+				ErrorCode:  errCode,
+			})
+		}
+		return "", err
+	}
+
+	var outStr string
+	if s, ok := res.(string); ok && innerCalled && s == innerOut {
+		outStr = s
+	} else if s, ok := res.(string); ok && json.Valid([]byte(s)) {
+		validated, verr := validateStoredToolOutput(tool, s)
+		if verr != nil {
+			if onEvent != nil {
+				onEvent(AgentEvent{
+					Type:       AgentEventToolError,
+					Turn:       turn,
+					ToolName:   tool.Name(),
+					DurationMs: durMs,
+					ErrorCode:  ErrInvalidOutput,
+				})
+			}
+			return "", verr
+		}
+		outStr = validated
+	} else {
+		marshaled, merr := tool.validateAndMarshalOutput(res)
+		if merr != nil {
+			if onEvent != nil {
+				onEvent(AgentEvent{
+					Type:       AgentEventToolError,
+					Turn:       turn,
+					ToolName:   tool.Name(),
+					DurationMs: durMs,
+					ErrorCode:  ErrInvalidOutput,
+				})
+			}
+			return "", merr
+		}
+		outStr = marshaled
+	}
+
+	if onEvent != nil {
+		onEvent(AgentEvent{
+			Type:       AgentEventToolFinish,
+			Turn:       turn,
+			ToolName:   tool.Name(),
+			DurationMs: durMs,
+		})
+	}
+	return outStr, nil
+}
+
+func (a *Agent) runLoop(
+	runCtx context.Context,
+	runID string,
+	who Principal,
+	messages []ModelMessage,
+	receipts []string,
+	executedTools []string,
+	modelCalls int,
+	usageAgg *usageAccumulator,
+	runStart time.Time,
+	onEvent func(AgentEvent),
+) (AgentResult, error) {
 	var finalText string
+	var lastProvider string
+	var lastModelName string
 
 	for {
 		if err := runCheckAccess(runCtx, a.checkAccess); err != nil {
@@ -1079,13 +1378,26 @@ func (a *Agent) Run(ctx context.Context, input string, principal Principal) (Age
 			return AgentResult{}, &AppError{Code: ErrModelLimit}
 		}
 
+		allowedMap, err := a.applyFilterTools(runCtx, who)
+		if err != nil {
+			return AgentResult{}, err
+		}
+		toolDefs := a.orderedToolDefs(allowedMap)
+
+		if onEvent != nil {
+			onEvent(AgentEvent{
+				Type: AgentEventTurnStart,
+				Turn: modelCalls,
+			})
+		}
+
 		req := ModelRequest{
 			System:    a.systemPrompt,
 			Messages:  slices.Clone(messages),
 			Tools:     toolDefs,
 			MaxTokens: a.maxTokens,
 		}
-		resp, err := a.model.Generate(runCtx, req)
+		resp, err := a.invokeModelWithMiddleware(runCtx, modelCalls, req, onEvent)
 		if aborted := checkContextAborted(runCtx); aborted != nil {
 			return AgentResult{}, aborted
 		}
@@ -1094,6 +1406,12 @@ func (a *Agent) Run(ctx context.Context, input string, principal Principal) (Age
 				return AgentResult{}, appErr
 			}
 			return AgentResult{}, &AppError{Code: ErrModelUnavailable}
+		}
+		if resp.Provider != "" {
+			lastProvider = resp.Provider
+		}
+		if resp.ModelName != "" {
+			lastModelName = resp.ModelName
 		}
 		if err := usageAgg.add(resp.Usage); err != nil {
 			return AgentResult{}, err
@@ -1117,8 +1435,16 @@ func (a *Agent) Run(ctx context.Context, input string, principal Principal) (Age
 			if err := checkContextAborted(runCtx); err != nil {
 				return AgentResult{}, err
 			}
-			tool, allowed := a.toolsByName[tc.Name]
+			tool, allowed := allowedMap[tc.Name]
 			if !allowed {
+				if onEvent != nil {
+					onEvent(AgentEvent{
+						Type:      AgentEventToolError,
+						Turn:      modelCalls,
+						ToolName:  tc.Name,
+						ErrorCode: ErrDenied,
+					})
+				}
 				return AgentResult{}, &AppError{Code: ErrDenied, Detail: tc.Name}
 			}
 			if err := runCheckAccess(runCtx, a.checkAccess); err != nil {
@@ -1128,10 +1454,35 @@ func (a *Agent) Run(ctx context.Context, input string, principal Principal) (Age
 			if callID == "" {
 				callID = fmt.Sprintf("call_%d_%d", modelCalls, i)
 			}
-			out, err := tool.Invoke(runCtx, ToolContext{
-				Principal:   who,
-				CheckAccess: a.checkAccess,
-			}, tc.Args)
+
+			var idemKey string
+			if tool.approval != nil {
+				validatedArgs, err := a.authorizeToolForApproval(runCtx, who, tool, tc.Args)
+				if err != nil {
+					return AgentResult{}, err
+				}
+				needApproval, err := isToolApprovalRequired(runCtx, who, tool, validatedArgs)
+				if err != nil {
+					return AgentResult{}, err
+				}
+				if needApproval {
+					return a.suspendForApproval(
+						runCtx, runID, who, modelCalls, messages,
+						tool, callID, validatedArgs, resp.ToolCalls[i+1:],
+						receipts, executedTools, modelCalls, usageAgg.finalize(), onEvent,
+					)
+				}
+				idemKey, _, err = deriveApprovalKeys(who.Tenant, a.approvalScope, runID, tool.Name(), callID, tool.approval, who, validatedArgs)
+				if err != nil {
+					return AgentResult{}, err
+				}
+			}
+
+			out, err := a.invokeToolWithMiddleware(runCtx, modelCalls, callID, tool, ToolContext{
+				Principal:      who,
+				CheckAccess:    a.checkAccess,
+				IdempotencyKey: idemKey,
+			}, tc.Args, onEvent)
 			if err != nil {
 				return AgentResult{}, err
 			}
@@ -1156,12 +1507,28 @@ func (a *Agent) Run(ctx context.Context, input string, principal Principal) (Age
 		return AgentResult{}, err
 	}
 
+	finalUsage := usageAgg.finalize()
+	if onEvent != nil {
+		onEvent(AgentEvent{
+			Type:          AgentEventRunFinish,
+			Turn:          modelCalls,
+			DurationMs:    time.Since(runStart).Milliseconds(),
+			ModelProvider: lastProvider,
+			ModelName:     lastModelName,
+			Usage:         finalUsage,
+		})
+	}
+
 	return AgentResult{
 		Text:          finalText,
 		Receipts:      receipts,
 		ExecutedTools: executedTools,
 		ModelCalls:    modelCalls,
-		Usage:         usageAgg.finalize(),
+		Usage:         finalUsage,
+		Provider:      lastProvider,
+		ModelName:     lastModelName,
+		Status:        "completed",
+		RunID:         runID,
 	}, nil
 }
 

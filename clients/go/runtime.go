@@ -88,11 +88,12 @@ func ValidatePrincipal(p Principal) (Principal, error) {
 // revoked permissions) at TOCTOU boundaries before and after side effects.
 type CheckAccessFunc func(ctx context.Context) error
 
-// ToolContext carries the validated caller identity and host TOCTOU access hook
-// into a business tool's Execute callback.
+// ToolContext carries the validated caller identity, host TOCTOU access hook,
+// and optional deterministic idempotency key into a business tool's Execute callback.
 type ToolContext struct {
-	Principal   Principal
-	CheckAccess CheckAccessFunc
+	Principal      Principal
+	CheckAccess    CheckAccessFunc
+	IdempotencyKey string
 }
 
 // Skill holds a host-reviewed instruction set attached to an in-process Agent.

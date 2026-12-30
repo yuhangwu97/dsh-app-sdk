@@ -35,6 +35,9 @@ type Usage struct {
 	CacheReadTokens *int64 `json:"cacheReadTokens"`
 }
 
+// TokenUsage is an alias for Usage used in streaming AgentEvents.
+type TokenUsage = Usage
+
 type RunResult struct {
 	Text          string   `json:"text"`
 	Receipts      []string `json:"receipts"`

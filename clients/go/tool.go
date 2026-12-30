@@ -42,6 +42,10 @@ type ToolSpec struct {
 	Authorize func(ctx context.Context, principal Principal, args map[string]any) (bool, error)
 	// Execute performs the business action after authorization and CheckAccess pass.
 	Execute func(ctx context.Context, tc ToolContext, args map[string]any) (any, error)
+	// Write marks this tool as a state-mutating write tool for ValidateWriteTools.
+	Write bool
+	// Approval configures optional tool-level HITL approval, SoD, and idempotency.
+	Approval *ToolApproval
 }
 
 // Tool is a compiled, schema-validated, host-authorized in-process business tool.
@@ -53,6 +57,8 @@ type Tool struct {
 	output      *compiledSchemaNode
 	authorize   func(ctx context.Context, principal Principal, args map[string]any) (bool, error)
 	execute     func(ctx context.Context, tc ToolContext, args map[string]any) (any, error)
+	write       bool
+	approval    *ToolApproval
 }
 
 type compiledSchemaNode struct {
@@ -103,6 +109,12 @@ func NewTool(spec ToolSpec) (*Tool, error) {
 		}
 	}
 
+	var approvalCopy *ToolApproval
+	if spec.Approval != nil {
+		cp := *spec.Approval
+		approvalCopy = &cp
+	}
+
 	return &Tool{
 		name:        spec.Name,
 		description: spec.Description,
@@ -111,6 +123,8 @@ func NewTool(spec ToolSpec) (*Tool, error) {
 		output:      outputNode,
 		authorize:   spec.Authorize,
 		execute:     spec.Execute,
+		write:       spec.Write || (approvalCopy != nil && approvalCopy.Write),
+		approval:    approvalCopy,
 	}, nil
 }
 
@@ -167,8 +181,9 @@ func (t *Tool) Invoke(ctx context.Context, tc ToolContext, args map[string]any) 
 	}
 
 	execCtx := ToolContext{
-		Principal:   principal,
-		CheckAccess: tc.CheckAccess,
+		Principal:      principal,
+		CheckAccess:    tc.CheckAccess,
+		IdempotencyKey: tc.IdempotencyKey,
 	}
 	result, err := t.execute(ctx, execCtx, cloneMap(validatedArgs))
 	if err != nil {
@@ -187,6 +202,10 @@ func (t *Tool) Invoke(ctx context.Context, tc ToolContext, args map[string]any) 
 		return "", err
 	}
 
+	return t.validateAndMarshalOutput(result)
+}
+
+func (t *Tool) validateAndMarshalOutput(result any) (string, error) {
 	raw, err := json.Marshal(result)
 	if err != nil || len(raw) == 0 || len(raw) > maxToolOutputBytes || !utf8.Valid(raw) {
 		return "", &AppError{Code: ErrInvalidOutput, Detail: t.name}
