@@ -11,10 +11,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The knowledge subpath adds an enterprise HTTP RAG adapter and tenant-bound federation with optional local writes.
 - Studio deployment configuration accepts enterprise HTTP knowledge sources and federated references with pinned source revisions and access policies.
 
-### Fixed (0.14.1 scope)
+## [0.14.1] - 2026-12-29
 
-- Fixed private deployment imports and the Node 22 compatibility job's DSH dependency lookup.
-- Restored a read-only DeepSeek model catalog preflight. Unknown arguments are rejected before any model request.
+### Fixed
+
+- Restored the PostgreSQL private deployment and tenant gateway entrypoints after the SDK export split.
+- Fixed pinned DSH client selection for the Node.js 22 host compatibility job.
+- Added a read-only model catalog preflight to official DeepSeek evaluation. Unknown flags are rejected before requests.
+- Clarified the downstream idempotency and receipt requirements for protected writes.
+
 
 ## [0.14.0] - 2026-12-25
 
