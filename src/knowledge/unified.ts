@@ -36,15 +36,73 @@ function classifySourceError(error: unknown, callerAborted: boolean): { degradab
   return { degradable: true, code: 'RUNTIME_FAILED' }
 }
 
-function isPassage(item: unknown): item is Passage {
-  return Boolean(
-    item &&
-      typeof item === 'object' &&
-      !Array.isArray(item) &&
-      typeof (item as Passage).id === 'string' &&
-      typeof (item as Passage).revision === 'string' &&
-      typeof (item as Passage).text === 'string',
+const FORBIDDEN_METADATA_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
+function isScalarMetadataValue(value: unknown): value is string | number | boolean {
+  return (
+    typeof value === 'string' ||
+    typeof value === 'boolean' ||
+    (typeof value === 'number' && Number.isFinite(value))
   )
+}
+
+function isPlainMetadata(metadata: unknown): metadata is Record<string, string | number | boolean> {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return false
+  const proto = Object.getPrototypeOf(metadata)
+  if (proto !== Object.prototype && proto !== null) return false
+  for (const key of Object.keys(metadata)) {
+    if (FORBIDDEN_METADATA_KEYS.has(key)) return false
+    if (!isScalarMetadataValue((metadata as Record<string, unknown>)[key])) return false
+  }
+  return true
+}
+
+function clonePassageMetadata(
+  metadata: Readonly<Record<string, string | number | boolean>> | undefined,
+): Record<string, string | number | boolean> | undefined {
+  if (metadata === undefined) return undefined
+  const out: Record<string, string | number | boolean> = {}
+  for (const key of Object.keys(metadata)) {
+    out[key] = metadata[key]
+  }
+  return out
+}
+
+function projectPassage(item: Passage, id: string): Passage {
+  const metadata = clonePassageMetadata(item.metadata)
+  return metadata !== undefined
+    ? { id, revision: item.revision, text: item.text, metadata }
+    : { id, revision: item.revision, text: item.text }
+}
+
+function sameMetadata(
+  a: Readonly<Record<string, string | number | boolean>> | undefined,
+  b: Readonly<Record<string, string | number | boolean>> | undefined,
+): boolean {
+  if (a === undefined && b === undefined) return true
+  if (a === undefined || b === undefined) return false
+  const keysA = Object.keys(a)
+  const keysB = Object.keys(b)
+  if (keysA.length !== keysB.length) return false
+  for (const key of keysA) {
+    if (!Object.hasOwn(b, key) || !Object.is(a[key], b[key])) return false
+  }
+  return true
+}
+
+function isPassage(item: unknown): item is Passage {
+  if (
+    !item ||
+    typeof item !== 'object' ||
+    Array.isArray(item) ||
+    typeof (item as Passage).id !== 'string' ||
+    typeof (item as Passage).revision !== 'string' ||
+    typeof (item as Passage).text !== 'string'
+  ) {
+    return false
+  }
+  const metadata = (item as Passage).metadata
+  return metadata === undefined || isPlainMetadata(metadata)
 }
 
 export interface UnifiedKnowledgeOptions {
@@ -192,9 +250,14 @@ export function unifiedKnowledge(options: UnifiedKnowledgeOptions): Knowledge {
           if (!item) continue
           if (!isPassage(item)) throw new AppError('INVALID_OUTPUT')
           const id = citationId(item, members[index].ref)
-          const projected = id === item.id ? item : { id, revision: item.revision, text: item.text }
+          const projected = projectPassage(item, id)
           const previous = seen.get(id)
-          if (previous && (previous.passage.revision !== projected.revision || previous.passage.text !== projected.text))
+          if (
+            previous &&
+            (previous.passage.revision !== projected.revision ||
+              previous.passage.text !== projected.text ||
+              !sameMetadata(previous.passage.metadata, projected.metadata))
+          )
             throw new AppError('INVALID_OUTPUT')
           let entry = previous
           if (!entry) {
@@ -240,11 +303,12 @@ export function unifiedKnowledge(options: UnifiedKnowledgeOptions): Knowledge {
           !expected ||
           seenOut.has(item.id) ||
           item.revision !== expected.revision ||
-          item.text !== expected.text
+          item.text !== expected.text ||
+          (item.metadata !== undefined && !sameMetadata(item.metadata, expected.metadata))
         )
           throw new AppError('INVALID_OUTPUT')
         seenOut.add(item.id)
-        validated.push(expected)
+        validated.push(projectPassage(expected, expected.id))
       }
       return validated.slice(0, limit)
     },

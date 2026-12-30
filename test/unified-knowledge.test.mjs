@@ -330,3 +330,70 @@ test('onSourceError degrade tolerates transient failures while failing closed on
   await assert.rejects(allFail.search('policy', who), { code: 'TIMEOUT' })
   assert.equal(degradedEvents.length, 0)
 })
+
+test('unifiedKnowledge preserves and defensively clones scalar Passage.metadata and rejects metadata collisions', async () => {
+  const sourceMetaA = { page: 3, productId: 'prod-a', verified: true }
+  const sourceMetaB = { page: 7, productId: 'prod-b', version: 'v2' }
+  const s1 = {
+    search: async () => [
+      { id: 'doc-1', revision: 'r1', text: 'Shared warranty rule', metadata: sourceMetaA },
+    ],
+  }
+  const s2 = {
+    search: async () => [
+      { id: 'doc-2', revision: 'r2', text: 'Device setup step', metadata: sourceMetaB },
+    ],
+  }
+
+  const kb = unifiedKnowledge({
+    tenant: 'alpha',
+    merge: 'rrf',
+    sources: [
+      { ref: 'kb-a', knowledge: s1 },
+      { ref: 'kb-b', knowledge: s2 },
+    ],
+    rerank: async (_q, passages) => {
+      // Returned passage keeps metadata intact and cloned.
+      return [passages[1], passages[0]]
+    },
+  })
+
+  const hits = await kb.search('rule', who, 5)
+  assert.deepEqual(hits, [
+    {
+      id: 'federated:kb-b:doc-2',
+      revision: 'r2',
+      text: 'Device setup step',
+      metadata: { page: 7, productId: 'prod-b', version: 'v2' },
+    },
+    {
+      id: 'federated:kb-a:doc-1',
+      revision: 'r1',
+      text: 'Shared warranty rule',
+      metadata: { page: 3, productId: 'prod-a', verified: true },
+    },
+  ])
+
+  // Mutating returned metadata must not mutate the source metadata object.
+  hits[1].metadata.page = 999
+  assert.equal(sourceMetaA.page, 3)
+
+  // Duplicate citation IDs with conflicting metadata must fail closed with INVALID_OUTPUT.
+  const collision = unifiedKnowledge({
+    tenant: 'alpha',
+    sources: [
+      { search: async () => [{ id: 'dup', revision: 'r1', text: 'same', metadata: { page: 1 } }] },
+      { search: async () => [{ id: 'dup', revision: 'r1', text: 'same', metadata: { page: 2 } }] },
+    ],
+  })
+  await assert.rejects(collision.search('same', who), { code: 'INVALID_OUTPUT' })
+
+  // Non-scalar metadata must be rejected fail-closed.
+  const badMeta = unifiedKnowledge({
+    tenant: 'alpha',
+    sources: [
+      { search: async () => [{ id: 'bad', revision: 'r1', text: 'bad', metadata: { nested: { a: 1 } } }] },
+    ],
+  })
+  await assert.rejects(badMeta.search('bad', who), { code: 'INVALID_OUTPUT' })
+})

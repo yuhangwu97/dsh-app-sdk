@@ -14,6 +14,7 @@ const (
 	ErrInvalidInput         = "INVALID_INPUT"
 	ErrInvalidOutput        = "INVALID_OUTPUT"
 	ErrDenied               = "DENIED"
+	ErrUnauthorized         = "UNAUTHORIZED"
 	ErrToolFailed           = "TOOL_FAILED"
 	ErrModelUnavailable     = "MODEL_UNAVAILABLE"
 	ErrModelLimit           = "MODEL_LIMIT"

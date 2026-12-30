@@ -6,6 +6,7 @@ export interface Passage {
   id: string
   revision: string
   text: string
+  readonly metadata?: Readonly<Record<string, string | number | boolean>>
 }
 
 export interface Knowledge {

@@ -52,9 +52,10 @@ type Citation struct {
 }
 
 type Passage struct {
-	ID       string `json:"id"`
-	Revision string `json:"revision"`
-	Text     string `json:"text"`
+	ID       string         `json:"id"`
+	Revision string         `json:"revision"`
+	Text     string         `json:"text"`
+	Metadata map[string]any `json:"metadata,omitempty"`
 }
 
 type Answer struct {
