@@ -13,6 +13,7 @@ import { probeRuntime } from './probe.js'
 import type { RuntimeOptions, RuntimeResult } from './run-types.js'
 import { isSkill, type Skill } from './skills.js'
 import { outputFormat, parseOutput } from './structured.js'
+import { TOOL_EXECUTION_MAX_CONCURRENCY, TOOL_EXECUTION_MAX_TIMEOUT_MS } from './tool-execution.js'
 import { traceRun } from './trace.js'
 
 const DEFAULT_PRINCIPAL: Principal = Object.freeze({ tenant: 'local', user: 'local' })
@@ -245,6 +246,9 @@ export function scopedAgent(
       maxTokens: config.maxTokens,
       timeoutMs: config.timeoutMs ?? 60_000,
       model,
+      ...(config.parallelToolCalls !== undefined && { parallelToolCalls: config.parallelToolCalls }),
+      ...(config.toolConcurrency !== undefined && { toolConcurrency: config.toolConcurrency }),
+      ...(config.toolTimeoutMs !== undefined && { toolTimeoutMs: config.toolTimeoutMs }),
     }
     const expected = [...opts.tools.map((t) => t.name), ...opts.plugins.flatMap((p) => p.tools)]
     if (opts.plugins.some((p) => !p.tools.length && !p.contextIncludes?.trim())) {
@@ -261,7 +265,19 @@ export function scopedAgent(
         (!Number.isSafeInteger(opts.maxTokens) || opts.maxTokens < 1)) ||
       !Number.isInteger(opts.timeoutMs) ||
       opts.timeoutMs < 1 ||
-      opts.timeoutMs > 2147483647
+      opts.timeoutMs > 2147483647 ||
+      (opts.parallelToolCalls !== undefined && typeof opts.parallelToolCalls !== 'boolean') ||
+      (opts.toolConcurrency !== undefined &&
+        (!Number.isInteger(opts.toolConcurrency) ||
+          opts.toolConcurrency < 1 ||
+          opts.toolConcurrency > TOOL_EXECUTION_MAX_CONCURRENCY)) ||
+      (opts.toolTimeoutMs !== undefined &&
+        (!Number.isInteger(opts.toolTimeoutMs) ||
+          opts.toolTimeoutMs < 1 ||
+          opts.toolTimeoutMs > TOOL_EXECUTION_MAX_TIMEOUT_MS)) ||
+      (opts.parallelToolCalls === false &&
+        opts.toolConcurrency !== undefined &&
+        opts.toolConcurrency > 1)
     ) {
       throw new AppError(
         'INVALID_INPUT',

@@ -1,17 +1,24 @@
 import { addAbortListener } from 'node:events'
 import { types } from 'node:util'
-import { AppError } from '../contracts/errors.js'
-import type { HostModel, HostStep, HostStepRequest, ModelUsage } from '../contracts/model.js'
+import { AppError, isDshErrorCode } from '../contracts/errors.js'
+import type { HostModel, HostStep, HostStepRequest, HostToolCall, ModelUsage } from '../contracts/model.js'
 import type { Context } from '../contracts/principal.js'
 import { eventWriter } from './events.js'
 import { bindQuestions } from './questions.js'
 import type { RuntimeOptions, RuntimeResult } from './run-types.js'
+import {
+  TOOL_EXECUTION_MAX_CALLS,
+  TOOL_EXECUTION_MAX_CONCURRENCY,
+  TOOL_EXECUTION_MAX_TIMEOUT_MS,
+  executeTools,
+} from './tool-execution.js'
 import type { traceRun } from './trace.js'
 
 const maxArgumentBytes = 64_000
 const maxResultBytes = 64_000
 const maxSchemaBytes = 4_000_000
 const maxTextBytes = 4 * 1024 * 1024
+const callIdPattern = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== 'object' || types.isProxy(value) || Array.isArray(value))
@@ -115,17 +122,88 @@ function addUsage(total: ModelUsage | null, step: ModelUsage | null): ModelUsage
   }
 }
 
-function readStep(value: unknown) {
-  const reply = fields(value, ['text', 'tool', 'args', 'usage'])
+function readStep(value: unknown, allowToolCalls: boolean) {
+  const reply = fields(
+    value,
+    allowToolCalls ? ['text', 'tool', 'args', 'toolCalls', 'usage'] : ['text', 'tool', 'args', 'usage'],
+  )
   const usage = readUsage(reply.usage)
   if ('text' in reply) {
     const { text } = reply
-    if ('tool' in reply || 'args' in reply || typeof text !== 'string' ||
+    if ('tool' in reply || 'args' in reply || 'toolCalls' in reply || typeof text !== 'string' ||
         Buffer.byteLength(text) > maxTextBytes || !text.trim()) invalidOutput()
     return { text, usage }
   }
+  if ('toolCalls' in reply) {
+    if ('tool' in reply || 'args' in reply) invalidOutput()
+    const rawCalls = reply.toolCalls
+    if (!Array.isArray(rawCalls) || types.isProxy(rawCalls) ||
+        rawCalls.length === 0 || rawCalls.length > TOOL_EXECUTION_MAX_CALLS ||
+        Reflect.ownKeys(rawCalls).length !== rawCalls.length + 1) {
+      invalidOutput()
+    }
+    const ids = new Set<string>()
+    const toolCalls: HostToolCall[] = []
+    for (let i = 0; i < rawCalls.length; i++) {
+      const raw = ownData(rawCalls, String(i), invalidOutput)
+      const entry = fields(raw, ['id', 'tool', 'args', 'timeoutMs'])
+      if (typeof entry.tool !== 'string' || !entry.tool.trim()) invalidOutput()
+      let id: string | undefined
+      if ('id' in entry && entry.id !== undefined) {
+        if (typeof entry.id !== 'string' || !callIdPattern.test(entry.id)) invalidOutput()
+        id = entry.id
+      }
+      const resolvedId = id ?? 'call-' + i
+      if (ids.has(resolvedId)) invalidOutput()
+      ids.add(resolvedId)
+      let timeoutMs: number | undefined
+      if ('timeoutMs' in entry && entry.timeoutMs !== undefined) {
+        if (!Number.isInteger(entry.timeoutMs) || (entry.timeoutMs as number) < 1 ||
+            (entry.timeoutMs as number) > TOOL_EXECUTION_MAX_TIMEOUT_MS) {
+          invalidOutput()
+        }
+        timeoutMs = entry.timeoutMs as number
+      }
+      const args = jsonRecord(entry.args, maxArgumentBytes, 'INVALID_OUTPUT')
+      toolCalls.push({
+        ...(id !== undefined && { id }),
+        tool: entry.tool,
+        args,
+        ...(timeoutMs !== undefined && { timeoutMs }),
+      })
+    }
+    return { toolCalls, usage }
+  }
   if (typeof reply.tool !== 'string' || !reply.tool.trim()) invalidOutput()
   return { tool: reply.tool, args: jsonRecord(reply.args, maxArgumentBytes, 'INVALID_OUTPUT'), usage }
+}
+
+function resolveParallelTools(opts: RuntimeOptions): { enabled: boolean; concurrency: number } {
+  const { parallelToolCalls, toolConcurrency, toolTimeoutMs } = opts
+  if (parallelToolCalls !== undefined && typeof parallelToolCalls !== 'boolean')
+    throw new AppError('INVALID_INPUT', 'parallelToolCalls')
+  if (
+    toolConcurrency !== undefined &&
+    (!Number.isInteger(toolConcurrency) ||
+      toolConcurrency < 1 ||
+      toolConcurrency > TOOL_EXECUTION_MAX_CONCURRENCY)
+  ) {
+    throw new AppError('INVALID_INPUT', 'toolConcurrency')
+  }
+  if (
+    toolTimeoutMs !== undefined &&
+    (!Number.isInteger(toolTimeoutMs) ||
+      toolTimeoutMs < 1 ||
+      toolTimeoutMs > TOOL_EXECUTION_MAX_TIMEOUT_MS)
+  ) {
+    throw new AppError('INVALID_INPUT', 'toolTimeoutMs')
+  }
+  if (parallelToolCalls === false && toolConcurrency !== undefined && toolConcurrency > 1) {
+    throw new AppError('INVALID_INPUT', 'parallelToolCalls')
+  }
+  const enabled = parallelToolCalls === true || (toolConcurrency !== undefined && toolConcurrency > 1)
+  const concurrency = toolConcurrency ?? (parallelToolCalls === true ? TOOL_EXECUTION_MAX_CONCURRENCY : 1)
+  return { enabled, concurrency }
 }
 
 async function callStep(
@@ -206,6 +284,7 @@ export async function runHost(
     stopped() || (error instanceof AppError && error.code === 'ABORTED') ? 'cancelled' : 'failed'
 
   async function execute(): Promise<RuntimeResult> {
+    const parallel = resolveParallelTools(opts)
     await verifyAccess()
     const questions = bindQuestions(signal, toolAccess)
     if (opts.plugins.length || questions?.onUserQuestion) throw new AppError('INVALID_INPUT')
@@ -231,8 +310,13 @@ export async function runHost(
       try {
         const value = await callStep(step, request, signal, checkActive)
         checkActive()
-        reply = readStep(value)
+        reply = readStep(value, parallel.enabled)
         if (reply.tool !== undefined && !registered.has(reply.tool)) throw new AppError('UNEXPECTED_TOOL')
+        if (reply.toolCalls !== undefined) {
+          for (const call of reply.toolCalls) {
+            if (!registered.has(call.tool)) throw new AppError('UNEXPECTED_TOOL')
+          }
+        }
         checkActive()
         usage = addUsage(usage, reply.usage)
         finishModel('succeeded')
@@ -252,6 +336,87 @@ export async function runHost(
           text: reply.text, receipts, executedTools: [...receipts],
           runtimeStatus: 'completed' as const, modelCalls, usage,
         }
+      }
+
+      if (reply.toolCalls !== undefined) {
+        await verifyAccess()
+        checkActive()
+        const turnTools = [...new Set(reply.toolCalls.map((call) => call.tool))].map(
+          (name) => registered.get(name)!,
+        )
+        const toolTraces = new Map<number, (status: 'succeeded' | 'failed' | 'cancelled') => void>()
+        const batchStop = new AbortController()
+        const batchSignal = AbortSignal.any([signal, batchStop.signal])
+        let emitError: unknown
+        const execution = await executeTools(
+          turnTools,
+          reply.toolCalls.map((call, index) => ({
+            id: call.id ?? 'call-' + index,
+            tool: call.tool,
+            args: structuredClone(call.args),
+            ...(call.timeoutMs !== undefined && { timeoutMs: call.timeoutMs }),
+          })),
+          {
+            principal: context.principal,
+            signal: batchSignal,
+            ...(toolAccess && { checkAccess: toolAccess }),
+            concurrency: parallel.concurrency,
+            ...(opts.toolTimeoutMs !== undefined && { timeoutMs: opts.toolTimeoutMs }),
+            continueOnError: false,
+            onEvent: async (event) => {
+              if (event.type === 'tool:start') {
+                toolTraces.set(event.index, trace.begin(event.tool))
+                if (emit) {
+                  try {
+                    await emit({ type: 'tool.start', name: event.tool })
+                    await verifyAccess()
+                  } catch (error) {
+                    if (emitError === undefined) emitError = error
+                    batchStop.abort()
+                  }
+                }
+              } else if (event.type === 'tool:result') {
+                const finishTool = toolTraces.get(event.index)
+                toolTraces.delete(event.index)
+                finishTool?.(event.outputBytes > maxResultBytes ? 'failed' : 'succeeded')
+              } else if (event.type === 'tool:error') {
+                const finishTool = toolTraces.get(event.index)
+                toolTraces.delete(event.index)
+                finishTool?.(event.status === 'aborted' ? 'cancelled' : 'failed')
+              }
+            },
+          },
+        )
+        for (const finishTool of toolTraces.values()) finishTool('cancelled')
+        toolTraces.clear()
+        checkActive()
+        if (emitError !== undefined) throw emitError
+        const failed = execution.results.find((entry) => entry.status === 'failed')
+        if (failed) {
+          const code = failed.error?.code ?? 'TOOL_FAILED'
+          throw new AppError(isDshErrorCode(code) ? code : 'TOOL_FAILED')
+        }
+        const notSucceeded = execution.results.find((entry) => entry.status !== 'succeeded')
+        if (notSucceeded) {
+          const code = notSucceeded.error?.code ?? 'ABORTED'
+          throw new AppError(isDshErrorCode(code) ? code : 'ABORTED')
+        }
+        for (const entry of execution.results) {
+          if (typeof entry.output !== 'string' || Buffer.byteLength(entry.output) > maxResultBytes)
+            invalidOutput()
+        }
+        await verifyAccess()
+        for (let i = 0; i < reply.toolCalls.length; i++) {
+          const call = reply.toolCalls[i]
+          const output = execution.results[i].output!
+          if (emit) {
+            await emit({ type: 'tool.result', name: call.tool })
+            await verifyAccess()
+          }
+          checkActive()
+          results.push({ tool: call.tool, args: call.args, result: output })
+        }
+        continue
       }
 
       const { tool: name, args } = reply

@@ -16,6 +16,12 @@ export interface RuntimeOptions {
   /** Opt into unverified text on public, tool-free prompts only. */
   publicText?: boolean
   maxTokens?: number
+  /** Opt into multi-tool-call turns on HostModel (default false; sequential single-tool behavior preserved). */
+  parallelToolCalls?: boolean
+  /** Bounded tool concurrency for HostModel multi-tool-call turns (1..8; >1 opts into multi-tool-call turns). */
+  toolConcurrency?: number
+  /** Optional default per-tool timeout (1..300000 ms) for HostModel multi-tool-call turns. */
+  toolTimeoutMs?: number
 }
 
 export type RuntimeResult = RunResult & {

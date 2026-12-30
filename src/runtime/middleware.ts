@@ -794,7 +794,17 @@ export interface ModelMetricsMiddlewareOptions {
 function modelStepResult(value: unknown): HostStepResult {
   if (!isPlainObject(value)) throw new AppError('INVALID_OUTPUT', 'Model middleware result is invalid')
   if (typeof value.text === 'string') {
-    if ('tool' in value || 'args' in value) throw new AppError('INVALID_OUTPUT', 'Model middleware result is invalid')
+    if ('tool' in value || 'args' in value || 'toolCalls' in value)
+      throw new AppError('INVALID_OUTPUT', 'Model middleware result is invalid')
+    return value as HostStepResult
+  }
+  if ('toolCalls' in value) {
+    if ('tool' in value || 'args' in value || !Array.isArray(value.toolCalls) || value.toolCalls.length === 0)
+      throw new AppError('INVALID_OUTPUT', 'Model middleware result is invalid')
+    for (const call of value.toolCalls) {
+      if (!isPlainObject(call) || typeof call.tool !== 'string' || !call.tool.trim() || !isPlainObject(call.args))
+        throw new AppError('INVALID_OUTPUT', 'Model middleware result is invalid')
+    }
     return value as HostStepResult
   }
   if (typeof value.tool !== 'string' || !value.tool.trim() || !isPlainObject(value.args))

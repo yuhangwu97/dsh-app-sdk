@@ -30,8 +30,19 @@ export interface HostStepRequest {
   maxTokens?: number
 }
 
+export interface HostToolCall {
+  /** Optional stable call id (1..128 chars) for correlation. */
+  id?: string
+  tool: string
+  args: Record<string, unknown>
+  /** Optional per-call timeout override (1..300000 ms). */
+  timeoutMs?: number
+}
+
 export type HostStepResult = (
-  { text: string } | { tool: string; args: Record<string, unknown> }
+  | { text: string }
+  | { tool: string; args: Record<string, unknown> }
+  | { toolCalls: readonly HostToolCall[] }
 ) & { usage?: ModelUsage | null }
 
 export type Model =
