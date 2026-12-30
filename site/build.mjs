@@ -57,6 +57,7 @@ const esc = (str) =>
     .replaceAll('"', '&quot;')
 for (const file of ['rag-preview.mjs', 'rag-preview.studio.json'])
   put('downloads/' + file, source('examples/' + file))
+put('downloads/studio-knowledge-workflow.test.mjs', source('test/studio-knowledge-published.test.mjs'))
 const resources = {
   'plugin-directory.html': 'preview/plugins/offline.html',
   'knowledge-check.html': 'preview/knowledge/offline.html',
