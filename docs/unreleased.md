@@ -1,4 +1,4 @@
-# 0.15.0 Feature Notes & Unreleased Roadmap
+# 0.16.0 Feature Notes & Unreleased Roadmap
 
 This page holds the detailed capability matrix, verification boundaries, and recent release notes moved out of the top-level READMEs to keep the front door focused. For chronological commit-level history, see [CHANGELOG.md](../CHANGELOG.md). For installation and package availability, see [distribution.md](distribution.md).
 
@@ -6,14 +6,14 @@ This page holds the detailed capability matrix, verification boundaries, and rec
 
 | Package | Version | npm Status | Notes |
 | --- | --- | --- | --- |
-| `@yuhangwu97/dsh-app-sdk` | `0.15.0` | Preparing release | Core SDK; host/no-DSH mode supports Node.js `>=22` (install size budget ≤30 MiB, measured 29.4 MiB / 30 packages). |
-| `@yuhangwu97/dsh-app-runtime-dsh` | `0.15.0` | Preparing release | Pins 8 `@deepseek-ai/*@0.3.0-rc.4` packages for DSH mode, DSH plugins, and the capability worker (Node.js `^24.22.3 \|\| >=26.13.1`; DSH mode budget ≤750 MiB, measured 748.5 MiB / 670 packages). |
-| `@yuhangwu97/dsh-app-guardrails` | `0.15.0` | Preparing release | Standalone write-guardrail kernel, MCP approval proxy, HTTP sidecar/OpenAPI, Write-Safe conformance suite, and framework adapters (no DSH/core dependency). |
-| `@yuhangwu97/dsh-app-studio` | `0.15.0` | Preparing release | Admin console, enterprise/production verifiers, unified DSH Workspace, enterprise knowledge workflows, and Capabilities panel. |
-| `@yuhangwu97/dsh-app-plugin-kit` | `0.15.0` | Preparing release | `dsh-plugin` CLI (`test`, `report`, `badge`, `matrix`) for plugin authors and CI. |
-| `@yuhangwu97/dsh-app-client` | `0.15.0` | Preparing release | Zero-dependency browser Fetch/SSE client with React, Vue, and Vercel AI SDK adapters. |
+| `@yuhangwu97/dsh-app-sdk` | `0.16.0` | Preparing release | Core SDK; host/no-DSH mode supports Node.js `>=22` (install size budget ≤30 MiB, measured 29.4 MiB / 30 packages). |
+| `@yuhangwu97/dsh-app-runtime-dsh` | `0.16.0` | Preparing release | Pins 8 `@deepseek-ai/*@0.3.0-rc.4` packages for DSH mode, DSH plugins, and the capability worker (Node.js `^24.22.3 \|\| >=26.13.1`; DSH mode budget ≤750 MiB, measured 748.5 MiB / 670 packages). |
+| `@yuhangwu97/dsh-app-guardrails` | `0.16.0` | Preparing release | Standalone write-guardrail kernel, MCP approval proxy, HTTP sidecar/OpenAPI, Write-Safe conformance suite, and framework adapters (no DSH/core dependency). |
+| `@yuhangwu97/dsh-app-studio` | `0.16.0` | Preparing release | Admin console, enterprise/production verifiers, unified DSH Workspace, enterprise knowledge workflows, and Capabilities panel. |
+| `@yuhangwu97/dsh-app-plugin-kit` | `0.16.0` | Preparing release | `dsh-plugin` CLI (`test`, `report`, `badge`, `matrix`) for plugin authors and CI. |
+| `@yuhangwu97/dsh-app-client` | `0.16.0` | Preparing release | Zero-dependency browser Fetch/SSE client with React, Vue, and Vercel AI SDK adapters. |
 
-Matching tarballs and `SHA256SUMS` are archived on [GitHub Release v0.15.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.15.0).
+Matching tarballs and `SHA256SUMS` are archived on [GitHub Release v0.16.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.16.0).
 
 ---
 
@@ -40,7 +40,7 @@ Full reference: [docs/guardrails-package.md](guardrails-package.md) · [docs/wri
 | **Definitions & registry** | `/runtime`: `definePrompt`/`renderPrompt`, `defineAgent`/`createAgentFromDefinition`, `defineWorkflow`, `createDefinitionRegistry` (version + CAS, deterministic canary, rollback, multi-tenant, YAML/JSON loaders). | Prompts support `{{var}}`/`{{>partial}}` only (no control flow); definitions accept string/HostModel only; file registry is single-process without cross-process lock; `byTenant` canary is in-memory only. | [definitions.md](definitions.md) |
 | **Eval & benchmark SDK** | `/testing`: `defineEval`, `runEval`, `compareEval`, `formatEvalReport`, plus CLI `dsh-app eval`. | Offline; judge and baseline are host-injected (no built-in model/network). | [eval.md](eval.md) |
 | **A2A & MCP server modes** | `/gateway`: `createA2AServer` (Agent Card + JSON-RPC) and `createMcpServer` (HTTP + optional stdio; approval-gated writes never bypassed). | Structural protocol subsets; MCP server exposes `tools` only (no resources/prompts); not full spec-conformance tested against external clients. | [a2a-mcp-server.md](a2a-mcp-server.md) |
-| **OpenAI-compatible & resumable SSE** | `/gateway`: `/v1/chat/completions`, minimal `/v1/responses`, `createResumableSse` (`Last-Event-ID` replay-then-live). | Text + function-tools subset (not tested against OpenAI SDK); resumable SSE is in-memory/process-local and not wired into `/v1/app`. | [openai-compatible.md](openai-compatible.md) |
+| **OpenAI-compatible & resumable SSE** | `/gateway`: `/v1/chat/completions`, minimal `/v1/responses`, `createResumableSse` (`Last-Event-ID` replay-then-live), and opt-in `resumableSse` wired into `/v1/app`. | Text + function-tools subset (not tested against OpenAI SDK); resumable SSE is in-memory/process-local. | [openai-compatible.md](openai-compatible.md) |
 | **Context engineering** | `/runtime`: `createContextPipeline`, `wrapHostModel`, `createPromptCache`, `createWorkingMemory`, `truncateWithMarker`. | Host models only; heuristic token estimates. | [context-engineering.md](context-engineering.md) |
 | **Memory depth** | Postgres capability memory store, semantic/hybrid memory store (injectable embed/rerank), TTL/prune/ACL/compression. | Structural Postgres pool (no `pg` dependency); embeddings/rerank are host-injected. | [memory-depth.md](memory-depth.md) |
 | **Connectors breadth** | GraphQL → tools (read direct, mutation approval), inbound webhooks (HMAC + dedupe), OAuth single-flight refresh, pagination/idempotencyKey, contract sandbox. | Structural/offline tests; not verified against live GraphQL/OAuth/webhook providers. | [connectors-breadth.md](connectors-breadth.md) |
@@ -58,7 +58,7 @@ These modules were included in `0.14.0`:
 | Capability | Entrypoints & highlights | Honest boundaries | Guide |
 | --- | --- | --- | --- |
 | **DSH plugin intrinsic approval** | `dshPluginProvider` marks adopted DSH plugin tools `requiresApproval: true` by default (fail-closed); explicit `readOnlyTools`/`readOnlyPlugins` opt-in and `writeTools` override. | Requires configured `approval.reviewer` unless opted into read-only; verified offline with fake worker. | [capabilities.md](capabilities.md) |
-| **Parallel & streaming tool execution** | `/runtime`: `executeTools`, `runTools`, `streamTools`, `executeToolStream` (default sequential, opt-in concurrency 1..8, input-order results, per-call timeout/deadline/signal, monotonic `seq` events). | Approval-gated tools never invoke directly (require host `approvalScope`); standalone helper not yet wired into HostModel/DSH loops; JS promises cannot be force-cancelled (`abortGraceMs`). | [tool-execution.md](tool-execution.md) |
+| **Parallel & streaming tool execution** | `/runtime`: `executeTools`, `runTools`, `streamTools`, `executeToolStream` (default sequential, opt-in concurrency 1..8, input-order results, per-call timeout/deadline/signal, monotonic `seq` events), now wired into the `HostModel` loop via opt-in `parallelToolCalls`/`toolConcurrency`. | Approval-gated tools never invoke directly (require host `approvalScope`); JS promises cannot be force-cancelled (`abortGraceMs`). | [tool-execution.md](tool-execution.md) |
 | **Client / UI SDK** | `/gateway` & `/client`: `renderApprovalCard`, `renderToolCall`, `renderCitations`, `renderArtifact`, `createStreamingChat` (opt-in `Last-Event-ID`), `parseUiSse`/`parseUiNdjson`, `createNextProxyHandler`, `createReactServerUi`, React/Vue bindings. | Structural tests only (no live React/Vue/Next runtime tests); plain-text markdown; best-effort redaction (not DLP); Next proxy does not forward cookies. | [ui-sdk.md](ui-sdk.md) |
 | **Plugin & Skill SDK** | `/runtime`: `defineSkill`, `skillFromMarkdown`, `evaluateSkill`, `createSkillRegistry`/`createPluginRegistry` (version/CAS/stable/rollback/0600 JSON), `definePlugin`, compatibility & self-tests. | **Hot reload is not implemented**; permissions are descriptive only; file registry is single-process without cross-process locking. | [plugin-skill-sdk.md](plugin-skill-sdk.md) |
 | **Trace observability** | `/runtime`: trace viewer/timeline, `traceAt` state inspection, `compareTraces`/`diffTraces`, host-priced cost attribution, `traceToOtelSpans`. | `traceAt` inspects recorded trace state (not deterministic re-execution); no hosted trace storage. | [trace-observability.md](trace-observability.md) |

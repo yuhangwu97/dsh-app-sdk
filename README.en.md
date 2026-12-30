@@ -6,7 +6,7 @@
 <p align="center">Keep reads fast and make purchase orders, refunds, and inventory writes <strong>authorized, human-approved, idempotent, reconcilable, and audited</strong>.</p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.15.0"><img src="https://img.shields.io/badge/npm-v0.15.0-0ea5e9?style=flat-square" alt="npm v0.15.0"></a>
+  <a href="https://www.npmjs.com/package/@yuhangwu97/dsh-app-sdk/v/0.16.0"><img src="https://img.shields.io/badge/npm-v0.16.0-0ea5e9?style=flat-square" alt="npm v0.16.0"></a>
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/en/"><img src="https://img.shields.io/badge/Docs-GitHub%20Pages-6366f1?style=flat-square" alt="GitHub Pages"></a>
   <a href="#three-language-sdk"><img src="https://img.shields.io/badge/SDK-TS%20%C2%B7%20Go%20%C2%B7%20Python-10b981?style=flat-square" alt="TS · Go · Python"></a>
   <a href="https://github.com/yuhangwu97/dsh-app-sdk/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-64748b?style=flat-square" alt="MIT License"></a>
@@ -61,13 +61,13 @@ DSH App SDK sits between your models and your business systems to govern the wri
 Replenishment scenario: East warehouse is short 8 units. The agent checks West stock, quotes, and budget, pauses for purchasing and finance approval, and creates `PO-001`. **Runs completely offline in host mode on Node.js 22+ — no DSH runtime, API keys, or database required:**
 
 ```sh
-npx --package=@yuhangwu97/dsh-app-sdk@0.15.0 dsh-app init replenishment ./restock-agent
+npx --package=@yuhangwu97/dsh-app-sdk@0.16.0 dsh-app init replenishment ./restock-agent
 cd restock-agent && npm install --ignore-scripts
 npm start -- purchase      # Purchasing + Finance two-stage approval -> PO-001
 npm start -- lost-reply    # Transfer committed, reply dropped -> SDK reconciles receipt (1 write)
 ```
 
-> Want an ERP approval + Feishu notification starter? Run `npx --package=@yuhangwu97/dsh-app-sdk@0.15.0 dsh-app init procurement-feishu ./erp-agent` and follow [Connect your ERP in 30 minutes](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/erp-integration-30min.md).
+> Want an ERP approval + Feishu notification starter? Run `npx --package=@yuhangwu97/dsh-app-sdk@0.16.0 dsh-app init procurement-feishu ./erp-agent` and follow [Connect your ERP in 30 minutes](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/erp-integration-30min.md).
 
 ---
 
@@ -127,7 +127,7 @@ See [`examples/tool-approval.mjs`](https://github.com/yuhangwu97/dsh-app-sdk/blo
 Already using Vercel AI SDK, LangGraph, Mastra, Dify, or MCP? Use `@yuhangwu97/dsh-app-guardrails` directly — includes the authorize/approve/execute/reconcile kernel, MCP approval proxy, HTTP sidecar/OpenAPI, and Write-Safe conformance self-check:
 
 ```sh
-npm install --save-exact @yuhangwu97/dsh-app-guardrails@0.15.0
+npm install --save-exact @yuhangwu97/dsh-app-guardrails@0.16.0
 ```
 
 See the [Guardrails package guide](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/guardrails-package.md) and [Write-Safe conformance spec](https://github.com/yuhangwu97/dsh-app-sdk/blob/main/docs/write-safe-conformance.md).
@@ -197,18 +197,18 @@ expectToolCall('lookup_order')(result)
 
 <a id="packages"></a><a id="positioning"></a><a id="what-is-dsh-app-sdk"></a>
 
-## Packages (`0.15.0`) &amp; Node.js Requirements
+## Packages (`0.16.0`) &amp; Node.js Requirements
 
-All six `0.15.0` packages are published on npm (with matching tarballs and `SHA256SUMS` archived on [GitHub Release v0.15.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.15.0)). The core keeps **18 root runtime exports** and a ≤30 MiB footprint.
+All six `0.16.0` packages are published on npm (with matching tarballs and `SHA256SUMS` archived on [GitHub Release v0.16.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.16.0)). The core keeps **18 root runtime exports** and a ≤30 MiB footprint.
 
-| Package | Role | Install (`0.15.0`) |
+| Package | Role | Install (`0.16.0`) |
 | --- | --- | --- |
-| **`@yuhangwu97/dsh-app-sdk`** | Core SDK: `createAgent`, `createApp`, tools, approvals, knowledge, connectors, gateway, `/capabilities`, `/testing`, and `dsh-app` CLI (core-only ≤30 MiB; measured 29.4 MiB) | `npm install --save-exact @yuhangwu97/dsh-app-sdk@0.15.0` |
-| **`@yuhangwu97/dsh-app-guardrails`** | Standalone write-guardrail kernel, MCP approval proxy, HTTP sidecar/OpenAPI, Write-Safe conformance, and framework adapters (zero DSH/core dependency) | `npm install --save-exact @yuhangwu97/dsh-app-guardrails@0.15.0` |
-| **`@yuhangwu97/dsh-app-studio`** | Unified DSH Workspace (Admin Console + chat-driven approval workbench), verifiers, and Capabilities panel | `npm install --save-exact @yuhangwu97/dsh-app-studio@0.15.0` |
-| **`@yuhangwu97/dsh-app-runtime-dsh`** | Opt-in DSH runtime pinning 8 `@deepseek-ai/*@0.3.0-rc.4` packages for DSH mode, DSH plugins, and the capability worker (DSH mode ≤750 MiB; measured 748.5 MiB) | `npm install --save-exact @yuhangwu97/dsh-app-runtime-dsh@0.15.0` |
-| **`@yuhangwu97/dsh-app-plugin-kit`** | `dsh-plugin` CLI (`test`, `report`, `badge`, `matrix`) for plugin authors and CI | `npm install --save-dev --save-exact @yuhangwu97/dsh-app-plugin-kit@0.15.0` |
-| **`@yuhangwu97/dsh-app-client`** | Zero-dependency Fetch/SSE browser client with React, Vue, and Vercel AI SDK adapters (also re-exported from `/client` and `/vercel`) | `npm install --save-exact @yuhangwu97/dsh-app-client@0.15.0` |
+| **`@yuhangwu97/dsh-app-sdk`** | Core SDK: `createAgent`, `createApp`, tools, approvals, knowledge, connectors, gateway, `/capabilities`, `/testing`, and `dsh-app` CLI (core-only ≤30 MiB; measured 29.4 MiB) | `npm install --save-exact @yuhangwu97/dsh-app-sdk@0.16.0` |
+| **`@yuhangwu97/dsh-app-guardrails`** | Standalone write-guardrail kernel, MCP approval proxy, HTTP sidecar/OpenAPI, Write-Safe conformance, and framework adapters (zero DSH/core dependency) | `npm install --save-exact @yuhangwu97/dsh-app-guardrails@0.16.0` |
+| **`@yuhangwu97/dsh-app-studio`** | Unified DSH Workspace (Admin Console + chat-driven approval workbench), verifiers, and Capabilities panel | `npm install --save-exact @yuhangwu97/dsh-app-studio@0.16.0` |
+| **`@yuhangwu97/dsh-app-runtime-dsh`** | Opt-in DSH runtime pinning 8 `@deepseek-ai/*@0.3.0-rc.4` packages for DSH mode, DSH plugins, and the capability worker (DSH mode ≤750 MiB; measured 748.5 MiB) | `npm install --save-exact @yuhangwu97/dsh-app-runtime-dsh@0.16.0` |
+| **`@yuhangwu97/dsh-app-plugin-kit`** | `dsh-plugin` CLI (`test`, `report`, `badge`, `matrix`) for plugin authors and CI | `npm install --save-dev --save-exact @yuhangwu97/dsh-app-plugin-kit@0.16.0` |
+| **`@yuhangwu97/dsh-app-client`** | Zero-dependency Fetch/SSE browser client with React, Vue, and Vercel AI SDK adapters (also re-exported from `/client` and `/vercel`) | `npm install --save-exact @yuhangwu97/dsh-app-client@0.16.0` |
 
 | Mode | Node.js | Details |
 | --- | --- | --- |
@@ -265,7 +265,7 @@ Run `npx dsh-app doctor` to inspect what your current environment supports. See 
 To run the unified DeepSeek Harness `AppFrame` UI (**chat-driven approval forms, visual Approval Inbox, knowledge retrieval, app budgets, capability policies, and audit logs**), install `@yuhangwu97/dsh-app-studio` alongside the core SDK:
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.15.0 @yuhangwu97/dsh-app-studio@0.15.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.16.0 @yuhangwu97/dsh-app-studio@0.16.0
 npx --no-install dsh-app console --studio
 ```
 

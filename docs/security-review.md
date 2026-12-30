@@ -6,7 +6,7 @@ Related: [Threat model](threat-model.md) · [Compliance mapping](compliance.md) 
 
 ## 1. Status and scope
 
-- **Current published baseline:** `0.15.0` (all six packages published on npm with matching GitHub Release tarballs and `SHA256SUMS`).
+- **Current published baseline:** `0.16.0` (all six packages published on npm with matching GitHub Release tarballs and `SHA256SUMS`).
 - **Target of review (proposal):** the latest release artifact covering all six npm packages (`@yuhangwu97/dsh-app-sdk`, `@yuhangwu97/dsh-app-runtime-dsh`, `@yuhangwu97/dsh-app-guardrails`, `@yuhangwu97/dsh-app-studio`, `@yuhangwu97/dsh-app-plugin-kit`, `@yuhangwu97/dsh-app-client`), the Go/Python clients, the MCP proxy/guardrails adapters, and the DSH plugin/capability worker. Confirm the exact package list from the release notes and `SHA256SUMS` before starting.
 - **Review type (proposal):** design/threat-model review, manual code review, dynamic testing of the SDK/Studio/guardrail boundaries, and a focused penetration test of the HTTP/Studio/auth/SSRF/plugin-worker surfaces. Not a full company/ISO audit; not a certification.
 - **Independence:** the reviewer must be independent of the maintainer and must not use production customer data or production credentials. Findings, retest and a public summary require mutual agreement; see [Disclosure](#7-disclosure-and-findings).

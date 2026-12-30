@@ -26,16 +26,16 @@
 
 ## 包与环境要求
 
-当前版本 **`0.15.0`**，全部 6 个包均已发布至 npm（同时在 [GitHub Release v0.15.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.15.0) 提供同版本离线 tarball 与 `SHA256SUMS`）：
+当前版本 **`0.16.0`**，全部 6 个包均已发布至 npm（同时在 [GitHub Release v0.16.0](https://github.com/yuhangwu97/dsh-app-sdk/releases/tag/v0.16.0) 提供同版本离线 tarball 与 `SHA256SUMS`）：
 
-| 包 | 内容 | 安装（`0.15.0`） |
+| 包 | 内容 | 安装（`0.16.0`） |
 | --- | --- | --- |
-| `@yuhangwu97/dsh-app-sdk` | 核心运行时、写审批、组合应用、知识、连接器、网关、`/capabilities`、`/testing` 与 `dsh-app` CLI（18 个根导出；核心体积预算 ≤30 MiB，实测 29.4 MiB / 30 个包） | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.15.0` |
-| `@yuhangwu97/dsh-app-guardrails` | 独立写护栏内核、MCP 审批代理、HTTP Sidecar/OpenAPI、Write-Safe 自检及框架适配（不依赖核心 SDK 与 DSH，见[护栏包指南](docs/guardrails-package.md)） | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-guardrails@0.15.0` |
-| `@yuhangwu97/dsh-app-studio` | 统一 DSH Workspace（控制台 + 对话审批工作台）、企业与生产验收器、Capabilities 策略台（见[Studio 包指南](docs/studio-package.zh-CN.md)） | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-studio@0.15.0` |
-| `@yuhangwu97/dsh-app-runtime-dsh` | 可选 DSH 运行时包：固定 8 个 `@deepseek-ai/*@0.3.0-rc.4` 依赖，供 DSH 模式/插件/能力 worker 使用（Node `^24.22.3 \|\| >=26.13.1`；DSH 模式总预算 ≤750 MiB，实测 748.5 MiB / 670 个包） | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-runtime-dsh@0.15.0` |
-| `@yuhangwu97/dsh-app-plugin-kit` | 面向插件作者与 CI 的 `dsh-plugin` CLI（`test` / `report` / `badge` / `matrix`），见[plugin-kit 指南](docs/plugin-kit.zh-CN.md) | `npm install --save-dev --save-exact --ignore-scripts @yuhangwu97/dsh-app-plugin-kit@0.15.0` |
-| `@yuhangwu97/dsh-app-client` | 零运行时依赖 Fetch/SSE 浏览器客户端与 React、Vue、Vercel AI SDK 适配器（亦由 `/client` 与 `/vercel` 再导出） | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-client@0.15.0` |
+| `@yuhangwu97/dsh-app-sdk` | 核心运行时、写审批、组合应用、知识、连接器、网关、`/capabilities`、`/testing` 与 `dsh-app` CLI（18 个根导出；核心体积预算 ≤30 MiB，实测 29.4 MiB / 30 个包） | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.16.0` |
+| `@yuhangwu97/dsh-app-guardrails` | 独立写护栏内核、MCP 审批代理、HTTP Sidecar/OpenAPI、Write-Safe 自检及框架适配（不依赖核心 SDK 与 DSH，见[护栏包指南](docs/guardrails-package.md)） | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-guardrails@0.16.0` |
+| `@yuhangwu97/dsh-app-studio` | 统一 DSH Workspace（控制台 + 对话审批工作台）、企业与生产验收器、Capabilities 策略台（见[Studio 包指南](docs/studio-package.zh-CN.md)） | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-studio@0.16.0` |
+| `@yuhangwu97/dsh-app-runtime-dsh` | 可选 DSH 运行时包：固定 8 个 `@deepseek-ai/*@0.3.0-rc.4` 依赖，供 DSH 模式/插件/能力 worker 使用（Node `^24.22.3 \|\| >=26.13.1`；DSH 模式总预算 ≤750 MiB，实测 748.5 MiB / 670 个包） | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-runtime-dsh@0.16.0` |
+| `@yuhangwu97/dsh-app-plugin-kit` | 面向插件作者与 CI 的 `dsh-plugin` CLI（`test` / `report` / `badge` / `matrix`），见[plugin-kit 指南](docs/plugin-kit.zh-CN.md) | `npm install --save-dev --save-exact --ignore-scripts @yuhangwu97/dsh-app-plugin-kit@0.16.0` |
+| `@yuhangwu97/dsh-app-client` | 零运行时依赖 Fetch/SSE 浏览器客户端与 React、Vue、Vercel AI SDK 适配器（亦由 `/client` 与 `/vercel` 再导出） | `npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-client@0.16.0` |
 
 ### Node.js 与 DSH 运行时边界
 
@@ -53,14 +53,14 @@
 
 * **`replenishment`**（智能补货两级审批 + 断线对账）：
   ```sh
-  npx --package=@yuhangwu97/dsh-app-sdk@0.15.0 dsh-app init replenishment ./restock-agent
+  npx --package=@yuhangwu97/dsh-app-sdk@0.16.0 dsh-app init replenishment ./restock-agent
   cd restock-agent && npm install --ignore-scripts
   npm start -- purchase      # 采购 + 财务两级审批 → PO-001
   npm start -- lost-reply    # 调拨已提交但回包丢失 → 查询回执对账
   ```
 * **`procurement-feishu`**（30 分钟接 ERP：采购审批 + 飞书通知 + 幂等回执）：
   ```sh
-  npx --package=@yuhangwu97/dsh-app-sdk@0.15.0 dsh-app init procurement-feishu ./erp-agent
+  npx --package=@yuhangwu97/dsh-app-sdk@0.16.0 dsh-app init procurement-feishu ./erp-agent
   ```
   详见 [30 分钟接入你的 ERP](docs/erp-integration-30min.zh-CN.md) 与 [模板说明](examples/templates/procurement-feishu.md)。
 * **`returns`**（退货审批与知识校验）。
@@ -163,7 +163,7 @@ createServer(app.handler).listen(8787, '127.0.0.1')
 Studio 将管理控制台与员工工作台合二为一（基于 DeepSeek Harness `AppFrame`），提供**对话驱动交互审批表单**、可视化审批收件箱与护栏检查器、应用预算、能力策略编辑器、操作审计与知识库检索。本地回环演示默认免密直进；生产配置 `DSH_SESSION_TOKEN` 自动保持严格鉴权：
 
 ```sh
-npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.15.0 @yuhangwu97/dsh-app-studio@0.15.0
+npm install --save-exact --ignore-scripts @yuhangwu97/dsh-app-sdk@0.16.0 @yuhangwu97/dsh-app-studio@0.16.0
 npx --no-install dsh-app init enterprise my-service
 cd my-service && npm install --ignore-scripts
 npm run studio -- --port 18874 --app-port 18875
@@ -179,7 +179,7 @@ npm run studio -- --port 18874 --app-port 18875
 ### 插件作者与 CI（`@yuhangwu97/dsh-app-plugin-kit`）
 
 ```sh
-npm install --save-dev --save-exact --ignore-scripts @yuhangwu97/dsh-app-plugin-kit@0.15.0
+npm install --save-dev --save-exact --ignore-scripts @yuhangwu97/dsh-app-plugin-kit@0.16.0
 npx --no-install dsh-plugin test <manifest.json | --profile <dir>> --report report.json
 npx --no-install dsh-plugin badge report.json --output badge.svg
 npx --no-install dsh-plugin matrix --dir reports/ --output matrix.html

@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-30
+
+### Added
+
+- **Federated knowledge resilience & metadata (`/knowledge`):** upgraded `unifiedKnowledge()` with `AbortSignal` propagation, Reciprocal Rank Fusion (RRF), host-injected `rerank`, `onSourceError: 'degrade'` graceful degradation, and structured `Passage.metadata` support.
+- **Suspended approval cross-run business-key idempotency (`/orchestration`):** extended `approval.idempotencyKey` across suspended approval runs so completed or receipted business writes deduplicate, reconcile, and replay safely across runs.
+- **HostModel parallel tool execution (`/runtime`):** wired `executeTools` into the `HostModel` loop with opt-in `parallelToolCalls` and `toolConcurrency` while preserving approval gating and deterministic result ordering.
+- **Resumable SSE on `/v1/app` (`/gateway`):** wired opt-in `resumableSse` (`Last-Event-ID` replay-then-live) into `/v1/app` streaming handlers with tenant isolation.
+- **Field masking & policy fingerprinting (`/governance`):** added `FieldMasking`, `PolicyFingerprint`, and `fieldMasking` tool middleware for deterministic PII/sensitive field masking and policy-hash verification.
+- **Go SDK `clients/go/v0.5.0`:** added streaming `Agent`, `RunState`, `AgentMiddleware`, `FailoverModel`, tool HITL approval with cross-run business-key idempotency, `SQLCheckpointStore`, `UnifiedKnowledge`/`ScopedKnowledge`, `InMemoryMCPServer`, `FieldMaskingPolicy`/`PolicyFingerprint`, and `clients/go/examples/enterprise`.
+
+### Changed
+
+- **Release `0.16.0` / `clients/go/v0.5.0`:** bumped all six npm packages (`@yuhangwu97/dsh-app-sdk`, `@yuhangwu97/dsh-app-runtime-dsh`, `@yuhangwu97/dsh-app-guardrails`, `@yuhangwu97/dsh-app-studio`, `@yuhangwu97/dsh-app-plugin-kit`, `@yuhangwu97/dsh-app-client`), Python package, OpenAPI specs, template runtime pins, and release docs to `0.16.0` (`latest`), alongside Go module tag `clients/go/v0.5.0`.
+
 ## [0.15.0] - 2026-12-30
 
 ### Added
