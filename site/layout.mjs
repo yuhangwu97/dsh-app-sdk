@@ -919,7 +919,9 @@ print(run.output, run.citations, run.trace)`
       ['shield', 'compatibility', t('插件兼容性', 'Plugin compatibility'),
         t('核对安装、工具发现和调用回执。', 'Review installation, tool discovery and call receipts.')],
     ]],
-    ['knowledge', t('评估知识检索', 'Evaluate retrieval'), [
+    ['knowledge', t('接入并评估知识库', 'Connect and evaluate knowledge'), [
+      ['layers', 'knowledge-preview', t('统一知识库开发预览', 'Unified knowledge preview'),
+        t('下载 Dify、RAGFlow 与自建 RAG 的接入示例。', 'Download Dify, RAGFlow and company RAG examples.')],
       ['book', 'quality', t('知识评测', 'Knowledge evaluation'),
         t('导入评测集，按读者与日期核对召回、版本和权限。', 'Import fixtures and check recall, revisions and access by reader and date.')],
       ['activity', 'knowledge', t('知识库验收台', 'Knowledge workbench'),

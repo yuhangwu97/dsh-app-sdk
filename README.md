@@ -14,6 +14,7 @@
 
 <p align="center">
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/">官网与在线演练</a> ·
+  <a href="https://yuhangwu97.github.io/dsh-app-sdk/preview/knowledge-preview/">统一知识库开发预览</a> ·
   <a href="https://yuhangwu97.github.io/dsh-app-sdk/#promo">观看产品视频（3 分 36 秒）</a> ·
   <a href="https://github.com/yuhangwu97/dsh-app-sdk/blob/main/README.zh-CN.md">中文完整指南</a> ·
   <a href="https://github.com/yuhangwu97/dsh-app-sdk/blob/main/README.en.md">English</a> ·

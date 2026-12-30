@@ -1,9 +1,9 @@
 {
   "name": "@yuhangwu97/dsh-app-studio",
-  "version": "0.14.1",
+  "version": "0.15.0-dev.1",
   "publishConfig": {
     "access": "public",
-    "tag": "latest",
+    "tag": "next",
     "registry": "https://registry.npmjs.org/"
   },
   "description": "Studio for DSH App SDK: loopback admin console, connector design and staged releases, model gateway and ledger, queues/schedules/webhooks, and enterprise/production verifiers.",
@@ -35,7 +35,7 @@
     "build": "tsc -p tsconfig.json && node ../scripts/fix-studio-dts.mjs"
   },
   "dependencies": {
-    "@yuhangwu97/dsh-app-sdk": "0.14.1",
+    "@yuhangwu97/dsh-app-sdk": "0.15.0-dev.1",
     "jose": "6.3.1",
     "oauth4webapi": "3.8.9",
     "semver": "7.8.6",

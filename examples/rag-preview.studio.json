@@ -1,0 +1,28 @@
+{
+  "knowledgeSources": [
+    {
+      "ref": "dify-staff", "name": "Dify Staff", "revision": 1,
+      "apps": ["policy"], "provider": "dify", "scope": "dataset",
+      "baseURL": "https://dify.example.com", "datasetId": "staff",
+      "apiKey": "<dify-read-key>", "readers": ["employee-17"]
+    },
+    {
+      "ref": "ragflow-support", "name": "RAGFlow Support", "revision": 1,
+      "apps": ["policy"], "provider": "ragflow", "scope": "documents",
+      "baseURL": "https://ragflow.example.com", "datasetId": "support",
+      "apiKey": "<ragflow-read-key>",
+      "grants": [{ "user": "employee-17", "documents": ["returns-policy"] }]
+    },
+    {
+      "ref": "custom-returns", "name": "Company Returns", "revision": 1,
+      "apps": ["policy"], "provider": "custom", "scope": "dataset",
+      "baseURL": "https://knowledge.example.com/internal/retrieve", "datasetId": "returns",
+      "apiKey": "<company-read-key>", "readers": ["employee-17"]
+    },
+    {
+      "ref": "all-policies", "name": "All Policies", "revision": 1,
+      "apps": ["policy"], "scope": "federated",
+      "sources": ["dify-staff", "ragflow-support", "custom-returns"]
+    }
+  ]
+}

@@ -17,6 +17,7 @@ import { compatibility } from './compatibility.mjs'
 import { quality, buildQuality } from './quality.mjs'
 import { pilots } from './pilots.mjs'
 import { acceptance,buildAcceptance } from './acceptance.mjs'
+import { knowledgePreview, knowledgePreviewTitle } from './knowledge-preview.mjs'
 import { buildDemo } from './bundle.mjs'
 import { renderShell, landing, preview, readingList, icon } from './layout.mjs'
 import { catalog } from './tour-catalog.mjs'
@@ -54,6 +55,8 @@ const esc = (str) =>
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
+for (const file of ['rag-preview.mjs', 'rag-preview.studio.json'])
+  put('downloads/' + file, source('examples/' + file))
 const resources = {
   'plugin-directory.html': 'preview/plugins/offline.html',
   'knowledge-check.html': 'preview/knowledge/offline.html',
@@ -273,6 +276,9 @@ for (const lang of ['zh', 'en']) {
   add('docs/', docsTitle, 'DSH App SDK', t('文档目录 入门 SDK 开发指南', 'Documentation index and tutorials'))
   const playgroundTitle = t('在线演练', 'Playground')
   page('preview/', playgroundTitle, preview(ctx))
+  const knowledgeTitle = t(...knowledgePreviewTitle)
+  page('preview/knowledge-preview/', knowledgeTitle, knowledgePreview(ctx))
+  add('preview/knowledge-preview/', knowledgeTitle, sourceVersion, 'Dify RAGFlow HTTP RAG Studio SDK')
   add(
     'preview/#downloads',
     t('安装固定版控制台', 'Install the pinned console'),

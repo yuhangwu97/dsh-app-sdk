@@ -8,6 +8,7 @@ const tools = {
   pilots: ['行业试点', 'Industry pilots', 'acceptance'],
   deploy: ['私有化部署', 'Private deployment', 'acceptance'],
   acceptance: ['企业验收', 'Enterprise checks', 'quality'],
+  'knowledge-preview': ['统一知识库', 'Unified knowledge', 'quality'],
   quality: ['知识评测', 'Knowledge evaluation', 'acceptance'],
 }
 
