@@ -16,6 +16,7 @@ import { modelTarget, parseHostModel } from '../runtime/model.js'
 import { isSkill, type Skill } from '../runtime/skills.js'
 import { compose, type Common, type ComposedRuntime, type ComposedConfig } from './composed.js'
 import { createAppHttpHandler } from './http.js'
+import type { ResumableSseHub } from './openai.js'
 import { createTenantGateway, type TenantConfig } from './tenant.js'
 
 type ModeConfig = {
@@ -143,6 +144,16 @@ const composed = z.strictObject({
     authorize: callback<NonNullable<ComposedConfig['cards']>[string]['authorize']>(),
   })).optional(),
   publicText: z.boolean().optional(),
+  resumableSse: z.union([
+    z.boolean(),
+    z.strictObject({
+      maxEvents: positiveInt.max(10_000).optional(),
+      ttlMs: positiveInt.max(24 * 60 * 60 * 1000).optional(),
+      retryMs: z.int().nonnegative().max(600_000).optional(),
+      now: callback<() => number>().optional(),
+    }),
+    resource<ResumableSseHub>('publish', 'replay', 'resume', 'size', 'close'),
+  ]).optional(),
 })
 
 const models = {

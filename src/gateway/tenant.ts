@@ -450,5 +450,26 @@ export function scopedTenantGateway<Session>(
     return withScope('run', session, signal, (principal, _agent, _knowledge, access) =>
       read(principal, access.checkAccess), undefined, approvalRead)
   }
-  return { gateway, withScope, readApproval }
+  async function verifyAccess(session: Session, signal?: AbortSignal): Promise<Principal> {
+    signal?.throwIfAborted()
+    const principal = await resolve(session, 'run', signal)
+    const policy = policies.get(principal.tenant)
+    if (!policy) throw new AppError('DENIED')
+    if (policy.authorizeOperation) {
+      let allowed = false
+      try {
+        allowed = (await policy.authorizeOperation(principal, 'run')) === true
+      } catch {
+        // A failed permission lookup cannot grant access or expose backend errors.
+      }
+      signal?.throwIfAborted()
+      if (!allowed) throw new AppError('DENIED')
+      const current = await resolve(session, 'run', signal)
+      signal?.throwIfAborted()
+      if (current.tenant !== principal.tenant || current.user !== principal.user)
+        throw new AppError('DENIED')
+    }
+    return principal
+  }
+  return { gateway, withScope, readApproval, verifyAccess }
 }

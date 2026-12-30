@@ -19,7 +19,7 @@ import type { Plugin } from '../contracts/plugin.js'
 import type { BusinessTool } from '../contracts/tool.js'
 import { loadExtensions, type ExtensionOptions } from '../runtime/extensions.js'
 import { createCore, type App, type AppConfig } from './app-core.js'
-import type { ComposedConfig, ComposedRuntime } from './composed.js'
+import { closeComposedRuntime, type ComposedConfig, type ComposedRuntime } from './composed.js'
 import { conversations, type ConversationOptions } from './conversations.js'
 import { resolvePreset, type PresetConfig } from './presets.js'
 import { createAppTasks, type AppTaskOptions } from './production-tasks.js'
@@ -194,7 +194,10 @@ function unify(core: App<AppMode> | ComposedRuntime): DshApp {
       handler: lifecycle.handler,
       generate: positionalGenerate(core.generate),
       listen: lifecycle.listen,
-      close: lifecycle.close,
+      close() {
+        closeComposedRuntime(core)
+        return lifecycle.close()
+      },
     }
   }
   const run = core.run as unknown as SingleRun
@@ -278,6 +281,7 @@ async function fromPreset(input: IntegratedConfig): Promise<IntegratedApp> {
     ...(office && replenishment && { replenish: office.replenish }), ...(tasks && { tasks }), ...(chat && { conversations: chat }),
     listen,
     close() {
+      closeComposedRuntime(core)
       return closing ??= Promise.all([closeServers(), chat?.close(), tasks?.close()]).then(() => undefined)
     },
   }

@@ -1,12 +1,19 @@
 import { once } from 'node:events'
 import type { AppOptions, AppOutcome, ProgressEvent } from './app-events.js'
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
-import type { IncomingMessage, RequestListener } from 'node:http'
+import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http'
 import { z } from 'zod'
 import { AppError, DshError, isDshErrorCode, type DshErrorCode } from '../contracts/errors.js'
+import type { Principal } from '../contracts/principal.js'
 import { syncInput } from '../knowledge/ingestion.js'
 import { SyncConflictError, type SyncReport } from '../knowledge/sync.js'
 import { parseModelCostJson } from './model-cost-json.js'
+import {
+  formatResumableSseEvent,
+  lastEventIdOf,
+  type ResumableSseEvent,
+  type ResumableSseHub,
+} from './openai.js'
 import type { createTenantGateway } from './tenant.js'
 
 type TenantGateway = ReturnType<typeof createTenantGateway<string>>
@@ -43,6 +50,7 @@ export interface HttpOptions {
 const duration = z.int().positive().max(2_147_483_647)
 const bearerTokenPattern = /^[a-zA-Z0-9._~+/-]+=*$/
 const safeRequestIdPattern = /^[a-zA-Z0-9._:/-]{1,128}$/
+const safeStreamIdPattern = /^[^\u0000-\u001f\u007f]{1,256}$/
 const probeFn = z.custom<() => boolean | Promise<boolean>>((v) => typeof v === 'function')
 const metricsFn = z.custom<() => string | Promise<string>>((v) => typeof v === 'function')
 const healthChecksSchema = z.strictObject({
@@ -304,6 +312,146 @@ function event(name: string, data: unknown) {
   return 'event: ' + name + '\ndata: ' + JSON.stringify(data) + '\n\n'
 }
 
+export interface AppResumableSseConfig {
+  hub: ResumableSseHub
+  authenticate: (session: string, signal?: AbortSignal) => Promise<Principal>
+}
+
+function parseStreamIdValue(value: string): string {
+  if (!value.trim() || !safeStreamIdPattern.test(value)) throw new HttpError(400, 'INVALID_INPUT')
+  return value
+}
+
+function parseHeaderStreamId(req: IncomingMessage): string | undefined {
+  const header = req.headersDistinct['x-dsh-stream-id']
+  if (header === undefined) return undefined
+  if (header.length !== 1) throw new HttpError(400, 'INVALID_INPUT')
+  return parseStreamIdValue(header[0])
+}
+
+function parseLastEventId(req: IncomingMessage): string | undefined {
+  const raw = req.headersDistinct['last-event-id']
+  if (raw === undefined) return undefined
+  if (raw.length !== 1) throw new HttpError(400, 'INVALID_INPUT')
+  const id = lastEventIdOf(req)
+  if (id === undefined) throw new HttpError(400, 'INVALID_INPUT')
+  return id
+}
+
+function parseResumableAppGet(url: string): { matched: boolean; streamFromQuery?: string } {
+  if (url === '/v1/app') return { matched: true }
+  if (!url.startsWith('/v1/app?')) return { matched: false }
+  const params = new URLSearchParams(url.slice('/v1/app?'.length))
+  let streamFromQuery: string | undefined
+  for (const [key, value] of params.entries()) {
+    if (key !== 'stream' || streamFromQuery !== undefined) throw new HttpError(400, 'INVALID_INPUT')
+    streamFromQuery = parseStreamIdValue(value)
+  }
+  return { matched: true, streamFromQuery }
+}
+
+function isTerminalSseEvent(ev: ResumableSseEvent): boolean {
+  return ev.event === 'response' || ev.event === 'error'
+}
+
+async function streamResumedAppEvents(
+  res: ServerResponse,
+  hub: ResumableSseHub,
+  tenant: string,
+  streamId: string,
+  lastEventId: string | undefined,
+  heartbeatMs: number,
+  signal: AbortSignal,
+): Promise<void> {
+  let replaying = true
+  let finished = false
+  const pendingLive: ResumableSseEvent[] = []
+  let writeChain = Promise.resolve()
+  let resolveDone!: () => void
+  const done = new Promise<void>((resolve) => {
+    resolveDone = resolve
+  })
+  let heartbeat: NodeJS.Timeout | undefined
+
+  const finish = () => {
+    if (finished) return
+    finished = true
+    resumed.unsubscribe()
+    clearInterval(heartbeat)
+    if (!res.destroyed && !res.writableEnded) res.end()
+    resolveDone()
+  }
+
+  const enqueueWrite = (chunk: string, terminal: boolean) => {
+    writeChain = writeChain
+      .then(async () => {
+        if (finished || res.destroyed || res.writableEnded || signal.aborted) return
+        if (!res.write(chunk)) await once(res, 'drain', { signal })
+        if (terminal) finish()
+      })
+      .catch(() => {
+        finish()
+      })
+  }
+
+  const resumed = hub.resume(tenant, streamId, lastEventId, (liveEvent) => {
+    if (finished) return
+    if (replaying) {
+      pendingLive.push(liveEvent)
+      return
+    }
+    enqueueWrite(formatResumableSseEvent(liveEvent), isTerminalSseEvent(liveEvent))
+  })
+
+  const onAbort = () => {
+    if (finished) return
+    finished = true
+    resumed.unsubscribe()
+    clearInterval(heartbeat)
+    if (!res.destroyed && !res.writableEnded) {
+      const { code, completed } = publicError(signal.reason)
+      res.end(event('error', { error: { code, completed } }))
+    }
+    resolveDone()
+  }
+  signal.addEventListener('abort', onAbort, { once: true })
+
+  try {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'X-Accel-Buffering': 'no',
+      'X-DSH-Stream-Id': streamId,
+    })
+    heartbeat = setInterval(() => {
+      if (!finished && !res.destroyed && !res.writableEnded && !res.writableNeedDrain) {
+        res.write(event('heartbeat', {}))
+      }
+    }, heartbeatMs)
+    if (resumed.reset) {
+      enqueueWrite(
+        event('reset', {
+          reason: 'last_event_id_not_found',
+          ...(lastEventId !== undefined && { lastEventId }),
+        }),
+        false,
+      )
+    }
+    for (const ev of resumed.events) {
+      enqueueWrite(formatResumableSseEvent(ev), isTerminalSseEvent(ev))
+    }
+    replaying = false
+    while (pendingLive.length > 0) {
+      const ev = pendingLive.shift()!
+      enqueueWrite(formatResumableSseEvent(ev), isTerminalSseEvent(ev))
+    }
+    await done
+  } finally {
+    signal.removeEventListener('abort', onAbort)
+    resumed.unsubscribe()
+    clearInterval(heartbeat)
+  }
+}
+
 /** Node HTTP listener. The gateway owns authentication and all resource permissions. */
 export function createHttpHandler(gateway: Gateway, options: HttpOptions = {}): RequestListener {
   return createListener(gateway, options, paths)
@@ -318,8 +466,13 @@ export function createAppHttpHandler(
   return createListener(gateway, { timeoutMs }, new Set([path]))
 }
 
-export function composedHttpHandler(gateway: Gateway, run: Application, timeoutMs?: number) {
-  return createListener(gateway, { timeoutMs }, new Set(['/v1/app']), run)
+export function composedHttpHandler(
+  gateway: Gateway,
+  run: Application,
+  timeoutMs?: number,
+  resumableSse?: AppResumableSseConfig,
+) {
+  return createListener(gateway, { timeoutMs }, new Set(['/v1/app']), run, undefined, resumableSse)
 }
 
 type TaskAction = (session: string, body: unknown, signal: AbortSignal, cards: boolean) => Promise<unknown>
@@ -348,6 +501,7 @@ function createListener(
   allowedPaths: ReadonlySet<string>,
   run?: Application,
   task?: TaskAction,
+  resumableSse?: AppResumableSseConfig,
 ): RequestListener {
   const parsed = settings.safeParse(options)
   if (!parsed.success) throw new AppError('INVALID_INPUT', 'HTTP limits')
@@ -363,9 +517,15 @@ function createListener(
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('Vary', 'Accept, Authorization')
     res.setHeader('X-Request-Id', requestId)
-    if (run && req.url === '/v1/app') {
+    const isAppUrl = Boolean(run && (req.url === '/v1/app' || (resumableSse && req.url?.startsWith('/v1/app?'))))
+    if (isAppUrl) {
       res.setHeader('X-DSH-App-Version', '1')
-      res.setHeader('Vary', 'Accept, Authorization, X-DSH-App-Cards')
+      res.setHeader(
+        'Vary',
+        resumableSse
+          ? 'Accept, Authorization, X-DSH-App-Cards, Last-Event-ID, X-DSH-Stream-Id'
+          : 'Accept, Authorization, X-DSH-App-Cards',
+      )
     }
     const controller = new AbortController()
     const { signal } = controller
@@ -378,6 +538,7 @@ function createListener(
       signal.addEventListener('abort', () => reject(signal.reason), { once: true })
     })
     let heartbeat: NodeJS.Timeout | undefined
+    let activeResumable: { hub: ResumableSseHub; tenant: string; streamId: string } | undefined
 
     async function execute() {
       const url = req.url ?? ''
@@ -408,6 +569,43 @@ function createListener(
         return { kind: 'metrics' as const, status: 200, body: text }
       }
 
+      if (resumableSse && run && allowedPaths.has('/v1/app')) {
+        const getMatch = parseResumableAppGet(url)
+        if (getMatch.matched && req.method !== 'POST') {
+          if (req.method !== 'GET')
+            throw new HttpError(405, 'METHOD_NOT_ALLOWED', undefined, 'GET, POST')
+          const token = extractBearerToken(req)
+          if (!token) throw new HttpError(401, 'UNAUTHORIZED')
+          const requested = req.headers['x-dsh-app-version']
+          if (requested !== undefined && requested !== '1')
+            throw new HttpError(400, 'INVALID_INPUT')
+          if (!wantsEvents(req.headers.accept))
+            throw new HttpError(400, 'INVALID_INPUT')
+          const headerStreamId = parseHeaderStreamId(req)
+          if (
+            getMatch.streamFromQuery !== undefined &&
+            headerStreamId !== undefined &&
+            getMatch.streamFromQuery !== headerStreamId
+          )
+            throw new HttpError(400, 'INVALID_INPUT')
+          const streamId = getMatch.streamFromQuery ?? headerStreamId
+          if (!streamId) throw new HttpError(400, 'INVALID_INPUT')
+          const lastEventId = parseLastEventId(req)
+          const principal = await resumableSse.authenticate(token, signal)
+          signal.throwIfAborted()
+          await streamResumedAppEvents(
+            res,
+            resumableSse.hub,
+            principal.tenant,
+            streamId,
+            lastEventId,
+            heartbeatMs,
+            signal,
+          )
+          return { kind: 'resumed' as const }
+        }
+      }
+
       if (task) {
         const { token, body } = await readBody(req, maxBodyBytes, signal, allowedPaths)
         signal.throwIfAborted()
@@ -419,7 +617,54 @@ function createListener(
       const requested = req.headers['x-dsh-app-version']
       if (input.path === '/v1/app' && requested !== undefined && requested !== '1')
         throw new HttpError(400, 'INVALID_INPUT')
-      if (wantsEvents(req.headers.accept)) {
+      const sseRequested = wantsEvents(req.headers.accept)
+      if (input.path === '/v1/app' && sseRequested && resumableSse) {
+        if (!run) throw new AppError('NOT_CONFIGURED')
+        const headerStreamId = parseHeaderStreamId(req)
+        const lastEventId = parseLastEventId(req)
+        const streamId = headerStreamId ?? input.body.thread ?? requestId
+        const principal = await resumableSse.authenticate(token, signal)
+        signal.throwIfAborted()
+        if (lastEventId !== undefined) {
+          await streamResumedAppEvents(
+            res,
+            resumableSse.hub,
+            principal.tenant,
+            streamId,
+            lastEventId,
+            heartbeatMs,
+            signal,
+          )
+          return { kind: 'resumed' as const }
+        }
+        activeResumable = { hub: resumableSse.hub, tenant: principal.tenant, streamId }
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'X-Accel-Buffering': 'no',
+          'X-DSH-Stream-Id': streamId,
+        })
+        const statusEvent = resumableSse.hub.publish(principal.tenant, streamId, {
+          event: 'status',
+          data: JSON.stringify({ status: 'processing' }),
+        })
+        res.write(formatResumableSseEvent(statusEvent))
+        heartbeat = setInterval(() => {
+          if (!res.writableNeedDrain) res.write(event('heartbeat', {}))
+        }, heartbeatMs)
+        const { input: prompt, ...runOptions } = input.body
+        const emit = async (part: ProgressEvent) => {
+          signal.throwIfAborted()
+          const published = resumableSse.hub.publish(principal.tenant, streamId, {
+            event: 'progress',
+            data: JSON.stringify(part),
+          })
+          if (!res.write(formatResumableSseEvent(published))) await once(res, 'drain', { signal })
+        }
+        const withCards = req.headers['x-dsh-app-cards'] === '1'
+        const body = await run(token, prompt, { ...runOptions, signal }, emit, withCards)
+        return { kind: 'json' as const, status: 200, body }
+      }
+      if (sseRequested) {
         res.writeHead(200, {
           'Content-Type': 'text/event-stream; charset=utf-8',
           'X-Accel-Buffering': 'no',
@@ -447,7 +692,14 @@ function createListener(
     try {
       // Return on deadline even if a host callback ignores cancellation.
       const result = await Promise.race([execute(), cancelled])
-      if (heartbeat) res.end(event('response', result.body))
+      if (result.kind === 'resumed') return
+      if (activeResumable) {
+        const published = activeResumable.hub.publish(activeResumable.tenant, activeResumable.streamId, {
+          event: 'response',
+          data: JSON.stringify(result.body),
+        })
+        if (!res.destroyed && !res.writableEnded) res.end(formatResumableSseEvent(published))
+      } else if (heartbeat) res.end(event('response', result.body))
       else if (result.kind === 'metrics')
         res
           .writeHead(result.status, {
@@ -459,9 +711,17 @@ function createListener(
           .writeHead(result.status, { 'Content-Type': 'application/json; charset=utf-8' })
           .end(JSON.stringify(result.body))
     } catch (error) {
-      if (res.destroyed || res.writableEnded) return
       const { status, code, completed, allow } = publicError(error)
       const payload = { error: { code, completed } }
+      if (activeResumable) {
+        const published = activeResumable.hub.publish(activeResumable.tenant, activeResumable.streamId, {
+          event: 'error',
+          data: JSON.stringify(payload),
+        })
+        if (!res.destroyed && !res.writableEnded) res.end(formatResumableSseEvent(published))
+        return
+      }
+      if (res.destroyed || res.writableEnded) return
       if (heartbeat) res.end(event('error', payload))
       else {
         if (!req.complete) res.setHeader('Connection', 'close')

@@ -16,6 +16,7 @@ import { snapshotAgent, type AgentOptions } from '../runtime/agent.js'
 import type { AppEvent, AppOptions, AppOutcome, CompletedRun, ProgressEvent } from './app-events.js'
 import { cardCollector, type CardPolicies } from './cards.js'
 import { composedHttpHandler } from './http.js'
+import { createResumableSse, type ResumableSseHub, type ResumableSseOptions } from './openai.js'
 import { streamRun } from './stream.js'
 import { outputFormat, parseOutput } from '../runtime/structured.js'
 import { scopedTenantGateway, type TenantConfig, type TenantOptions } from './tenant.js'
@@ -37,6 +38,8 @@ export type ComposedConfig = Common &
     approvals?: ToolApprovalOptions
     cards?: CardPolicies
     publicText?: boolean
+    /** Opt-in resumable SSE support for `/v1/app` (monotonic `id:` fields and `Last-Event-ID` replay-then-live). */
+    resumableSse?: boolean | ResumableSseOptions | ResumableSseHub
   }
 
 export interface ComposedApp<P extends PendingApproval = PendingApproval> {
@@ -74,11 +77,33 @@ function knowledgeSource(tenant: string, source: ComposedConfig['knowledge']): K
 
 type Emit = (part: ProgressEvent) => Promise<void>
 
+const runtimeCleanup = new WeakMap<ComposedRuntime, () => void>()
+
+export function closeComposedRuntime(runtime: ComposedRuntime): void {
+  runtimeCleanup.get(runtime)?.()
+}
+
+function isResumableSseHub(value: unknown): value is ResumableSseHub {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) &&
+    typeof (value as ResumableSseHub).publish === 'function' &&
+    typeof (value as ResumableSseHub).replay === 'function' &&
+    typeof (value as ResumableSseHub).resume === 'function' &&
+    typeof (value as ResumableSseHub).size === 'function' &&
+    typeof (value as ResumableSseHub).close === 'function'
+}
+
+function resolveResumableSse(option: ComposedConfig['resumableSse']): { hub: ResumableSseHub; owned: boolean } | undefined {
+  if (!option) return undefined
+  if (option === true) return { hub: createResumableSse(), owned: true }
+  if (isResumableSseHub(option)) return { hub: option, owned: false }
+  return { hub: createResumableSse(option), owned: true }
+}
+
 export function compose(config: ComposedConfig): ComposedRuntime {
   const {
     tenant, authenticate, memory, retain, validateAnswer, approvals, instructions,
     publicText, timeoutMs, model, maxTokens, maxModelCalls, skills, plugins, requiredTools,
-    quota, audit, authorizeOperation, maxConcurrent,
+    quota, audit, authorizeOperation, maxConcurrent, resumableSse,
   } = config
   const context = createAppContext(config.context)
   const prefix = [config.name && 'Application: ' + config.name, instructions].filter(Boolean).join('\n')
@@ -103,10 +128,11 @@ export function compose(config: ComposedConfig): ComposedRuntime {
   const route = approvals?.router?.planRoute
   if (route && agent.plugins?.some(plugin => plugin.tools.some(name =>
     name === route.trigger || route.targets.includes(name)))) invalid('config.approvals.router.planRoute')
-  const { gateway, withScope, readApproval } = scopedTenantGateway<string>({
+  const { gateway, withScope, readApproval, verifyAccess } = scopedTenantGateway<string>({
     authenticate,
     tenants: [{ tenant, agent, knowledge, validateAnswer, memory, retain, quota, audit, authorizeOperation, maxConcurrent }],
   })
+  const resumable = resolveResumableSse(resumableSse)
   // Only plain knowledge answers can reuse the source check from answerWithContext.
   const requiresDeliveryCheck = Boolean(!knowledge || historicalSource || memory || validateAnswer ||
     tools.length || agent.plugins?.length || reviews || audit || authorizeOperation || quota)
@@ -217,8 +243,13 @@ export function compose(config: ComposedConfig): ComposedRuntime {
     return streamRun((signal, emit) => run(session, input, { ...options, signal }, emit), options.signal)
   }
 
-  return {
-    handler: composedHttpHandler(gateway, run, timeoutMs),
+  const composedRuntime: ComposedRuntime = {
+    handler: composedHttpHandler(
+      gateway,
+      run,
+      timeoutMs,
+      resumable ? { hub: resumable.hub, authenticate: verifyAccess } : undefined,
+    ),
     run: (session, input, options) => run(session, input, options),
     async generate({ session, input, output, ...options }) {
       if (!(output instanceof z.ZodType)) invalid('output')
@@ -245,4 +276,6 @@ export function compose(config: ComposedConfig): ComposedRuntime {
         reviews.resume(runId, who, review, access.checkAccess)))
     },
   }
+  if (resumable?.owned) runtimeCleanup.set(composedRuntime, () => resumable.hub.close())
+  return composedRuntime
 }
