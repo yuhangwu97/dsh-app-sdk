@@ -46,10 +46,10 @@ async function setup(t) {
     const body = JSON.parse(Buffer.concat(await Array.fromAsync(req)))
     const provider = ({
       '/v1/datasets/staff/retrieve': 'dify', '/api/v1/retrieval': 'ragflow',
-      '/internal/search': 'custom', '/chat/completions': 'model',
+      '/internal/search': 'custom', '/new/search': 'custom', '/chat/completions': 'model',
     })[req.url]
     assert.ok(provider)
-    calls.push({ provider, body, authorization: req.headers.authorization })
+    calls.push({ provider, path: req.url, body, authorization: req.headers.authorization })
     const row = { id: 'chunk', document_id: 'policy', content: sourceText[provider], dataset_id: 'staff' }
     let result
     if (provider === 'model') {
@@ -84,8 +84,8 @@ async function setup(t) {
     provider, ref: provider, name: provider, revision: 1, apps: [appId(provider), appId('combined')],
     baseURL: 'https://' + provider + '.example.org' + (provider === 'custom' ? '/internal/search' : ''),
     apiKey: 'fixture-source-key', datasetId: 'staff',
-    ...(provider === 'ragflow' ? { scope: 'documents', grants: [{ user: 'reader', documents: ['policy'] }] }
-      : { scope: 'dataset', readers: ['reader'] }),
+    ...(provider === 'ragflow' ? { scope: 'documents', grants: ['reader', 'maintainer'].map(user => ({ user, documents: ['policy'] })) }
+      : { scope: 'dataset', readers: ['reader', 'maintainer'] }),
   }))
   sources.push({
     ref: 'combined', name: 'Combined', revision: 1, apps: [appId('combined')],
@@ -98,11 +98,13 @@ async function setup(t) {
       apps: applications.map(appId), rates: { inputPerMillion: 1, outputPerMillion: 1 },
     }],
   })
-  const console = createEnterpriseConsole({
-    tenant, store: memoryCheckpointStore(), providers: models,
+  const store = memoryCheckpointStore()
+  const open = () => createEnterpriseConsole({
+    tenant, store, providers: models,
     studio: { knowledgeRegistry: parseStudioKnowledgeSettings(tenant, sources) },
   })
-  const roles = { admin: 'admin', reader: 'member', 'source-denied': 'member', 'app-denied': 'member' }
+  let console = open()
+  const roles = { admin: 'admin', reader: 'member', maintainer: 'member', 'source-denied': 'member', 'app-denied': 'member' }
   await console.bootstrap({
     members: Object.entries(roles).map(([id, role]) => ({ id, name: id, department: 'test', role, active: true })),
     apps: [],
@@ -111,21 +113,20 @@ async function setup(t) {
     const user = users.find(user => credential(user) === token)
     return user ? { tenant, user } : null
   }
-  const adminOrigin = await listen(t, origin => createConsoleHandler({
+  const adminOrigin = await listen(t, origin => (req, res) => createConsoleHandler({
     console, origin, authenticate: token => authenticate(token, ['admin']),
-  }))
+  })(req, res))
   const employeeOrigin = await listen(t, origin => {
-    const published = createPublishedAppHandler({
-      tenants: [console], origin, embedOrigins: [origin],
-      authenticate: token => authenticate(token, ['reader', 'source-denied', 'app-denied']),
-      allow: (principal, app) => principal.user !== 'app-denied' && applications.map(appId).includes(app),
-    })
     return (req, res) => {
-      if (process.env.DSH_TEST_CHROME && req.url === '/fixture-browser-check') {
+      if (process.env.DSH_TEST_CHROME && ['/fixture-browser-check', '/fixture-browser-check?revoked=1'].includes(req.url)) {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
-        return res.end(browserDriver())
+        return res.end(browserDriver(req.url.endsWith('revoked=1')))
       }
-      return published(req, res)
+      return createPublishedAppHandler({
+        tenants: [console], origin, embedOrigins: [origin],
+        authenticate: token => authenticate(token, ['reader', 'maintainer', 'source-denied', 'app-denied']),
+        allow: (principal, app) => principal.user !== 'app-denied' && applications.map(appId).includes(app),
+      })(req, res)
     }
   })
   async function http(origin, path, user, body, expected = 200) {
@@ -144,7 +145,7 @@ async function setup(t) {
     return result
   }
   return {
-    calls, employeeOrigin,
+    calls, employeeOrigin, sources, redeploy() { console = open() },
     state: () => http(adminOrigin, '/api/state', 'admin'),
     async act(action) {
       const { version } = await this.state()
@@ -155,7 +156,7 @@ async function setup(t) {
   }
 }
 
-function browserDriver() {
+function browserDriver(revoked) {
   return `<!doctype html><meta charset="utf-8"><output id="fixture-result"></output><script>
     const result = document.querySelector('output');
     const until = async (ready) => {
@@ -178,7 +179,8 @@ function browserDriver() {
           by('input').value = '制度是怎么规定的？';
           by('run').requestSubmit();
         };
-        submit('reader');
+        const changed = ${revoked} && ['custom', 'combined'].includes(source);
+        submit(changed ? 'maintainer' : 'reader');
         await until(() => by('status').textContent === '已完成');
         const expected = source === 'combined' ? Object.values(${JSON.stringify(sourceText)}) : [${JSON.stringify(sourceText)}[source]];
         if (!expected.every(text => by('output').textContent.includes(text)))
@@ -190,7 +192,7 @@ function browserDriver() {
         if (source === 'combined' && !${JSON.stringify(providers)}.every(name =>
           by('citation-list').textContent.includes('federated:' + name + ':')))
           throw Error('Combined citation refs missing');
-        submit('source-denied');
+        submit(changed ? 'reader' : 'source-denied');
         await until(() => by('status').textContent === '未完成');
         if (!by('citations').hidden || by('citation-list').children.length ||
             expected.some(text => by('output').textContent.includes(text)))
@@ -234,17 +236,88 @@ test('Studio publishes protected knowledge workflows for Dify, RAGFlow and custo
     row.body.tenant === tenant && row.body.user === 'reader'))
   assert.equal(fixture.calls.filter(row => row.provider === 'model').length, applications.length)
 
-  if (process.env.DSH_TEST_CHROME) {
+  const checkBrowser = async (revoked = false) => {
+    if (!process.env.DSH_TEST_CHROME) return
     const profile = await mkdtemp(join(tmpdir(), 'dsh-published-chrome-'))
     try {
       const { stdout } = await promisify(execFile)(process.env.DSH_TEST_CHROME, [
         '--headless', '--no-first-run', '--disable-background-networking', '--user-data-dir=' + profile,
-        '--dump-dom', '--virtual-time-budget=25000', fixture.employeeOrigin + '/fixture-browser-check',
+        '--dump-dom', '--virtual-time-budget=25000',
+        fixture.employeeOrigin + '/fixture-browser-check' + (revoked ? '?revoked=1' : ''),
       ], { timeout: 30000 })
       assert.equal(stdout.match(/<output id="fixture-result">([^<]*)<\/output>/)?.[1], 'STUDIO_PUBLISHED_BROWSER_PASS')
-      t.diagnostic('Chrome verified answer, citation IDs and revisions, denied feedback and cleared citations on all four published pages.')
+      t.diagnostic(revoked
+        ? 'Chrome verified the revoked reader is denied on the same published employee URLs after republishing.'
+        : 'Chrome verified answer, citation IDs and revisions, denied feedback and cleared citations on all four published pages.')
     } finally {
       await rm(profile, { recursive: true, force: true })
     }
   }
+  await checkBrowser()
+
+  const stale = async expected => {
+    const { studio: { installed } } = await fixture.state()
+    assert.deepEqual(installed.filter(app => app.knowledgeStatus === 'republish').map(app => app.id).sort(),
+      expected.map(appId).sort())
+  }
+  async function publish(source) {
+    await fixture.act({
+      type: 'flow', id: appId(source), publish: true,
+      steps: [{ kind: 'knowledgeAnswer', label: '受保护知识问答', instruction: '', knowledgeRef: source }],
+    })
+  }
+  const custom = fixture.sources.find(row => row.ref === 'custom')
+  const original = await fixture.run('custom', 'reader')
+  custom.apiKey = 'fixture-rotated-key'
+  fixture.redeploy()
+  await stale([])
+  const rotated = await fixture.run('custom', 'reader')
+  assert.equal(rotated.revision, original.revision)
+  assert.equal(fixture.calls.filter(row => row.provider === 'custom').at(-1).authorization, 'Bearer fixture-rotated-key')
+  const combined = await fixture.run('combined', 'reader')
+  assert.equal(combined.citations.length, 3)
+
+  custom.baseURL = 'https://custom.example.org/new/search'
+  custom.revision++
+  fixture.redeploy()
+  await stale(['custom', 'combined'])
+  for (const source of ['custom', 'combined']) {
+    const count = fixture.calls.length
+    await fixture.run(source, 'reader', 403)
+    assert.equal(fixture.calls.length, count)
+    await publish(source)
+    await fixture.run(source, 'reader')
+    assert.equal(fixture.calls.filter(row => row.provider === 'custom').at(-1).path, '/new/search')
+  }
+  await fixture.run('ragflow', 'reader')
+
+  custom.readers = ['maintainer']
+  custom.revision++
+  // This configuration is not live until a fresh host has loaded it.
+  await fixture.run('custom', 'reader')
+  fixture.redeploy()
+  await stale(['custom', 'combined'])
+  for (const source of ['custom', 'combined']) {
+    const count = fixture.calls.length
+    await fixture.run(source, 'reader', 403)
+    await publish(source)
+    await fixture.run(source, 'reader', 403)
+    assert.equal(fixture.calls.length, count)
+  }
+  await fixture.run('custom', 'maintainer')
+  await fixture.run('combined', 'maintainer')
+  await fixture.run('dify', 'reader')
+  await fixture.run('ragflow', 'reader')
+  await checkBrowser(true)
+
+  const group = fixture.sources.find(row => row.ref === 'combined')
+  group.sources = ['ragflow', 'custom']
+  group.revision++
+  fixture.sources.splice(fixture.sources.findIndex(row => row.ref === 'dify'), 1)
+  fixture.redeploy()
+  const { studio: { installed } } = await fixture.state()
+  assert.equal(installed.find(app => app.id === appId('dify')).knowledgeStatus, 'rebind')
+  assert.equal(installed.find(app => app.id === appId('combined')).knowledgeStatus, 'republish')
+  await fixture.run('dify', 'reader', 403)
+  await fixture.run('ragflow', 'reader')
 })

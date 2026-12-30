@@ -10,6 +10,16 @@ const change = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('list') }),
   z.strictObject({ ...target, type: z.literal('revoke'), user: id }),
   z.strictObject({ ...target, type: z.literal('rotate'), credential: z.string().max(8192).regex(/^[!-~]+$/) }),
+  z.strictObject({
+    ...target, kind: z.literal('knowledge'), type: z.literal('update'),
+    changes: z.strictObject({
+      name: z.string().trim().min(1).max(100).optional(),
+      baseURL: z.string().max(2048).optional(),
+      datasetId: z.string().max(256).optional(),
+      timeoutMs: z.int().min(1).max(60000).nullable().optional(),
+      sources: z.array(id).min(2).max(8).optional(),
+    }).refine(value => Object.keys(value).length > 0),
+  }),
   z.strictObject({ ...target, type: z.literal('remove') }),
   z.strictObject({ ...target, type: z.literal('restore'), preview: z.string().regex(/^[a-f0-9]{32}$/) }),
 ])
@@ -82,14 +92,14 @@ function describe(kind, row, all) {
     return {
       name: row.name, type: '组合知识源', scope: 'federated', revision: row.revision, apps: row.apps,
       users: [...(readers[0] ?? [])].filter(user => readers.every(set => set.has(user))),
-      count: row.sources.length,
+      count: row.sources.length, sources: [...row.sources],
     }
   }
   const users = row.readers ?? row.grants.map(grant => grant.user)
   return {
     name: row.name, type: row.kind ?? row.provider, revision: row.revision, apps: row.apps, users,
     host: row.baseURL && new URL(row.baseURL).host,
-    scope: row.scope, operationId: row.operationId,
+    scope: row.scope, timeoutMs: kind === 'knowledge' ? row.timeoutMs : undefined, operationId: row.operationId,
     count: row.grants?.reduce((sum, grant) => sum + (kind === 'connector' ? grant.ids : grant.documents).length, 0),
     fields: row.fields,
     ...(row.kind === 'openapi' && {
@@ -125,13 +135,7 @@ function bump(kind, row, prior) {
   else row.revision = Math.max(row.revision, prior?.revision ?? 0) + 1
 }
 
-export function manageResources({ current, action, validate, save }) {
-  if (!current) reject()
-  const cmd = change.parse(action)
-  if (cmd.type === 'list') {
-    validate(current.sessions)
-    return list(current)
-  }
+function prepareChange(current, cmd) {
   const { kind, id } = cmd
   const sessions = structuredClone(current.sessions)
   const target = resourcesOf(current.settings, sessions)
@@ -146,8 +150,21 @@ export function manageResources({ current, action, validate, save }) {
     row = history.resources[collection(kind)]?.find(item => keyOf(kind, item) === id)
     if (!row || JSON.stringify(row) === JSON.stringify(active)) reject()
   } else {
-    if (!active || (kind === 'knowledge' && active.scope === 'federated' && cmd.type !== 'remove')) reject()
-    if (cmd.type === 'rotate') {
+    if (!active) reject()
+    const group = kind === 'knowledge' && active.scope === 'federated'
+    if (group && (cmd.type === 'rotate' || cmd.type === 'revoke')) reject()
+    if (cmd.type === 'update') {
+      const { name, baseURL, datasetId, timeoutMs, sources } = cmd.changes
+      if (group ? baseURL !== undefined || datasetId !== undefined || timeoutMs !== undefined : sources !== undefined)
+        reject()
+      if (name !== undefined) active.name = name
+      if (baseURL !== undefined) active.baseURL = baseURL
+      if (datasetId !== undefined) active.datasetId = datasetId
+      if (sources !== undefined) active.sources = sources
+      if (timeoutMs === null) delete active.timeoutMs
+      else if (timeoutMs !== undefined) active.timeoutMs = timeoutMs
+      if (JSON.stringify(active) === JSON.stringify(current.resources.knowledgeSources[index])) reject()
+    } else if (cmd.type === 'rotate') {
       const key = secretOf(kind)
       if (active[key] === cmd.credential) reject()
       active[key] = cmd.credential
@@ -157,16 +174,51 @@ export function manageResources({ current, action, validate, save }) {
       const slot = grants.findIndex(item => (active.readers ? item : item.user) === cmd.user)
       if (slot < 0) reject()
       grants.splice(slot, 1)
-      if (!grants.length) row = undefined
+      if (!grants.length && kind !== 'knowledge') row = undefined
     } else if (cmd.type === 'remove') row = undefined
   }
   if (row) {
-    bump(kind, row, active)
+    if (kind !== 'knowledge' || cmd.type !== 'rotate') bump(kind, row, active)
     if (index < 0) rows.push(row)
     else rows[index] = row
   } else rows.splice(index, 1)
+  return { sessions, target, removed: !row }
+}
+
+function knowledgeImpact(current, target, cmd) {
+  const refs = new Set([cmd.id])
+  const before = current.resources.knowledgeSources ?? []
+  const after = target.knowledgeSources ?? []
+  // Groups have individual members only. Include old and new group membership.
+  for (const source of [...before, ...after]) if (source.sources?.includes(cmd.id)) refs.add(source.ref)
+  const candidates = [...new Set([...before, ...after]
+    .filter(source => refs.has(source.ref)).flatMap(source => source.apps))].sort()
+  return { references: [...refs], configuredApps: candidates,
+    requiresRepublish: cmd.type !== 'rotate', requiresRebind: cmd.type === 'remove' }
+}
+
+// Validate and probe a prospective source without updating the deployment files.
+export function draftKnowledgeChange(current, action, validate) {
+  if (!current) reject()
+  const cmd = change.parse(action)
+  if (!['update', 'rotate'].includes(cmd.type) || cmd.kind !== 'knowledge') reject()
+  const { sessions, target } = prepareChange(current, cmd)
   validate(sessions)
+  return target.knowledgeSources
+}
+
+export function manageResources({ current, action, validate, save }) {
+  if (!current) reject()
+  const cmd = change.parse(action)
+  if (cmd.type === 'list') {
+    validate(current.sessions)
+    return list(current)
+  }
+  const { sessions, target, removed } = prepareChange(current, cmd)
+  validate(sessions)
+  const { kind, id } = cmd
+  const impact = kind === 'knowledge' ? knowledgeImpact(current, target, cmd) : undefined
   save({ settings: current.settings, sessions })
   previews.delete(current)
-  return { saved: true, operation: cmd.type, kind, id, removed: !row, liveStaging: kind === 'staging' && !!current.staging }
+  return { saved: true, operation: cmd.type, kind, id, removed, impact, liveStaging: kind === 'staging' && !!current.staging }
 }

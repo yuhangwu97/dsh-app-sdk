@@ -14,7 +14,7 @@ import {
 } from '@yuhangwu97/dsh-app-studio'
 import { freshSessions, provision } from '../provision.mjs'
 import { access, bindResources, stagingCredentials } from '../studio-access.mjs'
-import { backupName, manageResources } from './manage.mjs'
+import { backupName, draftKnowledgeChange, manageResources } from './manage.mjs'
 
 const dir = '.studio'
 const sessionsFile = dir + '/sessions.json'
@@ -232,10 +232,11 @@ function save({ settings, sessions, ports }) {
 async function diagnose(path, body, signal) {
   const tenant = current?.settings.tenant ?? id.parse(body.tenant)
   if (path === '/api/knowledge') {
-    const { cases, source, sourceRef } = body
+    const { cases, source, sourceRef, change } = body
     if (!Array.isArray(cases) || cases.length < 1 || cases.length > 3 ||
         !cases.every(row => row?.sourceRef === (sourceRef ?? source?.ref)) ||
-        (sourceRef !== undefined) === (source !== undefined))
+        (sourceRef !== undefined) === (source !== undefined) ||
+        (change !== undefined && (change?.id !== sourceRef || sourceRef === undefined)))
       fail('请核对知识库核验条件。')
     let knowledgeSources = [source]
     if (sourceRef !== undefined) {
@@ -243,7 +244,9 @@ async function diagnose(path, body, signal) {
       const latest = readCurrent()
       if (latest?.raw !== current.raw || latest.config !== current.config)
         fail('部署配置已变更，请重新打开向导。')
-      knowledgeSources = latest.resources.knowledgeSources ?? []
+      knowledgeSources = change === undefined ? latest.resources.knowledgeSources ?? []
+        : draftKnowledgeChange(latest, { ...change, confirmed: true },
+          sessions => validate(latest.settings, sessions))
       if (!knowledgeSources.some(row => row.ref === sourceRef))
         fail('没有可核验的已保存来源。')
     }

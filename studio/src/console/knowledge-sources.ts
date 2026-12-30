@@ -26,13 +26,13 @@ const source = {
 const settings = z.array(z.discriminatedUnion('scope', [
   z.strictObject({
     ...source, provider: z.enum(['dify', 'ragflow', 'custom']), scope: z.literal('dataset'),
-    readers: z.array(key).min(1).max(1000).refine(distinct),
+    readers: z.array(key).max(1000).refine(distinct),
   }),
   z.strictObject({
     ...source, provider: z.literal('ragflow'), scope: z.literal('documents'),
     grants: z.array(z.strictObject({
       user: key, documents: z.array(documentId).min(1).max(100).refine(distinct),
-    })).min(1).max(1000).refine(rows => distinct(rows.map(row => row.user))),
+    })).max(1000).refine(rows => distinct(rows.map(row => row.user))),
   }),
   z.strictObject({
     ...entryFields, scope: z.literal('federated'),

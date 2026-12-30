@@ -1234,8 +1234,21 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
     const installed = snapshot.installed.map((row, i) => {
       const item = data.studio.installed[i]
       const modelBinding = modelsFor(data).knowledgeBinding(data.models, item.id)
+      const knowledgeStatus = (release: Release | undefined) => {
+        const pinned = release?.knowledgePin
+        if (!admin || !release || !pinned) return
+        try {
+          const source = studio.knowledgePin(release.steps, item.id)
+          if (!source) return 'rebind'
+          return source.ref === pinned.ref && source.revision === pinned.revision &&
+            source.bindingId === pinned.bindingId ? 'current' : 'republish'
+        } catch {
+          return 'rebind'
+        }
+      }
       const describe = (release: Release) => ({
         revision: release.revision,
+        knowledgeStatus: knowledgeStatus(release),
         steps: release.steps,
         current: current(data, item, release),
       })
@@ -1243,6 +1256,7 @@ export function createEnterpriseConsole(options: { tenant: string; store: Checkp
         ...row,
         published: row.published && (!item.release?.knowledgePin || modelBinding === item.release.knowledgePin.modelBinding),
         ...(admin && options.studio?.knowledgeRegistry && { knowledgeModelReady: !!modelBinding }),
+        knowledgeStatus: knowledgeStatus(item.release),
         canary: item.canary && { ...describe(item.canary), percent: item.canary.percent },
         history: admin ? (item.history ?? []).map(describe) : undefined,
       }

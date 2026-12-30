@@ -48,10 +48,16 @@ export function releases(ctx) {
   if (!origin) root.append(div('rel-note', '当前未配置独立应用服务。请在宿主挂载 createPublishedAppHandler，并为控制台设置 publishOrigin。'))
   root.append(div('rel-layout', aside, detail))
 
+  const knowledgeIssue = app => {
+    if (app.knowledgeStatus === 'rebind') return '知识源需重新绑定'
+    if (app.knowledgeStatus === 'republish') return '知识源变更 · 待重发'
+    if (app.canary?.knowledgeStatus === 'rebind') return '灰度知识源需重新绑定'
+    if (app.canary?.knowledgeStatus === 'republish') return '灰度知识源变更'
+  }
   function badge(app) {
-    const label = !app.revision ? '草稿' : !app.published ? '待授权' :
-      paused ? '已暂停' : !apps.get(app.id)?.enabled ? '已停用' : app.canary ? '灰度 ' + app.canary.percent + '%' : '已发布'
-    return node('span', 'badge ' + (live(app) ? 'enabled' : app.revision ? 'disabled' : 'waiting'), label)
+    const label = !app.revision ? '草稿' : knowledgeIssue(app) || (!app.published ? '待授权' :
+      paused ? '已暂停' : !apps.get(app.id)?.enabled ? '已停用' : app.canary ? '灰度 ' + app.canary.percent + '%' : '已发布')
+    return node('span', 'badge ' + (live(app) && !knowledgeIssue(app) ? 'enabled' : app.revision ? 'disabled' : 'waiting'), label)
   }
   function renderList() {
     const term = find.value.trim().toLowerCase()
@@ -400,6 +406,8 @@ export function releases(ctx) {
         small(steps.length + ' 个节点' + (app.dirty ? ' · 有未发布的修改' : ''))),
       flow)
     const stage = traffic(app)
+    if (knowledgeIssue(app)) detail.append(div('rel-note',
+      '知识源变更已生效。若为灰度版本，请先撤回灰度。请在「Agent 编排」核对来源与员工权限，再发布新版本。'))
     if (admin()) detail.append(preflight(app, access, stage))
     if (stage) detail.append(stage)
     if (app.history?.length) detail.append(historyPanel(app))

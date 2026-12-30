@@ -9,13 +9,13 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import test from 'node:test'
 
-test('Studio configures, probes, searches and reopens all three knowledge providers', { timeout: 25_000 }, async t => {
+test('Studio configures, probes, searches and reopens all three knowledge providers', { timeout: 50_000 }, async t => {
   const workspace = await mkdtemp(join(tmpdir(), 'dsh-studio-knowledge-'))
   const calls = []
   const services = createServer(async (req, res) => {
     const body = JSON.parse(Buffer.concat(await Array.fromAsync(req)))
     calls.push({ path: req.url, body, authorization: req.headers.authorization })
-    const provider = req.url.startsWith('/v1/datasets/') ? 'dify'
+    const provider = req.url === '/v1/datasets/dify/retrieve' ? 'dify'
       : req.url === '/api/v1/retrieval' ? 'ragflow' : 'custom'
     const query = body.query ?? body.question
     const row = { id: 'chunk', document_id: 'policy', dataset_id: provider, content: 'fixture-private-text' }
@@ -76,7 +76,7 @@ test('Studio configures, probes, searches and reopens all three knowledge provid
       })
       const text = await result.text()
       assert.equal(result.status, expected, text)
-      assert.doesNotMatch(text, /fixture-private|fixture-key|fixture-model-key|internal\/retrieve/)
+      assert.doesNotMatch(text, /fixture-private|fixture-key|fixture-rotated-key|fixture-model-key|internal\/retrieve/)
       if (route !== 'manage') assert.doesNotMatch(text, /example\.org/)
       return JSON.parse(text)
     }
@@ -156,4 +156,71 @@ test('Studio configures, probes, searches and reopens all three knowledge provid
     sourceRef: 'all', cases: [{ sourceRef: 'all', app, user, query: 'policy', kind: 'hit', documentId: 'policy' }],
   })
   assert.equal(result.cases[0].hits, 3)
+
+  function change(type, extra = {}) {
+    return { type, kind: 'knowledge', id: 'custom', ...extra }
+  }
+  async function previewChange(wizard, draft) {
+    return wizard.post('knowledge', {
+      sourceRef: 'custom', change: draft,
+      cases: [{ sourceRef: 'custom', app, user, query: 'policy', kind: 'probe' }],
+    })
+  }
+  const before = await readFile(config, 'utf8')
+  assert.equal((await previewChange(reopened, change('rotate', { credential: 'fixture-rotated-key' }))).passed, true)
+  assert.equal(calls.at(-1).authorization, 'Bearer fixture-rotated-key')
+  assert.equal(await readFile(config, 'utf8'), before, 'preview of a rotation must not save')
+  const rotate = await reopened.post('manage', { ...change('rotate', { credential: 'fixture-rotated-key' }), confirmed: true })
+  assert.equal(rotate.impact.requiresRepublish, false)
+  assert.deepEqual(rotate.impact.references, ['custom', 'all'])
+  await reopened.exit
+  const saved = async () => JSON.parse(await readFile(config, 'utf8'))
+  const custom = sessions => sessions.resources.knowledgeSources.find(row => row.ref === 'custom')
+  assert.equal(custom(await saved()).revision, 1)
+  assert.equal(custom(await saved()).apiKey, 'fixture-rotated-key')
+
+  const editor = await wizard()
+  const update = change('update', { changes: {
+    name: 'Updated', baseURL: 'https://custom.example.org/next/retrieve', datasetId: 'custom', timeoutMs: 2500,
+  } })
+  assert.equal((await previewChange(editor, update)).cases[0].status, 'connected')
+  assert.equal(calls.at(-1).path, '/next/retrieve')
+  assert.equal(custom(await saved()).revision, 1)
+  const updated = await editor.post('manage', { ...update, confirmed: true })
+  assert.equal(updated.impact.requiresRepublish, true)
+  assert.deepEqual(updated.impact.configuredApps, [app])
+  await editor.exit
+  assert.equal(custom(await saved()).revision, 2)
+  assert.equal(custom(await saved()).baseURL, 'https://custom.example.org/next/retrieve')
+  assert.deepEqual(custom(await saved()).readers, [user])
+
+  const revoke = await wizard()
+  const removed = await revoke.post('manage', { ...change('revoke', { user }), confirmed: true })
+  assert.equal(removed.removed, false)
+  assert.equal(removed.impact.requiresRepublish, true)
+  await revoke.exit
+  assert.deepEqual(custom(await saved()).readers, [])
+  assert.ok((await saved()).resources.knowledgeSources.some(row => row.ref === 'all'))
+  const final = await wizard()
+  const beforeDenied = calls.length
+  for (const sourceRef of ['custom','all']) {
+    const denied = await final.post('knowledge', {
+      sourceRef, cases: [{ sourceRef, app, user, query: 'policy', kind: 'trial' }],
+    })
+    assert.equal(denied.cases[0].status, 'denied')
+  }
+  assert.equal(calls.length, beforeDenied)
+  const revokeDocument = await final.post('manage', {
+    type: 'revoke', kind: 'knowledge', id: 'ragflow', user, confirmed: true,
+  })
+  assert.equal(revokeDocument.removed, false)
+  await final.exit
+  const ragflow = (await saved()).resources.knowledgeSources.find(row => row.ref === 'ragflow')
+  assert.deepEqual(ragflow.grants, [])
+  const afterDocumentRevoke = await wizard()
+  const denied = await afterDocumentRevoke.post('knowledge', {
+    sourceRef: 'ragflow', cases: [{ sourceRef: 'ragflow', app, user, query: 'policy', kind: 'probe' }],
+  })
+  assert.equal(denied.cases[0].status, 'denied')
+  assert.equal(calls.length, beforeDenied)
 })

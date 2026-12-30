@@ -95,6 +95,18 @@ Select a model authorized for the application before publishing. Changing the de
 
 Use [single-provider diagnostics](production-access.md#diagnose-a-single-deployment) for the service credentials and check both permitted and denied employee accounts separately. Dify limits queries to 250 Unicode code points. Search-only sources normally receive three searches per Studio answer, covering initial retrieval, verification after generation and verification before commit. A reranked result missing any earlier passage blocks delivery.
 
+### Update, rotate or revoke an existing knowledge source
+
+Open **Manage resources** in `npm run configure` and select the knowledge source. The update form keeps existing application and employee grants. For a single source, edit its name, service address, dataset or timeout. For a group, edit the ordered list of member references. A source keeps its reference and provider. Use the draft connection check or trial retrieval to test a new address or key before saving. The wizard backs up the configuration and never returns the saved API key.
+
+| Operation | After redeploying Studio |
+| --- | --- |
+| Rotate a key with equivalent upstream scope | Existing releases keep their binding and use the new key. Verify access, then disable the old key at the upstream provider. |
+| Update source settings or revoke an employee's source grant | Release Center marks published apps that bind the source or a group containing it for republication. Unrelated releases stay available. Review grants before republishing. |
+| Remove a source | First remove its references from any groups. In Release Center, apps bound to a removed source need a replacement binding before publishing. |
+
+Removing the last reader leaves the source and its group references in place, with access denied. Saving edits on disk does not update a running Studio process. If access must stop immediately, take affected apps offline in Release Center before editing. Then run `npm run deploy` to load the new configuration. The old employee URL can open the public application shell, but it cannot run a stale release. After republication, the revoked employee still receives `403 DENIED`, including with an earlier session or request URL. Previously downloaded or copied answers are outside this flow.
+
 ## access
 
 For an existing session service, customize [studio-access.mjs](../examples/templates/studio-access.mjs) or use [createEnterpriseSessions](onboarding.md#createenterprisesessions). Startup calls `access({ tenant, admin, origin, publishOrigin, settings })` with the mounted configuration. The following alternative requires your session store, live directory, entitlements and approved providers.

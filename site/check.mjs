@@ -131,7 +131,7 @@ for (const prefix of ['', 'en/']) {
   }
   const ragPreview = prefix + 'preview/knowledge-preview/'
   assert(read(prefix + 'preview/index.html').includes('href="' + base.pathname + ragPreview + '"'))
-  for (const term of ['Dify', 'RAGFlow', '--live custom', 'rag-preview.studio.json', 'studio-workflow',
+  for (const term of ['Dify', 'RAGFlow', '--live custom', 'rag-preview.studio.json', 'studio-workflow', 'studio-knowledge-changes',
     'npm run configure', 'npm run deploy', 'studio-knowledge-workflow.test.mjs'])
     assert(read(ragPreview + 'index.html').includes(term))
   assert.equal(read('downloads/studio-knowledge-workflow.test.mjs'),

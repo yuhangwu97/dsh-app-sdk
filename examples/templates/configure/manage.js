@@ -81,9 +81,9 @@ export async function managePanel({ root, request, done }) {
       : '每次只修改所选资源。保存时备份当前配置，并关闭向导。部署前原服务仍按原配置运行。', 'hint'), apply)
   const item = () => data.items[resource.selectedIndex]
   const options = {
-    rotate: '轮换凭据', revoke: '撤销员工授权', remove: '停用并移除', restore: '恢复上一版本',
+    update: '更新知识源配置', rotate: '轮换凭据', revoke: '撤销员工授权', remove: '停用并移除', restore: '恢复上一版本',
   }
-  let user, credential
+  let user, credential, editFields = []
   function reset() {
     message.hidden = true
     approved.checked = false
@@ -98,7 +98,8 @@ export async function managePanel({ root, request, done }) {
     let instruction = ''
     if (action === 'revoke') {
       instruction = '将撤销 ' + user.value + ' 对此资源的全部读取权限。'
-      if (current.users.length === 1) instruction += '这是最后一名获权员工，资源也会从部署配置移除。'
+      if (current.users.length === 1) instruction += kind === 'knowledge'
+        ? '撤销后不会有任何员工获权，来源及组合关系仍保留。' : '这是最后一名获权员工，资源也会从部署配置移除。'
     }
     if (action === 'remove') instruction = '此资源将从部署配置移除，所有员工失去相关读取权限。上游数据不会删除。'
     if (action === 'restore') instruction = '将恢复上次备份中的此项资源及其授权。' +
@@ -107,9 +108,13 @@ export async function managePanel({ root, request, done }) {
       ? '请使用同一测试账号的创建与清理凭据，保留查回执和删除本次测试记录的权限。'
       : '请使用权限相同的只读凭据。原凭据需在上游单独停用。'
     if (action === 'remove' && kind === 'staging') instruction = '请先核对所有关联测试记录已清理。移除后使用该别名的联调及巡检将失效。上游令牌需单独停用。'
+    if (kind === 'knowledge' && action === 'update') instruction = '更新名称、地址、数据集、超时或组合成员，保留既有应用和员工授权。'
+    if (kind === 'knowledge' && action === 'remove') instruction += '若有组合引用它，请先调整组合成员。'
+    if (kind === 'knowledge' && action === 'revoke') instruction += '部署前旧服务仍使用原授权。若需立即阻止访问，请先在发布中心下线受影响应用。'
     const liveChange = kind === 'staging' && data.liveStaging && action !== 'restore'
     note.textContent = instruction + (liveChange ? '宿主将在下次读取时按新配置执行。已经发出的请求不受影响。'
-      : kind !== 'staging' && (action === 'remove' || action === 'revoke' && current.users.length === 1)
+      : kind === 'knowledge' && action === 'rotate' ? '重新部署后使用新密钥；同等范围的轮换无需重新发布。'
+      : kind !== 'staging' && (action === 'remove' || kind !== 'knowledge' && action === 'revoke' && current.users.length === 1)
       ? '重新部署后请处理依赖此资源的应用。' : impact)
     declaration.textContent = '我已核对 ' + id + ' 的授权范围，确认' + options[action]
     apply.textContent = '备份并' + options[action]
@@ -118,6 +123,7 @@ export async function managePanel({ root, request, done }) {
     const { current, kind, prior } = item()
     if (credential) credential.value = ''
     user = credential = undefined
+    editFields = []
     editor.replaceChildren()
     if (operation.value === 'rotate') {
       credential = field(editor, kind === 'knowledge' ? '新的知识库 API 密钥'
@@ -126,6 +132,25 @@ export async function managePanel({ root, request, done }) {
       credential.autocomplete = 'new-password'
       credential.maxLength = 8192
       credential.oninput = reset
+      if (kind === 'knowledge') addKnowledgeChecks(current, item().id, editor, draftChange)
+    } else if (operation.value === 'update') {
+      function edit(name, label, value, type = 'text') {
+        const input = field(editor, label, el(type === 'textarea' ? 'textarea' : 'input'))
+        if (type !== 'textarea') input.type = type
+        input.value = value
+        input.placeholder = value || '留空保留当前值'
+        input.oninput = reset
+        editFields.push([name, input, value])
+      }
+      edit('name', '知识源名称', current.name)
+      if (current.scope === 'federated') {
+        edit('sources', '组合成员引用（每行一个）', current.sources.join('\n'), 'textarea')
+      } else {
+        edit('baseURL', current.type === 'custom' ? '完整 HTTPS 检索端点' : 'HTTPS 服务根地址', '', 'url')
+        edit('datasetId', '数据集 ID', '')
+        edit('timeoutMs', '超时（毫秒，清空已有值恢复默认）', current.timeoutMs ?? '', 'number')
+      }
+      addKnowledgeChecks(current, item().id, editor, draftChange)
     } else if (operation.value === 'revoke') {
       user = field(editor, '撤销该员工的读取权限', el('select'))
       for (const id of current.users) option(user, id, id)
@@ -136,9 +161,9 @@ export async function managePanel({ root, request, done }) {
     }
     explain()
   }
-  function addKnowledgeChecks(current, sourceRef) {
+  function addKnowledgeChecks(current, sourceRef, parent = detail, draft) {
     if (!current.users.length) {
-      detail.append(el('p', '没有共同授权的员工，无法复测。', 'hint'))
+      parent.append(el('p', '没有共同授权的员工，无法复测。', 'hint'))
       return
     }
     const fields = el('div', '', 'grid')
@@ -167,7 +192,7 @@ export async function managePanel({ root, request, done }) {
       probe.disabled = trial.disabled = true
       report.textContent = '正在核验…'
       try {
-        const result = await request('knowledge', { sourceRef, cases: [{
+        const result = await request('knowledge', { sourceRef, ...(draft && { change: draft() }), cases: [{
           kind, sourceRef, app: app.value, user: reader.value, query: query.value.trim(),
           limit: kind === 'probe' ? 1 : 5,
         }] })
@@ -182,7 +207,7 @@ export async function managePanel({ root, request, done }) {
     trial.onclick = () => check('trial')
     const actions = el('div', '', 'knowledge-actions')
     actions.append(probe, trial)
-    detail.append(el('h3', '复测已保存的知识源'), fields, actions, report)
+    parent.append(el('h3', draft ? '保存前测试新配置' : '复测已保存的知识源'), fields, actions, report)
   }
   function render() {
     const { current, prior, kind, id } = item()
@@ -196,7 +221,8 @@ export async function managePanel({ root, request, done }) {
     detail.append(el('p', prior ? '选择「恢复上一版本」核对上次备份中的权限。'
       : '上次备份中没有可恢复的变更。旧版或不匹配的备份仅供手工核对。', 'hint'))
     operation.replaceChildren()
-    if (current) for (const key of current.scope === 'federated' ? ['remove'] : ['rotate', 'revoke', 'remove']) {
+    if (current) for (const key of kind === 'knowledge' ? (current.scope === 'federated' ? ['update', 'remove']
+      : ['update', 'rotate', ...(current.users.length ? ['revoke'] : []), 'remove']) : ['rotate', 'revoke', 'remove']) {
       if (key !== 'revoke' || current.type !== 'staging') option(operation, key, options[key])
     }
     if (prior) option(operation, 'restore', options.restore)
@@ -205,21 +231,38 @@ export async function managePanel({ root, request, done }) {
   resource.onchange = render
   operation.onchange = renderAction
   approved.onchange = () => { apply.disabled = !approved.checked }
-  apply.onclick = async () => {
-    if (apply.disabled || !approved.checked) return
-    if (credential && !/^[!-~]{1,8192}$/.test(credential.value)) {
-      message.textContent = '请输入不含空格的有效凭据。'
-      message.hidden = false
-      return
-    }
+  function draftChange() {
+    if (credential && !/^[!-~]{1,8192}$/.test(credential.value)) throw new Error('请输入不含空格的有效凭据。')
     const { kind, id } = item()
     const type = operation.value
-    const payload = { type, kind, id, confirmed: true,
+    const changes = {}
+    for (const [name, input, initial] of editFields) {
+      const value = input.value.trim()
+      if (value === String(initial)) continue
+      if (!value && name !== 'timeoutMs') throw new Error('请填写有效的新配置。')
+      if (name === 'timeoutMs' && value && (!Number.isSafeInteger(Number(value)) || Number(value) < 1 || Number(value) > 60000))
+        throw new Error('超时须为 1–60000 毫秒的整数。')
+      changes[name] = name === 'sources' ? value.split('\n').map(ref => ref.trim()).filter(Boolean)
+        : name === 'timeoutMs' ? (value ? Number(value) : null) : value
+    }
+    if (type === 'update' && !Object.keys(changes).length) throw new Error('请先修改至少一个配置项。')
+    return { type, kind, id, ...(type === 'update' && { changes }),
       ...(credential && { credential: credential.value }),
       ...(user && { user: user.value }),
       ...(type === 'restore' && { preview: data.preview }),
     }
-    for (const control of [resource, operation, approved, apply, credential, user]) if (control) control.disabled = true
+  }
+  apply.onclick = async () => {
+    if (apply.disabled || !approved.checked) return
+    let payload
+    try { payload = { ...draftChange(), confirmed: true } }
+    catch (error) {
+      message.textContent = error.message
+      message.hidden = false
+      return
+    }
+    const fields = editFields.map(([, input]) => input)
+    for (const control of [resource, operation, approved, apply, credential, user, ...fields]) if (control) control.disabled = true
     if (credential) credential.value = ''
     let result
     try {
@@ -229,7 +272,7 @@ export async function managePanel({ root, request, done }) {
       reset()
       message.textContent = '未能确认保存。请检查凭据是否有效且已更换。若配置或备份已变化，请先核对本机文件，再重新打开向导。'
       message.hidden = false
-      for (const control of [resource, operation, approved, credential, user]) if (control) control.disabled = false
+      for (const control of [resource, operation, approved, credential, user, ...fields]) if (control) control.disabled = false
       return
     } finally { delete payload.credential }
     done(result)
