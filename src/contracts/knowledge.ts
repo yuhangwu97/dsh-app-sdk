@@ -15,7 +15,7 @@ export interface Knowledge {
   readonly bindingId?: string
   /** Optional direct reload by source ID. Enforce the same permissions as search. */
   reload?(ids: readonly string[], who: Principal): Promise<Passage[]>
-  search(query: string, who: Principal, limit?: number): Promise<Passage[]>
+  search(query: string, who: Principal, limit?: number, signal?: AbortSignal): Promise<Passage[]>
 }
 
 export class DocumentRevisionConflict extends AppError {

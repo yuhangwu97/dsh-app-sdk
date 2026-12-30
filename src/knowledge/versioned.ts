@@ -44,7 +44,7 @@ export interface VersionedSearchOptions {
 export interface VersionedKnowledge extends Knowledge {
   upsert(document: VersionedDocumentInput, expectedRevision?: string): void
   remove(tenant: string, id: string, expectedRevision: string): boolean
-  search(query: string, who: Principal, limit?: number, options?: VersionedSearchOptions | string): Promise<Passage[]>
+  search(query: string, who: Principal, limit?: number, options?: VersionedSearchOptions | string | AbortSignal): Promise<Passage[]>
   reload(ids: readonly string[], who: Principal, options?: VersionedSearchOptions): Promise<Passage[]>
   versions(id: string, tenant?: string): VersionMetadata[]
   getVersion(id: string, revision?: string, tenant?: string): (VersionMetadata & { markdown: string; readers?: string[] }) | undefined
@@ -176,6 +176,10 @@ function passageOf(chunk: Chunk, entry: VersionEntry): Passage {
 
 function resolveSearchOptions(raw: unknown): Required<Pick<VersionedSearchOptions, 'includeExpired'>> & VersionedSearchOptions {
   if (raw === undefined) return { includeExpired: false }
+  if (raw instanceof AbortSignal) {
+    if (raw.aborted) throw new AppError('ABORTED')
+    return { includeExpired: false }
+  }
   if (typeof raw === 'string') return { revision: raw, includeExpired: false }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) invalid('Invalid versioned search options')
   const record = raw as Record<string, unknown>

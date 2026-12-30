@@ -222,7 +222,7 @@ test('approval flow keeps execute and reconcile on the same key for a lost reply
   assert.equal(executeCalls, 1)
   assert.ok(readCalls >= 1)
   assert.equal(keys[1], keys[0], 'the approval flow must reconcile with the execute key')
-  assert.notEqual(keys[0], approvalBusinessKey('shop', 'orders', 'purchase', 'PO-1'))
+  assert.equal(keys[0], approvalBusinessKey('shop', 'orders', 'purchase', 'PO-1'))
 })
 
 test('missing business key keeps the args-hash fallback and warns once per tool in dev mode', async (t) => {
@@ -388,4 +388,253 @@ test('createApp passes the business key callback through to a direct conditional
   } finally {
     await app.close()
   }
+})
+
+test('suspended approval runs share business-key idempotency across runs and replay completed receipts without duplicate writes', async () => {
+  const store = memoryCheckpointStore()
+  const receipts = new Map()
+  let writes = 0
+  let executeCalls = 0
+  const purchase = purchaseTool({
+    approval: {
+      required: () => true,
+      idempotencyKey: (input) => input.orderId,
+    },
+    receipts,
+    execute: async (args, ctx) => {
+      executeCalls++
+      writes++
+      const output = { reference: 'REF-' + args.orderId + '-' + writes, orderId: args.orderId, amount: args.amount }
+      receipts.set(ctx.idempotencyKey, { status: 'completed', output })
+      return output
+    },
+  })
+  const approvals = createToolApprovals({ name: 'orders', version: '1', store, tools: [purchase] })
+
+  // Run 1 suspends, gets approved, and executes once.
+  const scope1 = approvals.scope()
+  await assert.rejects(scope1.tools[0].invoke({ orderId: 'PO-100', amount: 500 }, context()), { code: 'TOOL_FAILED' })
+  const draft1 = await scope1.finalize(guard)
+  assert.equal(draft1.status, 'pending_approval')
+  const res1 = await approvals.resume(draft1.runId, manager, { decision: 'approve' }, guard)
+  assert.deepEqual(res1, { runId: draft1.runId, status: 'completed' })
+  assert.equal(writes, 1)
+  assert.equal(executeCalls, 1)
+
+  // Run 2 targets the same business key: still requires approval + SoD, then replays without a second write.
+  const scope2 = approvals.scope()
+  await assert.rejects(scope2.tools[0].invoke({ orderId: 'PO-100', amount: 500 }, context()), { code: 'TOOL_FAILED' })
+  const draft2 = await scope2.finalize(guard)
+  assert.notEqual(draft2.runId, draft1.runId)
+  assert.equal(draft2.status, 'pending_approval')
+  await assert.rejects(approvals.resume(draft2.runId, owner, { decision: 'approve' }, guard), { code: 'DENIED' })
+  const res2 = await approvals.resume(draft2.runId, manager, { decision: 'approve' }, guard)
+  assert.deepEqual(res2, { runId: draft2.runId, status: 'completed' })
+  assert.equal(writes, 1, 'completed business key must not execute a duplicate write in Run 2')
+  assert.equal(executeCalls, 1)
+
+  // A distinct business key executes normally.
+  const scope3 = approvals.scope()
+  await assert.rejects(scope3.tools[0].invoke({ orderId: 'PO-101', amount: 500 }, context()), { code: 'TOOL_FAILED' })
+  const draft3 = await scope3.finalize(guard)
+  const res3 = await approvals.resume(draft3.runId, manager, { decision: 'approve' }, guard)
+  assert.deepEqual(res3, { runId: draft3.runId, status: 'completed' })
+  assert.equal(writes, 2)
+})
+
+test('suspended Run 2 reconciles Run 1 lost-reply receipt and avoids duplicate write while Run 1 is running', async () => {
+  const store = memoryCheckpointStore()
+  const receipts = new Map()
+  let writes = 0
+  const purchase = purchaseTool({
+    approval: {
+      required: () => true,
+      idempotencyKey: (input) => input.orderId,
+    },
+    receipts,
+    execute: async (args, ctx) => {
+      writes++
+      const output = { reference: 'REF-' + args.orderId, orderId: args.orderId, amount: args.amount }
+      receipts.set(ctx.idempotencyKey, { status: 'completed', output })
+      throw new Error('reply lost after downstream commit')
+    },
+  })
+  const approvals = createToolApprovals({ name: 'orders', version: '1', store, tools: [purchase] })
+
+  const s1 = approvals.scope()
+  await assert.rejects(s1.tools[0].invoke({ orderId: 'PO-LOST', amount: 500 }, context()), { code: 'TOOL_FAILED' })
+  const d1 = await s1.finalize(guard)
+  assert.deepEqual(await approvals.resume(d1.runId, manager, { decision: 'approve' }, guard), {
+    runId: d1.runId,
+    status: 'running',
+  })
+  assert.equal(writes, 1)
+
+  // Run 2 approved while Run 1 is running reconciles the downstream receipt and completes without re-executing.
+  const s2 = approvals.scope()
+  await assert.rejects(s2.tools[0].invoke({ orderId: 'PO-LOST', amount: 500 }, context()), { code: 'TOOL_FAILED' })
+  const d2 = await s2.finalize(guard)
+  assert.deepEqual(await approvals.resume(d2.runId, manager, { decision: 'approve' }, guard), {
+    runId: d2.runId,
+    status: 'completed',
+  })
+  assert.equal(writes, 1)
+
+  // Run 1 can still reconcile cleanly.
+  assert.deepEqual(await approvals.resume(d1.runId, manager, { decision: 'reconcile' }, guard), {
+    runId: d1.runId,
+    status: 'completed',
+  })
+  assert.equal(writes, 1)
+})
+
+test('suspended Run 2 stays running without duplicate write when Run 1 has no receipt yet, then reconciles after Run 1 completes', async () => {
+  const store = memoryCheckpointStore()
+  const receipts = new Map()
+  let writes = 0
+  let commitDownstream = false
+  const purchase = purchaseTool({
+    approval: {
+      required: () => true,
+      idempotencyKey: (input) => input.orderId,
+    },
+    receipts,
+    execute: async (args, ctx) => {
+      writes++
+      if (!commitDownstream) throw new Error('in-flight or timeout before receipt')
+      const output = { reference: 'REF-' + args.orderId, orderId: args.orderId, amount: args.amount }
+      receipts.set(ctx.idempotencyKey, { status: 'completed', output })
+      return output
+    },
+  })
+  const approvals = createToolApprovals({ name: 'orders', version: '1', store, tools: [purchase] })
+
+  const s1 = approvals.scope()
+  await assert.rejects(s1.tools[0].invoke({ orderId: 'PO-FLIGHT', amount: 500 }, context()), { code: 'TOOL_FAILED' })
+  const d1 = await s1.finalize(guard)
+  assert.equal((await approvals.resume(d1.runId, manager, { decision: 'approve' }, guard)).status, 'running')
+  assert.equal(writes, 1)
+
+  const s2 = approvals.scope()
+  await assert.rejects(s2.tools[0].invoke({ orderId: 'PO-FLIGHT', amount: 500 }, context()), { code: 'TOOL_FAILED' })
+  const d2 = await s2.finalize(guard)
+  assert.equal((await approvals.resume(d2.runId, manager, { decision: 'approve' }, guard)).status, 'running')
+  assert.equal(writes, 1, 'Run 2 must not execute while Run 1 is running')
+
+  // Downstream receipt becomes visible and Run 1 reconciles to completed.
+  receipts.set(approvalBusinessKey('shop', 'orders', 'purchase', 'PO-FLIGHT'), {
+    status: 'completed',
+    output: { reference: 'REF-PO-FLIGHT', orderId: 'PO-FLIGHT', amount: 500 },
+  })
+  assert.equal((await approvals.resume(d1.runId, manager, { decision: 'reconcile' }, guard)).status, 'completed')
+  assert.equal((await approvals.resume(d2.runId, manager, { decision: 'reconcile' }, guard)).status, 'completed')
+  assert.equal(writes, 1)
+})
+
+test('rejected or failed Run 1 does not block Run 2, and legacy tools without idempotencyKey keep per-run keys', async () => {
+  const store = memoryCheckpointStore()
+  const keys = []
+  let writes = 0
+  const keyed = purchaseTool({
+    approval: {
+      required: () => true,
+      idempotencyKey: (input) => input.orderId,
+      reconcile: () => ({ status: 'failed' }),
+    },
+    execute: async (args, ctx) => {
+      keys.push(ctx.idempotencyKey)
+      writes++
+      if (writes === 1) throw new Error('first attempt failed')
+      return { reference: 'REF-' + args.orderId, orderId: args.orderId, amount: args.amount }
+    },
+  })
+  const approvals = createToolApprovals({ name: 'orders', version: '1', store, tools: [keyed] })
+
+  // Rejected Run 1 must not block Run 2.
+  const r1 = approvals.scope()
+  await assert.rejects(r1.tools[0].invoke({ orderId: 'PO-RETRY', amount: 500 }, context()), { code: 'TOOL_FAILED' })
+  const d1 = await r1.finalize(guard)
+  assert.equal((await approvals.resume(d1.runId, manager, { decision: 'reject' }, guard)).status, 'rejected')
+  assert.equal(writes, 0)
+
+  // Failed Run 2 (confirmed failed via reconcile) must not block Run 3.
+  const r2 = approvals.scope()
+  await assert.rejects(r2.tools[0].invoke({ orderId: 'PO-RETRY', amount: 500 }, context()), { code: 'TOOL_FAILED' })
+  const d2 = await r2.finalize(guard)
+  assert.equal((await approvals.resume(d2.runId, manager, { decision: 'approve' }, guard)).status, 'running')
+  assert.equal((await approvals.resume(d2.runId, manager, { decision: 'reconcile' }, guard)).status, 'failed')
+  assert.equal(writes, 1)
+
+  const r3 = approvals.scope()
+  await assert.rejects(r3.tools[0].invoke({ orderId: 'PO-RETRY', amount: 500 }, context()), { code: 'TOOL_FAILED' })
+  const d3 = await r3.finalize(guard)
+  assert.equal((await approvals.resume(d3.runId, manager, { decision: 'approve' }, guard)).status, 'completed')
+  assert.equal(writes, 2)
+
+  // Legacy tool without approval.idempotencyKey continues using distinct per-run keys.
+  const legacyKeys = []
+  let legacyWrites = 0
+  const legacy = purchaseTool({
+    name: 'legacyPurchase',
+    approval: { required: () => true },
+    execute: async (args, ctx) => {
+      legacyKeys.push(ctx.idempotencyKey)
+      legacyWrites++
+      return { reference: 'REF-' + args.orderId, orderId: args.orderId, amount: args.amount }
+    },
+  })
+  const legacyApprovals = createToolApprovals({ name: 'orders', version: '1', store, tools: [legacy] })
+  for (let i = 0; i < 2; i++) {
+    const sc = legacyApprovals.scope()
+    await assert.rejects(sc.tools[0].invoke({ orderId: 'PO-LEGACY', amount: 500 }, context()), { code: 'TOOL_FAILED' })
+    const dr = await sc.finalize(guard)
+    assert.equal((await legacyApprovals.resume(dr.runId, manager, { decision: 'approve' }, guard)).status, 'completed')
+  }
+  assert.equal(legacyWrites, 2)
+  assert.notEqual(legacyKeys[0], legacyKeys[1])
+})
+
+test('suspended business-key runs are isolated by tenant, scope, and tool and fail closed on invalid keys', async () => {
+  const keys = []
+  let writes = 0
+  const makeTool = (name) => purchaseTool({
+    name,
+    approval: { required: () => true, idempotencyKey: (input) => input.orderId },
+    execute: async (args, ctx) => {
+      keys.push(ctx.idempotencyKey)
+      writes++
+      return { reference: 'REF-' + args.orderId, orderId: args.orderId, amount: args.amount }
+    },
+  })
+  const storeA = memoryCheckpointStore()
+  const storeB = memoryCheckpointStore()
+  const appScope1 = createToolApprovals({ name: 'scopeA', version: '1', store: storeA, tools: [makeTool('buyA'), makeTool('buyB')] })
+  const appScope2 = createToolApprovals({ name: 'scopeB', version: '1', store: storeA, tools: [makeTool('buyA')] })
+  const appTenantB = createToolApprovals({ name: 'scopeA', version: '1', store: storeB, tools: [makeTool('buyA')] })
+
+  for (const [approvals, toolIndex, principal, rev] of [
+    [appScope1, 0, owner, manager],
+    [appScope1, 1, owner, manager],
+    [appScope2, 0, owner, manager],
+    [appTenantB, 0, { tenant: 'other', user: 'lin' }, { tenant: 'other', user: 'manager' }],
+  ]) {
+    const sc = approvals.scope()
+    await assert.rejects(sc.tools[toolIndex].invoke({ orderId: 'PO-ISO', amount: 500 }, context(principal)), { code: 'TOOL_FAILED' })
+    const dr = await sc.finalize(guard)
+    assert.equal((await approvals.resume(dr.runId, rev, { decision: 'approve' }, guard)).status, 'completed')
+  }
+  assert.equal(writes, 4)
+  assert.equal(new Set(keys).size, 4)
+
+  const invalidTool = purchaseTool({
+    name: 'badSuspended',
+    approval: { required: () => true, idempotencyKey: () => { throw new Error('private secret') } },
+  })
+  const badApprovals = createToolApprovals({ name: 'orders', version: '1', store: storeA, tools: [invalidTool] })
+  const badScope = badApprovals.scope()
+  await assert.rejects(
+    badScope.tools[0].invoke({ orderId: 'PO-1', amount: 500 }, context()),
+    (err) => err.code === 'INVALID_INPUT' && !err.message.includes('private secret'),
+  )
+  assert.equal(badScope.pending(), false)
 })

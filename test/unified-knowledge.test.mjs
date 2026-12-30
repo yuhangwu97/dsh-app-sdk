@@ -123,3 +123,210 @@ test('Studio checks every member grant before an authorized source can receive a
     'federated:region-b:dify:staff:policy#section',
   ])
 })
+
+test('AbortSignal propagates through unifiedKnowledge, registry, Studio and RAG fetch', async t => {
+  const seenSignals = []
+  t.mock.method(globalThis, 'fetch', (_url, init) => {
+    seenSignals.push(init.signal)
+    return new Promise((_resolve, reject) => {
+      init.signal.addEventListener('abort', () => {
+        reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+      }, { once: true })
+    })
+  })
+  const base = {
+    tenant: 'alpha',
+    apiKey: 'fixture',
+    datasetId: 'staff',
+    timeoutMs: 30_000,
+    authorize: () => true,
+  }
+  const dify = difyKnowledge({ ...base, baseURL: 'https://dify.example.com' })
+  const ragflow = ragflowKnowledge({ ...base, baseURL: 'https://ragflow.example.com' })
+  const custom = customRagKnowledge({ ...base, baseURL: 'https://custom.example.com/query' })
+
+  for (const adapter of [dify, ragflow, custom]) {
+    await assert.rejects(adapter.search('policy', who, 3, AbortSignal.abort()), { code: 'ABORTED' })
+  }
+  assert.equal(seenSignals.length, 0, 'pre-aborted signal must not start fetch')
+
+  const controller = new AbortController()
+  const group = unifiedKnowledge({
+    tenant: 'alpha',
+    sources: [
+      { ref: 'd', knowledge: dify },
+      { ref: 'r', knowledge: ragflow },
+      { ref: 'c', knowledge: custom },
+    ],
+  })
+  const pending = group.search('policy', who, 3, controller.signal)
+  await new Promise(resolve => setTimeout(resolve, 20))
+  assert.equal(seenSignals.length, 3)
+  assert.equal(seenSignals.every(s => !s.aborted), true)
+  controller.abort()
+  await assert.rejects(pending, { code: 'ABORTED' })
+  assert.equal(seenSignals.every(s => s.aborted), true)
+
+  const registry = parseStudioKnowledgeSettings('alpha', [
+    {
+      ref: 's1', name: 'S1', revision: 1, apps: ['assistant'], provider: 'dify', scope: 'dataset',
+      baseURL: 'https://s1.example.com', datasetId: 'staff', apiKey: 'fixture', readers: ['reader'],
+    },
+    {
+      ref: 's2', name: 'S2', revision: 1, apps: ['assistant'], provider: 'custom', scope: 'dataset',
+      baseURL: 'https://s2.example.com/query', datasetId: 'staff', apiKey: 'fixture', readers: ['reader'],
+    },
+    { ref: 'all', name: 'All', revision: 1, apps: ['assistant'], scope: 'federated', sources: ['s1', 's2'] },
+  ])
+  const resolved = registry.resolve('alpha', 'assistant', 'all').knowledge
+  await assert.rejects(resolved.search('policy', who, 2, AbortSignal.abort()), { code: 'ABORTED' })
+})
+
+test('unifiedKnowledge supports rrf merging with deterministic tie-breaking', async () => {
+  const passage = (id, text = id) => ({ id, revision: 'r1', text })
+  const s1 = { search: async () => [passage('a'), passage('shared'), passage('b')] }
+  const s2 = { search: async () => [passage('c'), passage('shared'), passage('d')] }
+  const s3 = { search: async () => [passage('e'), passage('f'), passage('shared')] }
+
+  const rrf = unifiedKnowledge({ tenant: 'alpha', sources: [s1, s2, s3], merge: 'rrf' })
+  const hits = await rrf.search('q', who, 4)
+  // 'shared' appears in all 3 sources (2/62 + 1/63 > 1/61), while a, c, e tie at 1/61 in first-seen order.
+  assert.deepEqual(hits.map(p => p.id), ['shared', 'a', 'c', 'e'])
+
+  const rr = unifiedKnowledge({ tenant: 'alpha', sources: [s1, s2, s3], merge: 'round-robin' })
+  assert.deepEqual((await rr.search('q', who, 4)).map(p => p.id), ['a', 'c', 'e', 'shared'])
+
+  const conflicting = unifiedKnowledge({
+    tenant: 'alpha',
+    merge: 'rrf',
+    sources: [
+      { search: async () => [passage('x', 'one')] },
+      { search: async () => [passage('x', 'two')] },
+    ],
+  })
+  await assert.rejects(conflicting.search('q', who), { code: 'INVALID_OUTPUT' })
+})
+
+test('unifiedKnowledge rerank validates retrieved passages fail-closed and bounds by limit', async () => {
+  const p = (id) => ({ id, revision: 'rev-' + id, text: 'text-' + id })
+  const s1 = { search: async () => [p('1'), p('2')] }
+  const s2 = { search: async () => [p('3'), p('4')] }
+
+  let seenArgs
+  const ranked = unifiedKnowledge({
+    tenant: 'alpha',
+    sources: [s1, s2],
+    rerank: async (query, passages, principal, signal) => {
+      seenArgs = { query, ids: passages.map(x => x.id), principal, hasSignal: signal instanceof AbortSignal }
+      // Mutate input clone to verify isolation; return reordered subset exceeding limit.
+      const copy = passages.map(x => ({ ...x }))
+      passages[0].text = 'mutated-input'
+      return [copy[3], copy[2], copy[0]]
+    },
+  })
+  const ac = new AbortController()
+  const out = await ranked.search('policy', who, 2, ac.signal)
+  assert.equal(seenArgs.query, 'policy')
+  assert.deepEqual(seenArgs.ids, ['1', '3', '2', '4'])
+  assert.deepEqual(seenArgs.principal, who)
+  assert.equal(seenArgs.hasSignal, true)
+  assert.deepEqual(out, [p('4'), p('2')])
+
+  for (const badRerank of [
+    () => [{ id: 'invented', revision: 'rev-1', text: 'text-1' }],
+    (_q, passages) => [{ ...passages[0], revision: 'tampered' }],
+    (_q, passages) => [{ ...passages[0], text: 'tampered' }],
+    (_q, passages) => [passages[0], passages[0]],
+    () => 'not-an-array',
+  ]) {
+    const bad = unifiedKnowledge({ tenant: 'alpha', sources: [s1, s2], rerank: badRerank })
+    await assert.rejects(bad.search('policy', who, 2), { code: 'INVALID_OUTPUT' })
+  }
+})
+
+test('onSourceError degrade tolerates transient failures while failing closed on security errors or total failure', async () => {
+  const { AppError } = await import('@yuhangwu97/dsh-app-sdk')
+  const degradedEvents = []
+  const ok = { search: async () => [{ id: 'ok-1', revision: 'r1', text: 'valid' }] }
+
+  for (const err of [
+    new AppError('UPSTREAM_ERROR'),
+    new AppError('MODEL_UNAVAILABLE'),
+    new AppError('TIMEOUT'),
+    new AppError('ABORTED'),
+    new Error('secret connection string postgres://user:pass@host'),
+  ]) {
+    degradedEvents.length = 0
+    const kb = unifiedKnowledge({
+      tenant: 'alpha',
+      sources: [
+        { ref: 'flaky', knowledge: { search: async () => { throw err } } },
+        { ref: 'healthy', knowledge: ok },
+      ],
+      onSourceError: 'degrade',
+      onDegraded: (info) => {
+        degradedEvents.push(info)
+        throw new Error('observer failure must be ignored')
+      },
+    })
+    const hits = await kb.search('policy', who, 3)
+    assert.deepEqual(hits.map(h => h.id), ['federated:healthy:ok-1'])
+    assert.equal(degradedEvents.length, 1)
+    assert.equal(degradedEvents[0].ref, 'flaky')
+    assert.equal(degradedEvents[0].code, err instanceof AppError ? err.code : 'RUNTIME_FAILED')
+    assert.equal(JSON.stringify(degradedEvents).includes('secret'), false)
+  }
+
+  for (const code of ['DENIED', 'INVALID_INPUT', 'INVALID_OUTPUT']) {
+    degradedEvents.length = 0
+    const kb = unifiedKnowledge({
+      tenant: 'alpha',
+      sources: [
+        { ref: 'blocked', knowledge: { search: async () => { throw new AppError(code) } } },
+        { ref: 'healthy', knowledge: ok },
+      ],
+      onSourceError: 'degrade',
+      onDegraded: (info) => degradedEvents.push(info),
+    })
+    await assert.rejects(kb.search('policy', who), { code })
+    assert.equal(degradedEvents.length, 0)
+  }
+
+  // Caller-initiated abort must fail closed even under onSourceError: 'degrade'.
+  degradedEvents.length = 0
+  const abortController = new AbortController()
+  const abortKb = unifiedKnowledge({
+    tenant: 'alpha',
+    sources: [
+      {
+        ref: 'aborted',
+        knowledge: {
+          search: async (_q, _w, _l, sig) => {
+            abortController.abort()
+            sig?.throwIfAborted()
+            throw new AppError('ABORTED')
+          },
+        },
+      },
+      { ref: 'healthy', knowledge: ok },
+    ],
+    onSourceError: 'degrade',
+    onDegraded: (info) => degradedEvents.push(info),
+  })
+  await assert.rejects(abortKb.search('policy', who, 2, abortController.signal), { code: 'ABORTED' })
+  assert.equal(degradedEvents.length, 0)
+
+  // If all sources fail, still throw.
+  degradedEvents.length = 0
+  const allFail = unifiedKnowledge({
+    tenant: 'alpha',
+    sources: [
+      { ref: 'f1', knowledge: { search: async () => { throw new AppError('TIMEOUT') } } },
+      { ref: 'f2', knowledge: { search: async () => { throw new AppError('MODEL_UNAVAILABLE') } } },
+    ],
+    onSourceError: 'degrade',
+    onDegraded: (info) => degradedEvents.push(info),
+  })
+  await assert.rejects(allFail.search('policy', who), { code: 'TIMEOUT' })
+  assert.equal(degradedEvents.length, 0)
+})

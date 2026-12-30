@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { AppError } from '../contracts/errors.js'
+import { AppError, FailedReceipt } from '../contracts/errors.js'
 import { identity, type Context, type Principal } from '../contracts/principal.js'
 import type { CheckpointStore } from '../contracts/storage.js'
 import type { BusinessTool } from '../contracts/tool.js'
@@ -38,7 +38,16 @@ export type ToolApprovalResult = {
 export type ApprovalStatus = ToolApprovalResult | { runId: string; status: 'pending_approval' }
 
 const identifier = z.string().max(256).regex(/\S/)
-const envelope = z.strictObject({ user: identifier, tool: identifier, row: z.string() })
+const envelope = z.strictObject({
+  user: identifier,
+  tool: identifier,
+  row: z.string(),
+  idempotencyKey: z.hash('sha256').optional(),
+})
+const bizRecord = z.strictObject({
+  runId: identifier,
+  status: z.enum(['running', 'completed', 'failed']),
+})
 const reviewSpec = z.strictObject({
   decision: z.enum(['approve', 'reject', 'reconcile']),
   signal: z.instanceof(AbortSignal).optional(),
@@ -92,8 +101,31 @@ export function createToolApprovals({
       .update(JSON.stringify([tenant, name, runId])).digest('hex')
   }
 
+  function bizKey(tenant: string, idempotencyKey: string) {
+    if (store.tenant !== undefined && store.tenant !== tenant) throw new AppError('DENIED')
+    return 'tool-approval-biz.v1.' + idempotencyKey
+  }
+
+  async function readBiz(slot: string) {
+    const raw = await store.read(slot)
+    if (raw === null) return null
+    try {
+      if (Buffer.byteLength(raw) <= 1024) {
+        return { raw, row: bizRecord.parse(JSON.parse(raw)) }
+      }
+    } catch {
+      // Never return parser details or stored identifiers to the caller.
+    }
+    throw new AppError('DENIED')
+  }
+
   function workflow(
-    owner: Principal, tool: string, runId: string, checkAccess: Guard, attempt?: ReviewAttempt,
+    owner: Principal,
+    tool: string,
+    runId: string,
+    checkAccess: Guard,
+    attempt?: ReviewAttempt,
+    idempotencyKey?: string,
   ) {
     const reviewer = attempt?.reviewer
     const policy = policies.get(tool)
@@ -101,7 +133,12 @@ export function createToolApprovals({
     const slot = key(owner.tenant, runId)
     // Store the routing information and durable claim in a single atomic record. The durable
     // layer independently verifies its owner, name, version, run ID and plan on every load.
-    const wrap = (row: string) => JSON.stringify({ user: owner.user, tool, row })
+    const wrap = (row: string) => JSON.stringify({
+      user: owner.user,
+      tool,
+      ...(idempotencyKey !== undefined && { idempotencyKey }),
+      row,
+    })
     const bound: CheckpointStore = {
       tenant: owner.tenant,
       async read() {
@@ -126,6 +163,98 @@ export function createToolApprovals({
         return saved
       },
     }
+    type DispatchContext = Parameters<typeof policy.execute>[1]
+    const bizSlot = idempotencyKey !== undefined ? bizKey(owner.tenant, idempotencyKey) : undefined
+    const executeStep = !bizSlot
+      ? policy.execute
+      : async (input: unknown, ctx: DispatchContext): Promise<true> => {
+          async function runExecute(claimedRaw: string): Promise<true> {
+            try {
+              await policy!.execute(input, ctx)
+            } catch (error) {
+              if (FailedReceipt.matches(error, ctx)) {
+                await store
+                  .compareAndSwap(bizSlot!, claimedRaw, JSON.stringify({ runId, status: 'failed' }))
+                  .catch(() => false)
+              }
+              throw error
+            }
+            const completedRaw = JSON.stringify({ runId, status: 'completed' })
+            if (!(await store.compareAndSwap(bizSlot!, claimedRaw, completedRaw))) {
+              const current = await readBiz(bizSlot!)
+              if (current?.row.status !== 'completed') throw new AppError('RUNTIME_FAILED')
+            }
+            return true
+          }
+
+          await ctx.checkAccess()
+          const existing = await readBiz(bizSlot)
+          if (existing) {
+            if (existing.row.status === 'completed') return true
+            if (existing.row.status === 'running' && existing.row.runId !== runId) {
+              const receipt = await policy!.readReceipt(ctx)
+              await ctx.checkAccess()
+              if (receipt?.status === 'completed') {
+                const completedRaw = JSON.stringify({ runId: existing.row.runId, status: 'completed' })
+                if (!(await store.compareAndSwap(bizSlot, existing.raw, completedRaw))) {
+                  const current = await readBiz(bizSlot)
+                  if (current?.row.status !== 'completed') throw new AppError('RUNTIME_FAILED')
+                }
+                return true
+              }
+              if (receipt?.status !== 'failed') throw new AppError('RUNTIME_FAILED')
+            }
+            if (existing.row.status === 'running' && existing.row.runId === runId) {
+              return runExecute(existing.raw)
+            }
+            const claimedRaw = JSON.stringify({ runId, status: 'running' })
+            if (!(await store.compareAndSwap(bizSlot, existing.raw, claimedRaw)))
+              throw new AppError('RUNTIME_FAILED')
+            return runExecute(claimedRaw)
+          }
+          const claimedRaw = JSON.stringify({ runId, status: 'running' })
+          if (!(await store.compareAndSwap(bizSlot, null, claimedRaw)))
+            throw new AppError('RUNTIME_FAILED')
+          return runExecute(claimedRaw)
+        }
+    const readStepReceipt = !bizSlot
+      ? policy.readReceipt
+      : async (ctx: DispatchContext) => {
+          const receipt = await policy!.readReceipt(ctx)
+          if (receipt?.status === 'completed') {
+            const existing = await readBiz(bizSlot)
+            if (!existing || existing.row.status !== 'completed') {
+              await store
+                .compareAndSwap(
+                  bizSlot,
+                  existing ? existing.raw : null,
+                  JSON.stringify({ runId: existing?.row.runId ?? runId, status: 'completed' }),
+                )
+                .catch(() => false)
+            }
+            return receipt
+          }
+          if (receipt?.status === 'failed') {
+            const existing = await readBiz(bizSlot)
+            if (existing && existing.row.status === 'running' && existing.row.runId === runId) {
+              await store
+                .compareAndSwap(
+                  bizSlot,
+                  existing.raw,
+                  JSON.stringify({ runId, status: 'failed' }),
+                )
+                .catch(() => false)
+            }
+            return receipt
+          }
+          const existing = await readBiz(bizSlot)
+          if (existing?.row.status === 'completed') {
+            await ctx.checkAccess()
+            return { status: 'completed' as const, output: true as const }
+          }
+          return null
+        }
+
     return durableWorkflow<unknown>({
       name: createHash('sha256').update(JSON.stringify(['tool', name, tool])).digest('hex'),
       version, store: bound,
@@ -145,9 +274,10 @@ export function createToolApprovals({
           (reviewer && (reviewer.tenant !== original.tenant || reviewer.user !== original.user))) return false
       await policy.check(owner, input)
       return policy.reviewer(original, input, { owner, runId, decision: review.decision })
-    }).step('dispatch', policy.execute, {
+    }).step('dispatch', executeStep, {
       reconcileOnError: true,
-      readReceipt: policy.readReceipt,
+      readReceipt: readStepReceipt,
+      ...(idempotencyKey !== undefined && { idempotencyKey }),
     })
   }
 
@@ -164,6 +294,7 @@ export function createToolApprovals({
   function scope(requiredTools: readonly string[] = []) {
     const completed = new Set<string>()
     let draft: ApprovalDraft | undefined
+    let draftKey: string | undefined
     let finalized = false
     const scoped = inventory.map((tool): BusinessTool => {
       const policy = policies.get(tool.name)
@@ -232,7 +363,14 @@ export function createToolApprovals({
           }
           // Interrupt the model turn before a receipt, text or any further tool can be produced.
           // Only the outer host scope may persist this draft after rechecking session access.
-          draft ??= { owner, input, tool: tool.name }
+          const resolvedKey = policy.businessKey
+            ? await policy.businessKey(owner, name, tool.name, input)
+            : undefined
+          context.signal.throwIfAborted()
+          if (!draft) {
+            draft = { owner, input, tool: tool.name }
+            draftKey = resolvedKey
+          }
           throw new AppError('TOOL_FAILED')
         },
       }
@@ -252,7 +390,7 @@ export function createToolApprovals({
         const message = policy.message(input)
         if (typeof message !== 'string' || !message.trim() || message.length > 2048) invalid()
         const runId = randomUUID()
-        await workflow(owner, tool, runId, checkAccess).start(runId, input, owner)
+        await workflow(owner, tool, runId, checkAccess, undefined, draftKey).start(runId, input, owner)
         return { status: 'pending_approval', runId, approval: { tool, message } }
       },
     }
@@ -265,9 +403,9 @@ export function createToolApprovals({
     await checkAccess()
     const routed = await router?.status(runId, owner, checkAccess)
     if (routed) return routed
-    const { tool, user } = unpack(await store.read(key(owner.tenant, runId)))
+    const { tool, user, idempotencyKey } = unpack(await store.read(key(owner.tenant, runId)))
     if (user !== owner.user) throw new AppError('DENIED')
-    const state = await workflow(owner, tool, runId, checkAccess).status(runId, owner)
+    const state = await workflow(owner, tool, runId, checkAccess, undefined, idempotencyKey).status(runId, owner)
     await checkAccess()
     if (state.status === 'ready') return { runId, status: 'running', canResume: true }
     return { runId, status: state.status === 'pending' ? 'pending_approval' : state.status }
@@ -283,11 +421,11 @@ export function createToolApprovals({
     await checkAccess()
     const routed = await router?.resume(runId, reviewer, review, checkAccess)
     if (routed) return routed
-    const { tool, user } = unpack(await store.read(key(reviewer.tenant, runId)))
+    const { tool, user, idempotencyKey } = unpack(await store.read(key(reviewer.tenant, runId)))
     if (reviewer.user === user) throw new AppError('DENIED')
     const owner = identity({ tenant: reviewer.tenant, user })
     const attempt: ReviewAttempt = { reviewer, conflict: new AppError('REVISION_CONFLICT') }
-    const flow = workflow(owner, tool, runId, checkAccess, attempt)
+    const flow = workflow(owner, tool, runId, checkAccess, attempt, idempotencyKey)
     let state = await flow.status(runId, owner)
     let stale = false
     try {

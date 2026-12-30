@@ -360,11 +360,15 @@ function remoteKnowledge(provider: Provider, options: RagFlowKnowledgeOptions): 
       checkPrincipal: () => void
       check: () => Promise<void>
     }) => Promise<T>,
+    callerSignal?: AbortSignal,
   ) {
+    if (callerSignal !== undefined && !(callerSignal instanceof AbortSignal))
+      throw new AppError('INVALID_INPUT')
     const principal = identity(who)
     if (principal.tenant !== tenant) throw new AppError('DENIED')
+    if (callerSignal?.aborted) throw new AppError('ABORTED')
     const controller = new AbortController()
-    const { signal } = controller
+    const signal = callerSignal ? AbortSignal.any([controller.signal, callerSignal]) : controller.signal
     function checkPrincipal() {
       if (who.tenant !== principal.tenant || who.user !== principal.user)
         throw new AppError('DENIED')
@@ -377,11 +381,16 @@ function remoteKnowledge(provider: Provider, options: RagFlowKnowledgeOptions): 
 
     // Bound the whole operation, including host checks and stalled reads.
     let timer: NodeJS.Timeout | undefined
+    let onCallerAbort: (() => void) | undefined
     const deadline = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
         controller.abort()
         reject(new AppError('ABORTED'))
       }, timeoutMs)
+      if (callerSignal) {
+        onCallerAbort = () => reject(new AppError('ABORTED'))
+        callerSignal.addEventListener('abort', onCallerAbort, { once: true })
+      }
     })
     try {
       return await Promise.race([read({ principal, signal, checkPrincipal, check }), deadline])
@@ -391,11 +400,12 @@ function remoteKnowledge(provider: Provider, options: RagFlowKnowledgeOptions): 
       throw new AppError('RUNTIME_FAILED')
     } finally {
       clearTimeout(timer)
+      if (callerSignal && onCallerAbort) callerSignal.removeEventListener('abort', onCallerAbort)
       controller.abort()
     }
   }
 
-  function search(query: string, who: Principal, limit = 5) {
+  function search(query: string, who: Principal, limit = 5, callerSignal?: AbortSignal) {
     return withAccess(who, async ({ principal, signal, checkPrincipal, check }) => {
       validateQuery(provider, query)
       if (!Number.isInteger(limit) || limit < 1 || limit > maxPassages)
@@ -431,7 +441,7 @@ function remoteKnowledge(provider: Provider, options: RagFlowKnowledgeOptions): 
       }
       await check()
       return selected.map(({ id, content }) => toPassage(id, content))
-    })
+    }, callerSignal)
   }
 
   const knowledge: Knowledge = { search }

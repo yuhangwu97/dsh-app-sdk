@@ -45,6 +45,8 @@ type StepOptions<N> = {
   readReceipt?: (ctx: DurableContext) => MaybePromise<
     { status: 'completed'; output: N } | { status: 'failed' } | null
   >
+  /** Optional caller-supplied idempotency key overriding the per-run default. */
+  idempotencyKey?: string
 }
 
 export interface DurableWorkflow<I, O> {
@@ -87,6 +89,7 @@ type Node =
       kind: 'step'
       idempotent: boolean
       reconcileOnError: boolean
+      idempotencyKey?: string
       readReceipt?: StepOptions<unknown>['readReceipt']
       run: (value: unknown, ctx: DurableContext) => unknown
     }
@@ -322,7 +325,8 @@ export function durableWorkflow<I>(options: DurableOptions): DurableWorkflow<I, 
       }
 
       function context(claim: Row, checkAccess: () => Promise<void>): DurableContext {
-        const step = nodes[claim.index].name
+        const node = nodes[claim.index]
+        const step = node.name
         return {
           ...scope,
           step,
@@ -330,7 +334,9 @@ export function durableWorkflow<I>(options: DurableOptions): DurableWorkflow<I, 
           attempt: claim.attempt,
           signal,
           checkAccess,
-          idempotencyKey: hash([owner.tenant, name, version, runId, owner.user, step]),
+          idempotencyKey:
+            (node.kind === 'step' && node.idempotencyKey) ||
+            hash([owner.tenant, name, version, runId, owner.user, step]),
         }
       }
 
@@ -398,6 +404,7 @@ export function durableWorkflow<I>(options: DurableOptions): DurableWorkflow<I, 
             idempotent: z.boolean().optional(),
             reconcileOnError: z.boolean().optional(),
             readReceipt: z.unknown().optional(),
+            idempotencyKey: id.optional(),
           })
           .safeParse(opts)
         if (
@@ -412,6 +419,7 @@ export function durableWorkflow<I>(options: DurableOptions): DurableWorkflow<I, 
           kind: 'step',
           idempotent: parsed.data.idempotent === true,
           reconcileOnError: parsed.data.reconcileOnError === true,
+          ...(parsed.data.idempotencyKey !== undefined && { idempotencyKey: parsed.data.idempotencyKey }),
           readReceipt: opts.readReceipt,
           run: (data, ctx) => run(data as O, ctx),
         })

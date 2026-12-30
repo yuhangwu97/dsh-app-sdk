@@ -403,7 +403,7 @@ type Write<I extends z.ZodObject, O extends z.ZodType> = Description<I, O> & {
   approval: ApprovalText<I> & {
     /** Default true: always suspend for review. A predicate executes the write directly when it returns false. */
     required?: RequiredPredicate<I>
-    /** Business key for directly executed writes; retries with the same key share one write. */
+    /** Business key for approval-capable writes (direct and suspended); retries with the same key share one write. */
     idempotencyKey?: ApprovalIdempotencyKey<z.output<I>>
     reviewer: (who: Principal, data: z.output<I>, review: Review) => MaybePromise<boolean>
     /** Alias of the top-level `readReceipt`; give exactly one of readReceipt / approval.reconcile / reconcile. */
@@ -430,6 +430,8 @@ type Policy = {
   prepare?: Prepare
   /** Validated business key callback, when configured. */
   idempotencyKey?: (input: unknown, who: Principal) => MaybePromise<string>
+  /** Derive the tenant + scope + tool isolated business idempotency key for suspended or direct writes. */
+  businessKey?(owner: Principal, scope: string, tool: string, input: unknown): Promise<string>
   /** Direct-write key material: business-key derivation when configured, args-hash fallback otherwise. */
   directKeys(owner: Principal, scope: string, tool: string, input: unknown): Promise<{ runId: string; idempotencyKey: string }>
   /** Evaluated on the parsed, non-transforming snapshot; false executes the write directly. */
@@ -603,6 +605,20 @@ export function tool<I extends z.ZodObject, O extends z.ZodType>(
       if (receipt.status !== 'completed') throw new AppError('INVALID_OUTPUT', name)
       return { status: 'completed' as const, output: JSON.parse(encode(receipt.output)) as unknown }
     }
+    async function businessKey(
+      owner: Principal,
+      scope: string,
+      toolName: string,
+      input: unknown,
+    ): Promise<string> {
+      const resolved = await resolveBusinessKey(
+        idempotencyKeySpec as ApprovalIdempotencyKey,
+        snapshot(input),
+        owner,
+        toolName,
+      )
+      return approvalBusinessKey(owner.tenant, scope, toolName, resolved)
+    }
     async function directKeys(
       owner: Principal,
       scope: string,
@@ -616,20 +632,21 @@ export function tool<I extends z.ZodObject, O extends z.ZodType>(
           idempotencyKey: approvalDirectKey(owner.tenant, scope, toolName, input),
         }
       }
-      const businessKey = await resolveBusinessKey(
+      const resolved = await resolveBusinessKey(
         idempotencyKeySpec as ApprovalIdempotencyKey,
         snapshot(input),
         owner,
         toolName,
       )
       return {
-        runId: approvalBusinessRunId(owner.tenant, scope, toolName, businessKey),
-        idempotencyKey: approvalBusinessKey(owner.tenant, scope, toolName, businessKey),
+        runId: approvalBusinessRunId(owner.tenant, scope, toolName, resolved),
+        idempotencyKey: approvalBusinessKey(owner.tenant, scope, toolName, resolved),
       }
     }
     const policy: Policy = {
       name, required, executeDirect, executeResult, receiptResult, directKeys,
       ...(idempotencyKeySpec !== undefined && {
+        businessKey,
         idempotencyKey: idempotencyKeySpec as (input: unknown, who: Principal) => MaybePromise<string>,
       }),
       async check(owner, args) {

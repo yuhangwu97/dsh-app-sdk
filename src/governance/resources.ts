@@ -60,9 +60,9 @@ export function createKnowledgeRegistry(options: {
       const bound: Knowledge = {
         bindingId,
         revalidateHistory: true,
-        async search(query, who, limit) {
+        async search(query, who, limit, signal) {
           assertTenant(who.tenant)
-          return search(query, who, limit)
+          return search(query, who, limit, signal)
         },
       }
       const reload = knowledge.reload?.bind(knowledge)

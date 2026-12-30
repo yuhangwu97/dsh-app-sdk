@@ -91,10 +91,10 @@ export function parseStudioKnowledgeSettings(tenant: string, input: unknown): Kn
     const knowledge: Knowledge = {
       ...combined,
       bindingId,
-      async search(query, who, limit) {
+      async search(query, who, limit, signal) {
         // Reject a disallowed group before sending the query to any connector.
         if (!members.every(member => member.authorize(who))) throw new AppError('DENIED')
-        return combined.search(query, who, limit)
+        return combined.search(query, who, limit, signal)
       },
     }
     return { ref: group.ref, name: group.name, revision: group.revision, apps: group.apps, knowledge }
