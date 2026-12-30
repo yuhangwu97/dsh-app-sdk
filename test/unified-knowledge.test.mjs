@@ -75,3 +75,50 @@ test('Studio pins federated members and cannot extend their application grants',
   assert.throws(() => binding([config[0], { ...config[1], apps: ['other'] }, group]),
     { code: 'INVALID_INPUT' })
 })
+
+test('named sources preserve both citations when upstream document identifiers coincide', async () => {
+  const source = text => ({
+    search: async () => [{ id: 'dify:staff:policy#section', revision: '1', text }],
+  })
+  const first = source('Regional policy A')
+  const second = source('Regional policy B')
+  const named = [
+    { ref: 'region-a', knowledge: first },
+    { ref: 'region-b', knowledge: second },
+  ]
+  const combined = unifiedKnowledge({ tenant: 'alpha', sources: named })
+  assert.deepEqual((await combined.search('policy', who)).map(({ id }) => id), [
+    'federated:region-a:dify:staff:policy#section',
+    'federated:region-b:dify:staff:policy#section',
+  ])
+  const legacy = unifiedKnowledge({ tenant: 'alpha', sources: [first, second] })
+  await assert.rejects(legacy.search('policy', who), { code: 'INVALID_OUTPUT' })
+  assert.throws(() => unifiedKnowledge({
+    tenant: 'alpha', sources: [named[0], { ...named[1], ref: 'region-a' }],
+  }), { code: 'INVALID_INPUT' })
+})
+
+test('Studio checks every member grant before an authorized source can receive a group query', async t => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({
+    records: [{ segment: { id: 'section', document_id: 'policy', content: 'policy' } }],
+  }))
+  const common = { name: 'Knowledge', revision: 1, apps: ['assistant'] }
+  const source = (ref, readers) => ({
+    ...common, ref, provider: 'dify', scope: 'dataset',
+    baseURL: 'https://' + ref + '.example.com', datasetId: 'staff', apiKey: 'fixture', readers,
+  })
+  const registry = parseStudioKnowledgeSettings('alpha', [
+    source('region-a', ['reader', 'only-a']),
+    source('region-b', ['reader']),
+    { ...common, ref: 'all', scope: 'federated', sources: ['region-a', 'region-b'] },
+  ])
+  const group = registry.resolve('alpha', 'assistant', 'all').knowledge
+  await assert.rejects(group.search('policy', { ...who, user: 'only-a' }), { code: 'DENIED' })
+  assert.equal(fetch.mock.callCount(), 0)
+  const hits = await group.search('policy', who)
+  assert.equal(fetch.mock.callCount(), 2)
+  assert.deepEqual(hits.map(hit => hit.id), [
+    'federated:region-a:dify:staff:policy#section',
+    'federated:region-b:dify:staff:policy#section',
+  ])
+})

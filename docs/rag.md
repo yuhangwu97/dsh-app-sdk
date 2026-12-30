@@ -171,6 +171,6 @@ const knowledge = unifiedKnowledge({
 })
 ```
 
-All three configurations must use the same tenant as the composite. Search interleaves the results by rank in source order, with the local index first. Each source must authorize the request. A failure or denial on any source blocks the result. Identical citations are deduplicated. Conflicting content under the same citation ID is rejected, so use distinct dataset IDs for instances of the same provider. The optional local index remains writable through the normal sync APIs. Provider documents stay in their source systems.
+All three configurations must use the same tenant as the composite. Search interleaves the results by rank in source order, with the local index first. Each source must authorize the request. A failure or denial on any source blocks the result. Identical citations from unnamed sources are deduplicated. If two instances reuse dataset or document IDs, pass each as `{ ref: "stable-source-name", knowledge: adapter }`. Named citations use `federated:<ref>:<original-passage-id>`, so callers can show which instance returned a passage. To call `ragDocumentId` on a remote citation, pass the original passage ID after the source prefix. The optional local index remains writable through the normal sync APIs. Provider documents stay in their source systems.
 
 企业自建 RAG 可以配置完整的检索 URL。多源组合按来源顺序轮询各来源的排名。任一来源拒绝访问或检索失败时，整次查询失败。只有本地索引接收 SDK 同步写入。工作台配置见 [Studio 私有部署](studio-deploy.md#external-knowledge)。

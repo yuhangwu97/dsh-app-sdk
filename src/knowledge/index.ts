@@ -84,4 +84,4 @@ export {
   type AgenticRagOptions,
   type AgenticRagResult,
 } from './agentic.js'
-export { unifiedKnowledge, type UnifiedKnowledgeOptions } from './unified.js'
+export { unifiedKnowledge, type NamedKnowledgeSource, type UnifiedKnowledgeOptions } from './unified.js'

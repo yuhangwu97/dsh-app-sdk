@@ -5,26 +5,51 @@ import {
 } from '../contracts/knowledge.js'
 import { identity, type Principal } from '../contracts/principal.js'
 
+export interface NamedKnowledgeSource {
+  /** A stable source reference, unique within this federation. */
+  ref: string
+  knowledge: Knowledge
+}
+
+const sourceRef = /^[A-Za-z0-9_-]{1,64}$/
+
 export interface UnifiedKnowledgeOptions {
   tenant: string
   /** Each source must enforce its own current access policy. */
-  sources: readonly Knowledge[]
+  sources: readonly (Knowledge | NamedKnowledgeSource)[]
   /** Optional writable Markdown or PostgreSQL index. Remote sources stay read-only. */
   local?: SyncableKnowledge
 }
 
 export function unifiedKnowledge(options: UnifiedKnowledgeOptions & { local: SyncableKnowledge }): SyncableKnowledge
 export function unifiedKnowledge(options: UnifiedKnowledgeOptions): Knowledge
-export function unifiedKnowledge({ tenant, local, sources }: UnifiedKnowledgeOptions): Knowledge {
+export function unifiedKnowledge(options: UnifiedKnowledgeOptions): Knowledge {
+  if (!options || typeof options !== 'object') throw new AppError('INVALID_INPUT')
+  const { tenant, local, sources } = options
   if (typeof tenant !== 'string' || !tenant.trim() || !Array.isArray(sources) ||
     sources.length > 8 || (!sources.length && !local))
     throw new AppError('INVALID_INPUT')
   const metadata = local && getSyncMetadata(local)
   if (local && !metadata) throw new AppError('INVALID_INPUT')
-  const readers: Knowledge[] = local ? [local, ...sources] : [...sources]
-  if (new Set(readers).size !== readers.length ||
-    readers.some((reader) => typeof reader?.search !== 'function'))
-    throw new AppError('INVALID_INPUT')
+  const refs = new Set<string>()
+  const members = Array.from(sources, (source): { ref?: string; knowledge: Knowledge } => {
+    if (!source || typeof source !== 'object') throw new AppError('INVALID_INPUT')
+    if ('search' in source && typeof source.search === 'function') return { knowledge: source }
+    if (!('ref' in source) || !('knowledge' in source) || typeof source.ref !== 'string' ||
+      !sourceRef.test(source.ref) || typeof source.knowledge?.search !== 'function' || refs.has(source.ref))
+      throw new AppError('INVALID_INPUT')
+    refs.add(source.ref)
+    return { ref: source.ref, knowledge: source.knowledge }
+  })
+  if (local) members.unshift({ knowledge: local })
+  const readers = members.map(member => member.knowledge)
+  if (new Set(readers).size !== readers.length) throw new AppError('INVALID_INPUT')
+
+  function citationId(item: Passage, ref: string | undefined) {
+    if (ref !== undefined) return 'federated:' + ref + ':' + item.id
+    // Keep legacy IDs. In a mixed federation, reserve the namespace for named sources.
+    return refs.size && item.id.startsWith('federated:') ? 'federated::' + item.id : item.id
+  }
 
   function checkTenant(value: string) {
     if (value !== tenant) throw new AppError('DENIED')
@@ -32,12 +57,15 @@ export function unifiedKnowledge({ tenant, local, sources }: UnifiedKnowledgeOpt
 
   const protectedSource = readers.some(reader => reader.revalidateHistory)
   const bindings = readers.map(reader => reader.bindingId)
+  const historyBinding = refs.size
+    ? ['named-v1', members.map((member, index) => [member.ref ?? null, bindings[index]])]
+    : bindings
   if (protectedSource && bindings.some(binding => typeof binding !== 'string' || !binding.trim()))
     throw new AppError('INVALID_INPUT', 'Protected federation requires source bindings')
   const index: Knowledge = {
     ...(protectedSource && {
       revalidateHistory: true as const,
-      bindingId: createHash('sha256').update(JSON.stringify([tenant, bindings])).digest('hex'),
+      bindingId: createHash('sha256').update(JSON.stringify([tenant, historyBinding])).digest('hex'),
     }),
     async search(query, who: Principal, limit = 5) {
       const principal = identity(who)
@@ -51,13 +79,14 @@ export function unifiedKnowledge({ tenant, local, sources }: UnifiedKnowledgeOpt
         throw new AppError('DENIED')
       const seen = new Map<string, Passage>()
       for (let rank = 0; rank < limit; rank++) {
-        for (const list of lists) {
+        for (const [index, list] of lists.entries()) {
           const item = list[rank]
           if (!item) continue
-          const previous = seen.get(item.id)
+          const id = citationId(item, members[index].ref)
+          const previous = seen.get(id)
           if (previous && (previous.revision !== item.revision || previous.text !== item.text))
             throw new AppError('INVALID_OUTPUT')
-          if (!previous) seen.set(item.id, item)
+          if (!previous) seen.set(id, id === item.id ? item : { ...item, id })
         }
       }
       return [...seen.values()].slice(0, limit)

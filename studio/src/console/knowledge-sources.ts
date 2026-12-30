@@ -54,10 +54,8 @@ export function parseStudioKnowledgeSettings(tenant: string, input: unknown): Kn
       for (const { user, documents } of entry.grants) grants.set(user, documents.toSorted())
     }
     const readers = new Set(entry.scope === 'dataset' ? entry.readers : grants.keys())
-    const config = {
-      tenant, baseURL, apiKey, datasetId, timeoutMs,
-      authorize: (who: Principal) => who.tenant === tenant && readers.has(who.user),
-    }
+    const authorize = (who: Principal) => who.tenant === tenant && readers.has(who.user)
+    const config = { tenant, baseURL, apiKey, datasetId, timeoutMs, authorize }
     const adapter = entry.scope === 'documents'
       ? ragflowKnowledge({
           ...config,
@@ -73,7 +71,7 @@ export function parseStudioKnowledgeSettings(tenant: string, input: unknown): Kn
       provider, provider === 'custom' ? new URL(baseURL).href : new URL(baseURL).href.replace(/\/+$/, ''), datasetId, entry.scope, apps.toSorted(), policy,
     ])).digest('hex')
     const knowledge: Knowledge = { ...adapter, bindingId }
-    return { ref, name, revision, apps, knowledge }
+    return { ref, name, revision, apps, knowledge, authorize }
   })
   const byRef = new Map(individual.map(entry => [entry.ref, entry]))
   const grouped = parsed.data.filter(entry => entry.scope === 'federated').map(group => {
@@ -84,16 +82,21 @@ export function parseStudioKnowledgeSettings(tenant: string, input: unknown): Kn
       return member
     })
     const bindingId = createHash('sha256').update(JSON.stringify([
-      'federated', group.apps.toSorted(),
+      'federated-named-v1', group.apps.toSorted(),
       members.map(member => [member.ref, member.revision, member.knowledge.bindingId]),
     ])).digest('hex')
-    return {
-      ref: group.ref, name: group.name, revision: group.revision, apps: group.apps,
-      knowledge: {
-        ...unifiedKnowledge({ tenant, sources: members.map(member => member.knowledge) }),
-        bindingId,
+    const combined = unifiedKnowledge({
+      tenant, sources: members.map(({ ref, knowledge }) => ({ ref, knowledge })),
+    })
+    const knowledge: Knowledge = {
+      bindingId,
+      async search(query, who, limit) {
+        // Reject a disallowed group before sending the query to any connector.
+        if (!members.every(member => member.authorize(who))) throw new AppError('DENIED')
+        return combined.search(query, who, limit)
       },
     }
+    return { ref: group.ref, name: group.name, revision: group.revision, apps: group.apps, knowledge }
   })
   return createKnowledgeRegistry({ tenant, sources: [...individual, ...grouped] })
 }

@@ -81,7 +81,7 @@ To query multiple sources in the same protected node, add a group alongside thei
 }
 ```
 
-Select the group in the designer. Changing a member's revision, endpoint or grants invalidates the published binding. Redeploy and republish it before running queries again.
+Select the group in the designer. Studio checks that the reader can access every member before contacting any of the configured services. Group citations include each member's source reference, so two instances can reuse dataset or document IDs. Changing a member's revision, endpoint or grants invalidates the published binding. Redeploy and republish existing groups when upgrading to the source-qualified citation format.
 
 After deployment, install 制度问答 with ID `policy`. In the designer choose 切换为受保护知识问答, select the source, save and publish. This replaces the canvas with a single protected node. Preview never calls the live provider. Run the employee page to get a metered answer and verified citations. The node is excluded from portable templates. Increment `revision`, redeploy and republish after changing a target or grant. Rotating an equivalent credential leaves the binding intact. For dynamic policies, pass a [host registry](app-presets.en.md) as `studio.knowledgeRegistry`.
 
