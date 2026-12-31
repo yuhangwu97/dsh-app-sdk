@@ -78,7 +78,7 @@ function predecessor(current) {
 
 // Never send credentials, the input document, constant parameters, record IDs,
 // user subjects, file names or file content to the browser.
-function describe(kind, row, all) {
+function describe(kind, row, all, denied) {
   if (!row) return
   if (kind === 'staging') return {
     name: row.alias, type: 'staging', host: new URL(row.baseURL).host,
@@ -87,7 +87,8 @@ function describe(kind, row, all) {
   if (kind === 'knowledge' && row.scope === 'federated') {
     const readers = row.sources.map(ref => {
       const member = all.get(ref)
-      return new Set(member?.readers ?? member?.grants?.map(grant => grant.user) ?? [])
+      return new Set((member?.readers ?? member?.grants?.map(grant => grant.user) ?? [])
+        .filter(user => !denied(ref, user)))
     })
     return {
       name: row.name, type: '组合知识源', scope: 'federated', revision: row.revision, apps: row.apps,
@@ -95,7 +96,8 @@ function describe(kind, row, all) {
       count: row.sources.length, sources: [...row.sources],
     }
   }
-  const users = row.readers ?? row.grants.map(grant => grant.user)
+  const users = (row.readers ?? row.grants.map(grant => grant.user))
+    .filter(user => kind !== 'knowledge' || !denied(row.ref, user))
   return {
     name: row.name, type: row.kind ?? row.provider, revision: row.revision, apps: row.apps, users,
     host: row.baseURL && new URL(row.baseURL).host,
@@ -112,6 +114,8 @@ function describe(kind, row, all) {
 function list(current) {
   let previous
   try { previous = predecessor(current) } catch { /* an unreadable backup cannot be restored */ }
+  const revocations = new Set((current.revocations?.revoked ?? []).map(({ ref, user }) => ref + '/' + user))
+  const denied = (ref, user) => revocations.has(ref + '/' + user)
   const items = []
   for (const kind of Object.keys(resources)) {
     const index = resources => new Map((resources?.[collection(kind)] ?? []).map(row => [keyOf(kind, row), row]))
@@ -120,13 +124,13 @@ function list(current) {
     for (const id of new Set([...active.keys(), ...history.keys()])) {
       const row = active.get(id), prior = history.get(id)
       const changed = prior && JSON.stringify(row) !== JSON.stringify(prior)
-      items.push({ kind, id, current: describe(kind, row, active),
-        ...(changed && { prior: describe(kind, prior, history), changedKey: row?.[secretOf(kind)] !== prior[secretOf(kind)] }) })
+      items.push({ kind, id, current: describe(kind, row, active, denied),
+        ...(changed && { prior: describe(kind, prior, history, denied), changedKey: row?.[secretOf(kind)] !== prior[secretOf(kind)] }) })
     }
   }
   const preview = randomBytes(16).toString('hex')
   previews.set(current, { preview, latest: previous?.latest })
-  return { items, preview, time: previous?.time, liveStaging: !!current.staging }
+  return { items, preview, time: previous?.time, liveStaging: !!current.staging, liveKnowledge: !!current.revocations }
 }
 function bump(kind, row, prior) {
   if (kind === 'staging') return

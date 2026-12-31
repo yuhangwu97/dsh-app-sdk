@@ -160,7 +160,7 @@ async function checkCase(registry: KnowledgeRegistry, tenant: string, item: Case
 }
 
 /** Run deployment-owned application checks without returning configuration or retrieved content. */
-export async function checkKnowledgeReadiness(input: unknown, signal: AbortSignal): Promise<{
+export async function checkKnowledgeReadiness(input: unknown, signal: AbortSignal, checkReader?: Parameters<typeof parseStudioKnowledgeSettings>[2]): Promise<{
   passed: boolean
   status: 'checked' | 'invalid_config'
   cases: CaseResult[]
@@ -171,7 +171,7 @@ export async function checkKnowledgeReadiness(input: unknown, signal: AbortSigna
   const { tenant, knowledgeSources, cases } = parsed.data
   let registry: KnowledgeRegistry
   try {
-    registry = parseStudioKnowledgeSettings(tenant, knowledgeSources)
+    registry = parseStudioKnowledgeSettings(tenant, knowledgeSources, checkReader)
   } catch {
     return invalid
   }

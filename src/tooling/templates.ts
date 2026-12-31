@@ -41,7 +41,7 @@ const enterpriseCoreAssets = [
 ]
 const enterpriseFiles = [
   'extensions.mjs', 'studio-access.mjs', 'setup.mjs', 'serve-studio.mjs', 'compose.yaml', 'Dockerfile', 'Dockerfile.dockerignore',
-  'provision.mjs', 'configure/server.mjs', 'configure/index.html', 'configure/main.js', 'configure/style.css',
+  'provision.mjs', 'knowledge-access.mjs', 'configure/server.mjs', 'configure/index.html', 'configure/main.js', 'configure/style.css',
   'configure/models.js', 'configure/knowledge.js', 'configure/designer.js', 'configure/designer.css',
   'configure/preview.js', 'configure/manage.js', 'configure/manage.mjs', 'configure/manual-api.js',
   'config-examples/create-ticket.openapi.yaml', 'config-examples/ticket-writes.json', 'config-examples/task-writes.json',

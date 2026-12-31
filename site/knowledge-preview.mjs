@@ -45,7 +45,7 @@ export function knowledgePreview(ctx) {
         <li>
           <strong>${t('准备工作区', 'Prepare a workspace')}</strong>
           <p>${t('使用 Node.js 22+ 和 Docker Compose。下载并解压 Studio 工作区，在目录内运行以下命令。用终端显示的本机链接打开配置向导，首次接入前先不要执行 setup。', 'Use Node.js 22+ and Docker Compose. Download and unpack the Studio workspace, run these commands inside it, then open the loopback URL printed in the terminal. Start with the wizard before running setup.')}</p>
-          ${shell('npm install --ignore-scripts\nnpm run configure')}
+          ${shell('npm ci --omit=optional --ignore-scripts\nnpm run configure')}
         </li>
         <li>
           <strong>${t('登记知识源并试检索', 'Configure and test a source')}</strong>
@@ -71,9 +71,9 @@ export function knowledgePreview(ctx) {
       <p>${t('需要一次检索三种来源时，可选用下载的 Studio 配置中的 all-policies。组内来源必须授权给同一个应用和员工。手工合入配置时，企业生产模式用 .studio/sessions.json 顶层 knowledgeSources，本机私有模式用同一文件内的 resources.knowledgeSources。替换占位地址和密钥，再重新部署并发布。', 'To query all three providers together, use all-policies in the downloadable Studio configuration. Every member must grant the same app and employee. For manual setup, put knowledgeSources at the root of .studio/sessions.json in production or under resources.knowledgeSources for a local private deployment. Replace placeholder endpoints and keys, then redeploy and publish.')}</p>
       <p><a href="${downloads}dsh-workspace.zip.sha256">${t('工作区校验值', 'Workspace checksum')}</a> · <a href="${home}docs/studio-deploy/">${t('Studio 部署指南', 'Studio deployment guide')}</a></p>
 
-      <h2 id="studio-knowledge-changes">${t('更新、轮换与撤权', 'Update settings, rotate keys and revoke access')}</h2>
-      <p>${t('在向导的「管理已有资源」选择来源。可先用待保存的地址或密钥试检索，确认后保存并重新部署。同等权限的密钥轮换无需重发；更新配置或撤权后，到发布中心查看待重发或待换绑的应用。若需立即阻止访问，先下线相关应用。', 'Select a source in Manage resources. Test a new address or key before saving and redeploying. Equivalent key rotations keep the release. After an update or revocation, Release Center identifies apps that need to be republished or rebound. Take apps offline first if access must stop immediately.')}</p>
-      <p>${t('配置生效后，被撤权员工用旧链接仍会被拒绝，即使应用已重新发布。', 'Once the configuration is active, the old URL still denies a revoked employee after the app has been republished.')}</p>
+      <h2 id="studio-knowledge-changes">${t('更新、轮换与即时撤权', 'Update settings, rotate keys and revoke access live')}</h2>
+      <p>${t('在向导的「管理已有资源」选择来源。可先试检索新地址或密钥，保存后重新部署。同等权限的密钥轮换无需重发。地址或数据集变化后，按发布中心标记重发受影响应用。', 'Select the source under Manage resources. Test a new address or key before saving and redeploying. An equivalent key rotation does not require republication. For endpoint or dataset changes, follow the Release Center status.')}</p>
+      <p>${t('使用支持即时撤权的工作区部署一次后，可直接在向导撤销员工的知识源授权。旧链接和现有会话的后续提问立即被拒绝，其他获权员工继续使用原发布版。', 'After deploying a workspace with live revocation support once, revoke an employee’s source access in the wizard. Their existing sessions and old URLs reject subsequent questions immediately. Other authorized readers keep using the same release.')}</p>
       <h2 id="studio-offline-check">${t('自动验收整条链路', 'Verify the complete workflow locally')}</h2>
       <p>${t('下载并运行回归示例，可在本机验证三种协议与组合来源的 Workflow 绑定、发布、员工问答、引用和越权拒绝。示例提供本地检索和模型协议服务，无需 Docker 或付费密钥。', 'Run this downloadable regression to verify binding, publishing, employee Q&A, citations and access denial for all three protocols and a federated source. Its retrieval and model servers run locally without Docker or paid keys.')}</p>
       <p><a href="${downloads}studio-knowledge-workflow.test.mjs" download>${t('下载端到端验收示例', 'Download the end-to-end example')}</a></p>

@@ -244,7 +244,8 @@ function finish(data) {
   const staged = !!checkedDraft?.stagingCredentials?.length
   const list = node('ol')
   for (const text of [
-    !data.liveStaging && '运行 npm run deploy。仅在确认目标环境、数据库与配置后部署。',
+    !data.liveStaging && !data.liveKnowledge && '运行 npm run deploy。仅在确认目标环境、数据库与配置后部署。',
+    data.liveKnowledge && '撤权已写入实时授权文件。使用被撤权员工和其他获权员工分别测试同一链接。',
     data.liveStaging && (data.operation === 'restore'
       ? '已还原所选测试凭据。只有宿主启动时已加载的相同授权会在下次读取时生效。'
       : '本次轮换或移除已保存，无需重启。宿主下一次读取时使用新配置，请复核联调和巡检状态。'),
@@ -253,7 +254,7 @@ function finish(data) {
     data.impact && (!data.impact.requiresRepublish ? '同等权限的密钥轮换无需重新发布应用。请先确认新密钥生效，再在上游停用旧密钥。'
       : data.impact.requiresRebind ? '已删除的来源须先换绑。只重新发布发布中心标出受影响的应用。'
       : '只重新发布发布中心标为知识源变更的应用。撤权员工不得继续使用旧链接。'),
-    data.saved && !data.impact && !data.liveStaging && (data.kind === 'staging' ? '更新宿主配置后请复核测试别名 ' + data.id + ' 的联调与巡检状态。'
+    data.saved && !data.impact && !data.liveStaging && !data.liveKnowledge && (data.kind === 'staging' ? '更新宿主配置后请复核测试别名 ' + data.id + ' 的联调与巡检状态。'
       : '本次只更新了资源 ' + data.id + '。重新部署后请复核受影响应用的授权与版本。'),
     !data.saved && !data.stagingOnly && (data.mode === 'local' ? '在 .studio/sessions.json 查看管理端 console 和员工端 app 令牌。' : '在管理端使用已绑定的企业账号登录，确认员工 ' + data.user + ' 已激活。'),
     staged && '在「连接器市场」导入接口文档，核对主流程连接器 ID，在测试联调时按系统选择已授权的凭据别名。',
@@ -265,7 +266,7 @@ function finish(data) {
     data.ref && '安装窗口选择知识来源 ' + data.ref + ' 和模型路由 ' + data.route + '。已安装的应用可在「Agent 编排」和「模型与成本」调整。',
     data.connector && '到连接器市场批准 connector-' + data.connector +
       (data.ref ? '，在附加查询中选择它。' : '，点击「创建查询应用」，选择应用 ID ' + data.app + '。已有同名应用可在编排中添加对应插件节点。'),
-    !data.impact && data.kind !== 'staging' && !data.stagingOnly && (!data.onlineOnly || data.hosts?.length) && '保存草稿，到发布中心核对配置，再发布并用员工身份核验。',
+    !data.impact && !data.liveKnowledge && data.kind !== 'staging' && !data.stagingOnly && (!data.onlineOnly || data.hosts?.length) && '保存草稿，到发布中心核对配置，再发布并用员工身份核验。',
     data.connector && 'OpenAPI 接口可在连接器市场在线编辑。发布在线版本后，请以在线配置为准。'
   ].filter(Boolean)) list.append(node('li', text))
   by('done').append(list)

@@ -42,7 +42,11 @@ const settings = z.array(z.discriminatedUnion('scope', [
   entry.provider === 'custom' || !/\/(?:api\/)?v1\/*$/i.test(entry.baseURL)))
 
 /** Parse deployment-owned JSON only. Browser clients may select a ref, never an endpoint or ACL. */
-export function parseStudioKnowledgeSettings(tenant: string, input: unknown): KnowledgeRegistry {
+export function parseStudioKnowledgeSettings(
+  tenant: string,
+  input: unknown,
+  checkReader?: (ref: string, who: Principal) => boolean | Promise<boolean>,
+): KnowledgeRegistry {
   const parsed = settings.safeParse(input)
   if (!parsed.success) throw new AppError('INVALID_INPUT', 'Knowledge source configuration')
   const refs = parsed.data.map(({ ref }) => ref)
@@ -54,7 +58,8 @@ export function parseStudioKnowledgeSettings(tenant: string, input: unknown): Kn
       for (const { user, documents } of entry.grants) grants.set(user, documents.toSorted())
     }
     const readers = new Set(entry.scope === 'dataset' ? entry.readers : grants.keys())
-    const authorize = (who: Principal) => who.tenant === tenant && readers.has(who.user)
+    const authorize = async (who: Principal) => who.tenant === tenant && readers.has(who.user) &&
+      (!checkReader || await checkReader(ref, who) === true)
     const config = { tenant, baseURL, apiKey, datasetId, timeoutMs, authorize }
     const adapter = entry.scope === 'documents'
       ? ragflowKnowledge({
@@ -93,8 +98,14 @@ export function parseStudioKnowledgeSettings(tenant: string, input: unknown): Kn
       bindingId,
       async search(query, who, limit, signal) {
         // Reject a disallowed group before sending the query to any connector.
-        if (!members.every(member => member.authorize(who))) throw new AppError('DENIED')
-        return combined.search(query, who, limit, signal)
+        async function check() {
+          if (!(await Promise.all(members.map(member => member.authorize(who)))).every(Boolean))
+            throw new AppError('DENIED')
+        }
+        await check()
+        const passages = await combined.search(query, who, limit, signal)
+        await check()
+        return passages
       },
     }
     return { ref: group.ref, name: group.name, revision: group.revision, apps: group.apps, knowledge }

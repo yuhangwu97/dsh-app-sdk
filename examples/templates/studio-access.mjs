@@ -84,7 +84,7 @@ function client(settings, origin) {
   return { ...config, origin, resolveUser: subject => members.get(subject) ?? null }
 }
 
-export function bindResources(settings, sessionSecrets = [], loadStaging) {
+export function bindResources(settings, sessionSecrets = [], loadStaging, checkKnowledgeReader) {
   const { tenant, store, routes = [], budget, connectors = [], knowledgeSources = [], recovery } = settings
   if (!Array.isArray(routes)) invalid()
   const modelManagement = bindModelManagement(settings, sessionSecrets)
@@ -98,7 +98,7 @@ export function bindResources(settings, sessionSecrets = [], loadStaging) {
       connectorStagingSources: stagingSources(settings, sessionSecrets, loadStaging),
     }),
     connectors: parseStudioConnectorSettings(connectors),
-    studio: { recovery, knowledgeRegistry: parseStudioKnowledgeSettings(tenant, knowledgeSources) },
+    studio: { recovery, knowledgeRegistry: parseStudioKnowledgeSettings(tenant, knowledgeSources, checkKnowledgeReader) },
   }
 }
 
@@ -130,7 +130,7 @@ function bindModelManagement(settings, sessionSecrets) {
   }
 }
 
-export function access({ tenant, origin, publishOrigin, store, settings, loadStaging }) {
+export function access({ tenant, origin, publishOrigin, store, settings, loadStaging, checkKnowledgeReader }) {
   const { sso: identity, sharedSso, budget, grants, routes = [], apiKeys = false,
     schedules = false, queue, connectors = [], knowledgeSources = [], recovery, vectors, webhooks,
     modelManagement, stagingCredentials, ...unknown } = settings ?? {}
@@ -156,7 +156,7 @@ export function access({ tenant, origin, publishOrigin, store, settings, loadSta
   return {
     vectors, webhooks, schedules, queue,
     ...bindResources({ tenant, store, routes, budget, connectors, knowledgeSources, recovery,
-      modelManagement, stagingCredentials, queue, sharedSso, sso: identity, vectors, webhooks }, [], loadStaging),
+      modelManagement, stagingCredentials, queue, sharedSso, sso: identity, vectors, webhooks }, [], loadStaging, checkKnowledgeReader),
     consoleUsers: [...new Set(Object.values(consoleClient.users))],
     sso, sharedSsoEnabled: sharedSso !== undefined, authenticate: sso.authenticate, authenticateApp: sso.authenticateApp, apiKeys,
     allow: (who, app, signal) => !signal.aborted && who.tenant === tenant && allowed.get(who.user)?.has(app) === true,

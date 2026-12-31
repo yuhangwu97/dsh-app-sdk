@@ -1,4 +1,5 @@
 // One file layout for the interactive installer and the loopback configurator.
+import { provisionKnowledgeAccess } from './knowledge-access.mjs'
 import { randomBytes } from 'node:crypto'
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
 
@@ -20,6 +21,7 @@ export function freshSessions(mode, admin) {
 export function provision(settings, port, appPort, sessions = freshSessions(settings.mode, settings.admin)) {
   const dir = '.studio'
   mkdirSync(dir, { mode: 0o700 })
+  provisionKnowledgeAccess(settings.tenant)
   function save(name, data, mode = 0o444) {
     const path = dir + '/' + name
     writeFileSync(path, data + '\n', { flag: 'wx', mode })
@@ -40,7 +42,7 @@ export function provision(settings, port, appPort, sessions = freshSessions(sett
     settings = { ...settings, stagingFile: true }
   }
   save('sessions.json', JSON.stringify(sessions, null, 2), settings.mode === 'local' ? 0o444 : 0o644)
-  save('settings.json', JSON.stringify(settings, null, 2))
+  save('settings.json', JSON.stringify({ ...settings, knowledgeAccessFile: true }, null, 2))
   save('config.env', ['COMPOSE_PROJECT_NAME=dsh-' + hex().slice(0, 12), 'DSH_ADMIN_PORT=' + port,
     'DSH_APP_PORT=' + appPort].join('\n'), 0o600)
 }

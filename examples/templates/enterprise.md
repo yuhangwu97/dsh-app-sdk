@@ -6,7 +6,7 @@ One Node.js process serves the UI and API. Start with local document search. Mod
 
 ## 在线连接业务系统 · Visual connector setup
 
-使用 Node.js `^24.22.3 || >=26.13.1`（DSH 0.3 引擎范围，Node 25 不支持；宿主模式支持 Node.js 22+）。交付包执行 `npm ci --ignore-scripts`，从源码生成且无锁文件的项目执行 `npm install --ignore-scripts`。只查询业务数据无需知识库或模型。
+使用 Node.js `^24.22.3 || >=26.13.1`（DSH 0.3 引擎范围，Node 25 不支持；宿主模式支持 Node.js 22+）。交付包执行 `npm ci --omit=optional --ignore-scripts`，从源码生成且无锁文件的项目执行 `npm install --ignore-scripts`。只查询业务数据无需知识库或模型。
 
 - **真实测试系统**　用 `npm run connectors` 打开本机向导，选择「在线设计 → 添加测试系统」。为各系统配置独立的 HTTPS 测试来源、凭据别名、只读令牌与授权连接器 ID。部署后在未保存的画布点「测试环境联调」，无需预填正式密钥。发现唯一可验证的新响应层级时，自动更正副本并严格复验。启用获权模型后可选择 AI 辅助处理 500、502、503，最多两次计费调用，核对回执后再应用到画布。
 - **持续监测与灰度发布**　在已发布主连接器点「联调与灰度」。先选择核验员工、测试来源和样本，检查回归结果，再决定是否授权持续巡检与自动灰度。写入流程按最近最多五张原单及本地业务回执做离线回归。纯查询核对同一版本的运行结构。缺少历史、变更有歧义或回归不通过均不自动发布。灰度与全量观察期间可自动回滚，已完成的业务写入不受配置回滚影响。
@@ -41,7 +41,7 @@ Use `npm run studio` to try the in-memory ticket examples. Use `npm run connecto
 
 ## 用向导创建企业应用 · Visual setup
 
-使用 Node.js `^24.22.3 || >=26.13.1`（DSH 0.3 引擎范围，Node 25 不支持；宿主模式支持 Node.js 22+）。在全新的企业项目中先安装依赖。交付包带锁文件，运行 `npm ci --ignore-scripts`。从源码新生成的目录可用 `npm install --ignore-scripts`。然后运行 **`npm run configure`**，打开终端中的本机链接。链接 15 分钟内有效，请勿分享。保存后向导自动关闭。
+使用 Node.js `^24.22.3 || >=26.13.1`（DSH 0.3 引擎范围，Node 25 不支持；宿主模式支持 Node.js 22+）。在全新的企业项目中先安装依赖。交付包带锁文件，运行 `npm ci --omit=optional --ignore-scripts`。从源码新生成的目录可用 `npm install --ignore-scripts`。然后运行 **`npm run configure`**，打开终端中的本机链接。链接 15 分钟内有效，请勿分享。保存后向导自动关闭。
 
 1. 选本机私有模式，或为企业生产模式填写两个 HTTPS 域名、OIDC 配置、管理员和首位员工的身份映射。企业首次初始化会创建这两个成员。每个部署只服务一个租户。
 2. 选择 Dify 整库、RAGFlow 整库或指定文档，或企业自建 HTTP RAG。Dify 和 RAGFlow 填写 HTTPS 服务根地址，自建 RAG 填写完整检索端点。填写知识库 ID 和只读密钥后，可独立检测连接或试检索。新来源只绑定所选应用和员工。完整核验还会检查命中、拒绝和引用重查。
@@ -49,15 +49,15 @@ Use `npm run studio` to try the in-memory ticket examples. Use `npm run connecto
 4. 可选本人订单、报销或上述 OpenAPI 查询，填写只读凭据与获准单号。OpenAPI 支持离线样例预览。点「核验单条或列表首页」并确认后会向所填业务地址发送凭据和首个单号。核对摘要后保存。保存不调用模型，不发布应用。
 5. 确认 Docker Compose 目标环境和数据库后运行 `npm run deploy`。用管理员身份在「应用市场」安装「制度问答」，填写上面相同的应用 ID，在安装窗口选择知识来源和模型路由。可选查询须先在「连接器市场」批准，再到「Agent 编排」的「附加查询」选用。核对发布中心的检查项，手动发布并用员工身份验证。正式提问可能产生费用。
 
-再次运行向导可为已映射的员工追加新来源和授权，复用可用路由。追加前会备份原配置，变更后需重新部署。资源凭据和读取授权可在「管理已有资源」处理，账期变更请按下方运维说明处理。请将 `.studio/` 及其中的 `sessions.previous-*.json` 备份视作密钥文件保护。传统 `setup` 创建的本机演示实例保留原样，接入真实资源请使用全新目录。
+再次运行向导可为已映射的员工追加新来源和授权，复用可用路由。追加前会备份原配置，变更后需重新部署。资源凭据和读取授权可在「管理已有资源」处理。已启用实时撤权的部署保存员工撤权后立即生效，使用原链接提交问答也会被拒绝。账期变更请按下方运维说明处理。请将 `.studio/` 及其中的 `sessions.previous-*.json` 备份视作密钥文件保护。传统 `setup` 创建的本机演示实例保留原样，接入真实资源请使用全新目录。
 
 Run `npm run configure` **before** `setup` or `deploy` for a fresh project. Open the private loopback link, review the identity, knowledge, pricing and optional read-only connector settings, then save. After deployment, install the policy template with the configured app ID, source and model. Review grants and publish explicitly. Keep the entire `.studio/` directory private, including backups.
 
 ## DSH 运行时包 · DSH runtime package
 
-本模板的 `package.json` 在 `optionalDependencies` 中声明 `@yuhangwu97/dsh-app-runtime-dsh`（当前 `0.14.0`，已发布到 npm）：DSH 插件、项目技能、任务规划（`DSH_TRUST_*`/`DSH_ENABLE_*`）需要它。启用前请与 SDK 一并安装：`npm install --ignore-scripts @yuhangwu97/dsh-app-runtime-dsh@0.14.0`。默认的本机知识检索/工作台（不设置 `DSH_LIVE_MODEL=1` 和 DSH 开关）不需要运行时包；缺少运行时包的 DSH 模式会以 `NOT_CONFIGURED` 失败并提示安装。核心不再自动安装 `@deepseek-ai/*` 依赖。
+DSH 插件、项目技能与任务规划需要 `@yuhangwu97/dsh-app-runtime-dsh`。Pages 交付包内置同版归档，启用时在支持的 Node.js 版本上执行 `npm ci --ignore-scripts`。从源码生成的项目使用 `package.json` 中声明的运行时版本。本机知识工作台与 Studio 演示可通过 `--omit=optional` 跳过该运行时。
 
-This template declares `@yuhangwu97/dsh-app-runtime-dsh` (`0.14.0`, published on npm) in `optionalDependencies`: DSH plugins, project skills and task planning (`DSH_TRUST_*`/`DSH_ENABLE_*`) require it. Install it beside the SDK before enabling DSH mode: `npm install --ignore-scripts @yuhangwu97/dsh-app-runtime-dsh@0.14.0`. The default local knowledge/workbench mode without DSH flags works without it; DSH mode without the package fails closed with `NOT_CONFIGURED` and an install hint. The core no longer installs the optional `@deepseek-ai/*` packages.
+DSH plugins, project skills and task planning require `@yuhangwu97/dsh-app-runtime-dsh`. The Pages workspace bundles the matching archive. To enable it, run `npm ci --ignore-scripts` on a supported Node.js version. Source-generated projects use the runtime version declared in `package.json`. Use `--omit=optional` for the local knowledge workbench and Studio demo.
 
 ## 选择启动方式 · Choose a service
 

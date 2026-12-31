@@ -12,6 +12,9 @@ import {
   createStudioConnectors,
   designConnector,
 } from '@yuhangwu97/dsh-app-studio'
+import {
+  knowledgeAccessDir, knowledgeAccessFile, knowledgeReaderCheck, maxRevocationsBytes, parseRevocations,
+} from '../knowledge-access.mjs'
 import { freshSessions, provision } from '../provision.mjs'
 import { access, bindResources, stagingCredentials } from '../studio-access.mjs'
 import { backupName, draftKnowledgeChange, manageResources } from './manage.mjs'
@@ -61,7 +64,16 @@ function readCurrent() {
     staging = readFileSync(stagingFile, 'utf8')
     resources.stagingCredentials = stagingCredentials.parse(JSON.parse(staging))
   }
-  return { config, raw, settings, sessions, resources, staging }
+  let revocations
+  if (settings.knowledgeAccessFile === true || existsSync(knowledgeAccessDir)) {
+    const folder = lstatSync(knowledgeAccessDir)
+    const file = lstatSync(knowledgeAccessFile)
+    if (!folder.isDirectory() || !file.isFile() || file.nlink !== 1 || file.size > maxRevocationsBytes ||
+        (process.platform !== 'win32' && [folder, file].some(info => info.uid !== process.getuid() || info.mode & 0o022)))
+      fail('请核对知识库撤权目录权限。')
+    revocations = parseRevocations(readFileSync(knowledgeAccessFile, 'utf8'), settings.tenant)
+  }
+  return { config, raw, settings, sessions, resources, staging, revocations }
 }
 
 let current
@@ -229,6 +241,39 @@ function save({ settings, sessions, ports }) {
   }
 }
 
+const liveRevoke = z.strictObject({
+  type: z.literal('revoke'), kind: z.literal('knowledge'), id, user: id, confirmed: z.literal(true),
+})
+function revokeKnowledge(body) {
+  const { id: ref, user } = liveRevoke.parse(body)
+  const lock = dir + '/.configure.lock'
+  const fd = openSync(lock, 'wx', 0o600)
+  const tmp = dir + '/.revocations-' + randomBytes(12).toString('hex')
+  try {
+    const latest = readCurrent()
+    if (!latest?.revocations || latest.raw !== current.raw || latest.config !== current.config)
+      fail('部署配置已变更，请重新打开向导。')
+    const { revocations, resources } = latest
+    const sources = resources.knowledgeSources ?? []
+    const source = sources.find(row => row.ref === ref)
+    const readers = source?.readers ?? source?.grants?.map(row => row.user)
+    if (!readers?.includes(user)) fail('所选员工没有这项来源的授权。')
+    if (!revocations.revoked.some(row => row.ref === ref && row.user === user)) {
+      revocations.revoked.push({ ref, user })
+      const raw = JSON.stringify(revocations) + '\n'
+      parseRevocations(raw, latest.settings.tenant)
+      writeFileSync(tmp, raw, { flag: 'wx', mode: 0o600 })
+      chmodSync(tmp, 0o444)
+      renameSync(tmp, knowledgeAccessFile)
+    }
+    return { saved: true, type: 'revoke', kind: 'knowledge', id: ref, liveKnowledge: true }
+  } finally {
+    if (existsSync(tmp)) unlinkSync(tmp)
+    closeSync(fd)
+    unlinkSync(lock)
+  }
+}
+
 async function diagnose(path, body, signal) {
   const tenant = current?.settings.tenant ?? id.parse(body.tenant)
   if (path === '/api/knowledge') {
@@ -250,7 +295,8 @@ async function diagnose(path, body, signal) {
       if (!knowledgeSources.some(row => row.ref === sourceRef))
         fail('没有可核验的已保存来源。')
     }
-    return checkKnowledgeReadiness({ tenant, knowledgeSources, cases }, signal)
+    return checkKnowledgeReadiness({ tenant, knowledgeSources, cases }, signal,
+      current?.revocations && knowledgeReaderCheck(tenant, knowledgeAccessFile))
   }
   const user = id.parse(body.user)
   const [entry] = parseStudioConnectorSettings([body.connector])
@@ -310,7 +356,9 @@ const server = createServer(async (req, res) => {
     }
     if (probing) return reply(409, { error: '请等待当前核验完成。' })
     if (path === '/api/manage' && current) {
-      const result = manageResources({ current, action: body, save, validate: sessions => validate(current.settings, sessions) })
+      const result = current.revocations && body.kind === 'knowledge' && body.type === 'revoke'
+        ? revokeKnowledge(body)
+        : manageResources({ current, action: body, save, validate: sessions => validate(current.settings, sessions) })
       if (result.saved) {
         consumed = true
         server.close()

@@ -1,7 +1,8 @@
 // Run from the generated enterprise workspace. No credentials in argv or console output.
 import { execFileSync } from 'node:child_process'
+import { provisionKnowledgeAccess, knowledgeAccessFile } from './knowledge-access.mjs'
 import { provision } from './provision.mjs'
-import { existsSync, readFileSync, lstatSync, readdirSync, mkdirSync } from 'node:fs'
+import { existsSync, readFileSync, lstatSync, readdirSync, mkdirSync, chmodSync, writeFileSync, renameSync, unlinkSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 
 const dir = '.studio'
@@ -46,6 +47,22 @@ for (const key of ['config.env', 'settings.json', 'sessions.json', 'workflow', '
   if (!lstatSync(dir + '/' + key).isFile()) throw Error('部署配置不完整，请恢复原配置。')
 const config = JSON.parse(readFileSync(dir + '/settings.json', 'utf8'))
 if (deploy) {
+  if (config.knowledgeAccessFile !== true) provisionKnowledgeAccess(config.tenant)
+  const knowledgeAccess = lstatSync(knowledgeAccessFile)
+  if (!knowledgeAccess.isFile() || knowledgeAccess.nlink !== 1 ||
+      (process.platform !== 'win32' && (knowledgeAccess.uid !== process.getuid() || knowledgeAccess.mode & 0o022)))
+    throw Error('请核对知识库撤权文件。')
+  if (config.knowledgeAccessFile !== true) {
+    // Record the migration so a later missing policy fails closed on deployment.
+    const pending = dir + '/.knowledge-settings-next'
+    writeFileSync(pending, JSON.stringify({ ...config, knowledgeAccessFile: true }, null, 2) + '\n',
+      { flag: 'wx', mode: 0o444 })
+    try {
+      chmodSync(pending, 0o444)
+      renameSync(pending, dir + '/settings.json')
+    }
+    finally { if (existsSync(pending)) unlinkSync(pending) }
+  }
   // Legacy instances have no separate staging file. Provision an empty bind
   // target instead of allowing Docker to create a directory as root.
   const staging = dir + '/staging'

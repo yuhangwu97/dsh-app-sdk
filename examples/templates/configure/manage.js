@@ -110,9 +110,12 @@ export async function managePanel({ root, request, done }) {
     if (action === 'remove' && kind === 'staging') instruction = '请先核对所有关联测试记录已清理。移除后使用该别名的联调及巡检将失效。上游令牌需单独停用。'
     if (kind === 'knowledge' && action === 'update') instruction = '更新名称、地址、数据集、超时或组合成员，保留既有应用和员工授权。'
     if (kind === 'knowledge' && action === 'remove') instruction += '若有组合引用它，请先调整组合成员。'
-    if (kind === 'knowledge' && action === 'revoke') instruction += '部署前旧服务仍使用原授权。若需立即阻止访问，请先在发布中心下线受影响应用。'
+    if (kind === 'knowledge' && action === 'revoke') instruction += data.liveKnowledge
+      ? '已启用实时撤权的 Studio 会立即拒绝该员工，不用重新部署或发布。'
+      : '部署前旧服务仍使用原授权。若需立即阻止访问，请先在发布中心下线受影响应用。'
     const liveChange = kind === 'staging' && data.liveStaging && action !== 'restore'
-    note.textContent = instruction + (liveChange ? '宿主将在下次读取时按新配置执行。已经发出的请求不受影响。'
+    note.textContent = instruction + (kind === 'knowledge' && action === 'revoke' && data.liveKnowledge ? ''
+      : liveChange ? '宿主将在下次读取时按新配置执行。已经发出的请求不受影响。'
       : kind === 'knowledge' && action === 'rotate' ? '重新部署后使用新密钥；同等范围的轮换无需重新发布。'
       : kind !== 'staging' && (action === 'remove' || kind !== 'knowledge' && action === 'revoke' && current.users.length === 1)
       ? '重新部署后请处理依赖此资源的应用。' : impact)

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
@@ -8,8 +9,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import test from 'node:test'
+import { memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
+import { createConsoleHandler, createEnterpriseConsole, createPublishedAppHandler } from '@yuhangwu97/dsh-app-studio'
+import { bindResources } from '../examples/templates/studio-access.mjs'
+import { knowledgeReaderCheck } from '../examples/templates/knowledge-access.mjs'
 
-test('Studio configures, probes, searches and reopens all three knowledge providers', { timeout: 50_000 }, async t => {
+test('Studio configures, probes, searches and reopens all three knowledge providers', { timeout: 65000 }, async t => {
   const workspace = await mkdtemp(join(tmpdir(), 'dsh-studio-knowledge-'))
   const calls = []
   const services = createServer(async (req, res) => {
@@ -194,33 +199,146 @@ test('Studio configures, probes, searches and reopens all three knowledge provid
   assert.equal(custom(await saved()).baseURL, 'https://custom.example.org/next/retrieve')
   assert.deepEqual(custom(await saved()).readers, [user])
 
+
+  // Boot the same file-backed reader used by the deployed host. Keep both
+  // listeners, the store, published revisions, and the employee sessions alive.
+  const live = await saved()
+  const groupApp = 'assistant-group'
+  for (const entry of live.resources.knowledgeSources) {
+    entry.apps.push(groupApp)
+    if (entry.readers) entry.readers.push('other-reader')
+    if (entry.grants) entry.grants.push({ user: 'other-reader', documents: ['policy'] })
+  }
+  await writeFile(config + '.updated', JSON.stringify(live), { mode: 0o600 })
+  await rename(config + '.updated', config)
+  const policyFile = join(workspace, '.studio/knowledge-access/revocations.json')
+  const realFetch = globalThis.fetch
+  t.mock.method(globalThis, 'fetch', (input, init) => {
+    const url = new URL(input)
+    if (['dify.example.org', 'ragflow.example.org', 'custom.example.org'].includes(url.hostname))
+      return realFetch('http://127.0.0.1:' + services.address().port + url.pathname, init)
+    assert.equal(url.hostname, '127.0.0.1')
+    return realFetch(input, init)
+  })
+  const store = memoryCheckpointStore()
+  const { studio } = bindResources({ ...live.resources, tenant, store }, [], undefined,
+    knowledgeReaderCheck(tenant, policyFile))
+  let models = 0
+  let pauseModel
+  const console = createEnterpriseConsole({
+    tenant, store, studio, providers: [{
+      id: 'stub', name: 'Local model fixture', model: 'fixture', knowledgeBinding: () => 'fixture',
+      rates: { inputPerMillion: 1, outputPerMillion: 1 },
+      async execute({ input }) {
+        models++
+        if (input.includes('hold-answer') && pauseModel) await pauseModel()
+        return { text: JSON.stringify({ answer: 'fixture answer', citations: [1] }),
+          usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15, cacheReadTokens: 0 } }
+      },
+    }],
+  })
+  await console.bootstrap({
+    members: ['operator', user, 'other-reader'].map(id => ({
+      id, name: id, role: id === 'operator' ? 'admin' : 'member', department: 'fixture', active: true,
+    })),
+    apps: [],
+  })
+  async function listen(build) {
+    const server = createServer()
+    t.after(() => { server.close(); server.closeAllConnections() })
+    const listening = once(server, 'listening')
+    server.listen(0, '127.0.0.1')
+    await listening
+    const origin = 'http://127.0.0.1:' + server.address().port
+    server.on('request', build(origin))
+    return origin
+  }
+  const adminOrigin = await listen(origin => createConsoleHandler({
+    console, origin, authenticate: token => token === 'operator' ? { tenant, user: token } : null,
+  }))
+  const employeeOrigin = await listen(origin => createPublishedAppHandler({
+    tenants: [console], origin, allow: () => true,
+    authenticate: token => [user, 'other-reader'].includes(token) ? { tenant, user: token } : null,
+  }))
+  function post(origin, route, token, body) {
+    return fetch(origin + route, { method: 'POST', signal: AbortSignal.timeout(10000), headers: {
+      origin, authorization: 'Bearer ' + token, 'x-console-tenant': tenant, 'content-type': 'application/json',
+    }, body: JSON.stringify(body) })
+  }
+  async function adminAction(action) {
+    const state = await fetch(adminOrigin + '/api/state', { headers: { authorization: 'Bearer operator' } })
+    const response = await post(adminOrigin, '/api/action', 'operator', { ...action, version: (await state.json()).version })
+    assert.equal(response.status, 200, await response.text())
+  }
+  for (const [id, ref] of [[app, 'custom'], [groupApp, 'all']]) {
+    await adminAction({ type: 'install', version: 1, id, name: id, template: 'policy', budget: 10000 })
+    await adminAction({ type: 'flow', id, publish: true,
+      steps: [{ kind: 'knowledgeAnswer', label: 'Knowledge', knowledgeRef: ref, instruction: '' }] })
+  }
+  const oldLink = employeeOrigin + '/apps/' + app + '?tenant=' + tenant
+  const ask = (id, token, input = 'policy') =>
+    post(employeeOrigin, '/api/apps/' + id + '/run', token, { input, requestId: randomUUID() })
+  const initial = await ask(app, user)
+  const initialBody = await initial.json()
+  assert.equal(initial.status, 200, JSON.stringify(initialBody))
+  const { revision } = initialBody
+  assert.equal((await ask(groupApp, user)).status, 200)
+  let unpause
+  let modelStarted
+  const started = new Promise(resolve => { modelStarted = resolve })
+  pauseModel = () => new Promise(resolve => { unpause = resolve; modelStarted() })
+  const inFlight = ask(app, user, 'hold-answer')
+  t.after(() => unpause?.())
+  await Promise.race([started, inFlight.then(async response => {
+    assert.fail('Question completed before reaching the model: ' + await response.text())
+  })])
+
   const revoke = await wizard()
-  const removed = await revoke.post('manage', { ...change('revoke', { user }), confirmed: true })
-  assert.equal(removed.removed, false)
-  assert.equal(removed.impact.requiresRepublish, true)
+  const oldSessions = await readFile(config, 'utf8')
+  const revoked = await revoke.post('manage', { ...change('revoke', { user }), confirmed: true })
+  assert.equal(revoked.liveKnowledge, true)
   await revoke.exit
-  assert.deepEqual(custom(await saved()).readers, [])
-  assert.ok((await saved()).resources.knowledgeSources.some(row => row.ref === 'all'))
-  const final = await wizard()
+  assert.equal(await readFile(config, 'utf8'), oldSessions)
   const beforeDenied = calls.length
-  for (const sourceRef of ['custom','all']) {
+  const modelCount = models
+  assert.equal((await fetch(oldLink)).status, 200)
+  for (const id of [app, groupApp]) {
+    const denied = await ask(id, user)
+    assert.equal(denied.status, 403)
+    assert.deepEqual(await denied.json(), { code: 'DENIED' })
+  }
+  unpause()
+  assert.equal((await inFlight).status, 403)
+  assert.equal(calls.length, beforeDenied)
+  assert.equal(models, modelCount)
+  const stillAllowed = await ask(app, 'other-reader')
+  assert.equal(stillAllowed.status, 200)
+  assert.equal((await stillAllowed.json()).revision, revision)
+  assert.equal((await ask(groupApp, 'other-reader')).status, 200)
+
+  const final = await wizard()
+  const listing = await final.post('manage', { type: 'list' })
+  assert.deepEqual(listing.items.find(row => row.id === 'all').current.users, ['other-reader'])
+  const n = calls.length
+  for (const sourceRef of ['custom', 'all']) {
     const denied = await final.post('knowledge', {
       sourceRef, cases: [{ sourceRef, app, user, query: 'policy', kind: 'trial' }],
     })
     assert.equal(denied.cases[0].status, 'denied')
   }
-  assert.equal(calls.length, beforeDenied)
+  assert.equal(calls.length, n)
+
   const revokeDocument = await final.post('manage', {
     type: 'revoke', kind: 'knowledge', id: 'ragflow', user, confirmed: true,
   })
-  assert.equal(revokeDocument.removed, false)
+  assert.equal(revokeDocument.liveKnowledge, true)
   await final.exit
-  const ragflow = (await saved()).resources.knowledgeSources.find(row => row.ref === 'ragflow')
-  assert.deepEqual(ragflow.grants, [])
-  const afterDocumentRevoke = await wizard()
-  const denied = await afterDocumentRevoke.post('knowledge', {
-    sourceRef: 'ragflow', cases: [{ sourceRef: 'ragflow', app, user, query: 'policy', kind: 'probe' }],
-  })
-  assert.equal(denied.cases[0].status, 'denied')
-  assert.equal(calls.length, beforeDenied)
+  assert.equal(await readFile(config, 'utf8'), oldSessions)
+  assert.deepEqual(JSON.parse(await readFile(policyFile, 'utf8')).revoked,
+    [{ ref: 'custom', user }, { ref: 'ragflow', user }])
+  // An unavailable policy must not restore even an otherwise authorized reader.
+  await rename(policyFile, policyFile + '.unavailable')
+  const denied = await ask(app, 'other-reader')
+  assert.equal(denied.status, 403)
+  assert.equal(calls.length, n)
 })

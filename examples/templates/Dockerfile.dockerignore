@@ -2,8 +2,11 @@
 !package.json
 !package-lock.json
 !dsh-app-sdk-*.tgz
+!dsh-app-studio-*.tgz
+!dsh-app-runtime-dsh-*.tgz
 !serve-studio.mjs
 !studio-host.mjs
 !extensions.mjs
 !studio-access.mjs
+!knowledge-access.mjs
 !onboarding.mjs

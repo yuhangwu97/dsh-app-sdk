@@ -7,6 +7,7 @@ import { Pool } from 'pg'
 import { memoryCheckpointStore } from '@yuhangwu97/dsh-app-sdk'
 import { checkKnowledgeReadiness, createEnterpriseConsole } from '@yuhangwu97/dsh-app-studio'
 import { postgresCheckpointStore, postgresConsoleSchema } from '@yuhangwu97/dsh-app-sdk/postgres'
+import { knowledgeReaderCheck } from './knowledge-access.mjs'
 import { createStudioHost } from './studio-host.mjs'
 
 const secret = async key => (await readFile('/run/secrets/' + key, 'utf8')).trim()
@@ -88,6 +89,7 @@ async function readStaging() {
 
 async function authorization(store) {
   const keys = JSON.parse(await secret('sessions'))
+  const checkKnowledgeReader = knowledgeReaderCheck(tenant, '/run/studio-knowledge-access/revocations.json')
   const loadStaging = stagingFile === true ? readStaging : undefined
   if (loadStaging) {
     const resources = local ? keys.resources : keys
@@ -96,7 +98,7 @@ async function authorization(store) {
   }
   if (!local) {
     const { access } = await import('./studio-access.mjs')
-    const hooks = await access({ tenant, admin, origin, publishOrigin, store, settings: keys, loadStaging })
+    const hooks = await access({ tenant, admin, origin, publishOrigin, store, settings: keys, loadStaging, checkKnowledgeReader })
     if (!['authenticate', 'authenticateApp', 'allow'].every(key => typeof hooks?.[key] === 'function'))
       throw Error('Missing session or authorization adapter')
     await checkModelManagementKey(hooks.modelManagement?.key)
@@ -109,7 +111,7 @@ async function authorization(store) {
     const { bindResources } = await import('./studio-access.mjs')
     const allowed = new Set(keys.resources.grants.employee)
     const resources = bindResources({ ...keys.resources, tenant, store, recovery: keys.recovery },
-      [keys.console, keys.app, keys.queueKey], loadStaging)
+      [keys.console, keys.app, keys.queueKey], loadStaging, checkKnowledgeReader)
     await checkModelManagementKey(resources.modelManagement?.key)
     return {
       ...resources,
